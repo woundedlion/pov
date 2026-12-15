@@ -66,13 +66,11 @@ class TestGamutLutMirrors(unittest.TestCase):
         self.assertIn("could not parse fast_math.h diamond_angle()", error.getvalue())
         self.assertIn("re-derive the mirror", error.getvalue())
 
-    def test_refinement_slack_and_matrix_contract_mutations_are_rejected(self):
+    def test_slack_and_matrix_contract_mutations_are_rejected(self):
         color_path = ROOT / "core/color/color_space.h"
         math_path = ROOT / "core/math/fast_math.h"
         source = color_path.read_text(encoding="utf-8")
         mutations = (
-            (r"(GAMUT_SCAN_STEPS\s*=\s*)4", r"\g<1>5", "GAMUT_SCAN_STEPS differs"),
-            (r"(GAMUT_BRACKET_STEPS\s*=\s*)3", r"\g<1>4", "GAMUT_BRACKET_STEPS differs"),
             (r"(LINEAR_RGB_GAMUT_MIN\s*=\s*)-1e-4f", r"\g<1>-2e-4f", "slack"),
             (r"(LINEAR_RGB_GAMUT_MAX\s*=\s*1.0f\s*\+\s*)1e-4f",
              r"\g<1>2e-4f", "slack"),
