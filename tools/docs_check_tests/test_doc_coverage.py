@@ -216,6 +216,10 @@ class TestSilentDeclarations(unittest.TestCase):
             "// plain\nstruct PlainLine {};\n"
             "/* plain */\nstruct PlainBlock {};\n"
             "/// Detached doc.\n\nstruct Detached {};\n"
+            "int a; /**< Member. */\nstruct AfterBlock {};\n"
+            "int b; /*!< Member. */\nstruct AfterBangBlock {};\n"
+            "int c;\n///< Member.\nstruct AfterLine {};\n"
+            "int d;\n//!< Member.\ntemplate <typename T>\nconcept AfterBangLine = true;\n"
             "/// Attached doc.\nstruct DocumentedLine {};\n"
             "//! Attached doc.\ntemplate <typename T>\nconcept DocumentedConcept = true;\n"
             "/** Attached doc. */\nstruct DocumentedBlock {};\n"
@@ -223,7 +227,10 @@ class TestSilentDeclarations(unittest.TestCase):
             "struct Trailing {}; ///< Attached doc.\n"
             "struct TrailingBang {}; //!< Attached doc.\n",
         )
-        self.assertEqual([item.name for item in found], ["PlainLine", "PlainBlock", "Detached"])
+        self.assertEqual([item.name for item in found], [
+            "PlainLine", "PlainBlock", "Detached", "AfterBlock", "AfterBangBlock",
+            "AfterLine", "AfterBangLine",
+        ])
 
     def test_operator_contract_members_are_exempt_in_op_namespaces(self):
         declaration = "struct Params {};"

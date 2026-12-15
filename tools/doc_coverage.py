@@ -288,9 +288,10 @@ def silent_declarations(path: str, text: str) -> list[Undocumented]:
         gap = text[len(before):match.start()]
         if gap.count("\n") <= 1:
             if before.endswith("*/"):
-                if before[before.rfind("/*"):][:3] in ("/**", "/*!"):
+                opener = before[before.rfind("/*"):]
+                if opener.startswith(("/**", "/*!")) and opener[3:4] != "<":
                     continue
-            elif last.startswith(("///", "//!")):
+            elif last.startswith(("///", "//!")) and last[3:4] != "<":
                 continue
         trailing = text[match.end():].partition("\n")[0]
         if "///<" in trailing or "//!<" in trailing:
