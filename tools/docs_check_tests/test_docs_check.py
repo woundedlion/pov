@@ -537,6 +537,31 @@ class TestCommentSymbols(unittest.TestCase):
                 "core/ring.h:1: comment names `draw_ring`, which no code "
                 "spells"])
 
+    def test_wrapped_comment_spans_report_their_opening_lines(self):
+        path = PurePosixPath("core/use.cpp")
+        source = (
+            "// Calls `gone_call(const Input &,\n"
+            "/// const Prepared &)` and returns `GoneOutput`.\n"
+            "/** Calls `lost_call(int,\n"
+            " * bool)`.\n"
+            " * Returns `LostOutput`.\n"
+            " */\n"
+            "// Unmatched ` here.\n"
+            "//\n"
+            "// Names `RealOutput`.\n"
+            "int x; // Unmatched ` here.\n"
+            "int y; // Names `OtherOutput`.\n"
+        )
+        _, spans = dc.scan_symbols({path: source})
+        self.assertEqual([(line, span) for _, line, span in spans], [
+            (1, "gone_call(const Input &, const Prepared &)"),
+            (2, "GoneOutput"),
+            (3, "lost_call(int, bool)"),
+            (5, "LostOutput"),
+            (9, "RealOutput"),
+            (11, "OtherOutput"),
+        ])
+
     def test_excluding_every_source_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

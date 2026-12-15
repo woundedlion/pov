@@ -19,7 +19,7 @@ import posixpath
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
@@ -33,6 +33,7 @@ from docs_check_types import Fence, Issue
 from docs_check_markdown import (
     REFERENCE_DEFINITION_RE,
     MARKDOWN_ESCAPE_RE,
+    code_span_ranges,
     normalize_label,
     scan_code_spans,
     visible_lines,
@@ -1052,6 +1053,38 @@ def symbol_sources(root: Path, entries: set[PurePosixPath]) -> dict[PurePosixPat
         | _SYMBOL_INDEX_SUFFIXES or entry.name in _SYMBOL_INDEX_NAMES))
 
 
+def _comment_paragraphs(text: str, comments: list[tuple[int, str]]
+                        ) -> Iterator[tuple[int, str]]:
+    """Yields comment paragraphs with their opening line numbers."""
+    source_lines = text.split("\n")
+    lines = []
+    start = 0
+    previous_line = 0
+    previous_standalone = False
+    for line, comment in comments:
+        line_comment = comment.startswith("//")
+        standalone = line_comment and source_lines[line - 1].lstrip().startswith("//")
+        if lines and not (standalone and previous_standalone and line == previous_line + 1):
+            yield start, "\n".join(lines)
+            lines.clear()
+        body = (comment[2:].removeprefix("/") if line_comment else comment[2:-2])
+        for offset, raw in enumerate(body.split("\n")):
+            content = raw.strip()
+            if not line_comment:
+                content = content.removeprefix("*").lstrip()
+            if content:
+                if not lines:
+                    start = line + offset
+                lines.append(content)
+            elif lines:
+                yield start, "\n".join(lines)
+                lines.clear()
+        previous_standalone = standalone
+        previous_line = line
+    if lines:
+        yield start, "\n".join(lines)
+
+
 def scan_symbols(sources: dict[PurePosixPath, str]
                  ) -> tuple[set[str], list[tuple[PurePosixPath, int, str]]]:
     """Code words and comment spans of sources.
@@ -1071,10 +1104,10 @@ def scan_symbols(sources: dict[PurePosixPath, str]
         if (relative.suffix not in SYMBOL_COMMENT_SUFFIXES
                 or SYMBOL_COMMENT_EXCLUDED_RE.search(relative.as_posix())):
             continue
-        for line, comment in found:
-            for offset, comment_line in enumerate(comment.splitlines()):
-                spans.extend((relative, line + offset, span)
-                             for span in scan_code_spans(comment_line)[1])
+        for line, paragraph in _comment_paragraphs(text, found):
+            spans.extend((relative, line + paragraph.count("\n", 0, start),
+                          span.replace("\n", " "))
+                         for start, _, span in code_span_ranges(paragraph))
     return words, spans
 
 

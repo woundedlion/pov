@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from pathlib import PurePosixPath
 
 from docs_check_types import Fence, Issue, VisibleLine
@@ -52,10 +53,8 @@ def _is_escaped(text: str, index: int) -> bool:
     return backslashes % 2 == 1
 
 
-def scan_code_spans(line: str) -> tuple[str, list[str]]:
-    """Blanks every code span and returns the masked line plus the span bodies."""
-    masked = list(line)
-    spans = []
+def code_span_ranges(line: str) -> Iterator[tuple[int, int, str]]:
+    """Yields the start, exclusive end and body of each code span."""
     index = 0
     while index < len(line):
         if line[index] != "`" or _is_escaped(line, index):
@@ -69,10 +68,19 @@ def scan_code_spans(line: str) -> tuple[str, list[str]]:
         if close == -1:
             index = end_run
             continue
-        spans.append(line[end_run:close].strip())
-        for offset in range(index, close + len(marker)):
+        end = close + len(marker)
+        yield index, end, line[end_run:close].strip()
+        index = end
+
+
+def scan_code_spans(line: str) -> tuple[str, list[str]]:
+    """Blanks every code span and returns the masked line plus the span bodies."""
+    masked = list(line)
+    spans = []
+    for start, end, body in code_span_ranges(line):
+        spans.append(body)
+        for offset in range(start, end):
             masked[offset] = " "
-        index = close + len(marker)
     return "".join(masked), spans
 
 
