@@ -819,7 +819,8 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
     const float c = h_over_edge * inv;
     const float s = polygon.inradius * inv;
     float limit_sq = 0.0f;
-    const auto bound = [&](int edge, math::Vector cap, math::Vector other) {
+    const auto bound = [&](int edge, math::Vector cap,
+                           math::Vector other) HS_SIZE_FLASH_MEMBER {
       const auto n = polygon.normals[edge];
       const math::Vector inward{n.x * c, n.y * c, s};
       const math::Vector mid{-n.x * s, -n.y * s, c};
@@ -1669,7 +1670,7 @@ struct SphereKnotwork {
   /** @brief Checks the finite bounded knotwork recipe.
    * @param params Knotwork controls.
    * @return Whether preparation admits the recipe. */
-  static bool valid(const Params &params) {
+  HS_SIZE_FLASH_MEMBER static bool valid(const Params &params) {
     return parameter_in_range(params.weave, SPHERE_KNOTWORK_WEAVE) &&
            parameter_in_range(params.seed, PATTERN_SEED) &&
            parameter_in_range(params.line_thickness,
@@ -1786,7 +1787,7 @@ struct SphereKnotwork {
    * @param face_idx Containing face.
    * @param attributes Resolved attributes indexed by the candidate slot.
    * @param metrics Bound strand metrics when shading a fragment. */
-  HS_FLASH_MEMBER static void sample_full_scan(
+  HS_SIZE_FLASH_MEMBER static void sample_full_scan(
       knotwork_detail::FacePoint2D q, float u_x, float u_y, float u_z,
       float h_over_edge, const knotwork_detail::PolygonGeometry &polygon,
       const knotwork_detail::FaceWeave &weave, const Prepared &prepared,
@@ -1973,8 +1974,22 @@ struct SphereKnotwork {
   }
 
 private:
+  /** @brief Keep the face search loop resident for every sample.
+   * @param dir Unit query direction.
+   * @param table Face frames and antipodal pairs.
+   * @return Containing face and its projection. */
+  HS_HOT_ITCM_MEMBER static solid_face_detail::NearestFace
+  select_face(const math::Vector &dir, const PolygonSolidTable &table) {
+    return solid_face_detail::nearest_face(
+        dir,
+        [&](uint8_t f) -> const math::Vector & {
+          return table.faces[f].selector;
+        },
+        table.antipodes, table.pair_count, table.face_count);
+  }
+
   template <typename Material>
-  HS_HOT_ITCM_MEMBER static Sample
+  HS_HOT_FLASH_MEMBER static Sample
   sample_impl(const Coordinate &coordinate, const Prepared &prepared,
               const Metrics *fragments, const Material &material) {
     using namespace knotwork_detail;
@@ -1982,13 +1997,7 @@ private:
     const PolygonSolidTable &table = *prepared.table;
     const math::Vector &dir = coordinate.value();
 
-    const auto [face_idx, nearest] = solid_face_detail::nearest_face(
-        dir,
-        [&](uint8_t f) -> const math::Vector & {
-          return table.faces[f].selector;
-        },
-        table.antipodes, table.pair_count, table.face_count);
-
+    const auto [face_idx, nearest] = select_face(dir, table);
     const PolygonFaceFrame &face = table.faces[face_idx];
     const float dx_dot = math::dot(dir, face.ex);
     const float dy_dot = math::dot(dir, face.ey);
@@ -2021,6 +2030,13 @@ private:
     float min_strand_dist = 1.0e9f;
 
     const int sector = math::angular_sector(q.x, q.y, sides);
+    const auto &edge_normal = polygon.normals[sector];
+    const float edge_sin = (u_x * edge_normal.x + u_y * edge_normal.y) *
+                               table.side_cos_inradius[side_k] +
+                           u_z * table.side_sin_inradius[side_k];
+    const bool ornaments =
+        prepared.vertex_weave || shape.ornament() != KnotworkCenter::NONE;
+    const bool check_neighbor = edge_sin < prepared.join_limit;
     math::Vector u_eval{};
     const SectorSegHot *segments = nullptr;
     const PrecomputedGrid *grid = prepared.grids[weave_idx];
@@ -2068,13 +2084,20 @@ private:
         if (best_ref == NO_GRID)
           continue;
         const auto &seg = segments[best_ref];
-        const float h = math::spherical_arc_chord_param(best_ta, best_tb);
-        const float t = (static_cast<float>(seg.seg_idx) + h) * grid->t_step;
+        // A lone solid strand needs neither profile position nor weave height.
+        // Material coordinates come from the winning arc, independently of t.
+        float t = 0.0f, z = 0.0f;
+        if (near_count || it != refs + end || check_neighbor || ornaments ||
+            prepared.profile != KnotworkProfile::SOLID) {
+          const float h = math::spherical_arc_chord_param(best_ta, best_tb);
+          t = (static_cast<float>(seg.seg_idx) + h) * grid->t_step;
+          z = weave.sample_z(seg.band, t);
+        }
         int s_orig = static_cast<int>(seg.s_local) + sector;
         if (s_orig >= sides)
           s_orig -= sides;
         push_near(near, near_count,
-                  {sqrtf(best_d2), t, weave.sample_z(seg.band, t),
+                  {sqrtf(best_d2), t, z,
                    static_cast<int8_t>(s_orig * bands + seg.band),
                    static_cast<uint8_t>(s_orig), seg.band, best_ref});
       }
@@ -2084,19 +2107,13 @@ private:
                        SHADE ? attributes : nullptr, metrics);
     }
 
-    const auto &edge_normal = polygon.normals[sector];
-    const float edge_sin = (u_x * edge_normal.x + u_y * edge_normal.y) *
-                               table.side_cos_inradius[side_k] +
-                           u_z * table.side_sin_inradius[side_k];
-    if (edge_sin < prepared.join_limit)
+    if (check_neighbor)
       sample_cross_edge_join(dir, face_idx, sector, weave, prepared, near,
                              near_count, min_strand_dist,
                              SHADE ? attributes : nullptr, metrics);
 
-    if (__builtin_expect(prepared.vertex_weave ||
-                             shape.ornament() != KnotworkCenter::NONE,
-                         0)) {
-      const auto visit_ornaments = [&]() HS_HOT_FLASH_MEMBER {
+    if (__builtin_expect(ornaments, 0)) {
+      const auto visit_ornaments = [&]() HS_SIZE_FLASH_MEMBER {
         const float shadow_limit = prepared.shadow_limit;
         if (prepared.vertex_weave) {
           const auto a = polygon.vertices[sector],
@@ -2224,24 +2241,29 @@ private:
     };
     // The single, paired and layered paths share this shader on the device.
     const auto strand_value = [&](int i, StrandProfile profile, float hole)
-                                  HS_HOT_ITCM_MEMBER -> float {
-      const float scale_i = profile.scale;
-      const float outer_i = outer * scale_i;
-      float out_val = 0.0f;
-      if (prepared.output == KnotworkOutput::RIBBONS) {
-        const float inv_outer_i =
-            scale_i == 1.0f ? prepared.inv_outer
-                            : (outer_i > 1.0e-4f ? 1.0f / outer_i : 0.0f);
-        const float norm_d = hs::clamp(near[i].dist * inv_outer_i, 0.0f, 1.0f);
-        out_val = ribbon::value(prepared.profile, profile, norm_d, hole);
-      }
-      if (prepared.border > 0.0f)
-        out_val =
-            ribbon::border_value(out_val, prepared.border,
-                                 hs::clamp(near[i].dist / outer_i, 0.0f, 1.0f));
+                                  HS_HOT_FLASH_MEMBER -> float {
+      // A fragment transfer can replace the field without reading its shading.
+      const auto field = [&]() HS_HOT_INLINE {
+        const float scale_i = profile.scale;
+        const float outer_i = outer * scale_i;
+        float out_val = 0.0f;
+        if (prepared.output == KnotworkOutput::RIBBONS) {
+          const float inv_outer_i =
+              scale_i == 1.0f ? prepared.inv_outer
+                              : (outer_i > 1.0e-4f ? 1.0f / outer_i : 0.0f);
+          const float norm_d =
+              hs::clamp(near[i].dist * inv_outer_i, 0.0f, 1.0f);
+          out_val = ribbon::value(prepared.profile, profile, norm_d, hole);
+        }
+        if (prepared.border > 0.0f)
+          out_val = ribbon::border_value(
+              out_val, prepared.border,
+              hs::clamp(near[i].dist / outer_i, 0.0f, 1.0f));
+        return out_val;
+      };
       if constexpr (SHADE) {
         if (!metrics)
-          return out_val;
+          return field();
         const auto &candidate = near[i];
         Strand hit;
         if (candidate.grid_ref == NO_GRID) {
@@ -2253,10 +2275,10 @@ private:
           hit = metrics->ribbon(prepared, face_idx, candidate.side,
                                 candidate.band, position);
         }
-        out_val = material(out_val, hit.progress, hit.distance, hit.piece,
-                           hit.identity);
+        return material(field(), hit.progress, hit.distance, hit.piece,
+                        hit.identity);
       }
-      return out_val;
+      return field();
     };
     const auto strand_alpha_val =
         [&](int i, StrandProfile profile, float &out_a, float &out_val)

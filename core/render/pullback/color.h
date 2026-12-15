@@ -282,7 +282,17 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
                                                                      fraction);
       }
     }
-    const auto controls = palette_controls(sample, b);
+    const auto controls = [&]() HS_HOT_INLINE -> PaletteSampleControls {
+      if constexpr (std::same_as<FieldT, LayeredFieldSample>) {
+        if (identity_palette_controls(b))
+          return {sample.value, sample.coverage, 1.0f};
+        const auto mapped = map_layer(sample.value, b);
+        return {mapped.coordinate,
+                palette_base_opacity(sample, b) * mapped.alpha,
+                palette_gain(sample, b)};
+      } else
+        return palette_controls(sample, b);
+    }();
     const auto endpoint =
         [&](const GeneratedPaletteState &state) HS_HOT_INLINE {
           return apply_palette_endpoint_impl(sample, state, controls.value,

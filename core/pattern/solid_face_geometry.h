@@ -106,15 +106,29 @@ nearest_face(const math::Vector &dir, SelectorAt selector_at,
              const std::array<std::array<uint8_t, 2>, PAIR_CAP> &antipodes,
              uint8_t pair_count, uint8_t face_count) {
   if (pair_count != 0) {
-    const float first = math::dot(dir, selector_at(antipodes[0][0]));
-    NearestFace nearest{antipodes[0][first < 0.0f], fabsf(first)};
-    for (uint8_t pair = 1; pair < pair_count; ++pair) {
-      const float d = math::dot(dir, selector_at(antipodes[pair][0]));
-      const float ad = fabsf(d);
-      if (ad > nearest.projection)
-        nearest = {antipodes[pair][d < 0.0f], ad};
+    // Resolve the sign and fetch the opposite face only for the winning pair.
+    size_t best = 0;
+    const auto dot_at = [&](size_t pair) HS_HOT_INLINE {
+      return math::dot(dir, selector_at(antipodes[pair][0]));
+    };
+    float projection = dot_at(0);
+    const auto consider = [&](size_t pair, float d) HS_HOT_INLINE {
+      if (fabsf(d) > fabsf(projection)) {
+        projection = d;
+        best = pair;
+      }
+    };
+    // Overlap independent dot products, retaining first-face wins on ties.
+    size_t pair = 1;
+    for (; pair + 1 < pair_count; pair += 2) {
+      const float a = dot_at(pair);
+      const float b = dot_at(pair + 1);
+      consider(pair, a);
+      consider(pair + 1, b);
     }
-    return nearest;
+    if (pair < pair_count)
+      consider(pair, dot_at(pair));
+    return {antipodes[best][projection < 0.0f], fabsf(projection)};
   }
 
   NearestFace nearest{0, math::dot(dir, selector_at(0))};

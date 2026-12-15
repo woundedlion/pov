@@ -231,6 +231,17 @@ identity_palette_controls(const GeneratedPaletteState &state) {
          state.opacity_low == 1.0f && state.opacity_high == 1.0f;
 }
 
+/** @brief Share one copy of the mapping curves and gap profiles across layers.
+ * @param value Raw strand value.
+ * @param state Shared palette controls.
+ * @return Palette coordinate and opacity from the gap window. */
+HS_HOT_FLASH_MEMBER inline PaletteMappingSample
+map_layer(float value, const GeneratedPaletteState &state) {
+  return palette_mapping_sample(
+      value, state.mapping, state.mapping_frequency, state.mapping_offset,
+      state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
+}
+
 /** @brief Maps a two- or three-layer field sample into a composited color
  *         carrier.
  * @param sample Layered field sample with positive underlay coverage.
@@ -267,7 +278,7 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
     }
     return ColorSample{acc, sample, nullptr, sample.value, 0.0f, 1.0f};
   }
-  const auto top_map = palette_mapping(sample, state);
+  const auto top_map = map_layer(sample.value, state);
   const float top_palette_alpha =
       hs::lerp(state.opacity_low, state.opacity_high, sample.value) *
       top_map.alpha;
@@ -286,9 +297,7 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
   float under_palette_alpha = 0.0f;
   if (sample.under_coverage_q16 != 0u || sample.under2_trans1_q16 < 65535u) {
     const float uv = sample.under_value();
-    const auto under_map = palette_mapping_sample(
-        uv, state.mapping, state.mapping_frequency, state.mapping_offset,
-        state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
+    const auto under_map = map_layer(uv, state);
     under_palette_alpha =
         hs::lerp(state.opacity_low, state.opacity_high, uv) * under_map.alpha;
     if (sample.under_coverage_q16 != 0u) {
@@ -320,9 +329,7 @@ apply_generated_palette_layered(const LayeredFieldSample &sample,
         sample.coverage, top_palette_alpha, sample.under2_trans0());
     const float eff_trans1 = crossing_transmission(
         sample.under_coverage(), under_palette_alpha, sample.under2_trans1());
-    const auto u2_map = palette_mapping_sample(
-        u2v, state.mapping, state.mapping_frequency, state.mapping_offset,
-        state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
+    const auto u2_map = map_layer(u2v, state);
     const float u2_o = sample.under2_coverage() * eff_trans0 * eff_trans1 *
                        hs::lerp(state.opacity_low, state.opacity_high, u2v) *
                        u2_map.alpha;
