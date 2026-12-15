@@ -277,6 +277,10 @@ def pad_copper(pad, origin, rotation, stack):
     centre = (origin[0] + offset[0], origin[1] + offset[1])
     width, height = _xy(sexp.val(pad, "size"))
     angle = float(placement[2]) if len(placement) > 2 else 0.0
+    drill = sexp.val(pad, "drill", [])
+    if drill_offset := sexp.val(drill, "offset"):
+        dx, dy = rotate_point(_xy(drill_offset), angle)
+        centre = (centre[0] + dx, centre[1] + dy)
     shape = str(pad[3])
     names = [str(value) for value in sexp.val(pad, "layers")]
     layers = {name for name in expand_layers(names, stack) if name.endswith(".Cu")}

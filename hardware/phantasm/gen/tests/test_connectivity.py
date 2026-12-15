@@ -182,6 +182,24 @@ class ExactLandTests(unittest.TestCase):
                 self.assertTrue(land.touches(probe(inside)))
                 self.assertFalse(land.touches(probe(outside)))
 
+    def test_drill_offset_rotates_with_the_land(self):
+        pad = sexp.parse_one(
+            '(pad "1" thru_hole oval (at 2 1 90) (size 1.1 1.8) '
+            '(drill 0.6 (offset 0 0.4)) (layers "*.Cu"))')
+        land = connectivity.pad_copper(pad, (10, 20), 180, ["F.Cu"])
+        self.assertTrue(land.touches(probe((9.2, 19))))
+        self.assertFalse(land.touches(probe((7.3, 19))))
+        self.assertFalse(land.touches(probe((9.4, 19))))
+
+    def test_drill_offset_moves_custom_anchor_and_primitive_together(self):
+        pad = sexp.parse_one(
+            '(pad "1" thru_hole custom (at 0 0) (size 2 2) '
+            '(drill 0.6 (offset 0.4 0)) (layers "*.Cu") '
+            '(primitives (gr_line (start 0 0) (end 2 0) (width 0.1))))')
+        land = connectivity.pad_copper(pad, (0, 0), 0, ["F.Cu"])
+        self.assertFalse(land.touches(probe((-0.8, 0))))
+        self.assertTrue(land.touches(probe((2.4, 0))))
+
     def test_roundrect_corner_contacts_use_the_minkowski_radius(self):
         for angle, radius_field in ((0, ""), (0, "(roundrect_rratio 0.25)"),
                                     (37, "(roundrect_rratio 0.25)"),
