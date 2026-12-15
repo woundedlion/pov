@@ -944,6 +944,7 @@ struct SphereKnotwork {
   struct Prepared {
     const PolygonSolidTable *table = nullptr; ///< Cached solid face frames.
     knotwork_detail::StrandIdKey ids{}; ///< Routing and identity numbering.
+    float cell_denom = 1.0f;            ///< Solid-wide cell glow scale.
     float inner = 0.06f;                ///< Inward alpha fade start.
     float outer = 0.11f;                ///< Ribbon half-width.
     float inv_outer = 9.09f;            ///< Reciprocal ribbon half-width.
@@ -1152,6 +1153,10 @@ struct SphereKnotwork {
       face_weave = {};
       const auto solid = static_cast<KnotworkSolid>(params.solid);
       table = solids.get(solid, keep ? keep->table : nullptr);
+      cell_denom = fmaxf(
+          0.05f * table->edge_arc,
+          0.45f *
+              table->side_sin_inradius[table->max_sides - MIN_POLYGON_SIDES]);
       const uint32_t seed = static_cast<uint32_t>(lroundf(params.seed));
       const int bands = static_cast<int>(params.ports) + 1;
       const int ports = bands * 2;
@@ -1952,8 +1957,6 @@ private:
     const float u_x = dx_dot * table.side_edge_len[side_k];
     const float u_y = dy_dot * table.side_edge_len[side_k];
     const float u_z = nearest * table.side_height[side_k];
-    const float cell_denom =
-        fmaxf(0.05f * table.edge_arc, 0.45f * table.side_sin_inradius[side_k]);
 
     const float inner = prepared.inner;
     const float outer = prepared.outer;
@@ -2154,8 +2157,8 @@ private:
     }
 
     const auto glow = [&](float coverage) HS_HOT_INLINE -> Sample {
-      float cell =
-          hs::clamp((min_strand_dist - outer) / cell_denom, 0.0f, 1.0f);
+      float cell = hs::clamp((min_strand_dist - outer) / prepared.cell_denom,
+                             0.0f, 1.0f);
       if constexpr (SHADE)
         if (fragments) {
           const float edge =

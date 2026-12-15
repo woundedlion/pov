@@ -1430,6 +1430,43 @@ inline void test_shader_chain_knotwork_solid_reset() {
   }
 }
 
+/** @brief Both sides of a mixed-face edge map strand distance to the same glow. */
+inline void test_shader_chain_knotwork_cell_glow_scale() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  SphereKnotwork::Params params;
+  params.solid = static_cast<uint8_t>(KnotworkSolid::CUBOCTAHEDRON);
+  params.output = static_cast<uint8_t>(KnotworkOutput::CELL_GLOW);
+  const auto prepared = SphereKnotwork::prepare(params);
+  auto cache = std::make_unique<SphereKnotwork::MetricCache>();
+  const auto &metrics = cache->prepare(prepared);
+  const auto &table = *prepared.table;
+  const auto scale = [&](int face, int edge) {
+    const auto &frame = table.faces[face];
+    const auto &poly = (*table.polygons)[frame.sides - MIN_POLYGON_SIDES];
+    const auto mid = polygon_port(poly, edge, 0, 1);
+    const auto n = poly.normals[edge];
+    const auto ray =
+        knotwork_face_ray(frame, {mid.x + n.x * 1e-5f, mid.y + n.y * 1e-5f});
+    float denom = 0;
+    SphereKnotwork::sample(
+        ray, prepared, metrics,
+        [&](float value, float cell, float distance, float id, float) {
+          HS_EXPECT_EQ(id, static_cast<float>(face));
+          HS_EXPECT_TRUE(cell > 0 && cell < 1);
+          if (cell > 0)
+            denom = (sinf(distance + asinf(prepared.outer)) - prepared.outer) /
+                    cell;
+          return value;
+        });
+    HS_EXPECT_GT(denom, 0.0f);
+    return denom;
+  };
+  const auto twin = table.twins[table.face_he_offset[0]];
+  HS_EXPECT_NE(table.faces[0].sides, table.faces[twin.face].sides);
+  HS_EXPECT_NEAR(scale(0, 0), scale(twin.face, twin.edge), 1e-5f);
+}
+
 /** @brief Face weave cache rebuilds each face's shape after its clock wraps. */
 inline void test_shader_chain_knotwork_weave_cache_clock_wrap() {
   using namespace Pattern;
