@@ -532,11 +532,7 @@ inline void test_river_stones_modulation_morph() {
                                 .params.template get<"modulate">()
                                 .modulation.mechanic.amount;
   int clock = 0;
-  const auto draw = [&] {
-    pin_frame_clock(++clock);
-    effect.draw_frame();
-    effect.advance_display();
-  };
+  const auto draw = [&] { draw_pinned_frame(effect, ++clock); };
   for (size_t from : {0u, 1u}) {
     HS_CONTEXT("departing preset", static_cast<int>(from));
     while (effect.getPresetIndex() == from && clock < 2400)

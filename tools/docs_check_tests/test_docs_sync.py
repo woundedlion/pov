@@ -26,6 +26,22 @@ class TreeSync(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             return ds.sync_trees(text, paths, checkouts or {})
 
+    def test_directory_prose_tracks_child_stems(self):
+        text = ("<!-- docs-check: tree exhaustive -->\n```\n"
+                "└── core/  Engine (live, gone)\n```\n")
+        source = PurePosixPath("README.md")
+        paths = entries("core/live.h")
+        issues = dc.check_text(source, text, paths)
+        self.assertEqual(len(issues), 1)
+        self.assertIn("core/gone", issues[0].message)
+        after = self.sync(text, paths)
+        self.assertIn("Engine (live)", after)
+        self.assertNotIn("gone", after)
+        self.assertEqual(dc.check_text(source, after, paths), [])
+        issues = dc.check_text(source, after, entries("core/live.h", "core/extra.h"))
+        self.assertEqual(len(issues), 1)
+        self.assertIn("core/extra.h", issues[0].message)
+
     def test_new_paths_require_authored_descriptions(self):
         text = "<!-- docs-check: tree exhaustive -->\n```\n```\n"
         with self.assertRaisesRegex(ValueError, "role description for new.h"):

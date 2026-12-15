@@ -1871,6 +1871,20 @@ inline void test_pullback_field_curves() {
                snap_to.topology);
 }
 
+/** @brief Negative cube scale reverses coordinates and preserves edge distance. */
+inline void test_pullback_cubed_sphere_negative_scale() {
+  using Pullback::ProjectionCoverage::edge_fade;
+  const auto forward =
+      Pullback::Projection::cubed_sphere(math::X_AXIS, 1.0f, 0.0f, false, 1.0f);
+  const auto reverse = Pullback::Projection::cubed_sphere(math::X_AXIS, 1.0f,
+                                                          0.0f, false, -1.0f);
+  HS_EXPECT_EQ(reverse.coords.re, -forward.coords.re);
+  HS_EXPECT_EQ(reverse.coords.im, -forward.coords.im);
+  HS_EXPECT_EQ(reverse.provenance.fade_edge_distance,
+               forward.provenance.fade_edge_distance);
+  HS_EXPECT_EQ(edge_fade(reverse.provenance, 0.1f), 1.0f);
+}
+
 /** @brief Zero-width edge kernels select the defined hard-step endpoints. */
 inline void test_pullback_hard_edge_kernels() {
   using Pullback::Detail::smooth_ramp_or_step;
@@ -1889,15 +1903,6 @@ inline void test_pullback_hard_edge_kernels() {
 
   Pullback::ProjectionProvenance provenance{};
   using Pullback::ProjectionCoverage::edge_fade;
-  const auto forward =
-      Pullback::Projection::cubed_sphere(math::X_AXIS, 1.0f, 0.0f, false, 1.0f);
-  const auto reverse = Pullback::Projection::cubed_sphere(math::X_AXIS, 1.0f,
-                                                          0.0f, false, -1.0f);
-  HS_EXPECT_EQ(reverse.coords.re, -forward.coords.re);
-  HS_EXPECT_EQ(reverse.coords.im, -forward.coords.im);
-  HS_EXPECT_EQ(reverse.provenance.fade_edge_distance,
-               forward.provenance.fade_edge_distance);
-  HS_EXPECT_EQ(edge_fade(reverse.provenance, 0.1f), 1.0f);
   provenance.fade_edge_distance = 0.25f;
   HS_EXPECT_NEAR(edge_fade(provenance, 0.5f), 0.5f, 1e-6f);
   HS_EXPECT_EQ(edge_fade(provenance, 0.0f), 1.0f);
@@ -2015,6 +2020,7 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_dodecahedral_matrix_fold);
   HS_RUN(test_pullback_periodic_ripple);
   HS_RUN(test_pullback_ripple_supplied_center);
+  HS_RUN(test_pullback_ripple_clock_wrap);
   HS_RUN(test_pullback_ripple_burst_centers);
   HS_RUN(test_pullback_single_center_ripple_support);
   HS_RUN(test_pullback_radial_ripple_endpoint_reuse);
@@ -2037,6 +2043,7 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_lens_stack);
   HS_RUN(test_pullback_rank_skip_crossing);
   HS_RUN(test_pullback_field_curves);
+  HS_RUN(test_pullback_cubed_sphere_negative_scale);
   HS_RUN(test_pullback_hard_edge_kernels);
   HS_RUN(test_pullback_temporal_palette);
   HS_RUN(test_pullback_phase_tail_dispatch);

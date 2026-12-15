@@ -39,14 +39,10 @@ struct WarpMirrorBinding {
 struct AffineMirrorProvider {
   using Binding = WarpMirrorBinding;
   using FrameState = WarpMirrorFrame;
-  static const In::Op::AffineWarpParams &params(const FrameState &frame) {
-    return frame.affine;
-  }
   static PB::Warp::PreparedAffineSlot prepare(const FrameState &frame) {
     return PB::Warp::prepare(frame.affine, frame.phase, frame.rotation,
                              frame.lattice);
   }
-  static float phase(const FrameState &frame) { return frame.phase; }
   static bool path_length_required(const FrameState &) { return true; }
 };
 
@@ -72,7 +68,6 @@ struct VectorNoiseMirrorProvider {
   static PB::Warp::PreparedVectorNoiseSlot prepare(const FrameState &frame) {
     return PB::Warp::prepare(frame.vector_noise, frame.phase);
   }
-  static float phase(const FrameState &frame) { return frame.phase; }
   static const FastNoiseLite &noise(const FrameState &frame) {
     return *frame.noise;
   }
@@ -97,7 +92,6 @@ struct MirrorTileMirrorProvider {
   static PB::Warp::PreparedMirrorSlot prepare(const FrameState &frame) {
     return PB::Warp::prepare(frame.mirror, frame.phase);
   }
-  static float phase(const FrameState &frame) { return frame.phase; }
   static bool path_length_required(const FrameState &) { return true; }
 };
 
@@ -108,7 +102,6 @@ struct PolarChartMirrorProvider {
     return frame.polar;
   }
   static float phase(const FrameState &frame) { return frame.phase; }
-  static bool path_length_required(const FrameState &) { return true; }
 };
 
 struct CurlFlowMirrorProvider {

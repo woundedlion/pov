@@ -408,60 +408,44 @@ inline void test_ash_cloud_dodecahedral_lens() {
   }
 }
 
+static_assert(Involution<SMALL_W, SMALL_H>::authored_instance("source") ==
+              "sample");
+
+/** @brief Maximum per-channel difference for document parity.
+ * @tparam FX Effect type under test. */
+template <typename FX>
+inline constexpr int PARITY_CHANNEL_TOLERANCE = DOCUMENT_CHANNEL_TOLERANCE;
+/// Involution keeps single-step tolerance under fast math.
+template <>
+inline constexpr int PARITY_CHANNEL_TOLERANCE<Involution<SMALL_W, SMALL_H>> = 1;
+/// LiquidWindows keeps single-step tolerance under fast math.
+template <>
+inline constexpr int PARITY_CHANNEL_TOLERANCE<LiquidWindows<SMALL_W, SMALL_H>> =
+    1;
+/// Iridescence keeps single-step tolerance under fast math.
+template <>
+inline constexpr int PARITY_CHANNEL_TOLERANCE<Iridescence<SMALL_W, SMALL_H>> =
+    1;
+/// CosmicEyeball keeps single-step tolerance under fast math.
+template <>
+inline constexpr int PARITY_CHANNEL_TOLERANCE<CosmicEyeball<SMALL_W, SMALL_H>> =
+    1;
+/// KaleidoscopeHexOil keeps single-step tolerance under fast math.
+template <>
+inline constexpr int
+    PARITY_CHANNEL_TOLERANCE<KaleidoscopeHexOil<SMALL_W, SMALL_H>> = 1;
+/// RiverStones keeps single-step tolerance under fast math.
+template <>
+inline constexpr int PARITY_CHANNEL_TOLERANCE<RiverStones<SMALL_W, SMALL_H>> =
+    1;
+
 /** @brief Compares a product's typed and document-built rendering.
  * @tparam FX Effect type under test.
  */
 template <typename FX> inline void document_render_parity() {
   for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
-    composed_chain_tests::verify_export<FX>(index, DOCUMENT_CHANNEL_TOLERANCE);
-}
-
-/** @brief Checks Involution render parity and its authored source binding. */
-template <> inline void document_render_parity<Involution<SMALL_W, SMALL_H>>() {
-  using FX = Involution<SMALL_W, SMALL_H>;
-  static_assert(FX::authored_instance("source") == "sample");
-  composed_chain_tests::verify_export<FX>(0);
-}
-
-/** @brief Checks LiquidWindows parity within one channel value. */
-template <>
-inline void document_render_parity<LiquidWindows<SMALL_W, SMALL_H>>() {
-  composed_chain_tests::verify_export<LiquidWindows<SMALL_W, SMALL_H>>(0);
-}
-
-/** @brief Checks Iridescence parity within one channel value. */
-template <>
-inline void document_render_parity<Iridescence<SMALL_W, SMALL_H>>() {
-  composed_chain_tests::verify_export<Iridescence<SMALL_W, SMALL_H>>(0);
-}
-
-/** @brief Checks CosmicEyeball parity within one channel value. */
-template <>
-inline void document_render_parity<CosmicEyeball<SMALL_W, SMALL_H>>() {
-  composed_chain_tests::verify_export<CosmicEyeball<SMALL_W, SMALL_H>>(0);
-}
-
-/** @brief Checks all KaleidoscopeHexOil presets within one channel value. */
-template <>
-inline void document_render_parity<KaleidoscopeHexOil<SMALL_W, SMALL_H>>() {
-  using FX = KaleidoscopeHexOil<SMALL_W, SMALL_H>;
-  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
-    composed_chain_tests::verify_export<FX>(index);
-}
-
-/** @brief Checks all authored GridWarp presets. */
-template <> inline void document_render_parity<GridWarp<SMALL_W, SMALL_H>>() {
-  using FX = GridWarp<SMALL_W, SMALL_H>;
-  for (size_t index = 0; index < FX::authored_preset_count(); ++index)
-    composed_chain_tests::verify_export<FX>(index, DOCUMENT_CHANNEL_TOLERANCE);
-}
-
-/** @brief Checks all RiverStones presets within one channel value. */
-template <>
-inline void document_render_parity<RiverStones<SMALL_W, SMALL_H>>() {
-  using FX = RiverStones<SMALL_W, SMALL_H>;
-  for (size_t index = 0; index < FX::PRESET_IDS.size(); ++index)
-    composed_chain_tests::verify_export<FX>(index);
+    composed_chain_tests::verify_export<FX>(index,
+                                            PARITY_CHANNEL_TOLERANCE<FX>);
 }
 
 /** @brief GridWorms parity uses a fixture that aligns its twist clocks. */

@@ -18,19 +18,6 @@ namespace plot_scan_tests {
 // ============================================================================
 
 /**
- * @brief Full-precision azimuthal unprojection (libm).
- */
-inline math::Vector az_unproject_exact(float Px, float Py,
-                                       const math::Basis &b) {
-  float r = std::sqrt(Px * Px + Py * Py);
-  if (r < math::EPS_GEOMETRIC)
-    return b.v;
-  float th = std::atan2(Py, Px);
-  math::Vector axis = b.u * std::cos(th) + b.w * std::sin(th);
-  return b.v * std::cos(r) + axis * std::sin(r);
-}
-
-/**
  * @brief Great-circle angle between two unit vectors, accurate for tiny angles.
  */
 inline float az_arc_exact(const math::Vector &p, const math::Vector &q) {
@@ -136,11 +123,14 @@ inline void test_planar_arc_length_matches_fine_quadrature() {
     auto p2 = Plot::azimuthal_project(b, basis);
     constexpr int N = 2000;
     float fine = 0.0f;
-    math::Vector prev = az_unproject_exact(p1.x, p1.y, basis);
+    const auto point = [&](float x, float y) {
+      return disk_point(basis, std::hypot(x, y), std::atan2(y, x));
+    };
+    math::Vector prev = point(p1.x, p1.y);
     for (int i = 1; i <= N; ++i) {
       float t = static_cast<float>(i) / N;
-      math::Vector cur = az_unproject_exact(p1.x + (p2.x - p1.x) * t,
-                                            p1.y + (p2.y - p1.y) * t, basis);
+      math::Vector cur =
+          point(p1.x + (p2.x - p1.x) * t, p1.y + (p2.y - p1.y) * t);
       fine += az_arc_exact(prev, cur);
       prev = cur;
     }

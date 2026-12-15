@@ -16,6 +16,7 @@
 #include "core/render/sdf/csg.h"
 #include "core/render/sdf/shapes.h"
 #include "tests/sdf/common.h"
+#include "tests/sdf/interval_cull.h"
 
 namespace hs_test {
 namespace sdf_tests {
@@ -386,6 +387,52 @@ inline void test_polyline_multi_member_miss_clearance_lower_bound() {
   HS_EXPECT_GT(plane_bound_misses, 0);
   HS_EXPECT_GT(endpoint_bound_misses, 0);
   HS_EXPECT_GT(clip_misses, 0);
+}
+
+/** @brief Rotated scan bounds retain every interior pixel of a fresh arc. */
+inline void test_from_scan_rotated_retains_interior() {
+  constexpr int W = 144, H = 72;
+  constexpr float TH = 0.05f;
+  constexpr float PAD = TH + 3.0f * SDF::ANNULAR_ANGLE_PAD +
+                        SDF::SCAN_AZIMUTH_QUANTUM +
+                        static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
+  using LUT = math::TrigLUT<W, H>;
+  if (!LUT::initialized)
+    LUT::init();
+  const auto check = [&](const math::Vector &a, const math::Vector &b) {
+    const SDF::Line fresh(a, b, TH);
+    const auto rotated = SDF::Line::from_scan_rotated(
+        a, b, TH, cosf(PAD), sinf(PAD), math::angle_between(a, b));
+    std::vector<uint8_t> visited;
+    cull_visited<W, H>(rotated, visited);
+    int interior = 0;
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) {
+        const float sp = LUT::sin_phi[y];
+        const math::Vector p(sp * LUT::cos_theta_data()[x], LUT::cos_phi[y],
+                             sp * LUT::sin_theta[x]);
+        const float dist = SDF::distance_of(fresh, p).dist;
+        if (dist < 0) {
+          ++interior;
+          HS_EXPECT_TRUE(visited[y * W + x]);
+          HS_EXPECT_NEAR(SDF::distance_of(rotated, p).dist, dist, 1e-6f);
+        }
+      }
+    HS_EXPECT_GT(interior, 0);
+  };
+  for (int i = 0; i < 24; ++i) {
+    const auto mid = math::fib_spiral(24, 0.5f, i);
+    const auto tangent = math::cross(mid, math::X_AXIS).normalized();
+    const float half_arc = 0.04f + 0.0069f * i;
+    check(mid * cosf(half_arc) - tangent * sinf(half_arc),
+          mid * cosf(half_arc) + tangent * sinf(half_arc));
+  }
+  for (int pole : {-1, 1})
+    for (float tilt : {0.0f, 0.1f, 0.45f}) {
+      const math::Vector mid(sinf(tilt), pole * cosf(tilt), 0.0f);
+      const math::Vector side(0, 0, sinf(0.19f));
+      check(mid * cosf(0.19f) - side, mid * cosf(0.19f) + side);
+    }
 }
 
 /** @brief Line::from_scan_stored matches fresh Line distance and bounds within stored quantization bounds. */

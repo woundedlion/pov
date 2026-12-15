@@ -1385,8 +1385,16 @@ inline void check_temporal_roster_pixels(const char *name) {
     }
   });
   if constexpr (FX::HUE_ROTATION_LUT) {
-    if constexpr (std::is_same_v<FX, AlienCore<W, H>>)
-      HS_EXPECT_TRUE(initial.hue_rotation_lut == nullptr);
+    bool active_hue = false;
+    initial.params.visit([&]<typename Resource>(const auto &family) {
+      if constexpr (Resource::KIND == Pullback::ResourceKind::MODULATION) {
+        const auto &config = family.modulation;
+        active_hue |=
+            config.mechanic.kind == ColorModulation::Mechanic::HUE_ROTATION &&
+            ColorModulation::active(config.enabled, config.mechanic);
+      }
+    });
+    HS_EXPECT_EQ(initial.hue_rotation_lut != nullptr, active_hue);
     HS_EXPECT_EQ(history.previous.hue_rotation_lut == nullptr,
                  initial.hue_rotation_lut == nullptr);
     if (initial.hue_rotation_lut)
@@ -1539,9 +1547,7 @@ inline void test_mobius_grid_lens_follows_phase() {
   effect.init();
   ComposedHistory<FX> history;
   for (int draw = 0; draw < FX::LENS_PERIOD_FRAMES + 5; ++draw) {
-    pin_frame_clock(draw);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, draw);
     const auto current = effect.frame_for_test();
     const auto &endpoint = current.resources.template get<"lens">();
     const auto expected_endpoint = mobius_grid_b_at(draw + 1.0);

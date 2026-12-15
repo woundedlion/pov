@@ -410,9 +410,8 @@ inline void test_screen_balanced_spacing_follows_sampling_envelope() {
   constexpr float DENSITY_FLOOR = 0.5f;
   constexpr float DENSITY_INTEGRAL = 1.1278247916f;
   auto mapped = [](int index) {
-    const float radius_t =
-        (static_cast<float>(index) + 0.5f) / static_cast<float>(COUNT);
-    return ShapeShifterWhiteBox::screen_balanced_radius_t(radius_t);
+    return ShapeShifterWhiteBox::screen_balanced_radius_t(
+        midpoint_radius_t(index, COUNT));
   };
 
   const float equator_equivalent_count =
@@ -427,11 +426,10 @@ inline void test_screen_balanced_spacing_follows_sampling_envelope() {
                  1e-6f);
 
   for (int index = 0; index < COUNT; ++index) {
-    const float radius_t =
-        (static_cast<float>(index) + 0.5f) / static_cast<float>(COUNT);
+    const float radius_t = midpoint_radius_t(index, COUNT);
     const float opposite_radius_t = 1.0f - radius_t;
     HS_EXPECT_NEAR(
-        ShapeShifterWhiteBox::screen_balanced_radius_t(radius_t) +
+        mapped(index) +
             ShapeShifterWhiteBox::screen_balanced_radius_t(opposite_radius_t),
         1.0f, 1e-6f);
   }

@@ -899,31 +899,31 @@ inline void test_world_mobius_edit_enters_next_interval() {
   math::MobiusParams shift(1, 0, 1, 0, 0, 0, 1, 0);
   Render::MobiusPlacement placement(shift);
   placement.advance();
-  Filter::World::Mobius mob2(placement);
-  const math::Vector want = math::mobius_transform(v, shift);
+  Filter::World::Mobius mobius(placement);
+  const math::Vector committed = math::mobius_transform(v, shift);
   const auto plotted = [&] {
     math::Vector out{};
-    mob2.plot(
+    mobius.plot(
         v, Pixel(1, 1, 1), 0.0f, 1.0f,
         [&](const math::Vector &o, const Pixel &, float, float) { out = o; });
     return out;
   };
   shift.b.re = 2.0f;
-  HS_EXPECT_VEC(plotted(), want, 1e-6f);
+  HS_EXPECT_VEC(plotted(), committed, 1e-6f);
   placement.advance();
-  const math::Vector want3 = math::mobius_transform(v, shift);
-  HS_EXPECT_GT(math::distance_between(want3, want), 0.05f);
-  HS_EXPECT_VEC(plotted(), want3, 1e-6f);
+  const math::Vector edited = math::mobius_transform(v, shift);
+  HS_EXPECT_GT(math::distance_between(edited, committed), 0.05f);
+  HS_EXPECT_VEC(plotted(), edited, 1e-6f);
   hs_test::StubEffect fx(32, 16);
   Canvas canvas(fx);
-  HS_EXPECT_VEC(mob2.at_time(canvas, v, 0.35f),
+  HS_EXPECT_VEC(mobius.at_time(canvas, v, 0.35f),
                 placement.at(0.35f).to_display(v), 1e-6f);
   for (float scale : {0x1p40f, 0x1p-40f}) {
     shift = math::MobiusParams(scale, 0, 2 * scale, 0, 0, 0, scale, 0);
     placement.reset();
-    HS_EXPECT_VEC(plotted(), want3, 1e-6f);
+    HS_EXPECT_VEC(plotted(), edited, 1e-6f);
     HS_EXPECT_VEC(plotted(), placement.at(1.0f).to_display(v), 1e-6f);
-    HS_EXPECT_VEC(mob2.at_time(canvas, v, 0.5f), want3, 1e-6f);
+    HS_EXPECT_VEC(mobius.at_time(canvas, v, 0.5f), edited, 1e-6f);
   }
 }
 
@@ -933,11 +933,12 @@ inline void test_world_mobius_pipeline_parity() {
   math::MobiusParams shift(1, 0, 1, 0, 0, 0, 1, 0);
   Render::MobiusPlacement placement(shift);
   placement.advance();
-  Filter::World::Mobius mob2(placement);
-  math::Vector out2{};
-  mob2.plot(
-      v, Pixel(1, 1, 1), 0.0f, 1.0f,
-      [&](const math::Vector &o, const Pixel &, float, float) { out2 = o; });
+  Filter::World::Mobius mobius(placement);
+  math::Vector transformed{};
+  mobius.plot(v, Pixel(1, 1, 1), 0.0f, 1.0f,
+              [&](const math::Vector &o, const Pixel &, float, float) {
+                transformed = o;
+              });
   constexpr int W = 32, H = 16;
   std::array<Pixel, W * H> expected;
   {
@@ -945,7 +946,7 @@ inline void test_world_mobius_pipeline_parity() {
     Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipe;
     {
       Canvas canvas(fx);
-      pipe.plot(canvas, out2, Pixel(40000, 20000, 10000), 0.0f, 0.7f);
+      pipe.plot(canvas, transformed, Pixel(40000, 20000, 10000), 0.0f, 0.7f);
     }
     fx.advance_display();
     HS_EXPECT_GT(count_lit_canvas(fx), size_t{0});
@@ -956,7 +957,7 @@ inline void test_world_mobius_pipeline_parity() {
   {
     hs_test::StubEffect fx(W, H);
     Pipeline<W, H, Filter::World::Mobius, Filter::Screen::AntiAlias<W, H>> pipe(
-        mob2);
+        mobius);
     {
       Canvas canvas(fx);
       pipe.plot(canvas, v, Pixel(40000, 20000, 10000), 0.0f, 0.7f);

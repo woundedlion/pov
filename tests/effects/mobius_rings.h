@@ -361,6 +361,13 @@ inline void test_mobius_rings_conformal_and_counter_rotation() {
     const double radius_squared = std::exp(2.0 * log_radius);
     const double sphere_y = (radius_squared - 1.0) / (radius_squared + 1.0);
     HS_EXPECT_NEAR(std::cos(static_cast<double>(polar)), sphere_y, 5e-7);
+    if (coordinate >= 0.05f && coordinate <= 0.95f)
+      for (float phase : {0.0f, 0.25f, 0.6f, 0.95f}) {
+        const float coord = WB::conformal_coord(cosf(polar), phase);
+        HS_EXPECT_NEAR(
+            math::centered_remainder(coord - (coordinate - phase), 1.0f), 0.0f,
+            1e-5f);
+      }
     HS_EXPECT_LT(polar, previous);
     previous = polar;
   }

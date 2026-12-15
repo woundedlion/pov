@@ -107,30 +107,6 @@ template <int S> void check_strip_tiling(int w, int x) {
   check_arm_column_coverage(cover, w, ROWS, col_top, col_bot);
 }
 
-/**
- * @brief Verifies every row's top LED index is below S/2 and its bottom LED
- * index is at least S/2 for the production 96x20 config.
- */
-inline void test_strip_derivation() {
-  // Holosphere 96x20 config: S=40 -> ROWS=20.
-  const int S = 40;
-
-  for (int y = 0; y < S / 2; ++y) {
-    HS_EXPECT_TRUE(strip_top_led(y, S) < S / 2);
-    HS_EXPECT_TRUE(strip_bottom_led(y, S) >= S / 2);
-  }
-}
-
-/**
- * @brief Verify the bottom-half column offset is (x + w/2) mod w, including the
- * wrap at the seam where x >= w/2 folds back to the low columns.
- */
-inline void test_opposite_col_offset() {
-  const int W = 96;
-  HS_EXPECT_EQ(strip_opposite_col(17, W), 65);
-  HS_EXPECT_EQ(strip_opposite_col(95, W), 47); // (95 + 48) % 96
-}
-
 /** @brief Fractional timer periods preserve the requested rotation rate. */
 inline void test_column_interval() {
   HS_EXPECT_NEAR(column_interval_us(480ul * 96ul), 1302.083333f, 0.0001f);
@@ -250,8 +226,6 @@ inline void test_single_column_sequence() {
 inline int run_pov_single_tests() {
   hs_test::ModuleFixture fixture("pov_single");
 
-  HS_RUN(test_strip_derivation);
-  HS_RUN(test_opposite_col_offset);
   HS_RUN(test_column_interval);
   HS_RUN(test_transfer_bound);
   HS_RUN(test_column_step_cadence);

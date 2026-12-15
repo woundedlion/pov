@@ -20,12 +20,7 @@ namespace hs_test::animation_tests {
 /** @brief Internal-angle allowance for float drift after 600 cycles, radians. */
 constexpr float MOTION_WARP_TOL = 1e-4f;
 
-/**
- * @brief Verifies a repeating Motion does not drift across many cycles.
- * @details Compares a late cycle's rotation-invariant internal angles between
- * heads at fixed phases against the ideal Lissajous angles; a rigid drift
- * leaves them unchanged, so any growth is genuine warp.
- */
+/** @brief Repeating motion tracks the path across the seam and resists warp. */
 inline void test_motion_repeating_does_not_drift() {
   using Ori = math::Orientation<16>;
   constexpr int DURATION = 40;
@@ -49,14 +44,15 @@ inline void test_motion_repeating_does_not_drift() {
   for (int c = 0; c < CYCLES; ++c) {
     for (int fr = 1; fr <= DURATION; ++fr) {
       tl.step(fake_canvas());
+      if (c == 1 && fr < DURATION)
+        HS_EXPECT_VEC(o.orient(NODE_V),
+                      path.f(static_cast<float>(fr) / DURATION), 1e-3f);
       if (c == CYCLES - 1)
         late_heads[fr] = o.orient(NODE_V);
     }
   }
 
-  // Each phase's internal angle to the phase-1 anchor must match the ideal
-  // Lissajous internal angle; a rigid precession leaves these untouched, so any
-  // growth is genuine warp. Interior phases only (the boundary frame rewinds).
+  // Internal angles isolate warp from rigid rotation.
   const int ANCHOR = 1;
   const math::Vector ideal_anchor = path.f((float)ANCHOR / DURATION);
   float max_error = 0.0f;

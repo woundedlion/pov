@@ -51,10 +51,8 @@ template <int W, int H> struct PlacedScene {
    * @param s Progress in [0, 1].
    * @return Unit local point. */
   math::Vector ring_at(float s) const {
-    const float a = ring.phase_origin + 2.0f * math::PI_F * s;
-    return (basis.v * cosf(ring.polar()) +
-            (basis.u * cosf(a) + basis.w * sinf(a)) * sinf(ring.polar()))
-        .normalized();
+    return disk_point(ring.basis, ring.polar(),
+                      ring.phase_origin + 2.0f * math::PI_F * s);
   }
 
   /** @brief Material stride the placed ring draws with.

@@ -78,14 +78,28 @@ template <typename SimT> struct OwnedSim {
   }
 };
 
-/** @brief The workbench fits a full dwell of each preset in either stroke. */
+/** @brief The workbench fits each branch configuration for 480 frames in either stroke. */
 inline void test_workbench_preset_capacity() {
   OwnedSim<wasm_branch::WorkbenchBranchSim> owned(wasm_branch::ARENA_BYTES);
-  for (size_t i = 0; i < ForkFestFixture::PRESETS.size(); ++i) {
-    HS_CONTEXT(ForkFestFixture::PRESET_IDS[i].data());
+  struct Config {
+    const char *name;
+    const BranchingParams &params;
+  };
+  static constexpr Config CONFIGS[] = {
+      {"Storm", ForkFestFixture::STORM_PARAMS},
+      {"Relay", branch_configs::RELAY_PARAMS},
+      {"Tendrils", branch_configs::TENDRILS_PARAMS},
+      {"Cesaro", branch_configs::CESARO_PARAMS},
+      {"Vicsek", branch_configs::VICSEK_PARAMS},
+      {"Romanesco", branch_configs::ROMANESCO_PARAMS},
+      {"Lichtenberg", branch_configs::LICHTENBERG_PARAMS},
+      {"Mycelium", branch_configs::MYCELIUM_PARAMS},
+  };
+  for (const auto &config : CONFIGS) {
+    HS_CONTEXT(config.name);
     for (auto stroke : {BranchStroke::PLOT, BranchStroke::SCAN}) {
       HS_CONTEXT("stroke", static_cast<int>(stroke));
-      auto params = ForkFestFixture::PRESETS[i].params;
+      auto params = config.params;
       params.stroke = stroke;
       owned.sim->regrow(params);
       for (int frame = 0; frame < 480; ++frame)
@@ -740,8 +754,7 @@ inline void test_structural_commit_and_steered_reclaim() {
   bool new_root = false;
   for (const auto *block = sim.first_block(); block;
        block = sim.next_block(block))
-    new_root |= block->slot != 0xFFFFu &&
-                block->retired_count < block->run_count && !block->is_scan() &&
+    new_root |= block->is_live() && !block->is_scan() &&
                 block->fade_curve() == BranchFadeCurve::CRISP;
   HS_EXPECT_TRUE(new_root);
 }
@@ -809,7 +822,7 @@ inline void test_scan_metadata_invariants() {
   HS_EXPECT_TRUE(b->is_scan());
   bool checked_group = false;
   while (b) {
-    if (b->is_scan() && b->slot != 0xFFFFu) {
+    if (b->is_scan() && b->is_live()) {
       for (uint8_t r = b->retired_count; r < b->run_count; ++r) {
         const BranchRunHeader &rh = o.sim->run_header(*b, r);
         if (rh.is_dead() || rh.node_count == 0u)
@@ -864,7 +877,7 @@ inline void test_scan_metadata_invariants() {
   o.sim->regrow(p);
   bool checked_turn = false;
   for (b = o.sim->first_block(); b; b = o.sim->next_block(b)) {
-    if (!b->is_scan() || b->slot == 0xFFFFu)
+    if (!b->is_scan() || !b->is_live())
       continue;
     for (uint8_t r = b->retired_count; r < b->run_count; ++r) {
       const auto &run = o.sim->run_header(*b, r);
@@ -909,7 +922,7 @@ inline void test_scan_simplification_and_idle_frame() {
   for (int f = 0; f < 30; ++f) {
     o.sim->advance(1.0f);
     const BranchBlockHeader *b = o.sim->first_block();
-    if (!b || b->slot == 0xFFFFu || !b->is_scan())
+    if (!b || !b->is_live() || !b->is_scan())
       continue;
     const BranchRunHeader &rh = o.sim->run_header(*b, 0u);
     for (uint8_t k = 0u; k < rh.node_count; ++k) {
@@ -979,7 +992,7 @@ inline void test_relay_stagger_and_adaptive_subdivisions() {
   uint32_t distinct_bases = 0u;
   for (const BranchBlockHeader *b = relay_sim.sim->first_block(); b;
        b = relay_sim.sim->next_block(b)) {
-    if (b->slot == 0xFFFFu)
+    if (!b->is_live())
       continue;
     if (distinct_bases == 0u || b->base_time != prev_base) {
       ++distinct_bases;

@@ -55,14 +55,12 @@ inline void test_snub_bridge_icosahedron_classifies_like_registry() {
   constexpr size_t TEMP_HALF = sizeof(morph_temp_buf) / 2;
   Arena aux(morph_aux_buf, sizeof(morph_aux_buf));
 
-  const ConwayGraph::EdgeSpec *bridge = nullptr;
-  for (const auto &e : ConwayGraph::EDGES)
-    if (e.from_node == ConwayGraph::TETRAHEDRON &&
-        e.to_node == ConwayGraph::ICOSAHEDRON)
-      bridge = &e;
-  HS_EXPECT_TRUE(bridge != nullptr);
-  if (!bridge)
+  const int bridge_index = find_directed_edge(
+      ConwayGraph::EDGES, ConwayGraph::TETRAHEDRON, ConwayGraph::ICOSAHEDRON);
+  HS_EXPECT_GE(bridge_index, 0);
+  if (bridge_index < 0)
     return;
+  const auto &bridge = ConwayGraph::EDGES[bridge_index];
 
   PolyMesh icosa;
   {
@@ -71,7 +69,7 @@ inline void test_snub_bridge_icosahedron_classifies_like_registry() {
     PolyMesh tetra =
         Solids::simple_registry[ConwayGraph::TETRAHEDRON].generate(ta, tb);
     PolyMesh arrival =
-        run_edge_op(*bridge, tetra, ta, tb, bridge->t_to, bridge->twist_to);
+        run_edge_op(bridge, tetra, ta, tb, bridge.t_to, bridge.twist_to);
     MeshOps::clone(arrival, icosa, aux);
   }
 

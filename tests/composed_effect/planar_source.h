@@ -169,9 +169,7 @@ inline void test_cross_kind_source_morph() {
   HS_EXPECT_FALSE(effect.start_document_transition(0, 2));
   HS_EXPECT_TRUE(effect.start_document_transition(0, 1));
 
-  pin_frame_clock(1);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 1);
   const auto first = ComposedFrameWhiteBox::current_frame(effect);
   const auto &first_weights = first.resources.template get<"source">().weights;
   const float first_mix = math::ease_in_out_sin(
@@ -199,9 +197,7 @@ inline void test_cross_kind_source_morph() {
   const auto frames = Segue::Preset::frames(FX::preset_departure(0));
   auto penultimate = first;
   for (int index = 2; index <= frames; ++index) {
-    pin_frame_clock(index);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, index);
     if (index + 1 == frames)
       penultimate = ComposedFrameWhiteBox::current_frame(effect);
   }
@@ -221,9 +217,7 @@ inline void test_cross_kind_source_morph() {
                start.params.template get<"source_grid">().pattern_freq);
 
   HS_EXPECT_TRUE(effect.start_document_transition(0, 1));
-  pin_frame_clock(frames + 1);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, frames + 1);
   const auto mixed = ComposedFrameWhiteBox::current_frame(effect);
   HS_EXPECT_EQ(mixed.resources.template get<"source">().weights.exact,
                Selector::PlanarWeights::MIXED);

@@ -135,9 +135,7 @@ render_projection_probe(const Pullback::AtlasProjectionParams &projection) {
   params.template get<"projection">() = projection;
   ComposedFrameWhiteBox::set_params(effect, params);
   for (int frame = 0; frame < 3; ++frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame);
   }
   std::vector<Pixel> pixels;
   capture_frame<SMALL_W, SMALL_H>(effect, pixels);

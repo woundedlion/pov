@@ -1156,10 +1156,9 @@ inline void case_pipeline_ref_timed_erase_not_prepared() {
   (void)invalid;
 }
 
-/** @brief A Mobius placement accepts a nonsingular endpoint, then rejects one
- *         whose coefficients are proportional rows.
- * @param controls Live coefficients the case edits. */
-inline void mobius_placement_endpoint_fixture(math::MobiusParams &controls) {
+/** @brief A Mobius placement rejects a singular endpoint. */
+inline void case_mobius_placement_singular_endpoint() {
+  math::MobiusParams controls;
   Render::MobiusPlacement placement(controls);
   placement.advance();
   controls =
@@ -1169,12 +1168,6 @@ inline void mobius_placement_endpoint_fixture(math::MobiusParams &controls) {
     death_admitted();
   controls = math::MobiusParams(opaque(1.0f), 0, 1, 0, 1, 0, 1, 0);
   placement.advance();
-}
-
-/** @brief A Mobius placement rejects a singular endpoint. */
-inline void case_mobius_placement_singular_endpoint() {
-  math::MobiusParams controls;
-  mobius_placement_endpoint_fixture(controls);
 }
 
 /** @brief A Mobius placement rejects a nonfinite endpoint on reset(). */

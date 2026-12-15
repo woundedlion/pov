@@ -201,7 +201,8 @@ inline ChainPeaks replay_build_chain(const char *name,
     OpLeg::PaletteHandoff handoff{.bank = &bank.bank,
                                   .prev_face_palette = prev_pal_buf,
                                   .prev_faces = prev_faces,
-                                  .prev_face_centroid = prev_centroid};
+                                  .prev_face_centroid = prev_centroid,
+                                  .preserve_without_births = true};
 
     size_t drawn = 0;
     size_t leg_faces = 0;
@@ -317,8 +318,11 @@ inline ChainPeaks replay_build_chain(const char *name,
       }
     }
     peaks.blend_pairs = std::max(peaks.blend_pairs, landing.blend_pairs);
-    for (size_t f = 0; f < landing.faces; ++f)
+    for (size_t f = 0; f < landing.faces; ++f) {
       carried_to[f] = landing.landed_palette(f);
+      if (steps[k].op == Solids::Op::RELAX)
+        HS_EXPECT_EQ(carried_to[f], prev_pal_buf[f]);
+    }
 
     // Landing lives in the leg's arena-backed Transients; outlives `leg`.
     prev_landing = &landing;

@@ -485,12 +485,7 @@ inline void test_noise_product_field_bound_is_conservative() {
 // Animation::BallDrop — pole-to-pole traversal, envelope, slot reclaim
 // ============================================================================
 
-/**
- * @brief Verifies a spawned BallDrop traverses its bump from the frame's pole
- *        to the opposite pole along the requested meridian, with an envelope
- *        that rises monotonically to full strength at mid-fall and falls back
- *        to zero, and frees its pool slot on completion.
- */
+/** @brief BallDrop tracks the moving pole, settles its first step, and releases the slot after traversal. */
 inline void test_ball_drop_traverses_and_reclaims() {
   Timeline tl;
   hs_test::StubEffect fx(8, 8);
@@ -507,6 +502,9 @@ inline void test_ball_drop_traverses_and_reclaims() {
 
   tl.step(cv);
   balls.prepare_frame();
+  const auto &first = balls.active_params(0);
+  HS_EXPECT_VEC(first.previous_center, first.center, 0.0f);
+  HS_EXPECT_EQ(first.previous_envelope, first.envelope);
   const float early_bound = balls.field_bound();
   HS_EXPECT_GT(early_bound, 0.0f);
   // The full-envelope plateau reads with rounding jitter.
@@ -555,6 +553,11 @@ inline void test_ball_drop_traverses_and_reclaims() {
   HS_EXPECT_EQ(balls.field_bound(), 0.0f);
   HS_EXPECT_EQ(balls.active_count(), 0);
   HS_EXPECT_TRUE(balls.spawn(0, ori, POLE, 1.0f, DURATION) != nullptr);
+  tl.step(cv);
+  ori.set(math::make_rotation(math::X_AXIS, math::PI_F * 0.5f));
+  tl.step(cv);
+  balls.prepare_frame();
+  HS_EXPECT_VEC(balls.active_params(0).axis, math::Z_AXIS, 1e-5f);
 }
 
 // ============================================================================

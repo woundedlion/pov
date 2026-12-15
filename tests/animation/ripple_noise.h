@@ -35,6 +35,9 @@ inline void test_ripple_envelope_and_done_boundary() {
   const math::Vector CENTER(0.0f, 1.0f, 0.0f);
   const int DURATION = 20;
   Animation::Ripple ripple(params, CENTER, /*speed=*/0.2f, DURATION);
+  Animation::RippleParams half;
+  half.amplitude = 1.0f;
+  Animation::Ripple half_ripple(half, CENTER, 0.2f, DURATION);
 
   // Construction zeroes the live amplitude and seats the center.
   HS_EXPECT_NEAR(params.amplitude, 0.0f, 1e-6f);
@@ -45,6 +48,8 @@ inline void test_ripple_envelope_and_done_boundary() {
   bool phase_advances = true;
   for (int i = 0; i < DURATION; ++i) {
     ripple.step(fake_canvas());
+    half_ripple.step(fake_canvas());
+    HS_EXPECT_NEAR(half.amplitude, 0.5f * params.amplitude, 1e-6f);
     amps.push_back(params.amplitude);
     if (i < DURATION - 1 && params.phase <= prev_phase)
       phase_advances = false;

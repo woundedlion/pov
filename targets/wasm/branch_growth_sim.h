@@ -12,7 +12,7 @@
 
 namespace wasm_branch {
 
-/// Fixed-capacity branching simulation sized for all nine presets in Plot and Scan.
+/// Fixed-capacity branching simulation sized for ForkFest's test configurations in Plot and Scan.
 using WorkbenchBranchSim = Animation::BranchGrowth<144, 197632, 1536, 512, 768>;
 
 /// Session arena for the pool, handles, tips and events.

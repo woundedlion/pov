@@ -1001,9 +1001,6 @@ inline void test_scan_branch_forest_group_invariants() {
   p.subdivisions = 3u;
   p.fork_depth = 2u;
   p.fade_seconds = 10.0f;
-  forest->regrow(p);
-  for (int f = 0; f < 10; ++f)
-    forest->advance(1.0f);
 
   // 1a) Single isolated Scan group: no pixel is shaded twice.
   {

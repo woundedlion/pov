@@ -260,7 +260,8 @@ inline void surface_mask_case(OracleEffect &effect, const char *name) {
     }
 }
 
-inline void surface_mask_cases() {
+/** @brief Mask pruning preserves every rendered channel at all three poses. */
+inline void test_surface_mask_parity() {
   reset_globals();
   {
     OracleEffect effect;
@@ -291,9 +292,6 @@ inline void surface_mask_cases() {
   }
   hs::clear_mock_time();
 }
-
-/** @brief Mask pruning preserves every rendered channel at all three poses. */
-inline void test_surface_mask_parity() { surface_mask_cases(); }
 
 /** @brief Surface-compatible geometry reaches the continuous surface renderer
  * at preset indices 0 and 1. */

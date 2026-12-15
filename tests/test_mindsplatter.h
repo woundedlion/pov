@@ -765,7 +765,7 @@ inline void test_mindsplatter_clip_clear_display_parity() {
   using MS = MindSplatter<SMALL_W, SMALL_H>;
   std::vector<uint16_t> active;
   effects_tests::clip_clear_parity_one<MindSplatter>(
-      "MindSplatter saturated pool", 160,
+      "MindSplatter full lifetime", 160,
       [&](const MS &effect, int, int frame, bool full_clear) {
         const auto count = MindSplatterWhiteBox::active_particles(effect);
         if (full_clear) {

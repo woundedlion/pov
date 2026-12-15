@@ -1542,6 +1542,8 @@ inline void test_shader_chain_knotwork_ring_crossings() {
   maximal.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
   auto lines = std::make_unique<FaceWeave::Lines>();
   for (int center = 2; center <= 5; ++center) {
+    HS_CONTEXT("center", center);
+    int ring_visits = 0;
     maximal.center = static_cast<uint8_t>(center);
     maximal.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
     maximal.vertex = 0;
@@ -1562,6 +1564,7 @@ inline void test_shader_chain_knotwork_ring_crossings() {
               *lines, b, [&](float t, float x, float y, int other, bool over) {
                 if (other < RING_OTHER)
                   return;
+                ++ring_visits;
                 const int index = other - RING_OTHER;
                 const float dz =
                     weave->sample_z(b, t) -
@@ -1574,6 +1577,7 @@ inline void test_shader_chain_knotwork_ring_crossings() {
         }
       }
     }
+    HS_EXPECT_GT(ring_visits, 0);
   }
 }
 
@@ -1993,14 +1997,10 @@ expect_ring_half_width(const In::Op::SampleSphericalKnotwork::Prepared &prep,
   return false;
 }
 
-/** @brief Knotwork strands, rings, and ornaments maintain uniform spherical width, seam continuity, and CSR/full-scan parity. */
-inline void test_shader_chain_knotwork_uniform_spherical_thickness() {
+/** @brief Face scales preserve unit rays. */
+inline void test_shader_chain_knotwork_solid_scale() {
   using namespace Pattern;
   using namespace Pattern::knotwork_detail;
-  using Model = In::Op::SampleSphericalKnotwork;
-
-  // All 18 Platonic and Archimedean solids keep uniform edge lengths and
-  // side-bucket heights so face-local 3D directions maintain unit length.
   for (uint8_t s = 0;
        s <= static_cast<uint8_t>(KnotworkSolid::SNUB_DODECAHEDRON); ++s) {
     HS_CONTEXT("solid_uniformity", static_cast<int>(s));
@@ -2031,11 +2031,14 @@ inline void test_shader_chain_knotwork_uniform_spherical_thickness() {
       }
     }
   }
+}
 
-  // Binary-search geodesic half-width on S^2 across central and corner strands
-  // and across mixed-size faces on Platonic and Archimedean solids.
+/** @brief Strands have uniform geodesic half-width. */
+inline void test_shader_chain_knotwork_strand_half_width() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  using Model = In::Op::SampleSphericalKnotwork;
   auto grid_state = std::make_unique<Model::State>();
-  auto metrics = std::make_unique<SphereKnotwork::MetricSlots<1>>();
   for (KnotworkSolid solid :
        {KnotworkSolid::TETRAHEDRON, KnotworkSolid::CUBE,
         KnotworkSolid::TRUNCATED_TETRAHEDRON,
@@ -2139,9 +2142,14 @@ inline void test_shader_chain_knotwork_uniform_spherical_thickness() {
     HS_EXPECT_GE(probed, 4);
     HS_EXPECT_LE(max_w / min_w, 1.05f);
   }
+}
 
-  // RINGED_STAR center rings maintain uniform geodesic half-width across
-  // pentagons and hexagons on TRUNCATED_ICOSAHEDRON and on TETRAHEDRON.
+/** @brief Ringed stars preserve ring half-width across faces. */
+inline void test_shader_chain_knotwork_ringed_star_half_width() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  using Model = In::Op::SampleSphericalKnotwork;
+  auto grid_state = std::make_unique<Model::State>();
   for (KnotworkSolid solid :
        {KnotworkSolid::TETRAHEDRON, KnotworkSolid::TRUNCATED_ICOSAHEDRON}) {
     HS_CONTEXT("ring_solid", static_cast<int>(solid));
@@ -2179,9 +2187,14 @@ inline void test_shader_chain_knotwork_uniform_spherical_thickness() {
     }
     HS_EXPECT_GT(checked_rings, 0);
   }
+}
 
-  // CONCENTRIC and STAR center ornaments keep uniform geodesic half-width on
-  // TETRAHEDRON.
+/** @brief Concentric and star ornaments preserve half-width. */
+inline void test_shader_chain_knotwork_center_half_width() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  using Model = In::Op::SampleSphericalKnotwork;
+  auto grid_state = std::make_unique<Model::State>();
   for (KnotworkCenter center_kind :
        {KnotworkCenter::CONCENTRIC, KnotworkCenter::STAR}) {
     HS_CONTEXT("center_ornament", static_cast<int>(center_kind));
@@ -2248,112 +2261,119 @@ inline void test_shader_chain_knotwork_uniform_spherical_thickness() {
       HS_EXPECT_TRUE(checked_star);
     }
   }
+}
 
-  // Vertex LOOP ornament keeps uniform geodesic half-width and seam continuity
-  // across mixed triangle-hexagon faces on TRUNCATED_TETRAHEDRON.
-  {
-    Model::Params params{};
-    params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_TETRAHEDRON);
-    params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
-    params.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
-    params.motif = static_cast<uint8_t>(KnotworkMotif::PARALLEL);
-    params.vertex = static_cast<uint8_t>(KnotworkVertex::LOOP);
-    params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
-    params.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
-    params.weave = 1.0f;
-    params.line_thickness = 0.04f;
-    params.line_softness = 0.002f;
+/** @brief Vertex loops maintain width and seam continuity. */
+inline void test_shader_chain_knotwork_vertex_loop_width_and_seam() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  using Model = In::Op::SampleSphericalKnotwork;
+  auto grid_state = std::make_unique<Model::State>();
+  Model::Params params{};
+  params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_TETRAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+  params.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::PARALLEL);
+  params.vertex = static_cast<uint8_t>(KnotworkVertex::LOOP);
+  params.profile = static_cast<uint8_t>(KnotworkProfile::SOLID);
+  params.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
+  params.weave = 1.0f;
+  params.line_thickness = 0.04f;
+  params.line_softness = 0.002f;
 
-    const auto prep = Model::prepare({}, params, *grid_state);
-    const auto &tbl = *prep.table;
-    const float outer_rad = params.line_thickness * tbl.edge_arc;
-    const float inner_rad =
-        (params.line_thickness - params.line_softness) * tbl.edge_arc;
-    const float vert_scale =
-        fminf(0.72f, sinf(0.061f * tbl.edge_arc) / sinf(outer_rad));
-    const float expected_rad =
-        asinf(0.5f * vert_scale * (sinf(inner_rad) + sinf(outer_rad)));
-    const float psi_loop = 0.20f * tbl.edge_arc;
+  const auto prep = Model::prepare({}, params, *grid_state);
+  const auto &tbl = *prep.table;
+  const float outer_rad = params.line_thickness * tbl.edge_arc;
+  const float inner_rad =
+      (params.line_thickness - params.line_softness) * tbl.edge_arc;
+  const float vert_scale =
+      fminf(0.72f, sinf(0.061f * tbl.edge_arc) / sinf(outer_rad));
+  const float expected_rad =
+      asinf(0.5f * vert_scale * (sinf(inner_rad) + sinf(outer_rad)));
+  const float psi_loop = 0.20f * tbl.edge_arc;
 
-    uint8_t tri_f = 0;
-    while (tri_f < tbl.face_count && tbl.faces[tri_f].sides != 3)
-      ++tri_f;
-    HS_EXPECT_LT(tri_f, tbl.face_count);
-    const auto &poly_tri = (*tbl.polygons)[3 - MIN_POLYGON_SIDES];
-    const math::Vector v_axis =
-        knotwork_face_ray(tbl.faces[tri_f], poly_tri.vertices[0]).value();
-    const math::Vector pole =
-        fabsf(v_axis.y) < 0.95f ? math::Vector{0, 1, 0} : math::Vector{1, 0, 0};
-    const math::Vector t0 = math::cross(v_axis, pole).normalized();
-    const math::Vector t1 = math::cross(v_axis, t0);
+  uint8_t tri_f = 0;
+  while (tri_f < tbl.face_count && tbl.faces[tri_f].sides != 3)
+    ++tri_f;
+  HS_EXPECT_LT(tri_f, tbl.face_count);
+  const auto &poly_tri = (*tbl.polygons)[3 - MIN_POLYGON_SIDES];
+  const math::Vector v_axis =
+      knotwork_face_ray(tbl.faces[tri_f], poly_tri.vertices[0]).value();
+  const math::Vector pole =
+      fabsf(v_axis.y) < 0.95f ? math::Vector{0, 1, 0} : math::Vector{1, 0, 0};
+  const math::Vector t0 = math::cross(v_axis, pole).normalized();
+  const math::Vector t1 = math::cross(v_axis, t0);
 
-    bool checked_tri = false;
-    bool checked_hex = false;
-    bool checked_seam = false;
-    uint8_t prev_face = 255;
-    math::Vector prev_center{};
-    const auto nearest = [&](const math::Vector &dir) {
-      return solid_face_detail::nearest_face(
-          dir,
-          [&](uint8_t idx) -> const math::Vector & {
-            return tbl.faces[idx].selector;
-          },
-          tbl.antipodes, tbl.pair_count, tbl.face_count);
-    };
-    for (int step = 0; step < 72; ++step) {
-      const float ang =
-          math::TWO_PI_F * static_cast<float>(step) * (1.0f / 72.0f);
-      const math::Vector tangent = t0 * cosf(ang) + t1 * sinf(ang);
-      const math::Vector dir_ring =
-          (v_axis * cosf(psi_loop) + tangent * sinf(psi_loop)).normalized();
-      const auto nf = nearest(dir_ring);
-      const uint8_t cur_sides = tbl.faces[nf.index].sides;
+  bool checked_tri = false;
+  bool checked_hex = false;
+  bool checked_seam = false;
+  uint8_t prev_face = 255;
+  math::Vector prev_center{};
+  const auto nearest = [&](const math::Vector &dir) {
+    return solid_face_detail::nearest_face(
+        dir,
+        [&](uint8_t idx) -> const math::Vector & {
+          return tbl.faces[idx].selector;
+        },
+        tbl.antipodes, tbl.pair_count, tbl.face_count);
+  };
+  for (int step = 0; step < 72; ++step) {
+    const float ang =
+        math::TWO_PI_F * static_cast<float>(step) * (1.0f / 72.0f);
+    const math::Vector tangent = t0 * cosf(ang) + t1 * sinf(ang);
+    const math::Vector dir_ring =
+        (v_axis * cosf(psi_loop) + tangent * sinf(psi_loop)).normalized();
+    const auto nf = nearest(dir_ring);
+    const uint8_t cur_sides = tbl.faces[nf.index].sides;
 
-      if (prev_face != 255 && cur_sides != tbl.faces[prev_face].sides &&
-          !checked_seam) {
-        auto a = prev_center, b = dir_ring;
-        for (int i = 0; i < 8; ++i) {
-          const auto mid = (a + b).normalized();
-          if (nearest(mid).index == prev_face)
-            a = mid;
-          else
-            b = mid;
-        }
-        HS_EXPECT_EQ(nearest(a).index, prev_face);
-        HS_EXPECT_EQ(nearest(b).index, nf.index);
-        const auto s_a = Model::run({a, 0.0f}, {}, params, prep);
-        const auto s_b = Model::run({b, 0.0f}, {}, params, prep);
-        HS_EXPECT_GT(s_a.coverage, 0.95f);
-        HS_EXPECT_NEAR(s_a.coverage, s_b.coverage, 0.02f);
-        checked_seam = true;
+    if (prev_face != 255 && cur_sides != tbl.faces[prev_face].sides &&
+        !checked_seam) {
+      auto a = prev_center, b = dir_ring;
+      for (int i = 0; i < 8; ++i) {
+        const auto mid = (a + b).normalized();
+        if (nearest(mid).index == prev_face)
+          a = mid;
+        else
+          b = mid;
       }
-      prev_face = nf.index;
-      prev_center = dir_ring;
-
-      const auto sample_psi = [&](float psi) {
-        const math::Vector dir =
-            (v_axis * cosf(psi) + tangent * sinf(psi)).normalized();
-        return Model::run({dir, 0.0f}, {}, params, prep).coverage;
-      };
-      const float outside = psi_loop - expected_rad * 1.45f;
-      if (sample_psi(psi_loop) < 0.99f || sample_psi(outside) > 0.01f)
-        continue;
-      const float measured =
-          psi_loop - half_coverage_crossing(sample_psi, psi_loop, outside);
-      HS_EXPECT_NEAR(measured, expected_rad,
-                     fmaxf(0.002f, expected_rad * 0.03f));
-      if (cur_sides == 3)
-        checked_tri = true;
-      else if (cur_sides == 6)
-        checked_hex = true;
+      HS_EXPECT_EQ(nearest(a).index, prev_face);
+      HS_EXPECT_EQ(nearest(b).index, nf.index);
+      const auto s_a = Model::run({a, 0.0f}, {}, params, prep);
+      const auto s_b = Model::run({b, 0.0f}, {}, params, prep);
+      HS_EXPECT_GT(s_a.coverage, 0.95f);
+      HS_EXPECT_NEAR(s_a.coverage, s_b.coverage, 0.02f);
+      checked_seam = true;
     }
-    HS_EXPECT_TRUE(checked_tri);
-    HS_EXPECT_TRUE(checked_hex);
-    HS_EXPECT_TRUE(checked_seam);
-  }
+    prev_face = nf.index;
+    prev_center = dir_ring;
 
-  // CSR grid fast path matches full-scan fallback across Platonic and
-  // Archimedean solids including RINGED_STAR and deformed SPIRAL/TRISKELE.
+    const auto sample_psi = [&](float psi) {
+      const math::Vector dir =
+          (v_axis * cosf(psi) + tangent * sinf(psi)).normalized();
+      return Model::run({dir, 0.0f}, {}, params, prep).coverage;
+    };
+    const float outside = psi_loop - expected_rad * 1.45f;
+    if (sample_psi(psi_loop) < 0.99f || sample_psi(outside) > 0.01f)
+      continue;
+    const float measured =
+        psi_loop - half_coverage_crossing(sample_psi, psi_loop, outside);
+    HS_EXPECT_NEAR(measured, expected_rad, fmaxf(0.002f, expected_rad * 0.03f));
+    if (cur_sides == 3)
+      checked_tri = true;
+    else if (cur_sides == 6)
+      checked_hex = true;
+  }
+  HS_EXPECT_TRUE(checked_tri);
+  HS_EXPECT_TRUE(checked_hex);
+  HS_EXPECT_TRUE(checked_seam);
+}
+
+/** @brief The sector grid matches a full scan. */
+inline void test_shader_chain_knotwork_grid_parity() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  using Model = In::Op::SampleSphericalKnotwork;
+  auto grid_state = std::make_unique<Model::State>();
   for (KnotworkSolid solid :
        {KnotworkSolid::TETRAHEDRON, KnotworkSolid::TRUNCATED_TETRAHEDRON,
         KnotworkSolid::TRUNCATED_OCTAHEDRON, KnotworkSolid::ICOSAHEDRON}) {
@@ -2388,10 +2408,15 @@ inline void test_shader_chain_knotwork_uniform_spherical_thickness() {
       }
     }
   }
+}
 
-  // Shared mixed-face edges (triangle-hexagon, square-hexagon) keep seam-free
-  // coverage across the edge including off-centerline width fringes and
-  // slanted SPIRAL/TRISKELE cross-edge joins.
+/** @brief Coverage is continuous across mixed-face edges. */
+inline void test_shader_chain_knotwork_mixed_face_seams() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  using Model = In::Op::SampleSphericalKnotwork;
+  auto grid_state = std::make_unique<Model::State>();
+  auto metrics = std::make_unique<SphereKnotwork::MetricSlots<1>>();
   for (KnotworkSolid solid : {KnotworkSolid::TRUNCATED_TETRAHEDRON,
                               KnotworkSolid::TRUNCATED_OCTAHEDRON}) {
     HS_CONTEXT("seam_solid", static_cast<int>(solid));

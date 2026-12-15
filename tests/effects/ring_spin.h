@@ -30,7 +30,41 @@ struct RingSpinWhiteBox {
     return fx.trail_half_width(
         0.0f, math::coarse_pixel_pitch<DEFAULT_W, DEFAULT_H>());
   }
+
+  /** @brief Trail slots sweep from the previous frame at matching ages. */
+  static void check_previous_axes() {
+    reset_globals();
+    pin_frame_clock(0);
+    RS fx;
+    fx.init();
+    for (int frame = 1; frame <= RS::TRAIL_LENGTH; ++frame)
+      draw_pinned_frame(fx, frame);
+    const auto &trail = fx.rings[0].trail;
+    const auto previous = trail;
+    draw_pinned_frame(fx, RS::TRAIL_LENGTH + 1);
+    bool moved = false;
+    for (size_t record = 1; record < trail.length(); ++record) {
+      const auto &frame = trail.get(record);
+      const size_t age = trail.length() - 1 - record;
+      const auto &prior = previous.get(previous.length() - 1 - age);
+      if (frame.length() < 2)
+        continue;
+      for (int sub = 0; sub < frame.length(); ++sub) {
+        const float fraction = static_cast<float>(sub) / (frame.length() - 1);
+        const auto expected =
+            math::rotate(math::Y_AXIS, prior.sample(fraction));
+        HS_EXPECT_VEC(RS::previous_axis(trail, record, sub), expected, 1e-5f);
+        moved |= (frame.orient(math::Y_AXIS, sub) - expected).length() > 1e-5f;
+      }
+    }
+    HS_EXPECT_TRUE(moved);
+  }
 };
+
+/** @brief Ring trail sweeps start at the previous frame's axes. */
+inline void test_ringspin_previous_axes() {
+  RingSpinWhiteBox::check_previous_axes();
+}
 
 /** @brief Strobe configuration preserves a nonblack RingSpin render. */
 inline void test_ringspin_strobe_configuration_preserves_rendering() {

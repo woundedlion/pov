@@ -4,7 +4,6 @@
  */
 #pragma once
 
-#include "core/math/scalar_kernels.h"
 #include "effects/Galaxies.h"
 #include "tests/effects/fixture.h"
 
@@ -20,7 +19,6 @@ struct GalaxiesWhiteBox {
 
   static constexpr int NUM_GALAXIES = FX<1, 1>::NUM_GALAXIES;
   static constexpr float SPEED_JITTER = FX<1, 1>::SPEED_JITTER;
-  static constexpr float CORE_FADE_RADIUS = FX<1, 1>::CORE_FADE_RADIUS;
   static constexpr float INNER_RADIUS = FX<1, 1>::INNER_RADIUS;
   static constexpr float RING_RADIUS = FX<1, 1>::RING_RADIUS;
   static constexpr float ARM_JITTER = FX<1, 1>::ARM_JITTER;
@@ -88,30 +86,22 @@ struct GalaxiesWhiteBox {
   }
 };
 
-/** @brief Core opacity rises monotonically and stays within 0.02 of the two-cap reference. */
+/** @brief Core opacity rises monotonically and symmetrically. */
 inline void test_galaxies_core_fade() {
   using WB = GalaxiesWhiteBox;
-  constexpr float REFERENCE_ANGULAR_CAP = 0.035f;
-  constexpr float REFERENCE_CHORD_CAP = 0.03f;
   HS_EXPECT_EQ(WB::core_fade(-1.0f), 0.0f);
   HS_EXPECT_EQ(WB::core_fade(0.0f), 0.0f);
   HS_EXPECT_EQ(WB::core_fade(1.0f), 1.0f);
   HS_EXPECT_EQ(WB::core_fade(2.0f), 1.0f);
   HS_EXPECT_NEAR(WB::core_fade(0.5f), 0.5f, 1e-7f);
-  const float inv_span = 1.0f / (1.0f - cosf(WB::CORE_FADE_RADIUS));
   float previous = 0.0f;
   for (int i = 0; i <= 1000; ++i) {
-    const float angle = i * (REFERENCE_ANGULAR_CAP / 1000.0f);
-    const float cos_distance = cosf(angle);
-    const float actual = WB::core_fade((1.0f - cos_distance) * inv_span);
-    const float reference =
-        math::quintic_kernel(angle / REFERENCE_ANGULAR_CAP) *
-        math::quintic_kernel((1.0f - cos_distance) /
-                             (1.0f - cosf(REFERENCE_CHORD_CAP)));
+    const float t = static_cast<float>(i) / 1000.0f;
+    const float actual = WB::core_fade(t);
     HS_EXPECT_GE(actual, previous);
     HS_EXPECT_GE(actual, 0.0f);
+    HS_EXPECT_NEAR(actual + WB::core_fade(1.0f - t), 1.0f, 1e-6f);
     HS_EXPECT_LE(actual, 1.0f);
-    HS_EXPECT_NEAR(actual, reference, 0.02f);
     previous = actual;
   }
 }

@@ -252,10 +252,10 @@ inline void test_mesh_capture_vertex() {
                  begin = Scan::vertex_column(vertex(0.0f), time, 0.0f, W);
   calls = 0;
   const auto captured = Scan::capture_vertex(begin, end, 0.25f, W, vertex);
+  HS_EXPECT_EQ(calls, 1);
   const float SOLVED = START / (math::PI_F - STEP);
   const auto expected = vertex(SOLVED);
   HS_EXPECT_LT(math::distance_squared(captured, expected), 1e-8f);
-  HS_EXPECT_EQ(calls, 2);
   HS_EXPECT_NEAR(math::dot(captured, captured), 1.0f, 1e-6f);
   // A fast vertex turning at a steady rate is captured where its column
   // meets the column's time.
@@ -570,21 +570,23 @@ inline void test_endpoint_history_start() {
     const auto none = Scan::EndpointCamera::none();
     uint8_t moving[3];
     uint16_t columns[3];
-    bool active;
     {
       ScratchScope a(scratch_arena_a), b(scratch_arena_b);
       const auto plan =
           Scan::plan_motion<W>(canvas, mesh, path, bound, still, none,
                                scratch_arena_b, scratch_arena_a);
-      active = plan.active;
+      HS_EXPECT_TRUE(plan.active);
+      if (!plan.active)
+        return;
       std::copy_n(plan.moving, 3, moving);
       std::copy_n(plan.start, 3, columns);
     }
     const auto plan =
         Scan::plan_motion<W>(canvas, mesh, path, bound, still, none,
                              scratch_arena_b, scratch_arena_a, &known);
-    HS_EXPECT_TRUE(active);
-    HS_EXPECT_EQ(plan.active, active);
+    HS_EXPECT_TRUE(plan.active);
+    if (!plan.active)
+      return;
     for (size_t i = 0; i < 3; ++i) {
       HS_EXPECT_EQ(plan.moving[i], moving[i]);
       // The packed start lands within a column unit of the evaluated one.

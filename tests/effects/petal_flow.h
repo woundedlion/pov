@@ -188,6 +188,7 @@ inline void test_petalflow_spawn_gap_bounded() {
     pf.draw_frame();
     pf.advance_display();
     const float gap = WB::gap(pf);
+    HS_EXPECT_NEAR(WB::youngest_rho(pf) - WB::start_rho(), gap, 1e-5f);
     HS_EXPECT_GE(gap, 0.0f);
     HS_EXPECT_LT(gap, spacing); // accumulator never runs away past one spacing
     const float hue = WB::next_hue(pf);

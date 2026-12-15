@@ -1084,16 +1084,11 @@ inline void test_reversing_edge_history() {
   }
 }
 
-/** @brief Records ages and projected positions before screen antialiasing. */
+/** @brief Records the age of each screen sample and forwards it. */
 struct ColumnAgeProbe : Filter::Is2D {
-  /** @brief One projected sample before AA taps. */
-  struct Sample {
-    math::PixelCoords position; ///< Projected sample center.
-    float age;                  ///< Interpolated source age.
-  };
-  std::vector<Sample> &samples; ///< Borrowed sample log.
+  std::vector<float> &samples; ///< Borrowed sample log.
   /** @brief Binds the sample log. */
-  explicit ColumnAgeProbe(std::vector<Sample> &samples) : samples(samples) {}
+  explicit ColumnAgeProbe(std::vector<float> &samples) : samples(samples) {}
   /** @brief Records and forwards one screen sample.
    * @tparam Pass Downstream stage.
    * @param x,y Projected position.
@@ -1102,7 +1097,7 @@ struct ColumnAgeProbe : Filter::Is2D {
   template <typename Pass>
   void plot(float x, float y, const Pixel &color, float age, float alpha,
             Pass &&pass) {
-    samples.push_back({{x, y}, age});
+    samples.push_back(age);
     pass(x, y, color, age, alpha);
   }
 };
@@ -1113,14 +1108,14 @@ inline void test_column_uniform_color_preserves_age() {
   const ScopedTemporalSampling sampling(true);
   auto run = []<bool CUT>() {
     std::vector<Pixel> reference;
-    std::vector<ColumnAgeProbe::Sample> reference_samples;
+    std::vector<float> reference_samples;
     uint32_t reference_calls = 0;
     const math::Vector vertices[] = {math::pixel_to_vector<W, H>(42.3f, 41.4f),
                                      math::pixel_to_vector<W, H>(83.2f, 69.8f)};
     const auto rotation = math::make_rotation(math::Y_AXIS, math::PI_F);
     for (bool uniform : {false, true}) {
       hs_test::StubEffect effect(W, H);
-      std::vector<ColumnAgeProbe::Sample> samples;
+      std::vector<float> samples;
       auto pipeline = [&] {
         if constexpr (CUT)
           return Pipeline<W, H, Filter::Screen::AntiAlias<W, H>,
@@ -1201,12 +1196,12 @@ inline void test_column_uniform_color_preserves_age() {
       for (size_t i = 0; i < samples.size(); ++i) {
         if constexpr (!CUT) {
           const float fraction = float(i) / float(samples.size() - 1);
-          HS_EXPECT_NEAR(samples[i].age, 3.0f + 4.0f * fraction, 0.00001f);
+          HS_EXPECT_NEAR(samples[i], 3.0f + 4.0f * fraction, 0.00001f);
         } else {
-          HS_EXPECT_GE(samples[i].age, 3.0f);
-          HS_EXPECT_LE(samples[i].age, 7.0f);
+          HS_EXPECT_GE(samples[i], 3.0f);
+          HS_EXPECT_LE(samples[i], 7.0f);
         }
-        largest_age = fmaxf(largest_age, samples[i].age);
+        largest_age = fmaxf(largest_age, samples[i]);
       }
       HS_EXPECT_GT(largest_age, 6.0f);
       if (!uniform) {
@@ -1220,7 +1215,7 @@ inline void test_column_uniform_color_preserves_age() {
       HS_EXPECT_EQ(samples.size(), reference_samples.size());
       for (size_t i = 0; i < std::min(samples.size(), reference_samples.size());
            ++i)
-        HS_EXPECT_EQ(samples[i].age, reference_samples[i].age);
+        HS_EXPECT_EQ(samples[i], reference_samples[i]);
       HS_EXPECT_EQ(pixels.size(), reference.size());
       for (size_t i = 0; i < reference.size(); ++i) {
         HS_EXPECT_EQ(pixels[i].r, reference[i].r);

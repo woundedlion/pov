@@ -137,26 +137,16 @@ template <typename Check> inline void with_stretch_faces(Check check) {
   constexpr int H = 144;
   const math::Basis basis =
       math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
-  math::Vector verts[6];
+  math::Vector small_verts[3], large_verts[3];
   uint16_t small_idx[3], large_idx[3];
-  for (int i = 0; i < 3; ++i) {
-    const float a = (2.0f * math::PI_F * static_cast<float>(i)) / 3.0f;
-    const auto ring = [&](float polar) {
-      return (basis.v * cosf(polar) +
-              (basis.u * cosf(a) + basis.w * sinf(a)) * sinf(polar))
-          .normalized();
-    };
-    verts[i] = ring(0.15f);
-    verts[i + 3] = ring(0.90f);
-    small_idx[i] = static_cast<uint16_t>(i);
-    large_idx[i] = static_cast<uint16_t>(i + 3);
-  }
+  build_regular_face(basis, 3, 0.15f, 0.0f, small_verts, small_idx, 0.0f);
+  build_regular_face(basis, 3, 0.90f, 0.0f, large_verts, large_idx, 0.0f);
   static SDF::FaceScratchBuffer small_scratch, large_scratch;
-  const SDF::PreparedFace small(std::span<const math::Vector>(verts, 6),
+  const SDF::PreparedFace small(std::span<const math::Vector>(small_verts, 3),
                                 std::span<const uint16_t>(small_idx, 3),
                                 small_scratch, math::LatitudeGeometry(H), H,
                                 nullptr, nullptr, SDF::BOUNDS_MARGIN);
-  const SDF::PreparedFace large(std::span<const math::Vector>(verts, 6),
+  const SDF::PreparedFace large(std::span<const math::Vector>(large_verts, 3),
                                 std::span<const uint16_t>(large_idx, 3),
                                 large_scratch, math::LatitudeGeometry(H), H,
                                 nullptr, nullptr, SDF::BOUNDS_MARGIN);
@@ -368,6 +358,67 @@ inline void test_csg_mixed_union_matches_max_composite() {
         ++overlap;
     }
     HS_EXPECT_GT(overlap, 0);
+  }
+}
+
+/** @brief Mixed angular repeats preserve each folded leaf's coverage. */
+inline void test_csg_mixed_repeat() {
+  constexpr int W = 96, H = 48;
+  for (const auto &center : {math::X_AXIS, MIXED_CSG_CENTERS[0]}) {
+    const MixedCsgFixture f(center);
+    const SDF::Union u(f.fill, f.stroke);
+    const auto actual = scan_coverage<W, H>(SDF::AngularRepeat(u, 3));
+    const auto fill = scan_coverage<W, H>(SDF::AngularRepeat(f.fill, 3));
+    const auto stroke = scan_coverage<W, H>(SDF::AngularRepeat(f.stroke, 3));
+    int fills = 0, strokes = 0;
+    for (size_t i = 0; i < actual.size(); ++i) {
+      HS_EXPECT_NEAR(actual[i], std::max(fill[i], stroke[i]), 1e-5f);
+      fills += fill[i] > stroke[i];
+      strokes += stroke[i] > fill[i];
+    }
+    HS_EXPECT_GT(fills, 0);
+    HS_EXPECT_GT(strokes, 0);
+  }
+}
+
+/** @brief Subtraction carves the winning leaf while retaining its coverage metric. */
+inline void test_csg_mixed_subtract() {
+  constexpr int W = 96, H = 48;
+  using LUT = math::TrigLUT<W, H>;
+  if (!LUT::initialized)
+    LUT::init();
+  const Scan::SampleCoverage<W> cover;
+  for (const auto &center : MIXED_CSG_CENTERS) {
+    const MixedCsgFixture f(center);
+    const SDF::Union u(f.fill, f.stroke);
+    const auto axis =
+        (center + f.basis.u * 0.45f + f.basis.w * 0.2f).normalized();
+    const SDF::PlanarPolygon cap(
+        Render::Polygon(math::make_basis(math::Quaternion(), axis), 0.25f, 8));
+    const auto actual = scan_coverage<W, H>(SDF::Subtract(u, cap));
+    int fills = 0, strokes = 0;
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) {
+        const float sp = LUT::sin_phi[y];
+        const math::Vector p(sp * LUT::cos_theta_data()[x], LUT::cos_phi[y],
+                             sp * LUT::sin_theta[x]);
+        const auto a = SDF::distance_of(f.fill, p),
+                   b = SDF::distance_of(f.stroke, p);
+        const float fill = cover(a, true), stroke = cover(b, false);
+        const bool solid = fill > stroke || (fill == stroke && a.dist < b.dist);
+        auto winner = solid ? a : b;
+        const float carve = -SDF::distance_of(cap, p).dist;
+        if (carve > winner.dist && std::max(fill, stroke) > Scan::MIN_ALPHA) {
+          fills += solid;
+          strokes += !solid;
+        }
+        winner.dist = std::max(winner.dist, carve);
+        const float expected = cover(winner, solid);
+        HS_EXPECT_NEAR(actual[y * W + x],
+                       expected > Scan::MIN_ALPHA ? expected : 0.0f, 1e-4f);
+      }
+    HS_EXPECT_GT(fills, 0);
+    HS_EXPECT_GT(strokes, 0);
   }
 }
 

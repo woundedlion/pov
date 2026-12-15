@@ -76,6 +76,11 @@ inline void test_palette_modifiers() {
   // The top band reaches the endpoint exactly (bounded_output).
   HS_EXPECT_NEAR(QuantizeModifier(4.0f).modify(1.0f), 1.0f, 1e-5f);
   HS_EXPECT_NEAR(QuantizeModifier(4.0f).modify(0.9f), 1.0f, 1e-5f);
+  float steps = 2.0f;
+  QuantizeModifier quantize(4.0f, &steps);
+  HS_EXPECT_EQ(quantize.modify(0.3f), 0.5f);
+  steps = 8.0f;
+  HS_EXPECT_EQ(quantize.modify(0.3f), 0.25f);
 
   // Fold is a triangle wave: 0->1, 0.25->0.5, 0.5->0.
   FoldModifier fold(2.0f);
@@ -104,6 +109,12 @@ inline void test_palette_modifiers() {
   HS_EXPECT_NEAR(PinchModifier(nullptr).modify(0.3f), 0.3f, 1e-5f);
   // The top endpoint survives the pinch exactly (bounded_output).
   HS_EXPECT_NEAR(PinchModifier(&tension).modify(1.0f), 1.0f, 1e-5f);
+  tension = -0.5f;
+  PinchModifier expand(&tension);
+  HS_EXPECT_GT(expand.modify(0.25f), 0.0f);
+  HS_EXPECT_LT(expand.modify(0.25f), 0.25f);
+  HS_EXPECT_GT(expand.modify(0.75f), 0.75f);
+  HS_EXPECT_LT(expand.modify(0.75f), 1.0f);
 
   // Fold's negative-reduction guard: a negative coordinate must stay in [0,1]
   // and match an independent triangle-wave reference (abs of the raw fmod).
@@ -120,12 +131,13 @@ inline void test_palette_modifiers() {
   HS_EXPECT_GE(fold_np.modify(-0.3f), 0.0f);
   HS_EXPECT_LE(fold_np.modify(-0.3f), 1.0f);
 
-  // Non-zero Ripple: sin distorts the coordinate off its input.
-  float rphase_nz = 0.0f;
-  RippleModifier ripple_nz(&rphase_nz, 1.0f, 0.1f);
-  HS_EXPECT_NEAR(ripple_nz.modify(0.25f),
-                 0.25f + math::fast_sinf(0.25f * math::PI_F * 2.0f) * 0.1f,
-                 1e-5f);
+  RippleModifier ripple(&rphase, 1.0f, 0.1f);
+  constexpr float T = 0.125f;
+  for (float phase : {0.7f, 0.5f * math::PI_F}) {
+    rphase = phase;
+    HS_EXPECT_NEAR(ripple.modify(T),
+                   T + 0.1f * std::sin(2.0f * math::PI_F * T + phase), 1e-3f);
+  }
 
   // Non-zero Breathe: quarter-turn phase shifts by amplitude.
   float bphase = math::PI_F * 0.5f;

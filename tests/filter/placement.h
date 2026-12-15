@@ -195,12 +195,12 @@ inline void test_placed_mobius_maps_caps_and_bounds_stretch() {
       const math::Vector p = math::fib_spiral(400, 0.5f, i);
       const math::Vector tangent =
           math::cross(p, math::Vector(0.3f, 0.5f, 0.8f)).normalized();
-      largest = fmaxf(largest, placed.stretch_at_local(p));
-      largest =
-          fmaxf(largest,
-                measured_stretch(
-                    [&](const math::Vector &v) { return placed.to_local(v); },
-                    p, tangent));
+      largest = hs_test::fold_worst(largest, placed.stretch_at_local(p));
+      largest = hs_test::fold_worst(largest, measured_stretch(
+                                                 [&](const math::Vector &v) {
+                                                   return placed.to_local(v);
+                                                 },
+                                                 p, tangent));
     }
     HS_EXPECT_GT(largest, 1.2f);
     HS_EXPECT_LE(largest, placed.stretch_bound());

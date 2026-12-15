@@ -137,6 +137,7 @@ inline void test_fork_fest_capacities_zero_drops() {
         const auto &st = sim->stats();
         HS_EXPECT_EQ(st.dropped_spawns, 0u);
         HS_EXPECT_EQ(st.dropped_forks, 0u);
+        HS_EXPECT_EQ(st.dropped_events, 0u);
       }
     }
   }
@@ -184,9 +185,11 @@ inline void test_fork_fest_capacities_zero_drops() {
                 DeviceForkFest::POOL_BYTES, peak_blocks,
                 DeviceForkFest::BLOCK_CAP, peak_runs, peak_nodes, peak_tips,
                 DeviceForkFest::TIP_CAP,
-                load_stats.dropped_spawns + load_stats.dropped_forks);
+                load_stats.dropped_spawns + load_stats.dropped_forks +
+                    load_stats.dropped_events);
     HS_EXPECT_EQ(load_stats.dropped_spawns, 0u);
     HS_EXPECT_EQ(load_stats.dropped_forks, 0u);
+    HS_EXPECT_EQ(load_stats.dropped_events, 0u);
   }
 
   // Structural switch to a burst preset must keep respawning bursts cleanly.
@@ -203,6 +206,7 @@ inline void test_fork_fest_capacities_zero_drops() {
   HS_EXPECT_TRUE(late_burst_live);
   HS_EXPECT_EQ(sim->stats().dropped_spawns, 0u);
   HS_EXPECT_EQ(sim->stats().dropped_forks, 0u);
+  HS_EXPECT_EQ(sim->stats().dropped_events, 0u);
 }
 
 } // namespace hs_test::effects_tests

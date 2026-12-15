@@ -228,45 +228,27 @@ inline int count_paired_edges(const HalfEdgeMesh &he) {
   return edges;
 }
 
-/**
- * @brief Verifies the Euler characteristic V - E + F = 2 holds for the cube (a
- *        topological sphere), with the expected V=8, E=12, F=6.
- * @details E counts the twin pairs, so the check depends on edge pairing.
- */
-inline void test_half_edge_mesh_euler_invariant() {
+template <typename Solid>
+inline void check_half_edge_euler(int vertices, int edges, int faces) {
   Arena arena(mesh_arena_a, sizeof(mesh_arena_a));
-  PolyMesh cube;
-  build_solid<Solids::Cube>(cube, arena);
-  HalfEdgeMesh he(arena, cube);
+  PolyMesh mesh;
+  build_solid<Solid>(mesh, arena);
+  HalfEdgeMesh he(arena, mesh);
 
-  int v = static_cast<int>(cube.vertices.size());
+  int v = static_cast<int>(mesh.vertices.size());
   int e = count_paired_edges(he);
   HS_EXPECT_EQ(2 * e, static_cast<int>(he.half_edges.size()));
   int f = static_cast<int>(he.faces.size());
   HS_EXPECT_EQ(v - e + f, 2);
-  HS_EXPECT_EQ(v, 8);
-  HS_EXPECT_EQ(e, 12);
-  HS_EXPECT_EQ(f, 6);
+  HS_EXPECT_EQ(v, vertices);
+  HS_EXPECT_EQ(e, edges);
+  HS_EXPECT_EQ(f, faces);
 }
 
-/**
- * @brief Verifies the Euler check on a tetrahedron: V=4, E=6, F=4 satisfy
- *        V - E + F = 2.
- */
-inline void test_half_edge_mesh_euler_tetrahedron() {
-  Arena arena(mesh_arena_a, sizeof(mesh_arena_a));
-  PolyMesh tet;
-  build_solid<Solids::Tetrahedron>(tet, arena);
-  HalfEdgeMesh he(arena, tet);
-
-  int v = static_cast<int>(tet.vertices.size());
-  int e = count_paired_edges(he);
-  HS_EXPECT_EQ(2 * e, static_cast<int>(he.half_edges.size()));
-  int f = static_cast<int>(he.faces.size());
-  HS_EXPECT_EQ(v, 4);
-  HS_EXPECT_EQ(e, 6);
-  HS_EXPECT_EQ(f, 4);
-  HS_EXPECT_EQ(v - e + f, 2);
+/** @brief Paired edges give Euler characteristic two for each solid. */
+inline void test_half_edge_mesh_euler_invariant() {
+  check_half_edge_euler<Solids::Cube>(8, 12, 6);
+  check_half_edge_euler<Solids::Tetrahedron>(4, 6, 4);
 }
 
 /**
@@ -411,20 +393,23 @@ inline void test_clone_polymesh_deep_copies() {
 // MeshOps::classify_faces_by_topology
 // ---------------------------------------------------------------------------
 
-/**
- * @brief Verifies all 6 cube faces classify into the same class (0).
- */
-inline void test_classify_faces_cube_uniform_topology() {
+template <typename Solid> inline void check_uniform_topology() {
   Arena geom(mesh_arena_a, sizeof(mesh_arena_a));
   auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
 
-  PolyMesh cube;
-  build_solid<Solids::Cube>(cube, geom);
+  PolyMesh mesh;
+  build_solid<Solid>(mesh, geom);
 
-  MeshOps::classify_faces_by_topology(cube, scratch_a, scratch_b, geom);
-  HS_EXPECT_EQ(cube.topology.size(), cube.face_counts.size());
-  for (size_t i = 0; i < cube.topology.size(); ++i)
-    HS_EXPECT_EQ(cube.topology[i], 0);
+  MeshOps::classify_faces_by_topology(mesh, scratch_a, scratch_b, geom);
+  HS_EXPECT_EQ(mesh.topology.size(), mesh.face_counts.size());
+  for (size_t i = 0; i < mesh.topology.size(); ++i)
+    HS_EXPECT_EQ(mesh.topology[i], 0);
+}
+
+/** @brief Equivalent faces share class zero. */
+inline void test_classify_faces_uniform_topology() {
+  check_uniform_topology<Solids::Cube>();
+  check_uniform_topology<Solids::Tetrahedron>();
 }
 
 /** @brief Repeated Hankin faces retain their full symmetry groups. */
@@ -529,23 +514,6 @@ inline void test_degenerate_edge_records_never_pair() {
   int pairs = 0;
   pair_half_edges(records, 2, [&](uint16_t, uint16_t) { ++pairs; });
   HS_EXPECT_EQ(pairs, 0);
-}
-
-/**
- * @brief Verifies a tetrahedron's 4 faces, being mutually equivalent triangles,
- *        all classify into the same class (0).
- */
-inline void test_classify_faces_tetrahedron_uniform_topology() {
-  Arena geom(mesh_arena_a, sizeof(mesh_arena_a));
-  auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
-
-  PolyMesh tet;
-  build_solid<Solids::Tetrahedron>(tet, geom);
-
-  MeshOps::classify_faces_by_topology(tet, scratch_a, scratch_b, geom);
-  HS_EXPECT_EQ(tet.topology.size(), tet.face_counts.size());
-  for (size_t i = 0; i < tet.topology.size(); ++i)
-    HS_EXPECT_EQ(tet.topology[i], 0);
 }
 
 /** @brief Owned and borrowed mesh formats share connectivity and classification. */
@@ -1294,11 +1262,14 @@ inline void test_meshstate_move_clears_source_views() {
   view_topology.push_back(2);
 
   MeshState src;
-  src.set_borrowed(
-      ArenaSpan<uint8_t>(view_counts), ArenaSpan<uint16_t>(view_faces),
-      ArenaSpan<uint16_t>(view_offsets), ArenaSpan<uint16_t>(view_topology));
+  src.set_borrowed(ArenaSpan<uint8_t>(view_counts),
+                   ArenaSpan<uint16_t>(view_faces),
+                   ArenaSpan<uint16_t>(view_offsets),
+                   ArenaSpan<uint16_t>(view_topology), 19u);
 
   MeshState moved(std::move(src));
+  HS_EXPECT_EQ(moved.topology_key, 19u);
+  HS_EXPECT_EQ(src.topology_key, 0u);
   HS_EXPECT_TRUE(moved.get_face_counts_data() == view_counts.data());
   HS_EXPECT_TRUE(moved.get_faces_data() == view_faces.data());
   HS_EXPECT_TRUE(moved.get_face_offsets_data() == view_offsets.data());
@@ -1312,6 +1283,8 @@ inline void test_meshstate_move_clears_source_views() {
 
   MeshState assigned;
   assigned = std::move(moved);
+  HS_EXPECT_EQ(assigned.topology_key, 19u);
+  HS_EXPECT_EQ(moved.topology_key, 0u);
   HS_EXPECT_TRUE(assigned.get_faces_data() == view_faces.data());
   HS_EXPECT_TRUE(assigned.get_topology_data() == view_topology.data());
   HS_EXPECT_EQ(assigned.num_faces(), (size_t)1);
@@ -1444,7 +1417,6 @@ inline int run_mesh_tests() {
   HS_RUN(test_half_edge_mesh_pairs_are_symmetric);
   HS_RUN(test_half_edge_mesh_open_boundary_edges);
   HS_RUN(test_half_edge_mesh_euler_invariant);
-  HS_RUN(test_half_edge_mesh_euler_tetrahedron);
   HS_RUN(test_half_edge_mesh_built_from_meshstate);
 
   HS_RUN(test_compile_polymesh_to_meshstate_basic);
@@ -1454,13 +1426,12 @@ inline int run_mesh_tests() {
   HS_RUN(test_clone_polymesh_deep_copies);
   HS_RUN(test_clone_polymesh_rebinds_bound_destination);
 
-  HS_RUN(test_classify_faces_cube_uniform_topology);
+  HS_RUN(test_classify_faces_uniform_topology);
   HS_RUN(test_classify_faces_hankin_symmetry);
   HS_RUN(test_classify_faces_empty_mesh_clears_topology_key);
   HS_RUN(test_classify_faces_zero_sided_faces_share_class);
   HS_RUN(test_classify_faces_uncompiled_degenerate);
   HS_RUN(test_degenerate_edge_records_never_pair);
-  HS_RUN(test_classify_faces_tetrahedron_uniform_topology);
   HS_RUN(test_mesh_like_storage_parity);
   HS_RUN(test_classify_faces_aliased_arenas);
   HS_RUN(test_classify_faces_truncated_cube_distinct_topology);

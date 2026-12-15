@@ -53,34 +53,36 @@ inline void test_pullback_ripple_supplied_center() {
   }
 }
 
+/** @brief Ripple phase retains small increments and wave age survives burst wrap. */
+inline void test_pullback_ripple_clock_wrap() {
+  using namespace Pullback::SphereAnimation;
+  BurstRippleParams controls;
+  controls.burst_rate = 0.0f;
+  RippleState clock;
+  advance_ripple(clock, controls);
+  HS_EXPECT_EQ(clock.burst_count, 1u);
+  clock.phase = 0.5;
+  controls.burst_rate = 0x1p-25f;
+  advance_ripple(clock, controls);
+  HS_EXPECT_EQ(clock.phase, 0.5 + 0x1p-25);
+  clock.phase = 1.0 - 0x1p-25;
+  advance_ripple(clock, controls);
+  HS_EXPECT_EQ(clock.burst_count, 2u);
+  HS_EXPECT_EQ(clock.phase, 0.0);
+  clock.burst_count = UINT32_MAX;
+  clock.phase = 63.0f / 64.0f;
+  controls.burst_rate = 1.0f / 64.0f;
+  advance_ripple(clock, controls);
+  HS_EXPECT_EQ(clock.burst_count, 0u);
+  HS_EXPECT_EQ(clock.waves[wave_slot(UINT32_MAX, 0)].burst, UINT32_MAX);
+  controls.burst_rate = 0.0f;
+  advance_ripple(clock, controls);
+  HS_EXPECT_EQ(clock.burst_count, 0u);
+  HS_EXPECT_EQ(clock.waves[wave_slot(UINT32_MAX, 0)].age, 1.0f);
+}
+
 /** @brief Sparse and stale burst slots retain canonical prepared waves. */
 inline void test_pullback_ripple_burst_centers() {
-  {
-    using namespace Pullback::SphereAnimation;
-    BurstRippleParams controls;
-    controls.burst_rate = 0.0f;
-    RippleState clock;
-    advance_ripple(clock, controls);
-    HS_EXPECT_EQ(clock.burst_count, 1u);
-    clock.phase = 0.5;
-    controls.burst_rate = 0x1p-25f;
-    advance_ripple(clock, controls);
-    HS_EXPECT_EQ(clock.phase, 0.5 + 0x1p-25);
-    clock.phase = 1.0 - 0x1p-25;
-    advance_ripple(clock, controls);
-    HS_EXPECT_EQ(clock.burst_count, 2u);
-    HS_EXPECT_EQ(clock.phase, 0.0);
-    clock.burst_count = UINT32_MAX;
-    clock.phase = 63.0f / 64.0f;
-    controls.burst_rate = 1.0f / 64.0f;
-    advance_ripple(clock, controls);
-    HS_EXPECT_EQ(clock.burst_count, 0u);
-    HS_EXPECT_EQ(clock.waves[wave_slot(UINT32_MAX, 0)].burst, UINT32_MAX);
-    controls.burst_rate = 0.0f;
-    advance_ripple(clock, controls);
-    HS_EXPECT_EQ(clock.burst_count, 0u);
-    HS_EXPECT_EQ(clock.waves[wave_slot(UINT32_MAX, 0)].age, 1.0f);
-  }
   using namespace Pullback::SphereAnimation;
   BurstRippleParams params;
   params.period = 91.48529f;
@@ -1070,6 +1072,7 @@ inline void test_pullback_radial_ripple_geometry() {
   RippleState state;
   state.seed = 149502542u;
   static RadialTables tables;
+  int admitted = 0;
   for (int frame = 0; frame < 300; ++frame) {
     advance_ripple(state, params);
     prepare_radial_tables(params, state, tables);
@@ -1081,6 +1084,10 @@ inline void test_pullback_radial_ripple_geometry() {
       for (int i = 0; i < 32; ++i) {
         const math::Vector view = math::fib_spiral(32, 0.5f, i);
         const auto expected = grouped_ripples(view, prepared, true);
+        Pullback::SurfaceResult cached;
+        if (try_radial_ripples(view, true, &tables, fraction, cached) &&
+            cached.path_length > 0)
+          ++admitted;
         const auto result =
             radial_ripples(view, prepared, true, &tables, fraction);
         HS_EXPECT_TRUE(std::isfinite(result.path_length));
@@ -1092,6 +1099,7 @@ inline void test_pullback_radial_ripple_geometry() {
       }
     }
   }
+  HS_EXPECT_GT(admitted, 0);
 }
 
 /** @brief High travel under spatial decay restarts exact kernels at the attack knee. */

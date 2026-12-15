@@ -59,6 +59,7 @@ inline int run_scan_tests() {
   HS_RUN(test_shader_positional_maps_latitude);
   HS_RUN(test_shader_respects_clip_band);
   HS_RUN(test_ssaa_grid_sample_positions);
+  HS_RUN(test_shader_column_times_over);
   HS_RUN(test_shader_clip_arc_matches_predicate);
   HS_RUN(test_shader_render_x_window_matches_predicate);
   HS_RUN(test_simulate_in_slabs_orders_substeps_and_columns);
@@ -96,6 +97,8 @@ inline int run_scan_tests() {
   HS_RUN(test_csg_stroke_aa_uses_winning_child_thickness);
   HS_RUN(test_csg_mixed_solidity_compiles);
   HS_RUN(test_csg_mixed_union_matches_max_composite);
+  HS_RUN(test_csg_mixed_repeat);
+  HS_RUN(test_csg_mixed_subtract);
   HS_RUN(test_csg_mixed_intersection_matches_min_composite);
   HS_RUN(test_csg_mixed_smooth_union_matches_welded_reports);
   HS_RUN(test_csg_wide_union_matches_leaf_composite);

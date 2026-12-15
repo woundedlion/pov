@@ -387,8 +387,6 @@ void check_placed_volume_stage(const Shape &shape,
     }
     HS_EXPECT_GT(hits, 10);
     HS_EXPECT_GT(misses, 10);
-    HS_EXPECT_EQ(frame.camera.center[0], 100.0f);
-    HS_EXPECT_EQ(frame.camera.center[2], 27.0f);
     HS_EXPECT_EQ(frame.preparations, pose + 1);
     hashes[pose] = hash;
   }

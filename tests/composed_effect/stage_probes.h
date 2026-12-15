@@ -691,9 +691,7 @@ inline void test_composed_projection_frame_identity() {
   params.template get<"projection">().wander = 1.0f;
   ComposedFrameWhiteBox::set_params(effect, params);
   for (int frame = 1; frame <= 8; ++frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame);
   }
   const auto wandering = effect.frame_for_test();
   const auto north = math::rotate(math::Y_AXIS, wandering.projection_conjugate);
@@ -732,9 +730,7 @@ inline void test_composed_periodic_ripple_surface() {
     snapshot.params.template get<"surface">().strength = strength;
     HS_EXPECT_TRUE(effect.restore_parameters(snapshot));
     for (int frame = 0; frame < 20; ++frame) {
-      pin_frame_clock(frame);
-      effect.draw_frame();
-      effect.advance_display();
+      draw_pinned_frame(effect, frame);
     }
     std::vector<Pixel> pixels;
     capture_frame<SMALL_W, SMALL_H>(effect, pixels);

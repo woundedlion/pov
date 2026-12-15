@@ -299,9 +299,7 @@ inline void test_pullback_modulation_paired_samples() {
   CubeModulationPair cubes;
   auto &previous = cubes.previous;
   auto &current = cubes.current;
-  std::array<float, Pattern::SphereLutView::SIZE> linear_cube;
-  for (size_t i = 0; i < linear_cube.size(); ++i)
-    linear_cube[i] = 0.5f * cubes.current_cube[i] + 31.25f;
+  const auto linear_cube = cubes.linear_cube();
   const auto probe = Pattern::SphereDirection::from_unit(math::Y_AXIS);
   const float byte_sample = Modulation::sample(current, probe);
   current.cube.linear_data = linear_cube.data();

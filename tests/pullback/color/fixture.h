@@ -60,6 +60,15 @@ struct CubeModulationPair {
     current.cube = {current_cube.data(), true};
     previous.evaluate = current.evaluate = Pullback::Modulation::sample_cube;
   }
+
+  /** @brief Builds linear samples from the current byte cube.
+   * @return Scaled and offset cube data. */
+  auto linear_cube() const {
+    std::array<float, Pattern::SphereLutView::SIZE> linear;
+    for (size_t i = 0; i < linear.size(); ++i)
+      linear[i] = 0.5f * current_cube[i] + 31.25f;
+    return linear;
+  }
   CubeModulationPair(const CubeModulationPair &) = delete;
   CubeModulationPair &operator=(const CubeModulationPair &) = delete;
 };

@@ -270,6 +270,37 @@ inline void test_ssaa_grid_sample_positions() {
   }
 }
 
+/** @brief Column-time samples composite over the destination with source alpha. */
+inline void test_shader_column_times_over() {
+  constexpr int W = 32, H = 16;
+  const auto check = []<int SAMPLES>(float alpha) {
+    StubEffect fx(W, H);
+    Canvas c(fx);
+    const Pixel background(4000, 20000, 32000), source(60000, 8000, 2000);
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x)
+        c(x, y) = background;
+    Scan::Shader::draw_column_times_over<W, H, SAMPLES>(
+        c, [](int t) { return t; },
+        [&](int t, int x) {
+          HS_EXPECT_EQ(t, x % (W / 2));
+          return [&](const math::Vector &) { return Color4(source, alpha); };
+        });
+    const Pixel expected = alpha == 0 ? background : Pixel(32000, 14000, 17000);
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) {
+        const Pixel actual = c(x, y);
+        HS_EXPECT_EQ(actual.r, expected.r);
+        HS_EXPECT_EQ(actual.g, expected.g);
+        HS_EXPECT_EQ(actual.b, expected.b);
+      }
+  };
+  for (float alpha : {0.0f, 0.5f}) {
+    check.template operator()<1>(alpha);
+    check.template operator()<4>(alpha);
+  }
+}
+
 /**
  * @brief Verifies the `draw*` and `walk_grid` entry points paint the columns the
  *        clip arc admits, with the values an unclipped draw produced.
@@ -290,6 +321,16 @@ inline void test_shader_clip_arc_matches_predicate() {
     const char *name;
     std::function<void(Canvas &)> draw;
   } variants[] = {
+      {"column times over one tap",
+       [&](Canvas &c) {
+         Scan::Shader::draw_column_times_over<W, H, 1>(
+             c, [](int t) { return t; }, [&](int, int) { return positional; });
+       }},
+      {"column times over four taps",
+       [&](Canvas &c) {
+         Scan::Shader::draw_column_times_over<W, H, 4>(
+             c, [](int t) { return t; }, [&](int, int) { return positional; });
+       }},
       {"scalar one tap",
        [&](Canvas &c) { Scan::Shader::draw<W, H, 1>(c, positional); }},
       {"scalar four taps",

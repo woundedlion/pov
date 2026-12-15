@@ -548,23 +548,26 @@ inline void test_palette_lab_cache_column_controls() {
   check_palette_control_fields<Pullback::ColorParams>();
   check_palette_control_fields<Pullback::Color::AuthoredColorParams>();
   const Pullback::Color::AuthoredColorParams BASE{};
-  for (int change = 0; change < 6; ++change) {
-    HS_CONTEXT("discrete control", change);
+  using Params = Pullback::Color::AuthoredColorParams;
+  auto check = [&](auto field, auto value, bool admissible) {
     auto changed = BASE;
-    if (change == 0)
-      changed.palette_mapping = Pullback::Color::PaletteMapping::CUP;
-    else if (change == 1)
-      changed.brightness_envelope = Pullback::Color::BrightnessEnvelope::BELL;
-    else if (change == 2)
-      changed.palette_mode = 1;
-    else if (change == 3)
-      changed.palette_type = 1;
-    else if (change == 4)
-      changed.palette_harmony = 0;
-    else
-      changed.palette_name = 3;
-    HS_EXPECT_EQ(same_palette_controls(BASE, changed), change < 2);
-  }
+    changed.*field =
+        static_cast<std::remove_cvref_t<decltype(BASE.*field)>>(value);
+    HS_EXPECT_FALSE(changed == BASE);
+    HS_EXPECT_EQ(same_palette_controls(BASE, changed), admissible);
+  };
+  check(&Params::palette_mapping, Pullback::Color::PaletteMapping::CUP, true);
+  check(&Params::brightness_envelope, Pullback::Color::BrightnessEnvelope::BELL,
+        true);
+  check(&Params::mapping_gap_mode, 1, true);
+  check(&Params::mapping_gap_profile, 1, true);
+  check(&Params::phase_motion, 1, true);
+  check(&Params::palette_mode, 1, false);
+  check(&Params::palette_type, 1, false);
+  check(&Params::palette_harmony, 0, false);
+  check(&Params::palette_name, 3, false);
+  check(&Params::palette_lightness_curve, 1, false);
+  check(&Params::palette_name_b, 3, false);
 }
 
 /** @brief A Lerp of column-sampled color controls keeps the palette cache

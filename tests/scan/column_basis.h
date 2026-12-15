@@ -9,8 +9,6 @@
 
 #include "tests/scan/context.h"
 
-#include <string_view>
-
 namespace hs_test::scan_tests {
 
 // ============================================================================
@@ -231,6 +229,25 @@ inline void build_basis_octahedron(MeshState &mesh, Arena &arena) {
   build_meshstate_solid<Solids::Octahedron>(mesh, arena);
 }
 
+/** @brief Builds a distorted ring stack draw for a column pose.
+ * @tparam W,H Canvas dimensions.
+ * @return Pose-dependent draw callable. */
+template <int W, int H> inline auto basis_stack_draw() {
+  constexpr int RINGS = 3, LUT_N = 32;
+  static float knots[RINGS][LUT_N + 1];
+  build_ring_knots<RINGS, LUT_N>(knots);
+  return [](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
+    const math::Basis basis = math::make_basis(q, math::Vector(0, 0, 1));
+    DistortedRingArray<RINGS> rings;
+    auto *shapes = rings.data();
+    int8_t slots[RINGS];
+    fill_basis_stack<RINGS, LUT_N>(rings, slots, basis, knots, 0.2f, 0.1f);
+    static Scan::DistortedRingStack::CandidateTable<W, H> table;
+    Scan::DistortedRingStack::draw<W, H>(pipeline, canvas, RINGS, shapes, slots,
+                                         RINGS, table, basis_stack_shader);
+  };
+}
+
 /** @brief Visits the shapes shared by the column-basis and pullback oracles.
  * @tparam W,H Canvas dimensions.
  * @param check Callable receiving a label, draw operation, and lit-pixel floor. */
@@ -282,21 +299,7 @@ template <int W, int H> inline void with_basis_shapes(auto check) {
   };
   check("ring group", group, 100);
 
-  constexpr int RINGS = 3, LUT_N = 32;
-  static float knots[RINGS][LUT_N + 1];
-  build_ring_knots<RINGS, LUT_N>(knots);
-  const auto stack = [&](auto &pipeline, Canvas &canvas,
-                         const math::Quaternion &q) {
-    const math::Basis basis = math::make_basis(q, math::Vector(0, 0, 1));
-    DistortedRingArray<RINGS> rings;
-    auto *shapes = rings.data();
-    int8_t slots[RINGS];
-    fill_basis_stack<RINGS, LUT_N>(rings, slots, basis, knots, 0.2f, 0.1f);
-    static Scan::DistortedRingStack::CandidateTable<W, H> table;
-    Scan::DistortedRingStack::draw<W, H>(pipeline, canvas, RINGS, shapes, slots,
-                                         RINGS, table, basis_stack_shader);
-  };
-  check("ring stack", stack, 100);
+  check("ring stack", basis_stack_draw<W, H>(), 100);
 }
 
 /**
@@ -308,21 +311,21 @@ inline void test_column_basis_matches_rotated_shapes() {
   const ScopedPoleLod lod(0.0f);
   const BasisMotion motion = tilted_motion();
 
+  const auto compare = [](const BasisMotion &frame, const char *label,
+                          auto draw, int lit) {
+    HS_EXPECT_GT(expect_factored_tolerance<W>(
+                     label, render_column_basis<W, H>(frame, draw),
+                     render_column_oracle<W, H>(frame, draw)),
+                 lit);
+  };
   with_basis_shapes<W, H>([&](const char *label, auto draw, int lit) {
-    const auto compare = [&](const BasisMotion &frame) {
-      HS_EXPECT_GT(expect_factored_tolerance<W>(
-                       label, render_column_basis<W, H>(frame, draw),
-                       render_column_oracle<W, H>(frame, draw)),
-                   lit);
-    };
-    compare(motion);
-    if (std::string_view(label) == "ring stack") {
-      const BasisMotion swing{math::Quaternion(),
-                              math::make_rotation(math::X_AXIS, 0.8f)};
-      compare(swing);
-      compare({swing.current, swing.previous});
-    }
+    compare(motion, label, draw, lit);
   });
+  const BasisMotion swing{math::Quaternion(),
+                          math::make_rotation(math::X_AXIS, 0.8f)};
+  const auto stack = basis_stack_draw<W, H>();
+  compare(swing, "ring stack", stack, 100);
+  compare({swing.current, swing.previous}, "ring stack", stack, 100);
 }
 
 /** @brief A ring stack suppresses pole pixels using each column's pose. */

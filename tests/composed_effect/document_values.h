@@ -333,21 +333,6 @@ inline bool assign_field(Family &family, std::string_view id, float value) {
   return false;
 }
 
-/** @brief Assigns a generator field by chain ID.
- * @tparam Params Composed parameter block type.
- * @param params Composed parameters receiving the generator value.
- * @param id Identifier of the parameter field.
- * @param value Value to assign.
- * @return Whether the named generator field was assigned.
- */
-template <typename Params>
-inline bool assign_mobius(Params &params, std::string_view id, float value) {
-  if constexpr (std::is_same_v<typename Params::template Family<"lens">,
-                               Pullback::MobiusGeneratorParams>)
-    return assign_field(params.template get<"lens">(), id, value);
-  return false;
-}
-
 namespace ChainOp = Pullback::Interp::Op;
 
 /** @brief Maps a planar document value onto the compiled source families.
@@ -533,10 +518,6 @@ inline bool apply_document_number(typename FX::Params &built,
     return true;
   switch (slot.role) {
   case SlotRole::CAMERA:
-    if constexpr (FX::Params::template HAS<"projection">)
-      if (field_id == "wander")
-        return assign_field(built.template get<"projection">(), "camera-wander",
-                            number);
     if (field_id == "spin-speed") {
       if constexpr (requires { FX::CAMERA_SPIN_RATE; }) {
         HS_EXPECT_EQ(bits(number), bits(FX::CAMERA_SPIN_RATE));
@@ -546,8 +527,6 @@ inline bool apply_document_number(typename FX::Params &built,
     }
     return false;
   case SlotRole::SAMPLE:
-    if (assign_field(built.template get<"source">(), field_id, number))
-      return true;
     if constexpr (FX::Params::template HAS<"value">)
       if (assign_field(built.template get<"value">(), field_id, number))
         return true;
@@ -556,16 +535,6 @@ inline bool apply_document_number(typename FX::Params &built,
     return field_id == "edge-width" &&
            FX::Metadata::COVERAGE !=
                Pullback::ProjectionCoverageMode::EDGE_FADE;
-  case SlotRole::LENS: {
-    bool assigned = assign_mobius(built, field_id, number);
-    built.visit([&]<typename Resource>(auto &family) {
-      if constexpr (Resource::KIND == Pullback::ResourceKind::LENS ||
-                    Resource::KIND == Pullback::ResourceKind::TWIST)
-        if (Resource::KEY.view() == slot.label)
-          assigned = assign_field(family, field_id, number) || assigned;
-    });
-    return assigned;
-  }
   default:
     return false;
   }
@@ -946,6 +915,14 @@ inline void test_document_numeric_resource_selection() {
   value.number = 2.0;
   HS_EXPECT_TRUE(apply_document_value<FX>(built, slot, "cell-x", value));
   HS_EXPECT_EQ(built.template get<"inner_warp">().cell_x, 2.0f);
+
+  DocumentSlot lens{"lens", "missing", "sphere.lens.mobius.v3", SlotRole::LENS};
+  const float push = built.template get<"lens">().push_x;
+  HS_EXPECT_FALSE(apply_document_value<FX>(built, lens, "push-x", value));
+  HS_EXPECT_EQ(built.template get<"lens">().push_x, push);
+  lens.resource_key.clear();
+  HS_EXPECT_TRUE(apply_document_value<FX>(built, lens, "push-x", value));
+  HS_EXPECT_EQ(built.template get<"lens">().push_x, 2.0f);
 }
 
 /** @brief Checks and classifies the document chain's stages.

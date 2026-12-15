@@ -886,6 +886,8 @@ inline void test_compiled_hankin_move_rebinds_corners() {
     HS_EXPECT_EQ(original.topology_key, 0u);
     destination = std::move(moved);
   }
+  HS_EXPECT_EQ(destination.static_offset, 8);
+  HS_EXPECT_EQ(destination.topology_key, 9u);
   HS_EXPECT_VEC(destination.corner(0), math::Z_AXIS, 1e-6f);
 }
 
@@ -970,9 +972,7 @@ inline void test_compile_hankin_recompiles_after_arena_reset() {
  *          connectivity, so the key is what tells update_hankin the two apart.
  */
 inline void test_hankin_dual_seeds_share_census_not_key() {
-  const size_t HALF = sizeof(hankin_target_buf) / 2;
-  Arena target(hankin_target_buf, HALF);
-  Arena target2(hankin_target_buf + HALF, HALF);
+  auto [target, target2] = HalvedArena(hankin_target_buf);
   Arena temp(hankin_temp_buf, sizeof(hankin_temp_buf));
 
   PolyMesh cube;

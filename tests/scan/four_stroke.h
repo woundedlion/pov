@@ -24,11 +24,11 @@ using FourStrokeTestArrow =
 static_assert(BindableFourStrokeArrow<FourStrokeTestArrow &>);
 static_assert(!BindableFourStrokeArrow<FourStrokeTestArrow>);
 
-/** @brief Both public rasterizers expose signed contour data after the base shader. */
+/** @brief Line and star scans expose signed contour data after the base shader. */
 inline void test_four_stroke_fragment_registers() {
   constexpr int W = 96, H = 20;
   const math::Basis basis = math::make_basis(math::Quaternion{}, math::X_AXIS);
-  for (bool plot : {false, true}) {
+  for (bool line : {false, true}) {
     int base_calls = 0, edge_calls = 0;
     bool leading = false, trailing = false, interior = false,
          registers_valid = true;
@@ -50,7 +50,7 @@ inline void test_four_stroke_fragment_registers() {
         leading |= f.v3 > 0.25f;
         trailing |= f.v3 < -0.25f;
       }
-      if (plot && f.v1 > -0.8f && p.x < -0.93f) {
+      if (line && f.v1 > -0.8f && p.x < -0.93f) {
         if (p.y > 0.15f) {
           north = true;
           registers_valid &= f.v3 < -0.8f;
@@ -68,8 +68,8 @@ inline void test_four_stroke_fragment_registers() {
       Pipeline<W, H> filters;
 
       Scan::FourStrokeMaterial material{
-          {.heading = plot ? 90.f : 37.f}, base, inspect};
-      if (plot) {
+          {.heading = line ? 90.f : 37.f}, base, inspect};
+      if (line) {
         Fragment a, b;
         a.pos =
             math::Vector(math::Spherical(0.75f * math::PI_F, math::PI_F / 2));
@@ -84,7 +84,7 @@ inline void test_four_stroke_fragment_registers() {
     fx.advance_display();
     HS_EXPECT_TRUE(base_calls > 0 && edge_calls == base_calls);
     HS_EXPECT_TRUE(registers_valid);
-    HS_EXPECT_TRUE(!plot || (north && south));
+    HS_EXPECT_TRUE(!line || (north && south));
     HS_EXPECT_TRUE(leading && trailing && interior);
     uint16_t peak = 0;
     for (int y = 0; y < H; ++y)

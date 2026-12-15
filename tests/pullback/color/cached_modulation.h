@@ -871,13 +871,7 @@ inline void test_pullback_prepared_cube_pair() {
   CubeModulationPair cubes;
   auto &a = cubes.previous;
   auto &b = cubes.current;
-  std::array<float, Pattern::SphereLutView::SIZE> linear;
-  for (size_t i = 0; i < linear.size(); ++i)
-    linear[i] = 0.5f * cubes.current_cube[i] + 31.25f;
-  const auto probe = Pattern::SphereDirection::from_unit(math::Y_AXIS);
-  const float byte_sample = Modulation::sample(b, probe);
-  b.cube.linear_data = linear.data();
-  HS_EXPECT_TRUE(Modulation::sample(b, probe) != byte_sample);
+  const auto linear = cubes.linear_cube();
   TemporalPalettes<> palettes;
   palettes.bake(CoordinatePalette{0.2f},
                 ConstantPalette{Color4(Pixel(32000, 44000, 13000), 0.8f)});
