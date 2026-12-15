@@ -39,6 +39,11 @@ def setUpModule():
 
 
 class TestWarningGate(unittest.TestCase):
+    def test_assembler_warnings_omit_temporary_paths(self):
+        log = ("Compiling .pio/build/phantasm/src/core/memory.cpp.o\n"
+               "/tmp/ccxyz.s:42: Warning: conflicting section attributes\n")
+        self.assertEqual(tw.extract_warnings(log), {"as: warning: conflicting section attributes"})
+
     def test_tool_and_test_headers_are_first_party(self):
         for path in ("tools/profile_isr_window.h", "tests/test_harness.h"):
             with self.subTest(path=path):

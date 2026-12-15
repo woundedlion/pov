@@ -16,6 +16,8 @@ THIRD_PARTY = ("lib/", "libdeps/", ".platformio/", "packages/")
 
 # gcc: "<path>:<line>[:<col>]: warning: <message> [-Wflag]"
 _WARNING_RE = re.compile(r"^(.*?):(\d+):(?:\d+:)?\s*warning:\s*(.*)$")
+# Temporary assembly paths hide the source, so third-party warnings count too.
+_ASSEMBLER_WARNING_RE = re.compile(r"^.*\.s:\d+:\s*Warning:\s*(.*)$")
 _FILELESS_WARNING_RE = re.compile(
     r"^(<command-line>|(?:.*[/\\])?(?:cc1plus|cc1|collect2|lto1|"
     r"(?:arm-none-eabi-)?(?:gcc|g\+\+|ld(?:\.bfd)?))(?:\.exe)?):"
@@ -85,6 +87,8 @@ def _relativize(path: str, repo_root: str | Path | None = None) -> str | None:
 def normalize(line: str, repo_root: str | Path | None = None) -> str | None:
     """Normalize one compiler line to a stable first-party warning key, or None."""
     stripped = line.strip()
+    if assembler := _ASSEMBLER_WARNING_RE.match(stripped):
+        return f"as: warning: {assembler.group(1)}".rstrip()
     if tool_warning := _FILELESS_WARNING_RE.match(stripped):
         tool, subject, message = tool_warning.groups()
         tool = tool.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".exe")
@@ -123,7 +127,7 @@ def extract_warnings(build_log: str, repo_root: str | Path | None = None) -> set
                 key = f"{origin}: warning: {warning.group(3)}".rstrip()
         if key is not None:
             out.add(key)
-        if warning:
+        if warning or key is not None:
             origin = None
     return out
 
