@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 
+#include "core/math/cube_projection.h"
 #include "core/math/spherical.h"
 #include "core/memory.h"
 #include "core/mesh/mesh.h"
@@ -200,8 +201,16 @@ struct PolygonSolidTable {
                                          knotwork_detail::MIN_POLYGON_SIDES +
                                          1; ///< Polygon side-count buckets.
 
-  std::array<math::Vector, MAX_VERTICES> vertices{}; ///< Catalan corner rays.
-  std::array<PolygonFaceFrame, MAX_FACES> faces{};   ///< Face frames.
+  /** @brief Candidate selectors for a square on the unit cube. */
+  struct FaceCell {
+    static constexpr int SIDE = 8; ///< Cells per cube edge.
+    uint8_t count = 0;             ///< Zero selects the exhaustive search.
+    std::array<std::array<uint8_t, 2>, 6>
+        candidates{}; ///< Face and optional antipode.
+  };
+  FaceCell cells[6][FaceCell::SIDE][FaceCell::SIDE]{}; ///< Dense face search.
+  std::array<math::Vector, MAX_VERTICES> vertices{};   ///< Catalan corner rays.
+  std::array<PolygonFaceFrame, MAX_FACES> faces{};     ///< Face frames.
   std::array<std::array<uint8_t, 2>, MAX_PAIRS> antipodes{}; ///< Pairs.
   std::array<uint16_t, MAX_FACES + 1> face_he_offset{}; ///< Half-edge offsets.
   std::array<PolygonEdgeTwin, MAX_HALF_EDGES> twins{};  ///< Paired half-edges.
@@ -225,6 +234,45 @@ struct PolygonSolidTable {
   uint8_t min_sides = 3;  ///< Smallest face side count on this solid.
   uint8_t max_sides = 3;  ///< Largest face side count on this solid.
   bool ready = false;     ///< Whether this table has been built.
+
+  /** @return Whether to index the selectors by cube cell. */
+  bool uses_face_cells() const { return face_count > 24; }
+
+  /** @brief Finds the face reached by a ray, preserving selector order on ties.
+   * @param dir Unit query direction.
+   * @return Winning face and its projection. */
+  HS_HOT_ITCM_MEMBER solid_face_detail::NearestFace
+  select_face(const math::Vector &dir) const {
+    if (uses_face_cells()) {
+      const auto p = math::project_cube_face(dir);
+      const float scale = (0.5f * FaceCell::SIDE) / p.major;
+      const auto index = [&](float v) {
+        return hs::clamp(static_cast<int>(v * scale + 0.5f * FaceCell::SIDE), 0,
+                         FaceCell::SIDE - 1);
+      };
+      const auto &cell = cells[p.face][index(p.v)][index(p.u)];
+      if (cell.count && pair_count)
+        return solid_face_detail::nearest_face(
+            dir,
+            [&](uint8_t f) -> const math::Vector & {
+              return faces[f].selector;
+            },
+            cell.candidates, cell.count, 0);
+      if (cell.count) {
+        const auto hit = solid_face_detail::nearest_face(
+            dir,
+            [&](uint8_t i) -> const math::Vector & {
+              return faces[cell.candidates[i][0]].selector;
+            },
+            antipodes, 0, cell.count);
+        return {cell.candidates[hit.index][0], hit.projection};
+      }
+    }
+    return solid_face_detail::nearest_face(
+        dir,
+        [&](uint8_t f) -> const math::Vector & { return faces[f].selector; },
+        antipodes, pair_count, face_count);
+  }
 
   /** @return Whether the faces use a triangular fan around the centroid. */
   bool catalan() const { return solid >= KnotworkSolid::TRIAKIS_TETRAHEDRON; }
@@ -340,6 +388,59 @@ inline HS_HOT_FLASH_MEMBER FacePoint2D project_catalan(
   // no death case: the closed mesh covers the sphere.
   HS_CHECK(false, "sphere knotwork: ray outside Catalan mesh");
   return {};
+}
+
+/** @brief Bounds the winning face over each cube cell.
+ * @param table Complete selector table. */
+inline HS_FLASH_MEMBER void build_face_cells(PolygonSolidTable &table) {
+  constexpr int SIDE = PolygonSolidTable::FaceCell::SIDE;
+  const int count = table.pair_count ? table.pair_count : table.face_count;
+  const auto selector = [&](int i) {
+    return table.faces[table.pair_count ? table.antipodes[i][0] : i].selector;
+  };
+  for (int face = 0; face < 6; ++face) {
+    for (int y = 0; y < SIDE; ++y) {
+      for (int x = 0; x < SIDE; ++x) {
+        auto &cell = table.cells[face][y][x];
+        cell.count = 0;
+        const auto center =
+            math::cube_face_point(face, (2 * x + 1) * (1.0f / SIDE) - 1.0f,
+                                  (2 * y + 1) * (1.0f / SIDE) - 1.0f);
+        math::Vector best{};
+        float peak = -1.0f;
+        for (int i = 0; i < count; ++i) {
+          const auto v = selector(i);
+          const float d = math::dot(center, v);
+          const float score = table.pair_count ? fabsf(d) : d;
+          if (score > peak) {
+            best = d < 0.0f && table.pair_count ? -v : v;
+            peak = score;
+          }
+        }
+        // Projection is linear on the cube. Bound the gain at any corner,
+        // including roundoff in the cell index and both dot products.
+        const auto possible = [&](math::Vector v) {
+          const auto delta = v - best;
+          const float reach =
+              (fabsf(delta.x) + fabsf(delta.y) + fabsf(delta.z)) *
+              (1.0f / SIDE);
+          return math::dot(delta, center) + reach >= -1.0e-5f;
+        };
+        for (uint8_t f = 0; f < count; ++f) {
+          const auto v = selector(f);
+          if (!possible(v) && !(table.pair_count && possible(-v)))
+            continue;
+          if (cell.count == cell.candidates.size()) {
+            cell.count = 0;
+            break;
+          }
+          cell.candidates[cell.count++] = table.pair_count
+                                              ? table.antipodes[f]
+                                              : std::array<uint8_t, 2>{f, f};
+        }
+      }
+    }
+  }
 }
 
 /** @brief Populates a PolygonSolidTable from the Solids registry.
@@ -470,6 +571,8 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
         return table.faces[face].selector;
       },
       num_faces, table.antipodes);
+  if (table.uses_face_cells())
+    build_face_cells(table);
   table.ready = true;
 }
 

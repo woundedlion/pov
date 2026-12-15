@@ -247,7 +247,7 @@ map_layer(float value, const GeneratedPaletteState &state) {
  * @param sample Layered field sample with positive underlay coverage.
  * @param state Palette controls and resources.
  * @return Straight-alpha composite of foreground over underlays. */
-HS_HOT_FLASH_MEMBER inline ColorSample
+HS_HOT_ITCM_MEMBER inline ColorSample
 apply_generated_palette_layered(const LayeredFieldSample &sample,
                                 const GeneratedPaletteState &state) {
   const bool equal_top = sample.top_z_blend_q16 < 65535u;

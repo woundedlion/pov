@@ -866,7 +866,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
 
 /** @brief Instance-local LRU cache of Sector-0 segment grids. */
 struct SectorGridCache {
-  static constexpr size_t SLOTS = 4; ///< Active face-weave grid slots.
+  static constexpr size_t SLOTS = 6; ///< Three face sizes per endpoint.
 
   /** @brief Key identifying one Sector-0 grid build. */
   struct Key {
@@ -1964,22 +1964,8 @@ struct SphereKnotwork {
   }
 
 private:
-  /** @brief Keep the face search loop resident for every sample.
-   * @param dir Unit query direction.
-   * @param table Face frames and antipodal pairs.
-   * @return Containing face and its projection. */
-  HS_HOT_ITCM_MEMBER static solid_face_detail::NearestFace
-  select_face(const math::Vector &dir, const PolygonSolidTable &table) {
-    return solid_face_detail::nearest_face(
-        dir,
-        [&](uint8_t f) -> const math::Vector & {
-          return table.faces[f].selector;
-        },
-        table.antipodes, table.pair_count, table.face_count);
-  }
-
   template <typename Material>
-  HS_HOT_FLASH_MEMBER static Sample
+  HS_HOT_ITCM_MEMBER static Sample
   sample_impl(const Coordinate &coordinate, const Prepared &prepared,
               const Metrics *fragments, const Material &material) {
     using namespace knotwork_detail;
@@ -1987,7 +1973,7 @@ private:
     const PolygonSolidTable &table = *prepared.table;
     const math::Vector &dir = coordinate.value();
 
-    auto [face_idx, nearest] = select_face(dir, table);
+    auto [face_idx, nearest] = table.select_face(dir);
     FacePoint2D q;
     math::Vector unit;
     if (table.catalan()) {
@@ -2243,7 +2229,7 @@ private:
     };
     // The single, paired and layered paths share this shader on the device.
     const auto strand_value = [&](int i, StrandProfile profile, float hole)
-                                  HS_HOT_FLASH_MEMBER -> float {
+                                  HS_HOT_ITCM_MEMBER -> float {
       // A fragment transfer can replace the field without reading its shading.
       const auto field = [&]() HS_HOT_INLINE {
         const float scale_i = profile.scale;
@@ -2368,7 +2354,7 @@ private:
       return ribbon::compose(top_val, top_a, bot_val, bot_a, dz, trans);
     }
 
-    const auto layered = [&]() HS_SIZE_FLASH_MEMBER -> Sample {
+    const auto layered = [&]() HS_HOT_ITCM_MEMBER -> Sample {
       StrandProfile profiles[MAX_NEAR];
       float raw_alpha[MAX_NEAR];
       float raw_val[MAX_NEAR];
@@ -2409,7 +2395,8 @@ private:
         order_idx[p] = key;
       }
 
-      const auto pair_transmission = [&](int i, int j) HS_HOT_INLINE -> float {
+      const auto pair_transmission = [&](int i, int j)
+                                         HS_HOT_ITCM_MEMBER -> float {
         if (!pairs_cross(i, j))
           return 1.0f;
         const float strength =
