@@ -281,6 +281,14 @@ private:
     float middle = 0.5f;      ///< Middle sweep fraction of the drawn window.
     /// Boundary-knot shifts a cached bake retains; null otherwise.
     Alternates *alternates = nullptr;
+
+    /** @brief Interpolates a swept control.
+     * @param ends Previous and current values.
+     * @param t Sweep fraction.
+     * @return Control value at the sweep fraction. */
+    HS_HOT_INLINE static float at(const float (&ends)[2], float t) {
+      return hs::lerp(ends[0], ends[1], t);
+    }
   };
 
   static constexpr float SWEEP_QUARTER = Scan::SweptRingStack::QUARTER;
@@ -1283,9 +1291,7 @@ private:
             knot_times[x] = t;
             const math::Vector q =
                 Spacetime::rotate_by(p, sweep->turn * (t - 1.0f));
-            const float time =
-                sweep->noise_time[0] +
-                (sweep->noise_time[1] - sweep->noise_time[0]) * t;
+            const float time = Sweep::at(sweep->noise_time, t);
             if (g1)
               octave1[x] = np.octave1(q, time);
             if (g2)
@@ -1302,9 +1308,7 @@ private:
                 const float other = ScanSweep::other_endpoint(t);
                 const math::Vector aq =
                     Spacetime::rotate_by(p, sweep->turn * (other - 1.0f));
-                const float at =
-                    sweep->noise_time[0] +
-                    (sweep->noise_time[1] - sweep->noise_time[0]) * other;
+                const float at = Sweep::at(sweep->noise_time, other);
                 if (g1)
                   octave_a[x] = np.octave1(aq, at);
                 if (g2)
@@ -1384,9 +1388,7 @@ private:
           continue;
         float amplitude = np.amplitude;
         if constexpr (Bake::SWEPT)
-          amplitude = sweep->noise_amplitude[0] +
-                      (sweep->noise_amplitude[1] - sweep->noise_amplitude[0]) *
-                          knot_times[x];
+          amplitude = Sweep::at(sweep->noise_amplitude, knot_times[x]);
         if constexpr (Bake::CACHED)
           late = knot_times[x] >= 0.5f;
         const float primary = slut[x] + amplitude *
@@ -1399,9 +1401,7 @@ private:
             const float other = ScanSweep::retains_endpoint(t)
                                     ? ScanSweep::other_endpoint(t)
                                     : t;
-            const float amp =
-                sweep->noise_amplitude[0] +
-                (sweep->noise_amplitude[1] - sweep->noise_amplitude[0]) * other;
+            const float amp = Sweep::at(sweep->noise_amplitude, other);
             const float ball = n_local ? balls.field_at(final_walk.position(),
                                                         n_local, theta, other)
                                        : 0.0f;
@@ -1653,15 +1653,12 @@ private:
       const Color4 color = before.lerp(now, middle);
       if constexpr (Bake::CACHED) {
         shading.colors[i] = before.lerp(now, 1.0f - SWEEP_QUARTER);
-        shading.alphas[i] =
-            shading.colors[i].alpha *
-            (sweep.opacity[0] +
-             (sweep.opacity[1] - sweep.opacity[0]) * (1.0f - SWEEP_QUARTER)) *
-            alpha;
+        shading.alphas[i] = shading.colors[i].alpha *
+                            Sweep::at(sweep.opacity, 1.0f - SWEEP_QUARTER) *
+                            alpha;
         alternates.begin_ring(i);
       }
-      ring_opacity =
-          sweep.opacity[0] + (sweep.opacity[1] - sweep.opacity[0]) * middle;
+      ring_opacity = Sweep::at(sweep.opacity, middle);
       return color;
     }
 
