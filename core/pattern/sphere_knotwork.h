@@ -2346,16 +2346,14 @@ private:
     const auto pair_transmission = [&](int i, int j) HS_HOT_INLINE -> float {
       if (!pairs_cross(i, j))
         return 1.0f;
-      const float z_fac =
-          hs::clamp((near[j].z - near[i].z) * 1.25f, 0.0f, 1.0f);
-      if (z_fac <= 0.0f)
+      const float strength =
+          ribbon::transmission_strength(near[j].z - near[i].z);
+      if (strength <= 0.0f)
         return 1.0f;
       const float outer_j = outer * profiles[j].scale;
-      const float core_j = inner * profiles[j].scale * 0.20f + outer_j * 0.65f;
-      const float under_progress =
-          1.0f - hs::clamp((near[j].dist - core_j) * inv_span, 0.0f, 1.0f);
-      return 1.0f -
-             z_fac * (1.0f - math::underpass_alpha(under_progress, 0.35f));
+      const float inner_j = inner * profiles[j].scale;
+      return ribbon::transmission_at_strength(strength, near[j].dist, inner_j,
+                                              outer_j, inv_span);
     };
 
     if (!cell_glow) {

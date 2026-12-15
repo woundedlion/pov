@@ -184,6 +184,30 @@ inline float value(KnotworkProfile style, StrandProfile profile, float norm_d,
   else
     return 1.0f - 0.25f * norm_d;
 }
+/** @brief Shadow strength at a crossing.
+ * @param dz Signed elevation difference.
+ * @return Shadow strength in [0, 1]. */
+HS_HOT_INLINE inline float transmission_strength(float dz) {
+  return hs::clamp(dz * 1.25f, 0.0f, 1.0f);
+}
+
+/** @brief Lower strand transmission at a known shadow strength.
+ * @param strength Shadow strength in [0, 1].
+ * @param distance Distance to upper centerline.
+ * @param inner Start of the upper edge fade.
+ * @param outer Upper stroke radius.
+ * @param inv_span Reciprocal shadow width.
+ * @return Lower opacity multiplier. */
+HS_HOT_INLINE inline float transmission_at_strength(float strength,
+                                                    float distance, float inner,
+                                                    float outer,
+                                                    float inv_span) {
+  const float core = inner * 0.20f + outer * 0.65f;
+  const float progress =
+      1.0f - hs::clamp((distance - core) * inv_span, 0.0f, 1.0f);
+  return 1.0f - strength * (1.0f - math::underpass_alpha(progress, 0.35f));
+}
+
 /** @brief Lower strand transmission at a crossing with elevation difference dz.
  * @param dz Signed elevation difference.
  * @param distance Distance to upper centerline.
@@ -193,11 +217,8 @@ inline float value(KnotworkProfile style, StrandProfile profile, float norm_d,
  * @return Lower opacity multiplier. */
 inline float transmission(float dz, float distance, float inner, float outer,
                           float inv_span) {
-  const float strength = hs::clamp(dz * 1.25f, 0.0f, 1.0f);
-  const float core = inner * 0.20f + outer * 0.65f;
-  const float progress =
-      1.0f - hs::clamp((distance - core) * inv_span, 0.0f, 1.0f);
-  return 1.0f - strength * (1.0f - math::underpass_alpha(progress, 0.35f));
+  return transmission_at_strength(transmission_strength(dz), distance, inner,
+                                  outer, inv_span);
 }
 /** @brief Visible layers ordered by elevation, with symmetric weights at equal height.
  * @param top_val Upper palette coordinate.
