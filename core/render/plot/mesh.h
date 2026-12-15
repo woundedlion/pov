@@ -12,6 +12,7 @@
 #include "core/render/shading.h"
 #include "core/render/clip.h"
 #include "core/render/canvas.h"
+#include "core/render/pipeline_ref.h"
 #include "core/engine/concepts.h"
 #include "core/memory.h"
 #include "core/containers/triangular_bitset.h"

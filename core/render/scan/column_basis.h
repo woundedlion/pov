@@ -10,6 +10,7 @@
 #include "core/math/3dmath.h"
 #include "core/memory.h"
 #include "core/render/canvas.h"
+#include "core/render/pipeline_ref.h"
 #include "core/render/sdf.h"
 #include "core/render/spacetime.h"
 #include "core/render/spacetime/pose_table.h"

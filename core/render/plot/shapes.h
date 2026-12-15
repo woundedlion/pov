@@ -14,6 +14,7 @@
 #include "core/math/geometry.h"
 #include "core/render/shading.h"
 #include "core/render/canvas.h"
+#include "core/render/pipeline_ref.h"
 #include "core/engine/concepts.h"
 #include "core/memory.h"
 #include "core/render/plot/raster.h"

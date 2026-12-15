@@ -7,7 +7,7 @@
 
 /**
  * @file concepts.h
- * @brief Callable wrappers, render callback aliases, and pipeline concepts.
+ * @brief Callable wrappers, render callback aliases, and history constraints.
  */
 
 #include <concepts>
@@ -242,8 +242,6 @@ struct DissolveMask {
     return ((h & 0xFFFFu) < threshold) != invert;
   }
 };
-
-#include "core/render/pipeline_ref.h"
 
 // 16 B aliases hold two pointers on the 64-bit host, four on device.
 /// Owned path function mapping a parameter to a sphere point.

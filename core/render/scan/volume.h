@@ -14,6 +14,7 @@
 #include "core/render/shading.h"
 #include "core/render/filter/pipeline.h"
 #include "core/render/canvas.h"
+#include "core/render/pipeline_ref.h"
 #include "core/platform/platform.h"
 #include "core/render/scan/column_basis.h"
 #include "core/render/scan/raster.h"
