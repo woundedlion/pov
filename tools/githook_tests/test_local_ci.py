@@ -179,6 +179,17 @@ class CommitJobs(unittest.TestCase):
                               cwd=self.repo, env=self.env, capture_output=True,
                               text=True, check=False)
 
+    def test_failed_install_invalidates_the_previous_lock_stamp(self):
+        npm = self.root / "bin/npm"
+        npm.write_text("#!/bin/sh\nexit 17\n", encoding="utf-8", newline="\n")
+        npm.chmod(0o755)
+        (self.repo / "package-lock.json").write_text('{"name":"other"}\n', encoding="utf-8")
+        git_run(self.repo, "add", "package-lock.json", env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", "change lock", env=self.env)
+        done = self.run_ci("HEAD", "--", "lint")
+        self.assertEqual(done.returncode, 17, done.stdout + done.stderr)
+        self.assertFalse((self.tree / "build/local-ci/package-lock.blob").exists())
+
     def test_new_branch_guards_require_a_tracking_base(self):
         tests = self.repo / "tests"
         tests.mkdir()
