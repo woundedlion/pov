@@ -35,8 +35,6 @@ struct RiverStonesSpec : Pullback::Spec {
   /// Samples animation at each column time.
   static constexpr auto TEMPORAL =
       Pullback::TemporalPolicy::fused(Pullback::PaletteCache::NONE);
-  /// Generated palette harmony.
-  static constexpr PaletteHarmony HARMONY = PaletteHarmony::TRIADIC;
   /// Spin and wander projection frame.
   static constexpr auto PROJECTION_MOTION =
       Pullback::ProjectionMotion::ANIMATED;

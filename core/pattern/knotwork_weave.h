@@ -716,6 +716,8 @@ HS_HOT_INLINE inline FacePoint2D polygon_port(const PolygonGeometry &polygon,
 inline constexpr int MAX_STRAND_SEGMENTS = 12; ///< Largest segment count.
 inline constexpr int MAX_BANDS = 3;            ///< Largest number of bands.
 inline constexpr int MAX_STRANDS = MAX_POLYGON_SIDES * MAX_BANDS; ///< Per face.
+/// Port reach preserving the midpoint cusp and both adjacent chords.
+inline constexpr int CUSP_REACH = MAX_STRAND_SEGMENTS / 2 - 2;
 inline constexpr int RING_OTHER =
     MAX_STRANDS; ///< Crossing slot for center ring.
 inline constexpr size_t MAX_GLOBAL_STRANDS =
@@ -837,8 +839,7 @@ struct RibbonShape {
       return 2;
     if (curve == KnotworkCurve::GIRIH || motif == KnotworkMotif::GUILLOCHE)
       return 3;
-    // Keep the midpoint and both chords defining its cusp.
-    return MAX_STRAND_SEGMENTS / 2 - 2;
+    return CUSP_REACH;
   }
 
   /** @return Whether multi-band strands twist across edges. */
@@ -2044,7 +2045,8 @@ struct FaceWeave {
    * @param guide Target vertex positions preserving the macro curve shape.
    * @param lam_port Curvature weight at the port-adjacent vertices.
    * @param lam_int Curvature weight across interior vertices.
-   * @param reach Number of movable vertices at each end. */
+   * @param reach Movable vertices per end. CUSP_REACH includes the
+   *              cusp-approach stencil. */
   static HS_FLASH_MEMBER void fair_interior_spline(RibbonPolyline &line,
                                                    const RibbonPolyline &guide,
                                                    float lam_port,
@@ -2073,7 +2075,7 @@ struct FaceWeave {
       if (corners & (1u << j))
         continue;
       // Include the approach to a cusp, stopping short of the cusp itself.
-      if (dist_end > reach && reach != nseg / 2 - 2)
+      if (dist_end > reach && reach != CUSP_REACH)
         continue;
       const float lam = dist_end > reach ? 1.0f
                         : dist_end == 1  ? lam_port

@@ -15,12 +15,6 @@
 #include <string_view>
 #include "core/render/pullback/composed_effect.h"
 
-#if HS_ENABLE_TEST_HOOKS
-namespace hs_test {
-template <typename FX> struct ComposedWhiteBox;
-}
-#endif
-
 /** @brief Stage spec for `Involution`. */
 struct InvolutionSpec : Pullback::Spec {
   /// Samples controls at each column's display time.
@@ -29,7 +23,6 @@ struct InvolutionSpec : Pullback::Spec {
   static constexpr bool AUTHORED_TOPOLOGY = true;
   static constexpr auto PROJECTION_MOTION =
       Pullback::ProjectionMotion::ANIMATED;
-  static constexpr PaletteHarmony HARMONY = PaletteHarmony::ANALOGOUS;
   /** @brief Authored sphere, projection, warp, source and color stages.
    * @tparam B Effect binding. */
   template <typename B>
@@ -70,9 +63,6 @@ using InvolutionParams = Pullback::ParamsFor<InvolutionSpec>;
 template <int W, int H>
 class Involution
     : public Pullback::ComposedEffect<W, H, Involution<W, H>, InvolutionSpec> {
-#if HS_ENABLE_TEST_HOOKS
-  friend struct ::hs_test::ComposedWhiteBox<Involution<W, H>>;
-#endif
 public:
   using Params = InvolutionParams; ///< Live parameter record.
   // Generated identity: scripts/generate_composed_presets.mjs

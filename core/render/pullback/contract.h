@@ -272,35 +272,35 @@ struct LayeredFieldSample : FieldSample {
   }
   /** @return Underlay field value in [0, 1]. */
   HS_HOT_INLINE float under_value() const {
-    return static_cast<float>(under_value_q16) * (1.0f / 65535.0f);
+    return static_cast<float>(under_value_q16) * Q16_TO_UNIT;
   }
   /** @return Underlay alpha coverage in [0, 1]. */
   HS_HOT_INLINE float under_coverage() const {
-    return static_cast<float>(under_coverage_q16) * (1.0f / 65535.0f);
+    return static_cast<float>(under_coverage_q16) * Q16_TO_UNIT;
   }
   /** @return Underlay crossing transmission in [0, 1]; 1 when unshadowed. */
   HS_HOT_INLINE float under_transmission() const {
-    return static_cast<float>(under_transmission_q16) * (1.0f / 65535.0f);
+    return static_cast<float>(under_transmission_q16) * Q16_TO_UNIT;
   }
   /** @return Second underlay field value in [0, 1]. */
   HS_HOT_INLINE float under2_value() const {
-    return static_cast<float>(under2_value_q16) * (1.0f / 65535.0f);
+    return static_cast<float>(under2_value_q16) * Q16_TO_UNIT;
   }
   /** @return Second underlay alpha coverage in [0, 1]. */
   HS_HOT_INLINE float under2_coverage() const {
-    return static_cast<float>(under2_coverage_q16) * (1.0f / 65535.0f);
+    return static_cast<float>(under2_coverage_q16) * Q16_TO_UNIT;
   }
   /** @return Second underlay crossing transmission from primary in [0, 1]. */
   HS_HOT_INLINE float under2_trans0() const {
-    return static_cast<float>(under2_trans0_q16) * (1.0f / 65535.0f);
+    return static_cast<float>(under2_trans0_q16) * Q16_TO_UNIT;
   }
   /** @return Second underlay crossing transmission from first underlay in [0, 1]. */
   HS_HOT_INLINE float under2_trans1() const {
-    return static_cast<float>(under2_trans1_q16) * (1.0f / 65535.0f);
+    return static_cast<float>(under2_trans1_q16) * Q16_TO_UNIT;
   }
   /** @return Equal-height blend factor in [0, 1]; 1 when height-ordered. */
   HS_HOT_INLINE float top_z_blend() const {
-    return static_cast<float>(top_z_blend_q16) * (1.0f / 65535.0f);
+    return static_cast<float>(top_z_blend_q16) * Q16_TO_UNIT;
   }
   /** @brief Encodes an underlay layer into Q16 storage.
    * @param val Underlay field value in [0, 1].

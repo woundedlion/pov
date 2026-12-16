@@ -157,9 +157,6 @@ Feedback<W, H>::reconstruct_half_res_run(::Pixel *output, int begin, int end,
                                          const ::Pixel *before,
                                          const ::Pixel *after) {
   const bool full_row = begin == 0 && end == W;
-  auto blend = [](const ::Pixel &own, const ::Pixel &other) {
-    return blend_quarter(own, other);
-  };
   // The last pair's right neighbour wraps onto the first sample, which the
   // loop overwrites first.
   const ::Pixel first = output[begin];
@@ -170,9 +167,9 @@ Feedback<W, H>::reconstruct_half_res_run(::Pixel *output, int begin, int end,
                          : after     ? *after
                          : full_row  ? first
                                      : own;
-    output[x] = blend(own, previous);
+    output[x] = blend_quarter(own, previous);
     if (x + 1 < end)
-      output[x + 1] = blend(own, next);
+      output[x + 1] = blend_quarter(own, next);
     previous = own;
   }
 }

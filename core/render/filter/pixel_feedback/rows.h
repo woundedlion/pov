@@ -69,151 +69,148 @@ inline void Feedback<W, H>::composite_pixels(const FlushContext &ctx,
                             defer_filter, transform_pixel);
         continue;
       }
-      {
-        int cx0 = xs / downsample;
-        int sub = xs - cx0 * downsample;
-        bool cell_stale = true;
-        // Whether a pixel of the cell may read past its arm's columns.
-        bool cell_resolved = false;
-        // The buffer holding every source of an unresolved cell.
-        const ::Pixel *source = previous;
-        const auto *source_poles = &poles;
-        int cell_level = unit_level;
-        CellOffsets offsets{};
-        auto cell = [&]() {
-          HS_PROFILE_DEEP(fb_comp_cell);
-          const int cx1 = (cx0 + 1 < coarse_columns) ? cx0 + 1 : 0;
-          int reach = 0;
-          offsets = cell_offsets(ctx, row0, row1, cx0, cx1, wy0, wy1, reach);
-          if (column_time) {
-            int column = cx0 * downsample;
-            column -= column >= HALF ? HALF : 0;
-            // No pixel's offset exceeds its cell's largest node offset, so
-            // a cell at least that far inside its arm reads within it.
-            const int room = std::min(column, HALF - 1 - downsample - column);
-            cell_resolved = straddled_cells;
-            source = previous;
-            source_poles = &poles;
-            if (reach > room * static_cast<int>(WARP_SCALE)) {
-              // Otherwise the first pixel's source and the last's, past
-              // the cell's far edge, bound the cell's.
-              const float first =
-                  column +
-                  fminf(offsets.left_x, offsets.left_x + offsets.slope_x);
-              const float last =
-                  column + downsample +
-                  fmaxf(offsets.left_x, offsets.left_x + offsets.slope_x);
-              if (ctx.frames.back && last <= -1.0f &&
-                  first - column >= -static_cast<float>(HALF)) {
-                source = ctx.frames.back;
-                source_poles = &ctx.poles.back;
-              } else {
-                cell_resolved |= !(first >= 0.0f && last < HALF - 1.0f);
-              }
+      int cx0 = xs / downsample;
+      int sub = xs - cx0 * downsample;
+      bool cell_stale = true;
+      // Whether a pixel of the cell may read past its arm's columns.
+      bool cell_resolved = false;
+      // The buffer holding every source of an unresolved cell.
+      const ::Pixel *source = previous;
+      const auto *source_poles = &poles;
+      int cell_level = unit_level;
+      CellOffsets offsets{};
+      auto cell = [&]() {
+        HS_PROFILE_DEEP(fb_comp_cell);
+        const int cx1 = (cx0 + 1 < coarse_columns) ? cx0 + 1 : 0;
+        int reach = 0;
+        offsets = cell_offsets(ctx, row0, row1, cx0, cx1, wy0, wy1, reach);
+        if (column_time) {
+          int column = cx0 * downsample;
+          column -= column >= HALF ? HALF : 0;
+          // No pixel's offset exceeds its cell's largest node offset, so
+          // a cell at least that far inside its arm reads within it.
+          const int room = std::min(column, HALF - 1 - downsample - column);
+          cell_resolved = straddled_cells;
+          source = previous;
+          source_poles = &poles;
+          if (reach > room * static_cast<int>(WARP_SCALE)) {
+            // Otherwise the first pixel's source and the last's, past
+            // the cell's far edge, bound the cell's.
+            const float first =
+                column +
+                fminf(offsets.left_x, offsets.left_x + offsets.slope_x);
+            const float last =
+                column + downsample +
+                fmaxf(offsets.left_x, offsets.left_x + offsets.slope_x);
+            if (ctx.frames.back && last <= -1.0f &&
+                first - column >= -static_cast<float>(HALF)) {
+              source = ctx.frames.back;
+              source_poles = &ctx.poles.back;
+            } else {
+              cell_resolved |= !(first >= 0.0f && last < HALF - 1.0f);
             }
-            cell_level = static_cast<int>(
-                FadeTable::UNIT_LEVEL + 0.5f -
-                (offsets.left_x + 0.5f * offsets.slope_x) * LEVELS_PER_COLUMN);
-            HS_AUDIT_CHECK(cell_resolved || (cell_level >= 0 &&
-                                             cell_level < FadeTable::LEVELS),
-                           "feedback cell fade level out of range");
           }
-        };
-        for (int x = xs; x < xe;) {
-          if (cell_stale) {
-            cell();
-            cell_stale = false;
-          }
+          cell_level = static_cast<int>(
+              FadeTable::UNIT_LEVEL + 0.5f -
+              (offsets.left_x + 0.5f * offsets.slope_x) * LEVELS_PER_COLUMN);
+          HS_AUDIT_CHECK(cell_resolved || (cell_level >= 0 &&
+                                           cell_level < FadeTable::LEVELS),
+                         "feedback cell fade level out of range");
+        }
+      };
+      for (int x = xs; x < xe;) {
+        if (cell_stale) {
+          cell();
+          cell_stale = false;
+        }
 
-          if (cell_resolved) {
-            const int cell_end = std::min(xe, x + downsample - sub);
-            x = composite_resolved_cell(ctx, transform_pixel, output, x,
-                                        cell_end, y, sub, stride, lane_offset,
-                                        offsets, opaque || defer_filter);
-            sub = x - cx0 * downsample;
-            while (sub >= downsample) {
+        if (cell_resolved) {
+          const int cell_end = std::min(xe, x + downsample - sub);
+          x = composite_resolved_cell(ctx, transform_pixel, output, x, cell_end,
+                                      y, sub, stride, lane_offset, offsets,
+                                      opaque || defer_filter);
+          sub = x - cx0 * downsample;
+          while (sub >= downsample) {
+            sub -= downsample;
+            ++cx0;
+            cell_stale = true;
+          }
+          continue;
+        }
+
+        if constexpr (PAIR_PIXELS) {
+          if (downsample - sub >= 2 * stride && xe - x >= 2 * stride) {
+            const float fx0 = (sub + lane_offset) * inverse_downsample;
+            const float fx1 = (sub + stride + lane_offset) * inverse_downsample;
+            const float ddx0 = offsets.left_x + offsets.slope_x * fx0;
+            const float ddy0 = offsets.left_y + offsets.slope_y * fx0;
+            const float ddx1 = offsets.left_x + offsets.slope_x * fx1;
+            const float ddy1 = offsets.left_y + offsets.slope_y * fx1;
+
+            Sample s0, s1;
+            {
+              HS_PROFILE_DEEP(fb_comp_sample);
+              s0 = sample_bilinear_prev(grid.field, source, *source_poles,
+                                        x + lane_offset + ddx0, y + ddy0);
+              s1 = sample_bilinear_prev(grid.field, source, *source_poles,
+                                        x + stride + lane_offset + ddx1,
+                                        y + ddy1);
+            }
+            const bool black0 = skip_near_black(s0, black_skips_color);
+            const bool black1 = skip_near_black(s1, black_skips_color);
+            ::Pixel p0(0, 0, 0), p1(0, 0, 0);
+            if (!(black0 && black1)) {
+              HS_PROFILE_DEEP(fb_comp_color);
+              transform_pair_call(transform_pair, s0.r, s0.g, s0.b, s1.r, s1.g,
+                                  s1.b, cell_level, p0, p1);
+              p0 = black0 ? ::Pixel(0, 0, 0) : p0;
+              p1 = black1 ? ::Pixel(0, 0, 0) : p1;
+            }
+
+            HS_PROFILE_DEEP(fb_comp_write);
+            ::Pixel &dst0 = output[x];
+            dst0 = (opaque || defer_filter) ? p0 : blend(dst0, p0);
+            ::Pixel &dst1 = output[x + stride];
+            dst1 = (opaque || defer_filter) ? p1 : blend(dst1, p1);
+
+            x += 2 * stride;
+            sub += 2 * stride;
+            if (sub >= downsample) {
               sub -= downsample;
               ++cx0;
               cell_stale = true;
             }
             continue;
           }
+        }
 
-          if constexpr (PAIR_PIXELS) {
-            if (downsample - sub >= 2 * stride && xe - x >= 2 * stride) {
-              const float fx0 = (sub + lane_offset) * inverse_downsample;
-              const float fx1 =
-                  (sub + stride + lane_offset) * inverse_downsample;
-              const float ddx0 = offsets.left_x + offsets.slope_x * fx0;
-              const float ddy0 = offsets.left_y + offsets.slope_y * fx0;
-              const float ddx1 = offsets.left_x + offsets.slope_x * fx1;
-              const float ddy1 = offsets.left_y + offsets.slope_y * fx1;
+        const float fx = (sub + lane_offset) * inverse_downsample;
+        const float ddx = offsets.left_x + offsets.slope_x * fx;
+        const float ddy = offsets.left_y + offsets.slope_y * fx;
 
-              Sample s0, s1;
-              {
-                HS_PROFILE_DEEP(fb_comp_sample);
-                s0 = sample_bilinear_prev(grid.field, source, *source_poles,
-                                          x + lane_offset + ddx0, y + ddy0);
-                s1 = sample_bilinear_prev(grid.field, source, *source_poles,
-                                          x + stride + lane_offset + ddx1,
-                                          y + ddy1);
-              }
-              const bool black0 = skip_near_black(s0, black_skips_color);
-              const bool black1 = skip_near_black(s1, black_skips_color);
-              ::Pixel p0(0, 0, 0), p1(0, 0, 0);
-              if (!(black0 && black1)) {
-                HS_PROFILE_DEEP(fb_comp_color);
-                transform_pair_call(transform_pair, s0.r, s0.g, s0.b, s1.r,
-                                    s1.g, s1.b, cell_level, p0, p1);
-                p0 = black0 ? ::Pixel(0, 0, 0) : p0;
-                p1 = black1 ? ::Pixel(0, 0, 0) : p1;
-              }
+        Sample s;
+        {
+          HS_PROFILE_DEEP(fb_comp_sample);
+          s = sample_bilinear_prev(grid.field, source, *source_poles,
+                                   x + lane_offset + ddx, y + ddy);
+        }
+        ::Pixel p(0, 0, 0);
+        if (!(skip_near_black(s, black_skips_color))) {
+          HS_PROFILE_DEEP(fb_comp_color);
+          p = transform_sample<PAIR_PIXELS>(transform_pixel, s, cell_level);
+        }
 
-              HS_PROFILE_DEEP(fb_comp_write);
-              ::Pixel &dst0 = output[x];
-              dst0 = (opaque || defer_filter) ? p0 : blend(dst0, p0);
-              ::Pixel &dst1 = output[x + stride];
-              dst1 = (opaque || defer_filter) ? p1 : blend(dst1, p1);
+        // Black must overwrite the stale double-buffer frame.
+        HS_PROFILE_DEEP(fb_comp_write);
+        ::Pixel &dst = output[x];
+        dst = (opaque || defer_filter) ? p : blend(dst, p);
 
-              x += 2 * stride;
-              sub += 2 * stride;
-              if (sub >= downsample) {
-                sub -= downsample;
-                ++cx0;
-                cell_stale = true;
-              }
-              continue;
-            }
-          }
-
-          const float fx = (sub + lane_offset) * inverse_downsample;
-          const float ddx = offsets.left_x + offsets.slope_x * fx;
-          const float ddy = offsets.left_y + offsets.slope_y * fx;
-
-          Sample s;
-          {
-            HS_PROFILE_DEEP(fb_comp_sample);
-            s = sample_bilinear_prev(grid.field, source, *source_poles,
-                                     x + lane_offset + ddx, y + ddy);
-          }
-          ::Pixel p(0, 0, 0);
-          if (!(skip_near_black(s, black_skips_color))) {
-            HS_PROFILE_DEEP(fb_comp_color);
-            p = transform_sample<PAIR_PIXELS>(transform_pixel, s, cell_level);
-          }
-
-          // Black must overwrite the stale double-buffer frame.
-          HS_PROFILE_DEEP(fb_comp_write);
-          ::Pixel &dst = output[x];
-          dst = (opaque || defer_filter) ? p : blend(dst, p);
-
-          x += stride;
-          sub += stride;
-          while (sub >= downsample) {
-            sub -= downsample;
-            ++cx0;
-            cell_stale = true;
-          }
+        x += stride;
+        sub += stride;
+        while (sub >= downsample) {
+          sub -= downsample;
+          ++cx0;
+          cell_stale = true;
         }
       }
     }
@@ -315,40 +312,38 @@ inline HS_HOT_FLASH_MEMBER void Feedback<W, H>::composite_polar_row(
   const auto blend = blend_alpha(ctx.color.alpha);
   const bool plain_store = ctx.color.alpha >= 1.0f || defer_filter;
   const bool black_skips_color = ctx.color.black_skips;
-  {
-    int cx0 = xs / downsample;
-    int sub = xs - cx0 * downsample;
-    bool cell_stale = true;
-    CapCell cell{};
-    for (int x = xs; x < xe;) {
-      if (cell_stale) {
-        const int cx1 = (cx0 + 1 < coarse_columns) ? cx0 + 1 : 0;
-        cell = polar_cell(ctx, g, cx0, cx1);
-        cell_stale = false;
-      }
+  int cx0 = xs / downsample;
+  int sub = xs - cx0 * downsample;
+  bool cell_stale = true;
+  CapCell cell{};
+  for (int x = xs; x < xe;) {
+    if (cell_stale) {
+      const int cx1 = (cx0 + 1 < coarse_columns) ? cx0 + 1 : 0;
+      cell = polar_cell(ctx, g, cx0, cx1);
+      cell_stale = false;
+    }
 
-      const float fx = (sub + lane_offset) * inverse_downsample;
-      const auto at =
-          CapPlane::polar_lane(cell, x, cap_angle, g.north, half_res, fx);
-      ::Pixel &dst = output[x];
-      const float target = x + lane_offset;
-      const int arm = ColumnTime::arm_start(x);
-      Lane lane{ColumnTime::read(target, at.x, at.y), Side::WITHIN};
-      if (ctx.color.column_time)
-        lane = resolve_lane(target, arm, at.x, at.y);
-      if (!hold_deferred_lane(ctx, y, arm, x, lane, dst)) {
-        const ::Pixel p = shade_lane(ctx, transform_pixel, arm, lane,
-                                     ctx.color.column_time, black_skips_color);
-        dst = plain_store ? p : blend(dst, p);
-      }
+    const float fx = (sub + lane_offset) * inverse_downsample;
+    const auto at =
+        CapPlane::polar_lane(cell, x, cap_angle, g.north, half_res, fx);
+    ::Pixel &dst = output[x];
+    const float target = x + lane_offset;
+    const int arm = ColumnTime::arm_start(x);
+    Lane lane{ColumnTime::read(target, at.x, at.y), Side::WITHIN};
+    if (ctx.color.column_time)
+      lane = resolve_lane(target, arm, at.x, at.y);
+    if (!hold_deferred_lane(ctx, y, arm, x, lane, dst)) {
+      const ::Pixel p = shade_lane(ctx, transform_pixel, arm, lane,
+                                   ctx.color.column_time, black_skips_color);
+      dst = plain_store ? p : blend(dst, p);
+    }
 
-      x += stride;
-      sub += stride;
-      while (sub >= downsample) {
-        sub -= downsample;
-        ++cx0;
-        cell_stale = true;
-      }
+    x += stride;
+    sub += stride;
+    while (sub >= downsample) {
+      sub -= downsample;
+      ++cx0;
+      cell_stale = true;
     }
   }
 }

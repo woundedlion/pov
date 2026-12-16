@@ -21,8 +21,6 @@
 struct IridescenceSpec : Pullback::Spec {
   /// Samples animation at each column time.
   static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
-  /// Generated palette harmony.
-  static constexpr PaletteHarmony HARMONY = PaletteHarmony::ANALOGOUS;
   /// Identity projection frame.
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
   /** @brief Potential flow, equirectangular grid, procedural palette, baked

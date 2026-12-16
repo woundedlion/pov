@@ -1301,7 +1301,7 @@ private:
    * @return An odd width no smaller than the layout's.
    */
   static constexpr int filter_window_bound(int y) {
-    constexpr int WIDEST = (W & 1) ? W : W - 1;
+    constexpr int WIDEST = W - 1;
 #if HS_RUNTIME_DISPLAY_GEOMETRY
     // math::set_display_geometry() puts the far end at least 3 pi / 4
     // from each pole, so a row d rows from an end lies at least
