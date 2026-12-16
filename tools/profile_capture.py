@@ -101,7 +101,7 @@ def main():
                     help="file the captured lines are written to")
     ap.add_argument("--connect-timeout", type=float, default=30.0,
                     help="seconds to wait for the port to enumerate")
-    ap.add_argument("--port", default=os.environ.get("HS_TEENSY_PORT"),
+    ap.add_argument("--port", default=os.environ.get("HS_TEENSY_PORT") or None,
                     help="capture from this device name (e.g. COM3); defaults "
                          "to $HS_TEENSY_PORT. Unpinned, the first enumerated "
                          "Teensy is used; that order is unstable when several "

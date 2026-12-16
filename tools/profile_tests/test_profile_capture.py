@@ -429,6 +429,10 @@ class TestBoardPinForwarding(unittest.TestCase):
         seen = self._captured_pin({"HS_TEENSY_PORT": "COM9"})
         self.assertEqual(seen["want"], "COM9")
 
+    def test_empty_environment_pin_leaves_the_board_unpinned(self):
+        seen = self._captured_pin({"HS_TEENSY_PORT": ""})
+        self.assertIsNone(seen["want"])
+
     def test_the_flag_overrides_the_environment_pin(self):
         seen = self._captured_pin({"HS_TEENSY_PORT": "COM9"},
                                   "--port", "COM3")
