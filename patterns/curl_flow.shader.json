@@ -1190,7 +1190,7 @@
   "effect_id": "curl-flow",
   "effect_metadata": {
     "description": "Curl noise sweeps a folded gnomonic grid through shifting bands of hue and light.",
-    "display_name": "CurlFlow"
+    "display_name": "Curl Flow"
   },
   "preset_bank": {
     "absent_edge_fallback": {

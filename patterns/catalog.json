@@ -63,7 +63,7 @@
       },
       {
         "effect_id": "curl-flow",
-        "display_name": "CurlFlow"
+        "display_name": "Curl Flow"
       },
       {
         "effect_id": "mermaid-skin",
