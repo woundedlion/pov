@@ -66,7 +66,7 @@ public:
   /** @brief Peak scratch_arena_b bytes draw() takes.
    *  @return Byte count. */
   static constexpr size_t scratch_b_bytes() {
-    return 2 * RadialSurfaceCandidateMask<>::STORAGE_BYTES +
+    return 2 * (RadialSurfaceCandidateMask<>::STORAGE_BYTES + sizeof(Family)) +
            (MAX_INTERVALS + 1) * (sizeof(typename Family::Knot) +
                                   3 * sizeof(float) + sizeof(SurfaceColor)) +
            257 * sizeof(uint16_t) + 32;
@@ -92,7 +92,13 @@ public:
                                      scratch_arena_a, frame.orientation, true)
                                : ColumnBasis{};
     const auto basis = math::make_basis(frame.orientation.get(), math::X_AXIS);
+#if defined(__EMSCRIPTEN__)
+    // Keep both chart descriptors off the WASM frame stack.
+    auto &near = *scratch_arena_b.make<Family>();
+    auto &far = *scratch_arena_b.make<Family>();
+#else
     Family near, far;
+#endif
     near.bind(scratch_arena_a, SIDES, Plot::STAR_INNER_RATIO, intervals);
     far.bind(scratch_arena_a, SIDES, Plot::STAR_INNER_RATIO, intervals);
     RadialSurfaceCandidateMask<> near_mask, far_mask;
@@ -131,6 +137,7 @@ public:
       first[i] = uint16_t(index);
     }
     float sine = 0, cosine = 1, current_time = 1;
+    float near_knot_time = -2, far_knot_time = -2;
     float near_mask_time = -2, far_mask_time = -2;
     constexpr float MASK_TIME_RANGE = 16.0f / W;
     const float phase_motion =
@@ -149,6 +156,9 @@ public:
       cosine = cosf(angle);
     };
     auto ensure = [&](int side) HS_HOT_FLASH_MEMBER {
+      float &knot_time = side ? far_knot_time : near_knot_time;
+      if (knot_time == current_time)
+        return;
       HS_PROFILE(ss_surface_knots);
       for (int i = 0; i <= intervals; ++i) {
         const float wave = side ? sine * cosines[i] - cosine * sines[i]
@@ -167,6 +177,7 @@ public:
       (side ? far : near)
           .set_knots(
               std::span<const typename Family::Knot>(knots, intervals + 1));
+      knot_time = current_time;
       if constexpr (MASK) {
         float &mask_time = side ? far_mask_time : near_mask_time;
         if (fabsf(current_time - mask_time) > MASK_TIME_RANGE) {
