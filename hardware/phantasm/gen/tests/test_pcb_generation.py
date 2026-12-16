@@ -26,9 +26,11 @@ import builder          # noqa: E402
 import check            # noqa: E402
 import fab              # noqa: E402
 import connectivity     # noqa: E402
+import constraints  # noqa: E402
 import pcb_footprints  # noqa: E402
 import pcb_layouts  # noqa: E402
 import pcb_model  # noqa: E402
+import pcb_pack  # noqa: E402
 import pcb              # noqa: E402
 from rev11_placements import QUILTER_FIXED, QUILTER_FIXED_FOOTPRINTS  # noqa: E402
 import sexp             # noqa: E402
@@ -77,7 +79,7 @@ class TerminalBodyChecks:
                 self.assertEqual(sexp.val(zone, "layer"), ["F.Cu"])
                 x0, y0, x1, y1 = reservation
                 local_points = {(x0, y0), (x1, y0), (x1, y1), (x0, y1)}
-                module = pcb.load_mod(f"phantasm:{name}")
+                module = pcb_footprints.load_mod(f"phantasm:{name}")
                 self.assertEqual(set(zone_polygon(F(module, "zone")[0])), local_points)
                 x, y, angle = footprint_pose(fp)
                 angle = math.radians(angle)
@@ -135,13 +137,13 @@ class TerminalFootprintTests(unittest.TestCase):
             with mock.patch.object(pcb_footprints, "_MOD_CACHE", {}), \
                     mock.patch.object(pcb_footprints, "FP_DIR", str(stock)), \
                     mock.patch.object(pcb_footprints, "LOCAL_FOOTPRINT_DIR", str(local)):
-                self.assertEqual(str(pcb.load_mod("Fixture:sample")[1]), "sample")
+                self.assertEqual(str(pcb_footprints.load_mod("Fixture:sample")[1]), "sample")
                 with mock.patch.object(pcb_footprints, "FP_DIR", str(stock / "missing")):
                     with self.assertRaisesRegex(RuntimeError, "KICAD_FOOTPRINT_DIR") as caught:
-                        pcb.load_mod("Fixture:sample")
+                        pcb_footprints.load_mod("Fixture:sample")
                     for pattern in sexp.kicad_data_dir_patterns("footprints"):
                         self.assertIn(pattern, str(caught.exception))
-                    self.assertEqual(str(pcb.load_mod("phantasm:custom")[1]), "custom")
+                    self.assertEqual(str(pcb_footprints.load_mod("phantasm:custom")[1]), "custom")
 
     def test_terminal_keepout_rotates_and_moves_with_footprint(self):
         local_points = [(-3.75, -1.97), (3.75, -1.97), (3.75, 4.51), (-3.75, 4.51)]
@@ -149,8 +151,8 @@ class TerminalFootprintTests(unittest.TestCase):
                       180: lambda x, y: (-x, -y), 270: lambda x, y: (-y, x)}
         for angle, transform in transforms.items():
             with self.subTest(angle=angle):
-                fp = pcb.embed(pcb.TERMINAL_LIBIDS[0], "J1", "power", 20, 30,
-                               angle, {}, {"": 0})
+                fp = pcb_footprints.embed(pcb_model.TERMINAL_LIBIDS[0], "J1", "power", 20, 30,
+                                          angle, {}, {"": 0})
                 expected = {(round(20 + x, 6), round(30 + y, 6))
                             for x, y in map(lambda point: transform(*point), local_points)}
                 self.assertEqual(set(zone_polygon(F(fp, "zone")[0])), expected)
@@ -162,25 +164,25 @@ class TerminalFootprintTests(unittest.TestCase):
                     for text in F(node, "property") + F(node, "fp_text")
                     for at in F(text, "at")}
 
-        libid = pcb.TERMINAL_LIBIDS[0]
+        libid = pcb_model.TERMINAL_LIBIDS[0]
         local = text_angles(pcb.embedded_footprint("J1", libid))
         self.assertIn(("fp_text", "+"), local)
         for angle in (0, 90, 180, 270):
             with self.subTest(angle=angle):
-                placed = text_angles(pcb.embed(libid, "J1", "power", 20, 30,
-                                               angle, {}, {"": 0}))
+                placed = text_angles(pcb_footprints.embed(libid, "J1", "power", 20, 30,
+                                                          angle, {}, {"": 0}))
                 self.assertEqual({key: placed[key] for key in local},
                                  {key: (value + angle) % 360 for key, value in local.items()})
 
     def test_revision_13_rejects_legacy_connector_footprints(self):
         ctx = pcb.generation_context("1.3")
-        comps = {ref: (ref, pcb.REVISION_LAYOUTS["1.3"].terminal_by_ref[ref], "", False)
-                 for ref in pcb.TERMINAL_EDGE_PLACEMENTS_1_3}
-        self.assertEqual(pcb.fixed_placements(comps, ctx), pcb.TERMINAL_EDGE_PLACEMENTS_1_3)
+        comps = {ref: (ref, pcb_layouts.REVISION_LAYOUTS["1.3"].terminal_by_ref[ref], "", False)
+                 for ref in pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3}
+        self.assertEqual(pcb_layouts.fixed_placements(comps, ctx), pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3)
         comps = {ref: (ref, QUILTER_FIXED_FOOTPRINTS[ref], "", False)
-                 for ref in pcb.TERMINAL_EDGE_PLACEMENTS_1_3}
-        self.assertFalse(pcb.TERMINAL_EDGE_PLACEMENTS_1_3.keys() &
-                         pcb.fixed_placements(comps, ctx).keys())
+                 for ref in pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3}
+        self.assertFalse(pcb_layouts.TERMINAL_EDGE_PLACEMENTS_1_3.keys() &
+                         pcb_layouts.fixed_placements(comps, ctx).keys())
 
 
 @unittest.skipUnless(GENERATES, GENERATES_REASON)
@@ -246,7 +248,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
                 fab.default_context(),
                 pcb=board_path,
                 sch=str(Path(directory) / "phantasm.kicad_sch"),
-                known_parity_warning_counts=pcb.GENERATED_LAND_DEVIATIONS,
+                known_parity_warning_counts=pcb_model.GENERATED_LAND_DEVIATIONS,
             )
             report = str(Path(directory) / "parity.json")
             self.assertEqual(fab.run_parity(report, context=context), len(fab.KNOWN_PARITY_ITEMS))
@@ -290,7 +292,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
     def test_emits_the_declared_stackup(self):
         self.assertEqual(self.metadata.height_mm, Decimal(str(pcb.PCB_W)))
         self.assertEqual(self.metadata.thickness_mm, Decimal("1.6"))
-        self.assertEqual(self.metadata.copper_layers, pcb.copper_layer_names())
+        self.assertEqual(self.metadata.copper_layers, pcb_model.copper_layer_names())
         self.assertEqual(self.metadata.copper_finish, "ENIG")
 
     def test_the_draft_carries_no_routing(self):
@@ -341,25 +343,25 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
 
     def test_pours_both_inner_reference_planes(self):
         self.assertEqual(self.metadata.copper_pours,
-                         len(pcb.GROUND_PLANE_LAYERS))
+                         len(constraints.GROUND_PLANE_LAYERS))
         self.assertEqual(
             self.metadata.pour_layers,
-            tuple((layer, 1) for layer in pcb.GROUND_PLANE_LAYERS))
+            tuple((layer, 1) for layer in constraints.GROUND_PLANE_LAYERS))
         outline = [(0.0, 0.0), (self.length, 0.0),
                    (self.length, pcb.PCB_W), (0.0, pcb.PCB_W)]
         for zone in F(self.root, "zone"):
             if is_copper_pour(zone):
                 with self.subTest(zone=str(sexp.val(zone, "name")[0])):
                     self.assertEqual(str(sexp.val(zone, "net_name")[0]),
-                                     pcb.GROUND_NET)
+                                     constraints.GROUND_NET)
                     self.assertEqual(zone_polygon(zone), outline)
 
     def test_reserves_a_rule_area_at_every_mounting_hole(self):
-        expected = pcb.keepout_rects(self.length)
+        expected = pcb_pack.keepout_rects(self.length)
         self.assertEqual(self.metadata.rule_areas, len(expected))
         self.assertEqual(
             self.metadata.rule_area_layers,
-            tuple((layer, len(expected)) for layer in pcb.copper_layer_names()))
+            tuple((layer, len(expected)) for layer in pcb_model.copper_layer_names()))
         found = {}
         for zone in F(self.root, "zone"):
             if is_copper_pour(zone):
@@ -383,7 +385,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
     def test_stamps_the_revision_on_the_back_silkscreen(self):
         texts = [str(node[1]) for node in F(self.root, "gr_text")
                  if str(sexp.val(node, "layer")[0]) == "B.SilkS"]
-        self.assertIn(pcb.silk_revision(builder.REVISION), texts)
+        self.assertIn(pcb_model.silk_revision(builder.REVISION), texts)
 
     def test_board_id_has_large_legible_digits(self):
         assert_board_id_label(self, self.root, (None, 14.8))
@@ -407,7 +409,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         refs = sorted(boxes)
         overlaps = [f"{a}/{b}"
                     for index, a in enumerate(refs) for b in refs[index + 1:]
-                    if pcb._boxes_overlap(boxes[a], boxes[b])]
+                    if pcb_pack._boxes_overlap(boxes[a], boxes[b])]
         self.assertEqual(overlaps, [])
 
 
@@ -444,7 +446,7 @@ class TerminalEdgePlacementChecks:
     def test_local_ground_returns_have_distinct_locked_vias(self):
         footprints = footprints_by_ref(self.root)
         ground = next(net[1] for net in F(self.root, "net")
-                      if len(net) > 2 and net[2] == pcb.GROUND_NET)
+                      if len(net) > 2 and net[2] == constraints.GROUND_NET)
 
         def locked_ground(item):
             return (sexp.val(item, "net") == [ground] and
@@ -526,7 +528,7 @@ class TerminalEdgePlacementChecks:
                         for endpoint in ("start", "end"):
                             self.assertGreaterEqual(
                                 (x if ref == "J1" else y) + float(sexp.val(line, endpoint)[0]) - stroke / 2,
-                                pcb.NEW_LAYOUT_RULES["min_silk_clearance"] - 1e-6)
+                                constraints.NEW_LAYOUT_RULES["min_silk_clearance"] - 1e-6)
 
     def test_mounting_centers_match_the_routed_revision(self):
         routed = {ref: sexp.val(fp, "at")[:2] for ref, fp in footprints_by_ref(read(COMMITTED_PCB)).items()}
@@ -560,7 +562,7 @@ class TerminalEdgePlacementChecks:
                 area = (min(xs), min(ys), max(xs), max(ys))
                 for other, box in boxes.items():
                     if other != ref and box is not None:
-                        self.assertFalse(pcb._boxes_overlap(area, box),
+                        self.assertFalse(pcb_pack._boxes_overlap(area, box),
                                          f"{ref} access / {other}")
 
 
@@ -579,7 +581,7 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
                     continue
                 checked += 1
                 x, y = (float(v) for v in sexp.val(node, 'at')[:2])
-                for ref, (x0, y0, x1, y1) in pcb.mounting_reserve_rects(pcb.QUILTER_LENGTH).items():
+                for ref, (x0, y0, x1, y1) in pcb_pack.mounting_reserve_rects(pcb.QUILTER_LENGTH).items():
                     with self.subTest(revision=revision, label=str(node[1]), hole=ref):
                         self.assertFalse(x0 <= x <= x1 and y0 <= y <= y1)
             self.assertGreater(checked, 0, f"rev {revision} has no silk labels")
@@ -603,7 +605,7 @@ class CommittedTerminalEdgeTests(TerminalEdgePlacementChecks, unittest.TestCase)
                         self.assertEqual(sexp.val(node, "layer"), ["B.SilkS"])
                         self.assertEqual(float(sexp.val(node, "at")[2]), 0)
                         self.assertEqual(sexp.val(F(node, "effects")[0], "justify"), ["mirror"])
-                        for hole, (x0, y0, x1, y1) in pcb.mounting_reserve_rects(pcb.QUILTER_LENGTH).items():
+                        for hole, (x0, y0, x1, y1) in pcb_pack.mounting_reserve_rects(pcb.QUILTER_LENGTH).items():
                             self.assertFalse(x0 <= x + dx <= x1 and y0 <= y + dy <= y1,
                                              f"{ref} {label} inside {hole} reservation")
 
@@ -629,7 +631,7 @@ class UnplacedBoardTests(TerminalBodyChecks, TerminalEdgePlacementChecks, unitte
             if sexp.val(footprint, "locked", []) == ["yes"]:
                 locked.add(ref)
             placed[ref] = footprint_pose(footprint)
-        fixed = pcb.fixed_placements(comps)
+        fixed = pcb_layouts.fixed_placements(comps)
         self.assertEqual(locked - {"H1", "H2", "H3", "H4"}, set(fixed))
         for ref, (x, y, rot) in fixed.items():
             with self.subTest(ref=ref):
@@ -649,7 +651,7 @@ class ConnectorEdgePlacementGateTests(unittest.TestCase):
     """Connector placement and footprint gates."""
 
     def test_missing_connector_placement_is_rejected(self):
-        fixed_placements = pcb.fixed_placements
+        fixed_placements = pcb_layouts.fixed_placements
 
         def without_led(comps, ctx=None):
             fixed = fixed_placements(comps, ctx)
@@ -662,7 +664,7 @@ class ConnectorEdgePlacementGateTests(unittest.TestCase):
             generate(out, unplaced=True)
 
     def test_legacy_connector_coordinates_are_rejected(self):
-        fixed_placements = pcb.fixed_placements
+        fixed_placements = pcb_layouts.fixed_placements
 
         def legacy_led(comps, ctx=None):
             fixed = fixed_placements(comps, ctx)
@@ -675,7 +677,7 @@ class ConnectorEdgePlacementGateTests(unittest.TestCase):
             generate(out, unplaced=True)
 
     def test_legacy_connector_footprints_are_rejected(self):
-        components = pcb.schematic_components
+        components = pcb_model.schematic_components
 
         def legacy_led(schematic):
             return [(ref, QUILTER_FIXED_FOOTPRINTS[ref] if ref == "J2" else fp, value, dnp)
@@ -691,11 +693,11 @@ class OrphanPadTests(unittest.TestCase):
     """A netlist pin must have a matching pad."""
 
     def test_a_netlist_pin_with_no_pad_is_refused(self):
-        build_nets = pcb.build_nets
+        build_nets = pcb_model.build_nets
 
         def with_a_ghost_pin(nlroot):
             pad_net, netid = build_nets(nlroot)
-            return pad_net | {("U_MCU", "999"): pcb.GROUND_NET}, netid
+            return pad_net | {("U_MCU", "999"): constraints.GROUND_NET}, netid
 
         out = self.enterContext(tempfile.TemporaryDirectory())
         with mock.patch.object(pcb_model, "build_nets", with_a_ghost_pin), \

@@ -20,63 +20,17 @@ import board as schematic_generator
 import builder
 import check
 import sexp
-from constraints import GROUND_PLANE_LAYERS as GROUND_PLANE_LAYERS
-from constraints import NEW_LAYOUT_RULES as NEW_LAYOUT_RULES
-from kicad_common import atomic_write_text
-from kicad_common import (reset_uid_sequence, fmt, export_netlist, kicad_cli, require_writable)
-from pcb_model import COPPER_LAYERS as COPPER_LAYERS
-from pcb_model import COURTYARD_LAYERS as COURTYARD_LAYERS
-from pcb_model import DRAFT_FILE as DRAFT_FILE
-from pcb_model import FAR_CONNS as FAR_CONNS
-from pcb_model import GENERATED_LAND_DEVIATIONS as GENERATED_LAND_DEVIATIONS
-from pcb_model import GROUND_NET as GROUND_NET
-from pcb_model import HUB_CONNS as HUB_CONNS
-from pcb_footprints import LOCAL_FOOTPRINT_DIR as LOCAL_FOOTPRINT_DIR
-from pcb_model import MOUNTING_COURTYARD_RADIUS as MOUNTING_COURTYARD_RADIUS
-from pcb_model import MOUNTING_HOLE_INSET as MOUNTING_HOLE_INSET
-from pcb_model import MOUNTING_KEEPOUT_HALF_SIDE as MOUNTING_KEEPOUT_HALF_SIDE
-from pcb_model import MOUNTING_RESERVE_HALF_SIDE as MOUNTING_RESERVE_HALF_SIDE
-from pcb_model import PCB_W as PCB_W
-from pcb_model import PCB_W_MAX as PCB_W_MAX
-from pcb_model import QUILTER_LENGTH as QUILTER_LENGTH
-from pcb_layouts import REVISION_LAYOUTS as REVISION_LAYOUTS
-from pcb_model import STACKUP as STACKUP
-from pcb_model import TECHNICAL_LAYERS as TECHNICAL_LAYERS
-from pcb_model import TEENSY_LIBRARY_REASON as TEENSY_LIBRARY_REASON
-from pcb_layouts import TERMINAL_EDGE_PLACEMENTS_1_3 as TERMINAL_EDGE_PLACEMENTS_1_3
-from pcb_model import TERMINAL_LIBIDS as TERMINAL_LIBIDS
-from pcb_model import UNPLACED_FILE as UNPLACED_FILE
-from pcb_model import UNPLACED_REASON as UNPLACED_REASON
-from pcb_model import Netlist, Placement, Boxes
-from pcb_layouts import generation_context as generation_context
-from pcb_footprints import embed_components
+from kicad_common import (atomic_write_text, reset_uid_sequence, fmt, export_netlist,
+                          kicad_cli, require_writable)
 from pcb_emit import board_text
-from pcb_pack import _boxes_overlap as _boxes_overlap
-from pcb_pack import _rot_bb as _rot_bb
-from pcb_pack import _rotatable as _rotatable
-from pcb_model import build_nets as build_nets
-from pcb_model import build_paths as build_paths
-from pcb_model import copper_layer_names as copper_layer_names
-from pcb_footprints import embed as embed
-from pcb_footprints import embedded_footprint as embedded_footprint
-from pcb_layouts import fixed_placements as fixed_placements
-from pcb_footprints import fp_bbox as fp_bbox
-from pcb_pack import keepout_clashes as keepout_clashes
-from pcb_pack import keepout_rects as keepout_rects
-from pcb_footprints import load_mod as load_mod
-from pcb_pack import mounting_reserve_rects as mounting_reserve_rects
-from pcb_pack import outline_overflows as outline_overflows
-from pcb_pack import pack as pack
-from pcb_footprints import reference_bbox as reference_bbox
-from pcb_footprints import reserve_terminal_wire_access as reserve_terminal_wire_access
-from pcb_model import schematic_components as schematic_components
-from pcb_model import silk_revision as silk_revision
-from pcb_footprints import teensy_footprint as teensy_footprint
-from pcb_layouts import terminal_edge_distances as terminal_edge_distances
-from pcb_footprints import terminal_library_dir as terminal_library_dir
-from pcb_footprints import trim_terminal_silkscreen as trim_terminal_silkscreen
-from pcb_pack import unplaced_layout as unplaced_layout
-from pcb_footprints import validate_front_access as validate_front_access
+from pcb_footprints import (embed_components, embedded_footprint, fp_bbox, reference_bbox,
+                            reserve_terminal_wire_access, teensy_footprint,
+                            terminal_library_dir, trim_terminal_silkscreen)
+from pcb_layouts import generation_context, terminal_edge_distances
+from pcb_model import (COURTYARD_LAYERS, DRAFT_FILE, PCB_W, PCB_W_MAX, QUILTER_LENGTH,
+                       TEENSY_LIBRARY_REASON, UNPLACED_FILE, UNPLACED_REASON,
+                       Boxes, Netlist, Placement, build_paths)
+from pcb_pack import keepout_clashes, outline_overflows, pack, unplaced_layout
 
 
 def place_components(ctx, netlist):

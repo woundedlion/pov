@@ -10,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pcb
 import pcb_footprints
+import pcb_model
+import pcb_pack
 import sexp
 from kicad_env import footprints_by_ref, read
 from kicad_common import F
@@ -66,28 +68,28 @@ class FootprintBoundsTests(unittest.TestCase):
             ' (polygon (pts (xy 21.5 15.5) (xy 22.5 15.5)'
             ' (xy 22.5 16.5) (xy 21.5 16.5)))))')
         with self.assertRaisesRegex(ValueError, "J1 Terminal wire access obstructed by U1"):
-            pcb.validate_front_access([reserved, probe], pcb.QUILTER_LENGTH)
+            pcb_footprints.validate_front_access([reserved, probe], pcb.QUILTER_LENGTH)
 
         points = F(F(F(reserved, "zone")[0], "polygon")[0], "pts")[0]
         points[1:] = [["xy", 19.5, 18.5], ["xy", 20.5, 18.5],
                       ["xy", 20.5, 19.5], ["xy", 19.5, 19.5]]
-        pcb.validate_front_access([reserved, probe], pcb.QUILTER_LENGTH)
+        pcb_footprints.validate_front_access([reserved, probe], pcb.QUILTER_LENGTH)
 
 
 class RotatedBoundsTests(unittest.TestCase):
     BOX = (-1.0, -3.0, 2.0, 4.0)
 
     def test_right_angles_swap_the_extent(self):
-        self.assertEqual(pcb._rot_bb(self.BOX, 0), self.BOX)
-        self.assertEqual(pcb._rot_bb(self.BOX, 90), (-3.0, -2.0, 4.0, 1.0))
-        self.assertEqual(pcb._rot_bb(self.BOX, 180), (-2.0, -4.0, 1.0, 3.0))
-        self.assertEqual(pcb._rot_bb(self.BOX, 270), (-4.0, -1.0, 3.0, 2.0))
+        self.assertEqual(pcb_pack._rot_bb(self.BOX, 0), self.BOX)
+        self.assertEqual(pcb_pack._rot_bb(self.BOX, 90), (-3.0, -2.0, 4.0, 1.0))
+        self.assertEqual(pcb_pack._rot_bb(self.BOX, 180), (-2.0, -4.0, 1.0, 3.0))
+        self.assertEqual(pcb_pack._rot_bb(self.BOX, 270), (-4.0, -1.0, 3.0, 2.0))
 
     def test_rejects_an_angle_it_cannot_rotate(self):
         for rot in (45, "90", sexp.Sym("90")):
             with self.subTest(rot=rot):
                 with self.assertRaisesRegex(ValueError, "0/90/180/270"):
-                    pcb._rot_bb(self.BOX, rot)
+                    pcb_pack._rot_bb(self.BOX, rot)
 
 
 class RoutedTraceTests(unittest.TestCase):
@@ -176,8 +178,8 @@ class IdStrapSilkscreenTests(unittest.TestCase):
         source = footprints_by_ref(self.boards[ROUTED])["JP_ID0"]
         libid = "Test:Jumper"
         with mock.patch.dict(pcb_footprints._MOD_CACHE, {(os.path.join(pcb_footprints.FP_DIR, "Test.pretty"), libid): source}):
-            generated = pcb.embed(libid, "JP_ID2", "Jumper", 0, 0, 0,
-                                  {}, {})
+            generated = pcb_footprints.embed(libid, "JP_ID2", "Jumper", 0, 0, 0,
+                                             {}, {})
         self.assertEqual(len(_silk_outline(generated)), 8)
 
     def test_boards_describe_the_id2_half_of_the_truth_table(self):
@@ -195,15 +197,15 @@ class RotationPolicyTests(unittest.TestCase):
 
     def test_chip_passives_rotate(self):
         for ref in ("R1", "R_D1", "C_DEC1", "C_LF"):
-            self.assertTrue(pcb._rotatable(ref), ref)
+            self.assertTrue(pcb_pack._rotatable(ref), ref)
 
     def test_jumpers_c_in_and_non_rc_parts_stay_at_zero(self):
         for ref in ("C_IN", "JP_ID0", "JP_SHLD", "D_BUS", "F1", "FB", "U1"):
-            self.assertFalse(pcb._rotatable(ref), ref)
+            self.assertFalse(pcb_pack._rotatable(ref), ref)
 
     def test_every_connector_is_pinned_to_a_board_end(self):
-        pinned = set(pcb.HUB_CONNS) | set(pcb.FAR_CONNS)
-        connectors = {ref for ref, _, _, _ in pcb.schematic_components()
+        pinned = set(pcb_model.HUB_CONNS) | set(pcb_model.FAR_CONNS)
+        connectors = {ref for ref, _, _, _ in pcb_model.schematic_components()
                       if ref.startswith("J") and not ref.startswith("JP")}
         self.assertTrue(connectors)
         self.assertEqual(connectors - pinned, set())
@@ -244,7 +246,7 @@ class MountingKeepoutTests(unittest.TestCase):
         place, _ = pcb.pack(dict(self.BOXES), pcb.PCB_W, gap=gap)
         bounds = {}
         for ref, (x, _, rotation) in place.items():
-            left, _, right, _ = pcb._rot_bb(self.BOXES[ref], rotation)
+            left, _, right, _ = pcb_pack._rot_bb(self.BOXES[ref], rotation)
             bounds[ref] = (x + left, x + right)
         interior_right = max(bounds[ref][1] for ref in ("U_MCU", "C_IN", "R1"))
         far_left = min(bounds[ref][0] for ref in ("J3A", "J3B"))
@@ -252,10 +254,10 @@ class MountingKeepoutTests(unittest.TestCase):
 
     def test_packed_length_reserves_a_tail_for_the_far_holes(self):
         place, length = pcb.pack(dict(self.BOXES), pcb.PCB_W)
-        extent = max(x + pcb._rot_bb(self.BOXES[ref], rot)[2]
+        extent = max(x + pcb_pack._rot_bb(self.BOXES[ref], rot)[2]
                      for ref, (x, _, rot) in place.items())
         self.assertGreaterEqual(length - extent,
-                                pcb.MOUNTING_HOLE_INSET + pcb.MOUNTING_RESERVE_HALF_SIDE)
+                                pcb_model.MOUNTING_HOLE_INSET + pcb_model.MOUNTING_RESERVE_HALF_SIDE)
 
     def test_pack_keeps_every_part_inside_the_outline(self):
         place, length = pcb.pack(dict(self.BOXES), pcb.PCB_W)
@@ -271,21 +273,21 @@ class MountingKeepoutTests(unittest.TestCase):
             ["TALL"])
 
     def test_clash_report_names_the_hole(self):
-        place = {"J1": (pcb.MOUNTING_HOLE_INSET, pcb.MOUNTING_HOLE_INSET, 0)}
+        place = {"J1": (pcb_model.MOUNTING_HOLE_INSET, pcb_model.MOUNTING_HOLE_INSET, 0)}
         self.assertEqual(pcb.keepout_clashes(place, self.BOXES, 40.0), ["J1/H1"])
 
     def test_a_part_flush_with_the_reservation_edge_is_not_a_clash(self):
-        edge = pcb.MOUNTING_HOLE_INSET + pcb.MOUNTING_RESERVE_HALF_SIDE
-        place = {"C_IN": (edge + 1.5, pcb.MOUNTING_HOLE_INSET, 0)}
+        edge = pcb_model.MOUNTING_HOLE_INSET + pcb_model.MOUNTING_RESERVE_HALF_SIDE
+        place = {"C_IN": (edge + 1.5, pcb_model.MOUNTING_HOLE_INSET, 0)}
         self.assertEqual(pcb.keepout_clashes(place, self.BOXES, 40.0), [])
 
     def test_the_reservation_covers_the_hole_courtyard(self):
-        self.assertGreater(pcb.MOUNTING_RESERVE_HALF_SIDE,
-                           pcb.MOUNTING_COURTYARD_RADIUS)
+        self.assertGreater(pcb_model.MOUNTING_RESERVE_HALF_SIDE,
+                           pcb_model.MOUNTING_COURTYARD_RADIUS)
 
     def test_a_part_flush_with_the_screw_head_still_clashes(self):
-        edge = pcb.MOUNTING_HOLE_INSET + pcb.MOUNTING_KEEPOUT_HALF_SIDE
-        place = {"C_IN": (edge + 1.5, pcb.MOUNTING_HOLE_INSET, 0)}
+        edge = pcb_model.MOUNTING_HOLE_INSET + pcb_model.MOUNTING_KEEPOUT_HALF_SIDE
+        place = {"C_IN": (edge + 1.5, pcb_model.MOUNTING_HOLE_INSET, 0)}
         self.assertEqual(pcb.keepout_clashes(place, self.BOXES, 40.0),
                          ["C_IN/H1"])
 

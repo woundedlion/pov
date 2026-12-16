@@ -20,7 +20,7 @@ from committed_boards import committed_board  # noqa: E402
 UNPLACED = committed_board("1.2")
 PROTOTYPE = committed_board("1.3")
 ROUTED = committed_board()
-TEENSY_LIBRARY = Path(pcb.LOCAL_FOOTPRINT_DIR) / "Teensy4.0.kicad_mod"
+TEENSY_LIBRARY = Path(pcb_footprints.LOCAL_FOOTPRINT_DIR) / "Teensy4.0.kicad_mod"
 
 # Chip-passive references whose library lands embed must leave untouched.
 LIBRARY_LAND_REFS = ("R1", "R2", "R_PD", "R_S", "R_MEN", "R_DE", "R_D1", "R_D2",
@@ -142,8 +142,8 @@ class EmbedLandTests(unittest.TestCase):
         expected = pad_lands(library)
         for ref in LIBRARY_LAND_REFS:
             for rot in (0, 90, 180):
-                node = pcb.embed(CHIP_LIBID, ref, "10k", 10.0, 20.0, rot,
-                                 {}, {"": 0})
+                node = pcb_footprints.embed(CHIP_LIBID, ref, "10k", 10.0, 20.0, rot,
+                                            {}, {"": 0})
                 self.assertEqual(pad_lands(node), expected, f"{ref} at {rot}")
                 self.assertEqual(angles(node, rot), angles(library), f"{ref} at {rot}")
 
@@ -181,7 +181,7 @@ class PowerInletTests(unittest.TestCase):
 
     def test_schematic_ships_the_unkeyed_header(self):
         with unittest.mock.patch.object(pcb_model, "SCH", str(ROUTED.with_suffix(".kicad_sch"))):
-            footprints = {ref: fp for ref, fp, _, _ in pcb.schematic_components()}
+            footprints = {ref: fp for ref, fp, _, _ in pcb_model.schematic_components()}
         self.assertEqual(footprints["J1"], self.SHIPPED)
 
     def test_routed_board_ships_the_unkeyed_header(self):
@@ -229,7 +229,7 @@ class SchematicFootprintTests(unittest.TestCase):
         path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "s.kicad_sch"
         path.write_text(text, encoding="utf-8")
         self.enterContext(unittest.mock.patch.object(pcb_model, "SCH", str(path)))
-        return pcb.schematic_components()
+        return pcb_model.schematic_components()
 
     def test_blank_teensy_footprint_is_rejected(self):
         with self.assertRaisesRegex(SystemExit, "U_MCU.*empty Footprint"):
@@ -242,7 +242,7 @@ class SchematicFootprintTests(unittest.TestCase):
         self.assertIn("Device:R", str(caught.exception))
 
     def test_committed_schematic_names_every_footprint(self):
-        for ref, fp, _, _ in pcb.schematic_components():
+        for ref, fp, _, _ in pcb_model.schematic_components():
             self.assertTrue(fp, ref)
 
 

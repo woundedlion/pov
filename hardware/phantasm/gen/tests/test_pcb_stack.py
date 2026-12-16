@@ -6,7 +6,8 @@ GEN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(GEN))
 
 import fab  # noqa: E402
-import pcb  # noqa: E402
+from constraints import GROUND_PLANE_LAYERS  # noqa: E402
+import pcb_model  # noqa: E402
 import sexp  # noqa: E402
 from kicad_env import read  # noqa: E402
 from kicad_common import F  # noqa: E402
@@ -40,7 +41,7 @@ def declared_layer_types(path):
 
 def stackup_copper():
     """(name, thickness) of every copper layer the emitted stackup declares."""
-    root = sexp.parse("(stackup " + " ".join(pcb.STACKUP) + ")")[0]
+    root = sexp.parse("(stackup " + " ".join(pcb_model.STACKUP) + ")")[0]
     return tuple(
         (str(layer[1]), str(sexp.val(layer, "thickness")[0]))
         for layer in F(root, "layer")
@@ -53,27 +54,27 @@ class CopperStackTests(unittest.TestCase):
     builds a board whose inner planes and keepouts silently vanish."""
 
     def test_declares_the_four_layer_signal_ground_stack(self):
-        self.assertEqual(pcb.copper_layer_names(),
+        self.assertEqual(pcb_model.copper_layer_names(),
                          ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"))
-        types = {name: kind for _, name, kind in pcb.COPPER_LAYERS}
+        types = {name: kind for _, name, kind in pcb_model.COPPER_LAYERS}
         self.assertEqual(types["F.Cu"], "signal")
         self.assertEqual(types["B.Cu"], "signal")
-        for name in pcb.GROUND_PLANE_LAYERS:
+        for name in GROUND_PLANE_LAYERS:
             self.assertEqual(types[name], "power")
 
     def test_layer_numbers_and_names_are_unique(self):
-        layers = pcb.COPPER_LAYERS + pcb.TECHNICAL_LAYERS
+        layers = pcb_model.COPPER_LAYERS + pcb_model.TECHNICAL_LAYERS
         self.assertEqual(len({number for number, _, _ in layers}), len(layers))
         self.assertEqual(len({name for _, name, _ in layers}), len(layers))
 
     def test_stackup_copper_matches_the_declared_layers(self):
         self.assertEqual(tuple(name for name, _ in stackup_copper()),
-                         pcb.copper_layer_names())
+                         pcb_model.copper_layer_names())
 
     def test_outer_copper_is_thicker_than_inner(self):
         thickness = dict(stackup_copper())
         for outer in ("F.Cu", "B.Cu"):
-            for inner in pcb.GROUND_PLANE_LAYERS:
+            for inner in GROUND_PLANE_LAYERS:
                 self.assertGreater(float(thickness[outer]),
                                    float(thickness[inner]))
 
@@ -83,14 +84,14 @@ class CopperStackTests(unittest.TestCase):
             with self.subTest(board=board):
                 self.assertEqual(types["F.Cu"], "signal")
                 self.assertEqual(types["B.Cu"], "signal")
-                for name in pcb.GROUND_PLANE_LAYERS:
+                for name in GROUND_PLANE_LAYERS:
                     self.assertEqual(types[name], "power")
 
     def test_every_plotted_copper_layer_is_declared(self):
         plotted = [name for name in fab.GERBER_LAYERS.split(",")
                    if name.endswith(".Cu")]
 
-        self.assertEqual(tuple(plotted), pcb.copper_layer_names())
+        self.assertEqual(tuple(plotted), pcb_model.copper_layer_names())
 
 
 class LayerNameTests(unittest.TestCase):

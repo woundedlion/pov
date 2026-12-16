@@ -17,6 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import fab
+from fab_gates import MIN_COPPER_POURS
 import release
 from kicad_common import net_name_resolver
 from kicad_env import GENERATES, GENERATES_REASON
@@ -460,7 +461,7 @@ class ReleaseTests(unittest.TestCase):
     def test_ground_pours_without_net_name_are_accepted(self):
         board = self.fabrication_board()
         board.write_text(board.read_text(encoding="utf-8").replace('(net_name "GND")', ''), encoding="utf-8")
-        self.assertEqual(fab.validate_zone_geometry(board), fab.MIN_COPPER_POURS)
+        self.assertEqual(fab.validate_zone_geometry(board), MIN_COPPER_POURS)
 
     def test_rev_1_2_rejects_header_at_terminal_position(self):
         board = fab.read_board(self.fabrication_board())

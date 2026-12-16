@@ -14,8 +14,10 @@ GEN = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(GEN))
 
 import fab  # noqa: E402
+from fab_gates import MIN_COPPER_POURS  # noqa: E402
 from committed_boards import committed_project  # noqa: E402
 from constraints import (  # noqa: E402
+    DEFAULT_CLASS_MINIMUMS, RULE_MINIMUMS, rule_checks,
     NEW_LAYOUT_RULES, REQUIRED_SEVERITIES, ZONE_DEFAULTS, ZONE_FAB_MINIMUMS,
 )
 import heal_clearance  # noqa: E402
@@ -26,17 +28,17 @@ from kicad_env import expected_nodes, footprints_by_ref, read  # noqa: E402
 
 def checked_rule_count(project):
     document = json.loads(Path(project).read_text(encoding="utf-8"))
-    return len(fab.rule_checks(document, fab.RULE_MINIMUMS, fab.DEFAULT_CLASS_MINIMUMS))
+    return len(rule_checks(document, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS))
 
 
 class ProjectRulesTests(unittest.TestCase):
     def write_project(self, directory, rules=None, default=None):
         document = {
             "board": {"design_settings": {
-                "rules": {**fab.RULE_MINIMUMS, **NEW_LAYOUT_RULES},
+                "rules": {**RULE_MINIMUMS, **NEW_LAYOUT_RULES},
                 "rule_severities": dict(REQUIRED_SEVERITIES)}},
             "net_settings": {
-                "classes": [dict(fab.DEFAULT_CLASS_MINIMUMS, name="Default")]
+                "classes": [dict(DEFAULT_CLASS_MINIMUMS, name="Default")]
             },
         }
         document["board"]["design_settings"]["rules"].update(rules or {})
@@ -427,12 +429,12 @@ class ZoneGeometryTests(unittest.TestCase):
             pcb.write_text("(kicad_pcb)", encoding="utf-8")
             with self.assertRaisesRegex(
                     fab.ZoneGeometryError,
-                    rf"board lists 0 copper pours, fewer than the {fab.MIN_COPPER_POURS}"):
+                    rf"board lists 0 copper pours, fewer than the {MIN_COPPER_POURS}"):
                 fab.validate_zone_geometry(pcb)
 
     def test_committed_board_pours_the_reference_planes(self):
         self.assertEqual(fab.validate_zone_geometry(fab.PCB),
-                         fab.MIN_COPPER_POURS)
+                         MIN_COPPER_POURS)
 
     def test_duplicate_and_outer_pours_do_not_replace_inner_planes(self):
         stack = '(layers (0 "F.Cu" signal) (2 "In1.Cu" power) (4 "In2.Cu" power) (31 "B.Cu" signal))'
@@ -512,7 +514,7 @@ class SharedBoardParseTests(unittest.TestCase):
             fab.validate_via_geometry(missing, board=board),
             fab.MIN_BOARD_VIAS)
         self.assertEqual(fab.validate_zone_geometry(missing, board=board),
-                         fab.MIN_COPPER_POURS)
+                         MIN_COPPER_POURS)
 
     def test_rejects_unreadable_board(self):
         with self.assertRaisesRegex(fab.BoardReadError, "cannot read board"):

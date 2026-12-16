@@ -22,11 +22,13 @@ import check  # noqa: E402
 import fab  # noqa: E402
 import pcb  # noqa: E402
 import pcb_footprints  # noqa: E402
+import pcb_model  # noqa: E402
+import pcb_pack  # noqa: E402
 import sexp  # noqa: E402
 import shorts  # noqa: E402
 from kicad_common import F, export_netlist, kicad_cli  # noqa: E402
 from committed_boards import committed_board, committed_project  # noqa: E402
-from constraints import GENERATION_REVISIONS  # noqa: E402
+from constraints import GENERATION_REVISIONS, GROUND_PLANE_LAYERS, NEW_LAYOUT_RULES  # noqa: E402
 from courtyard_bounds import courtyard_box  # noqa: E402
 from pin_landing import dangling_pins  # noqa: E402
 from kicad_env import (  # noqa: E402
@@ -259,7 +261,7 @@ class PrototypeContractTests(unittest.TestCase):
                 px, py = pad_position(footprint, str(pin))
                 self.assertAlmostEqual((min(xs) + max(xs)) / 2, px)
                 self.assertAlmostEqual(max(ys), py - 3.25)
-        pcb.validate_front_access(list(footprints.values()), pcb.QUILTER_LENGTH)
+        pcb_footprints.validate_front_access(list(footprints.values()), pcb.QUILTER_LENGTH)
 
     def test_ground_and_shield_approaches_reject_off_center_obstruction(self):
         for pin in ("3", "4"):
@@ -271,7 +273,7 @@ class PrototypeContractTests(unittest.TestCase):
                 '(fp_rect (start -0.025 -0.025) (end 0.025 0.025) '
                 '(stroke (width 0.01) (type solid)) (fill none) (layer "F.CrtYd")))')
             with self.assertRaisesRegex(ValueError, f"J3B Terminal wire access pin {pin} obstructed"):
-                pcb.validate_front_access([*footprints.values(), probe], pcb.QUILTER_LENGTH)
+                pcb_footprints.validate_front_access([*footprints.values(), probe], pcb.QUILTER_LENGTH)
 
     def test_usb_mating_volume_rejects_front_obstruction(self):
         footprints = footprints_by_ref(copy.deepcopy(self.board))
@@ -281,7 +283,7 @@ class PrototypeContractTests(unittest.TestCase):
             '(fp_rect (start -0.1 -0.1) (end 0.1 0.1) '
             '(stroke (width 0.01) (type solid)) (fill none) (layer "F.CrtYd")))')
         with self.assertRaisesRegex(ValueError, "U_MCU USB mating plug obstructed by R_PROBE"):
-            pcb.validate_front_access([*footprints.values(), probe], pcb.QUILTER_LENGTH)
+            pcb_footprints.validate_front_access([*footprints.values(), probe], pcb.QUILTER_LENGTH)
 
     def test_bypass_pads_remain_within_three_mm_of_supply_pins(self):
         footprints = footprints_by_ref(self.board)
@@ -372,7 +374,7 @@ class PrototypeContractTests(unittest.TestCase):
         refs = list(positions)
         for index, ref in enumerate(refs):
             for other in refs[index + 1:]:
-                self.assertFalse(pcb._boxes_overlap(courtyards[ref], courtyards[other]),
+                self.assertFalse(pcb_pack._boxes_overlap(courtyards[ref], courtyards[other]),
                                  f"{ref}/{other}")
 
     def test_schematic_revision_mismatch_is_rejected_before_placement(self):
@@ -425,7 +427,8 @@ class RevisionGenerationTests(unittest.TestCase):
         cls.addClassCleanup(cls.directory.cleanup)
         cls.rev_12 = Path(cls.directory.name) / "1.2"
         cls.prototype = Path(cls.directory.name) / "1.3"
-        cls.terminal_source = Path(pcb.terminal_library_dir(pcb.TERMINAL_LIBIDS[2])) / "TerminalBlock_GCT_TBC05-04-1-G-G.kicad_mod"
+        cls.terminal_source = (Path(pcb.terminal_library_dir(pcb_model.TERMINAL_LIBIDS[2]))
+                               / "TerminalBlock_GCT_TBC05-04-1-G-G.kicad_mod")
         cls.terminal_before = cls.terminal_source.read_bytes()
         generate(cls.rev_12, unplaced=True, revision="1.2")
         cls.before = {path: (cls.rev_12 / path).read_bytes() for path in GENERATED_PROJECT_FILES}
@@ -439,7 +442,7 @@ class RevisionGenerationTests(unittest.TestCase):
                        if sexp.val(shape, "layer") == ["F.SilkS"]]
         stroke = float(sexp.val(F(rectangle, "stroke")[0], "width")[0])
         trimmed = copy.deepcopy(source)
-        with mock.patch.dict(pcb.NEW_LAYOUT_RULES, min_silk_clearance=0.3):
+        with mock.patch.dict(NEW_LAYOUT_RULES, min_silk_clearance=0.3):
             pcb.trim_terminal_silkscreen(trimmed, 3.43)
         starts = [float(sexp.val(line, "start")[0]) for line in F(trimmed, "fp_line")
                   if sexp.val(line, "layer") == ["F.SilkS"]]
@@ -488,7 +491,7 @@ class RevisionGenerationTests(unittest.TestCase):
             planes = [zone for zone in F(root, "zone")
                       if sexp.val(zone, "layer") in (["In1.Cu"], ["In2.Cu"])]
             self.assertEqual(sorted(sexp.val(zone, "layer")[0] for zone in planes),
-                             sorted(pcb.GROUND_PLANE_LAYERS), project.name)
+                             sorted(GROUND_PLANE_LAYERS), project.name)
             for zone in planes:
                 clearance = float(sexp.val(F(zone, "connect_pads")[0], "clearance")[0])
                 thickness = float(sexp.val(zone, "min_thickness")[0])

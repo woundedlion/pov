@@ -46,32 +46,14 @@ import check as netlist_spec
 from revision_policy import REV12_BUFFER, REV12_BUFFER_FOOTPRINT, REV12_BUFFER_MPN
 import sexp
 from fab_gates import (
-    BoardReadError as BoardReadError,
-    DesignRuleError as DesignRuleError,
-    MIN_BOARD_VIAS as MIN_BOARD_VIAS,
-    MIN_COPPER_POURS as MIN_COPPER_POURS,
-    MIN_STANDARD_VIA_DIAMETER_MM as MIN_STANDARD_VIA_DIAMETER_MM,
-    MIN_STANDARD_VIA_DRILL_MM as MIN_STANDARD_VIA_DRILL_MM,
-    MIN_ZONE_GAP_MM as MIN_ZONE_GAP_MM,
-    MIN_ZONE_WIDTH_MM as MIN_ZONE_WIDTH_MM,
-    PlotOriginError as PlotOriginError,
-    ProjectRulesError as ProjectRulesError,
-    SolderMaskError as SolderMaskError,
-    ViaGeometryError as ViaGeometryError,
-    ZoneGeometryError as ZoneGeometryError,
-    read_board as read_board,
-    read_drc_report as read_drc_report,
-    validate_plot_origin as validate_plot_origin,
-    validate_project_rules as validate_project_rules,
-    validate_solder_mask as validate_solder_mask,
-    validate_via_geometry as validate_via_geometry,
-    validate_zone_geometry as validate_zone_geometry,
+    BoardReadError, DesignRuleError, MIN_BOARD_VIAS, MIN_STANDARD_VIA_DIAMETER_MM,
+    MIN_STANDARD_VIA_DRILL_MM, MIN_ZONE_GAP_MM, MIN_ZONE_WIDTH_MM, PlotOriginError,
+    ProjectRulesError, SolderMaskError, ViaGeometryError, ZoneGeometryError,
+    read_board, read_drc_report, validate_plot_origin, validate_project_rules,
+    validate_solder_mask, validate_via_geometry, validate_zone_geometry,
 )
 from connectivity import footprint_reference
-from constraints import ROUTED_REVISION
-from constraints import (DEFAULT_CLASS_MINIMUMS as DEFAULT_CLASS_MINIMUMS,
-                         RULE_MINIMUMS as RULE_MINIMUMS, rule_checks as rule_checks,
-                         is_hand_assembled, MIN_SOLDER_MASK_WEB_MM,
+from constraints import (ROUTED_REVISION, is_hand_assembled, MIN_SOLDER_MASK_WEB_MM,
                          MIN_THERMAL_SPOKE_MM, MIN_VIA_TO_VIA_COPPER_SPACING_MM)
 from kicad_common import F, kicad_cli, require_annotated_export
 

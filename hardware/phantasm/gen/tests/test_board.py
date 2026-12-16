@@ -129,8 +129,8 @@ class BoardEntryPointTests(unittest.TestCase):
         self.assertTrue(callable(board.main))
 
     def test_revision_paths_share_runtime_overrides_and_revision_roster(self):
-        import pcb
-        self.assertEqual(tuple(pcb.REVISION_LAYOUTS), board.GENERATION_REVISIONS)
+        import pcb_layouts
+        self.assertEqual(tuple(pcb_layouts.REVISION_LAYOUTS), board.GENERATION_REVISIONS)
         with unittest.mock.patch.object(board, "OUT", "/scratch/1.2"), \
                 unittest.mock.patch.object(board, "SCH", "/scratch/custom.kicad_sch"):
             self.assertEqual(board.revision_paths("1.2"),
