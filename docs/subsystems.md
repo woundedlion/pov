@@ -988,6 +988,7 @@ Preset pause holds automatic preset and phase progression while rendering and am
 | [motion.h](../core/animation/motion.h) | An `Orientation` driven through space | `Path`/`ProceduralPath`, `Motion`, `Rotation`, `RandomWalk` |
 | `core/animation/trails.h` | Recorded history | `Trail` and its `OrientationTrail`/`VectorTrail` aliases — index 0 is the oldest snapshot and `length()-1` the newest, the ordering the JS simulator mirrors — plus `QuantizedVectorTrail`, the `TrailBody` per-body aggregate, and the `tween`/`deep_tween` traversals |
 | `core/animation/sprites.h` | Visible things | `Sprite`, `Particle`/`ParticleSystem` |
+| [chemotaxis.h](../core/animation/chemotaxis.h) | Steering on a spherical scalar field | `Animation::Chemotaxis` samples ahead and to either side, then returns a unit tangent heading. The caller supplies the sampler, signed random draws and speed. |
 | [timeline.h](../core/animation/timeline.h) | Scheduling | `TimelineEvent`, `Timeline` |
 | `opleg.h` | Conway-chain morph leg umbrella | `OpLeg` interface and state; `core/animation/opleg/specs.h`, `core/animation/opleg/build.h`, `core/animation/opleg/frame.h`, `core/animation/opleg/sweep.h`, `core/animation/opleg/swaps.h` and `core/animation/opleg/ramps.h` separate specifications, construction, drawing, sweeps, swaps and palettes |
 | `segue.h` | How one mesh hands the sphere to the next | the `Segue` policies |
@@ -2046,6 +2047,20 @@ Reaction-diffusion effects use these neighbors without rebuilding adjacency.
 | `ReactionGraph::node_positions` | Generated immutable float positions for the Fibonacci lattice. |
 | `ReactionGraph::neighbor_runs` / `ReactionGraph::neighbor_run_index` | Run-length encoding of the generated neighbor table. |
 | `ReactionGraph::CubemapLUT` | Arena-backed 64 × 64 cube-face lookup of nearest-node seeds; `BYTES` is 48 KiB. |
+| [excitable_field.h](../core/spatial/excitable_field.h) | `ReactionGraph::Diffusion` mixes and attenuates a scalar. `ReactionGraph::Excitation` handles firing and recovery. `ReactionGraph::ExcitableField` applies both rules in one synchronous graph sweep. |
+
+For a trail-following swarm, initialize the field in the persistent arena
+and build the cubemap once. Each tick, step the field, steer **all** walkers
+from the resulting snapshot, integrate their velocities, then deposit at
+the new positions. Deferring deposits keeps the steering independent of
+which walker writes first. The field owns two time slices. Its density,
+threshold and deposit amounts share the caller's integer scale.
+
+[NeuralStorm](../effects/NeuralStorm.h) uses the pulse at a walker's
+starting node to control both its speed and its color for that step.
+Each pair of consecutive trail positions gives `Plot::PointRoute` the
+start and end of a moving sample. Clipping affects rendering only, so
+each segment simulates the same paths and consumes the same random draws.
 
 `ReactionDiffusionBase` (`effects/common/reaction_diffusion.h`) can either
 build canonical positions in its persistent arena or bind the flash array
