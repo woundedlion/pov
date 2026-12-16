@@ -287,7 +287,26 @@ template <size_t Endpoints> struct FaceWeaveSlots {
   std::array<uint32_t, Endpoints * MAX_WEAVES> ticks{}; ///< LRU use timestamps.
   uint32_t clock = 0; ///< Monotonic access clock.
 
-  /** @param shape Strand geometry.
+  /** @brief Preserves LRU ordering across a batch of weave acquisitions.
+   * @param count Maximum clock advances in the batch. */
+  HS_FLASH_MEMBER void reserve_ticks(uint32_t count) {
+    if (clock <= UINT32_MAX - count)
+      return;
+    const auto prior = ticks;
+    clock = 0;
+    for (size_t i = 0; i < prior.size(); ++i) {
+      if (prior[i] == 0)
+        continue;
+      uint32_t rank = 1;
+      for (uint32_t tick : prior)
+        rank += tick != 0 && tick < prior[i];
+      ticks[i] = rank;
+      ++clock;
+    }
+  }
+
+  /** @pre Call reserve_ticks before acquiring a batch of weaves.
+   * @param shape Strand geometry.
    * @param polygon Regular polygon for the shape's side count.
    * @param outer Line half-width driving lateral 3D rope clearance.
    * @param keep Weaves reserved by another prepared recipe.
@@ -1460,19 +1479,7 @@ struct SphereKnotwork {
       const auto keep_weaves =
           keep ? std::span<const FaceWeave *const>{keep->weaves}
                : std::span<const FaceWeave *const>{};
-      if (crossings.clock > UINT32_MAX - MAX_WEAVES) {
-        const auto ticks = crossings.ticks;
-        crossings.clock = 0;
-        for (size_t i = 0; i < ticks.size(); ++i) {
-          if (ticks[i] == 0)
-            continue;
-          uint32_t rank = 1;
-          for (uint32_t tick : ticks)
-            rank += tick != 0 && tick < ticks[i];
-          crossings.ticks[i] = rank;
-          ++crossings.clock;
-        }
-      }
+      crossings.reserve_ticks(MAX_WEAVES);
       uint8_t next = 0;
       for (uint8_t f = 0; f < table->face_count; ++f) {
         const int sides = table->faces[f].sides;
