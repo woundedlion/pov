@@ -1089,8 +1089,7 @@ inline Pixel endpoint_pixel(const ShaderChainWhiteBox::FX &chain,
   return color.color * color.alpha;
 }
 
-/** @brief A snapshot restore and the first frame draw the current endpoint in
- *  every column; an unchanged frame does not. */
+/** @brief First draws, restores and seeks render the current endpoint in every column. */
 inline void test_shader_chain_discrete_changes_reset_history() {
   using WB = ShaderChainWhiteBox;
   reset_globals();
@@ -1121,6 +1120,14 @@ inline void test_shader_chain_discrete_changes_reset_history() {
                ChainSnapshotRestoreResult::APPLIED);
   draw();
   HS_EXPECT_EQ(current_gap(), 0);
+  const ShaderChainParameterWrite PREVIEW[] = {{"sample.pattern-freq", 4.0f}};
+  HS_EXPECT_EQ(chain.update_parameters(PREVIEW, true), ParamSetResult::APPLIED);
+  HS_EXPECT_TRUE(WB::program(chain).history_continuous());
+  chain.clear_history();
+  draw();
+  HS_EXPECT_EQ(current_gap(), 0);
+  draw();
+  HS_EXPECT_GT(current_gap(), 0);
   hs::clear_mock_time();
 }
 
