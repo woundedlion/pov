@@ -113,10 +113,9 @@ consteval bool kaleidoscopes_derivable(std::index_sequence<Symmetries...>) {
 }
 
 /** @brief Whether the composed layer derives a policy for an operator's
- * family: a source, warp, displacement or lens.
+ * family. The Lissajous source is interpreter-only.
  * @tparam Model Operator model.
- * @return True when derivable, or when the operator is not a source, warp,
- *         displacement or lens. */
+ * @return Whether the family has its expected authored-policy support. */
 template <typename Model> consteval bool family_derivable() {
   using Family = typename ComposedFamily<Model>::Type;
   constexpr In::CarrierId INPUT = In::carrier_id_of<typename Model::Input>();
@@ -133,6 +132,8 @@ template <typename Model> consteval bool family_derivable() {
                                        In::Op::KALEIDOSCOPE_SYMMETRY_IDS)>{});
   else if constexpr (std::is_same_v<Model, In::Op::LensGlitch>)
     return DerivableLens<Family> && DerivableLens<Pullback::FixedGlitchParams>;
+  else if constexpr (std::is_same_v<Model, In::Op::SampleSphericalLissajous>)
+    return !DerivableSource<Family>;
   else if constexpr (OUTPUT == In::CarrierId::FIELD &&
                      INPUT != In::CarrierId::FIELD)
     return DerivableSource<Family>;
