@@ -2434,13 +2434,12 @@ private:
         found = true;
       }
 
-      // Compute end time across r and any continuation runs of the same fork chain.
+      if (found && r_start > best_time)
+        continue;
+
       uint8_t tail_r = r;
-      uint32_t r_end = r_start;
       bool advancing = true;
       while (advancing) {
-        const BranchRunHeader &cur_rh = run_header(blk, tail_r);
-        r_end = run_end_q8(blk, tail_r, cur_rh);
         advancing = false;
         for (uint8_t c = blk.retired_count; c < blk.run_count; ++c) {
           const BranchRunHeader &crh = run_header(blk, c);
@@ -2452,6 +2451,7 @@ private:
           }
         }
       }
+      const uint32_t r_end = run_end_q8(blk, tail_r, run_header(blk, tail_r));
       if (after_cursor(r_end, K_END, r) && better_than_best(r_end, K_END, r)) {
         best_time = r_end;
         best_kind = K_END;
