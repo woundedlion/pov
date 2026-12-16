@@ -163,7 +163,7 @@ struct ColorResources {
     palettes[0].bake(arena, GradientSource{1000});
     palettes[1].bake(arena, GradientSource{9000});
     palettes[2].bake(arena, GradientSource{21000});
-    palettes[3].bake(arena, GradientSource{32000});
+    palettes[3].bake(arena, GradientSource{25000});
     PB::Color::prepare_hue_rotation_lut(
         std::span<Pixel, PB::Color::HueRotationLutView::SIZE>(hue_rotation),
         palettes[0]);
