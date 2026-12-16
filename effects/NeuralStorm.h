@@ -181,6 +181,9 @@ private:
   ReactionGraph::ExcitableField field;
   ReactionGraph::CubemapLUT nodes;
   Particles particles;
+  const HueRotateBase north = make_hue_rotate_base(Color4(208, 36, 255));
+  const HueRotateBase south = make_hue_rotate_base(Color4(68, 34, 255));
+  const HueRotateBase flash = make_hue_rotate_base(Color4(66, 251, 255));
   Filter::Screen::DirectAntiAliasSink<W, H> sink;
   Plot::PointRoute<W, H> points;
 
@@ -207,7 +210,7 @@ private:
 
   /** @brief Samples one common field before depositing the next trails.
    * @param canvas Current frame context. */
-  HS_HOT_FLASH_MEMBER void advance(Canvas &canvas) {
+  HS_SIZE_FLASH_MEMBER void advance(Canvas &canvas) {
     HS_PROFILE(ns_advance);
     {
       HS_PROFILE(ns_field);
@@ -256,14 +259,14 @@ private:
    * @param canvas Current frame context. */
   HS_HOT_FLASH_MEMBER void render(Canvas &canvas) {
     HS_PROFILE(ns_render);
-    const auto NORTH = hue_rotate(Color4(208, 36, 255), params.hue);
-    const auto SOUTH = hue_rotate(Color4(68, 34, 255), params.hue);
-    const auto FLASH = hue_rotate(Color4(66, 251, 255), params.hue);
+    const auto NORTH = hue_rotate(north, params.hue);
+    const auto SOUTH = hue_rotate(south, params.hue);
+    const auto FLASH = hue_rotate(flash, params.hue);
     const float GAIN = params.brightness * std::min(1.f, H / 90.f);
     sink.prepare(canvas);
     points.prepare(canvas, particles.motion_cap + .0001f);
     HS_PROFILE(ns_trails);
-    points.plot_batch(sink, canvas, [&](auto emit) {
+    points.plot_batch(sink, canvas, [&](auto emit) HS_SIZE_FLASH_MEMBER {
       for (int i = 0; i < particles.active(); ++i) {
         const auto &p = particles.pool[i];
         const auto PULSE = ReactionGraph::Excitation::pulse(
