@@ -104,7 +104,7 @@ HS_HOT_INLINE void walk_edge_columns(const ColumnWalk<W> &state) {
       const float column_cosine =
           arm * math::TrigLUT<W, H>::cos_theta(meridian);
       const float column_sine = arm * math::TrigLUT<W, H>::sin_theta[meridian];
-      const int arc_direction = LOCAL_LATTICE
+      const int arc_direction = LOCAL_LATTICE || SPLIT
                                     ? (a.x * b.z - a.z * b.x >= 0.0f ? 1 : -1)
                                     : state.direction;
       const float window_offset_sine = arc_direction * state.window_sine;

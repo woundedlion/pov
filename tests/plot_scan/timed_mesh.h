@@ -618,6 +618,44 @@ inline void test_column_walk_seam_taps_shade_at_their_times() {
   }
 }
 
+/** @brief A polar edge reversing longitude keeps its clipped pixels. */
+inline void test_column_walk_reversing_longitude() {
+  constexpr int W = 288, H = 144;
+  constexpr ClipWindow WINDOW{0, H, 72, 144};
+  const ScopedTemporalSampling sampling(true);
+  const auto pose =
+      math::make_rotation(math::Y_AXIS, 135 * math::RADIANS_PER_COLUMN<W>);
+  const auto at = [&](size_t i, float t) {
+    return math::rotate(
+        math::Vector(0.1f * (1.0f - 2.0f * t), 1.0f, i ? 0.4f : -0.4f)
+            .normalized(),
+        pose);
+  };
+  const auto render = [&](bool clipped) {
+    StubEffect effect(W, H);
+    if (clipped)
+      effect.set_clip(WINDOW.y0, WINDOW.y1, WINDOW.x0, WINDOW.x1);
+    Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
+    {
+      Canvas canvas(effect);
+      ScratchScope a(scratch_arena_a), b(scratch_arena_b);
+      auto edges = single_edge(scratch_arena_b);
+      TimedMeshFixture mesh{{at(0, 1.0f), at(1, 1.0f), {}}};
+      const auto shade = [](const math::Vector &, Fragment &f, float) {
+        f.color = Color4(Pixel(65535, 65535, 65535), 0.25f);
+      };
+      Plot::Mesh::draw_timed<W, H>(pipeline, canvas, mesh, edges, shade,
+                                   {at, {}, false}, 0.2f);
+    }
+    effect.advance_display();
+    RenderRun result;
+    record_frame<W, H>(result, effect);
+    return result;
+  };
+  expect_clip_matches_full<W, H>("reversing longitude", render(false),
+                                 render(true), [&](int) { return WINDOW; });
+}
+
 /** @brief Row cutoffs retain a fast edge's taps shifted into the clip. */
 inline void test_column_walk_keeps_moving_edge_row_taps() {
   constexpr int W = 288, H = 144, OWNER = 4;
