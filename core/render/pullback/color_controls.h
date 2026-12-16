@@ -554,6 +554,27 @@ __attribute__((always_inline)) inline float palette_gap_edge_alpha(
   return 1.0f;
 }
 
+/** @brief Position in a palette cycle with a transparent gap. */
+struct PaletteGapPosition {
+  float phase; ///< Fraction of the complete cycle.
+  float pos;   ///< Position in lit-run lengths.
+
+  bool in_gap() const { return pos >= 1.0f; }
+};
+
+/** @brief Wraps a field value over one lit run and its gap.
+ * @param value Field value in [0, 1].
+ * @param frequency Cycles across the unit value range.
+ * @param offset Phase offset in cycles.
+ * @param gap Gap length in lit runs.
+ * @return Cycle phase and stretched position. */
+__attribute__((always_inline)) inline PaletteGapPosition
+palette_gap_position(float value, float frequency, float offset, float gap) {
+  const float phase =
+      math::wrap_t(fminf(value, UNIT_OPEN_MAX) * frequency + offset);
+  return {phase, phase * (1.0f + gap)};
+}
+
 /**
  * @brief Maps a field value into a palette coordinate and transparent-gap
  * alpha.
@@ -576,14 +597,13 @@ palette_mapping_sample(
   if (gap <= 0.0f)
     return {palette_mapping_coordinate(value, mapping, frequency, offset),
             1.0f};
-  const float cycle_phase =
-      math::wrap_t(fminf(value, UNIT_OPEN_MAX) * frequency + offset);
-  const float pos = cycle_phase * (1.0f + gap);
-  if (pos >= 1.0f)
+  const auto cycle = palette_gap_position(value, frequency, offset, gap);
+  if (cycle.in_gap())
     return {0.0f, 0.0f};
-  const float coord_phase = mode == PaletteGapMode::MASK ? cycle_phase : pos;
+  const float coord_phase =
+      mode == PaletteGapMode::MASK ? cycle.phase : cycle.pos;
   return {palette_mapping_curve(coord_phase, mapping),
-          palette_gap_edge_alpha(pos, gap, profile)};
+          palette_gap_edge_alpha(cycle.pos, gap, profile)};
 }
 
 /**
@@ -600,12 +620,10 @@ __attribute__((always_inline)) inline float palette_mapping_gap_alpha(
     PaletteGapProfile profile = PaletteGapProfile::SYMMETRIC) {
   if (gap <= 0.0f)
     return 1.0f;
-  const float cycle_phase =
-      math::wrap_t(fminf(value, UNIT_OPEN_MAX) * frequency + offset);
-  const float pos = cycle_phase * (1.0f + gap);
-  if (pos >= 1.0f)
+  const auto cycle = palette_gap_position(value, frequency, offset, gap);
+  if (cycle.in_gap())
     return 0.0f;
-  return palette_gap_edge_alpha(pos, gap, profile);
+  return palette_gap_edge_alpha(cycle.pos, gap, profile);
 }
 
 /**
