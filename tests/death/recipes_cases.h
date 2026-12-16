@@ -7,6 +7,8 @@
 /** @file
  * @brief Death cases for Solids recipe replay guards. */
 
+#include <cmath>
+
 #include "tests/death/context.h"
 
 namespace hs_test::death_tests {
@@ -78,6 +80,12 @@ inline void case_apply_step_relax_iterations_oob() {
  */
 inline void case_apply_step_hankin_no_angle() {
   run_invalid_recipe_step({Solids::Op::HANKIN, opaque(0.0f)});
+}
+
+/** @brief A HANKIN contact angle above pi/2 must trap. */
+inline void case_apply_step_hankin_angle_oob() {
+  const float angle = std::nextafter(math::PI_F * 0.5f, math::PI_F);
+  run_invalid_recipe_step({Solids::Op::HANKIN, opaque(angle)});
 }
 
 /**

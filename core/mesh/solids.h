@@ -464,6 +464,8 @@ HS_COLD static void apply_step(SolidBuilder &builder, const OpStep &step,
     break;
   case Op::HANKIN:
     HS_CHECK(step.param > 0.0f, "apply_step: HANKIN step has no contact angle");
+    HS_CHECK(step.param <= math::PI_F * 0.5f,
+             "apply_step: HANKIN contact angle exceeds pi/2");
     builder.hankin(step.param);
     break;
   case Op::RELAX:
