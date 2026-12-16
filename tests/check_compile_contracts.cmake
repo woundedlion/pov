@@ -89,6 +89,8 @@ elseif(GROUP STREQUAL "hooks")
   check_hooks("effect lacks the departure.s hook" -DHS_HOOK_FADE_NO_OPACITY)
   check_hooks("effect lacks the departure.s hook" -DHS_HOOK_LERP_NO_BLEND)
   check_hooks("has null easing" -DHS_HOOK_LERP_NULL_EASING)
+  check_hooks("has null easing" -DHS_HOOK_FADE_NULL_EASING)
+  check_hooks("has null easing" -DHS_HOOK_COLLAPSE -DHS_HOOK_COLLAPSE_NULL_EASING)
   check_hooks("effect lacks the departure.s hook"
     -DHS_HOOK_COLLAPSE -DHS_HOOK_COLLAPSE_NO_HEIGHT)
   check_hooks("departure is not shorter than its dwell"

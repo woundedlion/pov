@@ -419,7 +419,7 @@ protected:
                     "preset row is outside its parameter fields");
     static_assert(
         departures_are_supported(),
-        "a preset's departure is not shorter than its dwell, a timed Lerp "
+        "a preset's departure is not shorter than its dwell, a timed departure "
         "has null easing, or its "
         "effect lacks the departure's hook (a BLEND_PARAMS binding "
         "or parameter fields for Lerp, a PRESET_OPACITY binding for "
@@ -672,14 +672,16 @@ private:
   }
 
   /** @brief Checks that departures fit the dwell and support their required hooks.
-   * @return Whether each Lerp supports `BLEND_PARAMS` and each midpoint
-   *         transition has its envelope hook. */
+   * @return Whether each departure has the required hooks and each timed
+   *         departure has an easing function. */
   static consteval bool departures_are_supported() {
     constexpr bool TAKES_OPACITY =
         has_hook<Control::ChoreographyHook::PRESET_OPACITY>();
     for (size_t index = 0; index < preset_count_of(); ++index) {
       const auto departure = preset_departure(index);
-      if (Segue::Preset::frames(departure) >= preset_dwell(index))
+      const auto frames = Segue::Preset::frames(departure);
+      if (frames >= preset_dwell(index) ||
+          (frames > 0 && !Segue::Preset::easing(departure)))
         return false;
       if (std::holds_alternative<Segue::Preset::Collapse>(departure) &&
           !has_hook<Control::ChoreographyHook::PRESET_HEIGHT>())
@@ -687,9 +689,8 @@ private:
       if (std::holds_alternative<Segue::Preset::Fade>(departure) &&
           !TAKES_OPACITY)
         return false;
-      if (const auto *lerp = std::get_if<Segue::Preset::Lerp>(&departure))
-        if (!BLENDS || (lerp->frames > 0 && !lerp->easing))
-          return false;
+      if (std::holds_alternative<Segue::Preset::Lerp>(departure) && !BLENDS)
+        return false;
     }
     return true;
   }

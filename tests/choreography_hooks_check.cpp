@@ -30,7 +30,11 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
 #else
   static constexpr Segue::Preset::Lerp LERP{2};
 #endif
-#ifdef HS_HOOK_COLLAPSE
+#if defined(HS_HOOK_FADE_NULL_EASING)
+  static constexpr Segue::Preset::Fade DEPARTURE{2, nullptr};
+#elif defined(HS_HOOK_COLLAPSE_NULL_EASING)
+  static constexpr Segue::Preset::Collapse DEPARTURE{2, nullptr};
+#elif defined(HS_HOOK_COLLAPSE)
   static constexpr Segue::Preset::Collapse DEPARTURE{2};
 #else
   static constexpr Segue::Preset::Fade DEPARTURE{2};
