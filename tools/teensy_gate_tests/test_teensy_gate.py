@@ -508,8 +508,7 @@ class TestEmptyBudgetFails(unittest.TestCase):
 
 
 class TestBudgetSchema(unittest.TestCase):
-    """Every ceiling is an optional `.get()`, so a misspelled key removes its
-    check and the gate reports PASS. load_budgets() must reject the file first."""
+    """`load_budgets()` rejects unknown keys, including misspelled optional ceilings."""
 
     def _load(self, budgets):
         with tempfile.TemporaryDirectory() as tmp:

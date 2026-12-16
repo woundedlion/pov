@@ -115,9 +115,8 @@ def _check_keys(spec: object, allowed: frozenset[str], where: str,
     if unknown:
         raise BudgetSchemaError(
             f"{where}: unknown key(s) {', '.join(repr(k) for k in unknown)} - "
-            f"the gate reads only {', '.join(sorted(allowed))}. Every ceiling is "
-            f"optional, so an unrecognized key silently disables the check it "
-            f"was meant to configure.")
+            f"the gate reads only {', '.join(sorted(allowed))}. "
+            "An unrecognized key configures no check.")
     missing = sorted(required - set(spec))
     if missing:
         raise BudgetSchemaError(
