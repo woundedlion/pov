@@ -117,17 +117,11 @@ public:
   HS_FLASH_MEMBER void commit_structural(const BranchingParams &new_params) {
     HS_CHECK(pool_bound(), "BranchGrowth::commit_structural before init");
 
-    // Cancel every growing tip, seal any open Scan member, and rebuild free list.
     for (int i = 0; i < TIP_CAP; ++i) {
       if (tips[i].active())
         seal_steered_tip_last_node(tips[i]);
-      tips[i] = BranchTip{};
-      tips[i].block_slot = static_cast<uint16_t>(i + 1);
     }
-    tips[TIP_CAP - 1].block_slot = 0xFFFFu;
-    free_tip_head = 0u;
-    active_tip_count = 0u;
-    growing_chain_count = 0u;
+    reset_tips();
 
     // Compaction reclaims storage past the current hop.
     size_t off = 0;
@@ -685,8 +679,6 @@ private:
     frame_end_ticks = 0;
     next_serial = 1u;
     spawn_counter = 0u;
-    growing_chain_count = 0u;
-    active_tip_count = 0u;
 
     burst_pending = false;
 
@@ -698,12 +690,18 @@ private:
     handles[BLOCK_CAP - 1].offset_words = 0xFFFFu;
     free_handle_head = 0u;
 
+    reset_tips();
+  }
+
+  HS_SIZE_FLASH_MEMBER void reset_tips() {
     for (int i = 0; i < TIP_CAP; ++i) {
       tips[i] = BranchTip{};
       tips[i].block_slot = static_cast<uint16_t>(i + 1);
     }
     tips[TIP_CAP - 1].block_slot = 0xFFFFu;
     free_tip_head = 0u;
+    active_tip_count = 0u;
+    growing_chain_count = 0u;
   }
 
   HS_HOT_INLINE uint32_t seconds_to_q8(float sec) const {
