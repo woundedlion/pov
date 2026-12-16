@@ -74,6 +74,25 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertIn("undefined reference link [missing]", issues[1].message)
         self.assertIn("gone.svg", issues[2].message)
 
+    def test_wrapped_code_spans_leave_following_links_visible(self):
+        source = PurePosixPath("README.md")
+        text = "run `foo\n--bar` and see [x](gone.md) or `baz`."
+        issues = dc.check_text(source, text, {source})
+        self.assertEqual([issue.line for issue in issues], [2])
+        self.assertIn("gone.md", issues[0].message)
+        lines, _, _ = dc.visible_lines(source, text)
+        self.assertEqual(lines[0].spans, ("foo --bar",))
+        self.assertEqual(lines[1].spans, ("baz",))
+
+    def test_code_spans_stop_at_block_boundaries(self):
+        source = PurePosixPath("README.md")
+        for boundary in ("\n", "```\n```\n", "## Heading\n", "| row |\n", "- ", "1. "):
+            with self.subTest(boundary=boundary):
+                text = f"stray `\n{boundary}[x](gone.md) `code`"
+                issues = dc.check_text(source, text, {source})
+                self.assertEqual(len(issues), 1)
+                self.assertIn("gone.md", issues[0].message)
+
     def test_html_anchor_example_is_not_a_link_target(self):
         source = PurePosixPath("docs/readme.md")
         link = "\n[Example](#example)\n"

@@ -21,6 +21,9 @@ MARKDOWN_ESCAPE_RE = re.compile(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])")
 _ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+(.*?))?[ \t]*$")
 
 
+_LIST_ITEM_RE = re.compile(r"^\s*(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]|$)")
+
+
 _HTML_ANCHOR_RE = re.compile(
     r"<a\b[^>]*?\b(?:id|name)[ \t]*=[ \t]*[\"']([^\"']+)[\"']", re.IGNORECASE)
 
@@ -73,15 +76,23 @@ def code_span_ranges(line: str) -> Iterator[tuple[int, int, str]]:
         index = end
 
 
-def scan_code_spans(line: str) -> tuple[str, list[str]]:
-    """Blanks every code span and returns the masked line plus the span bodies."""
-    masked = list(line)
-    spans = []
-    for start, end, body in code_span_ranges(line):
-        spans.append(body)
-        for offset in range(start, end):
-            masked[offset] = " "
-    return "".join(masked), spans
+def _mask_block(lines: list[tuple[int, str]]) -> Iterator[VisibleLine]:
+    """Masks inline code across soft breaks and assigns spans to their opening lines."""
+    text = " ".join(raw for _, raw in lines)
+    masked = list(text)
+    ranges = code_span_ranges(text)
+    span = next(ranges, None)
+    offset = 0
+    for number, raw in lines:
+        limit = offset + len(raw)
+        bodies = []
+        while span and span[0] < limit:
+            start, end, body = span
+            bodies.append(body)
+            masked[start:end] = " " * (end - start)
+            span = next(ranges, None)
+        yield VisibleLine(number, raw, "".join(masked[offset:limit]), tuple(bodies))
+        offset = limit + 1
 
 
 def _is_fence_close(line: str, marker: str) -> bool:
@@ -99,7 +110,14 @@ def visible_lines(path: PurePosixPath,
     issues = []
     fence: tuple[str, int, str] | None = None
     body: list[tuple[int, str]] = []
+    block: list[tuple[int, str]] = []
     pending = ""
+
+    def flush_block():
+        if block:
+            visible.extend(_mask_block(block))
+            block.clear()
+
     for line_number, line in enumerate(text.splitlines(), 1):
         if fence:
             if _is_fence_close(line, fence[0]):
@@ -111,6 +129,7 @@ def visible_lines(path: PurePosixPath,
             continue
         match = _FENCE_RE.match(line)
         if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
+            flush_block()
             fence = (match.group(1), line_number, pending)
             pending = ""
             continue
@@ -120,8 +139,13 @@ def visible_lines(path: PurePosixPath,
             pending = directive.group(1)
         elif line.strip():
             pending = ""
-        masked, spans = scan_code_spans(line)
-        visible.append(VisibleLine(line_number, line, masked, tuple(spans)))
+        standalone = not line.strip() or _ATX_HEADING_RE.match(line) or line.lstrip().startswith("|")
+        if standalone or _LIST_ITEM_RE.match(line):
+            flush_block()
+        block.append((line_number, line))
+        if standalone:
+            flush_block()
+    flush_block()
     if fence:
         issues.append(Issue(path.as_posix(), fence[1], "unclosed fenced code block"))
     return visible, fences, issues

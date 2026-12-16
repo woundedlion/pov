@@ -35,7 +35,6 @@ from docs_check_markdown import (
     MARKDOWN_ESCAPE_RE,
     code_span_ranges,
     normalize_label,
-    scan_code_spans,
     visible_lines,
     collect_anchors,
     link_destination,
@@ -668,8 +667,7 @@ def bridge_method_issues(text: str, bindings: dict[str, str]) -> list[Issue]:
             if method := _METHOD_SPAN.match(span):
                 documented.add(method.groups())
         if line.raw.startswith("|"):
-            _, spans = scan_code_spans(line.raw.split("|", 2)[1])
-            for span in spans:
+            for _, _, span in code_span_ranges(line.raw.split("|", 2)[1]):
                 if method := _METHOD_SPAN.match(span):
                     table_methods.append((line.number, *method.groups()))
     issues = []
