@@ -1151,6 +1151,21 @@ private:
             break;
           }
         }
+      } else if (drop > src->dropped_count) {
+        // Truncation can retire a parent before a slower fork's first hop ends.
+        for (uint8_t r = src->retired_count;
+             r < src->run_count && drop > src->dropped_count; ++r) {
+          const auto &rh = run_header(*src, r);
+          if (rh.is_dead() || rh.owns_first() || rh.node_count == 0u ||
+              rh.parent_run < src->dropped_count || rh.parent_run >= drop)
+            continue;
+          const auto nodes = run_nodes(*src, run_payload_offset(*src, r));
+          const uint32_t end = run_start_q8(*src, rh) +
+                               nodes.hop(0) * rh.time_unit_q8() +
+                               run_life_q8(*src, rh.generation());
+          if (end >= frame_start_ticks)
+            drop = rh.parent_run;
+        }
       }
       const uint8_t newly_retired = drop - src->dropped_count;
       const size_t actual_end_off =

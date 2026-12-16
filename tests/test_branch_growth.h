@@ -1733,6 +1733,63 @@ inline void test_frozen_phase_commit() {
   HS_EXPECT_EQ(actual.noise_and_end, expected.noise_and_end);
 }
 
+/** @brief A truncated planned fork borrows its retired parent through the first hop. */
+inline void test_compacted_planned_origin() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  for (auto stroke : {BranchStroke::PLOT, BranchStroke::SCAN}) {
+    BranchingParams p{};
+    p.stroke = stroke;
+    p.root_layout = BranchRootLayout::SINGLE;
+    p.growth_mode = BranchGrowthMode::BURST;
+    p.seeds = 1;
+    p.subdivisions = 3;
+    p.fork_depth = 1;
+    p.midpoint_fork = 1.0f;
+    p.speed_scale = 0.4f;
+    p.fork_scale = 0.66f;
+    p.growth_speed = 0.1f;
+    p.fade_seconds = 0.4f;
+    p.span_arc = 0.4f;
+    p.interval_jitter = 0.0f;
+    p.jaggedness = 0.0f;
+    p.noise_type = BranchNoiseType::NONE;
+    p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+    sim.regrow(p);
+    sim.advance(33.0f);
+    const auto *root = sim.first_block();
+    HS_EXPECT_TRUE(root && !root->is_steered());
+    if (!root)
+      return;
+    const auto slot = root->slot;
+    const auto generation = sim.handle(slot).generation;
+    p.subdivisions = 0;
+    sim.commit_structural(p);
+    sim.advance(14.0f);
+    sim.advance(1.0f);
+    sim.compact_now();
+    root = sim.block_by_slot(slot, generation);
+    HS_EXPECT_TRUE(root);
+    if (!root)
+      return;
+    bool observed = false;
+    for (uint8_t r = root->retired_count; r < root->run_count; ++r) {
+      const auto &run = sim.run_header(*root, r);
+      if (run.is_dead() || run.owns_first() ||
+          run.parent_run >= root->retired_count)
+        continue;
+      uint32_t birth;
+      sim.read_plot_node(*root, r, 0u, birth);
+      if (birth + sim.run_life_q8(*root, run.generation()) <
+          sim.frame_start_q8())
+        continue;
+      HS_EXPECT_GE(run.parent_run, root->dropped_count);
+      observed = true;
+    }
+    HS_EXPECT_TRUE(observed);
+  }
+}
+
 /** @brief Compaction preserves the borrowed Scan origin while the first member is live. */
 inline void test_compacted_steered_origin() {
   OwnedSim<TestSim> compacted;
@@ -1834,6 +1891,7 @@ inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_workbench_preset_capacity);
   HS_RUN(test_storage_sizes);
+  HS_RUN(test_compacted_planned_origin);
   HS_RUN(test_compacted_steered_origin);
   HS_RUN(test_compacted_steered_plot_origin);
   HS_RUN(test_frozen_phase_commit);
