@@ -83,7 +83,8 @@ public:
     const auto vertex = [&](int k) {
       const float r =
           star.circumradius * (k % 2 ? SDF::STAR_INNER_RATIO : 1.0f);
-      const float theta = k * (math::PI_F / star.sides) + star.phase_origin;
+      const float theta =
+          k * (math::PI_F / star.sides) + star.sectors.phase_origin;
       return Point{r * std::cos(theta), r * std::sin(theta)};
     };
     Point a = vertex(0), pa = project(star, a);

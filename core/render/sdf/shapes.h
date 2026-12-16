@@ -57,6 +57,38 @@ template <typename Derived> struct CapBoundedLeaf {
   }
 };
 
+/** @brief Azimuth coordinates for a regular shape. */
+struct SectorFold {
+  float phase_origin;      ///< Centre of the first sector in radians.
+  float sector;            ///< Sector width in radians.
+  float reciprocal_sector; ///< Sectors per radian.
+
+  /** @brief Prepares the sector coordinates.
+   * @param sides Number of sectors, at least three.
+   * @param phase_origin Azimuth of the first sector centre in radians.
+   * @return Fold for the equally spaced sectors. */
+  static SectorFold make(int sides, float phase_origin) {
+    return {phase_origin, math::TWO_PI_F / sides,
+            static_cast<float>(sides) / math::TWO_PI_F};
+  }
+
+  /** @brief Measures azimuth from the first sector centre.
+   * @param p Unit point on the sphere.
+   * @param basis Corner frame.
+   * @return Unfolded azimuth in radians. */
+  HS_HOT_INLINE float azimuth(const math::Vector &p,
+                              const math::Basis &basis) const {
+    return basis_azimuth(p, basis.u, basis.w, -phase_origin);
+  }
+
+  /** @brief Folds an azimuth into one sector.
+   * @param angle Unfolded azimuth in radians.
+   * @return Signed offset from the nearest sector centre in radians. */
+  HS_HOT_INLINE float fold(float angle) const {
+    return centered_sector_angle(angle, sector, reciprocal_sector);
+  }
+};
+
 /**
  * @brief Calculates signed distance to a planar polygon.
  * @details Register semantics: the DistanceResult table (row: PlanarPolygon).
@@ -65,10 +97,8 @@ struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
   math::Basis basis;  /**< Corner frame (v = polygon axis). */
   float circumradius; /**< Angular radius from center to vertex (radians). */
   int sides;          /**< Number of polygon sides. */
-  float phase_origin; /**< Azimuth of an edge midpoint (radians). */
-  float sector;       /**< Angular width of one polygon sector. */
-  float reciprocal_sector; /**< Reciprocal angular sector width. */
-  float apothem;           /**< Precomputed inradius (radians). */
+  SectorFold sectors; ///< Azimuth fold in the corner frame.
+  float apothem;      /**< Precomputed inradius (radians). */
   CapBounds cap; /**< Circumscribed cap: axis projection, row band, radius. */
   float sign;    /**< +1 fills the polygon, -1 its complement. */
   static constexpr bool is_solid =
@@ -81,14 +111,12 @@ struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
    */
   explicit PlanarPolygon(const Render::Polygon &polygon)
       : basis(polygon.corner_basis()), sides(polygon.sides),
-        phase_origin(polygon.phase_origin),
         sign(polygon.folded() ? -1.0f : 1.0f) {
     HS_CHECK(sides >= 3, "SDF PlanarPolygon: sides must be at least 3");
     const float radius = polygon.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF PlanarPolygon: radius must be positive");
     circumradius = radius * (math::PI_F / 2.0f);
-    sector = math::TWO_PI_F / sides;
-    reciprocal_sector = static_cast<float>(sides) / math::TWO_PI_F;
+    sectors = SectorFold::make(sides, polygon.phase_origin);
     apothem = circumradius * cosf(math::PI_F / sides);
 
     cap = cap_bounds(basis.v, circumradius, polygon.folded());
@@ -116,9 +144,7 @@ struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
     float polar =
         math::fast_acos(hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f));
 
-    float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
-
-    float local = centered_sector_angle(azimuth, sector, reciprocal_sector);
+    const float local = sectors.fold(sectors.azimuth(p, basis));
 
     float dist_edge =
         fmaxf(polar * math::fast_cosf(local) - apothem, polar - circumradius);
@@ -139,11 +165,9 @@ struct PlanarPolygon : CapBoundedLeaf<PlanarPolygon> {
  * Register semantics: the DistanceResult table (row: SphericalPolygon).
  */
 struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
-  math::Basis basis;       /**< Corner frame (v = polygon axis). */
-  int sides;               /**< Number of polygon sides. */
-  float phase_origin;      /**< Azimuth of an edge midpoint (radians). */
-  float sector;            /**< Angular width of one polygon sector. */
-  float reciprocal_sector; /**< Reciprocal angular sector width. */
+  math::Basis basis;  /**< Corner frame (v = polygon axis). */
+  int sides;          /**< Number of polygon sides. */
+  SectorFold sectors; ///< Azimuth fold in the corner frame.
   float circumradius; /**< Angular distance from center to vertex (radians). */
   float edge_nv;      /**< Edge normal dotted with the center axis. */
   float edge_nu;      /**< Edge normal dotted with the u-axis. */
@@ -159,13 +183,11 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
    */
   explicit SphericalPolygon(const Render::Polygon &polygon)
       : basis(polygon.corner_basis()), sides(polygon.sides),
-        phase_origin(polygon.phase_origin),
         sign(polygon.folded() ? -1.0f : 1.0f) {
     HS_CHECK(sides >= 3, "SDF SphericalPolygon: sides must be at least 3");
     const float radius = polygon.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF SphericalPolygon: radius must be positive");
-    sector = math::TWO_PI_F / sides;
-    reciprocal_sector = static_cast<float>(sides) / math::TWO_PI_F;
+    sectors = SectorFold::make(sides, polygon.phase_origin);
     circumradius = radius * (math::PI_F / 2.0f);
 
     // Canonical edge: vertices at azimuth ±π/n from the sector bisector
@@ -220,9 +242,7 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
     float cos_p = hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f);
     float polar = math::fast_acos(cos_p);
 
-    float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
-
-    float local = centered_sector_angle(azimuth, sector, reciprocal_sector);
+    const float local = sectors.fold(sectors.azimuth(p, basis));
 
     // Angular distance to the nearest great circle edge via precomputed normal
     // cos(local) is even, so sector folding works automatically
@@ -251,9 +271,7 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
     float cos_p = hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f);
     float sin_p = sqrtf(fmaxf(0.0f, 1.0f - cos_p * cos_p));
 
-    float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
-
-    float local = centered_sector_angle(azimuth, sector, reciprocal_sector);
+    const float local = sectors.fold(sectors.azimuth(p, basis));
     float dp = edge_nv * cos_p + edge_nu * math::fast_cosf(local) * sin_p;
     float disc = sin_p * cap.cos_radius - cos_p * cap.sin_radius;
     return sign * fmaxf(hs::clamp(dp, -cos_p, 1.0f), disc);
@@ -265,11 +283,9 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
  * @details Register semantics: the DistanceResult table (row: Star).
  */
 struct Star : CapBoundedLeaf<Star> {
-  math::Basis basis;       /**< Corner frame (v = star axis). */
-  int sides;               /**< Number of star points. */
-  float phase_origin;      /**< Azimuth of the first tip (radians). */
-  float sector;            /**< Angular width of one star sector. */
-  float reciprocal_sector; /**< Reciprocal angular sector width. */
+  math::Basis basis;  /**< Corner frame (v = star axis). */
+  int sides;          /**< Number of star points. */
+  SectorFold sectors; ///< Azimuth fold in the corner frame.
   static constexpr bool is_solid =
       true; /**< Star renders as a filled region. */
 
@@ -287,12 +303,11 @@ struct Star : CapBoundedLeaf<Star> {
    */
   HS_HOT_FLASH_MEMBER explicit Star(const Render::Star &star)
       : basis(star.corner_basis()), sides(star.sides),
-        phase_origin(star.phase_origin), sign(star.folded() ? -1.0f : 1.0f) {
+        sign(star.folded() ? -1.0f : 1.0f) {
     HS_CHECK(sides >= 3, "SDF Star: sides must be at least 3");
     const float radius = star.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF Star: radius must be positive");
-    sector = math::TWO_PI_F / sides;
-    reciprocal_sector = static_cast<float>(sides) / math::TWO_PI_F;
+    sectors = SectorFold::make(sides, star.phase_origin);
     float outer_radius = radius * (math::PI_F / 2.0f);
     float inner_radius = outer_radius * STAR_INNER_RATIO;
     float angle_step = math::PI_F / sides;
@@ -359,11 +374,8 @@ struct Star : CapBoundedLeaf<Star> {
                               DistanceResult &res) const {
     float scan_dist =
         math::fast_acos(hs::clamp(math::dot(p, basis.v), -1.0f, 1.0f));
-    float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
-
-    float local_azimuth =
-        centered_sector_angle(azimuth, sector, reciprocal_sector);
-    local_azimuth = std::abs(local_azimuth);
+    const float azimuth = sectors.azimuth(p, basis);
+    const float local_azimuth = std::abs(sectors.fold(azimuth));
 
     float px = scan_dist * math::fast_cosf(local_azimuth);
     float py = scan_dist * math::fast_sinf(local_azimuth);
@@ -383,15 +395,13 @@ struct Star : CapBoundedLeaf<Star> {
  * @details Register semantics: the DistanceResult table (row: Flower).
  */
 struct Flower : CapBoundedLeaf<Flower> {
-  math::Basis basis;       /**< Corner frame (-v = flower center). */
-  int sides;               /**< Number of petals. */
-  float phase_origin;      /**< Azimuth of the first petal tip (radians). */
-  float sector;            /**< Angular width of one flower sector. */
-  float reciprocal_sector; /**< Reciprocal angular sector width. */
-  float circumradius;      /**< Angular radius from the antipode to petal tip
+  math::Basis basis;     /**< Corner frame (-v = flower center). */
+  int sides;             /**< Number of petals. */
+  SectorFold sectors;    ///< Azimuth fold in the corner frame.
+  float circumradius;    /**< Angular radius from the antipode to petal tip
                          (radians). */
-  float apothem;           /**< Petal inradius offset (PI - outer radius). */
-  math::Vector antipode;   /**< Antipode of the flower axis (scan origin). */
+  float apothem;         /**< Petal inradius offset (PI - outer radius). */
+  math::Vector antipode; /**< Antipode of the flower axis (scan origin). */
   CapBounds cap; /**< Cap about the antipode: projection, row band, radius. */
   float sign;    /**< +1 fills the flower, -1 its complement. */
   static constexpr bool is_solid =
@@ -404,13 +414,11 @@ struct Flower : CapBoundedLeaf<Flower> {
    */
   explicit Flower(const Render::Flower &flower)
       : basis(flower.corner_basis()), sides(flower.sides),
-        phase_origin(flower.phase_origin),
         sign(flower.folded() ? -1.0f : 1.0f) {
     HS_CHECK(sides >= 3, "SDF Flower: sides must be at least 3");
     const float radius = flower.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF Flower: radius must be positive");
-    sector = math::TWO_PI_F / sides;
-    reciprocal_sector = static_cast<float>(sides) / math::TWO_PI_F;
+    sectors = SectorFold::make(sides, flower.phase_origin);
     float outer = radius * (math::PI_F / 2.0f);
     apothem = math::PI_F - outer;
     circumradius = outer;
@@ -435,9 +443,7 @@ struct Flower : CapBoundedLeaf<Flower> {
         math::fast_acos(hs::clamp(math::dot(p, antipode), -1.0f, 1.0f));
     float polar = math::PI_F - scan_dist;
 
-    float azimuth = basis_azimuth(p, basis.u, basis.w, -phase_origin);
-
-    float local = centered_sector_angle(azimuth, sector, reciprocal_sector);
+    const float local = sectors.fold(sectors.azimuth(p, basis));
 
     float dist_edge = polar * math::fast_cosf(local) - apothem;
     float t_val = 0.0f;
