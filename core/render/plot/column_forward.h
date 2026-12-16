@@ -413,8 +413,8 @@ public:
         }
       }
       lattice(edge, chained, [&](float s) {
-        const auto sample_at = [&](float t) { return local(edge, s, t); };
-        plot_sample(edge, s, length, shader, source_positions, age, sample_at);
+        plot_sample(edge, s, length, shader, source_positions, age,
+                    local(edge, s, 1.0f));
       });
     }
     replay(shader, age);
@@ -427,8 +427,7 @@ public:
   template <typename Shader>
   void draw_vertex(const math::Vector &vertex, Shader &shader) {
     forget_ends();
-    const auto sample_at = [&](float) { return vertex; };
-    plot_sample<true>(0, 0.0f, 0.0f, shader, false, 0.0f, sample_at);
+    plot_sample<true>(0, 0.0f, 0.0f, shader, false, 0.0f, vertex);
   }
 
 private:
@@ -683,28 +682,26 @@ private:
 
   /** @brief Plots a fixed source point at the times of its projected taps.
    * @tparam Vertex Standalone vertex with tap-gated history.
-   * @tparam Shader,SampleAt Sample shader and source-point evaluator.
+   * @tparam Shader Sample shader.
    * @param edge Edge index.
    * @param s Arc fraction.
    * @param length Frame-end source arc length, radians.
    * @param shader Sample shader.
    * @param source_positions Shades local rather than world positions.
    * @param age Incoming age.
-   * @param sample_at Source position at a frame fraction.
+   * @param fixed Fixed source position.
    * @details Uses the projected placement span padded by its measured bend. */
-  template <bool Vertex = false, typename Shader, typename SampleAt>
+  template <bool Vertex = false, typename Shader>
   void plot_sample(size_t edge, float s, float length, Shader &shader,
                    bool source_positions, float age,
-                   const SampleAt &sample_at) {
+                   const math::Vector &fixed) {
     if (Spacetime::flat_surface()) {
-      const math::Vector l = sample_at(1.0f);
-      const math::Vector q = ahead(l, 1.0f);
-      emit<Vertex>(edge, s, length, shader, source_positions, age, l, q,
+      const math::Vector q = ahead(fixed, 1.0f);
+      emit<Vertex>(edge, s, length, shader, source_positions, age, fixed, q,
                    pipeline.world_at(canvas, q, 1.0f), 1.0f, -1, true);
       return;
     }
     ForwardPoint frame[3];
-    const math::Vector fixed = sample_at(1.0f);
     const math::Vector locals[3] = {fixed, fixed, fixed};
     if (s == 0.0f || s == 1.0f)
       place_end(locals, 0, s == 0.0f ? 0 : 1, frame);
@@ -747,13 +744,12 @@ private:
     for_each_render_column<W>(
         canvas, first, count,
         [&](int, int column, float t) {
-          const math::Vector &l = fixed;
-          const math::Vector q = ahead(l, t);
+          const math::Vector q = ahead(fixed, t);
           const math::Vector world = pipeline.world_at(canvas, q, t);
           const int left = static_cast<int>(math::vector_to_column<W>(world));
           if (column != left && column != math::fast_wrap(left + 1, W))
             return;
-          emit<Vertex>(edge, s, length, shader, source_positions, age, l, q,
+          emit<Vertex>(edge, s, length, shader, source_positions, age, fixed, q,
                        world, t, column, column == left);
           last_column = column;
         },
