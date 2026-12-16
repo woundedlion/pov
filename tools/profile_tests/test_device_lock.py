@@ -81,14 +81,14 @@ class LockGuardUsageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             claim = Path(directory) / "claim"
             token = "claim-雪"
-            environment = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+            info = f"token={token}\nsession=Á\n"
+            environment = {**os.environ, "PYTHONIOENCODING": "cp1252"}
             result = subprocess.run(
                 [sys.executable, str(LOCK_GUARD), "claim", str(claim)],
-                input=f"token={token}\nsession=雪\n", text=True, encoding="utf-8",
+                input=info.encode("utf-8"),
                 capture_output=True, env=environment, timeout=5)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual((claim / "info").read_text(encoding="utf-8"),
-                             f"token={token}\nsession=雪\n")
+            self.assertEqual((claim / "info").read_text(encoding="utf-8"), info)
             result = subprocess.run(
                 [sys.executable, str(LOCK_GUARD), "break", str(claim), token],
                 capture_output=True, text=True, env=environment, timeout=5)

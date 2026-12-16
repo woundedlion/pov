@@ -102,8 +102,9 @@ if __name__ == "__main__":
               file=sys.stderr)
         sys.exit(2)
     operation, directory = sys.argv[1:3]
-    value = sys.stdin.read() if operation == "claim" else sys.argv[3]
     try:
+        value = (sys.stdin.buffer.read().decode("utf-8", errors="replace")
+                 if operation == "claim" else sys.argv[3])
         result = update_claim(directory, operation, value)
     except Exception as error:
         print(f"device: lock guard failed: {error}", file=sys.stderr)
