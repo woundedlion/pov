@@ -425,6 +425,8 @@ private:
     const int count = drawn_count(params);
     if (count != prepared_count || params.spacing != prepared_spacing)
       prepare_count(count);
+    if (alpha == 0.0f || preset_opacity == 0.0f)
+      return;
     const BakedPalette &palette = selected_palette();
     const int sides = drawn_sides(params);
     const ShapeType shape = selected_shape();
