@@ -580,7 +580,7 @@ private:
 
     float modify(float t) const {
       const float u = math::wrap_t(t);
-      const float duty = hs::clamp(*duty_cycle, 0.0f, 1.0f);
+      const float duty = *duty_cycle;
       return duty > 0.0f && u < duty ? u / duty : 1.0f;
     }
   };
