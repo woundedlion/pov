@@ -12,6 +12,7 @@
 #include "tests/composed_effect/ashcloud_shared_color.h"
 #include "tests/composed_frame_fixture.h"
 #include "tests/filter/feedback_white_box.h"
+#include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/pole_geometry_test_util.h"
@@ -20,6 +21,7 @@
 #include <limits>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 template <int W, int H> void check_geometry(float north, float south) {
@@ -124,6 +126,37 @@ template <int W, int H> void check_geometry(float north, float south) {
     HS_EXPECT_GT(lit_endpoint_rows[1], 0);
 }
 
+void check_pulled_star_fringe() {
+  constexpr int W = 288, H = 144;
+  HS_EXPECT_TRUE(
+      math::set_display_geometry(0.25f * math::PI_F, 0.75f * math::PI_F));
+  math::init_geometry_luts<W, H>();
+  const math::Basis basis{math::Y_AXIS, math::X_AXIS, -math::Z_AXIS};
+  const math::Quaternion turn(0.0f, 0.0f, 1.0f, 0.0f);
+  math::Orientation<> pose(turn);
+  Pipeline<W, H, Filter::World::Orient> oriented(pose);
+  Pipeline<W, H> plain;
+  const auto draw = [&](auto &pipeline, const math::Basis &frame) {
+    hs_test::StubEffect effect(W, H);
+    {
+      Canvas canvas(effect);
+      Scan::Star::draw_solid<W, H>(pipeline, canvas,
+                                   Render::Star(frame, 0.205f, 5),
+                                   Color4(Pixel(50000, 0, 0), 1.0f));
+    }
+    effect.advance_display();
+    std::vector<Pixel> pixels;
+    hs_test::capture_frame<W, H>(effect, pixels);
+    return pixels;
+  };
+  const auto direct = draw(plain, math::rotate(basis, turn));
+  const auto pulled = draw(oriented, basis);
+  HS_EXPECT_GT(direct[41 * W + W / 2].r, 0);
+  for (size_t i = 0; i < direct.size(); ++i)
+    if (direct[i].r)
+      HS_EXPECT_GT(pulled[i].r, 0);
+}
+
 int run_runtime_display_geometry() {
   if (!hs_test::require_ci_smoke_frames())
     return 1;
@@ -138,6 +171,7 @@ int run_runtime_display_geometry() {
     check_geometry<96, 48>(north, south);
     check_geometry<288, 144>(north, south);
   }
+  check_pulled_star_fringe();
   HS_EXPECT_TRUE(
       math::set_display_geometry(0.02f * math::PI_F, 0.98f * math::PI_F));
   HS_RUN(hs_test::FeedbackWhiteBox::test_saturated_offset_holds_infill);

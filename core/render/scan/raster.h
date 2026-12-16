@@ -1928,13 +1928,14 @@ struct SourceLatitude {
 };
 
 /** @brief Bounds a pulled-back shape before clipping to visible display rows.
+ * @tparam W Canvas width in columns.
  * @tparam H Canvas height in rows.
  * @tparam Shape Source-space shape.
  * @param shape Shape or CSG node to bound.
  * @param geometry Conversion between row positions and colatitude.
  * @param pad Extra angular reach around child leaves.
  * @return Conservative source latitude band. */
-template <int H, typename Shape>
+template <int W, int H, typename Shape>
 SourceLatitude source_latitude(const Shape &shape,
                                const math::LatitudeGeometry &geometry,
                                float pad) {
@@ -1945,14 +1946,14 @@ SourceLatitude source_latitude(const Shape &shape,
     using A = std::remove_cvref_t<decltype(shape.a)>;
     using B = std::remove_cvref_t<decltype(shape.b)>;
     if constexpr (std::is_same_v<Shape, SDF::Subtract<A, B>>) {
-      return source_latitude<H>(shape.a, geometry, pad);
+      return source_latitude<W, H>(shape.a, geometry, pad);
     } else if constexpr (std::is_same_v<Shape, SDF::Union<A, B>> ||
                          std::is_same_v<Shape, SDF::SmoothUnion<A, B>> ||
                          std::is_same_v<Shape, SDF::Intersection<A, B>>) {
       if constexpr (std::is_same_v<Shape, SDF::SmoothUnion<A, B>>)
         pad += shape.k;
-      const auto a = source_latitude<H>(shape.a, geometry, pad);
-      const auto b = source_latitude<H>(shape.b, geometry, pad);
+      const auto a = source_latitude<W, H>(shape.a, geometry, pad);
+      const auto b = source_latitude<W, H>(shape.b, geometry, pad);
       if constexpr (std::is_same_v<Shape, SDF::Intersection<A, B>>)
         return {fmaxf(a.north, b.north), fminf(a.south, b.south)};
       return {fminf(a.north, b.north), fmaxf(a.south, b.south)};
@@ -1962,13 +1963,15 @@ SourceLatitude source_latitude(const Shape &shape,
     using Child = std::remove_cvref_t<decltype(shape.shape)>;
     if constexpr (std::is_same_v<Shape, SDF::AngularRepeat<Child>>)
       if (shape.folds_about_y())
-        return source_latitude<H>(shape.shape, geometry, pad);
+        return source_latitude<W, H>(shape.shape, geometry, pad);
   }
 
   math::Vector axis;
   float radius;
   if constexpr (requires { shape.bounding_cap(axis, radius); })
     if (shape.bounding_cap(axis, radius)) {
+      if constexpr (Shape::is_solid)
+        pad += math::TWO_PI_F / W;
       const float center = acosf(hs::clamp(axis.y, -1.0f, 1.0f));
       return {fmaxf(0.0f, center - radius - pad),
               fminf(math::PI_F, center + radius + pad)};
@@ -2019,7 +2022,7 @@ rasterize_pulled_back(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
   SourceLatitude band{};
   if constexpr (!pulls_back_per_pixel<PipelineT>) {
     const math::LatitudeGeometry geometry(H);
-    band = source_latitude<H>(shape, geometry, 0.0f);
+    band = source_latitude<W, H>(shape, geometry, 0.0f);
     if (band.north > band.south)
       return;
   }
