@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cfloat>
 #include "core/math/3dmath.h"
-#include "core/render/scan/volume.h"
 
 namespace hs_test::scan_tests {
 

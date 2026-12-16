@@ -849,8 +849,6 @@ inline void test_shader_chain_combined_color_admission() {
     HS_EXPECT_EQ(effect.updateParameter(name, 0), ParamSetResult::APPLIED);
     HS_EXPECT_EQ(effect.updateParameter(name, 1), ParamSetResult::APPLIED);
   }
-  HS_EXPECT_EQ(effect.updateParameter("colorize.hue-shift-mode", 1),
-               ParamSetResult::UNKNOWN_PARAM);
 }
 
 // --- source motion equivalences --------------------------------------------

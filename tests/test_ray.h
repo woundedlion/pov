@@ -204,6 +204,14 @@ inline void test_placement_and_shapes() {
   const SDF::Torus TORUS{2.0f, 0.25f};
   const Raycast::VolumeQuery TORUS_QUERY{
       TORUS, Raycast::QueryCapabilities{true, true, true}};
+  const auto rotation = math::make_rotation(math::X_AXIS, 0.8f);
+  const math::Vector CENTER(5, 1, -1);
+  const math::Vector LOCAL(0.3f, 0.4f, 2.0f);
+  const Raycast::PlacedQuery rotated{TORUS_QUERY, CENTER, rotation.conjugate(),
+                                     2.0f};
+  const auto world = CENTER + math::rotate(LOCAL, rotation) * 2.0f;
+  HS_EXPECT_NEAR(rotated.sample(world).field, 2.0f * TORUS.distance(LOCAL),
+                 1e-5f);
   const Raycast::PreparedCamera camera;
   const Raycast::DomainQuery3<decltype(TORUS_QUERY)> domain_query{TORUS_QUERY,
                                                                   camera};

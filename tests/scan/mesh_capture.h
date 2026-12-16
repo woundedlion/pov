@@ -1303,10 +1303,9 @@ inline void test_swept_face_rows_cover_near_pole_fringe() {
     }
 }
 
-/** @brief Faces around or reaching either pole draw each column pair at its
- *  own time: convex, starred, turning convex during the frame, growing from a
- *  point or tipped off the pole, under a still or a turning camera. */
+/** @brief Convex and starred polar faces match the per-column time reference. */
 inline void test_mesh_polar_face_sweep() {
+  check_polar_face_sweep(4, 0.36f, true, 0.02f);
   check_polar_face_sweep(6, 0.12f, true, 0.0f);
   check_polar_face_sweep(6, 0.12f, false, 0.02f);
   check_polar_face_sweep(3, 0.05f, true, 0.02f);

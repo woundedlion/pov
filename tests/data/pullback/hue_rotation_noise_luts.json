@@ -33,33 +33,17 @@
         {
           "preset": 6,
           "hue_noise_phase": 1.781,
-          "operations": [
-            "FULL_FRAME",
-            "OCTANT_COLUMNS",
-            "HORIZON_COLUMNS",
-            "EQUATOR_ROW"
-          ]
+          "operations": ["FULL_FRAME"]
         },
         {
           "preset": 7,
           "hue_noise_phase": 1.918,
-          "operations": [
-            "FULL_FRAME",
-            "WRAP_COLUMNS",
-            "NORTH_ROW",
-            "SOUTH_ROW",
-            "POLE_BANDS"
-          ]
+          "operations": ["FULL_FRAME"]
         },
         {
           "preset": 10,
           "hue_noise_phase": 2.329,
-          "operations": [
-            "FULL_FRAME",
-            "OCTANT_COLUMNS",
-            "MIRROR_GRID",
-            "HORIZON_COLUMNS"
-          ]
+          "operations": ["FULL_FRAME"]
         }
       ]
     }

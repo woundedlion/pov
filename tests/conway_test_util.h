@@ -49,18 +49,16 @@ struct SweepFingerprint {
  * @param swept Sweep sample.
  * @param a Arena receiving the compiled mesh.
  * @param b Compile scratch arena.
- * @param closed Whether the sweep is a closed spherical mesh.
  * @return The sample's fingerprint.
  */
 inline SweepFingerprint check_sweep_sample(const PolyMesh &swept, Arena &a,
-                                           Arena &b, bool closed = true) {
+                                           Arena &b) {
   MeshState compiled;
   MeshOps::compile(swept, compiled, a, b);
   check_face_counts_consistent(swept);
   check_indices_in_range(swept);
   check_all_unit_vertices(swept, 1e-3f);
-  if (closed)
-    conway_tests::check_euler_characteristic_two(swept);
+  conway_tests::check_euler_characteristic_two(swept);
   HS_EXPECT_TRUE(!swept.vertices.empty() && !swept.face_counts.empty() &&
                  !swept.faces.empty());
   return {swept.vertices.size(), swept.face_counts.size(), swept.faces.size(),

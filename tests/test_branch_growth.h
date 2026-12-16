@@ -675,6 +675,46 @@ inline void test_root_layouts() {
   }
 }
 
+/** @brief Positive tropism bends equatorial roots farther north than negative tropism. */
+inline void test_tropism_direction() {
+  for (const int subdivisions : {0, 2}) {
+    HS_CONTEXT("subdivisions", subdivisions);
+    const auto end_heights = [&](float tropism) {
+      BranchingParams p{};
+      p.growth_mode = BranchGrowthMode::BURST;
+      p.root_layout = BranchRootLayout::EQUATOR;
+      p.noise_type = BranchNoiseType::NONE;
+      p.subdivisions = subdivisions;
+      p.fork_depth = 0;
+      p.interval_jitter = 0.0f;
+      p.jaggedness = 0.0f;
+      p.span_arc = 1.0f;
+      p.tropism = tropism;
+      OwnedSim<TestSim> owned;
+      auto &sim = *owned.sim;
+      sim.regrow(p);
+      sim.advance(16.0f);
+      std::vector<float> heights;
+      for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+        for (uint8_t r = b->run_count; r > 0; --r) {
+          const auto count = sim.run_header(*b, r - 1).node_count;
+          if (count != 0) {
+            heights.push_back(sim.read_plot_node(*b, r - 1, count - 1).pos().y);
+            break;
+          }
+        }
+      }
+      HS_EXPECT_EQ(heights.size(), p.seeds);
+      return heights;
+    };
+    const auto north = end_heights(1.0f);
+    const auto south = end_heights(-1.0f);
+    HS_EXPECT_SIZE_OR_RETURN(north, south.size());
+    for (size_t i = 0; i < north.size(); ++i)
+      HS_EXPECT_GT(north[i], south[i]);
+  }
+}
+
 /** @brief BURST and RELAY lifecycle, retirement, and clock rebasing. */
 inline void test_lifecycle_retirement_and_rebase() {
   // Burst mode waits cleanly then respawns a second wave.
@@ -765,6 +805,34 @@ inline void test_lifecycle_retirement_and_rebase() {
                  int64_t{1024} * BRANCH_TIME_SCALE);
   }
   HS_EXPECT_GT(growing_tips, 0);
+
+  sim.regrow(rebase_params);
+  sim.advance(near_threshold);
+  sim.advance(1.0f);
+  rebase_params.subdivisions = 2;
+  rebase_params.interval_jitter = 0.0f;
+  rebase_params.jaggedness = 0.0f;
+  sim.commit_structural(rebase_params);
+  const uint32_t root_time = sim.frame_end_q8() - Animation::BRANCH_REBASE_STEP;
+  sim.advance(CROSSING_FRAMES);
+  HS_EXPECT_EQ(sim.frame_end_q8(), root_time + delta);
+  uint16_t root_slot = 0xFFFFu;
+  for (const auto &tip : sim.tip_pool())
+    if (tip.active() && tip.growing())
+      root_slot = tip.block_slot;
+  HS_EXPECT_NE(root_slot, 0xFFFFu);
+  for (int i = 0; i < 56; ++i)
+    sim.advance(1.0f);
+  for (const auto &tip : sim.tip_pool())
+    if (tip.active() && tip.growing())
+      HS_EXPECT_NE(tip.block_slot, root_slot);
+  for (int i = 0; i < 32; ++i)
+    sim.advance(1.0f);
+  bool respawned = false;
+  for (const auto *block = sim.first_block(); block;
+       block = sim.next_block(block))
+    respawned |= block->base_time > root_time;
+  HS_EXPECT_TRUE(respawned);
 }
 
 /** @brief Growing steered tips retain their run while every node is past its fade. */
@@ -1913,6 +1981,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_frame_rate_invariance);
   HS_RUN(test_motifs_close_loop);
   HS_RUN(test_root_layouts);
+  HS_RUN(test_tropism_direction);
   HS_RUN(test_lifecycle_retirement_and_rebase);
   HS_RUN(test_growing_tip_keeps_run_during_fade_gap);
   HS_RUN(test_structural_commit_preserves_planned_births);

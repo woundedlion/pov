@@ -161,7 +161,7 @@ inline std::vector<Pixel> prepared_frame_pixels(bool sampling) {
   const typename FX::Frame *retained = nullptr;
   if constexpr (Persistent)
     HS_EXPECT_TRUE(ComposedFrameWhiteBox::prepared_frame(effect) == nullptr);
-  std::vector<Pixel> pixels;
+  RenderRun run;
   for (int frame = 0; frame < 3; ++frame) {
     effect.draw_frame();
     if constexpr (Persistent) {
@@ -181,12 +181,10 @@ inline std::vector<Pixel> prepared_frame_pixels(bool sampling) {
         HS_EXPECT_EQ(actual.alpha, expected.alpha);
       }
     }
-    for (int y = 0; y < SMALL_H; ++y)
-      for (int x = 0; x < SMALL_W; ++x)
-        pixels.push_back(effect.get_pixel(x, y));
     effect.advance_display();
+    record_frame<SMALL_W, SMALL_H>(run, effect);
   }
-  return pixels;
+  return std::move(run.frames);
 }
 
 /** @brief Specs inherit phase sampling and palette base caches only where legal. */
@@ -417,16 +415,14 @@ inline void test_composed_factored_columns_match_pixels() {
     const ScopedTemporalSampling sampling(temporal_sampling);
     FX effect;
     effect.init();
-    std::vector<Pixel> pixels;
+    RenderRun run;
     for (int frame = 0; frame < FRAMES; ++frame) {
       pin_frame_clock(frame);
       effect.draw_frame();
-      for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x)
-          pixels.push_back(effect.get_pixel(x, y));
       effect.advance_display();
+      record_frame<W, H>(run, effect);
     }
-    return pixels;
+    return std::move(run.frames);
   };
   for (bool sampling : {false, true}) {
     HS_CONTEXT("sampling", sampling);

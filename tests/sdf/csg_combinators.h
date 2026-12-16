@@ -320,10 +320,10 @@ inline void test_subtract_star_notch_columns_survive_the_carve() {
 // Intersection — max(A, B)
 // ============================================================================
 
-/** @brief Verifies Intersection is inside only where both children are inside. */
+/** @brief Intersection retains the farther child's distance and stroke registers. */
 inline void test_intersection_requires_both_inside() {
   SDF::Line la(math::Vector(1, 0, 0), math::Vector(0, 0, 1), 0.3f);
-  SDF::Line lb(math::Vector(1, 0, 0), math::Vector(0, 1, 0), 0.3f);
+  SDF::Line lb(math::Vector(1, 0, 0), math::Vector(0, 1, 0), 0.2f);
   SDF::Intersection<SDF::Line, SDF::Line> inter(la, lb);
 
   // Endpoint a is on both arcs.
@@ -337,12 +337,18 @@ inline void test_intersection_requires_both_inside() {
 
   const math::Vector only_a = math::Vector(1, 0, 1).normalized();
   const math::Vector only_b = math::Vector(1, 1, 0).normalized();
-  HS_EXPECT_LT(SDF::distance_of(la, only_a).dist, 0.0f);
-  HS_EXPECT_GT(SDF::distance_of(lb, only_a).dist, 0.0f);
-  HS_EXPECT_GT(SDF::distance_of(inter, only_a).dist, 0.0f);
-  HS_EXPECT_GT(SDF::distance_of(la, only_b).dist, 0.0f);
-  HS_EXPECT_LT(SDF::distance_of(lb, only_b).dist, 0.0f);
-  HS_EXPECT_GT(SDF::distance_of(inter, only_b).dist, 0.0f);
+  const auto check = [&](const math::Vector &p, const SDF::Line &inside,
+                         const SDF::Line &outside) {
+    const auto winner = SDF::distance_of(outside, p);
+    const auto result = SDF::distance_of(inter, p);
+    HS_EXPECT_LT(SDF::distance_of(inside, p).dist, 0.0f);
+    HS_EXPECT_GT(winner.dist, 0.0f);
+    HS_EXPECT_EQ(result.dist, winner.dist);
+    HS_EXPECT_EQ(result.size, winner.size);
+    HS_EXPECT_EQ(result.raw_dist, winner.raw_dist);
+  };
+  check(only_a, la, lb);
+  check(only_b, lb, la);
 }
 
 /**
@@ -455,18 +461,22 @@ inline void test_intersection_seam_straddle_overlaps_across_wrap_frames() {
 // SmoothUnion — blends at the boundary
 // ============================================================================
 
-/** @brief Verifies that away from the blend zone, SmoothUnion's distance equals the hard Union's. */
+/** @brief Outside the weld, SmoothUnion retains the nearer child's stroke registers. */
 inline void test_smooth_union_matches_union_far_from_boundary() {
   SDF::Line la(math::Vector(1, 0, 0), math::Vector(0, 0, 1), 0.1f);
-  SDF::Line lb(math::Vector(-1, 0, 0), math::Vector(0, 0, -1), 0.1f);
+  SDF::Line lb(math::Vector(-1, 0, 0), math::Vector(0, 0, -1), 0.2f);
   SDF::Union<SDF::Line, SDF::Line> u(la, lb);
   SDF::SmoothUnion<SDF::Line, SDF::Line> su(la, lb, /*k*/ 0.05f);
 
-  math::Vector mid_a =
-      ((math::Vector(1, 0, 0) + math::Vector(0, 0, 1)) * 0.5f).normalized();
-  auto r_hard = SDF::distance_of(u, mid_a);
-  auto r_soft = SDF::distance_of(su, mid_a);
-  HS_EXPECT_NEAR(r_hard.dist, r_soft.dist, 1e-3f);
+  const auto check = [&](const math::Vector &p, const SDF::Line &nearest) {
+    const auto winner = SDF::distance_of(nearest, p);
+    const auto result = SDF::distance_of(su, p);
+    HS_EXPECT_NEAR(SDF::distance_of(u, p).dist, result.dist, 1e-3f);
+    HS_EXPECT_EQ(result.size, winner.size);
+    HS_EXPECT_EQ(result.raw_dist, winner.raw_dist);
+  };
+  check(math::Vector(1, 0, 1).normalized(), la);
+  check(math::Vector(-1, 0, -1).normalized(), lb);
 }
 
 /**

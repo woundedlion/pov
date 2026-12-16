@@ -50,6 +50,15 @@ struct GnomonicStarsWhiteBox {
     return fx.drawn_centres[i];
   }
   template <int W, int H>
+  static void draw_with_history(GnomonicStars<W, H> &fx, Canvas &canvas,
+                                float angle) {
+    fx.orientation.collapse();
+    const auto offset = math::make_rotation(math::Y_AXIS, angle);
+    for (int i = 0; i < fx.cached_points; ++i)
+      fx.drawn_centres[i] = math::rotate(warped(fx, i), offset);
+    fx.draw_stars(canvas);
+  }
+  template <int W, int H>
   static const math::MobiusParams &warp(const GnomonicStars<W, H> &fx) {
     return fx.transformer.active_params(0);
   }
@@ -145,6 +154,27 @@ inline void test_gnomonicstars_stars_drift_from_last_draw() {
   HS_EXPECT_EQ(fx.updateParameter("Points", 300.0f), ParamSetResult::APPLIED);
   WB::refresh_spiral(fx);
   HS_EXPECT_FALSE(WB::warp_drawn(fx));
+}
+
+/** @brief A change in the previous centres alone changes the rendered stars. */
+inline void test_gnomonicstars_draw_uses_previous_centres() {
+  constexpr int W = SMALL_W, H = SMALL_H;
+  reset_globals();
+  const ScopedTemporalSampling temporal(true);
+  GnomonicStars<W, H> fx;
+  fx.init();
+  fx.draw_frame();
+  fx.advance_display();
+  const auto render = [&](float angle) {
+    return draw_captured<W, H>(fx, [&](Canvas &canvas) {
+      GnomonicStarsWhiteBox::draw_with_history(fx, canvas, angle);
+    });
+  };
+  const auto held = render(0.0f);
+  const auto moving = render(5.0f * math::TWO_PI_F / W);
+  HS_EXPECT_GT(count_lit(held), 0u);
+  HS_EXPECT_GT(count_lit(moving), 0u);
+  HS_EXPECT_TRUE(held != moving);
 }
 
 /**

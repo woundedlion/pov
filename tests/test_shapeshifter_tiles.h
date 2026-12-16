@@ -86,15 +86,10 @@ inline void expect_mosaic_matches(OracleState state, Render render,
     const uint64_t energy = frame_energy(full);
     HS_EXPECT_GT(energy, uint64_t{0});
     HS_EXPECT_LT(energy_drift(energy, frame_energy(tiled)), 0.035);
-    size_t uncovered = 0;
-    size_t ghosts = 0;
-    for (int y = 0; y < ORACLE_H; ++y)
-      for (int x = 0; x < ORACLE_W; ++x) {
-        if (pixel_is_bright(full.at(x, y)))
-          uncovered += !candidate_covers_neighborhood(tiled, x, y);
-        if (pixel_is_bright(tiled.at(x, y)))
-          ghosts += !candidate_covers_neighborhood(full, x, y);
-      }
+    const auto uncovered = pixels_without_lit_neighbor<ORACLE_W, ORACLE_H>(
+        full.pixels, tiled.pixels, pixel_is_bright, pixel_has_coverage);
+    const auto ghosts = pixels_without_lit_neighbor<ORACLE_W, ORACLE_H>(
+        tiled.pixels, full.pixels, pixel_is_bright, pixel_has_coverage);
     HS_EXPECT_EQ(uncovered, size_t{0});
     HS_EXPECT_EQ(ghosts, size_t{0});
     return;

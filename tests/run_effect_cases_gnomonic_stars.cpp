@@ -15,6 +15,7 @@ void run_gnomonic_stars_cases() {
   HS_RUN(run_case, test_gnomonicstars_radius_px_covers_both_axes);
   HS_RUN(run_case, test_gnomonicstars_spiral_cache_invalidation);
   HS_RUN(run_case, test_gnomonicstars_stars_drift_from_last_draw);
+  HS_RUN(run_case, test_gnomonicstars_draw_uses_previous_centres);
 }
 
 } // namespace hs_test::effects_tests

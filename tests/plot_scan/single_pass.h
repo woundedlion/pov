@@ -822,9 +822,7 @@ inline void test_rasterize_balanced_star_visual_budget() {
     return frame;
   };
 
-  auto covered = [](const Pixel &pixel) {
-    return static_cast<uint32_t>(pixel.r) + pixel.g + pixel.b > 512;
-  };
+  auto covered = [](const Pixel &pixel) { return pixel_energy(pixel) > 512; };
 
   uint32_t balanced_full_samples = 0;
   uint32_t balanced_position_samples = 0;

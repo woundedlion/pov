@@ -643,6 +643,16 @@ inline void case_sdf_face_scan_wrong_width() {
   scan_death_face_dimensions<true>();
 }
 
+/** @brief A prepared face must fit the scratch vertex capacity. */
+inline void case_sdf_face_over_capacity() {
+  constexpr int H = 16;
+  const math::Vector vertices[] = {math::X_AXIS, math::Y_AXIS, math::Z_AXIS};
+  const uint16_t indices[SDF::FaceScratchBuffer::MAX_VERTS + 1] = {0, 1, 2};
+  static SDF::FaceScratchBuffer scratch;
+  (void)SDF::PreparedFace(vertices, indices, scratch, H + hs::H_OFFSET, H,
+                          nullptr, nullptr, SDF::BOUNDS_MARGIN);
+}
+
 /** @brief A prepared face requires vertices. */
 inline void case_sdf_face_empty() {
   constexpr int H = 16;

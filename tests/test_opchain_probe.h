@@ -253,7 +253,7 @@ inline void test_chamfer_sweep_holds_topology() {
       ScratchScope fa(a);
       ScratchScope fb(b);
       PolyMesh swept = MeshOps::chamfer(seed, a, b, t);
-      const auto fingerprint = check_sweep_sample(swept, a, b, true);
+      const auto fingerprint = check_sweep_sample(swept, a, b);
       if (s == 0)
         first = fingerprint;
       else if (!expect_same_fingerprint(fingerprint, first))
@@ -350,7 +350,7 @@ inline void test_truncate001_birth_sweep_holds_topology() {
       ScratchScope fa(a);
       ScratchScope fb(b);
       PolyMesh swept = MeshOps::truncate(seed, a, b, t);
-      const auto fingerprint = check_sweep_sample(swept, a, b, true);
+      const auto fingerprint = check_sweep_sample(swept, a, b);
       if (s == 0)
         first = fingerprint;
       else if (!expect_same_fingerprint(fingerprint, first))
@@ -443,7 +443,7 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
       ScratchScope fa(a);
       ScratchScope fb(b);
       PolyMesh swept = MeshOps::truncate(seed, a, b, t);
-      const auto fingerprint = check_sweep_sample(swept, a, b, true);
+      const auto fingerprint = check_sweep_sample(swept, a, b);
       if (s == 0) {
         first = fingerprint;
         opening.record(swept);

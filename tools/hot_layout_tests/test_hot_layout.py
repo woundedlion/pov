@@ -518,18 +518,22 @@ class HotSets(unittest.TestCase):
 
     def test_knotwork_columns_also_gate_deep_shader_callees(self):
         names = ["_ZN8Knotwork17shade_column_timeEv", "_ZN7Pattern11sample_implEv",
-                 "_ZN8Pullback21shade_layered_paletteEv", "_ZN6Shared4coldEv"]
-        kinds = ["hot", "unlikely", "hot", "unlikely"]
+                 "_ZN8Pullback21shade_layered_paletteEv",
+                 "_ZZN7Pattern11sample_implEvENKUlvE_clEv", "_ZN6Shared4coldEv"]
+        kinds = ["hot", "unlikely", "hot", "hot", "unlikely"]
         program = _program([
             (name, 0x60010000 + i * WAY, 0x100, f".text.{kinds[i]}.{name}", PHANTASM)
             for i, name in enumerate(names)
-        ], [(0x60010004, 0x60014000), (0x60014004, 0x60018000), (0x60010008, 0x6001C000)])
+        ], [(0x60010004, 0x6001C000), (0x60010008, 0x60014000),
+            (0x60014004, 0x60018000), (0x6001000C, 0x60020000)])
         with mock.patch.object(hl, "GATED_BYTES", 0x100):
             sets = program.hot_sets(["Knotwork"])
         self.assertEqual(len(sets["Knotwork"].gated), 1)
         column = sets["Knotwork.columns"]
         self.assertEqual({key[1] for key in column.gated},
-                         {f".text.{kinds[i]}.{names[i]}" for i in range(3)})
+                         {f".text.{kinds[i]}.{names[i]}" for i in range(4)})
+        for hot in (sets["Knotwork"], column):
+            self.assertEqual(max(hot.order, key=hot.order.get)[1], f".text.hot.{names[3]}")
         self.assertFalse(hl.evaluate(program, {column.effect: column})[0].passed)
 
     def test_cold_code_is_placed_only_when_hot_code_calls_it(self):

@@ -132,22 +132,23 @@ class CathodeMarkTests(unittest.TestCase):
     its orientation on an assembled board."""
 
     def test_d_bus_carries_a_silk_bar_beside_its_cathode(self):
-        board_path = ROUTED
-        board = read(board_path)
-        footprint = footprints_by_ref(board)["D_BUS"]
-        cathode_x, = [
-            float(sexp.val(pad, "at")[0])
-            for pad in F(footprint, "pad")
-            if str(pad[1]) == "1"
-        ]
-        bars = [
-            node
-            for node in F(footprint, "fp_line")
-            if sexp.val(node, "layer")[0] == "F.SilkS"
-            and max(float(sexp.val(node, "start")[0]),
-                    float(sexp.val(node, "end")[0])) <= cathode_x
-        ]
-        self.assertEqual(len(bars), 1)
+        for board_path in (ROUTED, UNPLACED):
+            with self.subTest(project=board_path.parent.name):
+                board = read(board_path)
+                footprint = footprints_by_ref(board)["D_BUS"]
+                cathode_x, = [
+                    float(sexp.val(pad, "at")[0])
+                    for pad in F(footprint, "pad")
+                    if str(pad[1]) == "1"
+                ]
+                bars = [
+                    node
+                    for node in F(footprint, "fp_line")
+                    if sexp.val(node, "layer")[0] == "F.SilkS"
+                    and max(float(sexp.val(node, "start")[0]),
+                            float(sexp.val(node, "end")[0])) <= cathode_x
+                ]
+                self.assertEqual(len(bars), 1)
 
 
 class IdStrapSilkscreenTests(unittest.TestCase):

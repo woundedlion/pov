@@ -425,9 +425,6 @@ public:
     const Color4 material(pigment, 0.95f);
     HS_EXPECT_EQ(effect.updateParameter("Weave Fade (deg)", 6.0f),
                  ParamSetResult::APPLIED);
-#if !HS_ENABLE_PARAM_GUI_BRIDGE
-    draw_pinned_frame(effect, 0);
-#endif
     Fragment fragment;
     fragment.v0 = 0.95f;
     HS_EXPECT_NEAR(effect.shade_weave(material, fragment).alpha, 0.475f, 5e-5f);
@@ -463,9 +460,6 @@ public:
       const float width = static_cast<float>(requested);
       HS_EXPECT_EQ(effect.updateParameter("Weave Fade (deg)", width),
                    ParamSetResult::APPLIED);
-#if !HS_ENABLE_PARAM_GUI_BRIDGE
-      draw_pinned_frame(effect, requested);
-#endif
       HS_EXPECT_EQ(effect.prepared_solid, dense);
       std::array<float, Solids::MAX_SOLID_EDGES> fade_degrees;
       fade_degrees.fill(width);
@@ -504,9 +498,7 @@ public:
       HS_EXPECT_EQ(
           effect.updateParameter("Base Mesh", static_cast<float>(index)),
           ParamSetResult::APPLIED);
-#if HS_ENABLE_PARAM_GUI_BRIDGE
       HS_EXPECT_EQ(effect.prepared_solid, static_cast<Solids::BaseMesh>(index));
-#endif
       draw_pinned_frame(effect, static_cast<int>(index));
       HS_EXPECT_EQ(effect.prepared_solid, static_cast<Solids::BaseMesh>(index));
       expect_face_winding(effect, index);

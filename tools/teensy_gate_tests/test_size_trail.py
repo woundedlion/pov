@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -649,6 +650,15 @@ class PendingCapture(unittest.TestCase):
 
 
 class RecordInputs(unittest.TestCase):
+    def test_build_overrides_match_firmware_cache(self):
+        script = (TOOLS / "fw_cache.sh").read_text(encoding="utf-8")
+        overrides = set()
+        for name in ("HS_FW_CACHE_VARS", "HS_FW_CACHE_EXTERNAL_DIRS"):
+            match = re.search(rf'^{name}="([^"]*)"$', script, re.MULTILINE)
+            self.assertIsNotNone(match, name)
+            overrides.update(match.group(1).split())
+        self.assertEqual(overrides, set(tst.PLATFORMIO_BUILD_OVERRIDES))
+
     def test_roster_parser_edit_changes_build_input_tree(self):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.dict(os.environ, isolated_env(), clear=True):

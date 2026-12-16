@@ -980,6 +980,48 @@ inline void test_beacon_out_of_range_index_rejected() {
   HS_EXPECT_EQ(SyncBoard::build_index_of(board.build_word()), 2);
 }
 
+/** @brief A negative folded revolution adopts the beacon residue without rebuilding. */
+inline void test_rev_resync_underflow() {
+  const Config cfg = shipping_config(1);
+  const uint32_t col = cfg.cycles_per_column();
+  constexpr uint32_t T0 = 1000u;
+  SyncBoard board(cfg);
+  board.seed(T0, false);
+  flywheel_mut(board).force_lock();
+  auto &tracker = content_mut(board);
+  tracker.identity_known = true;
+  tracker.effect_index = 0;
+  tracker.rev_in_effect = 3;
+  const uint32_t build = board.build_word();
+  uint8_t digits[5];
+  encode_beacon_digits(0, 50, digits);
+  feed_beacon_train(board, cfg, col, T0 + 40u * col, digits);
+  HS_EXPECT_EQ(tracker.rev_in_effect, 50u);
+  HS_EXPECT_EQ(board.telemetry_snapshot().beacon_rev_mismatches, 1u);
+  HS_EXPECT_EQ(board.build_word(), build);
+}
+
+/** @brief Master wakes render each changed column once, including beacon and late wakes. */
+inline void test_master_render_column() {
+  const Config cfg = shipping_config();
+  constexpr uint32_t T0 = 1000u;
+  SyncBoard board(cfg);
+  board.seed(T0, true);
+  const uint64_t period = cfg.cycles_per_half_rev;
+  const int half = cfg.W / 2;
+  int32_t last = -1;
+  const auto wake = [&](uint32_t elapsed) {
+    const int32_t expected =
+        static_cast<int32_t>(uint64_t{elapsed} * half / period % cfg.W);
+    const auto actions = board.tick(T0 + elapsed, nullptr);
+    HS_EXPECT_EQ(actions.render_column, expected == last ? -1 : expected);
+    last = expected;
+  };
+  for (int i = 0; i < 16 * cfg.W; ++i)
+    wake(static_cast<uint32_t>(period * i / (8 * half)));
+  wake(static_cast<uint32_t>(4 * period + 5 * cfg.cycles_per_column()));
+}
+
 /**
  * @brief Verifies the §6.4 rev cross-check fold (beacon_rev_resync_delta)
  *        resolves the 63↔0 mod-64 seam.

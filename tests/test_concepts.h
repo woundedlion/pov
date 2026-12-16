@@ -445,7 +445,12 @@ inline void test_pipeline_ref_timed_defaults() {
 struct TimedRefStages : TimedRefRecorder {
   static constexpr bool any_3d_history = true;
   int recorded = 0;
-  void record_world_sample(Canvas &, const math::Vector &, float, float) {
+  void record_world_sample(Canvas &cv, const math::Vector &v, float a,
+                           float t) {
+    canvas = &cv;
+    point = v;
+    age = a;
+    time = t;
     ++recorded;
   }
   static constexpr bool world_transform_is_identity = false;
@@ -550,14 +555,23 @@ inline void test_pipeline_ref_world_sample_column_filter() {
   TimedRefStages sink;
   PipelineRef copy(sink, Spacetime::Timed{});
   const math::Vector POINT(0.25f, -0.5f, 0.75f);
-  copy.record_world_sample(canvas, POINT, 0.0f, 0.5f);
-  HS_EXPECT_EQ(sink.recorded, 1);
-  copy.record_world_sample(canvas, POINT, 0.0f, 0.5f, 3, 3.25f);
-  HS_EXPECT_EQ(sink.recorded, 2);
+  const auto expect_sample = [&](int count, float age, float time) {
+    HS_EXPECT_EQ(sink.recorded, count);
+    HS_EXPECT_EQ(sink.canvas, &canvas);
+    HS_EXPECT_EQ(sink.point.x, POINT.x);
+    HS_EXPECT_EQ(sink.point.y, POINT.y);
+    HS_EXPECT_EQ(sink.point.z, POINT.z);
+    HS_EXPECT_EQ(sink.age, age);
+    HS_EXPECT_EQ(sink.time, time);
+  };
+  copy.record_world_sample(canvas, POINT, 1.5f, 0.5f);
+  expect_sample(1, 1.5f, 0.5f);
+  copy.record_world_sample(canvas, POINT, 2.5f, 0.25f, 3, 3.25f);
+  expect_sample(2, 2.5f, 0.25f);
   copy.record_world_sample(canvas, POINT, 0.0f, 0.5f, 4, 3.25f);
   HS_EXPECT_EQ(sink.recorded, 2);
-  copy.record_world_sample(canvas, POINT, 0.0f, 0.5f, 0, 8.5f);
-  HS_EXPECT_EQ(sink.recorded, 3);
+  copy.record_world_sample(canvas, POINT, 3.5f, 0.75f, 0, 8.5f);
+  expect_sample(3, 3.5f, 0.75f);
   copy.record_world_sample(canvas, POINT, 0.0f, 0.5f, 7, 8.5f);
   HS_EXPECT_EQ(sink.recorded, 3);
 }

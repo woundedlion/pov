@@ -324,8 +324,7 @@ struct ShapeShifterWhiteBox {
   }
 
   static void replay_step(OracleEffect &e, Canvas &canvas) {
-    e.timeline.step(canvas);
-    e.step_choreography();
+    step_choreography(e, canvas);
     e.advance_phase();
   }
   static float phase(const OracleEffect &e) { return e.phase; }
@@ -476,7 +475,7 @@ inline uint64_t row_energy(const OracleFrame &frame, int y) {
   uint64_t energy = 0;
   for (int x = 0; x < ORACLE_W; ++x) {
     const Pixel &pixel = frame.at(x, y);
-    energy += static_cast<uint64_t>(pixel.r) + pixel.g + pixel.b;
+    energy += pixel_energy(pixel);
   }
   return energy;
 }
@@ -525,28 +524,12 @@ inline std::array<OracleState, 20> shape_function_matrix() {
 
 /** @brief Tests whether a pixel exceeds the brightness threshold. */
 inline bool pixel_is_bright(const Pixel &pixel) {
-  return static_cast<uint32_t>(pixel.r) + pixel.g + pixel.b > BRIGHT_ENERGY;
+  return pixel_energy(pixel) > BRIGHT_ENERGY;
 }
 
 /** @brief Tests whether a pixel has visible coverage. */
 inline bool pixel_has_coverage(const Pixel &pixel) {
-  return static_cast<uint32_t>(pixel.r) + pixel.g + pixel.b > COVERAGE_ENERGY;
-}
-
-/** @brief Checks candidate coverage near a reference pixel. */
-inline bool candidate_covers_neighborhood(const OracleFrame &candidate, int x,
-                                          int y) {
-  for (int dy = -1; dy <= 1; ++dy) {
-    const int sample_y = y + dy;
-    if (sample_y < 0 || sample_y >= ORACLE_H)
-      continue;
-    for (int dx = -1; dx <= 1; ++dx) {
-      const int sample_x = (x + dx + ORACLE_W) % ORACLE_W;
-      if (pixel_has_coverage(candidate.at(sample_x, sample_y)))
-        return true;
-    }
-  }
-  return false;
+  return pixel_energy(pixel) > COVERAGE_ENERGY;
 }
 
 /** @brief Prints one case's achieved statistics against its budget. */
@@ -571,15 +554,10 @@ inline void report_visual_budget(const OracleState &state,
  * @param comparison Reference and candidate render pair. */
 inline void
 expect_coverage_without_backstops(const RenderComparison &comparison) {
-  size_t uncovered_bright_pixels = 0;
-  for (size_t pixel = 0; pixel < comparison.reference.pixels.size(); ++pixel) {
-    if (pixel_is_bright(comparison.reference.pixels[pixel])) {
-      const int x = static_cast<int>(pixel % ORACLE_W);
-      const int y = static_cast<int>(pixel / ORACLE_W);
-      if (!candidate_covers_neighborhood(comparison.candidate, x, y))
-        ++uncovered_bright_pixels;
-    }
-  }
+  const auto uncovered_bright_pixels =
+      pixels_without_lit_neighbor<ORACLE_W, ORACLE_H>(
+          comparison.reference.pixels, comparison.candidate.pixels,
+          pixel_is_bright, pixel_has_coverage);
   HS_EXPECT_EQ(uncovered_bright_pixels, size_t{0});
   HS_EXPECT_EQ(comparison.reference.backstop_hits, uint32_t{0});
   HS_EXPECT_EQ(comparison.candidate.backstop_hits, uint32_t{0});
@@ -647,8 +625,7 @@ inline uint32_t minimum_energy_around(const OracleFrame &frame,
       if (dx * dx + dy * dy > radius_px * radius_px)
         continue;
       const Pixel &pixel = frame.at(x, y);
-      minimum =
-          std::min(minimum, static_cast<uint32_t>(pixel.r) + pixel.g + pixel.b);
+      minimum = std::min(minimum, pixel_energy(pixel));
     }
   }
   return minimum;
@@ -659,7 +636,7 @@ inline int first_covered_north_row(const OracleFrame &frame) {
   for (int y = 0; y < 32; ++y)
     for (int x = 0; x < ORACLE_W; ++x) {
       const Pixel &pixel = frame.at(x, y);
-      if (static_cast<uint32_t>(pixel.r) + pixel.g + pixel.b > 0)
+      if (pixel_energy(pixel) > 0)
         return y;
     }
   return 32;

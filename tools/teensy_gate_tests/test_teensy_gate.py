@@ -1025,7 +1025,7 @@ class TestDerivedComponentCeiling(unittest.TestCase):
         over = self._eval_ts(self._ts(312704, 196609))
         self.assertIn("component-over-derived-ceiling", _codes(over))
 
-    def test_optional_boundary_headroom_is_enforced(self):
+    def test_boundary_headroom_is_enforced(self):
         budget = self._budget()
         (budget["regions"]["ram1"]["components"]["code"]
          ["max_banks_from_stack_floor"]["min_headroom_bytes"]) = 3072

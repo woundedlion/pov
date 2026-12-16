@@ -152,6 +152,9 @@ class UnplacedBoardLandTests(unittest.TestCase):
     """The unplaced boards are the placement/routing input, so they are where a land
     deviation would reach fabrication."""
 
+    def test_d_bus_uses_the_pinned_land(self):
+        self.assertEqual(board_lands(UNPLACED, "D_BUS"), SHIPPED_CHIP_LANDS["D_BUS"][1])
+
     def test_one_land_per_footprint_library_id(self):
         for path in (UNPLACED, PROTOTYPE):
             with self.subTest(project=path.parent.name):

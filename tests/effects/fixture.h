@@ -103,8 +103,6 @@ inline void prepare_chain_parameter_probe(FX &effect,
     HS_EXPECT_EQ(effect.updateParameter(qualified.c_str(), value),
                  ParamSetResult::APPLIED);
   };
-  if (field == "hue-shift-mode")
-    set("modulation-enabled", 0.0f);
   if (field == "pattern-scale" || field == "modulation-source" ||
       field == "modulation-evaluation") {
     set("modulation-mechanic", 0.0f);

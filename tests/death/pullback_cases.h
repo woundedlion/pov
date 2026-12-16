@@ -633,6 +633,15 @@ inline void case_chain_temporal_misaligned_block() {
                                 blocks.column);
 }
 
+/** @brief Column storage must be aligned. */
+inline void case_chain_temporal_misaligned_column() {
+  static ChainTemporalBlocks blocks;
+  Pullback::Interp::ChainProgram program;
+  program.bind_storage(blocks.a, blocks.b);
+  program.bind_temporal_storage(blocks.history,
+                                std::span(blocks.column).subspan(1));
+}
+
 /** @brief Column-time storage rejects a short block. */
 inline void case_chain_temporal_short_block() {
   static ChainTemporalBlocks blocks;
@@ -640,6 +649,15 @@ inline void case_chain_temporal_short_block() {
   program.bind_storage(blocks.a, blocks.b);
   program.bind_temporal_storage(std::span(blocks.history).first(1),
                                 blocks.column);
+}
+
+/** @brief Column storage must cover the program capacity. */
+inline void case_chain_temporal_short_column() {
+  static ChainTemporalBlocks blocks;
+  Pullback::Interp::ChainProgram program;
+  program.bind_storage(blocks.a, blocks.b);
+  program.bind_temporal_storage(blocks.history,
+                                std::span(blocks.column).first(1));
 }
 
 /** @brief The temporal blocks must be disjoint from one another. */
@@ -656,6 +674,14 @@ inline void case_chain_temporal_program_overlap() {
   Pullback::Interp::ChainProgram program;
   program.bind_storage(blocks.a, blocks.b);
   program.bind_temporal_storage(blocks.history, blocks.b);
+}
+
+/** @brief History storage must be disjoint from program storage. */
+inline void case_chain_temporal_history_program_overlap() {
+  static ChainTemporalBlocks blocks;
+  Pullback::Interp::ChainProgram program;
+  program.bind_storage(blocks.a, blocks.b);
+  program.bind_temporal_storage(blocks.a, blocks.column);
 }
 
 /** @brief Column-time storage binds once. */

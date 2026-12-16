@@ -471,17 +471,12 @@ inline void test_polyline_multi_member_distance_and_bounds() {
 inline void check_scan_interior(const SDF::Line &fresh,
                                 const SDF::Line &prepared) {
   constexpr int W = 144, H = 72;
-  using LUT = math::TrigLUT<W, H>;
-  if (!LUT::initialized)
-    LUT::init();
   std::vector<uint8_t> visited;
   cull_visited<W, H>(prepared, visited);
   int interior = 0;
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x) {
-      const float sp = LUT::sin_phi[y];
-      const math::Vector p(sp * LUT::cos_theta_data()[x], LUT::cos_phi[y],
-                           sp * LUT::sin_theta[x]);
+      const math::Vector p = math::pixel_to_vector<W, H>(x, y);
       const float dist = SDF::distance_of(fresh, p).dist;
       if (dist < 0) {
         ++interior;

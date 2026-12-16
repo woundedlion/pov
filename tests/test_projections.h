@@ -715,17 +715,30 @@ inline void test_airocean_projection_stays_inside_its_face() {
       HS_EXPECT_NEAR(net.fade_edge_distance, cut_distance, 1e-5f);
     }
     const AiroceanPoint point{net.coords.re, net.coords.im};
-    for (size_t edge = 0; edge < 3; ++edge)
-      HS_EXPECT_LE(planar_cross(planar_vertex(face, edge),
-                                planar_vertex(face, edge + 1), point),
-                   1e-5f);
-    HS_EXPECT_TRUE(net.edge_class == airocean_edge_identity(uint8_t(face), 0) ||
-                   net.edge_class == airocean_edge_identity(uint8_t(face), 1) ||
-                   net.edge_class == airocean_edge_identity(uint8_t(face), 2) ||
-                   (face == AIROCEAN_SPLIT_FACE &&
-                    net.edge_class ==
+    float nearest = INFINITY;
+    float selected = INFINITY;
+    for (uint8_t edge = 0; edge < 3; ++edge) {
+      const auto a = planar_vertex(face, edge);
+      const auto b = planar_vertex(face, edge + 1);
+      HS_EXPECT_LE(planar_cross(a, b, point), 1e-5f);
+      const float distance = point_segment_distance(point, a, b);
+      nearest = std::min(nearest, distance);
+      const bool split =
+          face == AIROCEAN_SPLIT_FACE && edge == AIROCEAN_SPLIT_EDGE;
+      if (net.edge_class == airocean_edge_identity(face, edge) ||
+          (split && net.edge_class ==
                         airocean_edge_identity(AIROCEAN_SPLIT_PARTNER,
-                                               AIROCEAN_SPLIT_PARTNER_EDGE)));
+                                               AIROCEAN_SPLIT_PARTNER_EDGE))) {
+        selected = distance;
+        if (!split) {
+          const bool cut = AIROCEAN_CUT_MASKS[face] & (1u << edge);
+          HS_EXPECT_EQ(net.traits,
+                       projection_traits(cut ? ProjectionTrait::CUT
+                                             : ProjectionTrait::GLUED));
+        }
+      }
+    }
+    HS_EXPECT_NEAR(selected, nearest, 1e-5f);
     HS_EXPECT_EQ(net.boundary_flags,
                  AIROCEAN_CUT_MASKS[face] != 0
                      ? projection_boundary(ProjectionBoundary::CUT)
@@ -925,8 +938,14 @@ template <typename Solid> inline void expect_polyhedral_atlas_sampling() {
         HS_EXPECT_LT(atlas_tile_distance(atlas, f, actual.coords), 1e-5f);
     HS_EXPECT_LE(std::hypot(actual.coords.re, actual.coords.im),
                  atlas.radius * (1.0f + 1e-5f));
-    HS_EXPECT_EQ(actual.edge_class / atlas.sides[actual.region_id].size(),
-                 actual.region_id);
+    const auto &sides = atlas.sides[actual.region_id];
+    HS_EXPECT_EQ(actual.edge_class / sides.size(), actual.region_id);
+    const size_t side = actual.edge_class % sides.size();
+    HS_EXPECT_LT(side, atlas.side_counts[actual.region_id]);
+    const auto local = actual.coords - atlas.centers[actual.region_id];
+    const auto &line = sides[side];
+    HS_EXPECT_NEAR(line.x * local.re + line.y * local.im + line.offset, inside,
+                   1e-5f);
     HS_EXPECT_EQ(actual.traits, projection_traits(ProjectionTrait::CUT));
     HS_EXPECT_EQ(actual.boundary_flags,
                  projection_boundary(ProjectionBoundary::CUT));

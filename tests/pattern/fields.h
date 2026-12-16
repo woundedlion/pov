@@ -234,6 +234,21 @@ inline void test_pattern_source_clocks() {
   HS_EXPECT_NEAR(primary, -0.3f, 1.0e-7f);
   HS_EXPECT_NEAR(secondary, -0.05f, 1.0e-8f);
   HS_EXPECT_NEAR(angle, 0.43f, 1.0e-8f);
+
+  for (const float sign : {-1.0f, 1.0f}) {
+    const float start = sign * (math::TWO_PI_F - 0.01f);
+    primary = secondary = angle = start;
+    waves.speed = sign * 0.2f;
+    waves.angle_rate = sign * 0.03f;
+    advance_clocks(waves, primary, secondary, angle);
+    const auto check = [start](float phase, double increment) {
+      HS_EXPECT_LT(std::fabs(phase), math::TWO_PI_F);
+      HS_EXPECT_NEAR(phase, std::fmod(start + increment, math::TWO_PI_F), 1e-6);
+    };
+    check(primary, waves.speed);
+    check(secondary, static_cast<double>(waves.speed) * waves.secondary_rate);
+    check(angle, waves.angle_rate);
+  }
 }
 
 /** @brief A piece register's integer part names its piece for any fraction. */

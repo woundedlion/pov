@@ -2606,7 +2606,19 @@ inline const Case *all_cases(int &n) {
                "reinterpret_cast<uintptr_t>(column_block.data()) % "
                "alignof(std::max_align_t) == 0) "
                "ChainProgram::bind_temporal_storage: misaligned block"},
+              {"chain_temporal_misaligned_column",
+               case_chain_temporal_misaligned_column,
+               "core/render/pullback/interpreter.h",
+               "(reinterpret_cast<uintptr_t>(history_block.data()) % "
+               "alignof(std::max_align_t) == 0 && "
+               "reinterpret_cast<uintptr_t>(column_block.data()) % "
+               "alignof(std::max_align_t) == 0) "
+               "ChainProgram::bind_temporal_storage: misaligned block"},
               {"chain_temporal_short_block", case_chain_temporal_short_block,
+               "core/render/pullback/interpreter.h",
+               "(history_block.size() >= capacity && column_block.size() >= capacity) "
+               "ChainProgram::bind_temporal_storage: short block"},
+              {"chain_temporal_short_column", case_chain_temporal_short_column,
                "core/render/pullback/interpreter.h",
                "(history_block.size() >= capacity && column_block.size() >= capacity) "
                "ChainProgram::bind_temporal_storage: short block"},
@@ -2616,6 +2628,12 @@ inline const Case *all_cases(int &n) {
                "ChainProgram::bind_temporal_storage: overlapping temporal blocks"},
               {"chain_temporal_program_overlap",
                case_chain_temporal_program_overlap,
+               "core/render/pullback/interpreter.h",
+               "(disjoint(history_block, active_block) && "
+               "disjoint(column_block, active_block)) "
+               "ChainProgram::bind_temporal_storage: overlapping program block"},
+              {"chain_temporal_history_program_overlap",
+               case_chain_temporal_history_program_overlap,
                "core/render/pullback/interpreter.h",
                "(disjoint(history_block, active_block) && "
                "disjoint(column_block, active_block)) "
@@ -3117,6 +3135,10 @@ inline const Case *all_cases(int &n) {
                "(build_width == 0 || W == build_width) PreparedFace::get_horizontal_intervals: W differs"},
               {"sdf_face_empty",
                case_sdf_face_empty,
+               "core/render/sdf/face.h",
+               "(count > 0 && count <= FaceScratchBuffer::MAX_VERTS) PreparedFace: vertex count must be in"},
+              {"sdf_face_over_capacity",
+               case_sdf_face_over_capacity,
                "core/render/sdf/face.h",
                "(count > 0 && count <= FaceScratchBuffer::MAX_VERTS) PreparedFace: vertex count must be in"},
               // transformers

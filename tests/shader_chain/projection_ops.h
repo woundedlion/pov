@@ -341,21 +341,28 @@ inline void test_shader_chain_cubed_sphere_projection() {
   sq.cell_scale = 4.0f;
   sq.line_thickness = 0.08f;
   sq.line_softness = 0.04f;
-  const float unfolded_samples[] = {0.3f};
-  for_each_cube_edge_straddle(
-      eps, unfolded_samples, false, [&](const auto &a, const auto &b) {
-        const auto pa = Model::project(a, params, unfolded_prep);
-        const auto pb = Model::project(b, params, unfolded_prep);
-        const float fa =
-            Pattern::tessellation<Pattern::TessellationKind::SQUARE,
-                                  Pattern::TessellationFill::EDGES>(
-                Pattern::PlanePosition{pa.coords}, sq);
-        const float fb =
-            Pattern::tessellation<Pattern::TessellationKind::SQUARE,
-                                  Pattern::TessellationFill::EDGES>(
-                Pattern::PlanePosition{pb.coords}, sq);
-        HS_EXPECT_NEAR(fa, fb, 0.05f);
-      });
+  constexpr float RAMP = 0.158f;
+  for (const float along : {0.3f, RAMP}) {
+    const float unfolded_samples[] = {along};
+    for_each_cube_edge_straddle(
+        eps, unfolded_samples, true, [&](const auto &a, const auto &b) {
+          const auto pa = Model::project(a, params, unfolded_prep);
+          const auto pb = Model::project(b, params, unfolded_prep);
+          const float fa =
+              Pattern::tessellation<Pattern::TessellationKind::SQUARE,
+                                    Pattern::TessellationFill::EDGES>(
+                  Pattern::PlanePosition{pa.coords}, sq);
+          const float fb =
+              Pattern::tessellation<Pattern::TessellationKind::SQUARE,
+                                    Pattern::TessellationFill::EDGES>(
+                  Pattern::PlanePosition{pb.coords}, sq);
+          if (along == RAMP) {
+            HS_EXPECT_GT(fa, -1.0f);
+            HS_EXPECT_LT(fa, 1.0f);
+          }
+          HS_EXPECT_NEAR(fa, fb, 0.05f);
+        });
+  }
 }
 
 /** Erased-vs-bound parity of the projection at entry 1. */

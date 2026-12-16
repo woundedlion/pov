@@ -40,6 +40,8 @@ inline int run_pov_sync_tests() {
   HS_RUN(test_beacon_shift_needs_confirmation);
   HS_RUN(test_beacon_out_of_range_index_rejected);
   HS_RUN(test_rev_resync_fold);
+  HS_RUN(test_rev_resync_underflow);
+  HS_RUN(test_master_render_column);
   HS_RUN(test_flywheel_position);
   HS_RUN(test_snap_gate);
   HS_RUN(test_suspect_timeout_acquire_uncounted);

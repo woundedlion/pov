@@ -21,6 +21,35 @@ namespace hs_test::shader_chain_tests {
 /** @brief Shorthand for the spherical knotwork parameter catalog. */
 using KnotworkCatalog = PB::Source::SphericalKnotworkSourceParams;
 
+/** @brief First face of each polygon size in table order.
+ * @param table Polygonal solid.
+ * @return Representative face indices. */
+inline std::vector<uint8_t>
+first_faces_by_size(const Pattern::PolygonSolidTable &table) {
+  std::vector<uint8_t> faces;
+  std::array<bool, Pattern::knotwork_detail::MAX_POLYGON_SIDES + 1> seen{};
+  for (uint8_t f = 0; f < table.face_count; ++f) {
+    const auto sides = table.faces[f].sides;
+    if (!seen[sides]) {
+      seen[sides] = true;
+      faces.push_back(f);
+    }
+  }
+  return faces;
+}
+
+/** @brief Inverts a quad homography to an outward unit ray.
+ * @param quad Face homography.
+ * @param u,v Unit square coordinates.
+ * @return Unit direction on the sphere. */
+inline math::Vector quad_face_ray(const Pattern::QuadFaceHomography &quad,
+                                  float u, float v) {
+  auto ray = math::cross(quad.hu - quad.hw * u, quad.hv - quad.hw * v);
+  if (math::dot(ray, quad.hw) < 0.0f)
+    ray = ray * -1.0f;
+  return ray.normalized();
+}
+
 /**
  * @brief Converts a knotwork face coordinate to a sphere ray.
  * @param face Polygon face frame.
@@ -124,11 +153,7 @@ inline void test_spherical_truchet_region_seams() {
                                          tanf((v - 0.5f) * math::PI_F * 0.5f))
                 .normalized();
           }
-          const auto &quad = prepared.table->quads[face];
-          auto ray = math::cross(quad.hu - quad.hw * u, quad.hv - quad.hw * v);
-          if (math::dot(ray, quad.hw) < 0.0f)
-            ray = ray * -1.0f;
-          return ray.normalized();
+          return quad_face_ray(prepared.table->quads[face], u, v);
         };
         const auto sample = [&](const math::Vector &ray) {
           return SphereTruchet::sample(Pattern::SphereDirection::from(ray),
@@ -597,12 +622,8 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
     const auto prepared = SphereKnotwork::prepare(params);
     const auto &distances = metrics->prepare(prepared);
 
-    std::array<bool, MAX_POLYGON_SIDES + 1> seen_sides{};
-    for (uint8_t f = 0; f < prepared.table->face_count; ++f) {
+    for (uint8_t f : first_faces_by_size(*prepared.table)) {
       const auto &face = prepared.table->faces[f];
-      if (seen_sides[face.sides])
-        continue;
-      seen_sides[face.sides] = true;
 
       const auto &polygon =
           (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
@@ -783,12 +804,8 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
     vp.line_softness = c.softness;
     const auto vprep = SphereKnotwork::prepare(vp);
     const auto &vdistances = metrics->prepare(vprep);
-    std::array<bool, MAX_POLYGON_SIDES + 1> seen_sides{};
-    for (uint8_t f = 0; f < vprep.table->face_count; ++f) {
+    for (uint8_t f : first_faces_by_size(*vprep.table)) {
       const auto &face = vprep.table->faces[f];
-      if (seen_sides[face.sides])
-        continue;
-      seen_sides[face.sides] = true;
       const auto &poly =
           (*vprep.table->polygons)[face.sides - MIN_POLYGON_SIDES];
       const auto &fw = *vprep.weaves[vprep.face_weave[f]];
@@ -881,10 +898,7 @@ check_truchet_quad_edge_centers(const Pattern::QuadSolidTable &table,
   const auto direction = [&](uint8_t face, int edge, float t) {
     const math::UnitSquarePoint uv[] = {
         {t, 0.0f}, {1.0f, t}, {1.0f - t, 1.0f}, {0.0f, 1.0f - t}};
-    const auto &q = table.quads[face];
-    const auto ray =
-        math::cross(q.hu - q.hw * uv[edge].u, q.hv - q.hw * uv[edge].v);
-    return (math::dot(ray, q.hw) < 0.0f ? ray * -1.0f : ray).normalized();
+    return quad_face_ray(table.quads[face], uv[edge].u, uv[edge].v);
   };
 
   int matching_edges = 0;
@@ -2580,12 +2594,8 @@ inline void test_shader_chain_knotwork_strand_half_width() {
           tbl.edge_arc;
       const float iso_limit = sinf(2.2f * expected_rad);
 
-      std::array<bool, MAX_POLYGON_SIDES + 1> seen_sides{};
-      for (uint8_t f = 0; f < tbl.face_count; ++f) {
+      for (uint8_t f : first_faces_by_size(tbl)) {
         const auto &face = tbl.faces[f];
-        if (seen_sides[face.sides])
-          continue;
-        seen_sides[face.sides] = true;
         const auto &poly = (*tbl.polygons)[face.sides - MIN_POLYGON_SIDES];
         const float h_e = tbl.side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
         const auto &fw = *prep.weaves[prep.face_weave[f]];
@@ -2708,13 +2718,9 @@ inline void test_shader_chain_knotwork_ringed_star_half_width() {
         (params.line_thickness * (1.0f - 0.5f * params.line_softness)) *
         tbl.edge_arc;
 
-    std::array<bool, MAX_POLYGON_SIDES + 1> seen_sides{};
     int checked_rings = 0;
-    for (uint8_t f = 0; f < tbl.face_count; ++f) {
+    for (uint8_t f : first_faces_by_size(tbl)) {
       const auto &face = tbl.faces[f];
-      if (seen_sides[face.sides])
-        continue;
-      seen_sides[face.sides] = true;
       const auto &poly = (*tbl.polygons)[face.sides - MIN_POLYGON_SIDES];
       const float r_ring = 0.55f * poly.inradius;
       const float h_e = tbl.side_h_over_edge[face.sides - MIN_POLYGON_SIDES];

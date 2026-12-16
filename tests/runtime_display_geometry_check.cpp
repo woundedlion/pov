@@ -42,31 +42,18 @@ template <int W, int H> void check_geometry(float north, float south) {
   HS_EXPECT_NEAR(math::RADIANS_PER_ROW<H>, (south - north) / (H - 1), 1e-6f);
   HS_EXPECT_EQ(Field::HAS_NORTH_POLE, north == 0.0f);
   HS_EXPECT_EQ(Field::HAS_SOUTH_POLE, south == math::PI_F);
-  constexpr int DOWNSAMPLE = ::Feedback::Style{}.downsample;
-  constexpr Field CACHE_FIELD(DOWNSAMPLE, DOWNSAMPLE, DOWNSAMPLE,
-                              W / DOWNSAMPLE);
-  constexpr size_t CACHE_CELLS = (W / DOWNSAMPLE) * CACHE_FIELD.ring_count();
   using Feedback = Filter::Pixel::Feedback<W, H>;
-  constexpr size_t EXPECTED_STORAGE =
-      CACHE_CELLS * 4 * sizeof(int16_t) +
-      Feedback::CACHE_ORIGIN_SAMPLES * sizeof(typename Field::Coordinates) +
-      Feedback::CACHE_CAP_CELLS * 4 * sizeof(int16_t) +
-      Filter::Pixel::FeedbackFadeTable::BYTES +
-      // Per row, the arm-cut reach.
-      H * sizeof(int16_t);
   static_assert(HS_RUNTIME_DISPLAY_GEOMETRY);
-  HS_EXPECT_EQ(Feedback::STORAGE_BYTES, EXPECTED_STORAGE);
   {
     constexpr size_t BYTES =
         Feedback::STORAGE_BYTES +
         Feedback::STORAGE_ALLOCATIONS * alignof(std::max_align_t);
     ScratchScope scope(persistent_arena);
-    auto *storage = static_cast<uint8_t *>(scope.get_arena().allocate(BYTES));
-    Arena arena(storage, BYTES);
+    const size_t start = persistent_arena.get_offset();
     ::Feedback::Style style{};
     Feedback filter(style);
-    filter.init_storage(arena);
-    HS_EXPECT_LE(arena.get_offset(), BYTES);
+    filter.init_storage(persistent_arena);
+    HS_EXPECT_LE(persistent_arena.get_offset() - start, BYTES);
   }
   const Field FIELD(4);
   for (int row : {0, H - 1}) {

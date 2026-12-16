@@ -571,7 +571,7 @@ inline void test_canvas_2d_and_1d_access_and_prev() {
  */
 inline void test_register_float_and_bool_params() {
   TestEffect fx(4, 4);
-  fx.add_float("Speed", &fx.speed, 0.0f, 10.0f);
+  fx.register_param("Speed", &fx.speed, 0.0f, 10.0f);
   fx.add_bool("Flag", &fx.flag, true);
 
   const auto &params = fx.getParameters();
@@ -598,7 +598,7 @@ inline void test_register_float_and_bool_params() {
  */
 inline void test_update_parameter_by_name() {
   TestEffect fx(4, 4);
-  fx.add_float("Speed", &fx.speed, 0.0f, 10.0f);
+  fx.register_param("Speed", &fx.speed, 0.0f, 10.0f);
   fx.add_bool("Flag", &fx.flag, false);
 
   HS_EXPECT_EQ(fx.updateParameter("Speed", 99.0f), ParamSetResult::APPLIED);
@@ -651,9 +651,9 @@ inline void test_parameter_display_mirror() {
   TestEffect fx(4, 4);
   State requested{1.0f, TestMode::NONE};
   State displayed{4.0f, TestMode::SPARKLE};
-  fx.add_float("Speed", &requested.speed, 0.0f, 10.0f);
-  fx.add_typed_enum("Mode", &requested.mode, modes, export_modes, 3);
-  fx.add_float("Global", &fx.speed, 0.0f, 10.0f);
+  fx.register_param("Speed", &requested.speed, 0.0f, 10.0f);
+  fx.register_param("Mode", &requested.mode, modes, export_modes, 3);
+  fx.register_param("Global", &fx.speed, 0.0f, 10.0f);
   fx.mirror_display(requested, displayed);
   for (const char *name : {"Speed", "Mode", "Global"}) {
     HS_REQUIRED_PARAM(parameter, fx, name);
@@ -679,14 +679,14 @@ inline void test_parameter_display_mirror() {
 inline void test_update_parameter_rejects_readonly() {
   TestEffect fx(4, 4);
   float telemetry = 1.0f;
-  fx.add_float("Telemetry", &telemetry, 0.0f, 10.0f);
+  fx.register_param("Telemetry", &telemetry, 0.0f, 10.0f);
   fx.mark_readonly("Telemetry");
 
   HS_EXPECT_EQ(fx.updateParameter("Telemetry", 5.0f), ParamSetResult::READONLY);
   HS_EXPECT_NEAR(telemetry, 1.0f, 1e-6f);
 
   // An editable param in the same effect still writes.
-  fx.add_float("Speed", &fx.speed, 0.0f, 10.0f);
+  fx.register_param("Speed", &fx.speed, 0.0f, 10.0f);
   HS_EXPECT_EQ(fx.updateParameter("Speed", 4.0f), ParamSetResult::APPLIED);
   HS_EXPECT_NEAR(fx.speed, 4.0f, 1e-6f);
 }
@@ -701,7 +701,7 @@ inline void test_register_and_update_enum_param() {
   TestEffect fx(4, 4);
   static const char *const modes[] = {"None", "Warp", "Sparkle"};
   float mode = 1.0f;
-  fx.add_enum("Mode", &mode, modes, 3);
+  fx.register_param("Mode", &mode, modes, 3);
 
   HS_REQUIRED_PARAM(def, fx, "Mode");
   HS_EXPECT_TRUE(def->is_enum());
@@ -728,7 +728,7 @@ inline void test_register_and_update_enum_param() {
   HS_EXPECT_NEAR(mode, 0.0f, 1e-6f);
 
   // Plain params stay non-enum.
-  fx.add_float("Speed", &fx.speed, 0.0f, 10.0f);
+  fx.register_param("Speed", &fx.speed, 0.0f, 10.0f);
   HS_REQUIRED_PARAM(speed, fx, "Speed");
   HS_EXPECT_FALSE(speed->is_enum());
 }
@@ -740,8 +740,8 @@ inline void test_typed_enum_and_global_param_metadata() {
   static const char *const export_modes[] = {"TestMode::NONE", "TestMode::WARP",
                                              "TestMode::SPARKLE"};
   TestMode mode = TestMode::WARP;
-  fx.add_typed_enum("Mode", &mode, modes, export_modes, 3);
-  fx.add_float("Speed", &fx.speed, 0.0f, 10.0f);
+  fx.register_param("Mode", &mode, modes, export_modes, 3);
+  fx.register_param("Speed", &fx.speed, 0.0f, 10.0f);
   const auto before_global = fx.getParameterSchemaGeneration();
   fx.mark_global("Speed");
   HS_EXPECT_EQ(fx.getParameterSchemaGeneration(), before_global + 1);
@@ -771,11 +771,11 @@ inline void test_typed_enum_storage_widths() {
   TestModeU16 u16 = TestModeU16::NONE;
   TestModeU32 u32 = TestModeU32::NONE;
 
-  fx.add_typed_enum("I8", &i8, modes, export_modes, 3);
-  fx.add_typed_enum("U8", &u8, modes, export_modes, 3);
-  fx.add_typed_enum("I16", &i16, modes, export_modes, 3);
-  fx.add_typed_enum("U16", &u16, modes, export_modes, 3);
-  fx.add_typed_enum("U32", &u32, modes, export_modes, 3);
+  fx.register_param("I8", &i8, modes, export_modes, 3);
+  fx.register_param("U8", &u8, modes, export_modes, 3);
+  fx.register_param("I16", &i16, modes, export_modes, 3);
+  fx.register_param("U16", &u16, modes, export_modes, 3);
+  fx.register_param("U32", &u32, modes, export_modes, 3);
 
   for (const char *name : {"I8", "U8", "I16", "U16", "U32"}) {
     HS_EXPECT_EQ(fx.updateParameter(name, 2.0f), ParamSetResult::APPLIED);
@@ -907,7 +907,7 @@ inline void test_paramlist_fills_to_capacity() {
     names[i][1] = static_cast<char>('0' + i / 10);
     names[i][2] = static_cast<char>('0' + i % 10);
     names[i][3] = '\0';
-    fx.add_float(names[i], &vals[i], 0.0f, 100.0f);
+    fx.register_param(names[i], &vals[i], 0.0f, 100.0f);
   }
   HS_EXPECT_EQ(fx.getParameters().size(), cap);
 }
@@ -917,7 +917,7 @@ inline void test_paramlist_schema_generation() {
   TestEffect fx(4, 4);
   float value = 0.5f;
   const uint32_t empty_generation = fx.getParameterSchemaGeneration();
-  fx.add_float("Value", &value, 0.0f, 1.0f);
+  fx.register_param("Value", &value, 0.0f, 1.0f);
   const uint32_t registered_generation = fx.getParameterSchemaGeneration();
   HS_EXPECT_EQ(registered_generation, empty_generation + 1);
   fx.clear_params();

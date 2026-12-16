@@ -188,11 +188,11 @@ inline void expect_covered_within_one_pixel(const std::vector<Pixel> &reference,
       const size_t i = static_cast<size_t>(y) * W + x;
       const Pixel &p = reference[i];
       const Pixel &q = candidate[i];
-      reference_energy += static_cast<uint64_t>(p.r) + p.g + p.b;
-      candidate_energy += static_cast<uint64_t>(q.r) + q.g + q.b;
+      reference_energy += pixel_energy(p);
+      candidate_energy += pixel_energy(q);
     }
   const auto qualifies = [](const Pixel &p) {
-    return static_cast<uint32_t>(p.r) + p.g + p.b >= 12288;
+    return pixel_energy(p) >= 12288;
   };
   const auto lit = [](const Pixel &p) { return !is_black(p); };
   const size_t uncovered = pixels_without_lit_neighbor<W, H>(

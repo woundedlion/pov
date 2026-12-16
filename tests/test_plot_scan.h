@@ -77,6 +77,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_column_edge_cull_honors_render_margin);
   HS_RUN(test_column_physical_north_cap);
   HS_RUN(test_column_directional_spacing_certificate);
+  HS_RUN(test_column_single_lattice_sample);
   HS_RUN(test_column_steady_lattice);
   HS_RUN(test_plot_steady_edge_matches_point_route);
   HS_RUN(test_column_source_basis_transport);
@@ -204,7 +205,6 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_geodesic_edge_gate_keeps_upper_antialias_tap);
   HS_RUN(test_antialiased_dot_gate_matches_antialias_taps);
 
-  HS_RUN(test_ring_sample_unit_length_and_progress);
   HS_RUN(test_ring_count_sampling_matches_phase_and_arc);
   HS_RUN(test_ring_sample_lut_matches_direct);
   HS_RUN(test_ring_draw_stride_tracks_full_grid);

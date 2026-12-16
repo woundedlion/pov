@@ -72,16 +72,6 @@ struct TestEffect : public Effect {
    */
   void set_persist(bool b) { persist_pixels = b; }
   /**
-   * @brief Registers a float parameter with the base Effect.
-   * @param n Parameter name.
-   * @param p Pointer to the float backing store.
-   * @param mn Minimum allowed value.
-   * @param mx Maximum allowed value.
-   */
-  void add_float(const char *n, float *p, float mn, float mx) {
-    register_param(n, p, mn, mx);
-  }
-  /**
    * @brief Registers a bool parameter after setting its initial value.
    * @param n Parameter name.
    * @param p Pointer to the bool backing store.
@@ -90,29 +80,6 @@ struct TestEffect : public Effect {
   void add_bool(const char *n, bool *p, bool d) {
     *p = d;
     register_param(n, p);
-  }
-  /**
-   * @brief Registers an enumerated parameter with the base Effect.
-   * @param n Parameter name.
-   * @param p Pointer to the float backing store holding the option index.
-   * @param options Option label array (static storage).
-   * @param count Number of labels.
-   */
-  void add_enum(const char *n, float *p, const char *const *options,
-                int count) {
-    register_param(n, p, options, count);
-  }
-  /** @brief Registers a typed enum parameter.
-   * @tparam Enum Target enum type.
-   * @param n Parameter name.
-   * @param p Enum backing store.
-   * @param options Display labels in static storage.
-   * @param export_options Export labels in static storage.
-   * @param count Number of labels. */
-  template <typename Enum>
-  void add_typed_enum(const char *n, Enum *p, const char *const *options,
-                      const char *const *export_options, int count) {
-    register_param(n, p, options, export_options, count);
   }
   /** @brief Mirrors the displayed values of registered state parameters.
    * @tparam State Type shared by both parameter states.

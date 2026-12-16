@@ -49,7 +49,7 @@ inline void test_twist_lipschitz_identity_and_closed_form() {
   HS_EXPECT_NEAR(tw.lipschitz(p, s), expected, 1e-5f);
 }
 
-/** @brief TorusTwist uses the calibrated radial bound through both overloads. */
+/** @brief TorusTwist applies the radial cap to the bound and its reciprocal. */
 inline void test_torus_twist_lipschitz_uses_calibrated_cap() {
   const SDF::Torus torus{1.0f, 0.5f};
   const SDF::Warp::TorusTwist twist{1, 0.3f, torus};
@@ -57,8 +57,14 @@ inline void test_torus_twist_lipschitz_uses_calibrated_cap() {
     const math::Vector point(radius, 0.0f, 0.0f);
     const float context = twist.make_ctx(point);
     const auto sample = twist.sin_ntheta_inv(point, context);
-    HS_EXPECT_EQ(twist.lipschitz(point, context),
-                 twist.lipschitz(sample.lipschitz_arg));
+    const float cap = 2.0f / (torus.R - torus.r);
+    const float gamma =
+        0.3f * (radius == 0.0f ? cap : std::min(1.0f / radius, cap));
+    const float expected =
+        0.5f * gamma + std::sqrt(1.0f + 0.25f * gamma * gamma);
+    HS_EXPECT_NEAR(twist.lipschitz(point, context), expected, 1e-6f);
+    HS_EXPECT_NEAR(twist.lipschitz_inv(sample.lipschitz_arg), 1.0f / expected,
+                   1e-6f);
   }
 }
 

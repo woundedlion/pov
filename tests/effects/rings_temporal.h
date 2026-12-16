@@ -174,19 +174,12 @@ struct RingTemporalOracle {
     HS_EXPECT_GT(result.energy, 0.01f);
     for (int segment = 0; segment < 8; ++segment) {
       const auto clipped = render(true, 1.0f, 0.0f, segment);
-      const auto bounds = segment_bounds(segment);
+      const auto bounds = device_segment_clip<DEFAULT_W, DEFAULT_H>(segment);
       for (int y = bounds.y0; y < bounds.y1; ++y)
         for (int x = bounds.x0; x < bounds.x1; ++x)
           HS_EXPECT_NEAR(clipped[y * DEFAULT_W + x], actual[y * DEFAULT_W + x],
                          1e-5f);
     }
-  }
-
-  /** @brief Computes one device segment's pixel bounds.
-   * @param segment Segment number.
-   * @return Half-open row and column bounds. */
-  static pov::SegmentClip segment_bounds(int segment) {
-    return device_segment_clip<DEFAULT_W, DEFAULT_H>(segment);
   }
 
   /** @brief Applies the device's segment clip.
@@ -195,7 +188,7 @@ struct RingTemporalOracle {
   template <typename FX> static void clip(FX &effect, int segment) {
     if (segment < 0)
       return;
-    const auto bounds = segment_bounds(segment);
+    const auto bounds = device_segment_clip<DEFAULT_W, DEFAULT_H>(segment);
     effect.set_clip(bounds.y0, bounds.y1, bounds.x0, bounds.x1);
   }
 

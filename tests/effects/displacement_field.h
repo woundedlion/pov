@@ -258,15 +258,8 @@ struct DisplacementFieldWhiteBox {
       const auto &ball = balls[i];
       effect.ball_cache.params[i] = &ball;
       effect.ball_cache.local[i] = static_cast<int>(i);
-      const float cv = math::dot(basis.v, ball.center);
-      const float cu = math::dot(basis.u, ball.center);
-      const float cw = math::dot(basis.w, ball.center);
-      effect.ball_cache.cv[i] = cv;
-      effect.ball_cache.rho[i] = sqrtf(cu * cu + cw * cw);
-      effect.ball_cache.colat[i] = math::fast_acos(hs::clamp(cv, -1.0f, 1.0f));
-      const float azimuth = atan2f(cw, cu);
-      effect.ball_cache.azimuth[i] =
-          azimuth < 0 ? azimuth + math::TWO_PI_F : azimuth;
+      effect.ball_cache.cache_frame(static_cast<int>(i), basis, ball.center,
+                                    ball.field_bound(), ball.radius);
     }
     std::array<float, W> shifts{};
     const float STEP = math::TWO_PI_F / W;

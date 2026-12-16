@@ -1804,8 +1804,8 @@ inline void test_pattern_view_controls() {
   HS_EXPECT_EQ(effect.updateParameter("View", 0), ParamSetResult::APPLIED);
   HS_EXPECT_EQ(pattern->get(), 1);
   HS_EXPECT_EQ(view->get(), 0);
-  HS_REQUIRED_PARAM(octet_shell_spin_4d, effect, "4D Spin");
-  HS_EXPECT_TRUE(octet_shell_spin_4d->readonly);
+  HS_REQUIRED_PARAM(octet_spatial_spin_4d, effect, "4D Spin");
+  HS_EXPECT_TRUE(octet_spatial_spin_4d->readonly);
   HS_EXPECT_EQ(effect.serialize_parameters().params.spin_4d, 0);
   HS_REQUIRED_PARAM(lattice_planes, effect, "Lattice Planes");
   HS_EXPECT_TRUE(lattice_planes->readonly);

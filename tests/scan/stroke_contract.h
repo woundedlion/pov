@@ -384,9 +384,6 @@ inline void test_csg_mixed_repeat() {
 /** @brief Subtraction carves the winning leaf while retaining its coverage metric. */
 inline void test_csg_mixed_subtract() {
   constexpr int W = 96, H = 48;
-  using LUT = math::TrigLUT<W, H>;
-  if (!LUT::initialized)
-    LUT::init();
   const Scan::SampleCoverage<W> cover;
   for (const auto &center : MIXED_CSG_CENTERS) {
     const MixedCsgFixture f(center);
@@ -399,9 +396,7 @@ inline void test_csg_mixed_subtract() {
     int fills = 0, strokes = 0;
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x) {
-        const float sp = LUT::sin_phi[y];
-        const math::Vector p(sp * LUT::cos_theta_data()[x], LUT::cos_phi[y],
-                             sp * LUT::sin_theta[x]);
+        const math::Vector p = math::pixel_to_vector<W, H>(x, y);
         const auto a = SDF::distance_of(f.fill, p),
                    b = SDF::distance_of(f.stroke, p);
         const float fill = cover(a, true), stroke = cover(b, false);
@@ -454,9 +449,6 @@ inline void test_csg_mixed_intersection_matches_min_composite() {
 inline void test_csg_mixed_smooth_union_matches_welded_reports() {
   constexpr int W = 96, H = 48;
   constexpr float K = 0.08f;
-  using LUT = math::TrigLUT<W, H>;
-  if (!LUT::initialized)
-    LUT::init();
   const Scan::SampleCoverage<W> cover;
   for (int c = 0; c < 2; ++c) {
     HS_CONTEXT("center", c);
@@ -469,9 +461,7 @@ inline void test_csg_mixed_smooth_union_matches_welded_reports() {
     int welded = 0;
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x) {
-        const float sp = LUT::sin_phi[y];
-        const math::Vector p(sp * LUT::cos_theta_data()[x], LUT::cos_phi[y],
-                             sp * LUT::sin_theta[x]);
+        const math::Vector p = math::pixel_to_vector<W, H>(x, y);
         SDF::DistanceResult a = SDF::distance_of(f.fill, p);
         SDF::DistanceResult b = SDF::distance_of(f.stroke, p);
         const float h = fmaxf(K - fabsf(a.dist - b.dist), 0.0f) / K;

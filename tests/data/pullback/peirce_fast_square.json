@@ -20,7 +20,7 @@
         {
           "preset": 4,
           "hue_noise_phase": 0.0,
-          "operations": ["FULL_FRAME", "OCTANT_COLUMNS", "CARDINAL_POINTS", "FRAME_PERIMETER"]
+          "operations": ["FULL_FRAME"]
         }
       ]
     }

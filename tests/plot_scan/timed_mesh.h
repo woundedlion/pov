@@ -804,11 +804,7 @@ inline void test_column_walk_arm_boundary_coverage() {
         }
       }
       effect.advance_display();
-      std::vector<float> pixels(W * H);
-      for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x)
-          pixels[y * W + x] = effect.get_pixel(x, y).r / 65535.0f;
-      return pixels;
+      return hs_test::capture_mean_channel<W, H>(effect);
     };
     hs_test::seam_compare_render<W, H>(render, motion < 0.0f
                                                    ? "arm boundary trailing"
@@ -892,6 +888,35 @@ inline void test_column_directional_spacing_certificate() {
               Plot::g_column_lattice_checks);
   HS_EXPECT_GT(Plot::g_column_lattice_certificates, 100u);
   HS_EXPECT_GT(Plot::g_column_lattice_checks, 10000u);
+}
+
+/** @brief A certified short edge needs only its initial lattice point. */
+inline void test_column_single_lattice_sample() {
+  constexpr int W = 288, H = 144;
+  using Frame = Plot::EdgeWorldsheet;
+  hs::random().seed(20261216u);
+  for (bool polar : {false, true}) {
+    int admitted = 0;
+    for (int trial = 0; trial < 3000; ++trial) {
+      const float colat =
+          polar ? hs::rand_f(0.001f, 0.1f) : hs::rand_f(0.1f, math::PI_F / 2);
+      const float longitude = hs::rand_f(0.0f, math::TWO_PI_F);
+      const math::Vector a(sinf(colat) * cosf(longitude),
+                           (trial % 2 ? 1.0f : -1.0f) * cosf(colat),
+                           sinf(colat) * sinf(longitude));
+      const auto axis = math::cross(a, hs_test::rand_unit()).normalized();
+      const float pitch =
+          Plot::SCREEN_STEP_PX * math::TWO_PI_F / W * sinf(colat);
+      const float length = pitch * hs::rand_f(0.25f, 1.75f);
+      const auto b = math::rotate(a, math::make_rotation(axis, length));
+      if (!Frame::single_lattice_sample<W, H>(a, b))
+        continue;
+      ++admitted;
+      HS_CONTEXT("short edge", trial);
+      HS_EXPECT_EQ(Frame::lattice(Frame::pieces_of<W, H>(Frame::arc(a, b))), 1);
+    }
+    HS_EXPECT_GT(admitted, 1000);
+  }
 }
 
 /** @brief Frame-constant admission covers both endpoint counts and samples

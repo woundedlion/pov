@@ -36,9 +36,15 @@ inline void test_shader_chain_refusal_shape() {
   SweepColors baseline;
   snapshot_render(program, ctx, baseline);
   expect_sweep_live(baseline);
-  const auto camera_before = state_as<In::Op::SpatialWalkState>(program, 0);
-  const auto source_before = state_as<In::Op::SourceClockState>(program, 2);
-  const auto color_before = state_as<In::Op::ColorClockState>(program, 3);
+  const auto snapshot = [&](size_t i) {
+    const auto &op = *program.ops()[i].op;
+    return snapshot_words(op.runtime.capture_state(program.state_block(i)));
+  };
+  std::array<std::vector<uint32_t>, std::size(DEFAULT_CHAIN)> before;
+  HS_EXPECT_SIZE_OR_RETURN(program.ops(), before.size());
+  for (size_t i = 0; i < before.size(); ++i)
+    before[i] = snapshot(i);
+  const auto &source_before = state_as<In::Op::SourceClockState>(program, 2);
   HS_EXPECT_GT(source_before.primary, 0.0f);
 
   expect_refusal(program, {}, In::ChainStatus::EMPTY, -1, ctx, baseline);
@@ -115,28 +121,9 @@ inline void test_shader_chain_refusal_shape() {
   expect_refusal(program, INTERRUPTED, In::ChainStatus::FRAGMENT_MISMATCH, 2,
                  ctx, baseline);
 
-  // State continuity: the shape refusals left every clock untouched.
-  const auto &camera = state_as<In::Op::SpatialWalkState>(program, 0);
-  HS_EXPECT_EQ(std::memcmp(&camera.position, &camera_before.position,
-                           sizeof(math::Vector)),
-               0);
-  HS_EXPECT_EQ(std::memcmp(&camera.direction, &camera_before.direction,
-                           sizeof(math::Vector)),
-               0);
-  HS_EXPECT_EQ(std::memcmp(&camera.wander, &camera_before.wander,
-                           sizeof(math::Quaternion)),
-               0);
-  HS_EXPECT_EQ(camera.angular_velocity, camera_before.angular_velocity);
-  HS_EXPECT_EQ(camera.spin_phase, camera_before.spin_phase);
-  HS_EXPECT_EQ(camera.walk_time, camera_before.walk_time);
-  HS_EXPECT_EQ(camera.noise_seed, camera_before.noise_seed);
-  const auto &source = state_as<In::Op::SourceClockState>(program, 2);
-  HS_EXPECT_EQ(source.primary, source_before.primary);
-  HS_EXPECT_EQ(source.secondary, source_before.secondary);
-  HS_EXPECT_EQ(source.angle, source_before.angle);
-  const auto &color = state_as<In::Op::ColorClockState>(program, 3);
-
-  HS_EXPECT_EQ(color.oscillation_phase, color_before.oscillation_phase);
+  HS_EXPECT_SIZE_OR_RETURN(program.ops(), before.size());
+  for (size_t i = 0; i < before.size(); ++i)
+    HS_EXPECT_TRUE(snapshot(i) == before[i]);
 
   program.clear();
 }

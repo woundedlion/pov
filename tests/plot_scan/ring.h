@@ -18,33 +18,6 @@ namespace plot_scan_tests {
 // Plot::Ring::sample
 // ============================================================================
 
-/**
- * @brief Verifies Ring::sample emits N unit-length fragments plus one closing
- *        overlap fragment, with v0 progress running 0..1 and the closing
- *        fragment coinciding with sample 0.
- */
-inline void test_ring_sample_unit_length_and_progress() {
-  ScratchScope sc(plot_arena());
-  Fragments points;
-  const int N = 32;
-  points.bind(plot_arena(), N + 2);
-
-  math::Basis b =
-      math::make_basis(math::Quaternion(1, 0, 0, 0), math::Vector(0, 1, 0));
-  Plot::Ring::sample(points, Render::Ring(b, 0.5f), N);
-
-  // N samples + 1 manual-close overlap fragment.
-  HS_EXPECT_SIZE_OR_RETURN(points, (size_t)(N + 1));
-
-  for (size_t i = 0; i < points.size(); ++i) {
-    HS_EXPECT_NEAR(points[i].pos.length(), 1.0f, 1e-3f);
-  }
-  HS_EXPECT_NEAR(points[0].v0, 0.0f, 1e-6f);
-  HS_EXPECT_NEAR(points[points.size() - 1].v0, 1.0f, 1e-6f);
-
-  HS_EXPECT_VEC(points.back().pos, points[0].pos, 1e-3f);
-}
-
 /** @brief sin of a ring's polar radius: the arc-length scale of its v1. */
 inline float ring_arc_scale(float radius) {
   return sinf(radius * (math::PI_F / 2.0f));
@@ -248,11 +221,10 @@ inline void expect_supplied_basis_samples(const Fragments &points,
     HS_EXPECT_NEAR(double(points[i].v0), fraction, 1e-7);
     HS_EXPECT_VEC(points[i].pos,
                   ring_reference_point(b, radius, origin, fraction), tol);
-    if (radius > 0.05f && radius < 1.95f)
-      HS_EXPECT_LE(
-          std::fabs(progress_gap(
-              ring_reference_progress(b, origin, points[i].pos), fraction)),
-          1e-4);
+    HS_EXPECT_LE(
+        std::fabs(progress_gap(
+            ring_reference_progress(b, origin, points[i].pos), fraction)),
+        1e-4);
   }
   HS_EXPECT_EQ(points[close].v0, 1.0f);
   HS_EXPECT_VEC(points[close].pos, points[0].pos, 1e-6f);

@@ -32,11 +32,6 @@ namespace mindsplatter_tests {
 
 using namespace hs_test::effects_tests;
 
-/** @brief Offset of a plane translation in any projective scale. */
-inline math::Complex warp_offset(const math::MobiusParams &map) {
-  return math::mobius_translation(map);
-}
-
 /**
  * @brief Each frame's warp interval runs from the previous committed endpoint
  * to the frame's controls in both sampling modes, follows the translation
@@ -62,8 +57,9 @@ inline void test_mindsplatter_warp_interval() {
       const auto &placement = WB::warp_placement(effect);
       HS_EXPECT_TRUE(WB::warp_ready(effect));
       HS_EXPECT_EQ(placement.end().b, WB::warp(effect));
-      const math::Complex start = warp_offset(placement.interval().from);
-      const math::Complex end = warp_offset(placement.end());
+      const math::Complex start =
+          math::mobius_translation(placement.interval().from);
+      const math::Complex end = math::mobius_translation(placement.end());
       if (frame == 0) {
         HS_EXPECT_TRUE(placement.interval().still);
       } else {
@@ -75,7 +71,7 @@ inline void test_mindsplatter_warp_interval() {
         const math::Complex expected(start.re + (end.re - start.re) * t,
                                      start.im + (end.im - start.im) * t);
         const math::Complex offset =
-            warp_offset(placement.interval().sample(t));
+            math::mobius_translation(placement.interval().sample(t));
         HS_EXPECT_NEAR(offset.re, expected.re, 2e-6f);
         HS_EXPECT_NEAR(offset.im, expected.im, 2e-6f);
         if (Spacetime::flat_surface())
@@ -118,10 +114,11 @@ inline void test_mindsplatter_warp_episode_interval() {
     pin_frame_clock(frame);
     effect.draw_frame();
     effect.advance_display();
-    const math::Complex start = warp_offset(placement.interval().from);
+    const math::Complex start =
+        math::mobius_translation(placement.interval().from);
     HS_EXPECT_NEAR(start.re, previous.re, 1e-6f);
     HS_EXPECT_NEAR(start.im, previous.im, 1e-6f);
-    previous = warp_offset(placement.end());
+    previous = math::mobius_translation(placement.end());
     peak = fmaxf(peak, previous.magnitude());
     moving += placement.interval().still ? 0 : 1;
     if (frame > EPISODE_FRAMES + 1) {
