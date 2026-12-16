@@ -178,6 +178,7 @@ inline int run_scan_tests() {
   HS_RUN(test_mesh_capture_unwrap);
   HS_RUN(test_capture_window_runs);
   HS_RUN(test_capture_window_faces);
+  HS_RUN(test_mesh_capture_branch_zero);
   HS_RUN(test_mesh_capture_vertex);
   HS_RUN(test_vertex_arc_bounds_and_held_rescale);
   HS_RUN(test_vertex_reach_levels_and_demotion);

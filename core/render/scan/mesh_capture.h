@@ -742,14 +742,17 @@ HS_HOT_INLINE math::Vector capture_vertex(uint16_t start, uint16_t end,
   // The track over the frames on either side, so a pass past either end of
   // this one is found too; its first-arm branch is the column's own time.
   const float half = width / 2.0f;
+  const float x0 = (first - travel) * half;
+  const float x1 = (first + 2.0f * travel) * half;
+  // Only branch zero of Spacetime::crossings is needed. Travel is at most
+  // half an arm span per frame, so the arm always gains on the track. Its pass
+  // lies in [-1, 2) exactly when the endpoint residuals straddle zero.
+  // Keep the general solver's arithmetic order for the capture fraction.
   float u = first;
-  Spacetime::crossings(width, (first - travel) * half,
-                       (first + 2.0f * travel) * half, -1.0f, 2.0f,
-                       Spacetime::FrameEnds::NEITHER,
-                       [&](const Spacetime::Crossing &pass) HS_HOT_INLINE {
-                         if (pass.arm == 0)
-                           u = pass.time;
-                       });
+  if (x0 >= -half && x1 < 2.0f * half) {
+    const float along = (x0 + half) / (3.0f * half - (x1 - x0));
+    u = -1.0f + 3.0f * hs::clamp(along, 0.0f, 1.0f);
+  }
   return vertex(u);
 }
 

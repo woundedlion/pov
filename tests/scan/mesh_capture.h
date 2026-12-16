@@ -271,6 +271,34 @@ inline void test_mesh_capture_vertex() {
       1e-7f);
 }
 
+/** @brief The single-arm solve matches the general track across wrap and span ends. */
+inline void test_mesh_capture_branch_zero() {
+  constexpr uint16_t codes[] = {0,     1,     16383, 16384, 16385, 32767, 32768,
+                                32769, 49151, 49152, 49153, 65534, 65535};
+  for (int width : {96, 288})
+    for (float centre : {-0.25f, 0.25f, 0.75f, 1.25f})
+      for (uint16_t start : codes)
+        for (uint16_t end : codes) {
+          const float first = Scan::unwrap_capture(start / 65536.0f, centre);
+          const float travel =
+              Scan::unwrap_capture(end / 65536.0f, first) - first;
+          const float half = width / 2.0f;
+          float expected = first;
+          Spacetime::crossings(width, (first - travel) * half,
+                               (first + 2.0f * travel) * half, -1.0f, 2.0f,
+                               Spacetime::FrameEnds::NEITHER,
+                               [&](const Spacetime::Crossing &pass) {
+                                 if (pass.arm == 0)
+                                   expected = pass.time;
+                               });
+          const auto actual =
+              Scan::capture_vertex(start, end, centre, width, [](float u) {
+                return math::Vector(u, 0.0f, 0.0f);
+              });
+          HS_EXPECT_EQ(actual.x, expected);
+        }
+}
+
 /**
  * @brief Capture-branch centre of a vertex in a scan of one arm.
  * @param end The vertex at the current endpoint.

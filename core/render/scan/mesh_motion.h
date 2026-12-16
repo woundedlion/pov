@@ -624,7 +624,6 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
     math::Vector start;
     if (!known || !known->at(i, start))
       start = capture_position(plan, path, ripples, camera, i, 0.0f);
-    plan.start[i] = vertex_column(start, *canvas.column_basis(), 0.0f, W);
     const math::Vector &end = mesh.vertices[i];
     const float c = math::dot(start, end);
     min_cos = fminf(min_cos, c);
@@ -663,6 +662,7 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
       }
       interior_arc = fmaxf(interior_arc, fminf(reach, bound));
     }
+    plan.start[i] = vertex_column(start, *canvas.column_basis(), 0.0f, W);
     plan.moving[i] = vertex_flags(reach);
   }
   const float arc = fmaxf(interior_arc, acosf(hs::clamp(min_cos, -1.0f, 1.0f)));
