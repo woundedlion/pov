@@ -1669,15 +1669,15 @@ test('Knotwork reads curve registers under a stationary or drifting palette', as
   const bank = compiled.document.preset_bank;
   const order = bank.choreography.generated_order;
   const values = order.map(id => bank.presets.find(preset => preset.preset_id === id).values);
-  assert.deepEqual(order.slice(0, 5), [
-    'icosa-gothic', 'dodeca-gothic', 'truncoct-girih', 'icosidodec-gothic', 'dodeca-baroque',
+  assert.deepEqual(order.slice(0, 6), [
+    'icosa-gothic', 'trunctet-roundover', 'dodeca-gothic', 'truncoct-girih', 'icosidodec-gothic', 'dodeca-baroque',
   ]);
-  assert.equal(order[5], 'woven-snub-gothic');
-  const reads = ['identity', 'segment', 'progress', 'identity', 'progress',
+  assert.equal(order[6], 'woven-snub-gothic');
+  const reads = ['identity', 'segment', 'segment', 'progress', 'identity', 'progress',
     'segment', 'segment', 'segment', 'segment', 'progress'];
   assert.equal(values.length, reads.length);
   for (const [index, value] of values.entries()) {
-    const journey = [2, 3, 6, 7, 8, 9, 10].includes(index + 1);
+    const journey = [2, 3, 4, 7, 8, 9, 10, 11].includes(index + 1);
     assert.equal(value['colorize.palette-mode'] === 'journey', journey, order[index]);
     assert.equal(value['colorize.palette-contrast'], journey ? 1 : 0.75, order[index]);
     if (journey) assert.equal(value['colorize.palette-type'], 'cycling-generated', order[index]);
@@ -1687,23 +1687,36 @@ test('Knotwork reads curve registers under a stationary or drifting palette', as
     assert.equal(value['coordinate.spacing'], 'equal-count');
     assert.equal(value['coordinate.repeats'], 1);
   }
-  for (const [index, value] of values.slice(0, 4).entries())
-    assert.equal(value['colorize.palette-cycle-speed'], index === 1 || index === 2 ? 16 : 1);
-  assert.equal(values[1]['sample.solid'], 'dodecahedron');
-  assert.equal(values[1]['sample.motif'], 'counter-weave');
-  const girih = values[2];
+  const [icosa, roundover, dodeca, girih, icosidodec, baroque] = values;
+  assert.equal(roundover['sample.solid'], 'truncated-tetrahedron');
+  assert.equal(roundover['sample.curve'], 'roundover');
+  assert.equal(roundover['sample.motif'], 'counter-weave');
+  assert.equal(roundover['sample.line-thickness'], Math.fround(0.05611));
+  assert.equal(roundover['colorize.palette-mapping'], 'linear');
+  assert.equal(roundover['colorize.palette-chroma'], Math.fround(0.776));
+  assert.equal(roundover['colorize.palette-cycle-speed'], Math.fround(10.544));
+  assert.equal(roundover['colorize.mapping-gap'], Math.fround(0.1));
+  assert.equal(roundover['colorize.phase-motion'], 'continuous');
+  assert.equal(roundover['colorize.phase-oscillation-speed'], Math.fround(-0.0078799995));
+  assert.equal(icosa['colorize.palette-cycle-speed'], 1);
+  assert.equal(icosidodec['colorize.palette-cycle-speed'], 1);
+  assert.equal(dodeca['colorize.palette-cycle-speed'], 16);
+  assert.equal(girih['colorize.palette-cycle-speed'], 16);
+  assert.equal(dodeca['sample.solid'], 'dodecahedron');
+  assert.equal(dodeca['sample.motif'], 'counter-weave');
   assert.equal(girih['sample.line-thickness'], Math.fround(0.08509));
   assert.equal(girih['colorize.palette-mapping'], 'reverse');
   assert.equal(girih['colorize.palette-chroma'], Math.fround(0.7));
   assert.equal(girih['colorize.phase-motion'], 'continuous');
   assert.equal(girih['colorize.phase-oscillation-speed'], Math.fround(0.0078799995));
-  assert.equal(values[4]['colorize.phase-motion'], 'continuous');
-  assert.equal(values[4]['colorize.palette-name'], 'lavender-lake');
-  assert.equal(values[4]['colorize.phase-oscillation-speed'], Math.fround(0.0071345028));
-  assert.equal(values[4]['colorize.mapping-frequency'], Math.fround(5.8908653));
-  for (const i of [0, 3, 4]) {
+  assert.equal(baroque['colorize.phase-motion'], 'continuous');
+  assert.equal(baroque['colorize.palette-name'], 'lavender-lake');
+  assert.equal(baroque['colorize.phase-oscillation-speed'], Math.fround(0.0071345028));
+  assert.equal(baroque['colorize.mapping-frequency'], Math.fround(5.8908653));
+  for (let i = 0; i < 6; ++i) {
+    assert.equal(bank.choreography.dwell[order[i]], 320);
     const edge = bank.edges.find(row => row.from === order[i]);
-    assert.equal(edge.to, order[(i + 1) % order.length]);
+    assert.equal(edge.to, order[i + 1]);
     assert.equal(edge.duration, 48);
   }
 });
