@@ -684,7 +684,7 @@ See the [branching parameter guide](branching.md) for examples of endpoint split
 
 **Presets**: Storm
 
-**Parameters**: Growth Mode, Root Layout, Seeds, Depth, Branches, Angle, Skew, Spiral, Span Arc, Fork Scale, Vel Scale, Ang Jitter, Span Jitter, Prune, Mid Mode, Mid Lvls, Fork Depth, Mid Disp, Roughness, Mid Fork, Mid Bias, Leader, Tropism, Speed, Spawn Rate, Max Tips, Fade Curve, Fade Dur, Fork TTL, Noise Type, Steer Mode, Anim Noise, Flow Wind, Noise Freq, Warp, Evolution, Octaves, Lacunar, Gain, Inertia, Color Mode, Palette, Stroke, Width, Taper, Glow
+**Parameters**: Growth Mode, Root Layout, Seeds, Depth, Branches, Angle, Skew, Spiral, Span Arc, Fork Scale, Vel Scale, Ang Jitter, Span Jitter, Prune, Mid Mode, Mid Lvls, Fork Depth, Mid Disp, Roughness, Mid Fork, Mid Bias, Leader, Tropism, Speed, Spawn Rate, Max Tips, Fade Curve, Fade Dur, Fork TTL, Noise Type, Steer Mode, Anim Noise, Evolution Boost, Noise Freq, Warp, Evolution, Octaves, Lacunar, Gain, Inertia, Color Mode, Palette, Stroke, Width, Taper, Glow
 
 </td></tr></table>
 

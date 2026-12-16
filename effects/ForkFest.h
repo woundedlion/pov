@@ -493,7 +493,7 @@ public:
         Control::Field<Params, float>{
             .id = "noise_drift",
             .member = &Params::noise_drift,
-            .name = "Flow Wind",
+            .name = "Evolution Boost",
             .spec = {.min = 0.0f, .max = 2.0f, .animated = true}},
         Control::Field<Params, float>{
             .id = "noise_scale",

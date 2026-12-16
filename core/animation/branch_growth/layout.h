@@ -136,7 +136,7 @@ struct BranchingParams {
   BranchSteeringMode steering_mode =
       BranchSteeringMode::MODULATED; ///< Field coupling.
   bool animate_noise = true;         ///< Advance noise phase.
-  float noise_drift = 0.3f;          ///< Time-loop speed factor.
+  float noise_drift = 0.3f;          ///< Speed factor is 1 + noise_drift.
   float noise_scale = 3.2f;          ///< Spatial frequency.
   float noise_strength = 1.35f;      ///< Steering strength.
   float noise_speed = 1.15f;         ///< Base noise evolution.
