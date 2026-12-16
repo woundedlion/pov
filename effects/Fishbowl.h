@@ -493,7 +493,7 @@ private:
    * the last one drawn are dropped, so no edge is shorter than the lattice it
    * draws. The trail is a chain from its head to its fully faded tail; edges
    * are culled by the walk's swept bounds, steady short edges are plotted as
-   * points and the column walk draws the rest in chunks.
+   * points and the column walk draws the rest in fixed groups of trail edges.
    */
   template <typename Shade>
   HS_HOT_FLASH_MEMBER void
@@ -542,7 +542,13 @@ private:
     draw.geometry.evaluate = chord_position;
     auto flush = [&]() HS_HOT_INLINE { draw.flush(coordinate, color, bound); };
 
-    for (size_t k = kept_count - 1; k > 0; --k) {
+    // Count edges before culling to keep point and column blends in the same
+    // order for every clip. Each edge can use two chunk vertices.
+    constexpr size_t EDGES_PER_CHUNK = COLUMN_CHUNK_VERTICES / 2;
+    const size_t edge_count = kept_count - 1;
+    for (size_t k = edge_count; k > 0; --k) {
+      if ((edge_count - k) % EDGES_PER_CHUNK == 0)
+        flush();
       const size_t head = kept[k], tail = kept[k - 1];
       const math::Vector end_pair[2] = {ends[head], ends[tail]};
       if (cull.rejects(end_pair, 2, bound))

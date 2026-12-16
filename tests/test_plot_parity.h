@@ -30,6 +30,8 @@ constexpr int PARITY_W = 288;
 constexpr int PARITY_H = 144;
 /** @brief Frames folded into each scenario's hash. */
 constexpr int PARITY_FRAMES = 48;
+/** @brief Fishbowl parity run length, including a saturated trail. */
+constexpr int FISHBOWL_PARITY_FRAMES = 128;
 
 /** @brief Largest relative energy gap between temporal and frame-end runs. */
 constexpr double TEMPORAL_ENERGY_BAND = 0.3;
@@ -45,15 +47,15 @@ struct ParityRun : RenderRun {
 };
 
 /**
- * @brief Renders PARITY_FRAMES frames of one effect and keeps every displayed
- *        frame.
+ * @brief Renders one effect and keeps every displayed frame.
  * @tparam E Effect class template.
+ * @tparam Frames Number of frames to render.
  * @param temporal Temporal sampling selection for the whole run.
  * @param segment_clipped Render one display segment's clip each frame, where
  *        the segmented driver clips the effect.
  * @return The run's frames and fold.
  */
-template <template <int, int> class E>
+template <template <int, int> class E, int Frames>
 inline ParityRun render_run(bool temporal, bool segment_clipped) {
   reset_globals();
   Spacetime::set_flat_surface(!temporal);
@@ -62,8 +64,8 @@ inline ParityRun render_run(bool temporal, bool segment_clipped) {
   effect.init();
   ParityRun run;
   run.clipped = segment_clipped && pov::segment_clip_applies(effect);
-  run.frames.reserve(static_cast<size_t>(PARITY_FRAMES) * PARITY_W * PARITY_H);
-  for (int f = 0; f < PARITY_FRAMES; ++f) {
+  run.frames.reserve(static_cast<size_t>(Frames) * PARITY_W * PARITY_H);
+  for (int f = 0; f < Frames; ++f) {
     if (run.clipped) {
       const ClipWindow clip = segment_window<PARITY_W, PARITY_H>(f);
       effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
@@ -121,6 +123,7 @@ inline void test_column_moment_wrap() {
 /**
  * @brief Checks one effect's render properties across the parity scenarios.
  * @tparam E Effect class template.
+ * @tparam Frames Number of frames per scenario.
  * @param name Effect name.
  * @param batched Whether the effect batches trail edges in a ColumnChunk, whose
  *        flush points, and so the stacking of overlapping trails, follow the
@@ -134,12 +137,12 @@ inline void test_column_moment_wrap() {
  *          With HS_PRINT_RENDER_HASHES set, each run's hash is printed for
  *          `tools/render_diff.sh`.
  */
-template <template <int, int> class E>
+template <template <int, int> class E, int Frames = PARITY_FRAMES>
 inline void check_parity_properties(const char *name, bool batched = false) {
   HS_CONTEXT(name);
-  const ParityRun temporal = render_run<E>(true, false);
-  const ParityRun frame_end = render_run<E>(false, false);
-  const ParityRun clipped = render_run<E>(true, true);
+  const ParityRun temporal = render_run<E, Frames>(true, false);
+  const ParityRun frame_end = render_run<E, Frames>(false, false);
+  const ParityRun clipped = render_run<E, Frames>(true, true);
   expect_lit("temporal", temporal);
   expect_lit("frame_end", frame_end);
   expect_lit("clipped", clipped);
@@ -183,7 +186,7 @@ inline void test_filter_pipeline_effect_properties() {
   check_parity_properties<DisplacementField>("DisplacementField");
   check_parity_properties<DreamBalls>("DreamBalls");
   check_parity_properties<Dynamo>("Dynamo");
-  check_parity_properties<Fishbowl>("Fishbowl", true);
+  check_parity_properties<Fishbowl, FISHBOWL_PARITY_FRAMES>("Fishbowl");
   check_parity_properties<ForkFest>("ForkFest", true);
   check_parity_properties<FourStrokeStars>("FourStrokeStars");
   check_parity_properties<Galaxies>("Galaxies");
