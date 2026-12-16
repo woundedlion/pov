@@ -757,6 +757,17 @@ inline void test_generated_palette_bank_routes_and_rechromas() {
     compare(MODES[i], HARMONIES[i], 0, float(QUARTER_STEPS + 1 + i) / FADE,
             0.4f, true);
   }
+  const PaletteCycleStyle journey{};
+  expected.rebake(journey.endpoint(0, 0, 0.62f));
+  hs_test::expect_baked_equal(bank.palette(Mode::JOURNEY), expected);
+  bank.step(Mode::JOURNEY, std::nullopt, 0.0f);
+  GenerativePalette journey_morph;
+  journey_morph.morph_palettes(journey.endpoint(0, 0, 0.4f),
+                               journey.endpoint(1, STEP, 0.4f),
+                               float(QUARTER_STEPS + 3) / FADE);
+  expected.rebake(journey_morph);
+  hs_test::expect_baked_equal(bank.palette(Mode::JOURNEY), expected);
+
   // The next fade starts after FADE_FRAMES + DWELL_FRAMES + 1 steps.
   for (int i = QUARTER_STEPS + 4;
        i < FADE + GeneratedPaletteBank::DWELL_FRAMES + 2; ++i)

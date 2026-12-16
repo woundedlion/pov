@@ -332,6 +332,21 @@ public:
     display_dirty = true;
   }
 
+  /** @brief Replaces both generated endpoints for the next visible step().
+   * @param from Fade w = 0 endpoint.
+   * @param to Fade w = 1 endpoint.
+   * @pre init_generated() has run. */
+  HS_FLASH_MEMBER void defer_generated_endpoints(const GenerativePalette &from,
+                                                 const GenerativePalette &to) {
+    HS_CHECK(from_slot != nullptr && to_slot != nullptr && morph != nullptr,
+             "PaletteCycler restore needs a generated cycle");
+    HS_CHECK(from.morph_compatible(to),
+             "PaletteCycler restored palettes must be morph-compatible");
+    *from_slot = from;
+    *to_slot = to;
+    display_dirty = true;
+  }
+
   /** @brief Index of the roster entry currently dwelt on or faded away from.
    *  @details Always 0 for a generated cycle (init_generated()).
    *  @return Roster index.
@@ -392,15 +407,10 @@ public:
   HS_FLASH_MEMBER void restore_generated(const GeneratedClock &clock,
                                          const GenerativePalette &from,
                                          const GenerativePalette &to) {
-    HS_CHECK(from_slot != nullptr && to_slot != nullptr && morph != nullptr,
-             "PaletteCycler restore needs a generated cycle");
-    HS_CHECK(from.morph_compatible(to),
-             "PaletteCycler restored palettes must be morph-compatible");
     HS_CHECK(std::isfinite(clock.sub_frame) && clock.sub_frame >= 0.0f &&
                  clock.sub_frame < 1.0f,
              "PaletteCycler sub_frame must be finite and in [0, 1)");
-    *from_slot = from;
-    *to_slot = to;
+    defer_generated_endpoints(from, to);
     frame = static_cast<int>(clock.frame);
     sub_frame = clock.sub_frame;
     next_sequence = clock.next_sequence;
@@ -953,8 +963,10 @@ public:
     const PaletteCycleStyle style{std::nullopt, diversity, contrast};
     if (chroma != this->chroma || style != journey_style) {
       journey_style = style;
-      restore_cycler(journey_cycle, journey_cycle.generated_clock(),
-                     journey_hue, style, chroma);
+      const uint32_t sequence = journey_cycle.generated_clock().next_sequence;
+      journey_cycle.defer_generated_endpoints(
+          style.endpoint(sequence - 2, journey_hue - HUE_STEP, chroma),
+          style.endpoint(sequence - 1, journey_hue, chroma));
     }
     if (chroma == this->chroma)
       return;
