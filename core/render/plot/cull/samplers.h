@@ -193,20 +193,15 @@ struct PlanarEdgeSampler {
   }
 
   /**
-   * @brief Unprojects the chart line at PROJECTION fraction p, carrying the
-   *        analytic tangent when `WithTangent`.
-   * @tparam WithTangent Also derive and normalize the tangent; the position-only
-   *         instantiation discards the rate terms before they are computed.
+   * @brief Unprojects the chart line and computes its analytic tangent.
    * @param p Projection fraction.
-   * @return Position, and unit tangent or zero when `WithTangent`.
+   * @return Position and unit tangent, or zero tangent on a degenerate edge.
    */
-  template <bool WithTangent> HS_HOT_INLINE SamplePT sample_at(float p) const {
+  HS_HOT_INLINE SamplePT sample_at(float p) const {
     const float x = proj1.x + dx * p;
     const float y = proj1.y + dy * p;
     const float r2 = x * x + y * y;
     if (r2 < math::EPS_GEOMETRIC * math::EPS_GEOMETRIC) {
-      if constexpr (!WithTangent)
-        return {basis->v, math::Vector()};
       HS_PLOT_COUNT(normalizations);
       return {basis->v, math::normalized_or(chart_tangent, math::Vector())};
     }
@@ -225,8 +220,6 @@ struct PlanarEdgeSampler {
     const float radial_scale = sin_radius * inv_radius;
     const math::Vector position =
         (basis->v * cos_radius) + (radial * radial_scale);
-    if constexpr (!WithTangent)
-      return {position, math::Vector()};
 
     const float radius_rate = (x * dx + y * dy) * inv_radius;
     const float scale_rate =
@@ -252,7 +245,7 @@ struct PlanarEdgeSampler {
    *  @param s Arc fraction in [0,1].
    *  @return Position and unit tangent. */
   HS_FLASH_MEMBER SamplePT one_pass(float s) const {
-    return sample_at<true>(projection_fraction(s));
+    return sample_at(projection_fraction(s));
   }
 
   /** @brief Evaluates an increasing sequence without rescanning arc intervals.
@@ -260,7 +253,7 @@ struct PlanarEdgeSampler {
    *  @param interval Table interval cursor; start at 0, advanced in place.
    *  @return Position and unit tangent. */
   SamplePT one_pass_monotonic(float s, int &interval) const {
-    return sample_at<true>(projection_fraction_monotonic(s, interval));
+    return sample_at(projection_fraction_monotonic(s, interval));
   }
 
   /** @brief Evaluates only position for an increasing sample sequence.
@@ -268,7 +261,7 @@ struct PlanarEdgeSampler {
    *  @param interval Table interval cursor; start at 0, advanced in place.
    *  @return Near-unit sphere point. */
   math::Vector position_monotonic(float s, int &interval) const {
-    return sample_at<false>(projection_fraction_monotonic(s, interval)).pos;
+    return unproject(projection_fraction_monotonic(s, interval));
   }
 
   /** @brief Position and unit tangent at arc fraction s in [0,1].
