@@ -17,6 +17,7 @@ on:
       - 'docs/screenshots/**'
       - 'tools/build_pins.py'
       - 'tools/ci/apply_doxygen_theme.sh'
+      - 'tools/ci/docs_doxygen.sh'
       - 'tools/cpp_roster.py'
       - 'tools/docs_check.py'
       - 'tools/docs_check_markdown.py'
@@ -72,7 +73,7 @@ jobs:
       - uses: ./.github/actions/pinned-doxygen
 
       - name: Generate docs
-        run: mkdir -p build/docs && doxygen Doxyfile
+        run: bash tools/ci/docs_doxygen.sh
 
       - name: Stage README images and resolve every reference
         run: python tools/docs_images.py --stage
