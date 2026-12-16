@@ -274,7 +274,7 @@ private:
     }
     Color4 c;
     bool shaded = false;
-    auto shade_once = [&](float t) HS_HOT_INLINE -> const Color4 & {
+    auto shade_once = [&](float t) HS_HOT_FLASH_MEMBER -> const Color4 & {
       if constexpr (TIMED_SHADE) {
         c = shade(t);
       } else if (!shaded) {
