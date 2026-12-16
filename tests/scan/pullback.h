@@ -645,22 +645,36 @@ inline std::vector<Pixel> render_mobius_frames(const math::MobiusParams &start,
   return out;
 }
 
-/** @brief Checks bounded subpixel-tap flips between four-stroke frames.
- * @param actual Rendered frame.
- * @param expected Reference frame. */
-inline void expect_four_stroke_flips(const std::vector<Pixel> &actual,
-                                     const std::vector<Pixel> &expected) {
+/** @brief Checks four-stroke shading and counts coverage changes independently.
+ * @param render Returns the pulled-back and reference frames for a material. */
+inline void check_four_stroke_pullback(const auto &render) {
   constexpr int MAX_TAP_FLIPS = HS_DISPLAY_PROFILE == 0 ? 1 : 2;
-  int worst = 0, flipped = 0, lit = 0;
-  for (size_t i = 0; i < expected.size(); ++i) {
-    const int error = std::abs(int(actual[i].r) - expected[i].r);
-    worst = std::max(worst, error);
-    flipped += error > 16;
-    lit += !is_black(expected[i]);
+  constexpr int RED = 50000;
+  const auto base = [](const math::Vector &, Fragment &f) {
+    f.color = Color4(Pixel(RED, 20000, 9000), 1.0f);
+  };
+  // At a contour corner several taps can switch normals without changing
+  // membership. Keep the contour sampler active and pass the base color
+  // through unchanged to measure coverage in units of one tap.
+  const auto passthrough = [](const math::Vector &, Fragment &) {};
+  for (bool coverage : {false, true}) {
+    HS_CONTEXT(coverage ? "four stroke coverage" : "four stroke shading");
+    Scan::FourStrokeMaterial material{{.heading = 37.f}, base};
+    if (coverage)
+      material.boundary = FragmentShaderRef(passthrough);
+    const auto [actual, expected] = render(material);
+    int worst = 0, flipped = 0, lit = 0;
+    for (size_t i = 0; i < expected.size(); ++i) {
+      const int error = std::abs(int(actual[i].r) - expected[i].r);
+      worst = std::max(worst, error);
+      flipped += error > 16;
+      lit += !is_black(expected[i]);
+    }
+    HS_EXPECT_GT(lit, 20);
+    HS_EXPECT_LT(flipped, lit / 10);
+    if (coverage)
+      HS_EXPECT_LE(worst, MAX_TAP_FLIPS * RED / FourStroke::TAPS + 16);
   }
-  HS_EXPECT_GT(lit, 20);
-  HS_EXPECT_LE(worst, MAX_TAP_FLIPS * 50000 / FourStroke::TAPS + 16);
-  HS_EXPECT_LT(flipped, lit / 10);
 }
 
 /** @brief A flat four-stroke scan covers the star at the endpoint pose. */
@@ -871,27 +885,21 @@ inline void check_walkers_follow_motion(const BasisMotion &motion,
   };
   with_basis_shapes<W, H>(check);
 
-  const auto four_stroke = [](auto &pipeline, Canvas &canvas,
-                              const math::Quaternion &q) {
-    const auto base = [](const math::Vector &, Fragment &f) {
-      f.color = Color4(Pixel(50000, 20000, 9000), 1.0f);
+  check_four_stroke_pullback([&](const Scan::FourStrokeMaterial &material) {
+    const auto four_stroke = [&](auto &pipeline, Canvas &canvas,
+                                 const math::Quaternion &q) {
+      Scan::Star::draw<W, H>(
+          pipeline, canvas,
+          Render::Star(math::make_basis(q, math::Vector(1, 0, 0)), 0.3f, 5),
+          material);
     };
-    Scan::Star::draw<W, H>(
-        pipeline, canvas,
-        Render::Star(math::make_basis(q, math::Vector(1, 0, 0)), 0.3f, 5),
-        Scan::FourStrokeMaterial{{.heading = 37.f}, base});
-  };
-  {
     // The rotated-basis scan shares contour-tile star coverage with this path.
-    HS_CONTEXT("four stroke");
-    const std::vector<Pixel> actual =
-        render([&](auto &pipeline, Canvas &canvas) {
-          four_stroke(pipeline, canvas, math::Quaternion());
-        });
-    const std::vector<Pixel> expected =
-        render_column_basis<W, H>(motion, four_stroke);
-    expect_four_stroke_flips(actual, expected);
-  }
+    auto actual = render([&](auto &pipeline, Canvas &canvas) {
+      four_stroke(pipeline, canvas, math::Quaternion());
+    });
+    return std::pair{std::move(actual),
+                     render_column_basis<W, H>(motion, four_stroke)};
+  });
 
   const SDF::Torus torus{0.25f, 0.08f};
   const math::Vector anchor = math::Vector(0.3f, 0.4f, 0.85f).normalized();
@@ -1366,32 +1374,27 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
       },
       100);
 
-  {
+  check_four_stroke_pullback([&](const Scan::FourStrokeMaterial &material) {
     // A footprint's contour lies where its taps' field changes sign, which
     // stretch does not move; thresholded taps may flip on rounding-level
     // field differences.
-    HS_CONTEXT("four stroke");
-    const auto base = [](const math::Vector &, Fragment &f) {
-      f.color = Color4(Pixel(50000, 20000, 9000), 1.0f);
-    };
-    const Scan::FourStrokeMaterial material{{.heading = 37.f}, base};
     const math::Basis basis =
         math::make_basis(math::Quaternion(), math::Vector(1, 0, 0));
-    const std::vector<Pixel> actual = render_mobius_frames<W, H>(
+    auto actual = render_mobius_frames<W, H>(
         MOBIUS_START, MOBIUS_END, [&](auto &pipeline, Canvas &canvas) {
           Scan::Star::draw<W, H>(pipeline, canvas, Render::Star(basis, 0.3f, 5),
                                  material);
         });
     const auto res = math::get_antipode(basis, 0.3f);
     const SDF::Star star(Render::Star(res.first, res.second, 5));
-    const std::vector<Pixel> expected = render_state_oracle<W, H>(
-        [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
-          Scan::rasterize<W, H>(
-              pipeline, canvas,
-              preimage<false>(star, mobius_pull(arc.sample(u))), material);
-        });
-    expect_four_stroke_flips(actual, expected);
-  }
+    auto expected = render_state_oracle<W, H>([&](Pipeline<W, H> &pipeline,
+                                                  Canvas &canvas, float u) {
+      Scan::rasterize<W, H>(pipeline, canvas,
+                            preimage<false>(star, mobius_pull(arc.sample(u))),
+                            material);
+    });
+    return std::pair{std::move(actual), std::move(expected)};
+  });
 }
 
 /**

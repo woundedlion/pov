@@ -273,6 +273,13 @@ inline void test_mesh_capture_vertex() {
 
 /** @brief The single-arm solve matches the general track across wrap and span ends. */
 inline void test_mesh_capture_branch_zero() {
+#if defined(HS_TEST_FAST_MATH)
+  // Reciprocal multiplication can round the crossing fraction differently.
+  // Allow one float epsilon scaled by the three-frame span, only for passes.
+  constexpr float TIME_ERROR = 3 * std::numeric_limits<float>::epsilon();
+#else
+  constexpr float TIME_ERROR = 0.0f;
+#endif
   constexpr uint16_t codes[] = {0,     1,     16383, 16384, 16385, 32767, 32768,
                                 32769, 49151, 49152, 49153, 65534, 65535};
   for (int width : {96, 288})
@@ -284,18 +291,21 @@ inline void test_mesh_capture_branch_zero() {
               Scan::unwrap_capture(end / 65536.0f, first) - first;
           const float half = width / 2.0f;
           float expected = first;
+          float tolerance = 0.0f;
           Spacetime::crossings(width, (first - travel) * half,
                                (first + 2.0f * travel) * half, -1.0f, 2.0f,
                                Spacetime::FrameEnds::NEITHER,
                                [&](const Spacetime::Crossing &pass) {
-                                 if (pass.arm == 0)
-                                   expected = pass.time;
+                                 if (pass.arm != 0)
+                                   return;
+                                 expected = pass.time;
+                                 tolerance = TIME_ERROR;
                                });
           const auto actual =
               Scan::capture_vertex(start, end, centre, width, [](float u) {
                 return math::Vector(u, 0.0f, 0.0f);
               });
-          HS_EXPECT_EQ(actual.x, expected);
+          HS_EXPECT_LE(std::abs(actual.x - expected), tolerance);
         }
 }
 
