@@ -87,6 +87,10 @@ struct GSWhiteBox {
     return {column, lut_index_weight(position, column), t};
   }
 
+  static Pixel to_pixel(const GS::FloatRgb &color) {
+    return Pixel(color.r, color.g, color.b);
+  }
+
   /** @brief Bilinear read of the cached palette rows, or the exact color. */
   static Pixel cached_palette_color(const GS &gs, int seed, float t,
                                     float noise) {
@@ -98,9 +102,10 @@ struct GSWhiteBox {
           fmaxf(noise_value.value, 0.0f) * gs.params.shimmer);
     const typename GS::FloatRgb *row =
         gs.shimmer_cache.row(seed, noise_value.row) + value.column;
-    Pixel first = row[0].pixel().lerp16(row[1].pixel(), value.weight);
-    Pixel second = row[GS::COLOR_VALUE_STEPS].pixel().lerp16(
-        row[GS::COLOR_VALUE_STEPS + 1].pixel(), value.weight);
+    Pixel first = to_pixel(row[0]).lerp16(to_pixel(row[1]), value.weight);
+    Pixel second =
+        to_pixel(row[GS::COLOR_VALUE_STEPS])
+            .lerp16(to_pixel(row[GS::COLOR_VALUE_STEPS + 1]), value.weight);
     return first.lerp16(second, noise_value.weight);
   }
 

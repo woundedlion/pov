@@ -64,9 +64,6 @@ protected:
      * @param color Source pixel. */
     explicit FloatRgb(const Pixel &color)
         : r(color.r), g(color.g), b(color.b) {}
-    /** @brief Converts the linear channels to a pixel.
-     * @return Pixel with the stored channels. */
-    Pixel pixel() const { return Pixel(r, g, b); }
   };
   static_assert(sizeof(FloatRgb) == 12);
   static_assert(std::is_trivially_copyable_v<FloatRgb>);
