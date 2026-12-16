@@ -510,6 +510,13 @@ template <typename State> struct Modulate : ApproximationDefaults {
           prepared.current->evaluate == Modulation::sample_cube &&
           prepared.previous->cube.active && prepared.current->cube.active;
       return prepared;
+    } else if constexpr (std::is_base_of_v<PhaseModulationState, Prepared> &&
+                         requires { frame.temporal.fraction; }) {
+      auto prepared = State::prepare(frame);
+      if (!prepared.ready)
+        prepare_column_phase<COLUMN_PAIRS, COLUMN_AXIAL>(
+            prepared, frame.temporal.fraction);
+      return prepared;
     } else
       return State::prepare(frame);
   }

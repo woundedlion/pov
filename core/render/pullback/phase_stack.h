@@ -63,10 +63,55 @@ inline bool column_phase_layer_admitted(const PhaseModulationState &state) {
   return false;
 }
 
+/** @brief Resolves an unready layer's spatial constants at column time.
+ * @tparam Pairs Whether direct noise endpoints may differ in generator.
+ * @tparam Axial Whether interference and baked axial sources are admitted.
+ * @param state Prepared endpoints and fallback storage.
+ * @param fraction Column interval weight. */
+template <bool Pairs, bool Axial>
+HS_LATE_FLASH_MEMBER inline void
+prepare_column_phase(PhaseModulationState &state, float fraction) {
+  if (fraction <= 0.0f || fraction >= 1.0f || !modulation_active(state) ||
+      state.source == Pattern::SourceKind::DISPLACEMENT ||
+      !column_phase_layer_admitted<Pairs, Axial>(state))
+    return;
+  const auto &a = *state.previous;
+  const auto &b = *state.current;
+  const auto phase = [fraction](float from, float to) {
+    return Spacetime::ClockInterval(from, to, 1.0f).sample(fraction);
+  };
+  if (state.source == Pattern::SourceKind::NOISE) {
+    if (b.config.evaluation == Pattern::Evaluation::DIRECT)
+      state.noise_offset = math::noise_sphere_loop_offset(
+          phase(a.state.phase.phase_turns, b.state.phase.phase_turns));
+    return;
+  }
+  if (state.source == Pattern::SourceKind::DIRECTIONAL_SINE) {
+    state.grid.a = std::get<Modulation::SINE>(b.source);
+    state.grid.a.phase_turns =
+        phase(std::get<Modulation::SINE>(a.source).phase_turns,
+              state.grid.a.phase_turns);
+    return;
+  }
+  const auto prepare_pair = [&](const auto &old, const auto &waves) {
+    state.grid = waves;
+    state.grid.a.phase_turns = phase(old.a.phase_turns, waves.a.phase_turns);
+    state.grid.b.phase_turns = phase(old.b.phase_turns, waves.b.phase_turns);
+  };
+  if constexpr (Axial)
+    if (state.source == Pattern::SourceKind::SPHERE_INTERFERENCE) {
+      prepare_pair(std::get<Modulation::INTERFERENCE>(a.source),
+                   std::get<Modulation::INTERFERENCE>(b.source));
+      return;
+    }
+  prepare_pair(std::get<Modulation::GRID>(a.source),
+               std::get<Modulation::GRID>(b.source));
+}
+
 /** @brief Samples a layer's endpoints at the column phase.
  * @tparam Axial Whether interference is evaluated.
  * @param field Source coordinates and displacement travel.
- * @param state Admitted layer.
+ * @param state Admitted layer prepared by `prepare_column_phase`.
  * @param fraction Column interval weight.
  * @param scratch Lookups shared by the column tail.
  * @return Source scalar before the mechanic. */
@@ -78,46 +123,30 @@ sample_column_phase(const FieldSample &field, const PhaseModulationState &state,
     return field.path_length;
   const auto &a = *state.previous;
   const auto &b = *state.current;
-  const auto phase = [fraction](float from, float to) {
-    return Spacetime::ClockInterval(from, to, 1.0f).sample(fraction);
-  };
   if (state.source == Pattern::SourceKind::NOISE) {
     if (b.config.evaluation == Pattern::Evaluation::BAKED_CUBE) {
       const auto &tap = scratch.tap(field.sphere);
       return hs::lerp(Pattern::bounded_scalar(tap.sample(a.cube)),
                       Pattern::bounded_scalar(tap.sample(b.cube)), fraction);
     }
-    const auto offset = math::noise_sphere_loop_offset(
-        phase(a.state.phase.phase_turns, b.state.phase.phase_turns));
     const auto &unit = scratch.admit(field.sphere).value();
     const auto sample = [&](const Pattern::SphereNoise::Prepared &noise) {
       return Pattern::bounded_scalar(Pattern::SphereNoise::sample_fallback(
-          math::noise_sphere_coordinate(unit, noise.scale, offset), noise));
+          math::noise_sphere_coordinate(unit, noise.scale, state.noise_offset),
+          noise));
     };
     return hs::lerp(sample(std::get<Modulation::NOISE>(a.source)),
                     sample(std::get<Modulation::NOISE>(b.source)), fraction);
   }
-  if (state.source == Pattern::SourceKind::DIRECTIONAL_SINE) {
-    auto wave = std::get<Modulation::SINE>(b.source);
-    wave.phase_turns = phase(std::get<Modulation::SINE>(a.source).phase_turns,
-                             wave.phase_turns);
-    return Pattern::DirectionalSine::sample(scratch.admit(field.sphere), wave);
-  }
-  const auto wave_pair = [&](const auto &old, auto waves) {
-    waves.a.phase_turns = phase(old.a.phase_turns, waves.a.phase_turns);
-    waves.b.phase_turns = phase(old.b.phase_turns, waves.b.phase_turns);
-    return waves;
-  };
+  if (state.source == Pattern::SourceKind::DIRECTIONAL_SINE)
+    return Pattern::DirectionalSine::sample(scratch.admit(field.sphere),
+                                            state.grid.a);
   if constexpr (Axial)
     if (state.source == Pattern::SourceKind::SPHERE_INTERFERENCE)
-      return Pattern::SphereInterference::sample(
-          scratch.admit(field.sphere),
-          wave_pair(std::get<Modulation::INTERFERENCE>(a.source),
-                    std::get<Modulation::INTERFERENCE>(b.source)));
-  return Pattern::SphereSmoothGrid::sample(
-      scratch.admit(field.sphere),
-      wave_pair(std::get<Modulation::GRID>(a.source),
-                std::get<Modulation::GRID>(b.source)));
+      return Pattern::SphereInterference::sample(scratch.admit(field.sphere),
+                                                 state.grid);
+  return Pattern::SphereSmoothGrid::sample(scratch.admit(field.sphere),
+                                           state.grid);
 }
 
 /** @brief Column-bound palette and ordered phase modulation sources. */

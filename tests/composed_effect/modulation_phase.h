@@ -915,6 +915,8 @@ inline void test_noise_pair_column_phase() {
   HS_EXPECT_TRUE((Color::column_phase_layer_admitted<true, false>(state)));
   HS_EXPECT_FALSE((Color::column_phase_layer_admitted<false, true>(state)));
   for (const float fraction : {0.25f, 0.5f, 0.75f}) {
+    Color::prepare_column_phase<true, false>(state, fraction);
+    HS_EXPECT_FALSE(state.ready);
     auto at = Modulation::init(new_config);
     at.phase.phase_turns =
         Spacetime::ClockInterval(0.9999f, 0.0001f, 1.0f).sample(fraction);
@@ -972,7 +974,12 @@ inline void test_noise_pair_column_stack() {
   to.resources.template get<"modulate">().modulation =
       &reseeded_current.prepared;
   const auto frame = Pipeline::prepare(FrameInterval(from, to).at(0.5f));
-  HS_EXPECT_FALSE(std::get<Pipeline::NODE_COUNT - 1>(frame.prepared).ready);
+  const auto &layer = std::get<Pipeline::NODE_COUNT - 1>(frame.prepared);
+  HS_EXPECT_FALSE(layer.ready);
+  const auto offset = math::noise_sphere_loop_offset(
+      Spacetime::ClockInterval(0.9999f, 0.0001f, 1.0f).sample(0.5f));
+  HS_EXPECT_NEAR(layer.noise_offset.x, offset.x, 1e-5f);
+  HS_EXPECT_NEAR(layer.noise_offset.y, offset.y, 1e-5f);
   HS_EXPECT_EQ(Pipeline::bind_modulation_stack(frame).index(), 1u);
 }
 
@@ -1006,6 +1013,8 @@ inline void test_dynamic_axial_column_phase() {
       auto direct = config;
       direct.evaluation = Pattern::Evaluation::DIRECT;
       for (const float fraction : {0.25f, 0.5f, 0.75f}) {
+        Color::prepare_column_phase<false, true>(state, fraction);
+        HS_EXPECT_FALSE(state.ready);
         auto at = Modulation::init(direct);
         at.phase.phase_turns =
             Spacetime::ClockInterval(0.99f, 0.01f, 1.0f).sample(fraction);
