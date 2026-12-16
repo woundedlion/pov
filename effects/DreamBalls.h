@@ -346,10 +346,11 @@ private:
       Filter::World::Orient::storage_bytes(W) +
       2 * BakedPalette::required_arena_bytes() +
       SOLID_COUNT * sizeof(SolidData) +
-      SOLID_COUNT * (Solids::MAX_SOLID_VERTICES * 2 * sizeof(math::Vector) +
-                     Solids::MAX_SOLID_FACE_SLOTS * sizeof(uint16_t) +
-                     Solids::MAX_SOLID_FACES * sizeof(uint8_t) +
-                     3 * Solids::MAX_SOLID_EDGES * sizeof(Plot::Mesh::Edge)) +
+      SOLID_COUNT *
+          (Solids::MAX_SOLID_VERTICES * 2 * sizeof(math::Vector) +
+           Solids::MAX_SOLID_FACE_SLOTS * sizeof(uint16_t) +
+           Solids::MAX_SOLID_FACES * (sizeof(uint8_t) + sizeof(uint16_t)) +
+           3 * Solids::MAX_SOLID_EDGES * sizeof(Plot::Mesh::Edge)) +
       FOUR_REGULAR_SOLID_COUNT * 2 * Solids::MAX_SOLID_EDGES *
           sizeof(Plot::Mesh::Edge);
   static_assert(FOOTPRINT_BYTES <=
@@ -555,22 +556,7 @@ private:
                      m.face_counts.size() <= Solids::MAX_SOLID_FACES,
                  "DreamBalls selectable solid exceeds footprint bounds");
 
-        data.mesh_state.vertices.bind(target, m.vertices.size());
-        for (const auto &v : m.vertices) {
-          data.mesh_state.vertices.push_back(v);
-        }
-
-        data.mesh_state.faces.bind(target, m.faces.size());
-        data.mesh_state.face_counts.bind(target, m.face_counts.size());
-
-        int flat_idx = 0;
-        for (size_t i = 0; i < m.face_counts.size(); ++i) {
-          int count = m.face_counts[i];
-          data.mesh_state.face_counts.push_back((uint8_t)count);
-          for (int c = 0; c < count; ++c) {
-            data.mesh_state.faces.push_back(m.faces[flat_idx++]);
-          }
-        }
+        MeshOps::compile(m, data.mesh_state, target, a);
 
         data.tangent_u.bind(target, data.mesh_state.vertices.size());
         for (const auto &v : data.mesh_state.vertices)
