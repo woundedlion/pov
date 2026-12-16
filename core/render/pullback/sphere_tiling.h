@@ -653,20 +653,10 @@ private:
           const CellLimit bounds = cell_limit(nearest, radius_chord);
           float limit = bounds.exact ? bounds.upper : -1.0f;
           for (uint16_t id : near) {
-            const auto &edge = edge_at(id);
-            const float sine = math::dot(edge.normal, center);
-            if (beyond(sine * sine, bounds.upper))
-              continue;
-            const float chord = edge_chord_squared(edge, center, vertices);
-            if (chord > bounds.upper)
-              continue;
-            if (chord > bounds.lower) {
-              if (limit < 0.0f)
-                limit = coarse_limit(nearest, radius_chord);
-              if (chord > limit)
-                continue;
-            }
-            ids.push(id);
+            if (admits_edge(
+                    edge_at(id), center, bounds.lower, bounds.upper, limit,
+                    [&] { return coarse_limit(nearest, radius_chord); }))
+              ids.push(id);
           }
           if constexpr (requires { ids.close(); })
             slot = ids.close();
@@ -677,12 +667,36 @@ private:
     return ids.commit();
   }
 
-  // A coarse cell's admission limit, as the full scan computes it.
-  static HS_HOT_INLINE float coarse_limit(float nearest, float radius_chord) {
+  template <typename ExactLimit>
+  HS_HOT_INLINE bool admits_edge(const SphereTilingEdge &edge,
+                                 const math::Vector &center, float lower,
+                                 float upper, float &limit,
+                                 ExactLimit exact_limit) const {
+    const float sine = math::dot(edge.normal, center);
+    if (beyond(sine * sine, upper))
+      return false;
+    const float chord =
+        tiling_edges_detail::edge_chord_squared(edge, center, vertices);
+    if (chord > upper)
+      return false;
+    if (chord > lower) {
+      if (limit < 0.0f)
+        limit = exact_limit();
+      if (chord > limit)
+        return false;
+    }
+    return true;
+  }
+
+  static HS_HOT_INLINE float coarse_angle(float nearest, float radius_chord) {
     using namespace tiling_edges_detail;
     const float radius = chord_angle(radius_chord) + CAP_ANGLE_PAD;
-    return chord_squared(
-        std::min(math::PI_F, chord_angle(nearest) + 2.0f * radius));
+    return std::min(math::PI_F, chord_angle(nearest) + 2.0f * radius);
+  }
+
+  static HS_HOT_INLINE float coarse_limit(float nearest, float radius_chord) {
+    return tiling_edges_detail::chord_squared(
+        coarse_angle(nearest, radius_chord));
   }
 
   static constexpr float narrow_limit_angle(float radius) {
@@ -715,10 +729,9 @@ private:
                 estimate * (1.0f + SERIES_TOLERANCE),
                 angle * (1.0f + SERIES_TOLERANCE), false};
     }
-    const float limit = coarse_limit(nearest, radius_chord);
-    const float radius = chord_angle(radius_chord) + CAP_ANGLE_PAD;
-    return {limit, limit,
-            std::min(math::PI_F, chord_angle(nearest) + 2.0f * radius), true};
+    const float angle = coarse_angle(nearest, radius_chord);
+    const float limit = chord_squared(angle);
+    return {limit, limit, angle, true};
   }
 
   // Series forms of chord_angle and chord_squared over the domains they
@@ -872,18 +885,9 @@ private:
           const size_t begin = candidates.size();
           for (uint16_t id : near) {
             const auto &edge = edges[id];
-            const float sine = math::dot(edge.normal, center);
-            if (beyond(sine * sine, upper))
+            if (!admits_edge(edge, center, lower, upper, limit_chord,
+                             [&] { return narrow_exact_limit(radius_chord); }))
               continue;
-            const float chord = edge_chord_squared(edge, center, vertices);
-            if (chord > upper)
-              continue;
-            if (chord > lower) {
-              if (limit_chord < 0.0f)
-                limit_chord = narrow_exact_limit(radius_chord);
-              if (chord > limit_chord)
-                continue;
-            }
             bool front = true, back = true, interior = edge.inv_length > 0.0f;
             for (const auto &corner : corners) {
               const float corner_sine = math::dot(edge.normal, corner);
