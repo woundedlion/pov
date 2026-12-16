@@ -794,12 +794,10 @@ struct Sample : Contract<Sample<SourcePolicyT, WeightPolicyT, CoveragePolicyT>,
     const auto source_span = Instrumentation::mark();
     float raw;
     if constexpr (Detail::PolicyPrepares<SourcePolicyT,
-                                         typename Binding::FrameState>) {
-      if constexpr (MATERIAL_PREPARES<Binding>)
-        raw = SourcePolicyT::sample(input, frame, std::get<0>(prepared));
-      else
-        raw = SourcePolicyT::sample(input, frame, prepared);
-    } else
+                                         typename Binding::FrameState>)
+      raw = SourcePolicyT::sample(input, frame,
+                                  source_prepared<Binding>(prepared));
+    else
       raw = SourcePolicyT::sample(input, frame);
     Instrumentation::template span<ProfileEvent::SOURCE>(source_span);
     return seed<Binding>(input, raw, frame, prepared);
