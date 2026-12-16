@@ -499,9 +499,14 @@ try {
             if ($record.workerRunId) { throw "Worker run $($record.workerRunId) is pending or unknown. Check the same ID again." }
             throw "Native request $($record.id) has no confirmed worker ID. Check worker status (exit $code) and supply -WorkerRunId with -RunId to reconcile it."
         }
+        $interrupted = $record.state -eq 'remote-unknown'
         if ($remoteCode) { $record.state = 'remote-failed' }
         elseif ($record.job -in @('test', 'build')) { $record.state = 'passed' }
         elseif ($record.state -in @('remote-unknown', 'transferring')) { $record.state = 'remote-completed' }
+        if ($interrupted) {
+            $record.PSObject.Properties.Remove('error')
+            $record.finishedAt = if ($record.state -in @('passed', 'remote-failed')) { [DateTime]::UtcNow.ToString('o') }
+        }
         Record-Code $record 'remote' $remoteCode
         Save-WorkerLog $record
         if ($remoteCode) { $failureCode = $remoteCode; throw "Worker run $($record.workerRunId) failed. See $runDirectory." }
