@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "core/color/color.h"
+#include "core/engine/concepts.h"
 #include "core/math/3dmath.h"
 #include "core/math/math_constants.h"
 #include "core/math/pixel_mapping.h"
@@ -544,14 +545,16 @@ private:
    * @param ignored_error Physical error reserved for an omitted tiny departure.
    * @param chord_acceleration Reusable projected acceleration, or -1 when
    *        the projection floor requires measuring the chord again.
-   * @details The physical curvature bound selects the number of pieces.
+   * @details The shader borrows the caller's color cache for this draw.
+   * The physical curvature bound selects the number of pieces.
    * Each piece solves its arm crossing once and emits one spatial AA splat.
    */
-  template <typename Sink, typename Shade>
+  template <typename Sink>
   HS_FLASH_MEMBER void
   plot_pieces(Sink &sink, Canvas &canvas, const math::Vector &origin,
               const math::Vector &end, const math::PixelCoords &a,
-              const math::PixelCoords &b, Shade &shade,
+              const math::PixelCoords &b,
+              FunctionRef<const Color4 &(float)> shade,
               const math::Vector &middle_offset, float ignored_error,
               float chord_acceleration) const {
     const float offset =
