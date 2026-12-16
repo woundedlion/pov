@@ -3,7 +3,7 @@
 
 Streams the pio output unchanged, then prints the per-env teensy_size
 FLASH/RAM1/RAM2 details side by side and returns pio's exit code. With no env,
-every platformio.ini environment is built.
+PlatformIO selects the default environments.
 
 Run:  python tools/teensy_size_table.py [--record-trail] [<env> ...]
 """
@@ -39,7 +39,7 @@ _ROWS = (
 )
 
 
-def split_by_env(lines: list[str]) -> tuple[list[str], dict[str, str]]:
+def split_by_env(lines: list[str]) -> dict[str, str]:
     """Split a full `pio run` log into per-env chunks, in first-seen order.
 
     Repeated banners for one env join into that env's chunk.
@@ -47,14 +47,13 @@ def split_by_env(lines: list[str]) -> tuple[list[str], dict[str, str]]:
     chunks: dict[str, list[str]] = {}
     for section in teensy_warnings.parse_env_sections("\n".join(lines)):
         chunks.setdefault(section.name, []).extend(section.lines)
-    return list(chunks), {env: "\n".join(ls) for env, ls in chunks.items()}
+    return {env: "\n".join(ls) for env, ls in chunks.items()}
 
 
-def collect_sizes(lines: list[str]) -> tuple[list[str], dict[str, dict]]:
+def collect_sizes(chunks: dict[str, str]) -> tuple[list[str], dict[str, dict]]:
     """Per-env {region: {used, free, components}} parsed from a pio run log."""
-    order, chunks = split_by_env(lines)
-    return order, {env: teensy_gate.parse_teensy_size(text)
-                   for env, text in chunks.items()}
+    return list(chunks), {env: teensy_gate.parse_teensy_size(text)
+                          for env, text in chunks.items()}
 
 
 def _cell(sizes: dict, region: str, key: str) -> str:
@@ -123,12 +122,13 @@ def main(argv: list[str] | None = None) -> int:
         lines.append(line.rstrip("\n"))
     rc = proc.wait()
 
-    if build_tree is not None and rc == 0:
+    chunks = split_by_env(lines)
+    if build_tree is not None and rc == 0 and chunks:
         subprocess.call([sys.executable, str(Path(__file__).with_name(
             "teensy_size_trail.py")), "record", "--built", "--tree", build_tree,
-            *[f"--env={env}" for env in envs]])
+            *[f"--env={env}" for env in chunks]])
     try:
-        order, sizes_by_env = collect_sizes(lines)
+        order, sizes_by_env = collect_sizes(chunks)
     except teensy_gate.TeensySizeFormatError as exc:
         print(f"error: unparsable teensy_size output ({exc}); table omitted",
               file=sys.stderr)

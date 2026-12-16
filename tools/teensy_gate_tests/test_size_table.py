@@ -38,7 +38,7 @@ class SplitByEnv(unittest.TestCase):
         log = (["PlatformIO Core 6.1.19"]
                + _env_chunk("holosphere", "good_teensy_size.txt")
                + _env_chunk("phantasm", "broken_over_cap_teensy_size.txt"))
-        order, sizes = tst.collect_sizes(log)
+        order, sizes = tst.collect_sizes(tst.split_by_env(log))
         self.assertEqual(order, ["holosphere", "phantasm"])
         # good fixture: FLASH code 158,788 / broken fixture: 1,958,788
         self.assertEqual(sizes["holosphere"]["flash"]["components"]["code"],
@@ -51,14 +51,14 @@ class SplitByEnv(unittest.TestCase):
         # attributed to the first env (there is nothing to attribute it to).
         stray = "teensy_size:   RAM2: variables:1   free for malloc/new: 2"
         log = [stray] + _env_chunk("holosphere", "good_teensy_size.txt")
-        _, sizes = tst.collect_sizes(log)
+        _, sizes = tst.collect_sizes(tst.split_by_env(log))
         self.assertEqual(sizes["holosphere"]["ram2"]["components"]["variables"],
                          497920)
 
     def test_env_without_size_output_still_listed(self):
         log = (_env_chunk("holosphere", "good_teensy_size.txt")
                + _env_chunk("phantasm8", extra=["*** [link] Error 1"]))
-        order, sizes = tst.collect_sizes(log)
+        order, sizes = tst.collect_sizes(tst.split_by_env(log))
         self.assertEqual(order, ["holosphere", "phantasm8"])
         self.assertEqual(sizes["phantasm8"], {})
 
@@ -66,7 +66,7 @@ class SplitByEnv(unittest.TestCase):
         log = (_env_chunk("holosphere")
                + _env_chunk("phantasm")
                + _env_chunk("holosphere", "good_teensy_size.txt"))
-        order, sizes = tst.collect_sizes(log)
+        order, sizes = tst.collect_sizes(tst.split_by_env(log))
         self.assertEqual(order, ["holosphere", "phantasm"])
         self.assertEqual(sizes["holosphere"]["ram1"]["components"]["code"],
                          62240)
@@ -77,7 +77,7 @@ class RenderTable(unittest.TestCase):
     def test_renders_all_regions_and_dashes_for_failed_env(self):
         log = (_env_chunk("holosphere", "good_teensy_size.txt")
                + _env_chunk("phantasm8"))
-        order, sizes = tst.collect_sizes(log)
+        order, sizes = tst.collect_sizes(tst.split_by_env(log))
         table = tst.render_table(order, sizes)
         header = table.splitlines()[0]
         self.assertIn("holosphere", header)
@@ -129,7 +129,7 @@ class Main(unittest.TestCase):
         for build_status in (0, 3):
             with self.subTest(build_status=build_status):
                 events = []
-                process = self._FakePio([], build_status)
+                process = self._FakePio(_env_chunk("phantasm"), build_status)
                 process.wait = lambda: events.append("built") or build_status
                 with mock.patch.object(tst.shutil, "which", return_value="pio"), \
                         mock.patch.object(tst.teensy_size_trail, "working_tree",
@@ -143,7 +143,7 @@ class Main(unittest.TestCase):
                 expected = ["snapshot", "built"]
                 if build_status == 0:
                     expected.append([sys.executable, str(TOOLS / "teensy_size_trail.py"),
-                                     "record", "--built", "--tree", "pre-build"])
+                                     "record", "--built", "--tree", "pre-build", "--env=phantasm"])
                 self.assertEqual(events, expected)
 
     def test_build_overrides_build_without_recording(self):
@@ -181,38 +181,40 @@ class Main(unittest.TestCase):
         def build(*args, **kwargs):
             nonlocal source_tree
             source_tree = "edited-during-build"
-            return self._FakePio([], 0)
+            return self._FakePio(_env_chunk("bench"), 0)
 
         with mock.patch.object(tst.shutil, "which", return_value="pio"), \
                 mock.patch.object(tst.teensy_size_trail, "working_tree",
                                   side_effect=lambda: source_tree) as snapshot, \
                 mock.patch.object(tst.subprocess, "Popen", side_effect=build), \
-                mock.patch.object(tst.subprocess, "call", return_value=0) as record:
+                mock.patch.object(tst.subprocess, "call", return_value=0) as record, \
+                contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(tst.main(["--record-trail"]), 0)
         snapshot.assert_called_once_with()
         self.assertEqual(source_tree, "edited-during-build")
         self.assertEqual(record.call_args.args[0], [
             sys.executable, str(TOOLS / "teensy_size_trail.py"),
-            "record", "--built", "--tree", "pre-build"])
+            "record", "--built", "--tree", "pre-build", "--env=bench"])
 
-    def test_no_argument_builds_every_platformio_environment(self):
-        # A bare `pio run` is what keeps a new environment size-gated with no
-        # second list to edit.
-        which = mock.patch.object(tst.shutil, "which", return_value="pio")
-        which.start()
-        self.addCleanup(which.stop)
-        popen = mock.patch.object(tst.subprocess, "Popen",
-                                  return_value=self._FakePio([], 0))
-        started = popen.start()
-        self.addCleanup(popen.stop)
-        with contextlib.redirect_stdout(io.StringIO()):
-            with contextlib.redirect_stderr(io.StringIO()):
-                tst.main([])
-        self.assertEqual(started.call_args.args[0], ["pio", "run"])
+    def test_bare_run_leaves_environment_selection_to_platformio(self):
+        with mock.patch.object(tst.shutil, "which", return_value="pio"), \
+                mock.patch.object(tst.subprocess, "Popen", return_value=self._FakePio([], 0)) as build:
+            self.assertEqual(tst.main([]), 0)
+        self.assertEqual(build.call_args.args[0], ["pio", "run"])
 
-    def test_record_trail_records_only_the_requested_environments(self):
+    def test_default_build_without_environment_banners_skips_recording(self):
         with mock.patch.object(tst.shutil, "which", return_value="pio"), \
                 mock.patch.object(tst.subprocess, "Popen", return_value=self._FakePio([], 0)) as build, \
+                mock.patch.object(tst.subprocess, "call") as record, \
+                mock.patch.object(tst.teensy_size_trail, "working_tree", return_value="pre-build"):
+            self.assertEqual(tst.main(["--record-trail"]), 0)
+        self.assertEqual(build.call_args.args[0], ["pio", "run"])
+        record.assert_not_called()
+
+    def test_record_trail_records_only_the_requested_environments(self):
+        lines = _env_chunk("phantasm") + _env_chunk("bench") + _env_chunk("phantasm")
+        with mock.patch.object(tst.shutil, "which", return_value="pio"), \
+                mock.patch.object(tst.subprocess, "Popen", return_value=self._FakePio(lines, 0)) as build, \
                 mock.patch.object(tst.subprocess, "call", return_value=0) as record, \
                 mock.patch.object(tst.teensy_size_trail, "working_tree", return_value="pre-build"), \
                 contextlib.redirect_stdout(io.StringIO()):
