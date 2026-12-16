@@ -1146,6 +1146,10 @@ struct SphereKnotwork {
           const auto &polygon =
               (*table->polygons)[face.sides - MIN_POLYGON_SIDES];
           const auto vertex_point = polygon.vertices[corner.edge];
+          // In-face distances shrink by a factor no smaller than cos(tilt).
+          const float height =
+              table->side_height[face.sides - MIN_POLYGON_SIDES];
+          const float margin = table->catalan() ? 0.0f : bound / height;
           const auto a = math::cross(face.ex, face.ey);
           const auto b = math::cross(face.ey, face.selector);
           const auto c = math::cross(face.selector, face.ex);
@@ -1164,7 +1168,7 @@ struct SphereKnotwork {
                 vertex_point.y * rot.x - vertex_point.x * rot.y};
             for (int band = 0; band < weave.shape.bands; ++band) {
               const auto &line = weave.canonical[band];
-              if (!table->catalan() && line.outside(local, 2 * bound))
+              if (!table->catalan() && line.outside(local, margin))
                 continue;
               const int index = (table->face_he_offset[corner.face] + side) *
                                     weave.shape.bands +

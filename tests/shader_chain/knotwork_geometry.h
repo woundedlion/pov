@@ -1923,6 +1923,51 @@ inline void test_shader_chain_knotwork_ring_crossings() {
   }
 }
 
+/** @brief Tetrahedral medallions account for every incident ribbon crossing. */
+inline void test_shader_chain_knotwork_medallion_cull() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  SphereKnotwork::Params params;
+  params.solid = static_cast<uint8_t>(KnotworkSolid::TETRAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
+  params.curve = static_cast<uint8_t>(KnotworkCurve::ISLAMIC);
+  params.motif = static_cast<uint8_t>(KnotworkMotif::BASKETRY);
+  params.vertex = static_cast<uint8_t>(KnotworkVertex::MEDALLION);
+  params.weave = 0.0f;
+  params.line_thickness = 0.11f;
+  const auto prepared = SphereKnotwork::prepare(params);
+  const auto &table = *prepared.table;
+  const auto &ornament = *prepared.vertex_weave;
+  FaceWeave::Lines lines{};
+  for (int f = 0; f < table.face_count; ++f) {
+    const auto &face = table.faces[f];
+    const auto &weave = *prepared.weaves[prepared.face_weave[f]];
+    const int bands = weave.shape.bands;
+    const int offset = table.face_he_offset[f];
+    weave.fill_centerlines((*table.polygons)[face.sides - MIN_POLYGON_SIDES],
+                           lines);
+    for (int c = 0; c < face.sides; ++c) {
+      const int vertex = table.corner[offset + c];
+      const VertexFrame frame(table, vertex);
+      const auto &hits = ornament.crossings[vertex];
+      for (int s = 0; s < face.sides * bands; ++s) {
+        const auto &line = lines[s];
+        const auto project = [&](int i) {
+          return frame.project(knotwork_face_ray(face, line.points[i]).value());
+        };
+        int found = 0;
+        for (int i = 0; i < line.segments; ++i)
+          ornament.curves[0].intersect(project(i), project(i + 1),
+                                       [&](float) { ++found; });
+        int recorded = 0;
+        for (int i = 0; i < hits.count; ++i)
+          recorded += (hits.visits[i].ribbon & 0x7fff) == offset * bands + s;
+        HS_EXPECT_EQ(found, recorded);
+      }
+    }
+  }
+}
+
 /** @brief Vertex ornament crossings alternate over and under, and their
  *         progress is continuous across adjacent faces. */
 inline void test_shader_chain_knotwork_vertex_crossings() {
