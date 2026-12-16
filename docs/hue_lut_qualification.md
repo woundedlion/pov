@@ -293,7 +293,8 @@ execute for all 3648 Hankin and 3328 Islamic frames. This does not exclude
 indirect costs from global code placement, caches or memory. The final merged
 peak/spill comparisons above cover AlienBrain, JewelMelt and AshCloud.
 
-[Machine-readable qualification and artifact hashes](hue_lut_qualification.json)
-preserve each study's commit SHAs and hashes. The capture artifacts were local
-to the qualifying machine and are not kept in the repository. Profile clock annotation
-and reach instrumentation are excluded from the production patch.
+The [qualification record](hue_lut_qualification.json) lists commit SHAs and
+artifact hashes for the studies it covers. Only this document records the
+GridWorms retained-view pair. Capture artifacts stayed on the qualifying machine.
+Profile clock annotation and reach instrumentation are excluded from the
+production patch.

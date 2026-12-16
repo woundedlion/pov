@@ -478,7 +478,7 @@ inline void test_surface_footprint_darkening() {
   HS_EXPECT_EQ(total, size_t{0});
 }
 
-/** @brief The maximum authored amplitude fits the production arena partition. */
+/** @brief The Amplitude slider maximum fits the production arena partition. */
 inline void test_surface_max_amplitude() {
   auto state = surface_state();
   state.amplitude = ShapeShifterWhiteBox::AMPLITUDE_MAX;

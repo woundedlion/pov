@@ -471,8 +471,8 @@ inline void test_classify_faces_zero_sided_faces_share_class() {
 }
 
 /**
- * @brief Verifies classify_faces_by_topology on an UNCOMPILED PolyMesh with a
- *        degenerate 2-gon does not prevent the triangle from classifying.
+ * @brief A triangle and a degenerate 2-gon in an uncompiled PolyMesh receive
+ *        distinct topology classes.
  * @details A 2-gon reusing the triangle's edge puts a third half-edge on that
  *          edge.
  */

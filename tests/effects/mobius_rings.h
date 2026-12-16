@@ -54,7 +54,7 @@ struct MobiusRingsWhiteBox {
    * @param displacement Reference shift in pixels.
    * @param direction Signed motion direction.
    * @param options Device clipping and endpoint scenario.
-   * @return Linear framebuffer luminance. */
+   * @return Row-major normalized mean RGB channels. */
   template <int W, int H>
   static std::vector<float> render(bool timed, float t, float displacement,
                                    float direction,

@@ -917,7 +917,7 @@ The `Daydream` class owns the entire render side. Features:
 
 | Feature | Details |
 |---|---|
-| **Instanced dot mesh** | One `InstancedMesh` of `W × H` small **hemi**spheres — `THREE.SphereGeometry` with `phiLength = π`, covering only the outward-facing half. `setupDots()` builds that geometry, the material, and the mesh; `precomputeMatrices()` fills each instance matrix from `pixelToSpherical(x, y)` (a `THREE.Spherical`, applied via `setFromSpherical`) and turns the dot radially outward with a `lookAt`, so the missing half never faces the camera and `THREE.FrontSide` suffices. `precomputeMatrices()` also allocates a zeroed `instanceColor` placeholder when resetting colors. The engine host replaces its array with the WASM pixel view. All `W × H` dots cost one draw call per render pass — two passes per frame while the PiP view below is up. |
+| **Instanced dot mesh** | One `InstancedMesh` of `W × H` small **hemi**spheres — `THREE.SphereGeometry` with `phiLength = π`, covering only the outward-facing half. `setupDots()` builds that geometry, the material, and the mesh; `precomputeMatrices()` fills each instance matrix from `pixelToSpherical(x, y)` (a `THREE.Spherical`, applied via `setFromSpherical`) and turns the dot radially outward with a `lookAt`. With Cull Back Sphere on, `THREE.FrontSide` suffices. Turning it off selects `THREE.DoubleSide` so the open backs of far-side dots are visible. `precomputeMatrices()` also allocates a zeroed `instanceColor` placeholder when resetting colors. The engine host replaces its array with the WASM pixel view. All `W × H` dots cost one draw call per render pass — two passes per frame while the PiP view below is up. |
 | **Linear color pipeline** | `THREE.ColorManagement.enabled = true` and `setPixelRatio(min(devicePixelRatio, 1))`. Colors arriving from WASM are already linear, so no extra conversion. |
 | **OrbitControls camera** | A normal `PerspectiveCamera` plus `OrbitControls` for mouse/touch navigation. |
 | **Keyboard orbit** | A keyboard-focused canvas uses the arrow keys to orbit and `+`/`-` to dolly. While paused, plain ArrowRight steps a frame; Shift+ArrowRight orbits right. Pointer focus does not claim those keys, preserving the paused-frame shortcut on the global handler. |
@@ -1646,7 +1646,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   └── swept_bound.h           Swept height and clip bounds
 │   │   └── shading.h               Fragment interpolation + mesh-topology shading helpers
 │   ├── animation/              Timeline scheduler + the animation type families
-│   │   ├── animation.h             IAnimation/AnimationBase + nine animation fragments and orientation; ripple_motion, recipe_build and transformer are included directly
+│   │   ├── animation.h             IAnimation/AnimationBase + nine animation fragments and orientation. Include branch_growth, preset_departure, ripple_motion, recipe_build and transformer directly
 │   │   ├── timers.h                RandomTimer / PeriodicTimer callback timers
 │   │   ├── params.h                Parameter-writing animations (Transition, Mutation, Progress, Driver, Lerp, ColorWipe, LensPhase, Mobius*, Ripple, Noise, BallDrop, NoiseProduct)
 │   │   ├── ripple_motion.h          Ripple motion bands and temporal capture kernels
@@ -2079,6 +2079,10 @@ This README and the screenshots remain mirrored from Holosphere.
 See the [frontend development guide](https://github.com/woundedlion/daydream/blob/master/docs/development.md)
 for module ownership and local validation commands.
 
+The tree lists the pinned daydream revision. In checkouts that also include
+`src/effects/shader_controls.js`, that module handles shader control
+visibility and selector choices.
+
 <!-- docs-check: tree daydream exhaustive -->
 ```
 ├── index.html                  Main simulator page
@@ -2200,7 +2204,6 @@ for module ownership and local validation commands.
 │       │   ├── branching_noise.js Noise mode metadata and seeded sampling helpers
 │       │   ├── branching_page.js Page module for tools/branching.html
 │       │   ├── branching_params.js Parameter ranges, defaults, and authored presets
-│       │   ├── branching_phantasm.js Legacy offscreen preview in this pinned snapshot
 │       │   ├── branching_scene.js Preview setup and view controls
 │       │   └── branching_sim.js WASM adapter for branching controls
 │       ├── lissajous/          Lissajous curve tool
@@ -2237,8 +2240,10 @@ for module ownership and local validation commands.
 │       │   ├── chain_palette.js Operator palette gestures, placement, and anchor state
 │       │   ├── chain_param_rows.js Inline stage controls, parameter ranges, and pending slider edits
 │       │   ├── chain_planar_source.js Planar source family and preset variant selection
+│       │   ├── chain_pointer.js Defers blur actions while a control is pressed
 │       │   ├── chain_presentation.js Carrier bands, replacement offers, and field formatting for the chain strip
 │       │   ├── chain_preset_bank.js Preset order, edges, dwell, and atomic edits
+│       │   ├── chain_preset_drag.js Drag gestures for reordering presets
 │       │   ├── chain_preset_rail.js Preset selection, editing, and transport controls
 │       │   ├── chain_preset_transport.js Preset playback, transitions, and timeline position
 │       │   ├── chain_row_controls.js Inline parameter row widgets and pending edits

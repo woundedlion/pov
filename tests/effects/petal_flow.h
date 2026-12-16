@@ -29,7 +29,7 @@ struct PetalFlowWhiteBox {
    * @param fraction Frozen frame fraction.
    * @param displacement Vertical frozen-reference offset in pixels.
    * @param rho Current ring travel.
-   * @return Row-major linear luminance. */
+   * @return Row-major normalized mean RGB channels. */
   static std::vector<float> render_temporal_ring(bool timed, float fraction,
                                                  float displacement,
                                                  float rho) {
@@ -87,7 +87,7 @@ struct PetalFlowWhiteBox {
    * @param value New slider value.
    * @param advance Runs production ring advancement.
    * @param sweep Explicit-reference travel is retained.
-   * @return Row-major linear luminance. */
+   * @return Row-major normalized mean RGB channels. */
   static std::vector<float> render_parameter_edit(const char *parameter,
                                                   float value, bool advance,
                                                   bool sweep) {

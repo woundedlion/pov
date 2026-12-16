@@ -210,7 +210,7 @@ export interface PaletteCompileResult {
 
 export interface PaletteEffectPreset {
   name: string;
-  /** True where the effect randomizes the base hue at runtime. */
+  /** True where the effect varies the base hue at runtime, randomly or by sequence. */
   randomHue: boolean;
   recipe: object;
 }

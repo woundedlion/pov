@@ -159,7 +159,7 @@ struct DynamoTemporalOracle {
   /** @brief Renders a strand from explicit scenario inputs.
    * @tparam W,H Display dimensions.
    * @param options Scenario inputs.
-   * @return Linear framebuffer luminance. */
+   * @return Row-major normalized mean RGB channels. */
   template <int W, int H>
   static std::vector<float> render(const RenderOptions &options) {
     const auto &[timed, fraction, displacement, start, spin, replay, fresh,

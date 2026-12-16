@@ -23,10 +23,10 @@ namespace Spacetime {
 
 #if HS_FLAT_SURFACE_MUTABLE
 namespace detail {
-inline bool flat = false; ///< Simulator sweep-time sampling selection.
+inline bool flat = false; ///< Whether every column samples the frame end.
 }
 
-/** @brief Selects sweep-time sampling for simulator presentation.
+/** @brief Selects frame-end sampling for every column or sweep-time sampling.
  * @param flat Whether every column samples the frame end. */
 inline void set_flat_surface(bool flat) { detail::flat = flat; }
 

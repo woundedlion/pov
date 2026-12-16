@@ -24,7 +24,7 @@ inline void expect_arm_symmetric(std::span<const float> pixels) {
   HS_EXPECT_GT(energy, 0.01f);
 }
 
-/** @brief Frozen ring geometry and luminance comparisons. */
+/** @brief Frozen ring geometry and mean RGB comparisons. */
 struct RingTemporalOracle {
   /** @brief Direction of a physical reference displacement. */
   enum class Direction { NORMAL, AZIMUTH, MERIDIAN };
@@ -133,9 +133,9 @@ struct RingTemporalOracle {
         edges, shader, geometry, 0);
   }
 
-  /** @brief Reads displayed linear luminance.
+  /** @brief Reads the displayed mean RGB value of each pixel.
    * @param effect Displayed effect.
-   * @return Row-major luminance. */
+   * @return Row-major normalized mean RGB channels. */
   template <typename FX> static std::vector<float> pixels(FX &effect) {
     effect.advance_display();
     return capture_mean_channel<DEFAULT_W, DEFAULT_H>(effect);

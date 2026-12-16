@@ -20,10 +20,9 @@ namespace sync {
 // ── Configuration ───────────────────────────────────────────────────────────
 
 /**
- * @brief Half-revolutions of coast Flywheel::position()'s int32 elapsed cast
- * must survive.
- * @details Caps cycles_per_half_rev: the product must stay inside INT32_MAX
- * (a 135 RPM floor at 600 MHz).
+ * @brief Half-revolutions on either side of the Flywheel::position() epoch.
+ * @details Capping cycles_per_half_rev at INT32_MAX / MIN_SAFE_HALF_REVS
+ * keeps the biased elapsed count within uint32_t across the full window.
  */
 constexpr uint32_t MIN_SAFE_HALF_REVS = 16;
 

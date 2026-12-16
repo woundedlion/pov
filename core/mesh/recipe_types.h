@@ -90,8 +90,8 @@ struct OpStep {
   Op op; /**< Operator applied at this step. */
   /**
    * @brief t / contact angle (radians) / RELAX iterations.
-   * @details Unread, and left at zero, on a RELAX step carrying a `bake`. A
-   * bake-less RELAX step must name at least one iteration.
+   * @details Must be zero on a RELAX step carrying a `bake`. A bake-less
+   * RELAX step must name at least one iteration.
    */
   float param = 0.0f;
   float twist = 0.0f; /**< SNUB face rotation, radians. */

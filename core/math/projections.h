@@ -100,7 +100,7 @@ constexpr uint8_t projection_boundary(ProjectionBoundary a) {
 }
 
 /**
- * @brief `fade_edge_distance` when no cut distance was measured. Larger than
+ * @brief `fade_edge_distance` when no edge distance was measured. Larger than
  *        any real distance a kernel produces, so it also seeds their nearest-
  *        edge searches.
  */
@@ -119,11 +119,11 @@ struct ProjectionKernelResult {
   uint8_t component_id = 0;
   /** ProjectionBoundary mask for the edge `fade_edge_distance` measures to. */
   uint8_t boundary_flags = 0;
-  /** Nearest-cut metric: along-parallel arc radians for Bonne, spherical
-   *  distance radians for Peirce, plane units for Airocean, and plane units
-   *  shrunk with the point for the polyhedral atlas. NO_EDGE_DISTANCE when
-   *  skipped or no cut exists. Applying a plane scale preserves this
-   *  kernel-dependent fade-width convention. */
+  /** Distance to the nearest fade-eligible boundary. Bonne uses along-parallel
+   *  arc radians. Peirce uses spherical radians to a singularity, fold meridian
+   *  or torn equator. Airocean uses plane units and the polyhedral atlas scales
+   *  plane units with the point. Applying a plane scale preserves these units.
+   *  NO_EDGE_DISTANCE when skipped or no such boundary exists. */
   float fade_edge_distance = NO_EDGE_DISTANCE;
   /** Kernel-specific per-point flags. */
   uint8_t flags = 0;

@@ -31,8 +31,7 @@ function(hs_parse_test_roster path output)
   set(${output} "${_records}" PARENT_SCOPE)
 endfunction()
 
-# Expand each module-owned header once; imported support stays in its owner.
-
+# Map a section to its test header. explicit_output flags cross-module exceptions.
 function(hs_test_section_owner part owner_output explicit_output)
   set(_explicit TRUE)
   if(part STREQUAL "color/modulation.h" OR part STREQUAL "pattern/sphere_lut.h")
@@ -47,6 +46,7 @@ function(hs_test_section_owner part owner_output explicit_output)
   set(${explicit_output} "${_explicit}" PARENT_SCOPE)
 endfunction()
 
+# Expand each module-owned header once. Imported support stays in its owner.
 function(hs_expand_test_header path visited output visited_output)
   if(path IN_LIST visited)
     set(${output} "" PARENT_SCOPE)

@@ -5,7 +5,8 @@
 #pragma once
 
 /** @file
- * @brief Pov sync test-module entry. */
+ * @brief Host tests for Phantasm synchronization (hardware/pov_sync.h).
+ * @details See docs/specs/phantasm_frame_sync_spec.md §12. */
 
 #include "tests/pov_sync/protocol_units.h"
 #include "tests/pov_sync/acquire_emit.h"

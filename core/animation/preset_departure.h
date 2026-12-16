@@ -36,11 +36,11 @@ struct Lerp {
 };
 
 /**
- * @brief Departure: dims the departing preset, adopts the next at the first
- * progress sample >= 0.5, then brightens it back to full.
- * @details Even positive frame counts sample the zero-opacity midpoint; odd
- * counts skip it. ChoreographedEffect feeds opacity to
- * the PRESET_OPACITY hook; the fade holds full opacity while paused.
+ * @brief Dims the departing preset, adopts the next when eased progress
+ * reaches 0.5, then brightens it to full.
+ * @details Opacity reaches zero only on a frame whose eased progress is
+ * exactly 0.5. ChoreographedEffect feeds opacity to the PRESET_OPACITY
+ * hook and holds full opacity while paused.
  */
 struct Fade {
   uint16_t frames =
@@ -48,8 +48,8 @@ struct Fade {
   EasingFn easing = math::ease_linear; ///< Easing applied to fade progress.
 };
 
-/** @brief Compresses screen latitude to the equator, swaps presets at the
- * midpoint and expands the incoming image. */
+/** @brief Compresses screen latitude to the equator, swaps presets when
+ * eased progress reaches 0.5 and expands the incoming image. */
 struct Collapse {
   uint16_t frames = 0; ///< Total duration in frames, or zero to snap.
   EasingFn easing = math::ease_linear; ///< Easing applied to collapse progress.

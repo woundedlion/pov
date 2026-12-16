@@ -2091,7 +2091,7 @@ inline void test_shader_chain_knotwork_store_retains_live_tables() {
     }
   };
 
-  // Keep the original, wider neighbor search as the reference on mixed faces.
+  // The reference searches neighboring faces out to the shadow limit.
   for (const auto solid : {KnotworkSolid::TRUNCATED_CUBOCTAHEDRON,
                            KnotworkSolid::SNUB_DODECAHEDRON}) {
     Model::Params mixed;

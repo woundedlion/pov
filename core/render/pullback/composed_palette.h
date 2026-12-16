@@ -306,6 +306,7 @@ private:
       return {std::nullopt, controls.palette_diversity,
               controls.palette_contrast};
     constexpr auto &HARMONIES = Color::PALETTE_MODE_HARMONIES;
+    // no death case: valid() rejects out-of-range palette modes
     HS_CHECK(mode < std::size(HARMONIES), "invalid cycling palette mode");
     return {HARMONIES[mode]};
   }

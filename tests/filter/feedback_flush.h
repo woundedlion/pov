@@ -1118,7 +1118,7 @@ inline void test_feedback_warp_cache_matches_uncached() {
 
       capture_frame<W, H>(fx, frames.emplace_back());
 
-      np.time += np.speed; // mirrors Animation::Noise
+      np.time += np.speed;
     }
     return frames;
   };

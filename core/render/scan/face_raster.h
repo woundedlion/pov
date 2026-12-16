@@ -159,6 +159,7 @@ HS_HOT_INLINE inline size_t window_runs(ColumnRun *runs, size_t count,
     }
   }
   if constexpr (!ARM_SPLIT) {
+    // no death case: the face run budget includes the arm split
     HS_CHECK(kept_count <= CAPACITY, "rasterize_face: run buffer overflow");
     std::memcpy(runs, kept, kept_count * sizeof(ColumnRun));
   }
@@ -270,6 +271,7 @@ HS_HOT_INLINE inline void rasterize_face_body(
       return;
 
     auto append = [&](int a, int b) {
+      // no death case: MAX_RUNS covers seam, clip and arm splits
       HS_CHECK(num_runs < MAX_RUNS, "rasterize_face: run buffer overflow");
       runs[num_runs++] = {a, b};
     };

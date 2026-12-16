@@ -1063,8 +1063,9 @@ struct SweptRingStack {
    * @param alternates Packed late-window shifts.
    * @param table Candidate table.
    * @param shader Fragment shader.
-   * @param reshade Calls begin(ring, slot), operator()(knot, shift) for each
-   * installed late knot, then finish() after closing the shift row. */
+   * @param reshade For each drawn ring, calls begin(ring, slot), then
+   * operator()(knot, shift) for every knot with its late-window shift,
+   * then finish() after closing the shift row. */
   template <int W, int H, typename PipelineT, typename Pool,
             typename Alternates, typename Table, typename Shader,
             typename Reshade>

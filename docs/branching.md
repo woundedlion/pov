@@ -34,7 +34,7 @@ consists of many short arcs.
 | [Scan](../core/render/scan/branch_forest.h) | A band shaded by each pixel's distance from the arcs. | Set the trunk's half-width and how quickly the branches narrow. | Changes brightness and extends the illuminated band. |
 
 One pixel here is a step on the engine's display grid. At 288 × 144, one
-vertical step is 1.25°. Zooming the camera enlarges those pixels on screen.
+vertical step is about 1.26°. Zooming the camera enlarges those pixels on screen.
 
 | Control | Field | Range | Effect |
 |---|---|---|---|

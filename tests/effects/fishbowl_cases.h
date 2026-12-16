@@ -18,7 +18,7 @@ struct FishbowlWhiteBox {
    * @param fraction Frozen reference fraction.
    * @param displacement Reference row and column shift.
    * @param full Selects full-history rollover.
-   * @return Frame luminance. */
+   * @return Row-major normalized mean RGB channels. */
   static std::vector<float> render_temporal_trail(bool timed, float fraction,
                                                   float displacement,
                                                   bool full) {

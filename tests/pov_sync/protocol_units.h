@@ -45,9 +45,8 @@ inline void test_shipping_rejoin_bound() {
 
 /** @brief Config validates timing, beacon and rejoin bounds at their limits. */
 inline void test_config_timing_bounds() {
-  // Flywheel::position() carries the elapsed cycle count as int32 across
-  // MIN_SAFE_HALF_REVS of coast; valid() rejects a period whose product
-  // overflows it. Boundary is inclusive.
+  // The biased 32-bit elapsed count in Flywheel::position() must cover
+  // MIN_SAFE_HALF_REVS half-revolutions on each side of the epoch.
   Config pw = test_config();
   pw.cycles_per_half_rev =
       static_cast<uint32_t>(INT32_MAX) / MIN_SAFE_HALF_REVS;

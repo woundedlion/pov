@@ -28,7 +28,7 @@
  *        through a list of presets.
  * @details Each preset holds for its authored dwell, then moves to the next
  * by its departure policy: Snap switches at once, Lerp interpolates the
- * parameters, and Fade and Collapse switch at the midpoint of a symmetric envelope.
+ * parameters, and Fade and Collapse switch when eased progress reaches 0.5.
  * Manual preset selection always snaps. The live parameters can be saved and
  * restored as snapshots tagged with `PARAMETER_SCHEMA_VERSION`.
  *
@@ -357,9 +357,9 @@ protected:
     uint16_t elapsed_frames = 0; /**< Unpaused steps elapsed. */
     uint16_t frames = 0;         /**< Steps the departure spans. */
     bool swaps_at_midpoint =
-        false;              ///< Holds each endpoint for half the transition.
+        false;              ///< Adopts the target at eased progress >= 0.5.
     bool collapses = false; ///< Scales latitude during the handoff.
-    bool adopted = false;   /**< The transition has passed its midpoint. */
+    bool adopted = false;   /**< The target has been adopted. */
     uint16_t serial = 0; ///< Increments per armed transition; stale steps skip.
     size_t from_index = 0; /**< Preset the transition is leaving. */
   };

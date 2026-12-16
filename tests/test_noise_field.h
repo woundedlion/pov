@@ -494,8 +494,8 @@ inline void test_noise_field_simplex_curl_approximation() {
   HS_EXPECT_LT(total_error / samples, 0.03f);
 }
 
-/** @brief Clamped curl tangents are finite, orthogonal, at most unit length and
- *  mostly saturated. */
+/** @brief Clamped curl tangents are finite and orthogonal, with length at most
+ *  one and mean length above one half. */
 inline void test_noise_field_curl_tangent() {
   const FastNoiseLite noise = make_noise(7127);
   for (math::NoiseBasis basis :

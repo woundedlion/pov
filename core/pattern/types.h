@@ -162,7 +162,8 @@ inline constexpr SourceRange SPHERE_TRUCHET_LINE_THICKNESS{0.01f, 0.35f};
 inline constexpr SourceRange SPHERE_TRUCHET_LINE_SOFTNESS{0.0f, 1.0f};
 /// Spherical knotwork star weave order.
 inline constexpr SourceRange SPHERE_KNOTWORK_WEAVE{0.0f, 1.0f};
-/// Spherical knotwork ribbon half-width in edge-length units.
+/// Knotwork ribbon half-width as a fraction of the edge arc at two ports per
+/// edge, scaled by 3 / (ports + 1).
 inline constexpr SourceRange SPHERE_KNOTWORK_LINE_THICKNESS{0.02f, 0.25f};
 /// Spherical knotwork fade width as a fraction of the ribbon half-width.
 inline constexpr SourceRange SPHERE_KNOTWORK_LINE_SOFTNESS{0.0f, 1.0f};

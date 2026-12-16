@@ -2002,8 +2002,9 @@ SourceLatitude source_latitude(const Shape &shape,
  * the stages' forward plots do, one after another. With rigid stages only,
  * the copy's inverses fold into a per-column basis over the canvas's
  * column-time state, and rows come from the shape's colatitude band turned
- * onto the screen, scanned whole; with a per-pixel inverse every pixel of the
- * clip is pulled back (rasterize_mapped()). Plots run through the stages after
+ * onto the screen and scanned whole. With a per-pixel inverse,
+ * rasterize_mapped() pulls back individual pixels, restricting strokes with
+ * a source band to their mapped band. Plots run through the stages after
  * the pulled-back ones, and recover each stage's input point where a stage
  * selects copies by position or leaves points unmoved.
  */

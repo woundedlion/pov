@@ -46,7 +46,7 @@ legacy declarations before validation:
 - Generated-palette `*.mapping-frequency` domains declared as 1–32. The
   compiler lowers the minimum to the catalog's 0.125.
 - Knotwork and Truchet `*.material` parameters. The compiler removes them.
-- Knotwork and Truchet LOG_POSITIVE `*.line-softness` domains of 1/1024–1.
+- Knotwork and Truchet LOG_POSITIVE `*.line-softness` domains of 1/1024–0.25 or 1/1024–1.
   The compiler uses the catalog's linear domain with a minimum of 0, divides
   each value by its matching line thickness, and caps the result at 1.
 
@@ -71,9 +71,10 @@ ends. Palette, modulation and source morphs can blend their layers separately.
 Preset records provide one value for every parameter. Transition edges name a
 descriptor-owned path policy and a bank-owned easing and positive duration.
 An edge may set `segue` to `SNAP`, `LERP`, `FADE` or `COLLAPSE`. The default is
-`FADE` for chains with Tiling or Knotwork sources and `LERP` otherwise. Only
-`LERP` uses the easing and path policy. `SNAP` switches immediately regardless
-of duration.
+`FADE` for chains with Tiling or Knotwork sources and `LERP` otherwise.
+`LERP`, `FADE` and `COLLAPSE` use the edge's easing. `FADE` and `COLLAPSE`
+apply the envelope `|1 - 2p|` to the eased progress `p`. Only `LERP` uses the
+path policy. `SNAP` switches immediately regardless of duration.
 
 ## Generated and hand-authored sources
 

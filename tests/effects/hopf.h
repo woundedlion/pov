@@ -28,7 +28,7 @@ struct HopfWhiteBox {
    * @param fraction Frozen frame fraction.
    * @param displacement Diagonal reference displacement in pixels.
    * @param start_column Start of the retained trail.
-   * @return Linear framebuffer luminance. */
+   * @return Row-major normalized mean RGB channels. */
   static std::vector<float> render_temporal_trail(bool timed, float fraction,
                                                   float displacement,
                                                   float start_column) {

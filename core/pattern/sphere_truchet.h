@@ -282,7 +282,7 @@ struct SphereTruchet {
                  0.25f * math::PI_F);
   }
 
-  /** @brief Number of strands two per tile on the selected solid.
+  /** @brief Strand count on the selected solid, two per tile.
    * @param prepared Immutable Truchet controls.
    * @return Strand count. */
   static float strand_count(const Prepared &prepared) {

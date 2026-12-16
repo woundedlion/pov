@@ -1827,7 +1827,8 @@ inline void test_pattern_view_controls() {
   HS_EXPECT_FALSE(four_d_lattice_planes->readonly);
 }
 
-/** @brief Shipping traced presets finish every ray at their supported grids. */
+/** @brief Octet presets finish all rays at 96x20 and shell presets finish all
+ *  rays in ten columns at 288x144. */
 inline void test_traced_presets_finish_rays() {
   const auto check = []<int W, int H>(std::initializer_list<size_t> presets,
                                       int x0, int x1) {

@@ -74,7 +74,8 @@ struct Prepared {
 /**
  * @brief Selects a prepared frame's specialized trace.
  * @param prepared Trace state.
- * @return Specialized path, or GENERIC for invalid or analytic-fallback frames.
+ * @return Specialized path, or GENERIC for invalid frames and shell frames
+ * that need the wide march.
  */
 HS_FLASH_INLINE inline TracePath trace_path(const Prepared &prepared) {
   if (prepared.valid && prepared.geometry == Geometry::SHELLS &&

@@ -123,9 +123,8 @@ public:
   static constexpr int POLE_STORAGE_COUNT = POLE_COUNT > 0 ? POLE_COUNT : 1;
 #endif
 
-  /** @brief Bound a sampler's fractional row must stay under in absolute
-   *  value: NaN, an infinity, or a row this far out makes the truncation to
-   *  the lattice index UB. */
+  /** @brief Exclusive bound on a sampler's absolute fractional row.
+   *  Keeps truncation within the int range and excludes NaN and infinities. */
   static constexpr float ROW_LIMIT = 1e9f;
 
   /**

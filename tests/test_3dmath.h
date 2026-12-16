@@ -576,7 +576,7 @@ inline void test_vector_construction() {
   HS_EXPECT_NEAR(v0.y, 0.0f, 1e-7f);
   HS_EXPECT_NEAR(v0.z, 0.0f, 1e-7f);
 
-  math::Vector v_null_tag(0); // inplace_function compat constructor
+  math::Vector v_null_tag(0);
   HS_EXPECT_VEC(v_null_tag, math::Vector(0, 0, 0), 1e-7f);
 
   math::Vector v(1.0f, 2.0f, 3.0f);

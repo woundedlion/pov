@@ -418,9 +418,6 @@ private:
   }
 #endif
 
-  // well_strength is pre-scaled by the preset's own friction because the
-  // integrator applies v <- friction*v + impulse, dragging velocity before the
-  // attractor impulse.
   static constexpr size_t PRESET_COUNT = 8;
   static constexpr std::array<PresetEntry<Params>, PRESET_COUNT> PRESETS{{
       {{.base_mesh = BaseMesh::CUBE,

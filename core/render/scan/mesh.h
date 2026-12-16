@@ -177,6 +177,7 @@ private:
       if (time && !mesh_visible(time->mesh.visible_faces, i))
         continue;
       const size_t count = fc[i];
+      // no death case: the host offset audit rejects invalid spans first
       HS_CHECK(static_cast<size_t>(fo[i]) + count <= fi_size,
                "mesh face span exceeds face index array");
       if (selected_faces && selected_faces[i] != drawn_face)

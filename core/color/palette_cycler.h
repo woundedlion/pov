@@ -743,7 +743,8 @@ public:
   static constexpr int DWELL_FRAMES = 0;  ///< Hold frames between fades.
   static constexpr int FADE_FRAMES = 600; ///< Frames each fade spans.
 
-  /** @brief Serializable state of all three cycles. */
+  /** @brief Serializable state of the three fixed-harmony cycles.
+   *  Journey shares the first clock. */
   struct Snapshot {
     float chroma = 0.0f; ///< Shared chroma control in [0, 1].
     /// Current target hue per cycle (triadic, complementary, analogous),
@@ -846,8 +847,7 @@ public:
   GeneratedPaletteBank &operator=(const GeneratedPaletteBank &) = delete;
 
   /**
-   * @brief Conservative arena byte budget for init(), one generated cycler per
-   * harmony.
+   * @brief Conservative arena byte budget for four generated cyclers.
    * @return Byte budget.
    */
   static constexpr size_t required_arena_bytes() {

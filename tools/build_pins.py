@@ -63,7 +63,7 @@ PINS = {
     "actionlint": requirement_pin("actionlint", "actionlint-py"),
     "clang-package": "1:22.1.8~++20260714014902+ca7933e47d3a-1~exp1~20260714135019.80",
     # The daydream revision used to validate the exhaustive documentation tree.
-    "daydream": "a4667dd3f54a993ba12276f211256c42d861ff6d",
+    "daydream": "4c93e72267ff80bd12d012bb7f15c5ebef9ee01f",
     "doxygen-awesome": "568f56cde6ac78b6dfcc14acd380b2e745c301ea",
     "emsdk": "5.0.0",
     # PyPI's rust-just, so the recipe runner is installed and held like ruff.

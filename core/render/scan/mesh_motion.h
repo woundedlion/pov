@@ -562,15 +562,14 @@ HS_HOT_INLINE void deform_planned(Canvas &canvas, MeshState &mesh,
  *        caller's scope.
  * @param known The last frame's endpoints when they are this frame's start
  *        (EndpointHistory::start_of()), or null; @p path must hold still.
- * @return Inactive with temporal sampling off or when every visible vertex
- *         holds.
+ * @return Inactive with temporal sampling off, when no visible face moves,
+ *         or when motion exceeds MAX_VERTEX_MOTION_PIXELS.
  * @details The faces the clip can see with a moving vertex are picked; the
  * largest vertex motion activates deformation. A picked face whose vertices
  * all move at most HELD_VERTEX_ARC draws once. For coincident endpoints,
  * half the swept ripple bands' path bound covers any excursion between the
- * endpoints. Each
- * candidate vertex is evaluated at the frame's start; the scan captures it
- * from its column there.
+ * endpoints. Each candidate vertex is evaluated at the frame's start.
+ * The scan captures it from its column there.
  */
 template <int W, typename Pool, typename Camera>
 HS_HOT_FLASH_MEMBER MotionPlan plan_motion(

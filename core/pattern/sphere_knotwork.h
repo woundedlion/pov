@@ -55,7 +55,9 @@ struct SphereKnotworkParams {
 
   float weave = 1.0f; ///< Star weave order / crossing density in [0, 1].
   float seed = 0.0f;  ///< Rounded seed for random face selection.
-  float line_thickness = 0.11f; ///< Ribbon half-width in edge-length units.
+  /// Ribbon half-width as a fraction of the edge arc at two ports per edge.
+  /// Scaled by 3 / (ports + 1).
+  float line_thickness = 0.11f;
   float line_softness = 0.05f / 0.11f; ///< Fade fraction of the half-width.
   float border =
       0.0f; ///< Contrasting edge width as a fraction of ribbon half-width.
