@@ -10,6 +10,7 @@
  */
 
 #include "core/engine/concepts.h"
+#include "core/math/pixel_mapping.h"
 #include "core/render/spacetime.h"
 
 /**

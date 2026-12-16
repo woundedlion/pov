@@ -3,6 +3,9 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 #pragma once
+#include "core/math/3dmath.h"
+#include "core/math/pixel_mapping.h"
+#include "core/math/spherical.h"
 #include "core/render/spacetime.h"
 #include "tests/test_harness.h"
 #include "tests/probe_test_util.h"
