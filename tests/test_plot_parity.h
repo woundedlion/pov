@@ -10,7 +10,6 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <numbers>
 #include <vector>
 
@@ -170,12 +169,9 @@ inline void check_parity_properties(const char *name, bool batched = false) {
     HS_EXPECT_LE(column_moment_distance(t, e), TEMPORAL_COLUMN_MOMENT_BAND);
   }
 
-  if (env_var("HS_PRINT_RENDER_HASHES"))
-    std::printf("render-hash %s temporal=%016llx frame_end=%016llx "
-                "clipped=%016llx\n",
-                name, static_cast<unsigned long long>(temporal.fold.hash),
-                static_cast<unsigned long long>(frame_end.fold.hash),
-                static_cast<unsigned long long>(clipped.fold.hash));
+  print_render_hash(name, "temporal", temporal.fold.hash);
+  print_render_hash(name, "frame_end", frame_end.fold.hash);
+  print_render_hash(name, "clipped", clipped.fold.hash);
 }
 
 /**

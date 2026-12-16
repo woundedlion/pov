@@ -722,11 +722,14 @@ struct CraftedHankinCorner {
    * @brief Solves the corner's star point.
    * @param angle Contact angle in radians.
    * @param flat Collapse to the corner.
+   * @param bound_forward_rays Constrain the star point to the convex sector.
    * @return The solve.
    */
-  MeshOps::HankinSolve solve(float angle, bool flat = false) const {
+  MeshOps::HankinSolve solve(float angle, bool flat = false,
+                             bool bound_forward_rays = true) const {
     return MeshOps::solve_hankin_vertex(compiled, instr, flat,
-                                        cosf(angle * 0.5f), sinf(angle * 0.5f));
+                                        cosf(angle * 0.5f), sinf(angle * 0.5f),
+                                        bound_forward_rays);
   }
 
   /** @return The normalized edge-midpoint mean. */
@@ -770,6 +773,41 @@ inline void test_solve_hankin_vertex_branches() {
   }
 }
 
+struct HankinCornerShape {
+  float d_prev, d_next, alpha_degrees;
+};
+inline constexpr HankinCornerShape CORNER_SHAPES[] = {{0.3f, 0.9f, 90.0f},
+                                                      {0.45f, 0.5f, 108.0f},
+                                                      {0.35f, 0.6f, 120.0f},
+                                                      {0.2f, 1.0f, 60.0f},
+                                                      {1.0f, 0.2f, 60.0f}};
+
+/** @brief Inward contact rays keep the star point inside both corner edges. */
+inline void test_solve_hankin_vertex_convex_sector() {
+  constexpr float D2R = Solids::IslamicStarPatterns::D2R;
+  constexpr float TOL = 1e-6f;
+  bool crossed_prev = false, crossed_next = false;
+  for (const auto &shape : CORNER_SHAPES) {
+    const CraftedHankinCorner corner(shape.d_prev, shape.d_next,
+                                     shape.alpha_degrees * D2R);
+    const auto &vertices = corner.compiled.base_vertices;
+    const auto n_prev = math::cross(vertices[1], vertices[0]).normalized();
+    const auto n_next = math::cross(vertices[0], vertices[2]).normalized();
+    for (int degrees = 1; degrees <= 90; ++degrees) {
+      HS_CONTEXT("degrees", degrees);
+      const float angle = degrees * D2R;
+      const auto pos = corner.solve(angle).pos;
+      HS_EXPECT_GE(math::dot(pos, n_prev), -TOL);
+      HS_EXPECT_GE(math::dot(pos, n_next), -TOL);
+      const auto raw = corner.solve(angle, false, false).pos;
+      crossed_prev |= math::dot(raw, n_prev) < -TOL;
+      crossed_next |= math::dot(raw, n_next) < -TOL;
+    }
+  }
+  HS_EXPECT_TRUE(crossed_prev);
+  HS_EXPECT_TRUE(crossed_next);
+}
+
 /**
  * @brief Star points stay continuous in the contact angle across the
  *        conditioning ramps and antipodal choice: an 8x finer sweep shrinks
@@ -777,13 +815,6 @@ inline void test_solve_hankin_vertex_branches() {
  */
 inline void test_solve_hankin_vertex_ramps_are_continuous() {
   constexpr float D2R = Solids::IslamicStarPatterns::D2R;
-  struct Shape {
-    float d_prev, d_next, alpha_degrees;
-  };
-  constexpr Shape SHAPES[] = {{0.3f, 0.9f, 90.0f},
-                              {0.45f, 0.5f, 108.0f},
-                              {0.35f, 0.6f, 120.0f},
-                              {0.2f, 1.0f, 60.0f}};
   constexpr int COARSE = 1200;
   constexpr int REFINE = 8;
   const auto largest_step = [](const CraftedHankinCorner &shape, int steps) {
@@ -798,7 +829,7 @@ inline void test_solve_hankin_vertex_ramps_are_continuous() {
     }
     return largest;
   };
-  for (const Shape &shape : SHAPES) {
+  for (const auto &shape : CORNER_SHAPES) {
     HS_CONTEXT("alpha_degrees", static_cast<long long>(shape.alpha_degrees));
     CraftedHankinCorner corner(shape.d_prev, shape.d_next,
                                shape.alpha_degrees * D2R);
@@ -1087,6 +1118,7 @@ inline int run_hankin_tests() {
   HS_RUN(test_update_hankin_resonance_star_points_stay_local);
   HS_RUN(test_update_hankin_near_parallel_angle_is_continuous);
   HS_RUN(test_solve_hankin_vertex_branches);
+  HS_RUN(test_solve_hankin_vertex_convex_sector);
   HS_RUN(test_solve_hankin_vertex_ramps_are_continuous);
 
   HS_RUN(test_compiled_hankin_clone_deep_copies);

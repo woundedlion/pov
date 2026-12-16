@@ -70,6 +70,34 @@ void verify_export(size_t preset, int channel_tolerance = 1,
 
 namespace hs_test::composed_effect_tests {
 
+/**
+ * @brief Prepares and binds two modulation endpoints at specified phases.
+ * @tparam Key Modulation resource key.
+ * @tparam Owner Modulation resource owner.
+ * @tparam Frame Composed frame type.
+ * @param from Previous frame.
+ * @param to Current frame.
+ * @param config Modulation configuration shared by both frames.
+ * @param previous Storage borrowed by the previous frame.
+ * @param current Storage borrowed by the current frame.
+ * @param phase_from Previous phase in turns.
+ * @param phase_to Current phase in turns.
+ */
+template <Pullback::ResourceKey Key, typename Owner, typename Frame>
+inline void bind_modulation_endpoints(
+    Frame &from, Frame &to, const Pullback::Modulation::Config &config,
+    Owner &previous, Owner &current, float phase_from, float phase_to) {
+  auto clock = Pullback::Modulation::init(config);
+  clock.phase.phase_turns = phase_from;
+  previous.prepare(config, clock);
+  clock.phase.phase_turns = phase_to;
+  current.prepare(config, clock);
+  from.params.template get<Key>().modulation = config;
+  to.params.template get<Key>().modulation = config;
+  from.resources.template get<Key>().modulation = &previous.prepared;
+  to.resources.template get<Key>().modulation = &current.prepared;
+}
+
 /** @brief Samples the direct noise reference at a sphere direction.
  * @param noise Seeded noise generator.
  * @param direction Direction before unit-sphere admission.

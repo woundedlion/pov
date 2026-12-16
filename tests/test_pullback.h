@@ -8,7 +8,9 @@
 #pragma once
 
 #include "core/math/scalar_kernels.h"
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -21,6 +23,7 @@
 #include "core/render/pullback/sphere_animation.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
+#include "tests/vec_test_util.h"
 #include "tests/pattern/fields.h"
 #include "tests/pixel_test_util.h"
 #include "tests/pullback/ripple.h"
@@ -1660,10 +1663,11 @@ inline void test_pullback_concrete_catalog() {
 
 /** @brief Warp parameters close their configured phase loop. */
 inline void test_pullback_warp_phase_loop() {
+  const float LOOP_END = std::nextafter(1.0f, 0.0f);
   const Pullback::Warp::MirrorParams MIRROR{0.0f, 0.7f, 1.3f,
                                             0.9f, 0.4f, -0.2f};
   const auto mirror_0 = Pullback::Warp::prepare(MIRROR, 0.0f);
-  const auto mirror_1 = Pullback::Warp::prepare(MIRROR, 1.0f);
+  const auto mirror_1 = Pullback::Warp::prepare(MIRROR, LOOP_END);
   const auto mirror_mid = Pullback::Warp::prepare(MIRROR, 0.25f);
   HS_EXPECT_GT(std::abs(mirror_mid.mirror.offset_x - mirror_0.mirror.offset_x),
                0.1f);
@@ -1673,31 +1677,24 @@ inline void test_pullback_warp_phase_loop() {
   Pullback::Warp::VectorNoiseParams vector;
   vector.vector_angle = 0.4f;
   const auto vector_0 = Pullback::Warp::prepare(vector, 0.0f);
-  const auto vector_1 = Pullback::Warp::prepare(vector, 1.0f);
+  const auto vector_1 = Pullback::Warp::prepare(vector, LOOP_END);
   const auto vector_mid = Pullback::Warp::prepare(vector, 0.25f);
   HS_EXPECT_GT(
       (vector_mid.noise_loop.offset - vector_0.noise_loop.offset).length(),
       0.1f);
-  HS_EXPECT_NEAR(vector_0.noise_loop.offset.x, vector_1.noise_loop.offset.x,
-                 1e-6f);
-  HS_EXPECT_NEAR(vector_0.noise_loop.offset.y, vector_1.noise_loop.offset.y,
-                 1e-6f);
-  HS_EXPECT_NEAR(vector_0.noise_loop.offset.z, vector_1.noise_loop.offset.z,
-                 1e-6f);
+  HS_EXPECT_VEC(vector_0.noise_loop.offset, vector_1.noise_loop.offset, 2e-5f);
   const math::Vector curl_0 = math::noise_projected_loop_offset(0.0f);
-  const math::Vector curl_1 = math::noise_projected_loop_offset(1.0f);
+  const math::Vector curl_1 = math::noise_projected_loop_offset(LOOP_END);
   HS_EXPECT_GT((math::noise_projected_loop_offset(0.25f) - curl_0).length(),
                0.1f);
-  HS_EXPECT_NEAR(curl_0.x, curl_1.x, 1e-6f);
-  HS_EXPECT_NEAR(curl_0.y, curl_1.y, 1e-6f);
-  HS_EXPECT_NEAR(curl_0.z, curl_1.z, 1e-6f);
+  HS_EXPECT_VEC(curl_0, curl_1, 2e-5f);
 
   Pullback::Warp::VortexParams vortex;
   vortex.center_x = 0.2f;
   vortex.center_y = -0.3f;
   vortex.center_orbit_radius = 0.8f;
   const auto vortex_0 = Pullback::Warp::prepare(vortex, 0.0f);
-  const auto vortex_1 = Pullback::Warp::prepare(vortex, 1.0f);
+  const auto vortex_1 = Pullback::Warp::prepare(vortex, LOOP_END);
   const auto vortex_mid = Pullback::Warp::prepare(vortex, 0.25f);
   HS_EXPECT_GT(std::abs(vortex_mid.vortex.center_x - vortex_0.vortex.center_x),
                0.1f);
@@ -1712,22 +1709,130 @@ inline void test_pullback_warp_phase_loop() {
   affine.shear = 0.2f;
   const auto affine_0 = Pullback::Warp::prepare(affine, 0.0f, 0.6f,
                                                 Pullback::square_lattice(2.0f));
-  const auto affine_1 = Pullback::Warp::prepare(affine, 1.0f, 0.6f,
+  const auto affine_1 = Pullback::Warp::prepare(affine, LOOP_END, 0.6f,
                                                 Pullback::square_lattice(2.0f));
   const auto affine_mid = Pullback::Warp::prepare(
       affine, 0.25f, 0.6f, Pullback::square_lattice(2.0f));
   HS_EXPECT_GT(
       std::abs(affine_mid.affine.translation_x - affine_0.affine.translation_x),
       0.1f);
-  HS_EXPECT_NEAR(affine_0.affine.translation_x, affine_1.affine.translation_x,
-                 1e-6f);
-  HS_EXPECT_NEAR(affine_0.affine.translation_y, affine_1.affine.translation_y,
-                 1e-6f);
+  HS_EXPECT_NEAR(affine_1.affine.translation_x - affine_0.affine.translation_x,
+                 4.0f, 1e-6f);
+  HS_EXPECT_NEAR(affine_1.affine.translation_y - affine_0.affine.translation_y,
+                 -2.0f, 1e-6f);
   HS_EXPECT_NEAR(affine_0.affine.inverse_scale_x,
                  affine_1.affine.inverse_scale_x, 1e-6f);
   HS_EXPECT_NEAR(affine_0.affine.inverse_scale_y,
                  affine_1.affine.inverse_scale_y, 1e-6f);
   HS_EXPECT_NEAR(affine_0.affine.shear, affine_1.affine.shear, 1e-6f);
+}
+
+/** @brief The vortex fixes its center and halves the twist at its radius. */
+inline void test_pullback_vortex_twist() {
+  using namespace Pullback::Warp;
+  VortexParams params;
+  params.center_x = 0.25f;
+  params.center_y = -0.5f;
+  params.radius = 0.5f;
+  params.turns = 0.5f;
+  const auto prepared = prepare(params, 0.0f);
+  const math::Complex center(params.center_x, params.center_y);
+  const auto fixed = vortex(center, prepared, true);
+  HS_EXPECT_EQ(fixed.coords.re, center.re);
+  HS_EXPECT_EQ(fixed.coords.im, center.im);
+  const auto turned =
+      vortex({center.re + params.radius, center.im}, prepared, true);
+  HS_EXPECT_NEAR(turned.coords.re, center.re, 1e-3f);
+  HS_EXPECT_NEAR(turned.coords.im, center.im + params.radius, 1e-3f);
+}
+
+/** @brief Polar charts scale linear or log radius and wind the angle independently. */
+inline void test_pullback_polar_charts() {
+  using namespace Pullback::Warp;
+  PolarParams params;
+  params.radial_scale = 1.5f;
+  params.radial_phase = -0.25f;
+  params.angular_phase = 0.5f;
+  constexpr float PHASE = 0.125f;
+  constexpr uint8_t HARMONIC = 3;
+  for (const math::Complex point :
+       {math::Complex(0.0f, 2.0f), math::Complex(-0.5f, -0.5f),
+        math::Complex(3.0f, -4.0f)}) {
+    const float radius = std::hypot(point.re, point.im);
+    const float angle = std::atan2(point.im, point.re);
+    for (bool logarithmic : {false, true}) {
+      const auto chart =
+          polar_chart(point, params, PHASE, logarithmic, HARMONIC);
+      const float radial = logarithmic ? std::log(radius) : radius;
+      HS_EXPECT_NEAR(chart.coords.re,
+                     params.radial_scale * radial + params.radial_phase, 1e-6f);
+      HS_EXPECT_NEAR(chart.coords.im,
+                     HARMONIC * angle + params.angular_phase +
+                         math::TWO_PI_F * PHASE,
+                     HARMONIC * 4e-3f);
+      HS_EXPECT_EQ(chart.path_length, 0.0f);
+    }
+  }
+}
+
+/** @brief Curl advection follows the rotated noise gradient in two midpoint steps. */
+inline void test_pullback_curl_midpoint() {
+  using namespace Pullback::Warp;
+  FastNoiseLite noise;
+  noise.SetFrequency(1.0f);
+  constexpr auto BASIS = math::NoiseBasis::FBM3;
+  constexpr float SCALE = 2.0f;
+  constexpr float STEP = 0.125f;
+  const auto offset = math::noise_projected_loop_offset(0.25f);
+  const auto velocity = [&](math::Complex point) {
+    const auto q = math::noise_projected_coordinate(point, SCALE, offset);
+    const auto derivative = [&](math::Vector axis) {
+      const auto delta = axis * math::NOISE_STENCIL_RADIUS;
+      const float diff = math::sample_noise_octaves(noise, BASIS, q + delta) -
+                         math::sample_noise_octaves(noise, BASIS, q - delta);
+      return std::clamp(diff / (2.0f * math::NOISE_STENCIL_RADIUS),
+                        -CURL_VECTOR_COMPONENT_MAX, CURL_VECTOR_COMPONENT_MAX);
+    };
+    return math::Complex(-derivative(math::Y_AXIS), derivative(math::X_AXIS));
+  };
+  const math::Complex input(0.375f, -0.625f);
+  const auto expected = velocity(input);
+  const auto actual = curl_vector(input, noise, BASIS, SCALE, offset);
+  HS_EXPECT_NEAR(actual.re, expected.re, 1e-5f);
+  HS_EXPECT_NEAR(actual.im, expected.im, 1e-5f);
+  const auto midpoint_step = [&](math::Complex start) {
+    const auto mid = start + velocity(start) * math::Complex(0.5f * STEP, 0.0f);
+    return start + velocity(mid) * math::Complex(STEP, 0.0f);
+  };
+  const auto first = midpoint_step(input);
+  const auto second = midpoint_step(first);
+  const auto flow =
+      curl_flow(input, noise, BASIS, 2, SCALE, 2.0f * STEP, offset, true);
+  HS_EXPECT_NEAR(flow.coords.re, second.re, 1e-5f);
+  HS_EXPECT_NEAR(flow.coords.im, second.im, 1e-5f);
+  HS_EXPECT_NEAR(flow.path_length,
+                 (first - input).magnitude() + (second - first).magnitude(),
+                 1e-5f);
+}
+
+/** @brief A quarter turn rotates the sampled displacement before translation. */
+inline void test_pullback_vector_noise_rotation() {
+  using namespace Pullback::Warp;
+  FastNoiseLite noise;
+  noise.SetFrequency(1.0f);
+  constexpr auto BASIS = math::NoiseBasis::SIMPLEX;
+  constexpr float PHASE = 0.125f;
+  constexpr float AMPLITUDE = 0.75f;
+  VectorNoiseParams params;
+  params.scale = 1.5f;
+  params.vector_angle = 0.5f * math::PI_F;
+  const math::Complex input(0.25f, -0.125f);
+  const auto q = math::noise_projected_coordinate(input, params.scale, PHASE);
+  const auto field = math::sample_simplex_vector(noise, q);
+  const auto result = vector_noise_fixed<BASIS>(input, params, AMPLITUDE, noise,
+                                                prepare(params, PHASE), true);
+  HS_EXPECT_NEAR(result.coords.re, input.re - AMPLITUDE * field.y, 1e-6f);
+  HS_EXPECT_NEAR(result.coords.im, input.im + AMPLITUDE * field.x, 1e-6f);
 }
 
 /** @brief Each affine form matches the general form at identity values
@@ -2116,6 +2221,10 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_hexagonal_edges);
   HS_RUN(test_pullback_displacement_overflow);
   HS_RUN(test_pullback_warp_phase_loop);
+  HS_RUN(test_pullback_vortex_twist);
+  HS_RUN(test_pullback_polar_charts);
+  HS_RUN(test_pullback_curl_midpoint);
+  HS_RUN(test_pullback_vector_noise_rotation);
   HS_RUN(test_pullback_dodecahedral_matrix_fold);
   HS_RUN(test_pullback_periodic_ripple);
   HS_RUN(test_pullback_ripple_supplied_center);

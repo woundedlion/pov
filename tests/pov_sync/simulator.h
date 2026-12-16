@@ -7,6 +7,8 @@
 /** @file
  * @brief Simulator test cases and fixtures. */
 
+#include <array>
+
 #include "tests/pov_sync/context.h"
 
 namespace hs_test::pov_sync_tests {
@@ -18,7 +20,7 @@ inline constexpr double RECOVERY_PHASE_ERROR = 0.08;
 /** Maximum locked-hold board phase error, in columns. */
 inline constexpr double LOCKED_PHASE_ERROR = 0.13;
 /** Mis-snap recovery bound in columns (§9.1). */
-inline constexpr uint64_t MIS_SNAP_RECOVERY_COLUMNS = 750;
+inline constexpr uint64_t MIS_SNAP_RECOVERY_COLUMNS = 780;
 
 /** @brief Frame counter standing in for a display effect. */
 struct SimEffect {

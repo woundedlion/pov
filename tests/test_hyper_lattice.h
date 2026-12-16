@@ -96,7 +96,6 @@ struct HyperLatticeWhiteBox {
   static std::array<float, 6> rotation_phase(const Effect &effect) {
     return effect.rotation_phase;
   }
-  static HL::Params &params(Effect &effect) { return effect.params; }
   static float iridescent_phase(const Effect &effect) {
     return effect.iridescent_phase;
   }
@@ -159,7 +158,8 @@ struct HyperLatticeWhiteBox {
     return effect.flight_step;
   }
   /** @brief Live parameters of an effect at any resolution. */
-  template <int W, int H> static HL::Params &live(HyperLattice<W, H> &effect) {
+  template <int W, int H>
+  static HL::Params &params(HyperLattice<W, H> &effect) {
     return effect.params;
   }
 };
@@ -1080,7 +1080,7 @@ inline void test_column_time_matches_time_evaluator() {
   Effect effect;
   effect.init();
   HS_EXPECT_TRUE(effect.selectPreset(Effect::SHELL_PRESET_INDEX));
-  auto &params = WB::live(effect);
+  auto &params = WB::params(effect);
   constexpr float CELL_SIZE = .25f;
   params.cell_size = CELL_SIZE;
   params.speed = .3f;
@@ -1192,7 +1192,7 @@ inline void test_column_time_resets() {
     HS_EXPECT_EQ(effect.updateParameter("Pattern", 1), ParamSetResult::APPLIED);
   });
   check_history_reset([](WB::Effect &effect) {
-    WB::live(effect).shells = HL::ShellCount::THREE;
+    WB::params(effect).shells = HL::ShellCount::THREE;
   });
   check_history_reset([](WB::Effect &effect) {
     HS_EXPECT_TRUE(effect.selectPreset(WB::Effect::WIDE_PRESET_INDEX));
@@ -1241,7 +1241,7 @@ inline void test_column_time_parameter_motion() {
     effect.draw_frame();
     effect.advance_display();
     const auto from = WB::drawn(effect);
-    WB::live(effect).cell_size *= 1.05f;
+    WB::params(effect).cell_size *= 1.05f;
     effect.draw_frame();
     effect.advance_display();
     const auto agreement = column_agreement(effect, from, WB::drawn(effect),
@@ -1256,13 +1256,13 @@ inline void test_column_time_parameter_motion() {
   effect.set_margin(0);
   effect.set_clip(0, H, 1, 21);
   HS_EXPECT_TRUE(effect.selectPreset(WB::Effect::SHELL_PRESET_INDEX));
-  const HL::Params shells = WB::live(effect);
-  WB::live(effect).shell_radius = .32f;
-  WB::live(effect).far_distance = 16.0f;
+  const HL::Params shells = WB::params(effect);
+  WB::params(effect).shell_radius = .32f;
+  WB::params(effect).far_distance = 16.0f;
   effect.draw_frame();
   effect.advance_display();
   const auto from = WB::drawn(effect);
-  WB::live(effect) = shells;
+  WB::params(effect) = shells;
   effect.draw_frame();
   effect.advance_display();
   const auto to = WB::drawn(effect);

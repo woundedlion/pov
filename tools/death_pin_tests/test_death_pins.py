@@ -198,6 +198,26 @@ class NewGuardsNeedACase(unittest.TestCase):
         (self.repo / "core/old.h").unlink()
         self.assertEqual(self.missing({"core/guard.h": self.GUARD}), [])
 
+    def test_guard_copied_from_an_unchanged_file_needs_a_case(self):
+        self.base = self.commit({"core/old.h": self.GUARD})
+        self.assertEqual(self.missing({"core/guard.h": self.GUARD}),
+                         ["core/guard.h:1: (value > 0) probe: positive"])
+
+    def test_guard_retained_in_a_modified_file_cannot_cover_a_copy(self):
+        self.base = self.commit({"core/old.h": self.GUARD})
+        self.assertEqual(self.missing({"core/old.h": "\n" + self.GUARD, "core/guard.h": self.GUARD}),
+                         ["core/guard.h:1: (value > 0) probe: positive"])
+
+    def test_moved_guard_covers_only_one_new_site(self):
+        self.base = self.commit({"core/old.h": self.GUARD})
+        self.assertEqual(self.missing({"core/old.h": "", "core/guard.h": self.GUARD * 2}),
+                         ["core/guard.h:2: (value > 0) probe: positive"])
+
+    def test_guard_copied_in_the_same_file_needs_a_case(self):
+        self.base = self.commit({"core/guard.h": self.GUARD})
+        self.assertEqual(self.missing({"core/guard.h": self.GUARD * 2}),
+                         ["core/guard.h:2: (value > 0) probe: positive"])
+
     def test_waiver_needs_a_reason(self):
         self.assertEqual(self.missing({"core/guard.h": "// no death case: device-only\n" + self.GUARD}), [])
         self.assertEqual(len(self.missing({"core/guard.h": "// no death case:\n" + self.GUARD})), 1)

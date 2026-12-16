@@ -34,7 +34,7 @@ struct DynamoTemporalOracle {
   };
 
   /** @brief A moving palette wipe crosses the arm cut at the adjacent-column rate. */
-  static void check_wipe_seam() {
+  static void test_wipe_seam() {
     constexpr int W = 288, H = 144, ROW = H / 2;
     reset_globals();
     Dynamo<W, H> effect;

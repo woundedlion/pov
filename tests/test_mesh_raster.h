@@ -39,6 +39,14 @@ inline uint8_t mr_seed_b[256 * 1024];
 inline uint8_t mr_geom[256 * 1024];
 inline uint8_t mr_scratch[256 * 1024];
 
+/** @brief Fresh arena cursors over the mesh raster test buffers. */
+struct MeshRasterArenas {
+  Arena seed_a{mr_seed_a, sizeof(mr_seed_a)}; ///< First generator workspace.
+  Arena seed_b{mr_seed_b, sizeof(mr_seed_b)}; ///< Second generator workspace.
+  Arena geom{mr_geom, sizeof(mr_geom)}; ///< Compiled geometry and face data.
+  Arena scratch{mr_scratch, sizeof(mr_scratch)}; ///< Raster workspace.
+};
+
 /**
  * @brief Fragment shader that paints a fixed near-white.
  * @param f Fragment whose color is overwritten; used as the draw color so any
@@ -88,12 +96,10 @@ inline void test_wireframe_reuses_geodesic_cull_span() {
   constexpr int W = 288, H = 144;
   configure_arenas_default();
 
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
-  PolyMesh mesh = Solids::Platonic::octahedron(seed_a, seed_b);
+  MeshRasterArenas arenas;
+  PolyMesh mesh = Solids::Platonic::octahedron(arenas.seed_a, arenas.seed_b);
   ArenaVector<Plot::Mesh::Edge> edges;
-  edges.bind(geom, 64);
+  edges.bind(arenas.geom, 64);
   Plot::Mesh::extract_edges(mesh, edges);
 
   struct Frame {
@@ -148,12 +154,9 @@ inline void test_solid_fill_covers_faces_and_tiles_sphere() {
   constexpr int W = 288, H = 144;
   configure_arenas_default();
 
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
-  Arena scratch(mr_scratch, sizeof(mr_scratch));
+  MeshRasterArenas arenas;
 
-  PolyMesh poly = Solids::Platonic::octahedron(seed_a, seed_b);
+  PolyMesh poly = Solids::Platonic::octahedron(arenas.seed_a, arenas.seed_b);
 
   // Destroy `wire` before `check_solid_fill_tiles` constructs its Effect.
   size_t wire_lit;
@@ -169,7 +172,8 @@ inline void test_solid_fill_covers_faces_and_tiles_sphere() {
   }
 
   HS_EXPECT_EQ(poly.face_counts.size(), size_t{8});
-  const size_t fill_lit = check_solid_fill_tiles<W, H>(poly, geom, scratch);
+  const size_t fill_lit =
+      check_solid_fill_tiles<W, H>(poly, arenas.geom, arenas.scratch);
   HS_EXPECT_GT(fill_lit, wire_lit * 4);
 }
 
@@ -221,14 +225,11 @@ inline void test_face_shader_setup_matches_face_index() {
   constexpr int W = 72, H = 36;
   configure_arenas_default();
 
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
-  Arena scratch(mr_scratch, sizeof(mr_scratch));
+  MeshRasterArenas arenas;
 
-  PolyMesh poly = Solids::Platonic::octahedron(seed_a, seed_b);
+  PolyMesh poly = Solids::Platonic::octahedron(arenas.seed_a, arenas.seed_b);
   MeshState mesh;
-  MeshOps::compile(poly, mesh, geom, scratch_arena_a);
+  MeshOps::compile(poly, mesh, arenas.geom, scratch_arena_a);
 
   Color4 colors[8];
   for (size_t i = 0; i < 8; ++i)
@@ -248,7 +249,7 @@ inline void test_face_shader_setup_matches_face_index() {
     {
       Canvas c(indexed);
       Pipeline<W, H> pipe;
-      Scan::Mesh::draw<W, H>(pipe, c, mesh, shader, scratch);
+      Scan::Mesh::draw<W, H>(pipe, c, mesh, shader, arenas.scratch);
     }
     indexed.advance_display();
     capture_frame<W, H>(indexed, ref);
@@ -267,8 +268,8 @@ inline void test_face_shader_setup_matches_face_index() {
   {
     Canvas c(selected);
     Pipeline<W, H> pipe;
-    Scan::Mesh::draw_specialized<W, H>(pipe, c, mesh, shader, scratch, nullptr,
-                                       select_face);
+    Scan::Mesh::draw_specialized<W, H>(pipe, c, mesh, shader, arenas.scratch,
+                                       nullptr, select_face);
   }
   selected.advance_display();
   HS_EXPECT_GT((count_lit_region<W, H>(selected)), size_t(0));
@@ -352,9 +353,8 @@ inline void test_wireframe_pixels_lie_on_edges() {
   constexpr int W = 288, H = 144;
   configure_arenas_default();
 
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  PolyMesh mesh = Solids::Platonic::octahedron(seed_a, seed_b);
+  MeshRasterArenas arenas;
+  PolyMesh mesh = Solids::Platonic::octahedron(arenas.seed_a, arenas.seed_b);
   check_wireframe_pixels_on_edges<W, H>(mesh);
 }
 
@@ -397,53 +397,18 @@ inline size_t check_solid_fill_tiles(PolyMesh &poly, Arena &geom,
   return fill_lit;
 }
 
-/**
- * @brief Wireframe + solid-fill oracles on the cube (quad faces).
- */
-inline void test_cube_wireframe_and_fill() {
-  HS_CONTEXT("cube");
+/** @brief A solid's wireframe follows its edges and its fill covers the sphere.
+ * @param label Solid name for diagnostics.
+ * @param generate Mesh generator. */
+inline void test_solid_wireframe_and_fill(const char *label,
+                                          PolyMesh (*generate)(Arena &,
+                                                               Arena &)) {
+  HS_CONTEXT(label);
   constexpr int W = 288, H = 144;
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
-  Arena scratch(mr_scratch, sizeof(mr_scratch));
-
-  PolyMesh cube = Solids::Platonic::cube(seed_a, seed_b);
-  check_wireframe_pixels_on_edges<W, H>(cube);
-  check_solid_fill_tiles<W, H>(cube, geom, scratch);
-}
-
-/**
- * @brief Wireframe + solid-fill oracles on the dodecahedron (pentagon faces).
- */
-inline void test_dodecahedron_wireframe_and_fill() {
-  HS_CONTEXT("dodecahedron");
-  constexpr int W = 288, H = 144;
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
-  Arena scratch(mr_scratch, sizeof(mr_scratch));
-
-  PolyMesh dodec = Solids::Platonic::dodecahedron(seed_a, seed_b);
-  check_wireframe_pixels_on_edges<W, H>(dodec);
-  check_solid_fill_tiles<W, H>(dodec, geom, scratch);
-}
-
-/**
- * @brief Wireframe + solid-fill oracles on a large mixed-face Goldberg mesh.
- */
-inline void test_truncated_icosahedron_wireframe_and_fill() {
-  HS_CONTEXT("truncated icosahedron");
-  constexpr int W = 288, H = 144;
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
-  Arena scratch(mr_scratch, sizeof(mr_scratch));
-
-  PolyMesh goldberg =
-      Solids::Archimedean::truncated_icosahedron(seed_a, seed_b);
-  check_wireframe_pixels_on_edges<W, H>(goldberg);
-  check_solid_fill_tiles<W, H>(goldberg, geom, scratch);
+  MeshRasterArenas arenas;
+  PolyMesh poly = generate(arenas.seed_a, arenas.seed_b);
+  check_wireframe_pixels_on_edges<W, H>(poly);
+  check_solid_fill_tiles<W, H>(poly, arenas.geom, arenas.scratch);
 }
 
 /**
@@ -453,14 +418,12 @@ inline void test_truncated_icosahedron_wireframe_and_fill() {
 inline void test_clip_band_matches_full() {
   constexpr int W = 288, H = 144;
   configure_arenas_default();
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
-  Arena scratch(mr_scratch, sizeof(mr_scratch));
+  MeshRasterArenas arenas;
 
-  PolyMesh poly = Solids::Archimedean::truncated_icosahedron(seed_a, seed_b);
+  PolyMesh poly =
+      Solids::Archimedean::truncated_icosahedron(arenas.seed_a, arenas.seed_b);
   MeshState mesh;
-  MeshOps::compile(poly, mesh, geom, scratch_arena_a);
+  MeshOps::compile(poly, mesh, arenas.geom, scratch_arena_a);
 
   std::vector<Pixel> ref;
   {
@@ -468,7 +431,7 @@ inline void test_clip_band_matches_full() {
     {
       Canvas c(full);
       Pipeline<W, H> pipe;
-      Scan::Mesh::draw<W, H>(pipe, c, mesh, white, scratch);
+      Scan::Mesh::draw<W, H>(pipe, c, mesh, white, arenas.scratch);
     }
     full.advance_display();
     capture_frame<W, H>(full, ref);
@@ -490,7 +453,7 @@ inline void test_clip_band_matches_full() {
     {
       Canvas c(fx);
       Pipeline<W, H> pipe;
-      Scan::Mesh::draw<W, H>(pipe, c, mesh, white, scratch);
+      Scan::Mesh::draw<W, H>(pipe, c, mesh, white, arenas.scratch);
     }
     fx.advance_display();
     std::vector<Pixel> banded;
@@ -562,23 +525,21 @@ build_islamic_bake(size_t islamic_idx, Arena &seed_a, Arena &seed_b,
  */
 inline void test_class_bake_borrowed_mode() {
   configure_arenas_default();
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
+  MeshRasterArenas arenas;
   MeshState mesh;
   MeshOps::MeshClassBake owned;
-  if (!build_islamic_bake(0, seed_a, seed_b, geom, mesh, owned,
-                          ISLAMIC_BAKE_PIXEL_WIDTH, 0))
+  if (!build_islamic_bake(0, arenas.seed_a, arenas.seed_b, arenas.geom, mesh,
+                          owned, ISLAMIC_BAKE_PIXEL_WIDTH, 0))
     return;
 
   MeshState borrowed;
-  MeshOps::transform(mesh, borrowed, seed_b,
+  MeshOps::transform(mesh, borrowed, arenas.seed_b,
                      [](const math::Vector &v) { return v; });
   HS_EXPECT_TRUE(!borrowed.topology.is_bound());
   HS_EXPECT_EQ(borrowed.get_topology_size(), mesh.get_topology_size());
 
   MeshOps::MeshClassBake bake;
-  MeshOps::build_mesh_class_bake(borrowed, seed_a, geom,
+  MeshOps::build_mesh_class_bake(borrowed, arenas.seed_a, arenas.geom,
                                  ISLAMIC_BAKE_PIXEL_WIDTH, bake, 0);
 
   HS_EXPECT_EQ(bake.classes.size(), owned.classes.size());
@@ -600,13 +561,12 @@ inline void test_class_bake_borrowed_mode() {
 inline void check_class_bake_census(size_t islamic_idx) {
   HS_CONTEXT("islamic", static_cast<long long>(islamic_idx));
   configure_arenas_default();
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
+  MeshRasterArenas arenas;
 
   MeshState mesh;
   MeshOps::MeshClassBake bake;
-  build_islamic_bake(islamic_idx, seed_a, seed_b, geom, mesh, bake);
+  build_islamic_bake(islamic_idx, arenas.seed_a, arenas.seed_b, arenas.geom,
+                     mesh, bake);
 
   const size_t f_value = mesh.num_faces();
   HS_EXPECT_SIZE_OR_RETURN(bake.face_recs, f_value);
@@ -682,13 +642,12 @@ inline void test_class_bake_registry_capacity() {
   const char *worst_name = "";
   for (size_t i = 0; i < islamic.size(); ++i) {
     HS_CONTEXT(islamic[i].name);
-    Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-    Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-    Arena geom(mr_geom, sizeof(mr_geom));
+    MeshRasterArenas arenas;
 
     MeshState mesh;
     MeshOps::MeshClassBake bake;
-    build_islamic_bake(i, seed_a, seed_b, geom, mesh, bake);
+    build_islamic_bake(i, arenas.seed_a, arenas.seed_b, arenas.geom, mesh,
+                       bake);
 
     HS_EXPECT_EQ(bake.face_recs.size(), mesh.num_faces());
     HS_EXPECT_GT(bake.classes.size(), (size_t)0);
@@ -784,13 +743,11 @@ check_class_lut_render_matches_exact(const MeshState &mesh,
  */
 inline void test_class_lut_render_matches_exact() {
   configure_arenas_default();
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
+  MeshRasterArenas arenas;
 
   MeshState mesh;
   MeshOps::MeshClassBake bake;
-  build_islamic_bake(1, seed_a, seed_b, geom, mesh, bake);
+  build_islamic_bake(1, arenas.seed_a, arenas.seed_b, arenas.geom, mesh, bake);
   check_class_lut_render_matches_exact(mesh, bake, "class lut");
 }
 
@@ -803,13 +760,11 @@ inline void test_class_lut_render_matches_exact() {
  */
 inline void test_class_lut_render_matches_exact_rippled() {
   configure_arenas_default();
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
+  MeshRasterArenas arenas;
 
   MeshState mesh;
   MeshOps::MeshClassBake bake;
-  build_islamic_bake(1, seed_a, seed_b, geom, mesh, bake);
+  build_islamic_bake(1, arenas.seed_a, arenas.seed_b, arenas.geom, mesh, bake);
 
   // The Ricker wavelet's steep slope shears faces at the amplitude ceiling.
   Animation::RippleParams rp;
@@ -842,13 +797,12 @@ struct BakeAccounting {
 inline BakeAccounting bake_with_budget(size_t idx, float pixel_scale,
                                        size_t budget_bytes) {
   configure_arenas_default();
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
+  MeshRasterArenas arenas;
   MeshState mesh;
   MeshOps::MeshClassBake bake;
-  if (!build_islamic_bake(idx, seed_a, seed_b, geom, mesh, bake,
-                          pixel_scale * ISLAMIC_BAKE_PIXEL_WIDTH, budget_bytes))
+  if (!build_islamic_bake(idx, arenas.seed_a, arenas.seed_b, arenas.geom, mesh,
+                          bake, pixel_scale * ISLAMIC_BAKE_PIXEL_WIDTH,
+                          budget_bytes))
     return {};
   BakeAccounting a{};
   a.luts_built = bake.luts_built;
@@ -1056,13 +1010,12 @@ inline void test_polygon_is_concave() {
 inline void check_face_concavity_agrees(size_t islamic_idx) {
   HS_CONTEXT("islamic", static_cast<long long>(islamic_idx));
   configure_arenas_default();
-  Arena seed_a(mr_seed_a, sizeof(mr_seed_a));
-  Arena seed_b(mr_seed_b, sizeof(mr_seed_b));
-  Arena geom(mr_geom, sizeof(mr_geom));
+  MeshRasterArenas arenas;
 
   MeshState mesh;
   MeshOps::MeshClassBake bake;
-  build_islamic_bake(islamic_idx, seed_a, seed_b, geom, mesh, bake);
+  build_islamic_bake(islamic_idx, arenas.seed_a, arenas.seed_b, arenas.geom,
+                     mesh, bake);
 
   constexpr int H = 144;
   const size_t f_value = mesh.num_faces();
@@ -1351,9 +1304,11 @@ inline int run_mesh_raster_tests() {
   HS_RUN(test_solid_fill_covers_faces_and_tiles_sphere);
   HS_RUN(test_wide_face_preserves_near_horizon_interior);
   HS_RUN(test_face_shader_setup_matches_face_index);
-  HS_RUN(test_cube_wireframe_and_fill);
-  HS_RUN(test_dodecahedron_wireframe_and_fill);
-  HS_RUN(test_truncated_icosahedron_wireframe_and_fill);
+  HS_RUN(test_solid_wireframe_and_fill, "cube", Solids::Platonic::cube);
+  HS_RUN(test_solid_wireframe_and_fill, "dodecahedron",
+         Solids::Platonic::dodecahedron);
+  HS_RUN(test_solid_wireframe_and_fill, "truncated icosahedron",
+         Solids::Archimedean::truncated_icosahedron);
   HS_RUN(test_clip_band_matches_full);
   HS_RUN(test_class_bake_census_invariants);
   HS_RUN(test_class_bake_rejects_unbindable_faces);

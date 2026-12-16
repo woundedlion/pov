@@ -31,7 +31,7 @@ from courtyard_bounds import courtyard_box  # noqa: E402
 from pin_landing import dangling_pins  # noqa: E402
 from kicad_env import (  # noqa: E402
     GENERATES, GENERATES_REASON, assert_board_id_label, committed_board_nets,
-    footprint_pose, footprints_by_ref, generate, pad_position, zone_polygon,
+    footprint_pose, footprints_by_ref, generate, pad_position, read, zone_polygon,
 )
 
 PROTOTYPE = committed_project("1.3")
@@ -56,8 +56,8 @@ REV13_GENERATED_PROJECT_FILES = GENERATED_PROJECT_FILES + (
 class PrototypeContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.schematic = sexp.parse_one((PROTOTYPE / "phantasm.kicad_sch").read_text(encoding="utf-8"))
-        cls.board = sexp.parse_one((PROTOTYPE / "phantasm.kicad_pcb").read_text(encoding="utf-8"))
+        cls.schematic = read(PROTOTYPE / "phantasm.kicad_sch")
+        cls.board = read(PROTOTYPE / "phantasm.kicad_pcb")
 
     def test_clipped_silkscreen_moves_connected_linework(self):
         node = sexp.parse_one('''(footprint "fixture" (at 0 10 0)
@@ -115,7 +115,7 @@ class PrototypeContractTests(unittest.TestCase):
     def test_connector_ground_glyphs_clear_adjacent_wires(self):
         for revision in ("1.1", *GENERATION_REVISIONS):
             path = committed_project(revision) / "phantasm.kicad_sch"
-            schematic = sexp.parse_one(path.read_text(encoding="utf-8"))
+            schematic = read(path)
             rows = {58.42, 165.1, 204.47, 232.41} if revision == "1.3" else {58.42, 165.1, 205.74, 233.68}
             if revision == "1.1":
                 rows.add(266.7)
@@ -141,7 +141,7 @@ class PrototypeContractTests(unittest.TestCase):
     def test_teensy_supply_values_clear_adjacent_rows(self):
         for revision in ("1.1", *GENERATION_REVISIONS):
             path = committed_project(revision) / "phantasm.kicad_sch"
-            schematic = sexp.parse_one(path.read_text(encoding="utf-8"))
+            schematic = read(path)
             supplies = {}
             for symbol in F(schematic, "symbol"):
                 x, y = map(float, sexp.val(symbol, "at")[:2])
@@ -163,7 +163,7 @@ class PrototypeContractTests(unittest.TestCase):
         for revision in GENERATION_REVISIONS:
             with self.subTest(revision=revision):
                 path = committed_project(revision) / "phantasm.kicad_sch"
-                schematic = sexp.parse_one(path.read_text(encoding="utf-8"))
+                schematic = read(path)
                 self.assertEqual(sexp.val(schematic, "paper"), ["A2"])
                 for symbol in F(schematic, "symbol"):
                     properties = {prop[1]: prop for prop in F(symbol, "property")}
@@ -184,7 +184,7 @@ class PrototypeContractTests(unittest.TestCase):
             self.assertEqual(float(sexp.val(transceiver, "at")[2]), 180)
 
     def test_transceiver_protection_library_symbol_carries_placement_properties(self):
-        root = sexp.parse_one((PROTOTYPE / "phantasm.kicad_sym").read_text(encoding="utf-8"))
+        root = read(PROTOTYPE / "phantasm.kicad_sym")
         symbol, = [node for node in F(root, "symbol") if node[1] == "CDSOT23-SM712"]
         properties = {prop[1]: prop for prop in F(symbol, "property")}
         self.assertEqual(properties["Footprint"][2], "Package_TO_SOT_SMD:SOT-23")
@@ -200,8 +200,7 @@ class PrototypeContractTests(unittest.TestCase):
     def test_teensy_usb_end_has_a_fabricated_orientation_mark(self):
         for source, footprint in (
                 ("generator", None),
-                ("library", sexp.parse_one((PROTOTYPE / "phantasm.pretty" /
-                                           "Teensy4.0.kicad_mod").read_text(encoding="utf-8"))),
+                ("library", read(PROTOTYPE / "phantasm.pretty" / "Teensy4.0.kicad_mod")),
                 ("board", footprints_by_ref(self.board)["U_MCU"])):
             with self.subTest(source=source):
                 if footprint is None:
@@ -234,8 +233,7 @@ class PrototypeContractTests(unittest.TestCase):
 
     def test_led_resistors_follow_their_output_channels(self):
         for revision, data_pin, clock_pin in (("1.2", "3", "6"), ("1.3", "6", "3")):
-            footprints = footprints_by_ref(sexp.parse_one(
-                committed_board(revision).read_text(encoding="utf-8")))
+            footprints = footprints_by_ref(read(committed_board(revision)))
             nets = committed_board_nets(revision)
             for ref, pin, net in (("R_D1", data_pin, "DATA_SRC"), ("R_D2", clock_pin, "CLK_SRC")):
                 with self.subTest(revision=revision, net=net):
@@ -298,12 +296,12 @@ class PrototypeContractTests(unittest.TestCase):
         jumper = footprints_by_ref(self.board)["JP_TERM"]
         self.assertEqual(sexp.val(mark, "layer"), ["B.SilkS"])
         self.assertEqual(sexp.val(mark, "at")[0], sexp.val(jumper, "at")[0])
-        legacy = sexp.parse_one(committed_board("1.2").read_text(encoding="utf-8"))
+        legacy = read(committed_board("1.2"))
         self.assertNotIn("TERM=CABLE ENDS", [text[1] for text in F(legacy, "gr_text")])
         self.assertNotIn("TERM", [text[1] for text in F(legacy, "gr_text")])
 
     def test_usb_keepout_label_tracks_the_teensy(self):
-        legacy = sexp.parse_one(committed_board("1.2").read_text(encoding="utf-8"))
+        legacy = read(committed_board("1.2"))
         for revision, root in (("1.2", legacy), ("1.3", self.board)):
             with self.subTest(revision=revision):
                 label, = [text for text in F(root, "gr_text") if text[1] == "USB PLUG KEEP-OUT"]
@@ -481,7 +479,7 @@ class RevisionGenerationTests(unittest.TestCase):
 
     def test_inner_planes_pass_between_teensy_header_pads(self):
         for project in (self.rev_12, self.prototype):
-            root = sexp.parse_one((project / "phantasm.kicad_pcb").read_text(encoding="utf-8"))
+            root = read(project / "phantasm.kicad_pcb")
             teensy = footprints_by_ref(root)["U_MCU"]
             rows = {}
             for pad in F(teensy, "pad"):

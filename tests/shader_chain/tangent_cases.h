@@ -86,9 +86,8 @@ inline void test_tangent_integer_controls() {
   HS_EXPECT_EQ(requested_param(effect, "field.term-1-m"), 0.0f);
   HS_EXPECT_EQ(effect.updateParameter("wave.order", 6.0f),
                ParamSetResult::APPLIED);
-  const auto &program = ShaderChainWhiteBox::program(effect);
-  const auto &params = *reinterpret_cast<const In::Op::RossbyHaurwitzParams *>(
-      program.param_block(1));
+  auto &program = ShaderChainWhiteBox::program(effect);
+  const auto &params = param_as<In::Op::RossbyHaurwitzParams>(program, 1);
   const auto field = In::Op::DisplaceRossbyHaurwitz::field(params, 0.0f);
   HS_EXPECT_EQ(field.term(1).term.l, 8);
   HS_EXPECT_EQ(field.term(1).term.m, 7);
@@ -657,15 +656,12 @@ inline void test_potential_invariant_drift_clock() {
         {"field.term-1-amplitude", 1.0f},
         {"field.drift", 0.05f}};
     HS_EXPECT_EQ(effect.update_parameters(controls), ParamSetResult::APPLIED);
-    const auto &program = ShaderChainWhiteBox::program(effect);
-    const auto &params =
-        *reinterpret_cast<const In::Op::PotentialDisplaceParams *>(
-            program.param_block(0));
+    auto &program = ShaderChainWhiteBox::program(effect);
+    const auto &params = param_as<In::Op::PotentialDisplaceParams>(program, 0);
     const auto before = In::Op::DisplacePotential::prepare({}, params, {});
     for (int frame = 0; frame < 3; ++frame)
       ShaderChainWhiteBox::advance_without_render(effect);
-    const auto &state =
-        *static_cast<const In::Op::FieldPhaseState *>(program.state_block(0));
+    const auto &state = state_as<In::Op::FieldPhaseState>(program, 0);
     HS_EXPECT_NEAR(state.phase, 0.15f, 1e-7f);
     const auto after = In::Op::DisplacePotential::prepare({}, params, state);
     float movement = 0;

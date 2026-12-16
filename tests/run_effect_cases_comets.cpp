@@ -12,8 +12,8 @@
 namespace hs_test::effects_tests {
 
 void run_comets_cases() {
-  HS_RUN(CometsWhiteBox::check_paths_close);
-  HS_RUN(CometsWhiteBox::check_births_skip_earlier_columns);
+  HS_RUN(CometsWhiteBox::test_paths_close);
+  HS_RUN(CometsWhiteBox::test_births_skip_earlier_columns);
   HS_RUN(run_case, test_comets_rollover_skipped_mid_wipe);
   HS_RUN(run_case, test_comets_wipe_shades_at_column_time);
   HS_RUN(run_case, test_comets_wipe_history);

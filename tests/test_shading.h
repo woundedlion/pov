@@ -272,49 +272,45 @@ struct StubPalette {
 
 // --- shade_mesh_topology (segue overload) -----------------------------------
 
-/**
- * @brief Segue policy stub: fill() scales depth by cover, grade() stamps the
- *        green channel so the routing is observable, opacity() a fixed value.
- */
+/** @brief Encodes remapped depth in the palette lookup and phase in green. */
 struct StubSegue {
   float cover;
-  float op;
-  float fill(float t, float) const { return cover * t; }
-  Color4 grade(Color4 c, float) const {
-    c.color.g = 777;
+  float fill(float &t, float phase) const {
+    const float coverage = cover * t * (1.0f - phase);
+    t *= 0.5f;
+    return coverage;
+  }
+  Color4 grade(Color4 c, float phase) const {
+    c.color.g = static_cast<uint16_t>(phase * 1000.0f);
     return c;
   }
-  float opacity(float) const { return op; }
+  float opacity(float phase) const { return phase; }
 };
 
-/**
- * @brief Verifies the face-hoisted segue shade_mesh_topology overload
- *        routes depth/cover/grade/opacity: a
- *        non-positive cover culls to transparent, otherwise the face's palette
- *        color is graded and alpha becomes cover * opacity.
- */
+/** @brief Segue shading culls empty coverage and routes remapped depth and phase. */
 inline void test_shade_mesh_topology_segue() {
   StubPalette palette;
   palette.id = 3;
 
   Fragment f;
   f.v1 = -0.5f;
-  f.size = 1.0f; // fragment_edge_dist = 0.5
-
-  StubSegue culler{0.0f, 1.0f};
-  Color4 culled = shade_mesh_topology(f, palette, 1.0f, culler, 0.0f);
+  f.size = 1.0f;
+  constexpr float PHASE = 0.375f;
+  const auto culled =
+      shade_mesh_topology(f, palette, 1.0f, StubSegue{0.0f}, PHASE);
   HS_EXPECT_NEAR(culled.alpha, 0.0f, 1e-6f);
   HS_EXPECT_EQ(culled.color.r, 0);
 
-  StubSegue pass{1.0f, 0.8f};
-  Color4 out = shade_mesh_topology(f, palette, 1.0f, pass, 0.0f);
-  HS_EXPECT_EQ(out.color.r, 500);
+  const StubSegue pass{1.0f};
+  Color4 out = shade_mesh_topology(f, palette, 1.0f, pass, PHASE);
+  HS_EXPECT_EQ(out.color.r, 250);
   HS_EXPECT_EQ(out.color.b, 3);
-  HS_EXPECT_EQ(out.color.g, 777); // grade() stamped
-  HS_EXPECT_NEAR(out.alpha, .4f, 1e-6f);
-  out = shade_mesh_topology(f, palette, 4.f, pass, 0.f);
-  HS_EXPECT_EQ(out.color.r, 1000);
-  HS_EXPECT_NEAR(out.alpha, .8f, 1e-6f);
+  HS_EXPECT_EQ(out.color.g, 375);
+  HS_EXPECT_NEAR(out.alpha, 0.5f * (1.0f - PHASE) * PHASE, 1e-6f);
+  out = shade_mesh_topology(f, palette, 4.0f, pass, PHASE);
+  HS_EXPECT_EQ(out.color.r, 500);
+  HS_EXPECT_EQ(out.color.g, 375);
+  HS_EXPECT_NEAR(out.alpha, (1.0f - PHASE) * PHASE, 1e-6f);
 }
 
 // --- shade_mesh_topology (direct non-segue overload) ------------------------

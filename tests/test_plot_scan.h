@@ -27,7 +27,7 @@
 #include "tests/plot_scan/planar_metric.h"
 #include "tests/plot_scan/single_pass.h"
 #include "tests/plot_scan/planar_chords.h"
-#include "tests/plot_scan/temporal_seam.h"
+#include "tests/plot_scan/projected_entry.h"
 #include "tests/plot_scan/timed_mesh.h"
 #include "tests/plot_scan/column_cull.h"
 #include "tests/plot_scan/temporal_poses.h"

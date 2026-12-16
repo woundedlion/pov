@@ -150,7 +150,7 @@ protected branch's `CI green` status is the authoritative correctness gate.
   `eslint.config.mjs` changes, and, when the profile archive, its validator or
   its effect roster inputs change, the archive structure and coverage gate
   using the pinned Node version. Every file is read as of `<tip>`. It also
-  fails when the range adds an `HS_CHECK` whose text the base lacks, unless a
+  fails when the range adds an `HS_CHECK` site (including a copy), unless a
   case registered in `tests/death/registry.h` pins it or a `// no death case: <reason>`
   comment on its line or the line above waives it (a host-unreachable guard).
 - **`.githooks/pre-push`** — checks new guards in each pushed range the same

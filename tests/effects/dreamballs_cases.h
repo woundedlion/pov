@@ -155,7 +155,7 @@ struct DreamBallsWhiteBox {
   }
 
   /** @brief Bhaskara orbit captures satisfy their displacement and chord bounds. */
-  static void check_orbit_bounds() {
+  static void test_orbit_bounds() {
     float worst_ratio = 0.0f;
     const auto base = math::Vector(0.3f, 0.8f, 0.5f).normalized();
     const auto tangent = math::tangent_axis(base);
@@ -740,7 +740,7 @@ inline void test_dreamballs_column_work_is_bounded() {
            .frozen_geometry = stationary});
       float energy = 0.0f;
       for (float value : pixels) {
-        HS_EXPECT(std::isfinite(value), "frame luminance is finite");
+        HS_EXPECT(std::isfinite(value), "frame channel mean is finite");
         energy += value;
       }
       const auto &counts = Spacetime::geometry_counters;

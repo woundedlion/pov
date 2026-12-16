@@ -438,12 +438,8 @@ struct MindSplatterWhiteBox {
   }
   /** @brief Drives one choreography-origin preset advance. */
   template <int W, int H> static void advance_preset(MindSplatter<W, H> &ms) {
-    HS_CHECK(try_advance_preset(ms),
+    HS_CHECK(ms.advance_preset(),
              "MindSplatter automatic preset advance failed");
-  }
-  template <int W, int H>
-  static bool try_advance_preset(MindSplatter<W, H> &ms) {
-    return ms.advance_preset();
   }
   template <int W, int H>
   static bool transition_active(const MindSplatter<W, H> &ms) {
@@ -477,12 +473,9 @@ struct MindSplatterWhiteBox {
   static size_t preset_index(const MindSplatter<W, H> &ms) {
     return ms.getPresetIndex();
   }
-  template <int W, int H> static constexpr size_t preset_count() {
-    return MindSplatter<W, H>::PRESETS.size();
-  }
   template <int W, int H>
   static size_t preset_count(const MindSplatter<W, H> &) {
-    return preset_count<W, H>();
+    return MindSplatter<W, H>::PRESETS.size();
   }
   template <int W, int H>
   static void use_reference_signed_axis_physics(MindSplatter<W, H> &ms,

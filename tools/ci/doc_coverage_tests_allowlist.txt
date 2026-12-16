@@ -74,12 +74,12 @@ tests/plot_scan/multiline_draw.h
 tests/plot_scan/particles.h
 tests/plot_scan/planar_chords.h
 tests/plot_scan/planar_metric.h
+tests/plot_scan/projected_entry.h
 tests/plot_scan/raster_fixture.h
 tests/plot_scan/rasterize.h
 tests/plot_scan/ring.h
 tests/plot_scan/row_spans.h
 tests/plot_scan/sampling_fixture.h
-tests/plot_scan/temporal_seam.h
 tests/plot_scan/timed_mesh.h
 tests/pole_geometry_test_util.h
 tests/pov_tiling_test_util.h

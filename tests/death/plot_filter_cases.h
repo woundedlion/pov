@@ -11,6 +11,7 @@
 #include "tests/death/fixtures.h"
 #include "core/render/placement_binding.h"
 #include "core/render/plot/column_chain.h"
+#include "core/render/plot/mesh.h"
 #include "core/render/plot/polyline.h"
 #include "core/render/plot/raster.h"
 
@@ -203,6 +204,15 @@ inline void case_plot_mesh_vertex_over_capacity() {
   Pipeline<W, H> pipe;
   Plot::Mesh::draw<W, H>(pipe, c, mesh, [](const math::Vector &, Fragment &) {
   }); // index 130 -> trap
+}
+
+/** @brief A face cannot claim more indices than the mesh stores. */
+inline void case_plot_mesh_face_span_overflow() {
+  OverCapacityMockMesh mesh;
+  mesh.fc[0] = opaque<uint8_t>(3);
+  mesh.fi[1] = 1;
+  TriangularBitset<Plot::Mesh::DEDUP_CAPACITY> visited;
+  Plot::Mesh::for_each_unique_edge(mesh, visited, [](int, int) {});
 }
 
 /** @brief Timed mesh edges reject a start index outside the vertex pool. */

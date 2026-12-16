@@ -2543,12 +2543,7 @@ inline void test_shader_chain_knotwork_strand_half_width() {
             const math::Vector dir_out =
                 (mid * cosf(sign * probe_out) + normal * sinf(sign * probe_out))
                     .normalized();
-            const auto nf = solid_face_detail::nearest_face(
-                dir_out,
-                [&](uint8_t idx) -> const math::Vector & {
-                  return tbl.faces[idx].selector;
-                },
-                tbl.antipodes, tbl.pair_count, tbl.face_count);
+            const auto nf = tbl.select_face(dir_out);
             if (nf.index != f)
               continue;
             if (sample_at(sign * probe_out) > 0.01f)
@@ -2766,21 +2761,13 @@ inline void test_shader_chain_knotwork_vertex_loop_width_and_seam() {
   bool checked_seam = false;
   uint8_t prev_face = 255;
   math::Vector prev_center{};
-  const auto nearest = [&](const math::Vector &dir) {
-    return solid_face_detail::nearest_face(
-        dir,
-        [&](uint8_t idx) -> const math::Vector & {
-          return tbl.faces[idx].selector;
-        },
-        tbl.antipodes, tbl.pair_count, tbl.face_count);
-  };
   for (int step = 0; step < 72; ++step) {
     const float ang =
         math::TWO_PI_F * static_cast<float>(step) * (1.0f / 72.0f);
     const math::Vector tangent = t0 * cosf(ang) + t1 * sinf(ang);
     const math::Vector dir_ring =
         (v_axis * cosf(psi_loop) + tangent * sinf(psi_loop)).normalized();
-    const auto nf = nearest(dir_ring);
+    const auto nf = tbl.select_face(dir_ring);
     const uint8_t cur_sides = tbl.faces[nf.index].sides;
 
     if (prev_face != 255 && cur_sides != tbl.faces[prev_face].sides &&
@@ -2788,13 +2775,13 @@ inline void test_shader_chain_knotwork_vertex_loop_width_and_seam() {
       auto a = prev_center, b = dir_ring;
       for (int i = 0; i < 8; ++i) {
         const auto mid = (a + b).normalized();
-        if (nearest(mid).index == prev_face)
+        if (tbl.select_face(mid).index == prev_face)
           a = mid;
         else
           b = mid;
       }
-      HS_EXPECT_EQ(nearest(a).index, prev_face);
-      HS_EXPECT_EQ(nearest(b).index, nf.index);
+      HS_EXPECT_EQ(tbl.select_face(a).index, prev_face);
+      HS_EXPECT_EQ(tbl.select_face(b).index, nf.index);
       const auto s_a = Model::run({a, 0.0f}, {}, params, prep);
       const auto s_b = Model::run({b, 0.0f}, {}, params, prep);
       HS_EXPECT_GT(s_a.coverage, 0.95f);

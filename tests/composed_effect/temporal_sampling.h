@@ -19,121 +19,6 @@
 
 namespace hs_test::composed_effect_tests {
 
-/** @brief Output and fragment read remain compatible in either edit order. */
-inline void test_knotwork_fragment_edits() {
-  using FX = Knotwork<SMALL_W, SMALL_H>;
-  using Read = Pullback::Transfer::FragmentCoordinateParams;
-  constexpr float CELL = static_cast<float>(Pattern::KnotworkOutput::CELL_GLOW);
-  constexpr float RIBBONS =
-      static_cast<float>(Pattern::KnotworkOutput::RIBBONS);
-  const FreshGlobals globals;
-  auto effect = std::make_unique<FX>();
-  effect->init();
-  const char *output =
-      effect->getParameters().find("output") ? "output" : "source.output";
-  const auto write = [&](const char *key, float value, bool allowed = true) {
-    HS_EXPECT_EQ(effect->updateParameter(key, value),
-                 allowed ? ParamSetResult::APPLIED
-                         : ParamSetResult::INADMISSIBLE);
-    HS_EXPECT_TRUE(FX::valid_params(effect->serialize_parameters().params));
-  };
-  for (float mode : {CELL, RIBBONS}) {
-    for (auto read :
-         {Read::IDENTITY, Read::PROGRESS, Read::SEGMENT, Read::DEPTH}) {
-      const bool allowed =
-          read == Read::IDENTITY || ((mode == CELL) == (read == Read::DEPTH));
-      write("coordinate.read", Read::IDENTITY);
-      write(output, mode);
-      write("coordinate.read", read, allowed);
-      write("coordinate.read", Read::IDENTITY);
-      write(output, read == Read::DEPTH ? CELL : RIBBONS);
-      write("coordinate.read", read);
-      write(output, mode, allowed);
-    }
-  }
-}
-
-/** @brief Knotwork scales latitude and changes solids at zero height. */
-inline void test_knotwork_collapse() {
-  using FX = Knotwork<SMALL_W, SMALL_H>;
-  const FreshGlobals globals;
-  pin_frame_clock(0);
-  auto effect = std::make_unique<FX>();
-  effect->init();
-  const int frames =
-      std::get<Segue::Preset::Collapse>(FX::preset_departure(0)).frames;
-  HS_EXPECT_GT(frames, 0);
-  const int quarter = (frames + 2) / 4;
-  draw_pinned_frame(*effect, 0);
-  HS_EXPECT_TRUE(effect->start_document_transition(0, 1));
-  for (int tick = 1; tick <= frames; ++tick) {
-    draw_pinned_frame(*effect, tick);
-    const auto source =
-        effect->frame_for_test().params.template get<"source">();
-    HS_EXPECT_EQ(source.solid, FX::preset(2 * tick < frames ? 0 : 1)
-                                   .params.template get<"source">()
-                                   .solid);
-    const int distance = std::abs(frames - 2 * tick);
-    const bool closed = distance == 0;
-    const bool full = tick == frames;
-    if (tick != quarter && tick != frames - quarter && !closed && !full)
-      continue;
-    const float height = float(distance) / frames;
-    const auto rows = effect->screen_rows();
-    bool lit = false;
-    bool outer_lit = false;
-    constexpr float EQUATOR = 0.5f * math::PI_F;
-    for (int y = 0; y < SMALL_H; ++y) {
-      const float phi = math::y_to_phi<SMALL_H>(y);
-      const float offset = phi - EQUATOR;
-      const bool outer = fabsf(offset) > 0.5f * EQUATOR;
-      if (closed || full) {
-        HS_EXPECT_EQ(rows.contains(y), full);
-      } else {
-        const float source_offset = offset / height;
-        if (fabsf(fabsf(source_offset) - EQUATOR) > 1e-5f)
-          HS_EXPECT_EQ(rows.contains(y), fabsf(source_offset) < EQUATOR);
-        if (rows.contains(y))
-          HS_EXPECT_NEAR(rows.cos_phi[y], cosf(EQUATOR + source_offset), 1e-5f);
-      }
-      for (int x = 0; x < SMALL_W; ++x) {
-        const Pixel pixel = effect->display_buffer()[y * SMALL_W + x];
-        if (pixel.r || pixel.g || pixel.b) {
-          HS_EXPECT_TRUE(rows.contains(y));
-          lit = true;
-          outer_lit |= outer;
-        }
-      }
-    }
-    HS_EXPECT_EQ(lit, !closed);
-    if (full)
-      HS_EXPECT_TRUE(outer_lit);
-  }
-}
-
-/** @brief Knotwork prepares a single geometry across a weave edit. */
-inline void test_knotwork_frame_geometry() {
-  using FX = Knotwork<SMALL_W, SMALL_H>;
-  const FreshGlobals globals;
-  FX::FrameState from{};
-  auto to = from;
-  from.params.template get<"source">().weave = 0.0f;
-  to.params.template get<"source">().weave = 1.0f;
-  to.params.template get<"source">().border = 0.5f;
-  const Pullback::FrameInterval interval(from, to);
-  auto store = std::make_unique<Pullback::Source::SphereKnotworkStore>();
-  store->refresh(from.params.template get<"source">());
-  int builds = 0;
-  for (int column = 1; column <= 144; ++column) {
-    const auto sampled = interval.at(column / 144.0f);
-    const auto &source = sampled.params.template get<"source">();
-    HS_EXPECT_EQ(source.weave, 1.0f);
-    HS_EXPECT_EQ(source.border, 0.5f);
-    builds += store->refresh(source);
-  }
-  HS_EXPECT_EQ(builds, 1);
-}
-
 /** @brief Samples spatial state and clocks between consecutive frame endpoints.
  * @tparam Frame Composed temporal frame context.
  * @param from Previous frame, with retained palette and hue tables.
@@ -786,7 +671,7 @@ inline void test_temporal_equal_palettes_color_as_current() {
   effect.draw_frame();
   effect.advance_display();
   const auto current = effect.frame_for_test();
-  Spacetime::FrameHistory<FX::FrameState, true, true> history;
+  ComposedHistory<FX> history;
   history.capture(current, persistent_arena);
   using PathPalette = Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
       FX::Binding, Pullback::Color::BrightnessEnvelope::CUP>>;
@@ -829,7 +714,7 @@ inline void test_temporal_moving_families_interpolate() {
   effect.draw_frame();
   effect.advance_display();
   const auto current = effect.frame_for_test();
-  Spacetime::FrameHistory<FX::FrameState, true, true> history;
+  ComposedHistory<FX> history;
   history.capture(current, persistent_arena);
   auto moved = current;
   moved.params.template get<"modulation">().modulation.mechanic.amount += 0.25f;
@@ -922,7 +807,7 @@ inline void test_temporal_owned_resources() {
   effect.draw_frame();
   effect.advance_display();
   const auto current = effect.frame_for_test();
-  Spacetime::FrameHistory<FX::FrameState, true, true> history;
+  ComposedHistory<FX> history;
   history.capture(current, persistent_arena);
   HS_EXPECT_TRUE(history.previous.palette != current.palette);
   HS_EXPECT_TRUE(
@@ -972,34 +857,6 @@ inline void test_temporal_owned_resources() {
       history.resources.template get<"modulation">().modulation.config ==
       recipe);
   HS_EXPECT_TRUE(history.previous.palette->get(0.4f).color == palette);
-}
-
-/**
- * @brief Prepares and binds two modulation endpoints at specified phases.
- * @tparam Key Modulation resource key.
- * @tparam Owner Modulation resource owner.
- * @tparam Frame Composed frame type.
- * @param from Previous frame.
- * @param to Current frame.
- * @param config Modulation configuration shared by both frames.
- * @param previous Storage borrowed by the previous frame.
- * @param current Storage borrowed by the current frame.
- * @param phase_from Previous phase in turns.
- * @param phase_to Current phase in turns.
- */
-template <Pullback::ResourceKey Key, typename Owner, typename Frame>
-inline void bind_modulation_endpoints(
-    Frame &from, Frame &to, const Pullback::Modulation::Config &config,
-    Owner &previous, Owner &current, float phase_from, float phase_to) {
-  auto clock = Pullback::Modulation::init(config);
-  clock.phase.phase_turns = phase_from;
-  previous.prepare(config, clock);
-  clock.phase.phase_turns = phase_to;
-  current.prepare(config, clock);
-  from.params.template get<Key>().modulation = config;
-  to.params.template get<Key>().modulation = config;
-  from.resources.template get<Key>().modulation = &previous.prepared;
-  to.resources.template get<Key>().modulation = &current.prepared;
 }
 
 /** @brief Topology intervals select the current prepared endpoint. */
@@ -1144,7 +1001,7 @@ inline void test_gridspace_column_basis_geometry() {
   effect.init();
   effect.draw_frame();
   effect.advance_display();
-  Spacetime::FrameHistory<FX::FrameState, true, true> history;
+  ComposedHistory<FX> history;
   float maximum_error = 0.0f;
   for (int step = 0; step < 8; ++step) {
     history.capture(effect.frame_for_test(), persistent_arena);
@@ -1218,7 +1075,7 @@ inline void test_gridspace_canonical_columns() {
   effect.init();
   effect.draw_frame();
   effect.advance_display();
-  Spacetime::FrameHistory<FX::FrameState, true, true> history;
+  ComposedHistory<FX> history;
   int maximum_error = 0;
   int worst_step = 0, worst_x = 0, worst_y = 0;
   for (int step = 0; step <= 46; ++step) {
@@ -1270,7 +1127,7 @@ inline void test_gridspace_temporal_pixels() {
   effect.init();
   effect.draw_frame();
   effect.advance_display();
-  Spacetime::FrameHistory<FX::FrameState, true, true> history;
+  ComposedHistory<FX> history;
   history.capture(effect.frame_for_test(), persistent_arena);
   effect.set_clip(3, 17, 39, 83);
   effect.draw_frame();
@@ -1325,12 +1182,6 @@ inline void test_gridspace_temporal_pixels() {
     }
   }
 }
-
-/** @brief Composed history type of an effect.
- * @tparam FX Composed effect specialization. */
-template <typename FX>
-using ComposedHistory = Spacetime::FrameHistory<typename FX::FrameState, true,
-                                                FX::HUE_ROTATION_LUT>;
 
 /**
  * @brief Authored effects retain endpoints across clipped draws and runtime toggles.

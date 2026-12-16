@@ -57,9 +57,7 @@ inline void test_world_trails_int16_quantization_roundtrip() {
                  ++emitted;
                });
   HS_EXPECT_EQ(emitted, 1);
-  HS_EXPECT_NEAR(decoded.x, v0.x, 0.5f / 32767.0f + 1e-7f);
-  HS_EXPECT_NEAR(decoded.y, v0.y, 0.5f / 32767.0f + 1e-7f);
-  HS_EXPECT_NEAR(decoded.z, v0.z, 0.5f / 32767.0f + 1e-7f);
+  HS_EXPECT_VEC(decoded, v0, SNORM3_COMPONENT_BOUND);
 }
 
 /**
@@ -121,13 +119,10 @@ inline void test_world_trails_capacity_evicts_one_slot() {
                  decoded.push_back(v);
                });
   HS_EXPECT_SIZE_OR_RETURN(decoded, CAP);
-  constexpr float TOLERANCE = 0.5f / 32767.0f + 1e-7f;
   auto matches = [&](const math::Vector &want) {
     int n = 0;
     for (const math::Vector &v : decoded)
-      if (std::abs(v.x - want.x) <= TOLERANCE &&
-          std::abs(v.y - want.y) <= TOLERANCE &&
-          std::abs(v.z - want.z) <= TOLERANCE)
+      if (approx_vec(v, want, SNORM3_COMPONENT_BOUND))
         ++n;
     return n;
   };

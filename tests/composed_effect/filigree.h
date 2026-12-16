@@ -430,7 +430,9 @@ public:
 };
 
 /// Filigree's solids, morphing within the persistent budget.
-using FiligreeSolidsMorph = TilingMorphProbe<52, 50>;
+using FiligreeSolidsMorph = TilingMorphProbe<
+    FiligreeProbe::FX::preset(0).params.template get<"source">().solid,
+    FiligreeProbe::FX::preset(1).params.template get<"source">().solid>;
 /// Two derived solids whose endpoint block cannot fit the persistent budget.
 using OversizedSolidsMorph = TilingMorphProbe<36, 38>;
 

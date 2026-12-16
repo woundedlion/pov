@@ -23,7 +23,7 @@ namespace hs_test::effects_tests {
 /// Access to the weave's preset, geometry and shading internals.
 struct PlacedRingFieldWhiteBox {
   /// Frame-end lengths accompany arc fractions even on moving edges.
-  static void check_forward_registers() {
+  static void test_forward_registers() {
     reset_globals();
     const ScopedTemporalSampling sampling(true);
     PlacedRingField<96, 20> effect;
@@ -164,7 +164,7 @@ private:
 
 public:
   /// The two starts and the two ends at each crossing form separate strands.
-  static void check_strand_walk() {
+  static void test_strand_walk() {
     using Solid = Solids::BaseMesh;
     reset_globals();
     const ScopedTemporalSampling sampling(false);
@@ -244,7 +244,7 @@ public:
   }
 
   /// Frozen bands follow the source through the display-space hexagonal field.
-  static void check_forward_material() {
+  static void test_forward_material() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
     FX effect;
@@ -328,7 +328,7 @@ public:
   }
 
   /// Checks the cube weave's medial crossings and edge midpoints.
-  static void check_medial_crossings() {
+  static void test_medial_crossings() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
     PlacedRingField<96, 20> effect;
@@ -374,7 +374,7 @@ public:
   }
 
   /// Checks that crossing envelopes fade each underpass.
-  static void check_underpass_shading() {
+  static void test_underpass_shading() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
     PlacedRingField<96, 20> effect;
@@ -414,7 +414,7 @@ public:
   }
 
   /// Checks angular underpass width and shared crossing limits.
-  static void check_angular_fade_width() {
+  static void test_angular_fade_width() {
     reset_globals();
     const ScopedTemporalSampling sampling(false);
     using FX = PlacedRingField<96, 20>;
@@ -488,7 +488,7 @@ public:
   }
 
   /// Checks topology and visibility for the selectable solids.
-  static void check_registry_solids() {
+  static void test_registry_solids() {
     constexpr int W = 96, H = 20;
     reset_globals();
     const ScopedTemporalSampling sampling(false);

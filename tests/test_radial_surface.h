@@ -7,6 +7,7 @@
 /** @file test_radial_surface.h
  * @brief First-arrival queries against independent swept-edge intersections. */
 
+#include "core/render/plot/contour_layout.h"
 #include "core/render/plot/shapes.h"
 #include <algorithm>
 #include <array>
@@ -638,18 +639,12 @@ inline void test_radial_surface_fold_visibility() {
   Surface surface;
   surface.bind(scratch_arena_a, 7, .382f, N);
   auto *knots = scratch_arena_a.allocate_n<Surface::Knot>(N + 1);
-  constexpr float DENSITY_FLOOR = .5f;
-  constexpr float BREAK_ANGLE = math::PI_F / 6;
-  constexpr float DENSITY_INTEGRAL = 1.1278247916f;
-  constexpr float BREAK_QUANTILE =
-      DENSITY_FLOOR * BREAK_ANGLE / DENSITY_INTEGRAL;
   uint32_t segments = 0, visible = 0;
   float longest = 0, max_gap = 0;
   for (int phase = 0; phase < 64; ++phase) {
     for (int i = 0; i <= N; ++i) {
       const float u = float(i) / N;
-      const float r = u < BREAK_QUANTILE ? u * DENSITY_INTEGRAL / DENSITY_FLOOR
-                                         : acosf(DENSITY_INTEGRAL * (1 - u));
+      const float r = math::PI_F * Plot::screen_balanced_radius_t(.5f * u);
       const float p = sinf(math::PI_F * u + phase * math::TWO_PI_F / 64);
       knots[i] = {r * cosf(p), r * sinf(p), p};
     }

@@ -4,12 +4,13 @@
 """Check death-case registration, literal death-pin uniqueness and
 cross-directory breadcrumb aliases, and reject raw assert() in guard sources.
 
-With --new-guards BASE TIP, instead fail when TIP adds an always-on guard whose
-text BASE contains nowhere and no death case pins.
+With --new-guards BASE TIP, require a death case or waiver for each additional
+always-on guard site. A guard moved from BASE counts once.
 """
 
 import argparse
 import ast
+from collections import Counter
 from pathlib import Path
 import re
 import subprocess
@@ -263,29 +264,46 @@ def new_guards(repo, base, tip):
     """List "path:line: guard" for each guard tip adds over base that no case pins."""
     directories = blobs(repo, tip, ["tests/guard_directories.txt"])[
         "tests/guard_directories.txt"].split()
-    changed = [path for path in git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=AM",
+    changed = [path for path in git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=AMD",
                                     base, tip, "--", *directories).splitlines()
                if path.endswith(SOURCE_SUFFIXES)]
     if not changed:
         return []
-    bearing = [hit.split(":", 1)[1] for hit in git(
-        repo, "grep", "-l", "-E", r"HS_(CHECK|AUDIT_CHECK|ASSERT_BLOCK_ALIVE)|check_fail", base, "--",
-        *directories).splitlines()]
-    base_sources = blobs(repo, base, [p for p in bearing if p.endswith(SOURCE_SUFFIXES)])
-    existing = {compact(guard)
-                for text in base_sources.values()
-                for offset, guard in guard_sites(text)
-                if not text.startswith(AUDIT_GUARDS, offset)}
+    base_sources = blobs(repo, base, changed)
+    tip_sources = blobs(repo, tip, changed)
+    removed = Counter()
+    added = []
+    for path in changed:
+        before = base_sources.get(path, "")
+        after = tip_sources.get(path, "")
+        existing = Counter(compact(guard) for offset, guard in guard_sites(before)
+                           if not before.startswith(AUDIT_GUARDS, offset))
+        for offset, guard in guard_sites(after):
+            if after.startswith(AUDIT_GUARDS, offset):
+                continue
+            key = compact(guard)
+            if existing[key]:
+                existing[key] -= 1
+            else:
+                added.append((path, offset, guard))
+        removed.update(existing)
+
     case_pins = pins(death_registration_text(lambda path: blobs(repo, tip, [path])[path]))
     missing = []
-    for path, text in blobs(repo, tip, changed).items():
-        renames = renamed_guards(base_sources.get(path, ""), text, path)
-        for offset, guard in guard_sites(text):
-            if text.startswith(AUDIT_GUARDS, offset) or compact(guard) in existing or compact(guard) in renames or waived(text, offset):
-                continue
-            if any(file == path and guard_matches(guard, pin) for _, file, pin in case_pins):
-                continue
-            missing.append(f"{path}:{text.count(chr(10), 0, offset) + 1}: {guard}")
+    renames = {}
+    for path, offset, guard in added:
+        key = compact(guard)
+        if removed[key]:
+            removed[key] -= 1
+            continue
+        text = tip_sources[path]
+        if path not in renames:
+            renames[path] = renamed_guards(base_sources.get(path, ""), text, path)
+        if key in renames[path] or waived(text, offset):
+            continue
+        if any(file == path and guard_matches(guard, pin) for _, file, pin in case_pins):
+            continue
+        missing.append(f"{path}:{text.count(chr(10), 0, offset) + 1}: {guard}")
     return missing
 
 

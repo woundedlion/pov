@@ -110,72 +110,6 @@ inline PolyMesh build_index(size_t index, Arena &geom) {
   return Solids::finalize_solid(Solids::get_entry(index).generate(a, b), geom);
 }
 
-// ---------------------------------------------------------------------------
-// Registry integrity: spherical families (Platonic, Archimedean, Catalan).
-// ---------------------------------------------------------------------------
-
-/**
- * @brief Verifies every simple (Platonic/Archimedean) entry builds to a valid
- *        mesh whose vertices sit on the unit sphere within 1e-3.
- */
-inline void test_simple_registry_solids_are_spherical_and_valid() {
-  for (size_t i = 0; i < Solids::Collections::get_simple_solids().size(); ++i) {
-    Arena geom(solids_geom_a, sizeof(solids_geom_a));
-    PolyMesh m = build_index(i, geom);
-    conway_tests::check_basic_invariants(m);
-  }
-}
-
-/**
- * @brief Verifies every Catalan entry builds to a valid mesh whose vertices sit
- *        on the unit sphere within 1e-3.
- * @details Catalan indices follow the simple-solid block in the registry.
- */
-inline void test_catalan_registry_solids_are_spherical_and_valid() {
-  const size_t base = Solids::Collections::get_simple_solids().size();
-  for (size_t k = 0; k < Solids::Collections::get_catalan_solids().size();
-       ++k) {
-    Arena geom(solids_geom_a, sizeof(solids_geom_a));
-    PolyMesh m = build_index(base + k, geom);
-    conway_tests::check_basic_invariants(m);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Registry integrity: Islamic patterns, structural checks.
-// ---------------------------------------------------------------------------
-
-/**
- * @brief Verifies every Islamic-pattern entry builds a structurally valid mesh
- *        with unit-sphere vertices.
- * @details Islamic indices follow the simple + Catalan blocks in the registry.
- */
-inline void test_islamic_registry_solids_are_valid() {
-  const size_t base = islamic_base();
-  for (size_t k = 0; k < Solids::Collections::get_islamic_solids().size();
-       ++k) {
-    Arena geom(solids_geom_a, sizeof(solids_geom_a));
-    PolyMesh m = build_index(base + k, geom);
-    conway_tests::check_basic_invariants(m);
-  }
-}
-
-/**
- * @brief Verifies Islamic-pattern solids satisfy the longest-to-median
- *        geodesic edge bound (check_no_sliver_edges).
- * @details A hankin contact angle near a resonance slings star points far
- *          from their corners, producing sliver faces.
- */
-inline void test_islamic_solids_have_no_sliver_edges() {
-  const size_t base = islamic_base();
-  for (size_t k = 0; k < Solids::Collections::get_islamic_solids().size();
-       ++k) {
-    Arena geom(solids_geom_a, sizeof(solids_geom_a));
-    PolyMesh m = build_index(base + k, geom);
-    check_no_sliver_edges(m);
-  }
-}
-
 /**
  * @brief Computes the corner angle by arccosine in double precision from the
  *        mesh's float vertices.
@@ -307,19 +241,12 @@ inline void test_registry_global_index_layout() {
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Builds the registry entry at `index`, derives its half-edge mesh, and
- *        asserts the Euler characteristic V - E + F == 2.
- * @param index Registry entry index to check.
- * @param expected_V,expected_E,expected_F Optional exact counts; -1 (the
- *        default) skips a given check.
- * @details Edges are counted as half_edges/2. Outward winding is asserted too.
+ * @brief Checks paired half-edges and the Euler characteristic.
+ * @param m Registry mesh.
+ * @param expected_V,expected_E,expected_F Optional exact vertex, edge and face counts.
  */
-inline void check_euler_for_index(size_t index, int expected_V = -1,
-                                  int expected_E = -1, int expected_F = -1) {
-  Arena geom(solids_geom_a, sizeof(solids_geom_a));
-  PolyMesh m = build_index(index, geom);
-  conway_tests::check_consistent_winding(m);
-
+inline void check_euler(const PolyMesh &m, int expected_V = -1,
+                        int expected_E = -1, int expected_F = -1) {
   Arena he_arena(solids_geom_b, sizeof(solids_geom_b));
   HalfEdgeMesh he(he_arena, m);
   size_t unpaired = 0;
@@ -358,32 +285,26 @@ inline void test_euler_platonic_solids() {
   };
   const auto platonic = Solids::Collections::get_platonic_solids();
   HS_EXPECT_SIZE_OR_RETURN(platonic, std::size(PLATONIC));
-  for (size_t i = 0; i < platonic.size(); ++i)
-    check_euler_for_index(i, PLATONIC[i].v, PLATONIC[i].e, PLATONIC[i].f);
+  for (size_t i = 0; i < platonic.size(); ++i) {
+    HS_CONTEXT(platonic[i].name);
+    Arena geom(solids_geom_a, sizeof(solids_geom_a));
+    check_euler(build_index(i, geom), PLATONIC[i].v, PLATONIC[i].e,
+                PLATONIC[i].f);
+  }
 }
 
-/**
- * @brief Verifies Archimedean and Catalan entries have paired edges and V-E+F==2.
- */
-inline void test_euler_archimedean_catalan_solids() {
-  const size_t archimedean_base =
-      Solids::Collections::get_platonic_solids().size();
-  for (size_t k = 0; k < Solids::Collections::get_archimedean_solids().size();
-       ++k)
-    check_euler_for_index(archimedean_base + k);
-
-  const size_t catalan_base = Solids::Collections::get_simple_solids().size();
-  for (size_t k = 0; k < Solids::Collections::get_catalan_solids().size(); ++k)
-    check_euler_for_index(catalan_base + k);
-}
-
-/**
- * @brief Verifies every Islamic-pattern entry has paired edges and V-E+F==2.
- */
-inline void test_islamic_registry_solids_are_closed() {
-  const size_t base = islamic_base();
-  for (size_t k = 0; k < Solids::Collections::get_islamic_solids().size(); ++k)
-    check_euler_for_index(base + k);
+/** @brief Registry meshes are closed and spherical, with bounded Islamic edge ratios. */
+inline void test_registry_mesh_invariants() {
+  const size_t first_islamic = islamic_base();
+  for (size_t i = 0; i < Solids::NUM_ENTRIES; ++i) {
+    HS_CONTEXT(Solids::get_entry(i).name);
+    Arena geom(solids_geom_a, sizeof(solids_geom_a));
+    const PolyMesh m = build_index(i, geom);
+    conway_tests::check_basic_invariants(m);
+    check_euler(m);
+    if (i >= first_islamic)
+      check_no_sliver_edges(m);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -472,8 +393,10 @@ inline void test_determinism_archimedean_with_conway_ops() {
  */
 inline void test_determinism_complex_islamic() {
   const size_t base = islamic_base();
-  for (size_t k = 0; k < Solids::Collections::get_islamic_solids().size(); ++k)
-    check_determinism_for_index(base + k);
+  for (size_t i = base; i < Solids::NUM_ENTRIES; ++i) {
+    HS_CONTEXT(Solids::get_entry(i).name);
+    check_determinism_for_index(i);
+  }
 }
 
 /**
@@ -534,6 +457,7 @@ inline void test_recipe_lowered_replay_matches_authored() {
     for (const Solids::Entry &e : reg) {
       if (!e.recipe)
         continue;
+      HS_CONTEXT(e.name);
       check_lowered_replay(*e.recipe);
     }
   }
@@ -690,15 +614,10 @@ inline int run_solids_tests() {
   HS_RUN(test_build_vertex_directions);
   HS_RUN(test_registry_global_index_layout);
 
-  HS_RUN(test_simple_registry_solids_are_spherical_and_valid);
-  HS_RUN(test_catalan_registry_solids_are_spherical_and_valid);
-  HS_RUN(test_islamic_registry_solids_are_valid);
-  HS_RUN(test_islamic_solids_have_no_sliver_edges);
+  HS_RUN(test_registry_mesh_invariants);
   HS_RUN(test_registry_corner_angles_match_reference);
 
   HS_RUN(test_euler_platonic_solids);
-  HS_RUN(test_euler_archimedean_catalan_solids);
-  HS_RUN(test_islamic_registry_solids_are_closed);
 
   HS_RUN(test_get_by_name_known_returns_that_solid);
   HS_RUN(test_registry_names_unique_and_roundtrip);

@@ -55,7 +55,7 @@ struct RetainedHueFixture : FreshGlobals {
   FX::FrameState current{},
       /** @brief Retained previous frame endpoint. */ previous{};
   /** @brief Owned palette and hue history for the previous frame. */
-  Spacetime::FrameHistory<FX::FrameState, true, true> history;
+  ComposedHistory<FX> history;
   /** @brief Previous modulation controls. */
   Pullback::Modulation::Config before{},
       /** @brief Current modulation controls. */ after{};

@@ -9,6 +9,7 @@
 
 #include "tests/plot_scan/fixture.h"
 #include "tests/plot_scan/sampling_fixture.h"
+#include "tests/plot_scan/shape_definitions.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -45,45 +46,22 @@ inline void test_star_sample_radius_trig_parity() {
         actual.bind(plot_arena(), sides * 2 + 2);
         positions.bind(plot_arena(), sides * 2 + 2);
         cached_positions.bind(plot_arena(), sides * 2 + 2);
-        Plot::Star<Plot::PlanarProjection>::sample(
-            actual, Render::Star(b, radius, sides, phase));
+        const Render::Star star(b, radius, sides, phase);
+        Plot::Star<Plot::PlanarProjection>::sample(actual, star);
+        Plot::Star<Plot::PlanarProjection>::sample_positions(positions, star);
         Plot::Star<Plot::PlanarProjection>::sample_positions(
-            positions, Render::Star(b, radius, sides, phase));
-        Plot::Star<Plot::PlanarProjection>::sample_positions(
-            cached_positions, Render::Star(b, radius, sides, phase),
+            cached_positions, star,
             Plot::Star<Plot::PlanarProjection>::radius_trig(radius),
             Plot::Star<Plot::PlanarProjection>::step_trig(sides));
 
-        auto res = math::get_antipode(b, radius);
-        const math::Basis &work_basis = res.first;
-        const float outer_radius = res.second * (math::PI_F / 2.0f);
-        const float inner_radius = outer_radius * Plot::STAR_INNER_RATIO;
-        const float angle_step = math::PI_F / sides;
         const int verts = sides * 2;
-        std::vector<math::Vector> reference(verts);
-        for (int i = 0; i < verts; ++i) {
-          const float theta = phase + i * angle_step;
-          const float r = (i % 2 == 0) ? outer_radius : inner_radius;
-          const float sin_r = sinf(r);
-          const float cos_r = cosf(r);
-          const float cos_t = cosf(theta);
-          const float sin_t = sinf(theta);
-          math::Vector p = (work_basis.v * cos_r) +
-                           (work_basis.u * (cos_t * sin_r)) +
-                           (work_basis.w * (sin_t * sin_r));
-          p.normalize();
-          reference[i] = p;
-        }
-
         HS_EXPECT_SIZE_OR_RETURN(actual, static_cast<size_t>(verts + 1));
+        expect_star_corners(actual, star, 2e-6f);
         HS_EXPECT_SIZE_OR_RETURN(actual, positions.size());
         HS_EXPECT_SIZE_OR_RETURN(positions, cached_positions.size());
         double arc_total = 0.0;
         for (size_t i = 0; i < actual.size(); ++i) {
           HS_CONTEXT("star vertex", static_cast<long long>(i));
-          const math::Vector &ref = reference[i % verts];
-          // Separately-written expression tree: tolerance, not bit equality.
-          HS_EXPECT_VEC(actual[i].pos, ref, 1e-6f);
           HS_EXPECT_NEAR(actual[i].v0, static_cast<float>(i) / verts, 1e-6f);
           HS_EXPECT_EQ(actual[i].v2, static_cast<float>(i));
           if (i > 0) {

@@ -611,6 +611,24 @@ inline void test_scan_region_clip_arc_matches_predicate() {
   }
 }
 
+/** @brief Projects a scaled planar triangle onto the unit sphere.
+ * @param basis Tangent frame at the triangle center.
+ * @param radius Planar circumradius before scaling.
+ * @param squish Scale along the frame's w axis.
+ * @param phase_turns First vertex angle in turns.
+ * @param vertices Receives the unit directions.
+ */
+inline void build_projected_triangle(const math::Basis &basis, float radius,
+                                     float squish, float phase_turns,
+                                     math::Vector (&vertices)[3]) {
+  for (int i = 0; i < 3; ++i) {
+    const float angle = math::TWO_PI_F * (i / 3.0f + phase_turns);
+    const auto offset =
+        basis.u * cosf(angle) + basis.w * (sinf(angle) * squish);
+    vertices[i] = (basis.v + offset * radius).normalized();
+  }
+}
+
 /** @brief Prepared Face reports preserve distances and certify uniform rows. */
 inline void test_prepared_face_reports_match_unprepared() {
   constexpr int W = 96, H = 144;
@@ -623,13 +641,7 @@ inline void test_prepared_face_reports_match_unprepared() {
       for (float squish : {1.0f, .15f}) {
         math::Vector vertices[3];
         const uint16_t INDICES[3] = {0, 1, 2};
-        for (int i = 0; i < 3; ++i) {
-          const float angle = math::TWO_PI_F * (i / 3.0f + 5.0f / 24.0f);
-          vertices[i] = (basis.v + (basis.u * cosf(angle) +
-                                    basis.w * (sinf(angle) * squish)) *
-                                       radius)
-                            .normalized();
-        }
+        build_projected_triangle(basis, radius, squish, 5.0f / 24.0f, vertices);
         SDF::FaceScratchBuffer scratch;
         const SDF::PreparedFace face(vertices, INDICES, scratch,
                                      math::LatitudeGeometry(H), H, nullptr,
@@ -679,13 +691,9 @@ inline void test_convex_face_pole_fringe_matches_undecimated() {
       math::Quaternion(), math::Vector(sinf(.225f), cosf(.225f), 0.0f));
   math::Vector vertices[3], far_vertices[3];
   const uint16_t INDICES[3] = {0, 1, 2};
-  for (int i = 0; i < 3; ++i) {
-    const float angle = math::TWO_PI_F * (i / 3.0f + 5.0f / 24.0f);
-    vertices[i] =
-        (basis.v + (basis.u * cosf(angle) + basis.w * sinf(angle)) * .08f)
-            .normalized();
+  build_projected_triangle(basis, .08f, 1.0f, 5.0f / 24.0f, vertices);
+  for (int i = 0; i < 3; ++i)
     far_vertices[i] = -vertices[i];
-  }
   StubEffect effect(W, H);
   Canvas canvas(effect);
   SDF::FaceScratchBuffer scratch, far_scratch;
@@ -768,12 +776,7 @@ inline void test_face_cull_sentinel_respects_static_margin() {
     for (const float squish : {.05f, 1.0f}) {
       math::Vector vertices[3];
       const uint16_t INDICES[3] = {0, 1, 2};
-      for (int i = 0; i < 3; ++i) {
-        const float angle = math::TWO_PI_F * i / 3;
-        vertices[i] = (basis.v + radius * (basis.u * cosf(angle) +
-                                           basis.w * (squish * sinf(angle))))
-                          .normalized();
-      }
+      build_projected_triangle(basis, radius, squish, 0.0f, vertices);
       SDF::FaceScratchBuffer scratch;
       const SDF::PreparedFace face(vertices, INDICES, scratch,
                                    math::LatitudeGeometry(H), H, nullptr,

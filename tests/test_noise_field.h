@@ -69,13 +69,13 @@ inline void test_noise_field_periodic_coordinates() {
   const math::Vector v = math::Vector(0.25f, -0.5f, 0.8291562f).normalized();
   const math::Vector sphere0 = math::noise_sphere_coordinate(v, 3.0f, 0.0f);
   const math::Vector sphere1 = math::noise_sphere_coordinate(v, 3.0f, 1.0f);
-  HS_EXPECT_EQ(std::memcmp(&sphere0, &sphere1, sizeof(math::Vector)), 0);
+  HS_EXPECT_TRUE(vec_identical(sphere0, sphere1));
   const math::Complex P(1.25f, -0.75f);
   const math::Vector projected0 =
       math::noise_projected_coordinate(P, 0.5f, 0.0f);
   const math::Vector projected1 =
       math::noise_projected_coordinate(P, 0.5f, 1.0f);
-  HS_EXPECT_EQ(std::memcmp(&projected0, &projected1, sizeof(math::Vector)), 0);
+  HS_EXPECT_TRUE(vec_identical(projected0, projected1));
 }
 
 /**
@@ -113,14 +113,12 @@ inline void test_noise_field_hoisted_loop_offsets() {
     const math::Vector sphere = math::noise_sphere_coordinate(v, 3.0f, phase);
     const math::Vector sphere_hoisted = math::noise_sphere_coordinate(
         v, 3.0f, math::noise_sphere_loop_offset(phase));
-    HS_EXPECT_EQ(std::memcmp(&sphere, &sphere_hoisted, sizeof(math::Vector)),
-                 0);
+    HS_EXPECT_TRUE(vec_identical(sphere, sphere_hoisted));
     const math::Vector projected =
         math::noise_projected_coordinate(P, 0.5f, phase);
     const math::Vector projected_hoisted = math::noise_projected_coordinate(
         P, 0.5f, math::noise_projected_loop_offset(phase));
-    HS_EXPECT_EQ(
-        std::memcmp(&projected, &projected_hoisted, sizeof(math::Vector)), 0);
+    HS_EXPECT_TRUE(vec_identical(projected, projected_hoisted));
   }
 }
 
@@ -215,15 +213,11 @@ inline void test_noise_field_direct_tangent() {
     const math::Vector quarter_turn = math::sample_direct_tangent(
         noise, math::NoiseBasis::SIMPLEX, q, v, 0.0f, 1.0f);
     const math::Vector expected_turn = math::cross(v, simplex);
-    HS_EXPECT_NEAR(quarter_turn.x, expected_turn.x, 1e-6f);
-    HS_EXPECT_NEAR(quarter_turn.y, expected_turn.y, 1e-6f);
-    HS_EXPECT_NEAR(quarter_turn.z, expected_turn.z, 1e-6f);
+    HS_EXPECT_VEC(quarter_turn, expected_turn, 1e-6f);
     const math::Vector quarter_turns = math::sample_direct_tangent(
         noise, math::NoiseBasis::SIMPLEX, q, v, 0.25f);
-    HS_EXPECT_NEAR(quarter_turns.x, quarter_turn.x, 1e-5f);
-    HS_EXPECT_NEAR(quarter_turns.y, quarter_turn.y, 1e-5f);
-    HS_EXPECT_NEAR(quarter_turns.z, quarter_turn.z, 1e-5f);
-    HS_EXPECT_EQ(std::memcmp(&simplex, &specialized, sizeof(math::Vector)), 0);
+    HS_EXPECT_VEC(quarter_turns, quarter_turn, 1e-5f);
+    HS_EXPECT_TRUE(vec_identical(simplex, specialized));
     for (math::NoiseBasis basis :
          {math::NoiseBasis::FBM3, math::NoiseBasis::RIDGED3}) {
       const math::Vector u0 =
@@ -233,15 +227,11 @@ inline void test_noise_field_direct_tangent() {
       HS_EXPECT_NEAR(math::dot(u0, v), 0.0f, 1e-6f);
       HS_EXPECT_LE(u0.length(), 1.000001f);
       HS_EXPECT_GT(u0.length(), 0.001f);
-      HS_EXPECT_NEAR(u0.x, u1.x, 1e-6f);
-      HS_EXPECT_NEAR(u0.y, u1.y, 1e-6f);
-      HS_EXPECT_NEAR(u0.z, u1.z, 1e-6f);
+      HS_EXPECT_VEC(u0, u1, 1e-6f);
       const math::Vector u_quarter =
           math::sample_direct_tangent(noise, basis, q, v, 0.25f);
       const math::Vector u0_turned = math::cross(v, u0);
-      HS_EXPECT_NEAR(u_quarter.x, u0_turned.x, 1e-5f);
-      HS_EXPECT_NEAR(u_quarter.y, u0_turned.y, 1e-5f);
-      HS_EXPECT_NEAR(u_quarter.z, u0_turned.z, 1e-5f);
+      HS_EXPECT_VEC(u_quarter, u0_turned, 1e-5f);
     }
   }
 }
@@ -257,9 +247,7 @@ inline void test_noise_field_tetrahedral_gradient() {
   for (const math::Vector &q : POINTS) {
     const math::Vector EXPECTED(0.25f, -0.5f, 1.0f);
     const math::Vector actual = math::tetrahedral_gradient(q, linear);
-    HS_EXPECT_NEAR(actual.x, EXPECTED.x, 2e-4f);
-    HS_EXPECT_NEAR(actual.y, EXPECTED.y, 2e-4f);
-    HS_EXPECT_NEAR(actual.z, EXPECTED.z, 2e-4f);
+    HS_EXPECT_VEC(actual, EXPECTED, 2e-4f);
   }
 }
 
@@ -453,9 +441,7 @@ inline void test_vector_noise_rotation_setter_order() {
           warp == FastNoiseLite::DomainWarpType_OpenSimplex2
               ? test.simplex
               : test.untransformed;
-      HS_EXPECT_NEAR(a.x, expected.x, 2e-6f);
-      HS_EXPECT_NEAR(a.y, expected.y, 2e-6f);
-      HS_EXPECT_NEAR(a.z, expected.z, 2e-6f);
+      HS_EXPECT_VEC(a, expected, 2e-6f);
     }
   }
 }

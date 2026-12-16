@@ -7,6 +7,8 @@
 #pragma once
 
 #include <charconv>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #include "targets/effects.h"
@@ -27,7 +29,6 @@
 #include "tests/effects/ring_whitebox.h"
 #include "tests/effects/dynamo_cases.h"
 #include "tests/effects/hopf.h"
-#include "tests/effects/rings_temporal.h"
 #include "tests/effects/dynamo_temporal.h"
 #include "tests/effects/raymarch_cases.h"
 #include "tests/effects/gnomonic_stars.h"
@@ -80,10 +81,25 @@ inline int run_effects_tests() {
         return fixture.result();
       }
     }
-    const char *preset = hs_test::env_var("HS_REPLAY_PRESET");
-    const int index = preset ? std::atoi(preset) : 6;
-    const char *speed = hs_test::env_var("HS_REPLAY_TRANS_SPEED");
-    replay_islamicstars_profile(index, speed ? std::atof(speed) : 4.0f, frames);
+    size_t index = 6;
+    if (const char *value = hs_test::env_var("HS_REPLAY_PRESET")) {
+      const char *end = value + std::strlen(value);
+      const auto parsed = std::from_chars(value, end, index);
+      if (parsed.ec != std::errc{} || parsed.ptr != end) {
+        HS_EXPECT(false, "HS_REPLAY_PRESET must be a nonnegative integer");
+        return fixture.result();
+      }
+    }
+    float speed = 4.0f;
+    if (const char *value = hs_test::env_var("HS_REPLAY_TRANS_SPEED")) {
+      char *end = nullptr;
+      speed = std::strtof(value, &end);
+      if (end == value || *end || !std::isfinite(speed)) {
+        HS_EXPECT(false, "HS_REPLAY_TRANS_SPEED must be a finite number");
+        return fixture.result();
+      }
+    }
+    replay_islamicstars_profile(index, speed, frames);
     return fixture.result();
   }
   if (mesh_mode == 2) {

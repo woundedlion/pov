@@ -192,7 +192,7 @@ struct MobiusRingsWhiteBox {
   }
 
   /** @brief Warps, pole fades and colour follow both arm cuts in both directions. */
-  static void check_column_time_oracle() {
+  static void test_column_time_oracle() {
     for (float direction : {-1.0f, 1.0f}) {
       HS_CONTEXT("direction", static_cast<long long>(direction));
       seam_compare_render<96, 20>(
@@ -237,7 +237,7 @@ struct MobiusRingsWhiteBox {
   }
 
   /** @brief Device clips preserve displayed pixels within the work budget. */
-  static void check_device_clip_work() {
+  static void test_device_clip_work() {
     const auto full = render<288, 144>(true, 1.0f, 0.0f, 1.0f);
     for (int segment = 0; segment < 8; ++segment) {
       HS_CONTEXT("segment", segment);
@@ -265,7 +265,7 @@ struct MobiusRingsWhiteBox {
   }
 
   /** @brief The first frame holds the current endpoint. */
-  static void check_first_frame_hold() {
+  static void test_first_frame_hold() {
     constexpr int W = 96, H = 20;
     reset_globals();
     pin_frame_clock(0);
@@ -296,7 +296,7 @@ struct MobiusRingsWhiteBox {
   /** @brief Each frame's warp interval starts at the previous committed
    *         endpoint, follows the translation geodesic, and its prepared
    *         maps round-trip. */
-  static void check_warp_interval() {
+  static void test_warp_interval() {
     constexpr int W = 96, H = 20;
     reset_globals();
     MobiusRings<W, H> effect;

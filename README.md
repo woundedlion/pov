@@ -1874,8 +1874,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── temporal_oracle.h  Shared per-column frozen-reference comparisons
 │   ├── pattern/           Source and cube cases owned by test_pullback.h and test_color.h
 │   ├── plot_scan/  Self-contained fixtures and cases for test_plot_scan.h
-│   │   ├── temporal_seam.h Projected-entry world bypass and tap timing
-│   │   └── timed_mesh.h    Timed source-mesh geometry and shader checks
+│   │   ├── projected_entry.h Projected-entry world bypass and tap timing
+│   │   └── timed_mesh.h      Timed source-mesh geometry and shader checks
 │   ├── pullback/  Self-contained fixtures and cases for test_pullback.h
 │   ├── pov_sync/  Self-contained fixtures and cases for test_pov_sync.h
 │   ├── ray_events/  Self-contained fixtures and cases for test_ray_events.h

@@ -182,15 +182,12 @@ struct ShapeShifterWhiteBox {
 
   static void draw_all_reference(OracleEffect &effect, Canvas &canvas) {
     using ShapeType = OracleEffect::ShapeType;
-    const int count = hs::clamp(static_cast<int>(effect.params.count), 1,
-                                OracleEffect::DRAW_LIMIT);
+    const int count = OracleEffect::drawn_count(effect.params);
     if (count != effect.prepared_count ||
         effect.params.spacing != effect.prepared_spacing)
       effect.prepare_count(count);
     const auto &palette = effect.selected_palette();
-    const int sides = hs::clamp(static_cast<int>(effect.params.sides),
-                                static_cast<int>(OracleEffect::SIDES_MIN),
-                                static_cast<int>(OracleEffect::SIDES_MAX));
+    const int sides = OracleEffect::drawn_sides(effect.params);
     const ShapeType shape = effect.selected_shape();
     const auto function = effect.selected_function();
     const math::Basis basis =

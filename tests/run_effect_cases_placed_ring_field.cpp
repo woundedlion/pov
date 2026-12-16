@@ -12,13 +12,13 @@
 namespace hs_test::effects_tests {
 
 void run_placed_ring_field_cases() {
-  HS_RUN(PlacedRingFieldWhiteBox::check_forward_registers);
-  HS_RUN(PlacedRingFieldWhiteBox::check_strand_walk);
-  HS_RUN(PlacedRingFieldWhiteBox::check_forward_material);
-  HS_RUN(PlacedRingFieldWhiteBox::check_medial_crossings);
-  HS_RUN(PlacedRingFieldWhiteBox::check_underpass_shading);
-  HS_RUN(PlacedRingFieldWhiteBox::check_angular_fade_width);
-  HS_RUN(PlacedRingFieldWhiteBox::check_registry_solids);
+  HS_RUN(PlacedRingFieldWhiteBox::test_forward_registers);
+  HS_RUN(PlacedRingFieldWhiteBox::test_strand_walk);
+  HS_RUN(PlacedRingFieldWhiteBox::test_forward_material);
+  HS_RUN(PlacedRingFieldWhiteBox::test_medial_crossings);
+  HS_RUN(PlacedRingFieldWhiteBox::test_underpass_shading);
+  HS_RUN(PlacedRingFieldWhiteBox::test_angular_fade_width);
+  HS_RUN(PlacedRingFieldWhiteBox::test_registry_solids);
   HS_RUN(run_case, test_placed_ring_field_static_material);
   HS_RUN(run_case, test_placed_ring_field_material_opacity);
   HS_RUN(run_case, test_placed_ring_field_full_size);

@@ -80,7 +80,13 @@ template <typename SimT> struct OwnedSim {
 
 /** @brief The workbench fits each branch configuration for 480 frames in either stroke. */
 inline void test_workbench_preset_capacity() {
-  OwnedSim<wasm_branch::WorkbenchBranchSim> owned(wasm_branch::ARENA_BYTES);
+  using Sim = wasm_branch::WorkbenchBranchSim;
+  using Forest = ForkFestFixture::Forest;
+  static_assert(Sim::POOL_CAPACITY == Forest::POOL_CAPACITY);
+  static_assert(Sim::BLOCK_CAPACITY == Forest::BLOCK_CAPACITY);
+  static_assert(Sim::TIP_CAPACITY == Forest::TIP_CAPACITY);
+  static_assert(Sim::EVENT_CAPACITY == Forest::EVENT_CAPACITY);
+  OwnedSim<Sim> owned(wasm_branch::ARENA_BYTES);
   struct Config {
     const char *name;
     const BranchingParams &params;
@@ -454,6 +460,29 @@ inline void test_noise_field_contracts() {
     HS_EXPECT_TRUE(std::isfinite(fh) && std::isfinite(fb));
   }
   HS_EXPECT_GT(evals, 0u);
+}
+
+/** @brief Curl flow rotates the simplex gradient by a positive quarter turn. */
+inline void test_curl_rotates_simplex_gradient() {
+  BranchingParams p = ForkFestFixture::STORM_PARAMS;
+  BranchNoiseField simplex, curl;
+  p.noise_type = BranchNoiseType::SIMPLEX;
+  simplex.configure(p);
+  p.noise_type = BranchNoiseType::CURL;
+  curl.configure(p);
+
+  const auto offset = math::noise_sphere_loop_offset(0.25f);
+  for (const auto &point : {math::X_AXIS, math::Z_AXIS, -math::X_AXIS}) {
+    float scalar, grad_h, grad_b, curl_h, curl_b;
+    simplex.sample_tangent_field(point, math::Y_AXIS, p.noise_scale, offset,
+                                 true, scalar, grad_h, grad_b);
+    curl.sample_tangent_field(point, math::Y_AXIS, p.noise_scale, offset, true,
+                              scalar, curl_h, curl_b);
+    const float length = std::hypot(grad_h, grad_b);
+    HS_EXPECT_GT(length, 0.0f);
+    HS_EXPECT_NEAR(curl_h, -grad_b, 1e-5f * length);
+    HS_EXPECT_NEAR(curl_b, grad_h, 1e-5f * length);
+  }
 }
 
 /** @brief Regrowing after animated noise yields the same first chain as a fresh simulation. */
@@ -1821,6 +1850,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_speed_edit);
   HS_RUN(test_steered_continuation_stops_at_time_limit);
   HS_RUN(test_noise_field_contracts);
+  HS_RUN(test_curl_rotates_simplex_gradient);
   HS_RUN(test_regrow_resets_noise_phase_mapping);
   HS_RUN(test_steered_frame_rate_invariance);
   HS_RUN(test_motifs_close_loop);

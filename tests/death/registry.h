@@ -1092,6 +1092,13 @@ inline const Case *all_cases(int &n) {
                "core/animation/transformer.h",
                "(std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z)) "
                "noise_transform: non-finite direction"},
+              {"spherical_field_zero_spacing", case_spherical_field_zero_spacing,
+               "core/math/spherical_field.h",
+               "(spacing > 0) SphericalFieldLayout: spacing must be > 0"},
+              {"spherical_field_negative_ring_index",
+               case_spherical_field_negative_ring_index,
+               "core/math/spherical_field.h",
+               "(ring_index >= 0) SphericalFieldLayout: negative ring index -1"},
               {"spherical_field_ring_index_oob",
                case_spherical_field_ring_index_oob,
                "core/math/spherical_field.h",
@@ -1984,6 +1991,10 @@ inline const Case *all_cases(int &n) {
                "(clip_stamp == canvas.clip_key()) point route not prepared "
                "for this clip",
                false, ADMITTED_MARKER},
+              {"plot_mesh_face_span_overflow", case_plot_mesh_face_span_overflow,
+               "core/render/plot/mesh.h",
+               "(offset + static_cast<size_t>(count) <= fi_size) "
+               "mesh face span exceeds face index array"},
               {"plot_mesh_vertex_over_capacity",
                case_plot_mesh_vertex_over_capacity, "core/render/plot/mesh.h",
                "(large < DEDUP_CAPACITY) Mesh edge dedup: vertex index "},

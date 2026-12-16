@@ -9,7 +9,6 @@
  */
 
 #include "tests/composed_effect/context.h"
-#include "tests/composed_effect/temporal_sampling.h"
 
 namespace hs_test::composed_effect_tests {
 
@@ -96,8 +95,7 @@ inline void test_temporal_stacked_modulation_resources() {
   HS_EXPECT_TRUE(a->cube.data != b->cube.data);
   HS_EXPECT_NEAR(a->state.phase.phase_turns, 0.001f, 1e-7f);
   HS_EXPECT_NEAR(b->state.phase.phase_turns, 0.9995f, 1e-7f);
-  Spacetime::FrameHistory<StackedModulationProbe::FrameState, true, true>
-      history;
+  ComposedHistory<StackedModulationProbe> history;
   history.capture(current, persistent_arena);
   const auto *old_a =
       history.previous.resources.template get<"modulation">().modulation;

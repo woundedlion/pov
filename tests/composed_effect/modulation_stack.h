@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <span>
 
 #include "tests/composed_effect/context.h"
 
@@ -73,6 +74,42 @@ inline void test_modulation_stack_observes_warp_distance() {
   HS_EXPECT_TRUE(observed_distance);
 }
 
+/** @brief Applies the palette and ordered layers to one endpoint.
+ * @param field Sample before coloring.
+ * @param palette Palette endpoints and blend weight.
+ * @param layers Modulation layers in application order.
+ * @param previous Selects the retained endpoint.
+ * @return Modulated sample before blending. */
+inline Pullback::ColorSample ordered_endpoint(
+    const Pullback::FieldSample &field,
+    const Pullback::Color::TemporalGeneratedPaletteState &palette,
+    std::span<const Pullback::Color::ModulationState *const> layers,
+    bool previous) {
+  auto sample = Pullback::Color::apply_generated_palette(
+      field, previous ? palette.previous : palette.current);
+  for (const auto *layer : layers)
+    Pullback::Color::apply_modulation_in_place(sample, *layer, previous);
+  return sample;
+}
+
+/** @brief Shades only the endpoints consumed by the temporal blend.
+ * @param field Sample before coloring.
+ * @param palette Palette endpoints and blend weight.
+ * @param layers Modulation layers in application order.
+ * @return Finished reference color. */
+inline Color4 ordered_reference(
+    const Pullback::FieldSample &field,
+    const Pullback::Color::TemporalGeneratedPaletteState &palette,
+    std::span<const Pullback::Color::ModulationState *const> layers) {
+  const float fraction = palette.fraction;
+  auto sample = ordered_endpoint(field, palette, layers, fraction <= 0.0f);
+  if (fraction > 0.0f && fraction < 1.0f) {
+    const auto previous = ordered_endpoint(field, palette, layers, true);
+    Pullback::blend_color_samples_in_place(previous, sample, fraction);
+  }
+  return Pullback::finish_color_sample(sample);
+}
+
 /** @brief Ordered mechanics share samples of the same opaque endpoint. */
 inline void test_modulation_stack_direct_sample_counts() {
   using namespace Pullback;
@@ -111,17 +148,7 @@ inline void test_modulation_stack_direct_sample_counts() {
       mask.enabled = false;
     for (float fraction : {0.0f, 0.37f, 1.0f}) {
       palette.fraction = fraction;
-      auto expected = Color::apply_generated_palette(field, palette.current);
-      auto previous = Color::apply_generated_palette(field, palette.previous);
-      for (const auto *layer : layers) {
-        Color::apply_modulation_in_place(previous, *layer, true);
-        Color::apply_modulation_in_place(expected, *layer, false);
-      }
-      if (fraction <= 0.0f)
-        expected = previous;
-      else if (fraction < 1.0f)
-        blend_color_samples_in_place(previous, expected, fraction);
-      const Color4 reference = finish_color_sample(expected);
+      const auto reference = ordered_reference(field, palette, layers);
       samples = 0;
       const Color::ModulationStack<3> stack(palette, true, layers);
       const auto actual = stack.shade(field);
@@ -247,19 +274,7 @@ inline void test_modulation_stack_required_endpoints() {
     }
     const std::array<const Color::ModulationState *, 3> layers{&disabled, &path,
                                                                &layer};
-    const auto endpoint = [&](bool previous) {
-      auto sample = Color::apply_generated_palette(
-          field, previous ? palette.previous : palette.current);
-      for (const auto *op : layers)
-        Color::apply_modulation_in_place(sample, *op, previous);
-      return sample;
-    };
-    auto expected = endpoint(fraction == 0.0f);
-    if (fraction > 0.0f && fraction < 1.0f) {
-      auto previous = endpoint(true);
-      blend_color_samples_in_place(previous, expected, fraction);
-    }
-    const auto reference = finish_color_sample(expected);
+    const auto reference = ordered_reference(field, palette, layers);
     const auto actual =
         Color::ModulationStack<3>(palette, true, layers).shade(field);
     HS_EXPECT_EQ(actual.color, reference.color);
@@ -296,16 +311,10 @@ inline void test_modulation_stack_cube_corners() {
   for (int corner : {0, 1, STRIDE, STRIDE + 1}) {
     second.fill(0);
     second[tap.offset + corner] = 100;
-    const auto initial = Color::apply_generated_palette(field, palette.current);
-    auto a = initial;
-    auto b = initial;
-    for (const auto *layer : layers) {
-      Color::apply_modulation_in_place(a, *layer, true);
-      Color::apply_modulation_in_place(b, *layer, false);
-    }
+    const auto a = ordered_endpoint(field, palette, layers, true);
+    const auto b = ordered_endpoint(field, palette, layers, false);
     HS_EXPECT_TRUE(a.color.alpha != b.color.alpha);
-    blend_color_samples_in_place(a, b, palette.fraction);
-    const auto expected = finish_color_sample(b);
+    const auto expected = ordered_reference(field, palette, layers);
     const Color::ModulationStack<2> stack(palette, true, layers);
     const auto actual = stack.shade(field);
     HS_EXPECT_EQ(actual.color, expected.color);
@@ -326,14 +335,7 @@ inline void test_modulation_stack_cube_corners() {
   do {
     const std::array<const Color::ModulationState *, 3> ordered{
         inputs[order[0]], inputs[order[1]], inputs[order[2]]};
-    auto previous = Color::apply_generated_palette(field, palette.previous);
-    auto next = Color::apply_generated_palette(field, palette.current);
-    for (const auto *layer : ordered) {
-      Color::apply_modulation_in_place(previous, *layer, true);
-      Color::apply_modulation_in_place(next, *layer, false);
-    }
-    blend_color_samples_in_place(previous, next, palette.fraction);
-    const auto expected = finish_color_sample(next);
+    const auto expected = ordered_reference(field, palette, ordered);
     const auto actual =
         Color::ModulationStack<3>(palette, true, ordered).shade(field);
     HS_EXPECT_EQ(actual.color, expected.color);
@@ -359,14 +361,7 @@ inline void test_modulation_stack_cube_corners() {
     mask.mechanic = {M, 0.4f};
     const auto stack =
         Color::ModulationStack<2, KIND, KIND>(palette, true, layers);
-    auto previous = Color::apply_generated_palette(field, palette.previous);
-    auto next = Color::apply_generated_palette(field, palette.current);
-    for (const auto *layer : layers) {
-      Color::apply_modulation_in_place(previous, *layer, true);
-      Color::apply_modulation_in_place(next, *layer, false);
-    }
-    blend_color_samples_in_place(previous, next, palette.fraction);
-    const auto expected = finish_color_sample(next);
+    const auto expected = ordered_reference(field, palette, layers);
     const auto actual = stack.shade(field);
     HS_EXPECT_EQ(actual.color, expected.color);
     HS_EXPECT_EQ(actual.alpha, expected.alpha);

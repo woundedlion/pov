@@ -7,7 +7,7 @@ sys.path.insert(0, str(GEN))
 
 import sexp  # noqa: E402
 from kicad_common import F  # noqa: E402
-from kicad_env import footprints_by_ref  # noqa: E402
+from kicad_env import footprints_by_ref, read  # noqa: E402
 from committed_boards import committed_project  # noqa: E402
 
 
@@ -36,8 +36,8 @@ class RevisionProjectTests(unittest.TestCase):
         for revision, expected_count in (("1.2", 30), ("1.3", 32)):
             with self.subTest(revision=revision):
                 project = committed_project(revision)
-                schematic = sexp.parse_one((project / "phantasm.kicad_sch").read_text(encoding="utf-8"))
-                board = sexp.parse_one((project / "phantasm.kicad_pcb").read_text(encoding="utf-8"))
+                schematic = read(project / "phantasm.kicad_sch")
+                board = read(project / "phantasm.kicad_pcb")
                 pins = {}
                 for symbol in F(schematic, "symbol"):
                     properties = {prop[1]: prop[2] for prop in F(symbol, "property")}

@@ -18,27 +18,6 @@ namespace plot_scan_tests {
 // SinglePass rasterizer / PlanarEdgeSampler::one_pass
 // ============================================================================
 
-/**
- * @brief Builds the planar sampler the rasterizer would build for edge a->b.
- * @param a Edge start (unit vector).
- * @param b Edge end (unit vector).
- * @param basis Azimuthal-equidistant projection basis.
- * @return The sampler, with its cumulative-arc table already filled.
- */
-inline Plot::PlanarEdgeSampler planar_sampler(const math::Vector &a,
-                                              const math::Vector &b,
-                                              const math::Basis &basis) {
-  Fragment fa, fb;
-  fa.pos = a;
-  fb.pos = b;
-  Plot::PlanarEdgeSampler out;
-  Plot::rasterize_planar_strategy(fa, fb, basis, /*is_last_segment=*/true,
-                                  [&](const Plot::PlanarEdgeSampler &s,
-                                      const Fragment &, const Fragment &, float,
-                                      bool) { out = s; });
-  return out;
-}
-
 /** @brief The planar sampler divides an off-center chart edge by spherical arc length. */
 inline void test_planar_sampler_halves_have_equal_arc() {
   constexpr int STEPS = 128;
@@ -46,7 +25,7 @@ inline void test_planar_sampler_halves_have_equal_arc() {
   const math::Vector a = disk_point(basis, 2.5f, 0.0f);
   const math::Vector b =
       disk_point(basis, hypotf(2.5f, 1.2f), atan2f(1.2f, 2.5f));
-  const auto sampler = planar_sampler(a, b, basis);
+  const auto sampler = Plot::make_planar_edge_sampler(a, b, basis);
   double first_half = 0.0, second_half = 0.0;
   auto previous = sampler.pos(0.0f);
   for (int i = 1; i <= STEPS; ++i) {
@@ -78,7 +57,7 @@ inline void test_planar_one_pass_matches_forward_difference() {
     if (Plot::at_planar_antipode(a, basis) ||
         Plot::at_planar_antipode(b, basis))
       continue;
-    Plot::PlanarEdgeSampler s = planar_sampler(a, b, basis);
+    Plot::PlanarEdgeSampler s = Plot::make_planar_edge_sampler(a, b, basis);
     if (s.dist < 0.05f)
       continue;
 
@@ -125,7 +104,7 @@ inline void test_planar_one_pass_tangent_is_forward_and_orthogonal() {
     if (Plot::at_planar_antipode(a, basis) ||
         Plot::at_planar_antipode(b, basis))
       continue;
-    Plot::PlanarEdgeSampler s = planar_sampler(a, b, basis);
+    Plot::PlanarEdgeSampler s = Plot::make_planar_edge_sampler(a, b, basis);
     if (s.dist < 0.2f)
       continue;
 
@@ -604,7 +583,7 @@ inline void test_rasterize_balanced_sampling_density_and_alpha() {
   HS_EXPECT_GE(balanced.plotted.size() * 5, standard.plotted.size() * 3);
   HS_EXPECT_LE((max_projected_gap<W, H>(balanced.plotted)), 1.3f);
   const Plot::PlanarEdgeSampler sampler =
-      planar_sampler(ends[0], ends[1], basis);
+      Plot::make_planar_edge_sampler(ends[0], ends[1], basis);
   const Plot::SamplePT first = sampler.one_pass(0.0f);
   const float default_step = Plot::screen_step<W, H>(
       first.pos, first.tan, math::RADIANS_PER_COLUMN<W>);

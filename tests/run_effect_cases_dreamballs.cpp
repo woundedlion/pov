@@ -14,7 +14,7 @@ namespace hs_test::effects_tests {
 void run_dreamballs_cases() {
   HS_RUN(run_case, test_dreamballs_temporal_source_oracle);
   HS_RUN(run_case, test_dreamballs_column_work_is_bounded);
-  HS_RUN(run_case, DreamBallsWhiteBox::check_orbit_bounds);
+  HS_RUN(run_case, DreamBallsWhiteBox::test_orbit_bounds);
   HS_RUN(run_case, test_dreamballs_max_edge_solid_render);
   HS_RUN(run_case, test_dreamballs_retained_history_resets);
   HS_RUN(run_case, test_dreamballs_preset_cycle_bookkeeping);

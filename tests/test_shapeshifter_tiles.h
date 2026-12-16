@@ -85,9 +85,7 @@ inline void expect_mosaic_matches(OracleState state, Render render,
   if (approximate) {
     const uint64_t energy = frame_energy(full);
     HS_EXPECT_GT(energy, uint64_t{0});
-    HS_EXPECT_LT(std::fabs(static_cast<double>(frame_energy(tiled)) - energy) /
-                     energy,
-                 0.035);
+    HS_EXPECT_LT(energy_drift(energy, frame_energy(tiled)), 0.035);
     size_t uncovered = 0;
     size_t ghosts = 0;
     for (int y = 0; y < ORACLE_H; ++y)

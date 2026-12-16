@@ -396,10 +396,10 @@ inline void test_growing_ring_progress_follows_supplied_basis() {
       const auto shade = [&](const math::Vector &v, Fragment &f, float age) {
         const double gap = std::fabs(
             progress_gap(ring_reference_progress(basis, ORIGIN, v), f.v0));
-        worst_fragment = std::max(worst_fragment, gap);
+        worst_fragment = fold_worst(worst_fragment, gap);
         ++fragments;
         if (f.v2 == floorf(f.v2)) {
-          worst_vertex = std::max(worst_vertex, gap);
+          worst_vertex = fold_worst(worst_vertex, gap);
           if (exact_vertices) {
             const float expected = cosf(growth(age) * (math::PI_F * 0.5f));
             worst_radius = fold_worst(worst_radius,

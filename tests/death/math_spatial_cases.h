@@ -381,6 +381,18 @@ inline void case_make_rotation_nonunit() {
   (void)q;
 }
 
+/** @brief Spherical field layouts reject zero spacing. */
+inline void case_spherical_field_zero_spacing() {
+  hs::SphericalFieldLayout<32, 16, 0> layout(opaque(0));
+  (void)layout.ring_count();
+}
+
+/** @brief Spherical field layouts reject negative ring indices. */
+inline void case_spherical_field_negative_ring_index() {
+  hs::SphericalFieldLayout<32, 16, 0> layout(4);
+  (void)layout.ring(opaque(-1));
+}
+
 /**
  * @brief Death case: a ring index past the last ring must trap.
  * @details SphericalFieldLayout surface — the chain walk saturates at row H-1

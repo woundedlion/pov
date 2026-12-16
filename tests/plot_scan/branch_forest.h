@@ -373,13 +373,12 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
     {
       StubEffect effect(W, H);
       Canvas canvas(effect);
-      Plot::BranchChainMeta bound{};
-      auto bind = [&](const Plot::BranchChainMeta &m) { bound = m; };
-      auto shader = [&](const math::Vector &, Fragment &f) {
+      auto shader = [](const math::Vector &, Fragment &f) {
         f.color = Color4(Pixel(65535, 65535, 65535), 0.5f);
       };
       Plot::BranchForest::draw_frame_time<W, H, 64, false>(
-          *forest, one_rec, canvas, bind, shader, births[0]);
+          *forest, one_rec, canvas, [](const Plot::BranchChainMeta &) {},
+          shader, births[0]);
     }
     HS_EXPECT_EQ(one_rec.total_plots, 1);
     HS_EXPECT_EQ(one_rec.counts[size_t(ry) * W + rx], 1);

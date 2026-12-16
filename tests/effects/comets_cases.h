@@ -20,7 +20,7 @@ struct CometsWhiteBox {
    * @details The snapped endpoint must coincide with the t=0 start (0,1,0),
    *          and the snap must stay positive.
    */
-  static void check_paths_close() {
+  static void test_paths_close() {
     using FullComets = Comets<DEFAULT_W, DEFAULT_H>;
     auto params = FullComets::initial_params();
     HS_EXPECT_TRUE(FullComets::valid_params(params));
@@ -72,7 +72,7 @@ struct CometsWhiteBox {
    * @brief A disc recorded this frame leaves dark the columns swept before
    *        its sub-pose was reached.
    */
-  static void check_births_skip_earlier_columns() {
+  static void test_births_skip_earlier_columns() {
     constexpr int W = 288, H = 144;
     using F = Comets<W, H>;
     reset_globals();

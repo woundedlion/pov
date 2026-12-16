@@ -17,7 +17,7 @@ namespace hs_test::effects_tests {
  */
 struct DynamoWhiteBox {
   /** @brief Lowering the gap closes slack toward the nearest leader column. */
-  static void check_gap_reduction_uses_shortest_path() {
+  static void test_gap_reduction_uses_shortest_path() {
     reset_globals();
     Dynamo<DEFAULT_W, DEFAULT_H> effect;
     effect.params.gap = 2;
@@ -39,7 +39,7 @@ struct DynamoWhiteBox {
    * in [0,1] across the angular span. Palette indexing is bounded by the boundary
    * container's capacity.
    */
-  static void check_overlapping_wipes_stay_in_range() {
+  static void test_overlapping_wipes_stay_in_range() {
     // init() bakes from persistent_arena and schedules on the global timeline.
     reset_globals();
 
@@ -85,7 +85,7 @@ struct DynamoWhiteBox {
   }
 
   /** @brief Pins disjoint band colors and overlapping wipe continuity. */
-  static void check_wipe_band_colors() {
+  static void test_wipe_band_colors() {
     reset_globals();
 
     Dynamo<DEFAULT_W, DEFAULT_H> effect;

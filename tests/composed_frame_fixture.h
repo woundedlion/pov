@@ -30,6 +30,13 @@ struct StageFrame {
   using Binding = Pullback::Binding<Frame>;
 };
 
+/** @brief Frame history with the effect's temporal and hue storage policies.
+ * @tparam FX Composed effect specialization. */
+template <typename FX>
+using ComposedHistory =
+    Spacetime::FrameHistory<typename FX::FrameState, FX::TEMPORAL_SAMPLING,
+                            FX::HUE_ROTATION_LUT>;
+
 /**
  * @brief Composed frame preparation with controlled parameters and clocks.
  * @details Skips timeline, choreography and palette cycling; callers supply
@@ -103,10 +110,7 @@ struct ComposedFrameWhiteBox {
    * @return Retained frame until its next capture. */
   template <typename FX>
   static const typename FX::FrameState &previous_frame(const FX &effect) {
-    using History =
-        Spacetime::FrameHistory<typename FX::FrameState, FX::TEMPORAL_SAMPLING,
-                                FX::HUE_ROTATION_LUT>;
-    return static_cast<const History &>(*effect.state).previous;
+    return static_cast<const ComposedHistory<FX> &>(*effect.state).previous;
   }
 
   /** @brief Reads the cached prepared frame.

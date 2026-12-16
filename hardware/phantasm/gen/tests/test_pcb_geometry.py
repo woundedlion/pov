@@ -213,8 +213,7 @@ class BoardWidthCapTests(unittest.TestCase):
     """R-MECH-6 caps the segment board width."""
 
     def test_the_staged_board_note_names_the_same_cap(self):
-        texts = [str(node[1]) for node in
-                 sexp.parse_one(UNPLACED.read_text(encoding="utf-8"))
+        texts = [str(node[1]) for node in read(UNPLACED)
                  if isinstance(node, list) and node and node[0] == "gr_text"]
         self.assertTrue(
             any(f"width <={pcb.fmt(pcb.PCB_W_MAX)}mm" in text for text in texts),

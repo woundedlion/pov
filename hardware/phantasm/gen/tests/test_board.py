@@ -243,7 +243,7 @@ class CommittedSchematicTests(SchematicWiringChecks, unittest.TestCase):
             return expr
 
         for revision in ("1.1", "1.2"):
-            root = sexp.parse_one((committed_project(revision) / "phantasm.kicad_sch").read_text(encoding="utf-8"))
+            root = read(committed_project(revision) / "phantasm.kicad_sch")
             positions = pin_positions(root)
             named, wires, _ = shorts.geometry(root)
             tx_net = "FRAME_SYNC" if revision == "1.1" else "SYNC_TX"

@@ -13,10 +13,10 @@ namespace hs_test::effects_tests {
 
 void run_mobiusrings_cases() {
   HS_RUN(run_case, test_mobius_rings_conformal_and_counter_rotation);
-  HS_RUN(MobiusRingsWhiteBox::check_column_time_oracle);
-  HS_RUN(MobiusRingsWhiteBox::check_device_clip_work);
-  HS_RUN(MobiusRingsWhiteBox::check_first_frame_hold);
-  HS_RUN(MobiusRingsWhiteBox::check_warp_interval);
+  HS_RUN(MobiusRingsWhiteBox::test_column_time_oracle);
+  HS_RUN(MobiusRingsWhiteBox::test_device_clip_work);
+  HS_RUN(MobiusRingsWhiteBox::test_first_frame_hold);
+  HS_RUN(MobiusRingsWhiteBox::test_warp_interval);
 }
 
 } // namespace hs_test::effects_tests

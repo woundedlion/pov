@@ -21,7 +21,7 @@ from constraints import (  # noqa: E402
 import heal_clearance  # noqa: E402
 import sexp  # noqa: E402
 from kicad_common import F, property_value  # noqa: E402
-from kicad_env import expected_nodes, footprints_by_ref  # noqa: E402
+from kicad_env import expected_nodes, footprints_by_ref, read  # noqa: E402
 
 
 def checked_rule_count(project):
@@ -993,7 +993,7 @@ class PartCatalogTests(unittest.TestCase):
         expected_refs = {ref for ref in fab.LCSC_BY_REF if ref.startswith(("R", "C"))}
         for revision in ("1.1", "1.2"):
             schematic = committed_project(revision) / "phantasm.kicad_sch"
-            root = sexp.parse_one(schematic.read_text(encoding="utf-8"))
+            root = read(schematic)
             checked = set()
             for symbol in F(root, "symbol"):
                 ref = property_value(symbol, "Reference", "")

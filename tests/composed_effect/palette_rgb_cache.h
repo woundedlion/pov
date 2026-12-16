@@ -589,7 +589,7 @@ inline void test_palette_lab_cache_through_lerp() {
   effect.advance_display();
   HS_EXPECT_TRUE(WB::advance_preset(effect));
   HS_EXPECT_TRUE(WB::transition_active(effect));
-  Spacetime::FrameHistory<FX::FrameState, true, true> history;
+  ComposedHistory<FX> history;
   constexpr int FRAMES = 8;
   for (int frame = 1; frame <= FRAMES; ++frame) {
     HS_CONTEXT("lerp frame", frame);
