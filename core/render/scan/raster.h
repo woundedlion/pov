@@ -2159,11 +2159,6 @@ HS_NOINLINE_NOCLONE inline void
 rasterize_solid(PipelineT &pipeline, Canvas &canvas, const auto &shape,
                 const Color4 &color, bool debug_bb = false) {
   static_assert(std::remove_cvref_t<decltype(shape)>::is_solid);
-  static_assert(
-      pulls_back_world<PipelineT> || leaves_world_unmoved<PipelineT>,
-      "a scan plots through world stages that move points only "
-      "from a typed pipeline whose world stages Scan::pulls_back_world "
-      "admits; pass the typed pipeline or a Scan::ScanRef");
   require_scan_shape<W, H, decltype(shape)>();
 
   check_canvas_dims<W, H>(canvas);
@@ -2178,88 +2173,88 @@ rasterize_solid(PipelineT &pipeline, Canvas &canvas, const auto &shape,
       rasterize_pulled_back<W, H, false>(pipeline, canvas, shape,
                                          FragmentShaderRef(constant),
                                          effective_debug);
-    return;
-  }
-  if (const Scan::ColumnBasis *time = canvas.column_basis();
-      column_time_active(time)) {
-    if (!effective_debug && color.alpha <= MIN_ALPHA)
+  } else {
+    if (const Scan::ColumnBasis *time = column_basis(pipeline, canvas);
+        column_time_active(time)) {
+      if (!effective_debug && color.alpha <= MIN_ALPHA)
+        return;
+      rasterize_column_time<W, H, false>(pipeline, canvas, shape,
+                                         FragmentShaderRef(constant),
+                                         effective_debug, *time);
       return;
-    rasterize_column_time<W, H, false>(pipeline, canvas, shape,
-                                       FragmentShaderRef(constant),
-                                       effective_debug, *time);
-    return;
-  }
+    }
 
-  int y_lo, y_hi;
-  const auto &cr = source_clip<W, H>(pipeline, canvas);
-  const auto xc = cr.x_clip();
-  auto bounds = shape.template get_vertical_bounds<H>();
-  if (!clamp_rows_to_clip(bounds, cr, y_lo, y_hi) ||
-      (!effective_debug && color.alpha <= MIN_ALPHA))
-    return;
+    int y_lo, y_hi;
+    const auto &cr = source_clip<W, H>(pipeline, canvas);
+    const auto xc = cr.x_clip();
+    auto bounds = shape.template get_vertical_bounds<H>();
+    if (!clamp_rows_to_clip(bounds, cr, y_lo, y_hi) ||
+        (!effective_debug && color.alpha <= MIN_ALPHA))
+      return;
 
-  SDF::DistanceResult result;
-  constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
-  auto probe = prepare_distance(shape);
-  Pixel plot_color = color.color;
-  if (effective_debug)
-    plot_color = debug_tint(plot_color);
-  scan_region<W, H>(
-      y_lo, y_hi,
-      spans_for<
-          SDF::sdf_max_spans<std::remove_cvref_t<decltype(shape)>>::value>(
-          [&](int y, auto &&out) {
-            prepare_probe_row<W, H>(probe, shape, y, effective_debug);
-            return shape.template get_horizontal_intervals<W, H>(y, out);
-          }),
-      [&](int x, int y, const math::Vector &p, int max_run) {
-        if (effective_debug) {
-          plot_span<false>(pipeline, canvas, x, max_run, y, plot_color, 0,
-                           1.0f);
-          return max_run;
-        }
-
-        float d;
-        if constexpr (SineDistance) {
-          d = shape.sine_distance(p);
-        } else {
-          if constexpr (requires {
-                          probe.distance_for_solid(shape, p, result);
-                        })
-            probe.distance_for_solid(shape, p, result);
-          else
-            probe.template distance<false>(shape, p, result);
-          d = result.dist;
-        }
-
-        // The color is constant, so a block the surface cannot cross is exact
-        // whether skipped or splatted at full coverage; edge blocks stay
-        // per-column.
-        int span = 1;
-        if constexpr (pole_lod_blocks<decltype(shape)>) {
-          if (max_run > 1) {
-            const BlockSettle settle = [&] {
-              if constexpr (std::is_same_v<decltype(probe),
-                                           SDF::DirectDistance>)
-                return pole_lod_settle_block<W, true>(d, PIXEL_WIDTH, max_run,
-                                                      p.y, shape);
-              else
-                return pole_lod_settle_with_slack<true>(d, PIXEL_WIDTH, 0.0f,
-                                                        shape, probe);
-            }();
-            if (settle == BlockSettle::CLEAR)
-              return max_run;
-            if (settle == BlockSettle::INTERIOR)
-              span = max_run;
+    SDF::DistanceResult result;
+    constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
+    auto probe = prepare_distance(shape);
+    Pixel plot_color = color.color;
+    if (effective_debug)
+      plot_color = debug_tint(plot_color);
+    scan_region<W, H>(
+        y_lo, y_hi,
+        spans_for<
+            SDF::sdf_max_spans<std::remove_cvref_t<decltype(shape)>>::value>(
+            [&](int y, auto &&out) {
+              prepare_probe_row<W, H>(probe, shape, y, effective_debug);
+              return shape.template get_horizontal_intervals<W, H>(y, out);
+            }),
+        [&](int x, int y, const math::Vector &p, int max_run) {
+          if (effective_debug) {
+            plot_span<false>(pipeline, canvas, x, max_run, y, plot_color, 0,
+                             1.0f);
+            return max_run;
           }
-        }
-        float coverage;
-        if (solid_admit<W>(d, coverage))
-          plot_span<false>(pipeline, canvas, x, span, y, plot_color, 0,
-                           color.alpha * coverage);
-        return span;
-      },
-      xc);
+
+          float d;
+          if constexpr (SineDistance) {
+            d = shape.sine_distance(p);
+          } else {
+            if constexpr (requires {
+                            probe.distance_for_solid(shape, p, result);
+                          })
+              probe.distance_for_solid(shape, p, result);
+            else
+              probe.template distance<false>(shape, p, result);
+            d = result.dist;
+          }
+
+          // The color is constant, so a block the surface cannot cross is exact
+          // whether skipped or splatted at full coverage; edge blocks stay
+          // per-column.
+          int span = 1;
+          if constexpr (pole_lod_blocks<decltype(shape)>) {
+            if (max_run > 1) {
+              const BlockSettle settle = [&] {
+                if constexpr (std::is_same_v<decltype(probe),
+                                             SDF::DirectDistance>)
+                  return pole_lod_settle_block<W, true>(d, PIXEL_WIDTH, max_run,
+                                                        p.y, shape);
+                else
+                  return pole_lod_settle_with_slack<true>(d, PIXEL_WIDTH, 0.0f,
+                                                          shape, probe);
+              }();
+              if (settle == BlockSettle::CLEAR)
+                return max_run;
+              if (settle == BlockSettle::INTERIOR)
+                span = max_run;
+            }
+          }
+          float coverage;
+          if (solid_admit<W>(d, coverage))
+            plot_span<false>(pipeline, canvas, x, span, y, plot_color, 0,
+                             color.alpha * coverage);
+          return span;
+        },
+        xc);
+  }
 }
 
 } // namespace Scan
