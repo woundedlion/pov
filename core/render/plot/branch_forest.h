@@ -235,8 +235,7 @@ struct BranchForest {
               ? (static_cast<float>(slice.last_born_global) + slice.cut_u)
               : static_cast<float>(
                     slice.last_born_global > 0u ? slice.last_born_global : 1u);
-      const float inv_prog_denom =
-          prog_denom > 0.0f ? (1.0f / prog_denom) : 1.0f;
+      const float inv_prog_denom = 1.0f / prog_denom;
 
       auto visit_piece = [&](uint16_t lo, uint16_t hi, size_t piece_len,
                              bool is_last_piece) HS_HOT_INLINE {
@@ -786,23 +785,20 @@ private:
     if (!any_born)
       return false;
 
-    if (!scanning && last_born_node.birth_q8 < eval_end_q8 &&
-        next_birth > eval_end_q8) {
+    if (!scanning && last_born_node.birth_q8 < eval_end_q8) {
       const uint32_t span_q8 = next_birth - last_born_node.birth_q8;
       const float u =
           static_cast<float>(eval_end_q8 - last_born_node.birth_q8) /
           static_cast<float>(span_q8);
-      if (u > 0.0f) {
-        const math::Vector npos = next_node.pos();
-        const float nnoise = next_node.noise_unit();
-        out.has_cut_tip = true;
-        out.cut_u = u;
-        out.cut_tip.pos = math::normalized_or(
-            last_born_node.pos * (1.0f - u) + npos * u, last_born_node.pos);
-        out.cut_tip.birth_q8 = eval_end_q8;
-        out.cut_tip.noise_unit = last_born_node.noise_unit +
-                                 (nnoise - last_born_node.noise_unit) * u;
-      }
+      const math::Vector npos = next_node.pos();
+      const float nnoise = next_node.noise_unit();
+      out.has_cut_tip = true;
+      out.cut_u = u;
+      out.cut_tip.pos = math::normalized_or(
+          last_born_node.pos * (1.0f - u) + npos * u, last_born_node.pos);
+      out.cut_tip.birth_q8 = eval_end_q8;
+      out.cut_tip.noise_unit =
+          last_born_node.noise_unit + (nnoise - last_born_node.noise_unit) * u;
     }
 
     if (!any_live && !out.has_cut_tip)
