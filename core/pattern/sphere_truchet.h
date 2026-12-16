@@ -77,6 +77,9 @@ struct SphereTruchet {
     float outer = 0.10f;    ///< Ribbon half-width where coverage hits zero.
     float softness = 0.03f; ///< Region fade width in cell units.
     float border = 0.0f;    ///< Trim width in ribbon radii.
+    float inv_span;         ///< Inverse crossing shadow span in cell units.
+    float cell_angle;       ///< Nominal angular width of one tile in radians.
+    float strands;          ///< Total strand count across the solid.
     KnotworkProfile profile = KnotworkProfile::SOLID; ///< Stroke profile.
     SphereTruchetSymmetry symmetry =
         SphereTruchetSymmetry::SYMMETRIC; ///< Face symmetry mode.
@@ -86,7 +89,7 @@ struct SphereTruchet {
         SphereTruchetOutput::RIBBONS; ///< Scalar output.
 
     /** @brief Constructs default prepared controls. */
-    Prepared() = default;
+    Prepared() { prepare_constants(); }
     /** @brief Validates and prepares Truchet controls.
      * @param params Passive Truchet controls. */
     explicit Prepared(const Params &params) {
@@ -103,6 +106,14 @@ struct SphereTruchet {
       symmetry = static_cast<SphereTruchetSymmetry>(params.symmetry);
       style = static_cast<SphereTruchetStyle>(params.style);
       output = static_cast<SphereTruchetOutput>(params.output);
+      prepare_constants();
+    }
+
+  private:
+    void prepare_constants() {
+      inv_span = 1.0f / fmaxf(0.01f, outer * 0.65f);
+      cell_angle = cell_radians(*this);
+      strands = strand_count(*this);
     }
   };
 
@@ -166,8 +177,6 @@ struct SphereTruchet {
     const float fy = cell.fy;
     const float inner = prepared.inner;
     const float outer = prepared.outer;
-    [[maybe_unused]] const float cell_angle =
-        SHADE ? cell_radians(prepared) : 0;
     [[maybe_unused]] const float tile =
         SHADE ? static_cast<float>(
                     ((cell.face * prepared.cells_per_face + cell.cell_y) *
@@ -189,9 +198,9 @@ struct SphereTruchet {
       if constexpr (SHADE) {
         if (alpha > 0.0f || caster) {
           const float number = tile + static_cast<float>(strand);
-          value = material(value, {t, t * length * cell_angle,
+          value = material(value, {t, t * length * prepared.cell_angle,
                                    piece_register(number, t),
-                                   number / (strand_count(prepared) - 1)});
+                                   number / (prepared.strands - 1)});
         }
       } else {
         (void)strand;
@@ -212,9 +221,9 @@ struct SphereTruchet {
       Sample sampled{upper ? 0.5f + 0.5f * fade : 0.5f - 0.5f * fade, 1.0f};
       if constexpr (SHADE) {
         const float kind = upper ? 1.0f : 0.0f;
-        sampled.value =
-            material(sampled.value, {hs::clamp(2.0f * distance, 0.0f, 1.0f),
-                                     distance * cell_angle, kind, kind});
+        sampled.value = material(sampled.value,
+                                 {hs::clamp(2.0f * distance, 0.0f, 1.0f),
+                                  distance * prepared.cell_angle, kind, kind});
       }
       return sampled;
     };
@@ -241,9 +250,9 @@ struct SphereTruchet {
                 1 - top_strand, 1.0f);
       if (bottom.coverage <= 0.0f)
         return top;
-      const float span = fmaxf(0.01f, outer * 0.65f);
-      const float trans = ribbon::transmission(
-          dz, d_over, inner * stroke.scale, outer * stroke.scale, 1.0f / span);
+      const float trans =
+          ribbon::transmission(dz, d_over, inner * stroke.scale,
+                               outer * stroke.scale, prepared.inv_span);
       if (SHADE && top.coverage <= 0.0f && trans < 1.0f)
         top.value = shade(d_over, top_t, stroke, top_strand, 1.0f, true).value;
       return ribbon::compose(top.value, top.coverage, bottom.value,
