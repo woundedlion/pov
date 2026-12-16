@@ -963,8 +963,8 @@ using SectorGridCache = SectorGridSlots<2>; ///< Retained and incoming grids.
  * @return Immutable cached polygon table for standalone queries. */
 inline const PolygonSolidTable *polygon_solid_table(KnotworkSolid solid) {
   static std::array<PolygonSolidTable, Solids::BASE_MESH_COUNT> tables{};
-  if (static_cast<size_t>(solid) >= tables.size())
-    solid = KnotworkSolid::DODECAHEDRON;
+  HS_CHECK(static_cast<size_t>(solid) < tables.size(),
+           "polygon_solid_table: invalid solid");
   auto &table = tables[static_cast<size_t>(solid)];
   if (!table.ready)
     knotwork_detail::build_polygon_solid_table(

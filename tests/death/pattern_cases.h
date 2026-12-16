@@ -23,6 +23,13 @@ inline void case_pattern_sphere_cells_invalid_prepare() {
   (void)Pattern::SphereCells::prepare(params);
 }
 
+/** @brief Polygon table lookup rejects an unknown solid. */
+inline void case_pattern_sphere_knotwork_invalid_solid() {
+  const auto solid =
+      static_cast<Pattern::KnotworkSolid>(opaque(Solids::BASE_MESH_COUNT));
+  (void)Pattern::polygon_solid_table(solid);
+}
+
 /** @brief Spherical knotwork rejects an unknown motif. */
 inline void case_pattern_sphere_knotwork_invalid_motif() {
   Pattern::SphereKnotwork::Params params;
