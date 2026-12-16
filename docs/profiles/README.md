@@ -1,12 +1,12 @@
 # On-device effect profiles — Teensy 4.0, segmented mode
 
-On-device timing for the **45 effects in the Phantasm image**, captured on
+On-device timing for the **46 effects in the Phantasm image**, captured on
 bench-attached Teensy 4.0 boards with the real segmented POV driver
 (`POVSegmented<288, 4, 480>`), DMA LEDs, and live flywheel/DMA ISRs. Each display window uses one 288×144 image quadrant (about 10,368 pixels).
 MeshFeedback renders the full 41,472-pixel canvas for feedback. The 62.5 ms
 display window makes cadence quantize to 16, 8, 5.3 fps, and below.
 
-Shipping reports cover all 45 effects with 45 completed captures.
+Shipping reports cover all 46 effects with 46 completed captures.
 
 Recorded capture revisions retain their original IDs. The
 [source revision crosswalk](source_revisions.json) preserves each one-to-one
@@ -63,7 +63,7 @@ single-effect optimization ceiling, not a shippable full-roster image.
 
 Rows rank by in-show shipping spill fraction, then in-show live peak render. Shipping peak and spilled exclude setup frame 1, listed separately; subsequent transitions remain included. Both peaks are render, never wall time; spilled counts frames exceeding 62.5 ms.
 Shipping colours are binary: 🟢 zero spill; 🔴 any spill. IslamicStars O3 is a historical capture of the same 306-second show budget on its recorded source revision.
-RiverStones uses the same 105-second show scope and source revision in both configurations.
+CurlFlow (60 seconds) and RiverStones (105 seconds) each use the same show scope and source revision in both configurations.
 Other O3 columns retain their original historical acquisition scopes, values
 and colours; they have not been reanalyzed to the current show scope. O3 code-size
 deltas and timestamps belong to each O3 capture's original source pair, including
@@ -89,6 +89,7 @@ The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirecti
 | [HopfFibration](shipping/profile_hopffibration_teensy_2026-12-13.md) / [O3](O3/profile_hopffibration_teensy_2026-08-26.md) ● | `hf_render_trails` | 🟢 50.508 | 0.672 | 🟢 46.52 | 🟢 0/944 (0.00%) | 🟢 0/1088 (0%) | +19,616 B | +18,272 B | COM4 | 60 | ship 2026-12-13 11:42<br>O3 2026-08-26 01:27 |
 | [GridWarp](shipping/profile_gridwarp_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 50.190 | 77.839 | — | 🟢 0/949 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-13 11:52 |
 | [Filigree](shipping/profile_filigree_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: ember-lattice → jade-weave, 50.127 ms / 16 fps | 🟢 50.127 (2) | 56.460 | — | 🟢 0/1665 (0.00%) | — | — | — | COM3 | 105 | ship 2026-12-13 12:10 |
+| [CurlFlow](shipping/profile_curlflow_teensy_2026-12-16.md) / [O3](O3/profile_curlflow_teensy_2026-12-16.md) ● | `fx_shader_draw` | 🟢 49.764 | 83.061 | 🟢 48.767 | 🟢 0/949 (0.00%) | 🟢 0/949 (0.00%) | +30,360 B | +9,120 B | COM3 | 60 | ship 2026-12-16 00:40<br>O3 2026-12-16 00:52 |
 | [KaleidoscopeHexOil](shipping/profile_kaleidoscopehexoil_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopehexoil_teensy_2026-08-26.md) § ● | `fx_shader_draw`<br>worst: kaleidoscope-hex-oil-2, 48.834 ms / 16 fps | 🟢 48.834 (2) | 73.060 | 🟢 38.94 (3) | 🟢 0/1668 (0.00%) | 🟢 0/2208 (0%) | +13,456 B | +10,608 B | COM4 | 105 | ship 2026-12-13 12:18<br>O3 2026-08-26 02:49 |
 | [GSReactionDiffusion](shipping/profile_gsreactiondiffusion_teensy_2026-12-13.md) / [O3](O3/profile_gsreactiondiffusion_teensy_2026-09-30.md) ● | `grd_render` | 🟢 47.409 | 24.664 | 🔴 279.686 | 🟢 0/945 (0.00%) | 🔴 538/538 (100.00%) | +16,024 B | +10,832 B | COM3 | 60 | ship 2026-12-13 12:27<br>O3 2026-09-30 19:15 |
 | [KaleidoscopeMandala](shipping/profile_kaleidoscopemandala_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopemandala_teensy_2026-08-26.md) § ● | `fx_shader_draw`<br>worst: wave-mirror → cup-hue, 47.014 ms / 16 fps | 🟢 47.014 (2) | 67.390 | 🟢 36.86 (3) | 🟢 0/1663 (0.00%) | 🟢 0/2368 (0%) | +13,656 B | +11,440 B | COM3 | 105 | ship 2026-12-13 11:23<br>O3 2026-08-26 03:17 |
@@ -118,6 +119,8 @@ The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirecti
 | [AlienCore](shipping/profile_aliencore_teensy_2026-12-13.md) / [O3](O3/profile_aliencore_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 26.500 | 40.701 | 🟢 20.10 | 🟢 0/940 (0.00%) | 🟢 0/1088 (0%) | +13,648 B | +11,440 B | COM3 | 60 | ship 2026-12-13 11:20<br>O3 2026-08-26 02:30 |
 | [PetalFlow](shipping/profile_petalflow_teensy_2026-12-13.md) / [O3](O3/profile_petalflow_teensy_2026-08-26.md) ● | `pf_draw_rings` | 🟢 25.823 | 20.375 | 🟢 10.77 | 🟢 0/459 (0.00%) | 🟢 0/1088 (0%) | +22,272 B | +21,008 B | COM4 | 30 | ship 2026-12-13 11:46<br>O3 2026-08-26 01:32 |
 | [SphericalHarmonics](shipping/profile_sphericalharmonics_teensy_2026-12-13.md) / [O3](O3/profile_sphericalharmonics_teensy_2026-08-26.md) § ● | `sh_rasterize`<br>worst: mode 24 (l=4, m=4), 11.988 ms / 16 fps | 🟢 11.988 (24) | 19.914 | 🟢 11.70 (24) | 🟢 0/1535 (0.00%) | 🟢 0/3488 (0%) | +8,016 B | +6,400 B | COM4 | 96 | ship 2026-12-13 11:23<br>O3 2026-08-26 01:57 |
+
+● CurlFlow was captured on 2026-12-16 over its 60-second show slot.
 
 ● RiverStones was refreshed on 2026-12-14 (shipping) and 2026-12-15 (global O3).
 

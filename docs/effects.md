@@ -36,6 +36,7 @@ All screenshots below were captured from the [live WebAssembly simulator](https:
   - [MermaidSkin](#mermaidskin)
   - [JewelMelt](#jewelmelt)
   - [ChromaticLichen](#chromaticlichen)
+  - [CurlFlow](#curlflow)
   - [AshCloud](#ashcloud)
   - [KaleidoscopeHexOil](#kaleidoscopehexoil)
   - [KaleidoscopeStainedGlass](#kaleidoscopestainedglass)
@@ -439,6 +440,18 @@ A glitch-folded gnomonic grid displaced by sphere-space curl noise. An analogous
 </td></tr></table>
 
 <table border="0"><tr>
+<td width="300"><a href="https://woundedlion.github.io/daydream/?effect=CurlFlow" target="_blank"><img src="screenshots/CurlFlow.png" alt="CurlFlow" width="280"></a></td>
+<td valign="top">
+
+### CurlFlow
+
+Curl noise bends a fine grid across a folded gnomonic projection. Two independent noise fields shift the hue and brighten the bands as the camera wanders.
+
+**Parameters** include Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, and Modulation Amount, Pattern Scale and Pattern Speed for each of the two noise layers.
+
+</td></tr></table>
+
+<table border="0"><tr>
 <td width="300"><a href="https://woundedlion.github.io/daydream/?effect=AshCloud" target="_blank"><img src="screenshots/AshCloud.png" alt="AshCloud" width="280"></a></td>
 <td valign="top">
 
@@ -797,6 +810,7 @@ The stage contracts declare reference oracles and error metrics for fast square 
 | `millefiori` | `Millefiori` | 1 |
 | `kaleidoscope-melt` | `KaleidoscopeMelt` | 1 |
 | `chromatic-lichen` | `ChromaticLichen` | 1 |
+| `curl-flow` | `CurlFlow` | 1 |
 | `mermaid-skin` | `MermaidSkin` | 1 |
 | `jewel-melt` | `JewelMelt` | 1 |
 | `ash-cloud` | `AshCloud` | 1 |
@@ -815,7 +829,7 @@ The stage contracts declare reference oracles and error metrics for fast square 
 | `filigree` | `Filigree` | 2 |
 | `knotwork` | `Knotwork` | 10 |
 
-These 26 effects form the product-only `shader-collection` group. Phantasm
+These 27 effects form the product-only `shader-collection` group. Phantasm
 assigns some entries fixed show windows and derives other entries from their
 authored preset cycle. Frame budgets convert
 to show seconds at the nominal 16 fps. A slower render cadence can leave a
@@ -1091,7 +1105,7 @@ operator and palette clocks keep advancing while its authored-preset pause is
 set.
 
 The simulator interprets admitted chains even when they have no promoted
-firmware match. Firmware can build the 26 promoted fixed descriptors. A
+firmware match. Firmware can build the 27 promoted fixed descriptors. A
 catalog choice alone does not promise a Teensy specialization.
 
 The `ComposedEffect` derivation layer in `composed_policies.h` selects source, warp, surface and lens policies from their parameter families with `SourcePolicyFor`, `WarpPolicyFor`, `SurfacePolicyFor` and `LensPolicyFor`. `tests/composed_effect/derivation_reach.h` checks at compile time that every source, warp, displacement and lens operator family derives a composed policy. Opaque coverage is supported by the composed layer although no shipped composed effect selects it. Projected Noise has a composed policy, but no shipped Spec selects it. Value Cutout is reachable and selected by Ash Cloud.

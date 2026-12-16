@@ -117,7 +117,7 @@ Firmware, WebAssembly and native test targets share one engine:
 
 ```text
 C++ codebase
-  effects/ (52 visual algorithms) + workbench/
+  effects/ (53 visual algorithms) + workbench/
               |
   core/                       Rendering engine
     scan / plot -> filter pipeline -> Canvas pixel buffer
@@ -731,7 +731,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 The effect gallery, parameter guides, shader authoring workbench and legacy roster are documented in [`docs/effects.md`](https://github.com/woundedlion/pov/blob/master/docs/effects.md).
 
-The compile-time roster and tests carry 52 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 45 effects, including ForkFest and the promoted composed effects; it excludes Dynamo, MobiusRings and Thrusters for their 96×20 display profile, FourStrokeStars, KaleidoscopeStainedGlass and RingShower by product curation, and the PlacedRingField weave, as recorded by its `exclude` rows. The 45-entry roster gives each `show` row either a fixed duration in seconds or one effect cycle. Current shipping-segment Teensy measurements for every playlist effect are indexed in the [on-device effect profiles](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md).
+The compile-time roster and tests carry 53 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects, including ForkFest and the promoted composed effects; it excludes Dynamo, MobiusRings and Thrusters for their 96×20 display profile, FourStrokeStars, KaleidoscopeStainedGlass and RingShower by product curation, and the PlacedRingField weave, as recorded by its `exclude` rows. The 46-entry roster gives each `show` row either a fixed duration in seconds or one effect cycle. Current shipping-segment Teensy measurements for every playlist effect are indexed in the [on-device effect profiles](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md).
 
 ### 6.7 Fenced Effect Transitions (`control/transition.h`)
 
@@ -1672,7 +1672,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │       ├── FastNoiseLite.h         Single-header noise library
 │       └── FastNoiseLite_config.h  FastNoiseLite build configuration
 │
-├── effects/                    52 headers covering 52 effects, all firmware — BZReactionDiffusion.h,
+├── effects/                    53 headers covering 53 effects, all firmware — BZReactionDiffusion.h,
 │                                HopfFibration.h, IslamicStars.h, Raymarch.h, … — plus
 │                                common/ for code two or more effects share (the
 │                                reaction-diffusion base reaction_diffusion.h and the

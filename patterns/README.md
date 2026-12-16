@@ -130,6 +130,10 @@ generated palette.
 `ChromaticLichen` effect. It combines a glitch lens, post-lens curl
 displacement, and a low-frequency gnomonic grid.
 
+`curl_flow.shader.json` defines `CurlFlow`. Curl noise displaces the sphere
+before a folded gnomonic projection. Two noise layers rotate the grid’s
+hue and lift its lightness independently.
+
 `mermaid_skin.shader.json` is the editable source for the `MermaidSkin`
 effect. It combines a folded grid, maximum palette chroma, and sphere-space
 curl displacement.

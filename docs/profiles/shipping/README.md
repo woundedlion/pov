@@ -1,7 +1,7 @@
 # Shipping selective-O3 profiles
 
 Ranked on-device results for the shipping `profile` image, covering the
-45 effects in `targets/Phantasm/phantasm_playlist.def`. All 45 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
+46 effects in `targets/Phantasm/phantasm_playlist.def`. All 46 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
 the 62.5 ms display window. Rows rank by spill fraction, then steady peak render.
 🟢 zero spill; 🔴 any spill.
 
@@ -25,6 +25,7 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [HopfFibration](profile_hopffibration_teensy_2026-12-13.md) ● | `hf_render_trails` | 🟢 50.508 | 0.672 | 🟢 0/944 (0.00%) | COM4 | 60 | 2026-12-13 11:42 |
 | [GridWarp](profile_gridwarp_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 50.190 | 77.839 | 🟢 0/949 (0.00%) | COM3 | 60 | 2026-12-13 11:52 |
 | [Filigree](profile_filigree_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: ember-lattice → jade-weave, 50.127 ms / 16 fps | 🟢 50.127 (2) | 56.460 | 🟢 0/1665 (0.00%) | COM3 | 105 | 2026-12-13 12:10 |
+| [CurlFlow](profile_curlflow_teensy_2026-12-16.md) ● | `fx_shader_draw` | 🟢 49.764 | 83.061 | 🟢 0/949 (0.00%) | COM3 | 60 | 2026-12-16 00:40 |
 | [KaleidoscopeHexOil](profile_kaleidoscopehexoil_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: kaleidoscope-hex-oil-2, 48.834 ms / 16 fps | 🟢 48.834 (2) | 73.060 | 🟢 0/1668 (0.00%) | COM4 | 105 | 2026-12-13 12:18 |
 | [GSReactionDiffusion](profile_gsreactiondiffusion_teensy_2026-12-13.md) ● | `grd_render` | 🟢 47.409 | 24.664 | 🟢 0/945 (0.00%) | COM3 | 60 | 2026-12-13 12:27 |
 | [KaleidoscopeMandala](profile_kaleidoscopemandala_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: wave-mirror → cup-hue, 47.014 ms / 16 fps | 🟢 47.014 (2) | 67.390 | 🟢 0/1663 (0.00%) | COM3 | 105 | 2026-12-13 11:23 |
@@ -54,6 +55,8 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [AlienCore](profile_aliencore_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 26.500 | 40.701 | 🟢 0/940 (0.00%) | COM3 | 60 | 2026-12-13 11:20 |
 | [PetalFlow](profile_petalflow_teensy_2026-12-13.md) ● | `pf_draw_rings` | 🟢 25.823 | 20.375 | 🟢 0/459 (0.00%) | COM4 | 30 | 2026-12-13 11:46 |
 | [SphericalHarmonics](profile_sphericalharmonics_teensy_2026-12-13.md) § ● | `sh_rasterize`<br>worst: mode 24 (l=4, m=4), 11.988 ms / 16 fps | 🟢 11.988 (24) | 19.914 | 🟢 0/1535 (0.00%) | COM4 | 96 | 2026-12-13 11:23 |
+
+● CurlFlow was captured on 2026-12-16 over its 60-second show slot.
 
 ● RiverStones was refreshed on 2026-12-14.
 
