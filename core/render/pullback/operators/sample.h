@@ -554,7 +554,6 @@ struct SampleSphericalCells : StatelessModel {
   static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CURVE;
   /// Borders supply curves and cells supply regions.
   static constexpr FragmentSource FRAGMENTS{
-      "output",
       {1, 1},
       [](void *, bool) {},
       [](const void *params) {
@@ -611,7 +610,6 @@ struct SampleSphericalTruchet : StatelessModel {
   static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CURVE;
   /// Ribbons supply curves and regions supply regions.
   static constexpr FragmentSource FRAGMENTS{
-      "output",
       {1, 1},
       [](void *, bool) {},
       [](const void *params) {
@@ -673,7 +671,6 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
 
   /// The column image of a clockless source has no state of its own.
   static constexpr FragmentSource FRAGMENTS{
-      "output",
       {sizeof(FixedCache), alignof(FixedCache)},
       [](void *storage, bool temporal) {
         if (temporal)

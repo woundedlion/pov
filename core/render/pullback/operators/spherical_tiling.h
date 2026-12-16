@@ -234,7 +234,6 @@ private:
 public:
   /// Faces supply regions and edges supply curves.
   static constexpr FragmentSource FRAGMENTS{
-      "output",
       {1, 1},
       [](void *, bool) {},
       [](const void *params) {

@@ -196,7 +196,6 @@ private:
 public:
   /// Both passes through a crossing carry their own loop coordinates.
   static constexpr FragmentSource FRAGMENTS{
-      nullptr,
       {1, 1},
       [](void *, bool) {},
       [](const void *) { return FRAGMENT_OUTPUT; },

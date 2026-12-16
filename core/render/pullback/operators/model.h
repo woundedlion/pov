@@ -220,7 +220,6 @@ struct alignas(std::max_align_t) FragmentBinding {
 
 /** @brief Source callbacks compiled only for an adjacent material. */
 struct FragmentSource {
-  const char *control; ///< Producer selector governing fragment availability.
   BlockLayout fixed_cache; ///< One endpoint without a column arena.
   void (*init)(void *cache, bool temporal); ///< Constructs cache storage.
   /// Convention the selected output supplies, or NONE.
