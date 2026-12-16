@@ -644,7 +644,7 @@ struct SampleSphericalTruchet : StatelessModel {
 /** @brief Instance-local crossing and segment-grid cache for spherical knotwork. */
 struct SphericalKnotworkState {
   mutable Pattern::knotwork_detail::FaceWeaveSlots<1>
-      crossings{}; ///< Each interpreted endpoint owns a separate state.
+      crossings{}; ///< One geometry recipe per column.
   mutable Pattern::knotwork_detail::SectorGridSlots<1>
       grids{}; ///< Sector-0 grids.
   mutable Pattern::knotwork_detail::PolygonSolidSlots<1>
@@ -714,6 +714,8 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
   }
 
   static void advance(State &, const Params &) {}
+
+  static constexpr bool temporal_hold_field(uint16_t) { return true; }
 
   static Prepared prepare(const FrameContext &, const Params &params,
                           const State &state) {

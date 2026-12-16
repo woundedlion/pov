@@ -51,6 +51,40 @@ inline void test_shader_chain_late_fragment_cache_binding() {
   HS_EXPECT_EQ(previous, metrics());
 }
 
+/** @brief Unpaired Knotwork holds its solid until the column interval ends. */
+inline void test_shader_chain_knotwork_solid_snap() {
+  using Source = In::Op::SampleSphericalKnotwork;
+  const auto temporal = std::make_unique<TemporalBlocks>();
+  const auto fixture = std::make_unique<ProgramFixture>();
+  auto &program = fixture->program;
+  const In::ChainEntryRequest CHAIN[] = {
+      {"sample", Source::ID},
+      {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  if (!expect_compiled(program.compile(CHAIN)))
+    return;
+  program.bind_temporal_storage(temporal->history, temporal->column);
+  const auto ctx = shared_resources().context();
+  auto &source = param_as<Source::Params>(program, 0);
+  SweepColors previous{}, current{};
+  source.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::TETRAHEDRON);
+  program.prepare(ctx);
+  snapshot_render(program, ctx, previous);
+  program.capture_history();
+  source.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
+  program.prepare(ctx);
+  snapshot_render(program, ctx, current);
+
+  const auto views = sweep_views();
+  for (const float fraction : {0.99f, 1.0f}) {
+    program.prepare_column(ctx, ctx, fraction);
+    const auto &expected = fraction < 1.0f ? previous : current;
+    for (size_t i = 0; i < views.size(); ++i)
+      expect_color_within(program.evaluate_column(views[i], ctx, ctx, fraction),
+                          expected[i], 1, 1e-6f);
+  }
+}
+
 /** @brief Preview height and opacity commit with the endpoint parameters. */
 inline void test_shader_chain_segue_preview() {
   reset_globals();

@@ -1180,6 +1180,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_param_names_and_budget);
   HS_RUN(test_shader_chain_segue_preview);
   HS_RUN(test_shader_chain_late_fragment_cache_binding);
+  HS_RUN(test_shader_chain_knotwork_solid_snap);
   HS_RUN(test_shader_chain_knotwork_fragment_coordinate);
   HS_RUN(test_shader_chain_composed_frame_parity);
   HS_RUN(test_shader_chain_composed_frame_parity_affine_through_warp);
