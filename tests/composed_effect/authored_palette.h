@@ -108,11 +108,8 @@ inline void test_composed_authored_palette_sources() {
       check(GenerativePalette(recipe));
     }
   struct HalfChromaSource {
-    const Palette &source; ///< Direct recipe before chroma scaling.
+    const Palette &source;
 
-    /** @brief Samples the recipe at half chroma.
-     * @param t Palette coordinate.
-     * @return Sample with reduced chroma and the original alpha. */
     Color4 get(float t) const {
       Color4 sample = source.get(t);
       sample.color = scale_oklab_chroma(sample.color, 0.5f);
