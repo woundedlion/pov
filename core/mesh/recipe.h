@@ -105,6 +105,54 @@ static_assert(
     "T_TRUNCATE_ARRIVAL_MIN");
 
 /**
+ * @brief Emits a step's primitive chain in application order.
+ * @tparam EmitFn Primitive step visitor.
+ * @param step Authored operation.
+ * @param emit Called once per primitive.
+ */
+template <typename EmitFn>
+HS_FLASH_MEMBER inline constexpr void lower_step(const OpStep &step,
+                                                 EmitFn &&emit) {
+  switch (step.op) {
+  case Op::GYRO:
+    emit({Op::SNUB, MeshOps::SNUB_DEFAULT_T, MeshOps::SNUB_DEFAULT_TWIST});
+    emit({Op::DUAL});
+    break;
+  case Op::META:
+    emit({Op::AMBO});
+    emit({Op::DUAL});
+    emit({Op::KIS});
+    break;
+  case Op::NEEDLE:
+    emit({Op::DUAL});
+    emit({Op::KIS});
+    break;
+  case Op::ZIP:
+    emit({Op::KIS});
+    emit({Op::DUAL});
+    break;
+  case Op::BEVEL:
+    emit({Op::AMBO});
+    if (step.param == 0.5f)
+      emit({Op::AMBO});
+    else
+      emit({Op::TRUNCATE, step.param});
+    break;
+  case Op::TRUNCATE:
+  case Op::EXPAND:
+  case Op::SNUB:
+  case Op::CHAMFER:
+  case Op::HANKIN:
+  case Op::RELAX:
+  case Op::KIS:
+  case Op::DUAL:
+  case Op::AMBO:
+    emit(step);
+    break;
+  }
+}
+
+/**
  * @brief Number of primitive steps a recipe lowers to.
  * @param recipe Recipe to measure.
  * @return Step count expand_to_primitives() would write, so a caller's buffer
@@ -113,28 +161,7 @@ static_assert(
 inline constexpr size_t lowered_step_count(const Recipe &recipe) {
   size_t n = 0;
   for (size_t i = 0; i < recipe.count; ++i) {
-    switch (recipe.steps[i].op) {
-    case Op::META:
-      n += 3;
-      break;
-    case Op::GYRO:
-    case Op::NEEDLE:
-    case Op::ZIP:
-    case Op::BEVEL:
-      n += 2;
-      break;
-    case Op::TRUNCATE:
-    case Op::EXPAND:
-    case Op::SNUB:
-    case Op::CHAMFER:
-    case Op::HANKIN:
-    case Op::RELAX:
-    case Op::KIS:
-    case Op::DUAL:
-    case Op::AMBO:
-      n += 1;
-      break;
-    }
+    lower_step(recipe.steps[i], [&](const OpStep &) { ++n; });
   }
   return n;
 }
@@ -179,44 +206,7 @@ expand_to_primitives(const Recipe &recipe, OpStep *out, size_t cap) {
     out[n++] = step;
   };
   for (size_t i = 0; i < recipe.count; ++i) {
-    const OpStep &step = recipe.steps[i];
-    switch (step.op) {
-    case Op::GYRO:
-      emit({Op::SNUB, MeshOps::SNUB_DEFAULT_T, MeshOps::SNUB_DEFAULT_TWIST});
-      emit({Op::DUAL});
-      break;
-    case Op::META:
-      emit({Op::AMBO});
-      emit({Op::DUAL});
-      emit({Op::KIS});
-      break;
-    case Op::NEEDLE:
-      emit({Op::DUAL});
-      emit({Op::KIS});
-      break;
-    case Op::ZIP:
-      emit({Op::KIS});
-      emit({Op::DUAL});
-      break;
-    case Op::BEVEL:
-      emit({Op::AMBO});
-      if (step.param == 0.5f)
-        emit({Op::AMBO});
-      else
-        emit({Op::TRUNCATE, step.param});
-      break;
-    case Op::TRUNCATE:
-    case Op::EXPAND:
-    case Op::SNUB:
-    case Op::CHAMFER:
-    case Op::HANKIN:
-    case Op::RELAX:
-    case Op::KIS:
-    case Op::DUAL:
-    case Op::AMBO:
-      emit(step);
-      break;
-    }
+    lower_step(recipe.steps[i], emit);
   }
   return n;
 }
