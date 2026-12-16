@@ -21,6 +21,7 @@
 #include "core/animation/animation.h"
 #include "core/math/3dmath.h"
 #include "core/animation/branch_growth/layout.h"
+#include "core/animation/branch_growth/event_queue.h"
 
 namespace Animation {
 
@@ -72,8 +73,6 @@ public:
       handles.emplace_back();
     for (int i = 0; i < TIP_CAP; ++i)
       tips.emplace_back();
-    for (int i = 0; i < EVENT_CAP; ++i)
-      events.emplace_back();
     clear_storage();
   }
 
@@ -138,7 +137,7 @@ public:
     }
 
     // Clear pending events so old scheduled forks/spawns never fire.
-    event_count = 0;
+    events.clear();
 
     burst_pending = false;
 
@@ -670,7 +669,7 @@ private:
 
   HS_SIZE_FLASH_MEMBER void clear_storage() {
     pool_used = 0;
-    event_count = 0;
+    events.clear();
     now_q8 = 0;
     phase_base_q8 = 0u;
     phase_at_base = 0.0f;
@@ -952,41 +951,11 @@ private:
       --active_tip_count;
   }
 
-  HS_FLASH_MEMBER bool push_event(const BranchEvent &ev) {
-    if (event_count >= static_cast<uint32_t>(EVENT_CAP)) {
-      ++stats_data.dropped_events;
-      return false;
-    }
-    uint32_t i = event_count++;
-    while (i > 0u) {
-      const uint32_t p = (i - 1u) >> 1u;
-      if (!ev.precedes(events[p]))
-        break;
-      events[i] = events[p];
-      i = p;
-    }
-    events[i] = ev;
-    return true;
-  }
-
-  HS_FLASH_MEMBER BranchEvent pop_event() {
-    const BranchEvent top = events[0];
-    events[0] = events[--event_count];
-    uint32_t i = 0u;
-    while (true) {
-      const uint32_t l = 2u * i + 1u;
-      const uint32_t r = l + 1u;
-      uint32_t best = i;
-      if (l < event_count && events[l].precedes(events[best]))
-        best = l;
-      if (r < event_count && events[r].precedes(events[best]))
-        best = r;
-      if (best == i)
-        break;
-      std::swap(events[i], events[best]);
-      i = best;
-    }
-    return top;
+  bool push_event(const BranchEvent &ev) {
+    if (events.push(ev))
+      return true;
+    ++stats_data.dropped_events;
+    return false;
   }
 
   HS_FLASH_MEMBER void spawn_wave_event(uint32_t time_q8, uint32_t serial) {
@@ -1001,34 +970,18 @@ private:
 
   HS_FLASH_MEMBER void ensure_lifecycle_event(uint32_t frame_start) {
     if (params.growth_mode == BranchGrowthMode::CONTINUOUS) {
-      bool has_spawn = false;
-      for (uint32_t i = 0; i < event_count; ++i) {
-        if (events[i].kind ==
-            static_cast<uint8_t>(BranchEventKind::SIM_SPAWN)) {
-          has_spawn = true;
-          break;
-        }
-      }
-      if (!has_spawn) {
+      if (!events.contains(BranchEventKind::SIM_SPAWN)) {
         const float rate = fmaxf(0.1f, params.spawn_rate);
         const uint32_t dt_q8 = seconds_to_q8(1.0f / rate);
         push_event({frame_start + dt_q8, next_serial++, 0xFFFFu,
                     static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 0u});
       }
-      if (live_chain_count() == 0u) {
+      if (!has_live_chains()) {
         push_event({frame_start, next_serial++, 0xFFFFu,
                     static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 1u});
       }
-    } else if (live_chain_count() == 0u && !burst_pending) {
-      bool has_respawn = false;
-      for (uint32_t i = 0; i < event_count; ++i) {
-        if (events[i].kind ==
-            static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN)) {
-          has_respawn = true;
-          break;
-        }
-      }
-      if (!has_respawn) {
+    } else if (!has_live_chains() && !burst_pending) {
+      if (!events.contains(BranchEventKind::BURST_RESPAWN)) {
         if (params.growth_mode == BranchGrowthMode::RELAY) {
           push_event({frame_start, next_serial++, 0xFFFFu,
                       static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN),
@@ -1043,14 +996,9 @@ private:
     }
   }
 
-  uint32_t live_chain_count() const {
-    uint32_t count = active_tip_count;
-    for (uint32_t i = 0; i < event_count; ++i) {
-      const auto k = static_cast<BranchEventKind>(events[i].kind);
-      if (k == BranchEventKind::FORK_START || k == BranchEventKind::FORK_END)
-        ++count;
-    }
-    return count;
+  bool has_live_chains() const {
+    return active_tip_count > 0u || events.contains(BranchEventKind::FORK_START,
+                                                    BranchEventKind::FORK_END);
   }
 
   uint8_t root_count_for(uint8_t requested) const {
@@ -1233,8 +1181,7 @@ private:
       if (tips[i].active())
         sub(tips[i].path_time_q8);
     }
-    for (uint32_t i = 0; i < event_count; ++i)
-      sub(events[i].time_q8);
+    events.rebase(sub);
     size_t off = 0;
     while (off < pool_used) {
       auto *hdr = reinterpret_cast<BranchBlockHeader *>(pool_buf + off);
@@ -2489,8 +2436,8 @@ private:
   }
 
   HS_FLASH_MEMBER void run_until(uint32_t target_q8) {
-    while (event_count > 0u && events[0].time_q8 <= target_q8) {
-      const BranchEvent ev = pop_event();
+    while (events.due(target_q8)) {
+      const BranchEvent ev = events.pop();
       process_event(ev);
       if (params.subdivisions == 0u)
         advance_steered_tips(target_q8);
@@ -2923,7 +2870,7 @@ private:
     const bool is_planned = (params.subdivisions > 0u) || launch.fixed_end;
 
     if (is_planned) {
-      if (event_count >= static_cast<uint32_t>(EVENT_CAP)) {
+      if (events.full()) {
         ++stats_data.dropped_events;
         ++stats_data.dropped_spawns;
         free_tip(tip_idx);
@@ -3575,11 +3522,10 @@ private:
   size_t pool_used = 0u;
   ArenaVector<BranchHandle> handles;
   ArenaVector<BranchTip> tips;
-  ArenaVector<BranchEvent> events;
+  detail::BranchEventQueue events;
 
   uint16_t free_handle_head = 0xFFFFu;
   uint16_t free_tip_head = 0xFFFFu;
-  uint32_t event_count = 0u;
   uint32_t now_q8 = 0u;
   uint32_t frame_start_ticks = 0u;
   uint32_t frame_end_ticks = 0u;

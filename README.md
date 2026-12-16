@@ -1656,6 +1656,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── sprites.h               Sprite draw envelope, Particle/ParticleSystem
 │   │   ├── branch_growth.h         Fixed-capacity spherical branching growth simulation
 │   │   ├── branch_growth/          Branch growth implementation parts
+│   │   │   ├── event_queue.h       Arena-backed priority queue for structural events
 │   │   │   └── layout.h            Parameters, packed pool records and planning helpers
 │   │   ├── timeline.h              TimelineEvent inline storage + the Timeline scheduler
 │   │   ├── opleg.h                 OpLeg umbrella: morph leg interface and state
