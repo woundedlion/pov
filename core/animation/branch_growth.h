@@ -1466,10 +1466,9 @@ private:
 
   HS_FLASH_MEMBER void
   build_midpoint_span(PlanBuildContext &ctx, const math::Vector &start_p,
-                      const math::Vector &end_p, uint8_t init_level,
-                      uint8_t max_levels, uint8_t fork_order,
-                      uint8_t tree_depth, float energy, float speed_scale,
-                      int8_t init_chi, uint32_t init_seed,
+                      const math::Vector &end_p, uint8_t max_levels,
+                      uint8_t fork_order, uint8_t tree_depth, float energy,
+                      float speed_scale, int8_t init_chi, uint32_t init_seed,
                       detail::MidpointTask *task_stack, size_t task_cap) {
     if (ctx.aborted)
       return;
@@ -1586,10 +1585,8 @@ private:
     };
 
     size_t sp = 0u;
-    task_stack[sp++] = {start_p,    end_p,
-                        init_seed,  0.0f,
-                        0.0f,       detail::MidpointTask::KIND_SUBDIVIDE,
-                        init_level, init_chi};
+    task_stack[sp++] = {
+        .a = start_p, .b = end_p, .seed = init_seed, .chirality = init_chi};
 
     while (sp > 0u && !ctx.aborted) {
       const detail::MidpointTask t = task_stack[--sp];
@@ -1667,6 +1664,26 @@ private:
       // no death case: clamp_params and motif_subdivision_info bound task depth
       HS_CHECK(sp + 5u <= task_cap, "midpoint task stack overflow");
 
+      auto push_span = [&](const math::Vector &a, const math::Vector &b,
+                           uint32_t salt, int8_t chi) HS_HOT_INLINE {
+        task_stack[sp++] = {.a = a,
+                            .b = b,
+                            .seed = branch_mix_seed(span_seed, salt),
+                            .level = static_cast<uint8_t>(level + 1u),
+                            .chirality = chi};
+      };
+      auto push_fork = [&](const math::Vector &pivot, float delta,
+                           float mag) HS_HOT_INLINE {
+        task_stack[sp++] = {.a = pivot,
+                            .b = q,
+                            .seed = span_seed,
+                            .delta = delta,
+                            .local_mag = mag,
+                            .kind = detail::MidpointTask::KIND_QUEUE_FORK,
+                            .level = level,
+                            .chirality = chirality};
+      };
+
       if (params.midpoint_mode == BranchMidpointMode::KOCH) {
         const float half_gap =
             hs::clamp(1.0f / 6.0f + params.midpoint_bias * 0.36f, 0.03f, 0.38f);
@@ -1678,27 +1695,11 @@ private:
         const math::Vector peak =
             displaced_point_at(0.5f, chirality, 2u, delta, mag);
 
-        const uint8_t nl = static_cast<uint8_t>(level + 1u);
-        task_stack[sp++] = {
-            b,    q,        branch_mix_seed(span_seed, 53u),
-            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
-            nl,   chirality};
-        task_stack[sp++] = {
-            peak, b,        branch_mix_seed(span_seed, 37u),
-            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
-            nl,   chirality};
-        task_stack[sp++] = {peak,      q,
-                            span_seed, delta,
-                            mag,       detail::MidpointTask::KIND_QUEUE_FORK,
-                            level,     chirality};
-        task_stack[sp++] = {
-            a,    peak,     branch_mix_seed(span_seed, 23u),
-            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
-            nl,   chirality};
-        task_stack[sp++] = {
-            p,    a,        branch_mix_seed(span_seed, 11u),
-            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
-            nl,   chirality};
+        push_span(b, q, 53u, chirality);
+        push_span(peak, b, 37u, chirality);
+        push_fork(peak, delta, mag);
+        push_span(a, peak, 23u, chirality);
+        push_span(p, a, 11u, chirality);
         continue;
       }
 
@@ -1708,23 +1709,11 @@ private:
             displaced_point_at(0.35f, chirality, 2u, d1, m1_mag);
         const math::Vector m2 = displaced_point_at(
             0.65f, static_cast<int8_t>(-chirality), 4u, d2, m2_mag);
-        const uint8_t nl = static_cast<uint8_t>(level + 1u);
         const int8_t neg_chi = static_cast<int8_t>(-chirality);
-        task_stack[sp++] = {
-            m2,   q,        branch_mix_seed(span_seed, 47u),
-            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
-            nl,   chirality};
-        task_stack[sp++] = {m1,   m2,     branch_mix_seed(span_seed, 31u),
-                            0.0f, 0.0f,   detail::MidpointTask::KIND_SUBDIVIDE,
-                            nl,   neg_chi};
-        task_stack[sp++] = {m1,        q,
-                            span_seed, d1,
-                            m1_mag,    detail::MidpointTask::KIND_QUEUE_FORK,
-                            level,     chirality};
-        task_stack[sp++] = {
-            p,    m1,       branch_mix_seed(span_seed, 17u),
-            0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
-            nl,   chirality};
+        push_span(m2, q, 47u, chirality);
+        push_span(m1, m2, 31u, neg_chi);
+        push_fork(m1, d1, m1_mag);
+        push_span(p, m1, 17u, chirality);
         continue;
       }
 
@@ -1739,17 +1728,9 @@ private:
           params.midpoint_mode == BranchMidpointMode::DRAGON ? 1 : chirality;
       const int8_t right_chi =
           params.midpoint_mode == BranchMidpointMode::DRAGON ? -1 : chirality;
-      const uint8_t nl = static_cast<uint8_t>(level + 1u);
-      task_stack[sp++] = {mid,  q,        branch_mix_seed(span_seed, 41u),
-                          0.0f, 0.0f,     detail::MidpointTask::KIND_SUBDIVIDE,
-                          nl,   right_chi};
-      task_stack[sp++] = {mid,       q,
-                          span_seed, delta,
-                          mag,       detail::MidpointTask::KIND_QUEUE_FORK,
-                          level,     chirality};
-      task_stack[sp++] = {p,    mid,     branch_mix_seed(span_seed, 19u),
-                          0.0f, 0.0f,    detail::MidpointTask::KIND_SUBDIVIDE,
-                          nl,   left_chi};
+      push_span(mid, q, 41u, right_chi);
+      push_fork(mid, delta, mag);
+      push_span(p, mid, 19u, left_chi);
     }
   }
 
@@ -2093,7 +2074,7 @@ private:
       auto *task_stack =
           scratch_arena_b.allocate_n<detail::MidpointTask>(TASK_STACK_CAP);
 
-      build_midpoint_span(ctx, start_p, end_p, 0u, params.subdivisions, 0u,
+      build_midpoint_span(ctx, start_p, end_p, params.subdivisions, 0u,
                           generation, energy, speed_scale, chirality, node_seed,
                           task_stack, TASK_STACK_CAP);
       ctx.aborted = false; // Main run truncation stops only extra forks.
@@ -2173,7 +2154,7 @@ private:
         ctx.cur_birth_q8 = fork_start_q8;
         ctx.cur_pos = pivot;
 
-        build_midpoint_span(ctx, pivot, fend, 0u, qf.fork_subs, qf.fork_order,
+        build_midpoint_span(ctx, pivot, fend, qf.fork_subs, qf.fork_order,
                             qf.tree_depth, qf.energy, qf.speed_scale,
                             qf.chirality_pos ? int8_t(1) : int8_t(-1),
                             qf.fork_seed, task_stack, TASK_STACK_CAP);
