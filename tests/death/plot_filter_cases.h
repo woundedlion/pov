@@ -936,6 +936,34 @@ inline void case_plot_ring_samples() {
   });
 }
 
+/** @brief A ring stride must be positive and divide the half-turn.
+ * @param stride Rejected material-grid stride. */
+inline void reject_ring_stride(int stride) {
+  reset_globals();
+  DeathEffect effect;
+  Canvas canvas(effect);
+  Pipeline<32, 16> pipeline;
+  const auto vertex = [](size_t i, float) {
+    return math::pixel_to_vector<32, 16>(float(i), 5.0f);
+  };
+  bool shaded = false;
+  const auto shade = [&](const math::Vector &, Fragment &) { shaded = true; };
+  const auto draw = [&](int step) {
+    Plot::draw_ring_columns<32, 16>(pipeline, canvas, {vertex}, shade, nullptr,
+                                    0.0f, step);
+  };
+  draw(opaque(4));
+  if (shaded)
+    death_admitted();
+  draw(opaque(stride));
+}
+
+/** @brief Rejects a zero ring stride. */
+inline void case_plot_ring_zero_stride() { reject_ring_stride(0); }
+
+/** @brief Rejects a ring stride that leaves a partial edge. */
+inline void case_plot_ring_partial_stride() { reject_ring_stride(5); }
+
 /** @brief A closed ring requires a vertex to repeat. */
 inline void case_plot_closed_ring_vertices() {
   reject_plot_sample_input([](Fragments &points, int vertices) {

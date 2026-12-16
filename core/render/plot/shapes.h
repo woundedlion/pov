@@ -526,6 +526,8 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
                   const GeometryCallback &geometry, ShaderT shader,
                   const Spacetime::PoseTable *poses = nullptr,
                   float spin = 0.0f, int stride = 1) {
+  HS_CHECK(stride > 0 && (W / 2) % stride == 0,
+           "draw_ring_columns: invalid stride %d for width %d", stride, W);
   if constexpr (FORWARD_RING_COLUMNS<PipelineT>) {
     if constexpr (!PipelineT::column_taps_ready) {
       ColumnSplatSink<W, H, PipelineT> sink(pipeline);
