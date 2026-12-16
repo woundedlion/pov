@@ -1754,8 +1754,10 @@ struct FaceWeave {
     bool valid = true;
     const auto push_hit = [&](float ta, float x, float y,
                               int other) HS_FLASH_INLINE {
-      if (ta <= 1.0e-5f || ta >= 1.0f - 1.0e-5f || count >= MAX_HITS)
+      if (ta <= 1.0e-5f || ta >= 1.0f - 1.0e-5f)
         return;
+      // no death case: supported strand layouts fit the crossing table.
+      HS_CHECK(count < MAX_HITS, "sphere knotwork: crossing overflow");
       hits[count++] = {ta, x, y, other};
     };
     for (int m = 0; m < a.segments; ++m) {
@@ -1871,26 +1873,27 @@ struct FaceWeave {
     for (int band = 0; band < shape.bands; ++band) {
       size_t kcount = 0;
       knots[kcount++] = {0.0f, 0.0f};
-      valid &= visit_crossings(lines, band,
-                               [&](float t, float cx, float cy, int other,
-                                   bool over) HS_FLASH_INLINE {
-                                 crosses[band] |= (uint32_t{1} << other);
-                                 const float tz = over ? 1.0f : -1.0f;
-                                 if (kcount + 1 < MAX_KNOTS)
-                                   knots[kcount++] = {t, tz};
-                                 if (has_ring && other >= RING_OTHER &&
-                                     counts[other - RING_OTHER] < capacity) {
-                                   float ang = atan2f(cy, cx);
-                                   if (ang < 0.0f)
-                                     ang += math::TWO_PI_F;
-                                   const float frac = ang * sector_scale;
-                                   const float u = frac - floorf(frac);
-                                   const int c = other - RING_OTHER;
-                                   ring_hits[c * capacity + counts[c]++] = {
-                                       u, t, static_cast<int8_t>(-tz),
-                                       static_cast<uint8_t>(band)};
-                                 }
-                               });
+      const auto add_knot = [&](float t, float cx, float cy, int other,
+                                bool over) HS_FLASH_INLINE {
+        crosses[band] |= (uint32_t{1} << other);
+        const float tz = over ? 1.0f : -1.0f;
+        // no death case: two endpoints and all strand hits fit.
+        HS_CHECK(kcount + 1 < MAX_KNOTS, "sphere knotwork: knot overflow");
+        knots[kcount++] = {t, tz};
+        if (has_ring && other >= RING_OTHER) {
+          float ang = atan2f(cy, cx);
+          if (ang < 0.0f)
+            ang += math::TWO_PI_F;
+          const float frac = ang * sector_scale;
+          const float u = frac - floorf(frac);
+          const int c = other - RING_OTHER;
+          // no death case: supported ring layouts fit each crossing partition.
+          HS_CHECK(counts[c] < capacity, "sphere knotwork: ring hit overflow");
+          ring_hits[c * capacity + counts[c]++] = {
+              u, t, static_cast<int8_t>(-tz), static_cast<uint8_t>(band)};
+        }
+      };
+      valid &= visit_crossings(lines, band, add_knot);
       knots[kcount++] = {1.0f, 0.0f};
 
       size_t seg = 0;
