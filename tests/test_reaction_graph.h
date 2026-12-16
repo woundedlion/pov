@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/spatial/excitable_field.h"
 #include "core/spatial/reaction_graph.h"
 #include "tests/vec_test_util.h"
 #include "tests/test_fixture.h"
@@ -474,6 +475,80 @@ inline void test_cubemap_coherent_seeds() {
   HS_EXPECT_EQ(misses, 0);
 }
 
+/** @brief Density diffuses one edge before new conductors can fire. */
+inline void test_conductive_diffusion() {
+  using namespace ReactionGraph;
+  ScratchScope scope(persistent_arena);
+  ExcitableField field;
+  const auto START = persistent_arena.get_offset();
+  field.init(persistent_arena);
+  HS_EXPECT_EQ(persistent_arena.get_offset() - START, ExcitableField::BYTES);
+  HS_EXPECT_EQ(field.density(0), 0);
+  field.deposit(0, 700, 1200);
+  field.deposit(0, UINT16_MAX, 1200);
+  HS_EXPECT_EQ(field.density(0), 1200);
+  int draws = 0;
+  field.step({0.25f, 0.5f}, {6, 24}, 0, [&](int) {
+    ++draws;
+    return true;
+  });
+  HS_EXPECT_EQ(draws, 1);
+  for (int i = 0; i < RD_N; ++i) {
+    HS_EXPECT_EQ(field.density(i), i == 0 ? 450 : is_adjacent(i, 0) ? 25 : 0);
+    HS_EXPECT_EQ(field.excitation(i), i == 0 ? 255 : 0);
+  }
+  HS_EXPECT_EQ(Diffusion(1, 0).next(0, UINT16_MAX * RD_K), UINT16_MAX);
+  HS_EXPECT_EQ(Diffusion(0, 1).next(UINT16_MAX, 0), 0);
+}
+
+/** @brief A spark travels one incoming edge per tick through conductors. */
+inline void test_excitable_front() {
+  using namespace ReactionGraph;
+  ScratchScope scope(persistent_arena);
+  ExcitableField field;
+  field.init(persistent_arena);
+  for (int i = 0; i < RD_N; ++i)
+    field.deposit(i, i == 1 ? 1 : 2, 2);
+  int draws = 0;
+  auto spark = [&](int i) {
+    ++draws;
+    return i == 0;
+  };
+  field.step({0, 0}, {6, 24}, 1, spark);
+  HS_EXPECT_EQ(draws, RD_N - 1);
+  HS_EXPECT_EQ(field.excitation(0), 255);
+  HS_EXPECT_EQ(field.excitation(1), 0);
+  draws = 0;
+  field.step({0, 0}, {6, 24}, 1, spark);
+  int expected_draws = 0;
+  for (int i = 0; i < RD_N; ++i) {
+    const bool FIRED = i != 1 && is_adjacent(i, 0);
+    expected_draws += i > 1 && !FIRED;
+    HS_EXPECT_EQ(field.excitation(i), i == 0 ? 254 : FIRED ? 255 : 0);
+  }
+  HS_EXPECT_EQ(draws, expected_draws);
+}
+
+/** @brief Live recovery edits cannot reactivate a refractory cell. */
+inline void test_excitation_recovery() {
+  using ReactionGraph::Excitation;
+  const Excitation RECOVER(6, 24);
+  const Excitation IMMEDIATE(6, 0);
+  uint8_t state = RECOVER.next(0, true);
+  for (int i = 0; i < 10; ++i) {
+    HS_EXPECT_EQ(RECOVER.firing(state), i < 6);
+    HS_EXPECT_NEAR(Excitation::pulse(state), 1.0f - 0.1f * i, 1e-6f);
+    state = RECOVER.next(state, true);
+  }
+  for (int i = 0; i < 24; ++i) {
+    HS_EXPECT_FALSE(IMMEDIATE.firing(state));
+    HS_EXPECT_EQ(Excitation::pulse(state), 0.0f);
+    state = IMMEDIATE.next(state, true);
+  }
+  HS_EXPECT_EQ(state, 0);
+  HS_EXPECT_EQ(IMMEDIATE.next(state, true), 255);
+}
+
 // ---------------------------------------------------------------------------
 // Runner
 // ---------------------------------------------------------------------------
@@ -503,6 +578,10 @@ inline int run_reaction_graph_tests() {
   HS_RUN(test_cubemap_lut_offlattice);
   HS_RUN(test_cubemap_lut_equatorial);
   HS_RUN(test_cubemap_coherent_seeds);
+
+  HS_RUN(test_conductive_diffusion);
+  HS_RUN(test_excitable_front);
+  HS_RUN(test_excitation_recovery);
 
   return fixture.result();
 }
