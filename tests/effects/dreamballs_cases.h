@@ -102,7 +102,7 @@ struct DreamBallsWhiteBox {
           FX::prepare_woven_buffers(solid, false, edges, base, tangent, offsets,
                                     mesh, framed);
           owners = scratch_arena_b.allocate_n<uint16_t>(base.size());
-          FX::assign_woven_start_owners(edges, owners, base.size());
+          Plot::Mesh::assign_woven_start_owners(edges, owners, base.size());
           for (size_t i = 0; i < base.size(); ++i) {
             const float angle =
                 fx.orbit_phase * 2 * math::PI_F +
@@ -135,8 +135,8 @@ struct DreamBallsWhiteBox {
                                              fraction / FX::FADE_WINDOW)) *
                          Render::underpass_alpha(f.v0, p.weave_gap);
           if (woven && f.v0 == 0.0f &&
-              !FX::owns_woven_start_sample(edges, owners,
-                                           static_cast<size_t>(f.v2)))
+              !Plot::Mesh::owns_woven_start_sample(edges, owners,
+                                                   static_cast<size_t>(f.v2)))
             color.alpha = 0.0f;
           f.color = color;
         };
@@ -276,18 +276,8 @@ struct DreamBallsWhiteBox {
     const auto &solid = db.loaded_solids[idx];
     const auto &edges = DB::woven_edges(solid, medial);
     std::vector<uint16_t> owners(DB::woven_vertex_count(solid, medial));
-    DB::assign_woven_start_owners(edges, owners.data(), owners.size());
+    Plot::Mesh::assign_woven_start_owners(edges, owners.data(), owners.size());
     return owners;
-  }
-  static bool owns_woven_start(const ArenaVector<Plot::Mesh::Edge> &edges,
-                               const std::vector<uint16_t> &owners,
-                               size_t edge_index) {
-    return DB::owns_woven_start_sample(edges, owners.data(), edge_index);
-  }
-  static void
-  assign_woven_start_owners(const ArenaVector<Plot::Mesh::Edge> &edges,
-                            uint16_t *owners, size_t vertex_count) {
-    DB::assign_woven_start_owners(edges, owners, vertex_count);
   }
   static size_t source_vertex_count(const DB &db, size_t idx) {
     return db.loaded_solids[idx].mesh_state.vertices.size();
@@ -496,7 +486,7 @@ inline void expect_woven_cycle_cover(const ArenaVector<Plot::Mesh::Edge> &edges,
       continue;
     ++outgoing[edge.u];
     ++incoming[edge.v];
-    if (DreamBallsWhiteBox::owns_woven_start(edges, owners, edge_index))
+    if (Plot::Mesh::owns_woven_start_sample(edges, owners.data(), edge_index))
       ++owned_starts[edge.u];
   }
   for (size_t vertex = 0; vertex < vertex_count; ++vertex) {

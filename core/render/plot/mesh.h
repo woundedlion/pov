@@ -412,6 +412,36 @@ struct Mesh {
     }
   }
 
+  /** @brief Assigns each start sample to the first outgoing edge.
+   * @param edges Directed weave edges.
+   * @param owners Output edge index per vertex, or UINT16_MAX if absent.
+   * @param vertex_count Number of entries in @p owners. */
+  HS_FLASH_MEMBER static void
+  assign_woven_start_owners(const ArenaVector<Edge> &edges, uint16_t *owners,
+                            size_t vertex_count) {
+    std::fill_n(owners, vertex_count, UINT16_MAX);
+    for (size_t edge_index = 0; edge_index < edges.size(); ++edge_index) {
+      const uint16_t vertex = edges[edge_index].u;
+      HS_CHECK(vertex < vertex_count,
+               "Mesh: woven edge start vertex outside the owner table");
+      if (owners[vertex] == UINT16_MAX)
+        owners[vertex] = static_cast<uint16_t>(edge_index);
+    }
+  }
+
+  /** @brief Whether an edge owns its starting vertex's sample.
+   * @param edges Directed weave edges.
+   * @param owners Owner table indexed by vertex.
+   * @param edge_index Index into @p edges.
+   * @return True for the first edge starting at that vertex. */
+  static bool owns_woven_start_sample(const ArenaVector<Edge> &edges,
+                                      const uint16_t *owners,
+                                      size_t edge_index) {
+    HS_CHECK(edge_index < edges.size(),
+             "Mesh: woven owner query edge index out of range");
+    return owners[edges[edge_index].u] == edge_index;
+  }
+
   /**
    * @brief Draw using a precomputed edge list (skips face walk + dedup).
    * @tparam W,H Rasterization resolution.

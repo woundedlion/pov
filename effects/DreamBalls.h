@@ -473,27 +473,6 @@ private:
                   : solid.mesh_state.vertices.size();
   }
 
-  HS_FLASH_MEMBER static void
-  assign_woven_start_owners(const ArenaVector<Plot::Mesh::Edge> &edges,
-                            uint16_t *owners, size_t vertex_count) {
-    std::fill_n(owners, vertex_count, UINT16_MAX);
-    for (size_t edge_index = 0; edge_index < edges.size(); ++edge_index) {
-      const uint16_t vertex = edges[edge_index].u;
-      HS_CHECK(vertex < vertex_count,
-               "DreamBalls: woven edge start vertex outside the owner table");
-      if (owners[vertex] == UINT16_MAX)
-        owners[vertex] = static_cast<uint16_t>(edge_index);
-    }
-  }
-
-  static bool
-  owns_woven_start_sample(const ArenaVector<Plot::Mesh::Edge> &edges,
-                          const uint16_t *owners, size_t edge_index) {
-    HS_CHECK(edge_index < edges.size(),
-             "DreamBalls: woven owner query edge index out of range");
-    return owners[edges[edge_index].u] == edge_index;
-  }
-
   HS_FLASH_MEMBER static math::Vector woven_vertex(const SolidData &solid,
                                                    bool medial, size_t vertex) {
     if (!medial)
@@ -788,7 +767,7 @@ private:
                           framed_mesh, framed_edges);
 
     uint16_t *start_owners = scratch_arena_b.allocate_n<uint16_t>(vertex_count);
-    assign_woven_start_owners(edges, start_owners, vertex_count);
+    Plot::Mesh::assign_woven_start_owners(edges, start_owners, vertex_count);
 
     auto woven_shader = [&](const math::Vector &, Fragment &f,
                             float t) HS_HOT_INLINE {
@@ -796,7 +775,8 @@ private:
       c.alpha *= edge_alpha(p, opacity, f.v0, t);
       if (f.v0 == 0.0f) {
         const size_t edge_index = static_cast<size_t>(f.v2);
-        if (!owns_woven_start_sample(edges, start_owners, edge_index))
+        if (!Plot::Mesh::owns_woven_start_sample(edges, start_owners,
+                                                 edge_index))
           c.alpha = 0.0f;
       }
       f.color = c;

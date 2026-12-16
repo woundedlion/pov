@@ -217,8 +217,6 @@ private:
   static constexpr math::MobiusGenerator STRETCH{
       {0.55f, 0.15f}, {0.18f, -0.06f}, {-0.12f, 0.1f}};
 
-  static constexpr uint16_t NO_OWNER = UINT16_MAX;
-
   struct Controls {
     Solids::BaseMesh solid = Solids::BaseMesh::CUBE;
     float fade_degrees = 23.0f;
@@ -262,7 +260,7 @@ private:
     weave_arc_lengths.clear();
     weave_fade_fractions.clear();
     for (size_t i = 0; i < weave_vertices.size(); ++i)
-      weave_start_owners.push_back(NO_OWNER);
+      weave_start_owners.emplace_back();
 
     // Ambo emits the descendants of the input faces before the vertex figures.
     size_t offset = 0;
@@ -271,14 +269,14 @@ private:
       for (size_t corner = 0; corner < count; ++corner) {
         const uint16_t from = rectified.faces[offset + corner];
         const uint16_t to = rectified.faces[offset + (corner + 1) % count];
-        if (weave_start_owners[from] == NO_OWNER)
-          weave_start_owners[from] = static_cast<uint16_t>(weave_edges.size());
         weave_edges.push_back({from, to});
         weave_arc_lengths.push_back(
             math::angle_between(weave_vertices[from], weave_vertices[to]));
       }
       offset += count;
     }
+    Plot::Mesh::assign_woven_start_owners(
+        weave_edges, weave_start_owners.data(), weave_start_owners.size());
     prepared_solid = controls.solid;
   }
 
@@ -318,7 +316,8 @@ private:
 
   Color4 shade_weave(Color4 color, const Fragment &f) const {
     const auto edge = static_cast<size_t>(f.v2);
-    if (f.v0 == 0.0f && weave_start_owners[weave_edges[edge].u] != edge)
+    if (f.v0 == 0.0f && !Plot::Mesh::owns_woven_start_sample(
+                            weave_edges, weave_start_owners.data(), edge))
       return Color4(color.color, 0.0f);
     color.alpha *= Render::underpass_alpha(f.v0, weave_fade_fractions[edge]);
     return color;

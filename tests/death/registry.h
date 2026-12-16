@@ -938,12 +938,12 @@ inline const Case *all_cases(int &n) {
                "core/pattern/noise.h",
                "(valid(params) && finite(state.phase_turns)) pattern noise: invalid preparation inputs"},
               {"dreamballs_woven_owner_vertex_oob",
-               case_dreamballs_woven_owner_vertex_oob, "effects/DreamBalls.h",
-               "(vertex < vertex_count) DreamBalls: woven edge start vertex "
+               case_dreamballs_woven_owner_vertex_oob, "core/render/plot/mesh.h",
+               "(vertex < vertex_count) Mesh: woven edge start vertex "
                "outside the owner table"},
               {"dreamballs_woven_owner_edge_oob",
-               case_dreamballs_woven_owner_edge_oob, "effects/DreamBalls.h",
-               "(edge_index < edges.size()) DreamBalls: woven owner query edge index "
+               case_dreamballs_woven_owner_edge_oob, "core/render/plot/mesh.h",
+               "(edge_index < edges.size()) Mesh: woven owner query edge index "
                "out of range"},
               {"raymarch_placement_solid_oob",
                case_raymarch_placement_solid_oob, "effects/Raymarch.h",

@@ -269,26 +269,24 @@ inline void case_displacement_field_preview_missing_canvas() {
 
 /** @brief Death case: a woven edge whose start vertex is absent must trap. */
 inline void case_dreamballs_woven_owner_vertex_oob() {
-  using WB = effects_tests::DreamBallsWhiteBox;
   static uint8_t arena_buf[64];
   Arena arena(arena_buf, sizeof(arena_buf));
   ArenaVector<Plot::Mesh::Edge> edges;
   edges.bind(arena, 1);
   edges.push_back({opaque<uint16_t>(1), 0});
   uint16_t owners[1];
-  WB::assign_woven_start_owners(edges, owners, 1);
+  Plot::Mesh::assign_woven_start_owners(edges, owners, 1);
 }
 
 /** @brief Death case: a woven-edge ownership query past the list must trap. */
 inline void case_dreamballs_woven_owner_edge_oob() {
-  using WB = effects_tests::DreamBallsWhiteBox;
   static uint8_t arena_buf[64];
   Arena arena(arena_buf, sizeof(arena_buf));
   ArenaVector<Plot::Mesh::Edge> edges;
   edges.bind(arena, 1);
   edges.push_back({0, 0});
-  const std::vector<uint16_t> owners{0};
-  (void)WB::owns_woven_start(edges, owners, opaque<size_t>(1));
+  const uint16_t owners[]{0};
+  (void)Plot::Mesh::owns_woven_start_sample(edges, owners, opaque<size_t>(1));
 }
 
 /** @brief Death case: a Raymarch placement-solid index past its table traps. */
