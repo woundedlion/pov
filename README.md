@@ -1265,7 +1265,9 @@ which derives each effect's hot flash code from the probe's call graph and
 writes the linker-script fragments `phantasm.ld` INCLUDEs. The hot fragment
 orders that code so each effect's first 20 KiB of it maps at most two lines to
 any set of the 2-way, 32 KiB instruction cache, filling gaps with cold code and
-padding so filler sizes never move it. The warm fragment follows with the
+padding so filler sizes never move it. A separate `Knotwork.columns` check
+applies the same limit to the per-pixel callees listed in `COLUMN_CALLEES`,
+including those beyond the 20 KiB budget. The warm fragment follows with the
 column-rate code outside every hot set, planned into the cache sets each
 effect's hot code leaves free. Both addresses depend on the hot and warm code
 sizes and on the linker prefix, which includes startup, `.flashmem` (including

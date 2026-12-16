@@ -23,6 +23,8 @@ cold sections that hot, ITCM or startup code calls. Explicit linker startup
 ranges retain roots and traversal without placing the startup code. Members
 rank by call depth from the roots, then by depth-first call order; the gated
 set takes them in rank order, skipping any that would exceed `GATED_BYTES`.
+Knotwork.columns separately gates the repeated pixel path in `COLUMN_CALLEES`,
+including callees beyond the per-effect byte budget.
 
 Warm traversal starts at code defined in or instantiated over a `draw_frame`
 body and at functions named `draw_columns`, `draw_column_times` or
@@ -73,6 +75,23 @@ MAX_LINES_PER_SET = CACHE_WAYS
 #: Hot bytes per effect the gate covers, highest rank first. It stays well below
 #: the cache size so the planner has slack to fit shared blocks between effects.
 GATED_BYTES = 20 * 1024
+
+#: Per-effect column occupancy checks, keyed by mangled-name identifier
+#: with its defining header relative to core/.
+COLUMN_CALLEES = {
+    "Knotwork": {
+        "sample_impl": "pattern/sphere_knotwork.h",
+        "sample_cross_edge_join": "pattern/sphere_knotwork.h",
+        "select_face": "pattern/knotwork_weave.h",
+        "shade_column_time": "render/scan/shader.h",
+        "shade_final": "render/pullback/color.h",
+        "shade_layered_palette": "render/pullback/color_state.h",
+        "map_layer": "render/pullback/color_state.h",
+        "Pipeline": "render/pullback/contract.h",
+        "FrameInterval": "render/pullback/composed_interval.h",
+        "TemporalRotation": "render/spacetime.h",
+    },
+}
 
 #: Most planning passes before the plan with fewest lines over the bound wins.
 PLAN_ROUNDS = 32
@@ -645,8 +664,10 @@ class Program:
             result.gated = ranked
             result.order = {key: index for index, key in enumerate(ranked)}
             sets[effect] = result
-        if "Knotwork.columns" in hot_sets and "Knotwork" in sets:
-            sets["Knotwork.columns"] = sets["Knotwork"]
+        for effect in COLUMN_CALLEES:
+            column = f"{effect}.columns"
+            if column in hot_sets and effect in sets:
+                sets[column] = sets[effect]
         return sets
 
     def _section_depths(self, depth: dict[int, int],
@@ -660,26 +681,21 @@ class Program:
         return found
 
     def hot_sets(self, effects: list[str]) -> dict[str, EffectHotSet]:
-        """Hot sets of every effect in `effects` with roots in the image."""
+        """Per-effect hot sets and separate column checks for `COLUMN_CALLEES`."""
         driver = self.roots(DRIVER_CLASSES)
         sets = {}
         for effect in effects:
             hot = self.hot_set(effect, driver)
             if hot.ranked:
                 sets[effect] = hot
-        if "Knotwork" in sets:
-            # Keep the usual depth gate intact. Some deeper pixel callees
-            # compete with the column setup and fall outside its byte budget.
-            # Give the repeated path a second, simultaneous occupancy check.
-            hot = sets["Knotwork"]
-            column = EffectHotSet("Knotwork.columns")
+        for effect, callees in COLUMN_CALLEES.items():
+            if effect not in sets:
+                continue
+            hot = sets[effect]
+            column = EffectHotSet(f"{effect}.columns")
             for depth, key in hot.ranked:
                 names = mangled_identifiers(key[1])
-                if names & {
-                    "sample_impl", "sample_cross_edge_join", "select_face", "shade_column_time",
-                    "shade_final", "shade_layered_palette", "map_layer", "Pipeline",
-                    "FrameInterval", "TemporalRotation",
-                }:
+                if names & callees.keys():
                     if "._ZZ" in key[1] and "sample_impl" in names:
                         hot.order[key] += len(self.functions)
                     column.ranked.append((depth, key))

@@ -7,6 +7,7 @@ Run:  python -m unittest discover -s tools/hot_layout_tests
 import contextlib
 import io
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -22,6 +23,7 @@ import hot_layout as hl
 from elf32 import ElfFormatError
 import docs_check as dc
 from cpp_roster import PHANTASM_PLAYLIST_SOURCE
+from doc_coverage import CPP_LEXEMES
 
 PHANTASM = hl.Origin(r".pio\build\phantasm\src\targets\Phantasm\Phantasm.ino.cpp.o")
 LIBM = hl.Origin("C:/toolchain/hard/libm.a", "libm_a-sf_sin.o")
@@ -504,6 +506,15 @@ class HotSets(unittest.TestCase):
             ".text.hot._ZN6Shared5tableEv"])
         self.assertEqual([key[1] for key in hot.overflow], [
             ".text.unlikely._ZN6Shared4coldEv", ".text.sinf", ".text.hot._ZN6Shared4deepEv"])
+
+    def test_column_callees_match_their_defining_headers(self):
+        core = Path(__file__).resolve().parents[2] / "core"
+        for effect, callees in hl.COLUMN_CALLEES.items():
+            for name, header in callees.items():
+                with self.subTest(effect=effect, name=name, header=header):
+                    source = (core / header).read_text(encoding="utf-8")
+                    code = CPP_LEXEMES.sub(" ", source)
+                    self.assertIsNotNone(re.search(rf"\b{re.escape(name)}\b", code))
 
     def test_knotwork_columns_also_gate_deep_shader_callees(self):
         names = ["_ZN8Knotwork17shade_column_timeEv", "_ZN7Pattern11sample_implEv",
