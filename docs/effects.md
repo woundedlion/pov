@@ -813,7 +813,7 @@ The stage contracts declare reference oracles and error metrics for fast square 
 | `iridescence` | `Iridescence` | 1 |
 | `river-stones` | `RiverStones` | 2 |
 | `filigree` | `Filigree` | 2 |
-| `knotwork` | `Knotwork` | 11 |
+| `knotwork` | `Knotwork` | 10 |
 
 These 26 effects form the product-only `shader-collection` group. Phantasm
 assigns some entries fixed show windows and derives other entries from their

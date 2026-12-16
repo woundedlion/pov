@@ -63,11 +63,10 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "74c67ff94f6e7f85f43e1f14cd9d19bcfe11d9763818144aa78d3e6121190890";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "fce97d01867c279c8ff3189856394aee52be214ff19f4140e35b3c6f631060fb";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "1d353ff9bbe1100f93a623967fdf599616b67c85da087290aa5a800ac4894ffd";
   /// Preset identities, indexed by preset number.
-  static constexpr std::array<std::string_view, 11> PRESET_IDS{
+  static constexpr std::array<std::string_view, 10> PRESET_IDS{
       "icosa-gothic",
-      "truncoct-islamic",
       "dodeca-gothic",
       "truncoct-girih",
       "icosidodec-gothic",
@@ -79,8 +78,8 @@ public:
       "woven-trunccubo-triskele"
   };
   /// Hold durations in generated preset order.
-  static constexpr std::array<uint16_t, 11> PRESET_DWELLS{
-      320, 320, 320, 320, 320, 320, 600, 600, 600, 600, 600
+  static constexpr std::array<uint16_t, 10> PRESET_DWELLS{
+      320, 320, 320, 320, 320, 600, 600, 600, 600, 600
   };
   /// Initial preset hold duration.
   static constexpr uint16_t PRESET_DWELL_FRAMES = PRESET_DWELLS[0];
@@ -177,15 +176,6 @@ public:
     Params value = initial_params();
     Segue::Preset::Departure segue = Segue::Preset::Collapse{48};
     if (index == 1) {
-      value.template get<"color">().palette_contrast = 1.0f;
-      value.template get<"color">().palette_mode = 3;
-      value.template get<"color">().palette_type = 0;
-      value.template get<"source">().curve = 1;
-      value.template get<"source">().line_thickness = 0.08657895f;
-      value.template get<"source">().solid = 8;
-      value.template get<"source">().weave = 1.0f;
-    }
-    if (index == 2) {
       value.template get<"color">().mapping_phase = 0.29239765f;
       value.template get<"color">().palette_chroma = 0.622807f;
       value.template get<"color">().palette_contrast = 1.0f;
@@ -201,16 +191,22 @@ public:
       value.template get<"source">().solid = 3;
       value.template get<"source">().weave = 0.7222222f;
     }
-    if (index == 3) {
+    if (index == 2) {
+      value.template get<"color">().palette_chroma = 0.7f;
       value.template get<"color">().palette_contrast = 1.0f;
+      value.template get<"color">().palette_cycle_speed = 16.0f;
+      value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::REVERSE;
       value.template get<"color">().palette_mode = 3;
       value.template get<"color">().palette_type = 0;
+      value.template get<"color">().phase_motion = 2;
+      value.template get<"color">().phase_oscillation_speed = 0.0078799995f;
+      value.template get<"coordinate">().read = 1;
       value.template get<"source">().curve = 3;
-      value.template get<"source">().line_thickness = 0.08657895f;
+      value.template get<"source">().line_thickness = 0.08509f;
       value.template get<"source">().solid = 8;
       value.template get<"source">().weave = 0.2134503f;
     }
-    if (index == 4) {
+    if (index == 3) {
       value.template get<"color">().mapping_phase = -1.0f;
       value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::BELL;
       value.template get<"color">().palette_mode = 1;
@@ -223,7 +219,7 @@ public:
       value.template get<"source">().solid = 12;
       value.template get<"source">().weave = 0.62865496f;
     }
-    if (index == 5) {
+    if (index == 4) {
       value.template get<"color">().mapping_frequency = 5.8908653f;
       value.template get<"color">().mapping_phase = 0.15204678f;
       value.template get<"color">().palette_name = 14;
@@ -236,7 +232,7 @@ public:
       value.template get<"source">().solid = 3;
       value.template get<"source">().weave = 0.76900584f;
     }
-    if (index == 6) {
+    if (index == 5) {
       value.template get<"color">().mapping_gap = 0.116959065f;
       value.template get<"color">().mapping_phase = 0.29239765f;
       value.template get<"color">().palette_chroma = 0.82163745f;
@@ -256,7 +252,7 @@ public:
       value.template get<"source">().weave = 0.9736842f;
       segue = Segue::Preset::Fade{480};
     }
-    if (index == 7) {
+    if (index == 6) {
       value.template get<"color">().mapping_phase = 0.29239765f;
       value.template get<"color">().palette_chroma = 0.622807f;
       value.template get<"color">().palette_contrast = 1.0f;
@@ -276,7 +272,7 @@ public:
       value.template get<"source">().weave = 0.9736842f;
       segue = Segue::Preset::Fade{480};
     }
-    if (index == 8) {
+    if (index == 7) {
       value.template get<"color">().mapping_phase = 0.29239765f;
       value.template get<"color">().palette_chroma = 0.622807f;
       value.template get<"color">().palette_contrast = 1.0f;
@@ -295,7 +291,7 @@ public:
       value.template get<"source">().weave = 0.9736842f;
       segue = Segue::Preset::Fade{480};
     }
-    if (index == 9) {
+    if (index == 8) {
       value.template get<"color">().mapping_phase = 0.29239765f;
       value.template get<"color">().palette_chroma = 0.622807f;
       value.template get<"color">().palette_contrast = 1.0f;
@@ -315,7 +311,7 @@ public:
       value.template get<"source">().weave = 1.0f;
       segue = Segue::Preset::Fade{480};
     }
-    if (index == 10) {
+    if (index == 9) {
       value.template get<"color">().mapping_frequency = 3.0f;
       value.template get<"color">().mapping_gap = 0.116959065f;
       value.template get<"color">().mapping_phase = 0.29239765f;
