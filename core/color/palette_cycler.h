@@ -759,7 +759,7 @@ public:
    */
   Snapshot snapshot() const {
     Snapshot state{chroma,
-                   {triadic_hue, complementary_hue, analogous_hue},
+                   {},
                    {triadic.generated_clock(), complementary.generated_clock(),
                     analogous.generated_clock()}};
     for (size_t i = 0; i < state.cycles.size(); ++i) {
@@ -767,8 +767,8 @@ public:
       if (sequence > MAX_SNAPSHOT_SEQUENCE) {
         // Preserve both bound endpoints and the transposition of Journey's walk.
         sequence = 2 + (sequence - 2) % 65536;
-        state.hues[i] = (sequence - 1) * HUE_STEP;
       }
+      state.hues[i] = (sequence - 1) * HUE_STEP;
     }
     return state;
   }
@@ -827,9 +827,6 @@ public:
                                         float contrast = 0.75f) {
     journey_style = {std::nullopt, diversity, contrast};
     chroma = snapshot.chroma;
-    triadic_hue = snapshot.hues[0];
-    complementary_hue = snapshot.hues[1];
-    analogous_hue = snapshot.hues[2];
     const auto restore = [&](PaletteCycler &cycler, size_t index,
                              PaletteHarmony harmony) {
       restore_cycler(cycler, snapshot.cycles[index], snapshot.hues[index],
@@ -838,8 +835,8 @@ public:
     restore(triadic, 0, PaletteHarmony::TRIADIC);
     restore(complementary, 1, PaletteHarmony::COMPLEMENTARY);
     restore(analogous, 2, PaletteHarmony::ANALOGOUS);
-    journey_hue = snapshot.hues[0];
-    restore_cycler(journey_cycle, snapshot.cycles[0], journey_hue,
+    const auto &clock = snapshot.cycles[0];
+    restore_cycler(journey_cycle, clock, (clock.next_sequence - 1) * HUE_STEP,
                    journey_style, chroma);
   }
 
@@ -866,10 +863,6 @@ public:
    */
   HS_FLASH_MEMBER void init(Arena &arena, float chroma,
                             float (*easing)(float)) {
-    triadic_hue = 0;
-    complementary_hue = 0;
-    analogous_hue = 0;
-    journey_hue = 0;
     journey_style = {};
     this->chroma = chroma;
     journey_cycle.init_generated(arena, {.next = next_journey,
@@ -877,28 +870,22 @@ public:
                                          .dwell_frames = DWELL_FRAMES,
                                          .fade_frames = FADE_FRAMES,
                                          .easing = easing});
-    triadic.init_generated(
-        arena,
-        {.next =
-             next<&GeneratedPaletteBank::triadic_hue, PaletteHarmony::TRIADIC>,
-         .context = this,
-         .dwell_frames = DWELL_FRAMES,
-         .fade_frames = FADE_FRAMES,
-         .easing = easing});
-    complementary.init_generated(
-        arena, {.next = next<&GeneratedPaletteBank::complementary_hue,
-                             PaletteHarmony::COMPLEMENTARY>,
-                .context = this,
-                .dwell_frames = DWELL_FRAMES,
-                .fade_frames = FADE_FRAMES,
-                .easing = easing});
-    analogous.init_generated(arena,
-                             {.next = next<&GeneratedPaletteBank::analogous_hue,
-                                           PaletteHarmony::ANALOGOUS>,
-                              .context = this,
-                              .dwell_frames = DWELL_FRAMES,
-                              .fade_frames = FADE_FRAMES,
-                              .easing = easing});
+    triadic.init_generated(arena, {.next = next<PaletteHarmony::TRIADIC>,
+                                   .context = this,
+                                   .dwell_frames = DWELL_FRAMES,
+                                   .fade_frames = FADE_FRAMES,
+                                   .easing = easing});
+    complementary.init_generated(arena,
+                                 {.next = next<PaletteHarmony::COMPLEMENTARY>,
+                                  .context = this,
+                                  .dwell_frames = DWELL_FRAMES,
+                                  .fade_frames = FADE_FRAMES,
+                                  .easing = easing});
+    analogous.init_generated(arena, {.next = next<PaletteHarmony::ANALOGOUS>,
+                                     .context = this,
+                                     .dwell_frames = DWELL_FRAMES,
+                                     .fade_frames = FADE_FRAMES,
+                                     .easing = easing});
   }
 
   /**
@@ -963,10 +950,10 @@ public:
     const PaletteCycleStyle style{std::nullopt, diversity, contrast};
     if (chroma != this->chroma || style != journey_style) {
       journey_style = style;
-      const uint32_t sequence = journey_cycle.generated_clock().next_sequence;
+      const uint32_t target = journey_cycle.generated_clock().next_sequence - 1;
       journey_cycle.defer_generated_endpoints(
-          style.endpoint(sequence - 2, journey_hue - HUE_STEP, chroma),
-          style.endpoint(sequence - 1, journey_hue, chroma));
+          style.endpoint(target - 1, (target - 1) * HUE_STEP, chroma),
+          style.endpoint(target, target * HUE_STEP, chroma));
     }
     if (chroma == this->chroma)
       return;
@@ -1001,17 +988,18 @@ private:
       cycler.advance_without_display(speed);
   }
 
-  template <uint32_t GeneratedPaletteBank::*Hue, PaletteHarmony Harmony>
+  template <PaletteHarmony Harmony>
   static void next(void *context, uint32_t sequence, GenerativePalette &out) {
     auto &bank = *static_cast<GeneratedPaletteBank *>(context);
-    next_palette(bank.*Hue, sequence, {Harmony}, bank.chroma, out);
+    out = PaletteCycleStyle{Harmony}.endpoint(sequence, sequence * HUE_STEP,
+                                              bank.chroma);
   }
 
   static void next_journey(void *context, uint32_t sequence,
                            GenerativePalette &out) {
     auto &bank = *static_cast<GeneratedPaletteBank *>(context);
-    next_palette(bank.journey_hue, sequence, bank.journey_style, bank.chroma,
-                 out);
+    out =
+        bank.journey_style.endpoint(sequence, sequence * HUE_STEP, bank.chroma);
   }
 
   PaletteCycler triadic;
@@ -1019,9 +1007,5 @@ private:
   PaletteCycler analogous;
   PaletteCycler journey_cycle;
   PaletteCycleStyle journey_style{};
-  uint32_t journey_hue = 0;
-  uint32_t triadic_hue = 0;
-  uint32_t complementary_hue = 0;
-  uint32_t analogous_hue = 0;
   float chroma = PALETTE_DEFAULT_CHROMA;
 };
