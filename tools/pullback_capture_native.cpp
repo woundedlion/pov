@@ -3,7 +3,7 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 
-#include "tests/test_effects.h"
+#include "tests/test_fixture.h"
 #include "workbench/shader/chain_host.h"
 #include "chain_capture_fixtures.h"
 
