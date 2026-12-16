@@ -30,7 +30,7 @@ _, ORACLES, _ = generator.load_and_validate(MANIFEST_DIR)
 
 def _backend_stream(programs):
     specs = capture.operation_specs(programs)
-    header = b"HSPB" + struct.pack("<HHHIH", 3, 16, 16, len(specs), len(ORACLES))
+    header = b"HSPB" + struct.pack("<HHHIH", 4, 16, 16, len(specs), len(ORACLES))
     records = []
     for spec in specs:
         name = spec["name"].encode()
@@ -42,7 +42,7 @@ def _backend_stream(programs):
         records.append(
             struct.pack("<HHH", spec["preset"],
                         generator.protocol_definition()[1][spec["mapping"]], len(name))
-            + name + struct.pack("<HHHHI", 0, 1, 0, 60, selected)
+            + name + struct.pack("<I", selected)
             + struct.pack("<HHH", spec["preset"], 3, 4) * 256
         )
     metrics = []
@@ -530,7 +530,7 @@ class CaptureBackend(unittest.TestCase):
             for mapping in ("OCTANT_COLUMNS", "FULL_FRAME", "THROUGH_CLEAR_FROM", "CASE_DEFAULT"):
                 with self.subTest(mapping=mapping):
                     index = next(i for i, spec in enumerate(specs) if spec["mapping"] == mapping)
-                    count_at = 6 + len(specs[index]["name"].encode()) + 8
+                    count_at = 6 + len(specs[index]["name"].encode())
                     record = records[index]
                     altered = records.copy()
                     altered[index] = record[:count_at] + struct.pack("<I", 0) + record[count_at + 4:]

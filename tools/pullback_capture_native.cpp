@@ -123,13 +123,6 @@ struct OracleMetric {
   uint32_t samples = 0;
 };
 
-struct RecordMetadata {
-  uint16_t source = UINT16_MAX;
-  uint16_t destination = UINT16_MAX;
-  uint16_t elapsed = 0;
-  uint16_t duration = 0;
-};
-
 bool read_u16(FILE *input, uint16_t &value) {
   uint8_t bytes[2];
   if (std::fread(bytes, sizeof(bytes), 1, input) != 1)
@@ -282,7 +275,7 @@ find_fixture(const char *kind, const std::string &name, int width, int height,
 
 template <int W, int H>
 bool render_instruction(const Instruction &instruction,
-                        std::vector<Pixel> &pixels, RecordMetadata &metadata) {
+                        std::vector<Pixel> &pixels) {
   const auto *fixture = find_fixture("frame", instruction.name, W, H,
                                      instruction.preset, instruction.operation);
   if (!fixture)
@@ -293,8 +286,6 @@ bool render_instruction(const Instruction &instruction,
   if (effect.restore_snapshot(ChainCaptureFixtures::snapshot(
           fixture->snapshot_index)) != ChainSnapshotRestoreResult::APPLIED)
     return false;
-  metadata = {fixture->source, fixture->destination, fixture->elapsed,
-              fixture->duration};
   effect.draw_frame();
   effect.advance_display();
   const Pixel *display = effect.display_buffer();
@@ -460,18 +451,13 @@ bool measure_oracle(ShaderChain<W, H> &effect,
 
 template <int W, int H>
 bool write_record(FILE *output, const Instruction &instruction,
-                  const std::vector<Pixel> &pixels,
-                  const RecordMetadata &metadata) {
+                  const std::vector<Pixel> &pixels) {
   write_u16(output, instruction.preset);
   write_u16(output, static_cast<uint16_t>(instruction.operation));
   write_u16(output, static_cast<uint16_t>(instruction.name.size()));
   if (std::fwrite(instruction.name.data(), instruction.name.size(), 1,
                   output) != 1)
     return false;
-  write_u16(output, metadata.source);
-  write_u16(output, metadata.destination);
-  write_u16(output, metadata.elapsed);
-  write_u16(output, metadata.duration);
   uint32_t selected_count = 0;
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x)
@@ -548,15 +534,14 @@ int capture(const char *operations_path, const char *output_path) {
                  output_path);
     return 2;
   }
-  write_u16(output.get(), 3);
+  write_u16(output.get(), 4);
   write_u16(output.get(), W);
   write_u16(output.get(), H);
   write_u32(output.get(), static_cast<uint32_t>(operations.frames.size()));
   write_u16(output.get(), static_cast<uint16_t>(metrics.size()));
   for (const Instruction &instruction : operations.frames) {
     std::vector<Pixel> pixels;
-    RecordMetadata metadata;
-    if (!render_instruction<W, H>(instruction, pixels, metadata)) {
+    if (!render_instruction<W, H>(instruction, pixels)) {
       std::fprintf(
           stderr,
           "pullback capture: no fixture or snapshot restore failed for "
@@ -565,7 +550,7 @@ int capture(const char *operations_path, const char *output_path) {
           static_cast<unsigned>(instruction.operation));
       return 3;
     }
-    if (!write_record<W, H>(output.get(), instruction, pixels, metadata)) {
+    if (!write_record<W, H>(output.get(), instruction, pixels)) {
       std::fprintf(
           stderr,
           "pullback output: cannot write %s preset=%u operation=%u to %s\n",

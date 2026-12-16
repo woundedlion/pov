@@ -191,14 +191,7 @@ def generate(records):
     for record in records:
         if record["kind"] not in ("frame", "oracle"):
             raise ValueError("unknown capture fixture kind")
-        for field in (
-            "preset",
-            "operation",
-            "source",
-            "destination",
-            "elapsed",
-            "duration",
-        ):
+        for field in ("preset", "operation"):
             value = record[field]
             if type(value) is not int or not 0 <= value <= 65535:
                 raise ValueError(f"capture fixture {field} exceeds uint16")
@@ -237,10 +230,6 @@ def generate(records):
                     str(record["preset"]),
                     str(record["operation"]),
                     float_cpp(phase),
-                    str(record["source"]),
-                    str(record["destination"]),
-                    str(record["elapsed"]),
-                    str(record["duration"]),
                     str(snapshot_indices[canonical]),
                 ]
             )
@@ -256,7 +245,7 @@ def generate(records):
         '#include "workbench/shader/chain_snapshot.h"',
         "namespace ChainCaptureFixtures {",
         "constexpr float f(uint32_t bits) { return std::bit_cast<float>(bits); }",
-        "struct Case { const char *kind,*name; int width,height; uint16_t preset,operation; float phase; uint16_t source,destination,elapsed,duration; size_t snapshot_index; };",
+        "struct Case { const char *kind,*name; int width,height; uint16_t preset,operation; float phase; size_t snapshot_index; };",
         "inline constexpr Case CASES[] = {",
         ",\n".join(cases),
         "};",

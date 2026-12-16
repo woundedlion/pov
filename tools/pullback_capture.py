@@ -175,7 +175,7 @@ def load_backend(
     record_count, offset = _read_u32(data, offset)
     oracle_count, offset = _read_u16(data, offset)
     specs = {(spec["preset"], spec["name"]): spec for spec in operation_specs(programs)}
-    if version != 3 or record_count != len(specs):
+    if version != 4 or record_count != len(specs):
         raise CaptureError("capture backend header mismatch")
     _, operation_codes = protocol_definition()
     records = set()
@@ -202,8 +202,6 @@ def load_backend(
         except UnicodeDecodeError as error:
             raise CaptureError("capture backend operation name is invalid") from error
         offset += name_length
-        for _ in range(4):
-            _, offset = _read_u16(data, offset)
         selected_pixels, offset = _read_u32(data, offset)
         key = (preset, name)
         if key in records or key not in specs:
