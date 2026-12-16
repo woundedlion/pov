@@ -867,7 +867,10 @@ factor trace the primitive loop once. Azimuth Phase rotates the figure.
 Line Thickness is the half-width in radians and Line Softness sets the
 fraction that fades. The default value is normalized arc length. Fragment
 Coordinate can repeat the entire loop or each pole-to-pole sweep. At crossings
-both sweeps have independent palette coordinates.
+both sweeps have independent palette coordinates. **Weave** alternates
+which sweep passes over the other and controls the shadow on the lower
+strand. A palette gap in the upper strand lets the lower strand show
+through. At zero, the stroke with greater coverage goes on top.
 
 Spherical Noise shares the engine's animated spherical noise kernel and octave
 bases. Spherical Cells uses nearest-seed regions on the unit sphere. Its layout

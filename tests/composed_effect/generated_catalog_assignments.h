@@ -793,6 +793,7 @@ inline void catalog_assignments_sample_spherical_lissajous_v1() {
   params.phase = 0.0f;
   params.line_thickness = 0.014f;
   params.line_softness = 0.5f;
+  params.weave = 1.0f;
   (void)params;
 }
 

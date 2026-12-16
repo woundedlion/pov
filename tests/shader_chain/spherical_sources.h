@@ -659,7 +659,8 @@ inline void test_shader_chain_spherical_lissajous() {
     const float t = math::TWO_PI_F * i / 1024;
     const auto point = math::lissajous(12, 5, params.phase, t);
     const auto actual = Model::run({point, 0.375f}, {}, params, prepared);
-    HS_EXPECT_NEAR(actual.coverage, 1.0f, 1e-5f);
+    HS_EXPECT_NEAR(std::max(actual.coverage, actual.under_coverage()), 1.0f,
+                   1e-5f);
     HS_EXPECT_EQ(actual.path_length, 0.375f);
     HS_EXPECT_EQ(actual.sphere, point);
   }
@@ -674,6 +675,55 @@ inline void test_shader_chain_spherical_lissajous() {
   HS_EXPECT_LT(hits[0].v0, 0.05f);
   HS_EXPECT_GT(hits[1].v0, 0.95f);
   HS_EXPECT_NEAR(paired.under_value(), hits[1].v0, 2e-5f);
+
+  // On the first sweep the forward pass alternates over and under.
+  for (int i = 0; i < 12; ++i) {
+    const float t = (i + 0.5f) * math::PI_F / (12 * 5);
+    const auto point = math::lissajous(12, 5, params.phase, t);
+    hits.clear();
+    const auto woven =
+        run_fragments<Model>({point, 0}, {}, params, prepared, true, hits);
+    HS_EXPECT_SIZE_OR_RETURN(hits, 2);
+    HS_EXPECT_LT(hits[0].v0, 0.1f);
+    HS_EXPECT_GT(hits[1].v0, 0.1f);
+    HS_EXPECT_NEAR(woven.value, hits[i % 2].v0, 1e-5f);
+    HS_EXPECT_NEAR(woven.under_value(), hits[1 - i % 2].v0, 2e-5f);
+    HS_EXPECT_NEAR(woven.under_transmission(), 0, 2e-5f);
+  }
+
+  // Just outside the upper stroke a palette gap must release its shadow.
+  const auto lower = math::lissajous(
+      12, 5, params.phase, math::TWO_PI_F - math::PI_F / 24 + 0.0019f);
+  const auto shadow = Model::run({lower, 0}, {}, params, prepared);
+  HS_EXPECT_EQ(shadow.coverage, 0);
+  HS_EXPECT_EQ(shadow.under_coverage(), 1);
+  HS_EXPECT_LT(shadow.under_transmission(), 1);
+  HS_EXPECT_EQ(PB::Color::crossing_transmission(shadow.coverage, 0,
+                                                shadow.under_transmission()),
+               1);
+  params.weave = 0.5f;
+  HS_EXPECT_NEAR(
+      Model::run({crossing, 0}, {}, params, prepared).under_transmission(),
+      0.5f, 2e-5f);
+  params.weave = 0;
+  const auto flat = Model::run({lower, 0}, {}, params, prepared);
+  HS_EXPECT_EQ(flat.coverage, 1);
+  HS_EXPECT_FALSE(flat.has_underlay());
+  params.weave = 1;
+
+  // Even polar winding counts put crossings at whole latitude intervals.
+  params.azimuth_turns = 6;
+  params.polar_turns = 4;
+  const auto even = Model::prepare({}, params, {});
+  for (int i = 1; i <= 2; ++i) {
+    const auto point = math::lissajous(3, 2, params.phase, i * math::PI_F / 6);
+    hits.clear();
+    const auto woven =
+        run_fragments<Model>({point, 0}, {}, params, even, true, hits);
+    HS_EXPECT_SIZE_OR_RETURN(hits, 2);
+    HS_EXPECT_NEAR(woven.value, hits[i % 2].v0, 1e-5f);
+    HS_EXPECT_NEAR(woven.under_transmission(), 0, 2e-5f);
+  }
 
   params.azimuth_turns = 3;
   params.polar_turns = 3;

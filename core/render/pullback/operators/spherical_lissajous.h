@@ -12,8 +12,10 @@
 #if HS_ENABLE_CHAIN_INTERPRETER
 
 #include "core/math/scalar_kernels.h"
+#include "core/pattern/ribbon.h"
 #include "core/pattern/types.h"
 #include "core/render/pullback/operators/common.h"
+#include "core/render/pullback/source.h"
 #include <array>
 #include <numeric>
 
@@ -26,6 +28,7 @@ struct SphericalLissajousParams {
   float phase = 0;               ///< Azimuth phase in radians.
   float line_thickness = 0.014f; ///< Stroke half-width in radians.
   float line_softness = 0.5f;    ///< Fraction of the half-width to fade.
+  float weave = 1.0f;            ///< Strength of alternating overpasses.
 
   static constexpr int MAX_TURNS = 16; ///< Largest winding number.
   /// Numeric controls and interpolation curves.
@@ -44,7 +47,9 @@ struct SphericalLissajousParams {
                                       "Line Thickness", 0, 0.25f},
       Field<SphericalLissajousParams>{"line-softness",
                                       &SphericalLissajousParams::line_softness,
-                                      "Line Softness", 0, 1}};
+                                      "Line Softness", 0, 1},
+      Field<SphericalLissajousParams>{"weave", &SphericalLissajousParams::weave,
+                                      "Weave", 0, 1}};
 };
 static_assert(field_ids_unique<SphericalLissajousParams>());
 static_assert(field_defaults_in_range<SphericalLissajousParams>());
@@ -56,6 +61,7 @@ struct SampleSphericalLissajous : StatelessModel {
   using Input = SphereSample;
   using Output = LayeredFieldSample;
   using Params = SphericalLissajousParams;
+  /// Both sweeps share a single closed arc-length coordinate.
   static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CLOSED_CURVE;
 
   /** @brief Longitude ordering and cumulative arc lengths of one pole-to-pole sweep. */
@@ -98,9 +104,8 @@ private:
   static Output sample(const Input &input, const FrameContext &ctx,
                        const Params &params, const Prepared &p,
                        const FragmentBinding *binding) {
-    Output out{0, 0, input.dir, input.path_length};
     if (params.line_thickness == 0)
-      return out;
+      return {0, 0, input.dir, input.path_length};
     const auto v = Pattern::SphereDirection::admit(input.dir).value();
     const float r = sqrtf(v.x * v.x + v.z * v.z);
     const float polar = atan2f(r, v.y);
@@ -110,6 +115,22 @@ private:
         std::max(width * params.line_softness, ctx.angular_sample_radius);
     const float outer = width + 0.5f * (fringe - width * params.line_softness);
 
+    // Opposing sweeps intersect at m * polar / pi = n/2 + k for reduced m:n.
+    const float band =
+        polar * (p.slope * p.turns / math::PI_F) - 0.5f * (p.turns & 1);
+    const int crossing = static_cast<int>(roundf(band));
+    const float height =
+        params.weave *
+        (1.0f - math::smooth_ramp(0.25f, 0.5f, fabsf(band - crossing)));
+    const int over = params.weave > 0 && (crossing & 1) ? -1 : 1;
+    const float shadow_limit = 2 * outer;
+    struct Hit {
+      float value = 0;
+      float coverage = 0;
+      float distance = 0;
+    };
+    Hit top, bottom;
+    top.distance = shadow_limit;
     for (int sign : {1, -1}) {
       // At a fixed latitude each sweep meets equally spaced longitudes.
       const float slope = sign * p.slope;
@@ -132,12 +153,14 @@ private:
       const float dr = radial - r;
       const float chord = 2 * sinf(0.5f * (error - slope * (angle - polar)));
       const float d2 = dy * dy + dr * dr + r * radial * chord * chord;
-      if (d2 >= outer * outer)
+      const float reach = sign == over && height > 0 ? shadow_limit : outer;
+      if (d2 >= reach * reach)
         continue;
+      const float distance = sqrtf(std::max(0.0f, d2));
       const float coverage =
-          fringe == 0 ? 1.0f
-                      : math::quintic_kernel(
-                            (outer - sqrtf(std::max(0.0f, d2))) / fringe);
+          distance >= outer ? 0.0f
+          : fringe == 0     ? 1.0f
+                            : math::quintic_kernel((outer - distance) / fringe);
       const int turn = p.order[(branch % p.turns + p.turns) % p.turns];
       const float index = angle * (Prepared::STEPS / math::PI_F);
       const int i = std::min(static_cast<int>(index), Prepared::STEPS - 1);
@@ -151,15 +174,23 @@ private:
           binding ? (*binding)(progress, {input.dir, progress,
                                           piece * p.arc.back(), piece, 0})
                   : progress;
-      if (coverage > out.coverage) {
-        out.set_underlay(out.value, out.coverage);
-        out.value = value;
-        out.coverage = coverage;
-      } else {
-        out.set_underlay(value, coverage);
-      }
+      (sign == over ? top : bottom) = {value, coverage, distance};
     }
-    return out;
+    if (bottom.coverage <= 0)
+      return {top.coverage > 0 ? top.value : 0, top.coverage, input.dir,
+              input.path_length};
+    if (params.weave == 0) {
+      if (bottom.coverage > top.coverage)
+        std::swap(top, bottom);
+      return Source::ribbon_layers(
+          input, {top.value, top.coverage, bottom.value, bottom.coverage});
+    }
+    const float transmission = Pattern::ribbon::transmission_at_strength(
+        height, top.distance, std::max(0.0f, outer - fringe), outer,
+        1.0f / (3 * outer));
+    return Source::ribbon_layers(
+        input, Pattern::ribbon::compose(top.value, top.coverage, bottom.value,
+                                        bottom.coverage, height, transmission));
   }
 
 public:

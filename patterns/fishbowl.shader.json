@@ -840,6 +840,20 @@
         },
         "storage": "binary32",
         "unit": "count"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "sample.weave",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
       }
     ],
     "path_policies": [
@@ -900,7 +914,8 @@
         "sample.line-softness",
         "sample.line-thickness",
         "sample.phase",
-        "sample.polar-turns"
+        "sample.polar-turns",
+        "sample.weave"
       ],
       "schema_version": 1
     }
@@ -978,7 +993,8 @@
           "sample.line-softness": 1,
           "sample.line-thickness": 0.019500000402331352,
           "sample.phase": 0,
-          "sample.polar-turns": 5
+          "sample.polar-turns": 5,
+          "sample.weave": 1
         }
       }
     ],
@@ -986,6 +1002,6 @@
   },
   "schema_version": 2,
   "study_metadata": {
-    "notes": "Fishbowl on a closed 12:5 spherical Lissajous curve. Adjust Repeats and Black gap in the palette for the fire runs and black spaces."
+    "notes": "Fishbowl on a woven 12:5 spherical Lissajous curve. Weave sets the crossing shadows. Adjust Repeats and Black gap in the palette for the fire runs and black spaces."
   }
 }

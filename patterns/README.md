@@ -148,7 +148,8 @@ projection, warp, and color parameters.
 
 `fishbowl.shader.json` is a standalone study. Import it into the shader
 workbench to edit Fishbowl's 12:5 spherical Lissajous figure. Direct Lens
-warps the wandering curve. Fragment Coordinate repeats its arc-length
+warps the wandering curve. **Weave** controls the shadows at alternating
+over-and-under crossings. Fragment Coordinate repeats its arc-length
 coordinate twice. The palette's **Repeats** control sets the number of
 fire runs per half loop and **Black gap** sets the space between them.
 Continuous phase motion moves the pattern along the full loop. The separate
