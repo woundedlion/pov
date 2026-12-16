@@ -83,16 +83,6 @@ constexpr int strip_opposite_col(int x, int w) {
 }
 
 /**
- * @brief Column-sweep timer period, in µs.
- * @param cols_per_min Columns swept per minute: RPM × canvas width.
- * @return Fractional microseconds per column.
- * @pre cols_per_min > 0.
- */
-constexpr float column_interval_us(unsigned long cols_per_min) {
-  return 60000000.0f / static_cast<float>(cols_per_min);
-}
-
-/**
  * @brief What the column ISR does at the end of a column.
  */
 struct ColumnStep {

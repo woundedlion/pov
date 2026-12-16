@@ -133,7 +133,7 @@ template <int S, int N, int RPM> class POVSegmented {
 
   /** @brief Nominal column period in µs (T0 ≈ 434 µs at 480 RPM × 288). */
   static constexpr float COLUMN_US =
-      1000000.0f * 60.0f / (float(RPM) * float(CANVAS_W));
+      pov::column_interval_us(static_cast<unsigned long>(RPM) * CANVAS_W);
 
   /**
    * @brief Flywheel wake-up oversampling factor.
