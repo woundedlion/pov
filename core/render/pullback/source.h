@@ -467,6 +467,9 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   /// Activation of the random-face seed slider.
   static constexpr TopologyGate RANDOM_GATE{
       "symmetry", live_values(Pattern::KnotworkSymmetry::RANDOM)};
+  /// Activation of the ribbon border control.
+  static constexpr TopologyGate RIBBON_GATE{
+      "output", live_values(Pattern::KnotworkOutput::RIBBONS)};
   /// Numeric source controls.
   static constexpr auto FIELDS = std::array{
       Field<SphericalKnotworkSourceParams>{
@@ -488,7 +491,7 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
       Field<SphericalKnotworkSourceParams>{
           "border", &SphericalKnotworkSourceParams::border, "Ribbon Border",
           Pattern::RIBBON_BORDER.min, Pattern::RIBBON_BORDER.max,
-          FieldCurve::LERP},
+          FieldCurve::LERP, FieldGate::ALWAYS, RIBBON_GATE},
   };
   /** @brief Holds geometry controls at the current frame during column sampling.
    * @param value Interpreted column controls.
