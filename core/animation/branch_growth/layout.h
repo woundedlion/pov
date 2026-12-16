@@ -703,6 +703,16 @@ rotate_around_axis(const math::Vector &v, const math::Vector &axis,
 }
 
 /**
+ * @param a First unit vector.
+ * @param b Second unit vector.
+ * @return Shorter great-circle arc in radians.
+ */
+HS_HOT_INLINE inline float unit_arc(const math::Vector &a,
+                                    const math::Vector &b) {
+  return acosf(hs::clamp(math::dot(a, b), -1.0f, 1.0f));
+}
+
+/**
  * @brief Interpolates along a great-circle arc between unit vectors.
  * @param p Arc start.
  * @param q Arc end.
@@ -711,8 +721,7 @@ rotate_around_axis(const math::Vector &v, const math::Vector &axis,
  */
 HS_HOT_FLASH_MEMBER inline math::Vector
 slerp_unit(const math::Vector &p, const math::Vector &q, float u) {
-  const float d = hs::clamp(math::dot(p, q), -1.0f, 1.0f);
-  const float theta = acosf(d);
+  const float theta = unit_arc(p, q);
   if (theta < 1e-5f)
     return p;
   const float sin_theta = sinf(theta);
@@ -895,8 +904,7 @@ template <int W, typename PointAt>
 HS_HOT_INLINE inline bool
 scan_span_within_tol(ScanSpanPoint start, ScanSpanPoint end, uint8_t first,
                      uint8_t past_end, PointAt point_at) {
-  const float full_arc =
-      acosf(hs::clamp(math::dot(start.pos, end.pos), -1.0f, 1.0f));
+  const float full_arc = unit_arc(start.pos, end.pos);
   if (full_arc > BRANCH_SCAN_SIMPLIFY_MAX_ARC || full_arc < 1e-5f)
     return false;
   const math::Vector cr = math::cross(start.pos, end.pos);
@@ -917,8 +925,7 @@ scan_span_within_tol(ScanSpanPoint start, ScanSpanPoint end, uint8_t first,
         asinf(hs::clamp(fabsf(math::dot(point.pos, nu)), 0.0f, 1.0f));
     if (dev > BRANCH_SCAN_SIMPLIFY_ARC_TOL)
       return false;
-    const float arc =
-        acosf(hs::clamp(math::dot(start.pos, point.pos), -1.0f, 1.0f));
+    const float arc = unit_arc(start.pos, point.pos);
     const float u = hs::clamp(arc / full_arc, 0.0f, 1.0f);
     const int64_t predicted =
         static_cast<int64_t>(start.birth_q8) +

@@ -871,8 +871,7 @@ private:
             } while (!start_sn.base.member_end());
             const math::Vector start_p = start_sn.base.pos();
             const math::Vector end_p = last_sn.base.pos();
-            const float arc =
-                acosf(hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
+            const float arc = detail::unit_arc(start_p, end_p);
             const float arc_unit = detail::decode_arc_unit(grp->arc_unit_code);
             float dummy_lo = 1e9f, dummy_hi = -1e9f;
             detail::store_scan_member_fields(
@@ -1343,8 +1342,7 @@ private:
                                        float energy) {
     if (ctx.aborted)
       return;
-    const float d = hs::clamp(math::dot(ctx.cur_pos, q), -1.0f, 1.0f);
-    const float arc = acosf(d);
+    const float arc = detail::unit_arc(ctx.cur_pos, q);
     const uint32_t pieces =
         arc > BRANCH_MAX_PLAN_ARC
             ? static_cast<uint32_t>(ceilf(arc / BRANCH_MAX_PLAN_ARC))
@@ -1364,8 +1362,7 @@ private:
                         : detail::slerp_unit(start_p, q,
                                              static_cast<float>(i) /
                                                  static_cast<float>(pieces));
-      const float step_arc =
-          acosf(hs::clamp(math::dot(ctx.cur_pos, wp), -1.0f, 1.0f));
+      const float step_arc = detail::unit_arc(ctx.cur_pos, wp);
       const uint32_t hop_q8 =
           step_arc > 1e-6f ? hop_arc_to_q8(step_arc, speed_scale) : 1u;
       ctx.cur_birth_q8 += hop_q8;
@@ -1434,8 +1431,7 @@ private:
                       detail::MidpointTask *task_stack, size_t task_cap) {
     if (ctx.aborted)
       return;
-    const float total_arc =
-        acosf(hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
+    const float total_arc = detail::unit_arc(start_p, end_p);
     uint8_t eff_max = 0u;
     uint32_t m_base = 2u;
     detail::adaptive_subdivision_info(params.midpoint_mode, max_levels,
@@ -1483,8 +1479,7 @@ private:
       if (branch_seeded_unit(span_seed, 7u) >= eff_prob)
         return;
 
-      const float rem_extent =
-          acosf(hs::clamp(math::dot(pivot, q), -1.0f, 1.0f));
+      const float rem_extent = detail::unit_arc(pivot, q);
       if (rem_extent < 0.012f)
         return;
 
@@ -1568,7 +1563,7 @@ private:
         continue;
       }
 
-      const float span_extent = acosf(hs::clamp(math::dot(p, q), -1.0f, 1.0f));
+      const float span_extent = detail::unit_arc(p, q);
       if (span_extent < 0.0035f) {
         build_emit_leaf(ctx, q, speed_scale, tree_depth, fork_order, energy);
         continue;
@@ -1940,10 +1935,9 @@ private:
                                       : pack.p_arr[sr.node_count - 1u];
     float max_rad = 0.0f;
     if (!dr.owns_first())
-      max_rad = acosf(hs::clamp(math::dot(cap_axis, join_p), -1.0f, 1.0f));
+      max_rad = detail::unit_arc(cap_axis, join_p);
     for (uint8_t k = 0u; k < sr.node_count; ++k) {
-      const float r =
-          acosf(hs::clamp(math::dot(cap_axis, pack.p_arr[k]), -1.0f, 1.0f));
+      const float r = detail::unit_arc(cap_axis, pack.p_arr[k]);
       if (r > max_rad)
         max_rad = r;
     }
@@ -1987,8 +1981,7 @@ private:
     ctx.loop_off = loop_offset_at(base_q8);
     ctx.max_run_nodes = run_node_cap();
 
-    const float main_arc =
-        acosf(hs::clamp(math::dot(start_p, end_p), -1.0f, 1.0f));
+    const float main_arc = detail::unit_arc(start_p, end_p);
     uint32_t m_base = 2u;
     detail::adaptive_subdivision_info(params.midpoint_mode, params.subdivisions,
                                       main_arc, ctx.effective_max, m_base);
@@ -2645,9 +2638,8 @@ private:
     create_root_geometry(index, total, node_seed, p, h, fixed_end, has_fixed);
     const float jit = 1.0f + (branch_seeded_unit(node_seed, 4u) * 2.0f - 1.0f) *
                                  params.interval_jitter * 0.6f;
-    const float base_arc =
-        has_fixed ? acosf(hs::clamp(math::dot(p, fixed_end), -1.0f, 1.0f))
-                  : fmaxf(0.03f, params.span_arc);
+    const float base_arc = has_fixed ? detail::unit_arc(p, fixed_end)
+                                     : fmaxf(0.03f, params.span_arc);
     const float target_arc =
         has_fixed ? base_arc : fmaxf(0.025f, base_arc * jit);
     const float root_hue =
@@ -3443,8 +3435,7 @@ private:
         }
       }
 
-      const float seg_arc =
-          acosf(hs::clamp(math::dot(start_p, tip.pos), -1.0f, 1.0f));
+      const float seg_arc = detail::unit_arc(start_p, tip.pos);
       const detail::ScanMemberFields fields =
           detail::scan_member_fields(start_p, tip.pos, lat_min, lat_max);
       if (fields.turn_flag) {
@@ -3455,8 +3446,7 @@ private:
       grp->phi_max_i16 = detail::encode_lat_max_i16(lat_max);
       const math::Vector cap_axis =
           branch_decode_octahedral(grp->cap_oct_x, grp->cap_oct_y);
-      const float dist =
-          acosf(hs::clamp(math::dot(cap_axis, tip.pos), -1.0f, 1.0f));
+      const float dist = detail::unit_arc(cap_axis, tip.pos);
       const uint16_t dist_u16 = detail::encode_cap_radius_u16(dist, seg_arc);
       if (dist_u16 > grp->cap_radius_u16)
         grp->cap_radius_u16 = dist_u16;
