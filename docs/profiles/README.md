@@ -1,12 +1,12 @@
 # On-device effect profiles — Teensy 4.0, segmented mode
 
-On-device timing for the **46 effects in the Phantasm image**, captured on
+On-device timing for the **47 effects in the Phantasm image**, captured on
 bench-attached Teensy 4.0 boards with the real segmented POV driver
 (`POVSegmented<288, 4, 480>`), DMA LEDs, and live flywheel/DMA ISRs. Each display window uses one 288×144 image quadrant (about 10,368 pixels).
 MeshFeedback renders the full 41,472-pixel canvas for feedback. The 62.5 ms
 display window makes cadence quantize to 16, 8, 5.3 fps, and below.
 
-Shipping reports cover all 46 effects with 46 completed captures.
+Shipping reports cover all 47 effects with 47 completed captures.
 
 Recorded capture revisions retain their original IDs. The
 [source revision crosswalk](source_revisions.json) preserves each one-to-one
@@ -118,7 +118,10 @@ The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirecti
 | [CosmicEyeball](shipping/profile_cosmiceyeball_teensy_2026-12-13.md) / [O3](O3/profile_cosmiceyeball_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 26.928 | 45.690 | 🟢 22.97 | 🟢 0/942 (0.00%) | 🟢 0/1088 (0%) | +12,552 B | +10,320 B | COM4 | 60 | ship 2026-12-13 12:36<br>O3 2026-08-26 03:05 |
 | [AlienCore](shipping/profile_aliencore_teensy_2026-12-13.md) / [O3](O3/profile_aliencore_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 26.500 | 40.701 | 🟢 20.10 | 🟢 0/940 (0.00%) | 🟢 0/1088 (0%) | +13,648 B | +11,440 B | COM3 | 60 | ship 2026-12-13 11:20<br>O3 2026-08-26 02:30 |
 | [PetalFlow](shipping/profile_petalflow_teensy_2026-12-13.md) / [O3](O3/profile_petalflow_teensy_2026-08-26.md) ● | `pf_draw_rings` | 🟢 25.823 | 20.375 | 🟢 10.77 | 🟢 0/459 (0.00%) | 🟢 0/1088 (0%) | +22,272 B | +21,008 B | COM4 | 30 | ship 2026-12-13 11:46<br>O3 2026-08-26 01:32 |
+| [NeuralStorm](shipping/profile_neuralstorm_teensy_2026-12-16.md) § ● | `ns_trails`<br>Mycelium, 14.011 ms / 16 fps | 🟢 14.011 (4) | 8.952 | — | 🟢 0/1135 (0.00%) | — | — | — | COM3 | 72 | ship 2026-12-16 11:41 |
 | [SphericalHarmonics](shipping/profile_sphericalharmonics_teensy_2026-12-13.md) / [O3](O3/profile_sphericalharmonics_teensy_2026-08-26.md) § ● | `sh_rasterize`<br>worst: mode 24 (l=4, m=4), 11.988 ms / 16 fps | 🟢 11.988 (24) | 19.914 | 🟢 11.70 (24) | 🟢 0/1535 (0.00%) | 🟢 0/3488 (0%) | +8,016 B | +6,400 B | COM4 | 96 | ship 2026-12-13 11:23<br>O3 2026-08-26 01:57 |
+
+● Neural Storm was captured on 2026-12-16 over its 72-second cycle. Hold peaks ranged from 8.840 ms in Synapse to 14.011 ms in Mycelium.
 
 ● CurlFlow was captured on 2026-12-16 over its 60-second show slot.
 
@@ -259,13 +262,8 @@ KaleidoscopeStainedGlass and RingShower remain in the full roster; their rows re
 |---|---|--:|--:|---|
 | [KaleidoscopeStainedGlass selective o3](excluded/profile_kaleidoscopestainedglass_selective_o3_teensy_2026-10-06.md) | `fx_shader_draw` | 🟢 43.00 | 🟢 0/1087 (0.00%) | 2026-10-06 18:50 |
 | [KaleidoscopeStainedGlass global o3](excluded/profile_kaleidoscopestainedglass_global_o3_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 46.99 | 🟢 0/1088 (0%) | 2026-08-26 02:51 |
-| [NeuralStorm selective o3](excluded/profile_neuralstorm_teensy_2026-12-16.md) ● § | `ns_trails` | 🟢 14.011 (4) | 🟢 0/1135 (0.00%) | 2026-12-16 11:41 |
 | [RingShower selective o3](excluded/profile_ringshower_selective_o3_teensy_2026-10-06.md) | `rsh_draw_rings` | 🟢 4.32 | 🟢 0/1087 (0.00%) | 2026-10-06 18:20 |
 | [RingShower global o3](excluded/profile_ringshower_global_o3_teensy_2026-08-26.md) | `rsh_draw_rings` | 🟢 3.86 | 🟢 0/1088 (0%) | 2026-08-26 01:36 |
-
-§ The 2026-12-16 Neural Storm bench capture covers four presets at 16 fps.
-Hold peaks ranged from 8.840 ms in Synapse to 14.011 ms in Mycelium.
-The ranked result includes transitions and excludes the setup draw.
 
 Low-resolution-only (96×20) effects:
 

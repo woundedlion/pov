@@ -2,7 +2,7 @@
 
 Point-in-time snapshot of Neural Storm's first standalone bench run. The raw
 capture is `build/prof/neuralstorm_ship.log`. Raw log mtime 2026-12-16 11:41,
-America/Los_Angeles. This effect is excluded from the Phantasm playlist.
+America/Los_Angeles. The capture preceded promotion to the first Phantasm slot.
 
 ## Setup
 
@@ -19,8 +19,14 @@ Profile image size `FLASH: code:65680, data:250128, headers:8800`,
 `RAM1: variables:313184, code:19112, padding:13656, free:178336`,
 `RAM2: variables:520064, free:4224`. The counter scopes add 144 bytes of RAM1
 code, 320 bytes of RAM1 variables, 1,968 bytes of flash code and 124 bytes of
-flash data to the standalone profile image. All four deltas are zero in
-Phantasm, whose layout check also passed.
+flash data to the standalone profile image. The scopes compile out in
+Phantasm. At the captured revision, all four Phantasm deltas were zero.
+
+Adding the first playlist slot subsequently raised Phantasm RAM1 code
+by 5,216 bytes, flash code by 15,160 bytes and flash data by 1,828 bytes.
+RAM1 variables stayed at 313,760 bytes. The additional RAM1 code fit in
+the same instruction banks, leaving 13,920 bytes of stack headroom.
+The 47-entry image passed the size and layout gates.
 
 Raw SHA-256 `c6328a1fd9da1734483a720ac6e70e81fd86ff6d493fa6e41ba79d4f9cb527ca`.
 Profile ELF SHA-256 `f7b89fd3e45471247593543a7e050bae2ba5fa5f97df8358238ddc7af910cbd9`.
@@ -43,8 +49,8 @@ complete window averaged 12.619 ms per draw on frames 609–624.
 README cells: peak 🟢 14.011 (4), spilled 🟢 0/1135 (0.00%).
 README setup frame 1: 8.952 ms.
 
-Neural Storm has no scheduled slot. The bench reference uses the same
-`hs_cycle_seconds` rule as an unqualified show entry. Four 240-frame
+The opening `show(NeuralStorm)` entry uses `hs_cycle_seconds`. The
+bench capture used the same duration and unmodified choreography. Four 240-frame
 dwells and three 64-frame departures give 1,152 nominal frames, or 72 s
 at 16 fps. This run measured a single instance without a playlist handoff.
 

@@ -1,7 +1,7 @@
 # Shipping selective-O3 profiles
 
 Ranked on-device results for the shipping `profile` image, covering the
-46 effects in `targets/Phantasm/phantasm_playlist.def`. All 46 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
+47 effects in `targets/Phantasm/phantasm_playlist.def`. All 47 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
 the 62.5 ms display window. Rows rank by spill fraction, then steady peak render.
 🟢 zero spill; 🔴 any spill.
 
@@ -54,7 +54,10 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [CosmicEyeball](profile_cosmiceyeball_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 26.928 | 45.690 | 🟢 0/942 (0.00%) | COM4 | 60 | 2026-12-13 12:36 |
 | [AlienCore](profile_aliencore_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 26.500 | 40.701 | 🟢 0/940 (0.00%) | COM3 | 60 | 2026-12-13 11:20 |
 | [PetalFlow](profile_petalflow_teensy_2026-12-13.md) ● | `pf_draw_rings` | 🟢 25.823 | 20.375 | 🟢 0/459 (0.00%) | COM4 | 30 | 2026-12-13 11:46 |
+| [NeuralStorm](profile_neuralstorm_teensy_2026-12-16.md) § ● | `ns_trails`<br>Mycelium, 14.011 ms / 16 fps | 🟢 14.011 (4) | 8.952 | 🟢 0/1135 (0.00%) | COM3 | 72 | 2026-12-16 11:41 |
 | [SphericalHarmonics](profile_sphericalharmonics_teensy_2026-12-13.md) § ● | `sh_rasterize`<br>worst: mode 24 (l=4, m=4), 11.988 ms / 16 fps | 🟢 11.988 (24) | 19.914 | 🟢 0/1535 (0.00%) | COM4 | 96 | 2026-12-13 11:23 |
+
+● Neural Storm was captured on 2026-12-16 over its 72-second cycle. Hold peaks ranged from 8.840 ms in Synapse to 14.011 ms in Mycelium.
 
 ● CurlFlow was captured on 2026-12-16 over its 60-second show slot.
 
