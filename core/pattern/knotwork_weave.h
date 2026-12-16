@@ -13,6 +13,7 @@
 #include <cstdint>
 
 #include "core/math/cube_projection.h"
+#include "core/math/scalar_kernels.h"
 #include "core/math/spherical.h"
 #include "core/memory.h"
 #include "core/mesh/mesh.h"
@@ -1889,9 +1890,8 @@ struct FaceWeave {
         const float t0 = knots[seg].t;
         const float t1 = knots[seg + 1].t;
         const float span = t1 - t0;
-        const float u =
-            span > 1.0e-6f ? hs::clamp((t - t0) / span, 0.0f, 1.0f) : 0.0f;
-        const float h = u * u * (3.0f - 2.0f * u);
+        const float h =
+            span > 1.0e-6f ? math::cubic_kernel((t - t0) / span) : 0.0f;
         const float z = knots[seg].z + (knots[seg + 1].z - knots[seg].z) * h;
         z_lut[band][idx] =
             static_cast<int8_t>(lroundf(hs::clamp(z, -1.0f, 1.0f) * 127.0f));
@@ -1955,9 +1955,8 @@ struct FaceWeave {
             }
           }
           const float span = u1 - u0;
-          const float frac =
-              span > 1.0e-6f ? hs::clamp((u - u0) / span, 0.0f, 1.0f) : 0.0f;
-          const float h = frac * frac * (3.0f - 2.0f * frac);
+          const float h =
+              span > 1.0e-6f ? math::cubic_kernel((u - u0) / span) : 0.0f;
           z = z0 + (z1 - z0) * h;
         }
         ring_z_lut[c][idx] =
