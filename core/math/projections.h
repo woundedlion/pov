@@ -241,6 +241,25 @@ inline constexpr std::array PEIRCE_SEAMS = {
     -0.75f * math::PI_F, -0.25f * math::PI_F, 0.25f * math::PI_F,
     0.75f * math::PI_F};
 
+/// Traits common to the folded Peirce sheets.
+inline constexpr uint8_t PEIRCE_FOLDED_TRAITS =
+    projection_traits(ProjectionTrait::GLUED, ProjectionTrait::FOLDED,
+                      ProjectionTrait::PERIODIC, ProjectionTrait::SINGULAR);
+
+/** @brief Combines the angles to the Peirce diagonal axes.
+ * @param cos_a Cosine of the first angle.
+ * @param cos_b Cosine of the second angle.
+ * @return Clamped cosines of the sum and difference, respectively. */
+HS_HOT_INLINE inline std::array<float, 2> peirce_cosines(float cos_a,
+                                                         float cos_b) {
+  const float sin_product =
+      sqrtf(fmaxf(0.0f, (1.0f - cos_a * cos_a) * (1.0f - cos_b * cos_b)));
+  const float cos_sum = hs::clamp(cos_a * cos_b - sin_product, -1.0f, 1.0f);
+  const float cos_difference =
+      hs::clamp(cos_a * cos_b + sin_product, -1.0f, 1.0f);
+  return {cos_sum, cos_difference};
+}
+
 /** @brief Southern Peirce sector of a wrapped longitude.
  * @param longitude Wrapped longitude in radians.
  * @return Sector index in [1, 4]. */
@@ -368,11 +387,7 @@ peirce_projection(const math::Vector &v, float central_meridian,
       hs::clamp(cp * (sl + cl) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
   const float cos_b =
       hs::clamp(cp * (sl - cl) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
-  const float sin_product =
-      sqrtf(fmaxf(0.0f, (1.0f - cos_a * cos_a) * (1.0f - cos_b * cos_b)));
-  const float cos_sum = hs::clamp(cos_a * cos_b - sin_product, -1.0f, 1.0f);
-  const float cos_difference =
-      hs::clamp(cos_a * cos_b + sin_product, -1.0f, 1.0f);
+  const auto [cos_sum, cos_difference] = peirce_cosines(cos_a, cos_b);
   float m = asinf(sqrtf(fmaxf(0.0f, 1.0f + fminf(0.0f, cos_sum))));
   float n = asinf(sqrtf(fabsf(1.0f - fmaxf(0.0f, cos_difference))));
   if (fabsf(y) < 0.005f) {
@@ -456,9 +471,7 @@ peirce_projection(const math::Vector &v, float central_meridian,
     edge_class = 4;
   else if (layout == PeirceLayout::VERTICAL)
     edge_class = 5;
-  uint8_t traits =
-      projection_traits(ProjectionTrait::GLUED, ProjectionTrait::FOLDED,
-                        ProjectionTrait::PERIODIC, ProjectionTrait::SINGULAR);
+  uint8_t traits = PEIRCE_FOLDED_TRAITS;
   if (strip_layout)
     traits =
         static_cast<uint8_t>(traits | projection_traits(ProjectionTrait::CUT));
@@ -486,11 +499,7 @@ peirce_projection_fast_square(const math::Vector &v) {
     return peirce_projection(v, 0.0f, PeirceLayout::SQUARE, 0.0f);
   const float cos_a = hs::clamp((v.z + v.x) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
   const float cos_b = hs::clamp((v.z - v.x) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
-  const float sin_product =
-      sqrtf(fmaxf(0.0f, (1.0f - cos_a * cos_a) * (1.0f - cos_b * cos_b)));
-  const float cos_sum = hs::clamp(cos_a * cos_b - sin_product, -1.0f, 1.0f);
-  const float cos_difference =
-      hs::clamp(cos_a * cos_b + sin_product, -1.0f, 1.0f);
+  const auto [cos_sum, cos_difference] = peirce_cosines(cos_a, cos_b);
   float m = 0.5f * math::PI_F -
             math::fast_acos(sqrtf(fmaxf(0.0f, 1.0f + fminf(0.0f, cos_sum))));
   float n = 0.5f * math::PI_F -
@@ -540,9 +549,7 @@ peirce_projection_fast_square(const math::Vector &v) {
           .boundary_flags = projection_boundary(ProjectionBoundary::SINGULAR),
           .fade_edge_distance = edge,
           .flags = flags,
-          .traits = projection_traits(
-              ProjectionTrait::GLUED, ProjectionTrait::FOLDED,
-              ProjectionTrait::PERIODIC, ProjectionTrait::SINGULAR),
+          .traits = PEIRCE_FOLDED_TRAITS,
           .edge_class = edge_class};
 }
 
