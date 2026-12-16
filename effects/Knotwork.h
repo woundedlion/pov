@@ -61,9 +61,9 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "3962955fc0ef63bbf9ec590453db8088c8bc12bb79e635d704d2a4d5f2a03527";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "74c67ff94f6e7f85f43e1f14cd9d19bcfe11d9763818144aa78d3e6121190890";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "0a8e4fbc45289a9140fbb4bd1afe41207b46746f74faa993b9cdedea30dc17a6";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "13f8167f16f92c997375eae4ceac553beaa00661cf7b80418ed7553fece90152";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 11> PRESET_IDS{
       "icosa-gothic",
@@ -95,7 +95,7 @@ public:
   // clang-format on
   // End generated identity.
   /// Snapshot schema version for the current parameter layout.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 7;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 8;
 
   // Generated params: scripts/generate_composed_presets.mjs
   // clang-format off
@@ -121,7 +121,9 @@ public:
     value.template get<"color">().mapping_gap = 0.0f;
     value.template get<"color">().mapping_phase = 0.0f;
     value.template get<"color">().palette_chroma = 0.62f;
+    value.template get<"color">().palette_contrast = 0.75f;
     value.template get<"color">().palette_cycle_speed = 1.0f;
+    value.template get<"color">().palette_diversity = 1.0f;
     value.template get<"color">().palette_harmony = 5;
     value.template get<"color">().palette_hue = 0.0f;
     value.template get<"color">().palette_lightness = 0.62f;
@@ -233,7 +235,7 @@ public:
       value.template get<"color">().palette_chroma = 0.82163745f;
       value.template get<"color">().palette_cycle_speed = 16.0f;
       value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::REVERSE;
-      value.template get<"color">().palette_mode = 1;
+      value.template get<"color">().palette_mode = 3;
       value.template get<"color">().palette_name = 0;
       value.template get<"color">().palette_type = 0;
       value.template get<"color">().phase_motion = 2;

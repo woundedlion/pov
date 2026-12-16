@@ -1167,6 +1167,8 @@ inline void check_document_values(const char *name) {
             continue;
           if (AUTHORED || field.topology_gate.field != nullptr ||
               std::string_view(field.id) == "palette-cycle-speed" ||
+              std::string_view(field.id) == "palette-diversity" ||
+              std::string_view(field.id) == "palette-contrast" ||
               std::string_view(field.id) == "mapping-gap") {
             bool addressed = false;
             for (const auto &slot : slots)

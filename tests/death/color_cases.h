@@ -238,9 +238,9 @@ inline void case_palette_cycler_restore_invalid_sub_frame() {
  *        harmony enum.
  */
 inline void case_generated_palette_bank_unknown_mode() {
-  enum class Mode : uint8_t { TRIADIC, COMPLEMENTARY, ANALOGOUS };
+  enum class Mode : uint8_t { TRIADIC, COMPLEMENTARY, ANALOGOUS, JOURNEY };
   GeneratedPaletteBank bank;
-  (void)bank.palette(opaque(static_cast<Mode>(3)));
+  (void)bank.palette(opaque(static_cast<Mode>(4)));
 }
 
 /** @brief Independent baked palette endpoints and output storage. */

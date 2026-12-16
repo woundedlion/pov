@@ -330,6 +330,46 @@ inline void test_shader_chain_palette_cycle_speed() {
   HS_EXPECT_EQ(WB::palette_bank(effect).cycles[0].frame, before_frame + 4u);
 }
 
+/** @brief Journey restores a held fractional fade after live gradient edits. */
+inline void test_shader_chain_journey() {
+  using WB = ShaderChainWhiteBox;
+  reset_globals();
+  WB::FX effect;
+  effect.init();
+  const ShaderChainParameterWrite setup[] = {
+      {"colorize.palette-mode",
+       static_cast<float>(In::Op::PaletteMode::JOURNEY)},
+      {"colorize.palette-diversity", 0.7f},
+      {"colorize.palette-contrast", 0.4f},
+      {"colorize.palette-cycle-speed", 15.5f}};
+  HS_EXPECT_EQ(effect.update_parameters(setup), ParamSetResult::APPLIED);
+  for (int frame = 0; frame < 52; ++frame)
+    WB::advance_without_render(effect);
+  const auto sample = [&] {
+    return WB::frame_context(effect).palettes[3]->get(0.23f).color;
+  };
+  const auto original = sample();
+  draw_pinned_frame(effect, 1);
+  HS_EXPECT_TRUE(WB::previous_context(effect).palettes[3]->same_entries(
+      *WB::frame_context(effect).palettes[3]));
+  const auto at_draw = sample();
+  const auto saved = effect.snapshot();
+  const ShaderChainParameterWrite edit[] = {
+      {"colorize.palette-cycle-speed", 0.0f},
+      {"colorize.palette-diversity", 0.0f},
+      {"colorize.palette-contrast", 1.0f},
+      {"colorize.palette-chroma", 0.35f}};
+  HS_EXPECT_EQ(effect.update_parameters(edit), ParamSetResult::APPLIED);
+  WB::advance_without_render(effect);
+  HS_EXPECT_NE(sample(), original);
+  HS_EXPECT_EQ(WB::previous_context(effect).palettes[3]->get(0.23f).color,
+               at_draw);
+  HS_EXPECT_EQ(effect.restore_snapshot(saved),
+               ChainSnapshotRestoreResult::APPLIED);
+  HS_EXPECT_EQ(sample(), at_draw);
+  hs::clear_mock_time();
+}
+
 /** @brief Initializes a gradient with a full-width gap.
  * @param effect Chain to initialize. */
 inline void prepare_palette_gap(ShaderChainWhiteBox::FX &effect) {

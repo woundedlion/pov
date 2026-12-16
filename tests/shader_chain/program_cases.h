@@ -265,7 +265,7 @@ inline void test_shader_chain_schema_color() {
   constexpr size_t COLOR_FIELDS = In::Op::GeneratedPaletteParams::FIELDS.size();
   HS_EXPECT_SIZE_OR_RETURN(colorize.schema_span(), COLOR_FIELDS + 11);
   HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS].id, "palette-mode");
-  HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS].enum_count, 3);
+  HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS].enum_count, 4);
   HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS + 1].id, "palette-mapping");
   HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS + 1].enum_count, 4);
   HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS + 1].enum_def, 2);

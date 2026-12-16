@@ -36,6 +36,8 @@ struct AuthoredPaletteSelection {
   float gradient_end_r = 0.1f;          ///< Last stop red, sRGB.
   float gradient_end_g = 0.2f;          ///< Last stop green, sRGB.
   float gradient_end_b = 1.0f;          ///< Last stop blue, sRGB.
+  float palette_diversity = 1.0f;       ///< Journey hue spread.
+  float palette_contrast = 0.75f;       ///< Journey lightness range.
   uint8_t palette_type = 0;             ///< An AuthoredPaletteType ordinal.
   /// Perceptual hue relationship.
   uint8_t palette_harmony = static_cast<uint8_t>(PaletteHarmony::TRIADIC);
@@ -45,7 +47,7 @@ struct AuthoredPaletteSelection {
   std::array<uint8_t, 3> reserved{};   ///< Stable serialized base layout.
   constexpr bool operator==(const AuthoredPaletteSelection &) const = default;
 };
-static_assert(sizeof(AuthoredPaletteSelection) == 64);
+static_assert(sizeof(AuthoredPaletteSelection) == 72);
 
 /// Wire ids of authored palette source families.
 inline constexpr const char *AUTHORED_PALETTE_TYPE_IDS[] = {

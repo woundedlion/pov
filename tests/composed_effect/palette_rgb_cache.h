@@ -520,7 +520,8 @@ inline void test_palette_lab_cache_color_padding() {
 template <typename Controls> void check_palette_control_fields() {
   constexpr std::string_view PALETTE_FIELDS[] = {
       "palette-chroma",    "palette-hue",      "palette-spread",
-      "palette-lightness", "palette-mutation", "palette-lightness-range"};
+      "palette-lightness", "palette-mutation", "palette-lightness-range",
+      "palette-diversity", "palette-contrast"};
   for (size_t index = 0; index < Controls::FIELDS.size(); ++index) {
     const auto &field = Controls::FIELDS[index];
     HS_CONTEXT(field.id);

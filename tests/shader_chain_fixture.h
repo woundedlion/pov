@@ -152,8 +152,8 @@ struct GradientSource {
 /** Engine-owned shared color resources the FrameContext borrows. */
 struct ColorResources {
   alignas(std::max_align_t) uint8_t
-      palette_bytes[3 * BakedPalette::required_arena_bytes() + 64];
-  BakedPaletteStorage palettes[3];
+      palette_bytes[4 * BakedPalette::required_arena_bytes() + 64];
+  BakedPaletteStorage palettes[4];
   std::array<Pixel, PB::Color::HueRotationLutView::SIZE> hue_rotation{};
   PB::Modulation::Resources<> modulation;
   std::array<PB::Modulation::Endpoint, 1> endpoints;
@@ -163,6 +163,7 @@ struct ColorResources {
     palettes[0].bake(arena, GradientSource{1000});
     palettes[1].bake(arena, GradientSource{9000});
     palettes[2].bake(arena, GradientSource{21000});
+    palettes[3].bake(arena, GradientSource{32000});
     PB::Color::prepare_hue_rotation_lut(
         std::span<Pixel, PB::Color::HueRotationLutView::SIZE>(hue_rotation),
         palettes[0]);
@@ -176,7 +177,7 @@ struct ColorResources {
   In::FrameContext context() const {
     In::FrameContext ctx;
     ctx.palettes = {&palettes[0].view(), &palettes[1].view(),
-                    &palettes[2].view()};
+                    &palettes[2].view(), &palettes[3].view()};
     ctx.hue_rotation_lut = hue_rotation.data();
     ctx.modulations = endpoints;
     return ctx;

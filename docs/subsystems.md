@@ -1483,6 +1483,15 @@ baked at 256 base hues by `tools/mindsplatter_palette_gen.cpp`.
 
 ### Palette Cycling
 
+The shader's Cycling Generated source offers Triadic, Complementary, Analogous
+and Journey. Journey moves a three-key window through a repeating sequence of
+unequal hue intervals in OKLCh. At full Diversity each gradient carries two
+hues into the next. Lower Diversity pulls the outer keys toward the middle hue.
+Contrast adjusts the lightness span, and Chroma scales each key's fraction of
+the available gamut. The three fixed harmonies retain their original profiles.
+Journey derives its position from the shared palette clock, so restoring a
+shader needs no additional serialized clock or random state.
+
 `PaletteCycler` (`core/color/palette_cycler.h`) drives a display LUT through a
 sequence of palettes over time: it dwells on an entry for `dwell_frames`, then
 fades into the next over `fade_frames` (a dwell of 0 behaves as 1: the next fade begins on the following step).

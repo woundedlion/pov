@@ -1266,7 +1266,7 @@ export function migrateLegacyShaderDocument(document, catalog) {
     const label = parameter.id.slice(0, separator);
     const id = parameter.id.slice(separator + 1);
     if (id !== 'coverage-mode' && id !== 'axis-lambda' && id !== 'frame' &&
-        id !== 'hemisphere' && id !== 'output' && id !== 'mapping-frequency' &&
+        id !== 'hemisphere' && id !== 'output' && id !== 'mapping-frequency' && id !== 'palette-mode' &&
         id !== 'material' && id !== 'line-softness' && !LEGACY_KNOTWORK_COUNTS.has(id)) continue;
     const slot = document.descriptor.chain.find((entry) => entry?.label === label);
     const operator = catalog.operators.find((entry) => entry && entry.id === slot?.operator);
@@ -1290,7 +1290,8 @@ export function migrateLegacyShaderDocument(document, catalog) {
       updates.push({ index, domain: { minimum: field.min, maximum: field.max },
         interpolation: { ...parameter.interpolation, ...interpolation }, convert });
     }
-    const oldCount = operator.id === KNOTWORK_OPERATOR ? LEGACY_KNOTWORK_COUNTS.get(id) : undefined;
+    const oldCount = operator.id === KNOTWORK_OPERATOR ? LEGACY_KNOTWORK_COUNTS.get(id)
+      : operator.id === 'colorize.generated-palette.v4' && id === 'palette-mode' ? 3 : undefined;
     if (oldCount && Array.isArray(field?.values) &&
         field.values.length > oldCount && JSON.stringify(parameter.domain?.values) ===
           JSON.stringify(field.values.slice(0, oldCount)))
@@ -1596,7 +1597,7 @@ function transitionModulationMorphs(descriptor, operatorById, from, to, progress
 }
 
 const PALETTE_RECIPE_FIELDS = {
-  'cycling-generated': ['palette-mode', 'palette-cycle-speed'],
+  'cycling-generated': ['palette-mode', 'palette-cycle-speed', 'palette-diversity', 'palette-contrast'],
   generated: ['palette-harmony', 'palette-hue', 'palette-spread', 'palette-lightness',
     'palette-lightness-curve', 'palette-lightness-range'],
   procedural: ['palette-name'],

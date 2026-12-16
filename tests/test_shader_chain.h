@@ -1156,6 +1156,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_parity_colorize_variants);
   HS_RUN(test_shader_chain_palette_selection);
   HS_RUN(test_shader_chain_palette_cycle_speed);
+  HS_RUN(test_shader_chain_journey);
   HS_RUN(test_shader_chain_palette_phase_motion);
   HS_RUN(test_shader_chain_palette_gap_modes);
   HS_RUN(test_shader_chain_palette_gap_layers);

@@ -1250,6 +1250,8 @@ inline void catalog_assignments_colorize_generated_palette_v4() {
   params.gradient_end_r = 0.1f;
   params.gradient_end_g = 0.2f;
   params.gradient_end_b = 1.0f;
+  params.palette_diversity = 1.0f;
+  params.palette_contrast = 0.75f;
   params.palette_mode = 0;
   params.palette_mapping = Pullback::Color::PaletteMapping::LINEAR;
   params.brightness_envelope = Pullback::Color::BrightnessEnvelope::NONE;
@@ -1264,6 +1266,7 @@ inline void catalog_assignments_colorize_generated_palette_v4() {
   params.palette_mode = 0;
   params.palette_mode = 1;
   params.palette_mode = 2;
+  params.palette_mode = 3;
   params.palette_mapping = Pullback::Color::PaletteMapping::CUP;
   params.palette_mapping = Pullback::Color::PaletteMapping::BELL;
   params.palette_mapping = Pullback::Color::PaletteMapping::LINEAR;

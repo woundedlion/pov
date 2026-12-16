@@ -239,8 +239,9 @@ public:
     GeneratedPaletteBank::Snapshot palette;
     palette.chroma = colorize.params->palette_chroma;
     palette.hues.fill(GeneratedPaletteBank::HUE_STEP);
-    generated_palettes.restore_snapshot(
-        snapshot.palette_bank.value_or(palette));
+    generated_palettes.restore_snapshot(snapshot.palette_bank.value_or(palette),
+                                        colorize.params->palette_diversity,
+                                        colorize.params->palette_contrast);
     for (auto &layer : resources->layers) {
       layer.used = false;
       layer.modulation.reset();
@@ -726,21 +727,21 @@ private:
   }
 
   /**
-   * @brief Retains this frame's params, operator state, palettes and hue
+   * @brief Retains this frame's params, operator state, palette and hue
    *        tables as the previous endpoint.
    * @param ctx Frame context the frame was drawn with.
    */
   void capture_history(const Pullback::Interp::FrameContext &ctx) {
     program.capture_history();
     Pullback::Interp::FrameContext previous = ctx;
-    for (size_t index = 0; index < ctx.palettes.size(); ++index) {
-      BakedPaletteStorage &copy = resources->previous_palettes[index];
-      if (resources->context.initialized)
-        copy.rebake_copy(*ctx.palettes[index]);
-      else
-        copy.clone_from(*ctx.palettes[index], persistent_arena);
-      previous.palettes[index] = &copy.view();
-    }
+    // The retained colorize stage reads a single baked endpoint, including during morphs.
+    const auto &selected = *ctx.palettes[colorize.params->palette_mode];
+    auto &copy = resources->previous_palette;
+    if (resources->context.initialized)
+      copy.rebake_copy(selected);
+    else
+      copy.clone_from(selected, persistent_arena);
+    previous.palettes.fill(&copy.view());
     if (ctx.hue_rotation_lut != nullptr) {
       std::copy_n(ctx.hue_rotation_lut, resources->previous_hue_rotation.size(),
                   resources->previous_hue_rotation.data());
@@ -779,6 +780,7 @@ private:
     });
     float chroma = colorize.params->palette_chroma;
     float cycle_speed = colorize.params->palette_cycle_speed;
+    const auto *journey = colorize.params;
     auto mode = static_cast<PaletteMode>(colorize.params->palette_mode);
     std::optional<PaletteMode> second_mode;
     if (const auto &morph = resources->palette_morph) {
@@ -786,6 +788,11 @@ private:
       const bool to_cycling = morph->mix > 0.0f && uses_cycle(morph->to);
       if (from_cycling)
         mode = static_cast<PaletteMode>(morph->from.palette_mode);
+      if (from_cycling && mode == PaletteMode::JOURNEY)
+        journey = &morph->from;
+      else if (to_cycling && static_cast<PaletteMode>(morph->to.palette_mode) ==
+                                 PaletteMode::JOURNEY)
+        journey = &morph->to;
       if (from_cycling != to_cycling) {
         chroma = from_cycling ? morph->from.palette_chroma
                               : morph->to.palette_chroma;
@@ -800,7 +807,8 @@ private:
           mode = to_mode;
       }
     }
-    generated_palettes.set_chroma(chroma);
+    generated_palettes.set_chroma(chroma, journey->palette_diversity,
+                                  journey->palette_contrast);
     generated_palettes.step(mode, second_mode, cycle_speed);
   }
 
@@ -851,7 +859,7 @@ private:
     std::array<Pullback::Modulation::Endpoint, MAX_MODULATION_LAYERS>
         previous_endpoints;
     Spacetime::FrameHistory<Pullback::Interp::FrameContext> context;
-    std::array<BakedPaletteStorage, 3> previous_palettes;
+    BakedPaletteStorage previous_palette;
     AuthoredPaletteResources palette_selection;
     std::optional<PaletteMorph> palette_morph;
     AuthoredPaletteResources palette_to;
@@ -1318,7 +1326,8 @@ private:
                                                   math::RADIANS_PER_ROW<H>);
     ctx.palettes = {&generated_palettes.palette(PaletteMode::TRIADIC),
                     &generated_palettes.palette(PaletteMode::COMPLEMENTARY),
-                    &generated_palettes.palette(PaletteMode::ANALOGOUS)};
+                    &generated_palettes.palette(PaletteMode::ANALOGOUS),
+                    &generated_palettes.palette(PaletteMode::JOURNEY)};
     if (const auto &morph = resources->palette_morph)
       ctx.palettes.fill(&blended_palette(*morph));
     else if (!uses_cycle(*tap.params))
@@ -1391,7 +1400,7 @@ private:
       PARAM_CAPACITY * sizeof(ParamDef) + sizeof(Resources) +
       alignof(Resources) +
       4 * (Pullback::Interp::CHAIN_ARENA_BYTES + alignof(std::max_align_t)) +
-      6 * BakedPalette::required_arena_bytes() +
+      4 * BakedPalette::required_arena_bytes() +
 #if HS_ENABLE_PARAM_GUI_BRIDGE
       sizeof(ParameterCandidates) + alignof(ParameterCandidates) +
 #endif

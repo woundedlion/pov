@@ -21,18 +21,20 @@ namespace Pullback::Color {
 enum class PaletteMode : uint8_t {
   TRIADIC = 0,       ///< Triadic-harmony palette.
   COMPLEMENTARY = 1, ///< Complementary-harmony palette.
-  ANALOGOUS = 2      ///< Analogous-harmony palette.
+  ANALOGOUS = 2,     ///< Analogous-harmony palette.
+  JOURNEY = 3        ///< Evolving three-key gradients.
 };
 /// Palette harmony mode wire values, by `PaletteMode` value.
 inline constexpr const char *PALETTE_MODE_IDS[] = {"triadic", "complementary",
-                                                   "analogous"};
+                                                   "analogous", "journey"};
 static_assert(std::size(PALETTE_MODE_IDS) ==
-              static_cast<size_t>(PaletteMode::ANALOGOUS) + 1);
-/// Hue relationship of each `PaletteMode`, by value.
+              static_cast<size_t>(PaletteMode::JOURNEY) + 1);
+/// Fixed hue relationships preceding Journey.
 inline constexpr PaletteHarmony PALETTE_MODE_HARMONIES[] = {
     PaletteHarmony::TRIADIC, PaletteHarmony::COMPLEMENTARY,
     PaletteHarmony::ANALOGOUS};
-static_assert(std::size(PALETTE_MODE_HARMONIES) == std::size(PALETTE_MODE_IDS));
+static_assert(std::size(PALETTE_MODE_HARMONIES) ==
+              static_cast<size_t>(PaletteMode::JOURNEY));
 
 /** @brief Motion of the offset into the palette. */
 enum class PalettePhaseMotion : uint8_t {
@@ -240,6 +242,9 @@ template <typename Owner, bool Named>
 constexpr auto palette_selection_fields(TopologyGate generated = {},
                                         TopologyGate mutating = {},
                                         TopologyGate gradient = {}) {
+  constexpr TopologyGate JOURNEY_GATE =
+      Named ? TopologyGate{}
+            : TopologyGate{"palette-mode", live_values(PaletteMode::JOURNEY)};
   return std::array{
       Field<Owner>{"palette-hue", &Owner::palette_hue,
                    Named ? "Palette Hue" : nullptr, 0.0f, 1.0f,
@@ -283,6 +288,12 @@ constexpr auto palette_selection_fields(TopologyGate generated = {},
       Field<Owner>{"gradient-end-b", &Owner::gradient_end_b,
                    Named ? "Gradient End B" : nullptr, 0.0f, 1.0f,
                    FieldCurve::LERP, FieldGate::ALWAYS, gradient},
+      Field<Owner>{"palette-diversity", &Owner::palette_diversity,
+                   Named ? "Palette Diversity" : nullptr, 0.0f, 1.0f,
+                   FieldCurve::LERP, FieldGate::ALWAYS, JOURNEY_GATE},
+      Field<Owner>{"palette-contrast", &Owner::palette_contrast,
+                   Named ? "Palette Contrast" : nullptr, 0.0f, 1.0f,
+                   FieldCurve::LERP, FieldGate::ALWAYS, JOURNEY_GATE},
   };
 }
 
@@ -309,8 +320,7 @@ inline float advance_palette_phase(float phase, float speed, uint8_t motion) {
 
 /** @brief Full authored palette controls for composed pipelines. */
 struct AuthoredColorParams : ColorParams, AuthoredPaletteSelection {
-  uint8_t palette_mode =
-      0; ///< Cycling harmony: triadic, complementary, analogous.
+  uint8_t palette_mode = 0; ///< Cycling palette mode.
   BrightnessEnvelope brightness_envelope =
       BrightnessEnvelope::NONE; ///< Value envelope.
   uint8_t phase_motion = 0;     ///< Palette clock mode.

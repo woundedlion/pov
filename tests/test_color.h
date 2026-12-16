@@ -282,6 +282,7 @@ inline int run_color_tests() {
   HS_RUN(test_palette_cycler_fractional_speed);
   HS_RUN(test_palette_cycler_fast_and_multi_fade_speed);
   HS_RUN(test_palette_cycler_display_interval_with_scaled_speed);
+  HS_RUN(test_palette_journey_gradients);
   HS_RUN(test_generated_palette_bank_scaled_speed_and_snapshot);
   HS_RUN(test_generated_palette_restore_cycler_clock_and_endpoints);
   HS_RUN(test_generated_palette_bank_routes_and_rechromas);

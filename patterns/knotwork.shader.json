@@ -251,12 +251,40 @@
       },
       {
         "classification": "preset",
+        "default": 0.75,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-contrast",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
         "default": 1,
         "domain": {
           "maximum": 16,
           "minimum": 0
         },
         "id": "colorize.palette-cycle-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-diversity",
         "interpolation": {
           "kind": "LINEAR"
         },
@@ -371,7 +399,8 @@
           "values": [
             "triadic",
             "complementary",
-            "analogous"
+            "analogous",
+            "journey"
           ]
         },
         "id": "colorize.palette-mode",
@@ -1107,7 +1136,9 @@
         "colorize.mapping-gap",
         "colorize.mapping-phase",
         "colorize.palette-chroma",
+        "colorize.palette-contrast",
         "colorize.palette-cycle-speed",
+        "colorize.palette-diversity",
         "colorize.palette-harmony",
         "colorize.palette-hue",
         "colorize.palette-lightness",
@@ -1305,7 +1336,9 @@
           "colorize.mapping-gap": 0,
           "colorize.mapping-phase": 0.1520467847585678,
           "colorize.palette-chroma": 0.6200000047683716,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 1,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,
@@ -1368,7 +1401,9 @@
           "colorize.mapping-gap": 0,
           "colorize.mapping-phase": 0.2923976480960846,
           "colorize.palette-chroma": 0.6228070259094238,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 16,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,
@@ -1431,7 +1466,9 @@
           "colorize.mapping-gap": 0,
           "colorize.mapping-phase": 0,
           "colorize.palette-chroma": 0.6200000047683716,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 1,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,
@@ -1494,7 +1531,9 @@
           "colorize.mapping-gap": 0,
           "colorize.mapping-phase": -1,
           "colorize.palette-chroma": 0.6200000047683716,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 1,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,
@@ -1557,7 +1596,9 @@
           "colorize.mapping-gap": 0,
           "colorize.mapping-phase": 0,
           "colorize.palette-chroma": 0.6200000047683716,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 1,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,
@@ -1620,7 +1661,9 @@
           "colorize.mapping-gap": 0,
           "colorize.mapping-phase": 0,
           "colorize.palette-chroma": 0.6200000047683716,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 1,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,
@@ -1683,7 +1726,9 @@
           "colorize.mapping-gap": 0,
           "colorize.mapping-phase": 0.2923976480960846,
           "colorize.palette-chroma": 0.6228070259094238,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 16,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,
@@ -1746,7 +1791,9 @@
           "colorize.mapping-gap": 0,
           "colorize.mapping-phase": 0.2923976480960846,
           "colorize.palette-chroma": 0.6228070259094238,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 16,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,
@@ -1809,14 +1856,16 @@
           "colorize.mapping-gap": 0.11695906519889832,
           "colorize.mapping-phase": 0.2923976480960846,
           "colorize.palette-chroma": 0.8216374516487122,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 16,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,
           "colorize.palette-lightness-curve": "constant",
           "colorize.palette-lightness-range": 0,
           "colorize.palette-mapping": "reverse",
-          "colorize.palette-mode": "complementary",
+          "colorize.palette-mode": "journey",
           "colorize.palette-mutation": 0,
           "colorize.palette-name": "dark-rainbow",
           "colorize.palette-name-b": "fire-and-ice",
@@ -1872,7 +1921,9 @@
           "colorize.mapping-gap": 0,
           "colorize.mapping-phase": 0.2923976480960846,
           "colorize.palette-chroma": 0.6228070259094238,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 16,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,
@@ -1935,7 +1986,9 @@
           "colorize.mapping-gap": 0.11695906519889832,
           "colorize.mapping-phase": 0.2923976480960846,
           "colorize.palette-chroma": 0.6228070259094238,
+          "colorize.palette-contrast": 0.75,
           "colorize.palette-cycle-speed": 16,
+          "colorize.palette-diversity": 1,
           "colorize.palette-harmony": "triadic",
           "colorize.palette-hue": 0,
           "colorize.palette-lightness": 0.6200000047683716,

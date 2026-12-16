@@ -37,9 +37,13 @@ inline void test_palette_selection_schema_parity() {
     HS_EXPECT_EQ(AUTHORED.*a.member, CHAIN.*b.member);
     HS_EXPECT_TRUE(a.topology_gate.field == nullptr);
     HS_EXPECT_EQ(a.topology_gate.values, 0);
+    constexpr Pullback::TopologyGate JOURNEY_GATE{
+        "palette-mode", Pullback::live_values(Op::PaletteMode::JOURNEY)};
     const auto expected = index < FIRST + 4    ? Op::GENERATED_PALETTE_GATE
                           : index == FIRST + 4 ? Op::MUTATING_PALETTE_GATE
-                                               : Op::GRADIENT_PALETTE_GATE;
+                          : std::string_view(a.id).starts_with("gradient-")
+                              ? Op::GRADIENT_PALETTE_GATE
+                              : JOURNEY_GATE;
     HS_EXPECT_STREQ(b.topology_gate.field, expected.field);
     HS_EXPECT_EQ(b.topology_gate.values, expected.values);
   }

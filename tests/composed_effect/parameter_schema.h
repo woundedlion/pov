@@ -256,7 +256,7 @@ struct ParameterSchemaPin {
 
 /** @brief Persisted schema versions and native parameter-layout hashes. */
 constexpr ParameterSchemaPin PARAMETER_SCHEMA_PINS[] = {
-    {"Involution", 9, 528, 16137573165776544651ULL},
+    {"Involution", 10, 536, 7582504456081333593ULL},
     {"AlienBrain", 8, 292, 4212442919942295843ULL},
     {"AlienOcean", 8, 300, 10582447790262945735ULL},
     {"AlienCore", 8, 300, 10582447790262945735ULL},
@@ -266,10 +266,10 @@ constexpr ParameterSchemaPin PARAMETER_SCHEMA_PINS[] = {
     {"GridWorms", 6, 260, 9949538506018591279ULL},
     {"GridWarp", 5, 456, 8188214203501947295ULL},
     {"LiquidWindows", 5, 304, 6957441099505141515ULL},
-    {"Iridescence", 6, 524, 14792319051852673045ULL},
-    {"RiverStones", 7, 680, 17911046534128420301ULL},
-    {"Filigree", 5, 460, 559536630023319102ULL},
-    {"Knotwork", 7, 168, 13861765620672329279ULL},
+    {"Iridescence", 7, 532, 5890219880729424381ULL},
+    {"RiverStones", 8, 688, 14518973959432255779ULL},
+    {"Filigree", 6, 468, 12184408198667880501ULL},
+    {"Knotwork", 8, 176, 4625962209476381517ULL},
     {"KaleidoscopeMelt", 7, 248, 6238110373413028395ULL},
     {"ChromaticLichen", 8, 248, 10033880420514056800ULL},
     {"MermaidSkin", 8, 248, 10033880420514056800ULL},

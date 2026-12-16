@@ -34,6 +34,7 @@ operator id or a topology enum8 parameter, and every parameter id binds
 the current document schema and operator identities. It migrates these
 legacy declarations before validation:
 
+- Three-value `*.palette-mode` domains. Journey follows the original harmonies.
 - Four-value `*.coverage-mode` domains.
 - Two-value `*.frame` domains.
 - Three-value gnomonic `*.hemisphere` domains.

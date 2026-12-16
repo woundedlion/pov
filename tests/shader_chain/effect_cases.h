@@ -1191,7 +1191,7 @@ inline std::pair<int, int> frame_blend_gap(ShaderChainWhiteBox::FX &chain,
 }
 
 /** @brief Columns blend the colours of the retained and current palettes at
- *  their sweep time, and the retained palettes are owned copies. */
+ *  their sweep time, and the retained palette is an owned copy. */
 inline void test_shader_chain_palettes_blend_across_the_frame() {
   using WB = ShaderChainWhiteBox;
   reset_globals();
@@ -1203,11 +1203,9 @@ inline void test_shader_chain_palettes_blend_across_the_frame() {
   const In::FrameContext before = WB::frame_context(chain);
   const auto previous = capture_endpoint(chain, before);
   const In::FrameContext &retained = WB::previous_context(chain);
-  for (size_t index = 0; index < before.palettes.size(); ++index) {
-    HS_EXPECT_TRUE(retained.palettes[index] != before.palettes[index]);
-    HS_EXPECT_EQ(retained.palettes[index]->get(0.37f).color,
-                 before.palettes[index]->get(0.37f).color);
-  }
+  const auto mode = WB::color_params(chain).palette_mode;
+  HS_EXPECT_TRUE(retained.palettes[mode] != before.palettes[mode]);
+  HS_EXPECT_TRUE(retained.palettes[mode]->same_entries(*before.palettes[mode]));
   WB::color_params(chain).palette_chroma = 0.05f;
   draw_pinned_frame(chain, 2);
   const auto [worst, changed] = frame_blend_gap(chain, previous);

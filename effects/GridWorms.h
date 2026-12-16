@@ -72,7 +72,7 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "00f76d19ab50d21ff12a64e9e26eb681748c5533e75c594da2e76a867c34831e";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "cfe4b5b0524fed34b936ca1f7d4767b9f9a1236117bdb951be9acbaabe665536";
   /// SHA-256 hex of the shader document's preset bank.
   static constexpr std::string_view PRESET_BANK_DIGEST = "7d3c45debfee5e9206f371b3fe20c9b7b31cb46a938d0dac1c08a3780172ea1e";
   /// Preset identities, indexed by preset number.

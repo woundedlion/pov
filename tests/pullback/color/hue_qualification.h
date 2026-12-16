@@ -39,9 +39,10 @@ inline void test_generated_palette_snapshot_sequence() {
   const auto capture = live.snapshot();
   HS_EXPECT_TRUE(Bank::valid_snapshot(capture));
   restored.restore_snapshot(capture);
-  for (int i = 0; i < 6; ++i) {
-    const auto mode =
-        std::array{Mode::TRIADIC, Mode::COMPLEMENTARY, Mode::ANALOGOUS}[i % 3];
+  constexpr Mode MODES[] = {Mode::TRIADIC, Mode::COMPLEMENTARY, Mode::ANALOGOUS,
+                            Mode::JOURNEY};
+  for (size_t i = 0; i < 2 * std::size(MODES); ++i) {
+    const auto mode = MODES[i % std::size(MODES)];
     live.step(mode);
     restored.step(mode);
     for (float t : {0.0f, 0.3f, 0.75f, 1.0f}) {

@@ -126,7 +126,8 @@ struct ModulationMorph {
  */
 struct FrameContext {
   /** Generated palette bakes, indexed by the colorize palette-mode value. */
-  std::array<const BakedPalette *, 3> palettes{};
+  std::array<const BakedPalette *, std::size(Color::PALETTE_MODE_IDS)>
+      palettes{};
   const Pixel *hue_rotation_lut = nullptr; ///< Hue-rotation lookup table.
   const HueRotationGamutMask *hue_rotation_gamut =
       nullptr; ///< Hue table cell flags.

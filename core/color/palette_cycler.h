@@ -642,7 +642,67 @@ private:
   uint8_t display_interval = 1; ///< Frames between generated display bakes.
 };
 
-/** @brief Shared triadic, complementary, and analogous palette cyclers. */
+/** @brief A fixed harmony or Journey's variable three-key gradients. */
+struct PaletteCycleStyle {
+  /// Empty for Journey.
+  std::optional<PaletteHarmony> harmony;
+  float diversity = 1.0f; ///< Fraction of the full hue spread.
+  float contrast = 0.75f; ///< Lightness span control.
+
+  constexpr bool operator==(const PaletteCycleStyle &) const = default;
+
+  /** @brief Builds an endpoint of the shared palette clock.
+   * @param sequence Zero-based endpoint index.
+   * @param hue Fixed harmony's base wheel position.
+   * @param chroma Chroma control in [0, 1].
+   * @return Perceptual gradient at this endpoint. */
+  HS_FLASH_MEMBER GenerativePalette endpoint(uint32_t sequence, uint32_t hue,
+                                             float chroma) const {
+    if (harmony)
+      return GenerativePalette{PaletteRecipes::profile(
+          PaletteDomain::STRAIGHT, *harmony, AxisCurve::ASCENDING,
+          PaletteRecipes::hue_turns(hue), chroma)};
+    return journey(sequence, chroma);
+  }
+
+private:
+  HS_FLASH_MEMBER GenerativePalette journey(uint32_t sequence,
+                                            float chroma) const {
+    // Adjacent gradients share two hues. Each lap transposes by -16/256 turn.
+    static constexpr int16_t HUES[] = {190, 154, 141, 172, 254, 272,
+                                       291, 358, 430, 454, 440, 476,
+                                       559, 563, 582, 654, 686, 650};
+    constexpr int STRIDE = HUES[16] - HUES[0];
+    static_assert(HUES[17] - HUES[1] == STRIDE && (16 * STRIDE) % 256 == 0);
+    const unsigned n = sequence & 255u;
+    const unsigned start = n % 16;
+    const float middle =
+        PaletteRecipes::hue_turns(HUES[start + 1] + (n / 16) * STRIDE);
+    // Independent permutations of the same snapshot period.
+    const auto phase = [n](unsigned step) {
+      return PaletteRecipes::hue_turns(n * step);
+    };
+    const float low = 0.37f - 0.31f * contrast + 0.14f * phase(107);
+    const float high = 0.66f + 0.30f * contrast - 0.12f * phase(151);
+    PaletteRecipe recipe;
+    recipe.hue.mode = HueMode::CUSTOM;
+    recipe.lightness.curve = AxisCurve::CUSTOM;
+    recipe.lightness.custom = {
+        low, low + (high - low) * (0.33f + 0.40f * phase(71)), high};
+    recipe.chroma.axis.curve = AxisCurve::CUSTOM;
+    for (unsigned key = 0; key < 3; ++key) {
+      const float offset = (HUES[start + key] - HUES[start + 1]) / 256.0f;
+      recipe.hue.custom_turns[key] = middle + offset * diversity;
+      const float saturation =
+          PaletteRecipes::hue_turns(n * (53 + key * 22) + key * 137 + 66);
+      recipe.chroma.axis.custom[key] = std::min(
+          recipe.chroma.headroom, chroma * (0.55f + 1.02f * saturation));
+    }
+    return GenerativePalette{recipe};
+  }
+};
+
+/** @brief Synchronized cycling palettes for the shader interpreter. */
 class GeneratedPaletteBank {
 public:
   /// Largest accepted sequence leaves at least half the counter before wrap.
@@ -663,8 +723,8 @@ public:
   };
 
   /**
-   * @brief Captures the bank's state.
-   * @return Chroma, hues and clocks of all three cycles.
+   * @brief Captures the shared clocks. Journey follows the first clock.
+   * @return Chroma, hues and clocks of the fixed harmonies.
    */
   Snapshot snapshot() const {
     Snapshot state{chroma,
@@ -712,26 +772,29 @@ public:
    * @param cycler Initialized generated cycle.
    * @param clock Timeline to restore.
    * @param hue Target palette hue in wheel steps.
-   * @param harmony Hue relationship.
+   * @param style Endpoint generator settings.
    * @param chroma Chroma control in [0, 1]. */
   HS_FLASH_MEMBER static void
   restore_cycler(PaletteCycler &cycler,
                  const PaletteCycler::GeneratedClock &clock, uint32_t hue,
-                 PaletteHarmony harmony, float chroma) {
-    uint32_t from_hue = hue - HUE_STEP;
-    uint32_t to_hue = hue;
-    GenerativePalette from, to;
-    next_palette(from_hue, 0, harmony, chroma, from);
-    next_palette(to_hue, 0, harmony, chroma, to);
+                 PaletteCycleStyle style, float chroma) {
+    const auto from =
+        style.endpoint(clock.next_sequence - 2, hue - HUE_STEP, chroma);
+    const auto to = style.endpoint(clock.next_sequence - 1, hue, chroma);
     cycler.restore_generated(clock, from, to);
   }
 
   /**
-   * @brief Restores all three cycles and rebakes their displays.
+   * @brief Restores synchronized cycles and rebakes their displays.
    * @param snapshot State to restore; check with valid_snapshot().
+   * @param diversity Journey hue spread from the shader parameters.
+   * @param contrast Journey lightness span from the shader parameters.
    * @pre init() has run.
    */
-  HS_FLASH_MEMBER void restore_snapshot(const Snapshot &snapshot) {
+  HS_FLASH_MEMBER void restore_snapshot(const Snapshot &snapshot,
+                                        float diversity = 1.0f,
+                                        float contrast = 0.75f) {
+    journey_style = {std::nullopt, diversity, contrast};
     chroma = snapshot.chroma;
     triadic_hue = snapshot.hues[0];
     complementary_hue = snapshot.hues[1];
@@ -739,11 +802,14 @@ public:
     const auto restore = [&](PaletteCycler &cycler, size_t index,
                              PaletteHarmony harmony) {
       restore_cycler(cycler, snapshot.cycles[index], snapshot.hues[index],
-                     harmony, chroma);
+                     {harmony}, chroma);
     };
     restore(triadic, 0, PaletteHarmony::TRIADIC);
     restore(complementary, 1, PaletteHarmony::COMPLEMENTARY);
     restore(analogous, 2, PaletteHarmony::ANALOGOUS);
+    journey_hue = snapshot.hues[0];
+    restore_cycler(journey_cycle, snapshot.cycles[0], journey_hue,
+                   journey_style, chroma);
   }
 
   GeneratedPaletteBank() = default;
@@ -757,11 +823,11 @@ public:
    * @return Byte budget.
    */
   static constexpr size_t required_arena_bytes() {
-    return 3 * PaletteCycler::generated_arena_bytes();
+    return 4 * PaletteCycler::generated_arena_bytes();
   }
 
   /**
-   * @brief Starts all three cycles from hue 0.
+   * @brief Starts every cycle at its first endpoint.
    * @param arena Arena for the cyclers' LUTs and slots; see
    *        required_arena_bytes().
    * @param chroma Chroma control in [0, 1].
@@ -772,7 +838,14 @@ public:
     triadic_hue = 0;
     complementary_hue = 0;
     analogous_hue = 0;
+    journey_hue = 0;
+    journey_style = {};
     this->chroma = chroma;
+    journey_cycle.init_generated(arena, {.next = next_journey,
+                                         .context = this,
+                                         .dwell_frames = DWELL_FRAMES,
+                                         .fade_frames = FADE_FRAMES,
+                                         .easing = easing});
     triadic.init_generated(
         arena,
         {.next =
@@ -798,9 +871,9 @@ public:
   }
 
   /**
-   * @brief Advances all three cycles by @p speed frames and rebakes the visible
+   * @brief Advances all cycles by @p speed frames and rebakes the visible
    *        cycles.
-   * @tparam PaletteMode Enum with TRIADIC, COMPLEMENTARY and ANALOGOUS.
+   * @tparam PaletteMode Enum with TRIADIC, COMPLEMENTARY, ANALOGOUS and JOURNEY.
    * @param visible Cycle whose display LUT is kept current.
    * @param second Additional visible cycle during a palette transition.
    * @param speed Non-negative finite frame advance multiplier.
@@ -821,11 +894,14 @@ public:
              visible == PaletteMode::ANALOGOUS ||
                  second == PaletteMode::ANALOGOUS,
              speed);
+    step_one(journey_cycle,
+             visible == PaletteMode::JOURNEY || second == PaletteMode::JOURNEY,
+             speed);
   }
 
   /**
    * @brief Display LUT of one cycle.
-   * @tparam PaletteMode Enum with TRIADIC, COMPLEMENTARY and ANALOGOUS.
+   * @tparam PaletteMode Enum with TRIADIC, COMPLEMENTARY, ANALOGOUS and JOURNEY.
    * @param mode Cycle to read.
    * @return That cycler's display table.
    */
@@ -838,16 +914,27 @@ public:
       return complementary.palette();
     case PaletteMode::ANALOGOUS:
       return analogous.palette();
+    case PaletteMode::JOURNEY:
+      return journey_cycle.palette();
     }
     HS_CHECK(false, "GeneratedPaletteBank::palette: unknown palette mode");
     return triadic.palette();
   }
 
   /**
-   * @brief Sets shared chroma for the next visible cycle step.
+   * @brief Updates cycle controls without moving the shared clock.
    * @param chroma Chroma control in [0, 1].
+   * @param diversity Journey hue spread.
+   * @param contrast Journey lightness span.
    */
-  HS_FLASH_MEMBER void set_chroma(float chroma) {
+  HS_FLASH_MEMBER void set_chroma(float chroma, float diversity = 1.0f,
+                                  float contrast = 0.75f) {
+    const PaletteCycleStyle style{std::nullopt, diversity, contrast};
+    if (chroma != this->chroma || style != journey_style) {
+      journey_style = style;
+      restore_cycler(journey_cycle, journey_cycle.generated_clock(),
+                     journey_hue, style, chroma);
+    }
     if (chroma == this->chroma)
       return;
     this->chroma = chroma;
@@ -861,18 +948,16 @@ public:
    * @param hue In/out base hue, wheel steps; advanced by `HUE_STEP` unless
    *        @p sequence is 0.
    * @param sequence Provider sequence number.
-   * @param harmony Hue relationship.
+   * @param style Endpoint generator settings.
    * @param chroma Chroma control in [0, 1].
    * @param out Receives the palette.
    */
   static void next_palette(uint32_t &hue, uint32_t sequence,
-                           PaletteHarmony harmony, float chroma,
+                           PaletteCycleStyle style, float chroma,
                            GenerativePalette &out) {
     if (sequence > 0)
       hue += HUE_STEP;
-    out = GenerativePalette{PaletteRecipes::profile(
-        PaletteDomain::STRAIGHT, harmony, AxisCurve::ASCENDING,
-        PaletteRecipes::hue_turns(hue), chroma)};
+    out = style.endpoint(sequence, hue, chroma);
   }
 
 private:
@@ -886,12 +971,22 @@ private:
   template <uint32_t GeneratedPaletteBank::*Hue, PaletteHarmony Harmony>
   static void next(void *context, uint32_t sequence, GenerativePalette &out) {
     auto &bank = *static_cast<GeneratedPaletteBank *>(context);
-    next_palette(bank.*Hue, sequence, Harmony, bank.chroma, out);
+    next_palette(bank.*Hue, sequence, {Harmony}, bank.chroma, out);
+  }
+
+  static void next_journey(void *context, uint32_t sequence,
+                           GenerativePalette &out) {
+    auto &bank = *static_cast<GeneratedPaletteBank *>(context);
+    next_palette(bank.journey_hue, sequence, bank.journey_style, bank.chroma,
+                 out);
   }
 
   PaletteCycler triadic;
   PaletteCycler complementary;
   PaletteCycler analogous;
+  PaletteCycler journey_cycle;
+  PaletteCycleStyle journey_style{};
+  uint32_t journey_hue = 0;
   uint32_t triadic_hue = 0;
   uint32_t complementary_hue = 0;
   uint32_t analogous_hue = 0;

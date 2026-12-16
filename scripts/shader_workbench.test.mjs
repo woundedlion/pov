@@ -1347,6 +1347,34 @@ test('palette preview crossfades selectors and interpolates recipe controls', as
   assert.equal(paletteMorph.mix, 0.5);
   assert.equal(paletteMorph.from['colorize.palette-mode'], 'triadic');
   assert.equal(paletteMorph.to['colorize.palette-mode'], 'analogous');
+  to['colorize.palette-mode'] = 'journey';
+  const journey = evaluate().paletteMorph;
+  assert.equal(journey.to['colorize.palette-mode'], 'journey');
+  assert.equal(journey.to['colorize.palette-diversity'], 1);
+  assert.equal(journey.to['colorize.palette-contrast'], 0.75);
+});
+
+test('Journey controls interpolate within the mode and follow the cycling endpoint across modes', async () => {
+  const { descriptor, preset_bank: bank } = JSON.parse(await readFile(
+    new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
+  const edge = bank.edges.find(row => row.from === 'woven-snub-gothic');
+  edge.segue = 'LERP';
+  const from = bank.presets.find(row => row.preset_id === edge.from).values;
+  const to = bank.presets.find(row => row.preset_id === edge.to).values;
+  const evaluate = () => evaluateTransition(
+    descriptor, bank, edge.from, edge.to, edge.duration / 2, CATALOG);
+  from['colorize.palette-diversity'] = 0.25;
+  to['colorize.palette-diversity'] = 0.75;
+  from['colorize.palette-contrast'] = 0.5;
+  to['colorize.palette-contrast'] = 1;
+  const { paletteMorph } = evaluate();
+  assert.equal(paletteMorph.from['colorize.palette-diversity'], 0.25);
+  assert.equal(paletteMorph.from['colorize.palette-contrast'], 0.5);
+  to['colorize.palette-mode'] = 'journey';
+  const { values, paletteMorph: sameMode } = evaluate();
+  assert.equal(sameMode, undefined);
+  assert.equal(values['colorize.palette-diversity'], 0.5);
+  assert.equal(values['colorize.palette-contrast'], 0.75);
 });
 
 test('fixed grid keeps interpolating its preview parameters', () => {
@@ -1640,6 +1668,10 @@ test('Knotwork reads curve registers under a stationary or drifting palette', as
   const order = bank.choreography.generated_order;
   const values = order.map(id => bank.presets.find(preset => preset.preset_id === id).values);
   assert.equal(order[5], 'dodeca-baroque');
+  assert.equal(order[6], 'woven-snub-gothic');
+  assert.equal(values[6]['colorize.palette-type'], 'cycling-generated');
+  assert.deepEqual(order.filter((_, index) => values[index]['colorize.palette-mode'] === 'journey'),
+    ['woven-snub-gothic']);
   const reads = ['identity', 'identity', 'segment', 'identity', 'identity', 'progress',
     'segment', 'segment', 'segment', 'segment', 'progress'];
   assert.equal(values.length, reads.length);
@@ -1663,6 +1695,20 @@ test('Knotwork reads curve registers under a stationary or drifting palette', as
     assert.equal(edge.to, order[(i + 1) % order.length]);
     assert.equal(edge.duration, 48);
   }
+});
+
+test('legacy cycling modes keep their selections when Journey is appended', async () => {
+  const document = JSON.parse(await readFile(
+    new URL('../patterns/river_stones.shader.json', import.meta.url), 'utf8'));
+  const expected = compile(document);
+  const mode = document.descriptor.parameters.find(parameter => parameter.id === 'colorize.palette-mode');
+  assert.equal(mode.domain.values.pop(), 'journey');
+  const migrated = compile(document);
+  assert.equal(migrated.status, 'VALID', JSON.stringify(migrated.diagnostics));
+  assert.deepEqual(migrated.descriptor, expected.descriptor);
+  assert.deepEqual(migrated.preset_bank, expected.preset_bank);
+  mode.domain.values.reverse();
+  assert.ok(compile(document).diagnostics.some(issue => issue.code === 'ENUM_DOMAIN_MISMATCH'));
 });
 
 test('legacy Knotwork choices expand without relabeling saved styles or accepting reordered domains', async () => {

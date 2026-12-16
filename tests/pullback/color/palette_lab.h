@@ -359,7 +359,7 @@ inline void test_pullback_palette_lab_qualification() {
            +[](void *context, uint32_t sequence, GenerativePalette &out) {
              GeneratedPaletteBank::next_palette(
                  *static_cast<uint32_t *>(context), sequence,
-                 PaletteHarmony::ANALOGOUS, 0.84f, out);
+                 {PaletteHarmony::ANALOGOUS}, 0.84f, out);
            },
        .context = &hue,
        .dwell_frames = GeneratedPaletteBank::DWELL_FRAMES,

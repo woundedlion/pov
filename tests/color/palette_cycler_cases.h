@@ -655,7 +655,7 @@ inline void test_generated_palette_restore_cycler_clock_and_endpoints() {
                   [](void *context, uint32_t sequence, GenerativePalette &out) {
                     GeneratedPaletteBank::next_palette(
                         *static_cast<uint32_t *>(context), sequence,
-                        PaletteHarmony::TRIADIC, 0.62f, out);
+                        {PaletteHarmony::TRIADIC}, 0.62f, out);
                   },
               .context = &provider_hue,
               .dwell_frames = GeneratedPaletteBank::DWELL_FRAMES,
@@ -679,7 +679,7 @@ inline void test_generated_palette_restore_cycler_clock_and_endpoints() {
       for (const uint32_t hue : {0u, STEP, 2 * STEP, UINT32_MAX - 10u})
         for (const auto &clock : CLOCKS) {
           provider_hue = hue;
-          GeneratedPaletteBank::restore_cycler(cycler, clock, hue, harmony,
+          GeneratedPaletteBank::restore_cycler(cycler, clock, hue, {harmony},
                                                chroma);
           const auto actual_clock = cycler.generated_clock();
           HS_EXPECT_EQ(actual_clock.frame, clock.frame);
@@ -707,7 +707,7 @@ inline void test_generated_palette_restore_cycler_clock_and_endpoints() {
 
 /** @brief Hidden generated harmonies catch up with visible morph and chroma state. */
 inline void test_generated_palette_bank_routes_and_rechromas() {
-  enum class Mode { TRIADIC, COMPLEMENTARY, ANALOGOUS };
+  enum class Mode { TRIADIC, COMPLEMENTARY, ANALOGOUS, JOURNEY };
   alignas(std::max_align_t) static uint8_t
       storage[GeneratedPaletteBank::required_arena_bytes() +
               BakedPalette::required_arena_bytes()];
@@ -768,8 +768,8 @@ inline void test_generated_palette_bank_routes_and_rechromas() {
   GenerativePalette previous;
   for (uint32_t sequence = 0; sequence < 3; ++sequence) {
     GenerativePalette generated;
-    GeneratedPaletteBank::next_palette(hue, sequence, PaletteHarmony::ANALOGOUS,
-                                       0.4f, generated);
+    GeneratedPaletteBank::next_palette(
+        hue, sequence, {PaletteHarmony::ANALOGOUS}, 0.4f, generated);
     HS_EXPECT_EQ(hue, sequence * STEP);
     const GenerativePalette reference(PaletteRecipes::profile(
         PaletteDomain::STRAIGHT, PaletteHarmony::ANALOGOUS,
@@ -1117,9 +1117,42 @@ inline void test_palette_cycler_display_interval_with_scaled_speed() {
   expect_baked_equal(restored.palette(), cycler.palette());
 }
 
+/** @brief Journey carries adjacent hues across morphs, including the wrap. */
+inline void test_palette_journey_gradients() {
+  const PaletteCycleStyle journey{};
+  constexpr float CHROMA = PALETTE_DEFAULT_CHROMA;
+  float min_span = math::PI_F, max_span = 0;
+  for (uint32_t n = 0; n < 256; ++n) {
+    const auto a = journey.endpoint(n, 0, CHROMA);
+    const auto b = journey.endpoint((n + 1) % 256, 0, CHROMA);
+    HS_EXPECT_TRUE(a.morph_compatible(b));
+    for (int key = 0; key < 2; ++key) {
+      const auto left = a.resolved_oklch_key(key);
+      const auto right = a.resolved_oklch_key(key + 1);
+      HS_EXPECT_LT(left.L, right.L);
+      HS_EXPECT_NEAR(wrap_angle_pi(right.h - b.resolved_oklch_key(key).h), 0.0f,
+                     2e-5f);
+    }
+    const float span =
+        fabsf(a.resolved_oklch_key(2).h - a.resolved_oklch_key(0).h);
+    min_span = std::min(span, min_span);
+    max_span = std::max(span, max_span);
+  }
+  HS_EXPECT_LT(min_span, 0.35f);
+  HS_EXPECT_GT(max_span, math::PI_F);
+  const auto full = journey.endpoint(0, 0, CHROMA);
+  const auto soft =
+      PaletteCycleStyle{std::nullopt, 0, 0}.endpoint(0, 0, CHROMA);
+  HS_EXPECT_EQ(soft.diagnose(0).h_path, soft.diagnose(1).h_path);
+  HS_EXPECT_GT(soft.diagnose(0).L, full.diagnose(0).L);
+  HS_EXPECT_LT(soft.diagnose(1).L, full.diagnose(1).L);
+  HS_EXPECT_GT(full.diagnose(0.5f).q, full.diagnose(0.0f).q);
+  HS_EXPECT_EQ(journey.endpoint(0, 0, 0).diagnose(0.5f).C, 0.0f);
+}
+
 /** @brief GeneratedPaletteBank advances all harmonies together at scaled speed. */
 inline void test_generated_palette_bank_scaled_speed_and_snapshot() {
-  enum class Mode { TRIADIC, COMPLEMENTARY, ANALOGOUS };
+  enum class Mode { TRIADIC, COMPLEMENTARY, ANALOGOUS, JOURNEY };
   alignas(std::max_align_t)
       std::array<uint8_t, GeneratedPaletteBank::required_arena_bytes()>
           buffer{};

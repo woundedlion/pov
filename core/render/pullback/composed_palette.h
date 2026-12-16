@@ -82,6 +82,10 @@ public:
 
   /** @brief Starts the generated palette cycle in `persistent_arena`. */
   HS_O3_FN HS_HOT_INLINE void init() {
+    if constexpr (AUTHORED_PALETTE) {
+      cycle_style = cycling_style();
+      chroma = color->palette_chroma;
+    }
     cycler.init_generated(persistent_arena,
                           generated_cycle(next_palette, this));
   }
@@ -160,11 +164,13 @@ public:
     const float chroma = color->palette_chroma;
 #endif
     if constexpr (AUTHORED_PALETTE) {
-      const auto harmony = cycling_harmony();
-      if (this->harmony != harmony) {
+      const auto style = cycling_style();
+      if (cycle_style != style || (!style.harmony && this->chroma != chroma)) {
         GeneratedPaletteBank::restore_cycler(cycler, cycler.generated_clock(),
-                                             hue, harmony, chroma);
-        this->harmony = harmony;
+                                             hue, style, chroma);
+        cycle_style = style;
+        this->chroma = chroma;
+        return;
       }
     }
     if (this->chroma == chroma)
@@ -198,7 +204,13 @@ public:
         auto &fade = *source_fade;
         if (fade.target_chroma != chroma) {
           fade.target_chroma = chroma;
-          fade.target_cycle.defer_generated_chroma(chroma);
+          const auto style = style_for(*fade.to);
+          if (style.harmony)
+            fade.target_cycle.defer_generated_chroma(chroma);
+          else
+            GeneratedPaletteBank::restore_cycler(
+                fade.target_cycle, fade.target_cycle.generated_clock(),
+                fade.target_hue, style, chroma);
         }
         fade.target_cycle.step(speed);
       }
@@ -285,11 +297,17 @@ private:
            static_cast<uint8_t>(AuthoredPaletteType::CYCLING_GENERATED);
   }
 
-  /** @brief Resolves a palette mode to its generated harmony. */
-  HS_O3_FN HS_HOT_INLINE static PaletteHarmony harmony_for_mode(uint8_t mode) {
+  /** @brief Resolves the selected cycling gradient settings.
+   * @param controls Authored palette controls.
+   * @return Fixed harmony or Journey settings. */
+  static PaletteCycleStyle style_for(const ColorFamily &controls) {
+    const auto mode = controls.palette_mode;
+    if (mode == static_cast<uint8_t>(Color::PaletteMode::JOURNEY))
+      return {std::nullopt, controls.palette_diversity,
+              controls.palette_contrast};
     constexpr auto &HARMONIES = Color::PALETTE_MODE_HARMONIES;
     HS_CHECK(mode < std::size(HARMONIES), "invalid cycling palette mode");
-    return HARMONIES[mode];
+    return {HARMONIES[mode]};
   }
 
 #if HS_ENABLE_PARAM_GUI_BRIDGE
@@ -358,7 +376,7 @@ private:
     fade.target_hue = hue;
     GeneratedPaletteBank::restore_cycler(
         fade.target_cycle, cycler.generated_clock(), fade.target_hue,
-        harmony_for_mode(fade.to->palette_mode), fade.target_chroma);
+        style_for(*fade.to), fade.target_chroma);
   }
 
   /** @brief Generates a palette for the incoming harmony. */
@@ -366,8 +384,8 @@ private:
                                   GenerativePalette &out) {
     auto &fade = *static_cast<ComposedPalette *>(context)->source_fade;
     GeneratedPaletteBank::next_palette(fade.target_hue, sequence,
-                                       harmony_for_mode(fade.to->palette_mode),
-                                       fade.target_chroma, out);
+                                       style_for(*fade.to), fade.target_chroma,
+                                       out);
   }
 
   /** @brief Resolves one authored endpoint against the shared cycle clock. */
@@ -408,16 +426,16 @@ private:
     return selected_source(storage);
   }
 
-  /** @brief Current generated-cycle harmony. @return Selected hue relationship. */
-  HS_FLASH_MEMBER PaletteHarmony cycling_harmony() const {
+  /** @brief Current generated palette settings. @return Endpoint generator settings. */
+  HS_FLASH_MEMBER PaletteCycleStyle cycling_style() const {
     if constexpr (AUTHORED_PALETTE) {
 #if HS_ENABLE_PARAM_GUI_BRIDGE
-      return harmony_for_mode(cycling_controls().palette_mode);
+      return style_for(cycling_controls());
 #else
-      return harmony_for_mode(color->palette_mode);
+      return style_for(*color);
 #endif
     } else
-      return SpecT::HARMONY;
+      return {SpecT::HARMONY};
   }
 
   /**
@@ -433,11 +451,11 @@ private:
     ComposedPalette &palette = *static_cast<ComposedPalette *>(context);
 #if HS_ENABLE_PARAM_GUI_BRIDGE
     GeneratedPaletteBank::next_palette(palette.hue, sequence,
-                                       palette.cycling_harmony(),
+                                       palette.cycling_style(),
                                        palette.cycling_chroma(), out);
 #else
     GeneratedPaletteBank::next_palette(palette.hue, sequence,
-                                       palette.cycling_harmony(),
+                                       palette.cycling_style(),
                                        palette.color->palette_chroma, out);
 #endif
   }
@@ -449,8 +467,14 @@ private:
   float oscillation_phase = 0.0f;            ///< Mapping wobble phase.
   float chroma = -1.0f;                      ///< Chroma the cycle generates at.
   uint32_t hue = 0;                          ///< Generated-cycle hue clock.
-  PaletteHarmony harmony = SpecT::HARMONY;   ///< Generated-cycle harmony.
-  PaletteCycler cycler;                      ///< Generated palette cycle.
+#if defined(_MSC_VER)
+  [[msvc::no_unique_address]]
+#else
+  [[no_unique_address]]
+#endif
+  std::conditional_t<AUTHORED_PALETTE, PaletteCycleStyle, std::monostate>
+      cycle_style{};    ///< Cached endpoint settings.
+  PaletteCycler cycler; ///< Generated palette cycle.
 #if HS_ENABLE_PARAM_GUI_BRIDGE
 #if defined(_MSC_VER)
   [[msvc::no_unique_address]]

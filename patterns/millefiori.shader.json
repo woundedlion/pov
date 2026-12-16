@@ -172,7 +172,8 @@
           "values": [
             "triadic",
             "complementary",
-            "analogous"
+            "analogous",
+            "journey"
           ]
         },
         "id": "colorize.palette-mode",

@@ -185,7 +185,8 @@ inline void test_composed_authored_palette_harmony_clock() {
   reference.restore_snapshot(reference.snapshot());
   ComposedFrameWhiteBox::advance_palette(effect, 237);
   AuthoredPaletteProbe::Params params{};
-  for (uint8_t mode : {uint8_t(0), uint8_t(1), uint8_t(2), uint8_t(0)}) {
+  for (uint8_t mode :
+       {uint8_t(0), uint8_t(1), uint8_t(2), uint8_t(3), uint8_t(0)}) {
     params.template get<"color">().palette_mode = mode;
     ComposedFrameWhiteBox::set_params(effect, params);
     ComposedFrameWhiteBox::advance(effect);
