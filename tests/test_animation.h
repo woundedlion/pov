@@ -22,6 +22,7 @@
 #include "tests/animation/timeline_cases.h"
 #include "tests/animation/orientation_cases.h"
 #include "tests/animation/motion_cases.h"
+#include "tests/animation/chemotaxis.h"
 #include "tests/animation/particles.h"
 #include "tests/animation/sprite_lifecycle.h"
 #include "tests/animation/mesh_carousel.h"
@@ -128,6 +129,8 @@ inline int run_animation_tests() {
   HS_RUN(test_motion_reanchor_after_path_swap);
   HS_RUN(test_motion_codriven_survives_repeat_seam);
 
+  HS_RUN(test_chemotaxis_sensor_fan);
+  HS_RUN(test_chemotaxis_turns);
   HS_RUN(test_particle_system_spawn_and_capacity_guard);
   HS_RUN(test_particle_lifetime_storage_contract);
   HS_RUN(test_particle_system_lifetime_boundaries);
