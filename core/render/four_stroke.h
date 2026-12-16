@@ -40,7 +40,8 @@ struct Direction {
  * @param degrees Finite heading in degrees.
  * @return Unit column/row vector. */
 inline Direction heading(float degrees) {
-  const float radians = std::remainder(degrees, 360.0f) * (math::PI_F / 180.0f);
+  const float radians =
+      std::remainder(degrees, 360.0f) * math::RADIANS_PER_DEGREE;
   return {std::cos(radians), std::sin(radians)};
 }
 

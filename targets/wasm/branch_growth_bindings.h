@@ -298,7 +298,7 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   p.branch_angle_rad =
       read_float_field(js, "branchAngle",
                        p.branch_angle_rad * (180.0f / math::PI_F)) *
-      (math::PI_F / 180.0f);
+      math::RADIANS_PER_DEGREE;
   p.asymmetry = read_float_field(js, "branchAsymmetry", p.asymmetry);
   p.spiral = read_float_field(js, "spiral", p.spiral);
   p.span_arc = read_float_field(js, "splitInterval", p.span_arc);

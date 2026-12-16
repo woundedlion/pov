@@ -84,9 +84,6 @@ inline constexpr std::array<StopPaletteSource, 6> PALETTE_SOURCES{{
        {0.44f, 0.24f, 0.12f}}}},
 }};
 
-/// Radians per degree.
-inline constexpr float DEG_TO_RAD_FACTOR = math::PI_F / 180.0f;
-
 } // namespace ForkFestDetail
 
 /**
@@ -158,7 +155,7 @@ public:
       .seeds = 16u,
       .max_depth = 9u,
       .branches = 2u,
-      .branch_angle_rad = 34.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
+      .branch_angle_rad = 34.0f * math::RADIANS_PER_DEGREE,
       .asymmetry = 0.08f,
       .spiral = 0.0f,
       .span_arc = 1.55f,
@@ -341,8 +338,8 @@ public:
             .id = "branch_angle_rad",
             .member = &Params::branch_angle_rad,
             .name = "Angle",
-            .spec = {.min = 5.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
-                     .max = 160.0f * ForkFestDetail::DEG_TO_RAD_FACTOR,
+            .spec = {.min = 5.0f * math::RADIANS_PER_DEGREE,
+                     .max = 160.0f * math::RADIANS_PER_DEGREE,
                      .animated = true}},
         Control::Field<Params, float>{
             .id = "asymmetry",

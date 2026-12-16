@@ -235,11 +235,10 @@ finish_edge(const SphereTilingEdge &edge, const math::Vector &direction,
 
 inline SphereTilingEdgeBand::SphereTilingEdgeBand(float line_thickness,
                                                   float line_softness) {
-  constexpr float DEGREES_TO_RADIANS = math::PI_F / 180.0f;
   const float half_width_degrees = 0.5f * line_thickness;
   inner = fmaxf(0.0f, half_width_degrees - 0.5f * line_softness) *
-          DEGREES_TO_RADIANS;
-  outer = half_width_degrees * DEGREES_TO_RADIANS;
+          math::RADIANS_PER_DEGREE;
+  outer = half_width_degrees * math::RADIANS_PER_DEGREE;
   const float sine = sinf(outer);
   sine_squared = sine * sine;
 }
@@ -248,7 +247,7 @@ inline SphereTilingEdgeBand::SphereTilingEdgeBand(float line_thickness,
 struct SphereTilingNarrowIndex {
   static constexpr int STEPS = 48; ///< Cells along one cube face axis.
   static constexpr float OUTER =
-      1.5f * (math::PI_F / 180.0f); ///< Outer angle limit.
+      1.5f * math::RADIANS_PER_DEGREE; ///< Outer angle limit.
   static constexpr uint16_t INTERIOR =
       0x4000; ///< Arc contains every projected foot.
   static constexpr uint16_t LAST = 0x8000; ///< Last candidate in the cell.

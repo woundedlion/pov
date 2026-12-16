@@ -325,7 +325,7 @@ HS_FLASH_INLINE inline PolyMesh pentagonal_hexecontahedron(Arena &a, Arena &b) {
 namespace IslamicStarPatterns {
 
 /** Degrees-to-radians conversion factor. */
-inline constexpr float D2R = math::PI_F / 180.0f;
+inline constexpr float D2R = math::RADIANS_PER_DEGREE;
 
 /** Truncation depth of the `*_truncate5d_*` recipes: bit-exactly 5.0f * D2R,
  * used as a dimensionless edge fraction short of the ambo pinch at t = 0.5. */

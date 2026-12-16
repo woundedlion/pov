@@ -107,15 +107,15 @@ struct BranchingParams {
   uint8_t max_depth = 1; ///< Maximum apical depth.
   uint8_t branches = 2;  ///< Apical child count.
   float branch_angle_rad =
-      34.0f * (math::PI_F / 180.0f); ///< Spread angle, radians.
-  float asymmetry = 0.08f;           ///< Sibling angular skew.
-  float spiral = 0.0f;               ///< Intrinsic curvature.
-  float span_arc = 1.55f;            ///< Primary span arc, radians.
-  float fork_scale = 0.62f;          ///< Child arc multiplier.
-  float speed_scale = 0.82f;         ///< Child speed multiplier.
-  float angle_jitter = 0.35f;        ///< Random angle variation.
-  float interval_jitter = 0.28f;     ///< Random span variation.
-  float termination_chance = 0.1f;   ///< Prune probability.
+      34.0f * math::RADIANS_PER_DEGREE; ///< Spread angle, radians.
+  float asymmetry = 0.08f;              ///< Sibling angular skew.
+  float spiral = 0.0f;                  ///< Intrinsic curvature.
+  float span_arc = 1.55f;               ///< Primary span arc, radians.
+  float fork_scale = 0.62f;             ///< Child arc multiplier.
+  float speed_scale = 0.82f;            ///< Child speed multiplier.
+  float angle_jitter = 0.35f;           ///< Random angle variation.
+  float interval_jitter = 0.28f;        ///< Random span variation.
+  float termination_chance = 0.1f;      ///< Prune probability.
   BranchMidpointMode midpoint_mode =
       BranchMidpointMode::LIGHTNING; ///< Subdivision motif.
   uint8_t subdivisions = 5;          ///< Subdivision depth.

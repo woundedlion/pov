@@ -290,7 +290,7 @@ private:
     ScratchScope scope(scratch_arena_a);
     float *crossing_fades =
         scratch_arena_a.allocate_n<float>(weave_vertices.size());
-    const float requested = controls.fade_degrees * (math::PI_F / 180.0f);
+    const float requested = controls.fade_degrees * math::RADIANS_PER_DEGREE;
     std::fill_n(crossing_fades, weave_vertices.size(), requested);
     for (size_t i = 0; i < weave_edges.size(); ++i) {
       float &fade = crossing_fades[weave_edges[i].v];

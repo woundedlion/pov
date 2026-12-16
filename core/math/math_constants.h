@@ -65,6 +65,8 @@ inline constexpr float COS_AXIS_PARALLEL = 1.0f - TOLERANCE;
  * @brief Floating-point representation of PI.
  */
 inline constexpr float PI_F = static_cast<float>(PI);
+/// Angle in radians for one degree.
+inline constexpr float RADIANS_PER_DEGREE = PI_F / 180.0f;
 /**
  * @brief A full turn in radians (2π).
  * @details Suffixed _F because Arduino's wiring.h defines TWO_PI as a macro.
