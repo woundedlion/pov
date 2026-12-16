@@ -190,34 +190,12 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
     sectors = SectorFold::make(sides, polygon.phase_origin);
     circumradius = radius * (math::PI_F / 2.0f);
 
-    // Canonical edge: vertices at azimuth ±π/n from the sector bisector
-    // (u-axis), at angular distance circumradius.
-    float half_step = math::PI_F / sides;
-    float sin_r = sinf(circumradius);
-    float cos_r = cosf(circumradius);
-    float cos_hs = cosf(half_step);
-    float sin_hs = sinf(half_step);
-
-    math::Vector v1 =
-        basis.v * cos_r + (basis.u * cos_hs + basis.w * sin_hs) * sin_r;
-    math::Vector v2 =
-        basis.v * cos_r + (basis.u * cos_hs - basis.w * sin_hs) * sin_r;
-
-    math::Vector en = math::cross(v2, v1);
-    float len = en.magnitude();
-    if (len > 1e-9f) {
-      en = en * (1.0f / len);
-    } else {
-      // Degenerate canonical edge near zero circumradius: substitute the
-      // sector bisector as a defined unit normal.
-      en = basis.u;
-    }
-    // Ensure outward: dot(center, n) should be negative
-    if (math::dot(en, basis.v) > 0)
-      en = -en;
-
-    edge_nv = math::dot(en, basis.v);
-    edge_nu = math::dot(en, basis.u);
+    // The edge plane spans w and v*cos_r + u*c in the folded frame.
+    const float cos_r = cosf(circumradius);
+    const float c = sinf(circumradius) * cosf(math::PI_F / sides);
+    const float inv = 1.0f / sqrtf(cos_r * cos_r + c * c);
+    edge_nv = -c * inv;
+    edge_nu = cos_r * inv;
 
     cap = cap_bounds(basis.v, circumradius, polygon.folded());
   }

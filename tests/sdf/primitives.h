@@ -757,6 +757,16 @@ inline void test_spherical_polygon_center_and_edge_magnitude() {
   auto em = SDF::distance_of(sp, edge_mid);
   HS_EXPECT_NEAR(em.dist, 0.0f, 5e-4f);
   HS_EXPECT_NEAR(em.raw_dist, inradius, 5e-4f);
+
+  const math::Basis TILTED{{1.f / 3, 2.f / 3, 2.f / 3},
+                           {2.f / 3, 1.f / 3, -2.f / 3},
+                           {-2.f / 3, 2.f / 3, -1.f / 3}};
+  const Render::Polygon tiny(TILTED, 1e-4f, SIDES);
+  const SDF::SphericalPolygon tilted(tiny);
+  const float tiny_inradius =
+      std::atan(std::tan(tiny.corner_polar()) * std::cos(math::PI_F / SIDES));
+  HS_EXPECT_NEAR(std::atan2(-tilted.edge_nv, tilted.edge_nu), tiny_inradius,
+                 1e-8f);
 }
 
 /**
