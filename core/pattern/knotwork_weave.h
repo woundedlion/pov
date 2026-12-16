@@ -1243,15 +1243,27 @@ struct ArcHit {
   }
 };
 
-/** @brief Signed half-turn tangents in units of 1/254. Both ports and
+/** @brief Quantized signed half-turn tangents. Both ports and
  * protected corners use the one-sided chord directions. */
 struct RibbonBends {
+  static constexpr float SLOPE_SCALE = 254.0f; ///< Encoded units per tangent.
+  /// Maximum bow per chord length and encoded slope unit.
+  static constexpr float BOW_SCALE = 0.25f / SLOPE_SCALE;
   std::array<int8_t, MAX_STRAND_SEGMENTS - 1> slopes{}; ///< Interior slopes.
 
   /** @param i Vertex index.
    * @return Quantized slope, with implicit zeros at both ports. */
   HS_HOT_INLINE int8_t slope(int i) const {
     return i == 0 || i == MAX_STRAND_SEGMENTS ? 0 : slopes[i - 1];
+  }
+
+  /** @param i Span index.
+   * @param chord Span chord length.
+   * @return Maximum bow in spherical sine distance. */
+  HS_HOT_INLINE float span_pad(int i, float chord) const {
+    const float magnitude = static_cast<float>(
+        std::max(std::abs(slope(i)), std::abs(slope(i + 1))));
+    return chord * magnitude * BOW_SCALE;
   }
 
   /** @param line Final relaxed strand.
@@ -1273,12 +1285,12 @@ struct RibbonBends {
       if (!(line.corners & (1u << i)) && cosine >= 0.6f) {
         const float sine = math::dot(math::cross(incoming, outgoing), b);
         const float slope = sine / (1.0f + cosine);
-        slopes[i - 1] = static_cast<int8_t>(lroundf(254.0f * slope));
+        slopes[i - 1] = static_cast<int8_t>(lroundf(SLOPE_SCALE * slope));
         // ta*tb/(ta+tb) <= (ta+tb)/4 <= chord length / 4.
         const float chord = fmaxf((b - a).length(), (c - b).length());
         margin =
-            fmaxf(margin, chord * fabsf(static_cast<float>(slopes[i - 1])) *
-                              (0.25f / 254.0f));
+            fmaxf(margin,
+                  chord * fabsf(static_cast<float>(slopes[i - 1])) * BOW_SCALE);
       }
       incoming = outgoing;
       a = b;
@@ -1310,7 +1322,7 @@ struct RibbonBends {
                     : i == MAX_STRAND_SEGMENTS - 1
                         ? u * u * slopes.back()
                         : u * slopes[i - 1] + t * slopes[i];
-    const float d = dn + t * tb * (m * (1.0f / 254.0f));
+    const float d = dn + t * tb * (m * (1.0f / SLOPE_SCALE));
     return d * d;
   }
 

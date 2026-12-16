@@ -799,10 +799,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
         // Bound this span's bow separately. A tight turn need not expand
         // the search radius of every other span in the sector.
         const auto &bends = weave.bends[b];
-        const float slope = static_cast<float>(
-            std::max(std::abs(bends.slope(k)), std::abs(bends.slope(k + 1))));
-        const float pad =
-            (su[k + 1] - su[k]).length() * slope * (0.25f / 254.0f);
+        const float pad = bends.span_pad(k, (su[k + 1] - su[k]).length());
         uint64_t cmask = 0ull;
         uint64_t tmp = sector_cells;
         while (tmp != 0ull) {
@@ -1062,10 +1059,7 @@ struct SphereKnotwork {
           for (int i = 1; i + 1 < line.segments; ++i) {
             const auto after = lift(i + 1);
             const auto &bends = weave.bends[b];
-            const float slope = static_cast<float>(std::max(
-                std::abs(bends.slope(i)), std::abs(bends.slope(i + 1))));
-            const float pad =
-                (after - before).length() * slope * (0.25f / 254.0f);
+            const float pad = bends.span_pad(i, (after - before).length());
             const float edge_bound =
                 fminf(math::dot(inward, before), math::dot(inward, after)) -
                 pad;
@@ -1347,7 +1341,8 @@ struct SphereKnotwork {
               const float slope = std::abs(
                   local.bends[b].slope(end ? 1 : MAX_STRAND_SEGMENTS - 1));
               const float pad = (here.caps.start + here.caps.end).length() *
-                                slope * (27.0f / (256.0f * 254.0f));
+                                slope *
+                                (27.0f / (256.0f * RibbonBends::SLOPE_SCALE));
               const float error =
                   fabsf(math::dot(port, delta)) + radius * delta.length() + pad;
               const float far = fmaxf(0.0f, upper(-here.caps.end));
