@@ -22,7 +22,7 @@
 #include "tests/animation/timeline_cases.h"
 #include "tests/animation/orientation_cases.h"
 #include "tests/animation/motion_cases.h"
-#include "tests/animation/chemotaxis.h"
+#include "tests/animation/chemotaxis_cases.h"
 #include "tests/animation/particles.h"
 #include "tests/animation/sprite_lifecycle.h"
 #include "tests/animation/mesh_carousel.h"
