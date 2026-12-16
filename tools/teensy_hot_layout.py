@@ -38,7 +38,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
 
     def _sketch(source):
         for node in source:
-            match = re.search(r"([A-Za-z]+)\.ino\.cpp\.o$", str(node))
+            match = re.search(r"(?:^|[/\\])([^/\\]+)\.ino\.cpp\.o$", str(node))
             if match:
                 return match.group(1)
         return ""
@@ -57,7 +57,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
                       encoding="utf-8") as sketch_file:
                 text = sketch_file.read()
             return re.findall(r"#define HS_PROFILE_TARGET (\w+)", text)[:1]
-        return []
+        raise hot_layout.LayoutError(f"no expected effects for sketch '{sketch}'")
 
     def _write_probe_fragment(target, source, env):
         for directory in (_PROBE_DIR, _FINAL_DIR):

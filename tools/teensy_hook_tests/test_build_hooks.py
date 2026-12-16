@@ -541,8 +541,19 @@ class TestHotLayoutLink(unittest.TestCase):
             with mock.patch.object(hook, "_toolchain", return_value=None), \
                     mock.patch.object(hook.hot_layout, "check", return_value=(["gate sentinel"], False)), \
                     contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(hook._gate(["firmware.elf"], [], env), 1)
+                self.assertEqual(hook._gate(["firmware.elf"], ["Bench.ino.cpp.o"], env), 1)
             self.assertEqual(Path(directory, "hot_layout", "report.txt").read_text(), "gate sentinel\n")
+
+    def test_gate_rejects_missing_or_unknown_sketch(self):
+        hook, env = _hot_layout_hook(HS_FIRMWARE_MAP_PATH="firmware.map")
+        for source in ([], ["Unknown.ino.cpp.o"], ["src/Other_Bench.ino.cpp.o"]):
+            with self.subTest(source=source), \
+                    mock.patch.object(hook, "_toolchain", return_value=None), \
+                    mock.patch.object(hook.hot_layout, "check") as check, \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(hook._gate(["firmware.elf"], source, env), 2)
+                self.assertIn("no expected effects for sketch", output.getvalue())
+                check.assert_not_called()
 
     def test_layout_errors_fail_plan_and_gate(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -553,7 +564,7 @@ class TestHotLayoutLink(unittest.TestCase):
                             mock.patch.object(hook, "_toolchain", return_value=None), \
                             mock.patch.object(hook.hot_layout, target, side_effect=failure("sentinel")), \
                             contextlib.redirect_stdout(io.StringIO()) as output:
-                        self.assertEqual(action(["firmware.elf"], [], env), 2)
+                        self.assertEqual(action(["firmware.elf"], ["Bench.ino.cpp.o"], env), 2)
                         self.assertIn("sentinel", output.getvalue())
 
     def test_final_gate_uses_the_map_hook_path_with_spaces(self):
@@ -564,7 +575,7 @@ class TestHotLayoutLink(unittest.TestCase):
             with mock.patch.object(hook, "_toolchain", return_value=None), \
                     mock.patch.object(hook.hot_layout, "check", return_value=([], True)) as check, \
                     contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(hook._gate(["firmware.elf"], [], env), 0)
+                self.assertEqual(hook._gate(["firmware.elf"], ["Bench.ino.cpp.o"], env), 0)
             expected = directory + "/firmware.map"
             self.assertEqual(env["LINKFLAGS"], ["-Wl,-Map," + expected])
             self.assertEqual(check.call_args.args[2], expected)
