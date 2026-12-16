@@ -91,8 +91,11 @@ public:
   /** @brief Advances the network once and renders the moving filaments. */
   HS_HOT_FLASH_MEMBER void draw_frame() override {
     Canvas canvas(*this);
-    this->timeline.step(canvas);
-    this->step_choreography();
+    {
+      HS_PROFILE(ns_timeline_step);
+      this->timeline.step(canvas);
+      this->step_choreography();
+    }
     advance(canvas);
     render(canvas);
   }
@@ -184,6 +187,7 @@ private:
   /** @brief Replenishes explorers and retires surplus walkers.
    * @return Size of the prefix to steer before integration. */
   HS_FLASH_MEMBER int populate() {
+    HS_PROFILE(ns_population);
     const int TARGET = static_cast<int>(params.population + .5f);
     for (int i = TARGET; i < particles.active(); ++i)
       particles.pool[i].life = 0;
@@ -204,11 +208,15 @@ private:
   /** @brief Samples one common field before depositing the next trails.
    * @param canvas Current frame context. */
   HS_HOT_FLASH_MEMBER void advance(Canvas &canvas) {
-    const float PROBABILITY = params.spark_rate * .001f;
-    field.step({params.diffusion, params.evaporation},
-               {6, static_cast<uint8_t>(params.refractory + .5f)},
-               static_cast<uint16_t>(params.threshold * DEPOSIT),
-               [PROBABILITY](int) { return hs::rand_f() < PROBABILITY; });
+    HS_PROFILE(ns_advance);
+    {
+      HS_PROFILE(ns_field);
+      const float PROBABILITY = params.spark_rate * .001f;
+      field.step({params.diffusion, params.evaporation},
+                 {6, static_cast<uint8_t>(params.refractory + .5f)},
+                 static_cast<uint16_t>(params.threshold * DEPOSIT),
+                 [PROBABILITY](int) { return hs::rand_f() < PROBABILITY; });
+    }
     const Animation::Chemotaxis STEERING({.distance = params.sensor_distance,
                                           .angle = params.sensor_angle,
                                           .turn = params.turn,
@@ -220,30 +228,41 @@ private:
     auto sample = [this](const math::Vector &position) {
       return field.density(nodes.lookup(position));
     };
-    for (int i = 0; i < COUNT; ++i) {
-      auto &p = particles.pool[i];
-      const auto HEADING = STEERING.heading(p.position, p.velocity, sample,
-                                            [] { return hs::rand_f(-1, 1); });
-      const auto STATE = field.excitation(nodes.lookup(p.position));
-      const float PULSE = ReactionGraph::Excitation::pulse(STATE);
-      p.color_seed = STATE;
-      p.velocity = HEADING * (params.speed + params.surge * PULSE);
+    {
+      HS_PROFILE(ns_steer);
+      for (int i = 0; i < COUNT; ++i) {
+        auto &p = particles.pool[i];
+        const auto HEADING = STEERING.heading(p.position, p.velocity, sample,
+                                              [] { return hs::rand_f(-1, 1); });
+        const auto STATE = field.excitation(nodes.lookup(p.position));
+        const float PULSE = ReactionGraph::Excitation::pulse(STATE);
+        p.color_seed = STATE;
+        p.velocity = HEADING * (params.speed + params.surge * PULSE);
+      }
     }
-    particles.step(canvas);
-    for (int i = 0; i < particles.active(); ++i)
-      field.deposit(nodes.lookup(particles.pool[i].position), DEPOSIT,
-                    35 * DEPOSIT);
+    {
+      HS_PROFILE(ns_integrate);
+      particles.step(canvas);
+    }
+    {
+      HS_PROFILE(ns_deposit);
+      for (int i = 0; i < particles.active(); ++i)
+        field.deposit(nodes.lookup(particles.pool[i].position), DEPOSIT,
+                      35 * DEPOSIT);
+    }
   }
 
   /** @brief Draws each retained step as a point moving between its two anchors.
    * @param canvas Current frame context. */
   HS_HOT_FLASH_MEMBER void render(Canvas &canvas) {
+    HS_PROFILE(ns_render);
     const auto NORTH = hue_rotate(Color4(208, 36, 255), params.hue);
     const auto SOUTH = hue_rotate(Color4(68, 34, 255), params.hue);
     const auto FLASH = hue_rotate(Color4(66, 251, 255), params.hue);
     const float GAIN = params.brightness * std::min(1.f, H / 90.f);
     sink.prepare(canvas);
     points.prepare(canvas, particles.motion_cap + .0001f);
+    HS_PROFILE(ns_trails);
     points.plot_batch(sink, canvas, [&](auto emit) {
       for (int i = 0; i < particles.active(); ++i) {
         const auto &p = particles.pool[i];
