@@ -998,7 +998,25 @@ class _Planner:
             self.order.append(end - self.address)
             self.address = end
 
-    def run(self) -> list[tuple[Origin, str] | int]:
+    def _prefer_nearer(self, shift: int) -> bool:
+        """Retry the gap with single sections, then prefer the nearest fitting one."""
+        if any(len(unit.keys) > 1 for unit in self.units):
+            self.units = [_Unit(unit.users, unit.serial, [key])
+                          for unit in self.units for key in unit.keys]
+            return True
+        best = 0
+        for index in range(1, len(self.units)):
+            distance = self._shift(self.units[index].keys)
+            if distance is not None and distance < shift:
+                best, shift = index, distance
+                if not shift:
+                    break
+        if not best:
+            return False
+        self.units.insert(0, self.units.pop(best))
+        return True
+
+    def run(self, *, compact: bool = False) -> list[tuple[Origin, str] | int]:
         while self.units:
             unit = self.units[0]
             keys = unit.keys
@@ -1018,6 +1036,8 @@ class _Planner:
             index = self._gap_unit(unit.users, gap)
             if index is not None:
                 self._place(self.units.pop(index).keys)
+                continue
+            if compact and self._prefer_nearer(shift):
                 continue
             self._fill(self.address + gap)
         return self.order
@@ -1072,17 +1092,28 @@ def plan_layout(program: Program, hot_sets: dict[str, EffectHotSet],
     The warm order plans `warm_sets` the same way from the end of the hot code,
     against each effect's hot lines and with the remaining filler, so warm code
     takes the cache sets its effects' gated hot code leaves free. Warm sections
-    no effect reaches follow in link order.
+    no effect reaches follow in link order. If padding consumes a whole cache way,
+    retry with individual warm sections at the nearest available cache phases
+    and keep the order that wastes fewer bytes.
     """
     hot = _plan_hot(program, hot_sets, alignments, start, frozenset(warm))
-    planner = _Planner(program, warm_sets, alignments, hot.address, {})
-    planner.filler = list(hot.filler)
-    for effect in planner.lines.keys() & hot.lines.keys():
-        planner.lines[effect] = list(hot.lines[effect])
-        planner.last[effect] = hot.last[effect]
-    order = planner.run()
-    placed = set(planner.placed)
-    order.extend(key for key in warm if key not in placed)
+
+    def warm_order(compact: bool) -> list[tuple[Origin, str] | int]:
+        planner = _Planner(program, warm_sets, alignments, hot.address, {})
+        planner.filler = list(hot.filler)
+        for effect in planner.lines.keys() & hot.lines.keys():
+            planner.lines[effect] = list(hot.lines[effect])
+            planner.last[effect] = hot.last[effect]
+        order = planner.run(compact=compact)
+        order.extend(key for key in warm if key not in planner.placed)
+        return order
+
+    def padding(order: list[tuple[Origin, str] | int]) -> int:
+        return sum(entry for entry in order if isinstance(entry, int))
+
+    order = warm_order(False)
+    if padding(order) >= CACHE_WAY_BYTES:
+        order = min(order, warm_order(True), key=padding)
     return hot.order, order
 
 

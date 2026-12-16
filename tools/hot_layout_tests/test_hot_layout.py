@@ -428,6 +428,19 @@ class WarmCode(unittest.TestCase):
             _, order = hl.plan_layout(program, {}, keys, warm_sets, alignments, 0x60008000)
         self.assertEqual(order, [5 * hl.CACHE_LINE_BYTES, keys[0], keys[1]])
 
+    def test_warm_retry_avoids_repeated_wraps_without_moving_hot_code(self):
+        program, keys, warm_sets, alignments = synthetic_program([32] * 4, [[0, 1], [2, 3]])
+        hot = hl._Planner(program, {}, alignments, 0x60008000, {})
+        hot.filler = []
+        for effect, start in (("0", 510), ("1", 508)):
+            hot.lines[effect] = [hl.MAX_LINES_PER_SET] * hl.CACHE_SETS
+            hot.lines[effect][start:start + 2] = [1, 1]
+            hot.last[effect] = -1
+        with mock.patch.object(hl, "_plan_hot", return_value=hot):
+            prefix, order = hl.plan_layout(program, {}, keys, warm_sets, alignments, hot.address)
+        self.assertEqual(prefix, [])
+        self.assertEqual(order, [508 * hl.CACHE_LINE_BYTES, keys[2], keys[3], keys[0], keys[1]])
+
     def test_write_plan_writes_the_warm_fragment_beside_the_hot_one(self):
         program = self._program()
         alignments = {s.key: 4 for s in program.sections}
