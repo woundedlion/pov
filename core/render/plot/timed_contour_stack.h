@@ -397,8 +397,8 @@ private:
                               ? PlanarChords<W, H>::MAX_ANCHOR_INTERVALS
                               : FLOWER_ANCHOR_INTERVALS,
          .alternating_radii = shape == ContourShape::PLANAR_STAR,
-         .reference_chords = shape == ContourShape::PLANAR_STAR &&
-                             float(count) >= DENSE_CONTOUR_COUNT,
+         .reference_chords =
+             shape == ContourShape::PLANAR_STAR && count >= DENSE_CONTOUR_COUNT,
          .contour_speed = contour_speed});
   }
 

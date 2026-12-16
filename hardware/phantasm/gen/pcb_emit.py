@@ -5,19 +5,11 @@ import sexp
 from constraints import (GROUND_PLANE_LAYERS, ZONE_DEFAULTS, UNPLACED_RULES,
                          MIN_SOLDER_MASK_WEB_MM, KEEPOUT_FLOORS, ZoneFloors)
 from kicad_common import (uid, fmt, F)
-from pcb_model import BOARD_THICKNESS_MM as BOARD_THICKNESS_MM
-from pcb_model import COPPER_LAYERS as COPPER_LAYERS
-from pcb_model import GROUND_NET as GROUND_NET
-from pcb_model import LAYER_NAMES as LAYER_NAMES
-from pcb_model import PCB_W as PCB_W
-from pcb_model import STACKUP as STACKUP
-from pcb_model import TECHNICAL_LAYERS as TECHNICAL_LAYERS
-from pcb_model import copper_layer_names as copper_layer_names
-from pcb_pack import keepout_rects as keepout_rects
+from pcb_model import (BOARD_THICKNESS_MM, COPPER_LAYERS, GROUND_NET, LAYER_NAMES,
+                       PCB_W, STACKUP, TECHNICAL_LAYERS, copper_layer_names)
+from pcb_pack import keepout_rects
 from pcb_layouts import (BOARD_ID_LABEL, DRAFT_BOARD_ID_LEGEND_GAP_MM,
-                         ROLE_LEGEND, TEENSY_CUT_MARK)
-from pcb_layouts import local_routes as local_routes
-from pcb_layouts import pin_silk_marks as pin_silk_marks
+                         ROLE_LEGEND, TEENSY_CUT_MARK, local_routes, pin_silk_marks)
 
 
 def header(ctx):

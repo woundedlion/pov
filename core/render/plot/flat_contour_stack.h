@@ -94,8 +94,7 @@ public:
     const int count = frame.count;
     const int sides = frame.sides;
     const ContourShape shape = frame.shape;
-    const bool dense_contours =
-        static_cast<float>(count) >= DENSE_CONTOUR_COUNT;
+    const bool dense_contours = count >= DENSE_CONTOUR_COUNT;
     const bool planar_star = shape == ContourShape::PLANAR_STAR;
     const math::Basis basis =
         math::make_basis(frame.orientation.get(), math::X_AXIS);

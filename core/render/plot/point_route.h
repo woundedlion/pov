@@ -187,8 +187,7 @@ public:
     defined(__OPTIMIZE_SIZE__)
       __attribute__((optimize("no-peel-loops", "no-split-paths")))
 #endif
-      void plot_resident_batch(Sink &sink, Canvas &canvas,
-                               Samples &&samples) const {
+      void plot_batch(Sink &sink, Canvas &canvas, Samples &&samples) const {
     check_clip(canvas);
     samples([&](const math::Vector &end, auto &start, auto &shade)
                 HS_HOT_INLINE {

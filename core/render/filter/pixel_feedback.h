@@ -5,7 +5,6 @@
 #pragma once
 #include "core/math/scalar_kernels.h"
 #include <algorithm>
-#include <array>
 #include <bitset>
 #include <cstdint>
 #include <cstdlib>

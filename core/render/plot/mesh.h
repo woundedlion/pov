@@ -556,7 +556,7 @@ struct Mesh {
   /** @brief Plots a chained edge that keeps a short lattice over the frame as
    *         its lattice points.
    * @tparam W,H Canvas dimensions.
-   * @tparam RESIDENT Routes the edge's samples through one batched point-route call.
+   * @tparam BATCHED Routes the edge's samples through one batched point-route call.
    * @tparam Sink Screen sink the point route plots through.
    * @tparam Shade Callable `(s, time)` or `(s)` returning Color4;
    *         the two-argument form takes precedence.
@@ -573,7 +573,7 @@ struct Mesh {
    * @details Samples follow fixed arc fractions between their frame endpoints.
    * The frame-constant policy may differ from the column walk's local count.
    * Lattice points before the end vertex are plotted, as in a chained walk. */
-  template <int W, int H, bool RESIDENT = false, typename Sink, typename Shade>
+  template <int W, int H, bool BATCHED = false, typename Sink, typename Shade>
   HS_HOT_FLASH_MEMBER static bool
   plot_steady_edge(const PointRoute<W, H> &route, Sink &sink, Canvas &canvas,
                    const math::Vector (&starts)[2],
@@ -612,8 +612,8 @@ struct Mesh {
         }
       }
     };
-    if constexpr (RESIDENT)
-      route.plot_resident_batch(sink, canvas, samples);
+    if constexpr (BATCHED)
+      route.plot_batch(sink, canvas, samples);
     else
       samples(
           [&](const math::Vector &end, auto &start, auto &color)
@@ -839,7 +839,7 @@ struct Mesh {
 
     /** @brief Plots a short steady edge or appends its shared column-walk slots.
      * @tparam W,H Canvas dimensions.
-     * @tparam RESIDENT Routes the edge's samples through one batched point-route call.
+     * @tparam BATCHED Routes the edge's samples through one batched point-route call.
      * @tparam Sink Point-route pipeline type.
      * @tparam Shade Callable `(s, time)` or `(s)` returning Color4;
      *         the two-argument form takes precedence.
@@ -856,8 +856,8 @@ struct Mesh {
      * @param flush Chunk draw operation.
      * @param end_to_start Known rigid rotation from frame end to start.
      * @param frame_constant Allows differing endpoint counts, using their maximum. */
-    template <int W, int H, bool RESIDENT = false, typename Sink,
-              typename Shade, typename Store, typename Flush>
+    template <int W, int H, bool BATCHED = false, typename Sink, typename Shade,
+              typename Store, typename Flush>
     HS_HOT_INLINE void
     plot_edge(const PointRoute<W, H> &route, Sink &sink, Canvas &canvas,
               Edge source, const math::Vector (&starts)[2],
@@ -865,9 +865,9 @@ struct Mesh {
               const Store &store, const Flush &flush,
               const math::RotationMatrix *end_to_start = nullptr,
               bool frame_constant = false) {
-      if (!plot_steady_edge<W, H, RESIDENT>(route, sink, canvas, starts, ends,
-                                            most, shade, end_to_start,
-                                            frame_constant))
+      if (!plot_steady_edge<W, H, BATCHED>(route, sink, canvas, starts, ends,
+                                           most, shade, end_to_start,
+                                           frame_constant))
         append(source, store, flush);
     }
 

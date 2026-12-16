@@ -71,7 +71,7 @@ public:
 
   /**
    * @brief Plots a short steady edge or appends it to the chunk.
-   * @tparam RESIDENT Routes the edge's samples through one batched point-route call.
+   * @tparam BATCHED Routes the edge's samples through one batched point-route call.
    * @tparam Sink Point-route pipeline type.
    * @tparam Shade Callable `(s, time)` or `(s)` returning Color4.
    * @tparam Store Callable `(size_t slot, size_t source)` filling vertex data.
@@ -86,17 +86,17 @@ public:
    * @param end_to_start Known rigid rotation from frame end to start.
    * @param frame_constant Allows differing endpoint counts, using their maximum.
    */
-  template <bool RESIDENT = false, typename Sink, typename Shade,
-            typename Store, typename Flush>
+  template <bool BATCHED = false, typename Sink, typename Shade, typename Store,
+            typename Flush>
   HS_HOT_INLINE void
   plot_edge(Sink &sink, Mesh::Edge source, const math::Vector (&starts)[2],
             const math::Vector (&ends)[2], int most, const Shade &shade,
             const Store &store, const Flush &flush,
             const math::RotationMatrix *end_to_start = nullptr,
             bool frame_constant = false) {
-    chunk.template plot_edge<W, H, RESIDENT>(
-        route, sink, canvas, source, starts, ends, most, shade, store, flush,
-        end_to_start, frame_constant);
+    chunk.template plot_edge<W, H, BATCHED>(route, sink, canvas, source, starts,
+                                            ends, most, shade, store, flush,
+                                            end_to_start, frame_constant);
   }
 
   /**

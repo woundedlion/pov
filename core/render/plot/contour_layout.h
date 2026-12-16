@@ -42,7 +42,7 @@ inline constexpr int CONTOUR_MAX_VERTICES = 2 * CONTOUR_MAX_SIDES;
 /** @brief Contour count from which star edges switch to screen-step-balanced
  *  sampling: the dense planar-star path, and the balanced policy for
  *  spherical stars. */
-inline constexpr float DENSE_CONTOUR_COUNT = 32.0f;
+inline constexpr int DENSE_CONTOUR_COUNT = 32;
 
 /** @brief Folds a pole-to-pole radius fraction onto its nearer pole.
  * @param radius_t Radius fraction in [0, 1].

@@ -939,7 +939,7 @@ inline void test_column_steady_lattice() {
 inline void test_plot_steady_edge_matches_point_route() {
   constexpr int W = 288, H = 144;
 #if defined(HS_TEST_FAST_MATH)
-  constexpr int RESIDENT_CHANNEL_TOL = 1;
+  constexpr int BATCHED_CHANNEL_TOL = 1;
 #endif
   using Frame = Plot::EdgeWorldsheet;
   for (const float column : {0.4f, 71.2f, 143.4f, 215.3f}) {
@@ -987,19 +987,19 @@ inline void test_plot_steady_edge_matches_point_route() {
       return pixels;
     };
     const auto reference = render(0), candidate = render(1),
-               resident = render(2);
+               batched = render(2);
     uint32_t energy = 0;
     for (size_t i = 0; i < reference.size(); ++i) {
       energy += reference[i].r;
 #if defined(HS_TEST_FAST_MATH)
-      HS_EXPECT_LE(abs(int(candidate[i].r) - int(resident[i].r)),
-                   RESIDENT_CHANNEL_TOL);
-      HS_EXPECT_LE(abs(int(candidate[i].g) - int(resident[i].g)),
-                   RESIDENT_CHANNEL_TOL);
-      HS_EXPECT_LE(abs(int(candidate[i].b) - int(resident[i].b)),
-                   RESIDENT_CHANNEL_TOL);
+      HS_EXPECT_LE(abs(int(candidate[i].r) - int(batched[i].r)),
+                   BATCHED_CHANNEL_TOL);
+      HS_EXPECT_LE(abs(int(candidate[i].g) - int(batched[i].g)),
+                   BATCHED_CHANNEL_TOL);
+      HS_EXPECT_LE(abs(int(candidate[i].b) - int(batched[i].b)),
+                   BATCHED_CHANNEL_TOL);
 #else
-      HS_EXPECT_TRUE(candidate[i] == resident[i]);
+      HS_EXPECT_TRUE(candidate[i] == batched[i]);
 #endif
       HS_EXPECT_LE(abs(int(reference[i].r) - int(candidate[i].r)), 32);
     }

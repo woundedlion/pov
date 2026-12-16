@@ -14,7 +14,6 @@
  */
 
 #include "core/math/scalar_noise.h"
-#include "core/animation/preset_departure.h"
 
 #include "core/color/color.h"
 #include "core/color/palettes.h"

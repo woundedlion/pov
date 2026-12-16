@@ -15,7 +15,7 @@
 #include "core/color/palette.h"
 #include "core/color/palette_recipe.h"
 #include "core/color/color_space.h"
-#include "core/math/geometry.h"
+#include "core/math/periodic.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // Palette Modifiers

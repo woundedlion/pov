@@ -9,6 +9,7 @@
  */
 
 #include "core/math/3dmath.h"
+#include "core/math/spherical.h"
 #include "core/platform/attributes.h"
 
 namespace SDF {
