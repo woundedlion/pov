@@ -1240,6 +1240,9 @@ const OVERSIZED_TILING_SOLIDS = [
   'icosahedron-snub-relax-truncate033-hankin62', 'icosahedron-truncate25-hk60-ambo-relax100-hk60',
 ];
 
+/** @param {string} solid Solid id. @returns {boolean} Whether its edges fit the composed tiling store. */
+export const supportsPromotedTilingSolid = solid => !OVERSIZED_TILING_SOLIDS.includes(solid);
+
 const isSphericalRibbon = (operator) =>
   operator === KNOTWORK_OPERATOR || operator === 'sample.spherical-truchet.v1';
 
@@ -1819,7 +1822,7 @@ export function promotionDiagnostics(document, { catalog, authoredTopology = fal
       diagnostics.push({ code: 'AUTHORED_TILING_TOPOLOGY', message: 'Tiling promotion requires authored topology' });
     for (const [field, supported, code] of [
       ['output', value => value === 'edges', 'UNSUPPORTED_TILING_OUTPUT'],
-      ['solid', value => !OVERSIZED_TILING_SOLIDS.includes(value), 'UNSUPPORTED_TILING_SOLID'],
+      ['solid', supportsPromotedTilingSolid, 'UNSUPPORTED_TILING_SOLID'],
     ]) {
       const parameterId = `${tiling.label}.${field}`;
       const defaultValue = descriptor.parameters.find(parameter => parameter.id === parameterId)?.default;
