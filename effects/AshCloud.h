@@ -230,7 +230,7 @@ public:
     float hue = 0.0f;
     const auto apply_hue = [&]<size_t Index>() HS_HOT_INLINE {
       const auto &prepared = std::get<Index>(frame.prepared);
-      if (!prepared.enabled || prepared.mechanic.amount == 0.0f)
+      if (!Pullback::Color::modulation_active(prepared))
         return;
       using Stage = typename Pipeline::template NodeAt<Index>::Descriptor;
       const float scalar =
@@ -313,26 +313,21 @@ public:
                                             int x) {
     using Pipeline = typename Base::RenderPipeline;
     const auto &base = std::get<5>(frame.prepared);
-    const auto hue_only = [](const auto &prepared) {
-      return !prepared.enabled || prepared.mechanic.amount == 0.0f ||
-             prepared.mechanic.kind == ColorModulation::Mechanic::HUE_ROTATION;
-    };
-    const bool shared =
-        base.current.brightness_envelope ==
-            Pullback::Color::BrightnessEnvelope::NONE &&
-        hue_only(std::get<6>(frame.prepared)) &&
-        hue_only(std::get<7>(frame.prepared)) && base.lab.low &&
-        base.lab.rgb_low && base.lab.rgb_high && base.fraction > 0.0f &&
-        base.fraction < 1.0f &&
-        Pipeline::template NodeAt<6>::phase_ready(
-            std::get<6>(frame.prepared)) &&
-        Pipeline::template NodeAt<7>::phase_ready(std::get<7>(frame.prepared));
     const auto &noise = std::get<6>(frame.prepared);
     const auto &path = std::get<7>(frame.prepared);
+    const bool shared = base.current.brightness_envelope ==
+                            Pullback::Color::BrightnessEnvelope::NONE &&
+                        Pullback::Color::hue_only(noise) &&
+                        Pullback::Color::hue_only(path) &&
+                        Pullback::Color::cache_tier(base.lab) ==
+                            Pullback::Color::CacheTier::RGB &&
+                        base.fraction > 0.0f && base.fraction < 1.0f &&
+                        Pipeline::template NodeAt<6>::phase_ready(noise) &&
+                        Pipeline::template NodeAt<7>::phase_ready(path);
     const bool cached_noise_path =
-        shared && noise.enabled && noise.mechanic.amount != 0.0f &&
+        shared && Pullback::Color::modulation_active(noise) &&
         noise.source == Pattern::SourceKind::NOISE && noise.noise_previous &&
-        noise.noise_current && path.enabled && path.mechanic.amount != 0.0f &&
+        noise.noise_current && Pullback::Color::modulation_active(path) &&
         path.source == Pattern::SourceKind::DISPLACEMENT;
     return {&frame, math::TrigLUT<W, H>::cos_theta(x),
             math::TrigLUT<W, H>::sin_theta[x], shared, cached_noise_path};
