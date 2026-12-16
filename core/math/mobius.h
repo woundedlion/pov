@@ -134,6 +134,8 @@ struct MobiusParams {
  * @param cap Cap whose cosine lies in (-1, 1).
  * @param inverse Nondegenerate coefficients of the map's inverse, in
  *        mobius_transform()'s stereographic chart.
+ * @pre Fourth powers of nonzero coefficient components must stay in the
+ *      normal float range.
  * @return The image cap.
  * @details In the chart z = (x + iz) / (1 - y), the cap is the region where
  * the Hermitian form [z 1]^H C [z 1] with C = [[y - k, x + iz], [x - iz,
@@ -441,6 +443,8 @@ inline math::Vector mobius_transform(const math::Vector &v,
  *        sphere.
  * @param v Unit input point.
  * @param params Mobius transformation coefficients.
+ * @pre Fourth powers of nonzero coefficient components must stay in the
+ *      normal float range.
  * @return The map's local length scale at @p v.
  * @details Over the homogeneous coordinate (p : s) that mobius_transform()
  * maps to (n : m), the factor is `|ad - bc| (|p|^2 + |s|^2) / (|n|^2 + |m|^2)`.

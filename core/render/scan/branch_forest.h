@@ -146,7 +146,8 @@ struct BranchForest {
    * @tparam OrientationCAP Pose history capacity of @p orientation.
    * @tparam ForestT Animation::BranchGrowth specialization.
    * @tparam PipelineT Scan pipeline (DirectAntiAliasSink or typed pipeline).
-   * @tparam ShadeColorFn Callable `(BranchFadeCurve, float age_norm, float noise, float depth_norm, float root_hue, uint8_t generation, float energy) -> Color4` returning pre-fade-alpha or post-glow base Color4; the Scan width profile applies glow & alpha scaling.
+   * @tparam ShadeColorFn Callable `(BranchFadeCurve, float age_norm, float noise, float depth_norm, float root_hue, uint8_t generation, float energy) -> Color4` returning the base color.
+   *   The scan multiplies its alpha by the run's fade, glow gain and width profile.
    * @param forest Branching growth forest.
    * @param pipeline Destination pipeline.
    * @param canvas Destination canvas and active clip band.

@@ -53,8 +53,7 @@ inline void case_param_def_unknown_set_target_type() {
 
 /**
  * @brief Death case: a second simultaneously-live Effect must trap.
- * @details Every Effect aliases the same static framebuffers and double-buffer
- *          indices.
+ * @details All Effect instances share the same two static framebuffers.
  */
 inline void case_effect_double_construct() {
   DeathEffect a;

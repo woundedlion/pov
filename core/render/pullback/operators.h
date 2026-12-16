@@ -24,8 +24,8 @@
  * @brief Concrete chain-interpreter operator models: erased adapters over the
  *        shared carrier kernels, with param-block-backed policy math. This
  *        header collects the family models and defines camera rotation,
- *        colorize and modulation. The operator table includes spherical tiling
- *        separately.
+ *        colorize and modulation. The operator table includes the spherical
+ *        Lissajous and tiling models separately.
  */
 
 namespace Pullback {

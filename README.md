@@ -817,7 +817,7 @@ writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 | `ShaderChainBindings.setShaderChainSourceMorphParameters(entries, morph)` → `ParamSetResult` | Apply named preview writes with an authored planar source morph frame. |
 | `ShaderChainBindings.setShaderChainMorphParameters(entries, morph, modulations)` → `ParamSetResult` | Apply named preview writes with optional planar and ordered modulation source transitions. |
 | `ShaderChainBindings.setShaderChainPaletteMorphParameters(entries, morph, modulations, palette)` → `ParamSetResult` | Apply named preview writes with source transitions and a palette crossfade. |
-| `ShaderChainBindings.getShaderChainCatalog()` → `string` | *(static)* The chain interpreter's operator catalog as one JSON string — budgets, carriers and every operator-table entry. It matches the catalog the native suite pins as its golden, which keeps an editor's stage library in step with the operator table the engine resolves against. The one difference is per-operator block sizes: this module reports the wasm32 figures it actually allocates from, and pointer-bearing `prepared` blocks are narrower there than in the LP64 golden. `scripts/shader_workbench.test.mjs` checks that nothing else differs |
+| `ShaderChainBindings.getShaderChainCatalog()` → `string` | *(static)* The chain interpreter's operator catalog as one JSON string — budgets, carriers and every operator-table entry. `scripts/wasm_smoke.mjs` checks that the string matches the checked-in wasm32 catalog in `scripts/engine_catalog.json`. The native `shader_chain` tests check that the host catalog matches it outside the operator block layouts. |
 | `ShaderChainBindings.getShaderChainParameterRanges()` | Read admitted numeric slider intervals as `[{name, min, max}]` with inclusive bounds; empty for a stale handle. |
 | `getShaderChainBindings()` | Acquire the loaded chain's authoring capability, or null for a fixed effect. Release it with `delete()` after use. |
 | `ShaderChainBindings.isValid()` → `bool` | Whether the handle still addresses the live chain incarnation. |
@@ -920,7 +920,7 @@ The `Daydream` class owns the entire render side. Features:
 | **Instanced dot mesh** | One `InstancedMesh` of `W × H` small **hemi**spheres — `THREE.SphereGeometry` with `phiLength = π`, covering only the outward-facing half. `setupDots()` builds that geometry, the material, and the mesh; `precomputeMatrices()` fills each instance matrix from `pixelToSpherical(x, y)` (a `THREE.Spherical`, applied via `setFromSpherical`) and turns the dot radially outward with a `lookAt`. With Cull Back Sphere on, `THREE.FrontSide` suffices. Turning it off selects `THREE.DoubleSide` so the open backs of far-side dots are visible. `precomputeMatrices()` also allocates a zeroed `instanceColor` placeholder when resetting colors. The engine host replaces its array with the WASM pixel view. All `W × H` dots cost one draw call per render pass — two passes per frame while the PiP view below is up. |
 | **Linear color pipeline** | `THREE.ColorManagement.enabled = true` and `setPixelRatio(min(devicePixelRatio, 1))`. Colors arriving from WASM are already linear, so no extra conversion. |
 | **OrbitControls camera** | A normal `PerspectiveCamera` plus `OrbitControls` for mouse/touch navigation. |
-| **Keyboard orbit** | A keyboard-focused canvas uses the arrow keys to orbit and `+`/`-` to dolly. While paused, plain ArrowRight steps a frame; Shift+ArrowRight orbits right. Pointer focus does not claim those keys, preserving the paused-frame shortcut on the global handler. |
+| **Keyboard orbit** | A keyboard-focused canvas uses the arrow keys to orbit and `+`/`-` to dolly. During playback in the shader workbench, use Left/Right to select presets and Shift+Left/Right to orbit. While paused, plain ArrowRight steps a frame and Shift+ArrowRight orbits right. Pointer focus does not claim those keys, preserving the paused-frame shortcut on the global handler. |
 | **On-demand repaint** | The animation loop repaints only after a simulation step, camera movement, or `invalidate()`. Any caller that changes visible scene state without either of the first two must call `invalidate()`, especially for changes that must appear while paused. |
 | **Context-loss recovery** | `webglcontextlost` stops GL work, aborts recording, and presents an accessible reload prompt; `webglcontextrestored` clears the lost state and schedules a repaint. |
 | **Picture-in-picture** | A clone of the main camera, placed at the antipode of its orbit position each frame with the hemisphere cull re-aimed to match, renders the opposite hemisphere into a small square bottom-left viewport, or bottom-right in the shader workbench (`pipOnRight`). Suppressed when Show PiP is off, when `compactViewport` (canvas-container width, or window width when `pipOnRight`, ≤ `MOBILE_BREAKPOINT_PX`), under `navigator.webdriver`, and while recording. |
@@ -968,7 +968,7 @@ The left-edge effect list is a small custom widget:
 
 - **Preset count in the label.** Each button reads `Name (N)`, where N is the effect's authored preset count from the engine's `getEffectPresetCounts()` — the registry's `preset_count`, which is `PRESET_IDS.size()` when the effect names its presets and `authored_preset_count()` (the `PRESETS` table's length) otherwise. The displayed value is floored at 1, so an effect with no preset table still shows `(1)`. If the call fails, every label omits the count.
 - **Persistent button references**: re-sorting by name or size (live `sizeof` from `getEffectSizes()`) re-appends the existing button nodes in the new order without recreating them; `setEffects()` itself rebuilds the list from scratch.
-- **Keyboard navigation**: Up/Down move the focused button one entry, wrapping at the ends; Left/Right move one column — the row count of the mobile column-flow grid, so they wrap within the row, or 1 in the desktop single-column list, where every arrow steps one entry (`navTargetIndex`, `src/ui/sidebar_logic.js`). Home and End jump to the first and last; Enter or Space selects.
+- **Keyboard navigation** — Up/Down move the focused button one entry, wrapping at the ends. Left/Right move one column — the row count of the mobile column-flow grid, so they wrap within the row, or 1 in the desktop single-column list, where every arrow steps one entry (`navTargetIndex`, `src/ui/sidebar_logic.js`). Home and End jump to the first and last entries. Typing an effect name prefix moves focus to the next match. The query resets after 500 ms of inactivity. Enter selects the focused effect. Space extends an active query or selects the effect when no query is active.
 - **Mobile horizontal scroll**: when laid out as a horizontal strip, scroll arrows fade in/out based on scroll position via a `ResizeObserver` + scroll listener.
 - **Per-resolution filtering.** Each resolution offers its curated list plus the registered effects absent from both curated lists, excluding the shader workbench's `ShaderChain`. If the active list omits a requested effect, including one from a `?effect=…` link, its first effect loads instead.
 
@@ -1844,7 +1844,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   └── rings_temporal.h Frozen-column oracles for growing and warped rings
 │   ├── filter/  Self-contained fixtures and cases for test_filter.h
 │   │   └── temporal_copies.h Selected-copy timed transform parity
-│   ├── test_plot_parity.h Filter-pipeline effect render properties: lit, clipped equals full, temporal near frame-end
+│   ├── test_plot_parity.h Filter-pipeline checks for lit output, segment differences and temporal drift
 │   ├── test_render_hashes.h Per-preset roster render hashes for `tools/render_diff.sh`
 │   ├── run_effect_cases_ash_cloud.cpp Ash cloud case wrappers and focused runner
 │   ├── run_effect_cases_comets.cpp Comets case wrappers and focused runner
@@ -1959,7 +1959,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── encoding_tests/         Encoding gate regression tests
 │   ├── commit_checks.sh        The pre-commit hook's staged-file checks, or a commit range's net change plus the whole-tree checks
 │   ├── ci/                     Per-job command scripts ci.yml and the local CI both run, so the two stay one implementation
-│   ├── local_ci.sh             Local CI: the ci.yml jobs this machine can run plus the Windows suite, stop-at-first-failure; the pre-push hook runs it in a clean worktree of each pushed commit
+│   ├── local_ci.sh             Input-scoped local CI jobs by default, full suites by name. Pre-push runs the defaults in a clean worktree at each pushed ref's tip
 │   ├── remote_build.ps1         Windows client for committed builds on BABUINO
 │   ├── stage_remote_engine.mjs  Install and smoke-test a verified remote engine with rollback
 │   ├── render_diff.sh          Compares render hashes between a base commit and the working tree; the pixel no-op proof for refactors and the per-effect report CI publishes
@@ -2082,7 +2082,9 @@ for module ownership and local validation commands.
 
 The tree lists the pinned daydream revision. In checkouts that also include
 `src/effects/shader_controls.js`, that module handles shader control
-visibility and selector choices.
+visibility and selector choices. The additional shader workbench module
+`src/workbench/shader/chain_planar_controls.js` builds the planar variant
+and per-preset source controls.
 
 <!-- docs-check: tree daydream exhaustive -->
 ```
@@ -2121,8 +2123,8 @@ visibility and selector choices.
 │   │   ├── driver.js           Daydream driver, animation clock, and render orchestration
 │   │   ├── driver_capture.js   Frame capture and render statistics
 │   │   ├── driver_context.js   WebGL context-loss and restoration handlers
-│   │   ├── driver_dots.js      Instanced LED meshes and shared pixel colours
-│   │   ├── driver_input.js     Keyboard orbit and viewport reset
+│   │   ├── driver_dots.js      Instanced LED mesh assembly and lazy material creation
+│   │   ├── driver_input.js     Keyboard orbit, view reset, playback and preset shortcuts
 │   │   ├── driver_labels.js    Axis label placement and refresh
 │   │   ├── driver_pov.js       POV sweep updates, interpolation, and reset
 │   │   ├── driver_views.js     Main and picture-in-picture display rendering

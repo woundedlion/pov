@@ -751,8 +751,8 @@ radial_ripples(const math::Vector &input, const PreparedRipples &prepared,
  * @param params Current controls.
  * @param state Scheduler state.
  * @param defer_cosines Whether grouped support will be computed before sampling.
- * @return Active kernels in launch order.
- * @param cache Optional cache of random burst centers. */
+ * @param cache Optional cache of random burst centers.
+ * @return Active kernels in launch order. */
 template <typename Params>
 HS_HOT_FLASH_MEMBER inline PreparedRipples
 prepare_ripples(const Params &params, const RippleState &state,

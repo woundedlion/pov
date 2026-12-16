@@ -147,7 +147,7 @@ struct HistoryTurn {
 /// Fast acos error allowance for the doubled quaternion turn angle.
 inline constexpr float PADDED_TURN_ACOS_PAD = 2.0f * math::FAST_ACOS_PEAK_ERROR;
 
-/** @brief Padded dot-product angle used by Plot's rotational culls.
+/** @brief Upper bound on the rotation angle between two unit poses.
  * @param previous Previous unit pose.
  * @param current Current unit pose.
  * @return Upper bound in radians, using quaternion chord length near identity. */

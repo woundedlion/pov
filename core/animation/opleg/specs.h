@@ -14,15 +14,18 @@ namespace Animation::detail {
 
 /** Leg kind selected by the constructor. */
 enum class LegKind : uint8_t {
-  CONWAY_SWEEP,
-  HANKIN_SWEEP,
-  RELAX_SLERP,
-  MEDIAL_SLERP,
-  GATED_SWAP
+  CONWAY_SWEEP, /**< Sweeps a Conway operator's parameter. */
+  HANKIN_SWEEP, /**< Sweeps the Hankin contact angle. */
+  RELAX_SLERP,  /**< Slerps seed vertices to their relaxed positions. */
+  MEDIAL_SLERP, /**< Slerps between fixed sets of vertex positions. */
+  GATED_SWAP    /**< Switches partitions at the gate midpoint. */
 };
 
 /** Partition operator a GATED_SWAP leg swaps to. */
-enum class SwapOp : uint8_t { KIS, DUAL };
+enum class SwapOp : uint8_t {
+  KIS, /**< Fans each face into triangles. */
+  DUAL /**< Exchanges faces and vertices. */
+};
 
 /**
  * @brief Graph-edge Conway sweep: the edge's single op swept between the

@@ -646,7 +646,8 @@ inline void test_shader_chain_large_finite_path_length() {
   HS_EXPECT_EQ(actual.color.b, 0);
 }
 
-/** Erased-vs-bound parity of every tessellation kind and fill. */
+/** Erased-vs-bound parity for one tessellation kind and fill across all
+ * weight and coverage modes. */
 template <Pattern::TessellationKind Kind, Pattern::TessellationFill Fill>
 inline void run_tessellation_parity(In::ChainProgram &program,
                                     const In::FrameContext &ctx) {
@@ -739,7 +740,8 @@ inline void test_shader_chain_parity_sample_variants() {
   });
 }
 
-/** @brief Palette mapping and envelopes match the typed color stage. */
+/** @brief Every palette mode and mapping under one envelope matches the
+ *         typed color stage. */
 template <In::Op::EnvelopeMode EnvelopeV>
 void run_colorize_variant(In::ChainProgram &program,
                           const In::FrameContext &ctx) {

@@ -953,9 +953,7 @@ inline void test_compiled_hankin_clear() {
 /**
  * @brief Verifies a CompiledHankin can be recompiled after its target arena was
  *        reset, in both owned-corner and borrowed-corner modes.
- * @details A reset bumps the arena generation, so any vector still holding its
- *          pre-reset binding trips ArenaVector::bind()'s stale-binding assert in
- *          a debug build.
+ * @details Reset invalidates prior arena bindings. Debug builds trap on reuse.
  */
 inline void test_compile_hankin_recompiles_after_arena_reset() {
   Arena target(hankin_target_buf, sizeof(hankin_target_buf));

@@ -1306,9 +1306,8 @@ public:
    * @brief Samples only star positions, leaving fragment registers at defaults.
    * @param points Output fragment list; sides*2+1 fragments are appended.
    * @param star Star to sample; fragment i is corner i.
-   * @note Steps the vertex angle by an angle-addition recurrence and skips the
-   *   per-vertex normalize sample() does; positions come back off-unit by
-   *   ~4e-6, inside what rasterize()'s fast paths plot verbatim.
+   * @note Steps the vertex angle by an angle-addition recurrence without
+   *   normalization. Positions drift off unit length by up to about 4e-6.
    */
   static void sample_positions(Fragments &points, const Render::Star &star) {
     sample_impl<false>(points, star);

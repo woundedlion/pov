@@ -408,7 +408,8 @@ inline void test_octet_prepared_projection() {
 
 /**
  * @brief The canonical-frame 4D octet trace against OctetEvents4 over random
- *        flights, including its plane-share crossing skip.
+ *        flights, including the line-distance bound that skips crossings
+ *        before the class search.
  */
 inline void test_octet_4d_canonical_trace() {
   reset_globals();

@@ -834,8 +834,7 @@ inline void test_collapsing_faces_land_on_host_palette() {
         arrival_cen[f] = poly_face_centroid(arrival, f);
     }
 
-    // Bookend: the hankin star-face classification of the arrival node, as
-    // start_morph_cycle builds it.
+    // Hankin star-face classification at the arrival node.
     uint16_t arrival_topo[MAX_FACES];
     {
       auto [ha, hb] = HalvedArena(cc_scan_buf);

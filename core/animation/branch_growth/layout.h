@@ -166,7 +166,7 @@ inline constexpr uint32_t BRANCH_REBASE_THRESHOLD = 1u << 31;
 inline constexpr uint32_t BRANCH_REBASE_STEP = 1u << 30;
 /// Maximum nodes in a Plot run.
 inline constexpr uint8_t BRANCH_PLOT_RUN_NODES = 64u;
-/// Default maximum members in a Scan run.
+/// Default maximum nodes in a Scan run.
 inline constexpr uint8_t BRANCH_DEFAULT_SCAN_RUN = 16u;
 /// Default maximum joined children per Scan group.
 inline constexpr uint8_t BRANCH_DEFAULT_SCAN_JOIN_LIMIT = 8u;

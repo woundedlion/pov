@@ -1,8 +1,6 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Fixed-capacity spherical branching growth simulation tests.
  */
 #pragma once
 
@@ -1411,7 +1409,7 @@ inline BranchingParams forced_side_shoot_scan_params() {
   p.interval_jitter = 0.0f;
   p.subdivisions = 0u;
   p.fork_depth = 1u;
-  // Chance 0.44 * midpoint_fork >= 1: every eligible hop side-shoots.
+  // Saturate the side-shoot chance for every eligible hop.
   p.midpoint_fork = 3.0f;
   p.fork_scale = 0.2f;
   p.noise_type = BranchNoiseType::NONE;

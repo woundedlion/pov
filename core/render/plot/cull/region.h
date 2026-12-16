@@ -174,7 +174,6 @@ struct HalfPlanes {
 /**
  * @brief A view of a clip's render columns [first(), end<W>()), crossing the
  *        seam when the end passes the width.
- * @details Every site uses first() + (count(w) - 1) / 2 as its centre.
  */
 struct ColumnBand {
   const ClipRegion::XClip &columns; ///< Render-band column predicate.

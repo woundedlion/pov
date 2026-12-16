@@ -133,7 +133,7 @@ inline constexpr SourceRange GRID_PATTERN_MIX{0.0f, 1.0f};
 inline constexpr SourceRange TESSELLATION_SCALE{1.0f / 64.0f, 8.0f};
 /// Tessellation cell shape.
 inline constexpr SourceRange TESSELLATION_CELL_SHAPE{0.0f, 1.0f};
-/// Tessellation cell fade width.
+/// Tessellation cell fade half-width.
 inline constexpr SourceRange TESSELLATION_CELL_SOFTNESS{1.0f / 1024.0f, 1.0f};
 /// Tessellation cell radius.
 inline constexpr SourceRange TESSELLATION_CELL_RADIUS{1.0f / 64.0f, 0.49f};

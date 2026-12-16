@@ -6,9 +6,8 @@
 
 /**
  * @file platform.h
- * @brief Platform layer: invariant checks, timing, clamp and the device/host
- *        split. Pulls in the attribute, diagnostics and PRNG headers so a
- *        single include still covers the whole platform surface.
+ * @brief Platform layer for invariant checks, timing, clamping and
+ *        device and host support.
  */
 
 #include "core/platform/build_features.h"

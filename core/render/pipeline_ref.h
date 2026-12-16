@@ -121,7 +121,7 @@ class PipelineRef {
                    const math::Basis *,
                    CullEdgePredRef); ///< Still sampling poses.
   float (*motion_bound)(void *);     ///< Angular world-stage motion bound.
-  /** @brief Shared entries used only by geometry-callback draws. */
+  /** @brief Explicit-time entry points, one table per pipeline type. */
   struct TimedEntries {
     /** @brief Evaluates world stages without projection. */
     math::Vector (*world)(void *, Canvas &, const math::Vector &, float);

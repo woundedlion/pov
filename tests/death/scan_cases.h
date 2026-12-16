@@ -214,7 +214,7 @@ inline void case_scan_pipeline_not_prepared() {
   Scan::check_pipeline_prepared(sink, c);
 }
 
-/** @brief Admits a sampled four-stroke draw below its reach limit.
+/** @brief Admits a four-stroke draw below its reach limit, then probes beyond it.
  * @param strip Whether the width controls a translated strip. */
 inline void reject_four_stroke_reach(bool strip) {
   constexpr int W = 32, H = 16;

@@ -323,7 +323,7 @@ private:
   }
 };
 
-/** @brief White-box accessor for RingShower's radius endpoints. */
+/** @brief White-box accessor for RingShower's ring slots. */
 struct RingShowerWhiteBox {
   /** @brief Checks growth, fade, first draws and recycled slots at column time. */
   static void test_ring_shower_temporal_rings() {

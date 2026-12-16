@@ -128,8 +128,8 @@ Each rasterizer family populates the Fragment registers with a consistent conven
 
 | Register | Source | Meaning |
 |---|---|---|
-| `v0` | `DistanceResult.t` | `Render::Ring` progress (0–1) for `Scan::Ring` and `Scan::DistortedRing`; `Render::Star` corner progress (corner-frame azimuth in turns from the first tip) for `Scan::Star`; normalized radial position for `Scan::PlanarPolygon`, `Scan::SphericalPolygon` and `Scan::Flower` (polar angle over the shape radius, so it passes 1 outside the body); unused (0) for `Scan::Line` and `Scan::Mesh` faces |
-| `v1` | `DistanceResult.raw_dist` | Producer-specific: unsigned centerline/arc distance for rings and lines, polar angle for polygons and stars, or antipode scan distance for flowers; `Scan::Mesh` faces carry the signed edge distance instead — negative inside the face, in gnomonic plane units on a small (`linear_dist`) face and in radians on a large one — which `fragment_edge_dist()` turns into normalized inward depth as `-v1 / size` |
+| `v0` | `DistanceResult.t` | `Render::Ring` progress (0–1) for `Scan::Ring` and `Scan::DistortedRing`; `Render::Star` corner progress (corner-frame azimuth in turns from the first tip) for `Scan::Star`; normalized radial position for `Scan::PlanarPolygon`, `Scan::SphericalPolygon` and `Scan::Flower` (polar angle over the shape radius, so it passes 1 outside the body); unused (0) for `Scan::Line`, `Scan::BranchForest` and `Scan::Mesh` faces |
+| `v1` | `DistanceResult.raw_dist` | Producer-specific: unsigned centerline/arc distance for rings, lines and `Scan::BranchForest`, polar angle for polygons and stars, or antipode scan distance for flowers; `Scan::Mesh` faces carry the signed edge distance instead — negative inside the face, in gnomonic plane units on a small (`linear_dist`) face and in radians on a large one — which `fragment_edge_dist()` turns into normalized inward depth as `-v1 / size` |
 | `v2` | Set by rasterizer | Stroke AA coverage (0–1, also applied by Scan at plot time), 0 for solid shapes, or face index for `Scan::Mesh` (but see the per-face setup note below) |
 | `v3` | `DistanceResult.aux` | Auxiliary pass-through register. `SDF::Polyline` (`Scan::BranchForest`) writes the winning member index, or −1 on a miss. Other producers write 0. |
 | `size` | `DistanceResult.size` | Stroke half-width for stroke shapes, or radius or apothem for filled shapes (mesh `Face` floors it at 0.25× the face circumradius, so on a sliver face — whose true inradius approaches zero — the reported size overstates it without bound) |
@@ -329,6 +329,17 @@ normalization only when the padded pairwise dot products stay positive.
 A directional spacing bound certifies edges whose midpoint lattice stays
 within the sample footprint; other edges retain the detailed spacing check
 and use column-local sampling where needed.
+
+For batched trails, each board skips edges outside its clip before filling
+a chunk. Different flush points can change the paint order of overlapping
+trails. The 0.1% pixel difference limit in `tests/test_plot_parity.h` applies
+to its 48-frame sample with alternating half-width clips. In a native run
+of 900 default Fishbowl frames at 288 × 144, the four segment clips together
+differed from full-frame rendering on 61,308 of 37,324,800 pixels (0.16%).
+The largest channel difference was 46,076 on a 16-bit scale. All differing
+pixels were lit in both renders. Disabling swept-edge culling for that run
+gave exact agreement. Other settings can produce different rates.
+
 `Plot::Mesh::draw_timed` routes table-compatible world stages through
 `draw_columns` and `rasterize_column_edges`, with an optional
 `Plot::GeometryCallback` for vertex motion. The column walk checks each edge's
@@ -710,7 +721,7 @@ Convenience structs that construct an SDF shape and rasterize in a single `draw(
 | `Scan::Circle` | Disc (ring with radius-wide thickness) — stroke coverage ramps quintically from center to rim, and the shader styles it from register 2 |
 | `Scan::Point` | Dot at a sphere-surface position, with the same center-to-rim coverage ramp |
 | `Scan::Line` | Geodesic line segment between two points |
-| `Scan::BranchForest` | Polyline SDF strokes over `Animation::BranchGrowth` forests, with joins between neighboring branch segments |
+| `Scan::BranchForest` | Polyline SDF strokes over `Animation::BranchGrowth` forests, with joins between neighboring branch segments. Include `core/render/scan/branch_forest.h` directly. |
 | `Scan::Star` | N-pointed star shape |
 | `Scan::Flower` | N-petal flower shape |
 | `Scan::DistortedRing` | Ring with per-azimuth radius perturbation |
@@ -887,10 +898,10 @@ code and directly called cold code.
 (288 on Phantasm) with seven drawn tips, a sine sweep and screen-balanced
 spacing. Amplitude, speed, direction and alpha falloff remain adjustable.
 Other settings draw concentric contours. Each hemisphere family has 24 intervals
-per radian of amplitude, capped at 240. Its radii follow the screen-balanced
-spacing out to the equator and its rotation is the travelling sine twist. Its
-colour runs from the palette's end at the pole to the palette's midpoint at
-the equator. Knots are rebuilt for each hemisphere
+per radian of amplitude, rounded up to a whole number and limited to 24–240.
+Its radii follow the screen-balanced spacing out to the equator and its
+rotation is the travelling sine twist. Its colour runs from the palette's end
+at the pole to the palette's midpoint at the equator. Knots are rebuilt for each hemisphere
 at every column time. A hemisphere's mask is rebuilt once the column time has
 moved more than eight column steps, and never across an arm cut. Both
 families, both masks and the per-interval tables fit in two 32 KiB scratch
@@ -1315,21 +1326,17 @@ The clip reads the 256 × 128 flash master by default. An effect that clips per 
 
 `DodecahedralCache::matrices` copies the canonical 120 reflection matrices
 (4,320 bytes) into the composed effect's persistent state at initialization.
-Frames borrow that immutable array through `dodecahedral_matrices`; retained
-history and column intervals preserve the borrow. AshCloud uses the RAM matrices
-for its interior dodecahedral lookup, with the same classifier maps, matrix
-arithmetic and wall fallback. Literal endpoints and static draws retain the
-canonical reflection path. Missing cache views use the flash matrices. The
-optional owner is included in the existing persistent-footprint budget; the
-parameter schema and global arena size are unchanged.
-`DodecahedralCache::faces` also retains the face-major 64-by-64 classifier maps
-(24,576 exact bytes). Frames borrow that immutable array through
-`dodecahedral_faces`, with the same history lifetime as the matrices. Device
-flash stores run-encoded classifiers, expanded into the existing cache during
-initialization. Null face views read the encoded flash maps on device; host
-builds retain the raw classifier arrays. AshCloud's compact RGB midpoint owner
-frees 49,152 bytes before both lookup copies are enabled. Neither lookup copy
-introduces a new approximation.
+`DodecahedralCache::faces` stores the face-major 64-by-64 classifier maps
+(24,576 bytes). The persistent-footprint budget includes both optional copies.
+Frames borrow the immutable arrays through `dodecahedral_matrices` and
+`dodecahedral_faces`. Retained history and column intervals preserve the borrow.
+
+AshCloud uses a `LAB_RGB_MIDPOINT` palette cache and enables both lookup copies
+for interior dodecahedral samples. Literal endpoints and static draws use the
+canonical reflection path. On device, initialization expands the run-encoded
+flash maps into the face cache. Missing cache views fall back to the flash
+matrices or encoded maps. Cached and flash lookups return the same results.
+Host builds store the raw classifier arrays.
 
 The feedback flush's colour path (`hue_fade_apply`, `hue_fade_apply2`) does not walk the bracket: `lms_cbrt_transform_rgb_lut` (two pixels at a time in `lms_cbrt_transform_rgb2_lut`) rescales an out-of-gamut pixel's chroma straight onto the armed grid's cell minimum through `lms_cbrt_scale_to_gamut_lut`, so a clipped trail pixel costs one grid read. The sampled cell minimum has no certified deficit bound against the exact boundary. The feedback loop re-clips every bright trail pixel each frame, which is where the per-pixel walk was spent.
 
@@ -1490,7 +1497,7 @@ each gradient carries two hues into the next and differs from each of the
 preceding 30 gradients by more than 30 degrees on at least one key.
 Lower Diversity pulls the outer keys toward the middle hue.
 Contrast adjusts the lightness span, and Chroma scales each key's fraction of
-the available gamut. The three fixed harmonies retain their original profiles.
+the available gamut.
 Journey derives its position from the shared palette clock, so restoring a
 shader needs no additional serialized clock or random state.
 

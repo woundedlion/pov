@@ -34,8 +34,8 @@ HS_HOT_INLINE inline float centered_remainder(float value, float period) {
 
 /**
  * @brief Wraps into [0, period]; requires a positive period.
- * @details Returns period only when a negative value within half an ulp of
- *   zero rounds up in the fold.
+ * @details Returns `period` only when adding a negative remainder no larger
+ *   in magnitude than half an ulp of `period` rounds back to `period`.
  * @tparam T Floating-point type.
  * @param value Value to wrap.
  * @param period Positive period.

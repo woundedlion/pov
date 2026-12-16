@@ -805,9 +805,9 @@ inline constexpr Bounds BOUNDS_CULLED{1, 0};
  * @brief Result of a signed distance query.
  *
  * `dist` and `size` have fixed meanings; `t`, `raw_dist` and `aux` are
- * per-shape registers defined by the register table. The scan rasterizer copies
- * them into the Fragment registers unchanged: t -> Fragment::v0, raw_dist ->
- * Fragment::v1, aux -> Fragment::v3, size -> Fragment::size.
+ * per-shape registers. The scan rasterizer copies them into the Fragment
+ * registers unchanged: t -> Fragment::v0, raw_dist -> Fragment::v1,
+ * aux -> Fragment::v3, size -> Fragment::size.
  *
  * Per-producer register semantics (a leaf built with ComputeUVs = false
  * reports t = 0; an initial bounds/cull miss reports dist = raw_dist =
@@ -837,13 +837,14 @@ inline constexpr Bounds BOUNDS_CULLED{1, 0};
  * SmoothUnion keep the more covered child, Intersection the less covered.
  * Distance breaks ties in favor of the nearer or farther child respectively.
  *
- * aux is a pass-through register for shader-visible per-shape data.
+ * `Polyline` reports the winning member index in `aux`, or -1 on a miss.
+ * Other leaves report 0.
  */
 struct DistanceResult {
   float dist; /**< Signed distance (negative inside); always this meaning. */
   float t;    /**< Per-shape register; see the register table. */
   float raw_dist;    /**< Per-shape register; see the register table. */
-  float aux;         /**< Per-shape register; see the register table. */
+  float aux;         /**< Shader-visible per-shape register. */
   float size = 1.0f; /**< Size metric for AA-falloff normalization. */
 
   /**
@@ -1192,12 +1193,12 @@ inline bool emit_padded_cap_row(float sign, float cos_cap, float sin_cap,
 
 /**
  * @brief Map an angular band [phi_min, phi_max] (radians, polar angle) to the
- * inclusive scanline row range it covers, clamped to [0, height-1].
+ * inclusive scanline row range it covers, clipped to the canvas.
  * @param phi_min Lower polar-angle edge of the band (radians).
  * @param phi_max Upper polar-angle edge of the band (radians).
  * @param geometry Display latitude mapping.
  * @param height Canvas height in rows.
- * @return Inclusive row bounds covering the band.
+ * @return Inclusive row bounds, with y_min > y_max for an empty intersection.
  * @details Bounds round outward before clipping to physical rows.
  */
 inline Bounds phi_bounds_to_rows(float phi_min, float phi_max,
@@ -1231,7 +1232,7 @@ inline math::LatitudeGeometry virtual_grid_geometry(int virtual_height,
  * @param phi_max Upper polar-angle edge of the band (radians).
  * @param virtual_height Rows spanning pole to pole.
  * @param height Canvas height in rows.
- * @return Inclusive row bounds covering the band.
+ * @return Inclusive row bounds, with y_min > y_max for an empty intersection.
  */
 inline Bounds phi_bounds_to_rows(float phi_min, float phi_max,
                                  int virtual_height, int height) {
@@ -1244,7 +1245,7 @@ inline Bounds phi_bounds_to_rows(float phi_min, float phi_max,
  * @tparam H Canvas height in rows.
  * @param phi_min Lower polar-angle edge of the band (radians).
  * @param phi_max Upper polar-angle edge of the band (radians).
- * @return Inclusive row bounds covering the band.
+ * @return Inclusive row bounds, with y_min > y_max for an empty intersection.
  */
 template <int H>
 inline Bounds phi_bounds_to_rows(float phi_min, float phi_max) {

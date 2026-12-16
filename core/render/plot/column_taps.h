@@ -83,7 +83,7 @@ struct ColumnTapSample {
 /** @brief Plots a sample's taps in one column, moved to that column's time.
  * @tparam W Canvas width.
  * @param state The edge's walk.
- * @param sample The sample's position, time and motion.
+ * @param sample The sample's position, time and arc fraction.
  * @param column Wrapped tap column.
  * @param at The column's sweep fraction.
  * @param color,age,alpha Registers at @p at. */
@@ -175,7 +175,7 @@ HS_HOT_FLASH_MEMBER void splat_seam_taps(const ColumnWalk<W> &state,
  *         of it at that column's time.
  * @tparam W,H Canvas dimensions.
  * @param state The edge's walk.
- * @param sample The sample's position, time and motion.
+ * @param sample The sample's position, time and arc fraction.
  * @param f The sample's registers. */
 template <int W, int H>
 HS_HOT_FLASH_MEMBER void splat_owned_taps(const ColumnWalk<W> &state,

@@ -376,7 +376,7 @@ public:
     return reinterpret_cast<const BranchBlockHeader *>(pool_buf + off);
   }
 
-  /** @return Current maximum members per Scan run. */
+  /** @return Current maximum nodes per Scan run. */
   uint8_t scan_run_limit_value() const { return scan_run_limit; }
 
   /** @return Current maximum joined children per Scan group. */

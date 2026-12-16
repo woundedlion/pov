@@ -2653,7 +2653,6 @@ private:
         return {1.0f, 0.0f};
       return ornamental_or_variable_profile(i);
     };
-    // The single, paired and layered paths share this shader on the device.
     const auto strand_value = [&](int i, StrandProfile profile, float hole)
                                   HS_HOT_FLASH_MEMBER -> float {
       // A fragment transfer can replace the field without reading its shading.
@@ -2714,7 +2713,7 @@ private:
       return true;
     };
 
-    // Fast path: single nearby strand (most lit pixels) has no crossings.
+    // A single nearby strand has no crossings.
     if (near_count == 1) {
       float a0 = 0.0f;
       float v0 = 0.0f;

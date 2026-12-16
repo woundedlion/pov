@@ -1,6 +1,8 @@
 """Generate phantasm.kicad_sch — PHANTASM per-segment carrier board.
 
-Run from this directory:  python board.py
+From the repository root, regenerate the rev 1.2 schematic with
+    python hardware/phantasm/gen/board.py --revision 1.2 --force
+
 Writes the project files into hardware/phantasm/<revision>/.
 Requires KiCad's stock symbol libs (see sexp.KICAD_SHARE / env KICAD_SYMBOL_DIR).
 

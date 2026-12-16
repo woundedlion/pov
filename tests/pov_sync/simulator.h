@@ -1008,8 +1008,7 @@ inline void test_sim_emi() {
   const int32_t PPM[4] = {0, 20, -30, 5};
   Sim sim(cfg, 4, PPM);
 
-  // Isolated spurious edges on board 1, away from boundaries: each is a valid
-  // HALF symbol the LOCKED gate must reject.
+  // Edges clear of beacon trains form lone HALF symbols the LOCKED gate rejects.
   uint32_t lcg = 12345;
   for (int k = 8; k < 40; ++k) {
     lcg = lcg * 1664525u + 1013904223u;
@@ -1027,7 +1026,7 @@ inline void test_sim_emi() {
   HS_EXPECT_TRUE(run_to_master_column(sim, 72));
 
   const Telemetry &tm1 = sim.boards[1].board.telemetry_snapshot();
-  HS_EXPECT_GT(tm1.symbols_rejected_gate, 20u); // isolated EMI all rejected
+  HS_EXPECT_GT(tm1.symbols_rejected_gate, 20u); // isolated EMI rejected
   const Telemetry &tm2 = sim.boards[2].board.telemetry_snapshot();
   HS_EXPECT_GE(tm2.symbols_discarded_invalid, 2u); // corrupted bursts dropped
   HS_EXPECT_GE(
@@ -1194,7 +1193,7 @@ inline void test_sim_reboot(const Config &cfg) {
                content(sim.boards[0].board).rev_in_effect & 63);
 }
 
-// ── Scenario: forged plausible burst (§8.4 spurious-flip hole, closed) ──────
+// ── Scenario: forged plausible burst (§8.4) ────────────────────────────────
 
 /**
  * @brief Verifies the forged-plausible-burst defense (§8.4): the strongest

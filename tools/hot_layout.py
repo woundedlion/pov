@@ -681,7 +681,11 @@ class Program:
         return found
 
     def hot_sets(self, effects: list[str]) -> dict[str, EffectHotSet]:
-        """Per-effect hot sets and separate column checks for `COLUMN_CALLEES`."""
+        """Per-effect hot sets and separate column checks for `COLUMN_CALLEES`.
+
+        In both sets, placement orders `sample_impl` local functions after
+        other members without changing their rank for gating.
+        """
         driver = self.roots(DRIVER_CLASSES)
         sets = {}
         for effect in effects:

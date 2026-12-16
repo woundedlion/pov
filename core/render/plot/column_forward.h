@@ -153,7 +153,11 @@ struct ForwardPoint {
  * measurement of the same local points, such as the end's first sample or
  * the start of a chained edge. An optional endpoints.max_displacement(edge)
  * bounds both unit endpoints' distances from their frame-end directions
- * over the entire frame, in radians. The object borrows its arguments.
+ * over the entire frame, in radians. If present, endpoints.validate(edge)
+ * runs once per edge before its endpoints are read. For nonstatic endpoints
+ * with sweep-time sampling, endpoints.moving() defaults to true. A false
+ * result holds the local frame-end arc for the entire frame.
+ * The object borrows its arguments.
  */
 template <int W, int H, typename PipelineT, typename Endpoints,
           typename Ahead = PoseAhead>

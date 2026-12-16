@@ -303,7 +303,8 @@ struct PolygonSolidTable {
   /** @return Whether the faces use a triangular fan around the centroid. */
   bool catalan() const { return solid >= KnotworkSolid::TRIAKIS_TETRAHEDRON; }
 
-  /** @brief Resets all cached face tables and metadata to empty defaults. */
+  /** @brief Resets face tables and metadata, leaving `cells` and `vertices`
+   * for the builder. */
   HS_FLASH_MEMBER void reset() {
     faces.fill({});
     antipodes.fill({});
@@ -729,7 +730,7 @@ struct RibbonPolyline {
       points{};         ///< Polyline vertices.
   uint8_t segments = 0; ///< Active segment count; zero marks an unused line.
   uint16_t corners = 0; ///< Protected interior turns, by vertex index.
-  // Store exact extrema by index to leave the cache space for cubic slopes.
+  // Exact extrema, by point index.
   uint8_t min_x = 0; ///< Leftmost point.
   uint8_t max_x = 0; ///< Rightmost point.
   uint8_t min_y = 0; ///< Lowest point.
@@ -1656,7 +1657,8 @@ struct FaceWeave {
     }
   }
 
-  /** @brief Resets all cached weave geometry, height LUTs, and crossing masks. */
+  /** @brief Clears active strands, heights and crossing masks, leaving
+   * `bends` and `center_scale` for the builder. */
   HS_FLASH_MEMBER void reset() {
     shape = {};
     relax_radius = 0.0f;

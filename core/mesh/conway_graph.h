@@ -391,8 +391,8 @@ constexpr int edges_from(int node, uint8_t *out) {
   return n;
 }
 
-// Degree pins: every node is covered; the five truncated forms sit between a
-// seed and its ambo, the six out-and-back leaves are leaves.
+// The five truncated forms sit between a seed and its ambo.
+// The six out-and-back nodes have degree 1.
 static_assert(node_degree(TRUNCATED_TETRAHEDRON) == 2 &&
               node_degree(TRUNCATED_CUBE) == 2 &&
               node_degree(TRUNCATED_OCTAHEDRON) == 2 &&

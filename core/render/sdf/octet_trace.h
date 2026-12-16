@@ -370,8 +370,7 @@ retain_octet_crossing(const OctetWalk4 &state, float sign,
     if (bounds[c] > threshold)
       continue;
     float across = residual[pair.i] - sign * residual[pair.j];
-    // |across| <= 1, and ties round to even: -1, 0 or 1 as the
-    // strict half-way comparisons give.
+    // |across| <= 1 limits the shift to -1, 0 or 1. Ties round to 0.
     const float shift = rintf(across);
     across -= shift;
     const float transverse =

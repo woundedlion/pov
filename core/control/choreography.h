@@ -43,8 +43,8 @@
  *   `PRESET_ROW` hook binding with `PRESET_IDS` naming its rows. `PRESETS` may
  *   also supply `PRESET_IDS`. With none of these the effect has a single preset.
  *
- * `Derived` calls `begin_choreography()` once from init() and
- * `step_choreography()` every frame.
+ * `Derived` calls `begin_choreography()` once from init(), then either calls
+ * `step_choreography()` every frame or `advance_preset()` on its own schedule.
  *
  * `Control::HookBinding` registers hooks with signature and declaration
  * ownership checks at construction.

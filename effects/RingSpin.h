@@ -17,7 +17,6 @@
 #include "core/engine/engine.h"
 #include "core/render/filter/pipeline.h"
 
-// Unit-test accessor for the ring pool's orientations and stroke geometry.
 namespace hs_test {
 namespace effects_tests {
 struct RingSpinWhiteBox;

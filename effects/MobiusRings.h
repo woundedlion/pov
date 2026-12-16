@@ -18,7 +18,6 @@
 #include "core/render/placement.h"
 #include <memory>
 
-// Numeric geometry test accessor.
 namespace hs_test {
 namespace effects_tests {
 struct MobiusRingsWhiteBox;
@@ -155,8 +154,6 @@ public:
   }
 
 private:
-  // Test seam: reaches the conformal-radius pole branch and the
-  // counter-rotation singularity guard.
   friend struct ::hs_test::effects_tests::MobiusRingsWhiteBox;
 
   static constexpr int CURVE_SIDES = W / 4;

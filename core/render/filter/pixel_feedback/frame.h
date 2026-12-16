@@ -336,9 +336,8 @@ inline __attribute__((always_inline)) void Feedback<W, H>::populate_warp_field(
         const WarpControl b = controls[longitude.right];
         const float bx = unwrap_near(b.x, a.x, WRAP_PERIOD);
         const int index = field_y * grid.columns + coarse_x;
-        // Keep the stored offset canonical: the seam correction can lift the
-        // interpolant a full period out, past both the int16_t range and the
-        // single-step wrap sample_bilinear contracts for.
+        // Seam correction can exceed both the int16_t range and the
+        // single-step wrap range of `sample_bilinear_prev`.
         const float offset_x =
             unwrap_near(hs::lerp(static_cast<float>(a.x), bx, longitude.mix),
                         0.0f, WRAP_PERIOD);

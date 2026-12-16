@@ -263,6 +263,7 @@ consteval bool warp_policy_callable() {
  * @tparam Policy Policy being checked.
  * @tparam Input Carrier the policy reads.
  * @tparam FrameState Frame state of the binding.
+ * @tparam Result Expected return type.
  * @return True when the call is well formed.
  */
 template <typename Policy, typename Input, typename FrameState,
@@ -1047,6 +1048,7 @@ struct Transfer
   /**
    * @brief Replaces the field value with the transferred one.
    * @tparam Binding Binding of the pipeline.
+   * @tparam FieldT Field carrier.
    * @param input Field carrier.
    * @param frame Frame state.
    * @param prepared This frame's `prepare` result.
@@ -1102,6 +1104,7 @@ struct ApplyCoverage
   /**
    * @brief Multiplies the value-dependent factor into the coverage.
    * @tparam Binding Binding of the pipeline.
+   * @tparam FieldT Field carrier.
    * @param input Field carrier.
    * @param frame Frame state.
    * @param prepared This frame's `prepare` result.
@@ -1145,6 +1148,7 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
 
   /** @brief Tries the policy's optional cached shared color base.
    * @tparam Binding Pipeline binding.
+   * @tparam FieldT Field carrier.
    * @param input Shared field coordinates.
    * @param frame Frame context.
    * @param prepared Prepared policy state.
@@ -1180,6 +1184,7 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
   /**
    * @brief Colorizes the field carrier.
    * @tparam Binding Binding of the pipeline.
+   * @tparam FieldT Field carrier.
    * @param input Field carrier.
    * @param frame Frame state.
    * @param prepared This frame's `prepare` result.
@@ -1208,6 +1213,7 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
 
   /** @brief Finishes a terminal policy that returns a complete color.
    * @tparam Binding Pipeline binding.
+   * @tparam FieldT Field carrier.
    * @param input Field carrier.
    * @param frame Frame state.
    * @param prepared Prepared color policy.
@@ -1247,6 +1253,7 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
   }
   /** @brief Selects one immutable color endpoint.
    * @tparam Binding Pipeline binding.
+   * @tparam FieldT Field carrier.
    * @param input Input carrier.
    * @param frame Frame context.
    * @param prepared Prepared policy state.
@@ -1276,6 +1283,7 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
 
   /** @brief Colorizes both immutable endpoints with shared field controls.
    * @tparam Binding Pipeline binding.
+   * @tparam FieldT Field carrier.
    * @param input Shared field carrier.
    * @param frame Frame context.
    * @param prepared Prepared policy state.

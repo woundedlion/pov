@@ -445,7 +445,7 @@ template <typename FX> inline void document_render_parity() {
                                             PARITY_CHANNEL_TOLERANCE<FX>);
 }
 
-/** @brief GridWorms parity uses a fixture that aligns its twist clocks. */
+/** @brief GridWorms parity uses its own camera and column-time comparison. */
 template <> inline void document_render_parity<GridWorms<SMALL_W, SMALL_H>>() {}
 /** @brief KaleidoscopeMelt parity uses effect-specific alpha tolerances. */
 template <>

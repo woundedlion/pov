@@ -114,14 +114,22 @@ public:
 protected:
   SphereTilingStore() = default;
 
+  /// Registry sentinel for an empty edge block.
   static constexpr uint8_t NO_SOLID = UINT8_MAX;
+  /// Fractional clearance inside the narrow index's outer angle.
   static constexpr float THIN_BAND_MARGIN = 1.0e-4f;
 
+  /// Persistent storage for the selected solid's edge data.
   alignas(std::max_align_t) std::array<uint8_t, BYTES> block;
+  /// Views into the occupied part of the block.
   SphereTilingGeometry geometry;
+  /// Registry ordinal of the resident solid, or NO_SOLID.
   uint8_t built = NO_SOLID;
+  /// Arc and candidate encoding of the resident geometry.
   EdgeEncoding built_records = EdgeEncoding::STORED;
+  /// Whether the resident edge index covers thin bands only.
   bool narrow_built = false;
+  /// Whether the preceding frame fit the narrow index.
   bool previous_thin = false;
 };
 

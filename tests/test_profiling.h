@@ -859,7 +859,7 @@ inline void test_sampled_cycle_scope_bounds_and_nesting() {
   HS_EXPECT_EQ(after.count, 1u);
 }
 
-/** @brief ISR scope destruction records the host clock interval. */
+/** @brief ISR scope destruction records one invocation with zero host cycles. */
 inline void test_isr_cycle_scope_records_interval() {
   hs::IsrCycleStats stats;
   {

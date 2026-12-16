@@ -899,10 +899,8 @@ inline math::Vector opposed_seam_warp(const math::Vector &v,
 
 /**
  * @brief Verifies a longitude-only warp samples its own latitude row.
- * @details populate_warp_field's seam correction can lift an interpolated
- * offset past the [-W, 2W) domain sample_bilinear contracts for; the resulting
- * out-of-range column index walks the flat framebuffer into a neighbouring row.
- * The band count and opposing step place a control pair at that extreme.
+ * @details Seam correction can push the column outside the [-W, 2W) domain
+ * of `sample_bilinear_prev` and into a neighbouring framebuffer row.
  */
 inline void test_feedback_seam_warp_keeps_its_latitude_row() {
   constexpr int W = 288, H = 32;
@@ -1312,7 +1310,8 @@ inline void test_feedback_custom_color_receives_elapsed_fade() {
   }
 }
 
-/** @brief Plain and seam-wrapping feedback clips match a full warp inside their band. */
+/** @brief X clips match a full warp within their band outside dense infill
+ *         rows, which the clips leave unfiltered in longitude. */
 inline void test_feedback_x_clips_match_full_frame() {
   constexpr int W = 64, H = 32;
   using Geometry = math::DisplayGeometry<H>;

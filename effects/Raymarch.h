@@ -580,8 +580,7 @@ private:
       float aa_width = minor_r * params.aa_mult;
       // Coverage runs aa_width past the surface, so the cull sphere must too.
       float bounds_radius = scale * UNIT_BOUNDS + aa_width;
-      // Volume::draw's widest band test is min_behind < 2*aa_width, so the
-      // cheap bound only has to be accurate above that.
+      // Distances must be accurate out to twice the AA width.
       const SDF::Torus base{major_r, minor_r};
       const SDF::WarpedVolume torus{
           base, SDF::Warp::TorusTwist{twist_n, twist_amp, base},

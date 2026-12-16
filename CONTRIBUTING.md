@@ -117,8 +117,10 @@ it.
 
 Host tooling and Git hooks require Python 3.11 or newer. Set `HS_PYTHON` to
 select the interpreter used by `just` and the pre-commit and post-commit hooks.
-The pre-push local CI jobs run `python` from `PATH`. CI uses the version
-pinned in `tools/build_pins.py`.
+Pre-push jobs that run through `just` or scripts that honour `HS_PYTHON`
+also use that interpreter. Other jobs run `python` from `PATH`. Both
+interpreters need the locked tools. CI uses the version pinned in
+`tools/build_pins.py`.
 Install the combined host tool locks with
 `python -m pip install --require-hashes -r requirements/dev.txt`;
 `just setup` repeats that install, verifies Node, and installs this repository's
@@ -167,7 +169,8 @@ protected branch's `CI green` status is the authoritative correctness gate.
   (`wasm-smoke`), or another available job with
   `bash tools/local_ci.sh --commit <sha> -- <job>...`. The focused Clang 22
   fast-math suite is also available as `fastmath-smoke` on Linux.
-  By default, the PCB and Python suites run only when the commit changes one of their inputs.
+  By default, each of the PCB and Python suites runs when one of its inputs
+  has changed since the merge base with `origin/master` or the diff fails.
   The PCB job runs before the concurrent lanes to isolate KiCad from native
   compilation. The native and Python jobs run alongside the remaining checks.
   `CMAKE_BUILD_PARALLEL_LEVEL` and `HS_PYTHON_TEST_WORKERS` cap their fan-out.

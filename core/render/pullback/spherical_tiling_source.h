@@ -43,7 +43,7 @@ blend_tiling_edges(SphereTilingEdgeValue from, SphereTilingEdgeValue to,
 
 namespace detail {
 
-/// Display names in flattened solid registry order.
+/// Kebab-case ids in flattened solid registry order.
 inline constexpr auto TILING_SOLID_NAMES = [] {
   constexpr size_t LONGEST = [] {
     size_t length = 0;

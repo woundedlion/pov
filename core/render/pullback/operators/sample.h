@@ -712,6 +712,7 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
 
   static void advance(State &, const Params &) {}
 
+  /// @return True for every field. A column prepares a single knotwork recipe.
   static constexpr bool temporal_hold_field(uint16_t) { return true; }
 
   static Prepared prepare(const FrameContext &, const Params &params,

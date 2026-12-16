@@ -116,8 +116,7 @@ inline ChainPeaks replay_build_chain(const char *name,
   MeshPaletteBank bank;
   bank.bake_all(persistent_arena);
 
-  // Seed solid: persistent PolyMesh plus the compiled/classified carousel
-  // slot, exactly as spawn_shape prepares them.
+  // Persistent seed mesh and its compiled, classified state.
   PolyMesh cur;
   MeshState seed_slot;
   hs::generate(persistent_arena, [&](Arena &target, Arena &a, Arena &b) {
@@ -162,8 +161,7 @@ inline ChainPeaks replay_build_chain(const char *name,
   std::vector<int> full_topo;
   const OpLeg::Landing *prev_landing = nullptr;
   PolyMesh next;
-  // A hankin leg's endpoint lives in scratch_a until the boundary evacuates
-  // it, as finish_build_leg does; each rebuild rewinds to this mark.
+  // Each Hankin endpoint occupies scratch space until the leg boundary.
   const size_t endpoint_mark = scratch_arena_a.get_offset();
 
   for (size_t k = 0; k < count; ++k) {
@@ -182,9 +180,7 @@ inline ChainPeaks replay_build_chain(const char *name,
         prev_pal_buf[f] = carried_to[f];
     }
 
-    // Eager clean endpoint, exactly as start_build_leg derives it (for the
-    // ambo leg: the AMBO mesh, never the swept truncate form). A hankin step
-    // builds none: its leg rebuilds its own arrival once it has run.
+    // Ambo lands on the clean mesh. Hankin builds its endpoint after the sweep.
     const bool hankin_step = steps[k].op == Solids::Op::HANKIN;
     OpLeg::BookendClasses bookend;
     if (!hankin_step) {
@@ -349,9 +345,7 @@ inline ChainPeaks replay_build_chain(const char *name,
       full_topo.assign(full.topology.begin(), full.topology.end());
     }
 
-    // Mirror finish_build_leg's boundary compaction: only the endpoint the
-    // next leg sweeps from crosses the reset. The last leg's landing is left
-    // standing for the final swap.
+    // Only the next seed survives a reset. The final swap uses the last landing.
     if (k + 1 < count) {
       Persist<PolyMesh> pn(next, scratch_arena_b, persistent_arena);
       cur = PolyMesh();

@@ -745,7 +745,7 @@ struct Volume {
     math::Vector ro(pp_x - vd.x * start_offset, pp_y - vd.y * start_offset,
                     pp_z - vd.z * start_offset);
 
-    // Only the origin is transformed per pixel; local_vd is shared.
+    // The local ray direction is constant per placement.
     if constexpr (COLUMNS)
       local_ro = column->to_local.apply(ro - column->center);
     else
@@ -816,7 +816,8 @@ struct Volume {
     float bounds_r2 = bounds_radius * bounds_radius;
 
     // Scalar ray progress requires a unit local direction and origin-centered
-    // bounds. The local direction is shared across all pixels.
+    // bounds. Fixed draws share `ray_local` across pixels. Column draws use
+    // each column's `local_vd`.
     auto [local_bc, ray_local] = shape.ray_to_local(bounds_center, ray);
     HS_CHECK(fabsf(ray_local.x * ray_local.x + ray_local.y * ray_local.y +
                    ray_local.z * ray_local.z - 1.0f) < math::TOLERANCE,

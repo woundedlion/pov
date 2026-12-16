@@ -559,6 +559,7 @@ struct PaletteGapPosition {
   float phase; ///< Fraction of the complete cycle.
   float pos;   ///< Position in lit-run lengths.
 
+  /// @return True from the end of the lit run until the cycle wraps.
   bool in_gap() const { return pos >= 1.0f; }
 };
 
