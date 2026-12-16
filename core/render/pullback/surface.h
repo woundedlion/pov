@@ -562,9 +562,8 @@ __attribute__((always_inline)) inline math::Vector
 curl_field(const math::Vector &input, const FastNoiseLite &noise,
            math::NoiseBasis basis, math::TangentLimit limit, float scale,
            const math::Vector &loop_offset) {
-  const math::Vector q =
-      math::noise_sphere_coordinate(input, scale, loop_offset);
-  return math::sample_curl_tangent(noise, basis, q, input, limit);
+  return DynamicCurlNoiseField{noise, basis, limit, scale, loop_offset}
+      .velocity(input);
 }
 
 /**
