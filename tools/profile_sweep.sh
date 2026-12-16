@@ -90,6 +90,7 @@ check)
   exit 0
   ;;
 g1_ship)
+  run NeuralStorm profile 72 16
   run Galaxies profile 60 16
   run BZReactionDiffusion profile 60 32
   run Fishbowl profile 60 32
