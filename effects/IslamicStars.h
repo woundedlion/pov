@@ -536,7 +536,7 @@ private:
         Scan::motion_bound(path, base_state.vertices.size(), ripple_gen);
     Scan::ColumnBasis column_basis = Scan::prepare_column_basis<W, H>(
         scratch_arena_a, orientation,
-        previous_phase != phase || Scan::mesh_motion_active<W>(bound));
+        previous_phase != phase || Scan::mesh_motion_possible<W>(bound));
     Scan::select_mesh_visibility<W, H>(
         canvas.clip(), base_state, OrientTransformer(orientation),
         Scan::visibility_reach(ripple_gen, bound), scratch_arena_a,
@@ -625,7 +625,7 @@ private:
     const size_t count = mesh.vertices.size();
     Scan::ModelPath path = Scan::ModelPath::of(mesh.vertices.data(), sh);
     const float bound = Scan::motion_bound(path, count, ripple_gen);
-    const bool active = Scan::mesh_motion_active<W>(bound);
+    const bool active = Scan::mesh_motion_possible<W>(bound);
     // A leg moving vertex by vertex places from its own path; otherwise the
     // scan keeps the current endpoint's model-space vertices, packed.
     if (active && !path.leg) {

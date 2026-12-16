@@ -379,6 +379,15 @@ HS_HOT_FLASH_MEMBER inline float max_vertex_arc(const math::Vector *previous,
   return acosf(hs::clamp(min_cos, -1.0f, 1.0f));
 }
 
+/** @brief Whether a mesh's motion bound warrants measuring vertex steps.
+ * @tparam W Display width.
+ * @param bound Upper bound on the largest vertex step, in radians.
+ * @return True with temporal sampling enabled and possible non-held motion. */
+template <int W> HS_HOT_INLINE bool mesh_motion_possible(float bound) {
+  return !Spacetime::flat_surface() &&
+         bound * (W / math::TWO_PI_F) > HELD_VERTEX_PIXELS;
+}
+
 /**
  * @brief Whether a frame's mesh motion uses capture-time deformation.
  * @tparam W Display width.
@@ -386,9 +395,8 @@ HS_HOT_FLASH_MEMBER inline float max_vertex_arc(const math::Vector *previous,
  * @return True with temporal sampling enabled for a non-held, non-jump step.
  */
 template <int W> HS_HOT_FLASH_MEMBER bool mesh_motion_active(float arc) {
-  const float pixels = arc * (W / math::TWO_PI_F);
-  return !Spacetime::flat_surface() && pixels > HELD_VERTEX_PIXELS &&
-         pixels <= MAX_VERTEX_MOTION_PIXELS;
+  return mesh_motion_possible<W>(arc) &&
+         arc * (W / math::TWO_PI_F) <= MAX_VERTEX_MOTION_PIXELS;
 }
 
 /** @brief Angular bounds margin for a mesh scan.

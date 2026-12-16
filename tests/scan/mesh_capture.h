@@ -377,6 +377,48 @@ inline void test_ripple_interior_motion_plan() {
   });
 }
 
+/** @brief Separated crests can exceed the jump bound in sum while each vertex moves smoothly. */
+inline void test_ripple_separated_motion_plan() {
+  constexpr int W = 288, H = 144;
+  struct Pool {
+    std::array<Animation::RippleParams, 3> waves;
+    int active_count() const { return static_cast<int>(waves.size()); }
+    const Animation::RippleParams &active_params(int i) const {
+      return waves[i];
+    }
+  } pool;
+  const auto source = ripple_face_source(0.4f);
+  for (size_t i = 0; i < source.size(); ++i) {
+    auto &wave = pool.waves[i];
+    wave.center = math::Y_AXIS;
+    wave.phase = wave.previous_phase = acosf(source[i].y);
+    wave.previous_amplitude = 0.0f;
+    wave.amplitude = 0.07f;
+    wave.thickness = 0.1f;
+    wave.decay = 0.0f;
+    wave.sync();
+  }
+  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
+  MeshState mesh;
+  build_single_face(mesh, source.size(), [&](size_t i) {
+    auto v = source[i];
+    for (const auto &wave : pool.waves)
+      v = ripple_params_transform(v, wave);
+    return v;
+  });
+  const Scan::ModelPath path{source.data()};
+  const float bound = Scan::motion_bound(path, source.size(), pool);
+  HS_EXPECT_GT(bound * W / math::TWO_PI_F, Scan::MAX_VERTEX_MOTION_PIXELS);
+  HS_EXPECT_TRUE(Scan::mesh_motion_active<W>(Scan::max_vertex_arc(
+      source.data(), mesh.vertices.data(), source.size())));
+  render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
+    const auto plan = Scan::plan_motion<W>(canvas, mesh, path, bound, pool,
+                                           Scan::EndpointCamera::none(),
+                                           scratch_arena_b, scratch_arena_a);
+    HS_EXPECT_TRUE(plan.active);
+  });
+}
+
 /** @brief A displaced crest retains the reach of its narrow source band. */
 inline void test_ripple_displaced_motion_plan() {
   constexpr int W = 288, H = 144;

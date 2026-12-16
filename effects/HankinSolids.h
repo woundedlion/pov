@@ -441,7 +441,7 @@ private:
     const Scan::NoRipples ripples;
     const size_t count = mesh.vertices.size();
     const float bound = Scan::motion_bound(path, count, ripples);
-    const bool active = Scan::mesh_motion_active<W>(bound);
+    const bool active = Scan::mesh_motion_possible<W>(bound);
     ScratchScope scratch_a_guard(scratch_arena_a);
     ScratchScope scratch_b_guard(scratch_arena_b);
     const Scan::ColumnBasis column_basis = Scan::prepare_column_basis<W, H>(

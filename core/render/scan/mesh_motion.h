@@ -563,7 +563,7 @@ HS_HOT_INLINE void deform_planned(Canvas &canvas, MeshState &mesh,
  * @param known The last frame's endpoints when they are this frame's start
  *        (EndpointHistory::start_of()), or null; @p path must hold still.
  * @return Inactive with temporal sampling off, when no visible face moves,
- *         or when motion exceeds MAX_VERTEX_MOTION_PIXELS.
+ *         or when measured vertex motion exceeds MAX_VERTEX_MOTION_PIXELS.
  * @details The faces the clip can see with a moving vertex are picked; the
  * largest vertex motion activates deformation. A picked face whose vertices
  * all move at most HELD_VERTEX_ARC draws once. For coincident endpoints,
@@ -579,7 +579,7 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
   HS_CHECK(!known || !path.moves(),
            "plan_motion: a recorded start needs a still model path");
   MotionPlan plan;
-  if (!mesh_motion_active<W>(bound))
+  if (!mesh_motion_possible<W>(bound))
     return plan;
   const float leg_arc = bound - ripple_arc(ripples);
   const size_t count = mesh.vertices.size();
