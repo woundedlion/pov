@@ -95,6 +95,7 @@ namespace effect_identities {
   X(ChromaticLichen, "chromatic-lichen", "chromatic-lichen")                   \
   X(Comets, "comets", "Comets")                                                \
   X(CosmicEyeball, "cosmic-eyeball", "cosmic-eyeball")                         \
+  X(CurlFlow, "curl-flow", "curl-flow")                                        \
   X(DisplacementField, "displacement-field", "DisplacementField")              \
   X(DreamBalls, "dream-balls", "DreamBalls")                                   \
   X(Dynamo, "dynamo", "Dynamo")                                                \

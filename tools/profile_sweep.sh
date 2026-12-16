@@ -128,6 +128,7 @@ g5_ship)
   # The wrap marker falls in the final fade, outside the timed show.
   run HyperLattice profile 308 16
   run ChromaticLichen profile 60 32
+  run CurlFlow profile 60 32
   run MermaidSkin profile 60 32
   run AshCloud profile 60 32
   run Involution profile 60 32

@@ -16,6 +16,7 @@
 #include "effects/AshCloud.h"
 #include "effects/ChromaticLichen.h"
 #include "effects/CosmicEyeball.h"
+#include "effects/CurlFlow.h"
 #include "effects/Filigree.h"
 #include "effects/GridSpace.h"
 #include "effects/GridWarp.h"

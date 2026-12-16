@@ -49,6 +49,7 @@ constexpr std::array IDENTITY_GOLDENS{
     IdentityGolden{"Comets", "comets", "Comets", 0x20CC05B1BB853C06ULL},
     IdentityGolden{"CosmicEyeball", "cosmic-eyeball", "cosmic-eyeball",
                    0xC66D1C858490A981ULL},
+    IdentityGolden{"CurlFlow", "curl-flow", "curl-flow", 0xF97BB16D59546703ULL},
     IdentityGolden{"DisplacementField", "displacement-field",
                    "DisplacementField", 0x66DEEE04DCD50C4FULL},
     IdentityGolden{"DreamBalls", "dream-balls", "DreamBalls",

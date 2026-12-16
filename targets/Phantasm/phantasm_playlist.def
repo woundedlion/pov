@@ -11,6 +11,7 @@
 
 show(ForkFest, 60)
 show(Knotwork)
+show(CurlFlow, 60)
 show(RiverStones)
 show(Filigree)
 show(LiquidWindows, 60)

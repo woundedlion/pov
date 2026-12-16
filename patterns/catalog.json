@@ -8,6 +8,7 @@
     "grid-space": "grid_space.shader.json",
     "kaleidoscope-melt": "kaleidoscope_melt.shader.json",
     "chromatic-lichen": "chromatic_lichen.shader.json",
+    "curl-flow": "curl_flow.shader.json",
     "mermaid-skin": "mermaid_skin.shader.json",
     "jewel-melt": "jewel_melt.shader.json",
     "ash-cloud": "ash_cloud.shader.json",
@@ -59,6 +60,10 @@
       {
         "effect_id": "chromatic-lichen",
         "display_name": "Chromatic Lichen"
+      },
+      {
+        "effect_id": "curl-flow",
+        "display_name": "CurlFlow"
       },
       {
         "effect_id": "mermaid-skin",

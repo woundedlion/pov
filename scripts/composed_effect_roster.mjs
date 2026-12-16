@@ -6,6 +6,7 @@ export const SHADER_DOCUMENT_EFFECTS = Object.freeze([
   'ash-cloud',
   'chromatic-lichen',
   'cosmic-eyeball',
+  'curl-flow',
   'filigree',
   'grid-space',
   'grid-warp',
