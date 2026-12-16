@@ -286,8 +286,8 @@ struct Star : CapBoundedLeaf<Star> {
     const float radius = star.corner_radius();
     HS_CHECK(radius > 0.0f, "SDF Star: radius must be positive");
     sectors = SectorFold::make(sides, star.phase_origin);
-    float outer_radius = radius * (math::PI_F / 2.0f);
-    float inner_radius = outer_radius * STAR_INNER_RATIO;
+    const float outer_radius = star.corner_polar();
+    const float inner_radius = star.inner_polar();
     float angle_step = math::PI_F / sides;
 
     float v_t = outer_radius;

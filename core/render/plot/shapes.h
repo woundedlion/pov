@@ -1382,8 +1382,7 @@ public:
       m10 = math::dot(corner_basis.u, edge_chart.w);
       m11 = math::dot(corner_basis.w, edge_chart.w);
     }
-    const float outer = star.corner_polar();
-    const float chart_radius[2] = {outer, outer * STAR_INNER_RATIO};
+    const float chart_radius[2] = {star.corner_polar(), star.inner_polar()};
     float cos_theta = cosf(star.phase_origin);
     float sin_theta = sinf(star.phase_origin);
     for (int i = 0; i < star.sides * 2; ++i) {
