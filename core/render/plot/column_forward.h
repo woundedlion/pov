@@ -619,7 +619,9 @@ private:
     const auto &clip = canvas.render_x_clip();
     if (sizeof(TimedArc) * TIMES + alignof(TimedArc) <= lend) {
       times = scratch_arena_b.allocate_n<TimedArc>(TIMES);
-      constexpr float PAD = math::RADIANS_PER_COLUMN<W> + 0.01f;
+      constexpr float PAD =
+          math::RADIANS_PER_COLUMN<W> +
+          2.0f * static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
       constexpr bool HAS_BOUND = requires { endpoints.max_displacement(edge); };
       [[maybe_unused]] float bound = 0.0f;
       if constexpr (HAS_BOUND)
@@ -633,8 +635,7 @@ private:
                       !PipelineT::has_world_stage && W % 4 == 0) {
           if (!ahead.poses) {
             // Both arms share a meridian plane. A minor arc stays on the
-            // same side if both ends clear it by the tap width. Allow
-            // 0.01 for fast_atan2 (~0.0038 rad) and interpolation error.
+            // same side if both ends clear the padded tap width.
             using LUT = math::TrigLUT<W, H>;
             if (!LUT::initialized)
               LUT::init();
