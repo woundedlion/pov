@@ -549,11 +549,12 @@ private:
   /**
    * @brief Keeps the previous frame's noise table before the next bake.
    * @param previous_phase Noise phase of the previous frame.
-   * @details The table is history only when it was baked at that phase and
-   * the current scale; otherwise slabs shade the current table alone.
+   * @details A phase change retains the previous bake only if its phase
+   * and scale match the previous phase and current scale.
    */
   void retain_color_noise(float previous_phase) {
-    noise_history = color_noise_cache.identity.phase == previous_phase &&
+    noise_history = color_noise_phase != previous_phase &&
+                    color_noise_cache.identity.phase == previous_phase &&
                     color_noise_cache.identity.scale == params.noise_scale;
     if (noise_history)
       std::memcpy(previous_noise_lut, color_noise_lut,

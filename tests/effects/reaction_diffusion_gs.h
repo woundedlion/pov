@@ -100,6 +100,7 @@ inline void test_gs_shared_noise_palette_modifiers() {
   GSWhiteBox::advance_color_noise(gs);
   const float still = GSWhiteBox::color_noise(gs, math::X_AXIS);
   GSWhiteBox::advance_color_noise(gs);
+  HS_EXPECT_FALSE(GSWhiteBox::noise_history(gs));
   HS_EXPECT_EQ(GSWhiteBox::noise_phase(gs), 0.0f);
   HS_EXPECT_EQ(GSWhiteBox::color_noise(gs, math::X_AXIS), still);
   GSWhiteBox::set_color_params(gs, 0.001f, 2.0f, 0.35f, 0.25f);
