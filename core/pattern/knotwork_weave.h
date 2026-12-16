@@ -58,6 +58,24 @@ inline constexpr const char *KNOTWORK_SOLID_IDS[] = {
     "disdyakis-triacontahedron",
     "pentagonal-hexecontahedron"};
 static_assert(std::size(KNOTWORK_SOLID_IDS) == Solids::BASE_MESH_COUNT);
+static_assert(
+    []() consteval {
+      for (size_t i = 0; i < Solids::BASE_MESH_COUNT; ++i) {
+        const char *id = KNOTWORK_SOLID_IDS[i];
+        for (const char *label = Solids::BASE_MESH_OPTIONS[i]; *label;
+             ++label) {
+          char c = *label;
+          if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+          if (*id++ != (c == ' ' ? '-' : c))
+            return false;
+        }
+        if (*id)
+          return false;
+      }
+      return true;
+    }(),
+    "KNOTWORK_SOLID_IDS must match BASE_MESH_OPTIONS in order");
 
 /** @brief Ribbon curvature style of spherical polygon knotwork. */
 enum class KnotworkCurve : uint8_t {
