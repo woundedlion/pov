@@ -2772,23 +2772,25 @@ private:
           fmaxf(0.018f, next_base_arc * len_scale * jit_len * mod_len);
 
       const bool child_leader = parent.is_relay_leader() && !spawned_leader;
-      spawned_leader = true;
-      launch_chain(parent.pos, ch,
-                   {.target_arc = target_arc,
-                    .base_arc = next_base_arc * len_scale,
-                    .generation = next_depth,
-                    .energy = next_energy,
-                    .speed_scale = next_speed,
-                    .root_hue = parent.root_hue,
-                    .chirality = static_cast<int8_t>(k % 2u == 0u ? 1 : -1),
-                    .node_seed = c_seed,
-                    .start_q8 = split_q8,
-                    .budget_edges = 768u,
-                    .can_apical_split = true,
-                    .is_relay_leader = child_leader,
-                    .relay_gen = parent.relay_gen,
-                    .parent = link,
-                    .initial_ang_vel = parent.ang_vel * 0.45f});
+      const uint16_t child =
+          launch_chain(parent.pos, ch,
+                       {.target_arc = target_arc,
+                        .base_arc = next_base_arc * len_scale,
+                        .generation = next_depth,
+                        .energy = next_energy,
+                        .speed_scale = next_speed,
+                        .root_hue = parent.root_hue,
+                        .chirality = static_cast<int8_t>(k % 2u == 0u ? 1 : -1),
+                        .node_seed = c_seed,
+                        .start_q8 = split_q8,
+                        .budget_edges = 768u,
+                        .can_apical_split = true,
+                        .is_relay_leader = child_leader,
+                        .relay_gen = parent.relay_gen,
+                        .parent = link,
+                        .initial_ang_vel = parent.ang_vel * 0.45f});
+      if (child != 0xFFFFu)
+        spawned_leader = true;
     }
   }
 
