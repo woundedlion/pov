@@ -1357,7 +1357,7 @@ public:
    * @details The coordinates follow the vertex angle recurrence, so no vertex
    * needs an azimuthal projection.
    */
-  HS_HOT_FLASH_MEMBER static void sample_chart_positions(
+  HS_HOT_INLINE static void sample_chart_positions(
       Fragments &points, float *chart_x, float *chart_y,
       const Render::Star &star, const RadiusTrig &radius_trig,
       const StepTrig &step_trig, const math::Basis &edge_chart)
