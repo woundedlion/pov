@@ -1349,23 +1349,32 @@ struct RibbonBends {
  * @param bends Optional projected cubic slopes.
  * @param first First segment of the search interval.
  * @param end Exclusive end segment, or zero for the rest of the strand.
+ * @param arcs Optional cached spherical arcs indexed by segment.
  * @return Minimum sine-of-angle distance and curve parameter in [0, 1]. */
 HS_HOT_INLINE inline SegDist
 dist_polyline_sphere(const math::Vector &q, const RibbonPolyline &line,
                      float h_over_edge, ArcHit *hit = nullptr,
                      const RibbonBends *bends = nullptr, int first = 0,
-                     int end = 0) {
+                     int end = 0, const math::SphericalArc *arcs = nullptr) {
   float best_squared = 1.0e18f;
   float best_seg = 0.0f;
   int best_index = 0;
   math::SphericalArc best_arc{};
-  math::Vector prev = math::gnomonic_lift(line.points[first].x,
-                                          line.points[first].y, h_over_edge);
+  math::Vector prev{};
+  if (!arcs)
+    prev = math::gnomonic_lift(line.points[first].x, line.points[first].y,
+                               h_over_edge);
   const int limit = end ? end : line.segments;
   for (int i = first; i < limit; ++i) {
-    const math::Vector next = math::gnomonic_lift(
-        line.points[i + 1].x, line.points[i + 1].y, h_over_edge);
-    const math::SphericalArc arc = math::make_spherical_arc(prev, next);
+    math::SphericalArc arc;
+    if (arcs) {
+      arc = arcs[i];
+    } else {
+      const math::Vector next = math::gnomonic_lift(
+          line.points[i + 1].x, line.points[i + 1].y, h_over_edge);
+      arc = math::make_spherical_arc(prev, next);
+      prev = next;
+    }
     float h = 0.0f;
     const float squared = bends ? bends->project(q, arc, i, h)
                                 : math::spherical_arc_sin_dist_sq(q, arc, h);
@@ -1375,7 +1384,6 @@ dist_polyline_sphere(const math::Vector &q, const RibbonPolyline &line,
       best_index = i;
       best_arc = arc;
     }
-    prev = next;
   }
   if (hit)
     *hit = ArcHit::project(best_index, q, best_arc);

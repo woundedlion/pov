@@ -599,10 +599,16 @@ struct PrecomputedGrid {
     float join_limit;   ///< Edge distance beyond which both end caps clip.
     uint8_t refs[3584]; ///< Arc indices in strand order.
   };
+  /** @brief Canonical arcs for full-distance cell queries. */
+  struct Glow {
+    math::SphericalArc arcs[MAX_BANDS][MAX_STRAND_SEGMENTS]; ///< Per band.
+  };
   static_assert(sizeof(Fine) <= sizeof(Coarse));
+  static_assert(sizeof(Glow) <= sizeof(Coarse));
   union {
     Coarse coarse; ///< Initial sector grid.
     Fine fine;     ///< Subdivision for a weave that fits.
+    Glow glow;     ///< Full-distance scan cache.
   };
   /// Starts with empty coarse lists.
   PrecomputedGrid() : coarse{} {}
@@ -926,6 +932,7 @@ template <size_t Endpoints> struct SectorGridSlots {
     float shadow_limit = 0.0f; ///< Padded strand query distance.
     float h_over_edge = 0.0f;  ///< Face height divided by edge length.
     bool valid = false;        ///< Whether this slot is populated.
+    bool cell_glow = false;    ///< Cache canonical arcs for cell distances.
     constexpr bool operator==(const Key &) const = default;
   };
 
@@ -946,14 +953,15 @@ template <size_t Endpoints> struct SectorGridSlots {
    * @param h_over_edge Face plane height divided by edge length.
    * @param keep Grids reserved by another prepared recipe.
    * @param acquired Grids acquired for the recipe under construction.
+   * @param cell_glow Cache canonical arcs for full-distance scans.
    * @return Cached grid or nullptr if all slots are reserved. */
   HS_FLASH_MEMBER const PrecomputedGrid *
   get(const FaceWeave &weave, const PolygonGeometry &polygon,
       float shadow_limit, float shadow_angle, float h_over_edge,
       std::span<const PrecomputedGrid *const> keep,
-      std::span<const PrecomputedGrid *const> acquired) {
+      std::span<const PrecomputedGrid *const> acquired, bool cell_glow) {
     const Key key{weave.shape, weave.relax_radius, shadow_limit, h_over_edge,
-                  true};
+                  true,        cell_glow};
     size_t victim = SLOTS;
     for (size_t i = 0; i < SLOTS; ++i) {
       if (slots[i].key == key) {
@@ -971,7 +979,19 @@ template <size_t Endpoints> struct SectorGridSlots {
     Slot &dst = slots[victim];
     dst.key = key;
     dst.tick = ++clock;
-    build_sector_grid(dst.grid, weave, polygon, shadow_angle, h_over_edge);
+    if (cell_glow) {
+      auto &grid = dst.grid;
+      grid.side = 0;
+      grid.grid_valid = false;
+      ::new (&grid.glow) PrecomputedGrid::Glow;
+      for (int b = 0; b < weave.shape.bands; ++b) {
+        const auto &line = weave.canonical[b];
+        for (int i = 0; i < line.segments; ++i)
+          grid.glow.arcs[b][i] = join_arc(line, i, h_over_edge);
+      }
+    } else {
+      build_sector_grid(dst.grid, weave, polygon, shadow_angle, h_over_edge);
+    }
     return &dst.grid;
   }
 };
@@ -1596,7 +1616,8 @@ struct SphereKnotwork {
           grids[w] =
               grid_cache->get(*weaves[w], polygon, shadow_limit, shadow_angle,
                               table->side_h_over_edge[side_k], keep_grids,
-                              GridPointers{grids}.first(w));
+                              GridPointers{grids}.first(w),
+                              output == KnotworkOutput::CELL_GLOW);
           const auto *g = grids[w];
           reach_limit =
               fmaxf(reach_limit, g && g->side == PrecomputedGrid::Fine::SIDE
@@ -2122,9 +2143,11 @@ struct SphereKnotwork {
           const int end = std::countr_zero(stops);
           stops &= stops - 1;
           ArcHit hit;
-          const SegDist seg = dist_polyline_sphere(local_u, line, h_over_edge,
-                                                   metrics ? &hit : nullptr,
-                                                   &weave.bends[b], first, end);
+          const auto *grid = prepared.grids[prepared.face_weave[face_idx]];
+          const auto *arcs = cell_glow && grid ? grid->glow.arcs[b] : nullptr;
+          const SegDist seg = dist_polyline_sphere(
+              local_u, line, h_over_edge, metrics ? &hit : nullptr,
+              &weave.bends[b], first, end, arcs);
           first = end;
           if (cell_glow && seg.dist < min_strand_dist)
             min_strand_dist = seg.dist;
@@ -2140,6 +2163,55 @@ struct SphereKnotwork {
         }
       }
     }
+  }
+
+  /** @brief Finds closer strands across the faces incident to a corner.
+   * @param dir Unit sampling direction.
+   * @param prepared Resolved knotwork.
+   * @param face Containing face.
+   * @param corner Nearest vertex index within the face.
+   * @param best Current minimum sine distance.
+   * @return Minimum sine distance across the corner fan. */
+  HS_SIZE_FLASH_MEMBER static float
+  corner_glow_distance(const math::Vector &dir, const Prepared &prepared,
+                       uint8_t face, int corner, float best) {
+    using namespace knotwork_detail;
+    const auto &table = *prepared.table;
+    auto twin = table.twins[table.face_he_offset[face] + corner];
+    while (twin.face != face) {
+      const auto &neighbor = table.faces[twin.face];
+      const int k = neighbor.sides - MIN_POLYGON_SIDES;
+      const auto &polygon = (*table.polygons)[k];
+      const auto &weave = *prepared.weaves[prepared.face_weave[twin.face]];
+      const float depth = table.side_h_over_edge[k];
+      const float edge = table.side_edge_len[k];
+      const float x = math::dot(dir, neighbor.ex) * edge;
+      const float y = math::dot(dir, neighbor.ey) * edge;
+      const float z = math::dot(dir, neighbor.selector) * table.side_height[k];
+      const float pad = weave.bend_margin() + 1e-5f;
+      for (int s = 0; s < neighbor.sides; ++s) {
+        const auto rot = polygon.rotations[s];
+        const math::Vector u{x * rot.x + y * rot.y, y * rot.x - x * rot.y, z};
+        for (int b = 0; b < weave.shape.bands; ++b) {
+          const auto &line = weave.canonical[b];
+          // Project the bounding box planes, each scaled by at most unit length.
+          const float reach = (best + pad) / edge;
+          if (line.points[line.min_x].x * z - depth * u.x > reach ||
+              depth * u.x - line.points[line.max_x].x * z > reach ||
+              line.points[line.min_y].y * z - depth * u.y > reach ||
+              depth * u.y - line.points[line.max_y].y * z > reach)
+            continue;
+          const auto *grid = prepared.grids[prepared.face_weave[twin.face]];
+          const auto hit =
+              dist_polyline_sphere(u, line, depth, nullptr, &weave.bends[b], 0,
+                                   0, grid ? grid->glow.arcs[b] : nullptr);
+          best = fminf(best, hit.dist);
+        }
+      }
+      twin = table.twins[table.face_he_offset[twin.face] +
+                         (twin.edge + 1) % neighbor.sides];
+    }
+    return best;
   }
 
   /** @brief Projects onto the reachable spans of a same-edge return.
@@ -2448,15 +2520,21 @@ private:
                              near_count, min_strand_dist,
                              SHADE ? attributes : nullptr, metrics);
 
+    const auto nearest_corner = [&]() {
+      const auto a = polygon.vertices[sector], b = polygon.vertices[sector + 1];
+      return q.x * (a.x - b.x) + q.y * (a.y - b.y) >= 0 ? sector
+                                                        : (sector + 1) % sides;
+    };
+    if (cell_glow && !table.catalan() && table.min_sides != table.max_sides &&
+        edge_sin < min_strand_dist)
+      min_strand_dist = corner_glow_distance(dir, prepared, face_idx,
+                                             nearest_corner(), min_strand_dist);
+
     if (__builtin_expect(ornaments, 0)) {
       const auto visit_ornaments = [&]() HS_SIZE_FLASH_MEMBER {
         const float shadow_limit = prepared.shadow_limit;
         if (prepared.vertex_weave) {
-          const auto a = polygon.vertices[sector],
-                     b = polygon.vertices[sector + 1];
-          const int corner = q.x * (a.x - b.x) + q.y * (a.y - b.y) >= 0
-                                 ? sector
-                                 : (sector + 1) % sides;
+          const int corner = nearest_corner();
           const auto u =
               math::gnomonic_lift(polygon.vertices[corner].x,
                                   polygon.vertices[corner].y, h_over_edge);
