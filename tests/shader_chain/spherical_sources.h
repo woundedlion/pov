@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <numbers>
+#include <string_view>
 #include <vector>
 
 namespace hs_test::shader_chain_tests {
@@ -1367,7 +1368,8 @@ inline void test_shader_chain_spherical_truchet_policy() {
   params.weave = 0.5f;
   params.seed = 17.0f;
   params.line_thickness = 0.12f;
-  params.line_softness = 0.04f;
+  params.line_softness = 1.0f;
+  constexpr auto OP = In::make_operator_descriptor<Model>();
   for (uint8_t output = 0; output < std::size(Model::Params::OUTPUT_IDS);
        ++output) {
     params.output = output;
@@ -1385,9 +1387,27 @@ inline void test_shader_chain_spherical_truchet_policy() {
         HS_EXPECT_EQ(actual.coverage, 1.0f);
       HS_EXPECT_EQ(actual.path_length, 0.25f);
     }
+    for (uint16_t i = 0; i < OP.schema_count; ++i) {
+      const auto &field = OP.schema[i];
+      if (!field.gated_by || std::string_view(field.gated_by) != "output" ||
+          (field.gate_values & (1U << output)))
+        continue;
+      HS_CONTEXT(field.id);
+      auto changed = params;
+      PB::store_field_value(field, OP.runtime.param_address(&changed, i),
+                            field.topology ? field.enum_count - 1 : field.max);
+      const auto variant = Model::prepare({}, changed, {});
+      for (const auto &view : sweep_views()) {
+        const PB::SphereSample input{view, 0.25f};
+        HS_EXPECT_TRUE(
+            layered_field_identical(Model::run(input, {}, params, prepared),
+                                    Model::run(input, {}, changed, variant)));
+      }
+    }
   }
   // Ribbons remain continuous across all 12 cube edges (midpoint invariance).
   params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS);
+  params.line_softness = 0.04f;
   const auto prepared = Model::prepare({}, params, {});
   const float eps = 5.0e-4f;
   std::array<float, 15> samples;

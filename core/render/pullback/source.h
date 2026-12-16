@@ -338,7 +338,7 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
   static constexpr const char *OUTPUT_IDS[] = {"ribbons", "regions"};
   static_assert(std::size(OUTPUT_IDS) ==
                 static_cast<size_t>(Pattern::SphereTruchetOutput::REGIONS) + 1);
-  /// Activation of ribbon-width controls.
+  /// Activation of ribbon border and profile controls.
   static constexpr TopologyGate RIBBON_GATE{
       "output", live_values(Pattern::SphereTruchetOutput::RIBBONS)};
   /// Activation of the symmetric breakwall style dropdown.
@@ -361,8 +361,7 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
       Field<SphericalTruchetSourceParams>{
           "line-thickness", &SphericalTruchetSourceParams::line_thickness,
           "Line Thickness", Pattern::SPHERE_TRUCHET_LINE_THICKNESS.min,
-          Pattern::SPHERE_TRUCHET_LINE_THICKNESS.max, FieldCurve::LERP,
-          FieldGate::ALWAYS, RIBBON_GATE},
+          Pattern::SPHERE_TRUCHET_LINE_THICKNESS.max, FieldCurve::LERP},
       Field<SphericalTruchetSourceParams>{
           "line-softness", &SphericalTruchetSourceParams::line_softness,
           "Line Softness", Pattern::SPHERE_TRUCHET_LINE_SOFTNESS.min,
