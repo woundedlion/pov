@@ -51,6 +51,11 @@ inline void case_recipe_twist_wrong_op() {
   run_invalid_recipe_step({Solids::Op::AMBO, 0.0f, opaque(0.1f)});
 }
 
+/** @brief An ambo step cannot carry a parameter. */
+inline void case_recipe_param_wrong_op() {
+  run_invalid_recipe_step({Solids::Op::AMBO, opaque(0.4f)});
+}
+
 /** @brief Composite steps trap in primitive-only replay. */
 inline void case_recipe_composite_in_primitive_steps() {
   run_invalid_recipe_step({Solids::Op::GYRO});

@@ -437,6 +437,12 @@ HS_COLD static void apply_step(SolidBuilder &builder, const OpStep &step,
            "apply_step: only RELAX accepts a bake");
   HS_CHECK(step.twist == 0.0f || step.op == Op::SNUB,
            "apply_step: only SNUB accepts a twist");
+  const bool accepts_param = step.op == Op::TRUNCATE || step.op == Op::EXPAND ||
+                             step.op == Op::SNUB || step.op == Op::CHAMFER ||
+                             step.op == Op::HANKIN || step.op == Op::RELAX ||
+                             step.op == Op::BEVEL;
+  HS_CHECK(step.param == 0.0f || accepts_param,
+           "apply_step: operator takes no parameter");
   HS_CHECK(!step.bake || step.param == 0.0f,
            "apply_step: a baked RELAX step must not specify live iterations");
   switch (step.op) {
