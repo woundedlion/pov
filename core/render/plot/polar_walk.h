@@ -109,8 +109,6 @@ template <int W, int H> struct PolarWalk {
           Spacetime::count_geometry<
               &Spacetime::GeometryCounters::polar_column_visits>();
           const auto from = a.at(t), to = b.at(t);
-          Spacetime::count_geometry<
-              &Spacetime::GeometryCounters::polar_geometry_samples>();
           const float dx = math::TrigLUT<W, H>::cos_theta(column);
           const float dy = math::TrigLUT<W, H>::sin_theta[column];
           const float ex = to.x - from.x, ey = to.y - from.y;

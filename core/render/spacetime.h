@@ -68,8 +68,6 @@ struct GeometryCounters {
   uint32_t chord_screen_samples = 0;
   /** @brief Supported columns examining polar geometry. */
   uint32_t polar_column_visits = 0;
-  /** @brief Shared polar-run segment captures. */
-  uint32_t polar_geometry_samples = 0;
   /** @brief Polar chart coverage samples. */
   uint32_t polar_column_samples = 0;
   /** @brief Point trajectory knots projected. */
