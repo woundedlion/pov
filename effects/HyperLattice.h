@@ -1217,9 +1217,8 @@ private:
         .id = "unfinished_rays",
         .member = &HyperLattice::unfinished_rays,
         .name = "Unfinished Rays",
-        .spec = {.min = 0.0f,
-                 .max = static_cast<float>((W + 2) * (H + 2)),
-                 .readonly = true}}};
+        .spec = {
+            .min = 0.0f, .max = static_cast<float>(W * H), .readonly = true}}};
   }
 #endif
 

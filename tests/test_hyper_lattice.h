@@ -1754,6 +1754,7 @@ inline void test_traced_preset_render() {
       if (draw)
         HS_EXPECT_GT(changed, size_t{0});
       HS_REQUIRED_PARAM(unfinished, effect, "Unfinished Rays");
+      HS_EXPECT_EQ(unfinished->max, 96.0f * 20.0f);
       HS_EXPECT_EQ(unfinished->get(), 0.0f);
     }
   }
