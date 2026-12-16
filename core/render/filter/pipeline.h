@@ -1313,14 +1313,7 @@ private:
   HS_O3_FN HS_NOINLINE_NOCLONE void
   plot_terminal_splat(Canvas &cv, float x, float y, const ::Pixel &c, float age,
                       float alpha) {
-    if constexpr (requires { Head::splat(next, cv, x, y, c, age, alpha); })
-      Head::splat(next, cv, x, y, c, age, alpha);
-    else
-      Head::plot(x, y, c, age, alpha,
-                 [&](float nx, float ny, const ::Pixel &nc, float nage,
-                     float nalpha) HS_HOT_INLINE {
-                   next.plot_prepared(cv, nx, ny, nc, nage, nalpha);
-                 });
+    Head::splat(next, cv, x, y, c, age, alpha);
   }
 
   /** @brief Continues a timed screen tap into the stages after Head. */
