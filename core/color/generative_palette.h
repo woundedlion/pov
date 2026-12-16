@@ -867,18 +867,6 @@ private:
     return 0.0f;
   }
 
-  HS_FLASH_MEMBER static void resolve_axis(const AxisControls &controls,
-                                           uint8_t count,
-                                           float out[PALETTE_MAX_KEYS]) {
-    const AxisState axis = axis_state(controls);
-    for (int i = 0; i < count; ++i) {
-      const float position = i / float(count - 1);
-      out[i] = axis.curve == AxisCurve::CUSTOM
-                   ? controls.custom[i]
-                   : evaluate_axis(axis.low, axis.high, axis.curve, position);
-    }
-  }
-
   HS_FLASH_MEMBER static float resolve_harmony(const PaletteRecipe &recipe,
                                                float hues[PALETTE_MAX_KEYS]) {
     const float base = recipe.hue.base_turns;
@@ -997,18 +985,17 @@ private:
   }
 
   HS_FLASH_MEMBER void initialize(const PaletteRecipe &recipe) {
-    float lightness[PALETTE_MAX_KEYS];
-    float chroma[PALETTE_MAX_KEYS];
     float hues[PALETTE_MAX_KEYS];
     key_count = control_key_count(recipe);
     lightness_axis = axis_state(recipe.lightness);
     chroma_axis = axis_state(recipe.chroma.axis);
-    resolve_axis(recipe.lightness, key_count, lightness);
-    resolve_axis(recipe.chroma.axis, key_count, chroma);
     resolve_hues(recipe, key_count, hues, closing_hue);
 
     for (int i = 0; i < key_count; ++i)
-      keys[i] = {lightness[i], chroma[i], hues[i] * 2.0f * math::PI_F};
+      keys[i] = resolve_axes({recipe.lightness.custom[i],
+                              recipe.chroma.axis.custom[i],
+                              hues[i] * 2.0f * math::PI_F},
+                             lightness_axis, chroma_axis, i, key_count - 1);
     for (int i = key_count; i < PALETTE_MAX_KEYS; ++i)
       keys[i] = {};
     closing_hue *= 2.0f * math::PI_F;
