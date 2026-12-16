@@ -85,27 +85,6 @@ struct ParticleSystem {
 #endif
   }
 
-  /** @brief Classifies a trail's visible edges and shared projections.
-   * @tparam W,H Raster dimensions.
-   * @tparam HoistableCull Whether unshaded positions can be used for culling.
-   * @tparam PipelineT Plotting sink type.
-   * @param pipeline Plotting sink.
-   * @param canvas Destination and active clip.
-   * @param cartesian_clip Hoisted Cartesian admission bounds.
-   * @param trail Position-shaded trail.
-   * @param vis Receives edge visibility bits.
-   * @param projections Receives shared point projections.
-   * @return Whether any trail edge survives. */
-  template <int W, int H, bool HoistableCull, typename PipelineT>
-  static HS_HOT_INLINE bool
-  prepare_trail_visibility(PipelineT &pipeline, Canvas &canvas,
-                           const CartesianQuadrantClip &cartesian_clip,
-                           Fragments &trail, std::span<const uint8_t> &vis,
-                           PointProjections &projections) {
-    return Polyline::prepare_trail_visibility<W, H, HoistableCull>(
-        pipeline, canvas, cartesian_clip, trail, vis, projections);
-  }
-
   /** @brief Sampling stride declared by the particle system, or 1.
    *  @tparam SystemT Particle-system type.
    *  @return Trail sample stride. */
