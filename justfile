@@ -24,7 +24,7 @@ python_command := if os_family() == "windows" { "%quoted_py%" } else { quoted_py
 emsdk_dir := env_var_or_default("EMSDK", absolute_path("../emsdk"))
 export EMSDK_QUIET := "1"
 export quoted_emsdk_env := '"' + emsdk_dir + '/emsdk_env.bat"'
-wasm_command := if os_family() == "windows" { "call %quoted_emsdk_env% >nul && " } else { '. "' + emsdk_dir + '/emsdk_env.sh" >/dev/null && ' }
+wasm_command := if os_family() == "windows" { "call %quoted_emsdk_env% >nul && " } else { 'cd "' + emsdk_dir + '" && . ./emsdk_env.sh >/dev/null && cd "$OLDPWD" && ' }
 
 # Show the available recipes when run with no arguments.
 default:
