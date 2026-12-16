@@ -627,6 +627,12 @@ inline void test_tiling_morph_blends_stored_endpoints() {
       } else {
         expect_frame(column, live, live, 1.0f);
       }
+      if (tick == FX::LERP_FRAMES) {
+        const auto late = FrameInterval(previous, current).at(0.999f);
+        HS_EXPECT_LT(late.source_morph.linear, 1.0f);
+        HS_EXPECT_EQ(late.source_morph.mix, 1.0f);
+        expect_frame(late, a, b, 1.0f);
+      }
       previous = current;
     }
     HS_EXPECT_GT(unmorphed, 1);

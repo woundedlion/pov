@@ -598,6 +598,9 @@ template <typename State> struct MorphTilingEdges : ApproximationDefaults {
               prepared.to_band);
       prepared.mix = morph.mix;
       prepared.mixed = true;
+    } else if (morph.from && morph.fields_differ && morph.mix >= 1.0f) {
+      resolve(morph.to->template get<"source">(), prepared.edges,
+              prepared.band);
     } else {
       resolve(State::params(frame), prepared.edges, prepared.band);
     }
