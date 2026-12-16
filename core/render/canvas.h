@@ -333,6 +333,21 @@ public:
   [[nodiscard]] uint32_t scheduled_frame() const {
     return scheduled_display_frame;
   }
+  /** @brief One-based display cursor for effects that can skip frames. */
+  class DisplayFrameCursor {
+    uint32_t next = 1;
+
+  public:
+    /** @brief Advances past the current draw.
+     * @param due Scheduled display frame or zero for an unscheduled draw.
+     * @return Number of undrawn frames to replay before this draw. */
+    [[nodiscard]] uint32_t advance(uint32_t due) {
+      const uint32_t skipped = due > next ? due - next : 0;
+      next += skipped + 1;
+      return skipped;
+    }
+  };
+
   /**
    * @brief Installs a callback run after drawing, while the previous buffer is
    * still stable.

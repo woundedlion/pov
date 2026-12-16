@@ -49,13 +49,9 @@ public:
   /** @brief Shades the fixed footprints using the current global direction. */
   HS_HOT_FLASH_MEMBER void draw_frame() override {
     Canvas canvas(*this);
-    const uint32_t due = canvas.scheduled_frame();
-    if (due > next_display_frame) {
-      for (uint32_t i = next_display_frame; i < due; ++i)
-        timeline.step(canvas);
-      next_display_frame = due;
-    }
-    ++next_display_frame;
+    const uint32_t skipped = display_cursor.advance(canvas.scheduled_frame());
+    for (uint32_t i = 0; i < skipped; ++i)
+      timeline.step(canvas);
     timeline.step(canvas);
     static constexpr Pixel BASE_COLOR = FourStroke::linear_rgb(0xb5b5b5);
     const auto base = [](const math::Vector &, Fragment &fragment) {
@@ -102,8 +98,8 @@ private:
   using Contour =
       Scan::ProjectedStar<W, H>; ///< Static output-pixel star outline.
   std::array<Contour, STAR_COUNT> *contours =
-      nullptr;                     ///< Prepared in arena storage.
-  uint32_t next_display_frame = 1; ///< Next one-based physical display window.
+      nullptr;                       ///< Prepared in arena storage.
+  DisplayFrameCursor display_cursor; ///< Scheduled timeline position.
 
   static FourStroke::Direction
   screen_direction(math::Vector axis, math::Vector arrow, float row_step) {

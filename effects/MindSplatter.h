@@ -146,13 +146,11 @@ public:
       profile_warmup = 0;
     }
 #endif
-    if (const uint32_t due = canvas.scheduled_frame();
-        due > next_display_frame) {
+    const uint32_t skipped = display_cursor.advance(canvas.scheduled_frame());
+    if (skipped != 0) {
       HS_PROFILE(msp_catch_up);
-      advance_undrawn_frames(canvas, due - next_display_frame);
-      next_display_frame = due;
+      advance_undrawn_frames(canvas, skipped);
     }
-    ++next_display_frame;
     step_state(canvas);
     draw_particles(canvas);
   }
@@ -215,7 +213,7 @@ public:
   }
 
 private:
-  uint32_t next_display_frame = 1; /**< One-based index of the next step. */
+  Effect::DisplayFrameCursor display_cursor; ///< Scheduled simulation position.
 
 #if defined(HS_PROFILE_ENABLE) && defined(HS_PROFILE_MSP_WARMUP)
   /** @brief State-only steps remaining before the first profile render. */
