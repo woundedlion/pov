@@ -2352,24 +2352,12 @@ public:
             for (int k = 0; k < oline.segments; ++k) {
               const FacePoint2D s0 = oline.points[k];
               const FacePoint2D s1 = oline.points[k + 1];
-              const float abx = s1.x - s0.x;
-              const float aby = s1.y - s0.y;
-              const float l2 = abx * abx + aby * aby;
-              float h =
-                  l2 > 1.0e-12f
-                      ? hs::clamp(((p.x - s0.x) * abx + (p.y - s0.y) * aby) /
-                                      l2,
-                                  0.0f, 1.0f)
-                      : 0.0f;
-              const float cx = s0.x + abx * h;
-              const float cy = s0.y + aby * h;
-              const float dx = p.x - cx;
-              const float dy = p.y - cy;
-              const float d2 = dx * dx + dy * dy;
+              float h;
+              const float d2 = dist_segment_squared(p, s0, s1, h);
               if (d2 < best_d2) {
                 best_d2 = d2;
-                best_cx = cx;
-                best_cy = cy;
+                best_cx = s0.x + (s1.x - s0.x) * h;
+                best_cy = s0.y + (s1.y - s0.y) * h;
                 best_t = (static_cast<float>(k) + h) * inv_nseg;
               }
             }
