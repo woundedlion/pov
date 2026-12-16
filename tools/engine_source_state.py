@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report tracked working-tree edits against HEAD and untracked non-ignored files
-that can reach an engine build or its daydream install; documentation under
-docs/ is excluded except the screenshots the wasm install mirrors."""
+that can reach an engine build or its daydream install. Exclude hardware/phantasm/
+board files and docs/ except the screenshots the wasm install mirrors."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ SHIPPED_DOCS = ("docs/screenshots/",)
 
 
 def ships(path: str) -> bool:
-    return not path.startswith("docs/") or path.startswith(SHIPPED_DOCS)
+    return not path.startswith(("docs/", "hardware/phantasm/")) or path.startswith(SHIPPED_DOCS)
 
 
 def changed_sources(root: Path) -> list[str]:

@@ -88,6 +88,13 @@ class EngineSourceState(unittest.TestCase):
         self.write("docs/specs/proposal.md", "Draft\n")
         self.assertEqual(engine_source_state.changed_sources(self.root), [])
 
+    def test_board_files_are_excluded_but_hardware_headers_ship(self):
+        (self.root / "hardware/phantasm").mkdir(parents=True)
+        self.write("hardware/phantasm/board.kicad_pcb", "board")
+        self.assertEqual(engine_source_state.changed_sources(self.root), [])
+        self.write("hardware/x.h", "#pragma once\n")
+        self.assertEqual(engine_source_state.changed_sources(self.root), ["hardware/x.h"])
+
     def test_rename_into_unshipped_docs_reports_the_old_path(self):
         (self.root / "docs/specs").mkdir(parents=True)
         self.git("mv", "old.txt", "docs/specs/old.txt")
