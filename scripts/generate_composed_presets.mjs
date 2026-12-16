@@ -172,12 +172,10 @@ export function departureLiteral(bank, presetId, descriptor) {
   if (diagnostic) throw new Error(diagnostic.message);
   const edge = bank.edges.find(candidate => candidate.from === presetId);
   if (!edge) return 'Segue::Preset::Snap{}';
-  switch (presetSegue(descriptor, edge)) {
-    case 'SNAP': return 'Segue::Preset::Snap{}';
-    case 'FADE': return `Segue::Preset::Fade{${edge.duration}}`;
-    case 'COLLAPSE': return `Segue::Preset::Collapse{${edge.duration}}`;
-    case 'LERP': return `Segue::Preset::Lerp{${edge.duration}, ${EASINGS[edge.easing]}}`;
-  }
+  const segue = presetSegue(descriptor, edge);
+  if (segue === 'SNAP') return 'Segue::Preset::Snap{}';
+  const policy = { FADE: 'Fade', COLLAPSE: 'Collapse', LERP: 'Lerp' }[segue];
+  return `Segue::Preset::${policy}{${edge.duration}, ${EASINGS[edge.easing]}}`;
 }
 
 export function generatedSections(compiled, metadata,

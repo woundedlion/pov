@@ -236,7 +236,7 @@ public:
       value.template get<"source">().line_thickness = 1.2350903f;
       value.template get<"source">().solid = 50;
     }
-    return {value, Segue::Preset::Fade{48}};
+    return {value, Segue::Preset::Fade{48, math::ease_linear}};
   }
   // clang-format on
   // End generated params.

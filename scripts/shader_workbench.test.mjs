@@ -1497,8 +1497,8 @@ test('authored segues round-trip and switch endpoints without blending parameter
     const saved = JSON.parse(exportShaderDocumentJson(document));
     assert.equal(saved.preset_bank.edges.find(item => item.from === edge.from).segue, segue);
     assert.equal(sample(2).segue, segue);
-    assert.equal(sample(2).opacity, segue === 'FADE' ? 0.5 : 1);
-    assert.equal(sample(2).height_scale, segue === 'COLLAPSE' ? 0.5 : 1);
+    assert.ok(Math.abs(sample(2).opacity - (segue === 'FADE' ? Math.SQRT1_2 : 1)) < 1e-7);
+    assert.ok(Math.abs(sample(2).height_scale - (segue === 'COLLAPSE' ? Math.SQRT1_2 : 1)) < 1e-7);
     if (segue === 'LERP') {
       assert.ok(sample(2).sourceMorph);
       assert.ok(sample(2).eased_progress < 0.25);
@@ -1510,7 +1510,8 @@ test('authored segues round-trip and switch endpoints without blending parameter
     assert.deepEqual(sample(4).values, to.values);
     assert.equal(sample(4).height_scale, segue === 'COLLAPSE' ? 0 : 1);
     assert.equal(sample(4).opacity, segue === 'FADE' ? 0 : 1);
-    assert.equal(sample(6).height_scale, sample(2).height_scale);
+    assert.ok(Math.abs(sample(6).height_scale - sample(2).height_scale) < 1e-7);
+    assert.ok(Math.abs(sample(6).opacity - sample(2).opacity) < 1e-7);
     assert.equal(sample(8).opacity, 1);
     assert.equal(sample(8).height_scale, 1);
   }

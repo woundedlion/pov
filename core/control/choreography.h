@@ -451,8 +451,7 @@ protected:
                                    if (transition.serial == transition_serial)
                                      run_transition(progress);
                                  },
-                                 frames,
-                                 lerp ? lerp->easing : math::ease_linear),
+                                 frames, Segue::Preset::easing(departure)),
                              Timeline::Pin::UNPINNED, &anims_paused,
                              &transition.serial) == nullptr) {
           preset_dwell_remaining = preset_dwell(preset_index);

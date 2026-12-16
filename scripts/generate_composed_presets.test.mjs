@@ -184,15 +184,16 @@ test('Knotwork keeps Collapse for original presets and Fade for WovenDance', asy
     const { preset_bank: bank, descriptor } = JSON.parse(
       await readFile(new URL(`../patterns/${name}.shader.json`, import.meta.url), 'utf8'));
     for (const edge of bank.edges) {
+      const easing = edge.easing === 'LINEAR' ? 'math::ease_linear' : 'math::ease_in_out_sin';
       if (name === 'knotwork') {
         const woven = edge.from.startsWith('woven-');
         assert.equal(edge.segue, woven ? 'FADE' : 'COLLAPSE');
         assert.equal(edge.duration, woven ? 480 : 48);
         const policy = woven ? 'Fade' : 'Collapse';
-        assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::${policy}{${edge.duration}}`);
+        assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::${policy}{${edge.duration}, ${easing}}`);
         delete edge.segue;
       }
-      assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::Fade{${edge.duration}}`);
+      assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::Fade{${edge.duration}, ${easing}}`);
     }
   }
 });
@@ -201,7 +202,7 @@ test('each authored edge selects its own C++ policy and duration', async () => {
   const pattern = JSON.parse(await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
   const { preset_bank: bank, descriptor } = pattern;
   const choices = [
-    ['SNAP', 'Snap{}'], ['FADE', 'Fade{17}'], ['COLLAPSE', 'Collapse{18}'],
+    ['SNAP', 'Snap{}'], ['FADE', 'Fade{17, math::ease_in_out_sin}'], ['COLLAPSE', 'Collapse{18, math::ease_in_out_sin}'],
     ['LERP', 'Lerp{19, math::ease_in_out_sin}'],
   ];
   for (const [index, [segue, literal]] of choices.entries()) {

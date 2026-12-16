@@ -45,17 +45,32 @@ struct Lerp {
 struct Fade {
   uint16_t frames =
       0; /**< Dim/brighten duration; zero selects an immediate snap. */
+  EasingFn easing = math::ease_linear; ///< Easing applied to fade progress.
 };
 
 /** @brief Compresses screen latitude to the equator, swaps presets at the
  * midpoint and expands the incoming image. */
 struct Collapse {
   uint16_t frames = 0; ///< Total duration in frames, or zero to snap.
+  EasingFn easing = math::ease_linear; ///< Easing applied to collapse progress.
 };
 
 /** @brief How a preset departs: the policy of the automatic transition that
  * leaves it. */
 using Departure = std::variant<Snap, Lerp, Fade, Collapse>;
+
+/** @brief Easing applied to transition progress.
+ *  @param departure Preset transition policy.
+ *  @return The selected curve, or linear for a snap. */
+constexpr EasingFn easing(const Departure &departure) {
+  if (const auto *lerp = std::get_if<Lerp>(&departure))
+    return lerp->easing;
+  if (const auto *fade = std::get_if<Fade>(&departure))
+    return fade->easing;
+  if (const auto *collapse = std::get_if<Collapse>(&departure))
+    return collapse->easing;
+  return math::ease_linear;
+}
 
 /** @brief Frames a departure spans; zero for Snap.
  *  @param departure Departure policy to measure.

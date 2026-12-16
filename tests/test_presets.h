@@ -768,7 +768,7 @@ public:
   /** @brief Version of the serialized parameter schema. */
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
   /** @brief Transition applied when the current preset departs. */
-  static constexpr Segue::Preset::Fade DEPARTURE{8};
+  static constexpr Segue::Preset::Fade DEPARTURE{8, math::ease_in_out_sin};
   /** @brief Frames spent on each preset before automatic selection. */
   static constexpr uint16_t PRESET_DWELL_FRAMES = 12;
   /** @brief Authored parameter blocks and transitions of the probe presets. */
@@ -943,7 +943,9 @@ inline void test_choreography_fade_departure() {
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t{0});
   HS_EXPECT_EQ(effect.level(), 0.25f);
 
-  hs_test::run_frames(effect, FADE + 1);
+  hs_test::run_frames(effect, FADE / 4);
+  HS_EXPECT_LT(fabsf(effect.last_opacity - 0.70710678f), 1e-5f);
+  hs_test::run_frames(effect, FADE + 1 - FADE / 4);
   HS_EXPECT_EQ(effect.opacity_samples, FADE);
   HS_EXPECT_EQ(effect.dimming_level, 0.25f);
   HS_EXPECT_EQ(effect.rising_level, 0.5f);

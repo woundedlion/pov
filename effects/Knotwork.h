@@ -174,7 +174,7 @@ public:
    */
   HS_FLASH_MEMBER static constexpr PresetEntry<Params> preset(size_t index) {
     Params value = initial_params();
-    Segue::Preset::Departure segue = Segue::Preset::Collapse{48};
+    Segue::Preset::Departure segue = Segue::Preset::Collapse{48, math::ease_linear};
     if (index == 1) {
       value.template get<"color">().mapping_phase = 0.29239765f;
       value.template get<"color">().palette_chroma = 0.622807f;
@@ -250,7 +250,7 @@ public:
       value.template get<"source">().ports = 0;
       value.template get<"source">().solid = 17;
       value.template get<"source">().weave = 0.9736842f;
-      segue = Segue::Preset::Fade{480};
+      segue = Segue::Preset::Fade{480, math::ease_in_out_sin};
     }
     if (index == 6) {
       value.template get<"color">().mapping_phase = 0.29239765f;
@@ -270,7 +270,7 @@ public:
       value.template get<"source">().ports = 0;
       value.template get<"source">().solid = 10;
       value.template get<"source">().weave = 0.9736842f;
-      segue = Segue::Preset::Fade{480};
+      segue = Segue::Preset::Fade{480, math::ease_in_out_sin};
     }
     if (index == 7) {
       value.template get<"color">().mapping_phase = 0.29239765f;
@@ -289,7 +289,7 @@ public:
       value.template get<"source">().line_thickness = 0.07447369f;
       value.template get<"source">().ports = 0;
       value.template get<"source">().weave = 0.9736842f;
-      segue = Segue::Preset::Fade{480};
+      segue = Segue::Preset::Fade{480, math::ease_in_out_sin};
     }
     if (index == 8) {
       value.template get<"color">().mapping_phase = 0.29239765f;
@@ -309,7 +309,7 @@ public:
       value.template get<"source">().motif = 10;
       value.template get<"source">().ports = 0;
       value.template get<"source">().weave = 1.0f;
-      segue = Segue::Preset::Fade{480};
+      segue = Segue::Preset::Fade{480, math::ease_in_out_sin};
     }
     if (index == 9) {
       value.template get<"color">().mapping_frequency = 3.0f;
@@ -331,7 +331,7 @@ public:
       value.template get<"source">().ports = 0;
       value.template get<"source">().solid = 10;
       value.template get<"source">().weave = 0.0f;
-      segue = Segue::Preset::Fade{480};
+      segue = Segue::Preset::Fade{480, math::ease_in_out_sin};
     }
     return {value, segue};
   }

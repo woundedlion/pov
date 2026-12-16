@@ -1669,17 +1669,17 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
   const to = toPreset.values;
   const raw = Math.fround(evaluation / edge.duration);
   const segue = presetSegue(descriptor, edge);
+  const eased = segue === 'SNAP' ? raw : applyEasing(edge.easing, raw);
   if (segue !== 'LERP') {
-    const adopted = segue === 'SNAP' ? evaluation > 0 : raw >= 0.5;
-    const envelope = Math.fround(Math.abs(1 - 2 * raw));
+    const adopted = segue === 'SNAP' ? evaluation > 0 : eased >= 0.5;
+    const envelope = Math.fround(Math.abs(1 - 2 * eased));
     return {
-      segue, evaluation, duration: edge.duration, raw_progress: raw, eased_progress: raw,
+      segue, evaluation, duration: edge.duration, raw_progress: raw, eased_progress: eased,
       opacity: segue === 'FADE' ? envelope : 1,
       height_scale: segue === 'COLLAPSE' ? envelope : 1,
       values: { ...(adopted ? to : from) },
     };
   }
-  const eased = applyEasing(edge.easing, raw);
   const policy = descriptor.path_policies.find((candidate) => candidate.id === edge.path_policy);
   if (!policy)
     fail('transition', 'UNKNOWN_EDGE_PATH', '$.descriptor.path_policies', 'A transition edge names a missing path policy.');
@@ -1794,7 +1794,7 @@ export function promotionDepartureDiagnostics(bank, presetId, descriptor) {
     }
     if (segue === 'LERP' && descriptor.path_policies.find(policy => policy.id === edge.path_policy)?.kind !== 'PARALLEL')
       add('NON_PARALLEL_PATH', `Unmapped path policy kind: ${edge.path_policy}`);
-    if (segue === 'LERP' && !EASING_KINDS.has(edge.easing))
+    if (!EASING_KINDS.has(edge.easing))
       add('UNMAPPED_EASING', `Unmapped easing: ${edge.easing}`);
     if (edge.duration >= bank.choreography.dwell?.[presetId])
       add('DEPARTURE_OUTLASTS_DWELL', `Preset ${presetId}'s departure must be shorter than its dwell`);
