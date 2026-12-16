@@ -466,6 +466,7 @@ private:
   static constexpr float MAX_CHROMA_CONTROL = 1.0f;
   static constexpr float MAX_ABS_TORSION = 4.0f * math::PI_F;
   static constexpr float SWEEP_INTEGER_EPS = 1e-6f;
+  static constexpr float DIRECTED_TURN_EPS = 1e-5f;
   static constexpr float SNAPSHOT_AXIS_STEPS = 4095.0f;
 
   static float evaluate_axis(float low, float high, AxisCurve curve,
@@ -858,9 +859,10 @@ private:
         return wrapped - 1.0f;
       return delta < 0.0f ? -0.5f : 0.5f;
     case HueDirection::CLOCKWISE:
-      return wrapped == 0.0f ? 0.0f : wrapped - 1.0f;
     case HueDirection::COUNTERCLOCKWISE:
-      return wrapped;
+      if (wrapped <= DIRECTED_TURN_EPS || wrapped >= 1.0f - DIRECTED_TURN_EPS)
+        return 0.0f;
+      return direction == HueDirection::CLOCKWISE ? wrapped - 1.0f : wrapped;
     }
     return 0.0f;
   }

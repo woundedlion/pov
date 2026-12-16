@@ -934,6 +934,28 @@ inline void test_generative_palette_morph_compatible() {
   HS_EXPECT_FALSE(loop_one.morph_compatible(GenerativePalette(two_turn)));
 }
 
+/** @brief Shifting custom keys a whole turn apart preserves the loop seam. */
+inline void test_generative_palette_custom_loop_closure() {
+  PaletteRecipe recipe;
+  recipe.domain = PaletteDomain::LOOP;
+  recipe.hue.mode = HueMode::CUSTOM;
+  for (const auto direction :
+       {HueDirection::CLOCKWISE, HueDirection::COUNTERCLOCKWISE}) {
+    recipe.hue.direction = direction;
+    for (const float turn : {-1.0f, 1.0f}) {
+      recipe.hue.custom_turns = {0.0f, turn * 0.5f, turn};
+      const GenerativePalette original(recipe);
+      for (const float base : {-0.3f, 0.25f, 0.3f, 0.7f, 12.8f}) {
+        recipe.hue.custom_turns = {base, base + turn * 0.5f, base + turn};
+        const GenerativePalette shifted(recipe);
+        HS_EXPECT_TRUE(original.morph_compatible(shifted));
+        HS_EXPECT_NEAR(shifted.diagnose(1.0f).h_path,
+                       shifted.resolved_oklch_key(2).h, 1e-5f);
+      }
+    }
+  }
+}
+
 /** @brief A harmony loop keeps its closing direction when its base hue moves. */
 inline void test_generative_palette_harmony_loop_closure() {
   for (const auto harmony :
