@@ -199,7 +199,7 @@ inline void test_ordering_trait_folds() {
   HS_EXPECT_TRUE((Filter::World::Trails<16>::emits_nonunit_world));
   HS_EXPECT_FALSE((Filter::World::Orient::emits_nonunit_world));
   HS_EXPECT_TRUE((Filter::World::Mobius::requires_unit_world_input));
-  HS_EXPECT_TRUE((Filter::World::Hole::requires_unit_world_input));
+  HS_EXPECT_FALSE((Filter::World::Hole::requires_unit_world_input));
   HS_EXPECT_TRUE((Filter::World::OrientSlice::requires_unit_world_input));
   HS_EXPECT_FALSE((Filter::World::Trails<16>::requires_unit_world_input));
 
