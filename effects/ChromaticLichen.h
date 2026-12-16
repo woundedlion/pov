@@ -27,7 +27,7 @@ struct ChromaticLichenSpec : Pullback::Spec {
   /**
    * @brief Stage chain: camera rotation, glitch lens, surface-noise
    *  displacement, projection, grid source, generated palette,
-   *  noise hue modulation.
+   *  noise-driven hue rotation and lightness lift.
    * @tparam B The effect's Binding.
    */
   template <typename B>
@@ -53,6 +53,10 @@ struct ChromaticLichenSpec : Pullback::Spec {
       Pullback::Stage::Modulate<
           Pullback::Color::Modulate<Pullback::ModulationProvider<
               B, "modulation", Pattern::SourceKind::NOISE,
+              Pattern::Evaluation::BAKED_CUBE>>>,
+      Pullback::Stage::Modulate<
+          Pullback::Color::Modulate<Pullback::ModulationProvider<
+              B, "modulate", Pattern::SourceKind::NOISE,
               Pattern::Evaluation::BAKED_CUBE>>>>;
 };
 /// Parameter block derived from `ChromaticLichenSpec`.
@@ -78,9 +82,9 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "b4df48f86ac8a9ca9e22b2f3d43f731c7ec367f21c39b3b9d05e40b8156dd0a1";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "25098d196aa42c6890a60928651e7debed8754c22eed94abc34040a7829fa3d2";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "a4ffda838ada7384b4d7a1c10bb0d910ad6afdb379744f03963dc79c0d7f554d";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "fe16d1f18ab30605214acf490dc64dea4573bdd33121d1f39d646a80f32abd9c";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 1> PRESET_IDS{
       "chromatic-lichen"
@@ -90,7 +94,7 @@ public:
   // clang-format on
   // End generated identity.
   /// Snapshot schema version; changes with the `Params` layout.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 8;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 9;
 
   // Generated params: scripts/generate_composed_presets.mjs
   // clang-format off
@@ -109,7 +113,45 @@ public:
     value.template get<"color">().phase_oscillation_speed = 0.0f;
     value.template get<"color">().opacity_high = 1.0f;
     value.template get<"color">().opacity_low = 1.0f;
-    value.template get<"modulation">().modulation.mechanic.amount = 1.5958333f;
+    value.template get<"modulate">().modulation.grid.axis_b.x = 1.0f;
+    value.template get<"modulate">().modulation.grid.axis_b.y = 0.0f;
+    value.template get<"modulate">().modulation.grid.axis_b.z = 0.0f;
+    value.template get<"modulate">().modulation.grid.axis.x = 0.0f;
+    value.template get<"modulate">().modulation.grid.axis.y = 1.0f;
+    value.template get<"modulate">().modulation.grid.axis.z = 0.0f;
+    value.template get<"modulate">().modulation.grid.frequency = 1.0f;
+    value.template get<"modulate">().modulation.grid.frequency_b = 1.0f;
+    value.template get<"modulate">().modulation.grid.offset = 0.0f;
+    value.template get<"modulate">().modulation.grid.offset_b = 0.0f;
+    value.template get<"modulate">().modulation.grid.speed = 0.0f;
+    value.template get<"modulate">().modulation.interference.axis_b.x = 1.0f;
+    value.template get<"modulate">().modulation.interference.axis_b.y = 0.0f;
+    value.template get<"modulate">().modulation.interference.axis_b.z = 0.0f;
+    value.template get<"modulate">().modulation.interference.axis.x = 0.0f;
+    value.template get<"modulate">().modulation.interference.axis.y = 1.0f;
+    value.template get<"modulate">().modulation.interference.axis.z = 0.0f;
+    value.template get<"modulate">().modulation.interference.frequency = 1.0f;
+    value.template get<"modulate">().modulation.interference.frequency_b = 1.0f;
+    value.template get<"modulate">().modulation.interference.offset = 0.0f;
+    value.template get<"modulate">().modulation.interference.offset_b = 0.0f;
+    value.template get<"modulate">().modulation.interference.speed = 0.0f;
+    value.template get<"modulate">().modulation.mechanic.amount = 1.0f;
+    value.template get<"modulate">().modulation.enabled = true;
+    value.template get<"modulate">().modulation.evaluation = Pattern::Evaluation::BAKED_CUBE;
+    value.template get<"modulate">().modulation.mechanic.kind = ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT;
+    value.template get<"modulate">().modulation.source = Pattern::SourceKind::NOISE;
+    value.template get<"modulate">().modulation.noise.contrast = 0.0f;
+    value.template get<"modulate">().modulation.noise.basis = Pattern::NoiseBasis::SIMPLEX;
+    value.template get<"modulate">().modulation.noise.variant = Pattern::NoiseVariant::CONFIGURED_SINGLE;
+    value.template get<"modulate">().modulation.noise.scale = 0.6905192f;
+    value.template get<"modulate">().modulation.noise.speed = 0.0001f;
+    value.template get<"modulate">().modulation.sine.axis.x = 0.0f;
+    value.template get<"modulate">().modulation.sine.axis.y = 1.0f;
+    value.template get<"modulate">().modulation.sine.axis.z = 0.0f;
+    value.template get<"modulate">().modulation.sine.frequency = 1.0f;
+    value.template get<"modulate">().modulation.sine.offset = 0.0f;
+    value.template get<"modulate">().modulation.sine.speed = 0.0f;
+    value.template get<"modulation">().modulation.mechanic.amount = -0.5296804f;
     value.template get<"modulation">().modulation.enabled = true;
     value.template get<"modulation">().modulation.evaluation = Pattern::Evaluation::BAKED_CUBE;
     value.template get<"modulation">().modulation.mechanic.kind = ColorModulation::Mechanic::HUE_ROTATION;
