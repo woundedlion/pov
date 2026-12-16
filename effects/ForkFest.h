@@ -793,10 +793,7 @@ private:
   }
 
   HS_HOT_INLINE const BakedPaletteStorage &active_palette() const {
-    const size_t index = std::min<uint8_t>(
-        static_cast<uint8_t>(params.palette),
-        static_cast<uint8_t>(ForkFestDetail::PALETTE_SOURCES.size() - 1u));
-    return palettes[index];
+    return palettes[static_cast<size_t>(params.palette)];
   }
 
   HS_HOT_INLINE Color4 shade_sample(const Plot::BranchChainMeta &meta,
