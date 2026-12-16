@@ -3,6 +3,7 @@
 import json
 from dataclasses import asdict
 import math
+from pathlib import Path
 
 import sexp
 from connectivity import copper_layers, footprint_reference, zone_layers
@@ -76,6 +77,12 @@ def validate_project_rules(project_path):
     min_clearance every time the project is opened in the GUI, so a DRC run
     can report clean against a disabled floor.
     """
+    custom_rules = Path(project_path).with_suffix(".kicad_dru")
+    if custom_rules.exists():
+        raise ProjectRulesError(
+            f"{custom_rules}: custom DRC rules are not validated. "
+            "Remove them or move the constraints into the project.")
+
     try:
         with open(project_path, encoding="utf-8") as project_file:
             document = json.load(project_file)

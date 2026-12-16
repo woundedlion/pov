@@ -51,6 +51,14 @@ class ProjectRulesTests(unittest.TestCase):
             self.assertEqual(fab.validate_project_rules(project),
                              checked_rule_count(project))
 
+    def test_rejects_custom_drc_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = self.write_project(directory)
+            fab.validate_project_rules(project)
+            project.with_suffix(".kicad_dru").write_text("(version 1)", encoding="utf-8")
+            with self.assertRaisesRegex(fab.ProjectRulesError, r"phantasm\.kicad_dru: custom DRC rules"):
+                fab.validate_project_rules(project)
+
     def test_rejects_saved_drc_exclusions(self):
         with tempfile.TemporaryDirectory() as directory:
             project = self.write_project(directory)
