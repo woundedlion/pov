@@ -117,7 +117,7 @@ Firmware, WebAssembly and native test targets share one engine:
 
 ```text
 C++ codebase
-  effects/ (53 visual algorithms) + workbench/
+  effects/ (54 visual algorithms) + workbench/
               |
   core/                       Rendering engine
     scan / plot -> filter pipeline -> Canvas pixel buffer
@@ -731,7 +731,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 The effect gallery, parameter guides, shader authoring workbench and legacy roster are documented in [`docs/effects.md`](https://github.com/woundedlion/pov/blob/master/docs/effects.md).
 
-The compile-time roster and tests carry 53 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects, including ForkFest and the promoted composed effects; it excludes Dynamo, MobiusRings and Thrusters for their 96×20 display profile, FourStrokeStars, KaleidoscopeStainedGlass and RingShower by product curation, and the PlacedRingField weave, as recorded by its `exclude` rows. The 46-entry roster gives each `show` row either a fixed duration in seconds or one effect cycle. Current shipping-segment Teensy measurements for every playlist effect are indexed in the [on-device effect profiles](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md).
+The compile-time roster and tests carry 54 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects, including ForkFest and the promoted composed effects; it excludes Dynamo, MobiusRings and Thrusters for their 96×20 display profile, FourStrokeStars, KaleidoscopeStainedGlass and RingShower by product curation, and PlacedRingField and NeuralStorm, as recorded by its `exclude` rows. The 46-entry roster gives each `show` row either a fixed duration in seconds or one effect cycle. Current shipping-segment Teensy measurements for every playlist effect are indexed in the [on-device effect profiles](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md).
 
 ### 6.7 Fenced Effect Transitions (`control/transition.h`)
 
@@ -1467,6 +1467,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   └── relax_bake_specs.h      Authored relax-bake names and iteration budgets
 │   ├── spatial/                Spatial indexing and spherical graph structures
 │   │   ├── kd_tree.h               KDTree k-nearest-neighbor search, also over moved points
+│   │   ├── excitable_field.h    Diffusion and excitable wave propagation on the spherical lattice
 │   │   └── reaction_graph.h / reaction_graph.cpp  Precomputed Fibonacci-lattice K-NN graph: ordered neighbor runs, node_positions, test oracle and the 48 KiB CubemapLUT
 │   ├── color/                  Color math and palettes
 │   │   ├── color.h                 Color and palette umbrella
@@ -1653,6 +1654,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── orientation.h           Quaternion history for animation and motion blur
 │   │   ├── motion.h                Path/ProceduralPath + the Orientation drivers (Motion, Rotation, RandomWalk)
 │   │   ├── trails.h                OrientationTrail/VectorTrail/QuantizedVectorTrail history + tween/deep_tween traversal
+│   │   ├── chemotaxis.h          Three-sensor steering on spherical scalar fields
 │   │   ├── sprites.h               Sprite draw envelope, Particle/ParticleSystem
 │   │   ├── branch_growth.h         Fixed-capacity spherical branching growth simulation
 │   │   ├── branch_growth/          Branch growth implementation parts
@@ -1676,7 +1678,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │       ├── FastNoiseLite.h         Single-header noise library
 │       └── FastNoiseLite_config.h  FastNoiseLite build configuration
 │
-├── effects/                    53 headers covering 53 effects, all firmware — BZReactionDiffusion.h,
+├── effects/                    54 headers covering 54 effects, all firmware — BZReactionDiffusion.h,
 │                                HopfFibration.h, IslamicStars.h, Raymarch.h, … — plus
 │                                common/ for code two or more effects share (the
 │                                reaction-diffusion base reaction_diffusion.h and the

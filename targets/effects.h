@@ -35,6 +35,7 @@
 #include "effects/MeshFeedback.h"
 #include "effects/MindSplatter.h"
 #include "effects/MobiusRings.h"
+#include "effects/NeuralStorm.h"
 #include "effects/PetalFlow.h"
 #include "effects/PlacedRingField.h"
 /**
@@ -116,7 +117,8 @@
   X(KaleidoscopeStainedGlass)                                                  \
   X(Galaxies)                                                                  \
   X(FourStrokeStars)                                                           \
-  X(PlacedRingField)
+  X(PlacedRingField)                                                           \
+  X(NeuralStorm)
 
 /// Phantasm renders one frame per half-revolution, so 480 RPM is 16 fps.
 constexpr int HS_SHOW_FRAMES_PER_SECOND = 16;

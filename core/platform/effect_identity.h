@@ -133,6 +133,7 @@ namespace effect_identities {
   X(MindSplatter, "mind-splatter", "MindSplatter")                             \
   X(MobiusGrid, "mobius-grid", "mobius-grid")                                  \
   X(MobiusRings, "mobius-rings", "MobiusRings")                                \
+  X(NeuralStorm, "neural-storm", "neural-storm")                               \
   X(PetalFlow, "petal-flow", "PetalFlow")                                      \
   X(PlacedRingField, "placed-ring-field", "placed-ring-field")                 \
   X(Raymarch, "raymarch", "Raymarch")                                          \

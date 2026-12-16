@@ -112,6 +112,8 @@ constexpr std::array IDENTITY_GOLDENS{
                    0x090E86805292EE94ULL},
     IdentityGolden{"MobiusRings", "mobius-rings", "MobiusRings",
                    0xB7C98BEE3FB3F04EULL},
+    IdentityGolden{"NeuralStorm", "neural-storm", "neural-storm",
+                   0xFB17D957CB6BFF3AULL},
     IdentityGolden{"PetalFlow", "petal-flow", "PetalFlow",
                    0xC3F812CFF88DFE2AULL},
     IdentityGolden{"PlacedRingField", "placed-ring-field", "placed-ring-field",

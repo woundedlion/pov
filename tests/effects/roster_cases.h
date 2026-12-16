@@ -11,6 +11,7 @@
 #include "effects/SphericalHarmonics.h"
 #include "effects/RingSpin.h"
 #include "effects/MindSplatter.h"
+#include "effects/NeuralStorm.h"
 #include "effects/DreamBalls.h"
 #include "effects/Comets.h"
 #include "effects/ShapeShifter.h"
@@ -229,6 +230,7 @@ template <typename EffectT> inline void check_manual_preset_navigation() {
  */
 inline void test_manual_preset_navigation() {
   check_manual_preset_navigation<MindSplatter<SMALL_W, SMALL_H>>();
+  check_manual_preset_navigation<NeuralStorm<SMALL_W, SMALL_H>>();
   check_manual_preset_navigation<DreamBalls<SMALL_W, SMALL_H>>();
   check_manual_preset_navigation<Comets<SMALL_W, SMALL_H>>();
   check_manual_preset_navigation<MeshFeedback<SMALL_W, SMALL_H>>();

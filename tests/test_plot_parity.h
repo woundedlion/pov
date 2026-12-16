@@ -194,6 +194,7 @@ inline void test_filter_pipeline_effect_properties() {
   check_parity_properties<MeshFeedback>("MeshFeedback");
   check_parity_properties<MindSplatter>("MindSplatter", true);
   check_parity_properties<MobiusRings>("MobiusRings");
+  check_parity_properties<NeuralStorm>("NeuralStorm");
   check_parity_properties<PetalFlow>("PetalFlow");
   check_parity_properties<PlacedRingField>("PlacedRingField");
   check_parity_properties<Raymarch>("Raymarch");

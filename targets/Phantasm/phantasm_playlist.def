@@ -60,6 +60,7 @@ exclude(FourStrokeStars)
 exclude(KaleidoscopeStainedGlass)
 exclude(Dynamo) // 96x20 only
 exclude(MobiusRings) // 96x20 only
+exclude(NeuralStorm)
 exclude(PlacedRingField)
 exclude(RingShower)
 exclude(Thrusters) // 96x20 only

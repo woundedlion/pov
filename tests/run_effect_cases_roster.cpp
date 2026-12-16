@@ -9,6 +9,7 @@
 
 #include "tests/effects/roster_cases.h"
 #include "tests/effects/four_stroke_stars.h"
+#include "tests/effects/neural_storm.h"
 #include "tests/effects/column_time_fidelity.h"
 #include "tests/effects/lens_cases.h"
 
@@ -19,6 +20,8 @@ void run_effect_case_mesh_seam_dark_sample_guards() {
 }
 
 void run_roster_cases() {
+  HS_RUN(run_case, NeuralStormWhiteBox::test_pulse_transport);
+  HS_RUN(run_case, NeuralStormWhiteBox::test_population);
   HS_RUN(run_case, FourStrokeStarsWhiteBox::test_screen_direction);
   HS_RUN(run_case, test_four_stroke_stars_fixed_geometry);
   HS_RUN(run_case, test_four_stroke_stars_skipped_window);

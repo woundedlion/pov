@@ -1,0 +1,270 @@
+/*
+ * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+ * LICENSE: ALL RIGHTS RESERVED. No redistribution or use without explicit
+ * permission.
+ */
+#pragma once
+
+/** @file NeuralStorm.h
+ * @brief Chemotactic filaments carrying traveling pulses on the sphere.
+ */
+
+#include "core/animation/chemotaxis.h"
+#include "core/control/choreography.h"
+#include "core/engine/engine.h"
+#include "core/platform/effect_identity.h"
+#include "core/render/plot/point_route.h"
+#include "core/spatial/excitable_field.h"
+
+namespace hs_test::effects_tests {
+struct NeuralStormWhiteBox;
+}
+
+/** @brief Neural Storm controls in simulation steps and radians. */
+struct NeuralStormParams {
+  float population = 1536;       ///< Target number of walkers.
+  float sensor_distance = .092f; ///< Forward sensing arc.
+  float sensor_angle = .506f;    ///< Side sensor bearing.
+  float turn = .42f;             ///< Turn toward a stronger side sample.
+  float exploration = .24f;      ///< Random heading deviation on open paths.
+  float diffusion = .32f;        ///< Fraction mixed with neighboring nodes.
+  float evaporation = .08f;      ///< Fraction of trail density lost per step.
+  float threshold = .35f;        ///< Conductivity threshold in deposits.
+  float spark_rate = .49f; ///< Spontaneous firings per thousand eligible nodes.
+  float refractory = 24;   ///< Recovery steps after a visible pulse.
+  float speed = .021f;     ///< Resting arc per step.
+  float surge = .026f;     ///< Additional arc at maximum excitation.
+  float hue = 0;           ///< Palette rotation in turns.
+  float brightness = 1;    ///< Master emission gain.
+};
+
+/** @brief A swarm that lays down its own conductive paths.
+ * @tparam W,H Canvas dimensions.
+ */
+template <int W, int H>
+class NeuralStorm
+    : public ChoreographedEffect<NeuralStorm<W, H>, NeuralStormParams> {
+  using Base = ChoreographedEffect<NeuralStorm<W, H>, NeuralStormParams>;
+  friend Base;
+  friend struct hs_test::effects_tests::NeuralStormWhiteBox;
+  using Base::params;
+  static constexpr int CAPACITY = 2048;
+  static constexpr int HISTORY = 7;
+  static constexpr uint16_t DEPOSIT = 1024;
+  static constexpr float MAX_SPEED = .03f;
+  static constexpr float MAX_SURGE = .035f;
+  using Particles = Animation::ParticleSystem<W, CAPACITY, HISTORY, 1, 1>;
+
+public:
+  using Params = NeuralStormParams; ///< Snapshot layout.
+  static constexpr auto EFFECT_IDENTITY =
+      hs::effect_identities::NeuralStorm::VALUE; ///< Stable effect keys.
+  static constexpr auto EFFECT_ID =
+      EFFECT_IDENTITY.machine_id;                         ///< Canonical ID.
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1; ///< Snapshot schema.
+  static constexpr uint16_t PRESET_DWELL_FRAMES =
+      240; ///< Frames between blends.
+  /// Preset names in playback order.
+  static constexpr std::array<std::string_view, 4> PRESET_IDS{
+      "neural-storm", "synapse", "mycelium", "bioluminescence"};
+
+  /** @brief Creates a column-timed point renderer. */
+  HS_FLASH_MEMBER NeuralStorm()
+      : Base(W, H, pipeline_config<decltype(sink)>({.strobe = true})) {}
+
+  /** @brief Binds the lattice, sensor lookup and particle pool. */
+  HS_FLASH_MEMBER void init() override {
+    constexpr ArenaSplit SPLIT{8 * 1024, 2 * 1024};
+    constexpr size_t STORAGE = ReactionGraph::ExcitableField::BYTES +
+                               ReactionGraph::CubemapLUT::BYTES +
+                               CAPACITY * sizeof(Animation::Particle<HISTORY>);
+    static_assert(STORAGE + 1024 <= SPLIT.device_persistent());
+    SPLIT.configure();
+    this->begin_choreography();
+    this->register_described_params();
+    field.init(persistent_arena);
+    nodes.build(persistent_arena, ReactionGraph::node_positions);
+    particles.init(persistent_arena, 1, 0, 1200);
+    particles.motion_cap = MAX_SPEED + MAX_SURGE;
+  }
+
+  /** @brief Advances the network once and renders the moving filaments. */
+  HS_HOT_FLASH_MEMBER void draw_frame() override {
+    Canvas canvas(*this);
+    this->timeline.step(canvas);
+    this->step_choreography();
+    advance(canvas);
+    render(canvas);
+  }
+
+  /** @return Shared control, validation and interpolation descriptors. */
+  static constexpr auto parameter_fields() {
+    auto slider = [](const char *id, float Params::*member, const char *label,
+                     float lo, float hi) {
+      return Control::Field<Params>{
+          .id = id,
+          .member = member,
+          .name = label,
+          .spec = {.min = lo, .max = hi, .animated = true}};
+    };
+    return std::tuple{
+        slider("population", &Params::population, "Population", 256, CAPACITY),
+        slider("sensor_distance", &Params::sensor_distance, "Sensor Distance",
+               .05f, .2f),
+        slider("sensor_angle", &Params::sensor_angle, "Sensor Angle", .2f,
+               1.05f),
+        slider("turn", &Params::turn, "Turn", .05f, .85f),
+        slider("exploration", &Params::exploration, "Exploration", 0, .65f),
+        slider("diffusion", &Params::diffusion, "Diffusion", 0, .8f),
+        slider("evaporation", &Params::evaporation, "Evaporation", .02f, .3f),
+        slider("threshold", &Params::threshold, "Threshold", 0, 5),
+        slider("spark_rate", &Params::spark_rate, "Spark Rate", 0, 5),
+        slider("refractory", &Params::refractory, "Refractory", 0, 100),
+        slider("speed", &Params::speed, "Speed", .008f, MAX_SPEED),
+        slider("surge", &Params::surge, "Surge", 0, MAX_SURGE),
+        slider("hue", &Params::hue, "Hue", -.5f, .5f),
+        slider("brightness", &Params::brightness, "Brightness", 0, 1)};
+  }
+
+  /** @return Bindings for the preset controller. */
+  static consteval auto choreography_hooks() {
+    return Control::HookSet<
+        NeuralStorm,
+        Control::HookBinding<Control::ChoreographyHook::PARAMETER_FIELDS,
+                             &NeuralStorm::parameter_fields>>{};
+  }
+
+private:
+  static constexpr Segue::Preset::Lerp BLEND{64, math::ease_linear};
+  static constexpr std::array<PresetEntry<Params>, 4> PRESETS{
+      {{{}, BLEND},
+       {{.population = 920,
+         .sensor_distance = .14f,
+         .turn = .31f,
+         .exploration = .14f,
+         .diffusion = .23f,
+         .evaporation = .06f,
+         .threshold = .7f,
+         .spark_rate = .24f,
+         .refractory = 48,
+         .surge = .034f,
+         .hue = .15f},
+        BLEND},
+       {{.population = 1920,
+         .sensor_distance = .068f,
+         .sensor_angle = .69f,
+         .turn = .58f,
+         .exploration = .28f,
+         .diffusion = .19f,
+         .evaporation = .12f,
+         .threshold = .62f,
+         .spark_rate = .34f,
+         .speed = .013f,
+         .surge = .011f,
+         .hue = -.38f},
+        BLEND},
+       {{.population = 1376,
+         .sensor_distance = .119f,
+         .sensor_angle = .42f,
+         .exploration = .17f,
+         .diffusion = .45f,
+         .threshold = .46f,
+         .spark_rate = 1.3f,
+         .refractory = 36,
+         .speed = .016f,
+         .surge = .019f,
+         .hue = -.08f},
+        BLEND}}};
+  ReactionGraph::ExcitableField field;
+  ReactionGraph::CubemapLUT nodes;
+  Particles particles;
+  Filter::Screen::DirectAntiAliasSink<W, H> sink;
+  Plot::PointRoute<W, H> points;
+
+  /** @brief Replenishes explorers and retires surplus walkers.
+   * @return Size of the prefix to steer before integration. */
+  HS_FLASH_MEMBER int populate() {
+    const int TARGET = static_cast<int>(params.population + .5f);
+    for (int i = TARGET; i < particles.active(); ++i)
+      particles.pool[i].life = 0;
+    while (particles.active() < TARGET) {
+      const auto POSITION = math::random_vector();
+      const auto AXIS = math::perpendicular_axis(POSITION);
+      const float ANGLE = hs::rand_f(0, 2 * math::PI_F);
+      particles.spawn(
+          POSITION,
+          AXIS * cosf(ANGLE) + math::cross(POSITION, AXIS) * sinf(ANGLE), 0);
+      auto &p = particles.pool[particles.active() - 1];
+      p.life = hs::rand_int(600, 1200);
+      p.history.record(POSITION);
+    }
+    return TARGET;
+  }
+
+  /** @brief Samples one common field before depositing the next trails.
+   * @param canvas Current frame context. */
+  HS_HOT_FLASH_MEMBER void advance(Canvas &canvas) {
+    const float PROBABILITY = params.spark_rate * .001f;
+    field.step({params.diffusion, params.evaporation},
+               {6, static_cast<uint8_t>(params.refractory + .5f)},
+               static_cast<uint16_t>(params.threshold * DEPOSIT),
+               [PROBABILITY](int) { return hs::rand_f() < PROBABILITY; });
+    const Animation::Chemotaxis STEERING({.distance = params.sensor_distance,
+                                          .angle = params.sensor_angle,
+                                          .turn = params.turn,
+                                          .escape = 2.16f * params.turn,
+                                          .jitter = params.exploration,
+                                          .crowding = 6 * DEPOSIT,
+                                          .crowded_jitter = .93f});
+    const int COUNT = populate();
+    auto sample = [this](const math::Vector &position) {
+      return field.density(nodes.lookup(position));
+    };
+    for (int i = 0; i < COUNT; ++i) {
+      auto &p = particles.pool[i];
+      const auto HEADING = STEERING.heading(p.position, p.velocity, sample,
+                                            [] { return hs::rand_f(-1, 1); });
+      const auto STATE = field.excitation(nodes.lookup(p.position));
+      const float PULSE = ReactionGraph::Excitation::pulse(STATE);
+      p.color_seed = STATE;
+      p.velocity = HEADING * (params.speed + params.surge * PULSE);
+    }
+    particles.step(canvas);
+    for (int i = 0; i < particles.active(); ++i)
+      field.deposit(nodes.lookup(particles.pool[i].position), DEPOSIT,
+                    35 * DEPOSIT);
+  }
+
+  /** @brief Draws each retained step as a point moving between its two anchors.
+   * @param canvas Current frame context. */
+  HS_HOT_FLASH_MEMBER void render(Canvas &canvas) {
+    const auto NORTH = hue_rotate(Color4(208, 36, 255), params.hue);
+    const auto SOUTH = hue_rotate(Color4(68, 34, 255), params.hue);
+    const auto FLASH = hue_rotate(Color4(66, 251, 255), params.hue);
+    const float GAIN = params.brightness * std::min(1.f, H / 90.f);
+    sink.prepare(canvas);
+    points.prepare(canvas, particles.motion_cap + .0001f);
+    points.plot_batch(sink, canvas, [&](auto emit) {
+      for (int i = 0; i < particles.active(); ++i) {
+        const auto &p = particles.pool[i];
+        const auto PULSE = ReactionGraph::Excitation::pulse(
+            static_cast<uint8_t>(p.color_seed));
+        const auto BASE = SOUTH.lerp(NORTH, .5f + .5f * p.position.y);
+        const auto LIGHT = BASE.lerp(FLASH, PULSE);
+        const float INTENSITY = GAIN * (.21f + .79f * PULSE);
+        math::Vector end = p.position;
+        for (int j = static_cast<int>(p.history_length()) - 2, age = 0; j >= 0;
+             --j, ++age) {
+          const auto PREVIOUS = p.history.get(j);
+          auto start = [&]() { return PREVIOUS; };
+          auto shade = [&]() {
+            const float FADE = 1.f - static_cast<float>(age) / (HISTORY - 1);
+            return Color4(LIGHT, INTENSITY * FADE * FADE);
+          };
+          emit(end, start, shade);
+          end = PREVIOUS;
+        }
+      }
+    });
+  }
+};

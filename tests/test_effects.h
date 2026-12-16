@@ -39,6 +39,7 @@
 #include "tests/effects/mobius_rings.h"
 #include "tests/effects/roster_cases.h"
 #include "tests/effects/four_stroke_stars.h"
+#include "tests/effects/neural_storm.h"
 #include "tests/effects/placed_ring_field.h"
 #include "tests/effects/petal_flow_oracle.h"
 #include "tests/effects/fishbowl_oracle.h"

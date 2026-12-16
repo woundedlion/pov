@@ -50,6 +50,7 @@ All screenshots below were captured from the [live WebAssembly simulator](https:
   - [Fishbowl](#fishbowl)
   - [MeshFeedback](#meshfeedback)
   - [MindSplatter](#mindsplatter)
+  - [NeuralStorm](#neuralstorm)
   - [Galaxies](#galaxies)
   - [Dynamo](#dynamo)
   - [Thrusters](#thrusters)
@@ -609,6 +610,18 @@ A selectable Platonic, Archimedean, or Catalan wireframe rendered with `Plot::Me
 Particles spray from emitters at the vertices of a selectable Platonic solid — each sweeping its own tangent-plane emission angle — and fall toward attractor wells at the vertices of its dual. The tetrahedron is self-dual; cube/octahedron and dodecahedron/icosahedron form the other pairs. Event-horizon kernels punch the particles out around each attractor. A random walk tumbles the view, periodic Möbius warp bursts distort the whole field, and a preset timer transitions the base mesh, friction, well strength, speeds, and warp scale between eight presets.
 
 **Parameters**: Base Mesh, Friction, Well Str, Init Spd, Ang Spd, Warp, Particles
+
+</td></tr></table>
+
+<table border="0"><tr>
+<td width="300"><a href="https://woundedlion.github.io/daydream/?effect=NeuralStorm" target="_blank"><img src="screenshots/NeuralStorm.png" alt="NeuralStorm" width="280"></a></td>
+<td valign="top">
+
+### NeuralStorm
+
+Particles steer toward the strongest of three pheromone samples ahead of them. Each pass reinforces a filament, while diffusion and evaporation gradually erase unused paths. Sparks travel along filaments above the conductivity threshold, brightening and accelerating the particles they encounter. After a pulse passes, the refractory interval keeps that stretch of filament from firing again immediately.
+
+**Parameters**: Population, Sensor Distance, Sensor Angle, Turn, Exploration, Diffusion, Evaporation, Threshold, Spark Rate, Refractory, Speed, Surge, Hue, Brightness
 
 </td></tr></table>
 
