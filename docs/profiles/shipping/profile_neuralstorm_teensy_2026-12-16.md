@@ -1,200 +1,146 @@
 # NeuralStorm on-device profile — Teensy 4.0, segmented mode (2026-12-16, **selective -O3**)
 
-Point-in-time snapshot of Neural Storm's first standalone bench run. The raw
-capture is `build/prof/neuralstorm_ship.log`. Raw log mtime 2026-12-16 11:41,
-America/Los_Angeles. The capture preceded promotion to the first Phantasm slot.
+This capture measures shared `PointRoute::plot_pieces` with flash-resident shader callbacks. It replaces the 2026-12-16 11:41 shipping measurement. The peak changed by **-0.222 ms** relative to the matched pre-consolidation build `0552d9c73` (14.277 ms). The two runs used the same board and slot. The difference reflects the whole build, including code placement.
 
 ## Setup
 
 | Item | Configuration |
 |---|---|
 | Hardware | Teensy 4.0 on COM3 at 600 MHz with live flywheel and DMA interrupts |
-| Image | `profile`, GCC 15.2.1, `-Os` with selective `-O3`, newlib-nano |
-| Driver | `POVSegmented<288,4,480>`, segment 0 master |
-| Effect | NeuralStorm at 288×144, single-entry playlist, clean source `f734e7305316220476875c96a8605caa6b12a17d` |
-| Method | One 76 s acquisition, 16 draws per counter dump, default epoch, authored order and speed |
-| Reproduce | From that checkout in Bash, run `HS_PROFILE_TREE="$PWD" HS_TEENSY_PORT=COM3 bash tools/profile_one.sh NeuralStorm profile 76 16` |
+| Image | `profile`, GCC 15.2.1, newlib-nano, `-Os` with selective `-O3` including field updates and timed point trails |
+| Driver | `POVSegmented<288, 4, 480>`, segment 0 master |
+| Effect | NeuralStorm, 288×144, single-entry playlist, clean source `69cca8f808a931bda1b2853113004db5e65f47b5` |
+| Method | `HS_PROFILE`, 16 frames per readout, 76 s acquisition, default epoch and authored timing |
+| Reproduce | `HS_PROFILE_TREE="$PWD" HS_TEENSY_PORT=COM3 bash tools/profile_one.sh NeuralStorm profile 76 16` |
 
-Profile image size `FLASH: code:65680, data:250128, headers:8800`,
-`RAM1: variables:313184, code:19112, padding:13656, free:178336`,
-`RAM2: variables:520064, free:4224`. The counter scopes add 144 bytes of RAM1
-code, 320 bytes of RAM1 variables, 1,968 bytes of flash code and 124 bytes of
-flash data to the standalone profile image. The scopes compile out in
-Phantasm. At the captured revision, all four Phantasm deltas were zero.
+Raw capture `build/prof/point-route-1216/flash4_NeuralStorm.log`. Raw log mtime 2026-12-16 12:28, America/Los_Angeles.
+The matching baseline capture was `build/prof/neuralstorm_size_retry_ship.log`.
 
-Adding the first playlist slot subsequently raised Phantasm RAM1 code
-by 5,216 bytes, flash code by 15,160 bytes and flash data by 1,828 bytes.
-RAM1 variables stayed at 313,760 bytes. The additional RAM1 code fit in
-the same instruction banks, leaving 13,920 bytes of stack headroom.
-The 47-entry image passed the size and layout gates.
+| Artifact | SHA-256 |
+|---|---|
+| Raw log | `24472a90317a82af27205fc82055f5ae918df29267fd4cfbe9c2bbe0f90f4ae4` |
+| Baseline log | `8871daedd087e19bb1069ff8f366f3bf6fd35d2ab58d3431a15ddb54b1459bd1` |
+| Profile ELF | `af1cc53c24e2070c839c0f5f0f21dab7a376f4f0805e906af695c56b5145062f` |
+| Phantasm ELF | `56c20ea427aa28dc148072c6e09ab9f85da8b9ca4a44a8252d52c8ed9ae16d5d` |
 
-Raw SHA-256 `c6328a1fd9da1734483a720ac6e70e81fd86ff6d493fa6e41ba79d4f9cb527ca`.
-Profile ELF SHA-256 `f7b89fd3e45471247593543a7e050bae2ba5fa5f97df8358238ddc7af910cbd9`.
-Phantasm ELF SHA-256 `47d6c7f82aabdfea65c394d1c4520a17cf8f23b0761728e888beb991f8f9753f`.
+Profile image size in bytes · `FLASH: code:63664, data:250100, headers:8796, free:1709056 / RAM1: variables:313184, code:15944, padding:16824, free:178336 / RAM2: variables:520064, free:4224`.
 
-The capture passed `tools/parse_profile.py` validation with `--scope ns_trails`.
-In frames 625–640, the busiest trail window, 120,116,495 root cycles at
-600 MHz give 200,194.16 µs against a summed wall time of 200,195 µs.
-The difference is 4.2 ppm. All 74 complete windows carry the expected effect,
-resolution and frame rows. The counter epoch stayed intact.
+Shipping Phantasm image size in bytes · `FLASH: code:1343168, data:451752, headers:8320, free:228376 / RAM1: variables:313760, code:176696, padding:19912, free:13920 / RAM2: variables:520064, free:4224`.
+
+**Clock check.** In frames 801–816, the root measured 130,576,519 cycles at 600 MHz against a wall sum of 217,628 µs. The absolute difference was 2.15 ppm, within the 5 ppm limit.
 
 ## Frame cadence
 
-**Peak live render was 14.011 ms on frame 714 during Mycelium.**
-That leaves 48.489 ms before the 62.5 ms deadline. All four presets and
-three complete transitions sustained 16 fps. Setup drew in 8.952 ms.
-Across 1,135 confirmed live draws, mean render was 9.822 ms. The busiest
-complete window averaged 12.619 ms per draw on frames 609–624.
+**Live peak 14.055 ms at frame 805** with 48.445 ms of margin. Render time averaged 10.648 ms and reached a minimum of 6.630 ms. All 1,135 confirmed live draws fit the 62.5 ms display window at 16 fps. The driver renders one 10,368-pixel quadrant. Render time excludes the synchronization wait in `canvas_buffer_wait`.
 
-README cells: peak 🟢 14.011 (4), spilled 🟢 0/1135 (0.00%).
-README setup frame 1: 8.952 ms.
+Setup frame 1 took 9.653 ms to render (-0.045 ms against the matched baseline) and 9.656 ms of wall time. It ran before publication and is excluded from live measurements.
 
-The opening `show(NeuralStorm)` entry uses `hs_cycle_seconds`. The
-bench capture used the same duration and unmodified choreography. Four 240-frame
-dwells and three 64-frame departures give 1,152 nominal frames, or 72 s
-at 16 fps. This run measured a single instance without a playlist handoff.
+The show lasts **72 s** (576 revolutions). The playlist uses the authored cycle length rounded up to whole seconds by `hs_cycle_seconds()`. The 74 complete raw readouts span 74.385286 s. Successive ISR intervals include time spent printing the previous readout. The snapshots around the deadline occurred at 71.384352 and 72.383956 s. Summing wall times forward from the earlier snapshot and subtracting later draws from the next snapshot bounds each completion, allowing 1 µs of rounding per draw.
 
-The acquisition retained 1,193 frames over 76 s. Summing consecutive ISR
-intervals places frame 1,136 at or before 71.384144 s. The next snapshot
-was at 72.384407 s. The log cannot place individual draws 1,137–1,152
-relative to 72 s. The largest render among those 16 draws was 10.474 ms,
-so including any of them leaves the peak and spill count unchanged.
-The ranked result uses frames 2–1,136. It excludes setup, the boundary
-window and 41 later draws. Counter summaries use the 70 complete live
-windows on frames 17–1,136 to avoid mixing in setup.
+- Confirmed live frames 2–1,136 determine the peak and spill fraction.
+- Frames 1,137–1,152 have uncertain membership. Their peak was 10.723 ms with no spills. Including them would leave the peak unchanged.
+- The remaining 41 frames through 1,193 fall outside the slot. The standalone harness does not measure the playlist handoff.
 
-At 480 RPM each half-revolution provides 62.5 ms for one 10,368-pixel
-quadrant. The field and swarm still advance across the entire sphere.
-The observed display cadence was 1,120 draws over 69.998778 s in those
-70 windows. The driver waits between draws. The small amount of sync
-idle inside a draw is recorded in `canvas_buffer_wait` and subtracted
-from per-frame render time.
+Across 70 complete live windows (frames 17–1,136), `ns_trails` averaged 5.913 ms per frame and reached 7.690 ms in frames 801–816. The highest window mean render was 13.601 ms in frames 801–816.
+
+README cells: peak 🟢 14.055 (4), spilled 🟢 0/1135 (0.00%).
+
+README setup frame 1: 9.653 ms.
 
 ## Phase-by-phase readout
 
-The advance markers occur at frames 240, 543 and 846. Each arms a blend,
-which completes on the 64th subsequent timeline tick. The completion frame
-is the first draw at the new endpoint. Departure peaks include the arming
-frame through the last pre-completion frame. The return marker at 1,149
-lies in the excluded boundary window.
+The four presets blend over 64 frames at each departure. Counter trees show per-frame time, millions of cycles, percentage of root wall cycles and calls per frame. Child scopes are included in their parents.
 
-### Held preset, Mycelium, frames 609–624
+### Live peak window (frames 801–816)
 
 ```
-frame                    12.619 ms   7.571 Mcyc 100.00%
-  pov_preserve_half      146.71 us   88.02 kcyc  1.16% x1 146.71 us/call
-  ns_render               6.941 ms   4.164 Mcyc 55.00%
-    ns_trails             6.907 ms   4.144 Mcyc 54.74% x1 6907.28 us/call
-  ns_advance              5.419 ms   3.251 Mcyc 42.94%
-    ns_deposit           333.99 us  200.39 kcyc  2.65% x1 333.99 us/call
-    ns_integrate          1.964 ms   1.179 Mcyc 15.57% x1 1964.43 us/call
-    ns_steer              2.144 ms   1.287 Mcyc 16.99% x1 2144.34 us/call
-    ns_population         27.46 us   16.48 kcyc  0.22% x1 27.46 us/call
-    ns_field             935.09 us  561.05 kcyc  7.41% x1 935.09 us/call
-  ns_timeline_step         5.96 us    3.57 kcyc  0.05% x1 5.96 us/call
-  canvas_clear            86.22 us   51.73 kcyc  0.68% x1 86.22 us/call
-  canvas_buffer_wait       0.15 us       91 cyc  0.00% x1 0.15 us/call
+frame                      13.602 ms   8.1610 Mcyc  100.0%  ×1
+  pov_preserve_half         0.144 ms   0.0861 Mcyc    1.1%  ×1
+  ns_render                 7.721 ms   4.6324 Mcyc   56.8%  ×1
+    ns_trails               7.690 ms   4.6137 Mcyc   56.5%  ×1
+  ns_advance                5.637 ms   3.3820 Mcyc   41.4%  ×1
+    ns_deposit              0.388 ms   0.2327 Mcyc    2.9%  ×1
+    ns_integrate            1.876 ms   1.1256 Mcyc   13.8%  ×1
+    ns_steer                2.520 ms   1.5119 Mcyc   18.5%  ×1
+    ns_population           0.010 ms   0.0062 Mcyc    0.1%  ×1
+    ns_field                0.811 ms   0.4865 Mcyc    6.0%  ×1
+  ns_timeline_step          0.005 ms   0.0031 Mcyc    0.0%  ×1
+  canvas_clear              0.087 ms   0.0523 Mcyc    0.6%  ×1
+  canvas_buffer_wait        0.001 ms   0.0007 Mcyc    0.0%  ×1
 ```
 
-Wall min/avg/max was 11.742/12.618/13.459 ms. Mycelium has the largest
-population at 1,920 walkers. In this window its trail batch alone took
-6.907 ms, more than all five simulation stages combined. The highest
-individual render came later, within the 705–720 counter window.
+Wall time ranged from 13.207 to 14.056 ms and averaged 13.602 ms. Mean render time was 13.601 ms. Mycelium has the largest population. Steering and integration together cost more than five times as much as the field update here.
 
-### Transition from Mycelium to Bioluminescence, frames 849–864
+### Highest mean within a departure (frames 849–864)
 
 ```
-frame                    11.600 ms   6.960 Mcyc 100.00%
-  pov_preserve_half      143.39 us   86.03 kcyc  1.24% x1 143.39 us/call
-  ns_render               6.229 ms   3.737 Mcyc 53.70%
-    ns_trails             6.193 ms   3.716 Mcyc 53.39% x1 6192.93 us/call
-  ns_advance              5.069 ms   3.041 Mcyc 43.70%
-    ns_deposit           319.13 us  191.48 kcyc  2.75% x1 319.13 us/call
-    ns_integrate          1.873 ms   1.124 Mcyc 16.15% x1 1873.17 us/call
-    ns_steer              2.061 ms   1.237 Mcyc 17.77% x1 2061.04 us/call
-    ns_population          4.90 us    2.94 kcyc  0.04% x1 4.90 us/call
-    ns_field             791.01 us  474.61 kcyc  6.82% x1 791.01 us/call
-  ns_timeline_step        48.45 us   29.07 kcyc  0.42% x1 48.45 us/call
-  canvas_clear            85.58 us   51.35 kcyc  0.74% x1 85.58 us/call
-  canvas_buffer_wait       0.15 us       91 cyc  0.00% x1 0.15 us/call
+frame                      12.689 ms   7.6134 Mcyc  100.0%  ×1
+  pov_preserve_half         0.142 ms   0.0850 Mcyc    1.1%  ×1
+  ns_render                 7.011 ms   4.2066 Mcyc   55.3%  ×1
+    ns_trails               6.978 ms   4.1866 Mcyc   55.0%  ×1
+  ns_advance                5.367 ms   3.2200 Mcyc   42.3%  ×1
+    ns_deposit              0.371 ms   0.2223 Mcyc    2.9%  ×1
+    ns_integrate            1.791 ms   1.0748 Mcyc   14.1%  ×1
+    ns_steer                2.402 ms   1.4414 Mcyc   18.9%  ×1
+    ns_population           0.002 ms   0.0012 Mcyc    0.0%  ×1
+    ns_field                0.769 ms   0.4613 Mcyc    6.1%  ×1
+  ns_timeline_step          0.046 ms   0.0275 Mcyc    0.4%  ×1
+  canvas_clear              0.086 ms   0.0517 Mcyc    0.7%  ×1
+  canvas_buffer_wait        0.001 ms   0.0007 Mcyc    0.0%  ×1
 ```
 
-Wall min/avg/max was 9.765/11.600/13.460 ms. This was the busiest
-complete transition window. As the population fell, the trail batch cost
-0.714 ms less than in the Mycelium window above. Timeline and preset
-interpolation together took about 48 µs per draw.
+Wall time ranged from 12.267 to 13.116 ms and averaged 12.689 ms. Mean render time was 12.688 ms. This window lies entirely inside the transition from Mycelium to Bioluminescence. The trail pass averages 0.712 ms less than in the Mycelium peak window as the population falls.
 
 ### Per-preset table
 
-Rows are ranked by mean trail cost in the 55 complete, single-preset
-hold windows. The render means use the same windows. Peaks include all
-confirmed frames in their respective phase, including partial windows.
-The spill column combines each hold with its following departure.
+All 4 holds and their in-slot departures ran at 16 fps. The marker draw starts the outgoing blend and the completion draw starts the next hold. The last hold ends at the confirmed cutoff. No later wrap contributes to the ranking.
 
-| # | Preset | Walkers | Clean frames (windows) | Blended px/f | Trails ms | Render ms | Hold peak ms | Departure peak ms | Spilled | fps |
+Rows rank by mean `ns_trails` cost over 55 complete windows within single holds. Render means use those same windows. Each peak uses all confirmed draws in its phase, including those in mixed windows. The spill denominator combines each hold and its following departure.
+
+| # | Preset | Walkers | Complete hold frames (windows) | Blended px/f | Scope ms | Render ms | Hold peak ms (frame) | Departure peak ms (frame) | Spilled | fps |
 |---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
-| 3 | Mycelium | 1,920 | 609–832 (14) | n/a | 6.747 | 12.324 | 14.011 | 13.668 | 0/303 | 16 |
-| 1 | Neural Storm | 1,536 | 17–224 (13) | n/a | 6.141 | 10.924 | 12.377 | 12.350 | 0/302 | 16 |
-| 4 | Bioluminescence | 1,376 | 913–1,136 (14) | n/a | 4.615 | 8.850 | 11.009 | outside scope | 0/227 | 16 |
-| 2 | Synapse | 920 | 305–528 (14) | n/a | 3.842 | 7.074 | 8.840 | 13.271 | 0/303 | 16 |
+| 3 | Mycelium | 1,920 | 609–832 (14) | — | 7.423 | 13.357 | 14.055 (805) | 13.467 (846) | 0/303 | 16 |
+| 1 | Neural Storm | 1,536 | 17–224 (13) | — | 6.837 | 11.867 | 13.623 (205) | 12.488 (246) | 0/302 | 16 |
+| 4 | Bioluminescence | 1,376 | 913–1,136 (14) | — | 5.514 | 10.002 | 11.016 (1,022) | Outside slot | 0/227 | 16 |
+| 2 | Synapse | 920 | 305–528 (14) | — | 4.002 | 7.407 | 8.497 (529) | 13.248 (606) | 0/303 | 16 |
 
-The largest transition cost was 13.668 ms at frame 846. Synapse had
-the lightest hold but its departure toward Mycelium reached 13.271 ms
-at frame 606. Excluding transitions would hide that increase.
+The lightest hold, Synapse, peaked at 8.497 ms. Its departure toward Mycelium reached 13.248 ms. The highest departure peak was 13.467 ms on the frame that armed the transition to Bioluminescence.
 
 ### Per-pixel figures
 
-The direct four-tap anti-aliasing sink blends into the framebuffer without
-calling `filter_blend`. The standard image provides no count of blended
-pixels, so coverage, cycles per blend and scan cycles per blended pixel
-are unavailable. Trail history can contribute up to six segments per
-walker before culling. A segment count cannot establish pixel coverage.
+The standard counters do not count every blended pixel. The nominal quadrant area includes untouched pixels and cannot measure overdraw. Coverage, cycles per blend and scan cycles per blended pixel are unavailable.
 
 ## Column-ISR / DMA marshaling cost
 
-The following rates and shares use the 70 complete live ISR intervals.
-Times are minimum, mean and maximum microseconds per call.
+The 70 complete live readouts cover 69.998129 s of elapsed time between ISR snapshots. The table gives calls per frame, per-call minimum, mean and maximum in microseconds, and the share of elapsed time.
 
 ```
-isr_wake         1152.05/frame   0.462 / 1.422 / 25.270 us   2.62%
-  isr_pack        144.00/frame   4.535 / 5.480 /  8.803 us   1.26%
-  isr_dma_submit  144.00/frame   0.587 / 0.931 /  5.595 us   0.21%
+isr_wake          1152.04/frame   0.463 / 1.474 / 22.677 us   2.72%
+  isr_pack         144.00/frame   4.535 / 5.500 /  8.970 us   1.27%
+  isr_dma_submit   144.00/frame   0.590 / 0.934 / 11.817 us   0.22%
 ```
 
-- Packing one column took 5.480 µs on average. DMA submission took 0.931 µs.
-- At 24 MHz the driver budgets 230 µs for asynchronous transmission of
-  the 600-byte LED and black-frame pair, including framing. The column
-  period is approximately 434 µs.
-- The inclusive wake share leaves about 60.86 ms of foreground CPU time
-  per display window. Packing and submission run inside wake. Render times
-  include interrupt interference. Both holds and transitions met cadence
-  without requiring a speedup. DMA completion and other interrupts have
-  no separate measurements here.
+Packing took 5.500 µs per column and DMA submission took 0.934 µs. Both run inside the wake handler. The asynchronous 600-byte strobed transfer has a 230 µs wire budget at 24 MHz.
+
+The inclusive wake share leaves about 60.80 ms of foreground time per display window. The measured render times already include interrupt interference. Every phase met the deadline without a speedup. DMA completion and other interrupts have no separate counters.
 
 ## Summary ranking
 
-Across the 70 complete live windows, the four largest individual stages
-accounted for 94% of the 9.811 ms mean draw time.
+Largest individual stages by mean cost over complete live windows, as a percentage of root wall cycles.
 
-1. `ns_trails` used 54.5% or 5.347 ms for history traversal, shading, projection and anti-aliased plotting.
-2. `ns_steer` used 16.5% or 1.620 ms for sensing and heading updates.
-3. `ns_integrate` used 15.0% or 1.469 ms for particle motion and history.
-4. `ns_field` used 8.0% or 0.787 ms for diffusion, excitation and recovery.
+1. `ns_trails` averaged 5.913 ms per frame (55.58%).
+2. `ns_steer` averaged 1.891 ms per frame (17.77%).
+3. `ns_integrate` averaged 1.404 ms per frame (13.20%).
+4. `ns_field` averaged 0.814 ms per frame (7.65%).
 
-The trail batch offers the largest opportunity if higher populations
-become desirable. No comparable native or WASM timing entry was available.
+The ranking breaks down the parent scopes `ns_render` and `ns_advance` into their component stages. Trail drawing accounted for more than half the measured wall cycles.
 
 ## Caveats
 
-- The cycle counter runs during interrupts. Each scope includes the interrupts that occur while it is active.
-- The generic `filter_blend` counter attaches to its first caller and can mix parents. This direct path bypasses it. No per-pixel timing scopes or extra plot counts were enabled.
-- Selective optimization applies to the effect's hot flash methods, field step, point route and direct anti-aliasing sink. No global optimization override, dwell compression or forced preset was used.
-- The profiled checkout was clean. Only the COM3 master was measured. Other segments and handoffs between effects remain unmeasured.
+- The free-running cycle counter includes interrupts in the active scope. Nested scope costs overlap.
+- A generic blend counter can inherit its first caller as a parent. Missing counts do not imply zero blends. No extra per-pixel probes were enabled.
+- These are standalone selective-O3 measurements on one segment. Global-O3 reports and host simulations have different builds or workloads.
 
 ## Harness
 
-`targets/Profile/Profile.ino` wraps the effect with frame and ISR telemetry.
-`just profile NeuralStorm 76` uses 32-frame dumps. To match this report's
-16-frame resolution, use the locked wrapper command in Setup. Validate
-the saved log with `python tools/parse_profile.py build/prof/neuralstorm_ship.log validate --scope ns_trails`
-and apply the elapsed-time cutoff above before aggregating.
+`targets/Profile/Profile.ino` records frame and interrupt telemetry. Run the locked wrapper from Setup at the recorded commit. Validate the untouched capture with `python tools/parse_profile.py <log> validate` and apply the elapsed-time cutoff before computing any live totals.

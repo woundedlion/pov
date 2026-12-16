@@ -1,128 +1,116 @@
 # Galaxies on-device profile — Teensy 4.0, segmented mode (2026-12-16, **selective -O3**)
 
-Point-in-time snapshot of the 60-second Phantasm slot. Replaces `profile_galaxies_teensy_2026-12-16.md`. The local raw capture is `build/prof/20261216-review/galaxies_ship.log`.
+This capture measures shared `PointRoute::plot_pieces` with flash-resident shader callbacks. It replaces the 2026-12-16 07:42 shipping measurement. The peak changed by **+0.186 ms** relative to the matched pre-consolidation build `0552d9c73` (43.717 ms). The two runs used the same board and slot. The difference reflects the whole build, including code placement.
 
 ## Setup
 
 | Item | Configuration |
-|:---|:---|
-| Hardware | Teensy 4.0 on COM4 (serial 6362390), 600 MHz |
-| Image | Shipping `profile` environment, `-Os` with selective `HS_O3`, newlib-nano |
-| Driver | `POVSegmented<288,4,480>`, synchronized segment 0 master, flywheel and DMA interrupts enabled |
-| Effect | Galaxies at 288×144 in a single-entry playlist |
-| Method | `HS_PROFILE` cycle counters, 16 frames per dump, 63 s acquisition request |
-| Reproduce | `HS_PROFILE_TREE=<checkout> HS_TEENSY_PORT=COM4 bash tools/profile_one.sh Galaxies profile 63 16` |
+|---|---|
+| Hardware | Teensy 4.0 on COM4 at 600 MHz with live flywheel and DMA interrupts |
+| Image | `profile`, GCC 15.2.1, newlib-nano, `-Os` with selective `-O3` including particle integration and column-timed point rendering |
+| Driver | `POVSegmented<288, 4, 480>`, segment 0 master |
+| Effect | Galaxies, 288×144, single-entry playlist, clean source `69cca8f808a931bda1b2853113004db5e65f47b5` |
+| Method | `HS_PROFILE`, 16 frames per readout, 64 s acquisition, default epoch and authored timing |
+| Reproduce | `HS_PROFILE_TREE="$PWD" HS_TEENSY_PORT=COM4 bash tools/profile_one.sh Galaxies profile 64 16` |
 
-Raw log mtime 2026-12-16 07:42, America/Los_Angeles. The capture used a clean checkout of `14208d2277cdf730914f3ea92aff296073d60e3c` with `GCC: (Arm GNU Toolchain 15.2.Rel1 (Build arm-15.86)) 15.2.1 20251203`. Raw SHA-256 `ddb4f9ed8ce0644b7e580b908a2c4ca6ef5b86c055d2e313521a3c1c8aa65ab1`.
+Raw capture `build/prof/point-route-1216/flash_Galaxies.log`. Raw log mtime 2026-12-16 12:22, America/Los_Angeles.
+The matching baseline capture was `build/prof/point-route-1216/base_Galaxies.log`.
 
-The earlier capture and the final build produced byte-identical flash images for this effect. For reproduction, use the landed source. The measured Intel HEX matches `dee4430d0f19315ede63deb023070c2cc75fcfb1` at SHA-256 `95e9f4341406957da61f8d20a4702d7555253263e35b86c6e72ab7c554822762`.
+| Artifact | SHA-256 |
+|---|---|
+| Raw log | `342e94ada64feee1fe5620bada729589ba1ed0445c37ddb3d020fd8cf371a8d3` |
+| Baseline log | `23209ce5b2b5a60b28466265ae1dae4f29961385cf7b8566a2ff20033fda18b7` |
+| Profile ELF | `1818cbdc7c61ba0f84250ac09609b81781647f313ebb284319834fd1782b1923` |
+| Phantasm ELF | `56c20ea427aa28dc148072c6e09ab9f85da8b9ca4a44a8252d52c8ed9ae16d5d` |
 
-Capture profile ELF SHA-256 `59ac5b0418c3f0b7e61cb121bc2756c4677599c870391059a8c25a08e82f5daa`. Capture Phantasm ELF SHA-256 `d0830cff57dbea730b2dad25d5a8421d480d66a9c21664481816dc41ebaf07c1`.
+Profile image size in bytes · `FLASH: code:87072, data:149620, headers:9068, free:1785856 / RAM1: variables:313984, code:23448, padding:9320, free:177536 / RAM2: variables:520064, free:4224`.
 
-Final profile ELF SHA-256 `d33a997f39e61c152d282f3b284fb57808fa99668ab6cd631c5470752f9e27e2`. Final Phantasm ELF SHA-256 `d974b8b906248da47c13c5d84b47819540d3440114143fe6b32240bfc56d67ad`.
+Shipping Phantasm image size in bytes · `FLASH: code:1343168, data:451752, headers:8320, free:228376 / RAM1: variables:313760, code:176696, padding:19912, free:13920 / RAM2: variables:520064, free:4224`.
 
-Profile image size (bytes) · `FLASH: code:88488, data:149620, headers:8676 free:1784832 / RAM1: variables:313984, code:23976, padding:8792 free:177536 / RAM2: variables:520064 free:4224`.
-
-Shipping Phantasm image size (bytes) · `FLASH: code:1346496, data:449736, headers:9056 free:226328 / RAM1: variables:313760, code:176120, padding:20488 free:13920 / RAM2: variables:520064 free:4224`.
-
-**Exactness cross-check.** In frames 865–880, the root counter measured 413,592,198 cycles. At 600 MHz this gives 689,320.33 µs against the wall sum of 689,320 µs (+0.48 ppm). The capture passed `tools/parse_profile.py validate`.
+**Clock check.** In frames 865–880, the root measured 415,375,569 cycles at 600 MHz against a wall sum of 692,294 µs. The absolute difference was 2.00 ppm, within the 5 ppm limit.
 
 ## Frame cadence
 
-**Live peak 43.708 ms** at frame 879. **0/949 live frames spilled**. At 480 RPM the half-turn deadline is 62.5 ms, leaving 18.792 ms at the peak. All live phases fit 16 fps. The driver covers one 10,368-pixel quadrant. The buffer wait is synchronization idle and is excluded from render.
+**Live peak 43.903 ms at frame 881** with 18.597 ms of margin. Render time averaged 24.946 ms and reached a minimum of 1.158 ms. All 949 confirmed live draws fit the 62.5 ms display window at 16 fps. The driver renders one 10,368-pixel quadrant. Render time excludes the synchronization wait in `canvas_buffer_wait`.
 
-Setup frame 1 took 1.429 ms render and 1.429 ms wall. The live mean was 24.848 ms. The highest mean across complete live windows was 43.082 ms.
+Setup frame 1 took 1.419 ms to render (-0.041 ms against the matched baseline) and 1.419 ms of wall time. It ran before publication and is excluded from live measurements.
 
-The shipping ELF assigns 480 revolutions (60 s). The 61 complete raw dumps cover 61.415990 s, including 1.415990 s beyond the slot. The elapsed clock starts at effect construction. Each ISR snapshot interval includes the preceding dump overhead. In the dump crossing the deadline, subtracting subsequent draws from its end gives an upper bound on each completion time. Summing draws forward from the previous snapshot gives a lower bound. Both bounds allow 1 µs per draw for clock rounding. The single-effect harness does not record a live playlist handoff.
+The show lasts **60 s** (480 revolutions). The playlist assigns this slot explicitly. The 62 complete raw readouts span 62.415795 s. Successive ISR intervals include time spent printing the previous readout. The snapshots around the deadline occurred at 59.415717 and 60.415812 s. Summing wall times forward from the earlier snapshot and subtracting later draws from the next snapshot bounds each completion, allowing 1 µs of rounding per draw.
 
-Frames 2–950 are confirmed live. Frames 951–957 have uncertain membership (43.399 ms peak, zero spills). Frames 958–976 fall after the cutoff. The ranked count excludes all uncertain frames and later padding. Including those frames would leave the peak and spill count unchanged. Counter analysis uses the first 59 complete dumps through frame 944. The final 8 undumped rows are outside the slot.
+- Confirmed live frames 2–950 determine the peak and spill fraction.
+- Frames 951–957 have uncertain membership. Their peak was 43.576 ms with no spills. Including them would leave the peak unchanged.
+- The remaining 43 frames through 1,000 fall outside the slot. The standalone harness does not measure the playlist handoff.
 
-README cells: peak 🟢 43.708, spilled 🟢 0/949 (0.00%).
+Across 58 complete live windows (frames 17–944), `gx_particle_step` averaged 15.859 ms per frame and reached 26.932 ms in frames 865–880. The highest window mean render was 43.268 ms in frames 865–880.
 
-README setup frame 1: 1.429 ms.
+README cells: peak 🟢 43.903, spilled 🟢 0/949 (0.00%).
 
-The December 13 report recorded a live peak of 43.783 ms and setup of 1.475 ms. This capture changed those values by -0.075 ms and -0.046 ms respectively. The comparison spans source revisions and can include board variation.
+README setup frame 1: 1.419 ms.
 
 ## Phase-by-phase readout
 
-Six spiral galaxies occupy the vertices of an octahedron. Particle motion and drawing continue throughout the 60-second slot. The trees follow the logged nesting. Columns give time per draw, cycles per draw (k = thousand, M = million), share of the root, calls per draw and time per call. Parent counters include their children.
+Every draw evolves the particle system and projects the particles. The most expensive windows occur late in the slot. Counter trees show per-frame time, millions of cycles, percentage of root wall cycles and calls per frame. Child scopes are included in their parents.
 
-### Entry and setup (frames 1–16)
+### Live peak window (frames 881–896)
 
-```text
-frame                          1.559ms 935.7k 100.0%
-  pov_preserve_half           140.35µs  84.2k   9.0% ×0.94 150µs
-  gx_draw_particles           794.83µs 476.9k  51.0% ×1 795µs
-  gx_particle_step            404.65µs 242.8k  25.9% ×1 405µs
-  gx_timeline_step             90.84µs  54.5k   5.8% ×1 90.8µs
-  canvas_clear                101.71µs  61.0k   6.5% ×1 102µs
-  canvas_buffer_wait            1.31µs    785   0.1% ×1 1.31µs
+```
+frame                      42.718 ms  25.6310 Mcyc  100.0%  ×1
+  pov_preserve_half         0.145 ms   0.0867 Mcyc    0.3%  ×1
+  gx_draw_particles        15.470 ms   9.2821 Mcyc   36.2%  ×1
+  gx_particle_step         26.920 ms  16.1518 Mcyc   63.0%  ×1
+  gx_timeline_step          0.061 ms   0.0366 Mcyc    0.1%  ×1
+  canvas_clear              0.087 ms   0.0523 Mcyc    0.2%  ×1
+  canvas_buffer_wait        0.000 ms   0.0001 Mcyc    0.0%  ×1
 ```
 
-Wall min/mean/max was 1.162 / 1.559 / 1.934 ms. Render averaged 1.558 ms, with 0.405 ms in `gx_particle_step`. Only the first draw is setup. The other draws in this dump count toward the live result.
+Wall time ranged from 41.662 to 43.903 ms and averaged 42.718 ms. Mean render time was 42.718 ms. Frame 881 opens this window and sets the live peak. The particle step consumes most of the time in both windows.
 
-### Live peak (frames 865–880)
+### Highest mean for `gx_particle_step` (frames 865–880)
 
-```text
-frame                         43.083ms 25.85M 100.0%
-  pov_preserve_half           145.00µs  87.0k   0.3% ×1 145µs
-  gx_draw_particles           15.728ms  9.44M  36.5% ×1 1.57e+04µs
-  gx_particle_step            26.995ms 16.20M  62.7% ×1 2.7e+04µs
-  gx_timeline_step             92.17µs  55.3k   0.2% ×1 92.2µs
-  canvas_clear                 95.15µs  57.1k   0.2% ×1 95.2µs
-  canvas_buffer_wait            1.31µs    787   0.0% ×1 1.31µs
+```
+frame                      43.268 ms  25.9610 Mcyc  100.0%  ×1
+  pov_preserve_half         0.146 ms   0.0875 Mcyc    0.3%  ×1
+  gx_draw_particles        16.004 ms   9.6022 Mcyc   37.0%  ×1
+  gx_particle_step         26.932 ms  16.1595 Mcyc   62.2%  ×1
+  gx_timeline_step          0.062 ms   0.0373 Mcyc    0.1%  ×1
+  canvas_clear              0.087 ms   0.0524 Mcyc    0.2%  ×1
+  canvas_buffer_wait        0.000 ms   0.0001 Mcyc    0.0%  ×1
 ```
 
-Wall min/mean/max was 42.591 / 43.083 / 43.709 ms. Render averaged 43.082 ms, with 26.995 ms in `gx_particle_step`. The peak draw ran 0.626 ms above this window’s mean. The particle step takes more time than drawing the stars and their cores.
-
-### Last complete window (frames 929–944)
-
-```text
-frame                         41.784ms 25.07M 100.0%
-  pov_preserve_half           144.18µs  86.5k   0.3% ×1 144µs
-  gx_draw_particles           14.492ms  8.70M  34.7% ×1 1.45e+04µs
-  gx_particle_step            26.936ms 16.16M  64.5% ×1 2.69e+04µs
-  gx_timeline_step             89.30µs  53.6k   0.2% ×1 89.3µs
-  canvas_clear                 95.59µs  57.4k   0.2% ×1 95.6µs
-  canvas_buffer_wait            1.39µs    832   0.0% ×1 1.39µs
-```
-
-Wall min/mean/max was 41.047 / 41.784 / 42.757 ms. Render averaged 41.783 ms, with 26.936 ms in `gx_particle_step`. This mean is 1.299 ms below the mean in the peak frame’s dump.
+Wall time ranged from 42.719 to 43.888 ms and averaged 43.268 ms. Mean render time was 43.268 ms. The mean render time is highest just before the peak frame. Drawing accounts for most of the change between the two windows while simulation cost stays nearly flat.
 
 ### Per-pixel figures
 
-The peak frame’s window (865–880) averaged 910.2 cycles in `gx_draw_particles` per quadrant pixel. This normalizes by image area. No `filter_blend` count was emitted, so blended pixels per frame, cycles per blend and scan cycles per blended pixel are unavailable.
+The standard counters do not count every blended pixel. The nominal quadrant area includes untouched pixels and cannot measure overdraw. Coverage, cycles per blend and scan cycles per blended pixel are unavailable.
 
 ## Column-ISR / DMA marshaling cost
 
-The 59 complete dumps cover 59.415476 s on the ISR clock. Rates and CPU shares use that interval. Means use the logged total microseconds and call counts.
+The 58 complete live readouts cover 58.039898 s of elapsed time between ISR snapshots. The table gives calls per frame, per-call minimum, mean and maximum in microseconds, and the share of elapsed time.
 
-```text
-Counter             Calls/s   Min/mean/max µs          CPU
-isr_wake            18433.2   0.465/1.556/28.572       2.87%
-  isr_pack           2284.7   4.535/5.818/9.377        1.33%
-  isr_dma_submit     2284.7   0.578/0.938/10.432       0.21%
+```
+isr_wake          1152.87/frame   0.455 / 1.520 / 26.638 us   2.80%
+  isr_pack         144.10/frame   4.535 / 5.832 / 18.148 us   1.34%
+  isr_dma_submit   144.10/frame   0.578 / 0.939 / 12.307 us   0.22%
 ```
 
-The inclusive flywheel interrupt uses 2.87% of the CPU. Packing (1.33%) and DMA submission (0.21%) run inside it. Submission starts an asynchronous transfer with a 230 µs wire budget for a 600-byte strobed column at 24 MHz. DMA completion and other interrupts have no separate counters.
+Packing took 5.832 µs per column and DMA submission took 0.939 µs. Both run inside the wake handler. The asynchronous 600-byte strobed transfer has a 230 µs wire budget at 24 MHz.
 
-At that average wake share, about 60.71 ms remains for other work per display interval. The measured render times already include interrupts. Every live phase meets 62.5 ms without a speedup.
+The inclusive wake share leaves about 60.75 ms of foreground time per display window. The measured render times already include interrupt interference. Every phase met the deadline without a speedup. DMA completion and other interrupts have no separate counters.
 
 ## Summary ranking
 
-The largest inclusive costs in the peak frame’s window (865–880) are listed below. Nested rows overlap.
+Largest individual stages by mean cost over complete live windows, as a percentage of root wall cycles.
 
-1. `gx_particle_step` took 26.995 ms per frame (62.66%).
-2. `gx_draw_particles` took 15.728 ms per frame (36.51%).
-3. `pov_preserve_half` took 0.145 ms per frame (0.34%).
+1. `gx_particle_step` averaged 15.859 ms per frame (62.90%).
+2. `gx_draw_particles` averaged 9.023 ms per frame (35.79%).
+3. `pov_preserve_half` averaged 0.145 ms per frame (0.58%).
 
 ## Caveats
 
-- CYCCNT runs during interrupts, so foreground timings include ISR time.
-- A blend counter can attach to its first active parent and disappear under an inactive branch. An absent count does not imply zero blends. No extra per-pixel probes were enabled.
-- Particle drawing uses shared Plot kernels for stars and Scan coverage for the cores. The timeline and particle counters separate scheduling from the particle step.
-- Timing follows the authored schedule with no dwell compression or forced order. All live transitions remain in the frame counts.
+- The free-running cycle counter includes interrupts in the active scope. Nested scope costs overlap.
+- A generic blend counter can inherit its first caller as a parent. Missing counts do not imply zero blends. No extra per-pixel probes were enabled.
+- These are standalone selective-O3 measurements on one segment. Global-O3 reports and host simulations have different builds or workloads.
 
 ## Harness
 
-`targets/Profile/Profile.ino` selects `HS_PROFILE_TARGET=Galaxies` and `HS_PROFILE_WINDOW=16`. `just profile Galaxies` starts a standard capture. Use the Setup command for the acquisition length and window used here.
+`targets/Profile/Profile.ino` records frame and interrupt telemetry. Run the locked wrapper from Setup at the recorded commit. Validate the untouched capture with `python tools/parse_profile.py <log> validate` and apply the elapsed-time cutoff before computing any live totals.
