@@ -15,6 +15,7 @@
 
 #include "core/color/generative_palette.h"
 #include "core/color/baked_palette.h"
+#include "core/platform/attributes.h"
 
 /**
  * @file palette_cycler.h
@@ -668,17 +669,35 @@ struct PaletteCycleStyle {
 private:
   HS_FLASH_MEMBER GenerativePalette journey(uint32_t sequence,
                                             float chroma) const {
-    // Adjacent gradients share two hues. Each lap transposes by -16/256 turn.
-    static constexpr int16_t HUES[] = {190, 154, 141, 172, 254, 272,
-                                       291, 358, 430, 454, 440, 476,
-                                       559, 563, 582, 654, 686, 650};
-    constexpr int STRIDE = HUES[16] - HUES[0];
-    static_assert(HUES[17] - HUES[1] == STRIDE && (16 * STRIDE) % 256 == 0);
-    const unsigned n = sequence & 255u;
-    const unsigned start = n % 16;
-    const float middle =
-        PaletteRecipes::hue_turns(HUES[start + 1] + (n / 16) * STRIDE);
-    // Independent permutations of the same snapshot period.
+    // Each lap transposes the walk by 99 wheel steps, including across the seam.
+    static constexpr uint8_t JOURNEY_HUES[] HS_PROGMEM_UNIQUE(JOURNEY_HUES) = {
+        190, 152, 120, 38,  6,   51,  145, 211, 193, 250, 12,  87,  156, 230,
+        34,  123, 176, 214, 239, 55,  37,  102, 122, 80,  62,  6,   202, 130,
+        46,  70,  146, 175, 89,  28,  242, 223, 7,   237, 142, 110, 40,  203,
+        152, 130, 205, 234, 184, 202, 12,  63,  108, 151, 172, 132, 79,  4,
+        175, 99,  82,  146, 213, 191, 132, 40,  238, 188, 167, 76,  43,  90,
+        63,  245, 223, 168, 97,  10,  214, 132, 114, 190, 9,   77,  117, 155,
+        249, 54,  36,  226, 2,   32,  80,  152, 211, 35,  116, 176, 195, 140,
+        158, 114, 90,  127, 67,  240, 173, 149, 69,  39,  3,   218, 181, 111,
+        31,  207, 138, 104, 56,  74,  18,  187, 220, 33,  71,  156, 227, 210,
+        255, 18,  233, 253, 173, 89,  112, 73,  234, 172, 151, 192, 173, 129,
+        148, 104, 20,  255, 40,  81,  62,  106, 133, 218, 38,  120, 182, 10,
+        85,  171, 200, 238, 5,   62,  33,  243, 150, 114, 77,  100, 55,  226,
+        186, 147, 56,  6,   208, 161, 92,  9,   186, 125, 99,  32,  5,   78,
+        137, 210, 26,  81,  101, 176, 238, 43,  136, 180, 215, 241, 21,  47,
+        86,  60,  225, 153, 64,  46,  114, 95,  137, 118, 61,  5,   181, 123,
+        154, 179, 101, 14,  204, 159, 136, 204, 34,  102, 135, 83,  101, 177,
+        252, 41,  21,  228, 191, 215, 252, 19,  78,  60,  114, 89,  38,  66,
+        95,  141, 195, 251, 233, 45,  139, 170, 213, 194, 121, 63,  1,   173,
+        125, 143, 60,  77,
+    };
+    static_assert(std::size(JOURNEY_HUES) == 256);
+    const auto hue = [](uint32_t index) {
+      return (JOURNEY_HUES[index & 255u] + 99u * (index >> 8)) & 255u;
+    };
+    const uint32_t center = hue(sequence + 1);
+    const float middle = PaletteRecipes::hue_turns(center);
+    const uint32_t n = sequence & 255u;
     const auto phase = [n](unsigned step) {
       return PaletteRecipes::hue_turns(n * step);
     };
@@ -691,7 +710,9 @@ private:
         low, low + (high - low) * (0.33f + 0.40f * phase(71)), high};
     recipe.chroma.axis.curve = AxisCurve::CUSTOM;
     for (unsigned key = 0; key < 3; ++key) {
-      const float offset = (HUES[start + key] - HUES[start + 1]) / 256.0f;
+      const int delta =
+          static_cast<int>((hue(sequence + key) - center + 128u) & 255u) - 128;
+      const float offset = delta / 256.0f;
       recipe.hue.custom_turns[key] = middle + offset * diversity;
       const float saturation =
           PaletteRecipes::hue_turns(n * (53 + key * 22) + key * 137 + 66);
@@ -734,8 +755,8 @@ public:
     for (size_t i = 0; i < state.cycles.size(); ++i) {
       auto &sequence = state.cycles[i].next_sequence;
       if (sequence > MAX_SNAPSHOT_SEQUENCE) {
-        // Two endpoints are already bound and the hue wheel repeats every 256 steps.
-        sequence = 2 + (sequence - 2) % 256;
+        // Preserve both bound endpoints and the transposition of Journey's walk.
+        sequence = 2 + (sequence - 2) % 65536;
         state.hues[i] = (sequence - 1) * HUE_STEP;
       }
     }

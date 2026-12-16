@@ -1117,15 +1117,29 @@ inline void test_palette_cycler_display_interval_with_scaled_speed() {
   expect_baked_equal(restored.palette(), cycler.palette());
 }
 
-/** @brief Journey carries adjacent hues across morphs, including the wrap. */
+/** @brief Journey carries adjacent hues without revisiting recent gradients. */
 inline void test_palette_journey_gradients() {
   const PaletteCycleStyle journey{};
   constexpr float CHROMA = PALETTE_DEFAULT_CHROMA;
+  constexpr unsigned HISTORY = 30;
+  std::array<std::array<float, 3>, HISTORY> recent{};
   float min_span = math::PI_F, max_span = 0;
-  for (uint32_t n = 0; n < 256; ++n) {
+  for (uint32_t n = 0; n < 256 + HISTORY; ++n) {
     const auto a = journey.endpoint(n, 0, CHROMA);
-    const auto b = journey.endpoint((n + 1) % 256, 0, CHROMA);
+    const auto b = journey.endpoint(n + 1, 0, CHROMA);
     HS_EXPECT_TRUE(a.morph_compatible(b));
+    std::array<float, 3> hues{};
+    for (int key = 0; key < 3; ++key)
+      hues[key] = a.resolved_oklch_key(key).h;
+    for (unsigned lag = 1; lag <= HISTORY && lag <= n; ++lag) {
+      const auto &past = recent[(n - lag) % HISTORY];
+      float separation = 0;
+      for (int key = 0; key < 3; ++key)
+        separation =
+            std::max(separation, fabsf(wrap_angle_pi(hues[key] - past[key])));
+      HS_EXPECT_GT(separation, math::PI_F / 6);
+    }
+    recent[n % HISTORY] = hues;
     for (int key = 0; key < 2; ++key) {
       const auto left = a.resolved_oklch_key(key);
       const auto right = a.resolved_oklch_key(key + 1);
