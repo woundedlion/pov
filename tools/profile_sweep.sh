@@ -125,7 +125,7 @@ g5_ship)
   run GridSpace profile 60 32
   run GridWorms profile 60 32
   run Millefiori profile 60 32
-  # The wrap marker falls in the final fade, outside the timed show.
+  # Budget through the wrap marker at the eased midpoint of a final Fade or Collapse.
   run HyperLattice profile 308 16
   run ChromaticLichen profile 60 32
   run CurlFlow profile 60 32
@@ -136,8 +136,8 @@ g5_ship)
   run GridWarp profile 60 32
   run Iridescence profile 60 32
   run RiverStones profile 105 32
-  run Filigree profile 78 16
-  run Knotwork profile 135 16
+  run Filigree profile 80 16
+  run Knotwork profile 438 16
   ;;
 g6_ship)
   run KaleidoscopeHexOil profile 105 16
