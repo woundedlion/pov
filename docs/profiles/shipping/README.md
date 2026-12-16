@@ -9,8 +9,8 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 
 | Effect | Dominant scope | Peak steady ms | Setup frame 1 ms | Spilled | Board | Show s | Captured |
 |---|---|--:|--:|--:|---|--:|---|
-| [ShapeShifter](profile_shapeshifter_teensy_2026-12-13.md) § ● | `ss_draw_all`<br>worst: 8, 58.226 ms / 16 fps | 🟢 58.226 (9) | 78.899 | 🟢 0/4292 (0.00%) | COM3 | 269 | 2026-12-13 12:33 |
-| [IslamicStars](profile_islamicstars_teensy_2026-12-13.md) § ● | `is_timeline_step`<br>worst: dodecahedron_hk35_ambo_hk62_ambo_relax_hk42, 57.854 ms / 16 fps | 🟢 57.854 (16) | 17.269 | 🟢 0/4884 (0.00%) | COM4 | 306 | 2026-12-13 21:43 |
+| [ShapeShifter](profile_shapeshifter_teensy_2026-12-16.md) § ● | `ss_draw_all`<br>worst: 8, 58.750 ms / 16 fps | 🟢 58.750 (9) | 80.798 | 🟢 0/4290 (0.00%) | COM4 | 269 | 2026-12-16 07:48 |
+| [IslamicStars](profile_islamicstars_teensy_2026-12-16.md) § ● | `is_timeline_step`<br>worst: dodecahedron_hk35_ambo_hk62_ambo_relax_hk42, 57.753 ms / 16 fps | 🟢 57.753 (16) | 17.325 | 🟢 0/4879 (0.00%) | COM3 | 306 | 2026-12-16 07:42 |
 | [RiverStones](profile_riverstones_teensy_2026-12-14.md) § ● | `fx_shader_draw`<br>river-stones → river-stones-2, 56.479 ms / 16 fps | 🟢 56.479 (2) | 68.503 | 🟢 0/1670 (0.00%) | COM3 | 105 | 2026-12-14 23:34 |
 | [HyperLattice](profile_hyperlattice_teensy_2026-12-13.md) § ● | `hl_shader_draw`<br>worst: octet-4d-flight, 56.299 ms / 16 fps | 🟢 56.299 (9) | 46.475 | 🟢 0/5423 (0.00%) | COM3 | 340 | 2026-12-13 11:37 |
 | [MeshFeedback](profile_meshfeedback_teensy_2026-12-13.md) § ● | `mf_feedback_flush`<br>worst: WigglingWormhole, 56.122 ms / 16 fps | 🟢 56.122 (12) | 31.967 | 🟢 0/2887 (0.00%) | COM4 | 181 | 2026-12-13 11:30 |
@@ -34,22 +34,22 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [ChromaticLichen](profile_chromaticlichen_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 46.013 | 67.935 | 🟢 0/948 (0.00%) | COM3 | 60 | 2026-12-13 11:39 |
 | [Knotwork](profile_knotwork_teensy_2026-12-15.md) § ● | `fx_shader_draw`<br>worst: `dodeca-gothic` (3), 45.401 ms / 16 fps | 🟢 45.401 (6) | 78.271 | 🟢 0/2143 (0.00%) | COM3 | 135 | 2026-12-15 07:54 |
 | [Iridescence](profile_iridescence_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 45.354 | 83.232 | 🟢 0/949 (0.00%) | COM3 | 60 | 2026-12-13 11:57 |
-| [ForkFest](profile_forkfest_teensy_2026-12-13.md) ● | `ff_advance` | 🟢 45.168 | 1.504 | 🟢 0/946 (0.00%) | COM4 | 60 | 2026-12-13 12:06 |
 | [Involution](profile_involution_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 45.107 | 81.591 | 🟢 0/949 (0.00%) | COM3 | 60 | 2026-12-13 11:46 |
 | [LiquidWindows](profile_liquidwindows_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 45.036 | 68.270 | 🟢 0/947 (0.00%) | COM3 | 60 | 2026-12-13 11:48 |
+| [DisplacementField](profile_displacementfield_teensy_2026-12-16.md) § ● | `df_timeline_step`<br>worst: noise, 44.144 ms / 16 fps | 🟢 44.144 (2) | 18.959 | 🟢 0/1919 (0.00%) | COM3 | 121 | 2026-12-16 07:44 |
 | [KaleidoscopeFlowers](profile_kaleidoscopeflowers_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: fine-grid, 44.066 ms / 16 fps | 🟢 44.066 (3) | 64.986 | 🟢 0/2755 (0.00%) | COM4 | 173 | 2026-12-13 12:34 |
-| [Galaxies](profile_galaxies_teensy_2026-12-13.md) ● | `gx_particle_step` | 🟢 43.783 | 1.475 | 🟢 0/949 (0.00%) | COM3 | 60 | 2026-12-13 12:16 |
-| [DisplacementField](profile_displacementfield_teensy_2026-12-13.md) § ● | `df_timeline_step`<br>worst: noise, 43.593 ms / 16 fps | 🟢 43.593 (2) | 18.441 | 🟢 0/1919 (0.00%) | COM3 | 121 | 2026-12-13 12:22 |
+| [Galaxies](profile_galaxies_teensy_2026-12-16.md) ● | `gx_particle_step` | 🟢 43.708 | 1.429 | 🟢 0/949 (0.00%) | COM4 | 60 | 2026-12-16 07:42 |
+| [ForkFest](profile_forkfest_teensy_2026-12-16.md) ● | `ff_advance` | 🟢 43.157 | 1.465 | 🟢 0/945 (0.00%) | COM3 | 60 | 2026-12-16 07:47 |
 | [KaleidoscopeSmooth](profile_kaleidoscopesmooth_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: coupled-grid, 41.482 ms / 16 fps | 🟢 41.482 (4) | 65.251 | 🟢 0/3825 (0.00%) | COM4 | 240 | 2026-12-13 12:23 |
 | [KaleidoscopeHexBright](profile_kaleidoscopehexbright_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: hex-twin-wave, 41.383 ms / 16 fps | 🟢 41.383 (2) | 58.081 | 🟢 0/1663 (0.00%) | COM4 | 105 | 2026-12-13 12:26 |
 | [GridWorms](profile_gridworms_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 38.127 | 53.211 | 🟢 0/945 (0.00%) | COM3 | 60 | 2026-12-13 11:27 |
 | [AlienBrain](profile_alienbrain_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: alien-brain-2 → alien-brain-3, 37.790 ms / 16 fps | 🟢 37.790 (4) | 58.280 | 🟢 0/3826 (0.00%) | COM3 | 240 | 2026-12-13 11:13 |
 | [MobiusGrid](profile_mobiusgrid_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: mobius-grid → mobius-grid-2, 33.112 ms / 16 fps | 🟢 33.112 (2) | 55.243 | 🟢 0/1666 (0.00%) | COM4 | 105 | 2026-12-13 11:44 |
 | [GridSpace](profile_gridspace_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 33.067 | 47.102 | 🟢 0/944 (0.00%) | COM3 | 60 | 2026-12-13 11:25 |
-| [HankinSolids](profile_hankinsolids_teensy_2026-12-13.md) § ● | `hk_timeline_step`<br>worst: truncatedDodecahedron, 32.482 ms / 16 fps | 🟢 32.482 (18) | 19.899 | 🟢 0/2719 (0.00%) | COM4 | 170 | 2026-12-13 11:21 |
-| [Comets](profile_comets_teensy_2026-12-13.md) § ● | `cm_draw_trail`<br>worst: 5, 30.297 ms / 16 fps | 🟢 30.297 (12) | 0.897 | 🟢 0/1903 (0.00%) | COM4 | 120 | 2026-12-13 11:26 |
+| [HankinSolids](profile_hankinsolids_teensy_2026-12-16.md) § ● | `hk_timeline_step`<br>worst: truncatedDodecahedron, 32.282 ms / 16 fps | 🟢 32.282 (18) | 19.801 | 🟢 0/2703 (0.00%) | COM4 | 170 | 2026-12-16 06:10 |
+| [Comets](profile_comets_teensy_2026-12-16.md) § ● | `cm_draw_trail`<br>worst: 5, 30.311 ms / 16 fps | 🟢 30.311 (12) | 0.862 | 🟢 0/1903 (0.00%) | COM4 | 120 | 2026-12-16 07:39 |
 | [AlienOcean](profile_alienocean_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 28.335 | 51.197 | 🟢 0/463 (0.00%) | COM3 | 30 | 2026-12-13 11:16 |
-| [GnomonicStars](profile_gnomonicstars_teensy_2026-12-13.md) ● | `gn_draw_stars` | 🟢 28.291 | 15.383 | 🟢 0/929 (0.00%) | COM3 | 60 | 2026-12-13 12:25 |
+| [GnomonicStars](profile_gnomonicstars_teensy_2026-12-16.md) ● | `gn_draw_stars` | 🟢 28.145 | 15.389 | 🟢 0/929 (0.00%) | COM3 | 60 | 2026-12-16 07:46 |
 | [Fishbowl](profile_fishbowl_teensy_2026-12-13.md) ● | `fish_build_vertices` | 🟢 27.113 | 1.695 | 🟢 0/941 (0.00%) | COM3 | 60 | 2026-12-13 12:19 |
 | [CosmicEyeball](profile_cosmiceyeball_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 26.928 | 45.690 | 🟢 0/942 (0.00%) | COM4 | 60 | 2026-12-13 12:36 |
 | [AlienCore](profile_aliencore_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 26.500 | 40.701 | 🟢 0/940 (0.00%) | COM3 | 60 | 2026-12-13 11:20 |
@@ -60,7 +60,7 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 
 ● RiverStones was refreshed on 2026-12-14.
 
-● The 2026-12-13 two-board sweep (COM3 + COM4 in parallel) measured all 45 slots. Most rows are at `0728acc4d`. ShapeShifter was re-captured at `641194f1d` after the polar-walk I-cache fix landed mid-sweep, and IslamicStars at `64eda9cba` after its face-raster kernel changes. Some COM3 rows record `bd07d2547`, `868b1ed23` or `0cbca2134`, which differ from `0728acc4d` only in tests, the Knotwork shader document and `profile_one.sh`. The Knotwork row uses the 2026-12-15 capture at `749e44435`.
+● The December 16 review refresh covers ShapeShifter, IslamicStars, HankinSolids, Comets, DisplacementField, GnomonicStars, ForkFest and Galaxies. The remaining December 13 rows come from the two-board sweep. Knotwork uses its December 15 capture.
 
 Shipping results use each configured show duration from the shipping firmware. The denominator counts frames confirmed complete by that elapsed-time boundary. Each report gives the possible additional boundary frames and their measured costs.
 Setup frame 1 remains separate. Post-show capture padding is excluded from every
