@@ -45,6 +45,18 @@ class SolderMaskTests(unittest.TestCase):
                 with self.assertRaisesRegex(fab.SolderMaskError, "pad solder mask expansion"):
                     self.check(MASK_BOARD.replace("(pad_to_mask_clearance 0)", replacement))
 
+    def test_local_solder_mask_margins_must_be_zero(self):
+        board = MASK_BOARD[:-1] + """
+            (footprint "Test" (property "Reference" "U1")
+                (solder_mask_margin {footprint})
+                (pad "2" smd rect (solder_mask_margin {pad}))))"""
+        self.check(board.format(footprint=0, pad=0))
+        for footprint, pad, label in (("0.2", "0", "U1"), ("0", "-0.1", "U1 pad 2"),
+                                      ("nan", "0", "U1"), ("0", "", "U1 pad 2")):
+            with self.subTest(footprint=footprint, pad=pad):
+                with self.assertRaisesRegex(fab.SolderMaskError, f"{label}: solder mask margin"):
+                    self.check(board.format(footprint=footprint, pad=pad))
+
     def test_missing_or_small_mask_web_fails(self):
         for replacement in ("", "(solder_mask_min_width 0.09)",
                             "(solder_mask_min_width nan)"):
