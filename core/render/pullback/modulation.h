@@ -934,8 +934,7 @@ template <bool Baked = true> struct Resources {
     prepared.evaluate = config.evaluation == Pattern::Evaluation::BAKED_CUBE
                             ? sample_cube
                             : direct;
-    if (prepared.cube.active &&
-        config.evaluation == Pattern::Evaluation::BAKED_CUBE) {
+    if (prepared.cube.active) {
       HS_CHECK(Baked, "modulation owner has no baked cube capacity");
       if constexpr (Baked) {
         HS_CHECK(config.source == Pattern::SourceKind::NOISE,
@@ -973,8 +972,8 @@ template <bool Baked = true> struct BakedResources : Resources<Baked> {
       prepared.config = config;
       prepared.cube = {this->table.data(), config.enabled};
       prepared.evaluate = sample_cube;
-      if (config.enabled && bake_axial(config, prepared.state,
-                                       field_identity(config, prepared.state)))
+      if (config.enabled &&
+          bake_axial(config, field_identity(config, prepared.state)))
         ++this->bake_generation;
       return prepared;
     } else
@@ -984,26 +983,21 @@ template <bool Baked = true> struct BakedResources : Resources<Baked> {
 private:
   /** @brief Rebakes a changed axial source.
    * @param config Axial recipe.
-   * @param state Synchronized source clock.
    * @param identity Complete source identity.
    * @return Whether the cube was rebuilt. */
-  HS_FLASH_MEMBER bool bake_axial(const Config &config, const State &state,
+  HS_FLASH_MEMBER bool bake_axial(const Config &config,
                                   const FieldIdentity &identity) {
     const std::span<int8_t, Pattern::SphereLutView::SIZE> output(this->table);
     switch (config.source) {
     case Pattern::SourceKind::DIRECTIONAL_SINE:
       return this->cache.template refresh<Pattern::DirectionalSine>(
-          output, identity,
-          Pattern::DirectionalSine::prepare(config.sine, state.phase));
+          output, identity, std::get<SINE>(this->prepared.source));
     case Pattern::SourceKind::SPHERE_INTERFERENCE:
       return this->cache.template refresh<Pattern::SphereInterference>(
-          output, identity,
-          Pattern::SphereInterference::prepare(config.interference,
-                                               state.phase));
+          output, identity, std::get<INTERFERENCE>(this->prepared.source));
     case Pattern::SourceKind::SPHERE_SMOOTH_GRID:
       return this->cache.template refresh<Pattern::SphereSmoothGrid>(
-          output, identity,
-          Pattern::SphereSmoothGrid::prepare(config.grid, state.phase));
+          output, identity, std::get<GRID>(this->prepared.source));
     case Pattern::SourceKind::NOISE:
     case Pattern::SourceKind::DISPLACEMENT:
       break;
