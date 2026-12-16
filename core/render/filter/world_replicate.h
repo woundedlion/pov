@@ -27,6 +27,8 @@ public:
    * @param index Copy index, clamped to the available copies. */
   void select_copy(int index) {
     selected_copy = hs::clamp(index, 0, derived().copy_count() - 1);
+    if constexpr (requires(Derived &stage) { stage.refresh_rotation(); })
+      static_cast<Derived &>(*this).refresh_rotation();
   }
 
   /** @brief Evaluates the selected spatial copy.
@@ -108,8 +110,8 @@ public:
    */
   void set_count(int new_count) {
     count = hs::clamp(new_count, 1, W);
-    this->selected_copy = std::min(this->selected_copy, count - 1);
-    step = math::make_rotation(math::Y_AXIS, 2 * math::PI_F / count);
+    step = YRotation(copy_rotation(1));
+    this->select_copy(this->selected_copy);
   }
   /** @brief Number of independently walked spatial copies.
    * @return Available spatial copy count. */
@@ -120,8 +122,7 @@ public:
    * @param poses Receives the copy's rotation about the Y axis.
    * @return 1. */
   int pose_history(int copy, math::Quaternion *poses) const {
-    poses[0] = math::make_rotation(
-        math::Y_AXIS, 2 * math::PI_F * static_cast<float>(copy) / count);
+    poses[0] = copy_rotation(copy);
     return 1;
   }
 
@@ -183,14 +184,48 @@ public:
 private:
   friend class SelectedCopy<Replicate<W>>;
 
+  /** @brief Nonzero components of a Y-axis rotation quaternion. */
+  struct YRotation {
+    float r = 1.0f; ///< Scalar part.
+    float y = 0.0f; ///< Y component of the vector part.
+
+    /** @brief Identity rotation. */
+    YRotation() = default;
+    /** @brief Stores a Y-axis rotation.
+     * @param q Unit quaternion about Y. */
+    explicit YRotation(const math::Quaternion &q) : r(q.r), y(q.v.y) {}
+
+    /** @brief Expands the stored rotation.
+     * @return Unit quaternion about Y. */
+    math::Quaternion quaternion() const { return math::Quaternion(r, 0, y, 0); }
+  };
+
+  /** @brief Builds a rotation about the Y axis.
+   * @param copy Number of copy intervals.
+   * @return Rotation from the source copy. */
+  math::Quaternion copy_rotation(int copy) const {
+    return math::make_rotation(
+        math::Y_AXIS, 2 * math::PI_F * static_cast<float>(copy) / count);
+  }
+
+  /** @brief Caches the selected rotation for the timed walk. */
+  void refresh_rotation() {
+    const int copy = this->selected_copy;
+    if (copy == 0)
+      selected = {};
+    else if (copy == 1)
+      selected = step;
+    else if (copy == count - 1)
+      selected = YRotation(step.quaternion().conjugate());
+    else
+      selected = YRotation(copy_rotation(copy));
+  }
+
   /** @brief Transforms a point into the selected copy.
    * @param v Source point.
    * @return Selected copy position. */
   HS_HOT_INLINE math::Vector selected_point(const math::Vector &v) const {
-    math::Vector r = v;
-    for (int i = 0; i < this->selected_copy; ++i)
-      r = next_copy(r, step);
-    return r;
+    return math::rotate(v, selected.quaternion());
   }
 
   /** @brief Advances a near-unit vector to the next copy.
@@ -199,13 +234,14 @@ private:
    * @return @p r rotated by @p step, renormalized to first order so chained
    *         rotations do not drift off unit length. */
   HS_HOT_INLINE static math::Vector next_copy(const math::Vector &r,
-                                              const math::Quaternion &step) {
-    const math::Vector next = math::rotate(r, step);
+                                              const YRotation &step) {
+    const math::Vector next = math::rotate(r, step.quaternion());
     return next * (1.5f - 0.5f * math::dot(next, next));
   }
 
-  int count;             /**< Number of copies emitted, in [1, W]. */
-  math::Quaternion step; /**< Per-copy Y-axis rotation (2*pi / count). */
+  int count;          /**< Number of copies emitted, in [1, W]. */
+  YRotation step;     /**< Per-copy Y-axis rotation (2*pi / count). */
+  YRotation selected; /**< Rotation for the selected copy. */
 };
 
 } // namespace World
