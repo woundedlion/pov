@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include "core/render/pullback/composed_effect.h"
 #include "core/render/pullback/sphere_tiling.h"
 #include "core/render/pullback/spherical_tiling_source.h"
@@ -33,33 +34,27 @@ inline constexpr std::array<uint32_t, Solids::NUM_ENTRIES>
         94228,  400468, 54048,  66816,  131304, 61176,  109776, 54528,
         129120, 205780, 94804,  92500,  79584,  181928, 208372};
 
-/**
- * @brief One solid's edge geometry, held in the composed runtime's
- *        persistent state for the compiled Tiling source.
- * @details The block sits at a fixed position inside the runtime state, so a
- * rebuild reuses it whatever the runtime allocated after it. It holds the
- * narrow index alone while the current and previous frames both draw thin
- * bands, so every column-time band between them reads it, and the coarse
- * index otherwise.
+/// How a tiling edge build keeps its arcs and candidate IDs.
+enum class EdgeEncoding : uint8_t {
+  STORED,  ///< Stored arc records and the band's index.
+  DERIVED, ///< Derived arc records and the coarse index.
+  PACKED   ///< Derived arc records and byte-packed coarse candidates.
+};
+
+/** @brief One solid's persistent edge block and index selection.
+ * @details A narrow index serves a column interval only when both frames
+ * draw thin bands.
+ * @tparam Store Concrete store selecting and building the edge encoding.
  */
-class SphereTilingEdgeStore {
+template <typename Store> class SphereTilingStore {
 public:
-  SphereTilingEdgeStore() = default;
-  SphereTilingEdgeStore(const SphereTilingEdgeStore &) = delete;
-  SphereTilingEdgeStore &operator=(const SphereTilingEdgeStore &) = delete;
+  SphereTilingStore(const SphereTilingStore &) = delete;
+  SphereTilingStore &operator=(const SphereTilingStore &) = delete;
 
   /// Geometry block capacity.
   static constexpr size_t BYTES = 164 * 1024;
   /// Block bytes left for device rounding to admit a few more index candidates.
   static constexpr size_t ROUNDING_SLACK = 2 * 1024;
-
-  /** @brief Whether a solid's edge geometry fits the block.
-   * @param solid Registry solid ordinal.
-   * @return True for a registry solid within BYTES less ROUNDING_SLACK. */
-  static constexpr bool admits(unsigned solid) {
-    return solid < SPHERE_TILING_EDGE_BYTES.size() &&
-           SPHERE_TILING_EDGE_BYTES[solid] + ROUNDING_SLACK <= BYTES;
-  }
 
   /** @brief Whether two parameter sets select the same geometry.
    * @param a First tiling parameters.
@@ -70,24 +65,20 @@ public:
     return a.solid == b.solid;
   }
 
-  /** @brief Builds the parameters' solid unless it is already built.
+  /** @brief Rebuilds the edge block when the solid or index changes.
    * @param params Live tiling parameters; the solid must be admitted.
    * @return True when this call rebuilt the geometry. */
   HS_FLASH_MEMBER bool refresh(const SphericalTilingSourceParams &params) {
+    const EdgeEncoding records = Store::encoding(params.solid);
     const bool thin = thin_band(params);
-    const bool narrow = thin && (previous_thin || built == NO_SOLID);
+    const bool narrow = thin && (previous_thin || built == NO_SOLID) &&
+                        records == EdgeEncoding::STORED;
     previous_thin = thin;
     if (params.solid == built && narrow == narrow_built)
       return false;
-    // no death case: valid() refuses unadmitted solids before they go live.
-    HS_CHECK(admits(params.solid),
-             "sphere tiling: solid %u exceeds the edge store",
-             static_cast<unsigned>(params.solid));
     built = NO_SOLID;
-    using Indices = SphereTilingGeometry::Indices;
-    geometry = SphereTilingGeometry::build(
-        params.solid, block, scratch_arena_a, scratch_arena_b,
-        narrow ? Indices::NARROW : Indices::COARSE);
+    geometry = Store::build(params.solid, block, narrow, records);
+    built_records = records;
     built = params.solid;
     narrow_built = narrow;
     return true;
@@ -105,12 +96,6 @@ public:
            SphereTilingNarrowIndex::OUTER * (1.0f - THIN_BAND_MARGIN);
   }
 
-  /** @brief The built solid's edges, which every frame samples.
-   * @return Indexed edges, or an empty view before the first build. */
-  SphereTilingEdgeView edges() const {
-    return built == NO_SOLID ? SphereTilingEdgeView{} : geometry.edge_view();
-  }
-
   /** @brief Registry ordinal of the built solid.
    * @return The solid, or UINT8_MAX before the first build. */
   uint8_t built_solid() const { return built; }
@@ -119,22 +104,64 @@ public:
    * @tparam Frame Composed frame state.
    * @param frame Frame to bind. */
   template <typename Frame> void bind(Frame &frame) const {
-    frame.source_store = this;
+    frame.source_store = static_cast<const Store *>(this);
   }
 
   /** @brief Bytes the built geometry occupies.
    * @return Used block bytes, or zero before the first build. */
   size_t bytes() const { return built == NO_SOLID ? 0 : geometry.bytes(); }
 
-private:
+protected:
+  SphereTilingStore() = default;
+
   static constexpr uint8_t NO_SOLID = UINT8_MAX;
   static constexpr float THIN_BAND_MARGIN = 1.0e-4f;
 
   alignas(std::max_align_t) std::array<uint8_t, BYTES> block;
   SphereTilingGeometry geometry;
   uint8_t built = NO_SOLID;
+  EdgeEncoding built_records = EdgeEncoding::STORED;
   bool narrow_built = false;
   bool previous_thin = false;
+};
+
+/** @brief Compiled Tiling store for solids with stored edge records. */
+class SphereTilingEdgeStore : public SphereTilingStore<SphereTilingEdgeStore> {
+public:
+  SphereTilingEdgeStore() = default;
+
+  /** @brief Whether a solid's edge geometry fits the block.
+   * @param solid Registry solid ordinal.
+   * @return True for a registry solid within BYTES less ROUNDING_SLACK. */
+  static constexpr bool admits(unsigned solid) {
+    return solid < SPHERE_TILING_EDGE_BYTES.size() &&
+           SPHERE_TILING_EDGE_BYTES[solid] + ROUNDING_SLACK <= BYTES;
+  }
+
+  /** @brief The built solid's edges, which every frame samples.
+   * @return Indexed edges, or an empty view before the first build. */
+  SphereTilingEdgeView edges() const {
+    return built == NO_SOLID ? SphereTilingEdgeView{} : geometry.edge_view();
+  }
+
+private:
+  friend class SphereTilingStore<SphereTilingEdgeStore>;
+
+  static constexpr EdgeEncoding encoding(unsigned) {
+    return EdgeEncoding::STORED;
+  }
+
+  static HS_FLASH_INLINE SphereTilingGeometry build(uint8_t solid,
+                                                    std::span<uint8_t> room,
+                                                    bool narrow, EdgeEncoding) {
+    // no death case: valid() refuses unadmitted solids before they go live.
+    HS_CHECK(admits(solid), "sphere tiling: solid %u exceeds the edge store",
+             static_cast<unsigned>(solid));
+    using Indices = SphereTilingGeometry::Indices;
+    return SphereTilingGeometry::build(
+        solid, room, scratch_arena_a, scratch_arena_b,
+        narrow ? Indices::NARROW : Indices::COARSE);
+  }
 };
 
 static_assert(Solids::NUM_ENTRIES < UINT8_MAX);
