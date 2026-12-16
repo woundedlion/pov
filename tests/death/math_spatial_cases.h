@@ -8,9 +8,24 @@
  * @brief Death cases for math and spatial guards. */
 
 #include "core/math/tangent_field.h"
+#include "core/spatial/excitable_field.h"
 #include "tests/death/context.h"
 
 namespace hs_test::death_tests {
+
+/** @brief Diffusion cannot mix more than the entire neighborhood mean. */
+inline void case_diffusion_excess_fraction() {
+  (void)ReactionGraph::Diffusion(1.f, 0.f);
+  death_admitted();
+  (void)ReactionGraph::Diffusion(opaque(1.01f), 0.f);
+}
+
+/** @brief Recovery must fit beneath the pulse states in one byte. */
+inline void case_excitation_recovery_overlaps_pulse() {
+  (void)ReactionGraph::Excitation(6, 245);
+  death_admitted();
+  (void)ReactionGraph::Excitation(6, opaque(246));
+}
 
 /** @brief Harmonic derivatives reject unsupported degrees. */
 inline void case_harmonic_derivative_invalid_degree() {

@@ -7,10 +7,21 @@
 /** @file
  * @brief Death cases for particle storage and motion guards. */
 
+#include "core/animation/chemotaxis.h"
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
 
 namespace hs_test::death_tests {
+
+/** @brief A side sensor must point into the forward hemisphere. */
+inline void case_chemotaxis_sensor_angle() {
+  Animation::Chemotaxis::Params sensors{};
+  sensors.angle = 1.f;
+  (void)Animation::Chemotaxis(sensors);
+  death_admitted();
+  sensors.angle = opaque(math::PI_F * .5f);
+  (void)Animation::Chemotaxis(sensors);
+}
 
 /**
  * @brief Initializes a particle system with the requested maximum lifetime.

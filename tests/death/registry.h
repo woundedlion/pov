@@ -1031,6 +1031,15 @@ inline const Case *all_cases(int &n) {
               {"spatial_kdtree_too_many_points",
                case_spatial_kdtree_too_many_points, "core/spatial/kd_tree.h",
                "(count <= MAX_POINTS) KDTree source point count exceeds int16_t child-link index range"},
+              {"diffusion_excess_fraction", case_diffusion_excess_fraction,
+               "core/spatial/excitable_field.h",
+               "(hs::finite(fraction) && hs::finite(evaporation) && fraction >= 0 && "
+               "fraction <= 1 && evaporation >= 0 && evaporation <= 1) Diffusion fractions outside [0,1]",
+               false, ADMITTED_MARKER},
+              {"excitation_recovery_overlaps_pulse", case_excitation_recovery_overlaps_pulse,
+               "core/spatial/excitable_field.h",
+               "(firing_ticks > 0 && firing_ticks <= PULSE_TICKS && refractory_ticks <= MAX_REFRACTORY) "
+               "Excitation interval outside byte encoding", false, ADMITTED_MARKER},
               {"reaction_graph_node_index_out_of_range",
                case_reaction_graph_node_index_out_of_range,
                "core/spatial/reaction_graph.h",
@@ -1712,6 +1721,15 @@ inline const Case *all_cases(int &n) {
                "core/animation/sprites.h",
                "(std::isfinite(softening) && softening >= 0.0f) ParticleSystem "
                "attractor softening must be nonnegative"},
+              {"chemotaxis_sensor_angle", case_chemotaxis_sensor_angle,
+               "core/animation/chemotaxis.h",
+               "(params.distance >= 0 && params.distance < math::PI_F * .5f && "
+               "params.angle >= 0 && params.angle < math::PI_F * .5f && "
+               "params.turn >= 0 && params.escape >= 0 && params.jitter >= 0 && "
+               "params.crowded_jitter >= 0 && std::max(params.turn, params.escape) + "
+               "std::max(params.jitter, params.crowded_jitter) <= math::PI_F && "
+               "hs::finite(params.crowding)) Chemotaxis: invalid steering parameters",
+               false, ADMITTED_MARKER},
               {"particle_enable_signed_axis_invalid_positions",
                case_particle_enable_signed_axis_invalid_positions,
                "core/animation/sprites.h",
