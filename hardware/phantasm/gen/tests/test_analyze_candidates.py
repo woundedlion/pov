@@ -355,10 +355,12 @@ class MainTests(unittest.TestCase):
 
     def test_mixed_revisions_cannot_be_ranked(self):
         older = SYNTHETIC_BOARD.replace('(rev "1.2")', '(rev "1.1")')
-        result, output = self.rank_sources([older, SYNTHETIC_BOARD], [{}, {}])
-        self.assertEqual(result, 1)
-        self.assertIn("cannot rank mixed board revisions: 1.1, 1.2", output)
-        self.assertNotIn("best by signal integrity", output)
+        for source in (older, older.replace("(end 10 0)", "(end 0 0)")):
+            with self.subTest(source=source):
+                result, output = self.rank_sources([source, SYNTHETIC_BOARD], [])
+                self.assertEqual(result, 1)
+                self.assertIn("cannot rank mixed board revisions: 1.1, 1.2", output)
+                self.assertNotIn("best by signal integrity", output)
 
     def test_clean_candidates_recommend_shorter_copper(self):
         shorter = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 2 0)")
@@ -473,6 +475,21 @@ class MainTests(unittest.TestCase):
         self.assertIn("RULES (project/zone floor refusal)", output)
         self.assertIn("Candidate 1: RULES", output)
         self.assertNotIn("DRC run failed", output)
+
+    def test_unrouted_candidate_leaves_complete_candidate_eligible(self):
+        with tempfile.TemporaryDirectory() as directory:
+            incomplete = Path(directory) / "Candidate 1.kicad_pcb"
+            complete = Path(directory) / "Candidate 2.kicad_pcb"
+            incomplete.write_text(SYNTHETIC_BOARD.replace("(end 10 0)", "(end 0 0)"), encoding="utf-8")
+            complete.write_text(SYNTHETIC_BOARD, encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()) as output, \
+                    contextlib.redirect_stderr(io.StringIO()) as errors, \
+                    mock.patch.object(analyze_candidates, "run_drc", return_value=self.CLEAN_DRC) as drc:
+                result = analyze_candidates.main([str(incomplete), str(complete)])
+        self.assertEqual(result, 0)
+        self.assertIn(f"unrouted critical nets in {incomplete}: DATA", errors.getvalue())
+        self.assertIn(">> best by signal integrity: Candidate 2", output.getvalue())
+        drc.assert_called_once_with(str(complete))
 
     def test_unrouted_candidate_stops_before_skew_or_score_reports(self):
         source = SYNTHETIC_BOARD.replace("(end 10 0)", "(end 0 0)")

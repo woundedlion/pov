@@ -12,7 +12,8 @@ With no args it globs `<DEFAULT_REVISION>/candidates/*Candidate[ _-]*` using the
 default revision. Extract Quilter archives into that directory. Pass explicit
 folders or .kicad_pcb files for other revisions.
 
-A DRC gate runs kicad-cli with an in-memory zone refill on each candidate.
+Candidates with unrouted critical nets are reported and skipped before scoring.
+A DRC gate runs kicad-cli with an in-memory zone refill on each remaining candidate.
 KICAD_CLI overrides discovery
 and must name an existing kicad-cli of the pinned KiCad release; a mismatched
 override is fatal. With no pinned KiCad installed the ranking still runs, ungated.
@@ -148,7 +149,7 @@ def run_drc(pcb_path):
                 unconnected=len(unconnected_items))
 
 
-def analyze(path):
+def _read_candidate(path):
     try:
         with open(path, encoding="utf-8") as fh:
             root = sexp.parse_one(fh.read())
@@ -162,6 +163,14 @@ def analyze(path):
         raise ValueError(f"{path}: rev 1.3 prototype has no validated differential-bus scoring model")
     if revision not in ("1.1", "1.2"):
         raise ValueError(f"{path}: unsupported board revision: {revision}")
+    return root, revision
+
+
+def analyze(path):
+    return _analyze_routing(path, *_read_candidate(path))
+
+
+def _analyze_routing(path, root, revision):
     required = CRIT if revision == "1.2" else [n for n in CRIT if n != "SYNC_TX"]
     resolve_net = net_name_resolver(root)
     segs = F(root, "segment")
@@ -459,6 +468,7 @@ def main(argv=None):
     R = {}
     source = {}
     boards = {}
+    revisions = set()
     for d in dirs:
         # Read the Quilter candidate label anywhere in the path, whether a folder
         # or a board file was passed and regardless of the board's filename.
@@ -474,15 +484,24 @@ def main(argv=None):
                     f" and {d} - rename one folder so every board is ranked")
             f = candidate_board(d)
             source[name] = d
-            R[name] = analyze(f)
-            boards[name] = f
+            root, revision = _read_candidate(f)
         except ValueError as exc:
             print(exc, file=sys.stderr)
             return 1
+        revisions.add(revision)
+        try:
+            R[name] = _analyze_routing(f, root, revision)
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            continue
+        finally:
+            del root
+        boards[name] = f
 
-    revisions = sorted({board["revision"] for board in R.values()})
     if len(revisions) != 1:
-        print("cannot rank mixed board revisions: " + ", ".join(revisions), file=sys.stderr)
+        print("cannot rank mixed board revisions: " + ", ".join(sorted(revisions)), file=sys.stderr)
+        return 1
+    if not R:
         return 1
     for name, board in boards.items():
         if R[name]["via_error"]:
