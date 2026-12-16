@@ -1367,6 +1367,7 @@ test('Journey controls interpolate within the mode and follow the cycling endpoi
   to['colorize.palette-diversity'] = 0.75;
   from['colorize.palette-contrast'] = 0.5;
   to['colorize.palette-contrast'] = 1;
+  to['colorize.palette-mode'] = 'complementary';
   const { paletteMorph } = evaluate();
   assert.equal(paletteMorph.from['colorize.palette-diversity'], 0.25);
   assert.equal(paletteMorph.from['colorize.palette-contrast'], 0.5);
@@ -1669,13 +1670,14 @@ test('Knotwork reads curve registers under a stationary or drifting palette', as
   const values = order.map(id => bank.presets.find(preset => preset.preset_id === id).values);
   assert.equal(order[5], 'dodeca-baroque');
   assert.equal(order[6], 'woven-snub-gothic');
-  assert.equal(values[6]['colorize.palette-type'], 'cycling-generated');
-  assert.deepEqual(order.filter((_, index) => values[index]['colorize.palette-mode'] === 'journey'),
-    ['woven-snub-gothic']);
   const reads = ['identity', 'identity', 'segment', 'identity', 'identity', 'progress',
     'segment', 'segment', 'segment', 'segment', 'progress'];
   assert.equal(values.length, reads.length);
   for (const [index, value] of values.entries()) {
+    const journey = [2, 3, 4, 7, 8, 9, 10, 11].includes(index + 1);
+    assert.equal(value['colorize.palette-mode'] === 'journey', journey, order[index]);
+    assert.equal(value['colorize.palette-contrast'], journey ? 1 : 0.75, order[index]);
+    if (journey) assert.equal(value['colorize.palette-type'], 'cycling-generated', order[index]);
     assert.equal(value['sample.output'], 'ribbons');
     assert.equal(value['sample.identity'], 'strand');
     assert.equal(value['coordinate.read'], reads[index]);
