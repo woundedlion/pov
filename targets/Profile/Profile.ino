@@ -51,6 +51,7 @@
 //   HS_PROFILE_TRANS_SPEED   "Trans Speed" applied after init
 //   HS_PROFILE_MSP_WARMUP   MindSplatter state-only steps in its first draw
 //   HS_PROFILE_PRESET        zero-based fixed preset selected after init
+//   HS_PROFILE_SHAPESHIFTER_COUNT ShapeShifter count requires HS_PROFILE_PRESET
 //   HS_PROFILE_AUTO_RESUME   resume choreography after selecting that preset
 //   HS_PROFILE_PRESET_TRANSITION begin its segue; use with HS_PROFILE_AUTO_RESUME
 //   Modulation overrides skip the effect parameter path and require Modulation::valid.
@@ -110,6 +111,10 @@
 #define HS_PROFILE_PC_FRAMES 0
 #endif
 static_assert(HS_PROFILE_PC_SKIP_FRAMES >= 0 && HS_PROFILE_PC_FRAMES >= 0);
+#endif
+
+#if defined(HS_PROFILE_SHAPESHIFTER_COUNT) && !defined(HS_PROFILE_PRESET)
+#error "HS_PROFILE_SHAPESHIFTER_COUNT requires HS_PROFILE_PRESET"
 #endif
 
 #if defined(HS_PROFILE_AUTO_RESUME) && !defined(HS_PROFILE_PRESET)
