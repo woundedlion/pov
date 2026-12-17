@@ -35,7 +35,42 @@ and requires only one live preset.
 
 Keep Feedback, Canvas buffer ownership and board segmentation unchanged.
 
-## Authored controls and timing
+## Choose outgoing motion per departure
+
+The visual policy determines how the image changes and when to adopt the
+target. A separate choice determines whether the **outgoing scene** keeps
+animating. Progress runs in both modes unless the user pauses playback.
+The incoming scene always uses live rendering.
+
+| Departure | Outgoing motion | Handoff |
+|---|---|---|
+| Snap or zero duration | No hold | Immediate |
+| Lerp | Live | Existing parameter interpolation |
+| Fade | Live | Existing eased midpoint |
+| Collapse | Live by default, optionally frozen | Existing eased midpoint in either mode |
+| Crumble and Melt | Frozen | Clear step after descent |
+
+Add a trailing `bool freeze_outgoing = false` to `Segue::Preset::Collapse`
+after `easing`. Existing two-argument initializers keep their meaning.
+The following examples have identical duration, easing and height curves.
+
+```cpp
+Segue::Preset::Collapse{.frames = 32}
+Segue::Preset::Collapse{.frames = 32, .freeze_outgoing = true}
+```
+
+With live Collapse, a spinning pattern keeps turning as it compresses.
+With frozen Collapse, the pattern holds its angle while the height shrinks.
+Both expand the moving target with no extra frames.
+
+Resolve one `freezes_outgoing(departure)` query alongside `frames` and
+`easing`. It returns true for timed Crumble, Melt and opted-in Collapse.
+Use that answer for admission, retaining the arming draw and dispatch.
+Resolve it per accepted edge, even when a bank mixes both Collapse modes.
+Keep it independent of `swaps_at_midpoint`, `collapses` and the user's
+`anims_paused` flag. Only Collapse needs an authored switch.
+
+## Crumble and Melt controls and timing
 
 Add both entries to [the preset policy library](../../core/animation/preset_departure.h).
 
@@ -46,7 +81,7 @@ Segue::Preset::Melt{.frames = 42, .viscosity = 0.55f}
 
 Both controls are finite and in [0, 1]. The examples give the proposed defaults.
 The departing preset owns the policy. Keep the normal dwell bound and
-zero-duration snap. Require at least five steps for a timed departure.
+zero-duration snap. Require at least five steps for timed Crumble or Melt.
 With four, D would be one and the only descent draw would be black.
 Use linear progress and count integer steps. An arbitrary easing of
 Crumble would change the speed of grains already in flight.
@@ -64,7 +99,7 @@ and compiled preset validation.
 | 3 through 2 + D | 32 frames | Descent at t = (step − 2) / D, ending at exact black |
 | 3 + D through F | 8 frames | Live target at gain (step − 2 − D) / I, ending at full gain |
 
-## Timeline owns the first step
+## Timeline dispatch follows outgoing motion
 
 Keep [choreography](../../core/control/choreography.h) as the sole owner
 of the transition. Add Crumble and Melt to `Segue::Preset::Departure`,
@@ -76,11 +111,21 @@ Reuse the existing [`Animation::Progress`](../../core/animation/params.h)
 for **all F steps**, including fade-in. Keep the existing `add_get` call,
 unpinned storage, `&anims_paused` event gate, `&transition.serial` owner
 token and captured serial check. Extend `run_transition` at its existing
-elapsed-count increment. Branch on the outgoing policy before the current
+elapsed-count increment. Branch on Crumble and Melt before the current
 non-Lerp midpoint logic. No new animation class, priority queue, stored
 event index or second clock is needed.
 
-### Arm and hold
+**Live path.** Run the ordinary `timeline.step(canvas)`, effect updates,
+drawing and history capture. A live edge never requests exclusive dispatch,
+primes a held draw or requires replay support, even in a bank containing
+frozen edges. Keep Snap, Lerp, Fade and default Collapse unchanged.
+
+**Frozen path.** Only a ready, active, unadopted transition whose policy
+freezes the source takes the exclusive path below. Stop selecting it
+at adoption or cancellation. The timeline only needs the event owner
+and knows nothing about the visual policy.
+
+### Arm a frozen source
 
 1. Use `apply_preset`, `departures_are_supported`, the existing
    `transition_admitted` hook where bound and the usual slot checks.
@@ -102,7 +147,7 @@ event index or second clock is needed.
    A preview primes the source at evaluation zero, outside the F steps.
    A pause before step 1 redraws that source without consuming step 1.
 
-### Dispatch and release
+### Step a frozen source
 
 The one scheduling extension is an **owner-only step** in
 [Timeline](../../core/animation/timeline.h). Give the selected Progress
@@ -115,11 +160,13 @@ ordinary events. The existing per-event pause alone still runs that
 bookkeeping and cannot freeze the displayed poses.
 
 ```text
-on a draw with a ready, unadopted polar departure
+on a draw with a ready, frozen outgoing scene
     open Canvas as usual
     step only the current Progress event, respecting its pause gate
     if dispatch fails, cancel safely and leave the held path
-    if elapsed_frames == 2 + D
+    if Collapse
+        apply its existing height and midpoint rules as described below
+    else if elapsed_frames == 2 + D
         clear the display clip and release borrowed source views
         finish_target(to) once, mark adopted, log and set gain zero
     otherwise
@@ -128,8 +175,9 @@ on a draw with a ready, unadopted polar departure
 ```
 
 Keep progress accounting inside the existing callback. During exclusive
-steps that callback only advances the count. Draw **after** the step
-scope, including when paused. A paused Progress has no redraw callback.
+steps retain the elapsed count and, for Collapse, the eased progress
+already computed by Progress. Draw **after** the step scope, including
+when paused. A paused Progress has no redraw callback.
 This also keeps adoption and any effect hooks outside timeline dispatch.
 The caller already knows whether it requested the exclusive path, so the
 ordinary `step(canvas)` API and its callers can remain unchanged.
@@ -139,8 +187,34 @@ source. On pause redraw the same logical step for whichever clip is due.
 Keep hardware presentation and buffer exchange running. Never advance
 from arm parity or catch up suspended ordinary events on release.
 
-**Clear and fade-in.** At the clear step the same Progress event still has
-I steps left. Resume ordinary timeline dispatch on the next draw. Use
+### Frozen Collapse handoff
+
+Use the same clamped eased progress p and final-step override as
+`run_transition`. Share its midpoint test and `set_envelope` calculation.
+On each unpaused draw apply height |1 − 2p| through `PRESET_HEIGHT` and
+reuse `screen_rows()` and [`Scan::CollapseRows`](../../core/render/scan/shader.h)
+over the held shader. Keep the existing column-shading restriction.
+No polar mapping, noise, opacity hook or two-step hold is involved.
+
+At the **first** p ≥ 0.5, release the borrowed views and adopt once
+after dispatch. Rejoin the existing target preparation and draw path
+after the timeline step. Render that same draw at the computed height.
+Show black only at zero height. A five-step linear Collapse crosses
+from p = 0.4 to p = 0.6 and shows the target at height 0.2 on step 3.
+An extra black frame would change the authored curve.
+Resume ordinary timeline dispatch on the following draw. Never step
+Progress twice or refreeze if the easing curve recrosses the midpoint.
+
+If the first crossing is also the last step, finish and retire Progress
+on this draw using the timeline's existing completion and cleanup rules.
+Restart dwell as usual. Keep Collapse's existing user-pause behavior in
+both modes. While paused, display the current endpoint at full height,
+preserving its progress and any held inputs. Resume at the next step.
+
+### Crumble and Melt handoff
+
+At the clear step the same Progress event still has I steps left.
+Resume ordinary timeline dispatch on the next draw. Use
 `run_transition` to apply the existing `set_envelope` and `PRESET_OPACITY`
 path at the incoming gain. The first unpaused target step is 3 + D.
 Extend the composed renderer's Fade guard to include these policies,
@@ -149,10 +223,8 @@ after shading. A paused fade-in keeps the current gain and count.
 Explicitly clear a stale-retaining terminal at zero gain.
 
 Reuse the normal completion, event retirement and dwell restart at F,
-without a second `finish_target`. Keep the pause override that restores
-full opacity for Fade and Collapse confined to those policies. The full
-gain draw counts as the first target dwell frame per `cycle_frames()`.
-Keep Snap, Lerp, Fade and Collapse on their existing paths.
+without a second `finish_target`. The full-gain draw counts as the
+first target dwell frame per `cycle_frames()`.
 
 ### Break temporal continuity without allocating again
 
@@ -192,9 +264,9 @@ every transition. A flat renderer needs only the held endpoint.
   destroys its events afterwards. Never clear from inside a step.
 - Share Fade's pre-adoption identity rule, including `displayed_preset_index()`.
   Before adoption restore `from_index` unless an explicit selection
-  supersedes it. After adoption keep the target. Restore full gain, break
-  temporal continuity and restart dwell. Separate this rule from the
-  midpoint timing test. Reject overlaps through the end of fade-in.
+  supersedes it. After adoption keep the target. Restore full opacity
+  or height, break temporal continuity for a held source and restart
+  dwell. Reject overlaps until the transition ends.
 
 ### Storage budget
 
@@ -202,6 +274,8 @@ Keep the existing Progress closure, one unpinned event and the current
 `add_get` size and alignment checks. Derive the phase from the existing
 transition record. Budget only inline control such as the pending flag,
 history validity and edge seed. Keep event capacity and size unchanged.
+Check `sizeof(Departure)` and preset table size on each target. A trailing
+flag can increase aggregate padding even in a bank with no frozen edges.
 Budget **zero extra persistent arena bytes for images or simulation data**.
 Fit redraw scratch inside existing partitions. Account for any necessary
 control allocation, lifetime and per-effect headroom before enabling it.
@@ -627,11 +701,14 @@ This costs at most one shader sample per destination.
 
 ## Integration and lifecycle
 
-- Require a held shader or a verified draw-only forward path, plus
-  incoming opacity support. Reject unsupported banks during generation
-  or admission. Existing mesh carousel policies keep their own schedule.
-  Use `has_departure` to compile out the path for banks that never select
-  either departure.
+- Require a replayable source only for edges that freeze. Crumble and
+  Melt also require incoming opacity support. Frozen Collapse uses the
+  same height hook as live Collapse. Reject unsupported combinations at
+  generation or admission. Keep existing mesh carousel schedules.
+- Use the existing compile-time departure scan with `freezes_outgoing`
+  to omit held rendering for all-live banks. Gate polar row calculations
+  separately with `has_departure` so frozen Collapse alone includes neither
+  polar effect nor its noise data.
 - Keep `advance_runtime`, `update_spatial_frames`, `palette.step`,
   `advance_composed` and trail recording out of the held draw. Assert that
   referenced resources remain stable. Reject a source that advances or
@@ -643,20 +720,26 @@ Extend [Workbench](../../scripts/shader_workbench.mjs)'s `SEGUE_KINDS`,
 `presetSegue`, edge validation and `promotionDepartureDiagnostics`.
 Teach [`departureLiteral`](../../scripts/generate_composed_presets.mjs)
 to emit the typed control with duration. Expose that control in the
-Daydream edge editor. Disable generic easing for these policies. Preserve
-defaults and digests for unchanged banks.
+Daydream edge editor. Disable generic easing only for Crumble and Melt.
+
+Show **Freeze outgoing** only on Collapse edges. Accept an optional
+boolean `freeze_outgoing` there, defaulting to false. Emit the third
+Collapse argument only when true. Keep existing easing, generated
+literals and digests unchanged for legacy banks.
 
 - **Compiled preview.** Keep [`startPresetTransition`](../../targets/wasm/engine_bindings.h)
   and `start_document_transition` on the firmware choreography path.
-- **Editable chain.** Extend `evaluateTransition` before its generic
-  easing and midpoint logic. Pass edge IDs, policy, control and evaluation
+- **Editable chain.** Handle Crumble and Melt in `evaluateTransition`
+  before generic easing and midpoint logic. Both Collapse modes keep
+  the existing eased height calculation and `preview_height`. Pass the
+  outgoing motion choice, edge IDs, policy, control and evaluation
   via Daydream's existing `createPresetTransport` and `writeChainParameters`
   [envelope binding](../../targets/wasm/workbench_bindings.h). In the
   [chain host](../../workbench/shader/chain_host.h), reuse `ChainShader`,
   `prepare_column` and the same C++ row code. Rebuild transient context
   from frozen inputs. Suppress `advance_clocks` and `capture_history`
-  during the hold and descent. Use the existing history reset on release.
-  Keep the current `preview_opacity` path for fade-in.
+  only while drawing a frozen source. Use the existing history reset
+  on release. Keep the current `preview_opacity` path for fade-in.
 - Use the existing transport for seeks. Restore or replay to the same
   arming draw before evaluating the requested step. Keep pixel mapping,
   baking and edge hashing in C++. No new preview scheduler is required.
@@ -667,6 +750,14 @@ Extend [preset tests](../../tests/test_presets.h), timeline tests,
 [temporal sampling tests](../../tests/composed_effect/temporal_sampling.h),
 the existing generator and Workbench tests and
 [WASM transition parity](../../scripts/wasm_transition_parity.mjs).
+
+First extend the [Knotwork Collapse test](../../tests/composed_effect/knotwork.h)
+with a moving source. In a mixed bank compare live and frozen Collapse
+at identical eased steps. Require matching height, adoption and duration,
+with ordinary clocks advancing only in live mode before handoff. Include
+an exact midpoint, a skipped midpoint, a one-step transition, pause,
+cancellation and a live Fade immediately after a frozen edge. Verify that
+legacy banks produce unchanged output and that all modes agree on seeks.
 
 1. Render a moving diagnostic source encoding global x, y and column time.
    Compare both held halves bit-for-bit with a full reference frame, including
