@@ -537,14 +537,22 @@ struct Line : CapBoundedLeaf<Line> {
     }
   }
 
+  /** @brief Pads the half-width for Scan bound trigonometry.
+   * @param th Stroke half-width in radians.
+   * @return Half-width including annular, quantization and azimuth error padding. */
+  static constexpr float scan_pad(float th) {
+    return th + 3.0f * ANNULAR_ANGLE_PAD + SCAN_AZIMUTH_QUANTUM +
+           static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
+  }
+
   /**
    * @brief Builds a great-circle arc segment from precomputed Scan pool fields
    *        without inverse-trigonometric calls on arcs up to a quarter turn.
    * @param start First endpoint (unit vector).
    * @param end Second endpoint (unit vector).
    * @param th Half-width of the stroke (radians).
-   * @param cos_th_pad Cosine of @p th plus annular/azimuth-quantum padding.
-   * @param sin_th_pad Sine of @p th plus annular/azimuth-quantum padding.
+   * @param cos_th_pad Cosine of the half-width from scan_pad().
+   * @param sin_th_pad Sine of the half-width from scan_pad().
    * @param lat_a_rad Quantized latitude of @p start (radians).
    * @param lat_b_rad Quantized latitude of @p end (radians).
    * @param lat_quantum Latitude quantization step (radians).
@@ -568,10 +576,8 @@ struct Line : CapBoundedLeaf<Line> {
    * @param start Rotated first endpoint.
    * @param end Rotated second endpoint.
    * @param th Stroke half-width in radians.
-   * @param cos_th_pad Cosine of the padded stroke half-width, including
-   *        `math::FAST_ATAN2_MAX_ERROR`.
-   * @param sin_th_pad Sine of the padded stroke half-width, including
-   *        `math::FAST_ATAN2_MAX_ERROR`.
+   * @param cos_th_pad Cosine of the half-width from scan_pad().
+   * @param sin_th_pad Sine of the half-width from scan_pad().
    * @param arc_len Rounded-up arc length in radians.
    * @return Line prepared in raster space. */
   HS_HOT_INLINE static Line from_scan_rotated(const math::Vector &start,

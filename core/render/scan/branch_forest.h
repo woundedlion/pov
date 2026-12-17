@@ -226,10 +226,7 @@ struct BranchForest {
       authored_half[g] = style.line_width * taper * PIXEL_RAD;
       glow_radius[g] = fmaxf(
           PIXEL_RAD, authored_half[g] * (1.0f + 0.35f * style.glow_intensity));
-      constexpr float FAST_ATAN2_PAD =
-          static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
-      const float th_pad = glow_radius[g] + 3.0f * SDF::ANNULAR_ANGLE_PAD +
-                           SDF::SCAN_AZIMUTH_QUANTUM + FAST_ATAN2_PAD;
+      const float th_pad = SDF::Line::scan_pad(glow_radius[g]);
       cos_th_pad[g] = cosf(th_pad);
       sin_th_pad[g] = sinf(th_pad);
     }

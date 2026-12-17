@@ -490,9 +490,7 @@ inline void check_scan_interior(const SDF::Line &fresh,
 /** @brief Rotated scan bounds retain every interior pixel of a fresh arc. */
 inline void test_from_scan_rotated_retains_interior() {
   constexpr float TH = 0.05f;
-  constexpr float PAD = TH + 3.0f * SDF::ANNULAR_ANGLE_PAD +
-                        SDF::SCAN_AZIMUTH_QUANTUM +
-                        static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
+  constexpr float PAD = SDF::Line::scan_pad(TH);
   const auto check = [&](const math::Vector &a, const math::Vector &b) {
     const SDF::Line fresh(a, b, TH);
     const auto rotated = SDF::Line::from_scan_rotated(
@@ -522,8 +520,7 @@ inline void test_from_scan_stored_matches_fresh_line_bounds() {
   const float th = 0.05f;
   const uint8_t arc_code = Animation::detail::choose_arc_unit_code(0.40f);
   const float arc_unit = Animation::detail::decode_arc_unit(arc_code);
-  const float pad = th + 3.0f * SDF::ANNULAR_ANGLE_PAD + AZ_QUANTUM +
-                    static_cast<float>(math::FAST_ATAN2_MAX_ERROR);
+  const float pad = SDF::Line::scan_pad(th);
   const float cos_pad = cosf(pad);
   const float sin_pad = sinf(pad);
 
