@@ -159,24 +159,24 @@ public:
   /** @brief Follows the chroma and authored cycling harmony controls. */
   HS_FLASH_MEMBER void update_chroma() {
 #if HS_ENABLE_PARAM_GUI_BRIDGE
-    const float chroma = cycling_chroma();
+    const float requested = cycling_chroma();
 #else
-    const float chroma = color->palette_chroma;
+    const float requested = color->palette_chroma;
 #endif
     if constexpr (AUTHORED_PALETTE) {
       const auto style = cycling_style();
-      if (cycle_style != style || (!style.harmony && this->chroma != chroma)) {
+      if (cycle_style != style || (!style.harmony && chroma != requested)) {
         GeneratedPaletteBank::restore_cycler(cycler, cycler.generated_clock(),
-                                             hue, style, chroma);
+                                             hue, style, requested);
         cycle_style = style;
-        this->chroma = chroma;
+        chroma = requested;
         return;
       }
     }
-    if (this->chroma == chroma)
+    if (chroma == requested)
       return;
-    this->chroma = chroma;
-    cycler.defer_generated_chroma(this->chroma);
+    chroma = requested;
+    cycler.defer_generated_chroma(chroma);
   }
 
   /** @brief Follows the color controls and steps the generated cycle. */

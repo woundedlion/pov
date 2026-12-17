@@ -455,8 +455,8 @@ struct EndpointHistory {
       const unsigned byte = placed ? placed[b] : 0xffu;
       bits[b] = static_cast<uint8_t>(byte);
       block[b] = static_cast<uint16_t>(rank);
-      const size_t end = std::min(count, 8 * b + 8);
-      for (size_t i = 8 * b; i < end; ++i) {
+      const size_t stop = std::min(count, 8 * b + 8);
+      for (size_t i = 8 * b; i < stop; ++i) {
         if (!(byte & (1u << (i % 8))))
           continue;
         if (rank < room)
