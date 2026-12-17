@@ -12,7 +12,6 @@
 #include "core/spatial/reaction_graph.h"
 #include <algorithm>
 #include <cstdint>
-#include <utility>
 
 namespace ReactionGraph {
 
@@ -99,17 +98,24 @@ class ExcitableField {
     uint8_t excitation[RD_N]; ///< Pulse and recovery state.
   };
   Frame *current = nullptr; ///< Source of samples and destination of deposits.
-  Frame *pending = nullptr; ///< Destination of the next sweep.
+  static constexpr int DELAY = 256;
+  static_assert(DELAY <= RD_N);
 
 public:
-  static constexpr size_t BYTES = 2 * sizeof(Frame); ///< Aligned storage size.
+  static constexpr size_t BYTES = sizeof(Frame); ///< Persistent lattice bytes.
+  /// Temporary storage for delayed writes during a sweep.
+  static constexpr size_t SCRATCH_BYTES =
+      DELAY * (sizeof(uint16_t) + sizeof(uint8_t));
 
   /** @brief Validates the lattice and starts at rest with zero density.
-   * @param arena Storage for both time slices. */
+   * @param arena Storage for the live lattice. */
   HS_FLASH_MEMBER void init(Arena &arena) {
     validate_neighbor_runs();
+    for (unsigned r = 0; r < NEIGHBOR_RUN_COUNT; ++r)
+      for (int delta : neighbor_runs[r].delta)
+        // no death case: the offsets come from the generated lattice.
+        HS_CHECK(delta >= -DELAY, "excitable field write delay too short");
     current = arena.make<Frame>();
-    pending = arena.make_default_initialized<Frame>();
   }
 
   /** @param node Lattice index in [0, RD_N).
@@ -143,10 +149,17 @@ public:
    * @param wave Propagation and recovery intervals.
    * @param threshold Exclusive minimum density to start a pulse.
    * @param spark Called in node order only for conductive resting nodes
-   * without a firing neighbor. Must not mutate this field. */
+   * without a firing neighbor. Must not access this field during the sweep. */
   template <typename Spark>
   HS_HOT_FLASH_MEMBER void step(Diffusion diffusion, Excitation wave,
                                 uint16_t threshold, Spark &&spark) {
+    ScratchScope scope(scratch_arena_a);
+    auto *levels = scratch_arena_a.allocate_n<uint16_t>(DELAY);
+    auto *states = scratch_arena_a.allocate_n<uint8_t>(DELAY);
+    auto commit = [&](int node) {
+      current->density[node] = levels[node % DELAY];
+      current->excitation[node] = states[node % DELAY];
+    };
     int i = 0;
     for (unsigned r = 0; r < NEIGHBOR_RUN_COUNT; ++r) {
       const auto &run = neighbor_runs[r];
@@ -161,11 +174,15 @@ public:
         const auto STATE = current->excitation[i];
         const bool STIMULUS =
             !STATE && LEVEL > threshold && (wave.firing(peak) || spark(i));
-        pending->density[i] = diffusion.next(LEVEL, sum);
-        pending->excitation[i] = wave.next(STATE, STIMULUS);
+        // After this node's reads, no future edge can reach i - DELAY.
+        if (i >= DELAY)
+          commit(i - DELAY);
+        levels[i % DELAY] = diffusion.next(LEVEL, sum);
+        states[i % DELAY] = wave.next(STATE, STIMULUS);
       }
     }
-    std::swap(current, pending);
+    for (int node = RD_N - DELAY; node < RD_N; ++node)
+      commit(node);
   }
 };
 

@@ -18,6 +18,9 @@
 #include "core/render/plot/point_route.h"
 #include "core/spatial/excitable_field.h"
 
+#include <algorithm>
+#include <array>
+
 namespace hs_test::effects_tests {
 struct NeuralStormWhiteBox;
 }
@@ -52,13 +55,65 @@ class NeuralStorm
   friend Base;
   friend struct hs_test::effects_tests::NeuralStormWhiteBox;
   using Base::params;
-  static constexpr int CAPACITY = 2364;
   static constexpr int HISTORY = 7;
   static constexpr int TINT_SEED_COUNT = 256;
   static constexpr uint16_t DEPOSIT = 1024;
   static constexpr float MAX_SPEED = .03f;
   static constexpr float MAX_SURGE = .035f;
-  using Particles = Animation::ParticleSystem<W, CAPACITY, HISTORY, 1, 1>;
+  /** @brief Six prior anchors in newest-first order, plus a live tip. */
+  struct Walker {
+    math::Vector position;   ///< Unquantized tip.
+    math::Vector velocity;   ///< Tangent motion.
+    uint16_t color_seed = 0; ///< Tint seed and excitation.
+    uint16_t life = 0;       ///< Remaining steps.
+    /// Start positions, most recent first.
+    std::array<math::Snorm3, HISTORY - 1> trail{};
+
+    /** @return Current direction. */
+    const math::Vector &get_position() const { return position; }
+    /** @param p Integrated direction. */
+    void set_position(const math::Vector &p) { position = p; }
+
+    /** @brief Starts a new trail.
+     * @param p Initial direction.
+     * @param v Initial heading.
+     * @param seed Palette seed.
+     * @param frames Lifetime in frames. */
+    void init(const math::Vector &p, const math::Vector &v, uint16_t seed,
+              float frames) {
+      position = p;
+      velocity = v;
+      color_seed = seed;
+      life = Animation::particle_life_frames(frames);
+      // Snorm3 encodes -1 as -32767, leaving INT16_MIN for missing anchors.
+      trail.fill({INT16_MIN, 0, 0});
+    }
+
+    /** @brief Captures the tip immediately before integration. */
+    void record_start() {
+      std::move_backward(trail.begin(), trail.end() - 1, trail.end());
+      trail.front() = math::Snorm3::encode(position);
+    }
+
+    /** @return Number of valid positions including the tip. */
+    size_t history_length() const {
+      size_t count = 0;
+      while (count < trail.size() && trail[count].x != INT16_MIN)
+        ++count;
+      return count + 1;
+    }
+  };
+  static_assert(sizeof(Walker) == 64);
+  static constexpr ArenaSplit SPLIT{TINT_SEED_COUNT * sizeof(float), 0};
+  static constexpr size_t FIXED_BYTES =
+      ReactionGraph::ExcitableField::BYTES + ReactionGraph::CubemapLUT::BYTES;
+  static_assert(ReactionGraph::ExcitableField::SCRATCH_BYTES <=
+                SPLIT.scratch_a);
+  static_assert(FIXED_BYTES < SPLIT.device_persistent());
+  static constexpr int CAPACITY =
+      (SPLIT.device_persistent() - FIXED_BYTES) / sizeof(Walker);
+  using Particles =
+      Animation::ParticleSystem<W, CAPACITY, 0, 0, 0, false, 1, Walker>;
 
 public:
   using Params = NeuralStormParams; ///< Snapshot layout.
@@ -79,11 +134,6 @@ public:
 
   /** @brief Binds the lattice, sensor lookup and particle pool. */
   HS_FLASH_MEMBER void init() override {
-    constexpr ArenaSplit SPLIT{8 * 1024, 2 * 1024};
-    constexpr size_t STORAGE = ReactionGraph::ExcitableField::BYTES +
-                               ReactionGraph::CubemapLUT::BYTES +
-                               CAPACITY * sizeof(Animation::Particle<HISTORY>);
-    static_assert(STORAGE + 1024 <= SPLIT.device_persistent());
     SPLIT.configure();
     this->begin_choreography();
     this->register_described_params();
@@ -231,7 +281,6 @@ private:
                       TINT_SEED);
       auto &p = particles.pool[particles.active() - 1];
       p.life = hs::rand_int(600, 1200);
-      p.history.record(POSITION);
     }
     return TARGET;
   }
@@ -263,6 +312,7 @@ private:
       HS_PROFILE(ns_steer);
       for (int i = 0; i < COUNT; ++i) {
         auto &p = particles.pool[i];
+        p.record_start();
         const auto HEADING = STEERING.heading(p.position, p.velocity, sample,
                                               [] { return hs::rand_f(-1, 1); });
         const auto STATE = field.excitation(nodes.lookup(p.position));
@@ -312,9 +362,11 @@ private:
         const auto LIGHT = BASE.lerp(FLASH, PULSE);
         const float INTENSITY = GAIN * (.21f + .79f * PULSE);
         math::Vector end = p.position;
-        for (int j = static_cast<int>(p.history_length()) - 2, age = 0; j >= 0;
-             --j, ++age) {
-          const auto PREVIOUS = p.history.get(j);
+        for (int age = 0; age < HISTORY - 1; ++age) {
+          const auto &anchor = p.trail[age];
+          if (anchor.x == INT16_MIN)
+            break;
+          const auto PREVIOUS = anchor.decode();
           auto start = [&]() { return PREVIOUS_ROTATION.apply(PREVIOUS); };
           auto shade = [&]() {
             const float FADE = 1.f - static_cast<float>(age) / (HISTORY - 1);

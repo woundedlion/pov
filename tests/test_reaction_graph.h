@@ -501,6 +501,33 @@ inline void test_conductive_diffusion() {
   HS_EXPECT_EQ(Diffusion(0, 1).next(UINT16_MAX, 0), 0);
 }
 
+/** @brief Every node sees the same pre-sweep lattice across delayed writes. */
+inline void test_excitable_sweep() {
+  using namespace ReactionGraph;
+  ScratchScope scope(persistent_arena);
+  ExcitableField field;
+  field.init(persistent_arena);
+  const Diffusion MIX(.73f, .04f);
+  const Excitation WAVE(6, 24);
+  auto level = [](int i) { return static_cast<uint16_t>(7919 * i + 1); };
+  auto spark = [](int i) { return i % 41 == 0; };
+  for (int i = 0; i < RD_N; ++i)
+    field.deposit(i, level(i), UINT16_MAX);
+  field.step({0, 0}, WAVE, 0, spark);
+  field.step(MIX, WAVE, 0, [](int) { return false; });
+  for (int i = 0; i < RD_N; ++i) {
+    uint32_t sum = 0;
+    bool firing = false;
+    for (int j : neighbors[i]) {
+      sum += level(j);
+      firing |= level(j) && spark(j);
+    }
+    HS_EXPECT_EQ(field.density(i), MIX.next(level(i), sum));
+    const auto STATE = level(i) && spark(i) ? UINT8_MAX : 0;
+    HS_EXPECT_EQ(field.excitation(i), WAVE.next(STATE, level(i) && firing));
+  }
+}
+
 /** @brief A spark travels one incoming edge per tick through conductors. */
 inline void test_excitable_front() {
   using namespace ReactionGraph;
@@ -580,6 +607,7 @@ inline int run_reaction_graph_tests() {
   HS_RUN(test_cubemap_coherent_seeds);
 
   HS_RUN(test_conductive_diffusion);
+  HS_RUN(test_excitable_sweep);
   HS_RUN(test_excitable_front);
   HS_RUN(test_excitation_recovery);
 

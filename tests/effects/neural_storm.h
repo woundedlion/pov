@@ -86,7 +86,7 @@ struct NeuralStormWhiteBox {
 
   /** @brief Population edits preserve surviving paths and the shared field. */
   static void test_population() {
-    constexpr int MAX_POPULATION = 2364;
+    constexpr int MAX_POPULATION = 3624;
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
     fx.init();
     const auto *population = fx.getParameters().find("Population");
@@ -110,6 +110,23 @@ struct NeuralStormWhiteBox {
     for (int i = 0; i < ReactionGraph::RD_N; ++i)
       total += fx.field.density(i);
     HS_EXPECT_GT(total, MAX_POPULATION * 1024u);
+    for (int i = 0; i < 8; ++i) {
+      const auto START = fx.particles.pool[0].position;
+      fx.draw_frame();
+      fx.advance_display();
+      const auto &walker = fx.particles.pool[0];
+      const auto EXPECTED = math::Snorm3::encode(START);
+      HS_EXPECT_EQ(walker.trail.front().x, EXPECTED.x);
+      HS_EXPECT_EQ(walker.trail.front().y, EXPECTED.y);
+      HS_EXPECT_EQ(walker.trail.front().z, EXPECTED.z);
+      HS_EXPECT_EQ(walker.history_length(), size_t(std::min(i + 5, 7)));
+    }
+    HS_EXPECT_EQ(persistent_arena.get_high_water_mark() +
+                     scratch_arena_a.get_capacity() +
+                     scratch_arena_b.get_capacity(),
+                 DEVICE_GLOBAL_ARENA_SIZE);
+    HS_EXPECT_EQ(scratch_arena_a.get_high_water_mark(), size_t{1024});
+    HS_EXPECT_EQ(scratch_arena_b.get_high_water_mark(), size_t{0});
   }
 
   /** @brief Exposes independent frequency and strength controls for trail tint. */
