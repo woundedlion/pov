@@ -60,9 +60,10 @@ struct Collapse {
 
 /** @brief Release individual grains toward the south pole. */
 struct Crumble {
-  uint16_t frames = 42;        ///< Duration including incoming fade.
-  float noise = 0.65f;         ///< Grain release jitter in [0, 1].
-  bool freeze_outgoing = true; ///< Hold simulation until handoff.
+  uint16_t frames = 42;                ///< Duration including incoming fade.
+  float noise = 0.65f;                 ///< Grain release jitter in [0, 1].
+  bool freeze_outgoing = true;         ///< Hold simulation until handoff.
+  EasingFn easing = math::ease_linear; ///< Curve for descent and arrival.
 };
 
 /** @brief Stretch the image along draining meridians. */
@@ -70,6 +71,7 @@ struct Melt {
   uint16_t frames = 42;        ///< Duration including incoming fade.
   float viscosity = 0.55f;     ///< Initial resistance to motion in [0, 1].
   bool freeze_outgoing = true; ///< Hold simulation until handoff.
+  EasingFn easing = math::ease_linear; ///< Curve for descent and arrival.
 };
 
 /** @brief The clear draw before the incoming fade.
@@ -77,6 +79,22 @@ struct Melt {
  * @return One-based clear step. */
 constexpr uint16_t clear_step(uint16_t frames) {
   return static_cast<uint16_t>(frames - (uint32_t{frames} + 2) / 5);
+}
+
+/** @brief Ease the two moving phases separately, leaving the handoff fixed.
+ * @param step Current evaluation in [0, frames].
+ * @param frames Timed polar duration, at least five steps.
+ * @param curve Easing for each phase.
+ * @return Source displacement before the clear step, target gain thereafter. */
+inline float polar_progress(uint16_t step, uint16_t frames, EasingFn curve) {
+  const uint16_t clear = clear_step(frames);
+  if (step <= 2 || step == clear)
+    return 0.0f;
+  if (step == frames)
+    return 1.0f;
+  const uint16_t start = step < clear ? 2 : clear;
+  const uint16_t end = step < clear ? clear : frames;
+  return curve(static_cast<float>(step - start) / (end - start));
 }
 
 /** @brief How a preset departs: the policy of the automatic transition that
@@ -93,6 +111,10 @@ constexpr EasingFn easing(const Departure &departure) {
     return fade->easing;
   if (const auto *collapse = std::get_if<Collapse>(&departure))
     return collapse->easing;
+  if (const auto *crumble = std::get_if<Crumble>(&departure))
+    return crumble->easing;
+  if (const auto *melt = std::get_if<Melt>(&departure))
+    return melt->easing;
   return math::ease_linear;
 }
 

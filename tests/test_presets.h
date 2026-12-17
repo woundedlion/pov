@@ -1102,7 +1102,7 @@ struct PolarProbe : ChoreographedEffect<PolarProbe, HoldParams> {
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
   static constexpr std::array<PresetEntry<HoldParams>, 5> PRESETS{{
       {{1.0f}, Segue::Preset::Crumble{}},
-      {{2.0f}, Segue::Preset::Melt{5, 0.5f, false}},
+      {{2.0f}, Segue::Preset::Melt{12, 0.5f, false, math::ease_in_out_sin}},
       {{3.0f}, Segue::Preset::Lerp{5, math::ease_linear, true}},
       {{4.0f}, Segue::Preset::Fade{5, math::ease_linear, true}},
       {{5.0f}, Segue::Preset::Collapse{5, math::ease_linear, true}},
@@ -1206,13 +1206,18 @@ inline void test_polar_dispatch_and_handoff() {
   HS_EXPECT_EQ(probe.delayed, 1);
   HS_EXPECT_TRUE(probe.advance_preset());
   const int initial = probe.ticks;
-  for (int step = 0; step <= 5; ++step) {
+  for (int step = 0; step <= 12; ++step) {
     probe.tick();
     HS_EXPECT_EQ(probe.ticks, initial + 1 + step);
     HS_EXPECT_EQ(probe.transition.elapsed_frames, step);
-    HS_EXPECT_EQ(probe.transition.descent(), step == 3 ? 0.5f : 0.0f);
-    HS_EXPECT_EQ(probe.envelope, step == 4 ? 0.0f : 1.0f);
-    HS_EXPECT_EQ(probe.adoptions, 1 + int(step >= 4));
+    HS_EXPECT_EQ(probe.transition.descent(),
+                 step > 2 && step < 10
+                     ? math::ease_in_out_sin(float(step - 2) / 8)
+                     : 0.0f);
+    HS_EXPECT_EQ(probe.envelope,
+                 step < 10 ? 1.0f
+                           : math::ease_in_out_sin(float(step - 10) / 2));
+    HS_EXPECT_EQ(probe.adoptions, 1 + int(step >= 10));
   }
 }
 

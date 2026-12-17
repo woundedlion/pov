@@ -178,7 +178,9 @@ export function departureLiteral(bank, presetId, descriptor) {
   const control = polarControl(edge);
   const polar = control !== undefined;
   const args = [edge.duration, polar ? floatLiteral(control) : EASINGS[edge.easing]];
-  if (edge.freeze_outgoing !== undefined && edge.freeze_outgoing !== polar)
+  if (polar && edge.easing !== 'LINEAR')
+    args.push(edge.freeze_outgoing ?? true, EASINGS[edge.easing]);
+  else if (edge.freeze_outgoing !== undefined && edge.freeze_outgoing !== polar)
     args.push(edge.freeze_outgoing);
   return `Segue::Preset::${policy}{${args.join(', ')}}`;
 }

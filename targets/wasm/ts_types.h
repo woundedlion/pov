@@ -136,7 +136,7 @@ inline void bind_ts_types() {
       "NullablePaletteMorphPreviewValue", R"(PaletteMorphPreviewValue | null)");
   emscripten::register_type<DeparturePreviewValue>(
       "DeparturePreviewValue",
-      R"({segue: string; from: string; to: string; freeze_outgoing: boolean; adopted: boolean; duration: number; evaluation: number; opacity: number; height_scale: number; noise?: number; viscosity?: number; hold?: boolean})");
+      R"({segue: string; from: string; to: string; freeze_outgoing: boolean; adopted: boolean; duration: number; evaluation: number; opacity: number; height_scale: number; noise?: number; viscosity?: number; easing?: string; hold?: boolean})");
   emscripten::register_type<ParameterRangesValue>(
       "ParameterRangesValue", R"({name: string; min: number; max: number}[])");
   emscripten::register_type<ChainResultValue>(

@@ -451,6 +451,15 @@ private:
     opacity = value["opacity"].as<float>();
     height = value["height_scale"].as<float>();
     if (edge.polar()) {
+      if (!value["easing"].isUndefined()) {
+        if (!value["easing"].isString())
+          return ParamSetResult::MALFORMED_PAYLOAD;
+        const auto easing = value["easing"].as<std::string>();
+        if (easing == "EASE_IN_OUT_SIN")
+          edge.easing = math::ease_in_out_sin;
+        else if (easing != "LINEAR")
+          return ParamSetResult::INADMISSIBLE;
+      }
       const auto control =
           value[edge.kind == Kind::MELT ? "viscosity" : "noise"];
       if (!control.isNumber())

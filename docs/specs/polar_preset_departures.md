@@ -92,8 +92,9 @@ Both controls are finite and in [0, 1]. The examples give the proposed defaults.
 The departing preset owns the policy. Keep the normal dwell bound and
 zero-duration snap. Require at least five steps for timed Crumble or Melt.
 With four, D would be one and the only descent draw would be black.
-Use linear progress and count integer steps. An arbitrary easing of
-Crumble would change the speed of grains already in flight.
+Count integer steps and default to linear easing. Apply the selected curve
+separately to descent and incoming gain. Ease in-out sine changes grain
+speed during flight while keeping the clear frame and both holds fixed.
 
 For duration F, reserve two unwarped steps and I = floor((F + 2) / 5)
 incoming steps. The descent occupies D = F − 2 − I steps. At Phantasm's
@@ -105,15 +106,15 @@ and compiled preset validation.
 | One-based step | Default | Output |
 |---|---|---|
 | 1, 2 | 2 frames | Undisplaced source, frozen or advancing according to the flag |
-| 3 through 2 + D | 32 frames | Descent at t = (step − 2) / D, ending at exact black |
-| 3 + D through F | 8 frames | Live target at gain (step − 2 − D) / I, ending at full gain |
+| 3 through 2 + D | 32 frames | Descent at t = ease((step − 2) / D), ending at exact black |
+| 3 + D through F | 8 frames | Live target at gain ease((step − 2 − D) / I), ending at full gain |
 
 ## Timeline dispatch follows outgoing motion
 
 Keep [choreography](../../core/control/choreography.h) as the sole owner
 of the transition. Add Crumble and Melt to `Segue::Preset::Departure`,
 `frames`, `easing` and the existing compile-time departure checks. Both
-use `math::ease_linear`. Derive the initial steps, descent, clear and
+default to `math::ease_linear`. Derive the initial steps, descent, clear and
 incoming gain from policy duration and `transition.elapsed_frames`.
 
 Reuse the existing [`Animation::Progress`](../../core/animation/params.h)
@@ -623,7 +624,7 @@ at most 1 − 0.05u. Thus even the latest grain drains by t = 1 without
 relying on the explicit clear. Noise may reorder nearby releases.
 At zero noise the release front reaches the equator at t = 0.30, while
 a grain from the ideal north pole has reached u = 0.30. The front outruns
-the grains, so they remain visible. Once released, each travels π radians per descent
+the grains, so they remain visible. With linear easing each released grain travels π radians per descent
 duration, 90 degrees per second at the default cadence. Keep the seed
 constant across frames, segments, pause and preview seeks.
 
@@ -780,7 +781,7 @@ Extend [Workbench](../../scripts/shader_workbench.mjs)'s `SEGUE_KINDS`,
 `presetSegue`, edge validation and `promotionDepartureDiagnostics`.
 Teach [`departureLiteral`](../../scripts/generate_composed_presets.mjs)
 to emit the typed control with duration. Expose that control in the
-Daydream edge editor. Disable generic easing only for Crumble and Melt.
+Daydream edge editor. Offer Linear and Ease in-out sine for all timed segues.
 
 Show **Freeze outgoing** for every timed policy. Validate an optional
 boolean `freeze_outgoing` on the departing edge. Resolve absence from

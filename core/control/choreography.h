@@ -378,8 +378,7 @@ protected:
     float descent() const {
       if (!active || !polar || adopted || elapsed_frames <= 2)
         return 0.0f;
-      return static_cast<float>(elapsed_frames - 2) /
-             (Segue::Preset::clear_step(frames) - 2);
+      return eased;
     }
   };
 
@@ -475,7 +474,9 @@ protected:
                       if (transition.serial == transition_serial)
                         run_transition(progress);
                     },
-                    frames, Segue::Preset::easing(departure),
+                    frames,
+                    polar ? math::ease_linear
+                          : Segue::Preset::easing(departure),
                     {.paused =
                          frozen || polar ? &transition.pending : nullptr}),
                 Timeline::Pin::UNPINNED, &anims_paused,
@@ -620,8 +621,14 @@ protected:
     const bool complete = ++transition.elapsed_frames >= transition.frames;
     const float progress_value = complete ? 1.0f : progress;
     if constexpr (has_polar_departures()) {
-      if (transition.polar && !transition.adopted)
+      if (transition.polar) {
+        transition.eased = Segue::Preset::polar_progress(
+            transition.elapsed_frames, transition.frames,
+            Segue::Preset::easing(preset_departure(transition.from_index)));
+        if (transition.adopted)
+          apply_progress(transition.eased);
         return;
+      }
     }
     if constexpr (has_frozen_departures()) {
       if (transition.holding()) {
@@ -647,9 +654,7 @@ protected:
    * @param progress_value Eased progress, exactly one on completion. */
   HS_FLASH_MEMBER void apply_progress(float progress_value) {
     if (has_polar_departures() && transition.polar) {
-      const auto clear = Segue::Preset::clear_step(transition.frames);
-      set_envelope(static_cast<float>(transition.elapsed_frames - clear) /
-                   (transition.frames - clear));
+      set_envelope(progress_value);
     } else if (transition.swaps_at_midpoint) {
       if (progress_value >= 0.5f && !transition.adopted)
         adopt_departure();

@@ -202,6 +202,8 @@ test('each authored edge selects its own C++ policy and duration', async () => {
     ['LERP', 'Lerp{19, math::ease_in_out_sin}'],
     ['CRUMBLE', 'Crumble{20, 0.2f, false}', { easing: 'LINEAR', noise: 0.2, freeze_outgoing: false }],
     ['MELT', 'Melt{21, 0.75f}', { easing: 'LINEAR', viscosity: 0.75 }],
+    ['MELT', 'Melt{22, 0.55f, true, math::ease_in_out_sin}'],
+    ['CRUMBLE', 'Crumble{23, 0.65f, false, math::ease_in_out_sin}', { freeze_outgoing: false }],
   ];
   for (const [index, [segue, literal, options]] of choices.entries()) {
     const edge = bank.edges.find(candidate => candidate.from === bank.choreography.generated_order[index]);

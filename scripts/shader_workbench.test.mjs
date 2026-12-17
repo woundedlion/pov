@@ -1555,6 +1555,13 @@ test('polar evaluation hands off on the clear step for live and frozen motion', 
     Object.assign(edge, { segue, duration: 42, easing: 'LINEAR' });
     const sample = step => evaluateTransition(descriptor, bank, edge.from, edge.to, step, CATALOG);
     assert.equal(sample(0)[field], defaultValue);
+    edge.easing = 'EASE_IN_OUT_SIN';
+    assert.equal(compile(exportShaderDocumentJson(document)).preset_bank.edges[0].easing, edge.easing);
+    assert.equal(sample(10).easing, edge.easing);
+    assert.equal(sample(34).opacity, 0);
+    assert.equal(sample(36).opacity, applyEasing(edge.easing, 0.25));
+    assert.equal(sample(42).opacity, 1);
+    edge.easing = 'LINEAR';
     edge[field] = 0.25;
     assert.equal(compile(exportShaderDocumentJson(document)).preset_bank.edges[0][field], 0.25);
     for (const [duration, clear] of [[5, 4], [42, 34], [65535, 52428]]) {
@@ -1588,7 +1595,7 @@ test('invalid departure controls, easing and durations report their edge field',
     check({ noise: value }, 'noise');
     check({ segue: 'MELT', viscosity: value }, 'viscosity');
   }
-  check({ easing: 'EASE_IN_OUT_SIN' }, 'easing');
+  check({ easing: 'INVALID' }, 'easing');
   check({ viscosity: 0 }, 'viscosity');
   check({ segue: 'FADE', noise: 0 }, 'noise');
   for (const freeze_outgoing of [0, 1, 'false', null]) check({ freeze_outgoing }, 'freeze_outgoing');

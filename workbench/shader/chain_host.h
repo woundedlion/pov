@@ -83,6 +83,9 @@ struct ShaderChainDeparture {
   bool adopted = false; ///< The target has replaced the outgoing preset.
   bool hold = false;    ///< Keep the final evaluation still during a seek.
 
+  EasingFn easing =
+      math::ease_linear; ///< Displacement curve for the polar phase.
+
   /// @return Whether this edge drains toward the south pole.
   bool polar() const { return kind == Kind::CRUMBLE || kind == Kind::MELT; }
 
@@ -95,8 +98,7 @@ struct ShaderChainDeparture {
   float descent() const {
     if (!polar() || evaluation <= 2 || adopted)
       return 0.0f;
-    return static_cast<float>(evaluation - 2) /
-           (Segue::Preset::clear_step(duration) - 2);
+    return Segue::Preset::polar_progress(evaluation, duration, easing);
   }
 };
 

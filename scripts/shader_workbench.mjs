@@ -803,8 +803,6 @@ function departureIssue(edge) {
       message: `Transition duration must be a tick count in [0, ${MAX_TICK_COUNT}].` };
   if (polar && edge.duration > 0 && edge.duration < 5)
     return { code: 'INVALID_DURATION', field: 'duration', message: 'Crumble and Melt need at least five ticks or zero to snap.' };
-  if (polar && edge.easing !== 'LINEAR')
-    return { code: 'INVALID_POLAR_EASING', field: 'easing', message: 'Crumble and Melt use linear easing.' };
   if (Object.hasOwn(edge, 'freeze_outgoing') &&
       (edge.segue === 'SNAP' || typeof edge.freeze_outgoing !== 'boolean'))
     return { code: 'INVALID_FREEZE_OUTGOING', field: 'freeze_outgoing',
@@ -1713,9 +1711,9 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
     const clear = edge.duration - incoming;
     const adopted = evaluation >= clear;
     return {
-      ...sample, adopted, eased_progress: raw,
+      ...sample, adopted, easing: edge.easing, eased_progress: applyEasing(edge.easing, raw),
       ...(segue === 'CRUMBLE' ? { noise: polarControl(edge) } : { viscosity: polarControl(edge) }),
-      opacity: adopted ? Math.fround((evaluation - clear) / incoming) : 1,
+      opacity: adopted ? applyEasing(edge.easing, (evaluation - clear) / incoming) : 1,
       height_scale: 1, values: { ...(adopted ? to : from) },
     };
   }
