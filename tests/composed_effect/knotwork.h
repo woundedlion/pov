@@ -50,32 +50,33 @@ inline void test_knotwork_fragment_edits() {
   }
 }
 
-/** @brief Knotwork scales latitude and changes solids at zero height. */
+/** @brief Knotwork scales latitude and switches solids at the eased midpoint. */
 inline void test_knotwork_collapse() {
   using FX = Knotwork<SMALL_W, SMALL_H>;
   const FreshGlobals globals;
   pin_frame_clock(0);
   auto effect = std::make_unique<FX>();
   effect->init();
-  const int frames =
-      std::get<Segue::Preset::Collapse>(FX::preset_departure(0)).frames;
+  const auto collapse =
+      std::get<Segue::Preset::Collapse>(FX::preset_departure(0));
+  const int frames = collapse.frames;
   HS_EXPECT_GT(frames, 0);
   const int quarter = (frames + 2) / 4;
   draw_pinned_frame(*effect, 0);
   HS_EXPECT_TRUE(effect->start_document_transition(0, 1));
   for (int tick = 1; tick <= frames; ++tick) {
     draw_pinned_frame(*effect, tick);
+    const bool full = tick == frames;
+    const float progress = full ? 1.0f : collapse.easing(float(tick) / frames);
+    const float height = fabsf(1.0f - 2.0f * progress);
+    const bool closed = height == 0.0f;
     const auto source =
         effect->frame_for_test().params.template get<"source">();
-    HS_EXPECT_EQ(source.solid, FX::preset(2 * tick < frames ? 0 : 1)
+    HS_EXPECT_EQ(source.solid, FX::preset(progress < 0.5f ? 0 : 1)
                                    .params.template get<"source">()
                                    .solid);
-    const int distance = std::abs(frames - 2 * tick);
-    const bool closed = distance == 0;
-    const bool full = tick == frames;
     if (tick != quarter && tick != frames - quarter && !closed && !full)
       continue;
-    const float height = float(distance) / frames;
     const auto rows = effect->screen_rows();
     bool lit = false;
     bool outer_lit = false;
