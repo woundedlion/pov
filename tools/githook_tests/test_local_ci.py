@@ -217,6 +217,8 @@ class CommitJobs(unittest.TestCase):
             ("docs/guide.md", set()),
             ("scripts/engine_catalog.json", set()),
             ("tests/test_plot_scan.h", {"windows-smoke", "thread-sanitizer"}),
+            ("tests/temporal_oracle.h", {"windows-smoke", "thread-sanitizer"}),
+            ("tests/branch_configs.h", {"windows-smoke", "thread-sanitizer"}),
             ("targets/wasm/engine_types.d.ts", set()),
             ("targets/wasm/branch_growth_sim.h", {"windows-smoke", "teensy-phantasm"}),
             ("tools/profile_clock.h", {"windows-smoke", "teensy-phantasm"}),
@@ -228,6 +230,10 @@ class CommitJobs(unittest.TestCase):
             ("tools/cpp_roster.py", {"teensy-phantasm"}),
             ("tools/elf32.py", {"teensy-phantasm"}),
             ("core/render/scan/plot.h", platform_jobs),
+            ("core/color/pixel.h", platform_jobs),
+            ("core/animation/orientation.h", platform_jobs),
+            ("core/containers/static_circular_buffer.h", platform_jobs),
+            ("core/memory.cpp", platform_jobs),
         ):
             with self.subTest(path=relative):
                 git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
