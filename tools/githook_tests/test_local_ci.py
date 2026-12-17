@@ -219,6 +219,9 @@ class CommitJobs(unittest.TestCase):
             ("tests/test_plot_scan.h", {"windows-smoke", "thread-sanitizer"}),
             ("tests/temporal_oracle.h", {"windows-smoke", "thread-sanitizer"}),
             ("tests/branch_configs.h", {"windows-smoke", "thread-sanitizer"}),
+            ("tests/volume_reference.h", {"windows-smoke", "thread-sanitizer"}),
+            ("tests/prepared_face_test_access.h", {"windows-smoke", "thread-sanitizer"}),
+            ("tests/probe_test_util.h", {"windows-smoke", "thread-sanitizer"}),
             ("targets/wasm/engine_types.d.ts", set()),
             ("targets/wasm/branch_growth_sim.h", {"windows-smoke", "teensy-phantasm"}),
             ("tools/profile_clock.h", {"windows-smoke", "teensy-phantasm"}),
@@ -234,6 +237,8 @@ class CommitJobs(unittest.TestCase):
             ("core/animation/orientation.h", platform_jobs),
             ("core/containers/static_circular_buffer.h", platform_jobs),
             ("core/memory.cpp", platform_jobs),
+            ("core/memory/arena.h", platform_jobs),
+            ("core/control/params.h", platform_jobs),
         ):
             with self.subTest(path=relative):
                 git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
