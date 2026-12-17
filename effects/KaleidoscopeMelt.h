@@ -17,10 +17,6 @@
 
 #include "core/render/pullback/composed_effect.h"
 
-namespace hs_test {
-template <typename FX> struct ComposedWhiteBox;
-} // namespace hs_test
-
 /** @brief Pullback stage spec for `KaleidoscopeMelt`. */
 struct KaleidoscopeMeltSpec : Pullback::Spec {
   /// Samples column times and fuses eligible temporal color endpoints.
@@ -80,8 +76,6 @@ template <int W, int H>
 class KaleidoscopeMelt
     : public Pullback::ComposedEffect<W, H, KaleidoscopeMelt<W, H>,
                                       KaleidoscopeMeltSpec> {
-  friend struct ::hs_test::ComposedWhiteBox<KaleidoscopeMelt<W, H>>;
-
 public:
   /// Parameter block derived from `KaleidoscopeMeltSpec`.
   using Params = KaleidoscopeMeltParams;

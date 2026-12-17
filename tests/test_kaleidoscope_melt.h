@@ -16,27 +16,24 @@ namespace kaleidoscope_melt_tests {
 
 using effects_tests::SMALL_H;
 using effects_tests::SMALL_W;
-using KaleidoscopeMeltWhiteBox =
-    ComposedWhiteBox<KaleidoscopeMelt<SMALL_W, SMALL_H>>;
+using FX = KaleidoscopeMelt<SMALL_W, SMALL_H>;
 
 /**
  * @brief The Melt identity, preset and exposed resources match the authored
  * chain.
  */
 inline void test_kaleidoscope_melt_identity_and_controls() {
-  using WB = KaleidoscopeMeltWhiteBox;
-  using FX = WB::FX;
   HS_EXPECT_TRUE(FX::EFFECT_ID == "kaleidoscope-melt");
   HS_EXPECT_EQ(FX::PRESET_IDS.size(), size_t{1});
   HS_EXPECT_TRUE(FX::PRESET_IDS[0] == "kaleidoscope-melt");
-  static_assert(WB::Params::template HAS<"projection"> &&
-                WB::Params::template HAS<"surface"> &&
-                WB::Params::template HAS<"source"> &&
-                WB::Params::template HAS<"color">);
-  static_assert(!WB::Params::template HAS<"lens"> &&
-                !WB::Params::template HAS<"inner_warp">);
+  static_assert(FX::Params::template HAS<"projection"> &&
+                FX::Params::template HAS<"surface"> &&
+                FX::Params::template HAS<"source"> &&
+                FX::Params::template HAS<"color">);
+  static_assert(!FX::Params::template HAS<"lens"> &&
+                !FX::Params::template HAS<"inner_warp">);
   static_assert(
-      sizeof(WB::Params) ==
+      sizeof(FX::Params) ==
       sizeof(Pullback::ProjectionParams) +
           sizeof(Pullback::SurfaceNoiseParams) +
           sizeof(Pullback::SquareCellsParams) + sizeof(Pullback::ColorParams) +
@@ -77,7 +74,8 @@ inline void test_kaleidoscope_melt_identity_and_controls() {
       "Pattern Speed",
   };
   HS_EXPECT_EQ(effect.getParameters().size(), std::size(CONTROL_NAMES));
-  HS_EXPECT_EQ(effect.getParameters().capacity(), WB::PARAM_CAPACITY);
+  HS_EXPECT_EQ(effect.getParameters().capacity(),
+               ComposedFrameWhiteBox::param_capacity<FX>());
   for (const char *name : CONTROL_NAMES)
     required_param(effect, name);
 }
@@ -85,10 +83,9 @@ inline void test_kaleidoscope_melt_identity_and_controls() {
 /** @brief The exported chain renders the Melt preset equivalently. */
 inline void test_kaleidoscope_melt_chain_equivalence() {
 #if HS_TEST_FAST_MATH
-  composed_chain_tests::verify_export<KaleidoscopeMeltWhiteBox::FX>(0, 2,
-                                                                    2e-6f);
+  composed_chain_tests::verify_export<FX>(0, 2, 2e-6f);
 #else
-  composed_chain_tests::verify_export<KaleidoscopeMeltWhiteBox::FX>(0);
+  composed_chain_tests::verify_export<FX>(0);
 #endif
 }
 
@@ -97,13 +94,12 @@ inline void test_kaleidoscope_melt_chain_equivalence() {
  * change.
  */
 inline void test_kaleidoscope_melt_cache_controls() {
-  using FX = KaleidoscopeMeltWhiteBox::FX;
   reset_globals();
   ScopedTemporalSampling temporal(true);
   pin_frame_clock(0);
   FX effect;
   effect.init();
-  const auto initial = KaleidoscopeMeltWhiteBox::params(effect);
+  const auto initial = ComposedFrameWhiteBox::params(effect);
   const auto draw = [&](int frame) {
     pin_frame_clock(frame);
     effect.draw_frame();

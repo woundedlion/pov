@@ -17,10 +17,6 @@
 
 #include "core/render/pullback/composed_effect.h"
 
-namespace hs_test {
-template <typename FX> struct ComposedWhiteBox;
-} // namespace hs_test
-
 /** @brief Stage spec for `KaleidoscopeSmooth`. */
 struct KaleidoscopeSmoothSpec : Pullback::Spec {
   /// Samples animation continuously across each two-arm half-turn.
@@ -94,8 +90,6 @@ template <int W, int H>
 class KaleidoscopeSmooth
     : public Pullback::ComposedEffect<W, H, KaleidoscopeSmooth<W, H>,
                                       KaleidoscopeSmoothSpec> {
-  friend struct ::hs_test::ComposedWhiteBox<KaleidoscopeSmooth<W, H>>;
-
 public:
   using Params = KaleidoscopeSmoothParams; ///< Live parameter struct.
   // Generated identity: scripts/generate_composed_presets.mjs

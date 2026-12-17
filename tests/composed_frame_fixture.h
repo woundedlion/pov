@@ -39,8 +39,6 @@ using ComposedHistory =
 
 /**
  * @brief Composed frame preparation with controlled parameters and clocks.
- * @details Skips timeline, choreography and palette cycling; callers supply
- *          fixed parameters and drive runtime clocks explicitly.
  */
 struct ComposedFrameWhiteBox {
   /** @brief Persistent-arena bytes one instance claims.
@@ -130,34 +128,35 @@ struct ComposedFrameWhiteBox {
     for (int step = 0; step < steps; ++step)
       effect.palette.cycler.step();
   }
-};
 
-/** @brief Direct access to a composed effect's parameters and preset transition.
- * @tparam Effect Composed effect type. */
-template <typename Effect> struct ComposedWhiteBox {
-  using FX = Effect;         ///< Effect type under test.
-  using Params = FX::Params; ///< Live parameter block type.
+  /** @brief Capacity of the effect's parameter registry.
+   * @tparam FX Composed effect type.
+   * @return Maximum number of parameters. */
+  template <typename FX> static constexpr size_t param_capacity() {
+    return FX::PARAM_CAPACITY;
+  }
 
-  /// Capacity of the effect's parameter registry.
-  static constexpr size_t PARAM_CAPACITY = FX::PARAM_CAPACITY;
-
-  /** @brief Reads the live parameter storage.
-   * @param effect Effect to inspect.
-   * @return Live parameter block. */
-  static const Params &params(const FX &effect) { return effect.params; }
   /** @brief Queries whether the preset transition is active.
+   * @tparam FX Composed effect type.
    * @param effect Effect to inspect.
    * @return True during the transition. */
-  static bool transition_active(const FX &effect) {
+  template <typename FX> static bool transition_active(const FX &effect) {
     return effect.transition.active;
   }
+
   /** @brief Requests the next preset.
+   * @tparam FX Composed effect type.
    * @param effect Effect whose preset is advanced.
    * @return True if a transition was accepted. */
-  static bool advance_preset(FX &effect) { return effect.advance_preset(); }
+  template <typename FX> static bool advance_preset(FX &effect) {
+    return effect.advance_preset();
+  }
+
   /** @brief Advances the preset transition at the supplied progress.
+   * @tparam FX Composed effect type.
    * @param effect Effect with the active transition.
    * @param progress Interpolation fraction. */
+  template <typename FX>
   static void drive_transition(FX &effect, float progress) {
     effect.run_transition(progress);
   }
@@ -171,7 +170,7 @@ template <typename Effect> struct ComposedWhiteBox {
  * @param interpolate Computes the expected value from endpoints and progress. */
 template <typename FX, typename Value, typename Interpolate>
 inline void check_preset_transition(Value value, Interpolate interpolate) {
-  using WB = ComposedWhiteBox<FX>;
+  using WB = ComposedFrameWhiteBox;
   reset_globals();
   FX effect;
   effect.init();

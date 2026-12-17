@@ -575,7 +575,6 @@ inline void test_palette_lab_cache_column_controls() {
  * within its qualified bounds of canonical shading. */
 inline void test_palette_lab_cache_through_lerp() {
   using FX = KaleidoscopeHexOil<SMALL_W, SMALL_H>;
-  using WB = ComposedWhiteBox<FX>;
   using Pipeline = FX::RenderPipeline;
   using Policy = Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
       typename FX::Binding, Pullback::Color::BrightnessEnvelope::NONE>>;
@@ -587,8 +586,8 @@ inline void test_palette_lab_cache_through_lerp() {
   effect.init();
   effect.draw_frame();
   effect.advance_display();
-  HS_EXPECT_TRUE(WB::advance_preset(effect));
-  HS_EXPECT_TRUE(WB::transition_active(effect));
+  HS_EXPECT_TRUE(ComposedFrameWhiteBox::advance_preset(effect));
+  HS_EXPECT_TRUE(ComposedFrameWhiteBox::transition_active(effect));
   ComposedHistory<FX> history;
   constexpr int FRAMES = 8;
   for (int frame = 1; frame <= FRAMES; ++frame) {
@@ -602,7 +601,7 @@ inline void test_palette_lab_cache_through_lerp() {
     if (frame < FRAMES)
       effect.advance_display();
   }
-  HS_EXPECT_TRUE(WB::transition_active(effect));
+  HS_EXPECT_TRUE(ComposedFrameWhiteBox::transition_active(effect));
   const auto current_value = ComposedFrameWhiteBox::current_frame(effect);
   HS_EXPECT_TRUE(
       history.previous.params.template get<"color">().mapping_frequency !=

@@ -17,25 +17,22 @@ namespace kaleidoscope_smooth_tests {
 using effects_tests::SMALL_H;
 using effects_tests::SMALL_W;
 
-using KaleidoscopeSmoothWhiteBox =
-    ComposedWhiteBox<KaleidoscopeSmooth<SMALL_W, SMALL_H>>;
+using FX = KaleidoscopeSmooth<SMALL_W, SMALL_H>;
 
 /**
  * @brief Smooth exports the expected identity and stage resources.
  */
 inline void test_kaleidoscope_smooth_identity_and_controls() {
-  using WB = KaleidoscopeSmoothWhiteBox;
-  using FX = WB::FX;
   HS_EXPECT_TRUE(FX::EFFECT_ID == "kaleidoscope-smooth");
-  static_assert(WB::Params::template HAS<"projection"> &&
-                WB::Params::template HAS<"inner_warp"> &&
-                WB::Params::template HAS<"affine"> &&
-                WB::Params::template HAS<"source"> &&
-                WB::Params::template HAS<"color">);
-  static_assert(!WB::Params::template HAS<"lens"> &&
-                !WB::Params::template HAS<"surface">);
+  static_assert(FX::Params::template HAS<"projection"> &&
+                FX::Params::template HAS<"inner_warp"> &&
+                FX::Params::template HAS<"affine"> &&
+                FX::Params::template HAS<"source"> &&
+                FX::Params::template HAS<"color">);
+  static_assert(!FX::Params::template HAS<"lens"> &&
+                !FX::Params::template HAS<"surface">);
   static_assert(
-      sizeof(WB::Params) ==
+      sizeof(FX::Params) ==
       sizeof(Pullback::ProjectionParams) + sizeof(Pullback::MirrorParams) +
           sizeof(Pullback::AffineParams) + sizeof(Pullback::GridSourceParams) +
           sizeof(Pullback::ColorParams) +
@@ -80,14 +77,14 @@ inline void test_kaleidoscope_smooth_identity_and_controls() {
       "Pattern Speed",
   };
   HS_EXPECT_EQ(effect.getParameters().size(), std::size(CONTROL_NAMES));
-  HS_EXPECT_EQ(effect.getParameters().capacity(), WB::PARAM_CAPACITY);
+  HS_EXPECT_EQ(effect.getParameters().capacity(),
+               ComposedFrameWhiteBox::param_capacity<FX>());
   for (const char *name : CONTROL_NAMES)
     required_param(effect, name);
 }
 
 /** @brief Smooth transitions linearly interpolate source complexity. */
 inline void test_kaleidoscope_smooth_transition_contract() {
-  using FX = KaleidoscopeSmoothWhiteBox::FX;
   check_preset_transition<FX>(
       [](const FX::Params &params) {
         return params.template get<"source">().complexity;
@@ -99,9 +96,8 @@ inline void test_kaleidoscope_smooth_transition_contract() {
 
 /** @brief The exported chain renders each Smooth preset equivalently. */
 inline void test_kaleidoscope_smooth_chain_equivalence() {
-  for (size_t preset = 0;
-       preset < KaleidoscopeSmoothWhiteBox::FX::PRESET_IDS.size(); ++preset)
-    composed_chain_tests::verify_export<KaleidoscopeSmoothWhiteBox::FX>(preset);
+  for (size_t preset = 0; preset < FX::PRESET_IDS.size(); ++preset)
+    composed_chain_tests::verify_export<FX>(preset);
 }
 
 inline int run_kaleidoscope_smooth_tests() {
