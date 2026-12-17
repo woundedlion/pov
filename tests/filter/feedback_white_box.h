@@ -19,9 +19,9 @@ struct FeedbackWhiteBox {
     constexpr int W = 288, H = 144;
     using Feedback = Filter::Pixel::Feedback<W, H>;
     const ScopedTemporalSampling sampling(true);
-    for (int downsample : {8, 16}) {
-      const size_t bytes = Feedback::uncached_scratch_bytes(downsample) +
-                           Feedback::FadeTable::BYTES;
+    for (int downsample : {2, 4, 8, 16}) {
+      const size_t uncached = Feedback::uncached_scratch_bytes(downsample);
+      const size_t bytes = uncached + Feedback::FadeTable::BYTES;
       constexpr size_t ALIGNMENT = alignof(std::max_align_t);
       const size_t PERSISTENT_BYTES =
           (GLOBAL_ARENA_SIZE - bytes - DEFAULT_SCRATCH_B_SIZE) / ALIGNMENT *
@@ -43,6 +43,7 @@ struct FeedbackWhiteBox {
       HS_EXPECT_TRUE(canvas.keeps_stale_pixels());
       pipeline.begin_frame(canvas, 1.0f);
       HS_EXPECT_TRUE(canvas(8, 8).r > 0);
+      HS_EXPECT_LE(uncached, scratch_arena_a.get_high_water_mark());
     }
   }
 
