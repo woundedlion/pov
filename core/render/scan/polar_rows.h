@@ -21,7 +21,9 @@ namespace Scan {
  * @tparam W Display width.
  * @tparam H Display height. */
 template <int W, int H> struct PolarRows {
+  /// Trigonometric samples at physical pixel centers.
   using Lut = math::TrigLUT<W, H>;
+  /// Display latitude bounds and pole coverage.
   using Geometry = math::DisplayGeometry<H>;
 
   bool melt;       ///< True for the continuous sheet, false for grains.
