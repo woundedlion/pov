@@ -600,6 +600,11 @@ inline const Case *all_cases(int &n) {
                "(std::isfinite(speed) && speed >= 0.0f) "
                "PaletteCycler speed must be finite and >= 0",
                false, ADMITTED_MARKER},
+              {"palette_cycler_excessive_speed",
+               case_palette_cycler_excessive_speed,
+               "core/color/palette_cycler.h",
+               "(speed <= MAX_SPEED) PaletteCycler speed exceeds MAX_SPEED",
+               false, ADMITTED_MARKER},
               {"palette_cycler_restore_invalid_sub_frame",
                case_palette_cycler_restore_invalid_sub_frame,
                "core/color/palette_cycler.h",

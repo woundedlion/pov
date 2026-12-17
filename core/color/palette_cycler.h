@@ -34,6 +34,8 @@
 class PaletteCycler {
 public:
   static constexpr int MAX_ENTRIES = 8; ///< Roster capacity.
+  static constexpr float MAX_SPEED =
+      4096.0f; ///< Maximum frame advance per step.
 
   PaletteCycler() = default;
   // The display and fade LUTs and the morph slots are arena handles, so a copy
@@ -260,7 +262,7 @@ public:
    * ending outside a fade or exactly on a fade boundary show an exact bake
    * of the current entry. A speed above 1 can cross a boundary and sample
    * the next fade at the step's final phase.
-   * @param speed Non-negative finite frame advance multiplier.
+   * @param speed Frame advance in [0, PaletteCycler::MAX_SPEED].
    */
   HS_FLASH_MEMBER void step(float speed = 1.0f) {
     HS_PROFILE(palette_cycle_step);
@@ -290,7 +292,7 @@ public:
   /** @brief Advances the cycle without rebuilding the display LUT.
    *  @details Timeline and provider state still land exactly. A later step()
    *  immediately rebuilds the display at its current sampled phase.
-   *  @param speed Non-negative finite frame advance multiplier. */
+   *  @param speed Frame advance in [0, PaletteCycler::MAX_SPEED]. */
   HS_FLASH_MEMBER void advance_without_display(float speed = 1.0f) {
     if (advance_clock(false, speed))
       display_dirty = true;
@@ -441,6 +443,7 @@ private:
                                                            float speed) {
     HS_CHECK(std::isfinite(speed) && speed >= 0.0f,
              "PaletteCycler speed must be finite and >= 0");
+    HS_CHECK(speed <= MAX_SPEED, "PaletteCycler speed exceeds MAX_SPEED");
     if (update_display && display_dirty && !fade_active) {
       rebake_current_endpoint();
       display_dirty = false;
@@ -475,24 +478,15 @@ private:
     float remaining = speed;
     while (remaining > 0.0f) {
       const int limit = fade_active ? fade : effective_dwell;
-      const float pos = static_cast<float>(frame) + sub_frame + remaining;
-      int whole = static_cast<int>(pos);
-      float frac = pos - static_cast<float>(whole);
-      if (frac >= 1.0f) {
-        ++whole;
-        frac = 0.0f;
-      } else if (frac < 0.0f) {
-        frac = 0.0f;
-      }
-      if (whole < limit) {
-        frame = whole;
-        sub_frame = frac;
-        remaining = 0.0f;
+      const float advance = sub_frame + remaining;
+      const int whole = static_cast<int>(advance);
+      const int frames_to_end = limit - frame;
+      if (whole < frames_to_end) {
+        frame += whole;
+        sub_frame = advance - static_cast<float>(whole);
         break;
       }
-      remaining = pos - static_cast<float>(limit);
-      if (remaining < 0.0f)
-        remaining = 0.0f;
+      remaining = advance - static_cast<float>(frames_to_end);
       if (!fade_active) {
         if (provider == nullptr)
           begin_fade();
@@ -895,7 +889,7 @@ public:
    * @tparam PaletteMode Enum with TRIADIC, COMPLEMENTARY, ANALOGOUS and JOURNEY.
    * @param visible Cycle whose display LUT is kept current.
    * @param second Additional visible cycle during a palette transition.
-   * @param speed Non-negative finite frame advance multiplier.
+   * @param speed Frame advance in [0, PaletteCycler::MAX_SPEED].
    */
   template <typename PaletteMode>
   void

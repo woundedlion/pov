@@ -280,6 +280,7 @@ inline int run_color_tests() {
   HS_RUN(test_palette_cycler_sampled_restore_and_catchup);
   HS_RUN(test_palette_cycler_zero_speed_freezes_and_rechromas);
   HS_RUN(test_palette_cycler_fractional_speed);
+  HS_RUN(test_palette_cycler_max_speed_crosses_long_dwell);
   HS_RUN(test_palette_cycler_fast_and_multi_fade_speed);
   HS_RUN(test_palette_cycler_display_interval_with_scaled_speed);
   HS_RUN(test_palette_journey_gradients);

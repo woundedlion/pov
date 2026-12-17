@@ -6,6 +6,8 @@
  * @brief Palette-cycler test cases. */
 #pragma once
 
+#include <limits>
+
 #include "core/color/color.h"
 #include "core/color/generative_palette.h"
 #include "core/color/palette_cycler.h"
@@ -1039,6 +1041,35 @@ inline void test_palette_cycler_fractional_speed() {
   expected_morph.morph_palettes(from, to, 0.5f / 4.0f);
   expected.rebake(expected_morph);
   expect_baked_equal(roster.palette(), expected);
+}
+
+/** @brief The maximum speed crosses a dwell at the largest admitted frame count. */
+inline void test_palette_cycler_max_speed_crosses_long_dwell() {
+  alignas(std::max_align_t)
+      std::array<uint8_t, PaletteCycler::generated_arena_bytes()>
+          buffer{};
+  Arena arena(buffer.data(), buffer.size());
+  int calls = 0;
+  PaletteCycler cycler;
+  constexpr int DWELL = std::numeric_limits<int>::max();
+  cycler.init_generated(arena, {.next = scripted_next_palette,
+                                .context = &calls,
+                                .dwell_frames = DWELL,
+                                .fade_frames = 4});
+  const GenerativePalette from(PaletteRecipes::balanced_analogous(0.1f));
+  const GenerativePalette to(PaletteRecipes::balanced_analogous(0.3f));
+  const PaletteCycler::GeneratedClock clock{
+      .frame = DWELL - static_cast<uint32_t>(PaletteCycler::MAX_SPEED) + 1u,
+      .sub_frame = 0.5f};
+  HS_EXPECT_TRUE(PaletteCycler::valid_generated_clock(clock, DWELL, 4));
+  cycler.restore_generated(clock, from, to);
+
+  cycler.step(PaletteCycler::MAX_SPEED);
+  const auto next = cycler.generated_clock();
+  HS_EXPECT_TRUE(next.fade_active);
+  HS_EXPECT_EQ(next.frame, 1u);
+  HS_EXPECT_EQ(next.sub_frame, 0.5f);
+  HS_EXPECT_EQ(next.next_sequence, clock.next_sequence);
 }
 
 /** @brief Fast cycle speeds cross multiple fade boundaries and land cleanly. */

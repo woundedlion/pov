@@ -220,6 +220,15 @@ inline void case_palette_cycler_nan_speed() {
   cycler.step(opaque(std::numeric_limits<float>::quiet_NaN()));
 }
 
+/** @brief PaletteCycler rejects speed multipliers above its advance limit. */
+inline void case_palette_cycler_excessive_speed() {
+  PaletteCycler cycler;
+  init_admitted_generated_cycler(cycler);
+  cycler.advance_without_display(opaque(1.0f));
+  death_admitted();
+  cycler.advance_without_display(opaque(PaletteCycler::MAX_SPEED + 1.0f));
+}
+
 /** @brief Restoring generated state rejects out-of-range sub_frame values. */
 inline void case_palette_cycler_restore_invalid_sub_frame() {
   PaletteCycler cycler;
