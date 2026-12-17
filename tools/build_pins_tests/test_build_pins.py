@@ -64,20 +64,20 @@ class AuthorityPresence(unittest.TestCase):
                 self.assertTrue(any('missing' in error and relative in error
                                     for error in check()))
 
-    def test_engine_compile_flags_cannot_be_missing_in_release(self):
-        path = bp.ROOT / "CMakeLists.txt"
-        read = bp.read_scanned
-
-        def changed(candidate, errors):
-            text = read(candidate, errors)
-            if candidate == path:
-                prefix = 'target_compile_options(${TARGET_NAME} PRIVATE "-O3"'
-                return text.replace(prefix + ' "-ffast-math" "-fno-finite-math-only"', prefix, 1)
-            return text
-
-        with unittest.mock.patch.object(bp, "read_scanned", side_effect=changed):
-            self.assertIn("CMakeLists.txt: missing release float flags for ${TARGET_NAME} compile",
-                          bp.check_shared_literals())
+    def test_wasm_release_options_must_keep_the_shared_math_flags(self):
+        text = (bp.ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertEqual(bp.check_wasm_float_flags(text), [])
+        for target, command, name in (
+                ("${TARGET_NAME}", "compile", "HS_WASM_RELEASE_FP_FLAGS"),
+                ("${TARGET_NAME}", "link", "HS_WASM_RELEASE_FP_FLAGS"),
+                ("pullback_capture_wasm", "compile", "HS_WASM_RELEASE_FP_FLAGS"),
+                ("pullback_capture_wasm", "link", "HS_WASM_RELEASE_FP_FLAGS"),
+                ("engine_catalog_wasm", "compile", "HS_WASM_FAST_FP_FLAGS")):
+            args = rf"(target_{command}_options\({re.escape(target)}\s+[^)]*?)"
+            change = re.sub(args + re.escape(f"${{{name}}}"), r"\1", text)
+            with self.subTest(target=target, command=command):
+                self.assertIn(f"CMakeLists.txt: missing release float flags for {target} {command}",
+                              bp.check_wasm_float_flags(change))
 
     def test_changed_shared_literal_is_rejected(self):
         read = bp.read_scanned
@@ -85,6 +85,8 @@ class AuthorityPresence(unittest.TestCase):
                 ("tools/commit_checks.sh", "blank-at-eol,blank-at-eof", "blank-at-eol"),
                 ("tools/local_ci.sh", "HS_SMOKE_FRAMES=120", "HS_SMOKE_FRAMES=121"),
                 ("tools/local_ci.sh", "WASM_SMOKE_STACK_CEILING=6144", "WASM_SMOKE_STACK_CEILING=6145"),
+                ("CMakeLists.txt", '"-ffast-math" "-fno-finite-math-only"',
+                 '"-ffast-math" "-ffinite-math-only"'),
                 ("platformio.ini", "-ffast-math -fno-finite-math-only",
                  "-ffast-math -fno-finite-math-only -fno-math-errno")):
             path = bp.ROOT / relative

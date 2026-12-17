@@ -70,6 +70,12 @@ if(EMSCRIPTEN)
     HS_RUNTIME_DISPLAY_GEOMETRY=1
     HS_DISPLAY_PROFILE=0
     HS_GLOBAL_ARENA_BYTES=${HS_WASM_ARENA_BYTES})
+
+  # Preserve LLVM finite checks even when link-time -ffast-math enables Binaryen fast math.
+  set(HS_WASM_FAST_FP_FLAGS "-ffast-math" "-fno-finite-math-only" -msimd128)
+  set(HS_WASM_RELEASE_FP_FLAGS -O3 ${HS_WASM_FAST_FP_FLAGS} -flto)
+  set(HS_WASM_STRICT_FP_FLAGS -O3 -fno-fast-math -ffp-contract=off -msimd128)
+
   target_compile_definitions(${TARGET_NAME} PRIVATE ${HS_WASM_MODULE_DEFINITIONS})
 
   # Not -Werror: emscripten system headers ride this compile line.
@@ -97,21 +103,12 @@ if(EMSCRIPTEN)
   elseif(CMAKE_BUILD_TYPE STREQUAL "PullbackStrictFP")
     target_compile_definitions(${TARGET_NAME} PRIVATE NDEBUG)
     message(STATUS "WASM pullback strict-FP diagnostic build (-O3 -fno-fast-math -ffp-contract=off, no LTO)")
-    target_compile_options(${TARGET_NAME} PRIVATE "-O3" "-fno-fast-math"
-      "-ffp-contract=off" "-msimd128")
-    target_link_options(${TARGET_NAME} PRIVATE "-O3" "-fno-fast-math"
-      "-ffp-contract=off" "-msimd128" "-sSTACK_SIZE=8192")
+    target_compile_options(${TARGET_NAME} PRIVATE ${HS_WASM_STRICT_FP_FLAGS})
+    target_link_options(${TARGET_NAME} PRIVATE ${HS_WASM_STRICT_FP_FLAGS} "-sSTACK_SIZE=8192")
   else()
-    # Preserve LLVM finite checks in parameter admission and debug sink assertions.
-    # ARM and WASM still differ in libm, reassociation and FMA contraction.
     message(STATUS "WASM Release build (-O3 -ffast-math -fno-finite-math-only -msimd128 -flto, 8 KB stack)")
-    target_compile_options(${TARGET_NAME} PRIVATE "-O3" "-ffast-math" "-fno-finite-math-only" "-msimd128" "-flto")
-    # Link-line -ffast-math enables Binaryen --fast-math module-wide;
-    # -fno-finite-math-only only preserves the LLVM finite-value checks.
-    # 8 KB is the production stack budget.
-    target_link_options(${TARGET_NAME} PRIVATE "-O3"
-      "-ffast-math" "-fno-finite-math-only" "-msimd128" "-flto"
-      "-sSTACK_SIZE=8192")
+    target_compile_options(${TARGET_NAME} PRIVATE ${HS_WASM_RELEASE_FP_FLAGS})
+    target_link_options(${TARGET_NAME} PRIVATE ${HS_WASM_RELEASE_FP_FLAGS} "-sSTACK_SIZE=8192")
   endif()
 
   # Optional dev-only WASM bindings: MeshOps::getMaxBounds(), a roster
@@ -149,17 +146,11 @@ if(EMSCRIPTEN)
     "-sNODERAWFS=1")
   if(CMAKE_BUILD_TYPE STREQUAL "PullbackStrictFP")
     target_compile_definitions(pullback_capture_wasm PRIVATE NDEBUG)
-    target_compile_options(pullback_capture_wasm PRIVATE "-O3"
-      "-fno-fast-math" "-ffp-contract=off" "-msimd128")
-    target_link_options(pullback_capture_wasm PRIVATE "-O3"
-      "-fno-fast-math" "-ffp-contract=off" "-msimd128"
-      "-sSTACK_SIZE=65536")
+    target_compile_options(pullback_capture_wasm PRIVATE ${HS_WASM_STRICT_FP_FLAGS})
+    target_link_options(pullback_capture_wasm PRIVATE ${HS_WASM_STRICT_FP_FLAGS} "-sSTACK_SIZE=65536")
   else()
-    target_compile_options(pullback_capture_wasm PRIVATE "-O3"
-      "-ffast-math" "-fno-finite-math-only" "-msimd128" "-flto")
-    target_link_options(pullback_capture_wasm PRIVATE "-O3"
-      "-ffast-math" "-fno-finite-math-only" "-msimd128" "-flto"
-      "-sSTACK_SIZE=65536")
+    target_compile_options(pullback_capture_wasm PRIVATE ${HS_WASM_RELEASE_FP_FLAGS})
+    target_link_options(pullback_capture_wasm PRIVATE ${HS_WASM_RELEASE_FP_FLAGS} "-sSTACK_SIZE=65536")
   endif()
   set_target_properties(pullback_capture_wasm PROPERTIES SUFFIX ".cjs")
 
@@ -169,7 +160,7 @@ if(EMSCRIPTEN)
   target_include_directories(engine_catalog_wasm PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
   target_compile_definitions(engine_catalog_wasm PRIVATE ${HS_WASM_MODULE_DEFINITIONS})
   target_compile_options(engine_catalog_wasm PRIVATE -O1 -flto -fno-exceptions
-    "-ffast-math" "-fno-finite-math-only" "-msimd128")
+    ${HS_WASM_FAST_FP_FLAGS})
   target_link_options(engine_catalog_wasm PRIVATE
     -O1 -flto -sENVIRONMENT=node)
   set_target_properties(engine_catalog_wasm PROPERTIES SUFFIX ".cjs")

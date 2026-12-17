@@ -474,6 +474,10 @@ def check_inline_pins() -> list[str]:
 def check_wasm_float_flags(text: str) -> list[str]:
     """Require the ordered math flags on each release options command."""
     text = re.sub(r"#[^\n]*", "", text)
+    for name in ("HS_WASM_FAST_FP_FLAGS", "HS_WASM_RELEASE_FP_FLAGS"):
+        definition = re.search(rf"\bset\(\s*{name}\s+([^)]*)\)", text)
+        if definition:
+            text = text.replace(f"${{{name}}}", " ".join(definition[1].split()))
     release = re.findall(r'(?m)^\s*(?:else)?if\(CMAKE_BUILD_TYPE STREQUAL "PullbackStrictFP"\)'
                          r'.*?\belse\(\)(.*?)\bendif\(\)', text, re.DOTALL)
     errors = []
