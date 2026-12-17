@@ -68,9 +68,9 @@ public:
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
-  static constexpr std::string_view DESCRIPTOR_DIGEST = "759c3027e53e555e9e5660d6d923d52858b6f4088a46782e8f997097fe23d17a";
+  static constexpr std::string_view DESCRIPTOR_DIGEST = "b325c18c8e65fb572ca596f669f0cb943c71a4256d46a544d7a02b78bbe92dba";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "a9c12b286651236b268e831952299451fd51a015b4e200b1da4c540388d9b7b6";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "5169445f9e71372fe5bfeca82621e9f4239e15bf8b9f36a98e9ab0694dce2e47";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 2> PRESET_IDS{
       "jade-weave",
@@ -126,6 +126,7 @@ public:
     value.template get<"color">().palette_name_b = 19;
     value.template get<"color">().palette_spread = 0.07f;
     value.template get<"color">().palette_type = 2;
+    value.template get<"color">().phase_motion = 2;
     value.template get<"color">().phase_oscillation_depth = 1.0f;
     value.template get<"color">().phase_oscillation_speed = 0.0070175435f;
     value.template get<"color">().opacity_high = 1.0f;
@@ -213,8 +214,8 @@ public:
     value.template get<"modulate1">().modulation.sine.speed = 0.0f;
     value.template get<"rotate">().spin_speed = 0.0f;
     value.template get<"rotate">().wander = 0.0f;
-    value.template get<"source">().line_softness = 1.398054f;
-    value.template get<"source">().line_thickness = 1.398054f;
+    value.template get<"source">().line_softness = 10.0f;
+    value.template get<"source">().line_thickness = 4.24f;
     value.template get<"source">().output = 0;
     value.template get<"source">().solid = 52;
     return value;
@@ -232,8 +233,7 @@ public:
       value.template get<"modulate">().modulation.mechanic.amount = 0.43235293f;
       value.template get<"modulate1">().modulation.mechanic.amount = -0.7294118f;
       value.template get<"rotate">().wander = 1.0f;
-      value.template get<"source">().line_softness = 1.2350903f;
-      value.template get<"source">().line_thickness = 1.2350903f;
+      value.template get<"source">().line_thickness = 3.65f;
       value.template get<"source">().solid = 50;
     }
     return {value, Segue::Preset::Fade{48, math::ease_linear}};

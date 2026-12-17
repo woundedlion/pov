@@ -407,8 +407,7 @@ public:
     Params params = Product::preset(index).params;
     auto &source = params.template get<"source">();
     source.solid = index == 1 ? SECOND : FIRST;
-    if (index == 1)
-      source.line_thickness = 6.0f;
+    source.line_thickness = index == 1 ? 6.0f : 1.0f;
     return {params, Segue::Preset::Lerp{LERP_FRAMES, math::ease_in_out_sin}};
   }
 

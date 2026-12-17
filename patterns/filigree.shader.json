@@ -493,6 +493,23 @@
       },
       {
         "classification": "preset",
+        "default": "continuous",
+        "domain": {
+          "values": [
+            "sine",
+            "triangle",
+            "continuous"
+          ]
+        },
+        "id": "colorize.phase-motion",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
         "default": 1,
         "domain": {
           "maximum": 1,
@@ -1749,7 +1766,7 @@
       },
       {
         "classification": "preset",
-        "default": 1.3980540037155151,
+        "default": 10,
         "domain": {
           "maximum": 10,
           "minimum": 0.05000000074505806
@@ -1763,7 +1780,7 @@
       },
       {
         "classification": "preset",
-        "default": 1.3980540037155151,
+        "default": 4.239999771118164,
         "domain": {
           "maximum": 10,
           "minimum": 0
@@ -1896,6 +1913,7 @@
         "colorize.palette-name-b",
         "colorize.palette-spread",
         "colorize.palette-type",
+        "colorize.phase-motion",
         "colorize.phase-oscillation-depth",
         "colorize.phase-oscillation-speed",
         "colorize.value-opacity-high",
@@ -2062,6 +2080,7 @@
           "colorize.palette-name-b": "fire-and-ice",
           "colorize.palette-spread": 0.07000000029802322,
           "colorize.palette-type": "procedural",
+          "colorize.phase-motion": "continuous",
           "colorize.phase-oscillation-depth": 1,
           "colorize.phase-oscillation-speed": 0.007017543539404869,
           "colorize.value-opacity-high": 1,
@@ -2149,8 +2168,8 @@
           "modulate1.sine-speed": 0,
           "rotate.spin-speed": 0,
           "rotate.wander": 1,
-          "sample.line-softness": 1.2350902557373047,
-          "sample.line-thickness": 1.2350902557373047,
+          "sample.line-softness": 10,
+          "sample.line-thickness": 3.6500000953674316,
           "sample.output": "edges",
           "sample.solid": "dodecahedron-hk54-ambo-hk72"
         }
@@ -2185,6 +2204,7 @@
           "colorize.palette-name-b": "fire-and-ice",
           "colorize.palette-spread": 0.07000000029802322,
           "colorize.palette-type": "procedural",
+          "colorize.phase-motion": "continuous",
           "colorize.phase-oscillation-depth": 1,
           "colorize.phase-oscillation-speed": 0.007017543539404869,
           "colorize.value-opacity-high": 1,
@@ -2272,8 +2292,8 @@
           "modulate1.sine-speed": 0,
           "rotate.spin-speed": 0,
           "rotate.wander": 0,
-          "sample.line-softness": 1.3980540037155151,
-          "sample.line-thickness": 1.3980540037155151,
+          "sample.line-softness": 10,
+          "sample.line-thickness": 4.239999771118164,
           "sample.output": "edges",
           "sample.solid": "truncated-icosahedron-truncate50d-ambo-dual"
         }
