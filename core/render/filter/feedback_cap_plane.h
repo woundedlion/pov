@@ -7,6 +7,7 @@
 #include <cstdint>
 #include "core/math/3dmath.h"
 #include "core/math/pixel_mapping.h"
+#include "core/math/scalar_kernels.h"
 #include "core/math/spherical_field.h"
 
 /**
@@ -158,13 +159,9 @@ private:
   static __attribute__((always_inline)) CapPoint cap_lane(
       const CapCell &cell, int x, float cap_angle, bool midpoint, float fx) {
     constexpr float HALF_COLUMN = math::PI_F / W;
-    constexpr float HALF_COLUMN_COS =
-        1.0f - HALF_COLUMN * HALF_COLUMN * 0.5f +
-        HALF_COLUMN * HALF_COLUMN * HALF_COLUMN * HALF_COLUMN * (1.0f / 24.0f);
-    constexpr float HALF_COLUMN_SIN =
-        HALF_COLUMN - HALF_COLUMN * HALF_COLUMN * HALF_COLUMN * (1.0f / 6.0f) +
-        HALF_COLUMN * HALF_COLUMN * HALF_COLUMN * HALF_COLUMN * HALF_COLUMN *
-            (1.0f / 120.0f);
+    constexpr float HALF_COLUMN_SIN = math::constexpr_sin(HALF_COLUMN);
+    constexpr float QUARTER_SINE = math::constexpr_sin(0.5f * HALF_COLUMN);
+    constexpr float HALF_COLUMN_COS = 1.0f - 2.0f * QUARTER_SINE * QUARTER_SINE;
     float cosine = math::TrigLUT<W, H>::cos_theta(x);
     float sine = math::TrigLUT<W, H>::sin_theta[x];
     if (midpoint) {

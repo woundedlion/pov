@@ -279,10 +279,7 @@ compile_hankin(const PolyMesh &mesh, CompiledHankin &compiled,
   if (base == BaseVertices::BORROW) {
     compiled.corner_src = ArenaSpan<math::Vector>(mesh.vertices);
   } else {
-    compiled.base_vertices.bind(target_arena, v);
-    for (size_t i = 0; i < v; ++i) {
-      compiled.base_vertices.push_back(mesh.vertices[i]);
-    }
+    copy_vector(compiled.base_vertices, mesh.vertices.data(), v, target_arena);
     compiled.corner_src = ArenaSpan<math::Vector>(compiled.base_vertices);
   }
   // Static pool is i_value/2 midpoints; largest emitted index is (i_value/2)+(i_value-1). Guard

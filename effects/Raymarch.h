@@ -553,9 +553,7 @@ private:
     const SpinEndpoint spin_end{spin_phase, palette_phase};
     const SpinEndpoint spin_start = spin_history.start(spin_end);
     const float palette_step =
-        spin_history.initialized
-            ? std::remainder(spin_end.palette - spin_start.palette, 1.0f)
-            : 0.0f;
+        std::remainder(spin_end.palette - spin_start.palette, 1.0f);
     spin_history.capture(spin_end);
     const math::Quaternion previous_spin_q =
         math::make_rotation(math::X_AXIS, spin_start.spin * math::TWO_PI_F);

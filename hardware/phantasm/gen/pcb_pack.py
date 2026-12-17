@@ -99,7 +99,7 @@ def _column_height(refs, bxs, gap):
 
 def _stack(refs, bxs, x0, edge, gap, place, y0=0.0):
     """Place `refs` as a column stacked along Y from y0 at left edge x0 (rot 0).
-    Returns (column right-edge x, total stacked height)."""
+    Return the right edge of the column."""
     y = y0
     w = 0.0
     for ref in refs:
@@ -107,7 +107,7 @@ def _stack(refs, bxs, x0, edge, gap, place, y0=0.0):
         place[ref] = (round(edge + x0 - rb[0], 3), round(edge + y - rb[1], 3), 0)
         y += (rb[3] - rb[1]) + gap
         w = max(w, rb[2] - rb[0])
-    return x0 + w, y - gap - y0
+    return x0 + w
 
 
 def _skyline_free_x(sky, yb, h):            # leftmost x a [yb,yb+h] slot can start at
@@ -208,7 +208,7 @@ def pack(bxs, width, edge=1.0, gap=1.2):
     if hub:
         hubh = _column_height(hub, bxs, gap) + gap
         x0, y0 = _skyline_best_position(sky, usable, hubh) or (_skyline_free_x(sky, 0.0, hubh), 0.0)
-        hubw, _ = _stack(hub, bxs, x0, edge, gap, place, y0)
+        hubw = _stack(hub, bxs, x0, edge, gap, place, y0)
         sky = _skyline_reserve(sky, y0, hubw + gap, hubh, 0.0)
 
     sky = _pack_interior(bxs, pinned, edge, gap, usable, sky, place)
@@ -220,7 +220,7 @@ def pack(bxs, width, edge=1.0, gap=1.2):
         fgap = gap
         if len(far) > 1:
             fgap = max(0.6, min(gap, (usable - sumh) / (len(far) - 1)))
-        right, _ = _stack(far, bxs, right, edge, fgap, place)
+        right = _stack(far, bxs, right, edge, fgap, place)
 
     # length: enough tail for the far-end screw heads to clear every part
     extent = max((x + _rot_bb(bxs[ref], rot)[2] for ref, (x, _, rot) in place.items()),

@@ -309,9 +309,8 @@ public:
           }
         }
         draw_planar_contour(sink, chords, canvas, ring, {chart, corners},
-                            contour, shaded_color, start_orientation,
-                            middle_orientation, end_orientation, shape, count,
-                            spin, flush);
+                            contour, start_orientation, middle_orientation,
+                            end_orientation, shape, count, spin, flush);
         continue;
       }
       if (geodesic_flower)
@@ -355,8 +354,7 @@ private:
    * @param canvas Target canvas.
    * @param ring Frame-end ring.
    * @param chart Edge chart and corner count.
-   * @param contour Contour twist.
-   * @param color Stroke color and opacity.
+   * @param contour Contour twist and stroke color.
    * @param start_orientation Orientation at the frame's start.
    * @param middle_orientation Orientation at mid-frame.
    * @param end_orientation Orientation at the frame's end.
@@ -370,7 +368,7 @@ private:
   draw_planar_contour(Filter::Screen::DirectAntiAliasSink<W, H> &sink,
                       PlanarChords<W, H> &chords, Canvas &canvas,
                       const Fragments &ring, const PlanarChart &chart,
-                      const TimedContour &contour, const Color4 &color,
+                      const TimedContour &contour,
                       const math::Quaternion &start_orientation,
                       const math::Quaternion &middle_orientation,
                       const math::Quaternion &end_orientation,
@@ -387,7 +385,7 @@ private:
         fabsf(contour.twist) * fabsf(contour.rate) * lever + spin;
     flush();
     chords.draw_closed(
-        sink, canvas, ring, chart.corners, *chart.basis, color,
+        sink, canvas, ring, chart.corners, *chart.basis, contour.color,
         {.start = math::RotationMatrix(start_turn),
          .middle = math::RotationMatrix(
              middle_orientation *

@@ -30,6 +30,42 @@
  */
 inline constexpr float PALETTE_PHASE_ARG_LIMIT = 4096.0f;
 
+namespace hs::detail {
+
+/** @brief Combines the spatial phase and the frame driver.
+ * @param t Palette coordinate.
+ * @param frequency Cycles per unit of t.
+ * @param phase Driver angle in radians.
+ * @return Oscillator argument in radians. */
+HS_HOT_INLINE inline float palette_phase_arg(float t, float frequency,
+                                             float phase) {
+  const float arg = t * frequency * math::PI_F * 2.0f + phase;
+  HS_AUDIT_CHECK(fabsf(arg) < PALETTE_PHASE_ARG_LIMIT);
+  return arg;
+}
+
+/** @brief One-entry sine cache for a palette phase driver. */
+struct PhaseSineMemo {
+  mutable float cached_phase = 0.0f; ///< Driver angle in radians.
+  mutable float cached_sin = 0.0f;   ///< Sine at the cached angle.
+  mutable bool primed = false;       ///< Whether the cache is populated.
+
+  /** @brief Refreshes the sine when the driver changes.
+   * @param phase Driver angle in radians.
+   * @return Sine of the driver angle. */
+  HS_HOT_INLINE float get(float phase) const {
+    HS_AUDIT_CHECK(fabsf(phase) < PALETTE_PHASE_ARG_LIMIT);
+    if (!primed || phase != cached_phase) {
+      cached_phase = phase;
+      cached_sin = math::fast_sinf(phase);
+      primed = true;
+    }
+    return cached_sin;
+  }
+};
+
+} // namespace hs::detail
+
 /**
  * @brief Linearly cycles the palette coordinate.
  *
@@ -66,15 +102,9 @@ struct BreatheModifier {
    * declares `rebounds_input`. */
   static constexpr bool requires_wrap = true;
 
-  const float *phase; ///< Borrowed per-frame phase driver, radians.
-  float amplitude;    ///< Peak coordinate offset.
-  /**
-   * @brief Per-instance memo of fast_sinf(*phase).
-   * @details Recomputed only when *phase changes.
-   */
-  mutable float cached_phase = 0.0f;
-  mutable float cached_sin = 0.0f; /**< Memoized sine of cached_phase. */
-  mutable bool primed = false;     /**< Whether the memo has been populated. */
+  const float *phase;             ///< Borrowed per-frame phase driver, radians.
+  float amplitude;                ///< Peak coordinate offset.
+  hs::detail::PhaseSineMemo sine; ///< Sine of the current driver phase.
 
   /**
    * @brief Constructs with a mandatory phase driver and amplitude.
@@ -93,15 +123,7 @@ struct BreatheModifier {
    * @param t Input coordinate.
    * @return t plus the memoized oscillation term.
    */
-  float modify(float t) const {
-    HS_AUDIT_CHECK(fabsf(*phase) < PALETTE_PHASE_ARG_LIMIT);
-    if (!primed || *phase != cached_phase) {
-      cached_phase = *phase;
-      cached_sin = math::fast_sinf(*phase);
-      primed = true;
-    }
-    return t + cached_sin * amplitude;
-  }
+  float modify(float t) const { return t + sine.get(*phase) * amplitude; }
 };
 
 /**
@@ -137,8 +159,7 @@ struct RippleModifier {
    * @return t plus the local sine distortion.
    */
   float modify(float t) const {
-    const float arg = t * frequency * math::PI_F * 2.0f + *phase;
-    HS_AUDIT_CHECK(fabsf(arg) < PALETTE_PHASE_ARG_LIMIT);
+    const float arg = hs::detail::palette_phase_arg(t, frequency, *phase);
     return t + math::fast_sinf(arg) * amplitude;
   }
 };
@@ -578,8 +599,7 @@ struct HueWobbleShade {
    * @return The hue-rotated sample.
    */
   Color4 shade(Color4 c, float t) const {
-    const float arg = t * frequency * math::PI_F * 2.0f + *phase;
-    HS_AUDIT_CHECK(fabsf(arg) < PALETTE_PHASE_ARG_LIMIT);
+    const float arg = hs::detail::palette_phase_arg(t, frequency, *phase);
     return hue_rotate(c, depth * math::fast_sinf(arg));
   }
 };
@@ -634,14 +654,7 @@ struct SparkleShade {
 struct ChromaPulseShade {
   const float *phase; ///< Borrowed per-frame phase driver, radians.
   float depth;        ///< Chroma swing in [0, 1] about a scale of 1.
-  /**
-   * @brief Per-instance memo of fast_sinf(*phase).
-   * @details Recomputed only when *phase changes; depth is applied outside the
-   * memo.
-   */
-  mutable float cached_phase = 0.0f;
-  mutable float cached_sin = 0.0f; /**< Memoized sine at cached_phase. */
-  mutable bool primed = false;     /**< Whether the memo has been populated. */
+  hs::detail::PhaseSineMemo sine; ///< Sine of the current driver phase.
 
   /**
    * @brief Constructs with a mandatory phase driver and pulse depth.
@@ -667,13 +680,7 @@ struct ChromaPulseShade {
    */
   Color4 shade(Color4 c, float t) const {
     (void)t;
-    HS_AUDIT_CHECK(fabsf(*phase) < PALETTE_PHASE_ARG_LIMIT);
-    if (!primed || *phase != cached_phase) {
-      cached_phase = *phase;
-      cached_sin = math::fast_sinf(cached_phase);
-      primed = true;
-    }
-    c.color = scale_oklab_chroma(c.color, 1.0f + depth * cached_sin);
+    c.color = scale_oklab_chroma(c.color, 1.0f + depth * sine.get(*phase));
     return c;
   }
 };
@@ -752,8 +759,7 @@ struct IridescentShade {
    *         untouched.
    */
   Color4 shade(Color4 c, float t) const {
-    const float arg = t * frequency * math::PI_F * 2.0f + *phase;
-    HS_AUDIT_CHECK(fabsf(arg) < PALETTE_PHASE_ARG_LIMIT);
+    const float arg = hs::detail::palette_phase_arg(t, frequency, *phase);
     constexpr float THIRD = 2.0f * math::PI_F / 3.0f;
     Pixel sheen(
         srgb_to_linear_interp(0.5f + 0.5f * math::fast_cosf(arg)),
