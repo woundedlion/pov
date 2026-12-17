@@ -352,10 +352,16 @@ class ReleaseTests(unittest.TestCase):
                 project = self.root / ("width-" + width)
                 release.snapshot(shipped, project)
                 board = project / "phantasm.kicad_pcb"
+                source = board.read_text(encoding="utf-8")
                 outline = "(end 58.28 32)"
-                self.assertEqual(board.read_text(encoding="utf-8").count(outline), 1)
-                board.write_text(board.read_text(encoding="utf-8").replace(
-                    outline, f"(end 58.28 {width})"), encoding="utf-8")
+                # Keep the existing clearance between both GND pour outlines and the moved edge.
+                plane_edge = "(xy 57.973119 31.693118) (xy 0.306881 31.693118)"
+                plane_limit = Decimal(width) - Decimal("0.306882")
+                self.assertEqual(source.count(outline), 1)
+                self.assertEqual(source.count(plane_edge), 2)
+                source = source.replace(outline, f"(end 58.28 {width})")
+                source = source.replace(plane_edge, f"(xy 57.973119 {plane_limit}) (xy 0.306881 {plane_limit})")
+                board.write_text(source, encoding="utf-8")
                 stack.enter_context(mock.patch.object(release.subprocess, "run"))
                 stack.enter_context(mock.patch.object(release.subprocess, "check_output", return_value="10.0.4"))
                 stack.enter_context(mock.patch.object(fab, "kicad_cli", return_value="fixture-cli"))
