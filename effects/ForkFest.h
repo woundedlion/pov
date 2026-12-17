@@ -623,6 +623,9 @@ public:
   }
 
 #if HS_ENABLE_PARAM_GUI_BRIDGE
+  /** @return Live branching controls, including the unregistered seed. */
+  const Params &workbench_params() const { return params; }
+
   /** @brief Applies a validated workbench record to the live forest.
    * @param target Full set of branching controls.
    * @param regrow Clear previous growth and restart the simulation clock.

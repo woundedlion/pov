@@ -33,6 +33,7 @@
 #include <cstring>
 #include <climits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -1111,6 +1112,11 @@ private:
     if (auto bindings = getShaderChainBindings())
       restore_workbench = bindings->capture_rebuild_state();
 
+    std::optional<uint32_t> branching_seed;
+    visit_fork_fest([&](const auto &effect) {
+      branching_seed = effect.workbench_params().seed;
+    });
+
     teardown_effect();
     apply_display_geometry(north, south);
     HS_CHECK(setEffect(name) == EffectSetResult::INSTALLED,
@@ -1138,6 +1144,16 @@ private:
                  "Geometry rebuild must restore modulation recipes");
       }
       current_effect->replay_parameter_writes(parameters);
+      if (branching_seed)
+        visit_fork_fest([&](auto &effect) {
+          if (effect.workbench_params().seed == *branching_seed)
+            return;
+          auto params = effect.workbench_params();
+          params.seed = *branching_seed;
+          // no death case: WASM replay uses validated controls and seed.
+          HS_CHECK(effect.apply_workbench_params(params, true),
+                   "Geometry rebuild must restore the branching seed");
+        });
     }
     setAnimationsPaused(paused);
     setClip(clip.x_start, clip.x_end, clip.y_start, clip.y_end);
