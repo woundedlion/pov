@@ -185,7 +185,20 @@ const INTERPOLATION_KINDS = new Set([
 ]);
 const SEGUE_KINDS = new Set(['SNAP', 'LERP', 'FADE', 'COLLAPSE', 'CRUMBLE', 'MELT']);
 const polarSegue = segue => segue === 'CRUMBLE' || segue === 'MELT';
-const EASING_KINDS = new Set(['LINEAR', 'EASE_IN_OUT_SIN']);
+const easingCurves = {
+  LINEAR: t => t,
+  EASE_IN_SIN: t => 1 - Math.cos(Math.PI * t / 2),
+  EASE_OUT_SIN: t => Math.sin(Math.PI * t / 2),
+  EASE_IN_OUT_SIN: t => (1 - Math.cos(Math.PI * t)) / 2,
+  EASE_IN_CUBIC: t => t ** 3,
+  EASE_OUT_CUBIC: t => 1 - (1 - t) ** 3,
+  EASE_IN_OUT_CUBIC: t => t < 0.5 ? 4 * t ** 3 : 1 - 4 * (1 - t) ** 3,
+  EASE_IN_CIRC: t => 1 - Math.sqrt(1 - t * t),
+  EASE_OUT_CIRC: t => Math.sqrt(1 - (1 - t) ** 2),
+  EASE_OUT_EXPO: t => 1 - 2 ** (-10 * t),
+  EASE_OUT_ELASTIC: t => 1 + 2 ** (-10 * t) * Math.sin((10 * t - 0.75) * 2 * Math.PI / 3),
+};
+export const PRESET_EASINGS = Object.freeze(Object.keys(easingCurves));
 const ORIGINS = [
   'manual',
   'automatic',
@@ -862,7 +875,7 @@ const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
         fail('semantic', 'UNKNOWN_SEGUE', `${path}.segue`, 'The transition segue is unknown.');
       if (!pathPolicies.has(edge.path_policy))
         fail('semantic', 'UNKNOWN_EDGE_PATH', `${path}.path_policy`, 'The transition edge names an unknown path policy.');
-      if (!EASING_KINDS.has(edge.easing))
+      if (!PRESET_EASINGS.includes(edge.easing))
         fail('semantic', 'UNKNOWN_EASING', `${path}.easing`, 'The transition easing is unknown.');
       const issue = departureIssue(edge);
       if (issue) fail('semantic', issue.code, `${path}.${issue.field}`, issue.message);
@@ -1494,12 +1507,11 @@ export function classifyExport(compiled, registry, capabilityProfile) {
 const clampUnit = (value) => value <= 0 ? 0 : value >= 1 ? 1 : value;
 
 export function applyEasing(kind, progress) {
-  if (!EASING_KINDS.has(kind))
+  if (!PRESET_EASINGS.includes(kind))
     fail('transition', 'UNKNOWN_EASING', '$.easing', `Unknown easing "${kind}".`);
   const t = clampUnit(Math.fround(progress));
   if (t === 0 || t === 1) return t;
-  if (kind === 'LINEAR') return t;
-  return Math.fround((1 - Math.cos(Math.PI * t)) * 0.5);
+  return Math.fround(clampUnit(easingCurves[kind](t)));
 }
 
 export function interpolateValue(parameter, from, to, progress, blend = false) {
@@ -1843,7 +1855,7 @@ export function promotionDepartureDiagnostics(bank, presetId, descriptor) {
     }
     if (segue === 'LERP' && descriptor.path_policies.find(policy => policy.id === edge.path_policy)?.kind !== 'PARALLEL')
       add('NON_PARALLEL_PATH', `Unmapped path policy kind: ${edge.path_policy}`);
-    if (!EASING_KINDS.has(edge.easing))
+    if (!PRESET_EASINGS.includes(edge.easing))
       add('UNMAPPED_EASING', `Unmapped easing: ${edge.easing}`);
     if (edge.duration >= bank.choreography.dwell?.[presetId])
       add('DEPARTURE_OUTLASTS_DWELL', `Preset ${presetId}'s departure must be shorter than its dwell`);

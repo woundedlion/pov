@@ -164,7 +164,6 @@ export function presetAssignments(document, values,
   return assignments;
 }
 
-const EASINGS = { LINEAR: 'math::ease_linear', EASE_IN_OUT_SIN: 'math::ease_in_out_sin' };
 
 /** The C++ departure of a preset: the document edge leaving it, or a snap. */
 export function departureLiteral(bank, presetId, descriptor) {
@@ -177,9 +176,10 @@ export function departureLiteral(bank, presetId, descriptor) {
   const policy = { FADE: 'Fade', COLLAPSE: 'Collapse', LERP: 'Lerp', CRUMBLE: 'Crumble', MELT: 'Melt' }[segue];
   const control = polarControl(edge);
   const polar = control !== undefined;
-  const args = [edge.duration, polar ? floatLiteral(control) : EASINGS[edge.easing]];
+  const easing = edge.easing === 'LINEAR' ? 'math::ease_linear' : 'math::' + edge.easing.toLowerCase();
+  const args = [edge.duration, polar ? floatLiteral(control) : easing];
   if (polar && edge.easing !== 'LINEAR')
-    args.push(edge.freeze_outgoing ?? true, EASINGS[edge.easing]);
+    args.push(edge.freeze_outgoing ?? true, easing);
   else if (edge.freeze_outgoing !== undefined && edge.freeze_outgoing !== polar)
     args.push(edge.freeze_outgoing);
   return `Segue::Preset::${policy}{${args.join(', ')}}`;

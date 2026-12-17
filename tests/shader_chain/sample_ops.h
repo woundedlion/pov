@@ -1209,16 +1209,20 @@ template <typename Source> void check_tessellation_endpoint_fields() {
   program.capture_history();
 
   current = PB::Fields::interpolate(from, to, .2f);
-  program.set_source_morph(
-      1, &from, &to,
-      {.evaluation = 1, .duration = 4, .sine = true, .snap = false});
+  program.set_source_morph(1, &from, &to,
+                           {.evaluation = 1,
+                            .duration = 4,
+                            .easing = math::ease_in_out_sin,
+                            .snap = false});
   HS_EXPECT_TRUE(program.history_continuous());
   program.prepare(ctx);
   program.capture_history();
   current = PB::Fields::interpolate(from, to, .5f);
-  program.set_source_morph(
-      1, &from, &to,
-      {.evaluation = 2, .duration = 4, .sine = true, .snap = false});
+  program.set_source_morph(1, &from, &to,
+                           {.evaluation = 2,
+                            .duration = 4,
+                            .easing = math::ease_in_out_sin,
+                            .snap = false});
   HS_EXPECT_TRUE(program.history_continuous());
   constexpr float COLUMN = .5f;
   const float mix = math::ease_in_out_sin(.375f);
@@ -1248,20 +1252,24 @@ template <typename Source> void check_tessellation_endpoint_fields() {
 
   program.prepare(ctx);
   program.capture_history();
-  program.set_source_morph(
-      1, &from, &to,
-      {.evaluation = 4, .duration = 4, .sine = true, .snap = false});
+  program.set_source_morph(1, &from, &to,
+                           {.evaluation = 4,
+                            .duration = 4,
+                            .easing = math::ease_in_out_sin,
+                            .snap = false});
   HS_EXPECT_FALSE(program.history_continuous());
-  program.set_source_morph(
-      1, &from, &to,
-      {.evaluation = 3, .duration = 4, .sine = true, .snap = true});
+  program.set_source_morph(1, &from, &to,
+                           {.evaluation = 3,
+                            .duration = 4,
+                            .easing = math::ease_in_out_sin,
+                            .snap = true});
   HS_EXPECT_FALSE(program.history_continuous());
 
   const auto seek = [&](uint32_t evaluation) {
     program.set_source_morph(1, &from, &to,
                              {.evaluation = evaluation,
                               .duration = UINT32_MAX,
-                              .sine = true,
+                              .easing = math::ease_in_out_sin,
                               .snap = false});
   };
   seek(UINT32_MAX - 1);
@@ -1274,17 +1282,21 @@ template <typename Source> void check_tessellation_endpoint_fields() {
   seek(0);
   HS_EXPECT_FALSE(program.history_continuous());
 
-  program.set_source_morph(
-      1, &from, &from,
-      {.evaluation = 2, .duration = 4, .sine = true, .snap = false});
+  program.set_source_morph(1, &from, &from,
+                           {.evaluation = 2,
+                            .duration = 4,
+                            .easing = math::ease_in_out_sin,
+                            .snap = false});
   program.prepare(ctx);
   samples = 0;
   program.evaluate(math::UP, ctx);
   HS_EXPECT_EQ(samples, 1);
 
-  program.set_source_morph(
-      1, &from, &to,
-      {.evaluation = 4, .duration = 4, .sine = true, .snap = false});
+  program.set_source_morph(1, &from, &to,
+                           {.evaluation = 4,
+                            .duration = 4,
+                            .easing = math::ease_in_out_sin,
+                            .snap = false});
   program.prepare(ctx);
   samples = 0;
   program.evaluate(math::UP, ctx);
@@ -1342,9 +1354,11 @@ inline void test_shader_chain_affine_morph_phase_wrap() {
   from.cell_scale = 2.5352101f;
   to.cell_scale = 4.774648f;
   live_source = PB::Fields::interpolate(from, to, .5f);
-  program.set_source_morph(
-      2, &from, &to,
-      {.evaluation = 2, .duration = 4, .sine = true, .snap = false});
+  program.set_source_morph(2, &from, &to,
+                           {.evaluation = 2,
+                            .duration = 4,
+                            .easing = math::ease_in_out_sin,
+                            .snap = false});
   auto &clock = state_as<Op::AffineClockState>(program, 1);
   constexpr float before = .99998f, after = .00002f;
   clock = {before, .37f};
@@ -1526,11 +1540,9 @@ void check_planar_morph_across_lattices() {
                              PB::WeightMode::PROJECTION) {
     live = evaluation * 2 < duration ? to : from;
     live.weight_mode = static_cast<uint8_t>(weight_mode);
-    program.set_source_morph(SOURCE, &from, &to,
-                             {.evaluation = evaluation,
-                              .duration = duration,
-                              .sine = false,
-                              .snap = false});
+    program.set_source_morph(
+        SOURCE, &from, &to,
+        {.evaluation = evaluation, .duration = duration, .snap = false});
     program.prepare(ctx);
   };
 

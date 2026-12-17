@@ -1,4 +1,4 @@
-import { PLANAR_SOURCE_OPERATOR, declarationFromCatalogField, evaluateTransition } from './shader_workbench.mjs';
+import { PLANAR_SOURCE_OPERATOR, PRESET_EASINGS, declarationFromCatalogField, evaluateTransition } from './shader_workbench.mjs';
 
 const CAMERA_WALK_SEED = 1337;
 const DOCUMENT_CHANNEL_TOLERANCE = 2;
@@ -119,6 +119,14 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
         numericSourceMorph(descriptor, sample.sourceMorph)) ===
         interpreterModule.ParamSetResult.APPLIED, `Chain refused transition frame ${frame}`);
       require(!interpreter.getAnimationsPaused(), `Transition write paused animations at frame ${frame}`);
+      interpreter.drawFrame();
+    }
+    for (const easing of PRESET_EASINGS) {
+      const preview = { ...bank, edges: [{ ...edge, easing }] };
+      const sample = evaluateTransition(descriptor, preview, from, to, 2, catalog);
+      require(bindings.setShaderChainSourceMorphParameters(transitionWrites(descriptor, sample.values),
+        numericSourceMorph(descriptor, sample.sourceMorph)) ===
+        interpreterModule.ParamSetResult.APPLIED, `Chain refused ${easing} on a source morph`);
       interpreter.drawFrame();
     }
     interpreter.setTemporalSampling(false);

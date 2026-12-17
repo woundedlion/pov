@@ -14,6 +14,8 @@
 #include <cstring>
 #include <new>
 
+#include "core/engine/concepts.h"
+#include "core/math/easing.h"
 #include "core/render/pullback/operators/table.h"
 
 /**
@@ -180,10 +182,10 @@ struct ChainEntryRequest {
 
 /** @brief Preview position in an authored source morph. */
 struct SourceMorphTime {
-  uint32_t evaluation; ///< Frame index within the edge.
-  uint32_t duration;   ///< Frames in the edge.
-  bool sine;           ///< Applies sine easing to the raw frame progress.
-  bool snap;           ///< Samples the requested frame without an interval.
+  uint32_t evaluation;                 ///< Frame index within the edge.
+  uint32_t duration;                   ///< Frames in the edge.
+  EasingFn easing = math::ease_linear; ///< Curve sampled at each column time.
+  bool snap; ///< Samples the requested frame without an interval.
 };
 
 /** @brief Whether @p id matches [a-z][a-z0-9]*(-[a-z0-9]+)* within the length
@@ -896,7 +898,7 @@ public:
     HS_CHECK(index < sides[active].count &&
                  supports_source_morph(*sides[active].ops[index].op) &&
                  sides[active].ops[index].stride == 1 && time.duration > 0 &&
-                 time.evaluation <= time.duration,
+                 time.evaluation <= time.duration && time.easing,
              "ChainProgram::set_source_morph: invalid source morph");
     intervals_prepared = false;
     needs_prepare = true;
@@ -1213,7 +1215,7 @@ private:
                                 source_morph.from.data());
     return source_morph.index == previous_source_morph.index &&
            source_morph.time.duration == previous_source_morph.time.duration &&
-           source_morph.time.sine == previous_source_morph.time.sine &&
+           source_morph.time.easing == previous_source_morph.time.easing &&
            source_morph.time.evaluation >=
                previous_source_morph.time.evaluation &&
            source_morph.time.evaluation -
@@ -1237,8 +1239,8 @@ private:
     const float progress =
         hs::lerp(previous, static_cast<float>(time.evaluation), fraction) /
         static_cast<float>(time.duration);
-    source_progress = time.sine && progress > 0.0f && progress < 1.0f
-                          ? math::ease_in_out_sin(progress)
+    source_progress = progress > 0.0f && progress < 1.0f
+                          ? hs::clamp(time.easing(progress), 0.0f, 1.0f)
                           : progress;
   }
 

@@ -375,7 +375,7 @@ public:
     alignas(std::max_align_t) uint8_t source_to[PARAM_BYTES];
     size_t source_index = 0;
     if (morph != nullptr) {
-      if (!preview || morph->time.duration == 0 ||
+      if (!preview || !morph->time.easing || morph->time.duration == 0 ||
           morph->time.evaluation > morph->time.duration)
         return ParamSetResult::INADMISSIBLE;
       while (source_index < ops.size() &&

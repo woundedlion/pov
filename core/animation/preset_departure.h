@@ -94,7 +94,8 @@ inline float polar_progress(uint16_t step, uint16_t frames, EasingFn curve) {
     return 1.0f;
   const uint16_t start = step < clear ? 2 : clear;
   const uint16_t end = step < clear ? clear : frames;
-  return curve(static_cast<float>(step - start) / (end - start));
+  return hs::clamp(curve(static_cast<float>(step - start) / (end - start)),
+                   0.0f, 1.0f);
 }
 
 /** @brief How a preset departs: the policy of the automatic transition that

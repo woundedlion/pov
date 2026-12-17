@@ -1173,6 +1173,10 @@ struct PolarProbe : ChoreographedEffect<PolarProbe, HoldParams> {
 
 inline void test_polar_dispatch_and_handoff() {
   hs_test::reset_globals();
+  HS_EXPECT_EQ(Segue::Preset::polar_progress(6, 42, math::ease_out_elastic),
+               1.0f);
+  HS_EXPECT_EQ(Segue::Preset::polar_progress(35, 42, math::ease_out_elastic),
+               1.0f);
   PolarProbe probe;
   HS_EXPECT_TRUE(probe.start_document_transition(0, 1));
   probe.tick();

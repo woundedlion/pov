@@ -781,7 +781,7 @@ Extend [Workbench](../../scripts/shader_workbench.mjs)'s `SEGUE_KINDS`,
 `presetSegue`, edge validation and `promotionDepartureDiagnostics`.
 Teach [`departureLiteral`](../../scripts/generate_composed_presets.mjs)
 to emit the typed control with duration. Expose that control in the
-Daydream edge editor. Offer Linear and Ease in-out sine for all timed segues.
+Daydream edge editor. Offer all engine easing curves for timed segues and clamp eased progress to [0, 1].
 
 Show **Freeze outgoing** for every timed policy. Validate an optional
 boolean `freeze_outgoing` on the departing edge. Resolve absence from

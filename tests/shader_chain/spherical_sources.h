@@ -1153,11 +1153,13 @@ inline void test_shader_chain_spherical_tiling_morph() {
     bool overlapping = false;
     bool exclusive = false;
     for (uint16_t frame : {0, 1, 4}) {
-      const ShaderChainSourceMorphWrite morph{
-          "source",
-          reverse ? b : a,
-          reverse ? a : b,
-          {.evaluation = frame, .duration = 4, .sine = true, .snap = true}};
+      const ShaderChainSourceMorphWrite morph{"source",
+                                              reverse ? b : a,
+                                              reverse ? a : b,
+                                              {.evaluation = frame,
+                                               .duration = 4,
+                                               .easing = math::ease_in_out_sin,
+                                               .snap = true}};
       const auto result = effect->update_parameters({}, true, &morph);
       HS_EXPECT_EQ(result, ParamSetResult::APPLIED);
       if (result != ParamSetResult::APPLIED)

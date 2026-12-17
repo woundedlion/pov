@@ -413,6 +413,32 @@ private:
     return true;
   }
 
+  static EasingFn decode_easing(std::string_view name) {
+    if (name == "LINEAR")
+      return math::ease_linear;
+    if (name == "EASE_IN_SIN")
+      return math::ease_in_sin;
+    if (name == "EASE_OUT_SIN")
+      return math::ease_out_sin;
+    if (name == "EASE_IN_OUT_SIN")
+      return math::ease_in_out_sin;
+    if (name == "EASE_IN_CUBIC")
+      return math::ease_in_cubic;
+    if (name == "EASE_OUT_CUBIC")
+      return math::ease_out_cubic;
+    if (name == "EASE_IN_OUT_CUBIC")
+      return math::ease_in_out_cubic;
+    if (name == "EASE_IN_CIRC")
+      return math::ease_in_circ;
+    if (name == "EASE_OUT_CIRC")
+      return math::ease_out_circ;
+    if (name == "EASE_OUT_EXPO")
+      return math::ease_out_expo;
+    if (name == "EASE_OUT_ELASTIC")
+      return math::ease_out_elastic;
+    return nullptr;
+  }
+
   static ParamSetResult decode_departure(const emscripten::val &value,
                                          ShaderChainDeparture &edge,
                                          float &opacity, float &height) {
@@ -454,10 +480,8 @@ private:
       if (!value["easing"].isUndefined()) {
         if (!value["easing"].isString())
           return ParamSetResult::MALFORMED_PAYLOAD;
-        const auto easing = value["easing"].as<std::string>();
-        if (easing == "EASE_IN_OUT_SIN")
-          edge.easing = math::ease_in_out_sin;
-        else if (easing != "LINEAR")
+        edge.easing = decode_easing(value["easing"].as<std::string>());
+        if (!edge.easing)
           return ParamSetResult::INADMISSIBLE;
       }
       const auto control =
@@ -525,11 +549,10 @@ private:
     const double duration = entry["duration"].as<double>();
     if (!std::isfinite(evaluation) || !std::isfinite(duration))
       return ParamSetResult::NON_FINITE;
-    const std::string easing = entry["easing"].as<std::string>();
+    const auto easing = decode_easing(entry["easing"].as<std::string>());
     if (duration < 1.0 || duration > UINT32_MAX || evaluation < 0.0 ||
         evaluation > duration || evaluation != std::floor(evaluation) ||
-        duration != std::floor(duration) ||
-        (easing != "LINEAR" && easing != "EASE_IN_OUT_SIN"))
+        duration != std::floor(duration) || !easing)
       return ParamSetResult::INADMISSIBLE;
     const auto endpoints = decode_instance_and_endpoints(entry, decoded);
     if (endpoints != ParamSetResult::APPLIED)
@@ -538,8 +561,7 @@ private:
              decoded.from.writes,
              decoded.to.writes,
              {static_cast<uint32_t>(evaluation),
-              static_cast<uint32_t>(duration), easing == "EASE_IN_OUT_SIN",
-              snap}};
+              static_cast<uint32_t>(duration), easing, snap}};
     return ParamSetResult::APPLIED;
   }
 

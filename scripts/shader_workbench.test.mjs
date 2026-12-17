@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import {
   DEFAULT_LIMITS,
+  PRESET_EASINGS,
   LABEL_PATTERN,
   declarationFromCatalogField,
   ShaderDocumentError,
@@ -1545,6 +1546,26 @@ test('timed policies resolve outgoing motion without writing defaults into the b
     assert.equal(sample(0).opacity, 1);
     assert.deepEqual(sample(0).values, bank.presets[1].values);
   }
+});
+
+test('all engine easing curves are bounded and selectable on timed preset edges', async () => {
+  const header = await readFile(new URL('../core/math/easing.h', import.meta.url), 'utf8');
+  const names = [...header.matchAll(/inline float (ease_\w+)\(float t\)/g)]
+    .map(([, name]) => name === 'ease_linear' ? 'LINEAR' : name.toUpperCase());
+  assert.deepEqual([...PRESET_EASINGS].sort(), names.sort());
+  const document = example();
+  for (const easing of PRESET_EASINGS) {
+    assert.equal(applyEasing(easing, 0), 0);
+    assert.equal(applyEasing(easing, 1), 1);
+    for (let i = 1; i < 32; ++i) {
+      const value = applyEasing(easing, i / 32);
+      assert.ok(value >= 0 && value <= 1, easing);
+    }
+    Object.assign(document.preset_bank.edges[0], { easing, segue: 'MELT', duration: 42 });
+    assert.deepEqual(validate(document), []);
+  }
+  assert.equal(applyEasing('EASE_OUT_ELASTIC', 0.125), 1);
+  assert.equal(applyEasing('EASE_IN_CUBIC', 0.25), 1 / 64);
 });
 
 test('polar evaluation hands off on the clear step for live and frozen motion', () => {

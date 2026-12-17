@@ -769,7 +769,7 @@ inline void test_shader_chain_source_preview_refusals() {
     HS_EXPECT_TRUE(program.history_continuous());
   };
   constexpr In::SourceMorphTime TIME{
-      .evaluation = 1, .duration = 4, .sine = false, .snap = false};
+      .evaluation = 1, .duration = 4, .snap = false};
   {
     HS_CONTEXT("committed write");
     refuse({"sample", {}, {}, TIME}, false, ParamSetResult::INADMISSIBLE);
@@ -780,10 +780,7 @@ inline void test_shader_chain_source_preview_refusals() {
   }
   {
     HS_CONTEXT("evaluation past end");
-    refuse({"sample",
-            {},
-            {},
-            {.evaluation = 5, .duration = 4, .sine = false, .snap = false}},
+    refuse({"sample", {}, {}, {.evaluation = 5, .duration = 4, .snap = false}},
            true, ParamSetResult::INADMISSIBLE);
   }
   {
@@ -862,10 +859,7 @@ inline void test_shader_chain_manual_write_ends_preview() {
   constexpr auto SPIRAL = static_cast<uint8_t>(Kind::SPIRAL);
   const ShaderChainParameterWrite SOURCE_TO[] = {{"sample.source", SPIRAL}};
   const ShaderChainSourceMorphWrite source_morph{
-      "sample",
-      {},
-      SOURCE_TO,
-      {.evaluation = 4, .duration = 4, .sine = false, .snap = false}};
+      "sample", {}, SOURCE_TO, {.evaluation = 4, .duration = 4, .snap = false}};
   const ShaderChainParameterWrite PREVIEW[] = {
       {"sample.source", GRID, In::EnumBlend{GRID, SPIRAL, .5f}},
       {"colorize.palette-chroma", .2f},
