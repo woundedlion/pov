@@ -63,7 +63,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "74c67ff94f6e7f85f43e1f14cd9d19bcfe11d9763818144aa78d3e6121190890";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "6da0939a2276bc07f164147bcebe523bbb0c81734dceee033d5aaf8d3f5c50c8";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "4985e0421813b56fb45aa59fd2a6ee0b061e280f008048544ef5a95f508760c3";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 11> PRESET_IDS{
       "icosa-gothic",
@@ -281,11 +281,12 @@ public:
       value.template get<"source">().weave = 0.9736842f;
     }
     if (index == 8) {
+      value.template get<"color">().mapping_gap = 0.144f;
       value.template get<"color">().mapping_phase = 0.29239765f;
       value.template get<"color">().palette_chroma = 0.622807f;
       value.template get<"color">().palette_contrast = 1.0f;
       value.template get<"color">().palette_cycle_speed = 16.0f;
-      value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::BELL;
+      value.template get<"color">().palette_mapping = Pullback::Color::PaletteMapping::REVERSE;
       value.template get<"color">().palette_mode = 3;
       value.template get<"color">().palette_name = 0;
       value.template get<"color">().palette_type = 0;
