@@ -1200,17 +1200,17 @@
     },
     "choreography": {
       "dwell": {
-        "dodeca-baroque": 320,
-        "dodeca-gothic": 320,
-        "icosa-gothic": 320,
-        "icosidodec-gothic": 320,
-        "truncoct-girih": 320,
-        "trunctet-roundover": 320,
-        "woven-icosa-lobed": 600,
-        "woven-icosa-triskele": 600,
-        "woven-snub-gothic": 600,
-        "woven-trunccubo-lobed": 600,
-        "woven-trunccubo-triskele": 600
+        "dodeca-baroque": 240,
+        "dodeca-gothic": 240,
+        "icosa-gothic": 240,
+        "icosidodec-gothic": 240,
+        "truncoct-girih": 240,
+        "trunctet-roundover": 240,
+        "woven-icosa-lobed": 240,
+        "woven-icosa-triskele": 240,
+        "woven-snub-gothic": 240,
+        "woven-trunccubo-lobed": 240,
+        "woven-trunccubo-triskele": 240
       },
       "generated_order": [
         "icosa-gothic",
@@ -1228,7 +1228,7 @@
     },
     "edges": [
       {
-        "duration": 48,
+        "duration": 12,
         "easing": "LINEAR",
         "from": "dodeca-baroque",
         "path_policy": "parallel",
@@ -1236,7 +1236,7 @@
         "to": "woven-snub-gothic"
       },
       {
-        "duration": 48,
+        "duration": 12,
         "easing": "LINEAR",
         "from": "dodeca-gothic",
         "path_policy": "parallel",
@@ -1244,7 +1244,7 @@
         "to": "truncoct-girih"
       },
       {
-        "duration": 48,
+        "duration": 12,
         "easing": "LINEAR",
         "from": "icosa-gothic",
         "path_policy": "parallel",
@@ -1252,7 +1252,7 @@
         "to": "trunctet-roundover"
       },
       {
-        "duration": 48,
+        "duration": 12,
         "easing": "LINEAR",
         "from": "icosidodec-gothic",
         "path_policy": "parallel",
@@ -1260,7 +1260,7 @@
         "to": "dodeca-baroque"
       },
       {
-        "duration": 48,
+        "duration": 12,
         "easing": "LINEAR",
         "from": "truncoct-girih",
         "path_policy": "parallel",
@@ -1268,7 +1268,7 @@
         "to": "icosidodec-gothic"
       },
       {
-        "duration": 48,
+        "duration": 12,
         "easing": "LINEAR",
         "from": "trunctet-roundover",
         "path_policy": "parallel",
@@ -1276,43 +1276,43 @@
         "to": "dodeca-gothic"
       },
       {
-        "duration": 480,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 12,
+        "easing": "LINEAR",
         "from": "woven-icosa-lobed",
         "path_policy": "parallel",
-        "segue": "FADE",
+        "segue": "COLLAPSE",
         "to": "woven-icosa-triskele"
       },
       {
-        "duration": 480,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 12,
+        "easing": "LINEAR",
         "from": "woven-icosa-triskele",
         "path_policy": "parallel",
-        "segue": "FADE",
+        "segue": "COLLAPSE",
         "to": "woven-trunccubo-triskele"
       },
       {
-        "duration": 480,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 12,
+        "easing": "LINEAR",
         "from": "woven-snub-gothic",
         "path_policy": "parallel",
-        "segue": "FADE",
+        "segue": "COLLAPSE",
         "to": "woven-trunccubo-lobed"
       },
       {
-        "duration": 480,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 12,
+        "easing": "LINEAR",
         "from": "woven-trunccubo-lobed",
         "path_policy": "parallel",
-        "segue": "FADE",
+        "segue": "COLLAPSE",
         "to": "woven-icosa-lobed"
       },
       {
-        "duration": 480,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 12,
+        "easing": "LINEAR",
         "from": "woven-trunccubo-triskele",
         "path_policy": "parallel",
-        "segue": "FADE",
+        "segue": "COLLAPSE",
         "to": "icosa-gothic"
       }
     ],

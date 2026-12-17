@@ -63,7 +63,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "74c67ff94f6e7f85f43e1f14cd9d19bcfe11d9763818144aa78d3e6121190890";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "3ed0088d1469bf46284b54ec3a846b83c6e4e77eac4547483ee9f262c574af44";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "d893c6f2ac2c9b60a8e3e4a46b6d84d9491994b42f258842312f55ea2a2eb880";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 11> PRESET_IDS{
       "icosa-gothic",
@@ -78,12 +78,8 @@ public:
       "woven-icosa-triskele",
       "woven-trunccubo-triskele"
   };
-  /// Hold durations in generated preset order.
-  static constexpr std::array<uint16_t, 11> PRESET_DWELLS{
-      320, 320, 320, 320, 320, 320, 600, 600, 600, 600, 600
-  };
-  /// Initial preset hold duration.
-  static constexpr uint16_t PRESET_DWELL_FRAMES = PRESET_DWELLS[0];
+  /// Frames each preset holds before advancing.
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 240;
   /** @brief Authored instance label of a native resource.
    * @param resource Native resource key.
    * @return Descriptor instance label. */
@@ -175,7 +171,6 @@ public:
    */
   HS_FLASH_MEMBER static constexpr PresetEntry<Params> preset(size_t index) {
     Params value = initial_params();
-    Segue::Preset::Departure segue = Segue::Preset::Collapse{48, math::ease_linear};
     if (index == 1) {
       value.template get<"color">().mapping_gap = 0.1f;
       value.template get<"color">().palette_chroma = 0.776f;
@@ -265,7 +260,6 @@ public:
       value.template get<"source">().ports = 0;
       value.template get<"source">().solid = 17;
       value.template get<"source">().weave = 0.9736842f;
-      segue = Segue::Preset::Fade{480, math::ease_in_out_sin};
     }
     if (index == 7) {
       value.template get<"color">().mapping_phase = 0.29239765f;
@@ -285,7 +279,6 @@ public:
       value.template get<"source">().ports = 0;
       value.template get<"source">().solid = 10;
       value.template get<"source">().weave = 0.9736842f;
-      segue = Segue::Preset::Fade{480, math::ease_in_out_sin};
     }
     if (index == 8) {
       value.template get<"color">().mapping_phase = 0.29239765f;
@@ -304,7 +297,6 @@ public:
       value.template get<"source">().line_thickness = 0.07447369f;
       value.template get<"source">().ports = 0;
       value.template get<"source">().weave = 0.9736842f;
-      segue = Segue::Preset::Fade{480, math::ease_in_out_sin};
     }
     if (index == 9) {
       value.template get<"color">().mapping_phase = 0.29239765f;
@@ -324,7 +316,6 @@ public:
       value.template get<"source">().motif = 10;
       value.template get<"source">().ports = 0;
       value.template get<"source">().weave = 1.0f;
-      segue = Segue::Preset::Fade{480, math::ease_in_out_sin};
     }
     if (index == 10) {
       value.template get<"color">().mapping_frequency = 3.0f;
@@ -346,9 +337,8 @@ public:
       value.template get<"source">().ports = 0;
       value.template get<"source">().solid = 10;
       value.template get<"source">().weave = 0.0f;
-      segue = Segue::Preset::Fade{480, math::ease_in_out_sin};
     }
-    return {value, segue};
+    return {value, Segue::Preset::Collapse{12, math::ease_linear}};
   }
   // clang-format on
   // End generated params.

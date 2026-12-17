@@ -179,18 +179,14 @@ test('departure policy kinds must be parallel', () => {
   assert.throws(() => departureLiteral(bank, bank.edges[0].from, { ...document.descriptor, path_policies: policies }), /policy kind/);
 });
 
-test('Knotwork keeps Collapse for original presets and Fade for WovenDance', async () => {
+test('Knotwork uses 12-frame Collapse and spherical weaves default to Fade', async () => {
   for (const name of ['filigree', 'knotwork']) {
     const { preset_bank: bank, descriptor } = JSON.parse(
       await readFile(new URL(`../patterns/${name}.shader.json`, import.meta.url), 'utf8'));
     for (const edge of bank.edges) {
       const easing = edge.easing === 'LINEAR' ? 'math::ease_linear' : 'math::ease_in_out_sin';
       if (name === 'knotwork') {
-        const woven = edge.from.startsWith('woven-');
-        assert.equal(edge.segue, woven ? 'FADE' : 'COLLAPSE');
-        assert.equal(edge.duration, woven ? 480 : 48);
-        const policy = woven ? 'Fade' : 'Collapse';
-        assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::${policy}{${edge.duration}, ${easing}}`);
+        assert.equal(departureLiteral(bank, edge.from, descriptor), 'Segue::Preset::Collapse{12, math::ease_linear}');
         delete edge.segue;
       }
       assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::Fade{${edge.duration}, ${easing}}`);
