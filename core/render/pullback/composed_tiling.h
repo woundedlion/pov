@@ -85,9 +85,8 @@ public:
   }
 
   /** @brief Whether parameters draw a band the narrow index serves.
-   * @details Its margin keeps every band interpolated between two such
-   * parameter sets inside the narrow limit: the outer angle is linear in the
-   * thickness and convex in the log-interpolated softness.
+   * @details The outer angle varies linearly with thickness and is independent
+   * of softness. The margin keeps interpolated bands inside the narrow limit.
    * @param params Tiling parameters.
    * @return True when the band's outer angle is within the narrow limit. */
   static bool thin_band(const SphericalTilingSourceParams &params) {

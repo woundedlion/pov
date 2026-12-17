@@ -227,7 +227,7 @@ HS_O3_FN inline void fast_cbrt3(float x1, float x2, float x3, float &o1,
  * @param o Six outputs, the cube roots of the corresponding inputs.
  * @details Uses fast_cbrt's seed and Halley step. The shared denominator
  * product can overflow or underflow, including for unequal inputs. For equal
- * inputs, overflow begins near 4.2e5.
+ * inputs, overflow begins near 4.2e5 and accuracy degrades below about 2e-7.
  */
 HS_O3_FN inline void fast_cbrt6(const float x[6], float o[6]) {
   float n[6], d[6];

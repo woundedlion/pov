@@ -554,9 +554,9 @@ struct BranchGrowthStats {
 };
 
 /**
- * @brief OpenSimplex2 noise evaluator matching the branching engine contract.
- * @details Uses unmodified FastNoiseLite with frequency 1.0 on lattice coordinates
- * and a dedicated single-octave warp object for domain warping.
+ * @brief OpenSimplex2 scalar and domain-warp noise for branch steering.
+ * @details The scalar generator samples lattice coordinates at frequency 1.0.
+ * A separate single-octave generator supplies the domain warp.
  */
 class BranchNoiseField {
 public:

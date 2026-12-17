@@ -488,8 +488,9 @@ HS_HOT_INLINE inline void face_loop(const HalfEdgeMesh &he_mesh, uint16_t start,
 }
 
 /**
- * @brief Walk all half-edges orbiting a vertex, invoking visitor(curr_idx) for
- *   each.
+ * @brief Visit half-edges around a vertex.
+ * @details The walk stops at an unpaired half-edge. At a boundary vertex it
+ * covers only the fan reachable from @p start_idx in direction `DIR`.
  * @tparam DIR Traversal direction.
  * @tparam VisitorFn Callable accepting the current half-edge index (uint16_t).
  * @param he_mesh Half-edge connectivity to walk.

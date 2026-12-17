@@ -76,7 +76,8 @@ public:
     }
     return frames;
   }();
-  /** @brief Frames in one cycle: every leg of the tetrahedron sweep.
+  /** @brief Frames for every solid's interlace sweep and the intervening
+   * morph legs in one cycle.
    * @return FULL_CYCLE_FRAMES. */
   static consteval size_t cycle_frames() {
     return static_cast<size_t>(FULL_CYCLE_FRAMES);

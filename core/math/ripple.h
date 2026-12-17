@@ -282,7 +282,7 @@ HS_HOT_INLINE inline bool rotate_radial_group(const math::Vector &start,
 
 /** @brief Applies waves sequentially and measures their actual angular travel.
  * @tparam Result Carrier with sphere and path_length members.
- * @tparam WaveAt Inline accessor returning a wave reference.
+ * @tparam WaveAt Inline accessor returning a wave by value or reference.
  * @param input Initial direction.
  * @param wave_at Wave accessor in composition order.
  * @param count Number of waves.
@@ -401,7 +401,8 @@ sample_transfer(const std::array<RadialTransfer, Samples> &previous,
   return true;
 }
 
-/** @brief A wave pointer and bounds of its consecutive same-center group. */
+/** @brief One wave in a consecutive same-center group.
+ * @details Only the first entry holds valid `near`, `far` and `end` bounds. */
 template <typename Params> struct EndpointGroup {
   const Params *params = nullptr; ///< Wave in spawn order.
   float near = 0.0f;              ///< Upper cosine bound of the group.

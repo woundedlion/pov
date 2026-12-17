@@ -988,7 +988,6 @@ Preset pause holds automatic preset and phase progression while rendering and am
 | [motion.h](../core/animation/motion.h) | An `Orientation` driven through space | `Path`/`ProceduralPath`, `Motion`, `Rotation`, `RandomWalk` |
 | `core/animation/trails.h` | Recorded history | `Trail` and its `OrientationTrail`/`VectorTrail` aliases — index 0 is the oldest snapshot and `length()-1` the newest, the ordering the JS simulator mirrors — plus `QuantizedVectorTrail`, the `TrailBody` per-body aggregate, and the `tween`/`deep_tween` traversals |
 | `core/animation/sprites.h` | Visible things | `Sprite`, `Particle`/`ParticleSystem` |
-| [chemotaxis.h](../core/animation/chemotaxis.h) | Steering on a spherical scalar field | `Animation::Chemotaxis` samples ahead and to either side, then returns a unit tangent heading. The caller supplies the sampler, signed random draws and speed. |
 | [timeline.h](../core/animation/timeline.h) | Scheduling | `TimelineEvent`, `Timeline` |
 | `opleg.h` | Conway-chain morph leg umbrella | `OpLeg` interface and state; `core/animation/opleg/specs.h`, `core/animation/opleg/build.h`, `core/animation/opleg/frame.h`, `core/animation/opleg/sweep.h`, `core/animation/opleg/swaps.h` and `core/animation/opleg/ramps.h` separate specifications, construction, drawing, sweeps, swaps and palettes |
 | `segue.h` | How one mesh hands the sphere to the next | the `Segue` policies |
@@ -997,6 +996,8 @@ Preset pause holds automatic preset and phase progression while rendering and am
 The fragments compile only inside `animation.h` (a direct include fails with an `#error`); consumers include `animation.h` alone. Their types span three scopes rather than one: the animations themselves are in `namespace Animation`; the transition policies are in `namespace Segue`; and `TimelineEvent`/`Timeline`, `MeshCarousel`, `Path`/`ProceduralPath`, and the `tween`/`deep_tween` traversals sit at global scope.
 
 Consumers of `Animation::BranchGrowth` include `core/animation/branch_growth.h` directly.
+For `Animation::Chemotaxis`, include [core/animation/chemotaxis.h](../core/animation/chemotaxis.h) directly.
+It samples a spherical scalar field ahead and to either side, then returns a unit tangent heading. The caller supplies the sampler, signed random draws and speed.
 
 ### Animation Types
 

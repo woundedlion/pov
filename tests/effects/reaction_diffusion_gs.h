@@ -121,7 +121,7 @@ inline void test_gs_shared_noise_palette_modifiers() {
   HS_EXPECT_EQ(persistent_arena.get_offset(), offset);
 }
 
-/** @brief The baked color noise samples match the direct reference. */
+/** @brief The color noise table rebakes for each noise scale and phase. */
 inline void test_gs_noise_bake_matches_reference() {
   hs_test::reset_globals();
   GSWhiteBox::GS gs;

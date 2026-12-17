@@ -180,7 +180,8 @@ private:
     return math::make_basis(frame.get(static_cast<int>(sub)), math::Y_AXIS).v;
   }
 
-  static constexpr int TRAIL_LENGTH = 19; // trail samples per ring
+  /// Frames of orientation history per ring.
+  static constexpr int TRAIL_LENGTH = 19;
   static constexpr int NUM_RINGS = 4;
   static constexpr int NUM_PALETTES = 4;
 

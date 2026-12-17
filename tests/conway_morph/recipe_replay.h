@@ -501,8 +501,8 @@ inline void test_relax_source_hash_separates_bevel_inputs() {
 }
 
 /**
- * @brief Replays representative recipes and verifies the production build
- * schedule.
+ * @brief Checks recipe continuity and classification, using the production
+ * schedule for the ambo-truncate chain.
  */
 inline void test_recipe_chain_build_replay() {
   replay_build_chain("dodecahedron_kis", DODECAHEDRON_KIS_RECIPE);

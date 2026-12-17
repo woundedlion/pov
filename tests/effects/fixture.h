@@ -289,8 +289,8 @@ inline void lint_dead_sliders(Effect &effect, const char *name) {
  * @tparam FX Effect type, including its coordinated parameter API when present.
  * @param effect Effect instance whose automated params are probed.
  * @param name Effect name used in PAUSE LEAK diagnostic output.
- * @details Parameters are audited one at a time over PAUSE_AUDIT_FRAMES in
- *          total.
+ * @details Each parameter gets an equal share of `PAUSE_AUDIT_FRAMES`,
+ * rounded up to at least four frames.
  */
 template <typename FX>
 inline void lint_animated_pause(FX &effect, const char *name) {

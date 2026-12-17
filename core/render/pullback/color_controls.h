@@ -142,7 +142,8 @@ struct ColorControls {
   float phase_oscillation_depth = 0.0f; /**< Amplitude of the mapping-phase
                                              oscillation; unused by continuous
                                              motion. */
-  /** Per-frame advance of the palette clock. */
+  /** Signed palette-clock speed in turns per frame. Continuous motion boosts
+   * the magnitude above half range. */
   float phase_oscillation_speed = 0.0f;
   float brightness_bottom = 0.0f; /**< Gain at the envelope's low point. */
   float brightness_top = 1.0f;    /**< Gain at the envelope's high point. */

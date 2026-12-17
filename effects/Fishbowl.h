@@ -212,14 +212,14 @@ public:
   /** @brief Screen steps, at least, between the trail vertices drawn. */
   static constexpr float DRAWN_SPACING = 1.0f;
 
-  /// Peak scratch A demand of the still trail, in bytes: the vertices, the
-  /// Multiline fragment buffer and rasterize's sub-step cache, live at once.
+  /// Peak still-trail scratch A demand in bytes for vertices, history indices,
+  /// the Multiline fragment buffer and rasterize's sub-step cache.
   static constexpr size_t STILL_SCRATCH_A =
       MAX_FRAGMENTS * (sizeof(TrailVertex) + sizeof(uint16_t)) +
       (MAX_FRAGMENTS + 2) * sizeof(Fragment) +
       Plot::rasterize_scratch_a_bytes<W>() + 3 * alignof(Fragment);
-  /// Peak scratch A demand of the timed trail, in bytes: the vertices, their
-  /// frame-end positions, the drawn vertices and one walk chunk.
+  /// Peak timed-trail scratch A demand in bytes for vertices, history indices,
+  /// frame-end positions, drawn vertex indices and one walk chunk.
   static constexpr size_t TIMED_SCRATCH_A =
       MAX_FRAGMENTS *
           (sizeof(TrailVertex) + 2 * sizeof(uint16_t) + sizeof(math::Vector)) +

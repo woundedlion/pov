@@ -229,7 +229,8 @@ template <int H, int HOffset = -1>
 struct DisplayGeometry : DisplayRowMapping<DisplayGeometry<H, HOffset>, H> {
   static_assert(H > 1);
 #if defined(HS_TEST_H_OFFSET)
-  /// Virtual south rows of the test mapping; -1 for the display profile.
+  /// Virtual south rows of the test mapping. A negative `HOffset` selects
+  /// `HS_TEST_H_OFFSET`.
   static constexpr int OFFSET = HOffset < 0 ? HS_TEST_H_OFFSET : HOffset;
 #else
   /// Virtual south rows of the test mapping; -1 for the display profile.

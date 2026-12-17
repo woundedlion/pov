@@ -128,7 +128,7 @@ inline void case_timeline_pinned_completion() {
   // through completion/destroy.
   tl.add(0, Animation::Transition(v, 1.0f, 1, math::ease_linear));
   global_timeline_events[0].pinned = opaque(true);
-  tl.step(canvas); // t=1: done() && !repeats() && !canceled, keep=false -> trap
+  tl.step(canvas); // t=1: completes uncanceled while pinned -> trap
 }
 
 /**
@@ -673,7 +673,7 @@ inline void case_timeline_clear_pinned() {
   float v = 0.0f;
   tl.add(0, Animation::Transition(v, 1.0f, 1, math::ease_linear));
   global_timeline_events[0].pinned = opaque(true);
-  tl.clear(); // HS_CHECK(!pinned) -> trap
+  tl.clear(); // pinned and not canceled -> trap
 }
 
 /**

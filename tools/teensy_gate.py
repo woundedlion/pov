@@ -63,7 +63,7 @@ class Symbol:
 
 @dataclass
 class Violation:
-    """One gate failure, rendered as a GitHub `::error::` annotation."""
+    """One gate failure with a stable code and its report message."""
 
     code: str
     message: str

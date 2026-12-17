@@ -60,7 +60,7 @@ constinit const std::array<const uint8_t *, 6> FACES HS_PROGMEM_UNIQUE(
 DMAMEM TimelineEvent global_timeline_events[TIMELINE_MAX_EVENTS];
 /** @brief Single live-Timeline guard for the shared event array. */
 bool global_timeline_live = false;
-/** @brief Shared singleton playhead cursor into global_timeline_events. */
+/** @brief Timeline frame count modulo 2^32, advanced once per `step()`. */
 uint32_t global_timeline_t = 0;
 /** @brief Shared singleton event count for global_timeline_events. */
 int global_timeline_num_events = 0;

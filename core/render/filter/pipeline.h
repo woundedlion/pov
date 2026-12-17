@@ -673,7 +673,7 @@ template <int W, int H> struct Pipeline<W, H> {
 
   /**
    * @brief Writes a splat's taps, clip-testing each row and column once.
-   * @tparam TapsT Splat taps (Filter::SplatTaps).
+   * @tparam TapsT Splat taps (`Filter::Screen::SplatTaps`).
    * @param cv Target canvas.
    * @param t Taps.
    * @param c Source color.

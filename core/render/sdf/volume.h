@@ -148,8 +148,8 @@ struct Twist {
   /** @brief sin(twist*theta) with the Lipschitz argument that seeded it. */
   struct SinInv {
     float sin_n;         /**< sin(twist * theta). */
-    float lipschitz_arg; /**< 1/s; the reciprocal cap on the axis. Only
-                            valid as a lipschitz()/lipschitz_inv() argument;
+    float lipschitz_arg; /**< 1/s, capped on the axis or for zero twist.
+                            Valid only for lipschitz() and lipschitz_inv().
                             correct_normal_inv() expects 0 on the axis. */
   };
 
@@ -157,8 +157,8 @@ struct Twist {
    * @brief sin(n*theta) and the Lipschitz argument from one recurrence seed.
    * @param p Query point.
    * @param s Precomputed context (radial distance in the XZ plane).
-   * @return sin(twist * theta) and 1/s, the latter feeding lipschitz().
-   * @details The degenerate axis uses the radial reciprocal cap.
+   * @return sin(twist * theta) and the Lipschitz argument, 1/s.
+   * @details On the axis or for zero twist, the argument is the reciprocal cap.
    */
   SinInv sin_ntheta_inv(const math::Vector &p, Ctx s) const {
     if (twist == 0 || s == 0.0f)
@@ -395,11 +395,10 @@ template <typename Shape, typename WarpT> struct WarpedVolume {
   WarpT warp; /**< The domain warp applied before the base SDF. */
 
   /**
-   * @brief Smallest distance the caller needs an accurate value for.
-   * @details The cheap bound is returned only strictly above this, so a coarse
-   * value can never reach a caller's hit test or antialiasing band. Zero means
-   * unstated and selects the warp's maximum displacement, which is safe for any
-   * caller but forfeits most of the fast path.
+   * @brief Distance up to which the caller needs an accurate value.
+   * @details Above this threshold the fast path may return a coarse lower
+   * bound. Zero selects the warp's maximum displacement. Set `precision` to
+   * cover the hit or antialiasing band if it exceeds that displacement.
    */
   float precision = 0.0f;
 

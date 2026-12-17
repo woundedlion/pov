@@ -625,7 +625,7 @@ struct Telemetry {
   uint32_t max_coast_halves =
       0; /**< Longest run of half-revs without a snap. */
   uint32_t master_stalls =
-      0; /**< Master coasts past the signed-safe window, re-seeded. */
+      0; /**< Master re-seeds after fold stalls at 2^31 or more cycles. */
 };
 
 } // namespace sync

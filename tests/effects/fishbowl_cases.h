@@ -286,10 +286,9 @@ inline void test_fishbowl_adaptive_midpoint() {
 /**
  * @brief Verifies the scratch-A split's predicted worst cases really cover a
  *        saturated Fishbowl frame, still and timed.
- * @details STILL_SCRATCH_A covers the vertex buffer, the Multiline fragment
- *          buffer it binds and rasterize's sub-step cache; TIMED_SCRATCH_A
- *          covers the vertices, their frame-end positions, the drawn vertices
- *          and one column-walk chunk.
+ * @details Both bounds include vertices and history indices. The still trail
+ * adds the Multiline fragment buffer and rasterize's sub-step cache. The timed
+ * trail adds frame-end positions, drawn vertex indices and one walk chunk.
  */
 template <int W, int H>
 inline void check_fishbowl_scratch_estimate_covers_peak() {

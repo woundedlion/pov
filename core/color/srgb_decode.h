@@ -55,7 +55,7 @@ static_assert(
     std::size(srgb_decode_high_src) == SRGB_DECODE_HIGH_N,
     "srgb_decode_high_src length disagrees with the high-region shift");
 
-// Non-const tables reside in DTCM; phantasm.ld places const rodata in FLASH.
+// Non-const so the tables reside in DTCM.
 // constinit makes the tables available to other translation units' static initializers.
 /// Low-region buckets: sRGB8 base in the low byte, in-bucket step offset in
 /// the high byte.

@@ -16,11 +16,11 @@ Validate a document:
 node scripts/shader_workbench_cli.mjs check patterns/example.shader.json
 ```
 
-Print the descriptor identity, the digest preimage: the canonical descriptor
-with every parameter's `unit` removed, serialized with sorted keys. Its
-SHA-256 is the `descriptor_digest` that `check` reports. Committed documents
-carry `unit` on every parameter, so this output is not a diff base for a
-document's `descriptor` section.
+Print the canonical descriptor with every parameter's `unit` removed and
+keys sorted. To reproduce the `descriptor_digest` that `check` reports,
+compute the SHA-256 of the output without its trailing newline. Committed
+documents carry `unit` on every parameter, so this output is not a diff
+base for a document's `descriptor` section.
 
 ```text
 node scripts/shader_workbench_cli.mjs descriptor patterns/example.shader.json
@@ -97,7 +97,8 @@ The engine installs the promoted documents, the Fishbowl study and
 `catalog.json` into
 `daydream/generated/shader/patterns/`. The catalog is a manifest:
 `source_documents` maps each current effect identity to its authoring document,
-and `product_group` carries its gallery grouping.
+and `product_group` supplies the effect names in the shader workbench's
+Source picker.
 `scripts/shader_workbench.test.mjs` gates membership:
 every document backing an effect appears in `source_documents`.
 
