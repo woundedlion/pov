@@ -22,7 +22,7 @@ Preset markers are 1-based except the zero-based Profile marker:
   Shape: <i>/<N>             Archived shape markers
   Mode: <i>/<N>              SphericalHarmonics
   Spawning Shape: <name> ... IslamicStars (V/E/F/I count the seed for recipe shapes)
-  Loading shape: '<name>'    HankinSolids
+  Loading shape: '<name>' (<N> solids)    HankinSolids
 """
 
 import argparse
@@ -110,7 +110,7 @@ MARKER_RES = [
     ("mode", re.compile(r"^Mode: (\d+)/(\d+)")),
     ("islamic", re.compile(
         r"^Spawning Shape: (\S+) \(V=(\d+), E=(\d+), F=(\d+), I=(\d+)\)( seed)?")),
-    ("hankin", re.compile(r"^Loading shape: '([^']*)'")),
+    ("hankin", re.compile(r"^Loading shape: '([^']*)'(?: \((\d+) solids\))?")),
 ]
 
 
@@ -368,7 +368,10 @@ def _marker(key, mm):
         return dict(key=key, name=mm.group(1), V=int(mm.group(2)),
                     E=int(mm.group(3)), F=int(mm.group(4)), I=int(mm.group(5)),
                     seed=bool(mm.group(6)))
-    return dict(key=key, name=mm.group(1))  # hankin
+    marker = dict(key=key, name=mm.group(1))
+    if mm.group(2):
+        marker["total"] = int(mm.group(2))
+    return marker
 
 
 def dominant_scope(windows):
@@ -928,17 +931,17 @@ def cmd_validate(windows, effect, scope):
             check(base in (0, 1) and peak == base + total - 1 and distinct == total,
                   f"all {total} presets visited ({distinct} distinct, indices {base}-{peak})")
     elif names:
-        distinct = len(set(names))
-        advanced = False
+        totals = {m["total"] for m in marks if "total" in m}
+        seen = {names[0]}
         wrapped = False
         for name in names[1:]:
-            if name != names[0]:
-                advanced = True
-            elif advanced:
+            seen.add(name)
+            if name == names[0] and len(seen) > 1 and (not totals or totals == {len(seen)}):
                 wrapped = True
-                break
+        if totals:
+            check(totals == {len(seen)}, f"all reported solids visited ({len(seen)} distinct)")
         check(wrapped,
-              f"shape markers advance and return to the first (cycle closed): {distinct} distinct")
+              f"shape markers advance and return to the first (cycle closed): {len(seen)} distinct")
 
     # Per-frame render telemetry is only render if the effect opened a
     # *_buffer_wait scope for Profile.ino to subtract; without one it is wall.

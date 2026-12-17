@@ -123,7 +123,7 @@ public:
           Solids::finalize_solid(Solids::Platonic::tetrahedron(a, b), target);
     });
     node = ConwayGraph::TETRAHEDRON;
-    hs::log("Loading shape: '%s'", Solids::simple_registry[node].name);
+    log_shape();
     seed_identity = ConwayGraph::TETRAHEDRON;
     dest = node;
 
@@ -880,6 +880,16 @@ private:
         &anims_paused);
   }
 
+  /// Logs the current solid and, in profiling builds, the cycle size.
+  HS_FLASH_INLINE void log_shape() const {
+#ifdef HS_PROFILE_ENABLE
+    hs::log("Loading shape: '%s' (%d solids)",
+            Solids::simple_registry[node].name, ConwayGraph::NUM_NODES);
+#else
+    hs::log("Loading shape: '%s'", Solids::simple_registry[node].name);
+#endif
+  }
+
   /**
    * @brief Leg completion: clean-endpoint swap, reseed, hankin rebuild from
    * the arrived mesh, forward palette mapping, compaction, then a hankin
@@ -893,7 +903,7 @@ private:
     const uint8_t arrived = arrived_at_to ? e.to_node : e.from_node;
 
     node = arrived;
-    hs::log("Loading shape: '%s'", Solids::simple_registry[node].name);
+    log_shape();
 
     // Built from the held seed so bridge arrivals keep the walk's
     // orientation.

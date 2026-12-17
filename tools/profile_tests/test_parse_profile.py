@@ -818,6 +818,13 @@ class ValidateRequiresData(unittest.TestCase):
                     ok, _ = self._validate("\n".join(lines))
                     self.assertEqual(ok, expected)
 
+    def test_hankin_cycle_requires_return_after_visiting_every_solid(self):
+        for names, expected in [("ABA", False), ("ABAC", False), ("ABACA", True)]:
+            with self.subTest(names=names):
+                markers = [f"Loading shape: '{name}' (3 solids)" for name in names]
+                text = "\n".join([*markers, self._measurable(600_000, 1000)])
+                self.assertEqual(self._validate(text)[0], expected)
+
     def test_marker_events_between_windows_are_not_lost(self):
         windows = self._measurable(600_000, 1000).splitlines()
         text = "\n".join([
