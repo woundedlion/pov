@@ -115,11 +115,7 @@ HS_SIZE_FLASH_MEMBER bool same_modulation_phase(const Left &a, const Right &b) {
     return false;
   return a.noise && b.noise &&
          (a.noise == b.noise ||
-          (a.noise->scale == b.noise->scale &&
-           a.noise->basis == b.noise->basis &&
-           a.noise->variant == b.noise->variant &&
-           a.noise->contrast == b.noise->contrast &&
-           a.noise->noise.same_noise_single_3d(b.noise->noise)));
+          Pattern::SphereNoise::same_sampler(*a.noise, *b.noise));
 }
 
 /** @brief Prepared endpoint sources and authored-order mechanic instructions. */

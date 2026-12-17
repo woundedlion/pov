@@ -62,6 +62,15 @@ struct SphereNoise {
     NoiseBasis basis;         ///< Octave formula.
     NoiseVariant variant;     ///< Sampling policy.
   };
+  /** @brief Compares prepared noise controls independently of loop offset.
+   * @param a First prepared sampler.
+   * @param b Second prepared sampler.
+   * @return Whether both samplers are configured identically. */
+  HS_HOT_INLINE static bool same_sampler(const Prepared &a, const Prepared &b) {
+    return a.scale == b.scale && a.contrast == b.contrast &&
+           a.basis == b.basis && a.variant == b.variant &&
+           a.noise.same_noise_single_3d(b.noise);
+  }
   /** @brief Checks the recipe's finite, admitted controls.
    * @param params Source controls.
    * @return Whether preparation admits the recipe. */

@@ -72,9 +72,7 @@ HS_SIZE_FLASH_MEMBER inline bool same_direct_sample(const Prepared &a,
   if (slot == NOISE) {
     const auto &x = std::get<NOISE>(a.source);
     const auto &y = std::get<NOISE>(b.source);
-    return x.scale == y.scale && x.contrast == y.contrast &&
-           x.basis == y.basis && x.variant == y.variant &&
-           x.noise.same_noise_single_3d(y.noise) &&
+    return Pattern::SphereNoise::same_sampler(x, y) &&
            std::memcmp(&x.loop_offset, &y.loop_offset, sizeof(x.loop_offset)) ==
                0;
   }
