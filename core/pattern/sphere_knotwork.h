@@ -1592,7 +1592,7 @@ struct SphereKnotwork {
 
       std::memset(join_span_ranges, 0, sizeof(join_span_ranges));
       return_join_limit = 0.0f;
-      if (!table->catalan() && table->min_sides != table->max_sides)
+      if (next > 1)
         prepare_join_spans(next);
 
       vertex_weave = nullptr;
@@ -1624,8 +1624,11 @@ struct SphereKnotwork {
                                      ? g->fine.join_limit
                                      : shadow_limit);
         }
-        if (table->min_sides == table->max_sides)
-          join_limit = fminf(shadow_limit, reach_limit);
+        // Catalan sectors distort the canonical return distance.
+        if (table->min_sides == table->max_sides &&
+            (!table->catalan() || return_join_limit == 0.0f))
+          join_limit =
+              fminf(shadow_limit, fmaxf(reach_limit, return_join_limit));
         else if (!table->catalan() &&
                  (!table->misaligned_mixed_edges ||
                   return_join_limit == 0.0f) &&
@@ -2311,7 +2314,8 @@ struct SphereKnotwork {
                            : nullptr;
     const bool mixed = n_sides != sides;
     const bool keep_cap = mixed && table.misaligned_mixed_edges;
-    const auto *ranges = mixed ? prepared.join_span_ranges[other_idx] : nullptr;
+    const auto *ranges =
+        &other != &weave ? prepared.join_span_ranges[other_idx] : nullptr;
     const auto join = [&](int band, int adjacent_band,
                           bool start) HS_SIZE_FLASH_MEMBER {
       const auto &line = other.canonical[adjacent_band];

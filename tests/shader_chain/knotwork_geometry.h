@@ -1683,15 +1683,13 @@ inline void test_shader_chain_knotwork_cell_glow_scale() {
   HS_EXPECT_NEAR(scale(0, 0), scale(twin.face, twin.edge), 1e-5f);
 }
 
-/** @brief Cell glow stays continuous near mixed-edge endpoints. */
-inline void test_shader_chain_knotwork_cell_glow_corner() {
+/** @brief Compares adjacent faces along every shared edge.
+ * @param params Knotwork recipe. */
+inline void
+check_knotwork_edge_seams(const Pattern::SphereKnotwork::Params &params) {
   using namespace Pattern;
   using namespace Pattern::knotwork_detail;
-  SphereKnotwork::Params params;
-  params.solid = static_cast<uint8_t>(KnotworkSolid::CUBOCTAHEDRON);
-  params.output = static_cast<uint8_t>(KnotworkOutput::CELL_GLOW);
-  params.weave = 0.0f;
-  params.line_thickness = 0.02f;
+  HS_CONTEXT("solid", static_cast<int>(params.solid));
   auto crossings = std::make_unique<FaceWeaveCache>();
   auto solids = std::make_unique<PolygonSolidCache>();
   auto grids = std::make_unique<SectorGridCache>();
@@ -1699,30 +1697,68 @@ inline void test_shader_chain_knotwork_cell_glow_corner() {
       SphereKnotwork::prepare(params, *crossings, *solids, grids.get());
   auto uncached = prepared;
   uncached.grids = {};
+  uncached.join_limit = prepared.shadow_limit;
+  const bool glow = prepared.output == KnotworkOutput::CELL_GLOW;
   const auto &table = *prepared.table;
   for (int f = 0; f < table.face_count; ++f) {
     for (int edge = 0; edge < table.faces[f].sides; ++edge) {
       const int he = table.face_he_offset[f] + edge;
       const auto twin = table.twins[he];
+      if (twin.face < f)
+        continue;
       const auto a = VertexFrame(table, table.corner[he]).axis;
       const auto b =
           VertexFrame(table,
                       table.corner[table.face_he_offset[twin.face] + twin.edge])
               .axis;
-      const auto sample = [&](int face) {
-        const auto dir =
-            (a * 0.99f + b * 0.01f + table.faces[face].selector * 1e-6f)
-                .normalized();
-        HS_EXPECT_EQ(table.select_face(dir).index, face);
-        const auto coordinate = SphereDirection::admit(dir);
-        const auto value = SphereKnotwork::sample(coordinate, prepared).value;
-        HS_EXPECT_NEAR(
-            value, SphereKnotwork::sample(coordinate, uncached).value, 1e-6f);
-        return value;
-      };
-      HS_EXPECT_NEAR(sample(f), sample(twin.face), 1e-4f);
+      for (int step = 1; step < 100; ++step) {
+        const float t = step * 0.01f;
+        const auto point = a * (1.0f - t) + b * t;
+        const auto sample = [&](int face) {
+          const auto dir =
+              (point + table.faces[face].selector * 1e-6f).normalized();
+          HS_EXPECT_EQ(table.select_face(dir).index, face);
+          const auto ray = SphereDirection::admit(dir);
+          const auto hit = SphereKnotwork::sample(ray, prepared);
+          const auto ref = SphereKnotwork::sample(ray, uncached);
+          if (glow) {
+            HS_EXPECT_NEAR(hit.value, ref.value, 1e-6f);
+            return hit.value;
+          }
+          HS_EXPECT_NEAR(hit.coverage, ref.coverage, 1e-4f);
+          return hit.coverage;
+        };
+        HS_EXPECT_NEAR(sample(f), sample(twin.face), glow ? 1e-4f : 1e-3f);
+      }
     }
   }
+}
+
+/** @brief Same-edge returns extend across faces with different weaves. */
+inline void test_shader_chain_knotwork_return_seams() {
+  using namespace Pattern;
+  SphereKnotwork::Params params;
+  params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::RANDOM);
+  for (auto solid :
+       {KnotworkSolid::DODECAHEDRON, KnotworkSolid::TRIAKIS_TETRAHEDRON}) {
+    params.solid = static_cast<uint8_t>(solid);
+    check_knotwork_edge_seams(params);
+  }
+  params.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
+  params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::DUAL_FACE);
+  params.weave = 1.0f / 3.0f;
+  check_knotwork_edge_seams(params);
+}
+
+/** @brief Cell glow stays continuous near mixed-edge endpoints. */
+inline void test_shader_chain_knotwork_cell_glow_corner() {
+  using namespace Pattern;
+  SphereKnotwork::Params params;
+  params.solid = static_cast<uint8_t>(KnotworkSolid::CUBOCTAHEDRON);
+  params.output = static_cast<uint8_t>(KnotworkOutput::CELL_GLOW);
+  params.weave = 0.0f;
+  params.line_thickness = 0.02f;
+  check_knotwork_edge_seams(params);
 }
 
 /** @brief Face weave cache rebuilds each face's shape after its clock wraps. */
