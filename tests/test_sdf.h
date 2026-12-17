@@ -31,8 +31,8 @@ inline void test_knot_walk_positions() {
   for (int n : {24, 96, 288}) {
     for (float theta : {0.01f, 0.7f, 1.57f, 3.0f}) {
       const float delta = 2.0f * math::PI_F / n;
-      SDF::KnotWalk walk{basis, cosf(theta), sinf(theta), cosf(delta),
-                         sinf(delta)};
+      SDF::KnotWalk walk{basis,
+                         {cosf(theta), sinf(theta), cosf(delta), sinf(delta)}};
       for (int k = 0; k < n; ++k, walk.advance()) {
         const float a = k * delta;
         const math::Vector expected = basis_point(basis, theta, a);

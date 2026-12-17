@@ -28,23 +28,21 @@ struct KnotStep {
  */
 struct KnotWalk {
   const math::Basis &basis; /**< Ring frame; basis.v is the stack axis. */
-  float cos_t;              /**< Cosine of the ring colatitude. */
-  float sin_t;              /**< Sine of the ring colatitude. */
-  float cos_d;              /**< Cosine of one knot cell's azimuth step. */
-  float sin_d;              /**< Sine of one knot cell's azimuth step. */
+  KnotStep step;            /**< Fixed ring colatitude and azimuth step. */
   float cos_a = 1.0f;       /**< Cosine of the current knot's azimuth. */
   float sin_a = 0.0f;       /**< Sine of the current knot's azimuth. */
 
   /** @return Unit position of the current knot. */
   HS_HOT_INLINE math::Vector position() const {
-    return ((basis.v * cos_t) + ((basis.u * cos_a) + (basis.w * sin_a)) * sin_t)
+    return ((basis.v * step.cos_t) +
+            ((basis.u * cos_a) + (basis.w * sin_a)) * step.sin_t)
         .normalized();
   }
 
   /** @brief Moves to the next knot. */
   HS_HOT_INLINE void advance() {
-    const float next_cos = cos_a * cos_d - sin_a * sin_d;
-    sin_a = sin_a * cos_d + cos_a * sin_d;
+    const float next_cos = cos_a * step.cos_d - sin_a * step.sin_d;
+    sin_a = sin_a * step.cos_d + cos_a * step.sin_d;
     cos_a = next_cos;
   }
 };

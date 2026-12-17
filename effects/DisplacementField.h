@@ -1274,8 +1274,7 @@ private:
       constexpr int D2 = OCTAVE2_STRIDE;
       float *octave_a = alternate_scratch[0];
       float *octave_b = alternate_scratch[1];
-      SDF::KnotWalk knots{basis, step.cos_t, step.sin_t, step.cos_d,
-                          step.sin_d};
+      SDF::KnotWalk knots{basis, step};
       for (int x = 0; x < lut_n; ++x, knots.advance()) {
         const bool vis = knot_visible[x] != 0;
 #if HS_ENABLE_TEST_HOOKS
@@ -1381,8 +1380,7 @@ private:
         };
         return SDF::catmull_rom_strided(value, d, k, lut_n);
       };
-      SDF::KnotWalk final_walk{basis, step.cos_t, step.sin_t, step.cos_d,
-                               step.sin_d};
+      SDF::KnotWalk final_walk{basis, step};
       for (int x = 0; x < lut_n; ++x, final_walk.advance()) {
         if (!knot_visible[x])
           continue;
@@ -1452,8 +1450,7 @@ private:
       float *num = octave1;
       float *den = octave2;
       mark_visible_knots(lut_n, visible);
-      SDF::KnotWalk knots{basis, step.cos_t, step.sin_t, step.cos_d,
-                          step.sin_d};
+      SDF::KnotWalk knots{basis, step};
       for (int x = 0; x < lut_n; ++x, knots.advance()) {
         if (knot_visible[x]) {
 #if HS_ENABLE_TEST_HOOKS

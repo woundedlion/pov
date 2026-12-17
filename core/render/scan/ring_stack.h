@@ -1031,7 +1031,7 @@ struct SweptRingStack {
     const float target_high = threshold(epsilon, false);
     const float radius = sqrtf(basis.u.z * basis.u.z + basis.w.z * basis.w.z);
     const float cosine = cosf(delta), sine = sinf(delta);
-    SDF::KnotWalk walk{basis, step.cos_t, step.sin_t, step.cos_d, step.sin_d};
+    SDF::KnotWalk walk{basis, step};
     for (int k = 0; k < n; ++k, walk.advance()) {
       const float center = basis.u.z * walk.cos_a + basis.w.z * walk.sin_a;
       const float tangent = basis.w.z * walk.cos_a - basis.u.z * walk.sin_a;
