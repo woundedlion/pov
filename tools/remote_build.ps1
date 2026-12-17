@@ -471,6 +471,10 @@ try {
             if ($record.workerRunId -is [pscustomobject]) { $record.workerRunId = $null }
         }
         $runDirectory = Join-Path $slotDirectory $record.id
+        if ($Action -eq 'install' -and $record.state -eq 'passed') {
+            Write-Host 'This request already passed.'
+            exit 0
+        }
         if ($Action -eq 'status' -and $record.state -in @('passed', 'remote-failed', 'abandoned')) {
             Get-Content -LiteralPath (Join-Path $runDirectory 'request.json') -Raw | Write-Host
             if ($record.state -eq 'passed') { exit 0 }
@@ -516,7 +520,6 @@ try {
             if ($record.state -ne 'passed') { exit 1 }
             exit 0
         }
-        if ($record.state -eq 'passed') { Write-Host 'This request already passed.'; exit 0 }
         if ($latest -cne $record.id) { throw 'A newer request exists. The ZIP stays staged.' }
         Confirm-Inputs $record
         if ($record.job -eq 'check') {
