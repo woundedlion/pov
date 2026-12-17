@@ -784,12 +784,14 @@ def _function_label(section: Section) -> str:
 
 
 def format_reports(env: str, reports: list[EffectReport], missing: list[str]) -> list[str]:
-    """Gate lines: one per effect, offenders under a failing one."""
+    """Gate lines for effects and column checks, with offenders under failures."""
     failed = [r for r in reports if not r.passed]
     verdict = "FAIL" if failed or missing or not reports else "PASS"
-    lines = [f"[hot-layout] {env}: {verdict} - {len(reports)} effects, at most "
-             f"{MAX_LINES_PER_SET} lines per instruction-cache set over each "
-             f"effect's first {GATED_BYTES // 1024} KiB of hot code"]
+    columns = sum(r.effect.endswith(".columns") for r in reports)
+    lines = [f"[hot-layout] {env}: {verdict} - at most {MAX_LINES_PER_SET} lines "
+             f"per instruction-cache set, effects={len(reports) - columns} "
+             f"(first {GATED_BYTES // 1024} KiB of hot code each), "
+             f"column checks={columns} (all matching callees)"]
     for effect in missing:
         lines.append(f"  FAIL {effect}: no code in the image names this effect")
     if not reports:

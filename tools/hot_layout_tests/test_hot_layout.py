@@ -548,6 +548,9 @@ class HotSets(unittest.TestCase):
         for hot in (sets["Knotwork"], column):
             self.assertEqual(max(hot.order, key=hot.order.get)[1], f".text.hot.{names[3]}")
         self.assertFalse(hl.evaluate(program, {column.effect: column})[0].passed)
+        headline = hl.format_reports("phantasm", hl.evaluate(program, sets), [])[0]
+        self.assertIn("effects=1 ", headline)
+        self.assertIn("column checks=1 ", headline)
 
     def test_cold_code_is_placed_only_when_hot_code_calls_it(self):
         names = {self.program.by_key[key].name for _, key in self.program.hot_set("Alpha", []).ranked}
