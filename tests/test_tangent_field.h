@@ -161,6 +161,33 @@ inline void test_mobius_exp_log_projective_roundtrip() {
   }
 }
 
+/** @brief A sheared Mobius arc follows the same geodesic at either scale. */
+inline void test_mobius_arc_shear() {
+  for (float scale : {1.0f, 0.5f}) {
+    const math::MobiusParams start(scale, 0, scale, 0, scale, 0, 1.01f * scale,
+                                   0);
+    const math::MobiusParams end(scale, 0, 31 * scale, 0, scale, 0,
+                                 31.01f * scale, 0);
+    const math::MobiusArc arc(start, end);
+    // The relative map's eigenvalues are the two endpoint determinants.
+    const double ratio =
+        (double(end.d.re) - end.b.re) / (double(start.d.re) - start.b.re);
+    const double angle = 0.5 * std::log(ratio);
+    for (float t : {0.01f, 0.25f, 0.5f, 0.75f}) {
+      const double a = std::sinh((1.0 - t) * angle);
+      const double b = std::sinh(t * angle) / std::sqrt(ratio);
+      const double n = b * (end.b.re - scale);
+      const double m =
+          a * (double(start.d.re) - scale) + b * (double(end.d.re) - scale);
+      const double den = n * n + m * m;
+      const math::Vector expected(float(2 * n * m / den),
+                                  float((n * n - m * m) / den), 0);
+      HS_EXPECT_VEC(math::mobius_transform(-math::X_AXIS, arc.sample(t)),
+                    expected, 1e-5f);
+    }
+  }
+}
+
 /** @brief Extreme generator inputs preserve finite unit directions. */
 inline void test_mobius_exp_domain_corners_are_finite() {
   double maximum_relative_error = 0.0;
@@ -687,6 +714,7 @@ inline int run_tangent_field_tests() {
   HS_RUN(test_horner_values_and_phased_gradients);
   HS_RUN(test_mobius_generator_velocity_and_inverse);
   HS_RUN(test_mobius_exp_log_projective_roundtrip);
+  HS_RUN(test_mobius_arc_shear);
   HS_RUN(test_mobius_exp_domain_corners_are_finite);
   HS_RUN(test_potential_divergence_and_curl);
   HS_RUN(test_constant_potentials_have_zero_bounds);

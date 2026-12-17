@@ -338,12 +338,17 @@ struct MobiusArc {
     if (still)
       return;
     const MobiusParams relative = mobius_compose(end, mobius_inverse(start));
-    const Complex det = relative.a * relative.d - relative.b * relative.c;
-    if (det.squared_magnitude() >= 1e-8f) {
-      step = mobius_log(relative);
+    const Complex ad = relative.a * relative.d;
+    const Complex bc = relative.b * relative.c;
+    const Complex det = ad - bc;
+    if (det.squared_magnitude() >
+        1e-8f * (ad.squared_magnitude() + bc.squared_magnitude())) {
+      Complex root = csqrt(det);
+      Complex delta;
+      step = mobius_log(relative, root, delta);
       return;
     }
-    // The relative matrix can lose rank when its columns round together.
+    // Cancellation in the relative determinant can mask a nonsingular map.
     const auto determinant = [](const MobiusParams &p) {
       const double ar = p.a.re, ai = p.a.im, br = p.b.re, bi = p.b.im;
       return Complex(static_cast<float>((ar * p.d.re - ai * p.d.im) -
