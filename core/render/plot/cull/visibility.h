@@ -804,8 +804,7 @@ struct SweptCapClip : CapClip {
 template <int W, int H>
 HS_FLASH_INLINE inline SweptCapClip
 make_swept_cap_clip(const ClipRegion &cr, float half_angle, float sweep) {
-  constexpr float FRINGE =
-      2.0f * std::max(math::PI_F / (H - 1), math::TWO_PI_F / W);
+  const float FRINGE = 2.0f * math::coarse_pixel_pitch<W, H>();
   const float reach = fminf(half_angle + sweep + FRINGE, math::PI_F);
   return {CapClip::of(cr), reach, math::fast_sinf(reach)};
 }

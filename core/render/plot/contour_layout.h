@@ -80,8 +80,7 @@ template <int W, int H>
 HS_HOT_INLINE bool
 planar_star_cap_visible(const ClipRegion &clip, const CapCenter &near_cap,
                         const CapCenter &far_cap, float radius, float pad) {
-  const float aa_pad =
-      std::max(math::RADIANS_PER_COLUMN<W>, math::RADIANS_PER_ROW<H>);
+  const float aa_pad = math::coarse_pixel_pitch<W, H>();
   const bool far_side = radius > 1.0f;
   const float cap_radius = far_side ? 2.0f - radius : radius;
   const float half_angle = cap_radius * (math::PI_F / 2.0f) + aa_pad + pad;
