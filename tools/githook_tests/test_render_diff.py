@@ -80,6 +80,29 @@ fi
              *configure_args],
             cwd=self.root, env=self.env, capture_output=True, text=True, timeout=120)
 
+    def test_report_preserves_clone_depth_for_parent_and_missing_bases(self):
+        report = self.root / "stubs/ci/render_hash_report.sh"
+        report.parent.mkdir()
+        report.write_bytes((REPO / "tools/ci/render_hash_report.sh").read_bytes())
+        (self.root / "stubs/render_diff.sh").write_text('echo "render_diff: base $2"\n', newline="\n")
+        for name in ("parent", "tip"):
+            git_run(self.root, "commit", "--allow-empty", "-m", name)
+        parent = git_run(self.root, "rev-parse", "HEAD^").stdout.strip()
+        for clone, flags in (("full", ()), ("shallow", ("--depth=1",))):
+            git_run(self.root, "clone", *flags, self.root.as_uri(), clone)
+        git_run(self.root, "commit", "--allow-empty", "-m", "remote only")
+        remote = git_run(self.root, "rev-parse", "HEAD").stdout.strip()
+        env = dict(self.env, GITHUB_STEP_SUMMARY="")
+        for clone, shallow in (("full", "false"), ("shallow", "true")):
+            root = self.root / clone
+            for base, expected in (("0" * 40, parent), (remote, remote)):
+                with self.subTest(clone=clone, base=base):
+                    done = subprocess.run(["bash", report.as_posix(), base], cwd=root,
+                                          env=env, capture_output=True, text=True, check=True)
+                    self.assertIn(f"render_diff: base {expected}", done.stdout, done.stderr)
+                    depth = git_run(root, "rev-parse", "--is-shallow-repository")
+                    self.assertEqual(depth.stdout.strip(), shallow)
+
     def test_missing_and_unknown_bases_are_setup_failures(self):
         for mode in ((), ("--report",)):
             for base, diagnostic in ((None, "usage:"), ("unknown-ref", "unknown base unknown-ref")):

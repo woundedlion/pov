@@ -15,12 +15,17 @@ summary() {
   [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '%s\n' "$@" >> "$GITHUB_STEP_SUMMARY"
 }
 
+shallow="$(git rev-parse --is-shallow-repository)"
 if [ -z "$base" ] || [ -z "${base//0/}" ]; then
-  git fetch --quiet --no-tags --depth=2 origin "$(git rev-parse HEAD)" || true
+  if [ "$shallow" = true ]; then
+    git fetch --quiet --no-tags --depth=2 origin "$(git rev-parse HEAD)" || true
+  fi
   base="$(git rev-parse --verify --quiet 'HEAD^' || true)"
 fi
 if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-  git fetch --quiet --no-tags --depth=1 origin "$base" || true
+  depth=()
+  if [ "$shallow" = true ]; then depth=(--depth=1); fi
+  git fetch --quiet --no-tags "${depth[@]}" origin "$base" || true
 fi
 if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
   summary "## Render-hash report" "" "Base commit ${base:-(none)} is unavailable; no report."
