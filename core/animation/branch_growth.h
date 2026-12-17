@@ -62,6 +62,9 @@ public:
     HS_CHECK(frames_per_second > 0.0f && std::isfinite(frames_per_second),
              "BranchGrowth::init requires positive finite frame rate");
     fps_value = frames_per_second;
+    fade_cap_seconds = fminf(250.0f, MAX_PACKED_FADE_FRAMES / fps_value);
+    fade_floor_seconds = fminf(MIN_FADE_SECONDS, fade_cap_seconds);
+    params.fade_seconds = clamp_fade_seconds(params.fade_seconds);
 
     pool_buf = reinterpret_cast<uint8_t *>(
         arena.allocate_n<uint32_t>(static_cast<size_t>(POOL_BYTES) / 4u));
@@ -553,16 +556,16 @@ public:
    * @brief Computes a run's lifetime in Q8 ticks.
    * @param block Owning block.
    * @param generation Generation index (0..15).
-   * @return Lifetime in Q8 ticks, floored at 0.05 s.
+   * @return Lifetime in Q8 ticks, with the frame-rate-dependent fade floor.
    */
   HS_HOT_INLINE uint32_t run_life_q8(const BranchBlockHeader &block,
                                      uint8_t generation) const {
     const float life0_frames =
         static_cast<float>(block.life0_16) * (1.0f / 16.0f);
     const float life0_sec = life0_frames / fps_value;
-    const float gen_life_sec =
-        fmaxf(0.05f, life0_sec * powf(block.fork_ttl(),
-                                      static_cast<float>(generation)));
+    const float gen_life_sec = fmaxf(
+        fade_floor_seconds,
+        life0_sec * powf(block.fork_ttl(), static_cast<float>(generation)));
     return static_cast<uint32_t>(
         std::max(1l, lroundf(gen_life_sec * fps_value *
                              static_cast<float>(BRANCH_TIME_SCALE))));
@@ -625,6 +628,9 @@ public:
   }
 
 private:
+  static constexpr float MIN_FADE_SECONDS = 0.05f;
+  static constexpr float MAX_PACKED_FADE_FRAMES = 4095.875f;
+
   bool pool_bound() const { return pool_buf != nullptr; }
 
   uint8_t run_node_cap() const {
@@ -632,7 +638,11 @@ private:
                                                : BRANCH_PLOT_RUN_NODES;
   }
 
-  HS_SIZE_FLASH_MEMBER static BranchingParams clamp_params(BranchingParams p) {
+  float clamp_fade_seconds(float seconds) const {
+    return hs::clamp(seconds, fade_floor_seconds, fade_cap_seconds);
+  }
+
+  HS_SIZE_FLASH_MEMBER BranchingParams clamp_params(BranchingParams p) const {
     p.seeds = std::clamp<uint8_t>(p.seeds, 1u, 16u);
     p.max_depth = std::clamp<uint8_t>(p.max_depth, 1u, 9u);
     p.branches = std::clamp<uint8_t>(p.branches, 1u, 6u);
@@ -641,7 +651,7 @@ private:
     p.max_active_tips = std::clamp<uint16_t>(p.max_active_tips, 1u,
                                              static_cast<uint16_t>(TIP_CAP));
     p.growth_speed = hs::clamp(p.growth_speed, 0.05f, 16.0f);
-    p.fade_seconds = hs::clamp(p.fade_seconds, 0.05f, 250.0f);
+    p.fade_seconds = clamp_fade_seconds(p.fade_seconds);
     p.fork_ttl = hs::clamp(p.fork_ttl, 0.05f, 1.0f);
     p.octaves = std::clamp<uint8_t>(p.octaves, 1u, 5u);
     return p;
@@ -1418,8 +1428,9 @@ private:
 
   HS_FLASH_MEMBER uint32_t compute_gen_life_q8(uint8_t generation) const {
     const float sec =
-        fmaxf(0.05f, params.fade_seconds *
-                         powf(params.fork_ttl, static_cast<float>(generation)));
+        fmaxf(fade_floor_seconds,
+              params.fade_seconds *
+                  powf(params.fork_ttl, static_cast<float>(generation)));
     return seconds_to_q8(sec);
   }
 
@@ -1759,8 +1770,8 @@ private:
         (static_cast<uint8_t>(params.fade_curve) & BRANCH_BLOCK_CURVE_MASK));
     block.serial = serial;
     block.base_time = base_q8;
-    const float life0_frames =
-        hs::clamp(params.fade_seconds * fps_value, 0.05f, 4095.9f);
+    const float life0_frames = hs::clamp(params.fade_seconds * fps_value, 0.05f,
+                                         MAX_PACKED_FADE_FRAMES);
     block.life0_16 = static_cast<uint16_t>(lroundf(life0_frames * 16.0f));
     block.fork_ttl_u8 = quantize_unit_u8(params.fork_ttl);
     block.root_hue_u8 = quantize_unit_u8(root_hue);
@@ -3499,6 +3510,8 @@ private:
   BranchingParams params{};
   BranchNoiseField noise;
   float fps_value = 16.0f;
+  float fade_cap_seconds = 250.0f;
+  float fade_floor_seconds = MIN_FADE_SECONDS;
   float noise_phase_value = 0.0f;
   double sim_elapsed_frames = 0.0;
 

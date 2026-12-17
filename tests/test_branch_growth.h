@@ -716,6 +716,85 @@ inline void test_tropism_direction() {
   }
 }
 
+/** @brief Capped branch fades keep BURST respawn near the last run's death. */
+inline void test_burst_respawn_uses_packed_fade_limit() {
+  for (int rate : {60, 100000}) {
+    HS_CONTEXT("fps", rate);
+    const float fps = static_cast<float>(rate);
+    OwnedSim<TestSim> owned(sizeof(TestSim) + 262144u, fps);
+    auto &sim = *owned.sim;
+    BranchingParams p{};
+    p.growth_mode = BranchGrowthMode::BURST;
+    p.root_layout = BranchRootLayout::SINGLE;
+    p.seeds = 1;
+    p.subdivisions = 1;
+    p.fork_depth = 0;
+    p.midpoint_fork = 0.0f;
+    p.span_arc = 0.12f;
+    p.interval_jitter = 0.0f;
+    p.growth_speed = 16.0f;
+    p.fade_seconds = 100.0f;
+    sim.regrow(p);
+
+    const auto *first = sim.first_block();
+    HS_EXPECT_TRUE(first != nullptr && first->run_count == 1);
+    if (!first || first->run_count != 1)
+      continue;
+    const auto &run = sim.run_header(*first, 0);
+    HS_EXPECT_GT(run.node_count, 0u);
+    if (run.node_count == 0u)
+      continue;
+    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+    sim.decode_run_births(*first, 0, births.data());
+    const uint32_t last_birth = births[run.node_count - 1u];
+    const uint32_t life = sim.run_life_q8(*first, run.generation());
+    const float stored_seconds =
+        static_cast<float>(life) / (fps * BRANCH_TIME_SCALE);
+    HS_EXPECT_NEAR(sim.active_params().fade_seconds, stored_seconds,
+                   1.0f / (16.0f * fps));
+    HS_EXPECT_LT(stored_seconds, p.fade_seconds);
+
+    const uint32_t death = last_birth + life;
+    const uint32_t tolerance = (life * 8u + 99u) / 100u;
+    uint32_t respawn = 0;
+    while (sim.frame_end_q8() <= death + tolerance && respawn == 0u) {
+      sim.advance(1.0f);
+      for (const auto *block = sim.first_block(); block;
+           block = sim.next_block(block))
+        if (block->base_time != 0u) {
+          respawn = block->base_time;
+          break;
+        }
+    }
+    HS_EXPECT_GE(respawn, death - tolerance);
+    HS_EXPECT_LE(respawn, death + tolerance);
+  }
+}
+
+/** @brief Initialization caps preconfigured BURST timing before the first advance. */
+inline void test_branch_init_caps_active_fade() {
+  std::vector<uint8_t> backing(sizeof(TestSim) + 262144u);
+  Arena arena(backing.data(), backing.size());
+  TestSim sim;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SINGLE;
+  p.seeds = 1;
+  p.subdivisions = 0;
+  p.fork_depth = 0;
+  p.fade_seconds = 100.0f;
+  sim.set_params(p);
+  sim.init(arena, 100000.0f);
+
+  constexpr float PACKED_FRAME_RANGE =
+      (static_cast<float>(std::numeric_limits<uint16_t>::max()) + 1.0f) / 16.0f;
+  HS_EXPECT_LT(sim.active_params().fade_seconds * sim.frames_per_second(),
+               PACKED_FRAME_RANGE);
+  HS_EXPECT_EQ(sim.active_params().growth_mode, BranchGrowthMode::BURST);
+  sim.advance(PACKED_FRAME_RANGE);
+  HS_EXPECT_GT(sim.stats().live_blocks, 0u);
+}
+
 /** @brief BURST and RELAY lifecycle, retirement, and clock rebasing. */
 inline void test_lifecycle_retirement_and_rebase() {
   // Burst mode waits cleanly then respawns a second wave.
@@ -1983,6 +2062,8 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_motifs_close_loop);
   HS_RUN(test_root_layouts);
   HS_RUN(test_tropism_direction);
+  HS_RUN(test_burst_respawn_uses_packed_fade_limit);
+  HS_RUN(test_branch_init_caps_active_fade);
   HS_RUN(test_lifecycle_retirement_and_rebase);
   HS_RUN(test_growing_tip_keeps_run_during_fade_gap);
   HS_RUN(test_structural_commit_preserves_planned_births);
