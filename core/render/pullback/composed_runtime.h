@@ -471,10 +471,19 @@ public:
    * @tparam ALLOW_STACK Whether the modulation stack is permitted.
    * @param frame Prepared effect frame.
    * @return Factory mapping a visible column to its bound shader. */
-  template <bool ALLOW_STACK = true>
-  static HS_HOT_INLINE auto bind_column_shaders(const Frame &frame) {
-    if constexpr (ALLOW_STACK && stacked_columns() &&
-                  !requires { Derived::prepare_column_shader(frame, 0); })
+  template <bool ALLOW_STACK = true, typename Rows>
+  static HS_HOT_INLINE auto bind_column_shaders(const Frame &frame,
+                                                const Rows &) {
+    // Melt bends longitude within a column. Bind the same prepared frame
+    // and sample the full direction instead of fixing its meridian.
+    if constexpr (std::is_same_v<Rows, Scan::MeltRows<W, H>>)
+      return [&frame](int) {
+        return [&frame](const math::Vector &view) {
+          return Derived::shade(view, frame);
+        };
+      };
+    else if constexpr (ALLOW_STACK && stacked_columns() &&
+                       !requires { Derived::prepare_column_shader(frame, 0); })
       return [&frame,
               column = RenderPipeline::template bind_modulation_stack<Derived>(
                   frame)](int x) {
@@ -532,9 +541,11 @@ public:
     if constexpr (requires { Derived::prepare_column_shader(frame, 0); } ||
                   factored_columns() || STACKED ||
                   has_departure<Segue::Preset::Collapse>() ||
-                  std::is_same_v<Rows, Scan::PolarRows<W, H>>) {
+                  std::is_same_v<Rows, Scan::CrumbleRows<W, H>> ||
+                  std::is_same_v<Rows, Scan::MeltRows<W, H>>) {
       Scan::Shader::draw_columns<W, H>(
-          canvas, bind_column_shaders<SpecT::FIXED_COLUMN_STACK>(frame), rows);
+          canvas, bind_column_shaders<SpecT::FIXED_COLUMN_STACK>(frame, rows),
+          rows);
     } else {
       Scan::Shader::draw_cached<W, H, 1>(canvas,
                                          [&frame](const math::Vector &view) {
@@ -994,7 +1005,9 @@ private:
                 else
                   return Frame(sampler, fraction);
               },
-              [](const Frame &frame) { return bind_column_shaders(frame); },
+              [&](const Frame &frame) {
+                return bind_column_shaders(frame, rows);
+              },
               rows);
         return;
       }
@@ -1008,10 +1021,16 @@ private:
           (transition.adopted ? transition.descent() < 1.0f
                               : transition.descent() > 0.0f)) {
         canvas.fill_display_clip(Pixel{});
-        shade_interval(
-            canvas, Scan::PolarRows<W, H>(transition.melt, transition.descent(),
-                                          transition.control, transition.seed,
-                                          transition.adopted));
+        if (transition.melt) {
+          if constexpr (has_departure<Segue::Preset::Melt>())
+            shade_interval(canvas, Scan::MeltRows<W, H>(
+                                       transition.descent(), transition.control,
+                                       transition.seed, transition.adopted));
+        } else if constexpr (has_departure<Segue::Preset::Crumble>()) {
+          shade_interval(canvas, Scan::CrumbleRows<W, H>(
+                                     transition.descent(), transition.control,
+                                     transition.seed, transition.adopted));
+        }
         return;
       }
     }

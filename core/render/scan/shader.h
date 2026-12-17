@@ -345,14 +345,32 @@ private:
 
   template <int W, int H, typename ShaderFn>
   static void shade_column(Canvas &canvas, int x, ShaderFn &&shader,
-                           const PolarRows<W, H> &rows) {
+                           const MeltRows<W, H> &rows) {
+    using Lut = math::TrigLUT<W, H>;
+    if (rows.time == (rows.incoming ? 1.0f : 0.0f)) {
+      shade_column<W, H>(canvas, x, shader, Lut{});
+      return;
+    }
+    if (rows.time == (rows.incoming ? 0.0f : 1.0f))
+      return;
+    const auto flow = rows.column(x);
+    const auto &clip = canvas.clip();
+    const float ct = Lut::cos_theta(x), st = Lut::sin_theta[x];
+    Pixel *const pixels = canvas.data();
+    for (int y = clip.render_y_start(); y < clip.render_y_end(); ++y) {
+      if (flow.contains(y))
+        pixels[y * W + x] = displayed(shader(flow.source(y, ct, st)));
+    }
+  }
+
+  template <int W, int H, typename ShaderFn>
+  static void shade_column(Canvas &canvas, int x, ShaderFn &&shader,
+                           const CrumbleRows<W, H> &rows) {
     using Lut = math::TrigLUT<W, H>;
     if (rows.incoming && rows.time == 0.0f)
       return; // The destination clip has already been cleared.
     if (rows.time == 0.0f || (rows.incoming && rows.time == 1.0f))
       shade_column<W, H>(canvas, x, shader, Lut{});
-    else if (rows.melt)
-      shade_column<W, H>(canvas, x, shader, rows.melt_column(x));
     else
       rows.crumble_column(canvas, x, [&](int y) {
         return displayed(sample_column<W, H>(shader, Lut::cos_theta(x),

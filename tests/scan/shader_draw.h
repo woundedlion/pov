@@ -271,11 +271,11 @@ inline void test_shader_polar_segments() {
   };
 
   for (bool incoming : {false, true})
-    for (bool melt : {false, true})
-      for (int step = 0; step <= 32; ++step) {
+    for (int step = 0; step <= 32; ++step) {
+      const auto check = [&](const auto &rows, bool melt) {
         HS_CONTEXT(incoming ? "arrival" : "departure", melt, step);
         const float t = step / 32.0f;
-        const Scan::PolarRows<W, H> rows(melt, t, 0.65f, SEED, incoming);
+
         std::array<Pixel, W * H> reference;
         {
           fx.set_clip(0, H, 0, W);
@@ -314,8 +314,8 @@ inline void test_shader_polar_segments() {
                 Scan::Shader::draw_column_times<W, H>(
                     canvas, [](int c) { return c; },
                     [&](int c, int x) {
-                      return [=](float, float cp) {
-                        return Color4(source(x, c, cp), 0.5f);
+                      return [=](const math::Vector &v) {
+                        return Color4(source(x, c, v.y), 0.5f);
                       };
                     },
                     rows);
@@ -329,7 +329,11 @@ inline void test_shader_polar_segments() {
               }
               fx.advance_display();
             }
-      }
+      };
+      check(Scan::MeltRows<W, H>(step / 32.0f, 0.65f, SEED, incoming), true);
+      check(Scan::CrumbleRows<W, H>(step / 32.0f, 0.65f, SEED, incoming),
+            false);
+    }
 }
 
 /** @brief Northern grains cover southern ones even when the source is black. */
@@ -352,12 +356,59 @@ inline void test_shader_crumble_coverage() {
           return blue;
         };
       },
-      Scan::PolarRows<W, H>(false, t, 0.0f, 13u));
+      Scan::CrumbleRows<W, H>(t, 0.0f, 13u));
   HS_EXPECT_NEAR(canvas(0, H / 2).r, 30000, 2);
   HS_EXPECT_EQ(canvas(1, H / 2).r, 0);
   HS_EXPECT_GT(canvas(0, H / 2).b, 29000);
   HS_EXPECT_LT(canvas(0, H / 2).b, 30001);
   HS_EXPECT_EQ(canvas(0, H / 2).b, canvas(1, H / 2).b);
+}
+
+/** @brief Melt is continuous across the seam and keeps the sheet in order. */
+template <int W, int H> inline void check_shader_melt_flow() {
+  using Map = Scan::MeltRows<W, H>;
+  using Lut = math::TrigLUT<W, H>;
+  Lut::init();
+  for (bool incoming : {false, true})
+    for (float viscosity : {0.0f, 0.55f, 1.0f}) {
+      float widest = 0.0f, bend = 0.0f;
+      std::array<float, W> previous{};
+      for (int step = 1; step < 20; ++step) {
+        const Map rows(step / 20.0f, viscosity, 0x97bebeaau, incoming);
+        HS_EXPECT_NEAR(rows.column(0).front, rows.column(W).front, 1e-5f);
+        HS_EXPECT_NEAR(rows.column(0).pull, rows.column(W).pull, 1e-5f);
+        float lo = H, hi = 0;
+        for (int x = 0; x < W; ++x) {
+          const auto stream = rows.column(x);
+          HS_EXPECT_GT(stream.front, previous[x]);
+          HS_EXPECT_LT(stream.front, H - 1);
+          previous[x] = stream.front;
+          lo = std::min(lo, stream.front);
+          hi = std::max(hi, stream.front);
+          float north = 2.0f;
+          for (int y = 0; y < H; ++y) {
+            if (!stream.contains(y))
+              continue;
+            const auto v =
+                stream.source(y, Lut::cos_theta(x), Lut::sin_theta[x]);
+            HS_EXPECT_NEAR(v.x * v.x + v.y * v.y + v.z * v.z, 1.0f, 1e-5f);
+            HS_EXPECT_LT(v.y, north);
+            north = v.y;
+            bend = std::max(
+                bend, fabsf(v.x * Lut::sin_theta[x] - v.z * Lut::cos_theta(x)));
+          }
+        }
+        widest = std::max(widest, hi - lo);
+      }
+      HS_EXPECT_GT(widest, 1.0f);
+      HS_EXPECT_GT(bend, 0.005f);
+    }
+}
+
+/** @brief Check both display sizes, including the long-table normalization. */
+inline void test_shader_melt_flow() {
+  check_shader_melt_flow<96, 20>();
+  check_shader_melt_flow<288, 144>();
 }
 
 /** @brief Clean grains accelerate from rest and Melt samples fractional latitudes. */
@@ -367,44 +418,36 @@ inline void test_shader_polar_coordinates() {
   using Lut = math::TrigLUT<W, H>;
   Lut::init();
   const auto prepare = [](int) {
-    return [](float, float cp) {
-      return Pixel(100, 0, round_linear_channel(30000.0f * (1.0f + cp)));
+    return [](const math::Vector &v) {
+      return Pixel(100, round_linear_channel(30000.0f * (1.0f + v.x)),
+                   round_linear_channel(30000.0f * (1.0f + v.y)));
     };
   };
   for (float t : {0.15f, 0.30f, 0.50f, 0.75f}) {
     StubEffect fx(W, H);
     Canvas canvas(fx);
-    Scan::Shader::draw_columns<W, H>(
-        canvas, prepare, Scan::PolarRows<W, H>(true, t, 0.75f, 13u));
-    const Scan::PolarRows<W, H> clean(false, t, 0.0f, 13u);
-    const Scan::PolarRows<W, H> mixed(false, t, 1.0f, 13u);
-    const Scan::PolarRows<W, H> grains(false, t, 0.0f, 13u, true);
-    const Scan::PolarRows<W, H> sheet(true, t, 0.75f, 13u, true);
+    const Scan::MeltRows<W, H> sheet(t, 0.75f, 13u);
+    Scan::Shader::draw_columns<W, H>(canvas, prepare, sheet);
+    const Scan::CrumbleRows<W, H> clean(t, 0.0f, 13u);
+    const Scan::CrumbleRows<W, H> mixed(t, 1.0f, 13u);
+    const Scan::CrumbleRows<W, H> grains(t, 0.0f, 13u, true);
+
     HS_EXPECT_NEAR(grains.landing(0, H - 1), t * t * (H - 1), 1e-5f);
     HS_EXPECT_EQ(grains.landing(0, 0), t * t < 0.55f ? float(H) : 0.0f);
     for (int x = 0; x < W; ++x) {
       const int column = (x + 13) % W;
-      const float n = Pattern::sample_sphere_lut(
-          Pattern::polar_noise(),
-          math::Vector(Lut::cos_theta(column), 0.0f, Lut::sin_theta[column]));
-      const float d = t * t * (1.0f - 0.75f * 0.75f * (1.0f - t)) *
-                      (1.0f + 2.65f * 0.25f * (1.0f + n) * (1.0f + n));
-      const auto stream = sheet.melt_column(x);
-      HS_EXPECT_TRUE(stream.contains(0));
-      HS_EXPECT_EQ(stream.contains(H - 1), d >= 1.0f);
-      HS_EXPECT_NEAR(math::phi_to_y<H>(stream.front),
-                     std::min(1.0f, d) * (H - 1), 1e-5f);
+      const auto stream = sheet.column(x);
       for (int y = 0; y < H; ++y) {
+        if (!stream.contains(y))
+          HS_EXPECT_TRUE(is_black(canvas(x, y)));
+        else {
+          const auto view =
+              stream.source(y, Lut::cos_theta(x), Lut::sin_theta[x]);
+          HS_EXPECT_TRUE(canvas(x, y) == prepare(x)(view));
+        }
         if (Geometry::HAS_SOUTH_POLE && y == H - 1)
           continue;
         const float u = math::y_to_phi<H>(y) / math::PI_F;
-        const float phi = math::PI_F * (u - d) / (1.0f + 1.5f * d);
-        if (phi < Geometry::NORTH_PHI)
-          HS_EXPECT_TRUE(is_black(canvas(x, y)));
-        else {
-          HS_EXPECT_EQ(canvas(x, y).r, 100);
-          HS_EXPECT_NEAR(canvas(x, y).b, prepare(x)(sinf(phi), cosf(phi)).b, 1);
-        }
         const float flight = sqrtf(1.0f - u);
         const float bound =
             std::min({0.10f, 0.35f * (1.0f - flight), 0.35f * flight});

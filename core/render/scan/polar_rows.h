@@ -17,79 +17,142 @@
 
 namespace Scan {
 
+/** @brief Inverse map of a viscous sheet in physical screen coordinates.
+ * @tparam W Display width.
+ * @tparam H Display height. */
+template <int W, int H> struct MeltRows {
+  using Lut = math::TrigLUT<W, H>; ///< Physical pixel directions.
+  float time;                      ///< Eased clock of this fall.
+  float travel;    ///< Mean position of the advancing front in display heights.
+  float spread;    ///< Maximum deviation from mean travel in display heights.
+  float viscosity; ///< Resistance and cohesion in [0, 1].
+  uint32_t seed;   ///< Stable edge identity.
+  bool incoming;   ///< Whether this is the arriving sheet.
+
+  /** @param t Local time in [0, 1].
+   * @param control Viscosity in [0, 1].
+   * @param edge_seed Preset edge hash.
+   * @param entering Whether the new image is arriving. */
+  MeltRows(float t, float control, uint32_t edge_seed, bool entering = false)
+      : time(t), viscosity(control), seed(edge_seed), incoming(entering) {
+    const float q = t * t * (1.0f - 0.75f * control * (1.0f - t));
+    // Bias travel toward the equator, where gravity is tangent to the
+    // surface. Both the speed variation and lateral motion die at the ends.
+    travel = q + 0.12f * q * (1.0f - q) * (2.0f * q - 1.0f);
+    spread = (0.94f - 0.38f * control) * travel * (1.0f - travel);
+  }
+
+  /** @brief One section of the edge and its sideways pull. */
+  struct Wave {
+    float height; ///< Signed variation in [-1, 1].
+    float slope;  ///< Derivative in lattice units.
+  };
+
+  /** @brief A periodic cubic B-spline of seeded control points.
+   * @tparam N Number of knots around the equator.
+   * @param u Longitude in turns.
+   * @param key Seed for this scale.
+   * @return Smooth variations without a seam at the first column. */
+  template <int N> static Wave wave(float u, uint32_t key) {
+    const float p = N * u;
+    const int i = static_cast<int>(p);
+    const float f = p - i;
+    const auto point = [&](int k) {
+      return 2.0f * math::hash01(k % N, key) - 1.0f;
+    };
+    const float a = point(i + N - 1), b = point(i), c = point(i + 1),
+                d = point(i + 2);
+    const float l = 0.5f * (c - a);
+    const float m = 0.5f * (a - 2.0f * b + c);
+    const float n = (d - a + 3.0f * (b - c)) / 6.0f;
+    return {(a + 4.0f * b + c) / 6.0f + f * (l + f * (m + f * n)),
+            l + f * (2.0f * m + f * 3.0f * n)};
+  }
+
+  /** @brief Column coefficients shared by the clipped rows. */
+  struct Column {
+    float front;   ///< Fractional screen row of the edge.
+    float offset;  ///< Source row offset at the edge.
+    float lag;     ///< Change in offset toward the interior.
+    float pull;    ///< Lateral motion in radians.
+    bool incoming; ///< Whether occupied rows are above the front.
+
+    /** @param y Destination row.
+     * @return Whether this row belongs to the sheet. */
+    bool contains(int y) const {
+      return incoming
+                 ? y <= front
+                 : y >= front && !(math::DisplayGeometry<H>::HAS_SOUTH_POLE &&
+                                   y == H - 1);
+    }
+
+    /** @param y Destination row covered by the sheet.
+     * @param ct Cosine of destination longitude.
+     * @param st Sine of destination longitude.
+     * @return Unit direction in the original artwork. */
+    math::Vector source(int y, float ct, float st) const {
+      // Beyond half a display height from the edge the material moves as
+      // one piece. The maximum row gradient of the correction is < 0.94.
+      const float rim =
+          std::max(0.0f, 1.0f - fabsf(y - front) * (2.0f / (H - 1)));
+      const float row = y + offset + lag * (1.0f - rim * rim);
+      const int i = std::clamp(static_cast<int>(row), 0, H - 2);
+      const float f = row - i;
+      const float sp =
+          Lut::sin_phi[i] + f * (Lut::sin_phi[i + 1] - Lut::sin_phi[i]);
+      const float cp =
+          Lut::cos_phi[i] + f * (Lut::cos_phi[i + 1] - Lut::cos_phi[i]);
+      // Spread the tip, pinch the neck and relax into the body. Rotate
+      // by a small angle and normalize the interpolated ray.
+      const float angle = pull * rim * (2.6f * rim - 1.6f);
+      const float c = 1.0f - 0.5f * angle * angle;
+      const float s = angle * (1.0f - angle * angle / 6.0f);
+      // At H >= 64, adjacent directions are at most pi/63 apart.
+      // One reciprocal-square-root refinement leaves < 3e-7 norm error.
+      const float norm2 = sp * sp + cp * cp;
+      const float inv = H >= 64 ? 1.5f - 0.5f * norm2 : 1.0f / sqrtf(norm2);
+      return math::Vector((sp * inv) * (ct * c - st * s), cp * inv,
+                          (sp * inv) * (st * c + ct * s));
+    }
+  };
+
+  /** @param x Global display column.
+   * @return Inverse flow along this slice of the moving edge. */
+  Column column(int x) const {
+    const float u = static_cast<float>(x) / W;
+    const Wave body = wave<9>(u, seed);
+    const Wave detail = wave<19>(u, seed ^ 0xb5297a4du);
+    const float mix = 0.38f - 0.29f * viscosity;
+    const float h = body.height + mix * (detail.height - body.height);
+    const float slope = body.slope + mix * (detail.slope - body.slope);
+    const float bulge = h * (1.5f - 0.5f * h * h);
+    const float lag = spread * bulge * (H - 1);
+    const float front = travel * (H - 1) + lag;
+    return {front, incoming ? H - 1 - front : -front, lag,
+            (incoming ? 0.38f : -0.38f) * spread * slope, incoming};
+  }
+};
+
 /** @brief Per-draw polar displacement, independent of the shader's pose.
  * @tparam W Display width.
  * @tparam H Display height. */
-template <int W, int H> struct PolarRows {
+template <int W, int H> struct CrumbleRows {
   /// Trigonometric samples at physical pixel centers.
   using Lut = math::TrigLUT<W, H>;
   /// Display latitude bounds and pole coverage.
   using Geometry = math::DisplayGeometry<H>;
 
   bool incoming;   ///< True while the new preset falls into place.
-  bool melt;       ///< True for the continuous sheet, false for grains.
-  float time;      ///< Absolute descent progress.
-  float amplitude; ///< Melt travel or Crumble noise strength.
+  float time;      ///< Descent clock.
+  float amplitude; ///< Grain noise strength.
   uint32_t seed;   ///< Preset edge hash.
 
-  /** @brief Prepares one descent draw.
-   * @param sheet Whether the departure is Melt.
-   * @param t Descent progress in [0, 1].
-   * @param control Viscosity for Melt, noise for Crumble.
+  /** @param t Descent progress in [0, 1].
+   * @param control Noise strength.
    * @param edge_seed Preset edge hash.
    * @param entering Whether the target is falling into place. */
-  PolarRows(bool sheet, float t, float control, uint32_t edge_seed,
-            bool entering = false)
-      : incoming(entering), melt(sheet), time(t),
-        amplitude(sheet ? t * t * (1.0f - 0.75f * control * (1.0f - t))
-                        : control),
-        seed(edge_seed) {}
-
-  /** @brief Inverse Melt map along one physical meridian. */
-  struct MeltRows {
-    float front;   ///< Leading or trailing edge of this stream, in radians.
-    bool incoming; ///< True for the leading edge.
-    float inverse_scale; ///< Source radians per destination radian.
-
-    /** @param y Output row.
-     * @return Source polar angle in radians. */
-    float source_phi(int y) const {
-      const float delta = math::y_to_phi<H>(y) - front;
-      return (incoming ? Geometry::SOUTH_PHI : Geometry::NORTH_PHI) +
-             delta * inverse_scale;
-    }
-
-    /** @param y Output row.
-     * @return Whether the sheet covers the row outside the polar sink. */
-    bool contains(int y) const {
-      const float phi = math::y_to_phi<H>(y);
-      if (incoming)
-        return front >= Geometry::SOUTH_PHI || phi <= front;
-      return !(Geometry::HAS_SOUTH_POLE && y == H - 1) && phi >= front;
-    }
-  };
-
-  /** @param x Display column.
-   * @return Inverse latitude map for the column. */
-  MeltRows melt_column(int x) const {
-    const int column = (x + seed % W) % W;
-    const float n = Pattern::sample_sphere_lut(
-        Pattern::polar_noise(),
-        math::Vector(Lut::cos_theta(column), 0.0f, Lut::sin_theta[column]));
-    const float flow = std::clamp(0.5f + 0.5f * n, 0.0f, 1.0f);
-    const float d = amplitude * (1.0f + 2.65f * flow * flow);
-    if (incoming) {
-      // The leading edge carries the bottom of the new image. Each
-      // stretched stream relaxes to its original length as it lands.
-      if (d >= 1.0f)
-        return {Geometry::SOUTH_PHI, true, 1.0f};
-      const float span = Geometry::SOUTH_PHI - Geometry::NORTH_PHI;
-      return {Geometry::NORTH_PHI + span * d, true,
-              1.0f / (1.0f + 1.5f * (1.0f - d))};
-    }
-    const float scale = 1.0f + 1.5f * d;
-    return {math::PI_F * d + Geometry::NORTH_PHI * scale, false, 1.0f / scale};
-  }
+  CrumbleRows(float t, float control, uint32_t edge_seed, bool entering = false)
+      : incoming(entering), time(t), amplitude(control), seed(edge_seed) {}
 
   /** @return Stable mix of neighboring clumps and individual grains. */
   float jitter(int x, int y) const {

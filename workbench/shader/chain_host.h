@@ -317,9 +317,12 @@ public:
     if (const float t = departure.descent();
         departure.polar() && (departure.adopted ? t < 1.0f : t > 0.0f)) {
       canvas.fill_display_clip(Pixel{});
-      mapped(Scan::PolarRows<W, H>(
-          departure.kind == ShaderChainDeparture::Kind::MELT, t,
-          departure.control, departure.seed, departure.adopted));
+      if (departure.kind == ShaderChainDeparture::Kind::MELT)
+        mapped(Scan::MeltRows<W, H>(t, departure.control, departure.seed,
+                                    departure.adopted));
+      else
+        mapped(Scan::CrumbleRows<W, H>(t, departure.control, departure.seed,
+                                       departure.adopted));
     } else if (preview_height < 1.0f) {
       mapped(Scan::CollapseRows<W, H>(preview_height));
     } else if (temporal) {
