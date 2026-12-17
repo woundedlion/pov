@@ -812,6 +812,7 @@ writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 | `ShaderChainBindings.setShaderChain(entries)` → `{status, code, entryIndex}` | Program the loaded `ShaderChain` effect with an ordered `[{instance, operator}]` array — the chain's shape and nothing else, no values and no family tags. The result is a plain JS object whose primary `status` is a `Module.ChainStatus` enum member (`OK` on commit). `code` is its compatibility string (`"APPLIED"` on commit, otherwise the refusal name), with `entryIndex` naming the offending entry and `-1` a whole-chain refusal. `APPLIED` has already rebuilt the parameter definitions (named `instance.field-id`) and bumped `getParamGeneration()` by the time it returns, so the caller applies preset values by name straight after. A refusal commits no program, definition, generation, or instance-state changes; side effects of caller accessors during payload cloning are not rolled back |
 | `ShaderChainBindings.setShaderChainParameters(entries)` → `ParamSetResult` | Atomically apply `[{name, value}]` after final-state validation. Returns `APPLIED`, or `MALFORMED_PAYLOAD`, `TOO_LONG`, `NO_EFFECT`, `UNKNOWN_PARAM`, `READONLY`, `NON_FINITE`, or `INADMISSIBLE`; a refusal commits no values |
 | `ShaderChainBindings.clearShaderChainHistory()` | Discard the previous endpoint after a preview seek so the next draw samples the current frame in every column. A stale handle has no effect. |
+| `ShaderChainBindings.setShaderChainDepartureParameters(entries, edge, morph, modulations, palette)` → `ParamSetResult` | Apply one [timed departure](https://github.com/woundedlion/pov/blob/master/docs/specs/polar_preset_departures.md) with its edge IDs, outgoing motion, evaluation and optional morphs. Evaluation zero primes a frozen or polar source. |
 | `ShaderChainBindings.setShaderChainSegueParameters(entries, opacity, heightScale)` → `ParamSetResult` | Apply endpoint values and preview a fade or equatorial collapse. Both scales range from zero to one. |
 | `ShaderChainBindings.setShaderChainTransitionParameters(entries)` → `ParamSetResult` | Apply named preview writes with numeric values or explicit blends. |
 | `ShaderChainBindings.setShaderChainSourceMorphParameters(entries, morph)` → `ParamSetResult` | Apply named preview writes with an authored planar source morph frame. |
@@ -1568,6 +1569,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   │   ├── radial_surface_math.h  Chart arithmetic and bounded angle evaluation
 │   │   │   ├── radial_surface_renderer.h  Column-time hemisphere surface shader
 │   │   │   ├── radial_surface_types.h  Surface colors and optional work counters
+│   │   │   ├── polar_rows.h      Crumble landings and inverse Melt latitudes
 │   │   │   ├── pullback_chain.h  Scans pulled back through moving world stages
 │   │   │   ├── branch_forest.h   Scan::BranchForest polyline rasterizer for BranchGrowth Scan blocks
 │   │   │   └── raster_support.h  Scan admission, shape certificates and shader validation
