@@ -40,7 +40,7 @@ import tempfile
 import fab_gates
 from revision_policy import DEFAULT_REVISION
 import sexp
-from kicad_common import F, circle_arc, kicad_cli, net_name_resolver, property_value
+from kicad_common import F, circle_arc, kicad_cli, net_name_resolver, property_value, title_block_revision
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CANDIDATES = os.path.join(os.path.dirname(HERE), DEFAULT_REVISION, "candidates")
@@ -155,9 +155,8 @@ def _read_candidate(path):
             root = sexp.parse_one(fh.read())
     except (OSError, ValueError) as error:
         raise ValueError(f"{path}: {error}") from error
-    title = F(root, "title_block")
-    revision = field(title[0], "rev") if title else None
-    if not revision:
+    revision = title_block_revision(root)
+    if revision is None:
         raise ValueError(f"{path}: no title_block rev")
     if revision == "1.3":
         raise ValueError(f"{path}: rev 1.3 prototype has no validated differential-bus scoring model")

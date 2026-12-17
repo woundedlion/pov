@@ -119,6 +119,15 @@ def F(n, k):
     return [c for c in n if isinstance(c, list) and c and c[0] == k]
 
 
+def title_block_revision(root):
+    """Revision from the first title block, or None if missing or empty."""
+    blocks = F(root, "title_block")
+    rev = sexp.val(blocks[0], "rev", []) if blocks else []
+    if len(rev) != 1 or not isinstance(rev[0], str) or not rev[0].strip():
+        return None
+    return str(rev[0])
+
+
 def iter_netlist_nets(root):
     """Yield each named net and its (reference, pin) pairs in file order."""
     for block in F(root, "nets"):

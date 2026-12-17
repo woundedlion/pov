@@ -260,6 +260,15 @@ class EmptyScanTests(unittest.TestCase):
                 with self.subTest(status=status), contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(shorts.main([str(path)]), status)
 
+    def test_main_reports_missing_or_empty_revision_as_input_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "unversioned.kicad_sch"
+            for title in ("", "(title_block)", "(title_block (rev))", '(title_block (rev ""))'):
+                path.write_text(f"(kicad_sch {title})", encoding="utf-8")
+                with self.subTest(title=title), contextlib.redirect_stderr(io.StringIO()) as stderr:
+                    self.assertEqual(shorts.main(["--revision", "1.2", str(path)]), 2)
+                    self.assertIn("no title_block rev", stderr.getvalue())
+
     def test_main_exits_two_on_a_file_holding_no_document(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "blank.kicad_sch"

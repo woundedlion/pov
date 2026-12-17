@@ -10,18 +10,9 @@ import sexp  # noqa: E402
 from kicad_env import read  # noqa: E402
 from committed_boards import committed_project  # noqa: E402
 from constraints import SCHEMATIC_REVISIONS  # noqa: E402
-from kicad_common import F  # noqa: E402
+from kicad_common import title_block_revision  # noqa: E402
 
 SILK = re.compile(r"^Phantasm Rev (\S+)$")
-
-
-def title_block_rev(path):
-    root = read(path)
-    for block in F(root, "title_block"):
-        rev = sexp.val(block, "rev")
-        if rev:
-            return str(rev[0])
-    return None
 
 
 def silk_revisions(board):
@@ -52,8 +43,8 @@ class RevisionTests(unittest.TestCase):
                 project = committed_project(revision)
                 board = project / "phantasm.kicad_pcb"
                 self.assertEqual(silk_revisions(board), [revision])
-                self.assertEqual(title_block_rev(board), revision)
-                self.assertEqual(title_block_rev(project / "phantasm.kicad_sch"), revision)
+                self.assertEqual(title_block_revision(read(board)), revision)
+                self.assertEqual(title_block_revision(read(project / "phantasm.kicad_sch")), revision)
 
 if __name__ == "__main__":
     unittest.main()

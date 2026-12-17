@@ -4,7 +4,7 @@ import argparse
 import sys
 import constraints
 import sexp
-from kicad_common import F, property_value
+from kicad_common import F, property_value, title_block_revision
 
 # Power flags mark a rail as driven for ERC; they adopt whatever net they sit on
 # and never form one, so they are removed before counting nets in a group.
@@ -148,9 +148,9 @@ def main(argv=None):
         with open(path, encoding="utf-8") as fh:
             root = sexp.parse_one(fh.read())
         if args.revision:
-            blocks = [node for node in root if isinstance(node, list) and node
-                      and node[0] == "title_block"]
-            revision = str(sexp.val(blocks[0], "rev", [""])[0]) if blocks else ""
+            revision = title_block_revision(root)
+            if revision is None:
+                raise ValueError("no title_block rev")
             if revision != args.revision:
                 raise ValueError(f"schematic revision {revision} does not match requested {args.revision}")
         conflicts, bridges = analyze(root)
