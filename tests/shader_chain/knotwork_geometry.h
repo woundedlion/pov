@@ -2033,6 +2033,7 @@ inline void test_shader_chain_knotwork_medallion_cull() {
   const auto &table = *prepared.table;
   const auto &ornament = *prepared.vertex_weave;
   FaceWeave::Lines lines{};
+  int total_found = 0;
   for (int f = 0; f < table.face_count; ++f) {
     const auto &face = table.faces[f];
     const auto &weave = *prepared.weaves[prepared.face_weave[f]];
@@ -2057,9 +2058,11 @@ inline void test_shader_chain_knotwork_medallion_cull() {
         for (int i = 0; i < hits.count; ++i)
           recorded += (hits.visits[i].ribbon & 0x7fff) == offset * bands + s;
         HS_EXPECT_EQ(found, recorded);
+        total_found += found;
       }
     }
   }
+  HS_EXPECT_GT(total_found, 0);
 }
 
 /** @brief Vertex ornament crossings alternate over and under, and their

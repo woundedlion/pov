@@ -47,7 +47,7 @@ inline void test_polyline_single_member_matches_line() {
     const bool ph = poly.template get_horizontal_intervals<W, H>(
         y, [&](float s, float e) { SDF::push_interval(ps, s, e); });
     HS_EXPECT_EQ(ph, lh);
-    HS_EXPECT_EQ(ps.size(), ls.size());
+    HS_EXPECT_SIZE_OR_RETURN(ps, ls.size());
     for (size_t i = 0; i < ls.size(); ++i) {
       HS_EXPECT_EQ(ps[i].start, ls[i].start);
       HS_EXPECT_EQ(ps[i].end, ls[i].end);

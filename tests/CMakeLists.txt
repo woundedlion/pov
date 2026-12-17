@@ -527,6 +527,15 @@ _hs_sanitize(dodecahedral_group_gen)
 add_test(NAME unit_dodecahedral_group_golden
     COMMAND dodecahedral_group_gen --check ${HS_ROOT}/core/math/dodecahedral_group_tables.h)
 
+add_executable(polar_noise_gen ${HS_ROOT}/tools/gen_polar_noise.cpp)
+target_include_directories(polar_noise_gen PRIVATE ${HS_ENGINE_INCLUDES})
+target_link_libraries(polar_noise_gen PRIVATE hs_host_abi)
+target_compile_options(polar_noise_gen PRIVATE -fno-fast-math -ffp-contract=off)
+_hs_warnings(polar_noise_gen)
+_hs_sanitize(polar_noise_gen)
+add_test(NAME unit_polar_noise_golden
+    COMMAND polar_noise_gen --check ${HS_ROOT}/core/pattern/polar_noise.h)
+
 # Pin hardware/pov_segment_map.json against hardware/pov_segment_map.h, emitted
 # from a TU compiled against the header.
 add_executable(pov_segment_map_gen ${HS_ROOT}/tools/pov_segment_map_export.cpp)

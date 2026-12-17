@@ -60,7 +60,9 @@ inline int run_scan_tests() {
   HS_RUN(test_shader_respects_clip_band);
   HS_RUN(test_shader_polar_segments);
   HS_RUN(test_shader_crumble_coverage);
-  HS_RUN(test_shader_polar_coordinates);
+  HS_RUN(test_shader_crumble_motion);
+  HS_RUN(test_shader_crumble_acceleration);
+  HS_RUN(test_shader_melt_coordinates);
   HS_RUN(test_shader_melt_flow);
   HS_RUN(test_melt_interior_sampling);
   HS_RUN(test_ssaa_grid_sample_positions);

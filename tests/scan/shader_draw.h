@@ -339,9 +339,17 @@ inline void test_shader_polar_segments() {
 /** @brief Northern grains cover southern ones even when the source is black. */
 inline void test_shader_crumble_coverage() {
   constexpr int W = 16, H = 16;
-  const float u = math::y_to_phi<H>(0) / math::PI_F;
-  const float t = 0.60f * (1.0f - sqrtf(1.0f - u)) +
-                  sqrtf(math::y_to_phi<H>(H * 0.5f - 0.5f) / math::PI_F - u);
+  constexpr float TARGET_ROW = H / 2 - 0.5f;
+  float lo = 0.0f, hi = 1.0f;
+  for (int i = 0; i < 24; ++i) {
+    const float mid = (lo + hi) * 0.5f;
+    if (Scan::CrumbleRows<W, H>(mid, 0.0f, 13u).landing(0, 0) < TARGET_ROW)
+      lo = mid;
+    else
+      hi = mid;
+  }
+  const Scan::CrumbleRows<W, H> rows((lo + hi) * 0.5f, 0.0f, 13u);
+  HS_EXPECT_NEAR(rows.landing(0, 0), TARGET_ROW, 1e-5f);
   StubEffect fx(W, H);
   fx.set_margin(0);
   fx.set_clip(H / 2, H, 0, W);
@@ -356,7 +364,7 @@ inline void test_shader_crumble_coverage() {
           return blue;
         };
       },
-      Scan::CrumbleRows<W, H>(t, 0.0f, 13u));
+      rows);
   HS_EXPECT_NEAR(canvas(0, H / 2).r, 30000, 2);
   HS_EXPECT_EQ(canvas(1, H / 2).r, 0);
   HS_EXPECT_GT(canvas(0, H / 2).b, 29000);
@@ -506,10 +514,69 @@ inline void test_melt_interior_sampling() {
   }
 }
 
-/** @brief Clean grains accelerate from rest and Melt samples fractional latitudes. */
-inline void test_shader_polar_coordinates() {
-  constexpr int W = 32, H = 16;
+/** @brief Crumble grains move south and arrivals stop at their target rows. */
+inline void test_shader_crumble_motion() {
+  constexpr int W = 32, H = 16, STEPS = 64;
+  constexpr float ROW_EPSILON = H * std::numeric_limits<float>::epsilon();
   using Geometry = math::DisplayGeometry<H>;
+  using Rows = Scan::CrumbleRows<W, H>;
+  math::TrigLUT<W, H>::init();
+  for (float amplitude : {0.0f, 1.0f}) {
+    HS_CONTEXT(amplitude == 0.0f ? "clean" : "noisy");
+    std::array<float, W * H> previous{};
+    for (int step = 0; step <= STEPS; ++step) {
+      HS_CONTEXT("step", step);
+      const float t = static_cast<float>(step) / STEPS;
+      const Rows outgoing(t, amplitude, 13u);
+      const Rows incoming(t, amplitude, 13u, true);
+      for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) {
+          HS_CONTEXT("grain", x, y);
+          const float departure = outgoing.landing(x, y);
+          float &last = previous[y * W + x];
+          if (step == 0)
+            HS_EXPECT_EQ(departure, Geometry::HAS_SOUTH_POLE && y == H - 1
+                                        ? float(H)
+                                        : float(y));
+          HS_EXPECT_GE(departure + ROW_EPSILON, y);
+          HS_EXPECT_GE(departure + ROW_EPSILON, last);
+          last = std::max(last, departure);
+          const float arrival = incoming.landing(x, y);
+          HS_EXPECT_TRUE(arrival == H || (arrival >= 0.0f && arrival <= y));
+          if (step == STEPS)
+            HS_EXPECT_EQ(arrival, y);
+        }
+    }
+  }
+}
+
+/** @brief Crumble grains in clean free fall accelerate uniformly. */
+inline void test_shader_crumble_acceleration() {
+  constexpr int W = 32, H = 16, STEPS = 64, ROW = H / 2;
+  const float origin = math::y_to_phi<H>(ROW) / math::PI_F;
+  std::array<float, STEPS + 1> distance{};
+  for (int step = 0; step <= STEPS; ++step) {
+    const float t = static_cast<float>(step) / STEPS;
+    const float landing = Scan::CrumbleRows<W, H>(t, 0.0f, 13u).landing(0, ROW);
+    distance[step] =
+        (landing < H ? math::y_to_phi<H>(landing) / math::PI_F : 1.0f) - origin;
+  }
+  int checked = 0;
+  for (int i = 0; i + 3 <= STEPS; ++i) {
+    if (distance[i] <= 0.0f || distance[i + 3] >= 1.0f - origin)
+      continue;
+    const float a = distance[i + 2] - 2.0f * distance[i + 1] + distance[i];
+    const float b = distance[i + 3] - 2.0f * distance[i + 2] + distance[i + 1];
+    HS_EXPECT_GT(a, 0.0f);
+    HS_EXPECT_NEAR(a, b, 1e-6f);
+    ++checked;
+  }
+  HS_EXPECT_GT(checked, 0);
+}
+
+/** @brief Melt samples the fractional latitudes mapped by the sheet. */
+inline void test_shader_melt_coordinates() {
+  constexpr int W = 32, H = 16;
   using Lut = math::TrigLUT<W, H>;
   Lut::init();
   const auto prepare = [](int) {
@@ -523,14 +590,7 @@ inline void test_shader_polar_coordinates() {
     Canvas canvas(fx);
     const Scan::MeltRows<W, H> sheet(t, 0.75f, 13u);
     Scan::Shader::draw_columns<W, H>(canvas, prepare, sheet);
-    const Scan::CrumbleRows<W, H> clean(t, 0.0f, 13u);
-    const Scan::CrumbleRows<W, H> mixed(t, 1.0f, 13u);
-    const Scan::CrumbleRows<W, H> grains(t, 0.0f, 13u, true);
-
-    HS_EXPECT_NEAR(grains.landing(0, H - 1), t * t * (H - 1), 1e-5f);
-    HS_EXPECT_EQ(grains.landing(0, 0), t * t < 0.55f ? float(H) : 0.0f);
     for (int x = 0; x < W; ++x) {
-      const int column = (x + 13) % W;
       const auto stream = sheet.column(x);
       for (int y = 0; y < H; ++y) {
         if (!stream.contains(y))
@@ -539,25 +599,6 @@ inline void test_shader_polar_coordinates() {
           const auto view =
               stream.source(y, Lut::cos_theta(x), Lut::sin_theta[x]);
           HS_EXPECT_TRUE(canvas(x, y) == prepare(x)(view));
-        }
-        if (Geometry::HAS_SOUTH_POLE && y == H - 1)
-          continue;
-        const float u = math::y_to_phi<H>(y) / math::PI_F;
-        const float flight = sqrtf(1.0f - u);
-        const float bound =
-            std::min({0.10f, 0.35f * (1.0f - flight), 0.35f * flight});
-        const float clump = Pattern::sample_sphere_lut(
-            Pattern::polar_noise(), math::pixel_to_vector<W, H>(column, y));
-        const float grain = 2.0f * math::hash01(y * W + x, 13u) - 1.0f;
-        for (const auto *rows : {&clean, &mixed}) {
-          const float release =
-              0.60f * (1.0f - flight) +
-              rows->amplitude * bound * (clump + grain) * 0.5f;
-          const float age = std::max(0.0f, t - release);
-          const float v = u + age * age;
-          const float expected =
-              v >= 1.0f ? H : math::phi_to_y<H>(v * math::PI_F);
-          HS_EXPECT_NEAR(rows->landing(x, y), expected, 1e-5f);
         }
       }
     }

@@ -75,7 +75,8 @@ inline void test_four_stroke_roles() {
           static_cast<float>(std::cos(phi) * dir.x + std::sin(phi) * dir.y);
       const double expected =
           std::cos((deg - degrees) * std::numbers::pi / 180);
-      const double weight = std::max((std::abs(expected) - 0.05) / 0.95, 0.0);
+      const double weight =
+          std::max((std::abs(expected) - DEADBAND) / (1.0 - DEADBAND), 0.0);
       const auto pixel = shade(base, {true, 0, s}, beat, controls);
       HS_EXPECT_NEAR(pixel.r, 1000 + (expected > 0 ? 30000 : -600) * weight,
                      1.0);
@@ -119,7 +120,8 @@ inline void test_four_stroke_roles() {
                          controls) == beat.fill);
     HS_EXPECT_TRUE(shade(base, {true, width - 0.5f, 1}, beat, controls) ==
                    beat.leading);
-    HS_EXPECT_TRUE(shade(base, {true, 0, -0.05f}, beat, controls) == beat.fill);
+    HS_EXPECT_TRUE(shade(base, {true, 0, -DEADBAND}, beat, controls) ==
+                   beat.fill);
   }
   HS_EXPECT_TRUE(shade(base, {false, 0, 1}, beat, controls) == base);
   controls.strength = 0;

@@ -656,7 +656,9 @@ inline void test_pattern_sphere_cell_admission() {
       HS_EXPECT_TRUE(!SphereCells::valid(rejected));
     }
   }
-  params.count = 129.0f;
+  params.count = static_cast<float>(SphereCells::MAX_CELLS);
+  HS_EXPECT_TRUE(SphereCells::valid(params));
+  params.count += 1.0f;
   HS_EXPECT_TRUE(!SphereCells::valid(params));
   params.count = 42.0f;
   params.layout = 255;
