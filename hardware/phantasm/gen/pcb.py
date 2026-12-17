@@ -180,13 +180,14 @@ def main(unplaced=False, force=False, force_teensy_library=False,
     pretty, mod_path, mod_text, existing_mod_text = prepare_teensy_library(
         ctx, force_teensy_library)
     outpath = os.path.join(out, placement.outfile)
-    os.makedirs(os.path.dirname(outpath), exist_ok=True)
-    atomic_write_text(outpath, text)
     project_path = os.path.splitext(outpath)[0] + ".kicad_pro"
     with open(sch, encoding="utf-8") as f:
         root_uuid = sexp.val(sexp.parse_one(f.read()), "uuid", [""])[0]
-    schematic_generator.write_project(project_path, root_uuid, unplaced=unplaced)
+    project_data = schematic_generator.project_text(project_path, root_uuid, unplaced=unplaced)
 
+    os.makedirs(os.path.dirname(outpath), exist_ok=True)
+    atomic_write_text(outpath, text)
+    atomic_write_text(project_path, project_data)
     write_footprint_library(ctx, pretty, mod_path, mod_text, existing_mod_text)
     print(f"wrote {placement.outfile}  footprints:{len(foot_nodes)} nets:{len(netid)} length:{fmt(placement.length)}mm")
 

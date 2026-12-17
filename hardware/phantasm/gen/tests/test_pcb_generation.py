@@ -38,7 +38,7 @@ import sexp             # noqa: E402
 from committed_boards import committed_board  # noqa: E402
 from kicad_env import (  # noqa: E402
     GENERATES, GENERATES_REASON, assert_board_id_label, board_nets, footprint_pose,
-    footprints_by_ref, generate, pad_position, read, zone_polygon,
+    footprints_by_ref, generate, generate_schematic, pad_position, read, zone_polygon,
 )
 from courtyard_bounds import courtyard_box  # noqa: E402
 from kicad_common import F, export_netlist, is_copper_pour, kicad_cli, rotate_point  # noqa: E402
@@ -135,6 +135,28 @@ class OverwriteProtectionTests(unittest.TestCase):
                     with self.assertRaisesRegex(SystemExit, "refusing to overwrite"):
                         pcb.main(unplaced=unplaced)
                 self.assertEqual(target.read_bytes(), b"existing routed board\n")
+
+    @unittest.skipUnless(GENERATES, GENERATES_REASON)
+    def test_malformed_project_preserves_existing_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            generate_schematic(directory)
+            root = Path(directory)
+            board_path = root / pcb.UNPLACED_FILE
+            footprint = root / "phantasm.pretty" / "Teensy4.0.kicad_mod"
+            footprint.parent.mkdir()
+            original = {
+                board_path: b"existing board\n",
+                board_path.with_suffix(".kicad_pro"): b"{",
+                footprint: b"existing footprint\n",
+            }
+            for path, data in original.items():
+                path.write_bytes(data)
+            with self.assertRaises(json.JSONDecodeError):
+                pcb.main(unplaced=True, force=True, force_teensy_library=True,
+                         output_dir=directory)
+            for path, data in original.items():
+                self.assertEqual(path.read_bytes(), data, str(path))
+            self.assertFalse((root / "fp-lib-table").exists())
 
 
 class TerminalFootprintTests(unittest.TestCase):
