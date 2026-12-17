@@ -375,11 +375,7 @@ protected:
     bool holding() const { return active && freeze_outgoing && !adopted; }
 
     /** @return Local clock for either polar fall, otherwise zero. */
-    float descent() const {
-      if (!active || !polar || elapsed_frames <= 2)
-        return 0.0f;
-      return eased;
-    }
+    float descent() const { return active && polar ? eased : 0.0f; }
   };
 
   /**

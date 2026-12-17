@@ -96,7 +96,7 @@ struct ShaderChainDeparture {
 
   /// @return Local clock for either polar fall.
   float descent() const {
-    if (!polar() || evaluation <= 2)
+    if (!polar())
       return 0.0f;
     return Segue::Preset::polar_progress(evaluation, duration, easing);
   }
