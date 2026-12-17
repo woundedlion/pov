@@ -67,13 +67,12 @@ def code_span_ranges(line: str) -> Iterator[tuple[int, int, str]]:
         while end_run < len(line) and line[end_run] == "`":
             end_run += 1
         marker = line[index:end_run]
-        close = line.find(marker, end_run)
-        if close == -1:
+        close = re.compile(r"(?<!`)" + marker + r"(?!`)").search(line, end_run)
+        if close is None:
             index = end_run
             continue
-        end = close + len(marker)
-        yield index, end, line[end_run:close].strip()
-        index = end
+        yield index, close.end(), line[end_run:close.start()].strip()
+        index = close.end()
 
 
 def _mask_block(lines: list[tuple[int, str]]) -> Iterator[VisibleLine]:

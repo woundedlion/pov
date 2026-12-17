@@ -84,6 +84,13 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertEqual(lines[0].spans, ("foo --bar",))
         self.assertEqual(lines[1].spans, ("baz",))
 
+    def test_longer_backtick_run_does_not_close_a_code_span(self):
+        source = PurePosixPath("README.md")
+        text = "Use `` ``` [ignored](inside.md) `` then [x](gone.md) and `y`."
+        issues = dc.check_text(source, text, {source})
+        self.assertEqual(len(issues), 1)
+        self.assertIn("gone.md", issues[0].message)
+
     def test_code_spans_stop_at_block_boundaries(self):
         source = PurePosixPath("README.md")
         for boundary in ("\n", "```\n```\n", "## Heading\n", "| row |\n", "- ", "1. "):
