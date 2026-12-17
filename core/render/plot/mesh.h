@@ -815,11 +815,15 @@ struct Mesh {
     size_t count = 0;
     int tail_source = -1;
     uint16_t tail_slot = 0;
+    uint16_t reserved = 0;
 
     template <typename Store, typename Flush>
     HS_HOT_INLINE void append(Edge source, const Store &store,
                               const Flush &flush) {
-      if (count + (tail_source == source.u ? 1 : 2) > Capacity)
+      const size_t next = count + (tail_source == source.u ? 1 : 2);
+      HS_AUDIT_CHECK(reserved == 0 || next <= reserved,
+                     "column chain exceeds reserved vertices");
+      if (next > Capacity)
         flush();
       uint16_t head;
       if (tail_source == source.u) {
@@ -855,15 +859,19 @@ struct Mesh {
       return std::get<I>(attributes)[slot];
     }
 
-    /** @brief Starts a separate chain, flushing when its vertices do not fit.
+    /** @brief Reserves a separate chain before clipping or routing its edges.
      * @tparam Flush Callable that draws and empties this chunk.
-     * @param vertices Maximum additional vertices; zero allows edgewise flushes.
-     * @param flush Chunk draw operation. */
+     * @param vertices Unclipped vertex count, at most Capacity.
+     * @param flush Chunk draw operation.
+     * @details Reservation uses source vertices, including vertices omitted by
+     * clipping or point routing. All chains in the batch must reserve. */
     template <typename Flush>
-    HS_HOT_INLINE void begin_chain(size_t vertices, const Flush &flush) {
+    HS_HOT_INLINE void reserve_chain(size_t vertices, const Flush &flush) {
       HS_AUDIT_CHECK(vertices <= Capacity);
-      if (count + vertices > Capacity)
+      HS_AUDIT_CHECK(count <= reserved);
+      if (reserved + vertices > Capacity)
         flush();
+      reserved += static_cast<uint16_t>(vertices);
       tail_source = -1;
     }
 
@@ -945,6 +953,7 @@ struct Mesh {
                              const ColumnDrawSetup<W, H> &setup,
                              const Shade &shade,
                              const GeometryCallback &geometry, float bound) {
+      reserved = 0;
       if (count == 0)
         return;
       auto shader = [this, shade](const math::Vector &, Fragment &f, float time)

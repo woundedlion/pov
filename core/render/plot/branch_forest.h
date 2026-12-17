@@ -393,6 +393,7 @@ struct BranchForest {
                                      bool is_last_piece) HS_HOT_INLINE {
                 piece_len = unpack_piece_tip_to_root<true>(
                     forest, *b, slice, lo, hi, work.births_tmp, decoded);
+                chunk.reserve_chain(piece_len, flush);
 
                 for (size_t k = 0; k < piece_len; ++k) {
                   const DecodedNode &dn = decoded[k];
@@ -402,8 +403,6 @@ struct BranchForest {
                   world[k] = EdgeWorldsheet::normalize(end_pose.apply(dn.pos));
                   attrs[k] = node_attr(base_attr, frame_start_q8, dn);
                 }
-
-                chunk.begin_chain(hi == slice.vis_end ? piece_len : 0u, flush);
 
                 auto store = [&](size_t slot, size_t source) HS_HOT_INLINE {
                   chunk.position(slot) = sources[source];

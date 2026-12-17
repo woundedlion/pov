@@ -779,7 +779,7 @@ private:
                     auto &draw) HS_HOT_INLINE {
       auto &chunk = draw.chunk;
       static_assert(TRAIL_POINTS <= COLUMN_CHUNK_VERTICES,
-                    "a whole trail must fit one begin_chain");
+                    "a whole trail must fit one column chunk");
       auto *trail = scratch_arena_a.allocate_n<TrailVertex>(TRAIL_POINTS);
       auto *starts = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
       auto *warped = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
@@ -839,6 +839,9 @@ private:
                                : 0.0f;
         const float motion = stretch * turn + 2.0f * shift;
         const float pad = motion + spin;
+        chunk.reserve_chain(static_cast<size_t>(points), flush);
+        // The capture uses this bound to choose the vertex path approximation.
+        chunk_motion = fmaxf(chunk_motion, motion);
         prepare_trail_sources(p, trail_len, points, warped_frame, end_warp,
                               end_pose, trail, warped, world);
         if (cull.rejects_chain(world, points, pad))
@@ -853,12 +856,6 @@ private:
                                  turn, speed, palette, warped_frame,
                                  moving_warp, start_warp, start_pose, warped,
                                  trail, starts);
-        chunk.begin_chain(static_cast<size_t>(points), flush);
-        chunk_motion = fmaxf(chunk_motion, motion);
-        auto flush_edge = [&]() HS_HOT_INLINE {
-          flush();
-          chunk_motion = motion;
-        };
         for (int j = points - 1; j > 0; --j) {
           if (!(visible & (1u << j)))
             continue;
@@ -868,7 +865,7 @@ private:
               STEADY_POINTS,
               [&](float s)
                   HS_HOT_INLINE { return shade(trail[j], trail[j - 1], s); },
-              store, flush_edge,
+              store, flush,
               (!moving_warp && trail[j].turn == 0.0f) ? &end_to_start : nullptr,
               true);
         }

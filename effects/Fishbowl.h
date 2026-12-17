@@ -16,6 +16,7 @@
 #include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 #include "core/control/choreography.h"
+#include <algorithm>
 #include <array>
 #include <string_view>
 
@@ -542,13 +543,13 @@ private:
     draw.geometry.evaluate = chord_position;
     auto flush = [&]() HS_HOT_INLINE { draw.flush(coordinate, color, bound); };
 
-    // Count edges before culling to keep point and column blends in the same
-    // order for every clip. Each edge can use two chunk vertices.
-    constexpr size_t EDGES_PER_CHUNK = COLUMN_CHUNK_VERTICES / 2;
-    const size_t edge_count = kept_count - 1;
-    for (size_t k = edge_count; k > 0; --k) {
-      if ((edge_count - k) % EDGES_PER_CHUNK == 0)
-        flush();
+    size_t batch_end = kept_count - 1;
+    for (size_t k = batch_end; k > 0; --k) {
+      if (k == batch_end) {
+        const size_t edges = std::min(k, COLUMN_CHUNK_VERTICES - 1);
+        chunk.reserve_chain(edges + 1, flush);
+        batch_end -= edges;
+      }
       const size_t head = kept[k], tail = kept[k - 1];
       const math::Vector end_pair[2] = {ends[head], ends[tail]};
       if (cull.rejects(end_pair, 2, bound))

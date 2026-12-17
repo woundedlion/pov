@@ -28,18 +28,24 @@ namespace plot_parity_tests {
 constexpr int PARITY_W = 288;
 /** @brief Render height of every parity scenario. */
 constexpr int PARITY_H = 144;
-/** @brief Frames folded into each scenario's hash. */
+/** @brief Default frame count for each parity scenario. */
 constexpr int PARITY_FRAMES = 48;
-/** @brief Fishbowl parity run length, including a saturated trail. */
-constexpr int FISHBOWL_PARITY_FRAMES = 128;
+/** @brief Trail parity run length past the default particle lifetime. */
+constexpr int TRAIL_PARITY_FRAMES = 192;
 
 /** @brief Largest relative energy gap between temporal and frame-end runs. */
 constexpr double TEMPORAL_ENERGY_BAND = 0.3;
 /** @brief Largest mean row and point-source column gap, in pixels. */
 constexpr double TEMPORAL_CENTROID_BAND = 4.0;
-/** @brief Largest share of displayed pixels a chunk-batched effect's clipped
- *  render may differ on: overlapping trails may stack in another order. */
-constexpr double BATCHED_REORDER_SHARE = 0.001;
+/** @brief Cycles through each board and both halves of its sweep.
+ * @param frame Render frame index.
+ * @return Displayed rectangle. */
+inline ClipWindow trail_segment_window(int frame) {
+  const int board = (frame / 2) % 4;
+  const auto clip =
+      device_segment_clip<PARITY_W, PARITY_H>(board + (frame % 2) * 4);
+  return {clip.y0, clip.y1, clip.x0, clip.x1};
+}
 
 /** @brief Recorded parity run and its clipping policy. */
 struct ParityRun : RenderRun {
@@ -50,12 +56,13 @@ struct ParityRun : RenderRun {
  * @brief Renders one effect and keeps every displayed frame.
  * @tparam E Effect class template.
  * @tparam Frames Number of frames to render.
+ * @tparam WindowOf Clip schedule.
  * @param temporal Temporal sampling selection for the whole run.
  * @param segment_clipped Render one display segment's clip each frame, where
  *        the segmented driver clips the effect.
  * @return The run's frames and fold.
  */
-template <template <int, int> class E, int Frames>
+template <template <int, int> class E, int Frames, auto WindowOf>
 inline ParityRun render_run(bool temporal, bool segment_clipped) {
   reset_globals();
   Spacetime::set_flat_surface(!temporal);
@@ -67,7 +74,7 @@ inline ParityRun render_run(bool temporal, bool segment_clipped) {
   run.frames.reserve(static_cast<size_t>(Frames) * PARITY_W * PARITY_H);
   for (int f = 0; f < Frames; ++f) {
     if (run.clipped) {
-      const ClipWindow clip = segment_window<PARITY_W, PARITY_H>(f);
+      const ClipWindow clip = WindowOf(f);
       effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
     }
     pin_frame_clock(f);
@@ -124,42 +131,30 @@ inline void test_column_moment_wrap() {
  * @brief Checks one effect's render properties across the parity scenarios.
  * @tparam E Effect class template.
  * @tparam Frames Number of frames per scenario.
+ * @tparam WindowOf Clip schedule.
  * @param name Effect name.
- * @param batched Whether the effect batches trail edges in a ColumnChunk, whose
- *        flush points, and so the stacking of overlapping trails, follow the
- *        clip.
  * @details Every scenario displays a lit pixel. The segment-clipped run equals
- *          the temporal run inside each frame's displayed window, which is a
- *          determinism check where no clip applies; a batched effect may
- *          differ on at most BATCHED_REORDER_SHARE of the displayed pixels.
+ *          the temporal run inside each frame's displayed window.
  *          The temporal and frame-end runs agree in energy, mean row and
  *          circular column moment within coarse bands.
  *          With HS_PRINT_RENDER_HASHES set, each run's hash is printed for
  *          `tools/render_diff.sh`.
  */
-template <template <int, int> class E, int Frames = PARITY_FRAMES>
-inline void check_parity_properties(const char *name, bool batched = false) {
+template <template <int, int> class E, int Frames = PARITY_FRAMES,
+          auto WindowOf = segment_window<PARITY_W, PARITY_H>>
+inline void check_parity_properties(const char *name) {
   HS_CONTEXT(name);
-  const ParityRun temporal = render_run<E, Frames>(true, false);
-  const ParityRun frame_end = render_run<E, Frames>(false, false);
-  const ParityRun clipped = render_run<E, Frames>(true, true);
+  const ParityRun temporal = render_run<E, Frames, WindowOf>(true, false);
+  const ParityRun frame_end = render_run<E, Frames, WindowOf>(false, false);
+  const ParityRun clipped = render_run<E, Frames, WindowOf>(true, true);
   expect_lit("temporal", temporal);
   expect_lit("frame_end", frame_end);
   expect_lit("clipped", clipped);
   const auto window = [&](int frame) {
-    return clipped.clipped ? segment_window<PARITY_W, PARITY_H>(frame)
+    return clipped.clipped ? WindowOf(frame)
                            : ClipWindow{0, PARITY_H, 0, PARITY_W};
   };
-  size_t displayed = 0;
-  if (batched)
-    for (int frame = 0; frame < clipped.recorded; ++frame) {
-      const ClipWindow clip = window(frame);
-      displayed += static_cast<size_t>(clip.y1 - clip.y0) * (clip.x1 - clip.x0);
-    }
-  const size_t allowed = static_cast<size_t>(BATCHED_REORDER_SHARE *
-                                             static_cast<double>(displayed));
-  expect_clip_matches_full<PARITY_W, PARITY_H>(name, temporal, clipped, window,
-                                               allowed);
+  expect_clip_matches_full<PARITY_W, PARITY_H>(name, temporal, clipped, window);
 
   const RenderFingerprint &t = temporal.fold.fingerprint;
   const RenderFingerprint &e = frame_end.fold.fingerprint;
@@ -186,16 +181,20 @@ inline void test_filter_pipeline_effect_properties() {
   check_parity_properties<DisplacementField>("DisplacementField");
   check_parity_properties<DreamBalls>("DreamBalls");
   check_parity_properties<Dynamo>("Dynamo");
-  check_parity_properties<Fishbowl, FISHBOWL_PARITY_FRAMES>("Fishbowl");
-  check_parity_properties<ForkFest>("ForkFest", true);
+  check_parity_properties<Fishbowl, TRAIL_PARITY_FRAMES, trail_segment_window>(
+      "Fishbowl");
+  check_parity_properties<ForkFest, TRAIL_PARITY_FRAMES, trail_segment_window>(
+      "ForkFest");
   check_parity_properties<FourStrokeStars>("FourStrokeStars");
   check_parity_properties<Galaxies>("Galaxies");
   check_parity_properties<GnomonicStars>("GnomonicStars");
   check_parity_properties<HankinSolids>("HankinSolids");
-  check_parity_properties<HopfFibration>("HopfFibration", true);
+  check_parity_properties<HopfFibration, TRAIL_PARITY_FRAMES,
+                          trail_segment_window>("HopfFibration");
   check_parity_properties<IslamicStars>("IslamicStars");
   check_parity_properties<MeshFeedback>("MeshFeedback");
-  check_parity_properties<MindSplatter>("MindSplatter", true);
+  check_parity_properties<MindSplatter, TRAIL_PARITY_FRAMES,
+                          trail_segment_window>("MindSplatter");
   check_parity_properties<MobiusRings>("MobiusRings");
   check_parity_properties<NeuralStorm>("NeuralStorm");
   check_parity_properties<PetalFlow>("PetalFlow");

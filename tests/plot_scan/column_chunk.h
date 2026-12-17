@@ -57,7 +57,6 @@ inline void test_column_chunk_capacity_boundary() {
           math::pixel_to_vector<W, H>(10.0f + float(source), 18.0f);
       chunk.attribute<0>(slot) = float(source);
     };
-    chunk.begin_chain(0, flush);
     for (uint16_t edge = 0; edge < 3; ++edge) {
       const uint16_t head = !chained && edge == 2 ? 3 : edge;
       const Plot::Mesh::Edge source{head, uint16_t(head + 1)};
@@ -72,6 +71,15 @@ inline void test_column_chunk_capacity_boundary() {
     HS_EXPECT_EQ(stores, chained ? size_t{4} : size_t{5});
     flush();
     HS_EXPECT_EQ(flushes, chained ? size_t{1} : size_t{2});
+    const size_t empty_flushes = flushes;
+    chunk.reserve_chain(2, flush);
+    chunk.reserve_chain(2, flush);
+    HS_EXPECT_EQ(flushes, empty_flushes);
+    chunk.reserve_chain(1, flush);
+    HS_EXPECT_EQ(flushes, empty_flushes + 1);
+    flush();
+    chunk.reserve_chain(4, flush);
+    HS_EXPECT_EQ(flushes, empty_flushes + 2);
   }
 }
 

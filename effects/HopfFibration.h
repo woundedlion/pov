@@ -446,7 +446,7 @@ private:
           auto &chunk = draw.chunk;
           constexpr int TRAIL_POINTS = TRAIL_LEN + 1;
           static_assert(TRAIL_POINTS <= COLUMN_CHUNK_VERTICES,
-                        "a whole trail must fit one begin_chain");
+                        "a whole trail must fit one reservation");
           auto *sources =
               scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
           auto *starts = scratch_arena_a.allocate_n<math::Vector>(TRAIL_POINTS);
@@ -472,6 +472,7 @@ private:
             const bool keep_tail = trail_was_full && first == 0;
             const int points =
                 static_cast<int>(len - first) + (keep_tail ? 1 : 0);
+            chunk.reserve_chain(static_cast<size_t>(points), flush);
             for (int j = 0; j < points; ++j) {
               sources[j] = keep_tail && j == 0
                                ? retired[i]
@@ -491,7 +492,6 @@ private:
               starts[j] =
                   Plot::EdgeWorldsheet::normalize(start_pose.apply(sources[j]));
             }
-            chunk.begin_chain(static_cast<size_t>(points), flush);
             auto store = [&](size_t slot, size_t source) HS_HOT_INLINE {
               chunk.position(slot) = sources[source];
               chunk.template attribute<0>(slot) =
