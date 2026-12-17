@@ -53,8 +53,8 @@ struct DreamBallsParams {
   WeaveTopology weave_topology = WeaveTopology::AUTOMATIC;
   /// Under-crossing fade width at each edge's end, as a fraction of the edge.
   float weave_gap = DreamBallsDetail::WEAVE_GAP_DEFAULT;
-  /// Orbiting copies; truncated to an integer, at least 1.
-  float num_copies = 1.0f;
+  /// Number of orbiting copies.
+  int num_copies = 1;
   /// Tangent-plane orbit radius of each vertex, in unit-sphere lengths.
   float offset_radius = 0.0f;
   /// Orbit rate; the orbit phase advances 0.01 * this turns per frame.
@@ -94,7 +94,7 @@ public:
       never runs. */
   static constexpr Segue::Preset::Snap DEPARTURE{};
   /// Snapshot schema version; changes with the `Params` layout.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 2;
   /** Sprite hand-off period summed by `cycle_frames()` for the show length. */
   static constexpr uint16_t PRESET_DWELL_FRAMES = 320;
 
@@ -130,7 +130,7 @@ public:
                                       .spec = {.min = WEAVE_GAP_MIN,
                                                .max = WEAVE_GAP_MAX,
                                                .animated = true}},
-        Control::Field<Params, float>{
+        Control::Field<Params, int>{
             .id = "num_copies",
             .member = &Params::num_copies,
             .name = "Copies",
@@ -236,7 +236,7 @@ private:
 
   friend struct ::hs_test::effects_tests::DreamBallsWhiteBox;
 
-  static constexpr float COPIES_MIN = 1.0f, COPIES_MAX = 20.0f;
+  static constexpr int COPIES_MIN = 1, COPIES_MAX = 20;
   static constexpr float RADIUS_MIN = 0.0f, RADIUS_MAX = 1.0f;
   static_assert(RADIUS_MIN >= 0.0f && RADIUS_MAX <= 1.0f,
                 "orbit_bounds is certified for radius in [0, 1]");
@@ -383,34 +383,34 @@ private:
 
   static constexpr std::array<PresetEntry<Params>, PRESET_COUNT> PRESETS = {{
       {{BaseMesh::RHOMBICUBOCTAHEDRON, WeaveTopology::AUTOMATIC,
-        DreamBallsDetail::WEAVE_GAP_DEFAULT, 18.0f, 0.3f, 0.4f, 0.7f},
+        DreamBallsDetail::WEAVE_GAP_DEFAULT, 18, 0.3f, 0.4f, 0.7f},
        DEPARTURE},
       {{BaseMesh::RHOMBICOSIDODECAHEDRON, WeaveTopology::AUTOMATIC,
-        DreamBallsDetail::WEAVE_GAP_DEFAULT, 6.0f, 0.05f, 1.0f, 0.7f},
+        DreamBallsDetail::WEAVE_GAP_DEFAULT, 6, 0.05f, 1.0f, 0.7f},
        DEPARTURE},
       {{BaseMesh::TRUNCATED_CUBOCTAHEDRON, WeaveTopology::AUTOMATIC,
-        DreamBallsDetail::WEAVE_GAP_DEFAULT, 6.0f, 0.16f, 1.0f, 0.3f},
+        DreamBallsDetail::WEAVE_GAP_DEFAULT, 6, 0.16f, 1.0f, 0.3f},
        DEPARTURE},
       {{BaseMesh::ICOSIDODECAHEDRON, WeaveTopology::AUTOMATIC,
-        DreamBallsDetail::WEAVE_GAP_DEFAULT, 10.0f, 0.16f, 1.0f, 0.3f},
+        DreamBallsDetail::WEAVE_GAP_DEFAULT, 10, 0.16f, 1.0f, 0.3f},
        DEPARTURE},
       {{BaseMesh::SNUB_CUBE, WeaveTopology::AUTOMATIC,
-        DreamBallsDetail::WEAVE_GAP_DEFAULT, 4.534f, 0.153f, 2.025f, 0.3f},
+        DreamBallsDetail::WEAVE_GAP_DEFAULT, 4, 0.153f, 2.025f, 0.3f},
        DEPARTURE},
       {{BaseMesh::TRUNCATED_DODECAHEDRON, WeaveTopology::AUTOMATIC,
-        DreamBallsDetail::WEAVE_GAP_DEFAULT, 4.515f, 0.179f, 1.89f, 0.7f},
+        DreamBallsDetail::WEAVE_GAP_DEFAULT, 4, 0.179f, 1.89f, 0.7f},
        DEPARTURE},
       {{BaseMesh::TRIAKIS_ICOSAHEDRON, WeaveTopology::AUTOMATIC,
-        DreamBallsDetail::WEAVE_GAP_DEFAULT, 4.515f, 0.131f, 1.89f, 0.7f},
+        DreamBallsDetail::WEAVE_GAP_DEFAULT, 4, 0.131f, 1.89f, 0.7f},
        DEPARTURE},
       {{BaseMesh::TRIAKIS_ICOSAHEDRON, WeaveTopology::AUTOMATIC,
-        DreamBallsDetail::WEAVE_GAP_DEFAULT, 6.0f, 0.078f, 1.0f, 0.3f},
+        DreamBallsDetail::WEAVE_GAP_DEFAULT, 6, 0.078f, 1.0f, 0.3f},
        DEPARTURE},
       {{BaseMesh::DISDYAKIS_TRIACONTAHEDRON, WeaveTopology::AUTOMATIC,
-        DreamBallsDetail::WEAVE_GAP_DEFAULT, 6.0f, 0.03f, 1.0f, 0.3f},
+        DreamBallsDetail::WEAVE_GAP_DEFAULT, 6, 0.03f, 1.0f, 0.3f},
        DEPARTURE},
       {{BaseMesh::TRIAKIS_ICOSAHEDRON, WeaveTopology::AUTOMATIC,
-        DreamBallsDetail::WEAVE_GAP_DEFAULT, 6.0f, 0.03f, 1.0f, 0.3f},
+        DreamBallsDetail::WEAVE_GAP_DEFAULT, 6, 0.03f, 1.0f, 0.3f},
        DEPARTURE},
   }};
 
@@ -661,12 +661,6 @@ private:
     }
   }
 
-  /** @brief Number of scene copies, with a minimum of one. */
-  static int copy_count(const Params &params) {
-    const int copies = static_cast<int>(params.num_copies);
-    return copies < 1 ? 1 : copies;
-  }
-
   /** @brief Applies the frame's global orientation in place. */
   HS_HOT_INLINE void orient_mesh(MeshState &mesh) {
     HS_PROFILE(db_orient);
@@ -745,7 +739,7 @@ private:
       f.color = c;
     };
 
-    const int num_copies = copy_count(p);
+    const int num_copies = std::max(COPIES_MIN, p.num_copies);
     for (int copy = 0; copy < num_copies; ++copy) {
       const float copy_offset =
           (static_cast<float>(copy) / num_copies) * 2 * math::PI_F;
@@ -823,7 +817,7 @@ private:
       MeshOps::transform(solid.mesh_state, target, scratch_arena_a);
     }
 
-    const int num_copies = copy_count(p);
+    const int num_copies = std::max(COPIES_MIN, p.num_copies);
     for (int copy = 0; copy < num_copies; ++copy) {
       const float offset =
           (static_cast<float>(copy) / num_copies) * 2 * math::PI_F;

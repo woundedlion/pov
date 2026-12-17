@@ -221,7 +221,7 @@ private:
     timeline.add(
         0, Animation::Transition(palette_boundaries.front(),
                                  math::PI_F + WIPE_BLEND_WIDTH,
-                                 (int)params.wipe_duration, math::ease_linear)
+                                 params.wipe_duration, math::ease_linear)
                .then([boundary_slot]() { *boundary_slot = WIPE_COMPLETE; }));
   }
 
@@ -498,11 +498,10 @@ private:
    */
   void drag(Node &leader, Node &follower) {
     int dest = math::wrap(follower.x + follower.v, W);
-    if (math::shortest_distance(dest, leader.x, W) > (int)params.gap) {
+    if (math::shortest_distance(dest, leader.x, W) > params.gap) {
       const int d = math::wrap(leader.x - follower.x, W);
       follower.v = (d <= W / 2) ? 1 : -1;
-      while (math::shortest_distance(follower.x, leader.x, W) >
-             (int)params.gap) {
+      while (math::shortest_distance(follower.x, leader.x, W) > params.gap) {
         move(follower);
       }
     } else {
@@ -540,8 +539,8 @@ private:
       100; /**< "Trail Len" slider max, and the ceiling "Trail Cap" reports. */
   static constexpr float SPEED_MAX = 10.0f;
   /** @brief Upper bound of the "Gap" slider; below W/2 so the gap constraint can bind. */
-  static constexpr float GAP_MAX = 20.0f;
-  static_assert(2.0f * GAP_MAX < static_cast<float>(W),
+  static constexpr int GAP_MAX = 20;
+  static_assert(2 * GAP_MAX < W,
                 "Gap max must stay below W/2 so the gap constraint can bind");
   static constexpr float WIPE_BLEND_WIDTH = math::PI_F / 4;
   /**
@@ -631,10 +630,10 @@ private:
    * @details trail_ceiling is engine-written (read-only); the rest are sliders.
    */
   struct Params {
-    float speed = 2.0f;          /**< Strand travel speed. */
-    float gap = 5.0f;            /**< Target spacing between adjacent nodes. */
-    int trail_length = 8;        /**< Active trail length. */
-    float wipe_duration = 20.0f; /**< Color-wipe transition duration. */
+    float speed = 2.0f;     /**< Strand travel speed. */
+    int gap = 5;            /**< Target spacing between adjacent nodes. */
+    int trail_length = 8;   /**< Active trail length. */
+    int wipe_duration = 20; /**< Color-wipe transition duration. */
     /** Longest trail the ring can hold, in frames (engine-written). */
     float trail_ceiling = static_cast<float>(TRAIL_LEN_MAX);
   } params;
@@ -648,10 +647,10 @@ private:
             .member = &Params::speed,
             .name = "Speed",
             .spec = {.min = -SPEED_MAX, .max = SPEED_MAX}},
-        Control::Field<Params, float>{.id = "gap",
-                                      .member = &Params::gap,
-                                      .name = "Gap",
-                                      .spec = {.min = 1.0f, .max = GAP_MAX}},
+        Control::Field<Params, int>{.id = "gap",
+                                    .member = &Params::gap,
+                                    .name = "Gap",
+                                    .spec = {.min = 1, .max = GAP_MAX}},
         Control::Field<Params, int>{.id = "trail_length",
                                     .member = &Params::trail_length,
                                     .name = "Trail Len",
@@ -663,11 +662,10 @@ private:
             .spec = {.min = 1.0f,
                      .max = static_cast<float>(TRAIL_LEN_MAX),
                      .readonly = true}},
-        Control::Field<Params, float>{
+        Control::Field<Params, int>{
             .id = "wipe_duration",
             .member = &Params::wipe_duration,
             .name = "Wipe Dur",
-            .spec = {.min = 1.0f,
-                     .max = static_cast<float>(WIPE_DURATION_MAX)}}};
+            .spec = {.min = 1, .max = WIPE_DURATION_MAX}}};
   }
 };

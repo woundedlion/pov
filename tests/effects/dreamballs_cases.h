@@ -61,7 +61,7 @@ struct DreamBallsWhiteBox {
     p.base_mesh = FX::BaseMesh::OCTAHEDRON;
     p.weave_topology = woven ? FX::WeaveTopology::AUTOMATIC
                              : FX::WeaveTopology::ORIGINAL_WITH_DEFECTS;
-    p.num_copies = 1.0f;
+    p.num_copies = 1;
     p.offset_radius = 0.2f;
     const auto start = math::make_rotation(math::X_AXIS, 0.27f);
     const auto finish =
@@ -297,7 +297,7 @@ struct DreamBallsWhiteBox {
     return db.params.weave_topology;
   }
   static float live_weave_gap(const DB &db) { return db.params.weave_gap; }
-  static float &num_copies(DB &db) { return db.params.num_copies; }
+  static int num_copies(const DB &db) { return db.params.num_copies; }
 };
 
 /** @brief Preset changes adopt the mesh and palette, while respawns retain edits. */
@@ -346,12 +346,12 @@ inline void test_dreamballs_preset_cycle_bookkeeping() {
                 "each DreamBalls preset must be distinct");
     }
 
-  const float sentinel = WB::num_copies(db) + 5.0f;
-  WB::num_copies(db) = sentinel;
+  HS_EXPECT_EQ(db.updateParameter("Copies", 4.9f), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(WB::num_copies(db), 5);
   const size_t held_idx = db.getPresetIndex();
   WB::respawn(db);
   HS_EXPECT_EQ(db.getPresetIndex(), held_idx);
-  HS_EXPECT_EQ(WB::num_copies(db), sentinel);
+  HS_EXPECT_EQ(WB::num_copies(db), 5);
   HS_EXPECT_TRUE(WB::palette_matches(db, held_idx));
 }
 

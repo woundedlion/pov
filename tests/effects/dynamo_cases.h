@@ -20,7 +20,9 @@ struct DynamoWhiteBox {
   static void test_gap_reduction_uses_shortest_path() {
     reset_globals();
     Dynamo<DEFAULT_W, DEFAULT_H> effect;
-    effect.params.gap = 2;
+    effect.init();
+    HS_EXPECT_EQ(effect.updateParameter("Gap", 1.75f), ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(effect.params.gap, 2);
     for (int direction : {-1, 1}) {
       typename Dynamo<DEFAULT_W, DEFAULT_H>::Node leader, follower;
       leader.x = 0;
@@ -46,6 +48,9 @@ struct DynamoWhiteBox {
     Dynamo<DEFAULT_W, DEFAULT_H> effect;
     effect.init();
 
+    HS_EXPECT_EQ(effect.updateParameter("Wipe Dur", 20.75f),
+                 ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(effect.params.wipe_duration, 21);
     const Color4 opening = effect.color(math::Z_AXIS, 0.5f);
     effect.color_wipe();
     HS_EXPECT_EQ(effect.color(math::Z_AXIS, 0.5f).color, opening.color);

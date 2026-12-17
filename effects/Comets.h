@@ -32,8 +32,8 @@ struct CometsParams {
   float alpha = 1.0f;     /**< Overall trail opacity multiplier in [0, 1]. */
   float thickness = 0.0f; /**< Comet body half-width; initial_params() seeds the
                                resolution-derived default. */
-  float cycle_duration = 80.0f; /**< Duration of one motion cycle, in frames. */
-  bool debug_bb = false; /**< When true, draws the fragment bounding box. */
+  int cycle_duration = 80; /**< Duration of one motion cycle, in frames. */
+  bool debug_bb = false;   /**< When true, draws the fragment bounding box. */
 };
 
 /**
@@ -69,7 +69,7 @@ public:
   /** Snaps the path function. */
   static constexpr Segue::Preset::Snap DEPARTURE{};
   /// Snapshot schema version; changes with the `Params` layout.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 2;
   /** Preset cadence: two default-duration motion cycles. */
   static constexpr uint16_t PRESET_DWELL_FRAMES = 160;
   static_assert(PRESET_DWELL_FRAMES == 2 * Params{}.cycle_duration);
@@ -91,8 +91,7 @@ public:
    *  @brief Lower bound of `CometsParams::thickness`, in radians. */
   /** @var THICKNESS_MAX
    *  @brief Upper bound of `CometsParams::thickness`: seven columns. */
-  static constexpr float CYCLE_DURATION_MIN = 10.0f,
-                         CYCLE_DURATION_MAX = 200.0f;
+  static constexpr int CYCLE_DURATION_MIN = 10, CYCLE_DURATION_MAX = 200;
   /** @var CYCLE_DURATION_MIN
    *  @brief Lower bound of `CometsParams::cycle_duration`, in frames. */
   /** @var CYCLE_DURATION_MAX
@@ -120,7 +119,7 @@ public:
             .member = &Params::thickness,
             .name = "Thickness",
             .spec = {.min = THICKNESS_MIN, .max = THICKNESS_MAX}},
-        Control::Field<Params, float>{
+        Control::Field<Params, int>{
             .id = "cycle_duration",
             .member = &Params::cycle_duration,
             .name = "Cycle Dur",
@@ -183,11 +182,11 @@ public:
                                     [this](Canvas &) { update_palette(); },
                                     {.repeat = true}));
     // Infinite and pinned, so the retained handle stays valid.
-    motion = timeline.add_get(0,
-                              Animation::Motion<W, ORIENTATION_SUBSTEPS>(
-                                  node->orientation, path,
-                                  (int)params.cycle_duration, {.repeat = true}),
-                              Timeline::Pin::PINNED);
+    motion = timeline.add_get(
+        0,
+        Animation::Motion<W, ORIENTATION_SUBSTEPS>(
+            node->orientation, path, params.cycle_duration, {.repeat = true}),
+        Timeline::Pin::PINNED);
   }
 
   /**
@@ -195,7 +194,7 @@ public:
    */
   void draw_frame() override {
     Canvas canvas(*this);
-    apply_if_changed((int)params.cycle_duration, last_cycle_dur, [&](int cd) {
+    apply_if_changed(params.cycle_duration, last_cycle_dur, [&](int cd) {
       if (motion)
         motion->set_duration(cd);
     });
