@@ -39,18 +39,15 @@ namespace hs_test::shader_chain_tests {
 /** @brief Samples direction pairs on opposite sides of cube edges.
  * @param eps Offset from each edge before normalization.
  * @param along Third-axis coordinates along an edge.
- * @param both_signs Whether to sample all edges or only the positive octant.
  * @param visit Callback receiving the two directions. */
 template <typename Visit>
 inline void for_each_cube_edge_straddle(float eps, std::span<const float> along,
-                                        bool both_signs, Visit visit) {
+                                        Visit visit) {
   for (int a = 0; a < 3; ++a) {
     for (int b = a + 1; b < 3; ++b) {
       const int c = 3 - a - b;
       for (float sign_a : {-1.0f, 1.0f}) {
         for (float sign_b : {-1.0f, 1.0f}) {
-          if (!both_signs && (sign_a < 0.0f || sign_b < 0.0f))
-            continue;
           for (float step : along) {
             float side_a[3] = {}, side_b[3] = {};
             side_a[a] = sign_a * (1.0f + eps);

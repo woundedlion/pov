@@ -238,9 +238,34 @@ inline void test_generative_palette_recipe_validation() {
   HS_EXPECT_NEAR(canonical.falloff_start, 0.90f, 1e-6f);
   HS_EXPECT_NEAR(canonical.input.offset, 0.8f, 1e-6f);
   HS_EXPECT_NEAR(canonical.input.span, 0.2f, 1e-6f);
-  HS_EXPECT_TRUE(status.adjustments.wrapped_fields != 0);
-  HS_EXPECT_TRUE(status.adjustments.clamped_fields != 0);
-  HS_EXPECT_TRUE(status.adjustments.canonicalized_fields != 0);
+  using Field = PaletteRecipeField;
+  const auto bit = [](Field field) {
+    return uint64_t{1} << static_cast<uint8_t>(field);
+  };
+  HS_EXPECT_EQ(status.adjustments.wrapped_fields, bit(Field::BASE_TURNS));
+  HS_EXPECT_EQ(status.adjustments.clamped_fields,
+               bit(Field::SPREAD_TURNS) | bit(Field::INPUT_SPAN));
+  HS_EXPECT_EQ(status.adjustments.canonicalized_fields,
+               bit(Field::LIGHTNESS_RANGE) | bit(Field::FALLOFF_START));
+
+  {
+    PaletteRecipe axes;
+    axes.lightness.curve = axes.chroma.axis.curve = AxisCurve::ASCENDING;
+    GenerativePalette compiled;
+    PaletteRecipe clamped;
+    const auto check_clamp = [&](float &value, Field field) {
+      const float saved = value;
+      value = -0.2f;
+      HS_EXPECT_TRUE(
+          GenerativePalette::try_compile(axes, compiled, clamped, status));
+      HS_EXPECT_EQ(status.adjustments.clamped_fields, bit(field));
+      value = saved;
+    };
+    check_clamp(axes.lightness.center, Field::LIGHTNESS_CENTER);
+    check_clamp(axes.lightness.range, Field::LIGHTNESS_RANGE);
+    check_clamp(axes.chroma.axis.center, Field::CHROMA_CENTER);
+    check_clamp(axes.chroma.axis.range, Field::CHROMA_RANGE);
+  }
 
   {
     PaletteRecipe loop;
@@ -254,8 +279,7 @@ inline void test_generative_palette_recipe_validation() {
         GenerativePalette::try_compile(loop, compiled, snapped, adjusted));
     HS_EXPECT_EQ(snapped.hue.sweep_turns, 1.0f);
     HS_EXPECT_TRUE((adjusted.adjustments.canonicalized_fields &
-                    (uint64_t{1} << static_cast<uint8_t>(
-                         PaletteRecipeField::SWEEP_TURNS))) != 0);
+                    bit(Field::SWEEP_TURNS)) != 0);
   }
   const GenerativePalette::Snapshot before = output.snapshot();
   const PaletteRecipe canonical_before = canonical;

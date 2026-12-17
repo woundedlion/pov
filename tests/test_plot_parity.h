@@ -47,6 +47,9 @@ inline ClipWindow trail_segment_window(int frame) {
   return {clip.y0, clip.y1, clip.x0, clip.x1};
 }
 
+/// Selects the displayed rectangle for a frame.
+using WindowFunction = ClipWindow (*)(int);
+
 /** @brief Recorded parity run and its clipping policy. */
 struct ParityRun : RenderRun {
   bool clipped = false; /**< Whether the segment clip applied. */
@@ -56,25 +59,23 @@ struct ParityRun : RenderRun {
  * @brief Renders one effect and keeps every displayed frame.
  * @tparam E Effect class template.
  * @tparam Frames Number of frames to render.
- * @tparam WindowOf Clip schedule.
  * @param temporal Temporal sampling selection for the whole run.
- * @param segment_clipped Render one display segment's clip each frame, where
- *        the segmented driver clips the effect.
+ * @param window Clip schedule for a segmented run, or null for full frames.
  * @return The run's frames and fold.
  */
-template <template <int, int> class E, int Frames, auto WindowOf>
-inline ParityRun render_run(bool temporal, bool segment_clipped) {
+template <template <int, int> class E, int Frames>
+inline ParityRun render_run(bool temporal, WindowFunction window = nullptr) {
   reset_globals();
   Spacetime::set_flat_surface(!temporal);
   pin_frame_clock(0);
   E<PARITY_W, PARITY_H> effect;
   effect.init();
   ParityRun run;
-  run.clipped = segment_clipped && pov::segment_clip_applies(effect);
+  run.clipped = window && pov::segment_clip_applies(effect);
   run.frames.reserve(static_cast<size_t>(Frames) * PARITY_W * PARITY_H);
   for (int f = 0; f < Frames; ++f) {
     if (run.clipped) {
-      const ClipWindow clip = WindowOf(f);
+      const ClipWindow clip = window(f);
       effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
     }
     pin_frame_clock(f);
@@ -133,8 +134,9 @@ inline void test_column_moment_wrap() {
  * @tparam Frames Number of frames per scenario.
  * @tparam WindowOf Clip schedule.
  * @param name Effect name.
- * @details Every scenario displays a lit pixel. The segment-clipped run equals
- *          the temporal run inside each frame's displayed window.
+ * @details Every scenario displays a lit pixel. Fixed northern and southern
+ *          boards and any additional trail schedule match the temporal run
+ *          inside each displayed window.
  *          The temporal and frame-end runs agree in energy, mean row and
  *          circular column moment within coarse bands.
  *          With HS_PRINT_RENDER_HASHES set, each run's hash is printed for
@@ -144,17 +146,32 @@ template <template <int, int> class E, int Frames = PARITY_FRAMES,
           auto WindowOf = segment_window<PARITY_W, PARITY_H>>
 inline void check_parity_properties(const char *name) {
   HS_CONTEXT(name);
-  const ParityRun temporal = render_run<E, Frames, WindowOf>(true, false);
-  const ParityRun frame_end = render_run<E, Frames, WindowOf>(false, false);
-  const ParityRun clipped = render_run<E, Frames, WindowOf>(true, true);
+  const ParityRun temporal = render_run<E, Frames>(true);
+  const ParityRun frame_end = render_run<E, Frames>(false);
   expect_lit("temporal", temporal);
   expect_lit("frame_end", frame_end);
-  expect_lit("clipped", clipped);
-  const auto window = [&](int frame) {
-    return clipped.clipped ? WindowOf(frame)
-                           : ClipWindow{0, PARITY_H, 0, PARITY_W};
+  print_render_hash(name, "temporal", temporal.fold.hash);
+  print_render_hash(name, "frame_end", frame_end.fold.hash);
+  const auto check_clip = [&](const char *scenario, WindowFunction schedule) {
+    HS_CONTEXT(scenario);
+    const ParityRun clipped = render_run<E, Frames>(true, schedule);
+    expect_lit(scenario, clipped);
+    const auto window = [&](int frame) {
+      return clipped.clipped ? schedule(frame)
+                             : ClipWindow{0, PARITY_H, 0, PARITY_W};
+    };
+    expect_clip_matches_full<PARITY_W, PARITY_H>(name, temporal, clipped,
+                                                 window);
+    print_render_hash(name, scenario, clipped.fold.hash);
+    return clipped.clipped;
   };
-  expect_clip_matches_full<PARITY_W, PARITY_H>(name, temporal, clipped, window);
+  if (check_clip("clipped", WindowOf)) {
+    check_clip("clipped_north", [](int frame) {
+      return board_window<PARITY_W, PARITY_H>(frame, 0);
+    });
+    if (WindowOf != segment_window<PARITY_W, PARITY_H>)
+      check_clip("clipped_south", segment_window<PARITY_W, PARITY_H>);
+  }
 
   const RenderFingerprint &t = temporal.fold.fingerprint;
   const RenderFingerprint &e = frame_end.fold.fingerprint;
@@ -166,10 +183,6 @@ inline void check_parity_properties(const char *name) {
     HS_EXPECT_LE(std::abs(row_gap), TEMPORAL_CENTROID_BAND);
     HS_EXPECT_LE(column_moment_distance(t, e), TEMPORAL_COLUMN_MOMENT_BAND);
   }
-
-  print_render_hash(name, "temporal", temporal.fold.hash);
-  print_render_hash(name, "frame_end", frame_end.fold.hash);
-  print_render_hash(name, "clipped", clipped.fold.hash);
 }
 
 /**

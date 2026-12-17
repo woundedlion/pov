@@ -695,12 +695,7 @@ inline void test_displacement_field_zero_hue_scale_is_exact() {
   hs::clear_mock_time();
 }
 
-/**
- * @brief Verifies DisplacementField's clipped render tiles the full render:
- *        under a quadrant clip, every display-region pixel matches the
- *        full-canvas render within one 16-bit channel step, frame by frame.
- * @details Identical seeds and mock clock per run isolate the clip-only paths.
- */
+/** @brief Clipped noise and ball renders match the full canvas within one channel step. */
 inline void test_displacement_field_clip_tiles_full() {
   struct Quad {
     int x0, x1, y0, y1;
@@ -708,17 +703,19 @@ inline void test_displacement_field_clip_tiles_full() {
   const Quad QUADS[] = {{0, DEFAULT_W / 2, 0, DEFAULT_H / 2},
                         {DEFAULT_W / 2, DEFAULT_W, DEFAULT_H / 2, DEFAULT_H}};
   const int FRAMES = 60;
-  // The shorter window still sits inside the same displacement phase.
   const int WIDEST_FRAMES = 24;
 
-  auto capture_region = [&](bool clip, const Quad &q, bool widest) {
+  auto capture_region = [&](bool clip, const Quad &q, bool widest, bool noise) {
     reset_globals();
     pin_frame_clock(0);
     DisplacementField<DEFAULT_W, DEFAULT_H> fx;
     fx.init();
+    if (noise)
+      HS_EXPECT_TRUE(fx.selectPreset(0));
     if (widest)
       DisplacementFieldWhiteBox::configure_max_footprint(fx);
-    DisplacementFieldWhiteBox::enter_balls(fx);
+    if (!noise)
+      DisplacementFieldWhiteBox::enter_balls(fx);
     if (clip)
       fx.set_clip(q.y0, q.y1, q.x0, q.x1);
     std::vector<Pixel> pixels;
@@ -732,13 +729,15 @@ inline void test_displacement_field_clip_tiles_full() {
     return pixels;
   };
 
-  for (bool widest : {false, true})
-    for (const Quad &q : QUADS) {
-      HS_CONTEXT("clip pair", widest, q.x0);
-      const auto full = capture_region(false, q, widest);
-      const auto clipped = capture_region(true, q, widest);
-      HS_EXPECT_GT(expect_frames_within("clip tiles", clipped, full, 1), 0);
-    }
+  for (bool noise : {false, true})
+    for (bool widest : {false, true})
+      for (const Quad &q : QUADS) {
+        HS_CONTEXT("noise / widest", noise, widest);
+        HS_CONTEXT("clip x", q.x0);
+        const auto full = capture_region(false, q, widest, noise);
+        const auto clipped = capture_region(true, q, widest, noise);
+        HS_EXPECT_GT(expect_frames_within("clip tiles", clipped, full, 1), 0);
+      }
 }
 
 /** @brief A full ball pool drains back to the noise phase. */

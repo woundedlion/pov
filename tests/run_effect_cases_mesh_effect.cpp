@@ -67,6 +67,7 @@ void run_effect_case_islamicstars_cases() {
 }
 
 void run_mesh_effect_cases() {
+  HS_RUN(run_case, test_hankinsolids_manual_angle_shades_sweep);
   HS_RUN(run_case, test_hankinsolids_manual_pause_holds_morph);
   HS_RUN(run_case, test_hankinsolids_handoffs_shade_at_column_time);
   run_effect_case_hankinsolids_handoff_history();

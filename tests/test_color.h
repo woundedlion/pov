@@ -103,10 +103,7 @@ inline void test_clamp_finite_bounds_backend_parity() {
   X(test_hue_rotation_lut_clamps_out_of_range_value)                           \
   X(test_generative_palette_get_nan_saturates_to_endpoint)
 
-/** @brief
- * Paired LMS transforms exactly match scalar results, including the LUT
- * variant.
- */
+/** @brief Paired LMS transforms match scalar results exactly in IEEE builds. */
 inline void test_lms_transform_pair_matches_scalar() {
   const float MATRICES[][9] = {
       {1, 0, 0, 0, 1, 0, 0, 0, 1},
@@ -120,6 +117,14 @@ inline void test_lms_transform_pair_matches_scalar() {
     for (const auto &a : SAMPLES) {
       for (const auto &b : SAMPLES) {
         float scalar[6], paired[6];
+        const auto check_pair = [&] {
+#if defined(HS_TEST_FAST_MATH)
+          for (int channel = 0; channel < 6; ++channel)
+            HS_EXPECT_NEAR(scalar[channel], paired[channel], 2e-6f);
+#else
+          HS_EXPECT_EQ(std::memcmp(scalar, paired, sizeof(scalar)), 0);
+#endif
+        };
         lms_cbrt_transform_rgb(matrix, a[0], a[1], a[2], scalar[0], scalar[1],
                                scalar[2]);
         lms_cbrt_transform_rgb(matrix, b[0], b[1], b[2], scalar[3], scalar[4],
@@ -127,7 +132,7 @@ inline void test_lms_transform_pair_matches_scalar() {
         lms_cbrt_transform_rgb2(matrix, a[0], a[1], a[2], b[0], b[1], b[2],
                                 paired[0], paired[1], paired[2], paired[3],
                                 paired[4], paired[5]);
-        HS_EXPECT_EQ(std::memcmp(scalar, paired, sizeof(scalar)), 0);
+        check_pair();
         lms_cbrt_transform_rgb_lut(matrix, a[0], a[1], a[2], scalar[0],
                                    scalar[1], scalar[2]);
         lms_cbrt_transform_rgb_lut(matrix, b[0], b[1], b[2], scalar[3],
@@ -135,12 +140,7 @@ inline void test_lms_transform_pair_matches_scalar() {
         lms_cbrt_transform_rgb2_lut(matrix, a[0], a[1], a[2], b[0], b[1], b[2],
                                     paired[0], paired[1], paired[2], paired[3],
                                     paired[4], paired[5]);
-#if defined(HS_TEST_FAST_MATH)
-        for (int channel = 0; channel < 6; ++channel)
-          HS_EXPECT_NEAR(scalar[channel], paired[channel], 2e-6f);
-#else
-        HS_EXPECT_EQ(std::memcmp(scalar, paired, sizeof(scalar)), 0);
-#endif
+        check_pair();
       }
     }
   }

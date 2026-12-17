@@ -13,7 +13,7 @@
 #include "tests/shader_chain_fixture.h"
 #include <algorithm>
 #include <array>
-#include <numbers>
+#include <bit>
 #include <vector>
 
 namespace hs_test::shader_chain_tests {
@@ -961,7 +961,7 @@ inline void test_shader_chain_truchet_weave_across_cube_edges() {
       HS_EXPECT_GT(sampled.coverage, 0.99f);
       return fabsf(sampled.value - 0.5f) < 0.02f;
     };
-    for_each_cube_edge_straddle(1.0e-4f, samples, true,
+    for_each_cube_edge_straddle(1.0e-4f, samples,
                                 [&](const auto &a, const auto &b) {
                                   HS_EXPECT_NE(under(a), under(b));
                                 });
@@ -1194,10 +1194,7 @@ inline void test_shader_chain_knotwork_curve_turns() {
           knotwork_face_ray(face_a, la.points[1]).value());
       HS_EXPECT_LT(port_turn, sc.max_port_turn);
       for (int i = 1; i < la.segments; ++i) {
-        const float turn = knotwork_sphere_turn_deg(
-            knotwork_face_ray(face_a, la.points[i - 1]).value(),
-            knotwork_face_ray(face_a, la.points[i]).value(),
-            knotwork_face_ray(face_a, la.points[i + 1]).value());
+        const float turn = knotwork_turn_at(face_a, la, i);
         if (i <= 2 || i >= la.segments - 2)
           HS_EXPECT_LT(turn, sc.max_shoulder_turn);
         HS_EXPECT_LT(turn, sc.max_interior_turn);
@@ -3112,10 +3109,7 @@ inline void test_shader_chain_knotwork_preset_seams() {
       const auto &data = metrics->prepare(prep);
       const auto opacity = [&](const math::Vector &dir) {
         const auto ray = SphereDirection::admit(dir);
-        const auto layer = SphereKnotwork::sample(
-            ray, prep, data, [](float, float, float, float, float identity) {
-              return identity;
-            });
+        const auto layer = knotwork_identity(ray, prep, data);
         return 1.0f - (1.0f - layer.coverage) * (1.0f - layer.under_coverage) *
                           (1.0f - layer.under2_coverage);
       };

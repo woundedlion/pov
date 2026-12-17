@@ -20,8 +20,6 @@ namespace projections_tests {
 
 using namespace projections;
 
-inline constexpr float INV_SQRT_TWO = 0.7071067811865475f;
-
 constexpr float PEIRCE_QUARTER_PERIOD = 1.8540746773013719f;
 static_assert(std::size(AIROCEAN_CENTERS) == AIROCEAN_FACE_COUNT);
 static_assert(std::size(AIROCEAN_NORMALS) == AIROCEAN_FACE_COUNT);
@@ -376,7 +374,7 @@ inline void test_peirce_fast_square_on_seams_and_poles() {
   for (int latitude_step = -7; latitude_step <= 7; ++latitude_step) {
     const float y = latitude_step / 8.0f;
     const float radius = sqrtf(1.0f - y * y);
-    const float diagonal = radius * INV_SQRT_TWO;
+    const float diagonal = radius * math::INV_SQRT_2;
     check_peirce_fast_square_matches_exact(math::Vector(diagonal, y, diagonal));
     check_peirce_fast_square_matches_exact(
         math::Vector(-diagonal, y, diagonal));
@@ -398,7 +396,7 @@ inline void test_peirce_fast_square_ties_the_diagonal_band_to_its_seam() {
   constexpr int QUADRANT_Z[] = {1, 1, -1, -1};
   for (int latitude_step = -6; latitude_step <= 6; ++latitude_step) {
     const float y = latitude_step / 8.0f;
-    const float diagonal = sqrtf(1.0f - y * y) * INV_SQRT_TWO;
+    const float diagonal = sqrtf(1.0f - y * y) * math::INV_SQRT_2;
     for (int quadrant = 0; quadrant < 4; ++quadrant) {
       const float sx = static_cast<float>(QUADRANT_X[quadrant]);
       const float sz = static_cast<float>(QUADRANT_Z[quadrant]);
@@ -420,8 +418,8 @@ inline void test_peirce_edge_distance_locates_the_singularities() {
   // acos saturates at the singularity, so a float direction there lands one
   // sqrt-of-epsilon step out rather than exactly on zero.
   constexpr float SATURATION = 1e-3f;
-  for (float x : {INV_SQRT_TWO, -INV_SQRT_TWO})
-    for (float z : {INV_SQRT_TWO, -INV_SQRT_TWO}) {
+  for (float x : {math::INV_SQRT_2, -math::INV_SQRT_2})
+    for (float z : {math::INV_SQRT_2, -math::INV_SQRT_2}) {
       const math::Vector singular(x, 0.0f, z);
       for (PeirceLayout layout :
            {PeirceLayout::DIAMOND, PeirceLayout::SQUARE,
@@ -468,10 +466,10 @@ inline void test_peirce_square_is_the_rotated_diamond() {
       const ProjectionKernelResult square =
           peirce_projection(v, 0.0f, projections::PeirceLayout::SQUARE, 0.0f);
       HS_EXPECT_NEAR(square.coords.re,
-                     INV_SQRT_TWO * (diamond.coords.re - diamond.coords.im),
+                     math::INV_SQRT_2 * (diamond.coords.re - diamond.coords.im),
                      1e-6f);
       HS_EXPECT_NEAR(square.coords.im,
-                     INV_SQRT_TWO * (diamond.coords.re + diamond.coords.im),
+                     math::INV_SQRT_2 * (diamond.coords.re + diamond.coords.im),
                      1e-6f);
       HS_EXPECT_EQ(square.region_id, diamond.region_id);
     }

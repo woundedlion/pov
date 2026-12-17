@@ -60,10 +60,10 @@ struct FiligreeProbe : PinnedGlobals {
 
   /** @brief Checks and retrieves the runtime edge store.
    * @return Stored edges, or null when the expectation fails. */
-  const Pullback::Source::SphereTilingEdgeStore *edge_store() {
+  const Pullback::Source::SphereTilingEdgeStore *edge_store() const {
     const auto *store =
         static_cast<const Pullback::Source::SphereTilingEdgeStore *>(
-            effect.frame_for_test().source_store);
+            ComposedFrameWhiteBox::current_frame(effect).source_store);
     HS_EXPECT_TRUE(store != nullptr);
     return store;
   }
@@ -71,7 +71,7 @@ struct FiligreeProbe : PinnedGlobals {
   /** @brief Whether the runtime's edge store holds a solid.
    * @param solid Registry solid ordinal.
    * @return True when the solid's edges are built. */
-  bool stored(uint8_t solid) {
+  bool stored(uint8_t solid) const {
     const auto *store = edge_store();
     if (!store)
       return false;
@@ -334,8 +334,8 @@ inline void test_compact_tiling_draws_every_solid() {
       HS_EXPECT_EQ(effect->updateParameter("solid", static_cast<float>(solid)),
                    ParamSetResult::APPLIED);
       draw();
-      const auto *store =
-          static_cast<const Store *>(effect->frame_for_test().source_store);
+      const auto *store = static_cast<const Store *>(
+          ComposedFrameWhiteBox::current_frame(*effect).source_store);
       HS_EXPECT_TRUE(store != nullptr);
       if (!store)
         return;

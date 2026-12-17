@@ -265,16 +265,10 @@ inline void test_same_kind_source_morph() {
                  hs::lerp(a, b, mix), 1e-6f);
 }
 
-/** @brief Enables endpoint sampling on the fixed hex-cells policy. */
-struct EndpointHexSpec : RiverStonesSpec {
-  /// Samples the hex field at both authored endpoints.
-  static constexpr bool SOURCE_MORPH = true;
-};
-
 /** @brief Fixed hex cells blend the two preset scales and softness samples. */
 inline void test_fixed_hex_source_morph() {
   using namespace Pullback;
-  using Traits = ComposedTraits<SMALL_W, EndpointHexSpec>;
+  using Traits = ComposedTraits<SMALL_W, RiverStonesSpec>;
   constexpr auto KIND = Pattern::TessellationKind::HEXAGONAL;
   constexpr auto FILL = Pattern::TessellationFill::CELLS;
   using Policy = SourcePolicyFor<FixedTessellationParams<KIND, FILL>,

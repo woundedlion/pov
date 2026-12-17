@@ -67,6 +67,12 @@ struct HankinSolidsWhiteBox {
   static FrameHandoff handoff(int frame, int previous) {
     return EffectT::frame_handoff(frame, previous);
   }
+  /** @brief Returns the paused sweep's shading weights.
+   * @param angle Manual interlace angle in radians.
+   * @return Strap and star weights. */
+  static HankinSolidsDetail::ShapeWeights manual_shape_weights(float angle) {
+    return EffectT::manual_shape_weights(angle);
+  }
   /** @brief Arms every slot's strap crossfade from the next bank palette. */
   static void arm_strap_crossfade(EffectT &effect) {
     for (int s = 0; s < PALETTES; ++s)
@@ -247,6 +253,42 @@ struct HankinSolidsWhiteBox {
 
 /** @brief Channel bound of a hankin column against its held oracle. */
 inline constexpr int HANKIN_HANDOFF_BOUND = 2;
+
+/** @brief Manual Angle edits shade the paused mesh at the corresponding sweep position. */
+inline void test_hankinsolids_manual_angle_shades_sweep() {
+  using WB = HankinSolidsWhiteBox;
+  {
+    reset_globals();
+    WB::EffectT sweep;
+    sweep.init();
+    for (int frame = 0; frame <= WB::EffectT::HANKIN_SWEEP_FRAMES / 2;
+         ++frame) {
+      HS_CONTEXT("cycle frame", frame);
+      sweep.draw_frame();
+      sweep.advance_display();
+      const auto manual = WB::manual_shape_weights(WB::angle(sweep));
+      const auto live = WB::handoff(frame, frame).current;
+      HS_EXPECT_NEAR(manual.strap_open, live.strap_open, 1e-4f);
+      HS_EXPECT_NEAR(manual.strap_close, live.strap_close, 1e-4f);
+      HS_EXPECT_NEAR(manual.strap_terminal, live.strap_terminal, 1e-4f);
+      HS_EXPECT_NEAR(manual.star_close, live.star_close, 1e-4f);
+    }
+  }
+
+  reset_globals();
+  WB::EffectT effect;
+  effect.init();
+  hs_test::run_frames(effect, 1);
+  constexpr float ANGLE = math::PI_F / 4.0f;
+  HS_EXPECT_EQ(effect.updateParameter("Angle", ANGLE), ParamSetResult::APPLIED);
+  HS_EXPECT_TRUE(effect.animations_paused());
+  hs_test::run_frames(effect, 2);
+  std::vector<Pixel> displayed;
+  capture_frame<SMALL_W, SMALL_H>(effect, displayed);
+  const auto weights = WB::manual_shape_weights(ANGLE);
+  const auto expected = WB::draw(effect, {weights, weights}, 1.0f);
+  HS_EXPECT_GT(expect_frames_within("manual angle", displayed, expected, 0), 0);
+}
 
 /** @brief Verifies a manual Angle edit freezes an in-flight Conway morph. */
 inline void test_hankinsolids_manual_pause_holds_morph() {

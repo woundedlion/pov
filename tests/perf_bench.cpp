@@ -21,7 +21,7 @@
 
 #include "targets/effects.h"
 #include "core/memory.h"
-#include "hardware/pov_segment_map.h"
+#include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 
 static_assert(hs_test::PRODUCTION_RENDER_CAPABILITIES,
@@ -50,9 +50,7 @@ template <> constexpr int WARM_FRAMES<Galaxies<W, H>> = 900;
  * @tparam Effect Benchmark effect type.
  * @param effect Effect to clip. */
 template <typename Effect> void apply_segment_clip(Effect &effect) {
-  constexpr int BOARDS = 4;
-  const auto clip = pov::segment_clip(pov::segment_map(0, H * 2, BOARDS), true,
-                                      H * 2, BOARDS, W);
+  const auto clip = hs_test::device_segment_clip<W, H>(0);
   effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
 }
 

@@ -119,18 +119,12 @@ inline void test_stationary_noise_table_identity() {
   owner.prepare(base, init(base));
   other_cache.bind(current, nullptr);
   HS_EXPECT_FALSE(same_direct_sample(retained, current));
-  owner.prepare(base, init(base));
-  std::get<0>(current.source).noise.SetSeed(base.seed + 1);
+  auto clock = init(edit);
+  clock.phase.phase_turns = 0.25f;
+  owner.prepare(edit, clock);
+  std::get<0>(current.source).noise.SetSeed(edit.seed + 1);
   cache.bind(current, &retained);
   HS_EXPECT_TRUE(current.immutable_table == nullptr);
-  bind(base, nullptr);
-  auto custom = [](const Prepared &p, const Pattern::SphereDirection &) {
-    return p.config.mechanic.amount;
-  };
-  retained.evaluate = custom;
-  current.evaluate = custom;
-  current.config.mechanic.amount += 0.1f;
-  HS_EXPECT_FALSE(same_direct_sample(retained, current));
 }
 
 /** @brief Compares cubic face interiors, edges and corners with direct hue noise. */

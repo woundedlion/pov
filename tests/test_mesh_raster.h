@@ -316,11 +316,16 @@ inline void check_wireframe_pixels_on_edges(PolyMesh &mesh) {
   const float TOL = 4.0f * (math::PI_F / H);
   for (const auto &[u, v] : edges) {
     const math::Vector a = mesh.vertices[u], b = mesh.vertices[v];
-    auto point = (a + b).normalized();
-    if (fabsf(point.y) > 0.99f)
-      point = math::slerp(a, b, 0.25f);
-    const auto pixel = math::vector_to_pixel<W, H>(point);
-    HS_EXPECT_TRUE((lit_near<W, H>(fx, pixel.x, pixel.y, 3)));
+    bool probed = false;
+    for (int k = 1; k < 8; ++k) {
+      const auto point = math::slerp(a, b, k / 8.0f);
+      if (fabsf(point.y) > 0.99f)
+        continue;
+      const auto pixel = math::vector_to_pixel<W, H>(point);
+      HS_EXPECT_TRUE((lit_near<W, H>(fx, pixel.x, pixel.y, 3)));
+      probed = true;
+    }
+    HS_EXPECT_TRUE(probed);
   }
   size_t lit = 0, off_arc = 0;
   for (int y = 0; y < H; ++y)

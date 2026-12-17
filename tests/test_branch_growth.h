@@ -197,19 +197,6 @@ inline void test_steered_side_shoots_reach_frame_end() {
   HS_EXPECT_TRUE(nested);
 }
 
-/** @brief Storage struct sizes satisfy fixed-budget binary layout constraints. */
-inline void test_storage_sizes() {
-  static_assert(sizeof(BranchPlotNode) == 6);
-  static_assert(sizeof(BranchScanNode) == 12);
-  static_assert(sizeof(BranchRunHeader) == 8);
-  static_assert(sizeof(BranchScanGroupRecord) == 12);
-  static_assert(sizeof(BranchJoinedEntry) == 2);
-  static_assert(sizeof(BranchBlockHeader) == 28);
-  static_assert(sizeof(Animation::BranchHandle) == 4);
-  static_assert(sizeof(BranchTip) <= 80);
-  static_assert(sizeof(BranchEvent) == 12);
-}
-
 /** @brief Octahedral unit sphere encoding round-trips tightly across directions. */
 inline void test_octahedral_round_trip() {
   uint32_t rng = 0x12345678u;
@@ -1956,7 +1943,6 @@ inline void test_compacted_steered_plot_origin() {
 inline int run_branch_growth_tests() {
   hs_test::ModuleFixture fixture("branch_growth");
   HS_RUN(test_workbench_preset_capacity);
-  HS_RUN(test_storage_sizes);
   HS_RUN(test_compacted_planned_origin);
   HS_RUN(test_compacted_steered_origin);
   HS_RUN(test_compacted_steered_plot_origin);

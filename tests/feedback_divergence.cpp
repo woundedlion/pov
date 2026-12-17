@@ -369,13 +369,25 @@ int main(int argc, char **argv) {
     if (compare(argv[2], argv[3]) != 0)
       return 1;
     FILE *file = fopen(argv[3], "r+b");
-    if (!file || fseek(file, 3 * sizeof(int), SEEK_SET) != 0)
+    bool mutated = false;
+    if (file) {
+      if (fseek(file, 3 * sizeof(int), SEEK_SET) == 0) {
+        const int original = fgetc(file);
+        mutated = original != EOF && fseek(file, -1, SEEK_CUR) == 0 &&
+                  fputc(original ^ 1, file) != EOF;
+      }
+      if (fclose(file) != 0)
+        mutated = false;
+    }
+    if (!mutated) {
+      std::fprintf(stderr, "%s: cannot mutate capture\n", argv[3]);
       return 1;
-    const int original = fgetc(file);
-    if (original == EOF || fseek(file, -1, SEEK_CUR) != 0 ||
-        fputc(original ^ 1, file) == EOF || fclose(file) != 0)
+    }
+    if (compare(argv[2], argv[3]) != 1) {
+      std::fprintf(stderr, "comparator accepted a mutated capture\n");
       return 1;
-    return compare(argv[2], argv[3]) == 1 ? 0 : 1;
+    }
+    return 0;
   }
   if (argc == 4 && std::strcmp(argv[1], "--compare") == 0)
     return compare(argv[2], argv[3]);

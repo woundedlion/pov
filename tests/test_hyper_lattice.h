@@ -591,11 +591,10 @@ inline void test_coincident_planes_form_one_layer() {
   frame.params.shells = HL::ShellCount::TWO;
   frame.origin = {{0.25f, 0.25f, 0.31f, 0.43f}};
   const HL::PreparedTrace prepared = HL::prepare_trace(frame);
-  constexpr float INV_SQRT_TWO = 0.707106781f;
   float previous_distance = 0.0f;
   int layers = 0;
-  HL::trace_layers(math::Vector(INV_SQRT_TWO, INV_SQRT_TWO, 0.0f), prepared,
-                   [&](const HL::TraceHit &hit) {
+  HL::trace_layers(math::Vector(math::INV_SQRT_2, math::INV_SQRT_2, 0.0f),
+                   prepared, [&](const HL::TraceHit &hit) {
                      HS_EXPECT_GT(hit.distance, previous_distance);
                      previous_distance = hit.distance;
                      ++layers;

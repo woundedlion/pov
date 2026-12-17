@@ -74,6 +74,62 @@ inline void test_twist_bounding_inflation() {
   HS_EXPECT_NEAR(tw.bounding_inflation(), 0.42f, 1e-6f);
 }
 
+/** @brief Estimates the raw warped field's unit gradient.
+ * @param volume Warped volume to sample.
+ * @param p Position in ray space.
+ * @return Normalized central difference. */
+inline math::Vector warped_gradient(const auto &volume, const math::Vector &p) {
+  const auto delta = [&](const math::Vector &axis) {
+    const math::Vector step = axis * 1e-3f;
+    return volume.raw_distance(p + step) - volume.raw_distance(p - step);
+  };
+  return math::Vector(delta(math::X_AXIS), delta(math::Y_AXIS),
+                      delta(math::Z_AXIS))
+      .normalized();
+}
+
+/** @brief Generic warps bound exterior steps and transform surface normals. */
+inline void test_warped_ball_distance_and_normal() {
+  using math::Vector;
+  struct Ball {
+    float radius;
+    float distance(const Vector &p) const { return p.length() - radius; }
+    Vector normal(const Vector &p) const { return p.normalized(); }
+  };
+  const Ball ball{1.0f};
+  const SDF::Warp::Twist twist{1, 0.25f, ball.radius};
+  const SDF::WarpedVolume volume{ball, twist};
+  const Vector distant(2.0f, 0.3f, 0.1f);
+  HS_EXPECT_NEAR(volume.distance(distant),
+                 distant.length() - ball.radius - twist.amplitude, 1e-6f);
+
+  const Vector exterior(1.0f, 0.5f, 0.25f);
+  const float lip = twist.lipschitz(exterior, twist.make_ctx(exterior));
+  HS_EXPECT_GT(lip, 1.0f);
+  HS_EXPECT_GT(volume.raw_distance(exterior), 0.0f);
+  HS_EXPECT_NEAR(volume.distance(exterior), volume.raw_distance(exterior) / lip,
+                 1e-6f);
+  const Vector interior(0.5f, 0.1f, 0.2f);
+  HS_EXPECT_LT(volume.raw_distance(interior), 0.0f);
+  HS_EXPECT_NEAR(volume.distance(interior), volume.raw_distance(interior),
+                 1e-6f);
+  HS_EXPECT_VEC(volume.normal(exterior), warped_gradient(volume, exterior),
+                5e-4f);
+
+  struct Translate {
+    using Ctx = float;
+    Ctx make_ctx(const Vector &) const { return bounding_inflation(); }
+    Vector apply(const Vector &p, Ctx dy) const {
+      return p - math::Y_AXIS * dy;
+    }
+    float lipschitz(const Vector &, Ctx) const { return 1.0f; }
+    float bounding_inflation() const { return 0.25f; }
+  };
+  const SDF::WarpedVolume translated{ball, Translate{}};
+  HS_EXPECT_VEC(translated.normal(exterior),
+                ball.normal(exterior - math::Y_AXIS * 0.25f), 1e-6f);
+}
+
 /** @brief Compares twist kernels with the unspecialized harmonic recurrence:
  *  the interior distance, the normal and the precision-gated distance. */
 inline void test_twisted_torus_matches_recurrence() {
@@ -458,12 +514,9 @@ inline void test_twist_correct_normal_matches_field_gradient() {
       HS_EXPECT_NEAR(c.length(), 1.0f, 1e-4f);
     }
 
-  // The analytic chain rule must match central differences of raw_distance,
-  // the field the normal is the gradient of.
   const float R = 2.0f, MINOR_RADIUS = 0.5f, A = 0.3f;
   SDF::WarpedVolume<SDF::Torus, SDF::Warp::Twist> wv{
       SDF::Torus{R, MINOR_RADIUS}, SDF::Warp::Twist{2, A, R}};
-  const float H = 1e-3f;
   for (int i = 0; i < 16; ++i) {
     const float theta = static_cast<float>(i) * 0.53f;
     const float phi = static_cast<float>(i) * 0.91f;
@@ -472,13 +525,7 @@ inline void test_twist_correct_normal_matches_field_gradient() {
     math::Vector p(s * std::cos(theta),
                    MINOR_RADIUS * std::sin(phi) + A * std::sin(2.0f * theta),
                    s * std::sin(theta));
-    math::Vector grad((wv.raw_distance(p + math::Vector(H, 0, 0)) -
-                       wv.raw_distance(p - math::Vector(H, 0, 0))),
-                      (wv.raw_distance(p + math::Vector(0, H, 0)) -
-                       wv.raw_distance(p - math::Vector(0, H, 0))),
-                      (wv.raw_distance(p + math::Vector(0, 0, H)) -
-                       wv.raw_distance(p - math::Vector(0, 0, H))));
-    HS_EXPECT_VEC(wv.normal(p), grad.normalized(), 5e-3f);
+    HS_EXPECT_VEC(wv.normal(p), warped_gradient(wv, p), 5e-3f);
   }
 }
 

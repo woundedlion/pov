@@ -768,7 +768,7 @@ template <typename SourceT> struct NoiseSourceProbeSpec : Pullback::Spec {
               B, Pullback::Color::BrightnessEnvelope::NONE>>>>;
 };
 
-/** @brief Composed effect exposing a fixed authored noise seed.
+/** @brief Composed effect sampling a noise source family.
  * @tparam W Canvas width.
  * @tparam H Canvas height.
  * @tparam SourceT Noise source parameter family.
@@ -789,8 +789,6 @@ public:
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
   /** @brief Frames spent on each preset before automatic selection. */
   static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
-  /** @brief Fixed seed of the probe source noise. */
-  static constexpr int SOURCE_NOISE_SEED = 1337;
 
   /** @brief Builds the initial controls of the probe.
    * @return Initial parameter block.

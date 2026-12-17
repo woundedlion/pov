@@ -322,7 +322,7 @@ struct ClipWindow {
  * @param clipped Run rendered under the clips @p window_of names; no
  *        longer than @p full.
  * @param window_of Clip window of each recorded frame.
- * @param allowed Maximum number of differing pixels.
+ * @param allowed Maximum differing pixels. Lit pixels must stay lit.
  * @details The windows must hold a lit pixel, so two dark runs cannot agree
  *          vacuously. */
 template <int W, int H, typename WindowOf>
@@ -331,7 +331,7 @@ inline void expect_clip_matches_full(const char *label, const RenderRun &full,
                                      WindowOf &&window_of, size_t allowed = 0) {
   HS_CONTEXT(label);
   HS_EXPECT_LE(clipped.recorded, full.recorded);
-  size_t different = 0, lit = 0;
+  size_t different = 0, lit = 0, lost = 0;
   int first_frame = -1;
   for (int f = 0; f < std::min(full.recorded, clipped.recorded); ++f) {
     const ClipWindow window = window_of(f);
@@ -341,6 +341,7 @@ inline void expect_clip_matches_full(const char *label, const RenderRun &full,
         const size_t i = base + static_cast<size_t>(y) * W + x;
         if (full.frames[i] != clipped.frames[i]) {
           ++different;
+          lost += !is_black(full.frames[i]) && is_black(clipped.frames[i]);
           if (first_frame < 0)
             first_frame = f;
         }
@@ -351,6 +352,7 @@ inline void expect_clip_matches_full(const char *label, const RenderRun &full,
     std::printf("  CLIP DRIFT %s: %zu displayed pixels differ from the "
                 "unclipped render, first on recorded frame %d\n",
                 label, different, first_frame);
+  HS_EXPECT_EQ(lost, size_t{0});
   HS_EXPECT(different <= allowed,
             "clipped render differences must fit the displayed-window budget");
   HS_EXPECT_GT(lit, size_t{0});
@@ -368,16 +370,25 @@ inline pov::SegmentClip device_segment_clip(int segment) {
                            H * 2, 4, W);
 }
 
-/** @brief Display window one segment of a four-segment display paints on a
- *         frame, alternating column halves frame by frame.
+/** @brief Display window of a fixed board, alternating column halves.
+ * @tparam W Canvas width.
+ * @tparam H Canvas height.
+ * @param frame Frame index.
+ * @param board Board index from 0 to 3.
+ * @return The clip window. */
+template <int W, int H> inline ClipWindow board_window(int frame, int board) {
+  const pov::SegmentClip clip =
+      device_segment_clip<W, H>(board + (frame & 1) * 4);
+  return {clip.y0, clip.y1, clip.x0, clip.x1};
+}
+
+/** @brief Display window of board 1.
  * @tparam W Canvas width.
  * @tparam H Canvas height.
  * @param frame Frame index.
  * @return The clip window. */
 template <int W, int H> inline ClipWindow segment_window(int frame) {
-  const pov::SegmentClip clip =
-      device_segment_clip<W, H>((frame & 1) == 0 ? 1 : 5);
-  return {clip.y0, clip.y1, clip.x0, clip.x1};
+  return board_window<W, H>(frame, 1);
 }
 
 /** @brief Clip schedule of a scheduled render: a mid-canvas band, then a
@@ -405,15 +416,19 @@ template <int W, int H> struct ClipSchedule {
    * @param fx Effect to clip.
    * @param frame Frame about to be drawn. */
   template <typename Fx> void apply(Fx &fx, int frame) const {
+    const auto apply_window = [&] {
+      const auto clip = window(frame);
+      fx.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
+    };
     if (frame == start)
-      fx.set_clip(2, H - 2, 40, 60);
+      apply_window();
     if (frame == start + SPAN) {
-      fx.set_clip(0, H, 0, 8);
+      apply_window();
       fx.set_margin(MARGIN);
     }
     if (frame == start + 2 * SPAN) {
       fx.set_margin(0);
-      fx.set_clip(0, H, 0, W);
+      apply_window();
     }
   }
 };

@@ -106,26 +106,6 @@ build_matching_relax_bake(PolyMesh &mesh, Arena &arena, uint32_t *bits) {
   return bake;
 }
 
-/**
- * @brief Builds a one-face PolyMesh with independently sized count and index
- * data.
- * @param mesh Mesh to populate.
- * @param arena Arena backing the mesh arrays.
- * @param side_count Value stored in the face-count array.
- * @param num_indices Number of entries stored in the flat face-index array.
- */
-inline void build_mismatched_polymesh(PolyMesh &mesh, Arena &arena,
-                                      uint8_t side_count, size_t num_indices) {
-  mesh.vertices.bind(arena, 4);
-  for (size_t i = 0; i < 4; ++i)
-    mesh.vertices.push_back(math::Vector{});
-  mesh.face_counts.bind(arena, 1);
-  mesh.face_counts.push_back(opaque(side_count));
-  mesh.faces.bind(arena, num_indices);
-  for (size_t i = 0; i < num_indices; ++i)
-    mesh.faces.push_back(static_cast<uint16_t>(i));
-}
-
 /** @brief Death case: a face loop exceeding its side limit must trap. */
 inline void case_mesh_face_loop_side_limit() {
   static uint8_t buf[1024];
@@ -639,6 +619,9 @@ inline void case_relax_baked_output_hash_mismatch() {
   });
 }
 
+/** @brief Flat face indices for mismatched side counts. */
+inline constexpr uint16_t MISMATCH_INDICES[] = {0, 1, 2, 3};
+
 /**
  * @brief Death case: HalfEdgeMesh rejects counts shorter than its flat index
  * list.
@@ -647,7 +630,9 @@ inline void case_half_edge_face_counts_short() {
   static uint8_t buf[1024];
   Arena arena(buf, sizeof(buf));
   PolyMesh mesh;
-  build_mismatched_polymesh(mesh, arena, 3, opaque<size_t>(4));
+  constexpr uint8_t COUNTS[] = {3};
+  build_polymesh(mesh, arena, 4, COUNTS, 1, MISMATCH_INDICES,
+                 opaque<size_t>(4));
   HalfEdgeMesh half_edges(arena, mesh);
   (void)half_edges.faces.size();
 }
@@ -660,7 +645,9 @@ inline void case_half_edge_face_counts_long() {
   static uint8_t buf[1024];
   Arena arena(buf, sizeof(buf));
   PolyMesh mesh;
-  build_mismatched_polymesh(mesh, arena, 4, opaque<size_t>(3));
+  constexpr uint8_t COUNTS[] = {4};
+  build_polymesh(mesh, arena, 4, COUNTS, 1, MISMATCH_INDICES,
+                 opaque<size_t>(3));
   HalfEdgeMesh half_edges(arena, mesh);
   (void)half_edges.faces.size();
 }
@@ -678,7 +665,9 @@ inline void case_mesh_compile_face_counts_short() {
   Arena scratch(scratch_buf, sizeof(scratch_buf));
   PolyMesh mesh;
   MeshState compiled;
-  build_mismatched_polymesh(mesh, src_arena, 3, opaque<size_t>(4));
+  constexpr uint8_t COUNTS[] = {3};
+  build_polymesh(mesh, src_arena, 4, COUNTS, 1, MISMATCH_INDICES,
+                 opaque<size_t>(4));
   MeshOps::compile(mesh, compiled, dst_arena, scratch);
 }
 
@@ -695,7 +684,9 @@ inline void case_mesh_compile_face_counts_long() {
   Arena scratch(scratch_buf, sizeof(scratch_buf));
   PolyMesh mesh;
   MeshState compiled;
-  build_mismatched_polymesh(mesh, src_arena, 4, opaque<size_t>(3));
+  constexpr uint8_t COUNTS[] = {4};
+  build_polymesh(mesh, src_arena, 4, COUNTS, 1, MISMATCH_INDICES,
+                 opaque<size_t>(3));
   MeshOps::compile(mesh, compiled, dst_arena, scratch);
 }
 

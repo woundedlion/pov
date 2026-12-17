@@ -8,6 +8,7 @@
  * @brief Filled shapes test cases and fixtures. */
 
 #include "tests/scan/context.h"
+#include <type_traits>
 
 namespace hs_test::scan_tests {
 
@@ -149,8 +150,6 @@ inline void test_flower_pixel_placement() {
   expect_filled_cap<W, H>(fx, /*cap_north=*/false, r_min, R_MAX);
 }
 
-enum class SolidShape { PLANAR_POLYGON, SPHERICAL_POLYGON, FLOWER, STAR };
-
 /**
  * @brief Verifies the typed solid-color path matches generic Scan output.
  */
@@ -160,77 +159,34 @@ inline void test_solid_color_path_matches_generic() {
   constexpr int SIDES = 5;
   constexpr float PHASE = 0.31f;
   const Color4 color(Pixel(51000, 23000, 9000), 0.37f);
-  const SolidShape SHAPES[] = {SolidShape::PLANAR_POLYGON,
-                               SolidShape::SPHERICAL_POLYGON,
-                               SolidShape::FLOWER, SolidShape::STAR};
-
-  for (SolidShape shape : SHAPES) {
+  const math::Basis basis = math::make_basis(
+      math::make_rotation(math::Vector(0.3f, 0.7f, 0.2f).normalized(), 0.4f),
+      math::Y_AXIS);
+  const auto check = [&](auto tag, const auto &shape) {
+    using ShapeT = typename decltype(tag)::type;
     for (bool debug_bb : {false, true}) {
-      const auto generic = render_stub_frame<W, H>([&](auto &generic_pipeline,
-                                                       Canvas &canvas) {
-        math::Basis basis = math::make_basis(
-            math::make_rotation(math::Vector(0.3f, 0.7f, 0.2f).normalized(),
-                                0.4f),
-            math::Y_AXIS);
-        auto shader = [&](const math::Vector &, Fragment &f) {
-          f.color = color;
-        };
-        switch (shape) {
-        case SolidShape::PLANAR_POLYGON:
-          Scan::PlanarPolygon::draw<W, H, false>(
-              generic_pipeline, canvas,
-              Render::Polygon(basis, RADIUS, SIDES, -PHASE), shader, debug_bb);
-          break;
-        case SolidShape::SPHERICAL_POLYGON:
-          Scan::SphericalPolygon::draw<W, H, false>(
-              generic_pipeline, canvas,
-              Render::Polygon(basis, RADIUS, SIDES, -PHASE), shader, debug_bb);
-          break;
-        case SolidShape::FLOWER:
-          Scan::Flower::draw<W, H, false>(
-              generic_pipeline, canvas,
-              Render::Flower(basis, RADIUS, SIDES, -PHASE), shader, debug_bb);
-          break;
-        case SolidShape::STAR:
-          Scan::Star::draw<W, H, false>(
-              generic_pipeline, canvas,
-              Render::Star(basis, RADIUS, SIDES, -PHASE), shader, debug_bb);
-          break;
-        }
-      });
-      const auto solid = render_stub_frame<W, H>([&](auto &solid_pipeline,
+      const auto generic =
+          render_stub_frame<W, H>([&](auto &pipe, Canvas &canvas) {
+            ShapeT::template draw<W, H, false>(
+                pipe, canvas, shape,
+                [&](const math::Vector &, Fragment &f) { f.color = color; },
+                debug_bb);
+          });
+      const auto solid = render_stub_frame<W, H>([&](auto &pipe,
                                                      Canvas &canvas) {
-        math::Basis basis = math::make_basis(
-            math::make_rotation(math::Vector(0.3f, 0.7f, 0.2f).normalized(),
-                                0.4f),
-            math::Y_AXIS);
-        switch (shape) {
-        case SolidShape::PLANAR_POLYGON:
-          Scan::PlanarPolygon::draw_solid<W, H>(
-              solid_pipeline, canvas,
-              Render::Polygon(basis, RADIUS, SIDES, -PHASE), color, debug_bb);
-          break;
-        case SolidShape::SPHERICAL_POLYGON:
-          Scan::SphericalPolygon::draw_solid<W, H>(
-              solid_pipeline, canvas,
-              Render::Polygon(basis, RADIUS, SIDES, -PHASE), color, debug_bb);
-          break;
-        case SolidShape::FLOWER:
-          Scan::Flower::draw_solid<W, H>(
-              solid_pipeline, canvas,
-              Render::Flower(basis, RADIUS, SIDES, -PHASE), color, debug_bb);
-          break;
-        case SolidShape::STAR:
-          Scan::Star::draw_solid<W, H>(
-              solid_pipeline, canvas,
-              Render::Star(basis, RADIUS, SIDES, -PHASE), color, debug_bb);
-          break;
-        }
+        ShapeT::template draw_solid<W, H>(pipe, canvas, shape, color, debug_bb);
       });
       HS_EXPECT_GT(
           expect_frames_within("solid-color scan path", solid, generic, 0), 0);
     }
-  }
+  };
+  const Render::Polygon polygon(basis, RADIUS, SIDES, -PHASE);
+  check(std::type_identity<Scan::PlanarPolygon>{}, polygon);
+  check(std::type_identity<Scan::SphericalPolygon>{}, polygon);
+  check(std::type_identity<Scan::Flower>{},
+        Render::Flower(basis, RADIUS, SIDES, -PHASE));
+  check(std::type_identity<Scan::Star>{},
+        Render::Star(basis, RADIUS, SIDES, -PHASE));
 }
 
 /**

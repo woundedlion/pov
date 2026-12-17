@@ -1345,16 +1345,15 @@ inline void test_shader_chain_equiangular_cube_grid() {
   }
   const float eps = 1.0e-4f;
   const float samples[] = {-0.7f, -0.25f, 0.0f, 0.35f, 0.8f};
-  for_each_cube_edge_straddle(
-      eps, samples, true, [](const auto &a, const auto &b) {
-        const auto fa = math::project_equiangular_cube_face(a);
-        const auto fb = math::project_equiangular_cube_face(b);
-        HS_EXPECT_TRUE(fa.face != fb.face);
-        const auto da = math::fold_unit_square_d4(fa.u, fa.v);
-        const auto db = math::fold_unit_square_d4(fb.u, fb.v);
-        HS_EXPECT_NEAR(da.u, db.u, 2.0e-3f);
-        HS_EXPECT_NEAR(da.v, db.v, 2.0e-3f);
-      });
+  for_each_cube_edge_straddle(eps, samples, [](const auto &a, const auto &b) {
+    const auto fa = math::project_equiangular_cube_face(a);
+    const auto fb = math::project_equiangular_cube_face(b);
+    HS_EXPECT_TRUE(fa.face != fb.face);
+    const auto da = math::fold_unit_square_d4(fa.u, fa.v);
+    const auto db = math::fold_unit_square_d4(fb.u, fb.v);
+    HS_EXPECT_NEAR(da.u, db.u, 2.0e-3f);
+    HS_EXPECT_NEAR(da.v, db.v, 2.0e-3f);
+  });
 }
 
 /** @brief Spherical Truchet matches between typed and runtime crossings and stays continuous across cube edges. */
@@ -1413,12 +1412,11 @@ inline void test_shader_chain_spherical_truchet_policy() {
   std::array<float, 15> samples;
   for (int k = -7; k <= 7; ++k)
     samples[k + 7] = static_cast<float>(k) * 0.12f;
-  for_each_cube_edge_straddle(
-      eps, samples, true, [&](const auto &a, const auto &b) {
-        const auto ra = Model::run({a, 0.0f}, {}, params, prepared);
-        const auto rb = Model::run({b, 0.0f}, {}, params, prepared);
-        HS_EXPECT_NEAR(ra.coverage, rb.coverage, 0.06f);
-      });
+  for_each_cube_edge_straddle(eps, samples, [&](const auto &a, const auto &b) {
+    const auto ra = Model::run({a, 0.0f}, {}, params, prepared);
+    const auto rb = Model::run({b, 0.0f}, {}, params, prepared);
+    HS_EXPECT_NEAR(ra.coverage, rb.coverage, 0.06f);
+  });
   for (float radius : {0.0625f, 0.125f}) {
     auto stroke_params = params;
     stroke_params.line_thickness = radius;
