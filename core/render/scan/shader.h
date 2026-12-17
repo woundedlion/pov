@@ -344,8 +344,9 @@ private:
   }
 
   template <int W, int H, typename ShaderFn>
-  static void shade_column(Canvas &canvas, int x, ShaderFn &&shader,
-                           const MeltRows<W, H> &rows) {
+  HS_HOT_FLASH_MEMBER static void shade_column(Canvas &canvas, int x,
+                                               ShaderFn &&shader,
+                                               const MeltRows<W, H> &rows) {
     using Lut = math::TrigLUT<W, H>;
     if (rows.time == (rows.incoming ? 1.0f : 0.0f)) {
       shade_column<W, H>(canvas, x, shader, Lut{});
@@ -388,9 +389,9 @@ private:
           continue;
         }
         const Pixel next = sample(y + 1);
-        // Reconstruct only low-contrast interiors. Shade through fine
-        // detail, the lip and both silhouettes at full resolution.
-        constexpr int LIMIT = 2048;
+        // Keep strong edges, the lip and both silhouettes at full
+        // resolution. Interpolate the lower-contrast pairs.
+        constexpr int LIMIT = 16384;
         const bool smooth = std::abs(int(previous.r) - next.r) <= LIMIT &&
                             std::abs(int(previous.g) - next.g) <= LIMIT &&
                             std::abs(int(previous.b) - next.b) <= LIMIT;

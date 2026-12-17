@@ -720,7 +720,7 @@ visible layer before invoking the shader.
 On displays at least 128 rows high, alternate direct samples with
 candidates for interpolation while the wax moves. Always shade the first
 and last covered rows and the two rows across the lip. If the neighboring
-linear RGB samples differ by at most 2048 in every 16-bit channel, use
+linear RGB samples differ by at most 16384 in every 16-bit channel, use
 their midpoint. Otherwise evaluate the middle pixel directly. A fine
 feature isolated between similar neighbors can soften or disappear for
 that draw. Both endpoints and smaller displays keep full sampling.
