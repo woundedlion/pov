@@ -2,11 +2,11 @@
 
 **Status — PROPOSED.** Two automatic preset departures for composed column
 shaders. The motion, timing and storage below are design targets. Firmware
-costs and the capture path still need qualification.
+costs and frozen shader evaluation still need qualification.
 
 ## What the viewer sees
 
-Freeze one complete outgoing image. Keep gravity fixed to the physical sphere
+Hold the outgoing shader at one complete frame. Keep gravity fixed to the physical sphere
 even when the preset has a tilted camera, spinning projection or moving palette.
 
 - **Crumble.** A break travels from north to south. Each pixel waits in place,
@@ -37,7 +37,7 @@ zero-duration snap. Require at least four steps for a timed departure.
 Use linear timeline progress and count integer steps. An arbitrary easing
 of Crumble would change the speed of grains already in flight.
 
-For duration F, reserve two capture steps and I = max(1, round(F / 5))
+For duration F, reserve two hold steps and I = max(1, round(F / 5))
 incoming steps. The descent occupies D = F − 2 − I steps. At Phantasm's
 nominal 16 frames per second the default takes 2.625 seconds.
 
@@ -53,7 +53,66 @@ existing admission, serial, pause gate and completion accounting. Give these
 policies an explicit phase branch. The existing non-Lerp midpoint swap would
 adopt the target while the source is still draining.
 
-## Where cross-band pixels come from
+## Render the departure as a surface deformation
+
+**Freeze the outgoing shader, then render it through the departure field.**
+The field uses global coordinates. Each board owns only its output rectangle.
+Segmentation restricts writes and determines which samples need shading.
+It never restricts where a direction in the frozen shader may point.
+
+```text
+held outgoing shader + global departure step
+            ↓
+physical latitude mapping, independent of board ID
+            ↓
+select contributors to this board's display clip
+            ↓
+shade at original coordinates → blend at destination on the same Canvas
+```
+
+Use the same sphere-space model as the shader tool's
+[surface displacement](../../core/render/pullback/surface.h) and
+[authored lenses](../../core/render/pullback/authored_lens.h).
+The departure surrounds the existing authored chain. In a destination-to-source
+lookup it comes before the outgoing camera, surface, lenses and projection.
+In a forward plot it moves a sample from its original **display** coordinates
+to its destination. A lens inside the rotating preset would rotate gravity
+with the artwork. Preserve all authored slots, their ordering and their
+parameters. The temporary field belongs to the preset edge.
+
+### Freeze the shader inputs
+
+1. On step one, prepare the outgoing frame normally. Preserve the complete
+   [composed interval](../../core/render/pullback/composed_interval.h)
+   before `ComposedIntervalCache::capture` closes it. Retain both endpoints
+   and the clocks, poses, source resources and palette tables it references.
+   On a flat surface hold the prepared endpoint. A parameter copy alone
+   cannot reproduce an animated, column-sampled frame.
+2. For every requested x, use its **original** column time in the held
+   interval. Rebind [the composed column shader](../../core/render/pullback/composed_runtime.h)
+   using `bind_column_shaders`. Both policies preserve longitude. A board
+   can therefore shade a grain originating in the other hemisphere without
+   touching a neighbor's memory. The two initial steps hold the image for one full revolution.
+   No half-frame capture or buffer ownership changes are involved.
+3. Extend the [column scan](../../core/render/scan/shader.h) at the existing
+   `shade_column_time` / `shade_column` boundary. Reuse time preparation,
+   arm selection, source trig tables, `sample_column` and conversion to
+   linear pixels. Keep existing identity and `CollapseRows` paths unchanged.
+   Melt supplies a source direction per output. Crumble supplies a destination
+   and coverage per grain. One ordinary lens lookup returns one direction,
+   so a noisy many-to-one field needs the forward form to keep every grain.
+4. Clear only the usual display clip. Leave [Canvas](../../core/render/canvas.h)
+   swapping, inactive-half preservation, temporal scheduling and segment
+   flags unchanged. Never read from previous output. Use the same renderer
+   for segmented, full-canvas and Workbench views. A seek directly evaluates
+   the requested step from the held state.
+
+This requires no extra image, column of source colors, particle list or coverage
+plane. It avoids a third 243 KiB image at 288 × 144 and leaves both rotating
+buffers entirely under normal Canvas ownership. The cost to qualify is
+repeated shader evaluation, especially where many grains converge.
+
+## Why Feedback handles cross-band reads differently
 
 ### Feedback today
 
@@ -81,7 +140,7 @@ problem once a pixel falls farther than that margin.
 
 ### Can we evolve the canvas itself?
 
-Yes for Melt, with a measurable change in appearance. Freeze by stopping
+Melt can evolve the canvas with progressive softening. Freeze by stopping
 new plots after one final, complete outgoing draw. Read the displayed
 buffer through `Canvas::prev_data()`, write the next state into
 `Canvas::data()`, publish and swap. Leave the buffer under scanout read-only.
@@ -91,14 +150,14 @@ the two-buffer pull already avoids. Both approaches use the existing
 framebuffers without a third image.
 
 The seed and every later state must include both halves and all latitudes.
-Use the same full-frame configuration as Feedback for a first prototype.
+This alternative needs the same full-frame configuration as Feedback.
 Ordinary clipped history is insufficient even for a one-row step. The first
 row of the southern board needs the northern board's last row. A dynamic
 switch would have to take effect before clip selection and clearing, with
 the opposite-half preservation hook disabled during full-width writes.
 Changing flags halfway through a draw cannot repair an incomplete seed.
 Account for the cost of full-frame dwell rendering if the configuration is
-static. Hold the seed for both capture steps. Pause repeats the current
+static. Hold the seed for both initial steps. Pause repeats the current
 image without resampling. Advance once per logical step, including catch-up.
 
 **Melt can transport the evolving pixels.** Write the absolute map below as
@@ -120,13 +179,13 @@ viscosity 0.55 and 32 steps. At step 16, direct linear sampling peaks at
 0.891 across three rows above 0.01. Repeated linear sampling peaks at
 0.274 with eleven rows above 0.01. Both peaks are at row 90. These are
 floating-point model values before Pixel quantization. The softer result
-could suit liquid motion. Compare it visually before selecting it for Melt.
+could suit liquid motion but loses the sharp frozen details in this design.
 
 **Crumble loses information at collisions.** Consider a red grain starting
 at u = 0.40 with release 0.15 and a blue grain at 0.50 with release 0.35.
 At t = 0.25 they share one destination. At t = 0.30 red has moved to 0.55
-and blue is still at 0.50. A single blended purple pixel cannot recover
-either color. Moving the mixture, leaving it behind or duplicating it all
+and blue is still at 0.50. A single composited pixel cannot preserve
+both colors. Moving the mixture, leaving it behind or duplicating it all
 change the requested motion. Traversal order prevents overwriting unread
 inputs within a step but cannot undo a previous step's blend. Retaining
 only output pixels would require a different collision rule or a separate
@@ -141,88 +200,10 @@ small displacements can propagate across the sphere over many frames.
 Feedback also needs the drawing buffer's older pixels for column timing.
 Borrowing that space would invalidate existing reads.
 
-Use held-column replay first for both departures. This preserves the source
-without storing its pixels across frames. Longitude never changes, so each
-output column can be resolved independently. If replay is too expensive,
-generate the source once per board in the existing buffers as described
-below. For Melt also compare the incremental route if progressive softening
-is desirable. Keep exact Crumble as the deciding constraint for a shared path.
-No change to Feedback or its terminal ordering is required.
-
-## Optional cache in the two rotating buffers
-
-At 288 × 144 a [linear RGB Pixel](../../core/color/pixel.h) occupies six bytes.
-A frame is 248,832 bytes (243 KiB). The two existing
-[framebuffers](../../core/engine/static_storage.cpp) total 486 KiB.
-On the [default four-board target](../../targets/Phantasm/phantasm_target.h)
-each board displays a fixed 72-row band and alternates 144-column halves.
-
-| Physical storage on one board | All 288 columns of its 72 display rows | Other 72 rows |
-|---|---|---|
-| First buffer written during capture | Ordinary display and opposite-half retention | First 144 × 144 source half |
-| Second buffer written during capture | Ordinary display and opposite-half retention | Complementary 144 × 144 source half |
-
-Each half requires 20,736 pixels, exactly the space outside the band in
-one buffer. There is **zero spare capacity** there for coverage or metadata.
-Eight boards leave 108 rows per buffer outside each 36-row band. Skip the
-owned band when packing, including when the free rows are discontiguous.
-
-### Capture and publication
-
-1. On the first capture step, prepare the outgoing frame normally. Hold its
-   complete column-time interval before `ComposedIntervalCache::capture`
-   closes it. Retain both endpoints, clocks, pose, source resources and
-   palette tables that the interval references. On a flat surface hold the
-   prepared endpoint. Advancing either endpoint between halves produces a
-   seam. A shallow copy of parameters alone cannot preserve these resources.
-2. Use the existing [column traversal](../../core/render/scan/shader.h) and
-   [composed sampler](../../core/render/pullback/composed_runtime.h) with a
-   destination for a full-height source column. Shade the half requested by
-   the first display clip into the writable buffer's unused rows. Copy its
-   visible band to the display clip. Keep the ordinary opposite-half
-   preservation hook. Never change the live display clip to capture more rows.
-3. After normal publication and buffer acquisition, compute the complementary
-   half from the **same interval**, with the original column times, into
-   the other writable buffer. Display whichever half the driver requests,
-   even if scheduling repeats the first half. Track half ownership by
-   physical buffer identity, independently of current/previous roles and
-   arm parity. No write may target the buffer being scanned.
-4. Once both halves are valid, close the held interval and retain the two
-   source locations. On every draw resolve fresh views through the active
-   [Canvas](../../core/render/canvas.h). Its raw pointers expire at destruction.
-   The full band remains available for scanout, clip clearing and preservation.
-   During descent read only the immutable source and write the active clip.
-   Never feed deformed output back into either source half.
-
-For a local half-column c and source row y, store the column contiguously at
-logical pixel k = c × H + y. For an owned band [a, b), map k to physical
-index k when k < a × W and k + (b − a) × W otherwise. Require even W and
-W × (H − b + a) ≥ W × H / 2 in **each** buffer. Check actual dimensions
-and band ownership. The mapping is independent of which half is lit.
-
-Admit this layout only for a stable hardware band, clip-only clears,
-no framebuffer persistence and no other writes outside that band. Keep
-the existing full-width priming and display fences. A simulator clip alone
-does not guarantee exclusive ownership. Store validity, band bounds and
-buffer identities separately. If ownership changes, invalidate the mapping
-before the next clear. Never sample a partially populated half.
-
-### Reference and full-canvas route
-
-For full-canvas, variable-clip, single-board or forced-clear operation, hold
-the same interval for the descent and replay each requested source column
-into a reusable H-pixel strip. Feed the identical resolver below. At H = 144
-the strip costs 864 bytes. Require deterministic column shading and stable
-referents for the entire hold. Replaying the original column time prevents a
-moving source from leaking through. This is also the correctness reference
-for the packed path. Reject unsupported effect configurations at admission.
-
-Replay trades repeated shading for simpler storage. Measure it first. If
-it meets the shipping peak budget on the segmented rig, prefer it there
-too and omit the packing optimization. Otherwise compare the two capture
-peaks with steady replay before enabling packed storage. A 144 × 144
-capture shades twice the usual four-board clip and four times the eight-board
-clip on each of two steps.
+Both segues can regenerate the original color from the frozen shader at
+any latitude. Keep the standard segmented path for both and leave Feedback
+unchanged. This also avoids reserving unused framebuffer rows, which are
+unavailable on a full-canvas target.
 
 ## Motion and compositing
 
@@ -256,55 +237,74 @@ so they remain visible. Once released, each travels π radians per descent
 duration, 90 degrees per second at the default cadence. Keep the seed
 constant across frames, segments, pause and preview seeks.
 
-### Compositing without retaining two layers
+### Restrict work to the destination band
 
-There are two separate questions. One is how several source pixels share
-a destination. The other is what appears through a hole.
+The first implementation can cheaply test all global source rows per
+owned x. Compute the landing row and its two possible taps **before**
+invoking the shader. Shade the grain once if either tap is visible on this
+board. Discard out-of-band taps independently. At a boundary two boards may
+evaluate the same grain, each writing only its own tap. Both use the same
+global x, y, seed and time.
 
-**Resolve one column at a time.** Clear a scratch array for the destination
-rows in the clip. Visit every source row for that longitude, including rows
-owned by other boards. An unreleased pixel deposits its weight at its original
-row. Split a moving pixel across its two adjacent destination rows using
-linear weights 1 − f and f. Discard each out-of-clip tap independently.
-A neighboring board computes its own share of a boundary crossing.
-
-For each destination row accumulate weighted linear RGB S and total weight
-w. Let B be the underlying color, black for this proposal. With weights
-expressed in units of one pixel, write once per destination:
+If the row tests matter in profiles, cull whole ranges before hashing.
+For fixed t the clean landing map and its inverse are
 
 ```text
-coverage = min(1, w)
-color    = w > 0 ? S / w : black
-output   = (1 − coverage) × B + coverage × color
+P(u) = max(u, 0.40 × u + t)
+G(v) = min(v, (v − t) / 0.40)
 ```
 
-Two half-weight grains give their mean at full coverage. One half-weight
-grain shows half its color over black. Two fully overlapping grains also
-give their mean. This avoids both additive clipping and draw-order bias.
-Stationary and falling pixels use the same sums. Black source pixels still
-carry coverage. Never use an RGB value as a transparency key.
+Noise moves a landing by at most E = 0.10 × noise because max is
+non-expansive. For destination rows [a, b), let L and R be the **unclamped**
+normalized latitudes of rows a − 1 and b to cover the two-tap footprint.
+Only source coordinates in [G(L − E), G(R + E)] can contribute. Intersect
+with the source display interval, round outwards with one guard row for
+floating-point error and still test actual taps. Compare with an unculled
+walk before enabling this optimization.
 
-Use four 32-bit unsigned sums per row with integer weights q = round(256 × f)
-and 256 − q. At H = 144 the worst channel sum is
-144 × 256 × 65,535 = 2,415,882,240. Bound the rounded numerator at compile
-time for other heights. Over black, round each sum divided by max(256, sum
-of weights). A full column costs 2,304 bytes, or 1,152 bytes for 72 destination
-rows. Replay plus a full column costs 3,168 bytes before alignment and other
-live shader scratch. Reuse scoped arena scratch. No full-frame alpha, particle,
-stationary-image or falling-image allocation is needed.
+Output ownership bounds the writes. It does not bound the number of source
+evaluations by the output area. For example, halfway through a clean
+descent all 144 source rows can land in the southern board's 72 rows.
+At 144 columns that is 20,736 grain evaluations against 10,368 ordinary
+pixels. Measure this phase separately.
 
-**Incoming preset.** In the specified sequence, the clear frame ends all
-source reads. Release storage before adopting the target. Render the new
-preset directly to the normal drawing buffer and apply its incoming
-`PRESET_OPACITY` envelope once. No second image is retained.
+### Blend directly where grains land
 
-If a later design reveals a live target through gaps, render it first into
-the writable clip and take B directly from that pixel before replacing it.
-Use `Pixel::lerp16` with resolved coverage. This requires the packed or
-otherwise independent source to survive target adoption. Replay may still
-depend on outgoing resources that adoption overwrites. Overlap therefore
-requires separate admission and peak measurements. It is outside the
-default timing contract.
+Clear the active clip to black as usual. Walk original rows from south to
+north. Render each grain once at its displaced coordinate, including
+stationary grains at their original positions. A falling grain that overtakes
+a stationary grain started farther north, so it draws on top. This single
+ordering also resolves two moving grains deterministically.
+
+Use [screen splat taps](../../core/render/filter/splat.h) at integral x and
+fractional y. Only two vertical weights can be nonzero. Keep the engine's
+quintic coverage rule, the physical sink test and the existing tap cutoff.
+For stationary grains use exact integer y to retain the original color.
+Apply [the plot pipeline](../../core/render/filter/pipeline.h)'s
+`plot_in_bounds` blend after clip tests. The ordinary shader column writer
+assigns a pixel, so simply calling it twice would discard partial coverage.
+
+```text
+for each owned x at its held column time
+    for each candidate source y, south to north
+        compute landing and visible taps
+        skip if no tap contributes
+        pixel = original displayed color from held shader at (x, y)
+        for each visible tap
+            destination = blend_alpha(tap.weight)(destination, pixel)
+```
+
+Use the shader's normal conversion to a displayed linear Pixel once,
+including any authored alpha. Tap coverage then determines how much of
+that pixel replaces the destination. A half-covered red grain over opaque
+blue yields purple. A fully covering red grain occludes blue. On the next
+step both colors can separate because the shader regenerates them.
+Black is a valid source color. No color key, collision buffer or separate
+stationary layer is required.
+
+After the last grain exits, release the held interval, adopt the target on
+black and use the normal `PRESET_OPACITY` gain for its incoming frames.
+No simultaneous outgoing and incoming preset state is needed.
 
 ### Melt
 
@@ -330,9 +330,11 @@ u_read  = (u_out − d) / (1 + 1.5 × d)
 Compute the time power once per frame. Compute the inverse scale and offset
 once per column. The displacement increases with depth while adjacent columns
 drain at correlated rates. At t = 0 the mapping is identity. At t = 1
-even the slowest stream has reached the sink. Read the two bracketing frozen rows
-using [linear Pixel interpolation](../../core/color/pixel.h) and treat missing
-taps as black. Write directly to the clip. Melt needs no collision sums.
+even the slowest stream has reached the sink. At each owned output row, evaluate the
+held shader directly at the direction (θ, π × u_read). Skip to black
+outside the visible source interval. This is a continuous lens lookup.
+It costs at most one shader sample per destination and requires no
+intermediate image. At t = 0 use the normal unwarped draw for exact parity.
 
 ## Integration and lifecycle
 
@@ -346,10 +348,9 @@ taps as black. Write directly to the clip. Melt needs no collision sums.
   to change a retained reference. Reinitialize temporal history on adoption
   so the first target interval cannot interpolate from the outgoing pose.
 - Pausing holds the exact phase and source. Continue serving whichever
-  display half is requested. A pause during capture must supply the missing
-  half from the held interval without advancing the descent or overwriting
-  a valid half. Manual and synchronized changes still snap. Parameter
-  writes, restore, timeline clear and teardown invalidate the capture and
+  display half is requested. Use the held interval without advancing the descent.
+  Manual and synchronized changes still snap. Parameter
+  writes, restore, timeline clear and teardown invalidate the hold and
   pending serial. Before adoption restore the outgoing identity on cancel,
   unless an explicit new selection supersedes it. Restore full opacity.
 - Extend the [Workbench schema](../../scripts/shader_workbench.mjs),
@@ -362,10 +363,11 @@ taps as black. Write directly to the clip. Melt needs no collision sums.
 
 1. Render a moving diagnostic source encoding global x, y and column time.
    Compare both held halves bit-for-bit with a full reference frame, including
-   the arm cut, seam and equator. Poison non-owned rows before capture.
-   Stitch four- and eight-board outputs and compare every step against replay.
-   Exercise either starting half, repeated halves, buffer swaps, a pause
-   between captures, forced clears and cancellation before and after adoption.
+   the arm cut, seam and equator. Poison non-owned pixels before drawing.
+   Stitch four- and eight-board outputs and compare every step against the
+   same renderer without segmentation. Exercise either starting half,
+   repeated halves, swaps, pauses, forced clears and cancellation before
+   and after adoption.
 2. Test constant speed, north-first release, both noise extremes, deterministic
    seeds, equal-color and mixed-color collisions, black coverage, fractional
    taps across a band edge and the final clear. Verify melt continuity at
@@ -375,13 +377,13 @@ taps as black. Write directly to the clip. Melt needs no collision sums.
    restore and manual snap. Compare generated presets with native and WASM
    preview on sequential playback and seeks. Keep existing Feedback temporal
    and segmented tests unchanged as regression checks.
-4. Compare incremental Melt with the impulse check above and a high-detail
-   preset. Check the first cross-band read, pause without diffusion, and
-   sequential replay from the seed on seek. Measure full-frame dwell and
-   update costs if using Feedback's static configuration.
-5. Measure each capture step separately, then peak live descent, target
-   adoption, fade-in and steady spills per affected preset on hardware.
-   Compare replay and packing with ordinary clipped rendering at the same
-   cadence. Record RAM1 code and variables, flash code and data, arena
-   high-water marks and stack use. Include the simultaneous shader scratch
-   in replay. Require existing timing and memory gates before enabling a bank.
+4. Compare Crumble with and without range culling. Use an independent
+   full-source projection as the reference. Include the crossing example,
+   draw-order tests, near-zero tap weights and grains from the opposite band.
+   Check Melt against direct shader samples at the inverse coordinates.
+5. Measure hold setup, peak live descent per segment, target adoption,
+   fade-in and steady spills per affected preset on hardware. Count grain
+   tests, shaded contributors and blended taps separately. Compare with
+   ordinary clipped rendering at the same cadence. Record RAM1 code and
+   variables, flash code and data, arena high-water marks and stack use.
+   Require existing timing and memory gates before enabling a bank.
