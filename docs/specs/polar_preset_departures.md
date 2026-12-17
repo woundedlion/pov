@@ -22,9 +22,22 @@ Leave black behind the falling material. Adopt the next preset on the clear
 frame and fade it up. This sequence gives the last material a visible exit
 and requires only one live preset.
 
+## What changes in the engine
+
+| Facility to reuse | Proposed change |
+|---|---|
+| Choreography and its single Progress event | Add two departure policies and calculate phase from the existing elapsed count. |
+| Timeline | Allow only that event to step while the outgoing draw is frozen. |
+| Composed interval and draw hooks | Delay capture through descent and invalidate history on release. |
+| Shader column scans and plot pipeline | Add Crumble's landing calculation and Melt's fractional source latitude. |
+| Sphere bake and seed utilities | Bind one immutable field and derive a stable rotation per preset edge. |
+| Workbench and compiled preview | Carry the new policy through the existing preset and envelope paths. |
+
+Keep Feedback, Canvas buffer ownership and board segmentation unchanged.
+
 ## Authored controls and timing
 
-Proposed entries in [the preset policy library](../../core/animation/preset_departure.h):
+Add both entries to [the preset policy library](../../core/animation/preset_departure.h).
 
 ```cpp
 Segue::Preset::Crumble{.frames = 42, .noise = 0.65f}
@@ -53,86 +66,93 @@ and compiled preset validation.
 
 ## Timeline owns the first step
 
-Install an exclusive segue **first** in [Timeline](../../core/animation/timeline.h).
-First means first to run. Store it in one existing unpinned event slot.
-Inserting at index zero would move pinned events. Keep all other events in
-order. Use the elapsed count and serial in
-[choreography](../../core/control/choreography.h). Replace the usual
-`Animation::Progress` for this departure only. Snap, Lerp, Fade and Collapse
-keep their normal paths.
+Keep [choreography](../../core/control/choreography.h) as the sole owner
+of the transition. Add Crumble and Melt to `Segue::Preset::Departure`,
+`frames`, `easing` and the existing compile-time departure checks. Both
+use `math::ease_linear`. Share one calculation of hold, descent, clear
+and incoming gain from policy duration and `transition.elapsed_frames`.
+
+Reuse the existing [`Animation::Progress`](../../core/animation/params.h)
+for **all F steps**, including fade-in. Keep the existing `add_get` call,
+unpinned storage, `&anims_paused` event gate, `&transition.serial` owner
+token and captured serial check. Extend `run_transition` at its existing
+elapsed-count increment. Branch on the outgoing policy before the current
+non-Lerp midpoint logic. No new animation class, priority queue, stored
+event index or second clock is needed.
 
 ### Arm and hold
 
-1. Validate the policy, renderer, endpoints, dwell and available event slot
-   before accepting the change. Use the existing unpinned `add_get` failure
-   path on saturation. Restore the dwell and leave the source running.
+1. Use `apply_preset`, `departures_are_supported`, the existing
+   `transition_admitted` hook where bound and the usual slot checks.
+   Refusal leaves the source intact. On saturation restart dwell.
    [PresetHost](../../core/control/preset_host.h) commits the target index
-   when a request succeeds. Retain `from_index` and the source edge identity
-   at admission. Keep rendering the outgoing state until adoption. A
-   `preset_changed` hook must not replace that state at arm time.
-2. **Pending.** Finish exactly one normal outgoing draw. If a callback
-   requests the segue during a step, finish that pass, including compaction.
-   Preserve its draw inputs before the renderer closes its interval.
-   Skip the pending event in ordinary dispatch. Arm only when
-   the renderer can leave a replayable frame at this boundary.
-3. **Held.** After that draw the exclusive event owns the next call. Its
-   first two steps redraw the frozen source. The arming draw belongs to
-   the outgoing dwell. A preview armed before any draw must initialize the
-   same source first, outside the F counted steps. A pause before step 1
-   displays the held source at step 0 without consuming step 1.
+   on acceptance. Take the policy from the departure already resolved
+   for `change.from`. Retain only its kind and scalar control alongside
+   the existing transition fields. Defer logging until adoption and keep
+   `preset_changed` from replacing the outgoing resources at arm time.
+2. Finish the normal arming draw and retain its inputs before closing the
+   interval. This draw belongs to the outgoing dwell. In the composed
+   renderer `step_choreography` follows `timeline.step`. The timeline's
+   active-count snapshot defers events added from a callback. Preserve
+   both orderings. Never interrupt ordinary event compaction.
+3. When a request precedes the first ordinary step, keep Progress gated
+   through the priming draw. Pass a stable pending flag via
+   `Progress::Options::paused` for this step-only gate and clear it once
+   the source is ready. Leave the existing user pause input alone.
+   A preview primes the source at evaluation zero, outside the F steps.
+   A pause before step 1 redraws that source without consuming step 1.
 
 ### Dispatch and release
 
-Use a distinct step result so the caller can perform cleanup **after**
-leaving the non-reentrant step scope. The following is pseudocode.
+The one scheduling extension is an **owner-only step** in
+[Timeline](../../core/animation/timeline.h). Give the selected Progress
+event first and exclusive dispatch during hold and descent. Leave it
+in normal insertion order. Enter the existing non-reentrant step scope,
+resolve the current owner and service its event through the existing
+pause and step logic. Return before incrementing `global_timeline_t`,
+collapsing orientation histories, decrementing other delays or walking
+ordinary events. The existing per-event pause alone still runs that
+bookkeeping and cannot freeze the displayed poses.
 
 ```text
-Timeline.step(canvas)
-    enter the usual step scope
-    if the exclusive event is ready and still owns this serial
-        if not paused
-            increment elapsed
-        if elapsed == 2 + D
-            clear the display clip to black
-            return CLEAR_RENDERED
-        draw the held source at max(0, elapsed − 2) / D
-        return FRAME_RENDERED
-    increment timeline time and run ordinary events
-    return NORMAL
-
-effect.draw_frame()
-    open Canvas
-    result = timeline.step(canvas)
-    if result == CLEAR_RENDERED
-        detach the event, release the source and adopt the target once
-    if result != NORMAL
-        return                       // Canvas still publishes
-    perform normal effect work
-    apply incoming gain if fading in
+on a draw with a ready, unadopted polar departure
+    open Canvas as usual
+    step only the current Progress event, respecting its pause gate
+    if dispatch fails, cancel safely and leave the held path
+    if elapsed_frames == 2 + D
+        clear the display clip and release borrowed source views
+        finish_target(to) once, mark adopted, log and set gain zero
+    otherwise
+        draw the held source at max(0, elapsed_frames − 2) / D
+    return from draw_frame so Canvas publishes exactly once
 ```
 
-Dispatch before incrementing `global_timeline_t`, sampling ordinary pause
-flags, collapsing orientation histories or decrementing delays. During the
-hold and descent no ordinary event advances, retires, repeats, compacts or
-fires a completion. Effects with pre-step work must bypass it while held.
-Keep presentation and buffer exchange running. Do not replay missed
-ordinary steps on release. During a user pause redraw the last **rendered**
-step for the requested clip. Storing the next step would advance the image
-once on pause. Advance by logical draw, never by arm parity or a jump in
-the hardware frame counter.
+Keep progress accounting inside the existing callback. During exclusive
+steps that callback only advances the count. Draw **after** the step
+scope, including when paused. A paused Progress has no redraw callback.
+This also keeps adoption and any effect hooks outside timeline dispatch.
+The caller already knows whether it requested the exclusive path, so the
+ordinary `step(canvas)` API and its callers can remain unchanged.
 
-**Clear and fade-in.** After rendering black, leave the transition active
-with `adopted` set. Detach the event at idle before invoking target hooks.
-Invalidate the outgoing interval and seed history from the first prepared
-target endpoint as described below. The first unpaused target draw advances
-elapsed to 3 + D.
-Before shading, set gain from the table above. Apply it once to the finished
-clip. Include these policies in the composed renderer's currently Fade-only
-opacity path. At zero gain explicitly clear even if a terminal normally
-keeps stale pixels. A user pause during fade-in holds the gain and count,
-with ordinary target rendering and pause behavior. Suppress automatic
-advancement through step F. Finish at gain one and count that draw as
-the first target dwell frame, matching `cycle_frames()` accounting.
+Before the step, bypass any normal effect work that mutates the held
+source. On pause redraw the same logical step for whichever clip is due.
+Keep hardware presentation and buffer exchange running. Never advance
+from arm parity or catch up suspended ordinary events on release.
+
+**Clear and fade-in.** At the clear step the same Progress event still has
+I steps left. Resume ordinary timeline dispatch on the next draw. Use
+`run_transition` to apply the existing `set_envelope` and `PRESET_OPACITY`
+path at the incoming gain. The first unpaused target step is 3 + D.
+Extend the composed renderer's Fade guard to include these policies,
+including the zero-gain case. Apply `Canvas::scale_display_clip` once,
+after shading. A paused fade-in keeps the current gain and count.
+Explicitly clear a stale-retaining terminal at zero gain.
+
+Reuse the normal completion, event retirement and dwell restart at F,
+without a second `finish_target`. Keep the pause override that restores
+full opacity for Fade and Collapse confined to those policies. The full
+gain draw counts as the first target dwell frame per `cycle_frames()`.
+Keep Snap, Lerp, Fade and Collapse on their existing paths.
 
 ### Break temporal continuity without allocating again
 
@@ -154,34 +174,38 @@ every transition. A flat renderer needs only the held endpoint.
 
 ### Ownership and cancellation
 
-- Keep a priority index valid across `move_into`, ordinary compaction and
-  `discard_unpinned`. Revalidate the owner and serial before dispatch. Never
-  keep the pointer returned by an unpinned add. A cancelled or stale event
-  must neither draw nor consume a step of its replacement.
-- On manual or synchronized selection, parameter write, restore or teardown,
-  invalidate the old serial and held references before their storage changes.
-  Remove the event at idle using its owner token. Respect pin checks.
-  If invalidated in a callback, defer physical removal until safe. During
-  `Timeline::clear`, clear the priority marker and references only. Clear
-  hooks must leave the event count unchanged for the timeline's own destroy
-  pass. Preserve the existing prohibition on clearing from inside a step.
-- Before adoption, cancellation restores the outgoing preset identity unless
-  an explicit selection supersedes it. After adoption keep the target.
-  Restore full gain, reset temporal history and restart the appropriate
-  dwell. Avoid routing either policy through the existing non-Lerp midpoint
-  branch. No overlapping departure is admitted during hold or fade-in.
+- Resolve the existing owner token in the live event prefix on each
+  exclusive step. This costs at most 64 checks and survives `move_into`
+  and compaction. Require one live, unpinned, zero-delay Progress event
+  for that owner. Never retain the pointer returned by `add_get`.
+- The owner address is reused across serials. Before re-arming, remove any
+  stale owned event at idle with `discard_unpinned(&transition.serial)`,
+  as in `start_document_transition`. Respect pin checks. Defer or refuse
+  re-arming if removal is unsafe during a callback. A fresh addition
+  during a step still uses normal deferred dispatch. Keep the callback's
+  serial guard. On a missing, cancelled or ambiguous event, cancel the
+  departure without stepping the rest of the timeline on that draw.
+- Extend `end_transition` and the existing `begin_choreography` clear hook.
+  Invalidate the held references and deactivate the transition before a
+  manual selection, parameter edit, restore or teardown changes storage.
+  Leave the event count untouched inside the clear hook. The timeline
+  destroys its events afterwards. Never clear from inside a step.
+- Share Fade's pre-adoption identity rule, including `displayed_preset_index()`.
+  Before adoption restore `from_index` unless an explicit selection
+  supersedes it. After adoption keep the target. Restore full gain, break
+  temporal continuity and restart dwell. Separate this rule from the
+  midpoint timing test. Reject overlaps through the end of fade-in.
 
 ### Storage budget
 
-Use one of the existing 64 slots only while needed. The event holds a
-borrowed owner, serial and draw operation. Use `add_get` size and alignment
-checks against `TimelineEvent::MAX_ANIM_SIZE` on each target. Account for
-the priority index and any replay metadata. Keep event size and capacity
-unchanged. Budget **zero extra persistent arena bytes for images or
-simulation data**. Fit redraw scratch inside existing partitions. Prefer
-inline control state. Report any necessary control allocation, lifetime and
-per-effect headroom before enabling it. Do not reserve a frame or column
-of pixels.
+Keep the existing Progress closure, one unpinned event and the current
+`add_get` size and alignment checks. Derive the phase from the existing
+transition record. Budget only inline control such as the pending flag,
+history validity and edge seed. Keep event capacity and size unchanged.
+Budget **zero extra persistent arena bytes for images or simulation data**.
+Fit redraw scratch inside existing partitions. Account for any necessary
+control allocation, lifetime and per-effect headroom before enabling it.
+No frame, column of pixels or displacement table is reserved.
 
 ## Render the departure as a surface deformation
 
@@ -212,35 +236,38 @@ parameters. The temporary field belongs to the preset edge.
 
 ### Freeze the shader inputs
 
-1. When arming, finish the outgoing draw normally. Preserve its complete
-   [composed interval](../../core/render/pullback/composed_interval.h)
-   before `ComposedIntervalCache::capture` closes it. Retain both endpoints
-   and the clocks, poses, source resources and palette tables it references.
-   The sampler borrows `previous` and `current`. Defer the usual capture
-   that resets the interval and replaces the previous endpoint. On a flat
-   surface hold the prepared endpoint. Reconstruct transient column objects
-   per draw. Never retain pointers to stack frames or resettable scratch.
-2. For every requested x, use its **original** column time in the held
-   interval. Rebind [the composed column shader](../../core/render/pullback/composed_runtime.h)
-   using `bind_column_shaders`. Both policies preserve longitude. A board
-   can therefore shade a grain originating in the other hemisphere without
-   touching a neighbor's memory. The two initial steps hold the image for
-   one full revolution at nominal cadence. Preserve the original sampling
-   surface, seeds, pose history and time inputs. Do not read a fresh
-   `canvas.frame_number()` or advance a random stream for shading.
-3. Extend the [column scan](../../core/render/scan/shader.h) at the existing
-   `shade_column_time` / `shade_column` boundary. Reuse time preparation,
-   arm selection, source trig tables, `sample_column` and conversion to
-   linear pixels. Keep existing identity and `CollapseRows` paths unchanged.
-   Melt supplies a source direction per output. Crumble supplies a destination
-   and coverage per grain. One ordinary lens lookup returns one direction,
-   so a noisy many-to-one field needs the forward form to keep every grain.
-4. Clear only the usual display clip. Leave [Canvas](../../core/render/canvas.h)
-   swapping, inactive-half preservation, temporal scheduling and segment
-   flags unchanged. Never read from previous output. Use the same renderer
-   for segmented, full-canvas and Workbench views. Absolute evaluation
-   covers the hold and descent only. A seek into the live fade-in must also
-   restore or advance the target to the requested logical frame.
+1. Preserve the arming draw's existing
+   [composed interval](../../core/render/pullback/composed_interval.h).
+   On timed surfaces call `ComposedIntervalCache::begin` and `bake`
+   as usual and retain `state->interval`. Defer `capture`, which closes
+   that interval and replaces the previous endpoint. Keep both borrowed
+   endpoints, clocks, poses, source resources and palette tables stable.
+   On flat surfaces reuse `draw_current_columns` with the prepared current
+   endpoint and its existing `HeldFrameInterval` adapter for custom draws.
+   A single endpoint would erase the timed sweep.
+2. Reuse [the composed renderer](../../core/render/pullback/composed_runtime.h)'s
+   `bind_column_shaders`, original `SamplingSurface<W>::time(c)` and
+   prepared-frame lifetime. Reconstruct transient columns per draw. Keep
+   the same sampling surface, seeds, pose history and time inputs. Do not
+   retain pointers into stack or resettable scratch, read a fresh frame
+   number for shading or advance a random stream. Both policies preserve
+   longitude. A board can shade a grain from the opposite hemisphere
+   without reading another board's memory.
+3. Keep the normal unwarped draw at t = 0, including `draw_cached` where
+   applicable. Reuse [column scan](../../core/render/scan/shader.h)'s
+   `draw_columns` and `draw_column_times` for the descent. Keep the existing
+   [clip walkers](../../core/render/scan/raster.h), arm selection and
+   per-time preparation. Specialize only the prepared column's row work
+   at `shade_column` using compile-time dispatch. Melt changes the sampled
+   latitude. Crumble changes the destination and coverage. A single lens
+   lookup cannot return several grains at the same destination.
+4. Use normal [Canvas](../../core/render/canvas.h) clearing. Where stale
+   pixels are retained, use `fill_display_clip(Pixel{})` before splatting
+   or emitting black. Preserve swaps, inactive-half copying and segment
+   flags. Never read previous output. Use the same row code in segmented,
+   full-canvas and Workbench views. Absolute evaluation covers the hold
+   and descent. Seeking into live fade-in also requires restoring or
+   advancing the target to the requested frame.
 
 This requires no extra image, column of source colors, particle list or coverage
 plane. It avoids a third 243 KiB image at 288 × 144 and leaves both rotating
@@ -250,36 +277,28 @@ repeated shader evaluation, especially where many grains converge.
 ## Forward plots during the hold
 
 Stopping the timeline freezes motion. A new Canvas still needs drawing.
-The exclusive event invokes an effect's **draw-only** path with the
-departure field installed. It never calls `Timeline::step` recursively.
+After the exclusive step, reuse the composed renderer's `owns_draws()`
+branch and `draw_composed(canvas, interval)` hook where available. See
+[PlacedRingField](../../effects/PlacedRingField.h) for that interface.
+The effect must be able to redraw without simulation, emission, aging,
+palette updates or history writes. Leave event dispatch to the timeline.
 
-| Existing source | How to redraw |
-|---|---|
-| Composed column shader | Evaluate the held interval at the original direction and column time. |
-| Timeline sprite with a pure draw callback | Replay its last displayed envelope via [Sprite::step_paused](../../core/animation/sprites.h). |
-| Retained mesh, points or geometric trail | Redraw from retained geometry, poses and material state. Skip simulation, emission, aging, palette updates and trail writes. |
-| Accumulated framebuffer history | Require a demonstrated way to reconstruct the visible frame before admitting this policy. A paused generator alone cannot reproduce old pixels. |
+- [Comets](../../effects/Comets.h) separates trail recording from drawing.
+  Retain the drawn trail and palette interval and reuse its draw path.
+- [DreamBalls](../../effects/DreamBalls.h) draws from timeline sprites.
+  An effect that knows the exact live contributors and their draw order
+  can reuse [Sprite::step_paused](../../core/animation/sprites.h) for
+  pure callbacks with unchanged displayed envelopes. The default
+  [IAnimation::step_paused](../../core/animation/animation.h) draws nothing.
+  A delayed sprite can draw prematurely, a repeat can rewind, and a final
+  visible sprite can retire before compaction. Iterating today's live
+  events cannot reconstruct that image.
+- [MeshFeedback](../../effects/MeshFeedback.h) needs accumulated history.
+  Its current geometry alone cannot reproduce all visible pixels.
 
-[DreamBalls](../../effects/DreamBalls.h) illustrates why simply skipping the
-normal event loop can blank an image. Sprites perform the draw inside that
-loop. The proposed held traversal visits only replayable events that actually
-drew the retained frame, in original order, excluding the segue itself.
-Do not invoke delayed, newly scheduled or retired sprites. A never-started
-Sprite's paused operation would draw frame one. The default
-[IAnimation::step_paused](../../core/animation/animation.h) does nothing.
-If the last visible contribution has already retired or a draw callback
-mutates simulation state, the effect must provide a stable redraw boundary
-or decline the departure. The live event array alone is insufficient.
-A repeating sprite may have rewound to zero, and event compaction can
-replace a slot with a newly scheduled sprite. Require a verified draw-only
-hook or bounded control metadata that identifies the contributing draws
-and their actual envelopes across compaction. If neither is available,
-reject the edge before arming. Never infer replayability from the type.
-
-[Comets](../../effects/Comets.h) separately records its trail and draws it.
-Keep the drawn trail and palette interval stable and replay only the draw.
-By contrast, [MeshFeedback](../../effects/MeshFeedback.h) accumulates older
-plots in the image itself. Replaying the current mesh would lose that history.
+Require a demonstrated draw-only path at admission. Reuse existing retained
+state and decline unsupported edges. No new timeline replay pass, recorded
+plot stream or per-sprite history is part of this proposal.
 
 ### Apply the field to fragments before destination clipping
 
@@ -290,12 +309,13 @@ vertices would leave lines and faces connected. For Melt use the continuous
 map and preserve coverage as it stretches. Retain original plot order for
 source overlaps and deterministic ordering where displaced samples meet.
 
-A source outside the board may flow into it. Widen source culling before
-rasterization using the existing [source clip](../../core/render/scan/raster_support.h)
-pattern for moving geometry, initially allowing the complete source domain.
-Test the **destination** band after displacement. A final sink cannot restore
-geometry culled upstream. Keep the physical output clip and board ownership
-unchanged.
+A source outside the board may flow into it. Reuse
+[`Scan::source_clip`](../../core/render/scan/raster_support.h) where the
+rasterizer supports it. Advertise a nonidentity transform through its
+`world_transform_is_identity` check so it admits the full source domain.
+Then apply displacement and test the **destination** band. Verify every
+earlier cull on the chosen path. A final sink cannot recover discarded
+geometry. Keep Canvas clipping and physical board ownership unchanged.
 
 A forward scan that already emits a resolved pixel can use the same field
 and blends as a column shader. For independent partially transparent taps,
@@ -401,14 +421,14 @@ unavailable on a full-canvas target.
 ## Motion and compositing
 
 Use [display geometry](../../core/math/display_geometry.h) for u = φ / π,
-with north at 0 and south at 1. The nominal physical rows span 0.02 to 0.98.
-Use the actual geometry for every build and runtime profile. Map back
-without clamping. For Crumble discard a moving grain at position ≥ 1
-**before** computing splat taps. Otherwise filter individual taps against
-physical rows and the clip. A tap may still partially illuminate the last
-LED even after its center has moved past that row. Never fold escaped
-material onto a pole. For Melt return black for an inverse lookup outside
-the source interval.
+with north at 0 and south at 1. The nominal rows span 0.02 to 0.98. Use
+[the existing mapping](../../core/math/pixel_mapping.h) for each profile.
+Call `math::y_to_phi<H>(y)` for integer source rows and its float overload
+for extrapolated guard rows. Use `math::phi_to_y<H>` for fractional
+landings without clamping. For Crumble discard a moving grain at position
+≥ 1 **before** computing taps. A cropped last LED may still receive part
+of a grain whose center has passed that row. For Melt return black for
+inverse lookups outside the source display interval.
 
 At t = 0 reproduce all original pixels, including ideal poles. For t > 0
 the exact south pole is an absorbing sink for both effects. Keep its
@@ -432,24 +452,27 @@ caller-owned bake. [Modulation](../../core/render/pullback/modulation.h)
 allocates such tables only for eligible resources. An arbitrary preset
 cannot assume it owns a spare table.
 
-Derive the edge seed with the engine's [32-bit FNV-1a](../../core/render/pullback/runtime_seeds.h)
-over the stable outgoing and incoming preset IDs in that order, as UTF-8
-with one NUL separator. Use unsigned seed modulo W for the column offset.
-Use the same IDs for generated banks and previews. Do not seed from
-runtime order, frame, board ID, memory addresses or the global RNG.
+At admission call [the existing seed helper](../../core/render/pullback/runtime_seeds.h)
+`Pullback::instance_hash(fromId, toId)` with the stable UTF-8 preset IDs.
+It implements 32-bit FNV-1a with a NUL separator. Use unsigned seed
+modulo W for the column offset. Index the generated `PRESET_IDS` with
+`change.from` and `change.to`. Pass the same IDs from editable previews.
+Keep the result independent of runtime order, frame, board, memory
+addresses and the global RNG.
 
-Reuse an immutable matching bake if available. Otherwise the proposed
-Melt implementation generates one shared, read-only cube in flash with
-`prepare_sphere_lut<Pattern::SphereNoise>` at build time. Start with a
-fixed seed of 1337, scale 6, simplex basis, zero contrast, phase and speed.
-Use the existing seam handling and quantization. Never overwrite a live
-palette or modulation table, allocate a cube per effect, or rebake during
-the departure. Keep only the rotation offset in control state. Verify
-flash placement and absence of a RAM copy on device.
+First reuse a matching immutable bake. Otherwise generate one shared
+read-only flash asset for banks that need it. Use `Pullback::init_effect_noise`
+with `Pullback::EFFECT_NOISE_SEED` (1337), `Pattern::SphereNoise::prepare` and
+`Pattern::BakedSphereField<Pattern::SphereNoise>::prepare` in the build
+tool. The latter calls `prepare_sphere_lut`. Start with scale 6, simplex
+basis and zero contrast, phase and speed. Use the existing quantization,
+seam handling and `sample_sphere_lut` in all targets. This is at most one
+new 3,456-byte data asset. Verify flash placement and absence of a RAM
+copy. Never overwrite a live modulation table or rebake during playback.
 
 ### Crumble
 
-Use [scalar noise](../../core/math/scalar_noise.h)'s stateless `hash01`
+Use [scalar noise](../../core/math/scalar_noise.h)'s stateless `math::hash01`
 with a stable preset-edge seed and global source index y × W + x.
 Compute each position from absolute progress. The following constants
 define the initial look and can be tuned against the preview.
@@ -527,23 +550,29 @@ stationary grains at their original positions. A falling grain that overtakes
 a stationary grain started farther north, so it draws on top. This single
 ordering also resolves two moving grains deterministically.
 
-Use [screen splat taps](../../core/render/filter/splat.h) at integral x and
-fractional y. Only two vertical weights can be nonzero. Keep the engine's
-quintic coverage rule, the physical sink test and the existing tap cutoff.
-For stationary grains use exact integer y to retain the original color.
-Apply [the plot pipeline](../../core/render/filter/pipeline.h)'s
-`plot_in_bounds` blend after clip tests. The ordinary shader column writer
-assigns a pixel, so simply calling it twice would discard partial coverage.
+Compute [`Filter::Screen::splat_taps<W,H>`](../../core/render/filter/splat.h)
+once per candidate at integer x and fractional y. Stationary grains use
+exact integer y. Only two vertical weights can be nonzero. For t > 0
+mask any tap landing on an actual south pole row, including folded
+coverage. Keep ordinary cropped-edge coverage. Use physical flags, row
+clip and `Filter::Screen::SPLAT_TAP_CUTOFF` to skip invisible grains
+before shading. Pass the same taps to the existing empty
+[`Pipeline<W,H>` terminal](../../core/render/filter/pipeline.h).
 
 ```text
 for each owned x at its held column time
     for each candidate source y, south to north
-        compute landing and visible taps
-        skip if no tap contributes
-        pixel = original displayed color from held shader at (x, y)
-        for each visible tap
-            destination = blend_alpha(tap.weight)(destination, pixel)
+        resolve landing, sink and splat taps
+        skip if neither vertical tap can contribute here
+        pixel = displayed Pixel from sample_column at original (x, y)
+        terminal.plot_taps(canvas, taps, pixel, 1.0f, SPLAT_TAP_CUTOFF)
 ```
+
+`plot_taps` performs final clip and cutoff checks and calls
+`plot_in_bounds` with the weighted alpha. This is the same quintic splat
+and `blend_alpha` path used by screen anti-aliasing. Applying a second
+anti-alias stage would filter the grain twice. The normal shader row
+writer assigns a pixel and would lose partial coverage.
 
 Use the shader's normal conversion to a displayed linear Pixel once,
 including any authored alpha. Tap coverage then determines how much of
@@ -585,30 +614,59 @@ Compute the time power once per frame. Compute the inverse scale and offset
 once per column. The displacement increases with depth while adjacent columns
 drain at correlated rates. At t = 0 the mapping is identity. At t = 1
 even the slowest stream has reached the sink. At each owned output row
-evaluate the held shader directly at (θ, π × u_read). Pass the continuous
-source latitude to the shader. The existing integer-row `sample_column`
-lookup alone would quantize the stretch. Reuse the normal column callable
-with the displaced sine and cosine or the equivalent unit direction.
-This costs at most one shader sample per destination. At t = 0 use the
-normal unwarped draw for exact parity.
+evaluate the held shader directly at (θ, π × u_read). Reuse the
+`shade_column` row loop and its `rows.contains(y)` black-fill path.
+Supply a column-local row mapping using the existing `Rows` template.
+`CollapseRows` assumes a common map for every longitude. Keep it intact.
+For fractional latitude, compute one sine/cosine pair and share the
+callable dispatch in `sample_column` by factoring out its final invocation
+if necessary. Keep support for both paired trig inputs and unit vectors,
+plus the normal Pixel or Color4 conversion. Avoid rounding to an integer
+row or building a fresh height-sized trig table for every column.
+This costs at most one shader sample per destination.
 
 ## Integration and lifecycle
 
 - Require a held shader or a verified draw-only forward path, plus
   incoming opacity support. Reject unsupported banks during generation
   or admission. Existing mesh carousel policies keep their own schedule.
-  Compile out the path for banks that never select either departure.
+  Use `has_departure` to compile out the path for banks that never select
+  either departure.
 - Keep `advance_runtime`, `update_spatial_frames`, `palette.step`,
   `advance_composed` and trail recording out of the held draw. Assert that
   referenced resources remain stable. Reject a source that advances or
   rebuilds shared resources as a side effect of drawing.
-- Extend the [Workbench schema](../../scripts/shader_workbench.mjs),
-  [preset generator](../../scripts/generate_composed_presets.mjs), WASM
-  preview and Daydream edge editor together. Preserve existing defaults and
-  digests for unchanged banks. A seek must reconstruct the same source,
-  seed and integer phase. Leave generic easing disabled for these policies.
+
+### Authoring and preview
+
+Extend [Workbench](../../scripts/shader_workbench.mjs)'s `SEGUE_KINDS`,
+`presetSegue`, edge validation and `promotionDepartureDiagnostics`.
+Teach [`departureLiteral`](../../scripts/generate_composed_presets.mjs)
+to emit the typed control with duration. Expose that control in the
+Daydream edge editor. Disable generic easing for these policies. Preserve
+defaults and digests for unchanged banks.
+
+- **Compiled preview.** Keep [`startPresetTransition`](../../targets/wasm/engine_bindings.h)
+  and `start_document_transition` on the firmware choreography path.
+- **Editable chain.** Extend `evaluateTransition` before its generic
+  easing and midpoint logic. Pass edge IDs, policy, control and evaluation
+  via Daydream's existing `createPresetTransport` and `writeChainParameters`
+  [envelope binding](../../targets/wasm/workbench_bindings.h). In the
+  [chain host](../../workbench/shader/chain_host.h), reuse `ChainShader`,
+  `prepare_column` and the same C++ row code. Rebuild transient context
+  from frozen inputs. Suppress `advance_clocks` and `capture_history`
+  during the hold and descent. Use the existing history reset on release.
+  Keep the current `preview_opacity` path for fade-in.
+- Use the existing transport for seeks. Restore or replay to the same
+  arming draw before evaluating the requested step. Keep pixel mapping,
+  baking and edge hashing in C++. No new preview scheduler is required.
 
 ## Qualification before shipping
+
+Extend [preset tests](../../tests/test_presets.h), timeline tests,
+[temporal sampling tests](../../tests/composed_effect/temporal_sampling.h),
+the existing generator and Workbench tests and
+[WASM transition parity](../../scripts/wasm_transition_parity.mjs).
 
 1. Render a moving diagnostic source encoding global x, y and column time.
    Compare both held halves bit-for-bit with a full reference frame, including
@@ -637,15 +695,17 @@ normal unwarped draw for exact parity.
    full-source projection as the reference. Include the crossing example,
    draw-order tests, near-zero tap weights and grains from the opposite band.
    Check Melt against direct shader samples at the inverse coordinates.
-5. Verify priority dispatch with pinned animations, pending timers, active
+5. Verify exclusive dispatch with pinned animations, pending timers, active
    sprites, repeated events and orientation histories. Check that delays,
    ordinary frame counts and poses stay unchanged, that a paused segue still
    redraws and that release resumes without a double step. Test saturation,
    admission inside callbacks, clear, cancellation and immediate re-arm.
    Test a trail with no new records, a rewound sprite, a retired final draw
    and a reused event slot. Verify rejection where replay is unavailable.
-   During clear assert unchanged event count inside the hook and no
-   remaining priority entry after the timeline destroys its events.
+   Force compaction and stale events with the same owner address. Check
+   that a single Progress survives the clear frame, retires normally at F
+   and never advances a replacement. During timeline clear assert unchanged
+   event count in the hook and no owned event after destruction.
 6. Verify a stable seed across pause, seek and board boundaries. Check the
    cube seams, the zero-noise bypass and the two early decisions against
    the full release formula. Compare Melt's baked ring with procedural
