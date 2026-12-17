@@ -357,10 +357,10 @@ private:
     const auto &clip = canvas.clip();
     const float ct = Lut::cos_theta(x), st = Lut::sin_theta[x];
     Pixel *const pixels = canvas.data();
-    for (int y = clip.render_y_start(); y < clip.render_y_end(); ++y) {
-      if (flow.contains(y))
-        pixels[y * W + x] = displayed(shader(flow.source(y, ct, st)));
-    }
+    const int first = std::max(clip.render_y_start(), flow.first());
+    const int end = std::min(clip.render_y_end(), flow.end());
+    for (int y = first; y < end; ++y)
+      pixels[y * W + x] = displayed(shader(flow.source(y, ct, st)));
   }
 
   template <int W, int H, typename ShaderFn>

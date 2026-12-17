@@ -76,15 +76,34 @@ template <int W, int H> struct MeltRows {
     float lag;     ///< Change in offset toward the interior.
     float pull;    ///< Lateral motion in radians.
     bool incoming; ///< Whether occupied rows are above the front.
+    float lip;     ///< Moving lower edge of the overlying wax.
+    float origin;  ///< Source row where the upper layer starts to stretch.
+
+    /** @param y Screen row in the sheet.
+     * @return Edge influence, tapering to zero inside the sheet. */
+    float rim_weight(float y) const {
+      return std::max(0.0f, 1.0f - fabsf(y - front) * (2.0f / (H - 1)));
+    }
+
+    /** @param y Screen row in the sheet.
+     * @param rim Edge influence at y.
+     * @return Latitude of the underlying material, in source rows. */
+    float base_row(float y, float rim) const {
+      return y + offset + lag * (1.0f - rim * rim);
+    }
+
+    /** @return First row covered by the sheet. */
+    int first() const { return incoming ? 0 : static_cast<int>(ceilf(front)); }
+
+    /** @return One past the last covered row, excluding the outgoing sink. */
+    int end() const {
+      return incoming ? static_cast<int>(front) + 1
+                      : H - int(math::DisplayGeometry<H>::HAS_SOUTH_POLE);
+    }
 
     /** @param y Destination row.
      * @return Whether this row belongs to the sheet. */
-    bool contains(int y) const {
-      return incoming
-                 ? y <= front
-                 : y >= front && !(math::DisplayGeometry<H>::HAS_SOUTH_POLE &&
-                                   y == H - 1);
-    }
+    bool contains(int y) const { return y >= first() && y < end(); }
 
     /** @param y Destination row covered by the sheet.
      * @param ct Cosine of destination longitude.
@@ -93,9 +112,12 @@ template <int W, int H> struct MeltRows {
     math::Vector source(int y, float ct, float st) const {
       // Beyond half a display height from the edge the material moves as
       // one piece. The maximum row gradient of the correction is < 0.94.
-      const float rim =
-          std::max(0.0f, 1.0f - fabsf(y - front) * (2.0f / (H - 1)));
-      const float row = y + offset + lag * (1.0f - rim * rim);
+      const float rim = rim_weight(y);
+      float row = base_row(y, rim);
+      // The faster upper layer hides a strip of the slower sheet. Pick
+      // its source before shading so the overlap costs no second sample.
+      if (y <= lip)
+        row -= 0.55f * std::max(0.0f, row - origin);
       const int i = std::clamp(static_cast<int>(row), 0, H - 2);
       const float f = row - i;
       const float sp =
@@ -125,11 +147,34 @@ template <int W, int H> struct MeltRows {
     const float mix = 0.38f - 0.29f * viscosity;
     const float h = body.height + mix * (detail.height - body.height);
     const float slope = body.slope + mix * (detail.slope - body.slope);
-    const float bulge = h * (1.5f - 0.5f * h * h);
-    const float lag = spread * bulge * (H - 1);
+    // A separate heat pattern takes over as the material softens. The
+    // front stays monotone, but neighboring lobes can exchange the lead.
+    const Wave heat = wave<12>(u, seed ^ 0x68e31da4u);
+    const float phase = travel * travel * (3.0f - 2.0f * travel);
+    const auto round_tip = [](float v) { return v * (1.5f - 0.5f * v * v); };
+    const float early = round_tip(h);
+    const float late = round_tip(heat.height);
+    const float lag = spread * (early + phase * (late - early)) * (H - 1);
     const float front = travel * (H - 1) + lag;
-    return {front, incoming ? H - 1 - front : -front, lag,
-            (incoming ? 0.38f : -0.38f) * spread * slope, incoming};
+    const float bend = slope + phase * (heat.slope - slope);
+    Column flow{front,    incoming ? H - 1 - front : -front,
+                lag,      (incoming ? 0.38f : -0.38f) * spread * bend,
+                incoming, 0.0f,
+                0.0f};
+
+    // Warm pockets start running sooner. Confine each tongue to the
+    // covered part of the sheet and let the two layers meet at the end.
+    const float warmth =
+        std::clamp(0.34f + 1.15f * heat.height - 0.35f * h, 0.0f, 1.0f);
+    const float release = (0.42f + 0.16f * viscosity) * (1.0f - warmth);
+    const float age = std::clamp((time - release) * 2.0f, 0.0f, 1.0f);
+    const float run = warmth * age * age * (3.0f - 2.0f * age);
+    const float depth =
+        (0.96f - 0.32f * viscosity) * run * front * (1.0f - front / (H - 1));
+    flow.lip = incoming ? front - depth : front + depth;
+    flow.origin = std::max(
+        0.0f, flow.base_row(flow.lip, flow.rim_weight(flow.lip)) - depth);
+    return flow;
   }
 };
 

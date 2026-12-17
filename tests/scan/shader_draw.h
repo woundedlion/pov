@@ -372,6 +372,8 @@ template <int W, int H> inline void check_shader_melt_flow() {
   for (bool incoming : {false, true})
     for (float viscosity : {0.0f, 0.55f, 1.0f}) {
       float widest = 0.0f, bend = 0.0f;
+      bool overtook = false, overlap = false;
+      std::array<float, W> early_front{};
       std::array<float, W> previous{};
       for (int step = 1; step < 20; ++step) {
         const Map rows(step / 20.0f, viscosity, 0x97bebeaau, incoming);
@@ -381,6 +383,30 @@ template <int W, int H> inline void check_shader_melt_flow() {
         for (int x = 0; x < W; ++x) {
           const auto stream = rows.column(x);
           HS_EXPECT_GT(stream.front, previous[x]);
+          HS_EXPECT_TRUE(stream.lip >= 0.0f && stream.lip <= H - 1);
+          HS_EXPECT_TRUE(incoming ? stream.lip <= stream.front
+                                  : stream.lip >= stream.front);
+          // A neighboring lobe can start behind and finish ahead.
+          if (step == 9)
+            early_front[x] = stream.front;
+          if (step == 17) {
+            const int other = (x + W / 12) % W;
+            const float lead = stream.front - rows.column(other).front;
+            overtook |=
+                (early_front[x] - early_front[other]) * lead < -0.001f * H * H;
+          }
+          // Material above the lip hides part of the source. Immediately
+          // below it the original sheet must still be visible.
+          const int tip = static_cast<int>(stream.lip);
+          if (stream.contains(tip) && stream.contains(tip + 1)) {
+            const float ct = Lut::cos_theta(x), st = Lut::sin_theta[x];
+            auto base = stream;
+            base.origin = H;
+            HS_EXPECT_EQ(base.source(tip + 1, ct, st).y,
+                         stream.source(tip + 1, ct, st).y);
+            overlap |= stream.source(tip, ct, st).y >
+                       base.source(tip, ct, st).y + 0.02f;
+          }
           HS_EXPECT_LT(stream.front, H - 1);
           previous[x] = stream.front;
           lo = std::min(lo, stream.front);
@@ -400,6 +426,8 @@ template <int W, int H> inline void check_shader_melt_flow() {
         }
         widest = std::max(widest, hi - lo);
       }
+      HS_EXPECT_TRUE(overtook);
+      HS_EXPECT_TRUE(overlap);
       HS_EXPECT_GT(widest, 1.0f);
       HS_EXPECT_GT(bend, 0.005f);
     }

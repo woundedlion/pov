@@ -678,9 +678,10 @@ No simultaneous outgoing and incoming preset state is needed.
 
 Use one inverse lookup per covered pixel. Keep the edge independent of
 camera pose, render order, frame history and segment ownership. Evaluate
-two periodic cubic B-splines at longitude x / W, with 9 and 19 seeded
-control points. The coarse curve shapes broad lobes. The finer curve
-breaks up their spacing and contributes less as viscosity rises.
+three periodic cubic B-splines at longitude x / W. The 9-point curve shapes
+broad lobes. A 19-point curve breaks up their spacing and contributes less
+as viscosity rises. A separately seeded 12-point curve models local warmth.
+It determines where wax starts to run and which lobes accelerate later.
 
 For viscosity c and local clock t, use the following normalized travel.
 
@@ -688,11 +689,14 @@ For viscosity c and local clock t, use the following normalized travel.
 q      = t² × (1 − 0.75c × (1 − t))
 travel = q + 0.12q × (1 − q) × (2q − 1)
 spread = (0.94 − 0.38c) × travel × (1 − travel)
-lag    = spread × h × (1.5 − 0.5h²)
+round(h) = h × (1.5 − 0.5h²)
+phase  = travel² × (3 − 2 × travel)
+lag    = spread × ((1 − phase) × round(h) + phase × round(heat))
 front  = travel + lag
 ```
 
-Here h is the blended spline height in [−1, 1]. The travel curve
+Here h blends the coarse and fine shapes. Both h and heat lie in [−1, 1].
+Shifting their weights lets lobes exchange the lead. The travel curve
 approximates the stronger tangential pull near the equator. Spread vanishes
 at both endpoints. The maximum spread coefficient is below one, keeping
 every column moving south. On exit, cover the rows south of the front.
@@ -703,6 +707,15 @@ at y − front + lag × (1 − r²), adding one on entry. The derivative of
 the correction has magnitude at most 0.94, so rows stay in order. The
 angular offset follows the blended slopes and r × (2.6r − 1.6). It changes
 sign between the tip and neck and vanishes inside the sheet.
+
+Where wax softens, a second layer slides over the first. Its lip lies
+below the trailing edge on exit and above the leading edge on entry.
+Delay its release according to local warmth and viscosity. Grow the
+overlap smoothly and bound its length by front × (1 − front) so the
+layers meet at the endpoints. Above the lip, stretch a strip of the
+artwork down over the sheet. At the lip the source lookup skips the
+occluded rows. Below it the underlying image stays intact. Resolve the
+visible layer before invoking the shader, preserving one sample per pixel.
 
 Compute spline coefficients once per column. Interpolate and normalize the
 existing latitude table and rotate through a small angle without per-pixel
