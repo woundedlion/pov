@@ -117,20 +117,36 @@ template <int W, int H> struct PolarWalk {
           const float ea = ex * dx + ey * dy;
           const float ec = ey * dx - ex * dy;
           float s = 0.0f;
-          crossing(from, to, dx, dy, s);
+          const bool crosses = crossing(from, to, dx, dy, s);
           const float radius = along + s * ea;
           const float slope =
               fabsf(ec) > 1e-9f
                   ? fabsf(radius * ea / ec) * math::RADIANS_PER_COLUMN<W>
                   : std::numeric_limits<float>::infinity();
-          const bool forward_sector = radius > 0.0f && slope <= 1.0f &&
-                                      along > 0.0f && along + ea > 0.0f;
+          const bool shallow = radius > 0.0f && slope <= 1.0f;
+          const bool forward_sector =
+              shallow && along > 0.0f && along + ea > 0.0f;
           auto emit = [&](float row, float x, float alpha) HS_HOT_INLINE {
             Spacetime::count_geometry<
                 &Spacetime::GeometryCounters::polar_column_samples>();
             sink.plot_column_at(canvas, {x, pole + sign * row}, column,
                                 color.color, 0.0f, alpha, t);
           };
+          auto crossing_alpha = [&](float coverage) HS_HOT_INLINE {
+            const float horizontal = radius * math::RADIANS_PER_COLUMN<W>;
+            const float min_pitch = math::RADIANS_PER_COLUMN<W> *
+                                    math::ROWS_PER_RADIAN<H> * MIN_POLE_SCALE;
+            const float scale = SCREEN_STEP_PX / min_pitch;
+            const float rate = sqrtf(fminf(
+                1.0f + slope * slope,
+                scale * scale * (horizontal * horizontal + slope * slope)));
+            return fminf(1.0f, gain * rate * coverage);
+          };
+          // A shallow crossing can lie entirely between radial lattice rows.
+          if (crosses && shallow && !forward_sector) {
+            emit(radius, float(column), crossing_alpha(1.0f));
+            return;
+          }
           if (!balanced && forward_sector) {
             auto integral = [](float x) HS_HOT_INLINE {
               x = hs::clamp(x, -1.0f, 1.0f);
@@ -153,17 +169,8 @@ template <int W, int H> struct PolarWalk {
               const float u = hs::clamp((offset * along - across) / denominator,
                                         0.0f, 1.0f);
               const float x = from.x + ex * u, y = from.y + ey * u;
-              const float screen_rate = sqrtf(1.0f + slope * slope);
-              const float horizontal = radius * math::RADIANS_PER_COLUMN<W>;
-              const float physical_rate =
-                  sqrtf(horizontal * horizontal + slope * slope);
-              const float min_pitch = math::RADIANS_PER_COLUMN<W> *
-                                      math::ROWS_PER_RADIAN<H> * MIN_POLE_SCALE;
-              const float pitch_scale =
-                  fminf(1.0f, SCREEN_STEP_PX * physical_rate /
-                                  (screen_rate * min_pitch));
               emit(sqrtf(x * x + y * y), float(column),
-                   fminf(1.0f, gain * screen_rate * coverage * pitch_scale));
+                   crossing_alpha(coverage));
             }
             return;
           }
@@ -211,6 +218,8 @@ template <int W, int H> struct PolarWalk {
                 std::max(0, static_cast<int>(ceilf(lo * samples)));
             const int end =
                 std::min(samples - 1, static_cast<int>(floorf(hi * samples)));
+            if (begin > end && crosses)
+              emit(radius, float(column), crossing_alpha(1.0f));
             for (int sample = begin; sample <= end; ++sample) {
               const float u = sample * inverse;
               const float x = from.x + ex * u, y = from.y + ey * u;

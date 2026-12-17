@@ -80,6 +80,59 @@ inline void test_polar_stroke_mass_matches_sampled_path() {
   HS_EXPECT_NEAR(stroke_mass(false), reference, 0.03f * reference);
 }
 
+/** @brief Each shallow forward crossing receives a nonzero polar stroke tap. */
+inline void test_polar_stroke_covers_shallow_crossings() {
+  constexpr int W = 288, H = 144;
+  struct Capture {
+    std::array<bool, W> lit{};
+    void plot_column_at(Canvas &, math::PixelCoords p, int column, Pixel color,
+                        float age, float alpha, float) {
+      auto deposit = [&](float, float, const Pixel &, float, float tap) {
+        lit[column] |= tap > 0.0f;
+      };
+      // Include virtual rows beyond the first physical LED.
+      const float row = p.y - math::DisplayGeometry<H>::NORTH_POLE_ROW;
+      Filter::Screen::AntiAlias<W, H>::column_taps(p.x, row, color, age, alpha,
+                                                   column, deposit);
+    }
+  };
+  hs_test::StubEffect effect(W, H);
+  math::TrigLUT<W, H>::init();
+  Canvas canvas(effect);
+  initialize_parity_frame<W, H>(canvas);
+  constexpr float Y = 1.2f;
+  for (const auto &[start, end] :
+       {std::array{-3.0f, 3.0f}, std::array{0.1f, 3.0f},
+        std::array{3.0f, 0.1f}}) {
+    const math::PixelCoords from{start, Y}, to{end, Y};
+    const auto a = Plot::PolarAnchor::capture(from, from, from);
+    const auto b = Plot::PolarAnchor::capture(to, to, to);
+    for (bool balanced : {false, true}) {
+      const float step = balanced ? Plot::PlanarChords<W, H>::TARGET_STEP
+                                  : Plot::BALANCED_SCREEN_STEP_PX;
+      Capture sink;
+      Plot::PolarWalk<W, H>::draw(sink, canvas, a, b, true,
+                                  Color4(Pixel(65535, 65535, 65535), 0.8f),
+                                  step, balanced);
+      int crossed = 0;
+      for (int column = 1; column < W / 2; ++column) {
+        const double angle = column * math::RADIANS_PER_COLUMN<W>;
+        const double x = Y / std::tan(angle);
+        const double u = (x - start) / (end - start);
+        // On y = Y, r = Y / sin(angle).
+        const double slope =
+            std::abs(x / std::sin(angle)) * math::RADIANS_PER_COLUMN<W>;
+        if (u < 0.0 || u >= 1.0 || slope > 1.0)
+          continue;
+        ++crossed;
+        HS_CONTEXT("column, balanced", column, balanced);
+        HS_EXPECT_TRUE(sink.lit[column]);
+      }
+      HS_EXPECT_GT(crossed, 0);
+    }
+  }
+}
+
 /** @brief Stroke density cannot make polar samples exceed opaque coverage. */
 inline void test_polar_stroke_alpha_is_bounded() {
   constexpr int W = 144, H = 72;
