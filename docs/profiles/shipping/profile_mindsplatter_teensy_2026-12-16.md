@@ -141,6 +141,7 @@ Across the first 399 live frames, the peak was 45.228, 50.440 and 47.162 ms resp
 - The free-running cycle counter includes interrupts in the active scope. Nested scope costs overlap. DMA completion and other interrupts have no separate counters.
 - A generic blend counter can inherit its first caller as a parent. No extra per-pixel probes were enabled.
 - These measurements use standalone selective-O3 firmware and one segment.
+- A separate 1,264-frame native replay found two color differences on one row of board 0 after frame 400. The point renderer's latitude cull discards a moving sample whose two anti-alias taps reach that row. The prior shipping revision reproduces the same two-pixel cull discrepancy.
 
 ## Harness
 

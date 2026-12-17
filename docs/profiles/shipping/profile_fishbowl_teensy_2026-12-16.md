@@ -2,6 +2,8 @@
 
 Point-in-time snapshot for clip-independent column batching. Fishbowl reserves each group of up to 255 trail edges before clipping. The prior build used groups of 128. This replaces the 2026-12-16 12:23 shipping measurement.
 
+A separate 960-frame Daydream engine replay at Phantasm resolution with POV fidelity enabled matched the full render pixel for pixel across all four segmented windows.
+
 ## Setup
 
 | Item | Configuration |
