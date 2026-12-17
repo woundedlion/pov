@@ -17,6 +17,7 @@
 #include "targets/wasm/wasm_predicates.h"
 static_assert(HS_ENABLE_CHAIN_INTERPRETER);
 #include "core/render/pullback/catalog_export.h"
+#include "core/render/pullback/runtime_seeds.h"
 #include "targets/wasm/chain_snapshot_codec.h"
 #include <functional>
 #include <memory>
@@ -254,6 +255,25 @@ public:
                           opacity, height_scale);
   }
 
+  /** @brief Commits one timed edge evaluation and its sampled values.
+   * @param caller_entries Named preview writes.
+   * @param caller_edge Edge identity, motion, progress and envelope.
+   * @param caller_morph Optional planar source transition.
+   * @param caller_modulations Modulation transitions by instance.
+   * @param caller_palette Optional palette crossfade.
+   * @return APPLIED or the first refusal, with no partial writes. */
+  ParamSetResult setShaderChainDepartureParameters(
+      const TransitionParameterWritesValue &caller_entries,
+      const DeparturePreviewValue &caller_edge,
+      const NullableSourceMorphPreviewValue &caller_morph,
+      const ModulationMorphsPreviewValue &caller_modulations,
+      const NullablePaletteMorphPreviewValue &caller_palette) {
+    return set_parameters(caller_entries, true, &caller_morph,
+                          &caller_modulations,
+                          caller_palette.isNull() ? nullptr : &caller_palette,
+                          1.0f, 1.0f, &caller_edge);
+  }
+
   /** @brief Applies a frame of preview values with animation still running.
    * @param caller_entries Named writes with numeric values or explicit blends.
    * @return APPLIED or the first refusal, with no partial writes. */
@@ -393,6 +413,60 @@ private:
     return true;
   }
 
+  static ParamSetResult decode_departure(const emscripten::val &value,
+                                         ShaderChainDeparture &edge,
+                                         float &opacity, float &height) {
+    using Kind = ShaderChainDeparture::Kind;
+    if (!hs_wasm::is_js_object(value) || !value["segue"].isString() ||
+        !value["from"].isString() || !value["to"].isString() ||
+        !value["duration"].isNumber() || !value["evaluation"].isNumber() ||
+        !value["opacity"].isNumber() || !value["height_scale"].isNumber() ||
+        !hs_wasm::is_js_boolean(value["freeze_outgoing"]) ||
+        !hs_wasm::is_js_boolean(value["adopted"]) ||
+        (!value["hold"].isUndefined() &&
+         !hs_wasm::is_js_boolean(value["hold"])))
+      return ParamSetResult::MALFORMED_PAYLOAD;
+    if (!hs_wasm::exact_integer(value["duration"].as<double>(),
+                                edge.duration) ||
+        !hs_wasm::exact_integer(value["evaluation"].as<double>(),
+                                edge.evaluation) ||
+        edge.duration == 0 || edge.evaluation > edge.duration)
+      return ParamSetResult::INADMISSIBLE;
+    const auto kind = value["segue"].as<std::string>();
+    if (kind == "CRUMBLE")
+      edge.kind = Kind::CRUMBLE;
+    else if (kind == "MELT")
+      edge.kind = Kind::MELT;
+    else if (kind == "FADE")
+      edge.kind = Kind::FADE;
+    else if (kind == "COLLAPSE")
+      edge.kind = Kind::COLLAPSE;
+    else if (kind != "LERP")
+      return ParamSetResult::INADMISSIBLE;
+    edge.seed = Pullback::instance_hash(value["from"].as<std::string>(),
+                                        value["to"].as<std::string>());
+    edge.freeze_outgoing = value["freeze_outgoing"].as<bool>();
+    edge.adopted = value["adopted"].as<bool>();
+    edge.hold = !value["hold"].isUndefined() && value["hold"].as<bool>();
+    opacity = value["opacity"].as<float>();
+    height = value["height_scale"].as<float>();
+    if (edge.polar()) {
+      const auto control =
+          value[edge.kind == Kind::MELT ? "viscosity" : "noise"];
+      if (!control.isNumber())
+        return ParamSetResult::MALFORMED_PAYLOAD;
+      const double amount = control.as<double>();
+      if (!std::isfinite(amount))
+        return ParamSetResult::NON_FINITE;
+      if (edge.duration < 5 || amount < 0.0 || amount > 1.0 ||
+          edge.adopted !=
+              (edge.evaluation >= Segue::Preset::clear_step(edge.duration)))
+        return ParamSetResult::INADMISSIBLE;
+      edge.control = static_cast<float>(amount);
+    }
+    return ParamSetResult::APPLIED;
+  }
+
   static ParamSetResult
   decode_instance_and_endpoints(const emscripten::val &entry,
                                 DecodedMorphEndpoints &decoded) {
@@ -512,7 +586,8 @@ private:
                  const emscripten::val *caller_morph = nullptr,
                  const emscripten::val *caller_modulations = nullptr,
                  const emscripten::val *caller_palette = nullptr,
-                 float opacity = 1.0f, float height_scale = 1.0f) {
+                 float opacity = 1.0f, float height_scale = 1.0f,
+                 const emscripten::val *caller_edge = nullptr) {
     const PayloadDecodeGuard decode_guard(&decoding);
     if (!isValid())
       return ParamSetResult::NO_EFFECT;
@@ -527,8 +602,17 @@ private:
     const auto palette = caller_palette == nullptr
                              ? emscripten::val::undefined()
                              : clone_payload(*caller_palette);
+    const auto edge = caller_edge == nullptr ? emscripten::val::undefined()
+                                             : clone_payload(*caller_edge);
     if (!isValid())
       return ParamSetResult::NO_EFFECT;
+    ShaderChainDeparture departure;
+    if (caller_edge != nullptr) {
+      const auto result =
+          decode_departure(edge, departure, opacity, height_scale);
+      if (result != ParamSetResult::APPLIED)
+        return result;
+    }
     std::vector<std::string> names;
     std::vector<ShaderChainParameterWrite> writes;
     const auto writes_result =
@@ -571,7 +655,8 @@ private:
     with_effect<ShaderChain>([&]<typename SC>(SC &chain) {
       result = chain.update_parameters(
           writes, preview, has_morph ? &source : nullptr, layer_writes,
-          caller_palette ? &palette_write : nullptr, opacity, height_scale);
+          caller_palette ? &palette_write : nullptr, opacity, height_scale,
+          departure);
     });
     if (result == ParamSetResult::APPLIED)
       state->paused = state->effect->animations_paused();
@@ -640,6 +725,8 @@ static void bind_workbench_adapters() {
                 &ShaderChainBindings::clearShaderChainHistory)
       .function("setShaderChainSegueParameters",
                 &ShaderChainBindings::setShaderChainSegueParameters)
+      .function("setShaderChainDepartureParameters",
+                &ShaderChainBindings::setShaderChainDepartureParameters)
       .function("setShaderChainTransitionParameters",
                 &ShaderChainBindings::setShaderChainTransitionParameters)
       .function("setShaderChainSourceMorphParameters",

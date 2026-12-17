@@ -2007,6 +2007,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── relax_bakes.py / relax_bake_harness.cpp  Relaxed-mesh bake generator of record
 │   ├── gen_dodecahedral_group.cpp  Emits and checks the dodecahedral reflection tables
 │   ├── gen_gamut_lut.py        sRGB gamut-boundary generator of record (emits core/color/gamut_lut.h)
+│   ├── gen_polar_noise.cpp    Emits and checks the preset departure noise cube
 │   ├── gen_tangent_field_constants.py  Tangent-field peak-speed and derivative constant generator
 │   ├── mindsplatter_palette_gen.cpp  MindSplatter palette-LUT bank generator of record
 │   ├── docs_check.py           Markdown, repository-map, roster-count, Doxyfile and C/C++ comment-name validator

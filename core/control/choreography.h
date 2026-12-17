@@ -21,13 +21,15 @@
 #include "core/platform/platform.h"
 #include "core/math/easing.h"
 #include "core/render/canvas.h"
+#include "core/render/pullback/runtime_seeds.h"
 
 /**
  * @brief Base class for an effect driven by one parameter struct that cycles
  *        through a list of presets.
  * @details Each preset holds for its authored dwell, then moves to the next
  * by its departure policy: Snap switches at once, Lerp interpolates the
- * parameters, and Fade and Collapse switch when eased progress reaches 0.5.
+ * parameters, Fade and Collapse switch at eased progress 0.5, and Crumble
+ * and Melt drain the source before fading the target in.
  * Manual preset selection always snaps. The live parameters can be saved and
  * restored as snapshots tagged with `PARAMETER_SCHEMA_VERSION`.
  *
@@ -356,11 +358,29 @@ protected:
     uint16_t elapsed_frames = 0; /**< Unpaused steps elapsed. */
     uint16_t frames = 0;         /**< Steps the departure spans. */
     bool swaps_at_midpoint =
-        false;              ///< Adopts the target at eased progress >= 0.5.
+        false;              ///< Defers target adoption to a visual handoff.
     bool collapses = false; ///< Scales latitude during the handoff.
     bool adopted = false;   /**< The target has been adopted. */
+    bool pending = false;   ///< Gate Progress through the arming draw.
     uint16_t serial = 0; ///< Increments per armed transition; stale steps skip.
-    size_t from_index = 0; /**< Preset the transition is leaving. */
+    size_t from_index = 0;        /**< Preset the transition is leaving. */
+    bool freeze_outgoing = false; ///< Suspend simulation before handoff.
+    bool polar = false;           ///< Drain the outgoing image.
+    bool melt = false;            ///< Stretch the image along each meridian.
+    float control = 0.0f;         ///< Polar noise or viscosity.
+    uint32_t seed = 0;            ///< Stable spatial seed for this edge.
+    float eased = 0.0f; ///< Progress awaiting post-dispatch application.
+
+    /** @return Whether the source interval must remain open. */
+    bool holding() const { return active && freeze_outgoing && !adopted; }
+
+    /** @return Polar displacement progress before handoff, otherwise zero. */
+    float descent() const {
+      if (!active || !polar || adopted || elapsed_frames <= 2)
+        return 0.0f;
+      return static_cast<float>(elapsed_frames - 2) /
+             (Segue::Preset::clear_step(frames) - 2);
+    }
   };
 
   /**
@@ -418,35 +438,48 @@ protected:
                     "preset row is outside its parameter fields");
     static_assert(
         departures_are_supported(),
-        "a preset's departure is not shorter than its dwell, a timed departure "
-        "has null easing, or its "
+        "a preset's departure is not shorter than its dwell, a polar control "
+        "or duration is invalid, a timed departure has null easing, or its "
         "effect lacks the departure's hook (a BLEND_PARAMS binding "
         "or parameter fields for Lerp, a PRESET_OPACITY binding for "
-        "Fade or PRESET_HEIGHT for Collapse)");
+        "Fade or PRESET_HEIGHT for Collapse, and renderer support for "
+        "frozen or polar departures)");
+    if (change.origin == PresetChangeOrigin::AUTOMATIC && transition.active)
+      return false;
     const Params target = preset_target(change.to);
     if constexpr (has_timed_departures()) {
       const Segue::Preset::Departure departure = preset_departure(change.from);
       const uint16_t frames = Segue::Preset::frames(departure);
       if (change.origin == PresetChangeOrigin::AUTOMATIC && frames > 0) {
-        if (transition.active)
-          return false;
         if constexpr (has_hook<
                           Control::ChoreographyHook::TRANSITION_ADMITTED>())
           if (!decltype(Derived::choreography_hooks())::template invoke_static<
                   Control::ChoreographyHook::TRANSITION_ADMITTED>(params,
                                                                   target))
             return false;
+        if (timeline.has_owner(&transition.serial) &&
+            !timeline.discard_unpinned(&transition.serial))
+          return false;
+        bool frozen = false;
+        bool polar = false;
+        if constexpr (has_frozen_departures())
+          frozen = Segue::Preset::freezes_outgoing(departure);
+        if constexpr (has_polar_departures())
+          polar = Segue::Preset::polar(departure);
         const auto *lerp = std::get_if<Segue::Preset::Lerp>(&departure);
         const uint16_t transition_serial = transition.serial + 1;
-        if (timeline.add_get(0,
-                             Animation::Progress(
-                                 [this, transition_serial](float progress) {
-                                   if (transition.serial == transition_serial)
-                                     run_transition(progress);
-                                 },
-                                 frames, Segue::Preset::easing(departure)),
-                             Timeline::Pin::UNPINNED, &anims_paused,
-                             &transition.serial) == nullptr) {
+        if (timeline.add_get(
+                0,
+                Animation::Progress(
+                    [this, transition_serial](float progress) {
+                      if (transition.serial == transition_serial)
+                        run_transition(progress);
+                    },
+                    frames, Segue::Preset::easing(departure),
+                    {.paused =
+                         frozen || polar ? &transition.pending : nullptr}),
+                Timeline::Pin::UNPINNED, &anims_paused,
+                &transition.serial) == nullptr) {
           preset_dwell_remaining = preset_dwell(preset_index);
           return false;
         }
@@ -458,8 +491,21 @@ protected:
             .swaps_at_midpoint = lerp == nullptr,
             .collapses =
                 std::holds_alternative<Segue::Preset::Collapse>(departure),
+            .pending = frozen || polar,
             .serial = transition_serial,
-            .from_index = change.from};
+            .from_index = change.from,
+            .freeze_outgoing = frozen,
+            .polar = polar};
+        if constexpr (has_polar_departures()) {
+          if (polar) {
+            transition.melt =
+                std::holds_alternative<Segue::Preset::Melt>(departure);
+            transition.control = Segue::Preset::polar_control(departure);
+            transition.seed =
+                Pullback::instance_hash(Derived::PRESET_IDS[change.from],
+                                        Derived::PRESET_IDS[change.to]);
+          }
+        }
         if (lerp) {
           if constexpr (has_hook<Control::ChoreographyHook::TRANSITION_ARMED>())
             invoke_hook<Control::ChoreographyHook::TRANSITION_ARMED>(target);
@@ -496,6 +542,39 @@ protected:
     });
   }
 
+  /** @return Whether this bank needs owner-only dispatch. */
+  static consteval bool has_frozen_departures() {
+    for (size_t index = 0; index < preset_count_of(); ++index)
+      if (Segue::Preset::freezes_outgoing(preset_departure(index)))
+        return true;
+    return false;
+  }
+
+  /** @return Whether a departure drains the source. */
+  static consteval bool has_polar_departures() {
+    for (size_t index = 0; index < preset_count_of(); ++index)
+      if (Segue::Preset::polar(preset_departure(index)))
+        return true;
+    return false;
+  }
+
+  /** @brief Drives the unadopted departure at fixed simulation time.
+   * @param canvas Current draw buffer. */
+  HS_FLASH_MEMBER void step_frozen(Canvas &canvas) {
+    const uint16_t before = transition.elapsed_frames;
+    if (!timeline.step_owner(canvas, &transition.serial) ||
+        (!anims_paused && transition.elapsed_frames == before)) {
+      end_transition();
+      preset_dwell_remaining = preset_dwell(preset_index);
+      return;
+    }
+    if (before == transition.elapsed_frames || transition.polar)
+      return;
+    if (!transition.swaps_at_midpoint)
+      derived().capture_frozen_lerp();
+    apply_progress(transition.eased);
+  }
+
   /// Counts down the dwell and starts the next preset's transition when it
   /// expires. Call every frame. While paused it does nothing, except that a
   /// Fade or Collapse shows the current endpoint in full.
@@ -503,8 +582,17 @@ protected:
     if constexpr (preset_count_of() == 1)
       return;
     else {
+      if constexpr (has_polar_departures()) {
+        if (transition.active && transition.polar && !transition.adopted &&
+            transition.elapsed_frames ==
+                Segue::Preset::clear_step(transition.frames)) {
+          adopt_departure();
+          set_envelope(0.0f);
+        }
+      }
       if (anims_paused) {
-        if (transition.active && transition.swaps_at_midpoint)
+        if (transition.active && transition.swaps_at_midpoint &&
+            !transition.polar)
           set_envelope(1.0f);
         return;
       }
@@ -531,12 +619,40 @@ protected:
       return;
     const bool complete = ++transition.elapsed_frames >= transition.frames;
     const float progress_value = complete ? 1.0f : progress;
-    if (transition.swaps_at_midpoint) {
-      if (progress_value >= 0.5f && !transition.adopted) {
-        finish_target(transition.to);
-        transition.adopted = true;
-        log_preset();
+    if constexpr (has_polar_departures()) {
+      if (transition.polar && !transition.adopted)
+        return;
+    }
+    if constexpr (has_frozen_departures()) {
+      if (transition.holding()) {
+        transition.eased = progress_value;
+        return;
       }
+    }
+    apply_progress(progress_value);
+  }
+
+  /** @brief Installs the destination on the first handoff draw. */
+  void adopt_departure() {
+    if constexpr (has_polar_departures() || has_frozen_departures()) {
+      if (transition.polar || transition.holding())
+        derived().release_departure();
+    }
+    finish_target(transition.to);
+    transition.adopted = true;
+    log_preset();
+  }
+
+  /** @brief Applies one unpaused transition step.
+   * @param progress_value Eased progress, exactly one on completion. */
+  HS_FLASH_MEMBER void apply_progress(float progress_value) {
+    if (has_polar_departures() && transition.polar) {
+      const auto clear = Segue::Preset::clear_step(transition.frames);
+      set_envelope(static_cast<float>(transition.elapsed_frames - clear) /
+                   (transition.frames - clear));
+    } else if (transition.swaps_at_midpoint) {
+      if (progress_value >= 0.5f && !transition.adopted)
+        adopt_departure();
       set_envelope(fabsf(1.0f - 2.0f * progress_value));
     } else if constexpr (BLENDS) {
       if constexpr (has_hook<Control::ChoreographyHook::BLEND_PARAMS>())
@@ -544,7 +660,7 @@ protected:
       else
         blend_params(progress_value);
     }
-    if (complete) {
+    if (transition.elapsed_frames >= transition.frames) {
       if (!transition.swaps_at_midpoint) {
         finish_target(transition.to);
       }
@@ -592,6 +708,11 @@ private:
    *        preset it was leaving and call preset_changed().
    */
   HS_FLASH_MEMBER void end_transition(bool restore_preset = true) {
+    if constexpr (has_polar_departures() || has_frozen_departures()) {
+      if (transition.active && (transition.polar || transition.holding()))
+        derived().release_departure();
+    }
+    transition.pending = false;
     const bool fading = transition.active && transition.swaps_at_midpoint;
     const bool restore = fading && !transition.adopted && restore_preset &&
                          preset_index != transition.from_index;
@@ -676,6 +797,21 @@ private:
       if (frames >= preset_dwell(index) ||
           (frames > 0 && !Segue::Preset::easing(departure)))
         return false;
+      if (!Segue::Preset::valid_polar(departure))
+        return false;
+      if (frames == 0)
+        continue;
+      if (Segue::Preset::polar(departure) &&
+          (!TAKES_OPACITY || !requires { Derived::PRESET_IDS; }))
+        return false;
+      if (Segue::Preset::polar(departure) ||
+          Segue::Preset::freezes_outgoing(departure)) {
+        if constexpr (requires { Derived::supports_departure(departure); }) {
+          if (!Derived::supports_departure(departure))
+            return false;
+        } else
+          return false;
+      }
       if (std::holds_alternative<Segue::Preset::Collapse>(departure) &&
           !has_hook<Control::ChoreographyHook::PRESET_HEIGHT>())
         return false;

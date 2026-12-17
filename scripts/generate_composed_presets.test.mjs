@@ -200,10 +200,12 @@ test('each authored edge selects its own C++ policy and duration', async () => {
   const choices = [
     ['SNAP', 'Snap{}'], ['FADE', 'Fade{17, math::ease_in_out_sin}'], ['COLLAPSE', 'Collapse{18, math::ease_in_out_sin}'],
     ['LERP', 'Lerp{19, math::ease_in_out_sin}'],
+    ['CRUMBLE', 'Crumble{20, 0.2f, false}', { easing: 'LINEAR', noise: 0.2, freeze_outgoing: false }],
+    ['MELT', 'Melt{21, 0.75f}', { easing: 'LINEAR', viscosity: 0.75 }],
   ];
-  for (const [index, [segue, literal]] of choices.entries()) {
+  for (const [index, [segue, literal, options]] of choices.entries()) {
     const edge = bank.edges.find(candidate => candidate.from === bank.choreography.generated_order[index]);
-    Object.assign(edge, { segue, duration: 16 + index, easing: 'EASE_IN_OUT_SIN' });
+    Object.assign(edge, { segue, duration: 16 + index, easing: 'EASE_IN_OUT_SIN' }, options);
     assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::${literal}`);
   }
   const dwells = bank.choreography.generated_order.map((id, index) => {
@@ -216,6 +218,43 @@ test('each authored edge selects its own C++ policy and duration', async () => {
   assert.ok(sections.identity.includes(dwells.join(', ')));
   for (const [, literal] of choices)
     assert.ok(sections.params.includes(`segue = Segue::Preset::${literal};`));
+});
+
+test('departure literals omit default freeze arguments and preserve polar controls', () => {
+  for (const [policy, control, expected] of [
+    ['Crumble', 'noise', '0.65f'], ['Melt', 'viscosity', '0.55f'],
+    ['Lerp', null, 'math::ease_linear'], ['Fade', null, 'math::ease_linear'], ['Collapse', null, 'math::ease_linear'],
+  ]) {
+    const bank = structuredClone(document.preset_bank);
+    const edge = bank.edges[0];
+    const literal = () => departureLiteral(bank, edge.from, document.descriptor);
+    Object.assign(edge, { segue: policy.toUpperCase(), duration: 42, easing: 'LINEAR' });
+    const prefix = `Segue::Preset::${policy}{42, `;
+    assert.equal(literal(), prefix + expected + '}');
+    edge.freeze_outgoing = Boolean(control);
+    assert.equal(literal(), prefix + expected + '}');
+    edge.freeze_outgoing = !control;
+    if (control) edge[control] = 0;
+    assert.equal(literal(), prefix + (control ? '0.0f' : expected) + `, ${!control}}`);
+    edge.duration = 0;
+    assert.equal(literal(), 'Segue::Preset::Snap{}');
+  }
+});
+
+test('polar generation rejects invalid shape, time and control values', () => {
+  const bank = structuredClone(document.preset_bank);
+  const edge = bank.edges[0];
+  const literal = () => departureLiteral(bank, edge.from, document.descriptor);
+  Object.assign(edge, { segue: 'MELT', duration: 4, easing: 'LINEAR' });
+  assert.throws(literal, /five ticks/);
+  edge.duration = bank.choreography.dwell[edge.from];
+  assert.throws(literal, /shorter than its dwell/);
+  edge.duration = 42;
+  edge.viscosity = Infinity;
+  assert.throws(literal, /viscosity/);
+  edge.viscosity = 1;
+  edge.freeze_outgoing = 0;
+  assert.throws(literal, /boolean/);
 });
 
 test('Tiling lerp between solids requires stored morph endpoints', async () => {

@@ -172,6 +172,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_knotwork_frame_geometry);
   HS_RUN(test_temporal_clock_sampling);
   HS_RUN(test_temporal_affine_cycle);
+  HS_RUN(test_composed_departure_motion);
   HS_RUN(test_temporal_custom_shade_is_authoritative);
   HS_RUN(test_scoped_temporal_sampling_restores_entering_mode);
   HS_RUN(test_gridspace_column_basis_geometry);

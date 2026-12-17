@@ -250,7 +250,7 @@ async function main(probe) {
           createHolosphereModule(quiet()), createHolosphereModule(quiet()),
         ]);
         const result = verifyWasmPresetTransition(compiled, interpreter, document, EXPECTED_OPERATOR_CATALOG);
-        console.log(`  preset-transition: one GridWarp preset, ${result.frames} ShaderChain morph frames, Fade and Collapse previews`);
+        console.log(`  preset-transition: one GridWarp preset, ${result.frames} ShaderChain morph frames, Fade, Collapse, Crumble and Melt previews`);
         console.log(`  GridWarp instantaneous origin RGB16 peak ${result.originDifference}`);
       } catch (error) {
         fail(`preset-transition: ${error.message}`);

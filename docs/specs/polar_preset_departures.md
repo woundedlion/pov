@@ -1,8 +1,14 @@
 # Crumble and Melt preset departures
 
-**Status — PROPOSED.** Two automatic preset departures for composed column
-shaders and replayable forward plots. The timing and storage below are
-design targets. Firmware costs and frozen redraws still need qualification.
+**Status — IMPLEMENTED FOR COLUMN SHADERS.** The composed renderer and
+editable Shader Workbench share the polar row mapping. Crumble uses the
+full source walk with equal parts grain hash and sphere noise. Melt samples
+the equatorial ring. Both use one read-only cube.
+
+Forward plot displacement and hardware qualification remain open. The
+renderer rejects polar policies on custom draw paths and requires an
+explicit redraw capability for frozen custom draws. Existing show banks
+retain their authored policies.
 
 ## What the viewer sees
 

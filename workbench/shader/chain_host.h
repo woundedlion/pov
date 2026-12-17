@@ -21,6 +21,7 @@
  *        as "{instance}.{field-id}".
  */
 
+#include "core/animation/preset_departure.h"
 #include "core/color/palette_cycler.h"
 #include "core/engine/engine.h"
 #include "core/render/pullback/interpreter.h"
@@ -67,6 +68,36 @@ struct ShaderChainColorMorphWrite {
   std::span<const ShaderChainParameterWrite> to;   ///< Incoming controls.
   float mix;                                       ///< Incoming weight.
   bool snap; ///< Discard the previous temporal interval on a preview seek.
+};
+
+/** @brief A sampled timed departure in the editable preset transport. */
+struct ShaderChainDeparture {
+  /// Visual transform selected on the outgoing edge.
+  enum class Kind { LERP, FADE, COLLAPSE, CRUMBLE, MELT };
+  Kind kind = Kind::LERP;  ///< Sampled policy.
+  uint32_t seed = 0;       ///< Stable hash of the edge endpoints.
+  float control = 0.0f;    ///< Crumble noise or Melt viscosity.
+  uint16_t duration = 0;   ///< Timed edge length, or zero outside a preview.
+  uint16_t evaluation = 0; ///< Zero primes the source.
+  bool freeze_outgoing = false; ///< Suspend ordinary outgoing clocks.
+  bool adopted = false; ///< The target has replaced the outgoing preset.
+  bool hold = false;    ///< Keep the final evaluation still during a seek.
+
+  /// @return Whether this edge drains toward the south pole.
+  bool polar() const { return kind == Kind::CRUMBLE || kind == Kind::MELT; }
+
+  /// @return Whether this is the black handoff before target advancement.
+  bool clear() const {
+    return polar() && evaluation == Segue::Preset::clear_step(duration);
+  }
+
+  /// @return Descent fraction, or zero outside the moving source phase.
+  float descent() const {
+    if (!polar() || evaluation <= 2 || adopted)
+      return 0.0f;
+    return static_cast<float>(evaluation - 2) /
+           (Segue::Preset::clear_step(duration) - 2);
+  }
 };
 
 /**
@@ -262,32 +293,46 @@ public:
    */
   void draw_frame() override {
     Canvas canvas(*this);
-    advance_clocks();
+    if (departure.clear()) {
+      canvas.fill_display_clip(Pixel{});
+      return;
+    }
+    begin_evaluation();
     const Pullback::Interp::FrameContext ctx = make_frame_context(colorize);
     program.prepare(ctx);
     program.check_ready();
     const bool temporal = !Spacetime::flat_surface() &&
                           resources->context.initialized &&
                           program.history_continuous();
-    if (preview_height < 1.0f) {
-      const Scan::CollapseRows<W, H> rows(preview_height);
+    const auto mapped = [&](const auto &rows) {
       if (temporal) {
         draw_columns(canvas, ctx, rows);
-        program.prepare(ctx);
       } else {
         Scan::Shader::draw_columns<W, H>(
             canvas, [&](int) { return ChainShader{&program, &ctx}; }, rows);
       }
+    };
+    if (const float t = departure.descent(); t > 0.0f) {
+      canvas.fill_display_clip(Pixel{});
+      mapped(Scan::PolarRows<W, H>(departure.kind ==
+                                       ShaderChainDeparture::Kind::MELT,
+                                   t, departure.control, departure.seed));
+    } else if (preview_height < 1.0f) {
+      mapped(Scan::CollapseRows<W, H>(preview_height));
     } else if (temporal) {
       draw_columns(canvas, ctx);
-      program.prepare(ctx);
     } else {
       const ChainShader shader{&program, &ctx};
       Scan::Shader::draw<W, H, 1>(canvas, shader);
     }
+    if (temporal)
+      program.prepare(ctx);
     if (preview_opacity < 1.0f)
       canvas.scale_display_clip(preview_opacity);
-    capture_history(ctx);
+    if (departure.evaluation == departure.duration && !departure.hold) {
+      capture_history(ctx);
+      departure = {};
+    }
   }
 
 #if HS_ENABLE_PARAM_GUI_BRIDGE
@@ -303,6 +348,7 @@ public:
    * @param palette Authored palette endpoints and their sample weight.
    * @param opacity Preview brightness in [0, 1].
    * @param height_scale Preview latitude scale in [0, 1].
+   * @param edge Timed preview sample, including its outgoing motion policy.
    * @return APPLIED, or the first refusal with nothing committed.
    */
   ParamSetResult update_parameters(
@@ -310,7 +356,7 @@ public:
       const ShaderChainSourceMorphWrite *morph = nullptr,
       std::span<const ShaderChainColorMorphWrite> modulations = {},
       const ShaderChainColorMorphWrite *palette = nullptr, float opacity = 1.0f,
-      float height_scale = 1.0f) {
+      float height_scale = 1.0f, ShaderChainDeparture edge = {}) {
     if (!(opacity >= 0.0f && opacity <= 1.0f && height_scale >= 0.0f &&
           height_scale <= 1.0f))
       return ParamSetResult::INADMISSIBLE;
@@ -435,6 +481,7 @@ public:
       if (overflows(source_to))
         return refuse_endpoint(morph->to);
     }
+    select_evaluation(edge);
     for (size_t index = 0; index < ops.size(); ++index)
       std::memcpy(program.param_block(index), candidates[index],
                   ops[index].op->runtime.param.size);
@@ -464,6 +511,7 @@ public:
   /** @brief Ends an active preview after a manual parameter write. */
   void parameter_written() override {
     preview_height = preview_opacity = 1.0f;
+    select_evaluation({});
     bool interrupted = clear_modulation_morphs();
     interrupted |= resources->palette_morph.has_value();
     resources->palette_morph.reset();
@@ -771,6 +819,45 @@ private:
     resources->context.capture(previous);
   }
 
+  void begin_evaluation() {
+    if (departure.duration == 0) {
+      advance_clocks();
+      return;
+    }
+    if (evaluation_started || departure.clear())
+      return;
+    evaluation_started = true;
+    if (freeze_clocks)
+      update_palette(false);
+    else
+      advance_clocks();
+  }
+
+  void select_evaluation(const ShaderChainDeparture &next) {
+    using Kind = ShaderChainDeparture::Kind;
+    const bool continuing =
+        departure.duration && next.duration == departure.duration &&
+        next.kind == departure.kind && next.seed == departure.seed &&
+        next.evaluation > departure.evaluation;
+    const bool swapping = next.kind != Kind::LERP && next.adopted &&
+                          !(continuing && departure.adopted);
+    const bool freeze = next.freeze_outgoing && next.evaluation > 0 &&
+                        (!next.adopted || swapping || next.kind == Kind::LERP);
+    if (continuing) {
+      // A seek can submit successive samples without an intervening draw.
+      begin_evaluation();
+      const bool held = freeze && next.kind != Kind::LERP;
+      if (!departure.clear() && !held && !next.clear())
+        capture_history(make_frame_context(colorize));
+    }
+    if ((!continuing && departure.duration) || next.clear() ||
+        (swapping && next.freeze_outgoing))
+      program.clear_history();
+    departure = next;
+    freeze_clocks = freeze;
+    evaluation_started = false;
+  }
+
   void advance_clocks() {
     program.advance([&](size_t index, const void *params) -> const void * {
       const auto &op = program.ops()[index];
@@ -781,6 +868,10 @@ private:
       }
       return params;
     });
+    update_palette(true);
+  }
+
+  void update_palette(bool advance) {
     float chroma = colorize.params->palette_chroma;
     float cycle_speed = colorize.params->palette_cycle_speed;
     const auto *journey = colorize.params;
@@ -812,7 +903,8 @@ private:
     }
     generated_palettes.set_chroma(chroma, journey->palette_diversity,
                                   journey->palette_contrast);
-    generated_palettes.step(mode, second_mode, cycle_speed);
+    if (advance)
+      generated_palettes.step(mode, second_mode, cycle_speed);
   }
 
   friend struct ::hs_test::shader_chain_tests::ShaderChainWhiteBox;
@@ -935,6 +1027,7 @@ private:
 
   void program_committed() {
     preview_height = preview_opacity = 1.0f;
+    departure = {};
     clear_modulation_morphs();
     resources->palette_morph.reset();
     colorize = find_colorize_tap();
@@ -1390,6 +1483,9 @@ private:
 
   float preview_height = 1.0f;  ///< Preview latitude scale.
   float preview_opacity = 1.0f; ///< Preview brightness.
+  ShaderChainDeparture departure;
+  bool evaluation_started = false;
+  bool freeze_clocks = false;
   Pullback::Interp::ChainProgram program;
   /** Refreshed on every commit; the param block it points at stays put until
       the next compile. */

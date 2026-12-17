@@ -7,7 +7,7 @@ Every spec carries its own status banner; the lines below repeat it.
 | Document | Status and scope |
 |---|---|
 | [palette_pattern_modulation.md](palette_pattern_modulation.md) | IMPLEMENTED. Shared pattern sources feed independently owned, ordered color-modulation stages. |
-| [polar_preset_departures.md](polar_preset_departures.md) | PROPOSED. Crumble and Melt freeze a preset and drain it toward the physical south pole. |
+| [polar_preset_departures.md](polar_preset_departures.md) | IMPLEMENTED FOR COLUMN SHADERS. Crumble and Melt drain a frozen or moving preset toward the physical south pole. |
 
 ## Phantasm hardware
 

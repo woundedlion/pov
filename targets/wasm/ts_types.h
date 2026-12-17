@@ -48,6 +48,8 @@ HS_TS_PAYLOAD(SourceMorphPreviewValue)
 HS_TS_PAYLOAD(NullableSourceMorphPreviewValue)
 HS_TS_PAYLOAD(ModulationMorphsPreviewValue)
 HS_TS_PAYLOAD(PaletteMorphPreviewValue)
+HS_TS_PAYLOAD(NullablePaletteMorphPreviewValue)
+HS_TS_PAYLOAD(DeparturePreviewValue)
 HS_TS_PAYLOAD(ChainResultValue)
 HS_TS_PAYLOAD(XYZValue)
 HS_TS_PAYLOAD(RGBValue)
@@ -130,6 +132,11 @@ inline void bind_ts_types() {
   emscripten::register_type<PaletteMorphPreviewValue>(
       "PaletteMorphPreviewValue",
       R"({instance: string; from: Record<string, number>; to: Record<string, number>; mix: number; snap?: boolean})");
+  emscripten::register_type<NullablePaletteMorphPreviewValue>(
+      "NullablePaletteMorphPreviewValue", R"(PaletteMorphPreviewValue | null)");
+  emscripten::register_type<DeparturePreviewValue>(
+      "DeparturePreviewValue",
+      R"({segue: string; from: string; to: string; freeze_outgoing: boolean; adopted: boolean; duration: number; evaluation: number; opacity: number; height_scale: number; noise?: number; viscosity?: number; hold?: boolean})");
   emscripten::register_type<ParameterRangesValue>(
       "ParameterRangesValue", R"({name: string; min: number; max: number}[])");
   emscripten::register_type<ChainResultValue>(

@@ -1082,6 +1082,220 @@ inline void test_choreography_lerp_pause_policy() {
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
 }
 
+static_assert(Segue::Preset::clear_step(5) == 4);
+static_assert(Segue::Preset::clear_step(42) == 34);
+static_assert(Segue::Preset::clear_step(65535) == 52428);
+static_assert(!Segue::Preset::freezes_outgoing(Segue::Preset::Snap{}));
+static_assert(!Segue::Preset::freezes_outgoing(Segue::Preset::Melt{0}));
+static_assert(!Segue::Preset::valid_polar(Segue::Preset::Melt{4}));
+static_assert(!Segue::Preset::valid_polar(Segue::Preset::Crumble{1}));
+static_assert(!Segue::Preset::valid_polar(Segue::Preset::Melt{42, 1.1f}));
+static_assert(!Segue::Preset::valid_polar(Segue::Preset::Crumble{42, -0.1f}));
+static_assert(!Segue::Preset::valid_polar(Segue::Preset::Melt{
+    5, std::numeric_limits<float>::quiet_NaN()}));
+
+/** @brief Mixed live and frozen departures on a moving timeline. */
+struct PolarProbe : ChoreographedEffect<PolarProbe, HoldParams> {
+  static constexpr std::array<std::string_view, 5> PRESET_IDS{
+      "grains", "sheet", "blend", "fade", "collapse"};
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 64;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  static constexpr std::array<PresetEntry<HoldParams>, 5> PRESETS{{
+      {{1.0f}, Segue::Preset::Crumble{}},
+      {{2.0f}, Segue::Preset::Melt{5, 0.5f, false}},
+      {{3.0f}, Segue::Preset::Lerp{5, math::ease_linear, true}},
+      {{4.0f}, Segue::Preset::Fade{5, math::ease_linear, true}},
+      {{5.0f}, Segue::Preset::Collapse{5, math::ease_linear, true}},
+  }};
+
+  static consteval bool supports_departure(const Segue::Preset::Departure &) {
+    return true;
+  }
+  static constexpr bool valid_params(const HoldParams &) { return true; }
+  void set_envelope(float value) { envelope = value; }
+  void capture_frozen_lerp() { ++captures; }
+  void release_departure() { ++releases; }
+  void finish(const HoldParams &target) {
+    params = target;
+    ++adoptions;
+  }
+  void blend(float t) {
+    params.value = hs::lerp(transition.from.value, transition.to.value, t);
+  }
+
+  static consteval auto choreography_hooks() {
+    return Control::HookSet<
+        PolarProbe,
+        Control::HookBinding<Control::ChoreographyHook::VALID_PARAMS,
+                             &PolarProbe::valid_params>,
+        Control::HookBinding<Control::ChoreographyHook::BLEND_PARAMS,
+                             &PolarProbe::blend>,
+        Control::HookBinding<Control::ChoreographyHook::PRESET_OPACITY,
+                             &PolarProbe::set_envelope>,
+        Control::HookBinding<Control::ChoreographyHook::PRESET_HEIGHT,
+                             &PolarProbe::set_envelope>,
+        Control::HookBinding<Control::ChoreographyHook::FINISH_BLEND,
+                             &PolarProbe::finish>>{};
+  }
+
+  PolarProbe() : ChoreographedEffect(8, 8) {
+    begin_choreography();
+    timer = timeline.add_get(
+        0,
+        Animation::PeriodicTimer(1, [this](Canvas &) { ++ticks; },
+                                 {.repeat = true}),
+        Timeline::Pin::PINNED);
+    timeline.add(0, Animation::PeriodicTimer(1, [](Canvas &) {}));
+    timeline.add(2,
+                 Animation::PeriodicTimer(1, [this](Canvas &) { ++delayed; }));
+  }
+  void draw_frame() override {
+    Canvas canvas(*this);
+    if (transition.holding() && !transition.pending)
+      step_frozen(canvas);
+    else
+      timeline.step(canvas);
+    step_choreography();
+    transition.pending = false;
+  }
+  void tick() {
+    draw_frame();
+    advance_display();
+  }
+  using ChoreographedEffect::params;
+  using ChoreographedEffect::timeline;
+  using ChoreographedEffect::transition;
+  using ChoreographedEffect::advance_preset;
+  Animation::PeriodicTimer *timer = nullptr;
+  float envelope = 1.0f;
+  int ticks = 0, delayed = 0, adoptions = 0, captures = 0, releases = 0;
+};
+
+inline void test_polar_dispatch_and_handoff() {
+  hs_test::reset_globals();
+  PolarProbe probe;
+  HS_EXPECT_TRUE(probe.start_document_transition(0, 1));
+  probe.tick();
+  HS_EXPECT_EQ(probe.transition.seed,
+               Pullback::instance_hash("grains", "sheet"));
+  HS_EXPECT_EQ(probe.transition.elapsed_frames, 0);
+  HS_EXPECT_EQ(Timeline::event_count(), 3);
+  for (int step = 1; step <= 42; ++step) {
+    const float before = probe.envelope;
+    probe.setAnimationsPaused(true);
+    probe.tick();
+    HS_EXPECT_EQ(probe.transition.elapsed_frames, step - 1);
+    HS_EXPECT_EQ(probe.envelope, before);
+    probe.setAnimationsPaused(false);
+    probe.tick();
+    HS_EXPECT_EQ(probe.transition.elapsed_frames, step);
+    HS_EXPECT_EQ(probe.transition.descent(),
+                 step > 2 && step < 34 ? float(step - 2) / 32 : 0.0f);
+    HS_EXPECT_EQ(probe.getPresetIndex(), size_t(step >= 34));
+    HS_EXPECT_EQ(probe.adoptions, int(step >= 34));
+    HS_EXPECT_EQ(probe.releases, int(step >= 34));
+    HS_EXPECT_EQ(probe.envelope, step < 34 ? 1.0f : float(step - 34) / 8);
+    HS_EXPECT_EQ(probe.transition.active, step < 42);
+    HS_EXPECT_EQ(Timeline::event_count(), 1 + int(step <= 34) + int(step < 42));
+    if (step <= 34) {
+      HS_EXPECT_EQ(probe.ticks, 1);
+      HS_EXPECT_EQ(Timeline::frame(), 1u);
+      HS_EXPECT_EQ(probe.delayed, 0);
+    }
+  }
+  HS_EXPECT_EQ(probe.delayed, 1);
+  HS_EXPECT_TRUE(probe.advance_preset());
+  const int initial = probe.ticks;
+  for (int step = 0; step <= 5; ++step) {
+    probe.tick();
+    HS_EXPECT_EQ(probe.ticks, initial + 1 + step);
+    HS_EXPECT_EQ(probe.transition.elapsed_frames, step);
+    HS_EXPECT_EQ(probe.transition.descent(), step == 3 ? 0.5f : 0.0f);
+    HS_EXPECT_EQ(probe.envelope, step == 4 ? 0.0f : 1.0f);
+    HS_EXPECT_EQ(probe.adoptions, 1 + int(step >= 4));
+  }
+}
+
+inline void test_frozen_blend_and_midpoint() {
+  for (size_t edge : {2u, 3u, 4u}) {
+    hs_test::reset_globals();
+    PolarProbe probe;
+    HS_EXPECT_TRUE(probe.start_document_transition(edge, (edge + 1) % 5));
+    probe.tick();
+    for (int step = 1; step <= 5; ++step) {
+      probe.tick();
+      if (edge == 2) {
+        HS_EXPECT_EQ(probe.captures, step);
+        HS_EXPECT_NEAR(probe.params.value, 3.0f + float(step) / 5, 1e-6f);
+        HS_EXPECT_EQ(probe.adoptions, int(step == 5));
+      } else {
+        HS_EXPECT_NEAR(probe.envelope, fabsf(1.0f - 2.0f * step / 5), 1e-6f);
+        HS_EXPECT_EQ(probe.adoptions, int(step >= 3));
+      }
+      if (edge == 2 || step <= 3)
+        HS_EXPECT_EQ(probe.ticks, 1);
+      if (step == 2) {
+        probe.setAnimationsPaused(true);
+        probe.tick();
+        HS_EXPECT_EQ(probe.captures, edge == 2 ? 2 : 0);
+        HS_EXPECT_EQ(probe.envelope, 1.0f);
+        HS_EXPECT_EQ(probe.ticks, 1);
+        probe.setAnimationsPaused(false);
+      }
+    }
+    HS_EXPECT_FALSE(probe.transition.active);
+    HS_EXPECT_FALSE(Timeline::has_owner(&probe.transition.serial));
+  }
+}
+
+inline void test_frozen_dispatch_rejects_stale_owner() {
+  for (bool duplicate : {false, true}) {
+    hs_test::reset_globals();
+    PolarProbe probe;
+    HS_EXPECT_TRUE(probe.start_document_transition(0, 1));
+    probe.tick();
+    auto *owner = &probe.transition.serial;
+    if (duplicate)
+      probe.timeline.add_get(
+          0, Animation::Progress([](float) {}, 3, math::ease_linear),
+          Timeline::Pin::UNPINNED, nullptr, owner);
+    else
+      probe.timeline.cancel_owner(owner);
+    probe.tick();
+    HS_EXPECT_FALSE(probe.transition.active);
+    HS_EXPECT_EQ(probe.getPresetIndex(), 0u);
+    HS_EXPECT_EQ(probe.ticks, 1);
+    HS_EXPECT_TRUE(probe.advance_preset());
+    probe.tick();
+    probe.tick();
+    HS_EXPECT_EQ(probe.transition.elapsed_frames, 1);
+    HS_EXPECT_EQ(probe.ticks, 2);
+  }
+}
+
+inline void test_frozen_callback_and_clear() {
+  hs_test::reset_globals();
+  PolarProbe probe;
+  probe.timeline.add(0, Animation::PeriodicTimer(1, [&probe](Canvas &) {
+                       HS_EXPECT_TRUE(probe.advance_preset());
+                     }));
+  probe.tick();
+  HS_EXPECT_TRUE(probe.transition.holding());
+  HS_EXPECT_EQ(probe.transition.elapsed_frames, 0);
+  probe.tick();
+  HS_EXPECT_EQ(probe.transition.elapsed_frames, 1);
+  probe.timer->cancel();
+  int count = Timeline::event_count();
+  probe.timeline.add_clear_hook(&count, [](void *value) {
+    HS_EXPECT_EQ(*static_cast<int *>(value), Timeline::event_count());
+  });
+  probe.timeline.clear();
+  HS_EXPECT_EQ(Timeline::event_count(), 0);
+  HS_EXPECT_FALSE(probe.transition.active);
+  HS_EXPECT_EQ(probe.releases, 1);
+  HS_EXPECT_EQ(probe.getPresetIndex(), 0u);
+}
+
 /**
  * @brief Runs the preset choreography test cases.
  * @return The module's failure count.
@@ -1089,6 +1303,10 @@ inline void test_choreography_lerp_pause_policy() {
 inline int run_presets_tests() {
   hs_test::ModuleFixture fixture("presets");
 
+  HS_RUN(test_frozen_callback_and_clear);
+  HS_RUN(test_polar_dispatch_and_handoff);
+  HS_RUN(test_frozen_blend_and_midpoint);
+  HS_RUN(test_frozen_dispatch_rejects_stale_owner);
   HS_RUN(test_finish_blend_dispatch);
   HS_RUN(test_cycle_frames_conservative_departure_slack);
   HS_RUN(test_all_presets_in_ranges_folds_predicate);

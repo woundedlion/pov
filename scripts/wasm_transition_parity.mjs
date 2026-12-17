@@ -157,6 +157,44 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
         }
       }
     }
+    interpreter.setTemporalSampling(true);
+    for (const segue of ['CRUMBLE', 'MELT']) {
+      for (const frozen of [true, false]) {
+        const preview = { ...bank, edges: [{ ...edge, segue, easing: 'LINEAR', freeze_outgoing: frozen }] };
+        const restore = () => require(
+          bindings.restoreSnapshot(snapshot) === interpreterModule.ChainSnapshotRestoreResult.APPLIED,
+          `Could not restore the ${segue} origin`);
+        const write = frame => {
+          const sample = evaluateTransition(descriptor, preview, from, to, frame, catalog);
+          const result = bindings.setShaderChainDepartureParameters(
+            transitionWrites(descriptor, sample.values), sample, null, [], null);
+          require(result === interpreterModule.ParamSetResult.APPLIED, `Chain refused ${segue} frame ${frame}`);
+        };
+        const draw = () => {
+          interpreter.drawFrame();
+          return interpreter.getPixels().slice();
+        };
+        restore();
+        const frames = [];
+        for (let frame = 0; frame <= edge.duration; ++frame) {
+          write(frame);
+          frames.push(draw());
+        }
+        require((peakChannelDifference(frames[0], frames[2]) === 0) === frozen,
+          `${segue} outgoing motion differs from the selected policy`);
+        require(frames[3].some(Boolean) && peakChannelDifference(frames[2], frames[3]) > 0 &&
+          !frames[6].some(Boolean) && frames[7].some(Boolean) && frames[8].some(Boolean),
+          `Unexpected ${segue} descent or handoff`);
+        for (const step of [3, 6, 7]) {
+          restore();
+          for (let frame = 0; frame <= step; ++frame) write(frame);
+          require(peakChannelDifference(frames[step], draw()) === 0,
+            `${segue} seek differs from playback at ${step}`);
+          require(peakChannelDifference(frames[step], draw()) === 0,
+            `${segue} paused redraw moved at ${step}`);
+        }
+      }
+    }
     const writes = transitionWrites(descriptor, values);
     for (const [opacity, height] of [[-1, 1], [1, 1.1], [NaN, 1], [1, NaN]])
       require(bindings.setShaderChainSegueParameters(writes, opacity, height) ===

@@ -32,7 +32,8 @@ struct Snap {};
 struct Lerp {
   uint16_t frames = 0; /**< Frames the parameter crossfade spans. */
   EasingFn easing =
-      math::ease_linear; /**< Easing applied to the blend progress. */
+      math::ease_linear;        /**< Easing applied to the blend progress. */
+  bool freeze_outgoing = false; ///< Hold simulation until handoff.
 };
 
 /**
@@ -46,6 +47,7 @@ struct Fade {
   uint16_t frames =
       0; /**< Dim/brighten duration; zero selects an immediate snap. */
   EasingFn easing = math::ease_linear; ///< Easing applied to fade progress.
+  bool freeze_outgoing = false;        ///< Hold simulation until handoff.
 };
 
 /** @brief Compresses screen latitude to the equator, swaps presets when
@@ -53,11 +55,33 @@ struct Fade {
 struct Collapse {
   uint16_t frames = 0; ///< Total duration in frames, or zero to snap.
   EasingFn easing = math::ease_linear; ///< Easing applied to collapse progress.
+  bool freeze_outgoing = false;        ///< Hold simulation until handoff.
 };
+
+/** @brief Release individual grains toward the south pole. */
+struct Crumble {
+  uint16_t frames = 42;        ///< Duration including incoming fade.
+  float noise = 0.65f;         ///< Grain release jitter in [0, 1].
+  bool freeze_outgoing = true; ///< Hold simulation until handoff.
+};
+
+/** @brief Stretch the image along draining meridians. */
+struct Melt {
+  uint16_t frames = 42;        ///< Duration including incoming fade.
+  float viscosity = 0.55f;     ///< Initial resistance to motion in [0, 1].
+  bool freeze_outgoing = true; ///< Hold simulation until handoff.
+};
+
+/** @brief The clear draw before the incoming fade.
+ * @param frames Timed polar duration, at least five steps.
+ * @return One-based clear step. */
+constexpr uint16_t clear_step(uint16_t frames) {
+  return static_cast<uint16_t>(frames - (uint32_t{frames} + 2) / 5);
+}
 
 /** @brief How a preset departs: the policy of the automatic transition that
  * leaves it. */
-using Departure = std::variant<Snap, Lerp, Fade, Collapse>;
+using Departure = std::variant<Snap, Lerp, Fade, Collapse, Crumble, Melt>;
 
 /** @brief Easing applied to transition progress.
  *  @param departure Preset transition policy.
@@ -82,7 +106,54 @@ constexpr uint16_t frames(const Departure &departure) {
     return fade->frames;
   if (const auto *collapse = std::get_if<Collapse>(&departure))
     return collapse->frames;
+  if (const auto *crumble = std::get_if<Crumble>(&departure))
+    return crumble->frames;
+  if (const auto *melt = std::get_if<Melt>(&departure))
+    return melt->frames;
   return 0;
+}
+
+/** @param departure Resolved preset policy.
+ * @return Whether simulation stops for outgoing draws. */
+constexpr bool freezes_outgoing(const Departure &departure) {
+  if (const auto *lerp = std::get_if<Lerp>(&departure))
+    return lerp->frames && lerp->freeze_outgoing;
+  if (const auto *fade = std::get_if<Fade>(&departure))
+    return fade->frames && fade->freeze_outgoing;
+  if (const auto *collapse = std::get_if<Collapse>(&departure))
+    return collapse->frames && collapse->freeze_outgoing;
+  if (const auto *crumble = std::get_if<Crumble>(&departure))
+    return crumble->frames && crumble->freeze_outgoing;
+  if (const auto *melt = std::get_if<Melt>(&departure))
+    return melt->frames && melt->freeze_outgoing;
+  return false;
+}
+
+/** @param departure Preset policy.
+ * @return Whether this edge has a nonzero polar descent. */
+constexpr bool polar(const Departure &departure) {
+  return (std::holds_alternative<Crumble>(departure) ||
+          std::holds_alternative<Melt>(departure)) &&
+         frames(departure) != 0;
+}
+
+/** @param departure Crumble or Melt policy.
+ * @return Noise or viscosity. */
+constexpr float polar_control(const Departure &departure) {
+  if (const auto *crumble = std::get_if<Crumble>(&departure))
+    return crumble->noise;
+  return std::get<Melt>(departure).viscosity;
+}
+
+/** @param departure Preset policy.
+ * @return Whether any polar duration and control are valid. */
+constexpr bool valid_polar(const Departure &departure) {
+  if (!std::holds_alternative<Crumble>(departure) &&
+      !std::holds_alternative<Melt>(departure))
+    return true;
+  const float control = polar_control(departure);
+  return (!frames(departure) || frames(departure) >= 5) && control >= 0.0f &&
+         control <= 1.0f;
 }
 
 } // namespace Preset

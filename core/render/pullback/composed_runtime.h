@@ -275,14 +275,62 @@ public:
     palette.prepare(state->current, *state, hue_rotation_lut_needed());
   }
 
-  /**
-   * @brief Advances the frame clocks, resolves the frame state and shades.
-   * @details Clocks, camera walks, palette and the preset lerp all step before
-   * prepare_frame() takes the snapshot used for shading and column-time
-   * interpolation.
-   */
+  /** @brief Checks whether the renderer can reproduce a departure.
+   * @param departure Timed policy requiring redraw or displacement.
+   * @return Whether all required draw paths are available. */
+  static consteval bool
+  supports_departure(const Segue::Preset::Departure &departure) {
+    if (std::holds_alternative<Segue::Preset::Crumble>(departure) ||
+        std::holds_alternative<Segue::Preset::Melt>(departure))
+      return !owns_draws();
+    if constexpr (owns_draws()) {
+      if (Segue::Preset::freezes_outgoing(departure)) {
+        if constexpr (requires { Derived::FROZEN_REDRAW; })
+          return Derived::FROZEN_REDRAW;
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Retains the last blend endpoint before its parameters change.
+  HS_FLASH_MEMBER void capture_frozen_lerp() {
+    if constexpr (TEMPORAL_SAMPLING)
+      IntervalCache::capture(*state, state->current);
+  }
+
+  /// Drops borrowed endpoints before a discontinuous preset change.
+  HS_FLASH_MEMBER void release_departure() {
+    if constexpr (TEMPORAL_SAMPLING) {
+      if (state) {
+        state->interval.reset();
+        if constexpr (SpecT::PERSISTENT_PREPARED_FRAME)
+          state->prepared.reset();
+      }
+      discontinuous = true;
+    }
+  }
+
+  /// Steps the timeline and draws one live or held interval.
   HS_FLASH_MEMBER void draw_frame() override {
     Canvas canvas(*this);
+    if constexpr (Choreography::has_frozen_departures()) {
+      if (transition.holding() && !transition.pending) {
+        const auto elapsed = transition.elapsed_frames;
+        this->step_frozen(canvas);
+        step_choreography();
+        if (transition.holding() && (transition.swaps_at_midpoint ||
+                                     elapsed == transition.elapsed_frames)) {
+          draw_interval(canvas, true);
+          return;
+        }
+        if (polar_clear(canvas))
+          return;
+        palette.update_chroma();
+        draw_interval(canvas, false);
+        return;
+      }
+    }
     if constexpr (ANIMATED_PROJECTION &&
                   requires { params.template get<"projection">().frame; })
       projection_frame_paused = !projection_frame_active();
@@ -293,6 +341,8 @@ public:
     {
       HS_PROFILE(fx_advance);
       step_choreography();
+      if (polar_clear(canvas))
+        return;
 #if HS_ENABLE_PARAM_GUI_BRIDGE
       if (!transition.active)
         palette.clear_source_fade();
@@ -303,52 +353,10 @@ public:
       if constexpr (advances_frames())
         static_cast<Derived &>(*this).advance_composed();
     }
-    prepare_frame(state->current);
-    const FrameState &current = state->current;
-    if constexpr (has_departure<Segue::Preset::Fade>() ||
-                  has_departure<Segue::Preset::Collapse>()) {
-      if (preset_opacity <= 0.0f || preset_height <= 0.0f) {
-        if constexpr (TEMPORAL_SAMPLING) {
-          IntervalCache::begin(*state, current);
-          IntervalCache::capture(*state, current);
-        }
-        return;
-      }
-    }
-    const auto rows = screen_rows();
-    if constexpr (TEMPORAL_SAMPLING) {
-      IntervalCache::begin(*state, current);
-      if (!Spacetime::flat_surface()) {
-        const auto &sampler = IntervalCache::bake(
-            *state, state->current, [](const Params &value) {
-              return palette_cache_controls_eligible(value);
-            });
-        HS_PROFILE(fx_shader_draw);
-        if constexpr (owns_draws())
-          static_cast<Derived &>(*this).draw_composed(canvas, sampler);
-        else
-          Scan::Shader::draw_column_times<W, H>(
-              canvas,
-              [&](int c) -> decltype(auto) {
-                HS_PROFILE(fx_prepare_column);
-                const float fraction = Spacetime::SamplingSurface<W>::time(c);
-                if constexpr (SpecT::PERSISTENT_PREPARED_FRAME)
-                  return state->prepared.emplace(sampler, fraction);
-                else
-                  return Frame(sampler, fraction);
-              },
-              [](const Frame &frame) { return bind_column_shaders(frame); },
-              rows);
-      } else {
-        draw_current_columns(canvas, current, rows);
-      }
-      IntervalCache::capture(*state, current);
-    } else {
-      draw_current_columns(canvas, current, rows);
-    }
-    if constexpr (has_departure<Segue::Preset::Fade>())
-      if (preset_opacity < 1.0f)
-        canvas.scale_display_clip(preset_opacity);
+    draw_interval(canvas, false);
+    if constexpr (Choreography::has_frozen_departures() ||
+                  has_polar_departures())
+      transition.pending = false;
   }
 
   /** @brief Sets the screen latitude scale.
@@ -523,7 +531,8 @@ public:
     constexpr bool STACKED = SpecT::FIXED_COLUMN_STACK && stacked_columns();
     if constexpr (requires { Derived::prepare_column_shader(frame, 0); } ||
                   factored_columns() || STACKED ||
-                  has_departure<Segue::Preset::Collapse>()) {
+                  has_departure<Segue::Preset::Collapse>() ||
+                  std::is_same_v<Rows, Scan::PolarRows<W, H>>) {
       Scan::Shader::draw_columns<W, H>(
           canvas, bind_column_shaders<SpecT::FIXED_COLUMN_STACK>(frame), rows);
     } else {
@@ -944,6 +953,109 @@ public:
   }
 
 private:
+  using Choreography::has_polar_departures;
+
+  HS_HOT_INLINE bool polar_clear(Canvas &canvas) const {
+    if constexpr (has_polar_departures()) {
+      if (transition.active && transition.polar && transition.adopted &&
+          preset_opacity <= 0.0f) {
+        canvas.fill_display_clip(Pixel{});
+        return true;
+      }
+    }
+    return false;
+  }
+
+  HS_HOT_INLINE bool history_valid() const
+    requires TEMPORAL_SAMPLING
+  {
+    if constexpr (Choreography::has_frozen_departures() ||
+                  has_polar_departures())
+      return state->initialized && !discontinuous;
+    return state->initialized;
+  }
+
+  template <typename Rows>
+  HS_HOT_INLINE void shade_interval(Canvas &canvas, const Rows &rows) {
+    if constexpr (TEMPORAL_SAMPLING) {
+      if (state->interval) {
+        const auto &sampler = *state->interval;
+        HS_PROFILE(fx_shader_draw);
+        if constexpr (owns_draws())
+          static_cast<Derived &>(*this).draw_composed(canvas, sampler);
+        else
+          Scan::Shader::draw_column_times<W, H>(
+              canvas,
+              [&](int c) -> decltype(auto) {
+                HS_PROFILE(fx_prepare_column);
+                const float fraction = Spacetime::SamplingSurface<W>::time(c);
+                if constexpr (SpecT::PERSISTENT_PREPARED_FRAME)
+                  return state->prepared.emplace(sampler, fraction);
+                else
+                  return Frame(sampler, fraction);
+              },
+              [](const Frame &frame) { return bind_column_shaders(frame); },
+              rows);
+        return;
+      }
+    }
+    draw_current_columns(canvas, state->current, rows);
+  }
+
+  HS_HOT_INLINE void shade_departure(Canvas &canvas) {
+    if constexpr (has_polar_departures()) {
+      if (transition.active && transition.polar && !transition.adopted &&
+          transition.descent() > 0.0f) {
+        canvas.fill_display_clip(Pixel{});
+        shade_interval(
+            canvas, Scan::PolarRows<W, H>(transition.melt, transition.descent(),
+                                          transition.control, transition.seed));
+        return;
+      }
+    }
+    shade_interval(canvas, screen_rows());
+  }
+
+  HS_HOT_INLINE void draw_interval(Canvas &canvas, bool held) {
+    constexpr bool OPACITY =
+        has_departure<Segue::Preset::Fade>() || has_polar_departures();
+    if (!held) {
+      prepare_frame(state->current);
+      if constexpr (TEMPORAL_SAMPLING) {
+        if constexpr (Choreography::has_frozen_departures() ||
+                      has_polar_departures()) {
+          if (discontinuous) {
+            IntervalCache::capture(*state, state->current);
+            discontinuous = false;
+          }
+        }
+        IntervalCache::begin(*state, state->current);
+      }
+    }
+    if constexpr (OPACITY || has_departure<Segue::Preset::Collapse>()) {
+      if (preset_opacity <= 0.0f || preset_height <= 0.0f) {
+        canvas.fill_display_clip(Pixel{});
+        if constexpr (TEMPORAL_SAMPLING)
+          if (!held)
+            IntervalCache::capture(*state, state->current);
+        return;
+      }
+    }
+    if constexpr (TEMPORAL_SAMPLING) {
+      if (!held && !Spacetime::flat_surface())
+        IntervalCache::bake(*state, state->current, [](const Params &value) {
+          return palette_cache_controls_eligible(value);
+        });
+    }
+    shade_departure(canvas);
+    if constexpr (TEMPORAL_SAMPLING)
+      if (!Choreography::has_frozen_departures() || !transition.holding())
+        IntervalCache::capture(*state, state->current);
+    if constexpr (OPACITY)
+      if (preset_opacity < 1.0f)
+        canvas.scale_display_clip(preset_opacity);
+  }
+
   /** @brief Re-derives the planar blend, source morph, palette mapping and
       modulation controls from the current parameters. */
   HS_FLASH_MEMBER void readopt_derived_state() {
@@ -1166,9 +1278,8 @@ private:
       the palette wobble. */
   HS_FLASH_MEMBER void advance_runtime() {
     if constexpr (Traits::SOURCE_MORPH && TEMPORAL_SAMPLING)
-      clocks.advance(&state->source_morph, state->initialized
-                                               ? &state->previous.source_morph
-                                               : nullptr);
+      clocks.advance(&state->source_morph,
+                     history_valid() ? &state->previous.source_morph : nullptr);
     else if constexpr (Traits::SOURCE_MORPH)
       clocks.advance(&state->source_morph);
     else
@@ -1264,7 +1375,7 @@ private:
     frame.resources = {};
     const FrameState *retained = nullptr;
     if constexpr (TEMPORAL_SAMPLING)
-      if (state->initialized)
+      if (history_valid())
         retained = &state->previous;
     if constexpr (Traits::SOURCE_MORPH) {
       if (!transition.active && state->source_morph.from)
@@ -1292,6 +1403,7 @@ private:
   float preset_height = 1.0f;
   float preset_opacity = 1.0f;
   bool projection_frame_paused = false;
+  bool discontinuous = false;
   ComposedPalette<Traits> palette{this->params.template get<"color">()};
 };
 

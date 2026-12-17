@@ -183,7 +183,8 @@ const INTERPOLATION_KINDS = new Set([
   'NORMALIZED_LINEAR',
   'MIXED_ENUM',
 ]);
-const SEGUE_KINDS = new Set(['SNAP', 'LERP', 'FADE', 'COLLAPSE']);
+const SEGUE_KINDS = new Set(['SNAP', 'LERP', 'FADE', 'COLLAPSE', 'CRUMBLE', 'MELT']);
+const polarSegue = segue => segue === 'CRUMBLE' || segue === 'MELT';
 const EASING_KINDS = new Set(['LINEAR', 'EASE_IN_OUT_SIN']);
 const ORIGINS = [
   'manual',
@@ -795,6 +796,27 @@ const validatePathPolicies = (policies, parameters, report, guard) => {
   return seen;
 };
 
+function departureIssue(edge) {
+  const polar = polarSegue(edge.segue);
+  if (!Number.isInteger(edge.duration) || edge.duration < 0 || edge.duration > MAX_TICK_COUNT)
+    return { code: 'INVALID_DURATION', field: 'duration',
+      message: `Transition duration must be a tick count in [0, ${MAX_TICK_COUNT}].` };
+  if (polar && edge.duration > 0 && edge.duration < 5)
+    return { code: 'INVALID_DURATION', field: 'duration', message: 'Crumble and Melt need at least five ticks or zero to snap.' };
+  if (polar && edge.easing !== 'LINEAR')
+    return { code: 'INVALID_POLAR_EASING', field: 'easing', message: 'Crumble and Melt use linear easing.' };
+  if (Object.hasOwn(edge, 'freeze_outgoing') &&
+      (edge.segue === 'SNAP' || typeof edge.freeze_outgoing !== 'boolean'))
+    return { code: 'INVALID_FREEZE_OUTGOING', field: 'freeze_outgoing',
+      message: 'Freeze outgoing must be a boolean on a timed policy and omitted on Snap.' };
+  for (const [field, segue] of [['noise', 'CRUMBLE'], ['viscosity', 'MELT']]) {
+    if (!Object.hasOwn(edge, field)) continue;
+    const value = edge[field];
+    if (segue !== edge.segue || !Number.isFinite(value) || value < 0 || value > 1)
+      return { code: 'INVALID_POLAR_CONTROL', field, message: `${field} must be in [0, 1] and applies only to ${segue}.` };
+  }
+}
+
 const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
   exactKeys(bank, ['schema_version', 'presets', 'edges', 'absent_edge_fallback', 'choreography'],
     ['schema_version', 'presets', 'edges', 'absent_edge_fallback', 'choreography'], '$.preset_bank');
@@ -830,7 +852,7 @@ const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
   array(bank.edges, '$.preset_bank.edges').forEach((edge, index) => {
     const path = `$.preset_bank.edges[${index}]`;
     guard(() => {
-      exactKeys(edge, ['from', 'to', 'path_policy', 'easing', 'duration', 'segue'],
+      exactKeys(edge, ['from', 'to', 'path_policy', 'easing', 'duration', 'segue', 'freeze_outgoing', 'noise', 'viscosity'],
         ['from', 'to', 'path_policy', 'easing', 'duration'], path);
       if (!presetIds.has(edge.from) || !presetIds.has(edge.to) || edge.from === edge.to)
         fail('semantic', 'INVALID_EDGE_ENDPOINT', path, 'A transition edge needs two distinct known presets.');
@@ -844,9 +866,8 @@ const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
         fail('semantic', 'UNKNOWN_EDGE_PATH', `${path}.path_policy`, 'The transition edge names an unknown path policy.');
       if (!EASING_KINDS.has(edge.easing))
         fail('semantic', 'UNKNOWN_EASING', `${path}.easing`, 'The transition easing is unknown.');
-      if (!Number.isInteger(edge.duration) || edge.duration <= 0 || edge.duration > MAX_TICK_COUNT)
-        fail('semantic', 'INVALID_DURATION', `${path}.duration`,
-          `Transition duration must be a tick count in [1, ${MAX_TICK_COUNT}].`);
+      const issue = departureIssue(edge);
+      if (issue) fail('semantic', issue.code, `${path}.${issue.field}`, issue.message);
     });
   });
 
@@ -1655,10 +1676,24 @@ export function presetSegue(descriptor, edge) {
     ? 'FADE' : 'LERP';
 }
 
+/** Whether simulation stops during the outgoing portion of an edge. */
+export function freezesOutgoing(descriptor, edge) {
+  const segue = presetSegue(descriptor, edge);
+  return edge.duration > 0 && segue !== 'SNAP' && (edge.freeze_outgoing ?? polarSegue(segue));
+}
+
+/** The authored grain noise or stream viscosity, with its policy default. */
+export function polarControl(edge) {
+  if (edge.segue === 'CRUMBLE') return edge.noise ?? 0.65;
+  if (edge.segue === 'MELT') return edge.viscosity ?? 0.55;
+}
+
 export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, catalog) {
   const edge = bank.edges.find((candidate) => candidate.from === fromId && candidate.to === toId);
   if (!edge)
     fail('transition', 'ABSENT_EDGE', '$.preset_bank.edges', `No transition edge exists from "${fromId}" to "${toId}".`);
+  const issue = departureIssue(edge);
+  if (issue) fail('transition', issue.code, `$.transition.${issue.field}`, issue.message);
   if (!Number.isInteger(evaluation) || evaluation < 0 || evaluation > edge.duration)
     fail('transition', 'INVALID_EVALUATION', '$.transition.evaluation', 'Evaluation must be an integer in [0, duration].');
   const fromPreset = bank.presets.find((preset) => preset.preset_id === fromId);
@@ -1667,14 +1702,29 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
     fail('transition', 'INVALID_EDGE_ENDPOINT', '$.preset_bank.presets', 'A transition edge names a missing preset.');
   const from = fromPreset.values;
   const to = toPreset.values;
-  const raw = Math.fround(evaluation / edge.duration);
-  const segue = presetSegue(descriptor, edge);
+  const raw = edge.duration === 0 ? 1 : Math.fround(evaluation / edge.duration);
+  const segue = edge.duration === 0 ? 'SNAP' : presetSegue(descriptor, edge);
+  const sample = {
+    from: fromId, to: toId, segue, freeze_outgoing: freezesOutgoing(descriptor, edge),
+    evaluation, duration: edge.duration, raw_progress: raw,
+  };
+  if (polarSegue(segue)) {
+    const incoming = Math.floor((edge.duration + 2) / 5);
+    const clear = edge.duration - incoming;
+    const adopted = evaluation >= clear;
+    return {
+      ...sample, adopted, eased_progress: raw,
+      ...(segue === 'CRUMBLE' ? { noise: polarControl(edge) } : { viscosity: polarControl(edge) }),
+      opacity: adopted ? Math.fround((evaluation - clear) / incoming) : 1,
+      height_scale: 1, values: { ...(adopted ? to : from) },
+    };
+  }
   const eased = segue === 'SNAP' ? raw : applyEasing(edge.easing, raw);
   if (segue !== 'LERP') {
-    const adopted = segue === 'SNAP' ? evaluation > 0 : eased >= 0.5;
+    const adopted = segue === 'SNAP' ? raw > 0 : eased >= 0.5;
     const envelope = Math.fround(Math.abs(1 - 2 * eased));
     return {
-      segue, evaluation, duration: edge.duration, raw_progress: raw, eased_progress: eased,
+      ...sample, adopted, eased_progress: eased,
       opacity: segue === 'FADE' ? envelope : 1,
       height_scale: segue === 'COLLAPSE' ? envelope : 1,
       values: { ...(adopted ? to : from) },
@@ -1738,8 +1788,7 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
   return {
     ...(modulationMorphs.length ? { modulationMorphs } : {}),
     ...(paletteMorph ? { paletteMorph } : {}),
-    segue, opacity: 1, height_scale: 1,
-    evaluation, duration: edge.duration, raw_progress: raw, eased_progress: eased, values,
+    ...sample, adopted: evaluation === edge.duration, opacity: 1, height_scale: 1, eased_progress: eased, values,
     ...(sourceMorph ? { sourceMorph } : {}),
   };
 }
@@ -1785,7 +1834,9 @@ export function promotionDepartureDiagnostics(bank, presetId, descriptor) {
     if (index < 0 || edge.to !== order[(index + 1) % order.length])
       add('NON_SUCCESSOR_EDGE', `Preset ${presetId} edge does not target its successor`);
     const segue = presetSegue(descriptor, edge);
-    if (segue === 'SNAP') continue;
+    const issue = departureIssue(edge);
+    if (issue) add(issue.code, issue.message);
+    if (segue === 'SNAP' || edge.duration === 0) continue;
     const tiling = descriptor.chain.find(slot => slot.operator === TILING_OPERATOR && !slot.source_morph);
     if (segue === 'LERP' && tiling) {
       const solid = id => bank.presets.find(preset => preset.preset_id === id)?.values[`${tiling.label}.solid`];

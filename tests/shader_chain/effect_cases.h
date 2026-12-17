@@ -1034,6 +1034,85 @@ inline void spin_default_chain(ShaderChainWhiteBox::FX &chain) {
   param_as<In::Op::GridSampleParams>(program, 2).pattern_freq = 8.0f;
 }
 
+/** @brief Timed previews preserve source motion, redraws and replayed intervals. */
+inline void test_shader_chain_departure_replay() {
+  using WB = ShaderChainWhiteBox;
+  using Kind = ShaderChainDeparture::Kind;
+  reset_globals();
+  WB::FX chain;
+  chain.init();
+  spin_default_chain(chain);
+  const auto start = chain.snapshot();
+  const auto spin = [&] {
+    return state_as<In::Op::Rotate::State>(WB::program(chain), 0).spin_phase;
+  };
+  const auto draw = [&](int step) {
+    draw_pinned_frame(chain, step);
+    return frame_hash<96, 20>(chain);
+  };
+  draw(0);
+  const size_t warmed = persistent_arena.get_offset();
+  for (const auto kind :
+       {Kind::CRUMBLE, Kind::MELT, Kind::FADE, Kind::COLLAPSE, Kind::LERP}) {
+    for (const bool freeze : {false, true}) {
+      ShaderChainDeparture edge{.kind = kind,
+                                .seed = 385,
+                                .control = 0.55f,
+                                .duration = 10,
+                                .freeze_outgoing = freeze};
+      const int swap = edge.polar() ? 8 : kind == Kind::LERP ? 10 : 5;
+      const auto write = [&](uint16_t step) {
+        edge.evaluation = step;
+        edge.adopted = step >= swap;
+        const float gain = edge.polar() ? (step < 8 ? 1.0f : (step - 8) * 0.5f)
+                                        : std::abs(1.0f - 0.2f * step);
+        const float frequency = kind == Kind::LERP ? 8.0f - 0.4f * step
+                                : edge.adopted     ? 4.0f
+                                                   : 8.0f;
+        const ShaderChainParameterWrite values[] = {
+            {"sample.pattern-freq", frequency}};
+        HS_EXPECT_EQ(chain.update_parameters(
+                         values, true, nullptr, {}, nullptr,
+                         kind == Kind::FADE || edge.polar() ? gain : 1.0f,
+                         kind == Kind::COLLAPSE ? gain : 1.0f, edge),
+                     ParamSetResult::APPLIED);
+      };
+      std::array<uint64_t, 11> reference{};
+      HS_EXPECT_EQ(chain.restore_snapshot(start),
+                   ChainSnapshotRestoreResult::APPLIED);
+      for (int step = 0; step <= 10; ++step) {
+        HS_CONTEXT("step", step);
+        const float before = spin();
+        write(step);
+        reference[step] = draw(step);
+        const bool stopped =
+            (freeze && step > 0 && step <= swap) || edge.clear();
+        HS_EXPECT_EQ(spin() == before, stopped);
+        if (edge.polar() && step == 2)
+          HS_EXPECT_EQ(reference[0] == reference[2], freeze);
+        if (edge.clear())
+          HS_EXPECT_FALSE(WB::program(chain).history_continuous());
+        if (step < 10)
+          HS_EXPECT_EQ(draw(step), reference[step]);
+      }
+      for (const int seek : {3, 6, 9, 10}) {
+        HS_CONTEXT("seek", seek);
+        HS_EXPECT_EQ(chain.restore_snapshot(start),
+                     ChainSnapshotRestoreResult::APPLIED);
+        for (int step = 0; step <= seek; ++step) {
+          if (freeze && kind != Kind::LERP && step > 0 &&
+              step < std::min(seek, swap))
+            continue;
+          write(step);
+        }
+        HS_EXPECT_EQ(draw(seek), reference[seek]);
+        HS_EXPECT_EQ(persistent_arena.get_offset(), warmed);
+      }
+    }
+  }
+  hs::clear_mock_time();
+}
+
 /** @brief Pixel the drawn chain shades with its camera at one spin angle and
  *  the current colour resources.
  * @param chain Effect after a draw.

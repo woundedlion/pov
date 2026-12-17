@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import {
   LIVE_TOPOLOGY_FIELD, PLANAR_SOURCE_OPERATOR,
   compileShaderDocument, fixedDerivedBinding,
-  hasLiveComposedTopology, isUnusedPlanarParameter, planarSourceField, presetSegue, promotionDepartureDiagnostics,
+  hasLiveComposedTopology, isUnusedPlanarParameter, planarSourceField, polarControl, presetSegue, promotionDepartureDiagnostics,
   promotionDiagnostics, supportsExplicitSourceMorph,
 } from './shader_workbench.mjs';
 import { loadOperatorCatalog } from './pattern_documents.mjs';
@@ -173,9 +173,14 @@ export function departureLiteral(bank, presetId, descriptor) {
   const edge = bank.edges.find(candidate => candidate.from === presetId);
   if (!edge) return 'Segue::Preset::Snap{}';
   const segue = presetSegue(descriptor, edge);
-  if (segue === 'SNAP') return 'Segue::Preset::Snap{}';
-  const policy = { FADE: 'Fade', COLLAPSE: 'Collapse', LERP: 'Lerp' }[segue];
-  return `Segue::Preset::${policy}{${edge.duration}, ${EASINGS[edge.easing]}}`;
+  if (segue === 'SNAP' || edge.duration === 0) return 'Segue::Preset::Snap{}';
+  const policy = { FADE: 'Fade', COLLAPSE: 'Collapse', LERP: 'Lerp', CRUMBLE: 'Crumble', MELT: 'Melt' }[segue];
+  const control = polarControl(edge);
+  const polar = control !== undefined;
+  const args = [edge.duration, polar ? floatLiteral(control) : EASINGS[edge.easing]];
+  if (edge.freeze_outgoing !== undefined && edge.freeze_outgoing !== polar)
+    args.push(edge.freeze_outgoing);
+  return `Segue::Preset::${policy}{${args.join(', ')}}`;
 }
 
 export function generatedSections(compiled, metadata,

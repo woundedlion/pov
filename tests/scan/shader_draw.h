@@ -255,6 +255,160 @@ inline void test_shader_respects_clip_band() {
       HS_EXPECT_EQ(!is_black(fx.get_pixel(x, y)), y >= 5 && y < 10);
 }
 
+/** @brief Polar scans preserve column time and destination ownership. */
+inline void test_shader_polar_segments() {
+  constexpr int W = 16, H = 12;
+  constexpr uint32_t SEED = 0x9876543fu;
+  using Lut = math::TrigLUT<W, H>;
+  using Geometry = math::DisplayGeometry<H>;
+  Lut::init();
+  StubEffect fx(W, H);
+  fx.set_margin(0);
+  const Pixel poison(13, 19, 27);
+  const auto source = [](int x, int time, float cp) {
+    return Pixel(x * 2000, time * 4000,
+                 round_linear_channel((1.0f + cp) * 30000.0f));
+  };
+
+  for (bool melt : {false, true})
+    for (int step = 0; step <= 32; ++step) {
+      HS_CONTEXT("polar", melt, step);
+      const float t = step / 32.0f;
+      const Scan::PolarRows<W, H> rows(melt, t, 0.65f, SEED);
+      std::array<Pixel, W * H> reference;
+      {
+        fx.set_clip(0, H, 0, W);
+        Canvas canvas(fx);
+        Scan::Shader::draw_columns<W, H>(
+            canvas,
+            [&](int x) {
+              return [=](const math::Vector &v) {
+                return source(x, x % (W / 2), v.y) * 0.5f;
+              };
+            },
+            rows);
+        std::copy_n(canvas.data(), W * H, reference.begin());
+        for (int x = 0; x < W; ++x) {
+          if (t == 0.0f)
+            HS_EXPECT_TRUE(canvas(x, H - 1) ==
+                           source(x, x % (W / 2), Lut::cos_phi[H - 1]) * 0.5f);
+          else if (Geometry::HAS_SOUTH_POLE)
+            HS_EXPECT_TRUE(is_black(canvas(x, H - 1)));
+          if (t == 1.0f)
+            for (int y = 0; y < H; ++y)
+              HS_EXPECT_TRUE(is_black(canvas(x, y)));
+        }
+      }
+      fx.advance_display();
+      for (int bands : {2, 4})
+        for (int start = 0; start < H; start += H / bands)
+          for (int arm : {1, 0}) {
+            const int first = arm * (W / 2);
+            fx.set_clip(start, start + H / bands, first, first + W / 2);
+            {
+              Canvas canvas(fx);
+              std::fill_n(canvas.data(), W * H, poison);
+              canvas.fill_display_clip(Pixel{});
+              Scan::Shader::draw_column_times<W, H>(
+                  canvas, [](int c) { return c; },
+                  [&](int c, int x) {
+                    return [=](float, float cp) {
+                      return Color4(source(x, c, cp), 0.5f);
+                    };
+                  },
+                  rows);
+              for (int y = 0; y < H; ++y)
+                for (int x = 0; x < W; ++x) {
+                  const bool owned = y >= start && y < start + H / bands &&
+                                     x >= first && x < first + W / 2;
+                  HS_EXPECT_TRUE(canvas(x, y) ==
+                                 (owned ? reference[y * W + x] : poison));
+                }
+            }
+            fx.advance_display();
+          }
+    }
+}
+
+/** @brief Northern grains cover southern ones even when the source is black. */
+inline void test_shader_crumble_coverage() {
+  constexpr int W = 16, H = 16;
+  const float u = math::y_to_phi<H>(0) / math::PI_F;
+  const float t = math::y_to_phi<H>(H * 0.5f - 0.5f) / math::PI_F - 0.40f * u;
+  StubEffect fx(W, H);
+  fx.set_margin(0);
+  fx.set_clip(H / 2, H, 0, W);
+  Canvas canvas(fx);
+  const Pixel red(60000, 0, 0), blue(0, 0, 60000);
+  Scan::Shader::draw_columns<W, H>(
+      canvas,
+      [&](int x) {
+        return [&, x](float, float cp) {
+          if (cp == math::TrigLUT<W, H>::cos_phi[0])
+            return x == 0 ? red : Pixel{};
+          return blue;
+        };
+      },
+      Scan::PolarRows<W, H>(false, t, 0.0f, 13u));
+  HS_EXPECT_NEAR(canvas(0, H / 2).r, 30000, 2);
+  HS_EXPECT_EQ(canvas(1, H / 2).r, 0);
+  HS_EXPECT_GT(canvas(0, H / 2).b, 29000);
+  HS_EXPECT_LT(canvas(0, H / 2).b, 30001);
+  HS_EXPECT_EQ(canvas(0, H / 2).b, canvas(1, H / 2).b);
+}
+
+/** @brief Clean grains fall at fixed speed and Melt samples fractional latitudes. */
+inline void test_shader_polar_coordinates() {
+  constexpr int W = 32, H = 16;
+  using Geometry = math::DisplayGeometry<H>;
+  using Lut = math::TrigLUT<W, H>;
+  Lut::init();
+  const auto prepare = [](int) {
+    return [](float, float cp) {
+      return Pixel(100, 0, round_linear_channel(30000.0f * (1.0f + cp)));
+    };
+  };
+  for (float t : {0.15f, 0.30f, 0.50f, 0.75f}) {
+    StubEffect fx(W, H);
+    Canvas canvas(fx);
+    Scan::Shader::draw_columns<W, H>(
+        canvas, prepare, Scan::PolarRows<W, H>(true, t, 0.75f, 13u));
+    const Scan::PolarRows<W, H> clean(false, t, 0.0f, 13u);
+    const Scan::PolarRows<W, H> mixed(false, t, 1.0f, 13u);
+    for (int x = 0; x < W; ++x) {
+      const int column = (x + 13) % W;
+      const float n = Pattern::sample_sphere_lut(
+          Pattern::polar_noise(),
+          math::Vector(Lut::cos_theta(column), 0.0f, Lut::sin_theta[column]));
+      const float d = t * t * (1.0f + 2.65f * 0.25f * (1.0f + n) * (1.0f + n));
+      for (int y = 0; y < H; ++y) {
+        if (Geometry::HAS_SOUTH_POLE && y == H - 1)
+          continue;
+        const float u = math::y_to_phi<H>(y) / math::PI_F;
+        const float phi = math::PI_F * (u - d) / (1.0f + 1.5f * d);
+        if (phi < Geometry::NORTH_PHI)
+          HS_EXPECT_TRUE(is_black(canvas(x, y)));
+        else {
+          HS_EXPECT_EQ(canvas(x, y).r, 100);
+          HS_EXPECT_NEAR(canvas(x, y).b, prepare(x)(sinf(phi), cosf(phi)).b, 1);
+        }
+        const float bound = std::min({0.10f, 0.35f * u, 0.35f * (1.0f - u)});
+        const float clump = Pattern::sample_sphere_lut(
+            Pattern::polar_noise(), math::pixel_to_vector<W, H>(column, y));
+        const float grain = 2.0f * math::hash01(y * W + x, 13u) - 1.0f;
+        for (const auto *rows : {&clean, &mixed}) {
+          const float release =
+              0.60f * u + rows->amplitude * bound * (clump + grain) * 0.5f;
+          const float v = u + std::max(0.0f, t - release);
+          const float expected =
+              v >= 1.0f ? H : math::phi_to_y<H>(v * math::PI_F);
+          HS_EXPECT_NEAR(rows->landing(x, y), expected, 1e-5f);
+        }
+      }
+    }
+  }
+}
+
 /** @brief SSAA grids sample at the expected subpixel positions. */
 inline void test_ssaa_grid_sample_positions() {
   constexpr int W = 32, H = 16;

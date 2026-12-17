@@ -335,23 +335,26 @@ public:
     e.owner = owner;
     auto *ptr = new (e.storage) A(std::move(animation));
     e.iface = static_cast<IAnimation *>(ptr);
-    e.manager = [](TimelineEvent &src, TimelineEvent *dst) {
-      // std::launder to recover a usable A* from the placement-new'd storage.
-      A *obj = std::launder(reinterpret_cast<A *>(src.storage));
-      if (dst) {
-        dst->iface =
-            static_cast<IAnimation *>(new (dst->storage) A(std::move(*obj)));
-      }
-      obj->~A();
-    };
+    e.manager = manage<A>;
     return ptr;
+  }
+
+  /** @param owner Non-null event lifetime token.
+   * @return Whether a live slot belongs to this owner. */
+  static bool has_owner(const void *owner) {
+    for (int i = 0; i < global_timeline_num_events; ++i) {
+      const auto &event = global_timeline_events[i];
+      if (event.manager && event.owner == owner)
+        return true;
+    }
+    return false;
   }
 
   /** @brief Discards unpinned events between steps without invoking completion.
    * @param owner Non-null lifetime token.
    * @return False during step or if removal would invalidate a pinned address. */
   bool discard_unpinned(const void *owner) {
-    if (phase == Phase::STEPPING || !owner)
+    if (phase != Phase::IDLE || !owner)
       return false;
     int first = 0;
     while (first < global_timeline_num_events &&
@@ -429,22 +432,51 @@ public:
    */
   static int event_count() { return global_timeline_num_events; }
 
+  /** @brief Steps one uniquely owned Progress without advancing scene time.
+   * @param canvas Current draw buffer.
+   * @param owner Non-null Progress lifetime token.
+   * @return False if the event is missing, ambiguous, or ineligible. */
+  HS_FLASH_MEMBER bool step_owner(Canvas &canvas, const void *owner) {
+    StepScope step_scope(phase);
+    int found = -1;
+    for (int i = 0; i < global_timeline_num_events; ++i) {
+      auto &event = global_timeline_events[i];
+      if (event.owner != owner)
+        continue;
+      if (!owner || found >= 0 || event.pinned || event.remaining_delay ||
+          event.retired || event.completed ||
+          event.manager != manage<Animation::Progress> ||
+          event.animation()->done())
+        return false;
+      found = i;
+    }
+    if (found < 0)
+      return false;
+    auto &event = global_timeline_events[found];
+    auto *anim = event.animation();
+    if (event_paused(event)) {
+      anim->step_paused(canvas);
+      return true;
+    }
+    anim->step(canvas);
+    if (anim->done()) {
+      anim->post_callback();
+      retire(event, anim, true);
+      for (int i = found + 1; i < global_timeline_num_events; ++i)
+        global_timeline_events[i].move_into(global_timeline_events[i - 1]);
+      if (--global_timeline_num_events == 0)
+        global_timeline_drop_logged = false;
+    }
+    return true;
+  }
+
   /**
    * @brief Advances the timeline by one frame, stepping all active or starting
    * animations.
    * @param canvas The current canvas buffer.
    */
   HS_FLASH_MEMBER void step(Canvas &canvas) {
-    if (phase != Phase::IDLE) {
-      const bool stepping = phase == Phase::STEPPING;
-      HS_CHECK(!stepping, "recursive Timeline::step()");
-      HS_CHECK(false, "Timeline::step() inside clear hook");
-    }
-    struct StepScope {
-      Phase &state;
-      explicit StepScope(Phase &p) : state(p) { state = Phase::STEPPING; }
-      ~StepScope() { state = Phase::IDLE; }
-    } step_scope(phase);
+    StepScope step_scope(phase);
 
     ++global_timeline_t;
 
@@ -642,6 +674,30 @@ private:
   int clear_hook_count = 0;
   enum class Phase : uint8_t { IDLE, STEPPING, CLEARING };
   Phase phase = Phase::IDLE; ///< Current callback dispatch phase.
+
+  struct StepScope {
+    Phase &state;
+    explicit StepScope(Phase &p) : state(p) {
+      if (state != Phase::IDLE) {
+        const bool stepping = state == Phase::STEPPING;
+        HS_CHECK(!stepping, "recursive Timeline::step()");
+        HS_CHECK(false, "Timeline::step() inside clear hook");
+      }
+      state = Phase::STEPPING;
+    }
+    ~StepScope() { state = Phase::IDLE; }
+  };
+
+  template <typename A>
+  static void manage(TimelineEvent &src, TimelineEvent *dst) {
+    // std::launder to recover a usable A* from the placement-new'd storage.
+    A *obj = std::launder(reinterpret_cast<A *>(src.storage));
+    if (dst) {
+      dst->iface =
+          static_cast<IAnimation *>(new (dst->storage) A(std::move(*obj)));
+    }
+    obj->~A();
+  }
 
   /**
    * @brief Destroys every stored animation and empties the slot table.

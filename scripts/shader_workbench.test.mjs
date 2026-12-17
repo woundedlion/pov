@@ -19,6 +19,7 @@ import {
   compileShaderDocument,
   evaluateTransition,
   exportShaderDocumentJson,
+  freezesOutgoing,
   FRAGMENT_COORDINATE_OPERATOR,
   fixedDerivedBinding,
   fragmentReadCoupling,
@@ -1515,6 +1516,83 @@ test('authored segues round-trip and switch endpoints without blending parameter
     assert.equal(sample(8).opacity, 1);
     assert.equal(sample(8).height_scale, 1);
   }
+});
+
+test('timed policies resolve outgoing motion without writing defaults into the bank', () => {
+  for (const segue of ['LERP', 'FADE', 'COLLAPSE', 'CRUMBLE', 'MELT']) {
+    const document = example();
+    const { descriptor, preset_bank: bank } = document;
+    const edge = bank.edges[0];
+    Object.assign(edge, { segue, duration: 42, easing: 'LINEAR' });
+    const sample = step => evaluateTransition(descriptor, bank, edge.from, edge.to, step, CATALOG);
+    const frozen = segue === 'MELT' || segue === 'CRUMBLE';
+    assert.equal(freezesOutgoing(descriptor, edge), frozen);
+    assert.equal(sample(1).freeze_outgoing, frozen);
+    assert.equal(Object.hasOwn(compile(document).preset_bank.edges[0], 'freeze_outgoing'), false);
+    for (const freeze of [false, true]) {
+      edge.freeze_outgoing = freeze;
+      const saved = compile(exportShaderDocumentJson(document));
+      assert.equal(saved.preset_bank.edges[0].freeze_outgoing, freeze);
+      assert.equal(sample(1).freeze_outgoing, freeze);
+      assert.equal(sample(1).adopted, false);
+      assert.equal(sample(42).adopted, true);
+    }
+    edge.duration = 0;
+    assert.equal(compile(document).status, 'VALID');
+    assert.equal(sample(0).segue, 'SNAP');
+    assert.equal(sample(0).freeze_outgoing, false);
+    assert.equal(sample(0).adopted, true);
+    assert.equal(sample(0).opacity, 1);
+    assert.deepEqual(sample(0).values, bank.presets[1].values);
+  }
+});
+
+test('polar evaluation hands off on the clear step for live and frozen motion', () => {
+  for (const [segue, field, defaultValue] of [['CRUMBLE', 'noise', 0.65], ['MELT', 'viscosity', 0.55]]) {
+    const document = example();
+    const { descriptor, preset_bank: bank } = document;
+    const edge = bank.edges[0];
+    Object.assign(edge, { segue, duration: 42, easing: 'LINEAR' });
+    const sample = step => evaluateTransition(descriptor, bank, edge.from, edge.to, step, CATALOG);
+    assert.equal(sample(0)[field], defaultValue);
+    edge[field] = 0.25;
+    assert.equal(compile(exportShaderDocumentJson(document)).preset_bank.edges[0][field], 0.25);
+    for (const [duration, clear] of [[5, 4], [42, 34], [65535, 52428]]) {
+      edge.duration = duration;
+      for (const freeze of [true, false]) {
+        edge.freeze_outgoing = freeze;
+        edge[field] = freeze ? 0 : 1;
+        for (const step of [0, 1, 2, 3, clear - 1, clear, clear + 1, duration]) {
+          const frame = sample(step);
+          assert.equal(frame.from, edge.from);
+          assert.equal(frame.to, edge.to);
+          assert.equal(frame[field], edge[field]);
+          assert.equal(frame.adopted, step >= clear);
+          assert.equal(frame.eased_progress, Math.fround(step / duration));
+          assert.equal(frame.opacity, step < clear ? 1 : Math.fround((step - clear) / (duration - clear)));
+          assert.deepEqual(frame.values, bank.presets[step < clear ? 0 : 1].values);
+        }
+      }
+    }
+  }
+});
+
+test('invalid departure controls, easing and durations report their edge field', () => {
+  const check = (patch, field) => {
+    const document = example();
+    Object.assign(document.preset_bank.edges[0], { segue: 'CRUMBLE', duration: 42, easing: 'LINEAR' }, patch);
+    assert.deepEqual(validate(document).map(issue => issue.path), [`$.preset_bank.edges[0].${field}`]);
+  };
+  for (const duration of [-1, 1, 2, 3, 4, 5.5]) check({ duration }, 'duration');
+  for (const value of [NaN, Infinity, -0.1, 1.1, '0', false, null]) {
+    check({ noise: value }, 'noise');
+    check({ segue: 'MELT', viscosity: value }, 'viscosity');
+  }
+  check({ easing: 'EASE_IN_OUT_SIN' }, 'easing');
+  check({ viscosity: 0 }, 'viscosity');
+  check({ segue: 'FADE', noise: 0 }, 'noise');
+  for (const freeze_outgoing of [0, 1, 'false', null]) check({ freeze_outgoing }, 'freeze_outgoing');
+  check({ segue: 'SNAP', freeze_outgoing: false }, 'freeze_outgoing');
 });
 
 test('invalid preset segue reports the edge field', () => {

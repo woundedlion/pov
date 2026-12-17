@@ -14,6 +14,7 @@
 #include "core/color/color.h"
 #include "core/render/canvas.h"
 #include "core/platform/platform.h"
+#include "core/render/scan/polar_rows.h"
 #include "core/render/scan/raster.h"
 
 /**
@@ -72,10 +73,9 @@ template <int W, int H> struct CollapseRows {
 
 /**
  * @brief Full-screen per-pixel shaders with SAMPLES× SSAA.
- * @details Every entry point but draw_column_times_over() assigns the finished
- * premultiplied color to the canvas rather than plotting it: alpha < 1
- * darkens the pixel instead of blending. No plot-time filter stage
- * (Filter::World / Filter::Screen / Filter::Pixel) sees any of them. Entry points take no pipeline and do not read
+ * @details Ordinary shaders assign premultiplied colors. Crumble blends
+ * displaced pixels by tap coverage and draw_column_times_over() composites
+ * by source alpha. Entry points take no pipeline and do not read
  * canvas.debug(). An open TimeWindowScope limits walk_grid, walk_object_grid,
  * draw_grid and the vertex/fragment draw overload to its render-x window.
  * The other entry points draw across the clip.
@@ -297,8 +297,15 @@ private:
   HS_HOT_INLINE static decltype(auto)
   sample_column(ShaderFn &shader, float cos_theta, float sin_theta, int y,
                 const Rows &rows = {}) {
-    const float sin_phi = rows.sin_phi[y];
-    const float cos_phi = rows.cos_phi[y];
+    float sin_phi, cos_phi;
+    if constexpr (requires { rows.source_phi(y); }) {
+      const float phi = rows.source_phi(y);
+      sin_phi = sinf(phi);
+      cos_phi = cosf(phi);
+    } else {
+      sin_phi = rows.sin_phi[y];
+      cos_phi = rows.cos_phi[y];
+    }
     if constexpr (std::is_invocable_v<ShaderFn &, float, float>)
       return shader(sin_phi, cos_phi);
     else {
@@ -308,6 +315,11 @@ private:
       else
         return shader(std::as_const(view));
     }
+  }
+
+  static Pixel displayed(const Pixel &pixel) { return pixel; }
+  static Pixel displayed(const Color4 &color) {
+    return color.color * color.alpha;
   }
 
   // Shades one column's clipped rows with its prepared shader.
@@ -326,13 +338,24 @@ private:
           continue;
         }
       }
-      const auto color =
-          sample_column<W, H>(shader, cos_theta, sin_theta, y, rows);
-      if constexpr (std::is_same_v<std::decay_t<decltype(color)>, Pixel>)
-        pixels[y * W + x] = color;
-      else
-        pixels[y * W + x] = color.color * color.alpha;
+      pixels[y * W + x] =
+          displayed(sample_column<W, H>(shader, cos_theta, sin_theta, y, rows));
     }
+  }
+
+  template <int W, int H, typename ShaderFn>
+  static void shade_column(Canvas &canvas, int x, ShaderFn &&shader,
+                           const PolarRows<W, H> &rows) {
+    using Lut = math::TrigLUT<W, H>;
+    if (rows.time == 0.0f)
+      shade_column<W, H>(canvas, x, shader, Lut{});
+    else if (rows.melt)
+      shade_column<W, H>(canvas, x, shader, rows.melt_column(x));
+    else
+      rows.crumble_column(canvas, x, [&](int y) {
+        return displayed(sample_column<W, H>(shader, Lut::cos_theta(x),
+                                             Lut::sin_theta[x], y));
+      });
   }
 
   template <int W, int H, typename PrepareTime, typename Prepare, typename Rows>

@@ -310,6 +310,125 @@ public:
 
 static_assert(FactoredColumnProbe::factored_columns());
 
+/** @brief Moving grid with interleaved frozen and live departures. */
+class DepartureProbe
+    : public Pullback::ComposedEffect<SMALL_W, SMALL_H, DepartureProbe,
+                                      GridSpaceSpec> {
+  using Base =
+      Pullback::ComposedEffect<SMALL_W, SMALL_H, DepartureProbe, GridSpaceSpec>;
+
+public:
+  static constexpr std::string_view EFFECT_ID =
+      "departure-probe"; ///< Probe identity.
+  static constexpr std::array<std::string_view, 7> PRESET_IDS{
+      "grain", "liquid", "rain", "sheet",
+      "blend", "dim",    "fold"};                         ///< Stable edge keys.
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1; ///< Control schema.
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;    ///< Dwell duration.
+
+  /** @param index Source preset.
+   * @return Moving grid parameters and departure. */
+  static constexpr PresetEntry<Params> preset(size_t index) {
+    using namespace Segue::Preset;
+    constexpr std::array<Departure, 7> EDGES{
+        Crumble{},
+        Melt{.freeze_outgoing = false},
+        Crumble{.frames = 5, .freeze_outgoing = false},
+        Melt{.frames = 5},
+        Lerp{.frames = 5, .freeze_outgoing = true},
+        Fade{.frames = 5, .freeze_outgoing = true},
+        Collapse{.frames = 5, .freeze_outgoing = true}};
+    auto value = GridSpace<SMALL_W, SMALL_H>::initial_params();
+    value.get<"source">().cell_scale += 0.1f * static_cast<float>(index);
+    return {value, EDGES[index]};
+  }
+
+  /** @return Probe preset binding. */
+  static consteval auto choreography_hooks() {
+    return Base::choreography_hooks()
+        .template extend<
+            DepartureProbe,
+            Control::HookBinding<Control::ChoreographyHook::PRESET_ROW,
+                                 &DepartureProbe::preset>>();
+  }
+
+  /** @return Progress steps consumed. */
+  uint16_t elapsed() const { return transition.elapsed_frames; }
+  /** @return Whether the edge is still active. */
+  bool active() const { return transition.active; }
+  /** @return Live grid scale. */
+  float scale() const { return params.get<"source">().cell_scale; }
+};
+
+/// Holds the arming interval through a frozen descent and resumes once on fade-in.
+inline void test_composed_departure_motion() {
+  for (bool timed : {false, true}) {
+    reset_globals();
+    const ScopedTemporalSampling sampling(timed);
+    DepartureProbe effect;
+    effect.init();
+    auto draw = [&] {
+      effect.draw_frame();
+      effect.advance_display();
+      std::vector<Pixel> pixels;
+      capture_frame<SMALL_W, SMALL_H>(effect, pixels);
+      return pixels;
+    };
+    draw();
+    const size_t storage = persistent_arena.get_offset();
+    for (size_t index = 0; index < DepartureProbe::PRESET_IDS.size(); ++index) {
+      HS_CONTEXT("edge", index);
+      const auto edge = DepartureProbe::preset(index).segue;
+      const bool frozen = Segue::Preset::freezes_outgoing(edge);
+      const auto duration = Segue::Preset::frames(edge);
+      const auto handoff = index < 4    ? Segue::Preset::clear_step(duration)
+                           : index == 4 ? duration
+                                        : 3;
+      const auto next = (index + 1) % DepartureProbe::PRESET_IDS.size();
+      HS_EXPECT_TRUE(effect.start_document_transition(index, next));
+      const auto arm = draw();
+      HS_EXPECT_EQ(effect.elapsed(), 0);
+      const auto start = Timeline::frame();
+      const auto scale = effect.scale();
+      for (int step = 1; step <= duration; ++step) {
+        HS_CONTEXT("step", step);
+        const auto pixels = draw();
+        HS_EXPECT_EQ(effect.elapsed(), step);
+        HS_EXPECT_EQ(effect.active(), step < duration);
+        if (frozen && step <= handoff)
+          HS_EXPECT_EQ(Timeline::frame(), start);
+        if (!frozen || step > handoff)
+          HS_EXPECT_GT(Timeline::frame(), start);
+        if (index < 4) {
+          if (step <= 2 && frozen)
+            HS_EXPECT_TRUE(pixels == arm);
+          if (step == handoff || step == handoff + 1 || step == 3) {
+            const bool black =
+                std::all_of(pixels.begin(), pixels.end(),
+                            [](Pixel pixel) { return pixel == Pixel{}; });
+            HS_EXPECT_EQ(black, step == handoff);
+          }
+        }
+        if (index == 4 && step == 2)
+          HS_EXPECT_GT(effect.scale(), scale);
+        if (frozen && (step == 2 || (index == 0 && step == 33))) {
+          effect.setAnimationsPaused(true);
+          const auto paused = draw();
+          if (index <= 4)
+            HS_EXPECT_TRUE(paused == pixels);
+          HS_EXPECT_EQ(effect.elapsed(), step);
+          HS_EXPECT_EQ(Timeline::frame(), start);
+          effect.setAnimationsPaused(false);
+        }
+      }
+      HS_EXPECT_EQ(
+          effect.scale(),
+          DepartureProbe::preset(next).params.get<"source">().cell_scale);
+      HS_EXPECT_EQ(persistent_arena.get_offset(), storage);
+    }
+  }
+}
+
 /** @brief GridSpace joined to itself by a Fade departure, advancing a Mobius
  *         placement once per logical frame and counting its draws. */
 class FadeAdvanceProbe
