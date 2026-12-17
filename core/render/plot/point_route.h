@@ -206,6 +206,41 @@ private:
              "point route not prepared for this clip");
   }
 
+  /** @brief Culls a timed trajectory and projects its endpoints.
+   * @param origin,end Unit world endpoints.
+   * @param offset Mid-frame departure from the endpoint chord.
+   * @param low,high End-point distances to the column clip planes.
+   * @param a,b Projections on success, with a's column unwrapped against b.
+   * @return True if the path can reach the prepared clip. */
+  HS_ITCM_MEMBER bool project_timed(const math::Vector &origin,
+                                    const math::Vector &end,
+                                    const math::Vector &offset, float low,
+                                    float high, math::PixelCoords &a,
+                                    math::PixelCoords &b) const {
+    if (!inside_columns(low, high, 0.0f) &&
+        !reaches_path_columns(origin, low, high, offset))
+      return false;
+    const bool north = origin.y > north_limit && end.y > north_limit;
+    const bool south = origin.y < south_limit && end.y < south_limit;
+    if (north || south) {
+      const float limit = north ? north_limit : -south_limit;
+      const float y = north ? fminf(origin.y, end.y) + fminf(offset.y, 0.0f)
+                            : -fmaxf(origin.y, end.y) - fmaxf(offset.y, 0.0f);
+      const float horizontal =
+          fmaxf(sqrtf(origin.x * origin.x + origin.z * origin.z),
+                sqrtf(end.x * end.x + end.z * end.z)) +
+          sqrtf(offset.x * offset.x + offset.z * offset.z);
+      if (limit >= 0.0f && y > 0.0f &&
+          horizontal * horizontal * limit * limit <
+              y * y * (1.0f - limit * limit))
+        return false;
+    }
+    b = math::vector_to_pixel<W, H>(end);
+    a = math::vector_to_pixel<W, H>(origin);
+    a.x = b.x + math::centered_remainder(a.x - b.x, float(W));
+    return true;
+  }
+
   /** @brief Routes a trajectory through the prepared point samples.
    * @tparam Sink,Start,Shade Destination, trajectory and shading callables.
    * @tparam CURVED Enables the midpoint departure.
@@ -237,27 +272,9 @@ private:
       return;
     }
     const math::Vector origin = start();
-    if (!inside_columns(low, high, 0.0f) &&
-        !reaches_path_columns(origin, low, high, offset))
+    math::PixelCoords a, b;
+    if (!project_timed(origin, end, offset, low, high, a, b))
       return;
-    const bool north = origin.y > north_limit && end.y > north_limit;
-    const bool south = origin.y < south_limit && end.y < south_limit;
-    if (north || south) {
-      const float limit = north ? north_limit : -south_limit;
-      const float y = north ? fminf(origin.y, end.y) + fminf(offset.y, 0.0f)
-                            : -fmaxf(origin.y, end.y) - fmaxf(offset.y, 0.0f);
-      const float horizontal =
-          fmaxf(sqrtf(origin.x * origin.x + origin.z * origin.z),
-                sqrtf(end.x * end.x + end.z * end.z)) +
-          sqrtf(offset.x * offset.x + offset.z * offset.z);
-      if (limit >= 0.0f && y > 0.0f &&
-          horizontal * horizontal * limit * limit <
-              y * y * (1.0f - limit * limit))
-        return;
-    }
-    const math::PixelCoords b = math::vector_to_pixel<W, H>(end);
-    math::PixelCoords a = math::vector_to_pixel<W, H>(origin);
-    a.x = b.x + math::centered_remainder(a.x - b.x, float(W));
     if (a.x == b.x && a.y == b.y && math::dot(offset, offset) == 0.0f) {
       Color4 c;
       if constexpr (TIMED_SHADE) {
