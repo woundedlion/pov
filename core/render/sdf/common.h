@@ -344,6 +344,9 @@ struct Line;
 template <size_t MAX_LINES> struct Polyline;
 template <size_t MAX_LINES> struct PolylineSweptProxy;
 template <typename Shape> struct AngularRepeat;
+template <template <typename, typename> class Node, typename PA, typename PB>
+struct SweptPair;
+template <typename PS> struct SweptRepeat;
 
 /** Compile-time upper bound on the scanline spans a shape may emit to its
  * parent in one row. An unrecognized shape falls back to INTERVAL_SPAN_CAP.
@@ -515,6 +518,50 @@ inline constexpr bool reports_interior_distance<Subtract<A, B>> =
 template <typename A, typename B>
 inline constexpr bool blends_smoothly<Subtract<A, B>> =
     blends_smoothly<A> && reports_interior_distance<B>;
+
+/** Whether swept bounds cover the positive distance band of the same width.
+ * A shape without this guarantee uses the full smooth-union blend width.
+ */
+template <typename T> inline constexpr bool sweep_covers_distance = false;
+/// The disc-clamped polygon report bounds distance beyond its cap.
+template <> inline constexpr bool sweep_covers_distance<PlanarPolygon> = true;
+/// The disc-clamped polygon report bounds distance beyond its cap.
+template <>
+inline constexpr bool sweep_covers_distance<SphericalPolygon> = true;
+/// The disc-clamped star report bounds distance beyond its cap.
+template <> inline constexpr bool sweep_covers_distance<Star> = true;
+/// The petal tip bounds the flower's distance beyond its cap.
+template <> inline constexpr bool sweep_covers_distance<Flower> = true;
+/// The stroke reports angular distance to its arc.
+template <> inline constexpr bool sweep_covers_distance<Line> = true;
+/// The repeated distance band is covered by copies of the child's band.
+template <typename T>
+inline constexpr bool sweep_covers_distance<AngularRepeat<T>> =
+    sweep_covers_distance<T>;
+/// The lesser distance needs both child bands covered.
+template <typename A, typename B>
+inline constexpr bool sweep_covers_distance<Union<A, B>> =
+    sweep_covers_distance<A> && sweep_covers_distance<B>;
+/// The weld adds its own padding to the child bands.
+template <typename A, typename B>
+inline constexpr bool sweep_covers_distance<SmoothUnion<A, B>> =
+    sweep_covers_distance<Union<A, B>>;
+/// A point within the distance band lies within each child band.
+template <typename A, typename B>
+inline constexpr bool sweep_covers_distance<Intersection<A, B>> =
+    sweep_covers_distance<Union<A, B>>;
+/// The subtracted distance is bounded below by the minuend's distance.
+template <typename A, typename B>
+inline constexpr bool sweep_covers_distance<Subtract<A, B>> =
+    sweep_covers_distance<A>;
+/// A swept pair composes the node's distance bounds over its child proxies.
+template <template <typename, typename> class Node, typename PA, typename PB>
+inline constexpr bool sweep_covers_distance<SweptPair<Node, PA, PB>> =
+    sweep_covers_distance<Node<PA, PB>>;
+/// A swept repeat preserves the repeated proxy's bound.
+template <typename T>
+inline constexpr bool sweep_covers_distance<SweptRepeat<T>> =
+    sweep_covers_distance<AngularRepeat<T>>;
 
 /** Signed distance below which a shape's distance() always reports a true
  * value. At or above it the shape may substitute FAR_SENTINEL, an unbounded

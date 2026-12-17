@@ -679,10 +679,10 @@ inline void test_nested_union_emits_every_child_arc() {
 }
 
 /**
- * @brief Verifies SmoothUnion merges its children's spans swept by k across
- *        the seam.
+ * @brief Verifies the full sweep for children with uncertified distance
+ *        bounds.
  */
-inline void test_smooth_union_merges_children_swept_by_k() {
+inline void test_smooth_union_uses_full_sweep_for_uncertified_children() {
   using P = std::pair<float, float>;
   using Mock = sdf_interval_detail::MockSweptIntervalShape;
   constexpr int W = 256, H = 128;
@@ -696,6 +696,28 @@ inline void test_smooth_union_merges_children_swept_by_k() {
   const std::pair<float, float> EXPECTED[] = {{-10.0f - pad, 12.0f + pad}};
   sdf_interval_detail::expect_spans<W, H>("swept seam weld", su, H / 2,
                                           EXPECTED, 1e-4f);
+}
+
+/** @brief Verifies the welded band bounds a pair of angular-distance leaves. */
+inline void test_smooth_union_sweeps_leaves_by_weld_bulge() {
+  constexpr int W = 288, H = 144;
+  const auto basis =
+      math::make_basis(math::Quaternion(), math::Vector(1.0f, 0.0f, 0.0f));
+  const SDF::PlanarPolygon leaf(Render::Polygon(basis, 0.2f, 6));
+  constexpr float K = 0.48f;
+  const SDF::SmoothUnion welded(leaf, leaf, K);
+  const auto expected = leaf.swept(K / 6.0f);
+  const auto bounds = welded.get_vertical_bounds<H>();
+  const auto expected_bounds = expected.get_vertical_bounds<H>();
+  HS_EXPECT_EQ(bounds.y_min, expected_bounds.y_min);
+  HS_EXPECT_EQ(bounds.y_max, expected_bounds.y_max);
+
+  std::vector<std::pair<float, float>> spans;
+  HS_EXPECT_TRUE((expected.get_horizontal_intervals<W, H>(
+      H / 2, [&](float start, float end) { spans.emplace_back(start, end); })));
+  HS_EXPECT_SIZE_OR_RETURN(spans, 1u);
+  sdf_interval_detail::expect_spans<W, H>("weld bulge", welded, H / 2, spans,
+                                          1e-4f);
 }
 
 /** @brief Verifies SmoothUnion requests full rows when a child has no swept

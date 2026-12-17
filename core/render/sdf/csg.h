@@ -22,10 +22,6 @@
 
 namespace SDF {
 
-template <template <typename, typename> class Node, typename PA, typename PB>
-struct SweptPair;
-template <typename PS> struct SweptRepeat;
-
 /** @brief Evaluates a child through its ordinary distance interface. */
 struct DirectDistance {
   /**
@@ -286,15 +282,15 @@ template <typename A, typename B> struct SmoothUnion {
   SmoothUnion(const A &&, const B &&, float) = delete;
 
   /**
-   * @brief Row bounds spanning both children's bands, padded by k.
+   * @brief Row bounds spanning both children's bands and the weld.
    * @tparam H Canvas height in rows.
-   * @return Inclusive row bounds expanded by k (converted to rows).
+   * @return Inclusive row bounds including the weld reach.
    */
   template <int H> Bounds get_vertical_bounds() const {
     if constexpr (SweptBounded<A> && SweptBounded<B>)
-      return union_vertical_bounds(a.swept(k).template get_vertical_bounds<H>(),
-                                   b.swept(k).template get_vertical_bounds<H>(),
-                                   0, H - 1);
+      return union_vertical_bounds(
+          a.swept(weld_sweep<A>()).template get_vertical_bounds<H>(),
+          b.swept(weld_sweep<B>()).template get_vertical_bounds<H>(), 0, H - 1);
     else
       return union_vertical_bounds(a.template get_vertical_bounds<H>(),
                                    b.template get_vertical_bounds<H>(),
@@ -325,7 +321,7 @@ template <typename A, typename B> struct SmoothUnion {
   }
 
   /**
-   * @brief Merged intervals of the children's bounds swept by k.
+   * @brief Merged intervals of the children's bounds swept over the weld.
    * @tparam W Canvas width in columns.
    * @tparam H Canvas height in rows.
    * @tparam OutputIt Sink type invoked as out(float start, float end).
@@ -333,8 +329,6 @@ template <typename A, typename B> struct SmoothUnion {
    * @param out Sink accepting (float start, float end).
    * @return True if the row was handled; false (full scan) if either child
    *         lacks swept bounds or its swept bounds fall back to full width.
-   * @details The weld lies within k of a child, so each child's proxy swept by
-   * k bounds it on every row, including rows near a cap's latitude tangency.
    */
   template <int W, int H, typename OutputIt>
   bool get_horizontal_intervals(int y, OutputIt out) const {
@@ -355,9 +349,11 @@ template <typename A, typename B> struct SmoothUnion {
       };
       // One child fell back to full width: the whole row needs the full scan,
       // so the merged buffer is discarded and B need not be evaluated.
-      if (!a.swept(k).template get_horizontal_intervals<W, H>(y, push))
+      if (!a.swept(weld_sweep<A>())
+               .template get_horizontal_intervals<W, H>(y, push))
         return false;
-      if (!b.swept(k).template get_horizontal_intervals<W, H>(y, push))
+      if (!b.swept(weld_sweep<B>())
+               .template get_horizontal_intervals<W, H>(y, push))
         return false;
       // Emitted spans may straddle θ=0; the union merge is frame-tolerant.
       if (!merged.is_empty())
@@ -433,7 +429,14 @@ template <typename A, typename B> struct SmoothUnion {
    */
   float weld(float d_a, float d_b) const {
     const float h = fmaxf(k - std::abs(d_a - d_b), 0.0f) / k;
-    return h * h * h * k * (1.0f / 6.0f);
+    return h * h * h * k * WELD_BULGE;
+  }
+
+private:
+  static constexpr float WELD_BULGE = 1.0f / 6.0f;
+
+  template <typename Child> float weld_sweep() const {
+    return k * (sweep_covers_distance<Child> ? WELD_BULGE : 1.0f);
   }
 };
 

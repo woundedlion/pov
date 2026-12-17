@@ -190,7 +190,8 @@ inline int run_sdf_tests() {
   HS_RUN(test_union_merges_overlapping_intervals);
   HS_RUN(test_union_seam_straddle_merges_overlapping_intervals);
   HS_RUN(test_nested_union_emits_every_child_arc);
-  HS_RUN(test_smooth_union_merges_children_swept_by_k);
+  HS_RUN(test_smooth_union_uses_full_sweep_for_uncertified_children);
+  HS_RUN(test_smooth_union_sweeps_leaves_by_weld_bulge);
   HS_RUN(test_smooth_union_without_swept_bounds_scans_full_rows);
   HS_RUN(test_smooth_union_cull_covers_weld_near_cap_tangency);
 

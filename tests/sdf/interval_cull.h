@@ -416,8 +416,8 @@ inline void test_subtract_cull_covers_interior_over_leaf_pairs() {
  * @brief Verifies the SmoothUnion interval cull covers every AA-fringe pixel of a
  *        real leaf pair.
  * @details The weld bulges the surface outside both children, so the cull rests
- *   on the k pad. The last pose
- *   centers both on +X so the padded spans straddle theta = 0.
+ *   on the weld pad. The last pose centers both on +X so the padded spans
+ *   straddle theta = 0.
  */
 inline void test_smooth_union_cull_covers_fringe_over_leaf_pairs() {
   constexpr int W = 288, H = 144;
@@ -453,8 +453,7 @@ inline void test_smooth_union_cull_covers_fringe_over_leaf_pairs() {
  * @brief Verifies the SmoothUnion cull scans the rows past both children's
  *        spans.
  * @details Welding a polygon to itself dilates the surface by k/6, beyond
- *   both child spans. The k-swept child spans cover those rows. A row past
- *   the blend reach stays culled.
+ *   both child spans. A row past the blend reach stays culled.
  */
 inline void test_smooth_union_scans_rows_past_both_children() {
   constexpr int W = 96, H = 48;
