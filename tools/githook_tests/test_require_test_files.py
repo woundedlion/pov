@@ -53,6 +53,12 @@ class RequireTestFiles(unittest.TestCase):
         self.assertIn("hidden.test.mjs", done.stdout)
         self.assertIn("unreachable", done.stdout)
 
+    def test_fallback_detects_tests_outside_the_glob_root(self):
+        (self.tree / "outside.test.mjs").write_text("", encoding="utf-8")
+        done = self.run_check("tools/sample_tests/*.test.mjs")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("test file 'outside.test.mjs' is unreachable", done.stdout)
+
     def test_an_empty_glob_fails(self):
         done = self.run_check("tools/empty_tests/*.test.mjs")
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)

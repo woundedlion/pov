@@ -25,7 +25,6 @@ if [ "${#files[@]}" -eq 0 ]; then
 fi
 
 # Scan conventional test names independently of the runner's extension/glob.
-root=$(dirname "$pattern")
 case "$pattern" in
   *.js|*.mjs|*.cjs|*.ts)
     javascript=1
@@ -34,18 +33,12 @@ case "$pattern" in
 esac
 if [ "$javascript" -eq 1 ]; then
   unreachable=0
-  while :; do
-    case "$root" in
-      *\**|*\?*|*\[*) root=$(dirname "$root") ;;
-      *) break ;;
-    esac
-  done
   scan=$(mktemp)
   trap 'rm -f "$scan"' EXIT
   if git rev-parse --show-toplevel >/dev/null 2>&1; then
     git ls-files -z --cached --others --exclude-standard >"$scan"
   else
-    find "$root" -type d \( -name node_modules -o -name .git -o -name build \) -prune -o -type f -print0 >"$scan"
+    find . -type d \( -name node_modules -o -name .git -o -name build \) -prune -o -type f -print0 >"$scan"
   fi
   while IFS= read -r -d '' candidate; do
     candidate=${candidate#./}
