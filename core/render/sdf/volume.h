@@ -383,7 +383,7 @@ concept VolumeShape = requires(const T &s, const math::Vector &p) {
  * The base and warp satisfy VolumeShape and VolumeWarp. The TORUS_TWIST
  * specialization additionally calls the reciprocal-sharing members of the
  * concrete Torus/Twist pair it is keyed on, which neither concept describes.
- * Reconstruct a torus warp when its radii or warp parameters change.
+ * Reconstruct the volume when its radii or warp parameters change.
  * @pre A TorusTwist warp and its base must use the same torus radii.
  */
 HS_O3_BEGIN

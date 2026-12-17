@@ -606,7 +606,7 @@ Particles spray from emitters at the vertices of a selectable Platonic solid —
 
 ### NeuralStorm
 
-Particles steer toward the strongest of three pheromone samples ahead of them. Each pass reinforces a filament, while diffusion and evaporation gradually erase unused paths. Sparks travel along filaments above the conductivity threshold, brightening and accelerating the particles they encounter. After a pulse passes, the refractory interval keeps that stretch of filament from firing again immediately.
+Each particle samples pheromone straight ahead and to either side. If both sides are stronger than the center, it turns by a random angle. Otherwise it turns toward the stronger side or holds its heading. Exploration controls the extra jitter in uncrowded regions. Each pass reinforces a filament, while diffusion and evaporation gradually erase unused paths. Sparks travel along filaments above the conductivity threshold, brightening and accelerating the particles they encounter. After a pulse passes, the refractory interval keeps that stretch of filament from firing again immediately.
 
 A Languid random walk rotates the view. Each walker keeps a seed for sampling a shared 1D noise table. Noise Frequency changes the tint pattern across walkers, and Noise Strength sets the span of hue variation in turns. At zero strength, strands take their hue from latitude alone. Excited strands blend toward the pulse color.
 

@@ -43,7 +43,7 @@ __vm/
 /.pio/
 # PlatformIO converts the selected sketch to <name>.ino.cpp next to the .ino
 # during a build (normally deleted on exit). Ignore it so an interrupted build
-# can't leave it tracked — and so VMicro never sees a stray duplicate of setup()/loop().
+# can't leave it tracked.
 *.ino.cpp
 
 # Python bytecode cache

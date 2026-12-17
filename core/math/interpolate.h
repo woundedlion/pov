@@ -170,7 +170,7 @@ template <size_t Size> struct NormalizedLinearResult {
  * @param b Vector at progress 1.
  * @param progress Fraction; outside [0,1] it snaps to the nearer endpoint
  *        (returned as supplied, without renormalizing).
- * @param epsilon Norm below which the interpolant has no direction.
+ * @param epsilon Norm at or below which the interpolant has no direction.
  * @pre The interior interpolant's squared norm is finite; @p epsilon is finite
  *      and non-negative.
  * @return The unit-length interpolant with valid true, or the un-normalized

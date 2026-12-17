@@ -57,7 +57,9 @@ inline constexpr uint16_t HELD_FACE_COLUMN = 0xFFFF;
  * @param radius Cap radius (radians), or UNBOUNDED_FACE_CAP.
  * @param reach Largest arc the cap or a column's basis moves over the frame
  *        (radians).
- * @param columns Receives the columns as detail::face_lit_columns() gives them.
+ * @param columns First visible column and number of additional columns,
+ *        wrapping at W. The caller presets {0, W - 1}. The pair stays
+ *        unchanged when every column can see the cap.
  */
 template <int W>
 HS_HOT_INLINE void cap_lit_columns(const math::Vector &axis, float radius,

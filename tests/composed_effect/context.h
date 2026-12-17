@@ -434,7 +434,7 @@ inline void verify_member_equal(const Value &actual, const Value &expected) {
   }
 }
 
-/** @brief Bitwise-compares every tabled field of one parameter family.
+/** @brief Compares all untabled members and bitwise-compares each tabled field.
  * @param actual Observed parameter family.
  * @param expected Reference parameter family.
  * @tparam Family Authored parameter family.

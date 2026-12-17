@@ -70,9 +70,9 @@ protected:
   static_assert(std::is_trivially_default_constructible_v<FloatRgb>);
 
   /**
-   * @brief Scans the full canvas, seeding each fragment's lattice node first.
+   * @brief Shades the render region, seeding each fragment's lattice node first.
    * @tparam PixelFn Pixel shader passed to `Scan::Shader::draw_grid`.
-   * @param canvas Target canvas.
+   * @param canvas Target canvas. An open `TimeWindowScope` limits the columns.
    * @param pixel Per-pixel shader.
    */
   template <typename PixelFn>

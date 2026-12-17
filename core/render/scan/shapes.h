@@ -539,14 +539,15 @@ struct RingGroup {
    *        With temporal sampling, each slot follows the great circle to its
    *        current axis at column time `surface_time(x, W)`. Bounds expand by
    *        the angle between the axes.
-   * @details The fused path takes row intervals from the middle ring (n/2)
-   * inflated by the group's maximum plane/radius deviation plus thickness.
-   * It evaluates slots in ascending order using the canvas's column-time
-   * basis, ignoring birth fraction, drift and any TimeWindowScope render-x
-   * window. At
-   * pole_lod_aggressiveness 0 and one destination pixel per plot, the only
-   * divergence from rasterizing the rings one by one is AA-tail pixels a
-   * member's own interval clip would drop.
+   * @details At a fixed meridian, the middle ring's row intervals expand
+   * by the group's maximum plane/radius deviation plus thickness. Column
+   * time uses per-column row spans padded for slot motion. A per-pixel
+   * inverse tests every slot at every clip pixel.
+   * The fused paths evaluate slots in ascending order using the canvas's
+   * column-time basis, ignoring birth fraction, drift and any TimeWindowScope
+   * render-x window. At pole_lod_aggressiveness 0 and one destination pixel
+   * per plot, the only divergence from rasterizing the rings one by one is
+   * AA-tail pixels a member's own interval clip would drop.
    */
   template <int W, int H, typename PipelineT, typename RingShaderT>
   static void draw(PipelineT &pipeline, Canvas &canvas, const SDF::Ring *shapes,

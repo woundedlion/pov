@@ -842,8 +842,8 @@ inline bool check_warp_text(const DocumentSlot &slot, std::string_view field_id,
  * @brief Applies one document preset entry onto @p built, or verifies it
  *        against the effect's compile-time constants.
  * @return False when the key addresses nothing this effect owns.
- * @details String entries are chain topology: the ones with a composed-effect
- * equivalent are checked against the derived topology.
+ * @details String entries define chain topology. Runtime selectors are written
+ * to @p built and fixed topology is checked against the compiled effect.
  * @tparam FX Composed-effect specialization.
  * @param built Destination composed parameter block.
  * @param slot Chain entry identifying the native resource.

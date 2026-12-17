@@ -191,8 +191,8 @@ HS_HOT_INLINE void screen_crossings(const math::PixelCoords &a,
  * @tparam W Canvas width.
  * @param a,b Projected positions at t = 0 and t = 1, columns unwrapped
  *        against each other; `b.x - a.x` must stay below W / 2.
- * @param emit Receives each zero, one or two arm passes, its time clamped to
- *        [0, 1] and its position on the trajectory at that time. */
+ * @param emit Receives each arm pass with its time clamped to [0, 1] and
+ *        its position on the trajectory at that time. */
 template <int W, typename Emit>
 HS_HOT_INLINE void screen_crossings(const math::PixelCoords &a,
                                     const math::PixelCoords &b, Emit &&emit) {

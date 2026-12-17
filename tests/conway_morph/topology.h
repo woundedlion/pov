@@ -23,10 +23,9 @@ namespace hs_test::conway_morph_tests {
 constexpr int SWEEP_SAMPLES = 16;
 
 /**
- * @brief Per-leg accumulator for the invariants every OpLeg draw callback
- *        shares: a compiled face count matching the shading and constant
- *        across the leg, in-range ramp indices, and a vertex list that keeps
- *        its count and order frame to frame.
+ * @brief Tracks mesh and shading invariants for swept (non-gated) `OpLeg` draws.
+ * @details Requires matching, constant face counts, valid ramp indices,
+ * non-null bank and crossfade endpoints, and stable vertex count and order.
  */
 struct LegDrawProbe {
   int ramp_count = 0;       /**< LUT array length for this leg. */
@@ -77,7 +76,8 @@ struct OpCounts {
  * @param m Closed manifold mesh; each index is one face incidence.
  * @return Vertices with exactly two incident faces.
  * @details Truncate, expand and snub drop the 2-gon around each such vertex.
- *          Hankin seeds carry degree-2 star points; registry solids carry none.
+ *          Hankin outputs carry degree-2 star points. Simple-registry solids
+ *          carry none.
  */
 inline size_t degree_two_vertex_count(const PolyMesh &m) {
   return conway_tests::vertex_degree_histogram(m)[2];

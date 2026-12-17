@@ -144,7 +144,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${HS_ROOT}/tools/teensy_budgets.json"
   "${HS_ROOT}/core/platform/build_features.h")
 
-# Generated census of the engine's HS_CHECK sites, for the death harness's
+# Generated census of the engine's fail-fast sites, for the death harness's
 # coverage report.
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/guard_directories.txt" HS_GUARD_DIRS)
 set(_guard_sources)
@@ -349,8 +349,7 @@ if(NOT HS_SANITIZE AND NOT HS_TSAN)
     set_tests_properties(unit_effects_smoke PROPERTIES TIMEOUT 1200)
 endif()
 
-# Under ASan and UBSan the production-resolution effect sweep runs as roster
-# shards beside the rest of the suite instead of one serial pass after it.
+# HS_SANITIZE builds run the production-resolution effect sweep as roster shards.
 if(HS_SANITIZE)
     set(_hs_smoke_shards 2)
     math(EXPR _hs_smoke_last_shard "${_hs_smoke_shards} - 1")

@@ -1219,6 +1219,7 @@ inline void scan_region(int y_min, int y_max, IntervalFn &&get_intervals,
  * @tparam H Canvas height in pixels.
  * @tparam IntervalFn Callable producing per-row longitude intervals.
  * @tparam PixelFn Callable invoked per visited pixel.
+ * @tparam ReachFn Optional callable invoked before reading a column basis.
  * @param y_min First row to scan (inclusive).
  * @param y_max Last row to scan (inclusive).
  * @param get_intervals See scan_region.

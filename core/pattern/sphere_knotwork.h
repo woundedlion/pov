@@ -1952,6 +1952,9 @@ struct SphereKnotwork {
   }
 
   /** @brief Resolves immutable knotwork controls using caller-owned caches.
+   * @details The result borrows cache storage. A later call on the same caches
+   * can overwrite it. Each call with a vertex ornament replaces the
+   * previous vertex weave.
    * @param params Knotwork controls.
    * @param crossings Instance-owned crossing cache.
    * @param solids Instance-owned polyhedron table cache.
@@ -1965,6 +1968,9 @@ struct SphereKnotwork {
   }
 
   /** @brief Standalone helper for direct kernel callers without a store.
+   * @details The result borrows cache storage. A later call to this overload
+   * can overwrite it. Each call with a vertex ornament replaces the
+   * previous vertex weave.
    * @param params Knotwork controls.
    * @return Prepared knotwork pattern backed by process-local test caches. */
   static Prepared prepare(const Params &params) {

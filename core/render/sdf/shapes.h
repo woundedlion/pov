@@ -13,7 +13,7 @@
 
 /**
  * @file shapes.h
- * @brief The polygon, star, flower and line leaves.
+ * @brief The polygon, star, flower, line and polyline leaves.
  */
 
 namespace SDF {
@@ -448,7 +448,8 @@ struct Line : CapBoundedLeaf<Line> {
   math::Vector n;      /**< Great-circle plane normal of the arc. */
   math::Vector edge_a; ///< Inward arc-start half-plane normal.
   math::Vector edge_b; ///< Inward arc-end half-plane normal.
-  float len;           /**< Arc length (radians). */
+  /// Arc length in radians. Antipodal endpoints span a full great circle (2*pi).
+  float len;
 
   math::Vector mid; /**< Arc midpoint axis (bounding-cap center). */
   /// Bounding cap about `mid`, with the arc's latitude band.

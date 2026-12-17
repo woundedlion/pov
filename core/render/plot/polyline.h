@@ -184,7 +184,8 @@ struct Polyline {
    * @param orig Source points before preparation.
    * @param has_deferred_shader Whether to run deferred shading.
    * @param fragment_shader Shades raster samples.
-   * @param deferred_shader Shades surviving vertices before rasterization.
+   * @param deferred_shader Shades every vertex of a trail with a visible edge
+   *        before rasterization.
    * @param omit_end Whether to omit the last vertex splat.
    */
   template <int W, int H, bool HoistableCull, bool SinglePassRaster,

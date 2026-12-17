@@ -139,7 +139,7 @@ struct BranchForest {
       static_cast<size_t>(Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT);
 
   /**
-   * @brief Renders all visible Scan blocks in @p forest through Scan::rasterize.
+   * @brief Rasterizes visible Scan blocks in @p forest as `SDF::Polyline` groups.
    * @tparam W Canvas width in columns.
    * @tparam H Canvas height in rows.
    * @tparam MAX_LINES Maximum members in a single Polyline draw.
@@ -153,7 +153,8 @@ struct BranchForest {
    * @param canvas Destination canvas and active clip band.
    * @param style Width, taper, and glow parameters.
    * @param shade_color Color evaluator per pixel.
-   * @param orientation Optional world orientation; rotates members when set and installs Scan::ColumnBasis under temporal sampling.
+   * @param orientation Optional world orientation. Rotates members and
+   *        overrides the canvas's column basis under temporal sampling.
    * @param out_stats Optional telemetry sink for tests/profiling.
    */
   template <int W, int H, size_t MAX_LINES = DEFAULT_MAX_LINES,

@@ -117,8 +117,9 @@ compiled members must match the preset value.
 Fixed topology fields, planar fields from source families unused by every
 preset, and `camera.spin-speed` (held by the compile-time constant
 `CAMERA_SPIN_RATE`) are exempt from control-name resolution.
-Derived values are also exempt when the compiled controls used to derive them
-match the document.
+Fields left dormant by the document's modulation source or coverage mode, such
+as `edge-width` under `weight` coverage, are exempt when their values are finite
+unless the compiled effect registers a control that keeps them live.
 Affine parts a composed stage compiles out register no control and must stay
 inert: rotation rate and shear at zero, translations strictly between -0.5 and
 0.5, scales at identity, and speed, repeat cells and lattice period finite.

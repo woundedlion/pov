@@ -257,9 +257,7 @@ inline void case_y_to_phi_degenerate_height() {
 
 /**
  * @brief Death case: make_basis with a non-unit quaternion must trap.
- * @details Geometry surface — the rotation assumes a unit quaternion, so a
- *          finite but over-long one would scale and shear the frame rather than
- *          rotate it; the guard fires before the axes are built.
+ * @details A non-unit quaternion can misorient the normalized frame.
  */
 inline void case_make_basis_nonunit_quaternion() {
   math::Quaternion q(opaque(2.0f), opaque(0.0f), opaque(0.0f), opaque(0.0f));
@@ -305,8 +303,7 @@ inline void case_polyhedral_kaleidoscope_no_converge() {
 
 /**
  * @brief Death case: a negative equator sample count must trap.
- * @details Spherical-field surface — the count sizes every ring's longitude
- *          walk, so a negative one underflows the per-ring sample allocation.
+ * @details The count must be non-negative. Zero derives it from spacing.
  */
 inline void case_spherical_field_negative_equator_samples() {
   hs::SphericalFieldLayout<32, 16, 0> layout(4, 0, 0, opaque(-1));
@@ -385,9 +382,8 @@ inline void case_noise_transform_nan() {
 
 /**
  * @brief Death case: make_rotation(from, to) with a non-unit source must trap.
- * @details Math-core surface — the d-based parallel/antiparallel branches assume
- *          |from| = |to| = 1, so a finite but non-unit input must trap at the
- *          unit-vector guard rather than silently skewing the rotation angle.
+ * @details The half-angle construction (1 + dot, cross) assumes unit vectors.
+ *          A non-unit input can skew the rotation angle.
  */
 inline void case_make_rotation_nonunit() {
   math::Vector from{opaque(2.0f), opaque(0.0f), opaque(0.0f)}; // |from| = 2

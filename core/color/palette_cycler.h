@@ -256,9 +256,10 @@ public:
   /**
    * @brief Advances the cycle by @p speed frames.
    * @details The cycle clock freezes while a wired pause flag is set or
-   * @p speed is 0. A dirty display still rebuilds at its held phase. The step
-   * completing a fade rebakes the display directly from the target entry, so
-   * the landing is bit-exact regardless of easing endpoint behavior.
+   * @p speed is 0. A dirty display still rebuilds at its held phase. Steps
+   * ending outside a fade or exactly on a fade boundary show an exact bake
+   * of the current entry. A speed above 1 can cross a boundary and sample
+   * the next fade at the step's final phase.
    * @param speed Non-negative finite frame advance multiplier.
    */
   HS_FLASH_MEMBER void step(float speed = 1.0f) {

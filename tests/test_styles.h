@@ -251,7 +251,7 @@ inline void test_hue_fade_zero_shift_preserves_gray() {
   Pixel out = Feedback::hue_fade(gray, 0.5f, s);
   HS_EXPECT_LT(out.r, gray.r);
   HS_EXPECT_GT(out.r, 0);
-  // Stays gray within the OKLCH round-trip tolerance.
+  // Stays gray within the cbrt-LMS round-trip tolerance.
   HS_EXPECT_LT(std::abs((int)out.r - (int)out.g), 64);
   HS_EXPECT_LT(std::abs((int)out.g - (int)out.b), 64);
 }
