@@ -138,6 +138,9 @@ public:
     return COLUMN_CHUNK_VERTICES *
                (sizeof(math::Vector) + sizeof(uint16_t) + sizeof(Mesh::Edge)) +
            COLUMN_CHUNK_CONTOURS * sizeof(TimedContour) +
+#if defined(__EMSCRIPTEN__)
+           sizeof(GeometryCallback) +
+#endif
            (CONTOUR_MAX_VERTICES + 2) *
                (sizeof(math::Vector) + sizeof(Fragment)) +
            std::max(Mesh::column_scratch_a_bytes(),
@@ -162,10 +165,13 @@ public:
    * @param frame Shape, counts, twist, opacity, palette and orientation.
    */
   template <int MAX>
-  HS_HOT_FLASH_MEMBER void
-  draw(Canvas &canvas, Filter::Screen::DirectAntiAliasSink<W, H> &sink,
-       PlanarChords<W, H> &chords, const ContourLayout<MAX> &layout,
-       const ContourFrame &frame) {
+#if defined(__EMSCRIPTEN__)
+  HS_NOINLINE_NOCLONE
+#endif
+      HS_HOT_FLASH_MEMBER void
+      draw(Canvas &canvas, Filter::Screen::DirectAntiAliasSink<W, H> &sink,
+           PlanarChords<W, H> &chords, const ContourLayout<MAX> &layout,
+           const ContourFrame &frame) {
     const int count = frame.count;
     const int sides = frame.sides;
     const ContourShape shape = frame.shape;
@@ -222,7 +228,11 @@ public:
     auto shader = [&](const math::Vector &, Fragment &f) HS_HOT_FLASH_MEMBER {
       f.color = contours[owners[edges[static_cast<size_t>(f.v2)].u]].color;
     };
+#if defined(__EMSCRIPTEN__)
+    auto &geometry = *scratch_arena_a.make<GeometryCallback>();
+#else
     GeometryCallback geometry;
+#endif
     geometry.evaluate = path;
     geometry.vertex_path = vertex_path;
     geometry.source_positions = false;

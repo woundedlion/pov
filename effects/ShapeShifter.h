@@ -437,6 +437,24 @@ private:
       Surface::draw(canvas, surface_frame(palette), !Spacetime::flat_surface());
       return;
     }
+    draw_contours(canvas, palette, count, sides, shape);
+  }
+
+  /** @brief Draws the waveform through the active contour stack.
+   * @param canvas Target canvas.
+   * @param palette Selected contour colors.
+   * @param count Number of contours.
+   * @param sides Clamped side count.
+   * @param shape Contour primitive. */
+#ifdef __EMSCRIPTEN__
+  // Keep contour temporaries out of the surface renderer's WASM stack frame.
+  HS_NOINLINE_NOCLONE
+#else
+  HS_HOT_INLINE
+#endif
+  void draw_contours(Canvas &canvas, const BakedPalette &palette, int count,
+                     int sides, ShapeType shape) {
+    const bool planar_star = shape == ShapeType::PLANAR_STAR;
     const PhaseFunction function = selected_function();
     prepare_waveform(function, count);
     const Plot::ContourFrame frame{palette,

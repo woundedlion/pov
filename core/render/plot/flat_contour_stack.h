@@ -87,10 +87,13 @@ public:
    * @param frame Shape, counts, twist, opacity, palette and orientation.
    */
   template <int MAX>
-  HS_HOT_FLASH_MEMBER void
-  draw(Canvas &canvas, Filter::Screen::DirectAntiAliasSink<W, H> &sink,
-       PlanarChords<W, H> &chords, const ContourLayout<MAX> &layout,
-       const ContourFrame &frame) {
+#if defined(__EMSCRIPTEN__)
+  HS_NOINLINE_NOCLONE
+#endif
+      HS_HOT_FLASH_MEMBER void
+      draw(Canvas &canvas, Filter::Screen::DirectAntiAliasSink<W, H> &sink,
+           PlanarChords<W, H> &chords, const ContourLayout<MAX> &layout,
+           const ContourFrame &frame) {
     const int count = frame.count;
     const int sides = frame.sides;
     const ContourShape shape = frame.shape;

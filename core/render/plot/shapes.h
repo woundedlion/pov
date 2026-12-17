@@ -1186,11 +1186,34 @@ public:
   };
 
 private:
-  static void sample_positions_impl(Fragments &points,
-                                    const math::Basis &corner_basis,
-                                    const Render::Star &star,
-                                    const RadiusTrig &radius_trig,
-                                    const StepTrig &step_trig) {
+  static void
+  check_position_cache(const Render::Star &star,
+                       [[maybe_unused]] const RadiusTrig &radius_trig,
+                       [[maybe_unused]] const StepTrig &step_trig) {
+    const int num_sides = star.sides;
+    HS_CHECK(num_sides >= 1, "Star::sample_positions: num_sides %d < 1",
+             num_sides);
+#if HS_ENABLE_STRUCTURAL_AUDITS
+    const RadiusTrig expected_radius = Star::radius_trig(star.radius);
+    const StepTrig expected_step = Star::step_trig(num_sides);
+    bool cache_matches = true;
+    for (int i = 0; i < 2; ++i) {
+      cache_matches &=
+          fabsf(radius_trig.sine[i] - expected_radius.sine[i]) < 1e-6f;
+      cache_matches &=
+          fabsf(radius_trig.cosine[i] - expected_radius.cosine[i]) < 1e-6f;
+    }
+    cache_matches &= fabsf(step_trig.sine - expected_step.sine) < 1e-6f;
+    cache_matches &= fabsf(step_trig.cosine - expected_step.cosine) < 1e-6f;
+    HS_CHECK(cache_matches, "Star: cached trigonometry does not match inputs");
+#endif
+  }
+
+  template <typename Emit>
+  HS_HOT_INLINE static void
+  sample_positions_impl(Fragments &points, const math::Basis &corner_basis,
+                        const Render::Star &star, const RadiusTrig &radius_trig,
+                        const StepTrig &step_trig, Emit emit) {
     const size_t start_idx = points.size();
     float cos_theta = cosf(star.phase_origin);
     float sin_theta = sinf(star.phase_origin);
@@ -1200,6 +1223,7 @@ private:
       const float cos_r = radius_trig.cosine[i & 1];
       f.pos = polar_point(corner_basis, cos_r, sin_r, cos_theta, sin_theta);
       points.push_back(f);
+      emit(i, cos_theta, sin_theta);
       const float next_cos =
           cos_theta * step_trig.cosine - sin_theta * step_trig.sine;
       sin_theta = sin_theta * step_trig.cosine + cos_theta * step_trig.sine;
@@ -1249,7 +1273,7 @@ private:
                          star.phase_origin, num_sides);
     } else {
       sample_positions_impl(points, corner_basis, star, trig,
-                            step_trig(num_sides));
+                            step_trig(num_sides), [](int, float, float) {});
     }
   }
 
@@ -1323,25 +1347,9 @@ public:
   static void sample_positions(Fragments &points, const Render::Star &star,
                                const RadiusTrig &radius_trig,
                                const StepTrig &step_trig) {
-    const int num_sides = star.sides;
-    HS_CHECK(num_sides >= 1, "Star::sample_positions: num_sides %d < 1",
-             num_sides);
-#if HS_ENABLE_STRUCTURAL_AUDITS
-    const RadiusTrig expected_radius = Star::radius_trig(star.radius);
-    const StepTrig expected_step = Star::step_trig(num_sides);
-    bool cache_matches = true;
-    for (int i = 0; i < 2; ++i) {
-      cache_matches &=
-          fabsf(radius_trig.sine[i] - expected_radius.sine[i]) < 1e-6f;
-      cache_matches &=
-          fabsf(radius_trig.cosine[i] - expected_radius.cosine[i]) < 1e-6f;
-    }
-    cache_matches &= fabsf(step_trig.sine - expected_step.sine) < 1e-6f;
-    cache_matches &= fabsf(step_trig.cosine - expected_step.cosine) < 1e-6f;
-    HS_CHECK(cache_matches, "Star: cached trigonometry does not match inputs");
-#endif
+    check_position_cache(star, radius_trig, step_trig);
     sample_positions_impl(points, star.corner_basis(), star, radius_trig,
-                          step_trig);
+                          step_trig, [](int, float, float) {});
   }
 
   /**
@@ -1358,10 +1366,16 @@ public:
    * @details The coordinates follow the vertex angle recurrence, so no vertex
    * needs an azimuthal projection.
    */
-  HS_HOT_INLINE static void sample_chart_positions(
-      Fragments &points, float *chart_x, float *chart_y,
-      const Render::Star &star, const RadiusTrig &radius_trig,
-      const StepTrig &step_trig, const math::Basis &edge_chart)
+#if defined(__EMSCRIPTEN__)
+  HS_NOINLINE_NOCLONE
+#else
+  HS_HOT_INLINE
+#endif
+  static void sample_chart_positions(Fragments &points, float *chart_x,
+                                     float *chart_y, const Render::Star &star,
+                                     const RadiusTrig &radius_trig,
+                                     const StepTrig &step_trig,
+                                     const math::Basis &edge_chart)
     requires std::same_as<Projection, PlanarProjection>
   {
 #if HS_ENABLE_STRUCTURAL_AUDITS
@@ -1374,27 +1388,23 @@ public:
         (edge_chart.w - expected_chart.w).magnitude() < 1e-6f;
     HS_CHECK(chart_matches, "Star: edge chart does not match inputs");
 #endif
-    sample_positions(points, star, radius_trig, step_trig);
+    check_position_cache(star, radius_trig, step_trig);
+    const math::Basis corner_basis = star.corner_basis();
     float m00 = 1.0f, m01 = 0.0f, m10 = 0.0f, m11 = 1.0f;
     if (star.folded()) {
-      const math::Basis corner_basis = star.corner_basis();
       m00 = math::dot(corner_basis.u, edge_chart.u);
       m01 = math::dot(corner_basis.w, edge_chart.u);
       m10 = math::dot(corner_basis.u, edge_chart.w);
       m11 = math::dot(corner_basis.w, edge_chart.w);
     }
     const float chart_radius[2] = {star.corner_polar(), star.inner_polar()};
-    float cos_theta = cosf(star.phase_origin);
-    float sin_theta = sinf(star.phase_origin);
-    for (int i = 0; i < star.sides * 2; ++i) {
+    const auto write_chart = [&](int i, float cos_theta, float sin_theta) {
       const float r = chart_radius[i & 1];
       chart_x[i] = r * (m00 * cos_theta + m01 * sin_theta);
       chart_y[i] = r * (m10 * cos_theta + m11 * sin_theta);
-      const float next_cos =
-          cos_theta * step_trig.cosine - sin_theta * step_trig.sine;
-      sin_theta = sin_theta * step_trig.cosine + cos_theta * step_trig.sine;
-      cos_theta = next_cos;
-    }
+    };
+    sample_positions_impl(points, corner_basis, star, radius_trig, step_trig,
+                          write_chart);
   }
 
   /**
