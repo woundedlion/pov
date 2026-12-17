@@ -356,13 +356,12 @@ private:
   static_assert(SCRATCH_A_PEAK_BYTES <= SCRATCH_A_BYTES,
                 "DreamBalls woven staging exceeds its scratch_a budget; "
                 "retune the solid bounds or carve a larger scratch arena");
-  // Woven staging in scratch_b: the framed edge list and weave-start owners.
+  // Woven staging in scratch_b: framed edges, weave-start owners and vertex paths.
   static constexpr size_t SCRATCH_B_PEAK_BYTES =
       2 * Solids::MAX_SOLID_EDGES * sizeof(Plot::Mesh::Edge) +
       WOVEN_VERTEX_BOUND * sizeof(uint16_t) +
-      (WOVEN_VERTEX_BOUND + 2 * Solids::MAX_SOLID_EDGES) *
-          (2 * sizeof(math::Vector) + sizeof(uint8_t)) +
-      alignof(math::Vector);
+      Plot::Mesh::column_scratch_b_bytes(WOVEN_VERTEX_BOUND +
+                                         2 * Solids::MAX_SOLID_EDGES);
   static_assert(
       SCRATCH_B_PEAK_BYTES <= DEFAULT_SCRATCH_B_SIZE,
       "DreamBalls woven staging exceeds the default scratch_b budget; "
