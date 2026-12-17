@@ -805,17 +805,17 @@ inline void test_mesh_seam_face_copies() {
   }
 }
 
-/** @brief A wide face's copies, one per arm, each hold the face's one time
- *  branch at that arm's times. */
-inline void test_mesh_wide_face_copies() {
+/** @brief Checks the unwrapped capture times on both copies of a wide face.
+ * @param fractions Endpoint azimuths in half turns.
+ * @param shift Arm one's time shift relative to the endpoint azimuths. */
+inline void check_mesh_wide_face_copies(const std::array<float, 8> &fractions,
+                                        int shift) {
   constexpr int W = 288, H = 144;
   constexpr float STEP = 0.01f;
-  constexpr float FRACTIONS[] = {0.40f, 0.45f, 0.85f, 1.30f,
-                                 1.30f, 0.85f, 0.45f, 0.40f};
   ScratchScope guard(scratch_arena_a);
   MeshState mesh;
   const auto position = [&](size_t i, float u) {
-    const float angle = FRACTIONS[i] * math::PI_F + STEP * (u - 1.0f);
+    const float angle = fractions[i] * math::PI_F + STEP * (u - 1.0f);
     return math::Vector(cosf(angle), i < 4 ? 0.2f : -0.2f, sinf(angle))
         .normalized();
   };
@@ -847,11 +847,11 @@ inline void test_mesh_wide_face_copies() {
               if (column >= 0 && column < W)
                 ++owners[column];
           ++copies;
-          const int shift = window.arm(W) == 1 ? -1 : 0;
+          const int offset = window.arm(W) == 1 ? shift : 0;
           HS_EXPECT_EQ(copy->count, size_t(8));
           for (size_t m = 0; m < copy->count; ++m) {
             const size_t i = copy->sources[m];
-            const float u = (FRACTIONS[i] + shift - STEP / math::PI_F) /
+            const float u = (fractions[i] + offset - STEP / math::PI_F) /
                             (1.0f - STEP / math::PI_F);
             HS_EXPECT_LT(
                 math::distance_squared(copy->vertices[m], position(i, u)),
@@ -864,6 +864,15 @@ inline void test_mesh_wide_face_copies() {
     HS_CONTEXT("column", x);
     HS_EXPECT_EQ(owners[x], 1);
   }
+}
+
+/** @brief Wide faces keep their capture branch at both arm boundaries. */
+inline void test_mesh_wide_face_copies() {
+  check_mesh_wide_face_copies(
+      {0.40f, 0.45f, 0.85f, 1.30f, 1.30f, 0.85f, 0.45f, 0.40f}, -1);
+  // The negative endpoint immediately below zero packs to azimuth zero.
+  check_mesh_wide_face_copies(
+      {-0.60f, -0.15f, -2e-8f, 0.30f, 0.30f, 0.0f, -0.15f, -0.60f}, 1);
 }
 
 /** @brief Builds adjacent triangular faces at the requested longitude.

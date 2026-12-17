@@ -183,8 +183,10 @@ constexpr float own_centre(bool early) { return half_centre(early ? 0 : 1); }
 /** @brief Capture centre across the arm boundary nearer the endpoint. */
 constexpr float across_centre(bool early) { return early ? 1.25f : -0.25f; }
 
+/// Stored azimuth units per arm.
+constexpr unsigned ARM_UNITS = 1u << 15;
 /// Half turns per unit of a stored vertex azimuth.
-constexpr float TURNS_SCALE = 1.0f / 32768.0f;
+constexpr float TURNS_SCALE = 1.0f / ARM_UNITS;
 
 /** @brief One deformation scan's per-vertex and per-face tables. */
 struct FaceTables {
@@ -378,8 +380,9 @@ HS_HOT_FLASH_MEMBER FaceKind classify_face(const SweptMesh &d, size_t face,
             vertex_column(v, *d.canvas.column_basis(), 1.0f, d.canvas.width());
         held = motion + sweep >= sqrtf(axial) * (math::PI_F / 4.0f);
       }
-      state = VertexState::classified(turns < 0.0f,
-                                      turns - floorf(turns) < 0.5f, held);
+      const uint16_t azimuth = tables.turns[i];
+      state = VertexState::classified(azimuth < ARM_UNITS,
+                                      (azimuth & (ARM_UNITS / 2)) == 0, held);
     }
     const float turns = vertex_turns(tables, i);
     angles[k] = turns < 0.0f ? turns + 2.0f : turns;
