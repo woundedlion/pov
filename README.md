@@ -2040,7 +2040,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── README.md                                 Design specification index
 │   │   ├── palette_pattern_modulation.md             Palette and pattern modulation contract
 │   │   ├── phantasm_frame_sync_spec.md               Multi-board frame synchronization
-│   │   └── phantasm_pcb_spec.md                      Phantasm carrier board contract
+│   │   ├── phantasm_pcb_spec.md                      Phantasm carrier board contract
+│   │   └── polar_preset_departures.md                Crumble and Melt preset departures
 │   └── subsystems.md                  Engine subsystem reference
 ├── Doxyfile                    Doxygen config for the published API reference
 ├── package.json                npm entry points for the scripts/*.mjs tools (ESM; Node 22.15+ in 22.x or Node ≥ 24, CI pinned via tools/build_pins.py)
