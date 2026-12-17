@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <iterator>
@@ -1023,9 +1024,9 @@ inline float airocean_outside_score(const AiroceanVector &p, uint8_t face) {
  * @param b Segment end; equal to `a` degenerates to the point distance.
  * @return The squared distance, in the unfolded plane's units.
  */
-inline float point_segment_distance_squared(const AiroceanPoint &p,
-                                            const AiroceanPoint &a,
-                                            const AiroceanPoint &b) {
+constexpr float point_segment_distance_squared(const AiroceanPoint &p,
+                                               const AiroceanPoint &a,
+                                               const AiroceanPoint &b) {
   const float dx = b.x - a.x;
   const float dy = b.y - a.y;
   const float denom = dx * dx + dy * dy;
@@ -1051,6 +1052,67 @@ inline float point_segment_distance(const AiroceanPoint &p,
   return sqrtf(point_segment_distance_squared(p, a, b));
 }
 
+/** @brief Torn segments of the unfolded net, clipped at the split vertex. */
+inline constexpr auto AIROCEAN_CUT_SEGMENTS = [] {
+  std::array<std::array<AiroceanPoint, 2>, std::size(AIROCEAN_CUT_FACES)>
+      cuts{};
+  for (size_t i = 0; i < cuts.size(); ++i) {
+    const auto face = AIROCEAN_CUT_FACES[i];
+    const auto edge = AIROCEAN_CUT_EDGES[i];
+    cuts[i][0] = AIROCEAN_PLANAR_FACES[face][edge];
+    cuts[i][1] = face == AIROCEAN_SPLIT_FACE && edge == AIROCEAN_SPLIT_EDGE
+                     ? AIROCEAN_PLANAR_FACES[AIROCEAN_SPLIT_PARTNER]
+                                            [AIROCEAN_SPLIT_PARTNER_VERTEX]
+                     : AIROCEAN_PLANAR_FACES[face][(edge + 1) % 3];
+  }
+  return cuts;
+}();
+
+static_assert([] {
+  for (const auto &face : AIROCEAN_PLANAR_FACES)
+    for (const auto &v : face)
+      if (std::none_of(AIROCEAN_CUT_SEGMENTS.begin(),
+                       AIROCEAN_CUT_SEGMENTS.end(), [&](const auto &cut) {
+                         return v.x == cut[0].x && v.y == cut[0].y;
+                       }))
+        return false;
+  return true;
+}());
+
+/**
+ * @brief Per face, torn segments that can contribute to the fade distance.
+ * @details Each corner lies on a cut. The region closer to that corner
+ * than to a segment is convex. Testing the corner, adjacent edge midpoints
+ * and centroid covers its entire quadrilateral.
+ */
+inline constexpr auto AIROCEAN_FADE_MASKS = [] {
+  static_assert(AIROCEAN_CUT_SEGMENTS.size() <= 32);
+  std::array<uint32_t, AIROCEAN_FACE_COUNT> masks{};
+  for (size_t face = 0; face < AIROCEAN_FACE_COUNT; ++face) {
+    const auto &triangle = AIROCEAN_PLANAR_FACES[face];
+    const auto &[a, b, c] = triangle;
+    const AiroceanPoint center{(a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3};
+    for (size_t i = 0; i < AIROCEAN_CUT_SEGMENTS.size(); ++i) {
+      const auto &[start, end] = AIROCEAN_CUT_SEGMENTS[i];
+      auto competes = [&](const AiroceanPoint &p, const AiroceanPoint &corner) {
+        return point_segment_distance_squared(p, start, end) <=
+               point_segment_distance_squared(p, corner, corner) + 1e-5f;
+      };
+      for (int edge = 0; edge < 3; ++edge) {
+        const auto &v = triangle[edge];
+        const auto &w = triangle[(edge + 1) % 3];
+        const AiroceanPoint mid{(v.x + w.x) * 0.5f, (v.y + w.y) * 0.5f};
+        if (competes(v, v) || competes(center, v) || competes(mid, v) ||
+            competes(mid, w)) {
+          masks[face] |= 1u << i;
+          break;
+        }
+      }
+    }
+  }
+  return masks;
+}();
+
 /**
  * @brief Fuller Airocean (Dymaxion) projection onto the unfolded icosahedral
  *        net.
@@ -1061,7 +1123,8 @@ inline float point_segment_distance(const AiroceanPoint &p,
  * @param calculate_edge_distance When false, `fade_edge_distance` is left at
  *        NO_EDGE_DISTANCE and the per-edge cut distances are skipped.
  * @return Plane coordinates on the net, with `region_id` set to the face and
- *         `edge_class` to the nearest edge's shared identity.
+ *         `edge_class` to the nearest face edge's shared identity. Fade
+ *         distance spans the whole net.
  * @details Each direction is assigned to the spherical triangle that contains
  * it, gnomonically projected onto that face's plane, then mapped by the face's
  * affine transform. Face 14's first edge is half torn and half glued, so its
@@ -1102,7 +1165,6 @@ airocean_projection(const math::Vector &v, float c, float s, bool horizontal,
                        transform[1][0] * q.x + transform[1][1] * q.y +
                            transform[1][2] * q.z + transform[1][3]};
   uint8_t edge_class = 0;
-  float cut_edge_distance_squared = NO_EDGE_DISTANCE_SQUARED;
   float face_edge_distance_squared = NO_EDGE_DISTANCE_SQUARED;
   for (uint8_t candidate = 0; candidate < 3; ++candidate) {
     const AiroceanPoint &a = AIROCEAN_PLANAR_FACES[face][candidate];
@@ -1112,22 +1174,7 @@ airocean_projection(const math::Vector &v, float c, float s, bool horizontal,
       face_edge_distance_squared = distance_squared;
       edge_class = candidate;
     }
-    if (calculate_edge_distance && airocean_edge_is_cut(face, candidate)) {
-      const float cut_distance_squared =
-          face == AIROCEAN_SPLIT_FACE && candidate == AIROCEAN_SPLIT_EDGE
-              ? point_segment_distance_squared(
-                    output, a,
-                    AIROCEAN_PLANAR_FACES[AIROCEAN_SPLIT_PARTNER]
-                                         [AIROCEAN_SPLIT_PARTNER_VERTEX])
-              : distance_squared;
-      cut_edge_distance_squared =
-          fminf(cut_edge_distance_squared, cut_distance_squared);
-    }
   }
-  const float edge = calculate_edge_distance && cut_edge_distance_squared <
-                                                    NO_EDGE_DISTANCE_SQUARED
-                         ? sqrtf(cut_edge_distance_squared)
-                         : NO_EDGE_DISTANCE;
   bool cut_edge = airocean_edge_is_cut(face, edge_class);
   uint8_t edge_identity = airocean_edge_identity(face, edge_class);
   if (face == AIROCEAN_SPLIT_FACE && edge_class == AIROCEAN_SPLIT_EDGE) {
@@ -1145,15 +1192,26 @@ airocean_projection(const math::Vector &v, float c, float s, bool horizontal,
       edge_identity = airocean_edge_identity(AIROCEAN_SPLIT_PARTNER,
                                              AIROCEAN_SPLIT_PARTNER_EDGE);
   }
+  float edge = NO_EDGE_DISTANCE;
+  if (calculate_edge_distance) {
+    // Every path to a cut leaves the face through one of its edges.
+    float nearest =
+        cut_edge ? face_edge_distance_squared : NO_EDGE_DISTANCE_SQUARED;
+    if (!cut_edge)
+      for (auto mask = AIROCEAN_FADE_MASKS[face]; mask; mask &= mask - 1) {
+        const auto &[a, b] = AIROCEAN_CUT_SEGMENTS[std::countr_zero(mask)];
+        nearest = fminf(nearest, point_segment_distance_squared(output, a, b));
+      }
+    edge = sqrtf(nearest);
+  }
   if (horizontal)
     output = {AIROCEAN_NET_HEIGHT - output.y, output.x};
   return {.coords = math::Complex(output.x, output.y),
           .region_id = face,
           .component_id = 0,
-          .boundary_flags = static_cast<uint8_t>(
-              edge < NO_EDGE_DISTANCE
-                  ? projection_boundary(ProjectionBoundary::CUT)
-                  : projection_boundary(ProjectionBoundary::NONE)),
+          .boundary_flags = projection_boundary(calculate_edge_distance
+                                                    ? ProjectionBoundary::CUT
+                                                    : ProjectionBoundary::NONE),
           .fade_edge_distance = edge,
           .flags = 0,
           .traits = projection_traits(cut_edge ? ProjectionTrait::CUT

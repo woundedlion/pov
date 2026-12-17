@@ -698,23 +698,21 @@ inline void test_airocean_projection_stays_inside_its_face() {
     const auto expected = airocean_unfold(face, airocean_axes(v));
     HS_EXPECT_NEAR(net.coords.re, expected.x, 1e-5f);
     HS_EXPECT_NEAR(net.coords.im, expected.y, 1e-5f);
-    if (AIROCEAN_CUT_MASKS[face]) {
-      float cut_distance = INFINITY;
-      for (uint8_t edge = 0; edge < 3; ++edge)
-        if (AIROCEAN_CUT_MASKS[face] & (1u << edge)) {
-          const auto a = planar_vertex(face, edge);
-          const auto b =
-              face == AIROCEAN_SPLIT_FACE && edge == AIROCEAN_SPLIT_EDGE
-                  ? AIROCEAN_PLANAR_FACES[AIROCEAN_SPLIT_PARTNER]
-                                         [AIROCEAN_SPLIT_PARTNER_VERTEX]
-                  : planar_vertex(face, edge + 1);
-          cut_distance = std::min(
-              cut_distance,
-              point_segment_distance({net.coords.re, net.coords.im}, a, b));
-        }
-      HS_EXPECT_NEAR(net.fade_edge_distance, cut_distance, 1e-5f);
-    }
     const AiroceanPoint point{net.coords.re, net.coords.im};
+    float cut_distance = INFINITY;
+    for (size_t cut_face = 0; cut_face < AIROCEAN_FACE_COUNT; ++cut_face)
+      for (uint8_t edge = 0; edge < 3; ++edge)
+        if (AIROCEAN_CUT_MASKS[cut_face] & (1u << edge)) {
+          const auto a = planar_vertex(cut_face, edge);
+          auto b = planar_vertex(cut_face, edge + 1);
+          if (cut_face == AIROCEAN_SPLIT_FACE && edge == AIROCEAN_SPLIT_EDGE)
+            b = {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};
+          cut_distance =
+              std::min(cut_distance, point_segment_distance(point, a, b));
+        }
+    HS_EXPECT_NEAR(net.fade_edge_distance, cut_distance, 1e-5f);
+    HS_EXPECT_EQ(net.boundary_flags,
+                 projection_boundary(ProjectionBoundary::CUT));
     float nearest = INFINITY;
     float selected = INFINITY;
     for (uint8_t edge = 0; edge < 3; ++edge) {
@@ -739,11 +737,33 @@ inline void test_airocean_projection_stays_inside_its_face() {
       }
     }
     HS_EXPECT_NEAR(selected, nearest, 1e-5f);
-    HS_EXPECT_EQ(net.boundary_flags,
-                 AIROCEAN_CUT_MASKS[face] != 0
-                     ? projection_boundary(ProjectionBoundary::CUT)
-                     : projection_boundary(ProjectionBoundary::NONE));
   });
+}
+
+/** @brief Airocean fade distances agree across glued seams. */
+inline void test_airocean_fade_across_glued_edges() {
+  for (uint8_t face = 0; face < AIROCEAN_FACE_COUNT; ++face)
+    for (uint8_t edge = 0; edge < 3; ++edge) {
+      if (airocean_edge_is_cut(face, edge))
+        continue;
+      const auto &a = AIROCEAN_FACES[face][edge];
+      const auto &b = AIROCEAN_FACES[face][(edge + 1) % 3];
+      const auto &c = AIROCEAN_FACES[face][(edge + 2) % 3];
+      for (float t : {0.05f, 0.5f, 0.95f}) {
+        auto project = [&](float inset) {
+          const math::Vector v(a.x + t * (b.x - a.x) + inset * c.x,
+                               a.z + t * (b.z - a.z) + inset * c.z,
+                               a.y + t * (b.y - a.y) + inset * c.y);
+          return airocean_projection_meridian(v.normalized(), 0.0f, false);
+        };
+        const auto inside = project(1e-5f);
+        const auto outside = project(-1e-5f);
+        HS_EXPECT_EQ(inside.region_id, face);
+        HS_EXPECT_NE(outside.region_id, face);
+        HS_EXPECT_NEAR(inside.fade_edge_distance, outside.fade_edge_distance,
+                       3e-5f);
+      }
+    }
 }
 
 /** @brief Horizontal Airocean coordinates are a quarter-turn of the vertical net. */
@@ -1229,6 +1249,7 @@ inline int run_projections_tests() {
   HS_RUN(test_airocean_face_planes);
   HS_RUN(test_airocean_unfold_sends_vertices_to_planar_vertices);
   HS_RUN(test_airocean_projection_stays_inside_its_face);
+  HS_RUN(test_airocean_fade_across_glued_edges);
   HS_RUN(test_airocean_horizontal_is_a_quarter_turn);
   HS_RUN(test_airocean_meridian_invariance);
   HS_RUN(test_airocean_face14_half_cut_edge);
