@@ -63,7 +63,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "74c67ff94f6e7f85f43e1f14cd9d19bcfe11d9763818144aa78d3e6121190890";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "d893c6f2ac2c9b60a8e3e4a46b6d84d9491994b42f258842312f55ea2a2eb880";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "6da0939a2276bc07f164147bcebe523bbb0c81734dceee033d5aaf8d3f5c50c8";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 11> PRESET_IDS{
       "icosa-gothic",
@@ -338,7 +338,7 @@ public:
       value.template get<"source">().solid = 10;
       value.template get<"source">().weave = 0.0f;
     }
-    return {value, Segue::Preset::Collapse{12, math::ease_linear}};
+    return {value, Segue::Preset::Collapse{12, math::ease_in_out_sin}};
   }
   // clang-format on
   // End generated params.

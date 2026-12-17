@@ -186,7 +186,7 @@ test('Knotwork uses 12-frame Collapse and spherical weaves default to Fade', asy
     for (const edge of bank.edges) {
       const easing = edge.easing === 'LINEAR' ? 'math::ease_linear' : 'math::ease_in_out_sin';
       if (name === 'knotwork') {
-        assert.equal(departureLiteral(bank, edge.from, descriptor), 'Segue::Preset::Collapse{12, math::ease_linear}');
+        assert.equal(departureLiteral(bank, edge.from, descriptor), 'Segue::Preset::Collapse{12, math::ease_in_out_sin}');
         delete edge.segue;
       }
       assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::Fade{${edge.duration}, ${easing}}`);

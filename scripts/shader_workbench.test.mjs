@@ -1719,6 +1719,7 @@ test('Knotwork reads curve registers under a stationary or drifting palette', as
     assert.equal(edge.to, order[(index + 1) % order.length]);
     assert.equal(edge.duration, 12);
     assert.equal(edge.segue, 'COLLAPSE');
+    assert.equal(edge.easing, 'EASE_IN_OUT_SIN');
   }
 });
 

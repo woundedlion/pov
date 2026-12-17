@@ -1229,7 +1229,7 @@
     "edges": [
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "dodeca-baroque",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
@@ -1237,7 +1237,7 @@
       },
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "dodeca-gothic",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
@@ -1245,7 +1245,7 @@
       },
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "icosa-gothic",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
@@ -1253,7 +1253,7 @@
       },
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "icosidodec-gothic",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
@@ -1261,7 +1261,7 @@
       },
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "truncoct-girih",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
@@ -1269,7 +1269,7 @@
       },
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "trunctet-roundover",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
@@ -1277,7 +1277,7 @@
       },
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "woven-icosa-lobed",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
@@ -1285,7 +1285,7 @@
       },
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "woven-icosa-triskele",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
@@ -1293,7 +1293,7 @@
       },
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "woven-snub-gothic",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
@@ -1301,7 +1301,7 @@
       },
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "woven-trunccubo-lobed",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
@@ -1309,7 +1309,7 @@
       },
       {
         "duration": 12,
-        "easing": "LINEAR",
+        "easing": "EASE_IN_OUT_SIN",
         "from": "woven-trunccubo-triskele",
         "path_policy": "parallel",
         "segue": "COLLAPSE",
