@@ -91,7 +91,12 @@ class ProfileSweepTests(unittest.TestCase):
         extra = source + "show(UnscheduledFixture, 10)\n"
         missing = source[:first.start()] + source[first.end():]
         commented = source + "/*\nshow(RetiredFixture, 10)\n*/\nexclude(RetiredFixture)\n"
-        for header, effect in ((source, None), (commented, None), (extra, "UnscheduledFixture"), (missing, removed)):
+        fixed = re.search(r"(?m)^[ \t]*show\([ \t]*(\w+)\s*,\s*(\d+)\s*\)", source)
+        self.assertIsNotNone(fixed)
+        shortened = source[:fixed.start(2)] + "1" + source[fixed.end(2):]
+        lengthened = source[:fixed.start(2)] + "9999" + source[fixed.end(2):]
+        for header, effect in ((source, None), (commented, None), (extra, "UnscheduledFixture"), (missing, removed),
+                               (shortened, None), (lengthened, fixed.group(1))):
             with self.subTest(effect=effect), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 (root / "tools").mkdir()
@@ -108,6 +113,8 @@ class ProfileSweepTests(unittest.TestCase):
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(effect, result.stderr)
+                    if header == lengthened:
+                        self.assertIn("9999", result.stderr)
 
     def test_sweep_checks_the_target_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -127,6 +134,7 @@ class ProfileSweepTests(unittest.TestCase):
         sweep = (REPO / "tools" / "profile_sweep.sh").as_posix()
         failing = '{ [ "$1" = --version ] || return 3; }'
         stubs = {
+            "cut": "cut() { return 3; }; export -f cut; ",
             "comm": "comm() { return 3; }; export -f comm; ",
             "sort": "sort() { return 3; }; export -f sort; ",
             "python": f"python3() {failing}; python() {failing}; export -f python3 python; ",

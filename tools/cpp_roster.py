@@ -20,6 +20,20 @@ def playlist_shows(source: str) -> list[str]:
             if kind == "show"]
 
 
+def playlist_durations(source: str) -> list[tuple[str, int | None]]:
+    """Return show rows with fixed seconds or None for a cycle."""
+    rows = []
+    text = _COMMENT_RE.sub(" ", source)
+    for row in _PLAYLIST_ROW_RE.finditer(text):
+        kind, effect = row.groups()
+        if kind == "show":
+            duration = re.match(r"\s*(?:,\s*(\d+)\s*)?\)", text[row.end():])
+            if not duration:
+                raise ValueError(f"cannot parse playlist duration for {effect}")
+            rows.append((effect, int(duration[1]) if duration[1] else None))
+    return rows
+
+
 def named_rows(body: str) -> list[str]:
     """Return names from X(Name, ...) roster rows."""
     return re.findall(r"\bX\(\s*(\w+)\s*,", body)
@@ -41,5 +55,5 @@ def macro_body(source: str, macro: str) -> str | None:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(newline="\n")
-    for effect in playlist_shows(Path(sys.argv[1]).read_text(encoding="utf-8")):
-        print(effect)
+    for effect, seconds in playlist_durations(Path(sys.argv[1]).read_text(encoding="utf-8")):
+        print(effect if seconds is None else f"{effect} {seconds}")

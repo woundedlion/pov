@@ -41,8 +41,8 @@ swept_roster() {
 }
 
 check_roster() {
-  local playlist swept missing extra
-  if ! playlist="$(playlist_roster | sort)" || ! swept="$(swept_roster | sort)"; then
+  local playlist swept shown_names swept_names missing extra effect minimum seconds
+  if ! playlist="$(playlist_roster | sort -k1,1)" || ! swept="$(swept_roster | sort -k1,1)"; then
     echo "profile_sweep: cannot read and sort the effect rosters" >&2
     return 1
   fi
@@ -50,8 +50,10 @@ check_roster() {
     echo "profile_sweep: parsed no show rows from $PLAYLIST_DEF — the roster scan broke" >&2
     return 1
   fi
-  if ! missing="$(comm -23 <(printf '%s\n' "$playlist") <(printf '%s\n' "$swept"))" ||
-      ! extra="$(comm -13 <(printf '%s\n' "$playlist") <(printf '%s\n' "$swept"))"; then
+  if ! shown_names="$(cut -d ' ' -f1 <<< "$playlist")" ||
+      ! swept_names="$(cut -d ' ' -f1 <<< "$swept")" ||
+      ! missing="$(comm -23 <(printf '%s\n' "$shown_names") <(printf '%s\n' "$swept_names"))" ||
+      ! extra="$(comm -13 <(printf '%s\n' "$shown_names") <(printf '%s\n' "$swept_names"))"; then
     echo "profile_sweep: cannot compare the effect rosters" >&2
     return 1
   fi
@@ -62,13 +64,20 @@ check_roster() {
     echo "or drop it if the playlist no longer carries it." >&2
     return 1
   fi
+  while read -r effect minimum; do
+    read -r _ seconds <&3 || return 1
+    if [ -n "$minimum" ] && ! [ "$seconds" -ge "$minimum" ]; then
+      echo "profile_sweep: $effect covers $seconds seconds but the playlist requires $minimum" >&2
+      return 1
+    fi
+  done <<< "$playlist" 3<<< "$swept"
   echo "profile_sweep: $(printf '%s\n' "$playlist" | wc -l | tr -d ' ') effect(s) match the playlist"
 }
 
 # run <Effect> <env> <seconds> <window> [extra flags]
 run() {
   if [ "${HS_PROFILE_ROSTER_DUMP:-0}" = 1 ]; then
-    printf '%s\n' "$1"
+    printf '%s %s\n' "$1" "$3"
     return 0
   fi
   local effect=$1 env=$2 seconds=$3 window=$4
