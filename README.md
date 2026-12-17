@@ -1972,7 +1972,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── teensy_gate_extra.py    PlatformIO post-build glue that runs the gate when a budgeted env relinks
 │   ├── teensy_budgets.json     Per-env FLASH/RAM1/RAM2 budgets the gate enforces
 │   ├── teensy_size_table.py    `just teensy-size` wrapper: builds every env + prints the region table
-│   ├── showlength.cpp         Nominal Phantasm show runtime for `just showlength`
+│   ├── showlength.cpp         Nominal Phantasm show playlist and runtime for `just showlength`
 │   ├── teensy_size_trail.py    Per-commit firmware size trail: section totals, recorder, regression report
 │   ├── teensy_cold_build.sh    Cold `pio run -v` over every environment, teed for the warning gate
 │   ├── profile_variants.sh     Shared profile variant names and build flags for size and cold-build gates

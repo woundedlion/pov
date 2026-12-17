@@ -79,7 +79,7 @@ test-target target *modules:
     cmake --build --preset tests --target test_{{ target }}
     cmake -E env HS_BUFFER_FREE_WATCHDOG_US=30000000 build/tests/tests/test_{{ target }}{{ if os_family() == "windows" { ".exe" } else { "" } }} {{ modules }}
 
-# Print the nominal runtime of one Phantasm show loop.
+# Print the Phantasm playlist with effect durations and total show runtime.
 showlength:
     @cmake --preset tests 1>&2
     @cmake --build --preset tests --target showlength -- --quiet 1>&2
