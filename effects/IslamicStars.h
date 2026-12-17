@@ -427,7 +427,9 @@ private:
   HS_O3_FN MeshState transform_shape(const MeshState &base_state,
                                      const uint8_t *visible = nullptr) {
     MeshState transformed_state;
-    OrientTransformer camera(orientation);
+    const auto camera = [&](const math::Vector &v) {
+      return Scan::EndpointStart::orient(v, orientation.get());
+    };
     {
       HS_PROFILE(is_mesh_transform);
 #if HS_ENABLE_TEST_HOOKS

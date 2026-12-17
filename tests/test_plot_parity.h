@@ -191,7 +191,7 @@ inline void test_filter_pipeline_effect_properties() {
   check_parity_properties<HankinSolids>("HankinSolids");
   check_parity_properties<HopfFibration, TRAIL_PARITY_FRAMES,
                           trail_segment_window>("HopfFibration");
-  check_parity_properties<IslamicStars>("IslamicStars");
+  check_parity_properties<IslamicStars, 160>("IslamicStars");
   check_parity_properties<MeshFeedback>("MeshFeedback");
   check_parity_properties<MindSplatter, TRAIL_PARITY_FRAMES,
                           trail_segment_window>("MindSplatter");

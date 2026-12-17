@@ -289,21 +289,52 @@ struct EndpointStart {
   const uint16_t *ranks;        ///< Placed vertices before each byte of bits.
   size_t stored;                ///< Entries in vertices.
   math::Quaternion turn;        ///< From the last frame's camera to this one.
+  math::Quaternion camera{};    ///< Last frame's camera.
+  std::span<const Animation::RippleWave> waves{}; ///< Last frame's ripples.
+
+  /** @brief Orients recorded and replayed endpoints with identical rounding.
+   * @param model Ripple-displaced model vertex.
+   * @param camera Endpoint rotation.
+   * @return Vertex in the recorded camera. */
+  HS_O3_FN HS_NOINLINE_NOCLONE static math::Vector
+  orient(const math::Vector &model, const math::Quaternion &camera) {
+    return math::rotate(model, camera);
+  }
+
+  /** @brief Packs a unit endpoint, rounding ties away from zero.
+   * @param v Endpoint in the recorded camera.
+   * @return Packed direction. */
+  HS_HOT_INLINE static math::Snorm3 pack(const math::Vector &v) {
+    const auto component = [](float c) HS_HOT_INLINE {
+      return static_cast<int16_t>(c * math::Snorm3::SCALE +
+                                  (c < 0.0f ? -0.5f : 0.5f));
+    };
+    return {component(v.x), component(v.y), component(v.z)};
+  }
+
+  /** @brief Replays a missing endpoint in the recorded camera.
+   * @param model Undeformed model vertex.
+   * @return Packed direction in the recorded camera. */
+  HS_O3_FN HS_NOINLINE_NOCLONE math::Snorm3 replay(math::Vector model) const {
+    for (const auto &wave : waves)
+      model = RippleKernel::transform(model, wave);
+    return pack(orient(model, camera));
+  }
 
   /**
    * @brief A vertex's start, when the last frame recorded it.
    * @param i Vertex index.
-   * @param start Receives the vertex at the frame's start, in camera space.
+   * @param start Receives the packed vertex in the recorded camera.
    * @return Whether @p start was filled.
    */
-  HS_HOT_INLINE bool at(size_t i, math::Vector &start) const {
+  HS_HOT_INLINE bool at(size_t i, math::Snorm3 &start) const {
     const unsigned bits = visible[i / 8], bit = 1u << (i % 8);
     if (!(bits & bit))
       return false;
     const size_t rank = ranks[i / 8] + std::popcount(bits & (bit - 1));
     if (rank >= stored)
       return false;
-    start = math::rotate(vertices[rank].decode().normalized(), turn);
+    start = vertices[rank];
     return true;
   }
 };
@@ -317,7 +348,8 @@ struct EndpointStart {
  * ago and every active ripple stepped from the wave recorded then. Endpoints
  * are packed to snorm16, well inside HELD_VERTEX_ARC once renormalized. The
  * record takes its block from the arena's free bytes when first needed and
- * holds as many placed vertices as the block fits; the rest evaluate.
+ * holds as many placed vertices as the block fits. Missing vertices replay
+ * the same waves, camera and packing as the recorded endpoints.
  */
 struct EndpointHistory {
   static constexpr int MAX_RIPPLES = 8; ///< Most ripples a record holds.
@@ -337,7 +369,7 @@ struct EndpointHistory {
    * @param ripples The pool deforming the draw, stepped to the current frame.
    * @param camera The draw's camera at the current endpoint.
    * @param arena The arena record() took the block from.
-   * @param start Receives the endpoints and the turn between the cameras.
+   * @param start Receives a view valid until the next record or release.
    * @return Whether @p start was filled.
    */
   template <typename Pool>
@@ -357,8 +389,13 @@ struct EndpointHistory {
           now.center.y != then.center.y || now.center.z != then.center.z)
         return false;
     }
-    start = EndpointStart{vertices(), visible(), block, stored,
-                          camera.q * q.inverse()};
+    start = EndpointStart{vertices(),
+                          visible(),
+                          block,
+                          stored,
+                          camera.q * q.inverse(),
+                          q,
+                          {waves, static_cast<size_t>(ripple_count)}};
     return true;
   }
 
@@ -413,10 +450,6 @@ struct EndpointHistory {
     const size_t room = (words - fixed) / 3;
     math::Snorm3 *const out = vertices();
     uint8_t *const bits = visible();
-    // Unit vectors need no clamp; half away from zero rounds without libm.
-    const auto pack = [](float c) HS_HOT_INLINE {
-      return static_cast<int16_t>(c * 32767.0f + (c < 0.0f ? -0.5f : 0.5f));
-    };
     size_t rank = 0;
     for (size_t b = 0; b < bytes; ++b) {
       const unsigned byte = placed ? placed[b] : 0xffu;
@@ -427,8 +460,7 @@ struct EndpointHistory {
         if (!(byte & (1u << (i % 8))))
           continue;
         if (rank < room)
-          out[rank] = math::Snorm3{pack(endpoint[i].x), pack(endpoint[i].y),
-                                   pack(endpoint[i].z)};
+          out[rank] = EndpointStart::pack(endpoint[i]);
         ++rank;
       }
     }
@@ -622,8 +654,14 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
       continue;
     const float model_arc = plan.start[i] * MOTION_UNIT;
     math::Vector start;
-    if (!known || !known->at(i, start))
+    if (!known)
       start = capture_position(plan, path, ripples, camera, i, 0.0f);
+    else {
+      math::Snorm3 encoded;
+      if (!known->at(i, encoded))
+        encoded = known->replay(path.at(i, end_moment));
+      start = math::rotate(encoded.decode().normalized(), known->turn);
+    }
     const math::Vector &end = mesh.vertices[i];
     const float c = math::dot(start, end);
     min_cos = fminf(min_cos, c);

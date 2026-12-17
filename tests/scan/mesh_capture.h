@@ -535,7 +535,8 @@ inline void test_endpoint_history_start() {
   math::Vector endpoint[3];
   const auto place = [&] {
     for (size_t i = 0; i < 3; ++i)
-      endpoint[i] = camera(ripple_params_transform(source[i], pool.wave));
+      endpoint[i] = Scan::EndpointStart::orient(
+          ripple_params_transform(source[i], pool.wave), camera.q);
   };
   const uint8_t placed = 0b101;
   place();
@@ -558,13 +559,20 @@ inline void test_endpoint_history_start() {
   HS_EXPECT_EQ(start.stored, size_t{2});
   const auto before = pool.wave.during_step(0.0f);
   for (size_t i = 0; i < 3; ++i) {
-    math::Vector vertex;
-    HS_EXPECT_EQ(start.at(i, vertex), i != 1);
-    if (i != 1)
+    math::Snorm3 packed;
+    HS_EXPECT_EQ(start.at(i, packed), i != 1);
+    if (i != 1) {
+      const auto replay = start.replay(source[i]);
+      HS_EXPECT_EQ(packed.x, replay.x);
+      HS_EXPECT_EQ(packed.y, replay.y);
+      HS_EXPECT_EQ(packed.z, replay.z);
+      const auto vertex =
+          math::rotate(packed.decode().normalized(), start.turn);
       HS_EXPECT_LT(
           hs_test::chord_angle_between(
               vertex, camera(ripple_params_transform(source[i], before))),
           1e-4);
+    }
   }
 
   HS_EXPECT_FALSE(
@@ -626,7 +634,7 @@ inline void test_endpoint_history_start() {
   HS_EXPECT_TRUE(
       tight.start_of(&owner, 3, 21, pool, camera, scratch_arena_a, start));
   HS_EXPECT_EQ(start.stored, size_t{2});
-  math::Vector cut;
+  math::Snorm3 cut;
   HS_EXPECT_TRUE(start.at(1, cut));
   HS_EXPECT_FALSE(start.at(2, cut));
 
