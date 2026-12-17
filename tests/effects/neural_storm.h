@@ -11,7 +11,39 @@
 #include "effects/NeuralStorm.h"
 #include "tests/effects/fixture.h"
 
+#include <algorithm>
+#include <initializer_list>
+
 namespace hs_test::effects_tests {
+
+/** @brief Exposes walker, pulse, and appearance folders in panel order. */
+inline void test_neural_storm_parameter_groups() {
+  NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
+  fx.init();
+  const auto &parameters = fx.getParameters();
+  auto expect_group = [&](const ParameterGroup &group,
+                          std::initializer_list<const char *> names) {
+    for (const char *name : names) {
+      HS_CONTEXT(name);
+      const auto *parameter = parameters.find(name);
+      HS_EXPECT_TRUE(parameter && parameter->group);
+      if (parameter && parameter->group) {
+        HS_EXPECT_STREQ(parameter->group->name, group.name);
+        HS_EXPECT_STREQ(parameter->group->title, group.title);
+        HS_EXPECT_EQ(parameter->group->order, group.order);
+      }
+    }
+  };
+  HS_EXPECT_EQ(parameters.size(), size_t{16});
+  expect_group({"walkers-and-trails", "Walkers & Trails", 0},
+               {"Population", "Sensor Distance", "Sensor Angle", "Turn",
+                "Exploration", "Speed", "Diffusion", "Evaporation"});
+  expect_group({"sparks-and-pulses", "Sparks & Pulses", 1},
+               {"Threshold", "Spark Rate", "Refractory", "Surge"});
+  expect_group({"appearance", "Appearance", 2},
+               {"Hue", "Brightness", "Noise Frequency", "Noise Strength"});
+}
+
 /** @brief Probes the coupled simulation at frame boundaries. */
 struct NeuralStormWhiteBox {
   /** @brief New trails conduct a pulse that accelerates walkers on the next frame. */
@@ -28,6 +60,13 @@ struct NeuralStormWhiteBox {
     HS_EXPECT_EQ(total, 1536u * 1024);
     const auto &walker = fx.particles.pool[0];
     const auto START = walker.position;
+    const auto VIEW = fx.orientation.orient(math::Y_AXIS);
+    const unsigned TINT_SEED = walker.color_seed & 0xff00u;
+    const auto first = fx.particles.pool.begin();
+    HS_EXPECT_TRUE(std::any_of(first, first + fx.particles.active(),
+                               [TINT_SEED](const auto &p) {
+                                 return (p.color_seed & 0xff00u) != TINT_SEED;
+                               }));
     const int SOURCE = fx.nodes.lookup(START);
     HS_EXPECT_GE(fx.field.density(SOURCE), 1024);
     HS_EXPECT_NEAR(walker.velocity.magnitude(), .021f, 1e-6f);
@@ -35,6 +74,8 @@ struct NeuralStormWhiteBox {
                   [SOURCE](int node) { return node == SOURCE; });
     fx.draw_frame();
     fx.advance_display();
+    HS_EXPECT_LT(math::dot(VIEW, fx.orientation.orient(math::Y_AXIS)), .9999f);
+    HS_EXPECT_EQ(walker.color_seed & 0xff00u, TINT_SEED);
     HS_EXPECT_NEAR(walker.velocity.magnitude(), .021f + .9f * .026f, 1e-6f);
     HS_EXPECT_NEAR(math::dot(START, walker.position), cosf(.0444f), 2e-6f);
     HS_EXPECT_NEAR(math::dot(walker.velocity, walker.position), 0.f, 1e-6f);
@@ -45,10 +86,17 @@ struct NeuralStormWhiteBox {
 
   /** @brief Population edits preserve surviving paths and the shared field. */
   static void test_population() {
+    constexpr int MAX_POPULATION = 2364;
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
     fx.init();
+    const auto *population = fx.getParameters().find("Population");
+    HS_EXPECT_TRUE(population);
+    if (population)
+      HS_EXPECT_EQ(population->max, static_cast<float>(MAX_POPULATION));
     auto snapshot = fx.serialize_parameters();
-    for (int count : {2048, 256, 2048}) {
+    snapshot.params.population = MAX_POPULATION + 1;
+    HS_EXPECT_FALSE(fx.restore_parameters(snapshot));
+    for (int count : {MAX_POPULATION, 256, MAX_POPULATION}) {
       snapshot.params.population = static_cast<float>(count);
       HS_EXPECT_TRUE(fx.restore_parameters(snapshot));
       fx.draw_frame();
@@ -61,7 +109,21 @@ struct NeuralStormWhiteBox {
     uint32_t total = 0;
     for (int i = 0; i < ReactionGraph::RD_N; ++i)
       total += fx.field.density(i);
-    HS_EXPECT_GT(total, 2048u * 1024);
+    HS_EXPECT_GT(total, MAX_POPULATION * 1024u);
+  }
+
+  /** @brief Exposes independent frequency and strength controls for trail tint. */
+  static void test_noise_controls() {
+    NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
+    fx.init();
+    HS_EXPECT_EQ(fx.params.noise_frequency, 32.f);
+    HS_EXPECT_EQ(fx.params.noise_strength, .5f);
+    HS_EXPECT_EQ(fx.updateParameter("Noise Frequency", 56.0f),
+                 ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(fx.updateParameter("Noise Strength", 0.0f),
+                 ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(fx.params.noise_frequency, 56.0f);
+    HS_EXPECT_EQ(fx.params.noise_strength, 0.0f);
   }
 };
 } // namespace hs_test::effects_tests

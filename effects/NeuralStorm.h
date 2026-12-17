@@ -12,7 +12,9 @@
 #include "core/animation/chemotaxis.h"
 #include "core/control/choreography.h"
 #include "core/engine/engine.h"
+#include "core/math/scalar_noise.h"
 #include "core/platform/effect_identity.h"
+#include "core/render/filter/world_orient.h"
 #include "core/render/plot/point_route.h"
 #include "core/spatial/excitable_field.h"
 
@@ -36,6 +38,8 @@ struct NeuralStormParams {
   float surge = .026f;     ///< Additional arc at maximum excitation.
   float hue = 0;           ///< Palette rotation in turns.
   float brightness = 1;    ///< Master emission gain.
+  float noise_frequency = 32; ///< Noise scale over the walker seed range.
+  float noise_strength = .5f; ///< Noise displacement in the strand palette.
 };
 
 /** @brief A swarm that lays down its own conductive paths.
@@ -48,8 +52,9 @@ class NeuralStorm
   friend Base;
   friend struct hs_test::effects_tests::NeuralStormWhiteBox;
   using Base::params;
-  static constexpr int CAPACITY = 2048;
+  static constexpr int CAPACITY = 2364;
   static constexpr int HISTORY = 7;
+  static constexpr int TINT_SEED_COUNT = 256;
   static constexpr uint16_t DEPOSIT = 1024;
   static constexpr float MAX_SPEED = .03f;
   static constexpr float MAX_SURGE = .035f;
@@ -61,7 +66,7 @@ public:
       hs::effect_identities::NeuralStorm::VALUE; ///< Stable effect keys.
   static constexpr auto EFFECT_ID =
       EFFECT_IDENTITY.machine_id;                         ///< Canonical ID.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1; ///< Snapshot schema.
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 2; ///< Snapshot schema.
   static constexpr uint16_t PRESET_DWELL_FRAMES =
       240; ///< Frames between blends.
   /// Preset names in playback order.
@@ -82,10 +87,23 @@ public:
     SPLIT.configure();
     this->begin_choreography();
     this->register_described_params();
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+    static constexpr ParameterGroup WALKERS{"walkers-and-trails",
+                                            "Walkers & Trails", 0};
+    static constexpr ParameterGroup SPARKS{"sparks-and-pulses",
+                                           "Sparks & Pulses", 1};
+    static constexpr ParameterGroup APPEARANCE{"appearance", "Appearance", 2};
+    this->set_parameter_group_from(0, &WALKERS);
+    this->set_parameter_group_from(8, &SPARKS);
+    this->set_parameter_group_from(12, &APPEARANCE);
+#endif
     field.init(persistent_arena);
     nodes.build(persistent_arena, ReactionGraph::node_positions);
     particles.init(persistent_arena, 1, 0, 1200);
     particles.motion_cap = MAX_SPEED + MAX_SURGE;
+    this->timeline.add(0, Animation::RandomWalk<W>(
+                              orientation, math::Y_AXIS, walk_noise,
+                              Animation::RandomWalk<W>::Options::Languid()));
   }
 
   /** @brief Advances the network once and renders the moving filaments. */
@@ -118,15 +136,19 @@ public:
                1.05f),
         slider("turn", &Params::turn, "Turn", .05f, .85f),
         slider("exploration", &Params::exploration, "Exploration", 0, .65f),
+        slider("speed", &Params::speed, "Speed", .008f, MAX_SPEED),
         slider("diffusion", &Params::diffusion, "Diffusion", 0, .8f),
         slider("evaporation", &Params::evaporation, "Evaporation", .02f, .3f),
         slider("threshold", &Params::threshold, "Threshold", 0, 5),
         slider("spark_rate", &Params::spark_rate, "Spark Rate", 0, 5),
         slider("refractory", &Params::refractory, "Refractory", 0, 100),
-        slider("speed", &Params::speed, "Speed", .008f, MAX_SPEED),
         slider("surge", &Params::surge, "Surge", 0, MAX_SURGE),
         slider("hue", &Params::hue, "Hue", -.5f, .5f),
-        slider("brightness", &Params::brightness, "Brightness", 0, 1)};
+        slider("brightness", &Params::brightness, "Brightness", 0, 1),
+        slider("noise_frequency", &Params::noise_frequency, "Noise Frequency",
+               1, 128),
+        slider("noise_strength", &Params::noise_strength, "Noise Strength", 0,
+               1)};
   }
 
   /** @return Bindings for the preset controller. */
@@ -181,6 +203,9 @@ private:
   ReactionGraph::ExcitableField field;
   ReactionGraph::CubemapLUT nodes;
   Particles particles;
+  math::Orientation<> orientation;
+  FastNoiseLite walk_noise;
+  Filter::World::Orient orient{orientation};
   const HueRotateBase north = make_hue_rotate_base(Color4(208, 36, 255));
   const HueRotateBase south = make_hue_rotate_base(Color4(68, 34, 255));
   const HueRotateBase flash = make_hue_rotate_base(Color4(66, 251, 255));
@@ -198,9 +223,12 @@ private:
       const auto POSITION = math::random_vector();
       const auto AXIS = math::perpendicular_axis(POSITION);
       const float ANGLE = hs::rand_f(0, 2 * math::PI_F);
-      particles.spawn(
-          POSITION,
-          AXIS * cosf(ANGLE) + math::cross(POSITION, AXIS) * sinf(ANGLE), 0);
+      const auto TINT_SEED =
+          static_cast<uint16_t>(hs::rand_int(0, TINT_SEED_COUNT) << 8);
+      particles.spawn(POSITION,
+                      AXIS * cosf(ANGLE) +
+                          math::cross(POSITION, AXIS) * sinf(ANGLE),
+                      TINT_SEED);
       auto &p = particles.pool[particles.active() - 1];
       p.life = hs::rand_int(600, 1200);
       p.history.record(POSITION);
@@ -239,7 +267,7 @@ private:
                                               [] { return hs::rand_f(-1, 1); });
         const auto STATE = field.excitation(nodes.lookup(p.position));
         const float PULSE = ReactionGraph::Excitation::pulse(STATE);
-        p.color_seed = STATE;
+        p.color_seed = (p.color_seed & 0xff00u) | STATE;
         p.velocity = HEADING * (params.speed + params.surge * PULSE);
       }
     }
@@ -259,31 +287,40 @@ private:
    * @param canvas Current frame context. */
   HS_HOT_FLASH_MEMBER void render(Canvas &canvas) {
     HS_PROFILE(ns_render);
+    const math::RotationMatrix ROTATION(orient.placement().endpoint());
+    const math::RotationMatrix PREVIOUS_ROTATION(orient.placement().at(0).pose);
     const auto NORTH = hue_rotate(north, params.hue);
     const auto SOUTH = hue_rotate(south, params.hue);
     const auto FLASH = hue_rotate(flash, params.hue);
     const float GAIN = params.brightness * std::min(1.f, H / 90.f);
+    ScratchScope tint_storage(scratch_arena_a);
+    auto *tints = scratch_arena_a.allocate_n<float>(TINT_SEED_COUNT);
+    const float NOISE_STEP = params.noise_frequency / TINT_SEED_COUNT;
+    for (int i = 0; i < TINT_SEED_COUNT; ++i)
+      tints[i] =
+          params.noise_strength * (math::value_noise_1d(i * NOISE_STEP) - .5f);
     sink.prepare(canvas);
-    points.prepare(canvas, particles.motion_cap + .0001f);
+    points.prepare(canvas, particles.motion_cap + orient.sweep_arc() + .0001f);
     HS_PROFILE(ns_trails);
     points.plot_batch(sink, canvas, [&](auto emit) HS_SIZE_FLASH_MEMBER {
       for (int i = 0; i < particles.active(); ++i) {
         const auto &p = particles.pool[i];
         const auto PULSE = ReactionGraph::Excitation::pulse(
             static_cast<uint8_t>(p.color_seed));
-        const auto BASE = SOUTH.lerp(NORTH, .5f + .5f * p.position.y);
+        const float TINT = tints[p.color_seed >> 8];
+        const auto BASE = SOUTH.lerp(NORTH, .5f + .5f * p.position.y + TINT);
         const auto LIGHT = BASE.lerp(FLASH, PULSE);
         const float INTENSITY = GAIN * (.21f + .79f * PULSE);
         math::Vector end = p.position;
         for (int j = static_cast<int>(p.history_length()) - 2, age = 0; j >= 0;
              --j, ++age) {
           const auto PREVIOUS = p.history.get(j);
-          auto start = [&]() { return PREVIOUS; };
+          auto start = [&]() { return PREVIOUS_ROTATION.apply(PREVIOUS); };
           auto shade = [&]() {
             const float FADE = 1.f - static_cast<float>(age) / (HISTORY - 1);
             return Color4(LIGHT, INTENSITY * FADE * FADE);
           };
-          emit(end, start, shade);
+          emit(ROTATION.apply(end), start, shade);
           end = PREVIOUS;
         }
       }

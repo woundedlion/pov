@@ -20,8 +20,10 @@ void run_effect_case_mesh_seam_dark_sample_guards() {
 }
 
 void run_roster_cases() {
+  HS_RUN(run_case, test_neural_storm_parameter_groups);
   HS_RUN(run_case, NeuralStormWhiteBox::test_pulse_transport);
   HS_RUN(run_case, NeuralStormWhiteBox::test_population);
+  HS_RUN(run_case, NeuralStormWhiteBox::test_noise_controls);
   HS_RUN(run_case, FourStrokeStarsWhiteBox::test_screen_direction);
   HS_RUN(run_case, test_four_stroke_stars_fixed_geometry);
   HS_RUN(run_case, test_four_stroke_stars_skipped_window);
