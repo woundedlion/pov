@@ -258,8 +258,7 @@ render_band_split_flower(hs_test::StubEffect &fx, const PlanarShapeCase &flower,
   const math::Basis basis = math::make_basis(flower.orientation, math::X_AXIS);
   const math::Basis planar_basis = Plot::planar_chart_basis(
       math::get_antipode(basis, flower.radius).first.v);
-  const Color4 color(Pixel(65535, 65535, 65535), 0.3f);
-  auto shader = [&](const math::Vector &, Fragment &f) { f.color = color; };
+  auto shader = white_shader(0.3f);
   fx.set_clip(clip.y_start, clip.y_end, clip.x_start, clip.x_end);
   BandSplitFrame frame;
   {

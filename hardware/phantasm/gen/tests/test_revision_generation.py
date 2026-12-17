@@ -28,7 +28,9 @@ import sexp  # noqa: E402
 import shorts  # noqa: E402
 from kicad_common import F, export_netlist, kicad_cli  # noqa: E402
 from committed_boards import committed_board, committed_project  # noqa: E402
-from constraints import GENERATION_REVISIONS, GROUND_PLANE_LAYERS, NEW_LAYOUT_RULES  # noqa: E402
+from constraints import (  # noqa: E402
+    GENERATION_REVISIONS, GROUND_PLANE_LAYERS, NEW_LAYOUT_RULES, SCHEMATIC_REVISIONS,
+)
 from courtyard_bounds import courtyard_box  # noqa: E402
 from pin_landing import dangling_pins  # noqa: E402
 from kicad_env import (  # noqa: E402
@@ -226,9 +228,16 @@ class PrototypeContractTests(unittest.TestCase):
         self.assertEqual(result, 2)
         self.assertIn("rev_12.kicad_sch: schematic revision 1.2 does not match requested 1.3",
                       error.getvalue())
-        with contextlib.redirect_stderr(io.StringIO()):
+        with contextlib.redirect_stderr(io.StringIO()) as error:
             result = shorts.main(["--revision", "1.3", str(committed_project("1.2") / "phantasm.kicad_sch")])
         self.assertEqual(result, 2)
+        self.assertIn("schematic revision 1.2 does not match requested 1.3", error.getvalue())
+
+    def test_shorts_accepts_matching_schematic_revisions(self):
+        for revision in SCHEMATIC_REVISIONS:
+            with self.subTest(revision=revision), contextlib.redirect_stdout(io.StringIO()):
+                path = committed_project(revision) / "phantasm.kicad_sch"
+                self.assertEqual(shorts.main(["--revision", revision, str(path)]), 0)
 
     def test_committed_board_matches_differential_electrical_partition(self):
         self.assertTrue(check.check(committed_board_nets("1.3"), "1.3"))

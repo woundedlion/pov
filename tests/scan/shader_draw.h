@@ -84,6 +84,21 @@ inline void test_shader_constant_fills_canvas() {
 }
 
 /**
+ * @brief Selects the leading half of each column.
+ * @details The 2x2 grid samples phases 0.25 and 0.75, giving half coverage.
+ * @tparam W Canvas width in columns.
+ * @param v Sample direction.
+ * @return Whether the sample is opaque.
+ */
+template <int W> inline bool in_leading_half_column(const math::Vector &v) {
+  float theta = std::atan2(v.z, v.x);
+  if (theta < 0.0f)
+    theta += math::TWO_PI_F;
+  const float phase = theta * W / math::TWO_PI_F;
+  return phase - std::floor(phase) < 0.5f;
+}
+
+/**
  * @brief Verifies SAMPLES==4 SSAA premultiplies each sub-sample before averaging.
  */
 inline void test_shader_ssaa_premultiplies_partial_coverage() {
@@ -91,15 +106,8 @@ inline void test_shader_ssaa_premultiplies_partial_coverage() {
   hs_test::StubEffect fx(W, H);
   {
     Canvas c(fx);
-    // Opacity keys on sub-sample position: the 2x2 grid's +/-0.25 px x-offsets
-    // land at theta-grid phase 0.25 vs 0.75, so two of four samples are opaque.
     Scan::Shader::draw<W, H, 4>(c, [](const math::Vector &v) -> Color4 {
-      float theta = std::atan2(v.z, v.x);
-      if (theta < 0.0f)
-        theta += 2.0f * math::PI_F;
-      float g = theta * W / (2.0f * math::PI_F);
-      float frac = g - std::floor(g);
-      bool opaque = frac < 0.5f;
+      const bool opaque = in_leading_half_column<W>(v);
       return opaque ? Color4(Pixel(60000, 0, 0), 1.0f)
                     : Color4(Pixel(0, 0, 0), 0.0f);
     });
@@ -174,11 +182,7 @@ inline void test_shader_split_ssaa_averages_subsamples() {
         c,
         [&](const math::Vector &v, Fragment &f) {
           ++fragment_calls;
-          float theta = std::atan2(v.z, v.x);
-          if (theta < 0.0f)
-            theta += 2.0f * math::PI_F;
-          float g = theta * W / (2.0f * math::PI_F);
-          bool opaque = (g - std::floor(g)) < 0.5f;
+          const bool opaque = in_leading_half_column<W>(v);
           // Green carries the vertex seed: a sub-fragment that missed it reads 0.
           f.color = opaque
                         ? Color4(Pixel(0, static_cast<uint16_t>(f.v0), 0), 1.0f)

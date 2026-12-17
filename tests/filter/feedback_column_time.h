@@ -237,7 +237,6 @@ inline void test_feedback_column_time_reads() {
 /** @brief A whole hue turn per frame rotates fractional-time samples. */
 inline void test_feedback_fractional_hue_turn() {
   constexpr int W = 288, H = 32;
-  using Table = Filter::Pixel::FeedbackFadeTable;
   using Terminal = Filter::Pixel::Feedback<W, H>;
   const ScopedTemporalSampling sampling(true);
   ScopedArenaSplit split(1u << 20, 1u << 18, DEFAULT_SCRATCH_B_SIZE);
@@ -264,12 +263,11 @@ inline void test_feedback_fractional_hue_turn() {
   }
   effect.advance_display();
 
-  ScratchScope scope(scratch_arena_a);
-  Table table;
-  const auto view = table.acquire(style, scope.get_arena());
-  const Pixel expected = ::Feedback::hue_fade_apply(
-      view.hue_k + Table::level(0.75f) * Table::MATRIX, source.r, source.g,
-      source.b);
+  float k[9];
+  hue_rotate_lms_matrix(0.0f, -1.0f, k);
+  ::Feedback::scale_hue_matrix(k, expf(-1.5f), k);
+  const Pixel expected =
+      ::Feedback::hue_fade_apply(k, source.r, source.g, source.b);
   const Pixel actual = effect.get_pixel(24, H / 2);
   HS_EXPECT_NEAR(actual.r, expected.r, 8.0f);
   HS_EXPECT_NEAR(actual.g, expected.g, 8.0f);

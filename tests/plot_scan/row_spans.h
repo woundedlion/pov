@@ -10,6 +10,7 @@
 #include "core/render/filter/screen_direct_aa_sink.h"
 #include "core/render/plot/contour_layout.h"
 #include "tests/plot_scan/fixture.h"
+#include "tests/plot_scan/raster_fixture.h"
 #include "tests/plot_scan/sampling_fixture.h"
 
 namespace hs_test {
@@ -229,9 +230,7 @@ inline void test_planar_star_cap_keeps_aa_row() {
             points, Render::Star(basis, RADIUS, SIDES));
         Filter::Screen::DirectAntiAliasSink<W, H> sink;
         sink.prepare(canvas);
-        auto shade = [](const math::Vector &, Fragment &fragment) {
-          fragment.color = Color4(Pixel(65535, 65535, 65535), 1.0f);
-        };
+        auto shade = white_shader(1.0f);
         Plot::rasterize<W, H, Plot::PLANAR_CHORD_RASTER_CONFIG>(
             sink, canvas, points, shade,
             {.projection = Plot::RasterProjection::planar(basis),

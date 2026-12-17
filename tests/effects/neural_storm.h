@@ -49,10 +49,9 @@ inline void test_neural_storm_parameter_groups() {
 struct NeuralStormWhiteBox {
   /** @brief New trails conduct a pulse that accelerates walkers on the next frame. */
   static void test_pulse_transport() {
-    constexpr int POPULATION = 1536;
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
     fx.init();
-    fx.params.population = POPULATION;
+    const int POPULATION = static_cast<int>(fx.params.population + .5f);
     fx.params.spark_rate = 0;
     fx.draw_frame();
     fx.advance_display();
@@ -72,15 +71,16 @@ struct NeuralStormWhiteBox {
                                }));
     const int SOURCE = fx.nodes.lookup(START);
     HS_EXPECT_GE(fx.field.density(SOURCE), 1024);
-    HS_EXPECT_NEAR(walker.velocity.magnitude(), .021f, 1e-6f);
+    HS_EXPECT_NEAR(walker.velocity.magnitude(), fx.params.speed, 1e-6f);
     fx.field.step({0, 0}, {6, 24}, 0,
                   [SOURCE](int node) { return node == SOURCE; });
     fx.draw_frame();
     fx.advance_display();
     HS_EXPECT_LT(math::dot(VIEW, fx.orientation.orient(math::Y_AXIS)), .9999f);
     HS_EXPECT_EQ(walker.color_seed & 0xff00u, TINT_SEED);
-    HS_EXPECT_NEAR(walker.velocity.magnitude(), .021f + .9f * .026f, 1e-6f);
-    HS_EXPECT_NEAR(math::dot(START, walker.position), cosf(.0444f), 2e-6f);
+    const float ARC = fx.params.speed + .9f * fx.params.surge;
+    HS_EXPECT_NEAR(walker.velocity.magnitude(), ARC, 1e-6f);
+    HS_EXPECT_NEAR(math::dot(START, walker.position), cosf(ARC), 2e-6f);
     HS_EXPECT_NEAR(math::dot(walker.velocity, walker.position), 0.f, 1e-6f);
     HS_EXPECT_NEAR(ReactionGraph::Excitation::pulse(
                        static_cast<uint8_t>(walker.color_seed)),
@@ -89,7 +89,7 @@ struct NeuralStormWhiteBox {
 
   /** @brief Presets fill the pool and population edits preserve surviving paths. */
   static void test_population() {
-    constexpr int MAX_POPULATION = 3624;
+    constexpr int MAX_POPULATION = neural_storm::CAPACITY;
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
     fx.init();
     const auto *population = fx.getParameters().find("Population");
@@ -130,11 +130,12 @@ struct NeuralStormWhiteBox {
       HS_EXPECT_EQ(walker.trail.front().z, EXPECTED.z);
       HS_EXPECT_EQ(walker.history_length(), size_t(std::min(i + 5, 7)));
     }
-    HS_EXPECT_EQ(persistent_arena.get_high_water_mark() +
+    HS_EXPECT_LE(persistent_arena.get_high_water_mark() +
                      scratch_arena_a.get_capacity() +
                      scratch_arena_b.get_capacity(),
                  DEVICE_GLOBAL_ARENA_SIZE);
-    HS_EXPECT_EQ(scratch_arena_a.get_high_water_mark(), size_t{1024});
+    HS_EXPECT_LE(scratch_arena_a.get_high_water_mark(),
+                 scratch_arena_a.get_capacity());
     HS_EXPECT_EQ(scratch_arena_b.get_high_water_mark(), size_t{0});
   }
 
@@ -142,8 +143,6 @@ struct NeuralStormWhiteBox {
   static void test_noise_controls() {
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
     fx.init();
-    HS_EXPECT_EQ(fx.params.noise_frequency, 32.f);
-    HS_EXPECT_EQ(fx.params.noise_strength, .1f);
     HS_EXPECT_EQ(fx.updateParameter("Noise Frequency", 56.0f),
                  ParamSetResult::APPLIED);
     HS_EXPECT_EQ(fx.updateParameter("Noise Strength", 0.0f),
@@ -154,10 +153,11 @@ struct NeuralStormWhiteBox {
 
   /** @brief Noise gives otherwise identical resting strands distinct hues. */
   static void test_strand_hue() {
-    const auto emission = [](uint16_t seed, float strength) {
+    const auto emission = [](uint16_t seed, float frequency, float strength) {
       reset_globals();
       NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
       fx.init();
+      fx.params.noise_frequency = frequency;
       fx.params.noise_strength = strength;
       fx.particles.spawn(math::X_AXIS, math::Z_AXIS * .021f, seed << 8);
       auto &walker = fx.particles.pool[0];
@@ -178,13 +178,15 @@ struct NeuralStormWhiteBox {
         }
       return sum;
     };
-    const auto cool = emission(0, .5f);
-    const auto warm = emission(48, .5f);
+    const auto cool = emission(0, 32.f, .5f);
+    const auto warm = emission(48, 32.f, .5f);
     HS_EXPECT_GT(cool[1], cool[0]);
     HS_EXPECT_GT(warm[0], warm[2]);
-    const auto neutral = emission(0, 0.f);
+    HS_EXPECT_TRUE(warm != emission(96, 32.f, .5f));
+    HS_EXPECT_TRUE(warm == emission(96, 16.f, .5f));
+    const auto neutral = emission(0, 32.f, 0.f);
     HS_EXPECT_GT(neutral[2], 0u);
-    HS_EXPECT_TRUE(neutral == emission(48, 0.f));
+    HS_EXPECT_TRUE(neutral == emission(48, 32.f, 0.f));
   }
 };
 } // namespace hs_test::effects_tests

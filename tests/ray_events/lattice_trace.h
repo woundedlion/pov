@@ -263,6 +263,30 @@ inline void test_octet_distant_center_periodicity() {
   }
 }
 
+/** @brief Shell preparation rejects tiny cells and disables wide-footprint marching. */
+inline void test_shell_prepare_rejects_tiny_cells_and_declines_wide_march() {
+  namespace Trace = SDF::LatticeTrace;
+  TraceFixture fixture;
+  SDF::ShellLayerStorage layers;
+  auto &shells = fixture.settings;
+  shells.shell_layers = &layers;
+  shells.geometry = Trace::Geometry::SHELLS;
+  shells.radial_start = 1.0f;
+  shells.far_distance = 1.0f;
+  shells.pixel_half_angle = .1f;
+  shells.cell_size = 1e-11f;
+  HS_EXPECT_FALSE(Trace::prepare(shells).valid);
+  shells.domain = Raycast::SamplingDomain::SLICE_4D;
+  shells.cell_size = .25f;
+  shells.shell_radius = .32f;
+  shells.aa_strength = 2.0f;
+  shells.far_distance = 16.0f;
+  shells.pixel_half_angle = math::PI_F / 144.0f;
+  const auto wide = Trace::prepare(shells);
+  HS_EXPECT_TRUE(wide.valid);
+  HS_EXPECT_FALSE(wide.periodic_shells.march);
+}
+
 /** @brief Non-positive and NaN wire radii invalidate octets but not shells. */
 inline void test_lattice_prepare_validates_wire_radius_per_geometry() {
   namespace Trace = SDF::LatticeTrace;
@@ -270,24 +294,6 @@ inline void test_lattice_prepare_validates_wire_radius_per_geometry() {
   SDF::ShellLayerStorage layers;
   Trace::Settings &settings = fixture.settings;
   settings.shell_layers = &layers;
-  {
-    auto shells = settings;
-    shells.geometry = Trace::Geometry::SHELLS;
-    shells.radial_start = 1.0f;
-    shells.far_distance = 1.0f;
-    shells.pixel_half_angle = .1f;
-    shells.cell_size = 1e-11f;
-    HS_EXPECT_FALSE(Trace::prepare(shells).valid);
-    shells.domain = Raycast::SamplingDomain::SLICE_4D;
-    shells.cell_size = .25f;
-    shells.shell_radius = .32f;
-    shells.aa_strength = 2.0f;
-    shells.far_distance = 16.0f;
-    shells.pixel_half_angle = math::PI_F / 144.0f;
-    const auto wide = Trace::prepare(shells);
-    HS_EXPECT_TRUE(wide.valid);
-    HS_EXPECT_FALSE(wide.periodic_shells.march);
-  }
   for (const auto domain : {Raycast::SamplingDomain::SPATIAL_3D,
                             Raycast::SamplingDomain::SLICE_4D}) {
     settings.domain = domain;

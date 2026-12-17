@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <set>
 #include <string_view>
 
 #include "tests/shader_chain_fixture.h"
@@ -304,7 +305,7 @@ inline void test_shader_chain_projection_frame_policy() {
   expect_project_frame_policy<In::Op::ProjectIcosahedral>();
 }
 
-/** @brief Cubed-sphere projection obeys its frame policy and stays seam-free. */
+/** @brief Cubed-sphere projection respects the frame, layout and selected solid. */
 inline void test_shader_chain_cubed_sphere_projection() {
   using Model = In::Op::ProjectCubedSphere;
   using OpParams = Model::Params;
@@ -362,6 +363,31 @@ inline void test_shader_chain_cubed_sphere_projection() {
           }
           HS_EXPECT_NEAR(fa, fb, 0.05f);
         });
+  }
+
+  params.coordinate_scale = 2.0f;
+  for (uint8_t solid = 0; solid < std::size(Pattern::QUAD_GRID_SOLID_IDS);
+       ++solid) {
+    HS_CONTEXT("solid", static_cast<int>(solid));
+    params.solid = solid;
+    const auto prepared = Model::prepare(ctx, params, {});
+    const auto *table =
+        Pattern::quad_solid_table(static_cast<Pattern::QuadGridSolid>(solid));
+    HS_EXPECT_EQ(table == nullptr, solid == 0);
+    std::set<uint32_t> regions;
+    constexpr int SAMPLES = 1024;
+    for (int i = 0; i < SAMPLES; ++i) {
+      const auto direction = math::fib_spiral(SAMPLES, 0.37f, i);
+      const auto expected = Pattern::project_quad_solid_face(direction, table);
+      const auto actual = Model::project(direction, params, prepared);
+      HS_EXPECT_NEAR(actual.coords.re, expected.u * params.coordinate_scale,
+                     1e-6f);
+      HS_EXPECT_NEAR(actual.coords.im, expected.v * params.coordinate_scale,
+                     1e-6f);
+      HS_EXPECT_EQ(actual.provenance.region_id, expected.face);
+      regions.insert(actual.provenance.region_id);
+    }
+    HS_EXPECT_EQ(regions.size(), table ? size_t{table->quad_count} : size_t{6});
   }
 }
 

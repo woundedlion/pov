@@ -1178,6 +1178,51 @@ template <typename Position> struct PolarFaceCase {
   }
 };
 
+/** @brief Spinning star with alternating polar displacements. */
+struct PolarStarMotion {
+  size_t count; ///< Vertex count.
+  float notch;  ///< Notch angle from the pole in radians.
+  float tip;    ///< Tip angle from the pole in radians.
+  float spin;   ///< Azimuth change over the frame in radians.
+  float wobble; ///< Polar displacement amplitude in radians.
+  bool north;   ///< True for the northern hemisphere.
+
+  /** @brief Samples the star's spin.
+   * @param i Vertex index.
+   * @param u Frame fraction.
+   * @return Azimuth in radians. */
+  float azimuth(size_t i, float u) const {
+    return math::TWO_PI_F * static_cast<float>(i) / count + spin * (u - 1.0f);
+  }
+
+  /** @brief Samples the star's wobble.
+   * @param i Vertex index.
+   * @param u Frame fraction.
+   * @return Angle from the pole in radians. */
+  float polar(size_t i, float u) const {
+    return (i % 2 ? notch : tip) +
+           wobble * (u - 1.0f) * (i % 4 < 2 ? 1.0f : -1.0f);
+  }
+
+  /** @brief Places a vertex around the selected pole.
+   * @param angle Azimuth in radians.
+   * @param radius Angle from the pole in radians.
+   * @return Unit direction. */
+  math::Vector place(float angle, float radius) const {
+    const float y = cosf(radius);
+    return math::Vector(sinf(radius) * cosf(angle), north ? y : -y,
+                        sinf(radius) * sinf(angle));
+  }
+
+  /** @brief Samples a moving star vertex.
+   * @param i Vertex index.
+   * @param u Frame fraction.
+   * @return Unit direction. */
+  math::Vector operator()(size_t i, float u) const {
+    return place(azimuth(i, u), polar(i, u));
+  }
+};
+
 /**
  * @brief A face around a pole draws each column pair as the face stood at
  *        the pair's sweep time.
@@ -1203,17 +1248,10 @@ inline void check_polar_face_sweep(size_t points, float notch, bool north,
   HS_CONTEXT("star points", static_cast<long long>(points));
   HS_CONTEXT("north", north ? 1 : 0);
   const size_t count = 2 * points;
+  const PolarStarMotion star{count, notch, TIP, SPIN, WOBBLE, north};
   const auto position = [&](size_t i, float u) {
-    const float azimuth =
-        math::TWO_PI_F * static_cast<float>(i) / count + SPIN * (u - 1.0f);
-    const float polar =
-        grow ? (i % 2 ? notch : TIP) * u
-             : (i % 2 ? notch : TIP) +
-                   WOBBLE * (u - 1.0f) * (i % 4 < 2 ? 1.0f : -1.0f);
-    const float y = cosf(polar);
-    return math::rotate(math::Vector(sinf(polar) * cosf(azimuth),
-                                     north ? y : -y,
-                                     sinf(polar) * sinf(azimuth)),
+    const float polar = grow ? star.polar(i, 1.0f) * u : star.polar(i, u);
+    return math::rotate(star.place(star.azimuth(i, u), polar),
                         math::make_rotation(math::Vector(0, 0, 1), tilt));
   };
   const math::Quaternion to =
@@ -1427,15 +1465,7 @@ inline void check_polar_face_windows(size_t points, float notch, bool north,
   HS_CONTEXT("star points", static_cast<long long>(points));
   HS_CONTEXT("north", north ? 1 : 0);
   const size_t count = 2 * points;
-  const auto position = [&](size_t i, float u) {
-    const float azimuth =
-        math::TWO_PI_F * static_cast<float>(i) / count + SPIN * (u - 1.0f);
-    const float polar = (i % 2 ? notch : TIP) +
-                        WOBBLE * (u - 1.0f) * (i % 4 < 2 ? 1.0f : -1.0f);
-    const float y = cosf(polar);
-    return math::Vector(sinf(polar) * cosf(azimuth), north ? y : -y,
-                        sinf(polar) * sinf(azimuth));
-  };
+  const PolarStarMotion position{count, notch, TIP, SPIN, WOBBLE, north};
   const math::Quaternion to =
       math::make_rotation(math::Vector(0.3f, 0.2f, 0.9f).normalized(), turn);
   const float reach = SPIN * sinf(TIP) + WOBBLE;

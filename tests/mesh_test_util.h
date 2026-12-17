@@ -186,17 +186,27 @@ inline bool check_indices_in_range(const PolyMesh &m) {
 /**
  * @brief Visits each directed edge in packed face-loop order.
  * @param m Mesh supplying the face loops.
+ * @param visit Callback receiving the start and end vertex indices.
+ */
+template <typename Fn>
+inline void for_each_face_edge_index(const PolyMesh &m, Fn visit) {
+  size_t offset = 0;
+  for (const int count : m.face_counts) {
+    for (int index = 0; index < count; ++index)
+      visit(m.faces[offset + index], m.faces[offset + (index + 1) % count]);
+    offset += count;
+  }
+}
+
+/**
+ * @brief Visits each directed edge in packed face-loop order.
+ * @param m Mesh supplying the face loops.
  * @param visit Callback receiving the edge's endpoint vertices.
  */
 template <typename Fn>
 inline void for_each_face_edge(const PolyMesh &m, Fn visit) {
-  size_t offset = 0;
-  for (const int count : m.face_counts) {
-    for (int index = 0; index < count; ++index)
-      visit(m.vertices[m.faces[offset + index]],
-            m.vertices[m.faces[offset + (index + 1) % count]]);
-    offset += count;
-  }
+  for_each_face_edge_index(
+      m, [&](uint16_t u, uint16_t v) { visit(m.vertices[u], m.vertices[v]); });
 }
 
 /**
@@ -534,23 +544,10 @@ inline int count_same_direction_edge_violations(const PolyMesh &m) {
   struct DirEdge {
     uint16_t u, v;
   };
-  size_t total_edges = 0;
-  for (size_t i = 0; i < m.face_counts.size(); ++i)
-    total_edges += m.face_counts[i];
-
   std::vector<DirEdge> edges;
-  edges.reserve(total_edges);
-
-  size_t offset = 0;
-  for (size_t fi = 0; fi < m.face_counts.size(); ++fi) {
-    int count = m.face_counts[fi];
-    for (int k = 0; k < count; ++k) {
-      uint16_t u = m.faces[offset + k];
-      uint16_t v = m.faces[offset + (k + 1) % count];
-      edges.push_back({u, v});
-    }
-    offset += count;
-  }
+  edges.reserve(m.faces.size());
+  for_each_face_edge_index(
+      m, [&](uint16_t u, uint16_t v) { edges.push_back({u, v}); });
 
   std::sort(edges.begin(), edges.end(), [](const DirEdge &a, const DirEdge &b) {
     return a.u != b.u ? a.u < b.u : a.v < b.v;
@@ -607,18 +604,8 @@ inline void check_basic_invariants(const PolyMesh &m) {
 inline void check_euler_characteristic_two(const PolyMesh &m) {
   std::vector<std::pair<uint16_t, uint16_t>> edges;
   edges.reserve(m.faces.size());
-  size_t offset = 0;
-  for (size_t fi = 0; fi < m.face_counts.size(); ++fi) {
-    int count = m.face_counts[fi];
-    for (int k = 0; k < count; ++k) {
-      uint16_t u = m.faces[offset + k];
-      uint16_t v = m.faces[offset + (k + 1) % count];
-      if (u > v)
-        std::swap(u, v);
-      edges.push_back({u, v});
-    }
-    offset += count;
-  }
+  for_each_face_edge_index(
+      m, [&](uint16_t u, uint16_t v) { edges.push_back(std::minmax(u, v)); });
   std::sort(edges.begin(), edges.end());
 
   int e = 0;

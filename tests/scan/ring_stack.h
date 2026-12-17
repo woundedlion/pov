@@ -189,11 +189,10 @@ inline void test_swept_ring_stack_boundary_is_conservative() {
   hs::Pcg32 rng(0x5e27a19bu);
   int supported_hits = 0, unmarked_knots = 0;
   for (int trial = 0; trial < 64; ++trial) {
-    const math::Vector axis =
-        math::Vector(2.0f * hs_test::rand_uniform(rng, 0.0f, 1.0f) - 1.0f,
-                     0.2f + hs_test::rand_uniform(rng, 0.0f, 1.0f),
-                     2.0f * hs_test::rand_uniform(rng, 0.0f, 1.0f) - 1.0f)
-            .normalized();
+    const float x = 2.0f * hs_test::rand_uniform(rng, 0.0f, 1.0f) - 1.0f;
+    const float y = 0.2f + hs_test::rand_uniform(rng, 0.0f, 1.0f);
+    const float z = 2.0f * hs_test::rand_uniform(rng, 0.0f, 1.0f) - 1.0f;
+    const math::Vector axis = math::Vector(x, y, z).normalized();
     const auto basis = math::make_basis(
         math::make_rotation(axis, math::TWO_PI_F *
                                       hs_test::rand_uniform(rng, 0.0f, 1.0f)),

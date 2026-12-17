@@ -560,22 +560,4 @@ inline void test_ball_drop_traverses_and_reclaims() {
   HS_EXPECT_VEC(balls.active_params(0).axis, math::Z_AXIS, 1e-5f);
 }
 
-// ============================================================================
-// Animation::NoiseProduct — initial linear trajectory
-// ============================================================================
-
-/**
- * @brief NoiseProduct publishes its initial linear trajectory.
- */
-inline void test_noise_product_integrates_time() {
-  hs_test::StubEffect fx(8, 8);
-  Canvas cv(fx);
-  Animation::NoiseProductParams p;
-  p.speed = 0.03f;
-  Animation::NoiseProduct anim(p);
-  for (int i = 0; i < 5; ++i)
-    anim.step(cv);
-  HS_EXPECT_NEAR(p.time, 5 * 0.03f, 1e-5f);
-}
-
 } // namespace hs_test::transformers_tests

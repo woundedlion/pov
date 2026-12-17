@@ -295,13 +295,8 @@ template <int W, int H>
 inline void check_wireframe_pixels_on_edges(PolyMesh &mesh) {
   configure_arenas_default();
   std::set<std::pair<uint16_t, uint16_t>> edges;
-  size_t offset = 0;
-  for (const size_t count : mesh.face_counts) {
-    for (size_t i = 0; i < count; ++i)
-      edges.insert(std::minmax(mesh.faces[offset + i],
-                               mesh.faces[offset + (i + 1) % count]));
-    offset += count;
-  }
+  for_each_face_edge_index(
+      mesh, [&](uint16_t u, uint16_t v) { edges.insert(std::minmax(u, v)); });
   HS_EXPECT_EQ(edges.size(),
                mesh.vertices.size() + mesh.face_counts.size() - 2);
 

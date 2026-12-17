@@ -408,11 +408,11 @@ inline float octet4_segment_reference(const math::Vec4 &p) {
   return best;
 }
 
-/** @brief Computes the nearest 4D octet edge offset. */
+/** @brief Computes a nearest 4D octet edge offset and all tied features. */
 template <bool Normalized = false>
 inline math::Vec4 octet4_offset_reference(const SDF::OctetFramework4 &geometry,
                                           const math::Vec4 &p,
-                                          uint32_t &feature) {
+                                          std::array<bool, 12> &nearest) {
   const float scale =
       Normalized ? 1.0f : SDF::OctetFramework4::HALF_CUBE * geometry.cell_size;
   const float inverse_scale = 1.0f / scale;
@@ -424,7 +424,7 @@ inline math::Vec4 octet4_offset_reference(const SDF::OctetFramework4 &geometry,
   }
   float best = INFINITY;
   uint32_t pair = 0;
-  feature = 0;
+  std::array<float, 12> distances_squared{};
   for (int i = 0; i < 4; ++i)
     for (int j = i + 1; j < 4; ++j)
       for (int sign : {-1, 1}) {
@@ -462,11 +462,35 @@ inline math::Vec4 octet4_offset_reference(const SDF::OctetFramework4 &geometry,
           offset[j] = -0.5f * sign * along;
           for (int k = 0; k < 4; ++k)
             result[k] = offset[k] * scale;
-          feature = pair;
         }
-        ++pair;
+        distances_squared[pair++] = squared;
       }
+  constexpr float ROUNDING = 4 * std::numeric_limits<float>::epsilon();
+  for (size_t i = 0; i < nearest.size(); ++i)
+    nearest[i] = distances_squared[i] <= best + ROUNDING;
   return result;
+}
+
+/** @brief Tests strut membership in lattice units. */
+inline bool octet4_on_strut(math::Vec4 point, uint32_t feature) {
+  uint32_t pair = 0;
+  for (int i = 0; i < 4; ++i)
+    for (int j = i + 1; j < 4; ++j, ++pair) {
+      if (feature / 2 != pair)
+        continue;
+      // Slide along the strut to the lattice vertex with coordinate j zero.
+      point[i] -= (feature & 1u) ? point[j] : -point[j];
+      point[j] = 0.0f;
+      float sum = 0.0f;
+      for (int k = 0; k < 4; ++k) {
+        const float rounded = roundf(point[k]);
+        if (fabsf(point[k] - rounded) > 4e-6f)
+          return false;
+        sum += rounded;
+      }
+      return fmodf(sum, 2.0f) == 0.0f;
+    }
+  return false;
 }
 
 /** @brief Four-dimensional octet edges preserve parity and symmetry. */
@@ -550,20 +574,29 @@ inline void test_octet4_edges_parity_and_symmetry() {
 inline void test_octet4_nearest_edge_matches_line_search() {
   SDF::OctetFramework4 geometry;
   const auto verify = [&]<bool Normalized>(const math::Vec4 &point) {
-    uint32_t expected_feature;
+    std::array<bool, 12> nearest{};
     uint32_t feature;
     uint32_t sample_feature;
     const auto expected =
-        octet4_offset_reference<Normalized>(geometry, point, expected_feature);
+        octet4_offset_reference<Normalized>(geometry, point, nearest);
     const auto offset = geometry.edge_query<true, Normalized>(point, feature);
     const float distance =
         geometry.edge_query<false, Normalized>(point, sample_feature);
     HS_EXPECT_NEAR(math::magnitude(offset), math::magnitude(expected), 4e-6f);
     HS_EXPECT_NEAR(distance, math::magnitude(expected), 4e-6f);
-    HS_EXPECT_EQ(sample_feature, expected_feature);
-    HS_EXPECT_EQ(feature, expected_feature);
-    for (int axis = 0; axis < 4; ++axis)
-      HS_EXPECT_NEAR(offset[axis], expected[axis], Normalized ? 0.0f : 4e-6f);
+    HS_EXPECT_EQ(sample_feature, feature);
+    HS_EXPECT_TRUE(feature < nearest.size() && nearest[feature]);
+    math::Vec4 foot;
+    for (int axis = 0; axis < 4; ++axis) {
+      foot[axis] = point[axis] - offset[axis];
+      if constexpr (!Normalized)
+        foot[axis] = (foot[axis] - geometry.origin[axis]) /
+                     (SDF::OctetFramework4::HALF_CUBE * geometry.cell_size);
+    }
+    HS_EXPECT_TRUE(octet4_on_strut(foot, feature));
+    if (std::count(nearest.begin(), nearest.end(), true) == 1)
+      for (int axis = 0; axis < 4; ++axis)
+        HS_EXPECT_NEAR(offset[axis], expected[axis], Normalized ? 0.0f : 4e-6f);
   };
   for (int x = -8; x <= 8; ++x)
     for (int y = -8; y <= 8; ++y)

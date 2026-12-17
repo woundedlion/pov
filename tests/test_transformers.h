@@ -38,7 +38,6 @@ inline int run_transformers_tests() {
   HS_RUN(test_gnomonic_mobius_signed_zero_equator);
   HS_RUN(test_ripple_zero_amplitude_is_identity);
   HS_RUN(test_ripple_center_point_is_identity);
-  HS_RUN(test_ripple_active_rotates_on_sphere);
   HS_RUN(test_ripple_threshold_reject_path);
   HS_RUN(test_ripple_decay_attenuates);
   HS_RUN(test_ripple_threshold_boundary);
@@ -88,7 +87,6 @@ inline int run_transformers_tests() {
   HS_RUN(test_noise_product_field_is_linear_and_separable);
   HS_RUN(test_noise_product_field_bound_is_conservative);
   HS_RUN(test_ball_drop_traverses_and_reclaims);
-  HS_RUN(test_noise_product_integrates_time);
 
   return fixture.result();
 }

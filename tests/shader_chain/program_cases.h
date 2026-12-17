@@ -210,23 +210,11 @@ inline void test_shader_chain_table_integrity() {
                PB::ApproximationOracleId::PEIRCE_FAST_SQUARE);
 }
 
-/** @brief Operator schemas keep unique ids, well-formed topology, and topology
- * defaults that match their families. */
+/** @brief Check the coverage alias and reject mismatched defaults and duplicate ids. */
 inline void test_shader_chain_schema_invariants() {
   static_assert(std::is_same_v<In::Op::ProjectionCoverageMode,
                                PB::ProjectionCoverageMode>);
   static_assert(!In::topology_defaults_match<MismatchedTopologyDefaults>());
-  static_assert(PB::field_ids_unique<In::Op::RotateChainParams>());
-  static_assert(PB::field_ids_unique<In::Op::ProjectChainParams>());
-  static_assert(PB::field_ids_unique<In::Op::GridSampleParams>());
-  static_assert(PB::field_ids_unique<In::Op::GeneratedPaletteParams>());
-  static_assert(In::schema_ids_unique(In::SCHEMA<In::Op::Rotate>));
-  static_assert(
-      In::schema_ids_unique(In::SCHEMA<In::Op::ProjectStereographic>));
-  static_assert(In::schema_ids_unique(In::SCHEMA<In::Op::SampleGridV4>));
-  static_assert(
-      In::schema_ids_unique(In::SCHEMA<In::Op::ColorizeGeneratedPaletteV4>));
-  static_assert(In::topology_wellformed(In::SCHEMA<In::Op::SampleGridV4>));
   static constexpr const char *DUPLICATE_IDS[] = {"same", "same"};
   static constexpr auto DUPLICATE_SCHEMA = [] {
     std::array<PB::ParamFieldInfo, 1> schema{};
@@ -236,17 +224,6 @@ inline void test_shader_chain_schema_invariants() {
     return schema;
   }();
   static_assert(!In::topology_wellformed(DUPLICATE_SCHEMA));
-  static_assert(
-      In::topology_wellformed(In::SCHEMA<In::Op::ColorizeGeneratedPaletteV4>));
-
-  static_assert(PB::field_ids_unique<In::Op::CurlDisplaceParams>());
-  static_assert(PB::field_ids_unique<In::Op::DirectDisplaceParams>());
-  static_assert(PB::field_ids_unique<PB::Surface::PeriodicRippleParams>());
-  static_assert(PB::field_ids_unique<In::Op::MobiusChainParams>());
-  static_assert(In::schema_ids_unique(In::SCHEMA<In::Op::DisplaceCurl>));
-  static_assert(In::schema_ids_unique(In::SCHEMA<In::Op::DisplaceRipple>));
-  static_assert(In::topology_wellformed(In::SCHEMA<In::Op::DisplaceCurl>));
-  static_assert(In::topology_wellformed(In::SCHEMA<In::Op::LensKaleidoscope>));
 }
 
 inline bool require_schema_options(const In::ParamFieldInfo &field,

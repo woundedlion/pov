@@ -1206,6 +1206,24 @@ inline Preimage<Shape, Pull, SCALED> preimage(const Shape &shape, Pull pull) {
   return {shape, pull};
 }
 
+/**
+ * @brief Rasterizes each ring at its preimage with slot-specific shading.
+ * @param pipeline Reference pipeline.
+ * @param canvas Scan output.
+ * @param group Ordered set of rings.
+ * @param pull Inverse map.
+ */
+template <int W, int H, size_t N, typename Pull>
+inline void rasterize_ring_preimages(Pipeline<W, H> &pipeline, Canvas &canvas,
+                                     const SDF::Ring (&group)[N], Pull pull) {
+  for (size_t s = 0; s < N; ++s) {
+    const auto slot = [s](const math::Vector &p, Fragment &f) {
+      basis_group_shader(static_cast<int>(s), p, f);
+    };
+    Scan::rasterize<W, H>(pipeline, canvas, preimage(group[s], pull), slot);
+  }
+}
+
 /** @brief The inverse of a Mobius map, as a preimage callable evaluated in
  *         double precision.
  * @param map Nondegenerate coefficients.
@@ -1337,13 +1355,7 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
                                     basis_group_shader);
       },
       [&](auto &pipeline, Canvas &canvas, auto pull) {
-        for (int s = 0; s < N; ++s) {
-          const auto slot = [s](const math::Vector &p, Fragment &f) {
-            basis_group_shader(s, p, f);
-          };
-          Scan::rasterize<W, H>(pipeline, canvas, preimage(group[s], pull),
-                                slot);
-        }
+        rasterize_ring_preimages(pipeline, canvas, group, pull);
       },
       40);
 
@@ -1406,11 +1418,9 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
 inline void test_volume_pulls_back_through_stretching_mobius() {
   constexpr int W = 96, H = 48;
   const ScopedPoleLod lod(0.0f);
-  const math::MobiusParams start(1.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.1f, 1.0f,
-                                 0.0f);
   const math::MobiusParams end(1.15f, 0.2f, 0.15f, -0.1f, 0.05f, 0.15f, 0.95f,
                                0.05f);
-  const math::MobiusArc arc(start, end);
+  const math::MobiusArc arc(MOBIUS_START, end);
   const SDF::Torus torus{0.35f, 0.16f};
   const math::Vector anchor = math::Vector(0.3f, 0.4f, 0.85f).normalized();
   const math::Quaternion spin =
@@ -1425,7 +1435,7 @@ inline void test_volume_pulls_back_through_stretching_mobius() {
                              0.02f, *columns);
   };
   const std::vector<Pixel> actual =
-      render_mobius_frames<W, H>(start, end, draw);
+      render_mobius_frames<W, H>(MOBIUS_START, end, draw);
   const std::vector<Pixel> unmapped =
       render_stub_frame<W, H>([&](Pipeline<W, H> &pipeline, Canvas &canvas) {
         draw(pipeline, canvas);
@@ -1571,15 +1581,6 @@ inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
     Scan::Star::draw<W, H>(pipeline, canvas, Render::Star(star_basis, 0.2f, 5),
                            basis_flat_shader);
   };
-  const auto group_reference = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
-                                   auto pull) {
-    for (int s = 0; s < N; ++s) {
-      const auto slot = [s](const math::Vector &p, Fragment &f) {
-        basis_group_shader(s, p, f);
-      };
-      Scan::rasterize<W, H>(pipeline, canvas, preimage(group[s], pull), slot);
-    }
-  };
   const auto star_reference = [&](Pipeline<W, H> &pipeline, Canvas &canvas,
                                   auto pull) {
     Scan::rasterize<W, H>(pipeline, canvas, preimage(star, pull),
@@ -1593,37 +1594,37 @@ inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
       fixed, stretch_placement);
   HS_EXPECT_GT(expect_factored_tolerance<W>(
                    "orient then mobius", render_through<W, H>(chained, draw),
-                   render_stub_frame<W, H>(
-                       [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
-                         const auto pull = [&](const math::Vector &q) {
-                           return math::rotate(mobius(q), turn.conjugate());
-                         };
-                         group_reference(pipeline, canvas, pull);
-                         star_reference(pipeline, canvas, pull);
-                       })),
+                   render_stub_frame<W, H>([&](Pipeline<W, H> &pipeline,
+                                               Canvas &canvas) {
+                     const auto pull = [&](const math::Vector &q) {
+                       return math::rotate(mobius(q), turn.conjugate());
+                     };
+                     rasterize_ring_preimages(pipeline, canvas, group, pull);
+                     star_reference(pipeline, canvas, pull);
+                   })),
                100);
 
   constexpr int COPIES = 3;
   Pipeline<W, H, Filter::World::Replicate<W>, Filter::World::Mobius> replicated(
       COPIES, stretch_placement);
-  HS_EXPECT_GT(expect_factored_tolerance<W>(
-                   "replicate then mobius",
-                   render_through<W, H>(replicated, draw),
-                   render_stub_frame<W, H>(
-                       [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
-                         const auto pull = [&](int k) {
-                           const math::Quaternion copy = math::make_rotation(
-                               math::Y_AXIS, 2.0f * math::PI_F * k / COPIES);
-                           return [&mobius, copy](const math::Vector &q) {
-                             return math::rotate(mobius(q), copy.conjugate());
-                           };
-                         };
-                         for (int k = 0; k < COPIES; ++k)
-                           group_reference(pipeline, canvas, pull(k));
-                         for (int k = 0; k < COPIES; ++k)
-                           star_reference(pipeline, canvas, pull(k));
-                       })),
-               200);
+  HS_EXPECT_GT(
+      expect_factored_tolerance<W>(
+          "replicate then mobius", render_through<W, H>(replicated, draw),
+          render_stub_frame<W, H>(
+              [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                const auto pull = [&](int k) {
+                  const math::Quaternion copy = math::make_rotation(
+                      math::Y_AXIS, 2.0f * math::PI_F * k / COPIES);
+                  return [&mobius, copy](const math::Vector &q) {
+                    return math::rotate(mobius(q), copy.conjugate());
+                  };
+                };
+                for (int k = 0; k < COPIES; ++k)
+                  rasterize_ring_preimages(pipeline, canvas, group, pull(k));
+                for (int k = 0; k < COPIES; ++k)
+                  star_reference(pipeline, canvas, pull(k));
+              })),
+      200);
 }
 
 /**

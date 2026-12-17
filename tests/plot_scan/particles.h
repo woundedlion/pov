@@ -577,9 +577,7 @@ inline void test_particle_system_deferred_shader_parity_and_skip() {
   sys.pool.push_back(p0);
   sys.pool.push_back(p1);
 
-  auto shade = [](const math::Vector &, Fragment &f) {
-    f.color = Color4(Pixel(65535, 65535, 65535), hs::clamp(f.v3, 0.0f, 1.0f));
-  };
+  const ParticleParityShaders SHADE{Pixel(65535, 65535, 65535)};
   struct OriginalVertex {
     float particle, progress;
     math::Vector position;
@@ -613,12 +611,12 @@ inline void test_particle_system_deferred_shader_parity_and_skip() {
   };
 
   const std::vector<Pixel> ref =
-      particle_reference_frame<W, H>(sys, shade, combined);
+      particle_reference_frame<W, H>(sys, SHADE, combined);
 
   // Clipped, split shaders: in-band pixels identical; trail 1 never shaded.
   {
     const RenderBandDiff d =
-        particle_band_diff<W, H>(sys, {0, H, BAND_X0, BAND_X1}, ref, shade,
+        particle_band_diff<W, H>(sys, {0, H, BAND_X0, BAND_X1}, ref, SHADE,
                                  position_pass, deferred_pass);
     HS_EXPECT_GT(d.lit, 0);
     HS_EXPECT_GT(d.margin_lit, 0);
@@ -633,7 +631,7 @@ inline void test_particle_system_deferred_shader_parity_and_skip() {
     deferred_calls[0] = deferred_calls[1] = 0;
     original_vertices.clear();
     const RenderBandDiff d = particle_band_diff<W, H>(
-        sys, {0, H, 0, W}, ref, shade, position_pass, deferred_pass);
+        sys, {0, H, 0, W}, ref, SHADE, position_pass, deferred_pass);
     HS_EXPECT_EQ(d.diff, 0);
     HS_EXPECT_GT(deferred_calls[0], 0);
     HS_EXPECT_GT(deferred_calls[1], 0);

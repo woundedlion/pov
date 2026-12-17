@@ -7,7 +7,7 @@
  * @brief Branch growth test configurations.
  */
 
-#include "effects/ForkFest.h"
+#include "core/animation/branch_growth.h"
 
 namespace hs_test::branch_configs {
 

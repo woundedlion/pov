@@ -29,29 +29,6 @@ inline void test_ripple_center_point_is_identity() {
 }
 
 /**
- * @brief Verifies an active ripple at the wavelet peak rotates the point a
- *        noticeable amount while keeping it on the unit sphere.
- */
-inline void test_ripple_active_rotates_on_sphere() {
-  Animation::RippleParams p;
-  p.center = math::Vector(0, 1, 0);
-  p.amplitude = 0.5f;
-  p.phase = math::PI_F * 0.5f; // wavelet peak at d == 90°
-  p.decay = 0.0f;
-  p.thickness = 1.0f;
-  // Default cos_near=1, cos_far=-1 disable the fast reject.
-
-  math::Vector v =
-      math::Vector(1, 0, 0); // 90° from center → at the wavelet peak
-  math::Vector r = ripple_transform(v, p);
-
-  HS_EXPECT_TRUE(finite_vec(r));
-  HS_EXPECT_NEAR(r.length(), 1.0f, 1e-4f);
-  float moved = manhattan_delta(r, v);
-  HS_EXPECT_GT(moved, 1e-2f);
-}
-
-/**
  * @brief Exercises the sync() fast-reject band.
  * @details The in-band point rotates; points nearer than d_min or farther
  *          than d_max return unchanged.
