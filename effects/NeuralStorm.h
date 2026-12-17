@@ -11,9 +11,9 @@
 
 #include "core/animation/chemotaxis.h"
 #include "core/color/baked_palette.h"
+#include "core/color/composition.h"
 #include "core/control/choreography.h"
 #include "core/engine/engine.h"
-#include "core/math/scalar_noise.h"
 #include "core/platform/effect_identity.h"
 #include "core/render/filter/world_orient.h"
 #include "core/render/plot/point_route.h"
@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 
 namespace hs_test::effects_tests {
 struct NeuralStormWhiteBox;
@@ -28,10 +29,15 @@ struct NeuralStormWhiteBox;
 
 namespace neural_storm {
 inline constexpr int TINT_SEED_COUNT = 256; ///< Distinct walker tint seeds.
-inline constexpr int HUE_STEPS = 128;       ///< Entries in the strand palette.
+inline constexpr int HUE_STEPS = 128;       ///< Tint bins per hue turn.
 inline constexpr size_t WALKER_BYTES = 64;  ///< Size of one packed walker.
-inline constexpr ArenaSplit SPLIT{HUE_STEPS * sizeof(Pixel) +
-                                      TINT_SEED_COUNT * sizeof(int8_t),
+inline constexpr size_t TINT_BYTES =
+    BakedPalette::required_arena_bytes() +
+    TINT_SEED_COUNT * sizeof(int8_t); ///< Baked palette and seed offsets.
+inline constexpr size_t ARENA_ALIGNMENT =
+    alignof(std::max_align_t); ///< Arena partition alignment.
+inline constexpr ArenaSplit SPLIT{(TINT_BYTES + ARENA_ALIGNMENT - 1) /
+                                      ARENA_ALIGNMENT * ARENA_ALIGNMENT,
                                   0}; ///< Scratch budget.
 inline constexpr size_t FIXED_BYTES =
     ReactionGraph::ExcitableField::BYTES +
@@ -73,7 +79,6 @@ class NeuralStorm
   friend struct hs_test::effects_tests::NeuralStormWhiteBox;
   using Base::params;
   static constexpr int HISTORY = 7;
-  static constexpr int HUE_KNOTS = 17;
   static constexpr float LATITUDE_HUE_SPAN = .12f;
   static constexpr uint16_t DEPOSIT = 1024;
   static constexpr float MAX_SPEED = .03f;
@@ -340,22 +345,18 @@ private:
     }
   }
 
-  /** @brief Bakes the cyclic strand hue palette.
-   * @param palette Storage for neural_storm::HUE_STEPS colors. */
-  HS_SIZE_FLASH_MEMBER void prepare_strand_palette(Pixel *palette) const {
-    constexpr int HUE_STEPS = neural_storm::HUE_STEPS;
-    ScratchScope knot_storage(scratch_arena_a);
-    auto *knots = scratch_arena_a.allocate_n<Pixel>(HUE_KNOTS);
-    bake_palette_schedule<HUE_KNOTS>(
-        {.loops = true},
-        [&](int i, float t) {
-          knots[i] = hue_rotate(strand, params.hue + t).color;
-        },
-        [&](int dst, int src) { knots[dst] = knots[src]; });
-    for (int i = 0; i < HUE_STEPS; ++i)
-      palette[i] = lut_sample_pixel(knots, HUE_KNOTS,
-                                    i * (float(HUE_KNOTS - 1) / HUE_STEPS));
-  }
+  /** @brief Cyclic hue rotation of the strand color. */
+  struct StrandPalette {
+    const HueRotateBase &base; ///< Precomputed base color.
+    float hue;                 ///< Preset hue in turns.
+
+    /** @param t Hue offset in turns.
+     * @return Rotated strand color. */
+    Color4 get(float t) const { return hue_rotate(base, hue + t); }
+
+    /** @return True because a full hue turn returns to the starting color. */
+    bool loops_domain() const { return true; }
+  };
 
   /** @brief Draws each retained step as a point moving between its two anchors.
    * @param canvas Current frame context. */
@@ -368,17 +369,17 @@ private:
     const auto FLASH = hue_rotate(flash, params.hue).color;
     const float GAIN = params.brightness * std::min(1.f, H / 90.f);
     ScratchScope tint_storage(scratch_arena_a);
-    auto *palette = scratch_arena_a.allocate_n<Pixel>(HUE_STEPS);
-    prepare_strand_palette(palette);
+    BakedPaletteStorage palette;
+    palette.bake(scratch_arena_a, StrandPalette{strand, params.hue});
     auto *tints = scratch_arena_a.allocate_n<int8_t>(TINT_SEED_COUNT);
-    const float NOISE_STEP = params.noise_frequency / TINT_SEED_COUNT;
-    const float NOISE_SPAN = params.noise_strength * HUE_STEPS;
-    for (int i = 0; i < TINT_SEED_COUNT; ++i)
-      tints[i] =
-          static_cast<int>(HUE_STEPS / 2 + .5f +
-                           NOISE_SPAN *
-                               (math::value_noise_1d(i * NOISE_STEP) - .5f)) -
-          HUE_STEPS / 2;
+    float seed_coordinate = 0.f;
+    const DriftModifier tint_noise(&seed_coordinate, params.noise_frequency,
+                                   .5f * params.noise_strength);
+    for (int i = 0; i < TINT_SEED_COUNT; ++i) {
+      seed_coordinate = i * (1.f / TINT_SEED_COUNT);
+      const float OFFSET = tint_noise.modify(0.f) * HUE_STEPS;
+      tints[i] = static_cast<int>(HUE_STEPS / 2 + .5f + OFFSET) - HUE_STEPS / 2;
+    }
     sink.prepare(canvas);
     points.prepare(canvas, particles.motion_cap + orient.sweep_arc() + .0001f);
     HS_PROFILE(ns_trails);
@@ -391,7 +392,8 @@ private:
                                               HUE_STEPS * p.position.y);
         const unsigned HUE =
             (LATITUDE + tints[p.color_seed >> 8]) & (HUE_STEPS - 1);
-        const auto LIGHT = palette[HUE].lerp16(FLASH, frac_to_q16(PULSE));
+        const auto LIGHT = palette.get_color_unit(HUE * (1.f / HUE_STEPS))
+                               .lerp16(FLASH, frac_to_q16(PULSE));
         const float INTENSITY = GAIN * (.21f + .79f * PULSE);
         math::Vector end = p.position;
         for (int age = 0; age < HISTORY - 1; ++age) {
