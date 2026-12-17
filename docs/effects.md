@@ -608,7 +608,7 @@ Particles spray from emitters at the vertices of a selectable Platonic solid —
 
 Particles steer toward the strongest of three pheromone samples ahead of them. Each pass reinforces a filament, while diffusion and evaporation gradually erase unused paths. Sparks travel along filaments above the conductivity threshold, brightening and accelerating the particles they encounter. After a pulse passes, the refractory interval keeps that stretch of filament from firing again immediately.
 
-A Languid random walk rotates the view. Each walker keeps a seed for sampling a shared 1D noise table. Noise Frequency changes the pattern across walkers, and Noise Strength sets how far the tint shifts the palette. A strength of zero turns off the tint.
+A Languid random walk rotates the view. Each walker keeps a seed for sampling a shared 1D noise table. Noise Frequency changes the tint pattern across walkers, and Noise Strength sets the span of hue variation in turns. At zero strength, strands take their hue from latitude alone. Excited strands blend toward the pulse color.
 
 **Parameters**: Population, Sensor Distance, Sensor Angle, Turn, Exploration, Diffusion, Evaporation, Threshold, Spark Rate, Refractory, Speed, Surge, Hue, Brightness, Noise Frequency, Noise Strength
 

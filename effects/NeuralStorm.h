@@ -42,7 +42,7 @@ struct NeuralStormParams {
   float hue = 0;           ///< Palette rotation in turns.
   float brightness = 1;    ///< Master emission gain.
   float noise_frequency = 32; ///< Noise scale over the walker seed range.
-  float noise_strength = .5f; ///< Noise displacement in the strand palette.
+  float noise_strength = .5f; ///< Peak-to-peak strand hue variation in turns.
 };
 
 /** @brief A swarm that lays down its own conductive paths.
@@ -57,6 +57,9 @@ class NeuralStorm
   using Base::params;
   static constexpr int HISTORY = 7;
   static constexpr int TINT_SEED_COUNT = 256;
+  static constexpr int HUE_STEPS = 128;
+  static constexpr int HUE_KNOT_SPACING = 8;
+  static constexpr float LATITUDE_HUE_SPAN = .12f;
   static constexpr uint16_t DEPOSIT = 1024;
   static constexpr float MAX_SPEED = .03f;
   static constexpr float MAX_SURGE = .035f;
@@ -104,7 +107,8 @@ class NeuralStorm
     }
   };
   static_assert(sizeof(Walker) == 64);
-  static constexpr ArenaSplit SPLIT{TINT_SEED_COUNT * sizeof(float), 0};
+  static constexpr ArenaSplit SPLIT{
+      HUE_STEPS * sizeof(Pixel) + TINT_SEED_COUNT * sizeof(int8_t), 0};
   static constexpr size_t FIXED_BYTES =
       ReactionGraph::ExcitableField::BYTES + ReactionGraph::CubemapLUT::BYTES;
   static_assert(ReactionGraph::ExcitableField::SCRATCH_BYTES <=
@@ -256,8 +260,7 @@ private:
   math::Orientation<> orientation;
   FastNoiseLite walk_noise;
   Filter::World::Orient orient{orientation};
-  const HueRotateBase north = make_hue_rotate_base(Color4(208, 36, 255));
-  const HueRotateBase south = make_hue_rotate_base(Color4(68, 34, 255));
+  const HueRotateBase strand = make_hue_rotate_base(Color4(155, 43, 255));
   const HueRotateBase flash = make_hue_rotate_base(Color4(66, 251, 255));
   Filter::Screen::DirectAntiAliasSink<W, H> sink;
   Plot::PointRoute<W, H> points;
@@ -333,22 +336,44 @@ private:
     }
   }
 
+  /** @brief Bakes the cyclic strand hue palette.
+   * @param palette Storage for HUE_STEPS colors. */
+  HS_SIZE_FLASH_MEMBER void prepare_strand_palette(Pixel *palette) const {
+    const Pixel FIRST = hue_rotate(strand, params.hue).color;
+    Pixel previous = FIRST;
+    for (int i = 0; i < HUE_STEPS; i += HUE_KNOT_SPACING) {
+      const int END = i + HUE_KNOT_SPACING;
+      const Pixel NEXT =
+          END == HUE_STEPS
+              ? FIRST
+              : hue_rotate(strand, params.hue + float(END) / HUE_STEPS).color;
+      for (int j = 0; j < HUE_KNOT_SPACING; ++j)
+        palette[i + j] =
+            previous.lerp16(NEXT, frac_to_q16(float(j) / HUE_KNOT_SPACING));
+      previous = NEXT;
+    }
+  }
+
   /** @brief Draws each retained step as a point moving between its two anchors.
    * @param canvas Current frame context. */
   HS_HOT_FLASH_MEMBER void render(Canvas &canvas) {
     HS_PROFILE(ns_render);
     const math::RotationMatrix ROTATION(orient.placement().endpoint());
     const math::RotationMatrix PREVIOUS_ROTATION(orient.placement().at(0).pose);
-    const auto NORTH = hue_rotate(north, params.hue);
-    const auto SOUTH = hue_rotate(south, params.hue);
-    const auto FLASH = hue_rotate(flash, params.hue);
+    const auto FLASH = hue_rotate(flash, params.hue).color;
     const float GAIN = params.brightness * std::min(1.f, H / 90.f);
     ScratchScope tint_storage(scratch_arena_a);
-    auto *tints = scratch_arena_a.allocate_n<float>(TINT_SEED_COUNT);
+    auto *palette = scratch_arena_a.allocate_n<Pixel>(HUE_STEPS);
+    prepare_strand_palette(palette);
+    auto *tints = scratch_arena_a.allocate_n<int8_t>(TINT_SEED_COUNT);
     const float NOISE_STEP = params.noise_frequency / TINT_SEED_COUNT;
+    const float NOISE_SPAN = params.noise_strength * HUE_STEPS;
     for (int i = 0; i < TINT_SEED_COUNT; ++i)
       tints[i] =
-          params.noise_strength * (math::value_noise_1d(i * NOISE_STEP) - .5f);
+          static_cast<int>(HUE_STEPS / 2 + .5f +
+                           NOISE_SPAN *
+                               (math::value_noise_1d(i * NOISE_STEP) - .5f)) -
+          HUE_STEPS / 2;
     sink.prepare(canvas);
     points.prepare(canvas, particles.motion_cap + orient.sweep_arc() + .0001f);
     HS_PROFILE(ns_trails);
@@ -357,9 +382,11 @@ private:
         const auto &p = particles.pool[i];
         const auto PULSE = ReactionGraph::Excitation::pulse(
             static_cast<uint8_t>(p.color_seed));
-        const float TINT = tints[p.color_seed >> 8];
-        const auto BASE = SOUTH.lerp(NORTH, .5f + .5f * p.position.y + TINT);
-        const auto LIGHT = BASE.lerp(FLASH, PULSE);
+        const int LATITUDE = static_cast<int>(.5f * LATITUDE_HUE_SPAN *
+                                              HUE_STEPS * p.position.y);
+        const unsigned HUE =
+            (LATITUDE + tints[p.color_seed >> 8]) & (HUE_STEPS - 1);
+        const auto LIGHT = palette[HUE].lerp16(FLASH, frac_to_q16(PULSE));
         const float INTENSITY = GAIN * (.21f + .79f * PULSE);
         math::Vector end = p.position;
         for (int age = 0; age < HISTORY - 1; ++age) {

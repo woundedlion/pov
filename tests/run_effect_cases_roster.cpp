@@ -24,6 +24,7 @@ void run_roster_cases() {
   HS_RUN(run_case, NeuralStormWhiteBox::test_pulse_transport);
   HS_RUN(run_case, NeuralStormWhiteBox::test_population);
   HS_RUN(run_case, NeuralStormWhiteBox::test_noise_controls);
+  HS_RUN(run_case, NeuralStormWhiteBox::test_strand_hue);
   HS_RUN(run_case, FourStrokeStarsWhiteBox::test_screen_direction);
   HS_RUN(run_case, test_four_stroke_stars_fixed_geometry);
   HS_RUN(run_case, test_four_stroke_stars_skipped_window);

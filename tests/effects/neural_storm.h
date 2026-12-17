@@ -12,6 +12,7 @@
 #include "tests/effects/fixture.h"
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 
 namespace hs_test::effects_tests {
@@ -141,6 +142,41 @@ struct NeuralStormWhiteBox {
                  ParamSetResult::APPLIED);
     HS_EXPECT_EQ(fx.params.noise_frequency, 56.0f);
     HS_EXPECT_EQ(fx.params.noise_strength, 0.0f);
+  }
+
+  /** @brief Noise gives otherwise identical resting strands distinct hues. */
+  static void test_strand_hue() {
+    const auto emission = [](uint16_t seed, float strength) {
+      reset_globals();
+      NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
+      fx.init();
+      fx.params.noise_strength = strength;
+      fx.particles.spawn(math::X_AXIS, math::Z_AXIS * .021f, seed << 8);
+      auto &walker = fx.particles.pool[0];
+      walker.record_start();
+      walker.position = math::Vector(cosf(.021f), 0, sinf(.021f));
+      {
+        Canvas canvas(fx);
+        fx.render(canvas);
+      }
+      fx.advance_display();
+      std::array<uint32_t, 3> sum{};
+      for (int y = 0; y < DEFAULT_H; ++y)
+        for (int x = 0; x < DEFAULT_W; ++x) {
+          const auto &pixel = fx.get_pixel(x, y);
+          sum[0] += pixel.r;
+          sum[1] += pixel.g;
+          sum[2] += pixel.b;
+        }
+      return sum;
+    };
+    const auto cool = emission(0, .5f);
+    const auto warm = emission(48, .5f);
+    HS_EXPECT_GT(cool[1], cool[0]);
+    HS_EXPECT_GT(warm[0], warm[2]);
+    const auto neutral = emission(0, 0.f);
+    HS_EXPECT_GT(neutral[2], 0u);
+    HS_EXPECT_TRUE(neutral == emission(48, 0.f));
   }
 };
 } // namespace hs_test::effects_tests
