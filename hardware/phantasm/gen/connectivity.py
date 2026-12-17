@@ -391,14 +391,15 @@ def flag_enabled(node, name):
     return bool(fields) and (len(fields[0]) == 1 or str(fields[0][1]) == "yes")
 
 
-def pad_presence(pad, land, stack, nonzone_copper):
+def land_presence(node, land, stack, nonzone_copper):
     """Retain end layers, saved zone flashes and direct non-zone connections."""
     declared = set(land.layers)
-    if str(pad[2]) != "thru_hole" or not flag_enabled(pad, "remove_unused_layers"):
+    if not flag_enabled(node, "remove_unused_layers"):
         return declared
-    present = {str(layer) for layer in sexp.val(pad, "zone_layer_connections", [])}
-    if flag_enabled(pad, "keep_end_layers"):
-        present.update((stack[0], stack[-1]))
+    present = {str(layer) for layer in sexp.val(node, "zone_layer_connections", [])}
+    if flag_enabled(node, "keep_end_layers"):
+        span = sexp.val(node, "layers") if str(node[0]) == "via" else stack
+        present.update((str(span[0]), str(span[-1])))
     for other in nonzone_copper:
         if other is not land and land.touches(other):
             present.update(declared.intersection(other.layers))
@@ -411,7 +412,7 @@ def board_copper(root):
         raise ValueError("document is not a kicad_pcb")
     stack = copper_layers(root)
     copper, pads = {}, {}
-    pad_policies = []
+    land_policies = []
     resolve_net = net_name_resolver(root)
     for footprint in F(root, "footprint"):
         reference = footprint_reference(footprint)
@@ -431,7 +432,8 @@ def board_copper(root):
             for item in components:
                 copper.setdefault(net, []).append(item)
                 pads.setdefault(net, []).append(((reference, str(pad[1])), item))
-                pad_policies.append((net, pad, item))
+                if str(pad[2]) == "thru_hole":
+                    land_policies.append((net, pad, item))
     for segment in F(root, "segment"):
         net = resolve_net(segment)
         if net is not None:
@@ -443,9 +445,11 @@ def board_copper(root):
     for via in F(root, "via"):
         net = resolve_net(via)
         if net is not None:
-            copper.setdefault(net, []).append(via_capsule(via, stack))
-    presence = [(item, pad_presence(pad, item, stack, copper[net]))
-                for net, pad, item in pad_policies]
+            item = via_capsule(via, stack)
+            copper.setdefault(net, []).append(item)
+            land_policies.append((net, via, item))
+    presence = [(item, land_presence(node, item, stack, copper[net]))
+                for net, node, item in land_policies]
     for item, layers in presence:
         item.layers.intersection_update(layers)
     for zone in F(root, "zone"):

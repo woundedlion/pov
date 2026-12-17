@@ -550,6 +550,26 @@ class SyntheticBoardTests(unittest.TestCase):
 
 
 class PadPresenceTests(unittest.TestCase):
+    def test_via_ring_in_an_inner_pour_cutout(self):
+        board = """(kicad_pcb
+            (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal))
+            (footprint "J" (layer "F.Cu") (at 0 0) (property "Reference" "J1")
+                (pad "1" smd circle (at 0 0) (size 1 1) (layers "F.Cu") (net "GND"))
+                (pad "2" thru_hole circle (at 10 0) (size 1 1) (layers "*.Cu") (net "GND")))
+            (segment (start 0 0) (end 5 0) (width 0.2) (layer "F.Cu") (net "GND"))
+            (via (at 5 0) (size 0.8) (drill 0.3) (layers "F.Cu" "B.Cu") (net "GND") {policy})
+            (zone (net "GND") (layer "In1.Cu")
+                (filled_polygon (layer "In1.Cu")
+                    (pts (xy 4 -1) (xy 11 -1) (xy 11 1) (xy 4 1)
+                         (xy 4 0.3) (xy 5.3 0.3) (xy 5.3 -0.3) (xy 4 -0.3)))))"""
+        for policy, broken in (
+                ("(remove_unused_layers no)", False),
+                ("(remove_unused_layers yes)", True),
+                ("(remove_unused_layers yes) (keep_end_layers yes)", True),
+                ('(remove_unused_layers yes) (zone_layer_connections "In1.Cu")', False)):
+            with self.subTest(policy=policy):
+                self.assertEqual("GND" in connectivity.opens(parse(board.format(policy=policy))), broken)
+
     def test_unused_inner_lands_do_not_connect_through_cached_pours(self):
         for remove, expected in (("no", {}),
                                  ("yes", {"GND": [[("J1", "1")], [("J1", "2")]]}),
