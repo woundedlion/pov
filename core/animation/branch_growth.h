@@ -2220,19 +2220,15 @@ private:
       }
     }
 
-    // Count dropped forks from max_allowed_fork truncation + scratch truncation.
-    uint8_t dropped_here = static_cast<uint8_t>(
-        ctx.dropped_forks > 255u ? 255u : ctx.dropped_forks);
     uint16_t final_runs = 0u;
     for (uint16_t r = 0u; r < keep_runs; ++r) {
       if (scratch->chain_fork_order[r] <= max_allowed_fork) {
         scratch->run_order[final_runs++] = static_cast<uint8_t>(r);
-      } else if (!(scratch->runs[r].gen_flags & BRANCH_RUN_CONTINUATION) &&
-                 dropped_here < 255u) {
-        ++dropped_here;
+      } else if (!(scratch->runs[r].gen_flags & BRANCH_RUN_CONTINUATION)) {
+        ++ctx.dropped_forks;
       }
     }
-    stats_data.dropped_forks += dropped_here;
+    stats_data.dropped_forks += ctx.dropped_forks;
 
     // Sort kept runs earliest-death first (stable order).
     for (uint16_t i = 1u; i < final_runs; ++i) {

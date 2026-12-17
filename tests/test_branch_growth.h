@@ -150,6 +150,22 @@ inline void test_late_chain_end_preserves_recycled_block() {
   HS_EXPECT_TRUE(reused);
 }
 
+/** @brief A single planned block can report more than 255 dropped forks. */
+inline void test_planned_fork_overflow_count() {
+  OwnedSim<TestSim> owned;
+  BranchingParams params{};
+  params.seeds = 1;
+  params.branches = 6;
+  params.fork_depth = 5;
+  params.midpoint_fork = 1.0f;
+  params.termination_chance = 0.0f;
+  params.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  params.noise_type = BranchNoiseType::NONE;
+  owned.sim->regrow(params);
+  HS_EXPECT_EQ(owned.sim->stats().live_blocks, 1u);
+  HS_EXPECT_GT(owned.sim->stats().dropped_forks, 255u);
+}
+
 /** @brief Steered side-shoots honor the live tip limit. */
 inline void test_steered_side_shoots_honor_tip_limit() {
   OwnedSim<TestSim> owned;
@@ -1951,6 +1967,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_fractional_clock);
   HS_RUN(test_planned_spawn_requires_event_slot);
   HS_RUN(test_late_chain_end_preserves_recycled_block);
+  HS_RUN(test_planned_fork_overflow_count);
   HS_RUN(test_steered_side_shoots_honor_tip_limit);
   HS_RUN(test_steered_side_shoots_reach_frame_end);
   HS_RUN(test_octahedral_round_trip);
