@@ -187,13 +187,14 @@ job_wasm() {
 }
 # The profiling variants compile here unless teensy-warnings' cold build runs.
 job_teensy_size() {
-  case " ${HS_LOCAL_CI_JOBS:-} " in
-    *" teensy-warnings "*) bash tools/ci/teensy_size.sh ;;
-    *) bash tools/ci/teensy_size.sh "$PWD/build/local-ci/pio" ;;
-  esac
+  local args=()
+  if [[ " ${HS_LOCAL_CI_JOBS:-} " != *" teensy-warnings "* ]]; then
+    args=("$PWD/build/local-ci/pio")
+  fi
+  bash tools/device_lock.sh tree bash tools/ci/teensy_size.sh "${args[@]}"
 }
 job_teensy_warnings() { bash tools/ci/teensy_warnings.sh; }
-job_teensy_phantasm() { python tools/teensy_size_table.py phantasm; }
+job_teensy_phantasm() { bash tools/device_lock.sh tree python tools/teensy_size_table.py phantasm; }
 job_pcb_tests() {
   # shellcheck source=tools/ci/common.sh
   . tools/ci/common.sh

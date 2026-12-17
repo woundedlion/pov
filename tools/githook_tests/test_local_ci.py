@@ -472,18 +472,29 @@ class CommitJobs(unittest.TestCase):
 
     def test_teensy_size_compiles_profile_variants_only_without_the_cold_build(self):
         stubs = self.repo / "tools/ci"
-        stubs.mkdir(exist_ok=True)
-        (stubs / "teensy_size.sh").write_text('echo "$#" > build/teensy-size-args\n',
-                                             encoding="utf-8", newline="\n")
-        (stubs / "teensy_warnings.sh").write_text("true\n", encoding="utf-8", newline="\n")
-        git_run(self.repo, "add", "tools/ci", env=self.env)
+        for script in ("device_lock.sh", "find_python.sh"):
+            shutil.copyfile(REPO / "tools" / script, self.repo / "tools" / script)
+        with (self.repo / ".gitignore").open("a", encoding="utf-8") as ignore:
+            ignore.write("/.profile-lock.guard\n")
+        (stubs / "teensy_size.sh").write_text(
+            'test -f .profile-lock/info || exit 9\necho "$#" > build/teensy-size-args\n',
+            encoding="utf-8", newline="\n")
+        (stubs / "teensy_warnings.sh").write_text(
+            "test ! -d .profile-lock\n", encoding="utf-8", newline="\n")
+        (self.repo / "tools/teensy_size_table.py").write_text(
+            'import sys\nfrom pathlib import Path\n'
+            'sys.exit(sys.argv[1:] != ["phantasm"] or not Path(".profile-lock/info").is_file())\n',
+            encoding="utf-8")
+        git_run(self.repo, "add", "tools/ci", "tools/device_lock.sh", "tools/find_python.sh",
+                "tools/teensy_size_table.py", ".gitignore", env=self.env)
         git_run(self.repo, "commit", "--quiet", "-m", "stubs", env=self.env)
         tip = git_run(self.repo, "rev-parse", "HEAD", env=self.env).stdout.strip()
-        for jobs, variant_args in ((("teensy-size",), "1"),
+        for jobs, variant_args in ((("teensy-phantasm", "teensy-size"), "1"),
                                    (("teensy-size", "teensy-warnings"), "0")):
             with self.subTest(jobs=jobs):
                 done = self.run_ci(tip, "--", *jobs)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertFalse((self.tree / ".profile-lock").exists())
                 self.assertEqual(
                     (self.tree / "build/teensy-size-args").read_text().strip(), variant_args)
 
