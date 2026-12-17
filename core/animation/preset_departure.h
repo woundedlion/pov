@@ -102,54 +102,57 @@ inline float polar_progress(uint16_t step, uint16_t frames, EasingFn curve) {
  * leaves it. */
 using Departure = std::variant<Snap, Lerp, Fade, Collapse, Crumble, Melt>;
 
+namespace detail {
+
+/** @brief Timing controls shared by departure policies. */
+struct Timing {
+  uint16_t frames;      ///< Transition duration in frames.
+  EasingFn easing;      ///< Curve applied to transition progress.
+  bool freeze_outgoing; ///< Whether the source stays frozen until handoff.
+};
+
+/** @param departure Preset policy.
+ * @return Timing of the active policy. */
+constexpr Timing timing(const Departure &departure) {
+  static_assert(std::variant_size_v<Departure> == 6,
+                "Update departure timing for new policies");
+  const auto from = [](const auto &policy) {
+    return Timing{policy.frames, policy.easing, policy.freeze_outgoing};
+  };
+  if (const auto *lerp = std::get_if<Lerp>(&departure))
+    return from(*lerp);
+  if (const auto *fade = std::get_if<Fade>(&departure))
+    return from(*fade);
+  if (const auto *collapse = std::get_if<Collapse>(&departure))
+    return from(*collapse);
+  if (const auto *crumble = std::get_if<Crumble>(&departure))
+    return from(*crumble);
+  if (const auto *melt = std::get_if<Melt>(&departure))
+    return from(*melt);
+  return {0, math::ease_linear, false};
+}
+
+} // namespace detail
+
 /** @brief Easing applied to transition progress.
  *  @param departure Preset transition policy.
  *  @return The selected curve, or linear for a snap. */
 constexpr EasingFn easing(const Departure &departure) {
-  if (const auto *lerp = std::get_if<Lerp>(&departure))
-    return lerp->easing;
-  if (const auto *fade = std::get_if<Fade>(&departure))
-    return fade->easing;
-  if (const auto *collapse = std::get_if<Collapse>(&departure))
-    return collapse->easing;
-  if (const auto *crumble = std::get_if<Crumble>(&departure))
-    return crumble->easing;
-  if (const auto *melt = std::get_if<Melt>(&departure))
-    return melt->easing;
-  return math::ease_linear;
+  return detail::timing(departure).easing;
 }
 
 /** @brief Frames a departure spans; zero for Snap.
  *  @param departure Departure policy to measure.
  *  @return Duration in frames. */
 constexpr uint16_t frames(const Departure &departure) {
-  if (const auto *lerp = std::get_if<Lerp>(&departure))
-    return lerp->frames;
-  if (const auto *fade = std::get_if<Fade>(&departure))
-    return fade->frames;
-  if (const auto *collapse = std::get_if<Collapse>(&departure))
-    return collapse->frames;
-  if (const auto *crumble = std::get_if<Crumble>(&departure))
-    return crumble->frames;
-  if (const auto *melt = std::get_if<Melt>(&departure))
-    return melt->frames;
-  return 0;
+  return detail::timing(departure).frames;
 }
 
 /** @param departure Resolved preset policy.
  * @return Whether simulation stops for outgoing draws. */
 constexpr bool freezes_outgoing(const Departure &departure) {
-  if (const auto *lerp = std::get_if<Lerp>(&departure))
-    return lerp->frames && lerp->freeze_outgoing;
-  if (const auto *fade = std::get_if<Fade>(&departure))
-    return fade->frames && fade->freeze_outgoing;
-  if (const auto *collapse = std::get_if<Collapse>(&departure))
-    return collapse->frames && collapse->freeze_outgoing;
-  if (const auto *crumble = std::get_if<Crumble>(&departure))
-    return crumble->frames && crumble->freeze_outgoing;
-  if (const auto *melt = std::get_if<Melt>(&departure))
-    return melt->frames && melt->freeze_outgoing;
-  return false;
+  const auto timing = detail::timing(departure);
+  return timing.frames && timing.freeze_outgoing;
 }
 
 /** @param departure Preset policy.
