@@ -73,7 +73,7 @@ The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirecti
 
 | Effect | Dominant scope | Ship peak steady ms | Ship setup frame 1 ms | O3 peak ms | Ship spilled | O3 spilled | FLASH code Δ | ITCM Δ | Ship board | Ship show s | Captured |
 |---|---|--:|--:|--:|--:|--:|--:|--:|---|--:|---|
-| [ShapeShifter](shipping/profile_shapeshifter_teensy_2026-12-16.md) / [O3](O3/profile_shapeshifter_teensy_2026-09-25.md) § ● | `ss_draw_all`<br>worst: 8, 58.750 ms / 16 fps | 🟢 58.750 (9) | 80.798 | 🟢 60.05 (9) | 🟢 0/4290 (0.00%) | 🟢 0/2457 (0.00%) | +29,288 B | +24,496 B | COM4 | 269 | ship 2026-12-16 07:48<br>O3 2026-09-25 07:29 |
+| [ShapeShifter](shipping/profile_shapeshifter_teensy_2026-12-17.md) / [O3](O3/profile_shapeshifter_teensy_2026-09-25.md) § ● | `ss_draw_all`<br>worst: 8, 58.058 ms / 16 fps | 🟢 58.058 (9) | 79.817 | 🟢 60.05 (9) | 🟢 0/4290 (0.00%) | 🟢 0/2457 (0.00%) | +29,288 B | +24,496 B | COM3 | 269 | ship 2026-12-17 01:15<br>O3 2026-09-25 07:29 |
 | [IslamicStars](shipping/profile_islamicstars_teensy_2026-12-16.md) / [O3](O3/profile_islamicstars_teensy_2026-11-17.md) § ● | `is_timeline_step`<br>worst: dodecahedron_hk35_ambo_hk62_ambo_relax_hk42, 57.753 ms / 16 fps | 🟢 57.753 (16) | 17.325 | 🟢 57.095 (16) | 🟢 0/4879 (0.00%) | 🟢 0/4895 (0.00%) | +28,528 B | +9,456 B | COM3 | 306 | ship 2026-12-16 07:42<br>O3 2026-11-17 10:34 |
 | [RiverStones](shipping/profile_riverstones_teensy_2026-12-14.md) / [O3](O3/profile_riverstones_teensy_2026-12-15.md) § ● | `fx_shader_draw`<br>river-stones → river-stones-2, 56.479 ms / 16 fps | 🟢 56.479 (2) | 68.503 | 🟢 53.942 (2) | 🟢 0/1670 (0.00%) | 🟢 0/1669 (0.00%) | +36,936 B | +13,392 B | COM3 | 105 | ship 2026-12-14 23:34<br>O3 2026-12-15 08:01 |
 | [HyperLattice](shipping/profile_hyperlattice_teensy_2026-12-13.md) / [O3](O3/profile_hyperlattice_architecture_teensy_2026-10-01.md) § ● | `hl_shader_draw`<br>worst: octet-4d-flight, 56.299 ms / 16 fps | 🟢 56.299 (9) | 46.475 | 🟢 36.975 (3) | 🟢 0/5423 (0.00%) | 🟢 0/2696 (0.00%) | +9,616 B | +4,912 B | COM3 | 340 | ship 2026-12-13 11:37<br>O3 2026-10-01 09:26 |
@@ -128,7 +128,7 @@ The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirecti
 
 ● RiverStones was refreshed on 2026-12-14 (shipping) and 2026-12-15 (global O3).
 
-● The December 16 review refresh covers ShapeShifter, IslamicStars, HankinSolids, Comets, DisplacementField and GnomonicStars. The remaining December 13 rows come from the two-board sweep. Knotwork uses its December 15 capture.
+● ShapeShifter uses the December 17 capture. The December 16 review refresh covers IslamicStars, HankinSolids, Comets, DisplacementField and GnomonicStars. The remaining December 13 rows come from the two-board sweep. Knotwork uses its December 15 capture.
 
 Shipping results use each configured show duration from the shipping firmware. The denominator counts frames confirmed complete by that elapsed-time boundary. Each report gives the possible additional boundary frames and their measured costs.
 Setup frame 1 remains separate. Post-show capture padding is excluded from every
