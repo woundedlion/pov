@@ -27,17 +27,19 @@ struct NeuralStormWhiteBox;
 }
 
 namespace neural_storm {
-inline constexpr int TINT_SEED_COUNT = 256;
-inline constexpr int HUE_STEPS = 128;
-inline constexpr size_t WALKER_BYTES = 64;
-inline constexpr ArenaSplit SPLIT{
-    HUE_STEPS * sizeof(Pixel) + TINT_SEED_COUNT * sizeof(int8_t), 0};
+inline constexpr int TINT_SEED_COUNT = 256; ///< Distinct walker tint seeds.
+inline constexpr int HUE_STEPS = 128;       ///< Entries in the strand palette.
+inline constexpr size_t WALKER_BYTES = 64;  ///< Size of one packed walker.
+inline constexpr ArenaSplit SPLIT{HUE_STEPS * sizeof(Pixel) +
+                                      TINT_SEED_COUNT * sizeof(int8_t),
+                                  0}; ///< Scratch budget.
 inline constexpr size_t FIXED_BYTES =
-    ReactionGraph::ExcitableField::BYTES + ReactionGraph::CubemapLUT::BYTES;
+    ReactionGraph::ExcitableField::BYTES +
+    ReactionGraph::CubemapLUT::BYTES; ///< Field and lookup storage.
 static_assert(ReactionGraph::ExcitableField::SCRATCH_BYTES <= SPLIT.scratch_a);
 static_assert(FIXED_BYTES < SPLIT.device_persistent());
-inline constexpr int CAPACITY =
-    (SPLIT.device_persistent() - FIXED_BYTES) / WALKER_BYTES;
+inline constexpr int CAPACITY = (SPLIT.device_persistent() - FIXED_BYTES) /
+                                WALKER_BYTES; ///< Device pool capacity.
 } // namespace neural_storm
 
 /** @brief Neural Storm controls in simulation steps and radians. */
