@@ -474,16 +474,8 @@ public:
   template <bool ALLOW_STACK = true, typename Rows>
   static HS_HOT_INLINE auto bind_column_shaders(const Frame &frame,
                                                 const Rows &) {
-    // Melt bends longitude within a column. Bind the same prepared frame
-    // and sample the full direction instead of fixing its meridian.
-    if constexpr (std::is_same_v<Rows, Scan::MeltRows<W, H>>)
-      return [&frame](int) {
-        return [&frame](const math::Vector &view) {
-          return Derived::shade(view, frame);
-        };
-      };
-    else if constexpr (ALLOW_STACK && stacked_columns() &&
-                       !requires { Derived::prepare_column_shader(frame, 0); })
+    if constexpr (ALLOW_STACK && stacked_columns() &&
+                  !requires { Derived::prepare_column_shader(frame, 0); })
       return [&frame,
               column = RenderPipeline::template bind_modulation_stack<Derived>(
                   frame)](int x) {

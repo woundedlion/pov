@@ -371,21 +371,18 @@ template <int W, int H> inline void check_shader_melt_flow() {
   Lut::init();
   for (bool incoming : {false, true})
     for (float viscosity : {0.0f, 0.55f, 1.0f}) {
-      float widest = 0.0f, bend = 0.0f;
-      bool overtook = false, overlap = false;
+      float widest = 0.0f;
+      bool overtook = false;
       std::array<float, W> early_front{};
       std::array<float, W> previous{};
       for (int step = 1; step < 20; ++step) {
         const Map rows(step / 20.0f, viscosity, 0x97bebeaau, incoming);
         HS_EXPECT_NEAR(rows.column(0).front, rows.column(W).front, 1e-5f);
-        HS_EXPECT_NEAR(rows.column(0).pull, rows.column(W).pull, 1e-5f);
+        HS_EXPECT_NEAR(rows.column(0).lag, rows.column(W).lag, 1e-5f);
         float lo = H, hi = 0;
         for (int x = 0; x < W; ++x) {
           const auto stream = rows.column(x);
           HS_EXPECT_GT(stream.front, previous[x]);
-          HS_EXPECT_TRUE(stream.lip >= 0.0f && stream.lip <= H - 1);
-          HS_EXPECT_TRUE(incoming ? stream.lip <= stream.front
-                                  : stream.lip >= stream.front);
           // A neighboring lobe can start behind and finish ahead.
           if (step == 9)
             early_front[x] = stream.front;
@@ -394,18 +391,6 @@ template <int W, int H> inline void check_shader_melt_flow() {
             const float lead = stream.front - rows.column(other).front;
             overtook |=
                 (early_front[x] - early_front[other]) * lead < -0.001f * H * H;
-          }
-          // Material above the lip hides part of the source. Immediately
-          // below it the original sheet must still be visible.
-          const int tip = static_cast<int>(stream.lip);
-          if (stream.contains(tip) && stream.contains(tip + 1)) {
-            const float ct = Lut::cos_theta(x), st = Lut::sin_theta[x];
-            auto base = stream;
-            base.origin = H;
-            HS_EXPECT_EQ(base.source(tip + 1, ct, st).y,
-                         stream.source(tip + 1, ct, st).y);
-            overlap |= stream.source(tip, ct, st).y >
-                       base.source(tip, ct, st).y + 0.02f;
           }
           HS_EXPECT_LT(stream.front, H - 1);
           previous[x] = stream.front;
@@ -420,16 +405,18 @@ template <int W, int H> inline void check_shader_melt_flow() {
             HS_EXPECT_NEAR(v.x * v.x + v.y * v.y + v.z * v.z, 1.0f, 1e-5f);
             HS_EXPECT_LT(v.y, north);
             north = v.y;
-            bend = std::max(
-                bend, fabsf(v.x * Lut::sin_theta[x] - v.z * Lut::cos_theta(x)));
+            const float row = stream.source_row(y);
+            HS_EXPECT_TRUE(row >= -1e-4f && row <= H - 1 + 1e-4f);
+            if (stream.contains(y - 1)) {
+              const float stride = row - stream.source_row(y - 1);
+              HS_EXPECT_TRUE(stride > 0.0f && stride < 1.95f);
+            }
           }
         }
         widest = std::max(widest, hi - lo);
       }
       HS_EXPECT_TRUE(overtook);
-      HS_EXPECT_TRUE(overlap);
       HS_EXPECT_GT(widest, 1.0f);
-      HS_EXPECT_GT(bend, 0.005f);
     }
 }
 
@@ -439,8 +426,7 @@ inline void test_shader_melt_flow() {
   check_shader_melt_flow<288, 144>();
 }
 
-/** @brief The moving sheet preserves both sides of a lip, high contrast
- * detail and segment boundaries while saving shader calls on smooth fields. */
+/** @brief Fine detail survives on both pixel parities and across clip boundaries. */
 inline void test_melt_interior_sampling() {
   constexpr int W = 16, H = 144;
   using Lut = math::TrigLUT<W, H>;
@@ -449,7 +435,8 @@ inline void test_melt_interior_sampling() {
   fx.set_margin(0);
   const auto paint = [](const math::Vector &v) {
     return Pixel(round_linear_channel((1.0f + v.y) * 20000.0f),
-                 v.y > 0.15f ? 60000 : 0, 1000);
+                 v.y > 0.15f ? 60000 : 0,
+                 (int(120.0f * (1.0f + v.y)) & 1) ? 3000 : 0);
   };
   for (bool incoming : {false, true}) {
     Scan::MeltRows<W, H> sheet(0.73f, 0.55f, 0x97bebeaau, incoming);
@@ -478,13 +465,26 @@ inline void test_melt_interior_sampling() {
           ++covered;
           const auto full =
               paint(flow.source(y, Lut::cos_theta(x), Lut::sin_theta[x]));
-          HS_EXPECT_EQ(canvas(x, y).g, full.g);
-          if (y == flow.first() || y == flow.end() - 1 ||
-              fabsf(y - flow.lip) <= 1.0f)
-            HS_EXPECT_TRUE(canvas(x, y) == full);
+          HS_EXPECT_TRUE(canvas(x, y) == full);
         }
       }
-      HS_EXPECT_LT(samples, covered * 3 / 4);
+      HS_EXPECT_EQ(samples, covered);
+    }
+    fx.advance_display();
+    {
+      Canvas canvas(fx);
+      canvas.fill_display_clip(Pixel{});
+      Scan::Shader::draw_columns<W, H>(
+          canvas,
+          [&](int x) {
+            return [x, paint](float sine, float cosine) {
+              return paint(math::Vector(sine * Lut::cos_theta(x), cosine,
+                                        sine * Lut::sin_theta[x]));
+            };
+          },
+          sheet);
+      for (int i = 0; i < W * H; ++i)
+        HS_EXPECT_TRUE(canvas.data()[i] == reference[i]);
     }
     fx.advance_display();
     for (int start = 0; start < H; start += 17) {

@@ -37,23 +37,17 @@ template <int W, int H> struct MeltRows {
       : time(t), viscosity(control), seed(edge_seed), incoming(entering) {
     const float q = t * t * (1.0f - 0.75f * control * (1.0f - t));
     // Bias travel toward the equator, where gravity is tangent to the
-    // surface. Both the speed variation and lateral motion die at the ends.
+    // surface. Both the speed variation and stretching die at the ends.
     travel = q + 0.12f * q * (1.0f - q) * (2.0f * q - 1.0f);
     spread = (0.94f - 0.38f * control) * travel * (1.0f - travel);
   }
-
-  /** @brief One section of the edge and its sideways pull. */
-  struct Wave {
-    float height; ///< Signed variation in [-1, 1].
-    float slope;  ///< Derivative in lattice units.
-  };
 
   /** @brief A periodic cubic B-spline of seeded control points.
    * @tparam N Number of knots around the equator.
    * @param u Longitude in turns.
    * @param key Seed for this scale.
    * @return Smooth variations without a seam at the first column. */
-  template <int N> static Wave wave(float u, uint32_t key) {
+  template <int N> static float wave(float u, uint32_t key) {
     const float p = N * u;
     const int i = static_cast<int>(p);
     const float f = p - i;
@@ -65,8 +59,7 @@ template <int W, int H> struct MeltRows {
     const float l = 0.5f * (c - a);
     const float m = 0.5f * (a - 2.0f * b + c);
     const float n = (d - a + 3.0f * (b - c)) / 6.0f;
-    return {(a + 4.0f * b + c) / 6.0f + f * (l + f * (m + f * n)),
-            l + f * (2.0f * m + f * 3.0f * n)};
+    return (a + 4.0f * b + c) / 6.0f + f * (l + f * (m + f * n));
   }
 
   /** @brief Column coefficients shared by the clipped rows. */
@@ -74,23 +67,7 @@ template <int W, int H> struct MeltRows {
     float front;   ///< Fractional screen row of the edge.
     float offset;  ///< Source row offset at the edge.
     float lag;     ///< Change in offset toward the interior.
-    float pull;    ///< Lateral motion in radians.
     bool incoming; ///< Whether occupied rows are above the front.
-    float lip;     ///< Moving lower edge of the overlying wax.
-    float origin;  ///< Source row where the upper layer starts to stretch.
-
-    /** @param y Screen row in the sheet.
-     * @return Edge influence, tapering to zero inside the sheet. */
-    float rim_weight(float y) const {
-      return std::max(0.0f, 1.0f - fabsf(y - front) * (2.0f / (H - 1)));
-    }
-
-    /** @param y Screen row in the sheet.
-     * @param rim Edge influence at y.
-     * @return Latitude of the underlying material, in source rows. */
-    float base_row(float y, float rim) const {
-      return y + offset + lag * (1.0f - rim * rim);
-    }
 
     /** @return First row covered by the sheet. */
     int first() const { return incoming ? 0 : static_cast<int>(ceilf(front)); }
@@ -106,35 +83,41 @@ template <int W, int H> struct MeltRows {
     bool contains(int y) const { return y >= first() && y < end(); }
 
     /** @param y Destination row covered by the sheet.
-     * @param ct Cosine of destination longitude.
-     * @param st Sine of destination longitude.
-     * @return Unit direction in the original artwork. */
-    math::Vector source(int y, float ct, float st) const {
-      // Beyond half a display height from the edge the material moves as
-      // one piece. The maximum row gradient of the correction is < 0.94.
-      const float rim = rim_weight(y);
-      float row = base_row(y, rim);
-      // The faster upper layer hides a strip of the slower sheet. Pick
-      // its source before shading so the overlap costs no second sample.
-      if (y <= lip)
-        row -= 0.55f * std::max(0.0f, row - origin);
+     * @return Source latitude in fractional rows. */
+    float source_row(int y) const {
+      const float rim =
+          std::max(0.0f, 1.0f - fabsf(y - front) * (2.0f / (H - 1)));
+      return y + offset + lag * (1.0f - rim * rim);
+    }
+
+    /** @brief Polar direction along the original meridian. */
+    struct Latitude {
+      float sine;   ///< Horizontal radius.
+      float cosine; ///< Vertical coordinate.
+    };
+
+    /** @param y Destination row covered by the sheet.
+     * @return Unit polar direction of the source material. */
+    HS_HOT_INLINE Latitude latitude(int y) const {
+      const float row = source_row(y);
       const int i = std::clamp(static_cast<int>(row), 0, H - 2);
       const float f = row - i;
       const float sp =
           Lut::sin_phi[i] + f * (Lut::sin_phi[i + 1] - Lut::sin_phi[i]);
       const float cp =
           Lut::cos_phi[i] + f * (Lut::cos_phi[i + 1] - Lut::cos_phi[i]);
-      // Spread the tip, pinch the neck and relax into the body. Rotate
-      // by a small angle and normalize the interpolated ray.
-      const float angle = pull * rim * (2.6f * rim - 1.6f);
-      const float c = 1.0f - 0.5f * angle * angle;
-      const float s = angle * (1.0f - angle * angle / 6.0f);
-      // At H >= 64, adjacent directions are at most pi/63 apart.
-      // One reciprocal-square-root refinement leaves < 3e-7 norm error.
       const float norm2 = sp * sp + cp * cp;
       const float inv = H >= 64 ? 1.5f - 0.5f * norm2 : 1.0f / sqrtf(norm2);
-      return math::Vector((sp * inv) * (ct * c - st * s), cp * inv,
-                          (sp * inv) * (st * c + ct * s));
+      return {sp * inv, cp * inv};
+    }
+
+    /** @param y Destination row covered by the sheet.
+     * @param ct Cosine of destination longitude.
+     * @param st Sine of destination longitude.
+     * @return Unit direction in the original artwork. */
+    math::Vector source(int y, float ct, float st) const {
+      const auto p = latitude(y);
+      return math::Vector(p.sine * ct, p.cosine, p.sine * st);
     }
   };
 
@@ -142,39 +125,21 @@ template <int W, int H> struct MeltRows {
    * @return Inverse flow along this slice of the moving edge. */
   Column column(int x) const {
     const float u = static_cast<float>(x) / W;
-    const Wave body = wave<9>(u, seed);
-    const Wave detail = wave<19>(u, seed ^ 0xb5297a4du);
-    const float mix = 0.38f - 0.29f * viscosity;
-    const float h = body.height + mix * (detail.height - body.height);
-    const float slope = body.slope + mix * (detail.slope - body.slope);
-    // A separate heat pattern takes over as the material softens. The
-    // front stays monotone, but neighboring lobes can exchange the lead.
-    const Wave heat = wave<12>(u, seed ^ 0x68e31da4u);
-    const float phase = travel * travel * (3.0f - 2.0f * travel);
-    const auto round_tip = [](float v) { return v * (1.5f - 0.5f * v * v); };
+    const float body = wave<9>(u, seed);
+    const float detail = wave<19>(u, seed ^ 0xb5297a4du);
+    const float mix = 0.30f - 0.22f * viscosity;
+    const float h = body + mix * (detail - body);
+    const float heat = wave<12>(u, seed ^ 0x68e31da4u);
+    const float phase = 0.72f * travel * travel * (3.0f - 2.0f * travel);
+    const auto round_tip = [](float v) {
+      v = std::clamp(1.65f * v, -1.0f, 1.0f);
+      return v * (1.5f - 0.5f * v * v);
+    };
     const float early = round_tip(h);
-    const float late = round_tip(heat.height);
+    const float late = round_tip(heat + 0.22f * h);
     const float lag = spread * (early + phase * (late - early)) * (H - 1);
     const float front = travel * (H - 1) + lag;
-    const float bend = slope + phase * (heat.slope - slope);
-    Column flow{front,    incoming ? H - 1 - front : -front,
-                lag,      (incoming ? 0.38f : -0.38f) * spread * bend,
-                incoming, 0.0f,
-                0.0f};
-
-    // Warm pockets start running sooner. Confine each tongue to the
-    // covered part of the sheet and let the two layers meet at the end.
-    const float warmth =
-        std::clamp(0.34f + 1.15f * heat.height - 0.35f * h, 0.0f, 1.0f);
-    const float release = (0.42f + 0.16f * viscosity) * (1.0f - warmth);
-    const float age = std::clamp((time - release) * 2.0f, 0.0f, 1.0f);
-    const float run = warmth * age * age * (3.0f - 2.0f * age);
-    const float depth =
-        (0.96f - 0.32f * viscosity) * run * front * (1.0f - front / (H - 1));
-    flow.lip = incoming ? front - depth : front + depth;
-    flow.origin = std::max(
-        0.0f, flow.base_row(flow.lip, flow.rim_weight(flow.lip)) - depth);
-    return flow;
+    return {front, incoming ? H - 1 - front : -front, lag, incoming};
   }
 };
 

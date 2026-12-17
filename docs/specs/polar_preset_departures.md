@@ -3,7 +3,7 @@
 **Status — IMPLEMENTED FOR COLUMN SHADERS.** The composed renderer and
 editable Shader Workbench share the polar row mapping. Crumble uses the
 full source walk with equal parts grain hash and sphere noise. Melt uses a seeded,
-continuous edge with a two-dimensional deformation.
+continuous edge with a variable stretch along each meridian.
 
 Forward plot displacement and hardware qualification remain open. The
 renderer rejects polar policies on custom draw paths and requires an
@@ -20,8 +20,8 @@ camera, spinning projection or moving palette.
 - **Crumble.** A break travels from north to south. Each pixel waits in place,
   then accelerates along its meridian. Noise scatters the release times.
   The next image falls in from above as grains that settle individually.
-- **Melt.** The image flows in broad lobes. The material spreads at
-  the tips and pulls inward at the necks. Higher viscosity delays the
+- **Melt.** The image flows in broad lobes. Warm patches run ahead and pull the
+  surrounding image into rounded drips. Higher viscosity delays the
   initial sag, suppresses small ripples and keeps more of the sheet together.
 
 Keep the outgoing colors at full strength wherever they cover the display.
@@ -373,16 +373,16 @@ column operations in steps 3 and 4.
    prepared-frame lifetime. Reconstruct transient columns per draw. Keep
    the same sampling surface, seeds, pose history and time inputs. Do not
    retain pointers into stack or resettable scratch, read a fresh frame
-   number for shading or advance a random stream. Crumble preserves
-   longitude. Melt uses the destination time even for a bent ray. A board can shade a grain from the opposite hemisphere
+   number for shading or advance a random stream. Both effects preserve
+   longitude and the column time. A board can shade a grain from the opposite hemisphere
    without reading another board's memory.
 3. Keep the normal unwarped draw at t = 0, including `draw_cached` where
    applicable. Reuse [column scan](../../core/render/scan/shader.h)'s
    `draw_columns` and `draw_column_times` for the descent. Keep the existing
    [clip walkers](../../core/render/scan/raster.h), arm selection and
    per-time preparation. Specialize only the prepared column's row work
-   at `shade_column` using compile-time dispatch. Melt changes both angles
-   of the sampled direction. Crumble changes the destination and coverage. A single lens
+   at `shade_column` using compile-time dispatch. Melt changes the latitude of
+   the sampled direction. Crumble changes the destination and coverage. A single lens
    lookup cannot return several grains at the same destination.
 4. Use normal [Canvas](../../core/render/canvas.h) clearing. Where stale
    pixels are retained, use `fill_display_clip(Pixel{})` before splatting
@@ -503,7 +503,7 @@ Account for the cost of full-frame dwell rendering if the configuration is
 static. Hold the seed for both initial steps. Pause repeats the current
 image without resampling. Advance once per logical step, including catch-up.
 
-**Melt would need a two-dimensional inverse.** Applying the absolute
+**Melt needs the original source.** Applying the absolute
 displacement repeatedly would count earlier motion again. Even an
 incremental warp would diffuse fine detail through repeated interpolation.
 Sample the prepared artwork directly at the warped direction each frame.
@@ -689,9 +689,11 @@ For viscosity c and local clock t, use the following normalized travel.
 q      = t² × (1 − 0.75c × (1 − t))
 travel = q + 0.12q × (1 − q) × (2q − 1)
 spread = (0.94 − 0.38c) × travel × (1 − travel)
-round(h) = h × (1.5 − 0.5h²)
-phase  = travel² × (3 − 2 × travel)
-lag    = spread × ((1 − phase) × round(h) + phase × round(heat))
+h      = body + (0.30 − 0.22c) × (detail − body)
+v      = clamp(1.65 × z, −1, 1)
+round(z) = v × (1.5 − 0.5v²)
+phase  = 0.72 × travel² × (3 − 2 × travel)
+lag    = spread × ((1 − phase) × round(h) + phase × round(heat + 0.22h))
 front  = travel + lag
 ```
 
@@ -705,34 +707,15 @@ On entry, cover the rows north of it.
 In visible display heights let r = max(0, 1 − 2 × |y − front|). Sample
 at y − front + lag × (1 − r²), adding one on entry. The derivative of
 the correction has magnitude at most 0.94, so rows stay in order. The
-angular offset follows the blended slopes and r × (2.6r − 1.6). It changes
-sign between the tip and neck and vanishes inside the sheet.
+whole sheet follows the same shift beyond half a display height from the
+edge. Close to the edge, faster lobes pull the material along with them.
+The source latitude changes continuously across the sheet, including the
+neck of each drip.
 
-Where wax softens, a second layer slides over the first. Its lip lies
-below the trailing edge on exit and above the leading edge on entry.
-Delay its release according to local warmth and viscosity. Grow the
-overlap smoothly and bound its length by front × (1 − front) so the
-layers meet at the endpoints. Above the lip, stretch a strip of the
-artwork down over the sheet. At the lip the source lookup skips the
-occluded rows. Below it the underlying image stays intact. Resolve the
-visible layer before invoking the shader.
-
-On displays at least 128 rows high, alternate direct samples with
-candidates for interpolation while the wax moves. Always shade the first
-and last covered rows and the two rows across the lip. If the neighboring
-linear RGB samples differ by at most 16384 in every 16-bit channel, use
-their midpoint. Otherwise evaluate the middle pixel directly. A fine
-feature isolated between similar neighbors can soften or disappear for
-that draw. Both endpoints and smaller displays keep full sampling.
-
-Anchor the alternating pattern to global x and y. Where a clip divides a
-pair, evaluate the outside anchor at the same column time and write only
-the owned rows. This makes the result independent of the segment count.
-
-Compute spline coefficients once per column. Interpolate and normalize the
-existing latitude table and rotate through a small angle without per-pixel
-trigonometric calls. The composed path uses the prepared frame's direction
-shader because longitude varies with row. This is a kinematic approximation
+Keep each column on its original meridian. Reuse the prepared column
+basis when available. Interpolate the latitude table and normalize the
+result before shading every covered pixel directly. No neighboring colors
+or previous frames contribute to a pixel. This is a kinematic approximation
 of viscosity and surface tension. It has no fluid grid or history buffer.
 
 ## Integration and lifecycle
@@ -847,8 +830,8 @@ modes, including a live edge immediately after a frozen one.
    event count in the hook and no owned event after destruction.
 6. Verify a stable seed across pause, seek and board boundaries. Check the
    cube seams, the zero-noise bypass and the two early decisions against
-   the full release formula. Check Melt's seam, bounded lateral
-   bend, front travel and unit rays at both viscosity extremes. Compare Crumble with noise off, hash only
+   the full release formula. Check Melt's seam, bounded row
+   spacing, front travel and unit rays at both viscosity extremes. Compare Crumble with noise off, hash only
    and the mixed field. Record noise cost separately from coordinate tests,
    shader evaluation and blending. A cube projection and four byte
    reads may cost more than a single integer hash. Use measured peak frame
