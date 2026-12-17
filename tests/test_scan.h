@@ -62,6 +62,7 @@ inline int run_scan_tests() {
   HS_RUN(test_shader_crumble_coverage);
   HS_RUN(test_shader_polar_coordinates);
   HS_RUN(test_shader_melt_flow);
+  HS_RUN(test_melt_interior_sampling);
   HS_RUN(test_ssaa_grid_sample_positions);
   HS_RUN(test_shader_column_times_over);
   HS_RUN(test_shader_clip_arc_matches_predicate);

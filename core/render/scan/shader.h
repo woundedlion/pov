@@ -357,10 +357,50 @@ private:
     const auto &clip = canvas.clip();
     const float ct = Lut::cos_theta(x), st = Lut::sin_theta[x];
     Pixel *const pixels = canvas.data();
-    const int first = std::max(clip.render_y_start(), flow.first());
-    const int end = std::min(clip.render_y_end(), flow.end());
-    for (int y = first; y < end; ++y)
-      pixels[y * W + x] = displayed(shader(flow.source(y, ct, st)));
+    const int top = flow.first(), bottom = flow.end();
+    const int first = std::max(clip.render_y_start(), top);
+    const int end = std::min(clip.render_y_end(), bottom);
+    if (first >= end)
+      return;
+    const auto sample = [&](int y) {
+      return displayed(shader(flow.source(y, ct, st)));
+    };
+    if constexpr (H < 128) {
+      for (int y = first; y < end; ++y)
+        pixels[y * W + x] = sample(y);
+    } else {
+      // Anchor the sampling pattern to physical pixels, including when a
+      // segment starts halfway through a pair. Never read a neighbor's image.
+      const int lip = static_cast<int>(flow.lip);
+      const auto middle = [&](int y) {
+        return ((x ^ y) & 1) && y > top && y + 1 < bottom && y != lip &&
+               y != lip + 1;
+      };
+      int y = first;
+      Pixel previous;
+      if (middle(first))
+        previous = sample(first - 1);
+      while (y < end) {
+        if (!middle(y)) {
+          previous = sample(y);
+          pixels[y * W + x] = previous;
+          ++y;
+          continue;
+        }
+        const Pixel next = sample(y + 1);
+        // Reconstruct only low-contrast interiors. Shade through fine
+        // detail, the lip and both silhouettes at full resolution.
+        constexpr int LIMIT = 2048;
+        const bool smooth = std::abs(int(previous.r) - next.r) <= LIMIT &&
+                            std::abs(int(previous.g) - next.g) <= LIMIT &&
+                            std::abs(int(previous.b) - next.b) <= LIMIT;
+        pixels[y * W + x] = smooth ? previous.lerp16(next, 32768) : sample(y);
+        if (y + 1 < end)
+          pixels[(y + 1) * W + x] = next;
+        previous = next;
+        y += 2;
+      }
+    }
   }
 
   template <int W, int H, typename ShaderFn>

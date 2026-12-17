@@ -676,7 +676,7 @@ No simultaneous outgoing and incoming preset state is needed.
 
 ### Melt
 
-Use one inverse lookup per covered pixel. Keep the edge independent of
+Use an inverse lookup for each directly shaded pixel. Keep the edge independent of
 camera pose, render order, frame history and segment ownership. Evaluate
 three periodic cubic B-splines at longitude x / W. The 9-point curve shapes
 broad lobes. A 19-point curve breaks up their spacing and contributes less
@@ -715,7 +715,19 @@ overlap smoothly and bound its length by front × (1 − front) so the
 layers meet at the endpoints. Above the lip, stretch a strip of the
 artwork down over the sheet. At the lip the source lookup skips the
 occluded rows. Below it the underlying image stays intact. Resolve the
-visible layer before invoking the shader, preserving one sample per pixel.
+visible layer before invoking the shader.
+
+On displays at least 128 rows high, alternate direct samples with
+candidates for interpolation while the wax moves. Always shade the first
+and last covered rows and the two rows across the lip. If the neighboring
+linear RGB samples differ by at most 2048 in every 16-bit channel, use
+their midpoint. Otherwise evaluate the middle pixel directly. A fine
+feature isolated between similar neighbors can soften or disappear for
+that draw. Both endpoints and smaller displays keep full sampling.
+
+Anchor the alternating pattern to global x and y. Where a clip divides a
+pair, evaluate the outside anchor at the same column time and write only
+the owned rows. This makes the result independent of the segment count.
 
 Compute spline coefficients once per column. Interpolate and normalize the
 existing latitude table and rotate through a small angle without per-pixel

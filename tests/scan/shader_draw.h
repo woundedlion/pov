@@ -439,6 +439,73 @@ inline void test_shader_melt_flow() {
   check_shader_melt_flow<288, 144>();
 }
 
+/** @brief The moving sheet preserves both sides of a lip, high contrast
+ * detail and segment boundaries while saving shader calls on smooth fields. */
+inline void test_melt_interior_sampling() {
+  constexpr int W = 16, H = 144;
+  using Lut = math::TrigLUT<W, H>;
+  Lut::init();
+  StubEffect fx(W, H);
+  fx.set_margin(0);
+  const auto paint = [](const math::Vector &v) {
+    return Pixel(round_linear_channel((1.0f + v.y) * 20000.0f),
+                 v.y > 0.15f ? 60000 : 0, 1000);
+  };
+  for (bool incoming : {false, true}) {
+    Scan::MeltRows<W, H> sheet(0.73f, 0.55f, 0x97bebeaau, incoming);
+    std::array<Pixel, W * H> reference{};
+    int samples = 0, covered = 0;
+    auto draw = [&](Canvas &canvas) {
+      canvas.fill_display_clip(Pixel{});
+      Scan::Shader::draw_columns<W, H>(
+          canvas,
+          [&](int) {
+            return [&](const math::Vector &v) {
+              ++samples;
+              return paint(v);
+            };
+          },
+          sheet);
+    };
+    fx.set_clip(0, H, 0, W);
+    {
+      Canvas canvas(fx);
+      draw(canvas);
+      std::copy_n(canvas.data(), W * H, reference.begin());
+      for (int x = 0; x < W; ++x) {
+        const auto flow = sheet.column(x);
+        for (int y = flow.first(); y < flow.end(); ++y) {
+          ++covered;
+          const auto full =
+              paint(flow.source(y, Lut::cos_theta(x), Lut::sin_theta[x]));
+          HS_EXPECT_EQ(canvas(x, y).g, full.g);
+          if (y == flow.first() || y == flow.end() - 1 ||
+              fabsf(y - flow.lip) <= 1.0f)
+            HS_EXPECT_TRUE(canvas(x, y) == full);
+        }
+      }
+      HS_EXPECT_LT(samples, covered * 3 / 4);
+    }
+    fx.advance_display();
+    for (int start = 0; start < H; start += 17) {
+      const int end = std::min(H, start + 17);
+      fx.set_clip(start, end, 0, W);
+      {
+        Canvas canvas(fx);
+        const Pixel poison(3, 5, 7);
+        std::fill_n(canvas.data(), W * H, poison);
+        draw(canvas);
+        for (int y = 0; y < H; ++y)
+          for (int x = 0; x < W; ++x)
+            HS_EXPECT_TRUE(
+                canvas(x, y) ==
+                (y >= start && y < end ? reference[y * W + x] : poison));
+      }
+      fx.advance_display();
+    }
+  }
+}
+
 /** @brief Clean grains accelerate from rest and Melt samples fractional latitudes. */
 inline void test_shader_polar_coordinates() {
   constexpr int W = 32, H = 16;
