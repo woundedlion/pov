@@ -13,7 +13,7 @@
 
 namespace hs_test::death_tests {
 
-/** @brief Draw callback for the OpLeg construction death cases; never runs. */
+/** @brief Draw callback for OpLeg death cases. */
 inline void death_opleg_draw(Canvas &, MeshState &,
                              const Animation::OpLeg::Shading &) {}
 
@@ -568,6 +568,32 @@ inline void case_opleg_reconcile_incomplete_handoff() {
   static const math::Vector ENDPOINTS[1] = {math::Vector(0, 0, 1)};
   death_construct_opleg(Animation::OpLeg::ReconcileSpec{
       .to_positions = ENDPOINTS, .sweep_frames = opaque(1)});
+}
+
+/** @brief A face dropped during compilation invalidates the ramp table. */
+inline void case_opleg_compiled_face_count() {
+  using Animation::OpLeg;
+  static uint8_t storage[64 * 1024];
+  Arena arena(storage, sizeof(storage));
+  PolyMesh seed;
+  seed.vertices.bind(arena, 2);
+  seed.vertices.push_back(math::X_AXIS);
+  seed.vertices.push_back(math::Y_AXIS);
+  seed.face_counts.bind(arena, 1);
+  seed.face_counts.push_back(2);
+  seed.faces.bind(arena, 2);
+  seed.faces.push_back(0);
+  seed.faces.push_back(1);
+  const uint16_t topology[] = {0};
+  OpLeg leg(seed,
+            OpLeg::ReconcileSpec{.to_positions = seed.vertices.data(),
+                                 .to_count = seed.vertices.size(),
+                                 .sweep_frames = 1},
+            arena, death_opleg_draw, death_opleg_handoff(),
+            {.topology = topology, .faces = 1});
+  static hs_test::StubEffect fx(8, 8);
+  Canvas canvas(fx);
+  leg.step(canvas);
 }
 
 /**

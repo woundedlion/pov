@@ -686,8 +686,6 @@ private:
         target_topo; /**< Per-swept-face target class (bookend grouping); empty
                         when topo already carries it. */
     ArenaVector<uint8_t> face_ramp; /**< Face -> (from, to) ramp pair. */
-    ArenaVector<uint16_t>
-        seed_topo; /**< Seed classification (GATED_SWAP closing half). */
     ArenaVector<uint8_t>
         seed_face_ramp; /**< Seed face -> identity ramp (GATED_SWAP). */
     uint8_t seed_ramp_pal[PALETTES] = {}; /**< Departed palette per identity
@@ -865,15 +863,11 @@ private:
   }
 
   /**
-   * @brief GATED_SWAP construction: arrival geometry, classifications,
-   * across-swap provenance and ramp tables.
+   * @brief Builds the gated arrival mesh, palette provenance and ramp tables.
    * @param op Partition operator applied to the seed.
    * @param handoff Palette provenance of the departed mesh.
    * @param bookend Bookend grouping of the arrival mesh.
    * @param arena Leg arena for the hoisted state.
-   * @details The compiled face count differs across the swap, so the seed and
-   * arrival classifications are held separately and the leg's face-count
-   * invariant is checked against whichever side the frame draws.
    */
   inline HS_FLASH_MEMBER void init_gated(SwapOp op,
                                          const PaletteHandoff &handoff,
@@ -961,14 +955,12 @@ private:
   };
 
   /**
-   * @brief Compile the swept mesh, check its face count against the hoisted
-   * classification, pre-blend ramps and pass the mesh and Shading to the callback.
+   * @brief Compiles the swept mesh, checks its face count against the ramp
+   * table and draws it with pre-blended ramps.
    * @param canvas The canvas passed through to the draw callback.
    * @param swept This frame's swept mesh (scratch-backed).
    * @param w Crossfade weight in [0, 1] the caller already resolved.
-   * @param seed_side Draw the gate's seed-side tables (GATED_SWAP only): the
-   * seed classification and its identity ramp table, which w == 0 leaves at the
-   * departed palettes.
+   * @param seed_side Draw the gate's seed with its identity ramps.
    * @param motion Prior vertices and leg frames for a moving draw.
    */
   inline HS_FLASH_MEMBER void finish_frame(Canvas &canvas,

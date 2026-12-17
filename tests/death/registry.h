@@ -323,6 +323,10 @@ inline const Case *all_cases(int &n) {
                "core/animation/opleg/sweep.h",
                "(handoff.bank && handoff.prev_face_palette && handoff.prev_faces > 0) "
                "OpLeg: incomplete palette handoff"},
+              {"opleg_compiled_face_count", case_opleg_compiled_face_count,
+               "core/animation/opleg/ramps.h",
+               "(compiled.face_counts.size() == face_ramp.size()) "
+               "OpLeg: sweep changed the compiled face count"},
               {"opleg_gated_swap_zero_gate_frames",
                case_opleg_gated_swap_zero_gate_frames,
                "core/animation/opleg/build.h",

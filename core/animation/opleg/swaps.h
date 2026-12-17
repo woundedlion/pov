@@ -19,11 +19,6 @@ inline HS_FLASH_MEMBER void OpLeg::init_gated(SwapOp op,
   ScratchScope sa(scratch_arena_a);
   ScratchScope sb(scratch_arena_b);
 
-  MeshOps::classify_faces_by_topology(tr.seed, scratch_arena_a, scratch_arena_b,
-                                      arena);
-  tr.seed_topo = std::move(tr.seed.topology);
-  HS_CHECK(tr.seed_topo.size() == tr.seed.face_counts.size(),
-           "OpLeg: gated seed classification is not one class per face");
   HS_CHECK(handoff.prev_faces == tr.seed.face_counts.size(),
            "OpLeg: gated swap departs from a mesh that is not its seed");
 
@@ -39,11 +34,7 @@ inline HS_FLASH_MEMBER void OpLeg::init_gated(SwapOp op,
             ? MeshOps::kis(tr.seed, scratch_arena_a, scratch_arena_b)
             : MeshOps::dual(tr.seed, scratch_arena_a, scratch_arena_b, origins);
   }
-  MeshOps::classify_faces_by_topology(arrival, scratch_arena_a, scratch_arena_b,
-                                      arena);
-  tr.topo = std::move(arrival.topology);
-  HS_CHECK(tr.topo.size() == arrival.face_counts.size(),
-           "OpLeg: gated arrival classification is not one class per face");
+  tr.topo_is_bookend = hoist_arrival_topology(arrival, bookend, arena, tr.topo);
 
   // Provenance across the swap: the children inherit their parent face's
   // (kis) or nearest orbit face's (dual) palette — colour locality.

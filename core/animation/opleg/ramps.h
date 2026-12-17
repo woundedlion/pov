@@ -17,7 +17,6 @@ inline HS_FLASH_MEMBER void OpLeg::finish_frame(Canvas &canvas,
                                                 bool seed_side,
                                                 DrawMotion motion) {
   Transients &tr = *buf;
-  const ArenaVector<uint16_t> &topo = seed_side ? tr.seed_topo : tr.topo;
   const ArenaVector<uint8_t> &face_ramp =
       seed_side ? tr.seed_face_ramp : tr.face_ramp;
 
@@ -26,7 +25,7 @@ inline HS_FLASH_MEMBER void OpLeg::finish_frame(Canvas &canvas,
     HS_PROFILE(hk_conway_compile);
     MeshOps::compile(swept, compiled, scratch_arena_a, scratch_arena_b);
   }
-  HS_CHECK(compiled.face_counts.size() == topo.size(),
+  HS_CHECK(compiled.face_counts.size() == face_ramp.size(),
            "OpLeg: sweep changed the compiled face count");
 
   const float previous_w = tr.drawn ? tr.drawn_weight : w;
