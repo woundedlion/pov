@@ -269,7 +269,7 @@ private:
   static constexpr int TRAIL_SAMPLE_STRIDE = 3;
 
   /** @brief Trail vertices one column walk draws. */
-  static constexpr size_t COLUMN_CHUNK_VERTICES = 224;
+  static constexpr size_t COLUMN_CHUNK_VERTICES = 1536;
 
   /** @brief Most lattice points of a steady trail edge the point route
    *         plots in place of the column walk. */
@@ -285,15 +285,16 @@ private:
     const Pixel *palette; /**< The particle's palette. */
   };
 
-  /** @brief scratch_a split: one still trail's staging, or a column chunk. */
-  static constexpr size_t SCRATCH_BYTES = 16 * 1024;
-  static_assert(
+  /** @brief Scratch A bytes for a column chunk and one staged trail. */
+  static constexpr size_t COLUMN_SCRATCH_A_BYTES =
       COLUMN_CHUNK_VERTICES * (sizeof(math::Vector) + sizeof(TrailVertex) +
                                sizeof(Plot::Mesh::Edge)) +
-              TRAIL_POINTS * (sizeof(TrailVertex) + 3 * sizeof(math::Vector)) +
-              8 * alignof(TrailVertex) + Plot::Mesh::column_scratch_a_bytes() <=
-          SCRATCH_BYTES,
-      "MindSplatter column chunk exceeds its scratch_a split");
+      TRAIL_POINTS * (sizeof(TrailVertex) + 3 * sizeof(math::Vector)) +
+      8 * alignof(TrailVertex) + Plot::Mesh::column_scratch_a_bytes();
+
+  /** @brief Scratch A split for still trails and column chunks. */
+  static constexpr size_t SCRATCH_BYTES =
+      std::max(DEFAULT_SCRATCH_A_SIZE, (COLUMN_SCRATCH_A_BYTES + 15) / 16 * 16);
 
   /** @brief scratch_b split: the column chunk's vertex paths. */
   static constexpr size_t COLUMN_SCRATCH_B_BYTES =
