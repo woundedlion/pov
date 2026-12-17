@@ -23,6 +23,7 @@ enum class ChoreographyHook {
   PRESET_PARAMS,        ///< Runtime preset target parameters.
   ADOPT_PARAMS,         ///< Snaps, restores and fallback for FINISH_BLEND.
   BLEND_PARAMS,         ///< In-flight interpolation.
+  TRANSITION_ADMITTED,  ///< Static endpoint check for timed departures.
   TRANSITION_ARMED,     ///< Lerp endpoint-state capture.
   FINISH_BLEND,         ///< Adopts at Lerp end or Fade or Collapse midpoint.
   PRESET_HEIGHT,        ///< Screen latitude scale update.
@@ -181,6 +182,10 @@ private:
     else if constexpr (KIND == ChoreographyHook::VALID_PARAMS)
       return !Signature::MEMBER &&
              std::is_same_v<Args, std::tuple<const Params &>> &&
+             std::is_same_v<Return, bool>;
+    else if constexpr (KIND == ChoreographyHook::TRANSITION_ADMITTED)
+      return !Signature::MEMBER &&
+             std::is_same_v<Args, std::tuple<const Params &, const Params &>> &&
              std::is_same_v<Return, bool>;
     else if constexpr (KIND == ChoreographyHook::PRESET_ROW)
       return !Signature::MEMBER && std::is_same_v<Args, std::tuple<size_t>> &&

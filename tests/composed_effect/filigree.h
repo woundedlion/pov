@@ -390,7 +390,6 @@ class TilingMorphProbe
 
 public:
   using Params = Pullback::ParamsFor<TilingMorphSpec>; ///< Probe parameters.
-  using Base::transition_admitted;
 
   static constexpr auto EFFECT_ID = Product::EFFECT_ID; ///< Probe identity.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 84;   ///< Hold between edges.
@@ -520,11 +519,12 @@ inline void test_tiling_morph_blends_stored_endpoints() {
   const Tiling wide = FX::preset(1).params.template get<"source">();
   HS_EXPECT_TRUE(Store::thin_band(thin));
   HS_EXPECT_FALSE(Store::thin_band(wide));
-  HS_EXPECT_TRUE(
-      FX::transition_admitted(FX::preset(0).params, FX::preset(1).params));
+  constexpr auto ADMITTED = decltype(FX::choreography_hooks())::function<
+      Control::ChoreographyHook::TRANSITION_ADMITTED>();
+  HS_EXPECT_TRUE(ADMITTED(FX::preset(0).params, FX::preset(1).params));
   auto oversized = FX::preset(0).params;
   oversized.template get<"source">().solid = 36;
-  HS_EXPECT_FALSE(FX::transition_admitted(oversized, FX::preset(1).params));
+  HS_EXPECT_FALSE(ADMITTED(oversized, FX::preset(1).params));
 
   FreshBuildScratch build(3 << 20);
   const auto fresh = [&](const Tiling &params, Geometry::Indices indices,

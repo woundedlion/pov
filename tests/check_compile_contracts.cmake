@@ -78,6 +78,7 @@ elseif(GROUP STREQUAL "hooks")
   check_hooks("choreography hooks: wrong hook signature" -DHS_HOOK_BOUND_TYPO)
   check_hooks("choreography hooks: wrong hook signature" -DHS_HOOK_BAD_RETURN)
   check_hooks("choreography hooks: wrong hook signature" -DHS_HOOK_BAD_ARGUMENT)
+  check_hooks("choreography hooks: wrong hook signature" -DHS_HOOK_BAD_ADMISSION)
   check_hooks("choreography hooks: bound inherited default"
     -DHS_HOOK_INHERITED_DEFAULT)
   check_hooks("choreography hooks: bound inherited default"

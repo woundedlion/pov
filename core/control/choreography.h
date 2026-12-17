@@ -11,7 +11,6 @@
  */
 
 #include <cmath>
-#include <concepts>
 #include <cstdint>
 #include <variant>
 
@@ -48,8 +47,6 @@
  *
  * `Control::HookBinding` registers hooks with signature and declaration
  * ownership checks at construction.
- * A callable static Derived::transition_admitted(from, to) is detected by name.
- * Returning false refuses an automatic timed departure.
  *
  * Optional bindings in `Control::ChoreographyHook`:
  * - `BLEND_PARAMS`: `void(float)` applies interpolated parameters.
@@ -57,6 +54,8 @@
  * - `PRESET_OPACITY`: `void(float)` applies the opacity of a Fade.
  * - `ADOPT_PARAMS`: `void(const Params &)` installs snap and restore targets
  *   and handles timed transitions when `FINISH_BLEND` is unbound.
+ * - `TRANSITION_ADMITTED`: static `bool(const Params &from, const Params &to)`
+ *   returns false to refuse an automatic timed departure.
  * - `TRANSITION_ARMED`: `void(const Params &)` observes a Lerp's target.
  * - `FINISH_BLEND`: `void(const Params &)` commits the end of a Lerp or the
  *   midpoint of a Fade or Collapse.
@@ -403,7 +402,7 @@ protected:
    * @brief Switches to the preset @p change names.
    * @details A manual or synchronized change snaps. An automatic change follows
    * the departing preset's policy. An automatic timed departure is refused if
-   * a transition is active, Derived::transition_admitted rejects the endpoints,
+   * a transition is active, `TRANSITION_ADMITTED` rejects the endpoints,
    * or the timeline is full. A full timeline restarts the dwell.
    * @param change The requested preset change.
    * @return False if the change was refused.
@@ -431,17 +430,11 @@ protected:
       if (change.origin == PresetChangeOrigin::AUTOMATIC && frames > 0) {
         if (transition.active)
           return false;
-        constexpr bool HAS_ADMISSION =
-            requires(const Params &from, const Params &to) {
-              {
-                Derived::transition_admitted(from, to)
-              } -> std::convertible_to<bool>;
-            };
-        static_assert(
-            !requires { &Derived::transition_admitted; } || HAS_ADMISSION,
-            "transition_admitted must be callable as bool(const Params &, const Params &)");
-        if constexpr (HAS_ADMISSION)
-          if (!Derived::transition_admitted(params, target))
+        if constexpr (has_hook<
+                          Control::ChoreographyHook::TRANSITION_ADMITTED>())
+          if (!decltype(Derived::choreography_hooks())::template invoke_static<
+                  Control::ChoreographyHook::TRANSITION_ADMITTED>(params,
+                                                                  target))
             return false;
         const auto *lerp = std::get_if<Segue::Preset::Lerp>(&departure);
         const uint16_t transition_serial = transition.serial + 1;

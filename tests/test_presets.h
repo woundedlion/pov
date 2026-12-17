@@ -317,7 +317,7 @@ inline void test_preset_saturation_veto_restarts_dwell() {
   HS_EXPECT_TRUE(effect.blending());
 }
 
-/** @brief Lerp preset fixture whose transition_admitted refuses 1 -> 2 only. */
+/** @brief Lerp fixture with a private veto for departures from 1 to 2. */
 struct AdmissionPresetEffect
     : ChoreographedEffect<AdmissionPresetEffect, HoldParams> {
   static constexpr std::array<std::string_view, 2> PRESET_IDS{"first",
@@ -330,14 +330,6 @@ struct AdmissionPresetEffect
             Segue::Preset::Lerp{4, math::ease_linear}};
   }
   static constexpr bool valid_params(const HoldParams &) { return true; }
-  /** @brief Refuses the departure from value 1 to value 2.
-   * @param from Departing parameters.
-   * @param to Target parameters.
-   * @return False only for 1 -> 2. */
-  static bool transition_admitted(const HoldParams &from,
-                                  const HoldParams &to) {
-    return !(from.value == 1.0f && to.value == 2.0f);
-  }
   void draw_frame() override {}
   void arm() { begin_choreography(); }
   bool attempt() { return advance_preset(); }
@@ -357,13 +349,24 @@ struct AdmissionPresetEffect
                              &AdmissionPresetEffect::preset>,
         Control::HookBinding<Control::ChoreographyHook::VALID_PARAMS,
                              &AdmissionPresetEffect::valid_params>,
+        Control::HookBinding<Control::ChoreographyHook::TRANSITION_ADMITTED,
+                             &AdmissionPresetEffect::transition_admitted>,
         Control::HookBinding<Control::ChoreographyHook::BLEND_PARAMS,
                              &AdmissionPresetEffect::blend_params>>{};
   }
+
+private:
+  /** @brief Refuses the departure from value 1 to value 2.
+   * @param from Departing parameters.
+   * @param to Target parameters.
+   * @return False only for 1 -> 2. */
+  static bool transition_admitted(const HoldParams &from,
+                                  const HoldParams &to) {
+    return !(from.value == 1.0f && to.value == 2.0f);
+  }
 };
 
-/** @brief Verifies a refused transition_admitted vetoes an automatic Lerp
- *         departure and is called with (from, to) in that order. */
+/** @brief A private admission hook vetoes only the forward automatic Lerp. */
 inline void test_transition_admitted_refuses_departure() {
   hs_test::reset_globals();
   AdmissionPresetEffect effect;

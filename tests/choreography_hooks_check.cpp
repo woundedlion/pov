@@ -55,6 +55,13 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
   void adopt_params(const Params &value) { params = value; }
 #endif
   void blend_params(float) {}
+#ifdef HS_HOOK_BAD_ADMISSION
+  static int transition_admitted(const Params &, const Params &) { return 1; }
+#else
+  static bool transition_admitted(const Params &, const Params &) {
+    return true;
+  }
+#endif
   void transition_armed(const Params &) {}
 #ifdef HS_HOOK_BAD_RETURN
   int finish_blend(const Params &) { return 0; }
@@ -88,6 +95,8 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
 #ifndef HS_HOOK_LERP_NO_BLEND
         Control::HookBinding<Hook::BLEND_PARAMS, &HookFixture::blend_params>,
 #endif
+        Control::HookBinding<Hook::TRANSITION_ADMITTED,
+                             &HookFixture::transition_admitted>,
         Control::HookBinding<Hook::TRANSITION_ARMED,
                              &HookFixture::transition_armed>,
 #ifdef HS_HOOK_BOUND_TYPO

@@ -139,6 +139,8 @@ class ComposedEffect
   static constexpr bool HAS_ENDPOINT_STORE = requires {
     typename SourceStoreFor<SourceSelector>::template Endpoints<1>;
   };
+  static constexpr bool CHECK_ENDPOINT_CAPACITY =
+      HAS_SOURCE_STORE && HAS_ENDPOINT_STORE && Traits::SOURCE_MORPH;
   friend Clocks;
   friend Choreography;
   friend Registration;
@@ -881,7 +883,7 @@ protected:
    * @return True when the store can hold both source endpoints. */
   static HS_FLASH_MEMBER bool transition_admitted(const Params &from,
                                                   const Params &to)
-    requires(HAS_SOURCE_STORE && HAS_ENDPOINT_STORE && Traits::SOURCE_MORPH)
+    requires CHECK_ENDPOINT_CAPACITY
   {
     return StoredSource<ComposedEffect>::Type::holds_pair(
         from.template get<"source">(), to.template get<"source">());
@@ -919,7 +921,13 @@ public:
                              &ComposedEffect::set_preset_height>,
         Control::HookBinding<Control::ChoreographyHook::PRESET_OPACITY,
                              &ComposedEffect::set_preset_opacity>>;
-    return Hooks{};
+    if constexpr (CHECK_ENDPOINT_CAPACITY)
+      return Hooks::template extend<
+          ComposedEffect,
+          Control::HookBinding<Control::ChoreographyHook::TRANSITION_ADMITTED,
+                               &ComposedEffect::transition_admitted>>();
+    else
+      return Hooks{};
   }
 
   /** @brief Checks that every preset selects a compiled planar kind.
