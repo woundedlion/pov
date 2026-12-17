@@ -13,17 +13,12 @@ TOOLS = Path(__file__).resolve().parents[1]
 ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
-from doc_coverage import CPP_LEXEMES  # noqa: E402
+from doc_coverage import CPP_LEXEMES, splice_cpp_lines  # noqa: E402
 
 
 def inline_conflicts(source: str) -> list[int]:
     """Return lines combining placement or noinline attributes with forced inlining."""
-    continuations = []
-    removed = 0
-    for match in re.finditer(r"\\\r?\n", source):
-        continuations.append(match.start() - removed)
-        removed += len(match.group())
-    source = re.sub(r"\\\r?\n", "", source)
+    source, continuations = splice_cpp_lines(source)
     masked = CPP_LEXEMES.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), source)
     directives = re.compile(r"(?m)^[ \t]*#[^\n]*")
     declarations = [(m.start(), m.group()) for m in directives.finditer(masked)

@@ -245,6 +245,16 @@ CPP_LEXEMES = re.compile(
     re.S)
 
 
+def splice_cpp_lines(source: str) -> tuple[str, list[int]]:
+    """Return C++ source without continuations and their offsets in the result."""
+    offsets = []
+    removed = 0
+    for match in re.finditer(r"\\\r?\n", source):
+        offsets.append(match.start() - removed)
+        removed += len(match.group())
+    return re.sub(r"\\\r?\n", "", source), offsets
+
+
 def read_source(root: Path, path: str) -> str:
     """Read a source with a path-qualified tooling diagnostic."""
     try:

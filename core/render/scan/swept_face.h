@@ -586,8 +586,8 @@ private:
 
   /// Squared distance in the projection plane to an edge.
   HS_HOT_INLINE static float edge_squared(const Edge &e, float px, float py) {
-    return SDF::PreparedFace::segment_dsq(e.x, e.y, e.ex, e.ey, e.inv_length2,
-                                          px, py);
+    return SDF::clamped_segment_dsq(e.x, e.y, e.ex, e.ey, e.inv_length2, px,
+                                    py);
   }
 
   /// Squared distance in the projection plane to the nearest edge.

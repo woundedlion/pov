@@ -652,45 +652,6 @@ inline void test_bake_palette_blend_nan_weight_stays_finite() {
 }
 
 /**
- * @brief Verifies step_wipe_rebake skips the arming frame, then decrements.
- * @details A ColorWipe is armed mid-step and first steps next frame, so the
- *          arming frame must be consumed without touching the frame counter;
- *          each later frame decrements it, and the count never underflows once
- *          exhausted.
- */
-inline void test_step_wipe_rebake_skips_arming_then_decrements() {
-  SolidColorPalette initial(Color4(Pixel(1000, 2000, 3000), 1.0f));
-  SolidColorPalette src(Color4(Pixel(4000, 5000, 6000), 1.0f));
-  SolidColorPalette landing(Color4(Pixel(4100, 5100, 6100), 1.0f));
-  SolidColorPalette after(Color4(Pixel(7000, 8000, 9000), 1.0f));
-
-  alignas(std::max_align_t) static uint8_t
-      buf[BakedPalette::required_arena_bytes()];
-  Arena arena(buf, sizeof(buf));
-  BakedPaletteStorage baked;
-  baked.bake(arena, initial);
-
-  bool wipe_pending = true;
-  int frames = 2;
-
-  step_wipe_rebake(wipe_pending, frames, baked, src);
-  HS_EXPECT_FALSE(wipe_pending);
-  HS_EXPECT_EQ(frames, 2);
-  HS_EXPECT_PIXEL(baked.get_color(0.5f), 1000, 2000, 3000);
-
-  step_wipe_rebake(wipe_pending, frames, baked, src);
-  HS_EXPECT_EQ(frames, 1);
-  HS_EXPECT_PIXEL(baked.get_color(0.5f), 4000, 5000, 6000);
-  step_wipe_rebake(wipe_pending, frames, baked, landing);
-  HS_EXPECT_EQ(frames, 0);
-  HS_EXPECT_PIXEL(baked.get_color(0.5f), 4100, 5100, 6100);
-
-  step_wipe_rebake(wipe_pending, frames, baked, after);
-  HS_EXPECT_EQ(frames, 0);
-  HS_EXPECT_PIXEL(baked.get_color(0.5f), 4100, 5100, 6100);
-}
-
-/**
  * @brief Verifies PaletteWipe's arm/step cadence, zero-frame arm included.
  * @details arm() captures the endpoints and opens the rebake window; the
  *          arming frame is consumed without spending a rebake frame, the wipe

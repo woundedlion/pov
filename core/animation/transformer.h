@@ -766,6 +766,13 @@ ripple_transform(const math::Vector &v, const Animation::RippleWave &params) {
   return RippleKernel::transform(v, params);
 }
 
+namespace Animation {
+/** Inactive bump footprint radius. */
+inline constexpr float BUMP_REACH_CUT = 1e-3f;
+/** Inactive field amplitude. */
+inline constexpr float FIELD_AMPLITUDE_CUT = 0.001f;
+} // namespace Animation
+
 /**
  * @brief Slides a point along the sphere surface by a 3D-noise field.
  * @param v The unit vector to transform.
@@ -776,7 +783,7 @@ ripple_transform(const math::Vector &v, const Animation::RippleWave &params) {
  */
 inline math::Vector noise_transform(const math::Vector &v,
                                     const Animation::NoiseParams &params) {
-  if (params.amplitude <= 0.001f)
+  if (params.amplitude <= Animation::FIELD_AMPLITUDE_CUT)
     return v;
   HS_AUDIT_CHECK(std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z),
                  "noise_transform: non-finite direction");
@@ -810,13 +817,6 @@ inline math::Vector noise_transform(const math::Vector &v,
 
   return (v + surface_distortion).normalized();
 }
-
-namespace Animation {
-/** Inactive bump footprint radius. */
-inline constexpr float BUMP_REACH_CUT = 1e-3f;
-/** Inactive field amplitude. */
-inline constexpr float FIELD_AMPLITUDE_CUT = 0.001f;
-} // namespace Animation
 
 /**
  * @brief Computes the bump profile from prepared local cap geometry.

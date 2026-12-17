@@ -511,15 +511,6 @@ public:
   HS_HOT_INLINE static float segment_dsq(const EdgePacked &edge, float px,
                                          float py);
 
-  /** @brief Squared distance to a clamped planar segment.
-   * @param vx,vy Segment start.
-   * @param ex,ey Segment displacement.
-   * @param inv_length2 Inverse squared length; zero selects the start.
-   * @param px,py Query point.
-   * @return Squared point-to-segment distance. */
-  HS_HOT_INLINE static float segment_dsq(float vx, float vy, float ex, float ey,
-                                         float inv_length2, float px, float py);
-
   /**
    * @brief Signed planar distance through convex edge slabs and vertex cones.
    * @param px Gnomonic x of the query point.

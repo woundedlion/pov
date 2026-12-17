@@ -251,7 +251,7 @@ inline void test_comets_rollover_skipped_mid_wipe() {
   HS_EXPECT_TRUE(palette_snapshots_equal(start, WB::palette_start(effect)));
   HS_EXPECT_TRUE(palette_snapshots_equal(target, WB::palette_target(effect)));
 
-  // step_wipe_rebake burns one armed frame plus WIPE_FRAMES stepped ones.
+  // `PaletteWipe::step` skips the arming frame.
   hs_test::run_frames(effect, WB::wipe_frames() + 1);
   HS_EXPECT_EQ(WB::wipe_frames_remaining(effect), 0);
 

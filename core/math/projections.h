@@ -237,6 +237,8 @@ inline constexpr float PEIRCE_INV_SQRT_TWO = math::INV_SQRT_2;
 inline constexpr float PEIRCE_K = 1.8540746773013719f;
 /// Reflected sheet offset.
 inline constexpr float PEIRCE_SHIFT = 2.0f * PEIRCE_K;
+/// Absolute y below which equatorial amplitudes need a stable evaluation.
+inline constexpr float PEIRCE_EQUATOR_PRECISION_BAND = 0.005f;
 /// Longitudes separating the southern Peirce sectors.
 inline constexpr std::array PEIRCE_SEAMS = {
     -0.75f * math::PI_F, -0.25f * math::PI_F, 0.25f * math::PI_F,
@@ -391,7 +393,7 @@ peirce_projection(const math::Vector &v, float central_meridian,
   const auto [cos_sum, cos_difference] = peirce_cosines(cos_a, cos_b);
   float m = asinf(sqrtf(fmaxf(0.0f, 1.0f + fminf(0.0f, cos_sum))));
   float n = asinf(sqrtf(fabsf(1.0f - fmaxf(0.0f, cos_difference))));
-  if (fabsf(y) < 0.005f) {
+  if (fabsf(y) < PEIRCE_EQUATOR_PRECISION_BAND) {
     // Rationalize the cancelling angle terms and retain both amplitude legs.
     const float y_sq = y * y;
     const float product = cos_a * cos_b;
@@ -495,8 +497,7 @@ peirce_projection(const math::Vector &v, float central_meridian,
 HS_O3_FN inline ProjectionKernelResult
 peirce_projection_fast_square(const math::Vector &v) {
   // Equatorial inverse-trig endpoints amplify rotation rounding.
-  constexpr float EQUATOR_PRECISION_BAND = 0.005f;
-  if (fabsf(v.y) < EQUATOR_PRECISION_BAND)
+  if (fabsf(v.y) < PEIRCE_EQUATOR_PRECISION_BAND)
     return peirce_projection(v, 0.0f, PeirceLayout::SQUARE, 0.0f);
   const float cos_a = hs::clamp((v.z + v.x) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
   const float cos_b = hs::clamp((v.z - v.x) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);

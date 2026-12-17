@@ -93,14 +93,14 @@ inline double reference_hit(ReferencePoint p,
   for (size_t i = 0; i + 1 < knots.size(); ++i) {
     double earliest = 2.0;
     for (int edge = 0; edge < 2 * sides; ++edge) {
-      const double a_value = TAU * edge / (2 * sides);
-      const double b_value = TAU * (edge + 1) / (2 * sides);
+      const double angle_a = TAU * edge / (2 * sides);
+      const double angle_b = TAU * (edge + 1) / (2 * sides);
       const double ra = (edge & 1) ? ratio : 1.0;
       const double rb = (edge & 1) ? 1.0 : ratio;
-      const ReferencePoint unit_a{ra * std::cos(a_value),
-                                  ra * std::sin(a_value)};
-      const ReferencePoint unit_b{rb * std::cos(b_value),
-                                  rb * std::sin(b_value)};
+      const ReferencePoint unit_a{ra * std::cos(angle_a),
+                                  ra * std::sin(angle_a)};
+      const ReferencePoint unit_b{rb * std::cos(angle_b),
+                                  rb * std::sin(angle_b)};
       const auto a = reference_multiply(knots[i], unit_a);
       const auto b = reference_multiply(knots[i], unit_b);
       const auto end_a = reference_multiply(knots[i + 1], unit_a);
@@ -126,13 +126,13 @@ inline double reference_hit(ReferencePoint p,
       for (double t : roots) {
         if (t < -1e-8 || t > 1 + 1e-8)
           continue;
-        const ReferencePoint edge_value{e.x + t * de.x, e.y + t * de.y};
+        const ReferencePoint edge_at_root{e.x + t * de.x, e.y + t * de.y};
         const double length2 =
-            edge_value.x * edge_value.x + edge_value.y * edge_value.y;
+            edge_at_root.x * edge_at_root.x + edge_at_root.y * edge_at_root.y;
         if (length2 < 1e-24)
           continue;
-        const double u = ((pa.x - t * da.x) * edge_value.x +
-                          (pa.y - t * da.y) * edge_value.y) /
+        const double u = ((pa.x - t * da.x) * edge_at_root.x +
+                          (pa.y - t * da.y) * edge_at_root.y) /
                          length2;
         if (u >= -1e-8 && u <= 1 + 1e-8)
           earliest = std::min(earliest, std::clamp(t, 0.0, 1.0));
@@ -670,11 +670,11 @@ inline void test_radial_surface_fold_visibility() {
             HS_EXPECT_LE(r, knot_radius + RADIAL_TOLERANCE);
             const auto hit = surface.template sample<false, true, false>(
                 p, Scan::radial_atan2(p.y, p.x));
-            const bool visible_value =
+            const bool is_visible =
                 !hit.found() ||
                 hit.interval + hit.fraction >= candidate.origin_interval - .01f;
-            any |= visible_value;
-            if (visible_value)
+            any |= is_visible;
+            if (is_visible)
               max_gap = fmaxf(max_gap, knot_radius - r);
           }
           if (any) {
@@ -984,7 +984,7 @@ inline void test_radial_surface_hidden_terminal() {
       return Surface::Point{p.x * cosf(angle) - p.y * sinf(angle),
                             p.x * sinf(angle) + p.y * cosf(angle)};
     };
-    const auto p_value = rotate({.220684409f, -.662453413f});
+    const auto center = rotate({.220684409f, -.662453413f});
     const auto dx = rotate({.00910583977f, .0197949838f});
     const auto dy = rotate({-.021678308f, .00790116936f});
     double reference = 0;
@@ -992,7 +992,7 @@ inline void test_radial_surface_hidden_terminal() {
       for (int x = 0; x < 16; ++x) {
         const double u = (x + .5) / 16 - .5, v = (y + .5) / 16 - .5;
         const double hit = reference_hit(
-            {p_value.x + u * dx.x + v * dy.x, p_value.y + u * dx.y + v * dy.y},
+            {center.x + u * dx.x + v * dy.x, center.y + u * dx.y + v * dy.y},
             KNOTS, 7, Plot::STAR_INNER_RATIO);
         HS_EXPECT_GT(hit, 8.0);
         HS_EXPECT_LT(hit, 10.0);
@@ -1002,11 +1002,11 @@ inline void test_radial_surface_hidden_terminal() {
     const auto shade = arrival_ramp(24, true);
     Scan::SurfaceAreaStats stats;
     int calls = 0;
-    const float theta = Scan::radial_atan2(p_value.y, p_value.x);
+    const float theta = Scan::radial_atan2(center.y, center.x);
     const auto point =
-        shade(surface.sample<false, true, false>(p_value, theta, 7));
+        shade(surface.sample<false, true, false>(center, theta, 7));
     const auto color = aa.sample(
-        surface, p_value, dx, dy, theta, 7,
+        surface, center, dx, dy, theta, 7,
         [&](const Surface::Hit &hit) {
           ++calls;
           return shade(hit);
@@ -1017,7 +1017,7 @@ inline void test_radial_surface_hidden_terminal() {
     HS_EXPECT_EQ(calls, 1);
     HS_EXPECT_EQ(color.r, point.r);
     Scan::SurfaceAreaStats wide_stats;
-    aa.sample(surface, p_value, {2 * dx.x, 2 * dx.y}, {2 * dy.x, 2 * dy.y},
+    aa.sample(surface, center, {2 * dx.x, 2 * dx.y}, {2 * dy.x, 2 * dy.y},
               theta, 7, shade, &wide_stats);
     HS_EXPECT_EQ(wide_stats.edge_pixels, uint64_t{1});
     std::printf("  hidden terminal sector=%d aa=%g reference=%g\n", sector,

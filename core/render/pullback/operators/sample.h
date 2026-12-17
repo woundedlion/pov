@@ -553,24 +553,17 @@ struct SampleSphericalCells : StatelessModel {
   /// Convention the default output supplies.
   static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CURVE;
   /// Borders supply curves and cells supply regions.
-  static constexpr FragmentSource FRAGMENTS{
-      {1, 1},
-      [](void *, bool) {},
+  static constexpr FragmentSource FRAGMENTS = cacheless_fragment_source(
       [](const void *params) {
         return static_cast<const Params *>(params)->output ==
                        static_cast<uint8_t>(Pattern::SphereCellOutput::CELLS)
                    ? FragmentConvention::REGION
                    : FragmentConvention::CURVE;
       },
-      [](void *, bool, const uint8_t *prepared) -> const void * {
-        return prepared;
-      },
       [](const void *in, void *out, const FrameContext &, const void *,
          const uint8_t *prepared) {
         const auto &input = *static_cast<const SphereSample *>(in);
-        const auto &binding =
-            *std::launder(reinterpret_cast<const FragmentBinding *>(
-                prepared - sizeof(FragmentBinding)));
+        const auto &binding = fragment_binding(prepared);
         Pattern::SphereCells::Registers registers;
         FieldSample sample = Kernel::sample(
             input,
@@ -582,7 +575,7 @@ struct SampleSphericalCells : StatelessModel {
             binding(sample.value, {input.dir, registers.v0, registers.v1,
                                    registers.v2, registers.v3});
         ::new (out) LayeredFieldSample(sample);
-      }};
+      });
 };
 
 /** @brief SPHERE→FIELD crossing using the canonical spherical Truchet kernel. */
@@ -609,9 +602,7 @@ struct SampleSphericalTruchet : StatelessModel {
   /// Convention the default output supplies.
   static constexpr auto FRAGMENT_OUTPUT = FragmentConvention::CURVE;
   /// Ribbons supply curves and regions supply regions.
-  static constexpr FragmentSource FRAGMENTS{
-      {1, 1},
-      [](void *, bool) {},
+  static constexpr FragmentSource FRAGMENTS = cacheless_fragment_source(
       [](const void *params) {
         return static_cast<const Params *>(params)->output ==
                        static_cast<uint8_t>(
@@ -619,15 +610,10 @@ struct SampleSphericalTruchet : StatelessModel {
                    ? FragmentConvention::REGION
                    : FragmentConvention::CURVE;
       },
-      [](void *, bool, const uint8_t *prepared) -> const void * {
-        return prepared;
-      },
       [](const void *in, void *out, const FrameContext &, const void *,
          const uint8_t *prepared) {
         const auto &input = *static_cast<const SphereSample *>(in);
-        const auto &binding =
-            *std::launder(reinterpret_cast<const FragmentBinding *>(
-                prepared - sizeof(FragmentBinding)));
+        const auto &binding = fragment_binding(prepared);
         const auto sampled = Pattern::SphereTruchet::sample(
             Pattern::SphereDirection::admit(input.dir),
             *std::launder(reinterpret_cast<const Prepared *>(prepared)),
@@ -636,7 +622,7 @@ struct SampleSphericalTruchet : StatelessModel {
                              {input.dir, hit.v0, hit.v1, hit.v2, hit.v3});
             });
         ::new (out) LayeredFieldSample(Source::ribbon_layers(input, sampled));
-      }};
+      });
 };
 
 /** @brief Instance-local crossing and segment-grid cache for spherical knotwork. */
@@ -694,9 +680,7 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
         const auto &input = *static_cast<const SphereSample *>(in);
         const auto &geometry =
             *std::launder(reinterpret_cast<const Prepared *>(prepared));
-        const auto &binding =
-            *std::launder(reinterpret_cast<const FragmentBinding *>(
-                prepared - sizeof(FragmentBinding)));
+        const auto &binding = fragment_binding(prepared);
         ::new (out) LayeredFieldSample(Source::sample_strands(
             input, geometry,
             static_cast<const Pattern::SphereKnotwork::Metrics *>(

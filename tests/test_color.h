@@ -234,7 +234,6 @@ inline int run_color_tests() {
   HS_RUN(test_bake_palette_blend_nan_weight_stays_finite);
   HS_RUN(test_bake_palette_blend_shares_constant_alpha);
   HS_RUN(test_baked_palette_rebake_crossfade);
-  HS_RUN(test_step_wipe_rebake_skips_arming_then_decrements);
   HS_RUN(test_palette_wipe_arm_step_cadence);
 
   HS_RUN(test_procedural_palette_cosine);

@@ -41,6 +41,16 @@ struct Vec4 {
   constexpr float operator[](int index) const { return v[index]; }
 };
 
+/** @brief Euclidean length of a four-dimensional vector.
+ * @param p Vector.
+ * @return Length of p. */
+inline float magnitude(const Vec4 &p) {
+  float squared = 0.0f;
+  for (float component : p.v)
+    squared += component * component;
+  return sqrtf(squared);
+}
+
 /**
  * @brief A 4x4 matrix in row-major order, applied to Vec4 on the left.
  */

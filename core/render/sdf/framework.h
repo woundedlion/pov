@@ -442,16 +442,6 @@ struct OctetFramework4 {
     return edge_query<true>(p, feature);
   }
 
-  /** @brief Euclidean length.
-   * @param p Vector.
-   * @return Length of p. */
-  static float magnitude(const math::Vec4 &p) {
-    float squared = 0.0f;
-    for (int i = 0; i < 4; ++i)
-      squared += p[i] * p[i];
-    return sqrtf(squared);
-  }
-
   /** @brief Signed distance to the strut surface.
    * @param p Query point.
    * @return Distance to the nearest strut minus the wire radius. */
@@ -466,7 +456,7 @@ struct OctetFramework4 {
   math::Vec4 normal(const math::Vec4 &p) const {
     uint32_t feature;
     math::Vec4 offset = edge_offset(p, feature);
-    const float length = magnitude(offset);
+    const float length = math::magnitude(offset);
     for (int i = 0; i < 4; ++i)
       offset[i] = length > 0.0f ? offset[i] / length : 0.0f;
     return offset;

@@ -2433,11 +2433,18 @@ private:
     }
   }
 
+  bool admit_root() {
+    if (growing_chain_count < params.max_active_tips)
+      return true;
+    ++stats_data.dropped_spawns;
+    return false;
+  }
+
   HS_FLASH_MEMBER void process_event(const BranchEvent &ev) {
     const auto kind = static_cast<BranchEventKind>(ev.kind);
     switch (kind) {
     case BranchEventKind::SIM_SPAWN: {
-      if (growing_chain_count < params.max_active_tips) {
+      if (admit_root()) {
         const uint8_t count = root_count_for(params.seeds);
         const uint8_t idx = static_cast<uint8_t>(spawn_counter % count);
         const uint32_t wave_salt = spawn_counter / count;
@@ -2445,8 +2452,6 @@ private:
         const uint32_t n_seed = branch_mix_seed(
             params.seed, spawn_counter * 7919u + wave_salt * 31u + 17u);
         spawn_root_tip(idx, count, n_seed, ev.time_q8, true);
-      } else {
-        ++stats_data.dropped_spawns;
       }
       if (ev.ordinal == 0u &&
           params.growth_mode == BranchGrowthMode::CONTINUOUS) {
@@ -2469,11 +2474,8 @@ private:
         const uint8_t idx = static_cast<uint8_t>(ev.ordinal - 1u);
         const uint32_t seq = spawn_counter++;
         const uint32_t n_seed = branch_mix_seed(params.seed, seq * 7919u + 17u);
-        if (growing_chain_count < params.max_active_tips) {
+        if (admit_root())
           spawn_root_tip(idx, total, n_seed, ev.time_q8, idx < max_relay);
-        } else {
-          ++stats_data.dropped_spawns;
-        }
         break;
       }
 
@@ -2495,11 +2497,8 @@ private:
 
         const uint32_t seq0 = spawn_counter++;
         const uint32_t seed0 = branch_mix_seed(params.seed, seq0 * 7919u + 17u);
-        if (growing_chain_count < params.max_active_tips) {
-          spawn_root_tip(0u, n, seed0, ev.time_q8, 0u < max_relay);
-        } else {
-          ++stats_data.dropped_spawns;
-        }
+        if (admit_root())
+          spawn_root_tip(0u, n, seed0, ev.time_q8, true);
         for (uint8_t i = 1u; i < n; ++i) {
           const uint32_t delay_q8 = static_cast<uint32_t>(
               (static_cast<uint64_t>(stagger_q8) * i) / n);
@@ -2516,11 +2515,8 @@ private:
       for (uint8_t i = 0; i < n; ++i) {
         const uint32_t n_seed =
             branch_mix_seed(params.seed, (base_serial + i) * 7919u + 17u);
-        if (growing_chain_count < params.max_active_tips) {
+        if (admit_root())
           spawn_root_tip(i, n, n_seed, ev.time_q8, i < max_relay);
-        } else {
-          ++stats_data.dropped_spawns;
-        }
       }
       break;
     }

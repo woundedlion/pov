@@ -205,33 +205,31 @@ inline void test_vertex_reach_levels_and_demotion() {
 /** @brief Face capture includes a pole reached by vertex or basis motion. */
 inline void test_face_capture_interval_polar_reach() {
   // A face reaches the pole by its fastest vertex from its nearest one.
-  {
-    const auto at = [](float horizontal, float azimuth) {
-      return math::Vector(horizontal * cosf(azimuth),
-                          sqrtf(1.0f - horizontal * horizontal),
-                          horizontal * sinf(azimuth));
-    };
-    const math::Vector vertices[3] = {at(0.01f, 0.3f), at(0.3f, 0.6f),
-                                      at(0.3f, 0.9f)};
-    const float ANGLES[3] = {0.3f / math::PI_F, 0.6f / math::PI_F,
-                             0.9f / math::PI_F};
-    uint8_t flags[3] = {Scan::vertex_flags(0.001f), Scan::vertex_flags(0.05f),
-                        Scan::vertex_flags(0.05f)};
-    const auto interval = [&](float sweep) {
-      float reach = 0.0f, nearest = 1.0f;
-      for (int k = 0; k < 3; ++k) {
-        reach = fmaxf(reach, Scan::vertex_reach(flags[k]));
-        nearest = fminf(nearest, sqrtf(vertices[k].x * vertices[k].x +
-                                       vertices[k].z * vertices[k].z));
-      }
-      return Scan::face_capture_interval(ANGLES, 3, reach, nearest, sweep);
-    };
-    HS_EXPECT_LT(interval(0.0f).lo, 0.0f);
-    flags[1] = flags[2] = Scan::vertex_flags(0.001f);
-    HS_EXPECT_GE(interval(0.0f).lo, 0.0f);
-    // The basis's own sweep counts toward the reach.
-    HS_EXPECT_LT(interval(0.01f).lo, 0.0f);
-  }
+  const auto at = [](float horizontal, float azimuth) {
+    return math::Vector(horizontal * cosf(azimuth),
+                        sqrtf(1.0f - horizontal * horizontal),
+                        horizontal * sinf(azimuth));
+  };
+  const math::Vector vertices[3] = {at(0.01f, 0.3f), at(0.3f, 0.6f),
+                                    at(0.3f, 0.9f)};
+  const float ANGLES[3] = {0.3f / math::PI_F, 0.6f / math::PI_F,
+                           0.9f / math::PI_F};
+  uint8_t flags[3] = {Scan::vertex_flags(0.001f), Scan::vertex_flags(0.05f),
+                      Scan::vertex_flags(0.05f)};
+  const auto interval = [&](float sweep) {
+    float reach = 0.0f, nearest = 1.0f;
+    for (int k = 0; k < 3; ++k) {
+      reach = fmaxf(reach, Scan::vertex_reach(flags[k]));
+      nearest = fminf(nearest, sqrtf(vertices[k].x * vertices[k].x +
+                                     vertices[k].z * vertices[k].z));
+    }
+    return Scan::face_capture_interval(ANGLES, 3, reach, nearest, sweep);
+  };
+  HS_EXPECT_LT(interval(0.0f).lo, 0.0f);
+  flags[1] = flags[2] = Scan::vertex_flags(0.001f);
+  HS_EXPECT_GE(interval(0.0f).lo, 0.0f);
+  // The basis's own sweep counts toward the reach.
+  HS_EXPECT_LT(interval(0.01f).lo, 0.0f);
 }
 
 /** @brief Captures wrap at the arm seam and follow the equator. */

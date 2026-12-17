@@ -481,8 +481,7 @@ inline void test_octet4_edges_parity_and_symmetry() {
           math::Vec4 edge;
           edge[i] = sign_i * H;
           edge[j] = sign_j * H;
-          HS_EXPECT_NEAR(SDF::OctetFramework4::magnitude(edge), octet.cell_size,
-                         1e-6f);
+          HS_EXPECT_NEAR(math::magnitude(edge), octet.cell_size, 1e-6f);
           for (float fraction : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
             math::Vec4 p;
             for (int k = 0; k < 4; ++k)
@@ -511,8 +510,7 @@ inline void test_octet4_edges_parity_and_symmetry() {
     auto nearby = p;
     nearby[3] += 0.023f;
     HS_EXPECT_LE(fabsf(distance - octet.distance(nearby)), 0.023001f);
-    HS_EXPECT_NEAR(SDF::OctetFramework4::magnitude(octet.normal(p)), 1.0f,
-                   1e-6f);
+    HS_EXPECT_NEAR(math::magnitude(octet.normal(p)), 1.0f, 1e-6f);
     auto scaled = octet;
     scaled.cell_size *= 2.5f;
     scaled.wire_radius *= 2.5f;
@@ -526,7 +524,7 @@ inline void test_octet4_edges_parity_and_symmetry() {
     HS_EXPECT_LT(query.feature, uint32_t{12});
   }
   for (const auto &plane : octet.plane_families()) {
-    HS_EXPECT_NEAR(SDF::OctetFramework4::magnitude(plane.normal), 1.0f, 1e-6f);
+    HS_EXPECT_NEAR(math::magnitude(plane.normal), 1.0f, 1e-6f);
     HS_EXPECT_NEAR(plane.spacing, H, 1e-6f);
   }
   const math::Vec4 POINT{{0.23f, 0.19f, 0.17f, 0.31f}};
@@ -560,9 +558,8 @@ inline void test_octet4_nearest_edge_matches_line_search() {
     const auto offset = geometry.edge_query<true, Normalized>(point, feature);
     const float distance =
         geometry.edge_query<false, Normalized>(point, sample_feature);
-    HS_EXPECT_NEAR(SDF::OctetFramework4::magnitude(offset),
-                   SDF::OctetFramework4::magnitude(expected), 4e-6f);
-    HS_EXPECT_NEAR(distance, SDF::OctetFramework4::magnitude(expected), 4e-6f);
+    HS_EXPECT_NEAR(math::magnitude(offset), math::magnitude(expected), 4e-6f);
+    HS_EXPECT_NEAR(distance, math::magnitude(expected), 4e-6f);
     HS_EXPECT_EQ(sample_feature, expected_feature);
     HS_EXPECT_EQ(feature, expected_feature);
     for (int axis = 0; axis < 4; ++axis)
@@ -605,8 +602,7 @@ inline void test_octet4_scalar_distance_matches_offset() {
           const auto offset = geometry.edge_offset(point, feature);
           const auto sample = geometry.sample(point);
           HS_EXPECT_NEAR(sample.field,
-                         SDF::OctetFramework4::magnitude(offset) -
-                             geometry.wire_radius,
+                         math::magnitude(offset) - geometry.wire_radius,
                          2e-6f * cell_size);
           HS_EXPECT_EQ(sample.feature, feature);
           HS_EXPECT_EQ(sample.field, geometry.distance(point));

@@ -218,6 +218,14 @@ struct alignas(std::max_align_t) FragmentBinding {
   }
 };
 
+/** @brief Recovers the binding of a paired source.
+ * @param prepared Start of the source's prepared block.
+ * @return Material binding for the current column. */
+inline const FragmentBinding &fragment_binding(const uint8_t *prepared) {
+  return *std::launder(reinterpret_cast<const FragmentBinding *>(
+      prepared - sizeof(FragmentBinding)));
+}
+
 /** @brief Source callbacks compiled only for an adjacent material. */
 struct FragmentSource {
   BlockLayout fixed_cache; ///< One endpoint without a column arena.
@@ -229,6 +237,22 @@ struct FragmentSource {
   void (*run)(const void *, void *, const FrameContext &, const void *,
               const uint8_t *); ///< Paired evaluation.
 };
+
+/** @brief Builds callbacks for a source whose metrics are its prepared block.
+ * @param supplied Selects the output convention.
+ * @param run Evaluates the paired source.
+ * @return Source callbacks without a geometry cache. */
+inline constexpr FragmentSource
+cacheless_fragment_source(decltype(FragmentSource::supplied) supplied,
+                          decltype(FragmentSource::run) run) {
+  return {{1, 1},
+          [](void *, bool) {},
+          supplied,
+          [](void *, bool, const uint8_t *prepared) -> const void * {
+            return prepared;
+          },
+          run};
+}
 
 /**
  * @brief The erased runtime ABI of one operator-table entry.

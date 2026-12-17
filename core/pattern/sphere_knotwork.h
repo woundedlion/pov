@@ -2922,8 +2922,6 @@ private:
         for (int pos = 0; pos < order_len; ++pos) {
           const int i = order_idx[pos];
           const float a = raw_alpha[i];
-          if (a <= 0.0f)
-            continue;
           const float v = raw_val[i];
           int match = -1;
           for (int k = 0; k < n; ++k) {
@@ -2943,8 +2941,6 @@ private:
             ++n;
           }
         }
-        if (n == 0)
-          return {0.0f, 0.0f};
         if (n == 1)
           return {val[0], cov[0]};
         const auto layer_trans = [&](int target,
@@ -2984,8 +2980,6 @@ private:
       float transmittance = 1.0f;
       for (int pos = 0; pos < order_len && transmittance > 1.0e-4f; ++pos) {
         const int i = order_idx[pos];
-        if (raw_alpha[i] <= 0.0f)
-          continue;
         float shadow = 1.0f;
         for (int prev = 0; prev < pos; ++prev)
           shadow *= pair_transmission(i, order_idx[prev]);

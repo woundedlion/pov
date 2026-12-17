@@ -97,7 +97,7 @@ template <int Dimensions> struct WireLattice {
   float distance(const Point &p) const {
     int axis;
     const math::Vec4 offset = edge_offset(p, axis);
-    return cell_size * offset_length(offset) - wire_radius;
+    return cell_size * math::magnitude(offset) - wire_radius;
   }
 
   /**
@@ -108,7 +108,7 @@ template <int Dimensions> struct WireLattice {
   Point gradient(const Point &p) const {
     int axis;
     const math::Vec4 offset = edge_offset(p, axis);
-    const float length = offset_length(offset);
+    const float length = math::magnitude(offset);
     const float scale = length > 0.0f ? 1.0f / length : 0.0f;
     math::Vec4 result;
     for (int i = 0; i < Dimensions; ++i)
@@ -144,19 +144,8 @@ template <int Dimensions> struct WireLattice {
   Raycast::QuerySample sample(const Point &p) const {
     int axis;
     const math::Vec4 offset = edge_offset(p, axis);
-    const float value = cell_size * offset_length(offset) - wire_radius;
+    const float value = cell_size * math::magnitude(offset) - wire_radius;
     return {value, fabsf(value), value == 0.0f, 0, static_cast<uint32_t>(axis)};
-  }
-
-private:
-  /** @brief Euclidean length of the active offset components.
-   * @param offset Lattice-space offset.
-   * @return Offset length in cells. */
-  static float offset_length(const math::Vec4 &offset) {
-    float sum = 0.0f;
-    for (int i = 0; i < Dimensions; ++i)
-      sum += offset[i] * offset[i];
-    return sqrtf(sum);
   }
 };
 

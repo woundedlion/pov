@@ -108,8 +108,8 @@ PreparedFace::compute_inradius(const FaceScratchBuffer &scratch,
       const math::Vector &v1 = scratch.poly_2d[i];
       const math::Vector &edge = scratch.edge_vectors[i];
       const float distance_sq =
-          segment_dsq(v1.x, v1.y, edge.x, edge.y,
-                      scratch.inv_edge_lengths_sq[i], 0.0f, 0.0f);
+          clamped_segment_dsq(v1.x, v1.y, edge.x, edge.y,
+                              scratch.inv_edge_lengths_sq[i], 0.0f, 0.0f);
       min_edge_dist_sq = __builtin_fminf(distance_sq, min_edge_dist_sq);
     }
   const float min_edge_dist =
@@ -435,9 +435,9 @@ inline PreparedFace::PoleHit PreparedFace::pole_hit(float ppx,
   const float tol = radius * POLE_BOUNDARY_TOL;
   const float tol_sq = tol * tol;
   for (int i = 0; i < count; ++i) {
-    if (segment_dsq(poly_2d[i].x, poly_2d[i].y, edge_vectors[i].x,
-                    edge_vectors[i].y, inv_edge_lengths_sq[i], ppx,
-                    ppy) <= tol_sq)
+    if (clamped_segment_dsq(poly_2d[i].x, poly_2d[i].y, edge_vectors[i].x,
+                            edge_vectors[i].y, inv_edge_lengths_sq[i], ppx,
+                            ppy) <= tol_sq)
       return PoleHit::BOUNDARY;
   }
   return pole_inside_polygon(ppx, ppy) ? PoleHit::INTERIOR : PoleHit::NONE;
@@ -608,15 +608,8 @@ inline float PreparedFace::azimuth_pad_at_row(int y) const {
 
 inline HS_HOT_INLINE float PreparedFace::segment_dsq(const EdgePacked &edge,
                                                      float px, float py) {
-  return segment_dsq(edge.vx, edge.vy, edge.ex, edge.ey, edge.inv_len_sq, px,
-                     py);
-}
-
-inline HS_HOT_INLINE float PreparedFace::segment_dsq(float vx, float vy,
-                                                     float ex, float ey,
-                                                     float inv_length2,
-                                                     float px, float py) {
-  return clamped_segment_dsq(vx, vy, ex, ey, inv_length2, px, py);
+  return clamped_segment_dsq(edge.vx, edge.vy, edge.ex, edge.ey,
+                             edge.inv_len_sq, px, py);
 }
 
 inline HS_O3_FN float

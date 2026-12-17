@@ -34,13 +34,12 @@ enum class MaskProfile { EXPANDING, FOLDED };
 /** @brief Checks padded segment coverage independently of mask rectangles. */
 template <int RADIAL, int ANGULAR, int INTERVALS = 24,
           MaskProfile PROFILE = MaskProfile::EXPANDING>
-inline void check_radial_surface_mask(float padding) {
+inline void check_radial_surface_mask(float pad) {
   using Surface = Scan::RadialSurface<INTERVALS, 9>;
   constexpr int SIDES = PROFILE == MaskProfile::EXPANDING ? 7 : 9;
   using Mask = Scan::RadialSurfaceCandidateMask<RADIAL, ANGULAR>;
   using Boundary = Scan::RadialSurfaceBoundaryCandidates;
   using Point = Boundary::Point;
-  const float pad = padding;
   uint32_t probes = 0, misses = 0, marked = 0, total = 0;
   uint64_t interval_bits = 0;
   uint32_t candidates = 0, pieces = 0, writes = 0;
@@ -95,9 +94,9 @@ inline void check_radial_surface_mask(float padding) {
     });
     for (int r = 0; r < 100; ++r)
       for (int a = 0; a < 100; ++a) {
-        const float r_value = (r + .5f) * (maximum_radius + pad) / 100;
+        const float radius = (r + .5f) * (maximum_radius + pad) / 100;
         const float theta = (a + .5f) * math::TWO_PI_F / (SIDES * 100);
-        const uint32_t bits = mask.interval_bits(r_value, theta);
+        const uint32_t bits = mask.interval_bits(radius, theta);
         marked += bits != 0;
         interval_bits += std::popcount(bits);
         ++total;
@@ -298,18 +297,18 @@ inline void test_radial_surface_area() {
     const auto &mask = surface == &near ? near_mask : far_mask;
     for (int r = 1; r <= 100; ++r)
       for (int a = 0; a < 16; ++a) {
-        const float r_value = r * .01f, theta = a * math::TWO_PI_F / 112;
-        const Surface::Point p{r_value * cosf(theta), r_value * sinf(theta)};
+        const float radius = r * .01f, theta = a * math::TWO_PI_F / 112;
+        const Surface::Point p{radius * cosf(theta), radius * sinf(theta)};
         auto footprint = [&] {
           return Scan::radial_chart_footprint<Surface::Point>(
-              {sinf(r_value) * cosf(theta), cosf(r_value),
-               sinf(r_value) * sinf(theta)},
+              {sinf(radius) * cosf(theta), cosf(radius),
+               sinf(radius) * sinf(theta)},
               {.01f, 0, 0}, {0, 0, .01f});
         };
-        const uint32_t bits = mask.interval_bits(r_value, theta);
+        const uint32_t bits = mask.interval_bits(radius, theta);
         const auto before = Scan::RadialChartWork::footprints;
         Scan::SurfaceAreaStats stats;
-        const auto actual = area(*surface, p, theta, r_value, footprint,
+        const auto actual = area(*surface, p, theta, radius, footprint,
                                  lower_bound, shade, &stats);
         HS_EXPECT_EQ(Scan::RadialChartWork::footprints, before + (bits != 0));
         HS_EXPECT_EQ(stats.mask_queries, 1u);
@@ -333,7 +332,7 @@ inline void test_radial_surface_area() {
           Scan::SurfaceAreaStats reference;
           expected = aa.sample<true>(*surface, p, query.dx, query.dy, theta, 0,
                                      shade, &reference,
-                                     {.radius = r_value,
+                                     {.radius = radius,
                                       .extent = query.extent,
                                       .candidate_bits = bits,
                                       .candidate_shift = mask.interval_shift(),
@@ -352,13 +351,13 @@ inline void test_radial_surface_area() {
         HS_EXPECT_EQ(std::bit_cast<uint32_t>(actual.b),
                      std::bit_cast<uint32_t>(expected.b));
         const auto unmasked_before = Scan::RadialChartWork::footprints;
-        const auto all = unmasked(*surface, p, theta, r_value, footprint,
+        const auto all = unmasked(*surface, p, theta, radius, footprint,
                                   lower_bound, shade, nullptr);
         HS_EXPECT_EQ(Scan::RadialChartWork::footprints, unmasked_before + 1);
         const auto query = footprint();
         const auto reference = aa.sample<false>(*surface, p, query.dx, query.dy,
                                                 theta, 0, shade, nullptr,
-                                                {.radius = r_value,
+                                                {.radius = radius,
                                                  .extent = query.extent,
                                                  .candidate_bits = UINT32_MAX,
                                                  .candidate_shift = 0,

@@ -704,9 +704,7 @@ private:
       }
     } else if (head_r == 0u && b.parent_slot != 0xFFFFu) {
       const Animation::BranchBlockHeader *pblk = nullptr;
-      if (forest.resolve_block_parent(b, pblk) &&
-          b.parent_run >= pblk->retired_count &&
-          b.parent_run < pblk->run_count) {
+      if (forest.resolve_block_parent(b, pblk)) {
         const Animation::BranchRunHeader &prh =
             forest.run_header(*pblk, b.parent_run);
         if (!prh.is_dead() && b.parent_node < prh.node_count) {

@@ -11,7 +11,7 @@ import re
 import subprocess
 import sys
 
-from doc_coverage import CPP_LEXEMES
+from doc_coverage import CPP_LEXEMES, splice_cpp_lines
 from git_files import git_nul_list, staged_blobs, staged_paths
 
 SOURCE_SUFFIXES = {".h", ".hpp", ".cpp", ".cc", ".inl", ".ino"}
@@ -108,13 +108,7 @@ def check_includes(root: Path, files: list[str],
             diagnostics.append(f"{name}:1: cannot read source ({exc})")
             continue
         linker = name in LINKER_SCRIPTS
-        continuations = []
-        if not linker:
-            removed = 0
-            for match in re.finditer(r"\\\r?\n", text):
-                continuations.append(match.start() - removed)
-                removed += len(match.group())
-            text = re.sub(r"\\\r?\n", "", text)
+        text, continuations = (text, []) if linker else splice_cpp_lines(text)
         text = CPP_LEXEMES.sub(
             lambda m: re.sub(r"[^\n]", " ", m[0])
             if m["comment"] is not None or "\n" in m[0] else m[0], text)

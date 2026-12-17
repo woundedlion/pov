@@ -233,26 +233,19 @@ private:
 
 public:
   /// Faces supply regions and edges supply curves.
-  static constexpr FragmentSource FRAGMENTS{
-      {1, 1},
-      [](void *, bool) {},
+  static constexpr FragmentSource FRAGMENTS = cacheless_fragment_source(
       [](const void *params) {
         return static_cast<const Params *>(params)->output ==
                        static_cast<uint8_t>(Source::TilingOutput::FACES)
                    ? FragmentConvention::REGION
                    : FragmentConvention::CURVE;
       },
-      [](void *, bool, const uint8_t *prepared) -> const void * {
-        return prepared;
-      },
       [](const void *in, void *out, const FrameContext &ctx, const void *params,
          const uint8_t *prepared) {
         const auto &input = *static_cast<const SphereSample *>(in);
         const auto &frame =
             *std::launder(reinterpret_cast<const Prepared *>(prepared));
-        const auto &binding =
-            *std::launder(reinterpret_cast<const FragmentBinding *>(
-                prepared - sizeof(FragmentBinding)));
+        const auto &binding = fragment_binding(prepared);
         Fragment fragment{input.dir};
         FieldSample sample =
             static_cast<const Params *>(params)->output ==
@@ -262,7 +255,7 @@ public:
         if (sample.coverage > 0)
           sample.value = binding(sample.value, fragment);
         ::new (out) LayeredFieldSample(sample);
-      }};
+      });
 };
 
 } // namespace Pullback::Interp::Op

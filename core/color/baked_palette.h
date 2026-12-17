@@ -432,14 +432,25 @@ private:
                     (BakedPalette::LUT_SIZE - 1) * sizeof(*alpha)) == 0;
   }
 
+  friend BakedPalette bake_palette_blend(Arena &, const BakedPalette &,
+                                         const BakedPalette &, float);
+
+  template <bool BlendAlpha>
+  __attribute__((always_inline)) static void
+  blend_entries(BakedPalette &dest, const BakedPalette &from,
+                const BakedPalette &to, uint16_t weight) {
+    for (int i = 0; i < BakedPalette::LUT_SIZE; ++i) {
+      dest.colors[i] = from.colors[i].lerp16(to.colors[i], weight);
+      if constexpr (BlendAlpha)
+        dest.alpha_q16[i] =
+            lerp_q16(from.alpha_q16[i], to.alpha_q16[i], weight);
+    }
+  }
+
   // wc must already be clamped to [0, 1].
   HS_FLASH_MEMBER void fill_blend(const BakedPalette &from,
                                   const BakedPalette &to, float wc) {
-    const uint16_t weight = frac_to_q16(wc);
-    for (int i = 0; i < BakedPalette::LUT_SIZE; ++i) {
-      table.colors[i] = from.colors[i].lerp16(to.colors[i], weight);
-      table.alpha_q16[i] = lerp_q16(from.alpha_q16[i], to.alpha_q16[i], weight);
-    }
+    blend_entries<true>(table, from, to, frac_to_q16(wc));
     update_constant_alpha();
   }
 };
@@ -510,9 +521,8 @@ inline BakedPalette bake_palette_blend(Arena &arena, const BakedPalette &from,
       from.alpha_q16[0] == to.alpha_q16[0]) {
     BakedPalette blended = from;
     blended.colors = arena.allocate_n<Pixel>(BakedPalette::LUT_SIZE);
-    const uint16_t weight = frac_to_q16(w);
-    for (int i = 0; i < BakedPalette::LUT_SIZE; ++i)
-      blended.colors[i] = from.colors[i].lerp16(to.colors[i], weight);
+    BakedPaletteStorage::blend_entries<false>(blended, from, to,
+                                              frac_to_q16(w));
     return blended;
   }
   BakedPaletteStorage blended;

@@ -195,24 +195,17 @@ private:
 
 public:
   /// Both passes through a crossing carry their own loop coordinates.
-  static constexpr FragmentSource FRAGMENTS{
-      {1, 1},
-      [](void *, bool) {},
+  static constexpr FragmentSource FRAGMENTS = cacheless_fragment_source(
       [](const void *) { return FRAGMENT_OUTPUT; },
-      [](void *, bool, const uint8_t *prepared) -> const void * {
-        return prepared;
-      },
       [](const void *in, void *out, const FrameContext &ctx, const void *params,
          const uint8_t *prepared) {
-        const auto *binding =
-            std::launder(reinterpret_cast<const FragmentBinding *>(
-                prepared - sizeof(FragmentBinding)));
+        const auto *binding = &fragment_binding(prepared);
         ::new (out) Output(
             sample(*static_cast<const Input *>(in), ctx,
                    *static_cast<const Params *>(params),
                    *std::launder(reinterpret_cast<const Prepared *>(prepared)),
                    binding));
-      }};
+      });
 };
 
 } // namespace Pullback::Interp::Op
