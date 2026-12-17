@@ -83,14 +83,13 @@ struct DreamBallsWhiteBox {
     fx.drawn_opacity = frozen_geometry ? FADED_OPACITY : DRAWN_OPACITY;
     fx.drawn_params = p;
     const auto &solid = fx.loaded_solids[static_cast<size_t>(p.base_mesh)];
-    const BakedPalette &baked = fx.baked_palettes[fx.active_bake];
+    const BakedPalette &baked = fx.baked_palette;
     {
       Canvas canvas(fx);
       ScratchScope a(scratch_arena_a), b(scratch_arena_b);
       if (timed) {
         fx.draw_scene(canvas, p,
-                      newborn ? 1.0f / FX::FADE_WINDOW : FADED_OPACITY, solid,
-                      baked);
+                      newborn ? 1.0f / FX::FADE_WINDOW : FADED_OPACITY, solid);
       } else {
         MeshState mesh;
         ArenaVector<math::Vector> base, tangent, offsets;
@@ -231,7 +230,13 @@ struct DreamBallsWhiteBox {
                 worst_ratio);
   }
 
-  static int active_bake(const DB &db) { return db.active_bake; }
+  static int spawn_count(const DB &db) { return db.spawn_count; }
+  static bool palette_matches(const DB &db, size_t preset) {
+    ScratchScope scope(scratch_arena_b);
+    BakedPaletteStorage expected;
+    expected.bake(scratch_arena_b, *db.preset_palettes[preset]);
+    return db.baked_palette.view().same_entries(expected.view());
+  }
   static bool holding(const DB &db) { return db.plateau_hold.held(); }
   // Advance the choreography, then re-spawn.
   static void advance(DB &db) {
@@ -295,23 +300,16 @@ struct DreamBallsWhiteBox {
   static float &num_copies(DB &db) { return db.params.num_copies; }
 };
 
-/**
- * @brief Drives spawn_sprite across a full preset cycle and asserts the bake-slot
- *        ping-pong, the modulo preset advance, and the reseed-on-change guard.
- * @details Each spawn flips the bake slot so a fading-out sprite keeps its own
- *          LUT. A re-spawn of the same preset holds params so a live slider
- *          edit survives.
- */
+/** @brief Preset changes adopt the mesh and palette, while respawns retain edits. */
 inline void test_dreamballs_preset_cycle_bookkeeping() {
   using WB = DreamBallsWhiteBox;
   reset_globals();
 
   WB::DB db;
-  db.init(); // runs spawn_sprite() at preset 0
-
-  // init() spawned preset 0 and flipped the bake slot once (0 -> 1).
+  db.init();
   HS_EXPECT_EQ(db.getPresetIndex(), 0u);
-  HS_EXPECT_EQ(WB::active_bake(db), 1);
+  HS_EXPECT_EQ(WB::spawn_count(db), 1);
+  HS_EXPECT_TRUE(WB::palette_matches(db, 0));
   HS_EXPECT_EQ(WB::live_mesh(db), WB::preset_mesh(0));
 
   for (int i = 0; i < WB::PRESETS; ++i) {
@@ -323,15 +321,12 @@ inline void test_dreamballs_preset_cycle_bookkeeping() {
     HS_EXPECT_TRUE(WB::preset_palette(db, i) != nullptr);
   }
 
-  // Two full cycles: the bake slot ping-pongs and params reseed each step.
-  int expect_bake = WB::active_bake(db); // 1
   std::vector<std::vector<float>> live_rows;
   for (int step = 1; step <= 2 * WB::PRESETS; ++step) {
     WB::advance(db);
-    expect_bake ^= 1;
     const int safe = step % WB::PRESETS;
     HS_CONTEXT("preset", safe);
-    HS_EXPECT_EQ(WB::active_bake(db), expect_bake);
+    HS_EXPECT_TRUE(WB::palette_matches(db, safe));
     HS_EXPECT_EQ(db.getPresetIndex(), static_cast<size_t>(safe));
     HS_EXPECT_EQ(WB::live_mesh(db), WB::preset_mesh(safe));
     hs_test::expect_params_in_range(db, "preset row");
@@ -351,16 +346,13 @@ inline void test_dreamballs_preset_cycle_bookkeeping() {
                 "each DreamBalls preset must be distinct");
     }
 
-  // A same-preset re-spawn keeps a live slider edit but still flips the bake
-  // slot.
   const float sentinel = WB::num_copies(db) + 5.0f;
   WB::num_copies(db) = sentinel;
   const size_t held_idx = db.getPresetIndex();
-  expect_bake ^= 1;
   WB::respawn(db);
-  HS_EXPECT_EQ(db.getPresetIndex(), held_idx);    // preset unchanged
-  HS_EXPECT_EQ(WB::num_copies(db), sentinel);     // live edit preserved
-  HS_EXPECT_EQ(WB::active_bake(db), expect_bake); // bake slot still flipped
+  HS_EXPECT_EQ(db.getPresetIndex(), held_idx);
+  HS_EXPECT_EQ(WB::num_copies(db), sentinel);
+  HS_EXPECT_TRUE(WB::palette_matches(db, held_idx));
 }
 
 /** @brief Count of simple solids available to DreamBalls. */
@@ -630,16 +622,16 @@ inline void test_dreamballs_respawn_fires_and_honors_pause() {
   reset_globals();
   WB::DB db;
   db.init();
-  const int held_bake = WB::active_bake(db);
+  const int held_spawns = WB::spawn_count(db);
   db.setAnimationsPaused(true);
   hs_test::run_frames(db, WB::DB::PRESET_DWELL_FRAMES + 20);
   HS_EXPECT_EQ(db.getPresetIndex(), 0u);
-  HS_EXPECT_EQ(WB::active_bake(db), held_bake);
+  HS_EXPECT_EQ(WB::spawn_count(db), held_spawns);
 
   db.setAnimationsPaused(false);
   hs_test::run_frames(db, WB::DB::PRESET_DWELL_FRAMES + 20);
   HS_EXPECT_EQ(db.getPresetIndex(), 1u);
-  HS_EXPECT_EQ(WB::active_bake(db), held_bake ^ 1);
+  HS_EXPECT_EQ(WB::spawn_count(db), held_spawns + 1);
 }
 
 /**
@@ -656,9 +648,10 @@ inline void check_dreamballs_select_mid_fade(int lead_frames, bool respawned) {
   db.setAnimationsPaused(false);
   hs_test::run_frames(db, lead_frames);
   const uint64_t faded = frame_energy<SMALL_W, SMALL_H>(db);
-  const int bake = WB::active_bake(db);
+  const int spawns = WB::spawn_count(db);
   constexpr size_t SELECTED = 3;
   HS_EXPECT_TRUE(db.selectPreset(SELECTED));
+  HS_EXPECT_TRUE(WB::palette_matches(db, SELECTED));
   HS_EXPECT_TRUE(db.animations_paused());
   int frames = 0;
   while (!WB::holding(db) && frames++ < 2 * WB::DB::PRESET_DWELL_FRAMES) {
@@ -667,7 +660,8 @@ inline void check_dreamballs_select_mid_fade(int lead_frames, bool respawned) {
   }
   HS_EXPECT_TRUE(WB::holding(db));
   HS_EXPECT_EQ(db.getPresetIndex(), SELECTED);
-  HS_EXPECT_EQ(WB::active_bake(db), respawned ? bake ^ 1 : bake);
+  HS_EXPECT_EQ(WB::spawn_count(db), spawns + (respawned ? 1 : 0));
+  HS_EXPECT_TRUE(WB::palette_matches(db, SELECTED));
   HS_EXPECT_GT((frame_energy<SMALL_W, SMALL_H>(db)), faded);
 }
 

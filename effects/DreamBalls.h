@@ -161,7 +161,7 @@ public:
                       Filter::Screen::AntiAlias<W, H>()) {}
 
   /**
-   * @brief Builds mesh data, bakes palette LUTs, registers live sliders, and
+   * @brief Builds mesh data, bakes the palette, registers live sliders, and
    *        starts the spawn/spin/orbit animation chain.
    */
   void init() override {
@@ -182,9 +182,7 @@ public:
     static_assert(std::size(palettes) == PRESET_COUNT,
                   "DreamBalls: one palette per PRESETS entry");
     std::copy_n(std::begin(palettes), PRESET_COUNT, preset_palettes.begin());
-    live_palette = preset_palettes[0];
-    baked_palettes[0].bake(persistent_arena, *live_palette);
-    baked_palettes[1].bake(persistent_arena, *live_palette);
+    baked_palette.bake(persistent_arena, *preset_palettes[0]);
 
     this->register_described_params();
 
@@ -209,9 +207,6 @@ public:
    */
   void draw_frame() override {
     Canvas canvas(*this);
-    // Mirror live slider edits into the active sprite's snapshot; the previous
-    // sprite's slot stays at the values it was spawned with.
-    param_slots[active_bake] = params;
     plateau_hold.step(anims_paused);
     {
       HS_PROFILE(db_timeline_step);
@@ -226,20 +221,13 @@ private:
   using Choreography::timeline;
 
   /**
-   * @brief Tracks the committed preset's palette; a non-automatic change also
-   *        retargets the live sprite.
-   * @details An automatic advance leaves the rebake to the following
-   * spawn_sprite(), so the new palette lands on the fresh sprite's slot.
+   * @brief Resets motion and bakes the committed preset's palette.
    * @param change The committed preset change.
    */
   HS_FLASH_MEMBER void
   preset_changed(const Effect::PresetChange &change) override {
     pose_history.reset();
-    live_palette = preset_palettes[change.to];
-    if (change.origin != Effect::PresetChangeOrigin::AUTOMATIC) {
-      baked_palettes[active_bake].rebake(*live_palette);
-      param_slots[active_bake] = params;
-    }
+    baked_palette.rebake(*preset_palettes[change.to]);
 #ifdef HS_PROFILE_ENABLE
     hs::log("Preset: %u/%u", static_cast<unsigned>(change.to + 1),
             static_cast<unsigned>(this->getPresetCount()));
@@ -334,18 +322,15 @@ private:
   static constexpr int SPRITE_PERIOD = SPRITE_LIFE - CROSSFADE_OVERLAP;
   static_assert(PRESET_DWELL_FRAMES == SPRITE_PERIOD);
 
-  /**
-   * @brief Two baked LUTs, ping-ponged per spawn.
-   * @details Spawning rebakes the inactive slot; a manual preset change rebakes
-   *          the active sprite's slot.
-   */
-  BakedPaletteStorage baked_palettes[2];
+  BakedPaletteStorage baked_palette; ///< Committed preset's palette.
+#if HS_ENABLE_TEST_HOOKS
+  int spawn_count = 0; ///< Sprites scheduled since initialization.
+#endif
   /** @brief Scratch space for framed meshes, captured controls and cadence. */
   static constexpr size_t SCRATCH_A_BYTES = 32 * 1024;
   static constexpr size_t FOOTPRINT_BYTES =
       Filter::World::Orient::storage_bytes(W) +
-      2 * BakedPalette::required_arena_bytes() +
-      SOLID_COUNT * sizeof(SolidData) +
+      BakedPalette::required_arena_bytes() + SOLID_COUNT * sizeof(SolidData) +
       SOLID_COUNT *
           (Solids::MAX_SOLID_VERTICES * 2 * sizeof(math::Vector) +
            Solids::MAX_SOLID_FACE_SLOTS * sizeof(uint16_t) +
@@ -382,14 +367,6 @@ private:
       SCRATCH_B_PEAK_BYTES <= DEFAULT_SCRATCH_B_SIZE,
       "DreamBalls woven staging exceeds the default scratch_b budget; "
       "retune the solid bounds or carve a larger scratch arena");
-  int active_bake = 0; /**< Slot of the current (most-recently baked) sprite;
-                             the next spawn flips this before baking. */
-  /**
-   * @brief Per-sprite render-param snapshots, ping-ponged with baked_palettes.
-   * @details Each sprite renders from its spawn-time slot; live sliders reach
-   *          only the active slot.
-   */
-  Params param_slots[2];
   /** @brief Sprite hand-off crossfade; overlap is CROSSFADE_OVERLAP, set at
    *         init(). */
   Segue::Crossfade crossfade;
@@ -439,8 +416,6 @@ private:
 
   /** @brief Per-preset palette, patched at init(). */
   std::array<const Palette *, PRESET_COUNT> preset_palettes = {};
-  /** @brief The committed preset's palette; spawns bake from this. */
-  const Palette *live_palette = nullptr;
 
   HS_FLASH_MEMBER static bool source_is_four_regular(const MeshState &mesh,
                                                      Arena &scratch) {
@@ -577,35 +552,24 @@ private:
   /**
    * @brief Spawns one fading sprite for the current preset and schedules the
    *        next spawn one period later.
-   * @details The preset's params were adopted when it was committed; the spawn
-   *          rebakes the inactive palette slot for the fresh sprite.
    */
   HS_FLASH_MEMBER void spawn_sprite() {
     pose_history.reset();
     sprite_unseen = true;
-    // Ping-pong so the rebake never lands on the previous sprite's slot.
-    active_bake ^= 1;
-    baked_palettes[active_bake].rebake(*live_palette);
-    const int bake_slot = active_bake;
-    param_slots[bake_slot] = params;
-
-    auto draw_fn = [this, bake_slot](Canvas &canvas, float opacity) {
+#if HS_ENABLE_TEST_HOOKS
+    ++spawn_count;
+#endif
+    auto draw_fn = [this](Canvas &canvas, float opacity) {
       HS_PROFILE(db_draw);
       if (!crossfade.visible(opacity))
         return;
-      const Params &sprite_params = param_slots[bake_slot];
-      if (sprite_params.alpha < MIN_VISIBLE_ALPHA) {
-        if (bake_slot == active_bake)
-          pose_history.reset();
+      if (params.alpha < MIN_VISIBLE_ALPHA) {
+        pose_history.reset();
         return;
       }
-      const auto &solid =
-          loaded_solids[static_cast<size_t>(sprite_params.base_mesh)];
+      const auto &solid = loaded_solids[static_cast<size_t>(params.base_mesh)];
       ScratchScope scratch_a_guard(scratch_arena_a);
-
-      // Slot captured at spawn, not active_bake.
-      this->draw_scene(canvas, sprite_params, crossfade.opacity(opacity), solid,
-                       baked_palettes[bake_slot]);
+      this->draw_scene(canvas, params, crossfade.opacity(opacity), solid);
     };
 
     plateau_hold.reset();
@@ -751,8 +715,7 @@ private:
 
   HS_HOT_FLASH_MEMBER void draw_woven_scene(Canvas &canvas, const Params &p,
                                             const SolidData &solid, bool medial,
-                                            float opacity,
-                                            const BakedPalette &baked) {
+                                            float opacity) {
     const auto &edges = woven_edges(solid, medial);
     const size_t vertex_count = woven_vertex_count(solid, medial);
     const size_t edge_count = edges.size();
@@ -771,7 +734,7 @@ private:
 
     auto woven_shader = [&](const math::Vector &, Fragment &f,
                             float t) HS_HOT_INLINE {
-      Color4 c = baked.get(f.v0);
+      Color4 c = baked_palette.get(f.v0);
       c.alpha *= edge_alpha(p, opacity, f.v0, t);
       if (f.v0 == 0.0f) {
         const size_t edge_index = static_cast<size_t>(f.v2);
@@ -892,14 +855,12 @@ private:
    * @param p Live render params (copy count, radius, alpha, etc.).
    * @param opacity This sprite's crossfade opacity scaling edge alpha.
    * @param solid Source geometry and precomputed weave topology.
-   * @param baked Baked palette LUT supplying edge colors.
    * @details Automatic mode parallel-transports each crossing's outgoing frame
    *          to the hidden end of every incoming edge. Defect mode retains the
    *          source mesh's shared vertex framing.
    */
   HS_HOT_FLASH_MEMBER void draw_scene(Canvas &canvas, const Params &p,
-                                      float opacity, const SolidData &solid,
-                                      const BakedPalette &baked) {
+                                      float opacity, const SolidData &solid) {
     HS_PROFILE(db_draw_scene);
     const bool continuous = pose_history.initialized && p == drawn_params;
     drawn_orientation.set(continuous
@@ -919,7 +880,7 @@ private:
     if (p.weave_topology == WeaveTopology::ORIGINAL_WITH_DEFECTS) {
       auto fragment_shader = [&](const math::Vector &, Fragment &f, float t)
                                  HS_HOT_INLINE {
-                                   Color4 c = baked.get(f.v0);
+                                   Color4 c = baked_palette.get(f.v0);
                                    c.alpha *= edge_alpha(p, opacity, f.v0, t);
                                    f.color = c;
                                  };
@@ -927,7 +888,7 @@ private:
     } else {
       const bool medial =
           p.weave_topology == WeaveTopology::MEDIAL || !solid.four_regular;
-      draw_woven_scene(canvas, p, solid, medial, opacity, baked);
+      draw_woven_scene(canvas, p, solid, medial, opacity);
     }
     pose_history.capture(global_orientation.get());
     drawn_phase = orbit_phase;
