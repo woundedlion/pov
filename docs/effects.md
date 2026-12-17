@@ -20,7 +20,6 @@ All screenshots below were captured from the [live WebAssembly simulator](https:
   - [AlienBrain](#alienbrain)
   - [AlienOcean](#alienocean)
   - [AlienCore](#aliencore)
-  - [KaleidoscopeMandala](#kaleidoscopemandala)
   - [GridSpace](#gridspace)
   - [Involution](#involution)
   - [GridWorms](#gridworms)
@@ -229,18 +228,6 @@ A broad folded gnomonic grid drifting inside a fixed mirror frame and a spherica
 A mirrored grid folded by the glitch lens and a folded gnomonic projection. Its high-contrast edge-fade material keeps the discontinuous facets legible while the grid drifts inside a fixed mirror frame.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Edge Width, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
-
-</td></tr></table>
-
-<table border="0"><tr>
-<td width="300"><a href="https://woundedlion.github.io/daydream/?effect=KaleidoscopeMandala" target="_blank"><img src="screenshots/KaleidoscopeMandala.png" alt="KaleidoscopeMandala" width="280"></a></td>
-<td valign="top">
-
-### KaleidoscopeMandala
-
-A wave-sheared grid moving across a folded gnomonic dodecahedral kaleidoscope, then repeated through an inner mirror tile.
-
-**Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Warp Strength, Warp Frequency, Warp Field Angle, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
 </td></tr></table>
 
@@ -817,7 +804,6 @@ The stage contracts declare reference oracles and error metrics for fast square 
 | `alien-brain` | `AlienBrain` | 4 |
 | `alien-ocean` | `AlienOcean` | 1 |
 | `alien-core` | `AlienCore` | 1 |
-| `kaleidoscope-mandala` | `KaleidoscopeMandala` | 2 |
 | `grid-space` | `GridSpace` | 1 |
 | `grid-worms` | `GridWorms` | 1 |
 | `millefiori` | `Millefiori` | 1 |
@@ -842,7 +828,7 @@ The stage contracts declare reference oracles and error metrics for fast square 
 | `filigree` | `Filigree` | 2 |
 | `knotwork` | `Knotwork` | 11 |
 
-These 27 effects form the product-only `shader-collection` group. Phantasm
+These 26 effects form the product-only `shader-collection` group. Phantasm
 assigns some entries fixed show windows and derives other entries from their
 authored preset cycle. Frame budgets convert
 to show seconds at the nominal 16 fps. A slower render cadence can leave a
@@ -1118,7 +1104,7 @@ operator and palette clocks keep advancing while its authored-preset pause is
 set.
 
 The simulator interprets admitted chains even when they have no promoted
-firmware match. Firmware can build the 27 promoted fixed descriptors. A
+firmware match. Firmware can build the 26 promoted fixed descriptors. A
 catalog choice alone does not promise a Teensy specialization.
 
 The `ComposedEffect` derivation layer in `composed_policies.h` selects source, warp, surface and lens policies from their parameter families with `SourcePolicyFor`, `WarpPolicyFor`, `SurfacePolicyFor` and `LensPolicyFor`. `tests/composed_effect/derivation_reach.h` checks at compile time that every source, warp, displacement and lens operator family derives a composed policy. Opaque coverage is supported by the composed layer although no shipped composed effect selects it. Projected Noise has a composed policy, but no shipped Spec selects it. Value Cutout is reachable and selected by Ash Cloud.

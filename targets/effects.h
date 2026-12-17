@@ -90,7 +90,6 @@
   X(Dynamo)                                                                    \
   X(KaleidoscopeFlowers)                                                       \
   X(KaleidoscopeSmooth)                                                        \
-  X(KaleidoscopeMandala)                                                       \
   X(GnomonicStars)                                                             \
   X(GSReactionDiffusion)                                                       \
   X(AlienCore)                                                                 \
@@ -161,7 +160,6 @@ template <template <int, int> class EffectT> constexpr int hs_cycle_seconds() {
   X(AlienBrain)                                                                \
   X(AlienOcean)                                                                \
   X(AlienCore)                                                                 \
-  X(KaleidoscopeMandala)                                                       \
   X(Millefiori)                                                                \
   X(GridSpace)                                                                 \
   X(Involution)                                                                \

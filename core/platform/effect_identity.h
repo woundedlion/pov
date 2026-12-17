@@ -120,7 +120,6 @@ namespace effect_identities {
   X(KaleidoscopeHexBright, "kaleidoscope-hex-bright",                          \
     "kaleidoscope-hex-bright")                                                 \
   X(KaleidoscopeHexOil, "kaleidoscope-hex-oil", "kaleidoscope-hex-oil")        \
-  X(KaleidoscopeMandala, "kaleidoscope-mandala", "kaleidoscope-mandala")       \
   X(KaleidoscopeSmooth, "kaleidoscope-smooth", "kaleidoscope-smooth")          \
   X(KaleidoscopeStainedGlass, "kaleidoscope-stained-glass",                    \
     "kaleidoscope-stained-glass")                                              \

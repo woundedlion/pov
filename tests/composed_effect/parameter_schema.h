@@ -260,7 +260,6 @@ constexpr ParameterSchemaPin PARAMETER_SCHEMA_PINS[] = {
     {"AlienBrain", 8, 292, 4212442919942295843ULL},
     {"AlienOcean", 8, 300, 10582447790262945735ULL},
     {"AlienCore", 8, 300, 10582447790262945735ULL},
-    {"KaleidoscopeMandala", 8, 316, 13322019833440645134ULL},
     {"Millefiori", 5, 444, 11759714873140118148ULL},
     {"GridSpace", 9, 280, 906643451465179899ULL},
     {"GridWorms", 6, 260, 9949538506018591279ULL},

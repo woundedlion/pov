@@ -4,7 +4,6 @@
     "alien-brain": "alien_brain.shader.json",
     "alien-ocean": "alien_ocean.shader.json",
     "alien-core": "alien_core.shader.json",
-    "kaleidoscope-mandala": "kaleidoscope_mandala.shader.json",
     "grid-space": "grid_space.shader.json",
     "kaleidoscope-melt": "kaleidoscope_melt.shader.json",
     "chromatic-lichen": "chromatic_lichen.shader.json",
@@ -44,10 +43,6 @@
       {
         "effect_id": "alien-core",
         "display_name": "Alien Core"
-      },
-      {
-        "effect_id": "kaleidoscope-mandala",
-        "display_name": "Kaleidoscope Mandala"
       },
       {
         "effect_id": "grid-space",

@@ -1,12 +1,12 @@
 # On-device effect profiles — Teensy 4.0, segmented mode
 
-On-device timing for the **47 effects in the Phantasm image**, captured on
+On-device timing for the **46 effects in the Phantasm image**, captured on
 bench-attached Teensy 4.0 boards with the real segmented POV driver
 (`POVSegmented<288, 4, 480>`), DMA LEDs, and live flywheel/DMA ISRs. Each display window uses one 288×144 image quadrant (about 10,368 pixels).
 MeshFeedback renders the full 41,472-pixel canvas for feedback. The 62.5 ms
 display window makes cadence quantize to 16, 8, 5.3 fps, and below.
 
-Shipping reports cover all 47 effects with 47 completed captures.
+Shipping reports cover all 46 effects with 46 completed captures.
 
 Recorded capture revisions retain their original IDs. The
 [source revision crosswalk](source_revisions.json) preserves each one-to-one
@@ -93,7 +93,6 @@ The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirecti
 | [KaleidoscopeHexOil](shipping/profile_kaleidoscopehexoil_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopehexoil_teensy_2026-08-26.md) § ● | `fx_shader_draw`<br>worst: kaleidoscope-hex-oil-2, 48.834 ms / 16 fps | 🟢 48.834 (2) | 73.060 | 🟢 38.94 (3) | 🟢 0/1668 (0.00%) | 🟢 0/2208 (0%) | +13,456 B | +10,608 B | COM4 | 105 | ship 2026-12-13 12:18<br>O3 2026-08-26 02:49 |
 | [GSReactionDiffusion](shipping/profile_gsreactiondiffusion_teensy_2026-12-13.md) / [O3](O3/profile_gsreactiondiffusion_teensy_2026-09-30.md) ● | `grd_render` | 🟢 47.409 | 24.664 | 🔴 279.686 | 🟢 0/945 (0.00%) | 🔴 538/538 (100.00%) | +16,024 B | +10,832 B | COM3 | 60 | ship 2026-12-13 12:27<br>O3 2026-09-30 19:15 |
 | [MindSplatter](shipping/profile_mindsplatter_teensy_2026-12-16.md) / [O3](O3/profile_mindsplatter_architecture_teensy_2026-10-01.md) § ● | `msp_draw_particles`<br>Preset 7, 47.330 ms / 16 fps | 🟢 47.330 (8) | 0.631 | 🟢 54.539 (8) | 🟢 0/1263 (0.00%) | 🟢 0/1736 (0.00%) | +21,976 B | +17,200 B | COM4 | 80 | ship 2026-12-16 12:20<br>O3 2026-10-01 09:22 |
-| [KaleidoscopeMandala](shipping/profile_kaleidoscopemandala_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopemandala_teensy_2026-08-26.md) § ● | `fx_shader_draw`<br>worst: wave-mirror → cup-hue, 47.014 ms / 16 fps | 🟢 47.014 (2) | 67.390 | 🟢 36.86 (3) | 🟢 0/1663 (0.00%) | 🟢 0/2368 (0%) | +13,656 B | +11,440 B | COM3 | 105 | ship 2026-12-13 11:23<br>O3 2026-08-26 03:17 |
 | [MermaidSkin](shipping/profile_mermaidskin_teensy_2026-12-13.md) / [O3](O3/profile_mermaidskin_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 46.506 | 69.025 | 🟢 54.55 | 🟢 0/948 (0.00%) | 🟢 0/1088 (0%) | +16,544 B | +11,952 B | COM3 | 60 | ship 2026-12-13 11:41<br>O3 2026-08-26 02:43 |
 | [ChromaticLichen](shipping/profile_chromaticlichen_teensy_2026-12-13.md) / [O3](O3/profile_chromaticlichen_architecture_teensy_2026-10-01.md) ● | `fx_shader_draw` | 🟢 46.013 | 67.935 | 🟢 35.218 | 🟢 0/948 (0.00%) | 🟢 0/1096 (0.00%) | +15,264 B | +8,672 B | COM3 | 60 | ship 2026-12-13 11:39<br>O3 2026-10-01 09:51 |
 | [Knotwork](shipping/profile_knotwork_teensy_2026-12-15.md) § ● | `fx_shader_draw`<br>worst: `dodeca-gothic` (3), 45.401 ms / 16 fps | 🟢 45.401 (6) | 78.271 | — | 🟢 0/2143 (0.00%) | — | — | — | COM3 | 135 | ship 2026-12-15 07:54 |

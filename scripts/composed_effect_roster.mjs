@@ -17,7 +17,6 @@ export const SHADER_DOCUMENT_EFFECTS = Object.freeze([
   'kaleidoscope-flowers',
   'kaleidoscope-hex-bright',
   'kaleidoscope-hex-oil',
-  'kaleidoscope-mandala',
   'kaleidoscope-melt',
   'kaleidoscope-smooth',
   'kaleidoscope-stained-glass',

@@ -557,7 +557,7 @@ test('authored rotations retain independent keys and per-preset spin speeds', as
     ['near.wander', '0.25f'], ['near.spin_speed', '0.03125f'],
     ['world.wander', '0.75f'], ['world.spin_speed', '0.015625f'],
   ]);
-  const authored = JSON.parse(await readFile(new URL('../patterns/kaleidoscope_mandala.shader.json', import.meta.url), 'utf8'));
+  const authored = JSON.parse(await readFile(new URL('../patterns/kaleidoscope_hex_bright.shader.json', import.meta.url), 'utf8'));
   const operator = catalog.operators.find(operator => operator.id === 'sphere.rotate.v2');
   authored.descriptor.parameters.push(declarationFromCatalogField('camera', operator.params.find(field => field.id === 'spin-speed'), operator.id));
   authored.descriptor.serialization.fields.push('camera.spin-speed');

@@ -1,7 +1,7 @@
 # Shipping selective-O3 profiles
 
 Ranked on-device results for the shipping `profile` image, covering the
-47 effects in `targets/Phantasm/phantasm_playlist.def`. All 47 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
+46 effects in `targets/Phantasm/phantasm_playlist.def`. All 46 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
 the 62.5 ms display window. Rows rank by spill fraction, then steady peak render.
 🟢 zero spill; 🔴 any spill.
 
@@ -29,7 +29,6 @@ The earlier [bidirectional Filigree capture](profile_filigree_bidirectional_teen
 | [KaleidoscopeHexOil](profile_kaleidoscopehexoil_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: kaleidoscope-hex-oil-2, 48.834 ms / 16 fps | 🟢 48.834 (2) | 73.060 | 🟢 0/1668 (0.00%) | COM4 | 105 | 2026-12-13 12:18 |
 | [GSReactionDiffusion](profile_gsreactiondiffusion_teensy_2026-12-13.md) ● | `grd_render` | 🟢 47.409 | 24.664 | 🟢 0/945 (0.00%) | COM3 | 60 | 2026-12-13 12:27 |
 | [MindSplatter](profile_mindsplatter_teensy_2026-12-16.md) § ● | `msp_draw_particles`<br>Preset 7, 47.330 ms / 16 fps | 🟢 47.330 (8) | 0.631 | 🟢 0/1263 (0.00%) | COM4 | 80 | 2026-12-16 12:20 |
-| [KaleidoscopeMandala](profile_kaleidoscopemandala_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: wave-mirror → cup-hue, 47.014 ms / 16 fps | 🟢 47.014 (2) | 67.390 | 🟢 0/1663 (0.00%) | COM3 | 105 | 2026-12-13 11:23 |
 | [MermaidSkin](profile_mermaidskin_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 46.506 | 69.025 | 🟢 0/948 (0.00%) | COM3 | 60 | 2026-12-13 11:41 |
 | [ChromaticLichen](profile_chromaticlichen_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 46.013 | 67.935 | 🟢 0/948 (0.00%) | COM3 | 60 | 2026-12-13 11:39 |
 | [Knotwork](profile_knotwork_teensy_2026-12-15.md) § ● | `fx_shader_draw`<br>worst: `dodeca-gothic` (3), 45.401 ms / 16 fps | 🟢 45.401 (6) | 78.271 | 🟢 0/2143 (0.00%) | COM3 | 135 | 2026-12-15 07:54 |

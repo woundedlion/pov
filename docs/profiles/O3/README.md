@@ -1,6 +1,6 @@
 # Global-O3 reference profiles
 
-Ranked captures covering **34 effects** from the Phantasm image.
+Ranked captures covering **33 effects** from the Phantasm image.
 These are single-effect `profile_o3` compiler-reference images. `profile_o3`
 replaces `-Os` with global `-O3`; both images share the base
 `-ffast-math -fno-finite-math-only` flags. They are not a shippable full-roster image.
@@ -26,7 +26,6 @@ whose render exceeded one 62.5 ms display interval. Rows rank by spill fraction,
 | [HopfFibration](profile_hopffibration_teensy_2026-08-26.md) | `hf_render_trails` | 🟢 46.52 | 🟢 0/1088 (0%) | 2026-08-26 01:27 |
 | [KaleidoscopeHexOil](profile_kaleidoscopehexoil_teensy_2026-08-26.md)§ | `fx_shader_draw` | 🟢 38.94 (3) | 🟢 0/2208 (0%) | 2026-08-26 02:49 |
 | [HyperLattice](profile_hyperlattice_architecture_teensy_2026-10-01.md) § ● | `hl_shader_draw` | 🟢 36.975 (3) | 🟢 0/2696 (0.00%) | 2026-10-01 09:26 |
-| [KaleidoscopeMandala](profile_kaleidoscopemandala_teensy_2026-08-26.md)§ | `fx_shader_draw` | 🟢 36.86 (3) | 🟢 0/2368 (0%) | 2026-08-26 03:17 |
 | [ChromaticLichen](profile_chromaticlichen_architecture_teensy_2026-10-01.md) ● | `fx_shader_draw` | 🟢 35.218 | 🟢 0/1096 (0.00%) | 2026-10-01 09:51 |
 | [DreamBalls](profile_dreamballs_teensy_2026-08-26.md)§ | `db_timeline_step` | 🟢 34.32 (11) | 🟢 0/3648 (0%) | 2026-08-26 02:19 |
 | [KaleidoscopeFlowers](profile_kaleidoscopeflowers_teensy_2026-08-26.md)§ | `fx_shader_draw` | 🟢 33.38 (4) | 🟢 0/4128 (0%) | 2026-08-26 03:03 |

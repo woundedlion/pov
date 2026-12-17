@@ -122,7 +122,6 @@ g5_ship)
   run AlienBrain profile 240 16
   run AlienOcean profile 30 32
   run AlienCore profile 60 32
-  run KaleidoscopeMandala profile 105 32
   run GridSpace profile 60 32
   run GridWorms profile 60 32
   run Millefiori profile 60 32

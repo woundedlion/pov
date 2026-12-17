@@ -89,8 +89,6 @@ constexpr std::array IDENTITY_GOLDENS{
                    "kaleidoscope-hex-bright", 0xFD71C050E167C355ULL},
     IdentityGolden{"KaleidoscopeHexOil", "kaleidoscope-hex-oil",
                    "kaleidoscope-hex-oil", 0x0DB2472904AF2C50ULL},
-    IdentityGolden{"KaleidoscopeMandala", "kaleidoscope-mandala",
-                   "kaleidoscope-mandala", 0xF65DEA98AF8BFB80ULL},
     IdentityGolden{"KaleidoscopeSmooth", "kaleidoscope-smooth",
                    "kaleidoscope-smooth", 0xDC60947F5EF28B5CULL},
     IdentityGolden{"KaleidoscopeStainedGlass", "kaleidoscope-stained-glass",
