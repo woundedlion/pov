@@ -666,7 +666,7 @@ public:
    * from the crossing. Faster motion and arm cuts use each tap's column time.
    */
   template <typename Sink>
-  HS_HOT_INLINE static void
+  HS_ITCM_MEMBER static void
   emit(Sink &sink, Canvas &canvas, const Spacetime::ScreenCrossing &capture,
        const Color4 &c, float dx, float dy, float t0 = 0.0f, float t1 = 1.0f) {
     math::PixelCoords position = capture.position;
