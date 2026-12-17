@@ -2697,7 +2697,7 @@ inline const Case *all_cases(int &n) {
                "(index < sides[active].count && "
                "supports_source_morph(*sides[active].ops[index].op) && "
                "sides[active].ops[index].stride == 1 && "
-               "time.duration > 0 && time.evaluation <= time.duration) "
+               "time.duration > 0 && time.evaluation <= time.duration && time.easing) "
                "ChainProgram::set_source_morph: invalid source morph", false, ADMITTED_MARKER},
               {"chain_table_rank_decreases", case_chain_table_rank_decreases,
                "core/render/pullback/interpreter.h",
