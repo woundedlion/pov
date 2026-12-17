@@ -254,6 +254,8 @@ public:
       const float u = (age_norm - 0.66f) * (1.0f / 0.34f);
       return 1.0f - u * u * (3.0f - 2.0f * u);
     }
+    case BranchFadeCurve::COUNT:
+      break;
     }
     return 0.0f;
   }

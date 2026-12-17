@@ -56,6 +56,7 @@ enum class BranchFadeCurve : uint8_t {
   LINEAR,    ///< Linear decay from 1 to 0.
   AFTERGLOW, ///< Power decay (1 - age)^2.1.
   CRISP,     ///< Holds full brightness then drops cleanly at the tail.
+  COUNT,     ///< Number of decay curves.
 };
 
 /** @brief OpenSimplex2 noise basis used to steer or displace branches. */
@@ -392,6 +393,9 @@ enum BranchBlockFlags : uint8_t {
   BRANCH_BLOCK_GROWING =
       0x10u, ///< Steered reservation still actively appending.
 };
+static_assert(static_cast<uint8_t>(BranchFadeCurve::COUNT) <=
+                  BRANCH_BLOCK_CURVE_MASK + 1u,
+              "Branch fade curves must fit their two-bit field");
 
 /** @brief 28-byte block header stored contiguously in the pool. */
 struct BranchBlockHeader {

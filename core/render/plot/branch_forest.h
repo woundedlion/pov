@@ -55,13 +55,13 @@ struct BranchChainAttr {
   uint8_t energy_u8 = 255u;      /**< Quantized chain energy in [0, 255]. */
   uint8_t root_hue_u8 = 0u;      /**< Quantized root hue in [0, 255]. */
 
-  /** @return Generation depth in [0, 15]. */
-  uint8_t generation() const { return gen_and_curve & 0x0Fu; }
+  /** @return Generation depth below Animation::BRANCH_GENERATION_COUNT. */
+  uint8_t generation() const { return gen_and_curve & GENERATION_MASK; }
 
   /** @return Block fade curve enum. */
   Animation::BranchFadeCurve fade_curve() const {
-    return static_cast<Animation::BranchFadeCurve>((gen_and_curve >> 4) &
-                                                   0x03u);
+    return static_cast<Animation::BranchFadeCurve>(
+        (gen_and_curve >> CURVE_SHIFT) & Animation::BRANCH_BLOCK_CURVE_MASK);
   }
 
   /** @return Normalized depth in [0, 1]. */
@@ -104,7 +104,7 @@ struct BranchChainAttr {
    * @param age_start_frames Node age at the start of the sweep.
    * @param noise_unit Node noise in [0, 1].
    * @param life_frames Node lifetime in simulation frames.
-   * @param generation Chain generation, in [0, 15].
+   * @param generation Chain generation below Animation::BRANCH_GENERATION_COUNT.
    * @param curve Fade curve applied over the node lifetime.
    * @param depth_norm_scale Denominator for normalized generation.
    * @param energy_u8 Quantized chain energy.
@@ -119,14 +119,22 @@ struct BranchChainAttr {
         .age_start_frames = age_start_frames,
         .noise_unit = noise_unit,
         .life_frames = life_frames,
-        .gen_and_curve =
-            static_cast<uint8_t>((generation & 0x0Fu) |
-                                 ((static_cast<uint8_t>(curve) & 0x03u) << 4)),
+        .gen_and_curve = static_cast<uint8_t>(
+            (generation & GENERATION_MASK) |
+            ((static_cast<uint8_t>(curve) & Animation::BRANCH_BLOCK_CURVE_MASK)
+             << CURVE_SHIFT)),
         .depth_norm_scale = depth_norm_scale,
         .energy_u8 = energy_u8,
         .root_hue_u8 = root_hue_u8,
     };
   }
+
+private:
+  static constexpr uint8_t CURVE_SHIFT = 4; ///< Offset of the fade curve.
+  static constexpr uint8_t GENERATION_MASK =
+      Animation::BRANCH_GENERATION_COUNT - 1; ///< Masks generation depth.
+  static_assert(Animation::BRANCH_GENERATION_COUNT <= (1u << CURVE_SHIFT),
+                "Branch generation must fit below the fade curve");
 };
 static_assert(sizeof(BranchChainAttr) == 16);
 
