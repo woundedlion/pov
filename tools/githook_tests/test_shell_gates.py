@@ -48,6 +48,17 @@ class ShellGateTests(unittest.TestCase):
             shutil.copyfile(REPO / "tools" / name, script.parent / name)
         return script
 
+    def test_invalid_explicit_python_does_not_fall_back_to_path(self):
+        self.stub("python3", "exit 0")
+        (self.root / ".gitattributes").write_text(".gitattributes text eol=lf\n", encoding="utf-8", newline="\n")
+        self.git("add", "--", ".gitattributes")
+        self.env["HS_PYTHON"] = ""
+        self.assertEqual(self.gate("eol_gate.sh", "--fix-worktree").returncode, 0)
+        self.env["HS_PYTHON"] = "./missing python"
+        result = self.gate("eol_gate.sh", "--fix-worktree")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("HS_PYTHON=./missing python does not run", result.stderr)
+
     def test_whitespace_gate_checks_unstaged_contents(self):
         payload = self.root / "payload.txt"
         payload.write_text("clean\n", encoding="utf-8", newline="\n")
