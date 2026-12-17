@@ -1025,6 +1025,19 @@ class PartCatalogTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaisesRegex(fab.PartCatalogError, "R2.*C22809"):
                 fab.validate_part_catalog(metadata, {"R2": dict(part, value=value)})
 
+    def test_semiconductor_values_must_match_the_ordered_part(self):
+        for ref, lcsc, value, mismatch in (
+                ("D_BUS", "C1973344", "CDSOD323-T08L", "SMBJ5.0A"),
+                ("Q_REV", "C15127", "AO3401A", "SI2301"),
+                ("U1", "C155176", "74AHCT125", "SN74LV125AT"),
+                ("U1", "C2675655", "SN74LV125AT", "74AHCT125")):
+            metadata = {ref: {"lcsc": lcsc}}
+            with self.subTest(ref=ref, lcsc=lcsc):
+                fab.validate_part_catalog(metadata, {ref: {"value": value}})
+                for wrong in (mismatch, ""):
+                    with self.assertRaisesRegex(fab.PartCatalogError, f"{ref}.*{lcsc}"):
+                        fab.validate_part_catalog(metadata, {ref: {"value": wrong}})
+
     def test_requires_catalog_footprint_size(self):
         for ref, value, expected in (("R_D1", "33R", "0805"), ("F1", "500mA", "1206"),
                                      ("FB", "600ohm", "1206")):

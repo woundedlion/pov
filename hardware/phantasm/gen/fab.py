@@ -990,6 +990,11 @@ def validate_part_catalog(assembly_metadata, comps=None):
                     diagnostics.append(f"{ref}: {value!r} does not match LCSC {lcsc} {description!r}")
             except PartCatalogError as exc:
                 diagnostics.append(f"{ref}: LCSC {lcsc}: {exc}")
+        elif ref.startswith(("D", "Q", "U")):
+            value = comps[ref]["value"]
+            mpn = part.get("mpn") or ""
+            if not value or value not in mpn:
+                diagnostics.append(f"{ref}: {value!r} does not match LCSC {lcsc} MPN {mpn!r}")
         size = re.search(r"\b(0603|0805|1206)\b", description or "")
         if size:
             footprint = comps[ref].get("footprint") or ""
