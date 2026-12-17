@@ -10,6 +10,7 @@
  */
 
 #include "core/animation/chemotaxis.h"
+#include "core/color/baked_palette.h"
 #include "core/control/choreography.h"
 #include "core/engine/engine.h"
 #include "core/math/scalar_noise.h"
@@ -42,7 +43,7 @@ struct NeuralStormParams {
   float hue = 0;           ///< Palette rotation in turns.
   float brightness = 1;    ///< Master emission gain.
   float noise_frequency = 32; ///< Noise scale over the walker seed range.
-  float noise_strength = .5f; ///< Peak-to-peak strand hue variation in turns.
+  float noise_strength = .1f; ///< Peak-to-peak strand hue variation in turns.
 };
 
 /** @brief A swarm that lays down its own conductive paths.
@@ -58,7 +59,7 @@ class NeuralStorm
   static constexpr int HISTORY = 7;
   static constexpr int TINT_SEED_COUNT = 256;
   static constexpr int HUE_STEPS = 128;
-  static constexpr int HUE_KNOT_SPACING = 8;
+  static constexpr int HUE_KNOTS = 17;
   static constexpr float LATITUDE_HUE_SPAN = .12f;
   static constexpr uint16_t DEPOSIT = 1024;
   static constexpr float MAX_SPEED = .03f;
@@ -339,19 +340,17 @@ private:
   /** @brief Bakes the cyclic strand hue palette.
    * @param palette Storage for HUE_STEPS colors. */
   HS_SIZE_FLASH_MEMBER void prepare_strand_palette(Pixel *palette) const {
-    const Pixel FIRST = hue_rotate(strand, params.hue).color;
-    Pixel previous = FIRST;
-    for (int i = 0; i < HUE_STEPS; i += HUE_KNOT_SPACING) {
-      const int END = i + HUE_KNOT_SPACING;
-      const Pixel NEXT =
-          END == HUE_STEPS
-              ? FIRST
-              : hue_rotate(strand, params.hue + float(END) / HUE_STEPS).color;
-      for (int j = 0; j < HUE_KNOT_SPACING; ++j)
-        palette[i + j] =
-            previous.lerp16(NEXT, frac_to_q16(float(j) / HUE_KNOT_SPACING));
-      previous = NEXT;
-    }
+    ScratchScope knot_storage(scratch_arena_a);
+    auto *knots = scratch_arena_a.allocate_n<Pixel>(HUE_KNOTS);
+    bake_palette_schedule<HUE_KNOTS>(
+        {.loops = true},
+        [&](int i, float t) {
+          knots[i] = hue_rotate(strand, params.hue + t).color;
+        },
+        [&](int dst, int src) { knots[dst] = knots[src]; });
+    for (int i = 0; i < HUE_STEPS; ++i)
+      palette[i] = lut_sample_pixel(knots, HUE_KNOTS,
+                                    i * (float(HUE_KNOTS - 1) / HUE_STEPS));
   }
 
   /** @brief Draws each retained step as a point moving between its two anchors.

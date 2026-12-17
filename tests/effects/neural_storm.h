@@ -135,7 +135,7 @@ struct NeuralStormWhiteBox {
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
     fx.init();
     HS_EXPECT_EQ(fx.params.noise_frequency, 32.f);
-    HS_EXPECT_EQ(fx.params.noise_strength, .5f);
+    HS_EXPECT_EQ(fx.params.noise_strength, .1f);
     HS_EXPECT_EQ(fx.updateParameter("Noise Frequency", 56.0f),
                  ParamSetResult::APPLIED);
     HS_EXPECT_EQ(fx.updateParameter("Noise Strength", 0.0f),
