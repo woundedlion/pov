@@ -1038,6 +1038,7 @@ struct SphereKnotwork {
     KnotworkProfile profile = KnotworkProfile::SOLID; ///< Ribbon profile style.
     KnotworkOutput output = KnotworkOutput::RIBBONS;  ///< Scalar output.
     KnotworkVertex vertex = KnotworkVertex::NONE;     ///< Vertex ornament.
+    bool multiple_weaves = false; ///< Faces use distinct ribbon shapes.
     const knotwork_detail::VertexWeave *vertex_weave =
         nullptr;         ///< Shared vertex curves.
     float border = 0.0f; ///< Fraction of the ribbon width reserved for edging.
@@ -1592,7 +1593,8 @@ struct SphereKnotwork {
 
       std::memset(join_span_ranges, 0, sizeof(join_span_ranges));
       return_join_limit = 0.0f;
-      if (next > 1)
+      multiple_weaves = next > 1;
+      if (multiple_weaves)
         prepare_join_spans(next);
 
       vertex_weave = nullptr;
@@ -2529,7 +2531,7 @@ private:
       return q.x * (a.x - b.x) + q.y * (a.y - b.y) >= 0 ? sector
                                                         : (sector + 1) % sides;
     };
-    if (cell_glow && !table.catalan() && table.min_sides != table.max_sides &&
+    if (cell_glow && prepared.multiple_weaves && !table.catalan() &&
         edge_sin < min_strand_dist)
       min_strand_dist = corner_glow_distance(dir, prepared, face_idx,
                                              nearest_corner(), min_strand_dist);

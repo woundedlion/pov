@@ -1750,7 +1750,7 @@ inline void test_shader_chain_knotwork_return_seams() {
   check_knotwork_edge_seams(params);
 }
 
-/** @brief Cell glow stays continuous near mixed-edge endpoints. */
+/** @brief Cell glow stays continuous between different weaves. */
 inline void test_shader_chain_knotwork_cell_glow_corner() {
   using namespace Pattern;
   SphereKnotwork::Params params;
@@ -1758,6 +1758,11 @@ inline void test_shader_chain_knotwork_cell_glow_corner() {
   params.output = static_cast<uint8_t>(KnotworkOutput::CELL_GLOW);
   params.weave = 0.0f;
   params.line_thickness = 0.02f;
+  check_knotwork_edge_seams(params);
+
+  params.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
+  params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::DUAL_FACE);
+  params.weave = 1.0f / 3.0f;
   check_knotwork_edge_seams(params);
 }
 
