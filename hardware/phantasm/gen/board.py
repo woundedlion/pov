@@ -14,6 +14,7 @@ import argparse
 import copy
 import json
 import os
+import sys
 import builder as B
 import sexp
 from constraints import (DEFAULT_CLASS_MINIMUMS, LAYOUT_VARIABLE, NEW_LAYOUT_RULES,
@@ -678,4 +679,7 @@ def main(force=False, revision=B.REVISION, output_dir=None):
 
 if __name__ == "__main__":
     args = parse_args()
-    main(force=args.force, revision=args.revision)
+    try:
+        main(force=args.force, revision=args.revision)
+    except (RuntimeError, ValueError) as error:
+        sys.exit(f"ERROR {error}")

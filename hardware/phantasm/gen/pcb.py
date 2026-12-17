@@ -212,5 +212,5 @@ if __name__ == "__main__":
     try:
         main(unplaced=ARGS.unplaced, force=ARGS.force,
              force_teensy_library=ARGS.force_teensy_library, revision=ARGS.revision)
-    except ValueError as error:
+    except (RuntimeError, ValueError) as error:
         sys.exit(f"ERROR {error}")

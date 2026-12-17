@@ -9,6 +9,7 @@ import io
 import json
 import math
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -99,6 +100,27 @@ class TerminalBodyChecks:
             name = f"TerminalBlock_GCT_TBC05-0{count}-1-G-G"
             path = Path(self.out.name) / "phantasm.pretty" / f"{name}.kicad_mod"
             self.assertEqual(str(read(path)[1]), name)
+
+
+class GeneratorCliTests(unittest.TestCase):
+    def test_missing_symbol_library_reports_the_override(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch("revision_policy.DEFAULT_OUT", directory), \
+                mock.patch("revision_policy.DEFAULT_SCH", str(Path(directory) / "phantasm.kicad_sch")), \
+                mock.patch.object(sexp, "_LIB_CACHE", {}), \
+                mock.patch.object(sexp, "KICAD_SHARE", str(Path(directory) / "missing")), \
+                mock.patch.object(sys, "argv", ["board.py"]), \
+                self.assertRaisesRegex(SystemExit, "^ERROR .*KICAD_SYMBOL_DIR"):
+            runpy.run_path(str(GEN / "board.py"), run_name="__main__")
+
+    @unittest.skipUnless(GENERATES, GENERATES_REASON)
+    def test_missing_footprint_library_reports_the_override(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(pcb.schematic_generator, "OUT", directory), \
+                mock.patch.object(pcb_footprints, "FP_DIR", str(Path(directory) / "missing")), \
+                mock.patch.object(sys, "argv", ["pcb.py", "--unplaced"]), \
+                self.assertRaisesRegex(SystemExit, "^ERROR .*KICAD_FOOTPRINT_DIR"):
+            runpy.run_path(str(GEN / "pcb.py"), run_name="__main__")
 
 
 class OverwriteProtectionTests(unittest.TestCase):
