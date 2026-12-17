@@ -505,10 +505,7 @@ inline void test_tiling_morph_retains_wide_index() {
   HS_EXPECT_TRUE(store->edges_for(from.solid, thin_band).stored.edges.empty());
 }
 
-/** @brief Tiling Lerps between two solids, both ways, blend fresh
- *         single-endpoint renders at every frame's eased mix and at
- *         interpolated column times, then draw the incoming solid alone, and
- *         repeat without growing the persistent arena. */
+/// Tiling blends and preset jumps match fresh endpoint coverage at column time.
 inline void test_tiling_morph_blends_stored_endpoints() {
   using namespace Pullback;
   using FX = FiligreeSolidsMorph;
@@ -649,5 +646,11 @@ inline void test_tiling_morph_blends_stored_endpoints() {
       settled = persistent_arena.get_offset();
   }
   HS_EXPECT_EQ(persistent_arena.get_offset(), settled);
+
+  const auto previous = draw();
+  HS_EXPECT_TRUE(effect->selectPreset(1));
+  const auto current = draw();
+  expect_frame(FrameInterval(previous, current).at(0.5f), coarse_wide,
+               coarse_wide, 1.0f);
 }
 } // namespace hs_test::composed_effect_tests

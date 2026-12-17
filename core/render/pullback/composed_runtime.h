@@ -845,14 +845,19 @@ protected:
     this->refresh_modulation_controls();
   }
 
-  /** @brief Ends an endpoint blend and marks an interrupted edge. */
+  /** @brief Ends an endpoint blend and marks discontinuous source changes. */
   HS_FLASH_MEMBER void clear_source_morph()
     requires Traits::SOURCE_MORPH
   {
     if (!state)
       return;
     auto &morph = state->source_morph;
-    const bool snapped = morph.snapped || (morph.from && morph.linear < 1.0f);
+    bool snapped = morph.snapped || (morph.from && morph.linear < 1.0f);
+    if constexpr (HAS_SOURCE_STORE && HAS_ENDPOINT_STORE)
+      if (!morph.from && !SourceStore::same_geometry(
+                             state->current.params.template get<"source">(),
+                             params.template get<"source">()))
+        snapped = true;
     morph = {};
     morph.snapped = snapped;
     if constexpr (SpecT::HEX_MORPH_TABLE)
