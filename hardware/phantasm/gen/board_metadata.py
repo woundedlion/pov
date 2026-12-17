@@ -88,7 +88,7 @@ def _arc_points(node):
 def _check_no_footprint_outline(root):
     """Rejects board-edge geometry drawn inside a footprint.
 
-    _outline_bounds() reads top-level gr_* nodes only, so an outline drawn as
+    outline_limits() reads top-level gr_* nodes only, so an outline drawn as
     footprint graphics would measure as a smaller board or as none at all.
     """
     graphics = {"fp_line", "fp_rect", "fp_poly", "fp_arc", "fp_circle", "fp_curve"}
@@ -112,7 +112,8 @@ def _check_no_footprint_outline(root):
             + "; the board outline is measured from top-level gr_* only")
 
 
-def _outline_bounds(root):
+def outline_limits(root):
+    """Return the minimum and maximum coordinates on each Edge.Cuts axis."""
     _check_no_footprint_outline(root)
     points = []
     supported = {"gr_line", "gr_rect", "gr_poly", "gr_arc", "gr_circle"}
@@ -161,11 +162,14 @@ def _outline_bounds(root):
         raise MetadataError("board has no supported Edge.Cuts geometry")
     xs = [point[0] for point in points]
     ys = [point[1] for point in points]
-    width = max(xs) - min(xs)
-    height = max(ys) - min(ys)
-    if width <= 0 or height <= 0:
+    limits = ((min(xs), max(xs)), (min(ys), max(ys)))
+    if any(lo >= hi for lo, hi in limits):
         raise MetadataError("board outline has non-positive dimensions")
-    return width, height
+    return limits
+
+
+def _outline_bounds(root):
+    return tuple(hi - lo for lo, hi in outline_limits(root))
 
 
 def copper_stackup(stackup):

@@ -77,6 +77,29 @@ def _point_in_polygon(point, polygon):
     return inside
 
 
+def polygon_covers_rectangle(contours, limits):
+    """Test an outer contour and its cutouts against a closed rectangle."""
+    def enters_interior(start, end):
+        # Clip the segment parameter to the open interval on each axis.
+        first, last = 0.0, 1.0
+        for a, b, (lo, hi) in zip(start, end, limits):
+            if a == b:
+                if not lo < a < hi:
+                    return False
+                continue
+            u, v = (lo - a) / (b - a), (hi - a) / (b - a)
+            first, last = max(first, min(u, v)), min(last, max(u, v))
+        return first < last
+
+    center = tuple((lo + hi) / 2 for lo, hi in limits)
+    for index, contour in enumerate(contours):
+        if len(contour) < 3 or _point_in_polygon(center, contour) != (index == 0):
+            return False
+        if any(enters_interior(contour[i - 1], p) for i, p in enumerate(contour)):
+            return False
+    return bool(contours)
+
+
 class Capsule:
     """A track segment, a via or a round pad: a thick line, degenerate to a
     disc."""

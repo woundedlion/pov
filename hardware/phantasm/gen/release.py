@@ -14,13 +14,14 @@ import tempfile
 
 import board_metadata
 import connectivity
+from constraints import GROUND_NET, GROUND_PLANE_LAYERS
 import fab
 from fab_gates import finite_mm
 from pcb_layouts import REVISION_LAYOUTS
 import pcb_model
 import pcb_pack
 import sexp
-from kicad_common import F, rotate_point
+from kicad_common import F, is_copper_pour, net_name_resolver, rotate_point
 
 PROJECT = "phantasm"
 EXCLUDED_DIRS = {".history", "out", ".git", "releases", "routed", "candidates"}
@@ -157,6 +158,39 @@ def validate_fixed_placements(board):
         raise ValueError("; ".join(failures))
 
 
+def validate_ground_planes(board):
+    """Require track-free inner layers with GND outlines covering the 1 mm inset."""
+    for track in F(board, "segment") + F(board, "arc"):
+        for layer in sexp.val(track, "layer", []):
+            if layer in GROUND_PLANE_LAYERS:
+                raise ValueError(f"{track[0]} on ground plane {layer}")
+
+    limits = tuple((float(lo + 1), float(hi - 1)) for lo, hi in board_metadata.outline_limits(board))
+    if any(lo >= hi for lo, hi in limits):
+        raise ValueError("board too small for 1 mm inset")
+    stack = connectivity.copper_layers(board)
+    resolve = net_name_resolver(board)
+    missing = set(GROUND_PLANE_LAYERS)
+    for zone in F(board, "zone"):
+        if not is_copper_pour(zone) or resolve(zone) != GROUND_NET:
+            continue
+        layers = missing.intersection(connectivity.zone_layers(zone, stack))
+        if not layers:
+            continue
+        contours = []
+        for polygon in F(zone, "polygon"):
+            contour = []
+            for point in sexp.val(polygon, "pts", []):
+                if not isinstance(point, list) or len(point) != 3 or point[0] != "xy":
+                    raise ValueError("expected xy points in ground plane outline")
+                contour.append((finite_mm(point[1]), finite_mm(point[2])))
+            contours.append(contour)
+        if connectivity.polygon_covers_rectangle(contours, limits):
+            missing.difference_update(layers)
+    if missing:
+        raise ValueError(f"{', '.join(sorted(missing))}: no GND pour covers the 1 mm inset")
+
+
 def preflight(project, revision, check_copper=True):
     """Validate board settings and return the names of the completed checks."""
     board_path = project / f"{PROJECT}.kicad_pcb"
@@ -167,6 +201,7 @@ def preflight(project, revision, check_copper=True):
             board_metadata.load_board(board_path)),
         "project_rules": lambda: fab.validate_project_rules(project / f"{PROJECT}.kicad_pro"),
         "zones": lambda: fab.validate_zone_geometry(board_path, board=board),
+        "ground_planes": lambda: validate_ground_planes(board),
         "vias": lambda: fab.validate_via_geometry(board_path, min_vias=1, board=board),
         "solder_mask": lambda: fab.validate_solder_mask(board_path, board=board),
         "plot_origin": lambda: fab.validate_plot_origin(board_path, board=board),

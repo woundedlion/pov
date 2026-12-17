@@ -499,6 +499,37 @@ class ReleaseTests(unittest.TestCase):
         for ref in moved:
             self.assertIn(f"{ref} at", str(raised.exception))
 
+    def test_preflight_rejects_partial_ground_plane(self):
+        project = committed_project()
+        board = fab.read_board(project / "phantasm.kicad_pcb")
+        zone = next(z for z in release.F(board, "zone") if release.sexp.val(z, "layer") == ["In2.Cu"])
+        points = release.F(release.F(zone, "polygon")[0], "pts")[0]
+        for point in release.F(points, "xy"):
+            point[1] = float(point[1]) / 2
+        with mock.patch.object(fab, "read_board", return_value=board):
+            with self.assertRaisesRegex(ValueError, r"ground_planes: In2\.Cu: no GND pour covers"):
+                release.preflight(project, "1.1", check_copper=False)
+
+    def test_preflight_rejects_tracks_on_inner_layers(self):
+        project = committed_project("1.2")
+        board = fab.read_board(project / "phantasm.kicad_pcb")
+        for kind, layer in (("segment", "In1.Cu"), ("arc", "In2.Cu")):
+            with self.subTest(kind=kind), mock.patch.object(fab, "read_board", return_value=board):
+                board.append([kind, ["layer", layer]])
+                with self.assertRaisesRegex(ValueError, f"ground_planes: {kind} on ground plane {layer}"):
+                    release.preflight(project, "1.2", check_copper=False)
+                board.pop()
+
+    def test_plane_outline_may_touch_the_inset_but_not_cut_into_it(self):
+        limits = ((1, 9), (1, 9))
+        rectangle = [(1, 1), (9, 1), (9, 9), (1, 9)]
+        notch = [(2, 1), (3, 3), (4, 1)]
+        covers = release.connectivity.polygon_covers_rectangle
+        self.assertTrue(covers([rectangle], limits))
+        self.assertFalse(covers([rectangle[:1] + notch + rectangle[1:]], limits))
+        self.assertFalse(covers([rectangle, notch], limits))
+        self.assertFalse(covers([[(0, 3), (3, 0), (10, 0), (10, 10), (0, 10)]], limits))
+
     def test_preflight_rejects_non_ground_pours_on_the_rev_1_1_board(self):
         project = self.root / "wrong-plane-net"
         release.snapshot(committed_project(), project)

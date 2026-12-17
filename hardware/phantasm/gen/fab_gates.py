@@ -306,7 +306,7 @@ def validate_via_geometry(pcb_path, min_vias=MIN_BOARD_VIAS, board=None):
 
 def validate_zone_geometry(pcb_path, min_pours=MIN_COPPER_POURS, board=None,
                            *, plane_layers=GROUND_PLANE_LAYERS):
-    """Gate required ground-plane coverage, copper-pour pad connections and fill features.
+    """Gate required ground-plane presence, copper-pour pad connections and fill features.
 
     KiCad DRC never flags these: thermal reliefs are same-net geometry. A
     sub-process gap fabricates as a solid pour, defeating the reliefs R-ASM-6
