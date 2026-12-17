@@ -16,6 +16,23 @@ sys.path.insert(0, str(TOOLS))
 from doc_coverage import CPP_LEXEMES, splice_cpp_lines  # noqa: E402
 
 
+CONDITIONAL = re.compile(r"(?m)^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|elifdef|elifndef|else|endif)\b")
+
+
+def branch_choices(source: str, position: int) -> dict[int, int]:
+    """Map each enclosing conditional to the arm containing this position."""
+    active = []
+    for directive in CONDITIONAL.finditer(source, 0, position):
+        kind = directive[1]
+        if kind in {"if", "ifdef", "ifndef"}:
+            active.append((directive.start(), directive.start()))
+        elif kind == "endif":
+            active.pop()
+        else:
+            active[-1] = (active[-1][0], directive.start())
+    return dict(active)
+
+
 def inline_conflicts(source: str) -> list[int]:
     """Return lines combining placement or noinline attributes with forced inlining."""
     source, continuations = splice_cpp_lines(source)
@@ -33,9 +50,24 @@ def inline_conflicts(source: str) -> list[int]:
             r"|HS_ITCM_MEMBER|HS_NOINLINE_NOCLONE|FASTRUN|FLASHMEM)"
             r"|(?P<inline>HS_HOT_INLINE|(?:__)?always_inline(?:__)?))\b",
             declaration))
-        kinds = {token.lastgroup for token in tokens}
-        if kinds == {"placement", "inline"}:
-            position = offset + tokens[0].start()
+        if {token.lastgroup for token in tokens} == {"placement", "inline"}:
+            placements, inlines = [], []
+            for token in tokens:
+                position = offset + token.start()
+                annotation = (position, branch_choices(masked, position))
+                if token.lastgroup == "placement":
+                    placements.append(annotation)
+                else:
+                    inlines.append(annotation)
+            # Two arms of the same conditional cannot appear together.
+            position = min(
+                (min(placed_at, inlined_at)
+                 for placed_at, placement in placements
+                 for inlined_at, inline in inlines
+                 if all(inline.get(group, arm) == arm for group, arm in placement.items())),
+                default=None)
+            if position is None:
+                continue
             conflicts.append(source.count("\n", 0, position) + 1 +
                              bisect_right(continuations, position))
     return sorted(set(conflicts))
@@ -94,6 +126,27 @@ class InlineAttributeTests(unittest.TestCase):
         self.assertEqual(inline_conflicts(
             '#define HS_FLASH_INLINE __attribute__((cold))\n'
             '#define HS_HOT_INLINE __attribute__((always_inline))\n'), [])
+
+    def test_accepts_attributes_in_alternative_preprocessor_arms(self):
+        self.assertEqual(inline_conflicts(
+            '#if defined(__EMSCRIPTEN__)\n'
+            'HS_NOINLINE_NOCLONE\n'
+            '#else\n'
+            '#if defined(__OPTIMIZE__)\n'
+            'HS_HOT_INLINE\n'
+            '#endif\n'
+            '#endif\n'
+            'void draw();\n'), [])
+
+    def test_rejects_attributes_that_can_appear_together(self):
+        self.assertEqual(inline_conflicts(
+            '#if defined(__EMSCRIPTEN__)\n'
+            'HS_NOINLINE_NOCLONE\n'
+            '#endif\n'
+            '#ifdef __OPTIMIZE__\n'
+            'HS_HOT_INLINE\n'
+            '#endif\n'
+            'void draw();\n'), [2])
 
     def test_first_party_declarations_keep_annotations_exclusive(self):
         paths = subprocess.check_output(
