@@ -400,7 +400,7 @@ inline void case_gradient_no_stops() {
 
 /**
  * @brief Death case: a Gradient stop position outside [0,1] must trap.
- * @details Color surface — a stop position becomes a rounded LUT index via
+ * @details A stop position becomes a rounded LUT index via
  *          static_cast<int>(pos * 255 + 0.5f); sufficiently out-of-range
  *          positions can write beyond the table.
  */
@@ -412,7 +412,7 @@ inline void case_gradient_stop_out_of_range() {
 
 /**
  * @brief Death case: descending (unsorted) Gradient stops must trap.
- * @details Color surface — segments are only filled when end > start, so a
+ * @details Segments are only filled when end > start, so a
  *          transposed/unsorted pair would silently degenerate to wrong output.
  */
 inline void case_gradient_stops_unsorted() {

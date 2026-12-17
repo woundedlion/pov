@@ -80,7 +80,6 @@ tests/plot_scan/rasterize.h
 tests/plot_scan/ring.h
 tests/plot_scan/row_spans.h
 tests/plot_scan/sampling_fixture.h
-tests/plot_scan/timed_mesh.h
 tests/pole_geometry_test_util.h
 tests/pov_tiling_test_util.h
 tests/probe_test_util.h

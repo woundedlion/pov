@@ -143,7 +143,7 @@ inline void case_mesh_state_set_borrowed_offsets_count_mismatch() {
 /**
  * @brief Death case: face offsets that do not span the flat faces list must
  *        trap.
- * @details Mesh-borrow surface — the last offset plus that face's count must
+ * @details The last offset plus that face's count must
  *          reach the end of the flat list, or a walk of the final face reads
  *          short of the data the view claims to cover.
  */
@@ -185,7 +185,7 @@ inline void case_half_edge_zero_side_face() {
 
 /**
  * @brief Death case: >2 half-edges on one undirected edge must trap.
- * @details Mesh-topology surface — three faces share edge (0,1), so the pairing
+ * @details Three faces share edge (0,1), so the pairing
  *          pass sees a run of three where a 2-manifold allows at most two.
  */
 inline void case_half_edge_non_manifold_edge() {
@@ -202,7 +202,7 @@ inline void case_half_edge_non_manifold_edge() {
 /**
  * @brief Death case: two faces wound the same way around a shared edge must
  *        trap.
- * @details Mesh-topology surface — both triangles traverse edge (0,1) in the
+ * @details Both triangles traverse edge (0,1) in the
  *          same direction, so the undirected pairing key matches.
  */
 inline void case_half_edge_inconsistent_winding() {
@@ -240,7 +240,7 @@ inline void case_mesh_require_closed_manifold() {
 
 /**
  * @brief Death case: a bowtie vertex must trap the closed-manifold requirement.
- * @details Mesh-topology surface — two tetrahedra joined at vertex 0 are closed
+ * @details Two tetrahedra joined at vertex 0 are closed
  *          and edge-manifold, so only the fan pass catches them.
  */
 inline void case_mesh_require_vertex_manifold() {
@@ -259,7 +259,7 @@ inline void case_mesh_require_vertex_manifold() {
 /**
  * @brief Death case: a half-edge mesh whose faces have different side counts
  *        must trap even when the census matches.
- * @details Mesh-topology surface — the reuse overloads walk face loops from the
+ * @details The reuse overloads walk face loops from the
  *          half-edge mesh while sizing and indexing from the source mesh, so a
  *          {3,4} pairing against a {4,3} source shares (V,F,I) yet emits every
  *          face from the wrong span.
@@ -299,7 +299,7 @@ inline void case_mesh_require_matching_half_edge_census() {
 
 /**
  * @brief Death case: loops naming a different mesh's faces must trap.
- * @details Mesh-topology surface -- census, side counts and vertex range all
+ * @details Census, side counts and vertex range all
  *          match between two meshes over the same vertex set, so only the loop
  *          head vertices distinguish a connectivity built from the wrong mesh.
  */

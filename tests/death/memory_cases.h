@@ -312,7 +312,7 @@ inline void case_arena_vector_append_bulk_overflow() {
 
 /**
  * @brief Death case: an over-subscribed arena partition must trap.
- * @details Config surface — each request alone fits but the sum exceeds
+ * @details Each request alone fits but the sum exceeds
  *          GLOBAL_ARENA_SIZE, so configure_arenas fires HS_CHECK.
  */
 inline void case_arena_oversubscribed() {
@@ -335,7 +335,7 @@ inline void case_arena_split_unaligned_scratch() {
 
 /**
  * @brief Death case: a single partition larger than the whole block must trap.
- * @details Config surface — the per-request bound is checked before the sum, so
+ * @details The per-request bound is checked before the sum, so
  *          an oversized persistent request fires split_bases' own HS_CHECK.
  */
 inline void case_arena_partition_too_large() {

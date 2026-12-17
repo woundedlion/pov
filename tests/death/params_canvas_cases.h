@@ -246,7 +246,7 @@ inline void case_replay_parameter_writes_inadmissible_field() {
 
 /**
  * @brief Death case: an integer param bound the target cannot store must trap.
- * @details ParamHost surface — a value write narrows through
+ * @details A value write narrows through
  *          static_cast<Integer>(float), which is undefined once the registered
  *          range leaves the storage type.
  */

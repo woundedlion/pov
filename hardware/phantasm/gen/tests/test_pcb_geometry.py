@@ -127,9 +127,8 @@ class RoutedTraceTests(unittest.TestCase):
 
 
 class CathodeMarkTests(unittest.TestCase):
-    """D_BUS is a unidirectional TVS: reversed, it clamps the bus below the
-    AHCT HIGH threshold, and the silk bar beside pad 1 is the only way to read
-    its orientation on an assembled board."""
+    """A reversed D_BUS forward-clamps the bus below logic HIGH. The silk bar
+    beside pad 1 shows its orientation on the assembled board."""
 
     def test_d_bus_carries_a_silk_bar_beside_its_cathode(self):
         for board_path in (ROUTED, UNPLACED):

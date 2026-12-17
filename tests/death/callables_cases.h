@@ -24,7 +24,7 @@ inline void case_empty_fn_call() {
 
 /**
  * @brief Death case: invoking an empty FunctionRef must trap.
- * @details Concepts surface — the empty state's thunk diverges through
+ * @details The empty state's thunk diverges through
  *          function_ref_empty_call rather than calling through a null
  *          context.
  */

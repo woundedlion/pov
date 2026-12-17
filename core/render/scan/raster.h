@@ -738,8 +738,8 @@ int process_mixed_pixel(int x, int y, const math::Vector &p,
  *        normalizes to the full row instead of seam-splitting.
  * @param norm Scratch, cleared here, receiving coalesced integer column runs.
  * @details Starts wrap into [0, W) and seam-crossing spans split, so the sweep
- * sees sorted, non-wrapping input. Runs are monotone and disjoint, so a shared
- * fractional column is painted once; a run may be empty (x1 == x2).
+ * sees sorted, non-wrapping input. Runs are non-empty, monotone and disjoint,
+ * so a shared fractional column is painted once.
  */
 template <int W, typename IntervalBufT, typename NormBufT>
 HS_NOINLINE_NOCLONE inline void coalesce_spans(const IntervalBufT &intervals,

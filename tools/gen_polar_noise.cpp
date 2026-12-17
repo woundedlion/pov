@@ -4,7 +4,7 @@
  */
 
 /** @file gen_polar_noise.cpp
- * @brief Generates the shared scalar cube for polar preset departures. */
+ * @brief Generates the scalar cube for Crumble's polar departure. */
 
 #include <array>
 #include <fstream>
@@ -58,7 +58,7 @@ inline constexpr int8_t POLAR_NOISE[] HS_PROGMEM_UNIQUE(POLAR_NOISE) = {
 };
 static_assert(sizeof(POLAR_NOISE) == SphereLutView::SIZE);
 
-/** @return Read-only scalar cube shared by Crumble and Melt. */
+/** @return Read-only scalar cube for Crumble's grain clumps. */
 inline constexpr SphereLutView polar_noise() { return {POLAR_NOISE, true}; }
 } // namespace Pattern
 )";

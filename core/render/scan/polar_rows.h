@@ -164,7 +164,9 @@ template <int W, int H> struct CrumbleRows {
   CrumbleRows(float t, float control, uint32_t edge_seed, bool entering = false)
       : incoming(entering), time(t), amplitude(control), seed(edge_seed) {}
 
-  /** @return Stable mix of neighboring clumps and individual grains. */
+  /** @param x Original column.
+   * @param y Original row.
+   * @return Stable mix of neighboring clumps and individual grains. */
   float jitter(int x, int y) const {
     const int column = (x + seed % W) % W;
     const float clump = Pattern::sample_sphere_lut(

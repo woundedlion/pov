@@ -70,7 +70,7 @@ inline void case_tangent_field_invalid_mode() {
 
 /**
  * @brief Death case: normalizing a degenerate (zero-length) vector must trap.
- * @details Math-core surface — length below epsilon fires the normalize guard.
+ * @details Length below epsilon fires the normalize guard.
  */
 inline void case_normalize_zero() {
   math::Vector z{opaque(0.0f), opaque(0.0f), opaque(0.0f)};
@@ -102,7 +102,7 @@ inline void case_angle_between_zero() {
 
 /**
  * @brief Death case: normalizing a NaN vector must trap.
- * @details Math-core surface — a NaN coordinate poisons the length to NaN, and
+ * @details A NaN coordinate poisons the length to NaN, and
  *          `NaN >= epsilon` is false, so the normalize guard fires.
  */
 inline void case_normalize_nan() {
@@ -150,7 +150,7 @@ inline void case_spatial_kdtree_too_many_points() {
 
 /**
  * @brief Death case: a lattice index outside [0, RD_N) must trap.
- * @details Spatial surface — node()'s index maps affinely onto the sphere, so an
+ * @details The lattice index maps affinely onto the sphere, so an
  *          out-of-range one would silently return a direction off the lattice
  *          instead of naming the caller's mistake.
  */
@@ -233,7 +233,7 @@ inline void case_reaction_graph_bad_run_index() {
 
 /**
  * @brief Death case: a Flywheel period of zero must trap at construction.
- * @details POV-sync surface — position() divides the int32 elapsed window by the
+ * @details The position() function divides the int32 elapsed window by the
  *          period, so a zero divides by zero and an over-large one voids the
  *          signed-safe coast window.
  */
@@ -246,7 +246,7 @@ inline void case_flywheel_period_zero() {
 
 /**
  * @brief Death case: a virtual height of one row must trap in the phi mapping.
- * @details Geometry surface — the row-to-angle scale divides by (h_virt - 1),
+ * @details The row-to-angle scale divides by (h_virt - 1),
  *          so a single-row canvas would map every row to a non-finite phi.
  */
 inline void case_y_to_phi_degenerate_height() {
@@ -268,7 +268,7 @@ inline void case_make_basis_nonunit_quaternion() {
 
 /**
  * @brief Death case: parallel transport between antipodal endpoints must trap.
- * @details Geometry surface — the great circle through antipodes is
+ * @details The great circle through antipodes is
  *          ill-determined and the transport divides by 1 + dot, so the guard
  *          fires before the tangent is amplified.
  */
@@ -339,7 +339,7 @@ inline void case_make_rotation_vectors_nan() {
 
 /**
  * @brief Death case: make_rotation(axis, theta) with a NaN angle must trap.
- * @details Math-core surface — cos/sin of a NaN poison the quaternion, and its
+ * @details The sine and cosine of a NaN poison the quaternion, and its
  *          normalized() traps on the NaN magnitude.
  */
 inline void case_make_rotation_angle_nan() {
@@ -352,9 +352,7 @@ inline void case_make_rotation_angle_nan() {
 
 /**
  * @brief Death case: make_basis with a NaN normal must trap.
- * @details Geometry surface — rotate(normal,.).normalized() is the first strict
- *          normalize in the basis construction and traps on the NaN-poisoned
- *          vector rather than returning a garbage frame.
+ * @details Normalizing the rotated NaN vector traps during basis construction.
  */
 inline void case_make_basis_nan() {
   const float nan = opaque(std::numeric_limits<float>::quiet_NaN());
@@ -406,7 +404,7 @@ inline void case_spherical_field_negative_ring_index() {
 
 /**
  * @brief Death case: a ring index past the last ring must trap.
- * @details SphericalFieldLayout surface — the chain walk saturates at row H-1
+ * @details The chain walk saturates at row H-1
  *          while the offset keeps accumulating, so an out-of-range index would
  *          otherwise hand back a Ring pointing past the sample array.
  */

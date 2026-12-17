@@ -47,21 +47,26 @@ inline void test_timed_edge_endpoint_registers() {
   HS_EXPECT_EQ(points[1].v1, math::PI_F / 2.0f);
 }
 
-/** @brief Creates three vertices for two connected timed-mesh edges. */
+/** @brief Creates three vertices for two connected timed-mesh edges.
+ * @return Fixture containing the three vertices. */
 template <int W, int H> inline TimedMeshFixture chain_mesh() {
   return {{math::pixel_to_vector<W, H>(40.0f, 60.0f),
            math::pixel_to_vector<W, H>(50.0f, 65.0f),
            math::pixel_to_vector<W, H>(60.0f, 70.0f)}};
 }
 
-/** @brief Creates one timed-mesh edge in the supplied arena. */
+/** @brief Creates one timed-mesh edge.
+ * @param arena Storage for the edge.
+ * @return Arena vector containing the edge. */
 inline ArenaVector<Plot::Mesh::Edge> single_edge(Arena &arena) {
   ArenaVector<Plot::Mesh::Edge> edges(arena, 1);
   edges.push_back({0, 1});
   return edges;
 }
 
-/** @brief Creates the two connected edges in the supplied arena. */
+/** @brief Creates two connected timed-mesh edges.
+ * @param arena Storage for the edges.
+ * @return Arena vector containing both edges. */
 inline ArenaVector<Plot::Mesh::Edge> chain_edges(Arena &arena) {
   ArenaVector<Plot::Mesh::Edge> edges(arena, 2);
   edges.push_back({0, 1});
@@ -1150,7 +1155,8 @@ inline void test_reversing_edge_history() {
 /** @brief Records the age of each screen sample and forwards it. */
 struct ColumnAgeProbe : Filter::Is2D {
   std::vector<float> &samples; ///< Borrowed sample log.
-  /** @brief Binds the sample log. */
+  /** @brief Binds the sample log.
+   * @param samples Log that receives the sample ages. */
   explicit ColumnAgeProbe(std::vector<float> &samples) : samples(samples) {}
   /** @brief Records and forwards one screen sample.
    * @tparam Pass Downstream stage.

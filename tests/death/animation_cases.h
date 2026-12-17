@@ -79,7 +79,7 @@ inline void case_lens_phase_nonfinite_scale() {
 
 /**
  * @brief Death case: relocating a retained (pinned) add_get() handle must trap.
- * @details Animation surface — TimelineEvent::move_into traps when the event
+ * @details TimelineEvent::move_into traps when the event
  *          was handed out via add_get(Pin::PINNED).
  */
 inline void case_timeline_pinned_relocation() {
@@ -92,7 +92,7 @@ inline void case_timeline_pinned_relocation() {
 /**
  * @brief Death case: relocating into a slot that still owns an animation must
  *        trap.
- * @details Animation surface — move_into overwrites dst.manager/dst.iface, so a
+ * @details The move_into call overwrites dst.manager/dst.iface, so a
  *          live destination would lose its animation's destructor.
  */
 inline void case_timeline_move_into_live_destination() {
@@ -114,7 +114,7 @@ inline void case_timeline_negative_delay() {
 
 /**
  * @brief Death case: a pinned animation that COMPLETES must trap.
- * @details Animation surface — the pin contract is pinned => infinite, so
+ * @details The pin contract is pinned => infinite, so
  *          step()'s completion branch traps a pinned animation that completes.
  *          cancel() is exempt (is_canceled()), so this case completes naturally.
  */
@@ -133,9 +133,8 @@ inline void case_timeline_pinned_completion() {
 
 /**
  * @brief Death case: pinning a finite, non-repeating animation must trap.
- * @details Animation surface — add_get(Pin::PINNED) promises the caller a pointer
- *          valid across frames, which only holds for an animation that never
- *          completes on its own.
+ * @details Pinning with add_get(Pin::PINNED) promises a pointer valid across
+ *          frames, so the animation must stay live until canceled.
  */
 inline void case_timeline_pinned_finite_animation() {
   Timeline tl;
@@ -175,7 +174,7 @@ inline void case_timeline_pinned_after_cancelled_perpetual() {
 
 /**
  * @brief Death case: dropping a pinned add on a full timeline must trap.
- * @details Animation surface — the capacity guard returns nullptr, which an
+ * @details The capacity guard returns nullptr, which an
  *          add_get(Pin::PINNED) caller would retain across frames.
  */
 inline void case_timeline_pinned_add_on_full_timeline() {
@@ -189,7 +188,7 @@ inline void case_timeline_pinned_add_on_full_timeline() {
 
 /**
  * @brief Death case: a pinned one-shot timer must trap when it fires.
- * @details Animation surface — a one-shot timer ends itself via finish(), not
+ * @details A one-shot timer ends itself via finish(), not
  *          cancel(), so a pinned one hits step()'s completion guard.
  */
 inline void case_timeline_pinned_one_shot_timer() {
@@ -203,7 +202,7 @@ inline void case_timeline_pinned_one_shot_timer() {
 
 /**
  * @brief Death case: reading an orientation frame past the history must trap.
- * @details Geometry surface — the motion-blur history is a fixed array whose
+ * @details The motion-blur history is a fixed array whose
  *          live prefix is num_frames long, so an index past it would read a
  *          stale or never-written quaternion instead of failing.
  */
@@ -354,7 +353,7 @@ inline void case_opleg_edge_sweep_no_edge() {
 
 /**
  * @brief Death case: a leg with a non-positive sweep length must trap.
- * @details OpLeg surface — the per-frame sweep parameter divides by the frame
+ * @details The per-frame sweep parameter divides by the frame
  *          count, and a zero-frame leg would also complete before drawing.
  */
 inline void case_opleg_zero_sweep_frames() {
@@ -385,7 +384,7 @@ inline void case_opleg_nonfinite_sweep_endpoint() {
 
 /**
  * @brief Death case: a leg built without a palette handoff must trap.
- * @details OpLeg surface — the departed node's per-face palette keys every
+ * @details The departed node's per-face palette keys every
  *          blend ramp the leg bakes, so an absent bank leaves the whole
  *          crossfade unresolvable rather than merely uncolored.
  */
@@ -448,7 +447,7 @@ inline void case_opleg_invalid_prepared_bridge_host() {
 
 /**
  * @brief Death case: settle frames that contradict the edge must trap.
- * @details OpLeg surface — the edge's settle flag decides whether the leg
+ * @details The edge's settle flag decides whether the leg
  *          computes a relaxed endpoint at all, so a settle window on a
  *          non-settling edge would slerp toward vertices nothing produced.
  */
@@ -497,7 +496,7 @@ inline void case_opleg_hankin_nonfinite_theta() {
 
 /**
  * @brief Death case: a hankin leg sweeping to a smaller angle must trap.
- * @details OpLeg surface — the leg sweeps the slerp fraction outward from the
+ * @details The leg sweeps the slerp fraction outward from the
  *          collapsed corner, which is monotone only while the arrival angle is
  *          the larger of the two.
  */
@@ -511,7 +510,7 @@ inline void case_opleg_hankin_backward_theta() {
 
 /**
  * @brief Death case: a relax leg with neither a bake nor iterations must trap.
- * @details OpLeg surface — the leg needs a relaxed endpoint to slerp to, which
+ * @details The leg needs a relaxed endpoint to slerp to, which
  *          is either the shipped bake or the result of live iterations; with
  *          neither it would slerp the seed onto itself for its whole duration.
  */
@@ -542,7 +541,7 @@ inline void case_opleg_medial_incomplete_handoff() {
 
 /**
  * @brief Death case: a reconcile leg without endpoints must trap.
- * @details OpLeg surface — the leg slerps every seed vertex to an authored
+ * @details The leg slerps every seed vertex to an authored
  *          position, so an absent endpoint array is the whole leg's target.
  */
 inline void case_opleg_reconcile_no_endpoints() {
@@ -598,7 +597,7 @@ inline void case_opleg_compiled_face_count() {
 
 /**
  * @brief Death case: a gated-swap leg with no gate window must trap.
- * @details OpLeg surface — the leg runs 2*gate_frames + 1 frames around the
+ * @details The leg runs 2*gate_frames + 1 frames around the
  *          swap, so a zero gate leaves the swap frame with no approach or
  *          departure to blend across.
  */
@@ -669,7 +668,7 @@ inline void case_driver_null_speed_src() {
 
 /**
  * @brief Death case: Path::append_segment with zero samples must trap.
- * @details Animation surface — a zero sample count divides by zero in the
+ * @details A zero sample count divides by zero in the
  *          t / samples term (easing(0/0) = NaN).
  */
 inline void case_path_append_zero_samples() {
@@ -691,7 +690,7 @@ inline void case_random_timer_inverted_range() {
 
 /**
  * @brief Death case: clear()ing a pinned event must trap.
- * @details Animation surface — clear() would otherwise free an event whose
+ * @details A call to clear() would otherwise free an event whose
  *          animation pointer the caller still holds.
  */
 inline void case_timeline_clear_pinned() {
@@ -783,7 +782,7 @@ inline void case_timeline_clear_hook_adds_event() {
 /**
  * @brief Death case: scheduling a segue sprite with no free timeline slot must
  *        trap.
- * @details Animation surface — a dropped sprite add would leave the sphere
+ * @details A dropped sprite add would leave the sphere
  *          dark for a whole transition.
  */
 inline void case_segue_sprite_no_slot() {
@@ -838,7 +837,7 @@ inline void case_mesh_carousel_unclassified_face_phases() {
 
 /**
  * @brief Death case: a second simultaneously-live Timeline must trap.
- * @details Animation surface — every Timeline shares the single global event
+ * @details Every Timeline shares the single global event
  *          array, so a second live instance would stomp the first's events.
  */
 inline void case_timeline_double_construct() {

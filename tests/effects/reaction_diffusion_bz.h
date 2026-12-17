@@ -362,7 +362,7 @@ inline void test_bz_perturb_state_saturates_and_nudges() {
 }
 
 /**
- * @brief Pins perturb_state's per-frame draw count on the shared RNG stream.
+ * @brief Pins perturb_state's per-call draw count on the shared RNG stream.
  * @details perturb_state advances hs::random() by exactly 2*NUM_PERTURBATIONS
  *          draws (idx + species per nudge) at both ends of the Speed slider.
  */
@@ -674,7 +674,7 @@ inline void test_bz_segmented_slabs_match_full_frame() {
 /**
  * @brief Each column of a BZ frame shaded through the lattice basis matches the
  *        lattice oriented at that column's sweep time and shaded at the fixed
- *        meridian, within the factored-column tolerance.
+ *        meridian, within a fixed maximum and mean channel error.
  */
 inline void test_bz_lattice_basis_matches_rotated_lattice() {
   using WhiteBox = BZWhiteBox;
