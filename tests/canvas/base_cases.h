@@ -1101,9 +1101,12 @@ inline void test_pipeline_ref_routes_screen_coordinate_overloads() {
   HS_EXPECT_EQ(pipe.float_y, -2.5f);
 }
 
-/**
- * @brief Verifies PipelineRef is constructible only from a plot() provider.
- */
+/// Direct sink without explicit-time entry points.
+struct DirectStubPipe : StubPipe {
+  static constexpr bool direct_raster_path = true; ///< Requires a canvas.
+};
+
+/// Each PipelineRef constructor requires its own plotting interface.
 inline void test_pipeline_ref_requires_plot_overloads() {
   /** @brief Type with no plot overloads. */
   struct NoPlot {};
@@ -1114,6 +1117,12 @@ inline void test_pipeline_ref_requires_plot_overloads() {
   static_assert(!std::is_constructible_v<PipelineRef, int &>);
   static_assert(!std::is_constructible_v<PipelineRef, NoPlot &>);
   static_assert(!std::is_constructible_v<PipelineRef, PartialPlot &>);
+  using Timed = Spacetime::Timed;
+  static_assert(!std::is_constructible_v<PipelineRef, int &, Timed>);
+  static_assert(!std::is_constructible_v<PipelineRef, StubPipe &, Timed>);
+  static_assert(!std::is_constructible_v<PipelineRef, PipelineRef &, Timed>);
+  static_assert(
+      !std::is_constructible_v<PipelineRef, DirectStubPipe &, Canvas &, Timed>);
 }
 
 /**

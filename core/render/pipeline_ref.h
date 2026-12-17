@@ -39,6 +39,16 @@ concept Plottable =
       p.plot(cv, v, c, 0.0f, 0.0f);
     };
 
+/** @brief Whether P also supports explicit-time projection and plotting.
+ * @tparam P Candidate pipeline type. */
+template <typename P>
+concept TimedPlottable =
+    Plottable<P> &&
+    requires(P &p, Canvas &cv, const math::Vector &v, const Pixel &c) {
+      { p.probe(cv, v, 0.0f) } -> std::convertible_to<math::PixelCoords>;
+      { p.plot_at(cv, v, c, 0.0f, 0.0f, 0.0f) } -> std::convertible_to<float>;
+    };
+
 /**
  * @brief Dispatches a clip query through world stages or a bare plot provider.
  * @param pipeline Pipeline queried.
@@ -527,7 +537,8 @@ public:
    * @param t Pipeline exposing probe and plot_at.
    * @details The pipeline must outlive this ref. */
   template <typename T>
-    requires(!pipeline_direct_raster_path<std::decay_t<T>>())
+    requires(TimedPlottable<T> && !std::same_as<std::decay_t<T>, PipelineRef> &&
+             !pipeline_direct_raster_path<std::decay_t<T>>())
   PipelineRef(T &t, Spacetime::Timed) : PipelineRef(t, Erase<true>{}) {}
 
   /**
@@ -548,7 +559,8 @@ public:
    * @param t Direct sink.
    * @param cv Prepared canvas. */
   template <typename T>
-    requires(pipeline_direct_raster_path<std::decay_t<T>>())
+    requires(TimedPlottable<T> &&
+             pipeline_direct_raster_path<std::decay_t<T>>())
   PipelineRef(T &t, Canvas &cv, Spacetime::Timed)
       : PipelineRef(t, Erase<true>{}) {
     HS_CHECK(t.prepared_for(cv),
