@@ -490,9 +490,16 @@ class ProfileOneCache(FirmwareCacheFixture):
         self.assertIn("dry-run: profile hit", after.stdout)
         self.assertIn("dry-run: profile miss", self.profile("--dry-run", window="32").stdout)
 
+    def test_dry_run_reports_overridden_inputs_on_a_clean_checkout(self):
+        self.env["PLATFORMIO_SRC_DIR"] = self.repo.as_posix()
+        result = self.profile("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("dry-run: profile uncached (uncacheable checkout or inputs)", result.stdout)
+        self.assertIn("PLATFORMIO_SRC_DIR overrides build inputs", result.stderr)
+
     def test_an_uncommitted_checkout_builds_without_caching(self):
         (self.repo / "source.txt").write_text("dirty\n", encoding="utf-8")
-        self.assertIn("dry-run: profile uncached (uncommitted changes)",
+        self.assertIn("dry-run: profile uncached (uncacheable checkout or inputs)",
                       self.profile("--dry-run").stdout)
         result = self.profile("--build-only")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

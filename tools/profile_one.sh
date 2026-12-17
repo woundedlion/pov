@@ -540,7 +540,7 @@ dry_run() {
     case $state in
       0) echo "dry-run: $env hit $HS_FW_KEY $HS_FW_ENTRY";;
       1) echo "dry-run: $env miss $HS_FW_KEY";;
-      3) echo "dry-run: $env uncached (uncommitted changes)";;
+      3) echo "dry-run: $env uncached (uncacheable checkout or inputs)";;
       *) return 1;;
     esac
   done
