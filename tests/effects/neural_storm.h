@@ -49,16 +49,18 @@ inline void test_neural_storm_parameter_groups() {
 struct NeuralStormWhiteBox {
   /** @brief New trails conduct a pulse that accelerates walkers on the next frame. */
   static void test_pulse_transport() {
+    constexpr int POPULATION = 1536;
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
     fx.init();
+    fx.params.population = POPULATION;
     fx.params.spark_rate = 0;
     fx.draw_frame();
     fx.advance_display();
-    HS_EXPECT_EQ(fx.particles.active(), 1536);
+    HS_EXPECT_EQ(fx.particles.active(), POPULATION);
     uint32_t total = 0;
     for (int i = 0; i < ReactionGraph::RD_N; ++i)
       total += fx.field.density(i);
-    HS_EXPECT_EQ(total, 1536u * 1024);
+    HS_EXPECT_EQ(total, POPULATION * 1024u);
     const auto &walker = fx.particles.pool[0];
     const auto START = walker.position;
     const auto VIEW = fx.orientation.orient(math::Y_AXIS);
@@ -85,7 +87,7 @@ struct NeuralStormWhiteBox {
                    .9f, 1e-6f);
   }
 
-  /** @brief Population edits preserve surviving paths and the shared field. */
+  /** @brief Presets fill the pool and population edits preserve surviving paths. */
   static void test_population() {
     constexpr int MAX_POPULATION = 3624;
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
@@ -94,6 +96,12 @@ struct NeuralStormWhiteBox {
     HS_EXPECT_TRUE(population);
     if (population)
       HS_EXPECT_EQ(population->max, static_cast<float>(MAX_POPULATION));
+    HS_EXPECT_EQ(fx.params.population, static_cast<float>(MAX_POPULATION));
+    for (size_t i = 0; i < fx.PRESET_IDS.size(); ++i) {
+      HS_EXPECT_TRUE(fx.synchronizePreset(i));
+      HS_EXPECT_EQ(fx.params.population, static_cast<float>(MAX_POPULATION));
+    }
+    HS_EXPECT_TRUE(fx.synchronizePreset(0));
     auto snapshot = fx.serialize_parameters();
     snapshot.params.population = MAX_POPULATION + 1;
     HS_EXPECT_FALSE(fx.restore_parameters(snapshot));

@@ -26,16 +26,30 @@ namespace hs_test::effects_tests {
 struct NeuralStormWhiteBox;
 }
 
+namespace neural_storm {
+inline constexpr int TINT_SEED_COUNT = 256;
+inline constexpr int HUE_STEPS = 128;
+inline constexpr size_t WALKER_BYTES = 64;
+inline constexpr ArenaSplit SPLIT{
+    HUE_STEPS * sizeof(Pixel) + TINT_SEED_COUNT * sizeof(int8_t), 0};
+inline constexpr size_t FIXED_BYTES =
+    ReactionGraph::ExcitableField::BYTES + ReactionGraph::CubemapLUT::BYTES;
+static_assert(ReactionGraph::ExcitableField::SCRATCH_BYTES <= SPLIT.scratch_a);
+static_assert(FIXED_BYTES < SPLIT.device_persistent());
+inline constexpr int CAPACITY =
+    (SPLIT.device_persistent() - FIXED_BYTES) / WALKER_BYTES;
+} // namespace neural_storm
+
 /** @brief Neural Storm controls in simulation steps and radians. */
 struct NeuralStormParams {
-  float population = 1536;       ///< Target number of walkers.
-  float sensor_distance = .092f; ///< Forward sensing arc.
-  float sensor_angle = .506f;    ///< Side sensor bearing.
-  float turn = .42f;             ///< Turn toward a stronger side sample.
-  float exploration = .24f;      ///< Random heading deviation on open paths.
-  float diffusion = .32f;        ///< Fraction mixed with neighboring nodes.
-  float evaporation = .08f;      ///< Fraction of trail density lost per step.
-  float threshold = .35f;        ///< Conductivity threshold in deposits.
+  float population = neural_storm::CAPACITY; ///< Target number of walkers.
+  float sensor_distance = .092f;             ///< Forward sensing arc.
+  float sensor_angle = .506f;                ///< Side sensor bearing.
+  float turn = .42f;        ///< Turn toward a stronger side sample.
+  float exploration = .24f; ///< Random heading deviation on open paths.
+  float diffusion = .32f;   ///< Fraction mixed with neighboring nodes.
+  float evaporation = .08f; ///< Fraction of trail density lost per step.
+  float threshold = .35f;   ///< Conductivity threshold in deposits.
   float spark_rate = .49f; ///< Spontaneous firings per thousand eligible nodes.
   float refractory = 24;   ///< Recovery steps after a visible pulse.
   float speed = .021f;     ///< Resting arc per step.
@@ -57,8 +71,6 @@ class NeuralStorm
   friend struct hs_test::effects_tests::NeuralStormWhiteBox;
   using Base::params;
   static constexpr int HISTORY = 7;
-  static constexpr int TINT_SEED_COUNT = 256;
-  static constexpr int HUE_STEPS = 128;
   static constexpr int HUE_KNOTS = 17;
   static constexpr float LATITUDE_HUE_SPAN = .12f;
   static constexpr uint16_t DEPOSIT = 1024;
@@ -107,18 +119,9 @@ class NeuralStorm
       return count + 1;
     }
   };
-  static_assert(sizeof(Walker) == 64);
-  static constexpr ArenaSplit SPLIT{
-      HUE_STEPS * sizeof(Pixel) + TINT_SEED_COUNT * sizeof(int8_t), 0};
-  static constexpr size_t FIXED_BYTES =
-      ReactionGraph::ExcitableField::BYTES + ReactionGraph::CubemapLUT::BYTES;
-  static_assert(ReactionGraph::ExcitableField::SCRATCH_BYTES <=
-                SPLIT.scratch_a);
-  static_assert(FIXED_BYTES < SPLIT.device_persistent());
-  static constexpr int CAPACITY =
-      (SPLIT.device_persistent() - FIXED_BYTES) / sizeof(Walker);
-  using Particles =
-      Animation::ParticleSystem<W, CAPACITY, 0, 0, 0, false, 1, Walker>;
+  static_assert(sizeof(Walker) == neural_storm::WALKER_BYTES);
+  using Particles = Animation::ParticleSystem<W, neural_storm::CAPACITY, 0, 0,
+                                              0, false, 1, Walker>;
 
 public:
   using Params = NeuralStormParams; ///< Snapshot layout.
@@ -139,7 +142,7 @@ public:
 
   /** @brief Binds the lattice, sensor lookup and particle pool. */
   HS_FLASH_MEMBER void init() override {
-    SPLIT.configure();
+    neural_storm::SPLIT.configure();
     this->begin_choreography();
     this->register_described_params();
 #if HS_ENABLE_PARAM_GUI_BRIDGE
@@ -184,7 +187,8 @@ public:
           .spec = {.min = lo, .max = hi, .animated = true}};
     };
     return std::tuple{
-        slider("population", &Params::population, "Population", 256, CAPACITY),
+        slider("population", &Params::population, "Population", 256,
+               neural_storm::CAPACITY),
         slider("sensor_distance", &Params::sensor_distance, "Sensor Distance",
                .05f, .2f),
         slider("sensor_angle", &Params::sensor_angle, "Sensor Angle", .2f,
@@ -218,8 +222,7 @@ private:
   static constexpr Segue::Preset::Lerp BLEND{64, math::ease_linear};
   static constexpr std::array<PresetEntry<Params>, 4> PRESETS{
       {{{}, BLEND},
-       {{.population = 920,
-         .sensor_distance = .14f,
+       {{.sensor_distance = .14f,
          .turn = .31f,
          .exploration = .14f,
          .diffusion = .23f,
@@ -230,8 +233,7 @@ private:
          .surge = .034f,
          .hue = .15f},
         BLEND},
-       {{.population = 1920,
-         .sensor_distance = .068f,
+       {{.sensor_distance = .068f,
          .sensor_angle = .69f,
          .turn = .58f,
          .exploration = .28f,
@@ -243,8 +245,7 @@ private:
          .surge = .011f,
          .hue = -.38f},
         BLEND},
-       {{.population = 1376,
-         .sensor_distance = .119f,
+       {{.sensor_distance = .119f,
          .sensor_angle = .42f,
          .exploration = .17f,
          .diffusion = .45f,
@@ -277,8 +278,8 @@ private:
       const auto POSITION = math::random_vector();
       const auto AXIS = math::perpendicular_axis(POSITION);
       const float ANGLE = hs::rand_f(0, 2 * math::PI_F);
-      const auto TINT_SEED =
-          static_cast<uint16_t>(hs::rand_int(0, TINT_SEED_COUNT) << 8);
+      const auto TINT_SEED = static_cast<uint16_t>(
+          hs::rand_int(0, neural_storm::TINT_SEED_COUNT) << 8);
       particles.spawn(POSITION,
                       AXIS * cosf(ANGLE) +
                           math::cross(POSITION, AXIS) * sinf(ANGLE),
@@ -338,8 +339,9 @@ private:
   }
 
   /** @brief Bakes the cyclic strand hue palette.
-   * @param palette Storage for HUE_STEPS colors. */
+   * @param palette Storage for neural_storm::HUE_STEPS colors. */
   HS_SIZE_FLASH_MEMBER void prepare_strand_palette(Pixel *palette) const {
+    constexpr int HUE_STEPS = neural_storm::HUE_STEPS;
     ScratchScope knot_storage(scratch_arena_a);
     auto *knots = scratch_arena_a.allocate_n<Pixel>(HUE_KNOTS);
     bake_palette_schedule<HUE_KNOTS>(
@@ -356,6 +358,8 @@ private:
   /** @brief Draws each retained step as a point moving between its two anchors.
    * @param canvas Current frame context. */
   HS_HOT_FLASH_MEMBER void render(Canvas &canvas) {
+    constexpr int HUE_STEPS = neural_storm::HUE_STEPS;
+    constexpr int TINT_SEED_COUNT = neural_storm::TINT_SEED_COUNT;
     HS_PROFILE(ns_render);
     const math::RotationMatrix ROTATION(orient.placement().endpoint());
     const math::RotationMatrix PREVIOUS_ROTATION(orient.placement().at(0).pose);
