@@ -832,15 +832,22 @@ class NetlistSpecError(ValueError):
     pass
 
 
-def validate_netlist_spec(net_path):
+def read_netlist(net_path):
+    """Read the exported netlist and its root-sheet board revision."""
+    try:
+        with open(net_path, encoding="utf-8") as fh:
+            root = sexp.parse_one(fh.read())
+        return root, netlist_spec.netlist_revision(root)
+    except ValueError as exc:
+        raise NetlistSpecError(str(exc)) from exc
+
+
+def validate_netlist_spec(root, revision):
     """Hold an exported netlist to check.py's named-net table; return its size.
 
     Mismatches are printed by the table's own reporter before this raises.
     """
     try:
-        with open(net_path, encoding="utf-8") as fh:
-            root = sexp.parse_one(fh.read())
-        revision = netlist_spec.netlist_revision(root)
         nets = netlist_spec.netlist_nets(root)
     except ValueError as exc:
         raise NetlistSpecError(str(exc)) from exc
@@ -851,10 +858,8 @@ def validate_netlist_spec(net_path):
     return len(netlist_spec.expected_nets(revision))
 
 
-def parse_components(net_path):
+def parse_components(root):
     """ref -> {value, footprint, dnp} from a kicadsexpr netlist."""
-    with open(net_path, encoding="utf-8") as fh:
-        root = sexp.parse_one(fh.read())
     comps = {}
     for block in F(root, "components"):
         for comp in F(block, "comp"):
@@ -1264,7 +1269,8 @@ def _prepare_fabrication_assembly(board, revision, context=None):
     run_export("netlist", [kicad_cli(), "sch", "export", "netlist", "--format",
                            "kicadsexpr", "-o", net, context.sch])
     try:
-        num_spec_nets = validate_netlist_spec(net)
+        root, schematic_revision = read_netlist(net)
+        num_spec_nets = validate_netlist_spec(root, schematic_revision)
     except NetlistSpecError as exc:
         sys.exit(str(exc))
     print(f"  netlist: {num_spec_nets} specified nets match member-for-member")
@@ -1273,7 +1279,7 @@ def _prepare_fabrication_assembly(board, revision, context=None):
     # the gerbers and the drill file.
     run_export("centroid", [kicad_cli(), "pcb", "export", "pos", "--format", "csv",
                             "--units", "mm", "-o", pos, context.pcb])
-    comps = parse_components(net)
+    comps = parse_components(root)
     posrows = {}
     with open(pos, newline='', encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
@@ -1283,8 +1289,6 @@ def _prepare_fabrication_assembly(board, revision, context=None):
     # previous good package intact.
     try:
         validate_assembly_exclusions(comps, assembled, board)
-        with open(net, encoding="utf-8") as fh:
-            schematic_revision = netlist_spec.netlist_revision(sexp.parse_one(fh.read()))
         if schematic_revision != revision:
             raise AssemblyMetadataError(["schematic revision does not match requested revision"])
         validate_assembled_refs(assembled, revision)

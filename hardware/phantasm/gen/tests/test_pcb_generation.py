@@ -311,11 +311,10 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         self.assertNotIn("R_TX", assembly_exclusions(self.root))
 
     def test_generated_assembly_has_all_revision_parts(self):
-        netlist = Path(self.out.name) / "assembly.net"
         root = export_netlist(kicad_cli(), str(Path(self.out.name) / "phantasm.kicad_sch"))
-        netlist.write_text(sexp.dumps(root), encoding="utf-8")
-        self.assertEqual(fab.validate_netlist_spec(netlist), len(check.EXPECT_REV_1_2))
-        components = fab.parse_components(netlist)
+        revision = check.netlist_revision(root)
+        self.assertEqual(fab.validate_netlist_spec(root, revision), len(check.EXPECT_REV_1_2))
+        components = fab.parse_components(root)
         fab.validate_assembled_refs(
             [ref for ref, component in components.items() if fab.is_assembled(component)],
             builder.REVISION)

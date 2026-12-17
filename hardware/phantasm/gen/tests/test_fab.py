@@ -706,15 +706,13 @@ class AssemblyPolicyTests(unittest.TestCase):
             self.component("Resistor_SMD:R_0603_1608Metric", dnp=True)))
 
     def test_netlist_parser_preserves_dnp_properties(self):
-        with tempfile.TemporaryDirectory() as directory:
-            netlist = Path(directory) / "parts.net"
-            netlist.write_text('''(export (components
-                (comp (ref "R1") (value "10k")
-                    (footprint "Resistor_SMD:R_0603_1608Metric")
-                    (property (name "dnp")))
-                (comp (ref "R2") (value "10k")
-                    (footprint "Resistor_SMD:R_0603_1608Metric"))))''', encoding="utf-8")
-            components = fab.parse_components(netlist)
+        root = sexp.parse_one('''(export (components
+            (comp (ref "R1") (value "10k")
+                (footprint "Resistor_SMD:R_0603_1608Metric")
+                (property (name "dnp")))
+            (comp (ref "R2") (value "10k")
+                (footprint "Resistor_SMD:R_0603_1608Metric"))))''')
+        components = fab.parse_components(root)
         self.assertEqual(components, {
             "R1": self.component("Resistor_SMD:R_0603_1608Metric", "10k", dnp=True),
             "R2": self.component("Resistor_SMD:R_0603_1608Metric", "10k"),
@@ -1187,13 +1185,9 @@ class NetlistSpecTests(unittest.TestCase):
                 name, " ".join(f'(node (ref "{ref}") (pin "{pin}"))'
                                for ref, pin in nodes))
             for name, nodes in nets.items())
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "test.net"
-            path.write_text(
-                '(export (design (sheet (name "/") (title_block (rev "1.2"))))'
-                f'(nets {blocks}))', encoding="utf-8")
-            with contextlib.redirect_stdout(io.StringIO()):
-                return fab.validate_netlist_spec(path)
+        root = sexp.parse_one(f'(export (nets {blocks}))')
+        with contextlib.redirect_stdout(io.StringIO()):
+            return fab.validate_netlist_spec(root, "1.2")
 
     def test_rejects_duplicate_normalized_net_names(self):
         with self.assertRaisesRegex(fab.NetlistSpecError, "two nets named 'GND'"):
@@ -1204,7 +1198,7 @@ class NetlistSpecTests(unittest.TestCase):
             path = Path(directory) / "test.net"
             path.write_text("(export", encoding="utf-8")
             with self.assertRaises(fab.NetlistSpecError):
-                fab.validate_netlist_spec(path)
+                fab.read_netlist(path)
 
     def test_accepts_the_specified_partition(self):
         self.assertEqual(self.validate(expected_nodes()),
