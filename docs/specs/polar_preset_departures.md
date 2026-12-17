@@ -1,12 +1,12 @@
 # Crumble and Melt preset departures
 
 **Status — PROPOSED.** Two automatic preset departures for composed column
-shaders. The motion, timing and storage below are design targets. Firmware
+shaders and replayable forward plots. The motion, timing and storage below are design targets. Firmware
 costs and frozen shader evaluation still need qualification.
 
 ## What the viewer sees
 
-Hold the outgoing shader at one complete frame. Keep gravity fixed to the physical sphere
+Hold the last complete outgoing draw. Keep gravity fixed to the physical sphere
 even when the preset has a tilted camera, spinning projection or moving palette.
 
 - **Crumble.** A break travels from north to south. Each pixel waits in place,
@@ -47,11 +47,87 @@ nominal 16 frames per second the default takes 2.625 seconds.
 | 3 through 2 + D | 32 frames | Descent at t = (step − 2) / D, ending at exact black |
 | 3 + D through F | 8 frames | Live target at gain (step − 2 − D) / I, ending at full gain |
 
-Arming schedules the event. The first counted step defines the outgoing
-frame to freeze. Use [choreography](../../core/control/choreography.h)'s
-existing admission, serial, pause gate and completion accounting. Give these
-policies an explicit phase branch. The existing non-Lerp midpoint swap would
-adopt the target while the source is still draining.
+## Timeline owns the first step
+
+Install an exclusive segue **first** in [Timeline](../../core/animation/timeline.h).
+First means first to run. Store it in **one existing unpinned event slot**
+and dispatch it before the ordinary pass. Inserting at array index zero
+would move pinned events. [Choreography](../../core/control/choreography.h)
+already owns the endpoints, policy lookup, serial and elapsed count.
+Reuse them. The event carries only a reference to that owner, its serial
+and the held draw operation. Use a small optional priority index in
+Timeline, updated on relocation or removal. Keep all other events in order.
+
+```text
+Timeline.step(canvas)
+    enter the existing non-reentrant step scope
+    if an exclusive segue owns this step
+        render its held source at the requested departure phase
+        advance only its step count unless paused
+        return FRAME_RENDERED
+    increment timeline time and run ordinary events as today
+    return NORMAL
+
+effect.draw_frame()
+    open Canvas
+    if timeline.step(canvas) == FRAME_RENDERED
+        return                       // Canvas still publishes
+    run the effect's remaining normal work
+```
+
+Dispatch before incrementing `global_timeline_t`, sampling pause flags,
+collapsing orientation histories, decrementing delays or invoking callbacks.
+During the hold and descent no ordinary event advances, retires, repeats,
+compacts or fires a completion. Presentation and Canvas buffer exchange
+continue. The user's pause holds the segue step too, but still redraws the
+requested clip. The effect's existing `anims_paused` controls only selected
+events and cannot supply this guarantee by itself.
+
+### Storage budget
+
+- Use the existing 64-slot shared event array. Replace the normal timed
+  departure's Progress event with this one event. Do not reserve a slot
+  while idle, grow the array or create a second timeline. Use the existing
+  `add_get` type, size and alignment checks against `TimelineEvent::MAX_ANIM_SIZE`
+  on each target. Never retain an unpinned animation pointer across calls.
+- Admit only at a safe boundary. When the array is full, leave the source
+  running, restore dwell and use the existing timed-departure retry behavior.
+  Installation must succeed before holding the source.
+- Budget **zero extra persistent arena bytes for image or simulation data**.
+  Use the effect's existing rendering scratch within its current partitions.
+  Prefer inline control state. If a small control allocation is unavoidable,
+  report the bytes, lifetime and per-effect headroom before enabling it.
+  Do not assume free arena space, enlarge every event, or reserve a frame
+  or a column of pixels.
+
+### Arm, release and cancel
+
+- **Arm at a frame boundary.** Once admission succeeds, finish the last
+  normal draw and preserve that draw's source before releasing its interval.
+  If an event requests departure during the ordinary pass, defer exclusive
+  dispatch until the next call. Never break out of a partly compacted array.
+  A first-frame preview must prepare a valid outgoing frame before the hold.
+- **Take the early return at both levels.** Effects that run choreography
+  or mutate state before stepping the timeline must check the active slot
+  before that work. Move such work behind the guard or skip it while held.
+  In particular bypass `advance_runtime`, `update_spatial_frames`,
+  `palette.step`, `advance_composed`, trail recording and any second draw.
+  Preserve the base renderer's frame index, random seeds and time inputs
+  wherever shading reads them directly.
+- **Count steps locally.** Reuse the transition's elapsed count and serial.
+  Do not enqueue the usual `Animation::Progress` on the stopped event list.
+  Keep Snap, Lerp, Fade and Collapse on their existing paths. No second
+  exclusive departure may replace an active one.
+- **Release on black.** Consume the final descent step even when it clears
+  the slot. After leaving the step scope, release borrowed source references,
+  adopt exactly once, and initialize target temporal history. The next
+  frame resumes normal stepping with incoming gain applied after drawing.
+  Count fade-in in choreography, suppress automatic dwell changes until
+  completion and never catch up the suspended events for elapsed display time.
+- **Invalidate first.** On clear, replacement, restore, manual selection or
+  teardown detach the slot and invalidate the serial before its owner or
+  any referenced storage can be destroyed. Retain the normal cancellation
+  and preset identity rules. The slot must never call a stale owner.
 
 ## Render the departure as a surface deformation
 
@@ -82,7 +158,7 @@ parameters. The temporary field belongs to the preset edge.
 
 ### Freeze the shader inputs
 
-1. On step one, prepare the outgoing frame normally. Preserve the complete
+1. When arming, finish the outgoing draw normally. Preserve its complete
    [composed interval](../../core/render/pullback/composed_interval.h)
    before `ComposedIntervalCache::capture` closes it. Retain both endpoints
    and the clocks, poses, source resources and palette tables it references.
@@ -111,6 +187,59 @@ This requires no extra image, column of source colors, particle list or coverage
 plane. It avoids a third 243 KiB image at 288 × 144 and leaves both rotating
 buffers entirely under normal Canvas ownership. The cost to qualify is
 repeated shader evaluation, especially where many grains converge.
+
+## Forward plots during the hold
+
+Stopping the timeline freezes motion. A new Canvas still needs drawing.
+The exclusive event invokes an effect's **draw-only** path with the
+departure field installed. It never calls `Timeline::step` recursively.
+
+| Existing source | How to redraw |
+|---|---|
+| Composed column shader | Evaluate the held interval at the original direction and column time. |
+| Timeline sprite with a pure draw callback | Replay its last displayed envelope via [Sprite::step_paused](../../core/animation/sprites.h). |
+| Retained mesh, points or geometric trail | Redraw from retained geometry, poses and material state. Skip simulation, emission, aging, palette updates and trail writes. |
+| Accumulated framebuffer history | Require a demonstrated way to reconstruct the visible frame before admitting this policy. A paused generator alone cannot reproduce old pixels. |
+
+[DreamBalls](../../effects/DreamBalls.h) illustrates why simply skipping the
+normal event loop can blank an image. Sprites perform the draw inside that
+loop. The proposed held traversal visits only replayable events that actually
+drew the retained frame, in original order, excluding the segue itself.
+Do not invoke delayed, newly scheduled or retired sprites. A never-started
+Sprite's paused operation would draw frame one. The default
+[IAnimation::step_paused](../../core/animation/animation.h) does nothing.
+If the last visible contribution has already retired or a draw callback
+mutates simulation state, the effect must provide a stable redraw boundary
+or decline the departure. Never infer replayability just from the event type.
+
+[Comets](../../effects/Comets.h) separately records its trail and draws it.
+Keep the drawn trail and palette interval stable and replay only the draw.
+By contrast, [MeshFeedback](../../effects/MeshFeedback.h) accumulates older
+plots in the image itself. Replaying the current mesh would lose that history.
+
+### Apply the field to fragments before destination clipping
+
+Keep geometry and material sampling at the frozen pose. For Crumble, key
+release by the original integer display pixel after rasterization. Multiple
+contributions to the same original pixel must travel together. Moving only
+vertices would leave lines and faces connected. For Melt use the continuous
+map and preserve coverage as it stretches. Retain original plot order for
+source overlaps and deterministic ordering where displaced samples meet.
+
+A source outside the board may flow into it. Widen source culling before
+rasterization using the existing [source clip](../../core/render/scan/raster_support.h)
+pattern for moving geometry, initially allowing the complete source domain.
+Test the **destination** band after displacement. A final sink cannot restore
+geometry culled upstream. Keep the physical output clip and board ownership
+unchanged.
+
+A forward scan that already emits a resolved pixel can use the same field
+and blends as a column shader. For independent partially transparent taps,
+blending and resampling can give different answers in opposite orders.
+Compare with a reference that deforms the completed image. Admit the forward
+path only when it reproduces the intended overlap and coverage, including
+stretched fills and cross-band movement. No universal replay claim is made
+for history filters or arbitrary drawing callbacks.
 
 ## Why Feedback handles cross-band reads differently
 
@@ -338,11 +467,11 @@ intermediate image. At t = 0 use the normal unwarped draw for exact parity.
 
 ## Integration and lifecycle
 
-- Start with composed effects that use the shared column shader. Require a
-  declared frozen-column capability and an incoming opacity hook. Keep
-  custom draws, history-driven effects and mesh carousel policies unchanged.
+- Require a held shader or a verified draw-only forward path, plus
+  incoming opacity support. Reject unsupported banks during generation
+  or admission. Existing mesh carousel policies keep their own schedule.
   Compile out the path for banks that never select either departure.
-- Keep the timeline running for departure steps. Hold all mutable inputs
+- While the exclusive event owns the frame, hold all mutable inputs
   reachable from the frozen sampler until its final use. Do not allow an
   intervening clock, palette update, scratch reset or source-store rebuild
   to change a retained reference. Reinitialize temporal history on adoption
@@ -381,9 +510,17 @@ intermediate image. At t = 0 use the normal unwarped draw for exact parity.
    full-source projection as the reference. Include the crossing example,
    draw-order tests, near-zero tap weights and grains from the opposite band.
    Check Melt against direct shader samples at the inverse coordinates.
-5. Measure hold setup, peak live descent per segment, target adoption,
+5. Verify priority dispatch with pinned animations, pending timers, active
+   sprites, repeated events and orientation histories. Check that delays,
+   ordinary frame counts and poses stay unchanged, that a paused segue still
+   redraws and that release resumes without a double step. Test saturation,
+   admission inside callbacks, clear, cancellation and immediate re-arm.
+   Test a trail with no new records and a sprite with no new emissions.
+6. Measure hold setup, peak live descent per segment, target adoption,
    fade-in and steady spills per affected preset on hardware. Count grain
    tests, shaded contributors and blended taps separately. Compare with
    ordinary clipped rendering at the same cadence. Record RAM1 code and
    variables, flash code and data, arena high-water marks and stack use.
+   Confirm one slot, no increase in event size or count limits, and no image
+   allocation. Test an effect with no unused persistent arena space.
    Require existing timing and memory gates before enabling a bank.
