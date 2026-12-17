@@ -1004,12 +1004,14 @@ private:
 
   HS_HOT_INLINE void shade_departure(Canvas &canvas) {
     if constexpr (has_polar_departures()) {
-      if (transition.active && transition.polar && !transition.adopted &&
-          transition.descent() > 0.0f) {
+      if (transition.active && transition.polar &&
+          (transition.adopted ? transition.descent() < 1.0f
+                              : transition.descent() > 0.0f)) {
         canvas.fill_display_clip(Pixel{});
         shade_interval(
             canvas, Scan::PolarRows<W, H>(transition.melt, transition.descent(),
-                                          transition.control, transition.seed));
+                                          transition.control, transition.seed,
+                                          transition.adopted));
         return;
       }
     }

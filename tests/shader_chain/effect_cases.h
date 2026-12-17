@@ -1054,11 +1054,11 @@ inline void test_shader_chain_departure_replay() {
                                 .control = 0.55f,
                                 .duration = 10,
                                 .freeze_outgoing = freeze};
-      const int swap = edge.polar() ? 8 : kind == Kind::LERP ? 10 : 5;
+      const int swap = edge.polar() ? 6 : kind == Kind::LERP ? 10 : 5;
       const auto write = [&](uint16_t step) {
         edge.evaluation = step;
         edge.adopted = step >= swap;
-        const float gain = edge.polar() ? (step < 8 ? 1.0f : (step - 8) * 0.5f)
+        const float gain = edge.polar() ? (step == swap ? 0.0f : 1.0f)
                                         : std::abs(1.0f - 0.2f * step);
         const float frequency = kind == Kind::LERP ? 8.0f - 0.4f * step
                                 : edge.adopted     ? 4.0f

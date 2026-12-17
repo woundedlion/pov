@@ -360,7 +360,7 @@ public:
   float scale() const { return params.get<"source">().cell_scale; }
 };
 
-/// Holds the arming interval through a frozen descent and resumes once on fade-in.
+/// Holds the arming interval through a frozen descent and resumes on entry.
 inline void test_composed_departure_motion() {
   for (bool timed : {false, true}) {
     reset_globals();
@@ -411,7 +411,7 @@ inline void test_composed_departure_motion() {
         }
         if (index == 4 && step == 2)
           HS_EXPECT_GT(effect.scale(), scale);
-        if (frozen && (step == 2 || (index == 0 && step == 33))) {
+        if (frozen && (step == 2 || (index == 0 && step == handoff - 1))) {
           effect.setAnimationsPaused(true);
           const auto paused = draw();
           if (index <= 4)

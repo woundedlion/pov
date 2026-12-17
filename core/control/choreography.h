@@ -374,9 +374,9 @@ protected:
     /** @return Whether the source interval must remain open. */
     bool holding() const { return active && freeze_outgoing && !adopted; }
 
-    /** @return Polar displacement progress before handoff, otherwise zero. */
+    /** @return Local clock for either polar fall, otherwise zero. */
     float descent() const {
-      if (!active || !polar || adopted || elapsed_frames <= 2)
+      if (!active || !polar || elapsed_frames <= 2)
         return 0.0f;
       return eased;
     }
@@ -654,7 +654,7 @@ protected:
    * @param progress_value Eased progress, exactly one on completion. */
   HS_FLASH_MEMBER void apply_progress(float progress_value) {
     if (has_polar_departures() && transition.polar) {
-      set_envelope(progress_value);
+      set_envelope(1.0f);
     } else if (transition.swaps_at_midpoint) {
       if (progress_value >= 0.5f && !transition.adopted)
         adopt_departure();

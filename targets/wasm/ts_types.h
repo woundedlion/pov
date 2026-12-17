@@ -123,7 +123,7 @@ inline void bind_ts_types() {
       R"({name: string; value: number | {from: number; to: number; mix: number}}[])");
   emscripten::register_type<SourceMorphPreviewValue>(
       "SourceMorphPreviewValue",
-      R"({instance: string; from: Record<string, number>; to: Record<string, number>; evaluation: number; duration: number; easing: 'LINEAR' | EASE_IN_SIN' | EASE_OUT_SIN' | EASE_IN_OUT_SIN' | EASE_IN_CUBIC' | EASE_OUT_CUBIC' | EASE_IN_OUT_CUBIC' | EASE_IN_CIRC' | EASE_OUT_CIRC' | EASE_OUT_EXPO' | EASE_OUT_ELASTIC'; snap?: boolean})");
+      R"({instance: string; from: Record<string, number>; to: Record<string, number>; evaluation: number; duration: number; easing: 'LINEAR' | 'EASE_IN_SIN' | 'EASE_OUT_SIN' | 'EASE_IN_OUT_SIN' | 'EASE_IN_CUBIC' | 'EASE_OUT_CUBIC' | 'EASE_IN_OUT_CUBIC' | 'EASE_IN_CIRC' | 'EASE_OUT_CIRC' | 'EASE_OUT_EXPO' | 'EASE_OUT_ELASTIC'; snap?: boolean})");
   emscripten::register_type<NullableSourceMorphPreviewValue>(
       "NullableSourceMorphPreviewValue", R"(SourceMorphPreviewValue | null)");
   emscripten::register_type<ModulationMorphsPreviewValue>(
@@ -136,7 +136,7 @@ inline void bind_ts_types() {
       "NullablePaletteMorphPreviewValue", R"(PaletteMorphPreviewValue | null)");
   emscripten::register_type<DeparturePreviewValue>(
       "DeparturePreviewValue",
-      R"({segue: string; from: string; to: string; freeze_outgoing: boolean; adopted: boolean; duration: number; evaluation: number; opacity: number; height_scale: number; noise?: number; viscosity?: number; easing?: 'LINEAR' | EASE_IN_SIN' | EASE_OUT_SIN' | EASE_IN_OUT_SIN' | EASE_IN_CUBIC' | EASE_OUT_CUBIC' | EASE_IN_OUT_CUBIC' | EASE_IN_CIRC' | EASE_OUT_CIRC' | EASE_OUT_EXPO' | EASE_OUT_ELASTIC'; hold?: boolean})");
+      R"({segue: string; from: string; to: string; freeze_outgoing: boolean; adopted: boolean; duration: number; evaluation: number; opacity: number; height_scale: number; noise?: number; viscosity?: number; easing?: 'LINEAR' | 'EASE_IN_SIN' | 'EASE_OUT_SIN' | 'EASE_IN_OUT_SIN' | 'EASE_IN_CUBIC' | 'EASE_OUT_CUBIC' | 'EASE_IN_OUT_CUBIC' | 'EASE_IN_CIRC' | 'EASE_OUT_CIRC' | 'EASE_OUT_EXPO' | 'EASE_OUT_ELASTIC'; hold?: boolean})");
   emscripten::register_type<ParameterRangesValue>(
       "ParameterRangesValue", R"({name: string; min: number; max: number}[])");
   emscripten::register_type<ChainResultValue>(

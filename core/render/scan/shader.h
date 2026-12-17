@@ -347,7 +347,9 @@ private:
   static void shade_column(Canvas &canvas, int x, ShaderFn &&shader,
                            const PolarRows<W, H> &rows) {
     using Lut = math::TrigLUT<W, H>;
-    if (rows.time == 0.0f)
+    if (rows.incoming && rows.time == 0.0f)
+      return; // The destination clip has already been cleared.
+    if (rows.time == 0.0f || (rows.incoming && rows.time == 1.0f))
       shade_column<W, H>(canvas, x, shader, Lut{});
     else if (rows.melt)
       shade_column<W, H>(canvas, x, shader, rows.melt_column(x));

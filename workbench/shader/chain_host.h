@@ -94,9 +94,9 @@ struct ShaderChainDeparture {
     return polar() && evaluation == Segue::Preset::clear_step(duration);
   }
 
-  /// @return Descent fraction, or zero outside the moving source phase.
+  /// @return Local clock for either polar fall.
   float descent() const {
-    if (!polar() || evaluation <= 2 || adopted)
+    if (!polar() || evaluation <= 2)
       return 0.0f;
     return Segue::Preset::polar_progress(evaluation, duration, easing);
   }
@@ -314,11 +314,12 @@ public:
             canvas, [&](int) { return ChainShader{&program, &ctx}; }, rows);
       }
     };
-    if (const float t = departure.descent(); t > 0.0f) {
+    if (const float t = departure.descent();
+        departure.polar() && (departure.adopted ? t < 1.0f : t > 0.0f)) {
       canvas.fill_display_clip(Pixel{});
-      mapped(Scan::PolarRows<W, H>(departure.kind ==
-                                       ShaderChainDeparture::Kind::MELT,
-                                   t, departure.control, departure.seed));
+      mapped(Scan::PolarRows<W, H>(
+          departure.kind == ShaderChainDeparture::Kind::MELT, t,
+          departure.control, departure.seed, departure.adopted));
     } else if (preview_height < 1.0f) {
       mapped(Scan::CollapseRows<W, H>(preview_height));
     } else if (temporal) {

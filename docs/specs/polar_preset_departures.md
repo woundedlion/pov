@@ -13,22 +13,21 @@ retain their authored policies.
 ## What the viewer sees
 
 By default, both polar departures hold the last complete outgoing draw.
-Turn off **Freeze outgoing** to keep the artwork moving as it falls or
+Turn off **Freeze** to keep the artwork moving as it falls or
 melts. Gravity stays fixed to the physical sphere even with a tilted
 camera, spinning projection or moving palette.
 
 - **Crumble.** A break travels from north to south. Each pixel waits in place,
-  then falls along its meridian at the same constant angular speed as every
-  other pixel. At zero noise the break is a clean latitude line. Increasing
-  noise breaks it into individual grains. Noise changes only the release time.
+  then accelerates along its meridian. Noise scatters the release times.
+  The next image falls in from above as grains that settle individually.
 - **Melt.** The image sags as a continuous sheet. Adjacent meridians form
   viscous streams. Features stretch along each stream and drain through the
   south cap. Higher viscosity delays the initial sag.
 
 Keep the outgoing colors at full strength wherever they cover the display.
 Leave black behind the falling material. Adopt the next preset on the clear
-frame and fade it up. This sequence gives the last material a visible exit
-and requires only one live preset.
+frame. Its colors enter at full strength in the same motif, as grains or
+stretched streams. Both falls accelerate from rest on the linear clock.
 
 ## What changes in the engine
 
@@ -93,21 +92,21 @@ The departing preset owns the policy. Keep the normal dwell bound and
 zero-duration snap. Require at least five steps for timed Crumble or Melt.
 With four, D would be one and the only descent draw would be black.
 Count integer steps and default to linear easing. Apply the selected curve
-separately to descent and incoming gain. Ease in-out sine changes grain
+separately to exit and entry. Ease in-out sine changes grain
 speed during flight while keeping the clear frame and both holds fixed.
 
-For duration F, reserve two unwarped steps and I = floor((F + 2) / 5)
+For duration F, reserve two unwarped steps and I = floor((F - 2) / 2)
 incoming steps. The descent occupies D = F − 2 − I steps. At Phantasm's
 nominal 16 frames per second the default takes 2.625 seconds. Use widened
-integer arithmetic for the counts and floating-point division for progress
-and gain. Reject invalid durations and nonfinite controls in both authoring
+integer arithmetic for the counts and floating-point division for both
+clocks. Reject invalid durations and nonfinite controls in both authoring
 and compiled preset validation.
 
 | One-based step | Default | Output |
 |---|---|---|
 | 1, 2 | 2 frames | Undisplaced source, frozen or advancing according to the flag |
-| 3 through 2 + D | 32 frames | Descent at t = ease((step − 2) / D), ending at exact black |
-| 3 + D through F | 8 frames | Live target at gain ease((step − 2 − D) / I), ending at full gain |
+| 3 through 2 + D | 20 frames | Descent at t = ease((step − 2) / D), ending at exact black |
+| 3 + D through F | 20 frames | Target falling at t = ease((step − 2 − D) / I), ending in place |
 
 ## Timeline dispatch follows outgoing motion
 
@@ -115,10 +114,10 @@ Keep [choreography](../../core/control/choreography.h) as the sole owner
 of the transition. Add Crumble and Melt to `Segue::Preset::Departure`,
 `frames`, `easing` and the existing compile-time departure checks. Both
 default to `math::ease_linear`. Derive the initial steps, descent, clear and
-incoming gain from policy duration and `transition.elapsed_frames`.
+incoming motion from policy duration and `transition.elapsed_frames`.
 
 Reuse the existing [`Animation::Progress`](../../core/animation/params.h)
-for **all F steps**, including fade-in. Keep the existing `add_get` call,
+for **all F steps**, including entry. Keep the existing `add_get` call,
 unpinned storage, `&anims_paused` event gate, `&transition.serial` owner
 token and captured serial check. Extend `run_transition` at its existing
 elapsed-count increment. Branch on Crumble and Melt before the current
@@ -258,16 +257,13 @@ advancement on the clear draw. For frozen motion, use the exclusive
 path above.
 
 At the clear step the same Progress event still has I steps left.
-Resume ordinary timeline dispatch on the next draw. Use
-`run_transition` to apply the existing `set_envelope` and `PRESET_OPACITY`
-path at the incoming gain. The first unpaused target step is 3 + D.
-Extend the composed renderer's Fade guard to include these policies,
-including the zero-gain case. Apply `Canvas::scale_display_clip` once,
-after shading. A paused fade-in keeps the current gain and count.
-Explicitly clear a stale-retaining terminal at zero gain.
+Resume ordinary timeline dispatch on the next draw. At step 3 + D
+restore full gain and use the same mapper with the incoming flag and
+the target's live column times. A pause holds both clocks. At F use the
+ordinary unwarped shader to guarantee an exact endpoint.
 
 Reuse the normal completion, event retirement and dwell restart at F,
-without a second `finish_target`. The full-gain draw counts as the
+without a second `finish_target`. The final draw counts as the
 first target dwell frame per `cycle_frames()`.
 
 ### Break temporal continuity without allocating again
@@ -520,18 +516,10 @@ gain and no hue shift. Applying the full displacement to the previous image
 each step would count earlier motion again. This incremental map composes
 exactly in continuous space. Repeated row interpolation diffuses fine detail.
 
-A scalar check illustrates the tradeoff. Start with row 32 at unit intensity
-and all other rows black, 144 rows spanning [0.02, 0.98], zero flow,
-viscosity 0.55 and 32 steps. At step 16, direct linear sampling peaks at
-0.891 across three rows above 0.01. Repeated linear sampling peaks at
-0.274 with eleven rows above 0.01. Both peaks are at row 90. These are
-floating-point model values before Pixel quantization. The softer result
-could suit liquid motion but loses the sharp frozen details in this design.
-
 **Crumble loses information at collisions.** Consider a red grain starting
-at u = 0.40 with release 0.15 and a blue grain at 0.50 with release 0.35.
-At t = 0.25 they share one destination. At t = 0.30 red has moved to 0.55
-and blue is still at 0.50. A single composited pixel cannot preserve
+at u = 0.36 with release 0.05 and a blue grain at 0.40 with release 0.21.
+At t = 0.255 they share one destination. At t = 0.305 red has moved to
+0.425025 and blue to 0.409025. A single composited pixel cannot preserve
 both colors. Moving the mixture, leaving it behind or duplicating it all
 change the requested motion. Traversal order prevents overwriting unread
 inputs within a step but cannot undo a previous step's blend. Retaining
@@ -564,7 +552,7 @@ landings without clamping. For Crumble discard a moving grain at position
 of a grain whose center has passed that row. For Melt return black for
 inverse lookups outside the source display interval.
 
-At t = 0 reproduce the selected source, including ideal poles. For t > 0
+On exit at t = 0 reproduce the selected source, including ideal poles. For t > 0
 the exact south pole is an absorbing sink for both effects. Keep its
 output black and discard its original grain. Release all north pole
 samples together at t = 0 along their original meridians. Preserve each
@@ -608,39 +596,31 @@ copy. Never overwrite a live modulation table or rebake during playback.
 
 Use [scalar noise](../../core/math/scalar_noise.h)'s stateless `math::hash01`
 with a stable preset-edge seed and global source index y × W + x.
-Compute each position from absolute progress. The following constants
-define the initial look and can be tuned against the preview.
+Compute positions from absolute progress. Mix the seeded hash and
+sphere noise equally to obtain η in [-1, 1]. On exit, distances are in
+units of the full pole-to-pole angle.
 
 ```text
-η        = 2 × hash01(y × W + x, seed) − 1
-bound    = min(0.10, 0.35 × u, 0.35 × (1 − u))
-release  = 0.60 × u + noise × bound × η
-position = u + max(0, t − release)
+flight   = sqrt(1 − u)
+latest   = 1 − flight
+bound    = min(0.10, 0.35 × latest, 0.35 × flight)
+release  = 0.60 × latest + noise × bound × η
+position = u + max(0, t − release)²
 ```
 
-Because |η| ≤ 1 and bound ≤ 0.35u, release lies in [0.25u, 0.95u].
-The north pole starts first. Arrival at the sink is release + 1 − u,
-at most 1 − 0.05u. Thus even the latest grain drains by t = 1 without
-relying on the explicit clear. Noise may reorder nearby releases.
-At zero noise the release front reaches the equator at t = 0.30, while
-a grain from the ideal north pole has reached u = 0.30. The front outruns
-the grains, so they remain visible. With linear easing each released grain travels π radians per descent
-duration, 90 degrees per second at the default cadence. Keep the seed
-constant across frames, segments, pause and preview seeks.
+A grain falls with constant acceleration after release. Even the last
+release is at most 0.95 × latest, leaving enough time for the flight.
+Skip the noise lookup for a stationary or drained grain when the entire
+release interval gives that result.
 
-Skip noise entirely when its amplitude is zero. With b = noise × bound,
-a grain is still stationary when t ≤ 0.60u − b. It has certainly drained
-when t ≥ 0.60u + b + 1 − u. Both decisions can precede the hash.
-A moving grain still needs its own release time even when every grain
-in the row has started. Near a floating-point decision boundary, fall
-back to the full formula.
+On entry use the visible height to include cropped displays. A grain at
+target row y starts at or above the first row. Vary the starting heights
+with the same seed. Omit negative positions and stop each grain at y.
 
-The cube's four-tap interpolation correlates adjacent pixels. For a
-clumpier breakup, compare a bounded mixture of the cube sampled at the
-original physical direction and the independent grain hash. Use equal
-weights for the first visual trial. Keep the pure hash as the independent
-grain reference. Neither route changes the release bounds or speed.
-There is no new authored control for the comparison.
+```text
+depth    = H − 1 − y
+position = min(y, (H − 1) × t² − depth × (0.55 − 0.45 × noise × η))
+```
 
 ### Restrict work to the destination band
 
@@ -651,26 +631,8 @@ board. Discard out-of-band taps independently. At a boundary two boards may
 evaluate the same grain, each writing only its own tap. Both use the same
 global x, y, seed and time.
 
-If the row tests matter in profiles, cull whole ranges before hashing.
-For fixed t the clean landing map and its inverse are
-
-```text
-P(u) = max(u, 0.40 × u + t)
-G(v) = min(v, (v − t) / 0.40)
-```
-
-Noise moves a landing by at most E = 0.10 × noise because max is
-non-expansive. For destination rows [a, b), let L and R be the **unclamped**
-normalized latitudes of rows a − 1 and b to cover the two-tap footprint.
-Only source coordinates in [G(L − E), G(R + E)] can contribute. Intersect
-with the source display interval, round outwards with one guard row for
-floating-point error and still test actual taps. Compare with an unculled
-walk before enabling this optimization.
-
-Output ownership bounds the writes. It does not bound the number of source
-evaluations by the output area. For example, halfway through a clean
-descent all 144 source rows can land in the southern board's 72 rows.
-At 144 columns that is 20,736 grain evaluations against 10,368 ordinary
+Test the full source range. Output ownership bounds writes, but grains
+from several bands can fall into one band, increasing the number of shaded
 pixels. Measure this phase separately. A board that consistently misses
 the display window can diverge in phase from its neighbors. Reject edges
 that break the existing segmented timing budget. Do not independently
@@ -686,7 +648,7 @@ ordering also resolves two moving grains deterministically.
 
 Compute [`Filter::Screen::splat_taps<W,H>`](../../core/render/filter/splat.h)
 once per candidate at integer x and fractional y. Stationary grains use
-exact integer y. Only two vertical weights can be nonzero. For t > 0
+exact integer y. Only two vertical weights can be nonzero. On exit for t > 0
 mask any tap landing on an actual south pole row, including folded
 coverage. Keep ordinary cropped-edge coverage. Use physical flags, row
 clip and `Filter::Screen::SPLAT_TAP_CUTOFF` to skip invisible grains
@@ -717,7 +679,7 @@ Black is a valid source color. No color key, collision buffer or separate
 stationary layer is required.
 
 After the last grain exits, release the source interval, adopt the target on
-black and use the normal `PRESET_OPACITY` gain for its incoming frames.
+black and allow the incoming grains to settle even at the south pole.
 No simultaneous outgoing and incoming preset state is needed.
 
 ### Melt
@@ -739,12 +701,17 @@ the flow range to avoid a prolonged black interval.
 ```text
 n       = sample_sphere_lut(cube, (cos θ′, 0, sin θ′))
 flow    = clamp(0.5 + 0.5 × n, 0, 1)²
-d       = t ^ (1.25 + viscosity) × (1 + 2.65 × flow)
+d       = t² × (1 − 0.75 × viscosity × (1 − t)) × (1 + 2.65 × flow)
 u_out   = d + (1 + 1.5 × d) × u_source
 u_read  = (u_out − d) / (1 + 1.5 × d)
 ```
 
-Compute the time power once per frame. Compute the inverse scale and offset
+On entry the stream front travels from the visible top to the bottom.
+With f = min(1, d) and v in visible-height units, sample the target at
+1 + (v − f) / (1 + 1.5 × (1 − f)) for v ≤ f. Leave rows below the front
+black. The sheet returns to its original length at f = 1.
+
+Compute the time factor once per frame. Compute the inverse scale and offset
 once per column. The displacement increases with depth while adjacent columns
 drain at correlated rates. At t = 0 the mapping is identity. At t = 1
 even the slowest stream has reached the sink. At each owned output row
@@ -783,7 +750,7 @@ Teach [`departureLiteral`](../../scripts/generate_composed_presets.mjs)
 to emit the typed control with duration. Expose that control in the
 Daydream edge editor. Offer all engine easing curves for timed segues and clamp eased progress to [0, 1].
 
-Show **Freeze outgoing** for every timed policy. Validate an optional
+Show **Freeze** for every timed policy. Validate an optional
 boolean `freeze_outgoing` on the departing edge. Resolve absence from
 the selected policy's default and preserve explicit false, especially
 for Crumble and Melt. Hide the control for Snap and omit the field.
@@ -802,7 +769,7 @@ existing literals, defaults and digests for unchanged banks.
   `prepare_column` and the same C++ row code. Suppress `advance_clocks`
   during any freeze. Defer `capture_history` for held images while
   preserving successive blend endpoints for frozen Lerp. Use the existing
-  history reset on discontinuities and `preview_opacity` for fade-in.
+  history reset on discontinuities and the shared row maps on entry.
 - Use the existing transport for seeks. Restore or replay to the same
   arming draw before evaluating the requested step. Keep pixel mapping,
   baking and edge hashing in C++. No new preview scheduler is required.
@@ -840,11 +807,9 @@ modes, including a live edge immediately after a frozen one.
    same renderer without segmentation. Exercise either starting half,
    repeated halves, swaps, pauses, forced clears and cancellation before
    and after adoption.
-2. Test constant speed, north-first release, both noise extremes, deterministic
+2. Test acceleration from rest, north-first release, both noise extremes, deterministic
    seeds, equal-color and mixed-color collisions, black coverage, fractional
-   taps across a band edge and the final clear. Force η = ±1 at u = 0.10
-   with maximum noise. Expect releases 0.025 and 0.095 and arrivals 0.925
-   and 0.995. Check arrival before the forced clear. Test the sink on an
+   taps across a band edge and the final clear. Check arrival before the forced clear. Test the sink on an
    exact pole row and partial coverage at a cropped last row. Verify Melt
    continuity at longitude wrap and on cube seams, monotone southward
    transport and a clean drain on ideal and cropped profiles.
@@ -853,9 +818,9 @@ modes, including a live edge immediately after a frozen one.
    preview on sequential playback and seeks. Keep existing Feedback temporal
    and segmented tests unchanged as regression checks. Cover F = 0 (snap),
    F = 1 through 4 (reject), F = 5 (one visible descent step, one clear,
-   one target step after the unwarped draws) and F = 42 (clear at 34, first gain
-   1/8 at 35, full at 42). Pause before 1 and after 2, 33, 34 and 35.
-   Compare sequential and sought frames in both descent and live fade-in.
+   one target step after the unwarped draws) and F = 42 (clear at 22, first
+   arrival at 23, full at 42). Pause before 1 and after 2, 21, 22 and 23.
+   Compare sequential and sought frames in both descent and live entry.
 4. Compare Crumble with and without range culling. Use an independent
    full-source projection as the reference. Include the crossing example,
    draw-order tests, near-zero tap weights and grains from the opposite band.
@@ -880,7 +845,7 @@ modes, including a live edge immediately after a frozen one.
    reads may cost more than a single integer hash. Use measured peak frame
    time and visual quality to select the shipping path.
 7. Measure hold setup, peak live descent per segment, target adoption,
-   fade-in and steady spills per affected preset on hardware. Count grain
+   entry and steady spills per affected preset on hardware. Count grain
    tests, shaded contributors and blended taps separately. Compare with
    ordinary clipped rendering at the same cadence. Record RAM1 code and
    variables, flash code and data, arena high-water marks and stack use.

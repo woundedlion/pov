@@ -1719,13 +1719,13 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
     evaluation, duration: edge.duration, raw_progress: raw,
   };
   if (polarSegue(segue)) {
-    const incoming = Math.floor((edge.duration + 2) / 5);
+    const incoming = Math.floor((edge.duration - 2) / 2);
     const clear = edge.duration - incoming;
     const adopted = evaluation >= clear;
     return {
       ...sample, adopted, easing: edge.easing, eased_progress: applyEasing(edge.easing, raw),
       ...(segue === 'CRUMBLE' ? { noise: polarControl(edge) } : { viscosity: polarControl(edge) }),
-      opacity: adopted ? applyEasing(edge.easing, (evaluation - clear) / incoming) : 1,
+      opacity: evaluation === clear ? 0 : 1,
       height_scale: 1, values: { ...(adopted ? to : from) },
     };
   }

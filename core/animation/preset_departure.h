@@ -60,7 +60,7 @@ struct Collapse {
 
 /** @brief Release individual grains toward the south pole. */
 struct Crumble {
-  uint16_t frames = 42;                ///< Duration including incoming fade.
+  uint16_t frames = 42;                ///< Duration including both falls.
   float noise = 0.65f;                 ///< Grain release jitter in [0, 1].
   bool freeze_outgoing = true;         ///< Hold simulation until handoff.
   EasingFn easing = math::ease_linear; ///< Curve for descent and arrival.
@@ -68,24 +68,24 @@ struct Crumble {
 
 /** @brief Stretch the image along draining meridians. */
 struct Melt {
-  uint16_t frames = 42;        ///< Duration including incoming fade.
+  uint16_t frames = 42;        ///< Duration including both falls.
   float viscosity = 0.55f;     ///< Initial resistance to motion in [0, 1].
   bool freeze_outgoing = true; ///< Hold simulation until handoff.
   EasingFn easing = math::ease_linear; ///< Curve for descent and arrival.
 };
 
-/** @brief The clear draw before the incoming fade.
+/** @brief The clear draw between the two falls.
  * @param frames Timed polar duration, at least five steps.
  * @return One-based clear step. */
 constexpr uint16_t clear_step(uint16_t frames) {
-  return static_cast<uint16_t>(frames - (uint32_t{frames} + 2) / 5);
+  return static_cast<uint16_t>((uint32_t{frames} + 3) / 2);
 }
 
 /** @brief Ease the two moving phases separately, leaving the handoff fixed.
  * @param step Current evaluation in [0, frames].
  * @param frames Timed polar duration, at least five steps.
  * @param curve Easing for each phase.
- * @return Source displacement before the clear step, target gain thereafter. */
+ * @return Local clock for the current fall. */
 inline float polar_progress(uint16_t step, uint16_t frames, EasingFn curve) {
   const uint16_t clear = clear_step(frames);
   if (step <= 2 || step == clear)

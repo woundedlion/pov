@@ -1083,8 +1083,8 @@ inline void test_choreography_lerp_pause_policy() {
 }
 
 static_assert(Segue::Preset::clear_step(5) == 4);
-static_assert(Segue::Preset::clear_step(42) == 34);
-static_assert(Segue::Preset::clear_step(65535) == 52428);
+static_assert(Segue::Preset::clear_step(42) == 22);
+static_assert(Segue::Preset::clear_step(65535) == 32769);
 static_assert(!Segue::Preset::freezes_outgoing(Segue::Preset::Snap{}));
 static_assert(!Segue::Preset::freezes_outgoing(Segue::Preset::Melt{0}));
 static_assert(!Segue::Preset::valid_polar(Segue::Preset::Melt{4}));
@@ -1175,7 +1175,7 @@ inline void test_polar_dispatch_and_handoff() {
   hs_test::reset_globals();
   HS_EXPECT_EQ(Segue::Preset::polar_progress(6, 42, math::ease_out_elastic),
                1.0f);
-  HS_EXPECT_EQ(Segue::Preset::polar_progress(35, 42, math::ease_out_elastic),
+  HS_EXPECT_EQ(Segue::Preset::polar_progress(26, 42, math::ease_out_elastic),
                1.0f);
   PolarProbe probe;
   HS_EXPECT_TRUE(probe.start_document_transition(0, 1));
@@ -1194,14 +1194,14 @@ inline void test_polar_dispatch_and_handoff() {
     probe.tick();
     HS_EXPECT_EQ(probe.transition.elapsed_frames, step);
     HS_EXPECT_EQ(probe.transition.descent(),
-                 step > 2 && step < 34 ? float(step - 2) / 32 : 0.0f);
-    HS_EXPECT_EQ(probe.getPresetIndex(), size_t(step >= 34));
-    HS_EXPECT_EQ(probe.adoptions, int(step >= 34));
-    HS_EXPECT_EQ(probe.releases, int(step >= 34));
-    HS_EXPECT_EQ(probe.envelope, step < 34 ? 1.0f : float(step - 34) / 8);
+                 step > 2 && step < 42 ? float((step - 2) % 20) / 20 : 0.0f);
+    HS_EXPECT_EQ(probe.getPresetIndex(), size_t(step >= 22));
+    HS_EXPECT_EQ(probe.adoptions, int(step >= 22));
+    HS_EXPECT_EQ(probe.releases, int(step >= 22));
+    HS_EXPECT_EQ(probe.envelope, step == 22 ? 0.0f : 1.0f);
     HS_EXPECT_EQ(probe.transition.active, step < 42);
-    HS_EXPECT_EQ(Timeline::event_count(), 1 + int(step <= 34) + int(step < 42));
-    if (step <= 34) {
+    HS_EXPECT_EQ(Timeline::event_count(), 1 + int(step <= 22) + int(step < 42));
+    if (step <= 22) {
       HS_EXPECT_EQ(probe.ticks, 1);
       HS_EXPECT_EQ(Timeline::frame(), 1u);
       HS_EXPECT_EQ(probe.delayed, 0);
@@ -1215,13 +1215,11 @@ inline void test_polar_dispatch_and_handoff() {
     HS_EXPECT_EQ(probe.ticks, initial + 1 + step);
     HS_EXPECT_EQ(probe.transition.elapsed_frames, step);
     HS_EXPECT_EQ(probe.transition.descent(),
-                 step > 2 && step < 10
-                     ? math::ease_in_out_sin(float(step - 2) / 8)
+                 step > 2 && step < 12
+                     ? math::ease_in_out_sin(float((step - 2) % 5) / 5)
                      : 0.0f);
-    HS_EXPECT_EQ(probe.envelope,
-                 step < 10 ? 1.0f
-                           : math::ease_in_out_sin(float(step - 10) / 2));
-    HS_EXPECT_EQ(probe.adoptions, 1 + int(step >= 10));
+    HS_EXPECT_EQ(probe.envelope, step == 7 ? 0.0f : 1.0f);
+    HS_EXPECT_EQ(probe.adoptions, 1 + int(step >= 7));
   }
 }
 

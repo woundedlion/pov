@@ -191,14 +191,14 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
         require((peakChannelDifference(frames[0], frames[2]) === 0) === frozen,
           `${segue} outgoing motion differs from the selected policy`);
         require(frames[3].some(Boolean) && peakChannelDifference(frames[2], frames[3]) > 0 &&
-          !frames[6].some(Boolean) && frames[7].some(Boolean) && frames[8].some(Boolean),
+          !frames[5].some(Boolean) && frames[6].some(Boolean) && frames[7].some(Boolean) && frames[8].some(Boolean),
           `Unexpected ${segue} descent or handoff`);
         preview.edges[0].easing = 'EASE_IN_OUT_SIN';
         restore();
         for (let frame = 0; frame <= 3; ++frame) write(frame);
         require(peakChannelDifference(frames[3], draw()) > 0, `${segue} ignored easing during descent`);
         preview.edges[0].easing = 'LINEAR';
-        for (const step of [3, 6, 7]) {
+        for (const step of [3, 5, 6, 7]) {
           restore();
           for (let frame = 0; frame <= step; ++frame) write(frame);
           require(peakChannelDifference(frames[step], draw()) === 0,

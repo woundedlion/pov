@@ -1579,13 +1579,13 @@ test('polar evaluation hands off on the clear step for live and frozen motion', 
     edge.easing = 'EASE_IN_OUT_SIN';
     assert.equal(compile(exportShaderDocumentJson(document)).preset_bank.edges[0].easing, edge.easing);
     assert.equal(sample(10).easing, edge.easing);
-    assert.equal(sample(34).opacity, 0);
-    assert.equal(sample(36).opacity, applyEasing(edge.easing, 0.25));
+    assert.equal(sample(22).opacity, 0);
+    assert.equal(sample(23).opacity, 1);
     assert.equal(sample(42).opacity, 1);
     edge.easing = 'LINEAR';
     edge[field] = 0.25;
     assert.equal(compile(exportShaderDocumentJson(document)).preset_bank.edges[0][field], 0.25);
-    for (const [duration, clear] of [[5, 4], [42, 34], [65535, 52428]]) {
+    for (const [duration, clear] of [[5, 4], [42, 22], [65535, 32769]]) {
       edge.duration = duration;
       for (const freeze of [true, false]) {
         edge.freeze_outgoing = freeze;
@@ -1597,7 +1597,7 @@ test('polar evaluation hands off on the clear step for live and frozen motion', 
           assert.equal(frame[field], edge[field]);
           assert.equal(frame.adopted, step >= clear);
           assert.equal(frame.eased_progress, Math.fround(step / duration));
-          assert.equal(frame.opacity, step < clear ? 1 : Math.fround((step - clear) / (duration - clear)));
+          assert.equal(frame.opacity, step === clear ? 0 : 1);
           assert.deepEqual(frame.values, bank.presets[step < clear ? 0 : 1].values);
         }
       }
