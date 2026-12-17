@@ -344,6 +344,30 @@ south pole without reflection, wrap or accumulation on the last LED.
 In the ideal mapping treat a pole as one location, with a shared release
 at the north pole. Force the final descent step to exact black.
 
+### Baked noise and storage
+
+Use the engine's [sphere noise](../../core/pattern/noise.h) and
+[signed scalar cube](../../core/pattern/sphere_lut.h) for coherent motion.
+The field supplies a fixed spatial pattern. Only the displacement changes
+with time. Use the same recipe, layout version and bytes on every board and
+in the simulator. Vary the pattern between preset edges by a seed-derived
+longitude rotation, fixed throughout the departure.
+
+`Pattern::SphereLutView` borrows its data. Its signed-byte layout contains
+6 × 24 × 24 = 3,456 bytes. `SphereBakeCache` tracks the identity of a
+caller-owned bake. [Modulation](../../core/render/pullback/modulation.h)
+allocates such tables only for eligible resources. An arbitrary preset
+cannot assume it owns a spare table.
+
+Reuse an immutable matching bake if available. Otherwise the proposed
+Melt implementation generates one shared, read-only cube in flash with
+`prepare_sphere_lut<Pattern::SphereNoise>` at build time. Start with a
+fixed seed of 1337, scale 6, simplex basis, zero contrast, phase and speed.
+Use the existing seam handling and quantization. Never overwrite a live
+palette or modulation table, allocate a cube per effect, or rebake during
+the departure. Keep only the rotation offset in control state. Verify
+flash placement and absence of a RAM copy on device.
+
 ### Crumble
 
 Use [scalar noise](../../core/math/scalar_noise.h)'s stateless `hash01`
@@ -365,6 +389,17 @@ the northernmost grain has reached u = 0.30. The front outruns the grains,
 so they remain visible. Once released, each travels π radians per descent
 duration, 90 degrees per second at the default cadence. Keep the seed
 constant across frames, segments, pause and preview seeks.
+
+Skip noise entirely when its amplitude is zero. With b = noise × bound,
+a grain is still stationary when t ≤ 0.60u − b. It has certainly drained
+when t ≥ 0.60u + b + 1 − u. Both decisions can precede the hash.
+
+The cube's four-tap interpolation correlates adjacent pixels. For a
+clumpier breakup, compare a bounded mixture of the cube sampled at the
+original physical direction and the independent grain hash. Use equal
+weights for the first visual trial. Keep the pure hash as the independent
+grain reference. Neither route changes the release bounds or speed.
+There is no new authored control for the comparison.
 
 ### Restrict work to the destination band
 
@@ -442,15 +477,15 @@ Reuse the northward lookup direction of
 Evaluate the warp against the frozen source at absolute progress. Recursive
 sampling would blur details and carry color past the intended endpoint.
 
-Build a smooth periodic flow field from `value_noise_2d` sampled around a
-circle at longitude θ. Use the engine trig table. For a starting profile,
-blend two scales with the same fixed edge seed and a separate stream for
-the second octave. The formula below specifies a family of vertical affine
-maps, one per longitude. The inverse has a positive denominator everywhere.
+Sample one equatorial ring of the baked cube. For global column x, take
+θ′ from the engine trig table at (x + seed offset) modulo W. This gives
+continuous variation around the longitude seam. Sample once per owned
+column per draw, then reuse the same flow for every row of that meridian.
+The offset moves only the flow pattern. Shade the image at its original θ.
 
 ```text
-n(r, s) = value_noise_2d(r × cos θ, r × sin θ, s)
-flow    = (0.75 × n(4, seed) + 0.25 × n(11, seed + 1))²
+n       = sample_sphere_lut(cube, (cos θ′, 0, sin θ′))
+flow    = clamp(0.5 + 0.5 × n, 0, 1)²
 d       = t ^ (1.25 + viscosity) × (1 + 2.65 × flow)
 u_out   = d + (1 + 1.5 × d) × u_source
 u_read  = (u_out − d) / (1 + 1.5 × d)
@@ -516,7 +551,15 @@ intermediate image. At t = 0 use the normal unwarped draw for exact parity.
    redraws and that release resumes without a double step. Test saturation,
    admission inside callbacks, clear, cancellation and immediate re-arm.
    Test a trail with no new records and a sprite with no new emissions.
-6. Measure hold setup, peak live descent per segment, target adoption,
+6. Verify a stable seed across pause, seek and board boundaries. Check the
+   cube seams, the zero-noise bypass and the two early decisions against
+   the full release formula. Compare Melt's baked ring with procedural
+   `value_noise_2d` on a circle. Compare Crumble with noise off, hash only
+   and the mixed field. Record noise cost separately from coordinate tests,
+   frozen shader evaluation and blending. A cube projection and four byte
+   reads may cost more than a single integer hash. Use measured peak frame
+   time and visual quality to select the shipping path.
+7. Measure hold setup, peak live descent per segment, target adoption,
    fade-in and steady spills per affected preset on hardware. Count grain
    tests, shaded contributors and blended taps separately. Compare with
    ordinary clipped rendering at the same cadence. Record RAM1 code and
