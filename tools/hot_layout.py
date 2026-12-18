@@ -1404,7 +1404,10 @@ def group_branch_advance(program, order, alignments, start):
     trial = order.copy()
     trial[i:j + 2] = order[j:j + 2] + order[i:j]
     trial[b:b + 3] = [event]
-    trial[a:a + 1] = order[b:b + 3]
+    # Keep the original dispatch section's ABI alignment gap unchanged.
+    previous = planned_end(program, order[:a], alignments, start)
+    gap = _align(previous, alignments[event]) - previous
+    trial[a:a + 1] = ([gap] if gap else []) + order[b:b + 3]
     if planned_end(program, trial, alignments, start) != planned_end(program, order, alignments, start):
         raise LayoutError("unexpected change in the branch layout extent")
     order[:] = trial
