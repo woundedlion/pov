@@ -1307,6 +1307,39 @@ For a cached build, pass the directory from `bash tools/fw_cache.sh get phantasm
 to `layout_audit.py capture`. The command verifies the clean Git tree and
 the cached ELF, map and HEX hashes. Rebuild older entries missing a map hash.
 
+**Full-image qualification**
+
+Build a clean revision with `bash tools/fw_cache.sh build phantasm`. Use the
+directory printed by `bash tools/fw_cache.sh get phantasm` for CACHE. The
+following command checks paired captures without uploading firmware.
+
+```
+python tools/qualify_phantasm.py verify --image CACHE --evidence CAPTURES --output report.json
+```
+
+CAPTURES contains two `full-sweep-PORT.log` files with corresponding
+`.run.log` upload transcripts and `_image` folders. Reuse requires an
+identical HEX. The JSON reports the checkout, cache build and original
+measurement revisions separately. It requires two distinct boards, segment
+0 at 480 RPM, complete disjoint playlist coverage, matching provenance and
+captured artifacts, contiguous live frames and positive setup margins.
+Every peak must be strictly below 60 ms and there must be zero spills.
+
+For changed firmware, validate the two sweep halves and their private
+cache copies before requesting device time.
+
+```
+python tools/qualify_phantasm.py run --image CACHE --evidence NEW_DIR --output report.json --ports COM3 COM4 --dry-run
+```
+
+Dry run stops before device locking or upload. With both devices available,
+remove `--dry-run` to flash and capture the full shipping image in parallel
+under the normal device locks. Choose a new evidence directory for each
+attempt. The runner checks the staged HEX, ELF and map digests before upload.
+It leaves the candidate on the boards. Restore the approved firmware through
+the normal uploader after experimental runs. A timing failure returns 1 with
+per-effect measurements. Invalid or incomplete evidence returns 2.
+
 The `bench` environment runs the stationary colour diagnostic. `just bench` builds
 and uploads it under the per-board device lock; set `HS_TEENSY_PORT=COMn` to
 select a board when several are attached. It is a diagnostic image without a
@@ -2017,6 +2050,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── profile_one.sh / profile_sweep.sh  Full-image Phantasm capture and playlist sweep
 │   ├── profile_standalone_legacy.sh      Historical single-effect build diagnostics
 │   ├── profile_islamic_big.sh  Focused profiling loop for IslamicStars' largest mesh
+│   ├── qualify_phantasm.py     Verify or collect a paired full-image Phantasm qualification
 │   ├── profile_capture.py      Serial capture of the profiling image's readout
 │   ├── profile_envdump.py      Omit host process variables from build captures
 │   ├── profile_clock.h           Interrupt-matched wall and cycle clock samples

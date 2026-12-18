@@ -63,10 +63,32 @@ cleanup() {
   hs_tree_release
 }
 hs_exit_traps cleanup
-acquire_tree_lock "$((timeout + 900))"
-hs_fw_cache_build phantasm
-if [[ -n $HS_FW_ENTRY ]]; then
-  hs_fw_stage_image "$HS_FW_ENTRY" phantasm "$HS_FW_KEY"
+if [[ -n ${HS_PROFILE_PINNED_IMAGE:-} ]]; then
+  # Paired sweeps stage independently from a verified cache without writing build outputs.
+  hs_fw_stage_image "$HS_PROFILE_PINNED_IMAGE" phantasm "${HS_PROFILE_PINNED_KEY:?}"
+  [[ $(git rev-parse HEAD) == "${HS_PROFILE_PINNED_SOURCE:?}" ]] || {
+    echo "Pinned source changed before the sweep." >&2
+    exit 2
+  }
+  for ext in hex elf map; do
+    expected="HS_PROFILE_EXPECTED_${ext^^}"
+    actual=$(sha256sum "$HS_FW_IMAGE/firmware.$ext" | cut -d ' ' -f1)
+    [[ $actual == "${!expected:?}" ]] || {
+      echo "Pinned $ext changed before the sweep." >&2
+      exit 2
+    }
+  done
+  if [[ ${HS_PROFILE_VALIDATE_ONLY:-0} == 1 ]]; then
+    echo "Validated $HS_TEENSY_PORT index=$index slots=$slots sha256=$HS_PROFILE_EXPECTED_HEX"
+    exit 0
+  fi
+else
+  [[ ${HS_PROFILE_VALIDATE_ONLY:-0} != 1 ]] || exit 2
+  acquire_tree_lock "$((timeout + 900))"
+  hs_fw_cache_build phantasm
+  if [[ -n $HS_FW_ENTRY ]]; then
+    hs_fw_stage_image "$HS_FW_ENTRY" phantasm "$HS_FW_KEY"
+  fi
 fi
 out=${HS_PROFILE_OUT:-build/prof/${effect,,}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_full.log}
 artifact=${out%.log}_image

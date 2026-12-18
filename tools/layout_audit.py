@@ -115,8 +115,10 @@ def cached_image(image, root):
 
     fields = {}
     for line in (image / "meta").read_text(encoding="utf-8").splitlines():
+        if line.startswith("PLATFORMIO_") and line.partition("=")[2]:
+            raise ValueError("custom PlatformIO flags in shipping cache")
         key, _, value = line.partition(" ")
-        if key in {"commit", "tree", "env", "hex_sha256", "elf_sha256", "map_sha256"}:
+        if key in {"key", "commit", "tree", "env", "hex_sha256", "elf_sha256", "map_sha256"}:
             if key in fields:
                 raise ValueError(f"duplicate cache field {key}")
             fields[key] = value
