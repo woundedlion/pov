@@ -179,13 +179,13 @@ test('departure policy kinds must be parallel', () => {
   assert.throws(() => departureLiteral(bank, bank.edges[0].from, { ...document.descriptor, path_policies: policies }), /policy kind/);
 });
 
-test('Knotwork keeps only Crumble and Collapse at authored durations', async () => {
+test('Knotwork cycles Collapse, Crumble and Melt at authored durations', async () => {
   const { preset_bank: bank, descriptor } = JSON.parse(
     await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
   const expected = [
     'Collapse{12, math::ease_in_out_sin}',
     'Crumble{80, 0.65f}',
-    'Collapse{12, math::ease_in_out_sin}',
+    'Melt{80, 0.55f}',
   ];
   const { generated_order: order } = bank.choreography;
   assert.equal(bank.edges.length, order.length);

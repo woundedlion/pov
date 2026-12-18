@@ -12,6 +12,17 @@ from elf32 import read_sections
 import hot_layout as hl
 
 
+def _veneer_name(f, islands):
+    """Distinguish equal linker symbols reached through separate flash islands."""
+    if len(islands) <= 1:
+        return f.name
+    containing = [s.name for s in islands if s.address <= f.address
+                  and f.address + f.size <= s.address + s.size]
+    if len(containing) != 1:
+        raise hl.LayoutError(f"ambiguous flash stub island for {f.name}")
+    return containing[0] + "|" + f.name
+
+
 def manifest(program, hot, symbols, elf, playlist):
     """Record final flash inputs, linker veneers and their reachable consumers."""
     blob = Path(elf).read_bytes()
@@ -57,9 +68,12 @@ def manifest(program, hot, symbols, elf, playlist):
     for s in program.sections:
         if s.output == hl.FLASH_OUTPUT and s.origin.path != "linker stubs":
             record(inputs, hl.input_name(s.key), s.address, s.size, owners[s.key])
+    islands = [s for s in program.sections
+               if s.output == hl.FLASH_OUTPUT and s.origin.path == "linker stubs" and s.size]
     for f in program.functions:
         if program.kind[f.address] == hl.VENEER and flash[0] <= f.address < flash[0] + flash[1]:
-            record(veneers, f.name, f.address, f.size, callers[f.address])
+            name = _veneer_name(f, islands)
+            record(veneers, name, f.address, f.size, callers[f.address])
     gates = {effect: sorted(map(hl.input_name, members.gated)) for effect, members in hot.items()}
     return dict(schema=1, playlist=playlist, regions=regions, inputs=inputs,
                 veneers=veneers, gates=gates)

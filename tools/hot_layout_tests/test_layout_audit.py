@@ -7,7 +7,28 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
-from layout_audit import compare
+from layout_audit import _veneer_name, compare
+
+
+class FlashIslands(unittest.TestCase):
+    def setUp(self):
+        self.name = "___Z6helperv_veneer"
+        self.text = hl.Section(hl.FLASH_OUTPUT, ".text.draw.__stub", hl.Origin("linker stubs"), 100, 16)
+        self.fini = hl.Section(hl.FLASH_OUTPUT, ".fini.__stub", hl.Origin("linker stubs"), 200, 16)
+
+    def key(self, address, *islands):
+        return _veneer_name(hl.Function(self.name, address, 8), islands)
+
+    def test_distinguishes_duplicate_names_without_encoding_their_addresses(self):
+        self.assertEqual(self.key(100, self.text), self.name)
+        self.assertEqual(self.key(100, self.text, self.fini), self.key(108, self.fini, self.text))
+        self.assertNotEqual(self.key(100, self.text, self.fini), self.key(200, self.text, self.fini))
+
+    def test_refuses_unknown_or_ambiguous_islands(self):
+        with self.assertRaises(hl.LayoutError):
+            self.key(112, self.text, self.fini)
+        with self.assertRaises(hl.LayoutError):
+            self.key(108, self.text, self.text)
 
 
 class LayoutAudit(unittest.TestCase):

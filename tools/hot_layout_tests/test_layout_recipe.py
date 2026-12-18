@@ -7,6 +7,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -86,11 +87,89 @@ class Recipe(unittest.TestCase):
         self.assertEqual(result[2], [])
         self.assertIn("requalify", result[3])
 
+    def phase(self):
+        self.policy["departure"] = dict(
+            effect="Alpha", shared_shader="Beta",
+            inputs={k: vals[:3] for k, vals in self.policy["inputs"].items()},
+            bundle=["b", "a"], tail=["c"])
+        return self.policy["departure"]
+
+    def test_departure_expansion_preserves_alignment_and_original_gate(self):
+        a, b, c = self.keys.values()
+        phase = self.phase()
+        group = hl.EffectHotSet("Alpha", [(0, a), (0, b), (1, c)], [a, b, c])
+        self.program.count_budget = lambda g: hl.Program.count_budget(self.program, g)
+        with mock.patch.object(hl, "plan_layout", return_value=([b], [])) as plan, \
+                mock.patch.object(hl, "apply_recipe", return_value=([b], [], [], "applied")):
+            result = hl.phase_order(self.program, {"Alpha": group}, {}, [], self.align, 4, phase)
+        self.assertEqual(result[:3], ([4, b, a], [c], []))
+        self.assertEqual(group.gated, [a, b, c])
+        self.assertEqual(plan.call_args.args[1]["Alpha"].gated, [])
+        self.assertEqual(self.program.by_key[b].size, 4)
+        self.assertEqual(self.align[b], 4)
+
+    def test_departure_rejects_shared_or_repeated_sections(self):
+        a = self.keys["a"]
+        other = hl.EffectHotSet("Other", [(0, a)], [a])
+        phase = self.phase()
+        with self.assertRaises(hl.RecipeDrift):
+            hl.phase_order(self.program, {"Other": other}, {}, [], self.align, 0, phase)
+        phase["tail"] = ["a"]
+        with self.assertRaises(hl.LayoutError):
+            hl.phase_order(self.program, {}, {}, [], self.align, 0, phase)
+
+    def render_policy(self):
+        inputs = self.policy["inputs"]
+        return dict(effect="Alpha", roles={k: v[:2] + [["Alpha"]] for k, v in inputs.items()},
+                    before=["a", "b", "c"], after=["b", "c", "a"])
+
+    def render_order(self, interval, extra=None):
+        order = list(self.keys.values())
+        hot = hl.EffectHotSet("Alpha", [(0, k) for k in order], list(order))
+        groups = {"Alpha": hot, **(extra or {})}
+        hl.phase_intervals(self.program, groups, order, self.align, 0, [interval])
+        return order
+
+    def test_private_render_permutation_keeps_occupied_span(self):
+        a, b, c = self.keys.values()
+        self.assertEqual(self.render_order(self.render_policy()), [b, c, a])
+        with self.assertRaises(hl.RecipeDrift):
+            self.render_order(dict(self.render_policy(), after=["b", "a", "c"]))
+
+    def test_render_permutation_rejects_changed_or_shared_sections(self):
+        a = self.keys["a"]
+        other = hl.EffectHotSet("Beta", [(0, a)], [])
+        with self.assertRaises(hl.RecipeDrift):
+            self.render_order(self.render_policy(), {"Beta": other})
+        changed = self.render_policy()
+        changed["roles"]["a"][2] = []
+        with self.assertRaises(hl.RecipeDrift):
+            self.render_order(changed)
+        with self.assertRaises(hl.LayoutError):
+            self.render_order(dict(self.render_policy(), after=["b", "b", "a"]))
+        with self.assertRaises(hl.RecipeDrift):
+            self.render_order(dict(self.render_policy(), before=["b", "c", "a"]))
+
     def test_checked_in_order_is_a_permutation(self):
         policy = json.loads((TOOLS / "phantasm_layout.json").read_text(encoding="utf-8"))
         for side in ("before", "after"):
             self.assertCountEqual(list(policy["inputs"]),
                                   [k for group in policy["intervals"] for k in group[side]])
+
+    def test_trial_recipe_path_reaches_departure_placement(self):
+        a, b, c = self.keys.values()
+        self.phase()
+        group = hl.EffectHotSet("Alpha", [(0, a), (0, b), (1, c)], [a, b, c])
+        self.program.count_budget = lambda g: hl.Program.count_budget(self.program, g)
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = Path(tmp) / "trial_recipe.json"
+            trial.write_text(json.dumps(self.policy), encoding="utf-8")
+            with mock.patch.object(hl, "plan_layout", return_value=([b], [])), \
+                    mock.patch.object(hl, "apply_recipe", return_value=([b], [], [], "applied")) as apply:
+                result = hl.measured_order(self.program, {"Alpha": group}, {}, [], self.align, 4,
+                                           recipe_path=trial)
+        self.assertEqual(result[:3], ([4, b, a], [c], []))
+        self.assertEqual(apply.call_args.kwargs, {"recipe_path": trial})
 
     def test_trial_recipe_path_applies_without_touching_default(self):
         default_recipe = TOOLS / "phantasm_layout.json"
