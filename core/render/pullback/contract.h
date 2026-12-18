@@ -220,7 +220,7 @@ struct FieldSample {
   float path_length; ///< Accumulated path length.
 };
 
-/** @brief Rank-2 carrier with up to three optional Q16 underlay layers. */
+/** @brief Rank-2 carrier with up to two optional Q16 underlay layers. */
 struct LayeredFieldSample : FieldSample {
   uint16_t under_value_q16 = 0; ///< Optional underlay value in [0, 65535].
   uint16_t under_coverage_q16 =
@@ -237,14 +237,6 @@ struct LayeredFieldSample : FieldSample {
   uint16_t under2_trans1_q16 = 65535;
   /// Equal-height blend factor in [0, 65535]; 65535 when height-ordered.
   uint16_t top_z_blend_q16 = 65535;
-  uint16_t under3_value_q16 = 0;    ///< Third underlay field value.
-  uint16_t under3_coverage_q16 = 0; ///< Third underlay coverage.
-  uint16_t under3_trans0_q16 =
-      65535; ///< Third underlay transmission from primary.
-  uint16_t under3_trans1_q16 =
-      65535; ///< Third underlay transmission from first underlay.
-  uint16_t under3_trans2_q16 =
-      65535; ///< Third underlay transmission from second underlay.
 
   /** @brief Default-constructs a zero-underlay sample. */
   constexpr LayeredFieldSample() = default;
@@ -272,16 +264,11 @@ struct LayeredFieldSample : FieldSample {
 
   /** @return Whether any non-zero underlay layer is carried. */
   HS_HOT_INLINE constexpr bool has_underlay() const {
-    return under_coverage_q16 != 0u || under2_coverage_q16 != 0u ||
-           under3_coverage_q16 != 0u;
+    return under_coverage_q16 != 0u || under2_coverage_q16 != 0u;
   }
   /** @return Whether a non-zero second underlay layer is carried. */
   HS_HOT_INLINE constexpr bool has_underlay2() const {
     return under2_coverage_q16 != 0u;
-  }
-  /** @return Whether a non-zero third underlay layer is carried. */
-  HS_HOT_INLINE constexpr bool has_underlay3() const {
-    return under3_coverage_q16 != 0u;
   }
   /** @return Underlay field value in [0, 1]. */
   HS_HOT_INLINE float under_value() const {
@@ -310,26 +297,6 @@ struct LayeredFieldSample : FieldSample {
   /** @return Second underlay crossing transmission from first underlay in [0, 1]. */
   HS_HOT_INLINE float under2_trans1() const {
     return static_cast<float>(under2_trans1_q16) * Q16_TO_UNIT;
-  }
-  /** @return Third underlay field value in [0, 1]. */
-  HS_HOT_INLINE float under3_value() const {
-    return static_cast<float>(under3_value_q16) * Q16_TO_UNIT;
-  }
-  /** @return Third underlay alpha coverage in [0, 1]. */
-  HS_HOT_INLINE float under3_coverage() const {
-    return static_cast<float>(under3_coverage_q16) * Q16_TO_UNIT;
-  }
-  /** @return Third underlay crossing transmission from primary in [0, 1]. */
-  HS_HOT_INLINE float under3_trans0() const {
-    return static_cast<float>(under3_trans0_q16) * Q16_TO_UNIT;
-  }
-  /** @return Third underlay crossing transmission from first underlay in [0, 1]. */
-  HS_HOT_INLINE float under3_trans1() const {
-    return static_cast<float>(under3_trans1_q16) * Q16_TO_UNIT;
-  }
-  /** @return Third underlay crossing transmission from second underlay in [0, 1]. */
-  HS_HOT_INLINE float under3_trans2() const {
-    return static_cast<float>(under3_trans2_q16) * Q16_TO_UNIT;
   }
   /** @return Equal-height blend factor in [0, 1]; 1 when height-ordered. */
   HS_HOT_INLINE float top_z_blend() const {

@@ -621,42 +621,6 @@ inline void test_shader_chain_palette_gap_knotwork() {
   }
 }
 
-/** @brief A palette gap can reveal the deepest strand at a four-ribbon crossing. */
-inline void test_shader_chain_palette_gap_four_ribbons() {
-  using WB = ShaderChainWhiteBox;
-  using Model = In::Op::SampleSphericalKnotwork;
-  reset_globals();
-  WB::FX effect;
-  prepare_palette_gap(effect);
-  constexpr float GAP = 0.1f;
-  constexpr float PHASE = 0.15f;
-  const ShaderChainParameterWrite writes[] = {
-      {"colorize.mapping-gap", GAP}, {"colorize.mapping-phase", PHASE}};
-  HS_EXPECT_EQ(effect.update_parameters(writes), ParamSetResult::APPLIED);
-  const auto ctx = WB::frame_context(effect);
-  WB::program(effect).prepare(ctx);
-
-  auto source = std::make_unique<Model::State>();
-  const auto params =
-      ::Knotwork<96, 20>::preset(1).params.template get<"source">();
-  const auto prepared = Model::prepare({}, params, *source);
-  auto cache = std::make_unique<Pattern::SphereKnotwork::MetricSlots<1>>();
-  const auto &metrics = cache->prepare(prepared);
-  const auto dir =
-      math::Vector{-0.8227470f, -0.2449096f, -0.5129393f}.normalized();
-  const auto sample = PB::Source::sample_strands(
-      {dir, 0.0f}, prepared, &metrics,
-      [](float, const Fragment &fragment) { return fragment.v0; });
-  for (float value :
-       {sample.value, sample.under_value(), sample.under2_value()})
-    HS_EXPECT_EQ(PB::Color::palette_mapping_gap_alpha(value, 1.0f, PHASE, GAP),
-                 0.0f);
-  HS_EXPECT_GT(sample.under3_coverage(), 0.95f);
-  const auto rendered = run_entry<Color4>(WB::program(effect), ctx,
-                                          WB::colorize_index(effect), sample);
-  HS_EXPECT_NEAR(rendered.alpha, sample.under3_coverage(), 1.0e-5f);
-}
-
 /** @brief Gap snapshots default legacy widths to zero and modulation preserves transparency. */
 inline void test_shader_chain_palette_gap_restore() {
   using WB = ShaderChainWhiteBox;

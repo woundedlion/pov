@@ -38,13 +38,6 @@ struct Sample {
   float under2_trans1 = 1.0f;
   /// Equal-height blend factor in [0, 1]; 1 for height-ordered crossings.
   float top_z_blend = 1.0f;
-  float under3_value = 0.0f;    ///< Third underlay field value in [0, 1].
-  float under3_coverage = 0.0f; ///< Third underlay alpha coverage in [0, 1].
-  float under3_trans0 = 1.0f; ///< Third underlay transmission from foreground.
-  float under3_trans1 =
-      1.0f; ///< Third underlay transmission from first underlay.
-  float under3_trans2 =
-      1.0f; ///< Third underlay transmission from second underlay.
 };
 
 /** @brief Applies palette-relative ribbon trim.

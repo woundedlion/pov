@@ -288,8 +288,7 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
         // for both endpoints and skip the second lookup when only one is live.
         const auto &first = fraction >= 1.0f ? b : a;
         const auto &last = fraction <= 0.0f ? a : b;
-        if (!sample.has_underlay3() &&
-            b.brightness_envelope == BrightnessEnvelope::NONE &&
+        if (b.brightness_envelope == BrightnessEnvelope::NONE &&
             b.opacity_low == 1.0f && b.opacity_high == 1.0f &&
             first.palette->constant_alpha() == 1.0f &&
             last.palette->constant_alpha() == 1.0f &&

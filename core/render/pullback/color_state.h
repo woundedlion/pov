@@ -315,7 +315,8 @@ shade_opaque_pair(const LayeredFieldSample &sample,
                 alpha);
 }
 
-/** @brief Maps a layered field sample to a composited color and palette coordinate.
+/** @brief Maps a two- or three-layer field sample to a composited color
+ *         and its palette coordinate.
  * @param sample Layered field sample with positive underlay coverage.
  * @param state Palette controls and resources.
  * @return Straight-alpha composite of foreground over underlays. */
@@ -348,12 +349,6 @@ shade_layered_palette(const LayeredFieldSample &sample,
                 ? composite_equal_height(acc, under2, sample.top_z_blend())
                 : composite_over(acc, under2);
     }
-    if (sample.has_underlay3() && acc.alpha < 1.0f) {
-      Color4 under3 = state.palette->get(sample.under3_value());
-      under3.alpha *= sample.under3_coverage() * sample.under3_trans0() *
-                      sample.under3_trans1() * sample.under3_trans2();
-      acc = composite_over(acc, under3);
-    }
     return {acc, sample.value};
   }
   const auto top_map = map_layer(sample.value, state);
@@ -373,8 +368,7 @@ shade_layered_palette(const LayeredFieldSample &sample,
   }
 
   float under_palette_alpha = 0.0f;
-  if (sample.under_coverage_q16 != 0u || sample.under2_trans1_q16 < 65535u ||
-      sample.under3_trans1_q16 < 65535u) {
+  if (sample.under_coverage_q16 != 0u || sample.under2_trans1_q16 < 65535u) {
     const float uv = sample.under_value();
     const auto under_map = map_layer(uv, state);
     under_palette_alpha =
@@ -401,19 +395,16 @@ shade_layered_palette(const LayeredFieldSample &sample,
     }
   }
 
-  float under2_palette_alpha = 0.0f;
-  if (sample.has_underlay2() || sample.under3_trans2_q16 < 65535u) {
+  if (sample.has_underlay2()) {
     const float u2v = sample.under2_value();
     const float eff_trans0 = crossing_transmission(
         sample.coverage, top_palette_alpha, sample.under2_trans0());
     const float eff_trans1 = crossing_transmission(
         sample.under_coverage(), under_palette_alpha, sample.under2_trans1());
     const auto u2_map = map_layer(u2v, state);
-    const float u2_opacity =
-        hs::lerp(state.opacity_low, state.opacity_high, u2v);
-    under2_palette_alpha = u2_opacity * u2_map.alpha;
     const float u2_o = sample.under2_coverage() * eff_trans0 * eff_trans1 *
-                       u2_opacity * u2_map.alpha;
+                       hs::lerp(state.opacity_low, state.opacity_high, u2v) *
+                       u2_map.alpha;
     if (u2_o > 0.0f) {
       const float u2_g = brightness_envelope_gain(
           u2v, state.brightness_envelope, state.brightness_bottom,
@@ -425,30 +416,6 @@ shade_layered_palette(const LayeredFieldSample &sample,
       acc = (equal_top && sample.coverage <= 0.0f)
                 ? composite_equal_height(acc, under2, sample.top_z_blend())
                 : composite_over(acc, under2);
-    }
-  }
-
-  if (sample.has_underlay3() && acc.alpha < 1.0f) {
-    const float u3v = sample.under3_value();
-    const float eff_trans0 = crossing_transmission(
-        sample.coverage, top_palette_alpha, sample.under3_trans0());
-    const float eff_trans1 = crossing_transmission(
-        sample.under_coverage(), under_palette_alpha, sample.under3_trans1());
-    const float eff_trans2 = crossing_transmission(
-        sample.under2_coverage(), under2_palette_alpha, sample.under3_trans2());
-    const auto u3_map = map_layer(u3v, state);
-    const float u3_o =
-        sample.under3_coverage() * eff_trans0 * eff_trans1 * eff_trans2 *
-        hs::lerp(state.opacity_low, state.opacity_high, u3v) * u3_map.alpha;
-    if (u3_o > 0.0f) {
-      const float u3_g = brightness_envelope_gain(
-          u3v, state.brightness_envelope, state.brightness_bottom,
-          state.brightness_top);
-      Color4 under3 = state.palette->get(u3_map.coordinate);
-      under3.alpha *= u3_o;
-      if (u3_g != 1.0f)
-        under3.color = under3.color * u3_g;
-      acc = composite_over(acc, under3);
     }
   }
 

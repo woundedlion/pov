@@ -2918,11 +2918,12 @@ private:
                   z_blend};
         }
 
-        constexpr int MAX_LAYERS = 4;
-        int rep[MAX_LAYERS]{};
-        float val[MAX_LAYERS]{};
-        float cov[MAX_LAYERS]{};
-        uint16_t mask[MAX_LAYERS]{};
+        // Three or more overlapping lit strands: pack up to 3 distinct layers
+        // front-to-back with deferred pairwise crossing transmission.
+        int rep[3]{};
+        float val[3]{};
+        float cov[3]{};
+        uint16_t mask[3]{};
         int n = 0;
         for (int pos = 0; pos < order_len; ++pos) {
           const int i = order_idx[pos];
@@ -2938,7 +2939,7 @@ private:
           if (match >= 0) {
             cov[match] = cov[match] + a * (1.0f - cov[match]);
             mask[match] = static_cast<uint16_t>(mask[match] | (1u << i));
-          } else if (n < MAX_LAYERS) {
+          } else if (n < 3) {
             rep[n] = i;
             val[n] = v;
             cov[n] = a;
@@ -2968,24 +2969,16 @@ private:
         }
         const float z_blend = math::smooth_ramp(
             0.0f, 0.25f, fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
-        Sample result{val[0],
-                      cov[0],
-                      val[1],
-                      cov[1],
-                      layer_trans(1, 0),
-                      val[2],
-                      cov[2],
-                      layer_trans(2, 0),
-                      layer_trans(2, 1),
-                      z_blend};
-        if (n == MAX_LAYERS) {
-          result.under3_value = val[3];
-          result.under3_coverage = cov[3];
-          result.under3_trans0 = layer_trans(3, 0);
-          result.under3_trans1 = layer_trans(3, 1);
-          result.under3_trans2 = layer_trans(3, 2);
-        }
-        return result;
+        return {val[0],
+                cov[0],
+                val[1],
+                cov[1],
+                layer_trans(1, 0),
+                val[2],
+                cov[2],
+                layer_trans(2, 0),
+                layer_trans(2, 1),
+                z_blend};
       }
 
       // Cell-glow path: front-to-back max coverage across shadowed lit strands.
