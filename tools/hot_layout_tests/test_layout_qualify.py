@@ -1,0 +1,1403 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Three-control interval qualification, baseline ledger, and fresh acceptance tests."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+import hashlib
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
+from layout_audit import compare as compare_manifests  # noqa: E402
+import layout_qualify as lq  # noqa: E402
+import qualify_phantasm as qp  # noqa: E402
+
+
+def make_frames(end_frame: int, default_us: int, overrides: dict[int, int] | None = None) -> dict[int, int]:
+    """Build contiguous live frame durations `[2..end_frame]`."""
+    frames = {frame: default_us for frame in range(2, end_frame + 1)}
+    if overrides:
+        frames.update(overrides)
+    return frames
+
+
+def make_slot(
+    effect: str = "ForkFest",
+    slot_index: int = 0,
+    observed_predecessor: str = "boot",
+    *,
+    end_frame: int = 10,
+    default_us: int = 48_000,
+    overrides: dict[int, int] | None = None,
+    segment: int = 0,
+    rpm: int = 480,
+    mode: str = "standalone",
+    setup_us: int = 4_000,
+    margin_us: int = 50_000,
+    dma_overruns: int = 0,
+    complete: bool = True,
+) -> lq.SlotCapture:
+    """Build a synthetic `SlotCapture`."""
+    frames = make_frames(end_frame, default_us, overrides)
+    spills = sum(duration > lq.SPILL_WINDOW_US for duration in frames.values())
+    return lq.SlotCapture(
+        effect=effect,
+        slot_index=slot_index,
+        observed_predecessor=observed_predecessor,
+        segment=segment,
+        rpm=rpm,
+        mode=mode,
+        setup_us=setup_us,
+        margin_us=margin_us,
+        frames_by_number=frames,
+        spills=spills,
+        dma_overruns=dma_overruns,
+        window_us=setup_us + 500,
+        budget_us=setup_us + 500 + margin_us,
+        complete=complete,
+    )
+
+
+def make_run(
+    slots: list[lq.SlotCapture],
+    *,
+    hex_char: str = "b",
+    source_char: str = "a",
+    board_serial: str = "BOARD-1",
+    port: str = "COM3",
+    dma_overruns: int = 0,
+    seed: int | None = None,
+    run_order: int = 0,
+    complete: bool = True,
+) -> lq.HardwareRun:
+    """Build a synthetic `HardwareRun`."""
+    return lq.HardwareRun(
+        source_sha=source_char * 40,
+        hex_sha256=hex_char * 64,
+        slots=tuple(slots),
+        port=port,
+        board_serial=board_serial,
+        dma_overruns=dma_overruns,
+        seed=seed,
+        run_order=run_order,
+        complete=complete,
+    )
+
+
+class CaptureParsingAndIntervalTests(unittest.TestCase):
+    def setUp(self) -> None:
+        fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        self.root = Path(fixture.name)
+
+    def write_capture(
+        self,
+        name: str,
+        payload: str,
+        *,
+        source_sha: str = "a" * 40,
+        hex_sha256: str = "b" * 64,
+        port: str = "COM3",
+        serial: str = "SER-3",
+        with_receipt: bool = True,
+        crlf: bool = False,
+        extra_provenance: str = "",
+    ) -> Path:
+        path = self.root / name
+        full_text = (
+            payload
+            + f"profile provenance: source_sha={source_sha}\n"
+            + f"profile provenance: phantasm_hex_sha256={hex_sha256}\n"
+            + f"profile provenance: port={port}\n"
+            + extra_provenance
+        )
+        if crlf:
+            full_text = full_text.replace("\n", "\r\n")
+        path.write_bytes(full_text.encode("utf-8"))
+        if with_receipt:
+            receipt = (
+                f"Phantasm firmware {hex_sha256} from {source_sha}\n"
+                f"device: {port} serial={serial} location=usb\n"
+                f"firmware: firmware.hex sha256={hex_sha256}\n"
+                f"{payload}"
+                f"profile_capture: wrote {path.name} ({len(payload.splitlines())} lines)\n"
+            )
+            path.with_suffix(".run.log").write_text(receipt, encoding="utf-8")
+        return path
+
+    def test_raw_payload_digest_ignores_crlf_and_provenance_edits(self) -> None:
+        payload = (
+            "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
+            "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
+            "ft 45000 2\n"
+            "build idx=1 build=30 window=40 budget=100 margin=60 us\n"
+        )
+        first = self.write_capture("first.log", payload, port="COM3", with_receipt=False)
+        second = self.write_capture(
+            "copied.log",
+            payload,
+            port="COM4",
+            with_receipt=False,
+            crlf=True,
+            extra_provenance="profile provenance: note=renamed\n",
+        )
+        self.assertNotEqual(qp.digest(first), qp.digest(second))
+        self.assertEqual(
+            lq.raw_payload_digest(first.read_text(encoding="utf-8")),
+            lq.raw_payload_digest(second.read_text(encoding="utf-8")),
+        )
+
+    def test_parse_hardware_capture_tracks_boot_and_contiguous_predecessors(self) -> None:
+        roster = ["Knotwork", "ForkFest", "AshCloud"]
+        payload = (
+            "profile selected index=1 segment=0 role=standalone rows=3 rpm=480\n"
+            "build idx=1 build=400 window=450 budget=1000 margin=550 us\n"
+            "ft 51000 2\n"
+            "ft 52000 3\n"
+            "build idx=2 build=300 window=350 budget=1000 margin=650 us\n"
+            "ft 49000 2\n"
+            "ft 63000 3\n"
+            "build idx=0 build=200 window=250 budget=1000 margin=750 us\n"
+            "ft 41000 2\n"
+            "build idx=1 build=100 window=150 budget=1000 margin=850 us\n"
+        )
+        path = self.write_capture("sweep.log", payload, serial="TEENSY-A")
+        run = lq.parse_hardware_capture(path, roster, seed=7, run_order=3)
+        self.assertEqual(run.board_serial, "TEENSY-A")
+        self.assertEqual(run.port, "COM3")
+        self.assertEqual(run.seed, 7)
+        self.assertEqual(run.run_order, 3)
+        self.assertIsNotNone(run.receipt_sha256)
+        self.assertEqual(
+            [(slot.slot_index, slot.effect, slot.observed_predecessor, slot.spills) for slot in run.slots],
+            [
+                (1, "ForkFest", "boot", 0),
+                (2, "AshCloud", "ForkFest", 1),
+                (0, "Knotwork", "AshCloud", 0),
+            ],
+        )
+
+    def test_parse_hardware_capture_rejects_missing_closing_row_or_frame_gap(self) -> None:
+        unclosed = (
+            "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
+            "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
+            "ft 45000 2\n"
+        )
+        gapped = (
+            "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
+            "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
+            "ft 45000 2\n"
+            "ft 45500 4\n"
+            "build idx=1 build=30 window=40 budget=100 margin=60 us\n"
+        )
+        bad_unclosed = self.write_capture("unclosed.log", unclosed, with_receipt=False)
+        bad_gapped = self.write_capture("gapped.log", gapped, with_receipt=False)
+        with self.assertRaisesRegex(ValueError, "no completed show slots"):
+            lq.parse_hardware_capture(bad_unclosed, ["A", "B"])
+        with self.assertRaisesRegex(ValueError, "missing live frame"):
+            lq.parse_hardware_capture(bad_gapped, ["A", "B"])
+
+    def test_slice_interval_computes_nearest_rank_p99_and_rejects_truncated_slot(self) -> None:
+        overrides = {frame: 40_000 + frame for frame in range(2, 102)}
+        overrides[90] = 58_500
+        overrides[91] = 57_000
+        slot = make_slot("ForkFest", 0, "boot", end_frame=101, default_us=40_000, overrides=overrides)
+        obs = lq.slice_interval(slot, (2, 101))
+        self.assertEqual(obs.frame_count, 100)
+        self.assertEqual(obs.peak_us, 58_500)
+        self.assertEqual(obs.peak_frame, 90)
+        self.assertEqual(obs.p99_us, 57_000)
+        with self.assertRaisesRegex(ValueError, "slot ended at frame 101"):
+            lq.slice_interval(slot, (50, 120))
+
+
+class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
+    def make_policy(
+        self,
+        workloads: list[lq.ProtectedWorkload],
+        allowances_us: dict[tuple[str, str], int],
+        target_min_gains_us: dict[str, int],
+        *,
+        repeat_count: int = 1,
+    ) -> lq.EvaluationPolicy:
+        return lq.EvaluationPolicy(
+            policy_id="phantasm-v1",
+            workloads=tuple(workloads),
+            allowances_us=allowances_us,
+            target_min_gains_us=target_min_gains_us,
+            repeat_count=repeat_count,
+        )
+
+    def test_masked_second_interval_regression_is_caught_despite_lower_slot_peak(self) -> None:
+        full_slot = lq.ProtectedWorkload("forkfest_slot", "ForkFest", 0, "boot", frame_range=(2, None))
+        phase_two = lq.ProtectedWorkload("forkfest_late", "ForkFest", 0, "boot", frame_range=(501, 900))
+        target = lq.ProtectedWorkload("knotwork_slot", "Knotwork", 1, "ForkFest", frame_range=(2, None))
+        policy = self.make_policy(
+            [full_slot, phase_two, target],
+            allowances_us={
+                ("forkfest_slot", "*"): 250,
+                ("forkfest_late", "*"): 500,
+                ("knotwork_slot", "*"): 200,
+            },
+            target_min_gains_us={"knotwork_slot": 1_000},
+        )
+
+        ctrl_forkfest = make_slot(
+            "ForkFest",
+            0,
+            "boot",
+            end_frame=900,
+            default_us=45_000,
+            overrides={120: 59_000, 610: 50_000},
+        )
+        ctrl_knotwork = make_slot("Knotwork", 1, "ForkFest", end_frame=50, default_us=54_000)
+        ctrl_run = make_run([ctrl_forkfest, ctrl_knotwork], hex_char="1")
+
+        cand_forkfest = make_slot(
+            "ForkFest",
+            0,
+            "boot",
+            end_frame=900,
+            default_us=45_000,
+            overrides={120: 59_000, 775: 57_000},
+        )
+        cand_knotwork = make_slot("Knotwork", 1, "ForkFest", end_frame=50, default_us=52_000)
+        cand_run = make_run([cand_forkfest, cand_knotwork], hex_char="2")
+
+        controls = {name: [ctrl_run] for name in lq.REQUIRED_CONTROLS}
+        report = lq.evaluate_candidate_against_controls(policy, [cand_run], controls)
+
+        self.assertTrue(report.absolute_limits_passed)
+        self.assertEqual(report.controls["reference"]["forkfest_slot"].max_delta_us, 0)
+        self.assertEqual(report.controls["reference"]["forkfest_late"].max_delta_us, 7_000)
+        self.assertEqual(
+            report.controls["reference"]["forkfest_late"].pairs[0].candidate_peak_frame,
+            775,
+        )
+        self.assertEqual(
+            report.controls["reference"]["forkfest_late"].pairs[0].control_peak_frame,
+            610,
+        )
+        self.assertFalse(report.passed)
+        self.assertFalse(report.recommend)
+        self.assertEqual(
+            {(v.workload_id, v.control_name, v.max_delta_us) for v in report.allowance_violations},
+            {
+                ("forkfest_late", "reference", 7_000),
+                ("forkfest_late", "last_qualified", 7_000),
+                ("forkfest_late", "fixed_baseline", 7_000),
+            },
+        )
+
+    def test_unmatched_subgroup_stays_pending_when_parent_slot_passes(self) -> None:
+        parent = lq.ProtectedWorkload("ash_slot", "AshCloud", 0, "boot", frame_range=(2, None))
+        seeded_sub = lq.ProtectedWorkload("ash_seed99", "AshCloud", 0, "boot", seed=99, frame_range=(10, 20))
+        policy = self.make_policy(
+            [parent, seeded_sub],
+            allowances_us={("ash_slot", "*"): 200, ("ash_seed99", "*"): 200},
+            target_min_gains_us={"ash_slot": 500},
+        )
+        ctrl_run = make_run([make_slot("AshCloud", 0, "boot", end_frame=30, default_us=52_000)], hex_char="1", seed=1)
+        cand_run = make_run([make_slot("AshCloud", 0, "boot", end_frame=30, default_us=51_000)], hex_char="2", seed=1)
+        report = lq.evaluate_candidate_against_controls(
+            policy,
+            [cand_run],
+            {name: [ctrl_run] for name in lq.REQUIRED_CONTROLS},
+        )
+        self.assertTrue(report.controls["reference"]["ash_slot"].within_allowance)
+        self.assertEqual(report.pending_subgroups, ("ash_seed99",))
+        self.assertIn("ash_seed99", report.unverified_workloads)
+        self.assertFalse(report.passed)
+        self.assertFalse(report.recommend)
+
+    def test_successive_150us_losses_blocked_on_second_step_by_fixed_baseline(self) -> None:
+        guarded = lq.ProtectedWorkload("ash_slot", "AshCloud", 0, "boot")
+        target = lq.ProtectedWorkload("fork_slot", "ForkFest", 1, "AshCloud")
+        policy = self.make_policy(
+            [guarded, target],
+            allowances_us={("ash_slot", "*"): 200, ("fork_slot", "*"): 200},
+            target_min_gains_us={"fork_slot": 500},
+        )
+
+        initial_run = make_run(
+            [
+                make_slot("AshCloud", 0, "boot", default_us=50_000),
+                make_slot("ForkFest", 1, "AshCloud", default_us=56_000),
+            ],
+            hex_char="0",
+        )
+        ledger = lq.BaselineLedger.from_initial_runs([guarded, target], [initial_run])
+
+        outcomes: list[bool] = []
+        current_fork_us = 56_000
+        for step in range(1, 11):
+            ash_us = 50_000 + 150 * step
+            next_fork_us = current_fork_us - 600
+            ref_run = make_run(
+                [
+                    make_slot("AshCloud", 0, "boot", default_us=ash_us - 150),
+                    make_slot("ForkFest", 1, "AshCloud", default_us=current_fork_us),
+                ],
+                hex_char="a",
+            )
+            cand_run = make_run(
+                [
+                    make_slot("AshCloud", 0, "boot", default_us=ash_us),
+                    make_slot("ForkFest", 1, "AshCloud", default_us=next_fork_us),
+                ],
+                hex_char=f"{step:x}",
+            )
+            report = lq.evaluate_candidate_against_controls(
+                policy,
+                [cand_run],
+                ledger.as_control_runs(reference_runs=[ref_run]),
+            )
+            outcomes.append(report.recommend)
+            if report.recommend:
+                ledger.promote_candidate(policy, [cand_run], report)
+                current_fork_us = next_fork_us
+            else:
+                self.assertEqual(report.controls["last_qualified"]["ash_slot"].max_delta_us, 150 * (step - 1))
+                self.assertTrue(
+                    step > 2 or report.controls["last_qualified"]["ash_slot"].within_allowance
+                )
+                self.assertEqual(report.controls["fixed_baseline"]["ash_slot"].max_delta_us, 150 * step)
+                self.assertFalse(report.controls["fixed_baseline"]["ash_slot"].within_allowance)
+
+        self.assertEqual(outcomes, [True] + [False] * 9)
+
+    def test_replace_workload_baseline_archives_old_record_and_requires_reason(self) -> None:
+        w1 = lq.ProtectedWorkload("w1", "ForkFest", 0, "boot")
+        w2 = lq.ProtectedWorkload("w2", "AshCloud", 1, "ForkFest")
+        init_run = make_run(
+            [
+                make_slot("ForkFest", 0, "boot", default_us=50_000),
+                make_slot("AshCloud", 1, "ForkFest", default_us=51_000),
+            ],
+            hex_char="1",
+        )
+        ledger = lq.BaselineLedger.from_initial_runs([w1, w2], [init_run])
+        updated_run = make_run([make_slot("ForkFest", 0, "boot", default_us=53_000)], hex_char="2")
+        new_entry = lq.BaselineEntry.from_runs(w1, [updated_run])
+
+        with self.assertRaisesRegex(ValueError, "semantic_change_reason"):
+            ledger.replace_workload_baseline("w1", new_entry, semantic_change_reason="   ")
+
+        ledger.replace_workload_baseline(
+            "w1",
+            new_entry,
+            semantic_change_reason="ForkFest power degree increased",
+        )
+        self.assertEqual(len(ledger.archived_baselines), 1)
+        self.assertEqual(ledger.archived_baselines[0].previous_entry.hex_sha256, "1" * 64)
+        self.assertEqual(ledger.fixed_baseline["w1"].hex_sha256, "2" * 64)
+        self.assertEqual(ledger.fixed_baseline["w2"].hex_sha256, "1" * 64)
+
+    def test_new_effect_cannot_inherit_another_slots_baseline(self) -> None:
+        existing = lq.ProtectedWorkload("w_existing", "ForkFest", 0, "boot")
+        existing_run = make_run([make_slot("ForkFest", 0, "boot", default_us=49_000)], hex_char="1")
+        ledger = lq.BaselineLedger.from_initial_runs([existing], [existing_run])
+
+        added = lq.ProtectedWorkload("w_new", "StarBurst", 1, "ForkFest")
+        with self.assertRaisesRegex(ValueError, "initial acceptance"):
+            lq.require_initial_acceptance_for_new_effects([added], ledger)
+
+        with self.assertRaisesRegex(ValueError, "cannot inherit baseline"):
+            lq.BaselineEntry(
+                workload_id="w_new",
+                effect="StarBurst",
+                slot_index=1,
+                hex_sha256="1" * 64,
+                source_commit="a" * 40,
+                runs=(existing_run,),
+                initial_acceptance=True,
+            )
+
+        accepted_run = make_run([make_slot("StarBurst", 1, "ForkFest", default_us=47_000)], hex_char="2")
+        ledger.record_initial_acceptance(lq.BaselineEntry.from_runs(added, [accepted_run]))
+        lq.require_initial_acceptance_for_new_effects([added, (1, "StarBurst"), "StarBurst"], ledger)
+
+    def test_boot_sweep_half_leaves_warm_predecessor_unverified_and_schedules_followup(self) -> None:
+        roster = ["Knotwork", "ForkFest", "IslamicStars", "AshCloud"]
+        w_boot = lq.ProtectedWorkload("knotwork_boot", "Knotwork", 0, "boot")
+        w_warm = lq.ProtectedWorkload("islamic_from_forkfest", "IslamicStars", 2, "ForkFest")
+        policy = self.make_policy(
+            [w_boot, w_warm],
+            allowances_us={("knotwork_boot", "*"): 200, ("islamic_from_forkfest", "*"): 200},
+            target_min_gains_us={"knotwork_boot": 500},
+        )
+
+        ctrl_half1 = make_run(
+            [
+                make_slot("Knotwork", 0, "boot", default_us=53_000),
+                make_slot("ForkFest", 1, "Knotwork", default_us=52_000),
+            ],
+            board_serial="B1",
+            hex_char="1",
+        )
+        ctrl_half2_from_boot = make_run(
+            [
+                make_slot("IslamicStars", 2, "boot", default_us=50_000),
+                make_slot("AshCloud", 3, "IslamicStars", default_us=49_000),
+            ],
+            board_serial="B2",
+            hex_char="1",
+        )
+        cand_half1 = make_run(
+            [
+                make_slot("Knotwork", 0, "boot", default_us=52_000),
+                make_slot("ForkFest", 1, "Knotwork", default_us=52_000),
+            ],
+            board_serial="B1",
+            hex_char="2",
+        )
+        cand_half2_from_boot = make_run(
+            [
+                make_slot("IslamicStars", 2, "boot", default_us=50_000),
+                make_slot("AshCloud", 3, "IslamicStars", default_us=49_000),
+            ],
+            board_serial="B2",
+            hex_char="2",
+        )
+
+        report = lq.evaluate_candidate_against_controls(
+            policy,
+            [cand_half1, cand_half2_from_boot],
+            {name: [ctrl_half1, ctrl_half2_from_boot] for name in lq.REQUIRED_CONTROLS},
+            roster=roster,
+        )
+        self.assertFalse(report.passed)
+        self.assertFalse(report.recommend)
+        self.assertEqual(report.unverified_workloads, ("islamic_from_forkfest",))
+        self.assertEqual(len(report.missing_contexts), 1)
+        self.assertEqual(report.missing_contexts[0].observed_predecessors, ("boot",))
+        self.assertEqual(report.missing_contexts[0].required_predecessor, "ForkFest")
+        followup_ids = [task for task in report.scheduled_followups if task.workload_id == "islamic_from_forkfest"]
+        self.assertEqual(len(followup_ids), 1)
+        self.assertEqual(followup_ids[0].entry_slot_index, 1)
+        self.assertEqual(followup_ids[0].required_predecessor, "ForkFest")
+
+        ctrl_bridge = make_run(
+            [
+                make_slot("ForkFest", 1, "boot", default_us=52_000),
+                make_slot("IslamicStars", 2, "ForkFest", default_us=50_000),
+            ],
+            board_serial="B2",
+            hex_char="1",
+        )
+        cand_bridge = make_run(
+            [
+                make_slot("ForkFest", 1, "boot", default_us=52_000),
+                make_slot("IslamicStars", 2, "ForkFest", default_us=50_100),
+            ],
+            board_serial="B2",
+            hex_char="2",
+        )
+        resolved = lq.evaluate_candidate_against_controls(
+            policy,
+            [cand_half1, cand_half2_from_boot, cand_bridge],
+            {name: [ctrl_half1, ctrl_half2_from_boot, ctrl_bridge] for name in lq.REQUIRED_CONTROLS},
+            roster=roster,
+        )
+        self.assertTrue(resolved.passed)
+        self.assertTrue(resolved.recommend)
+        self.assertEqual(resolved.missing_contexts, ())
+
+    def test_strict_60ms_peak_positive_dma_incomplete_slot_and_later_passing_repeat(self) -> None:
+        workload = lq.ProtectedWorkload("w_fork", "ForkFest", 0, "boot", frame_range=(2, 20))
+        policy = self.make_policy(
+            [workload],
+            allowances_us={("w_fork", "*"): 10_000},
+            target_min_gains_us={"w_fork": 500},
+        )
+        ctrl = make_run([make_slot("ForkFest", 0, "boot", end_frame=20, default_us=59_500)], hex_char="1")
+        controls = {name: [ctrl] for name in lq.REQUIRED_CONTROLS}
+
+        at_60ms = make_run(
+            [make_slot("ForkFest", 0, "boot", end_frame=20, default_us=55_000, overrides={10: 60_000})],
+            hex_char="2",
+        )
+        self.assertEqual(at_60ms.slots[0].spills, 0)
+        rep_60ms = lq.evaluate_candidate_against_controls(policy, [at_60ms], controls)
+        self.assertFalse(rep_60ms.absolute_limits_passed)
+        self.assertFalse(rep_60ms.recommend)
+
+        dma_bad = make_run(
+            [make_slot("ForkFest", 0, "boot", end_frame=20, default_us=55_000)],
+            hex_char="2",
+            dma_overruns=1,
+        )
+        rep_dma = lq.evaluate_candidate_against_controls(policy, [dma_bad], controls)
+        self.assertFalse(rep_dma.absolute_limits_passed)
+        self.assertFalse(rep_dma.recommend)
+
+        truncated = make_run([make_slot("ForkFest", 0, "boot", end_frame=12, default_us=55_000)], hex_char="2")
+        rep_trunc = lq.evaluate_candidate_against_controls(policy, [truncated], controls)
+        self.assertFalse(rep_trunc.absolute_limits_passed)
+        self.assertFalse(rep_trunc.recommend)
+
+        clean_repeat = make_run(
+            [make_slot("ForkFest", 0, "boot", end_frame=20, default_us=55_000)],
+            hex_char="2",
+            run_order=2,
+        )
+        rep_retry = lq.evaluate_candidate_against_controls(
+            policy,
+            [replace(at_60ms, run_order=1), clean_repeat],
+            {name: [ctrl, ctrl] for name in lq.REQUIRED_CONTROLS},
+        )
+        self.assertFalse(rep_retry.absolute_limits_passed)
+        self.assertFalse(rep_retry.recommend)
+
+    def test_alternating_repeat_order_target_min_gain_and_noise_invariance(self) -> None:
+        w_target = lq.ProtectedWorkload("w_target", "ForkFest", 0, "boot")
+        w_other = lq.ProtectedWorkload("w_other", "AshCloud", 1, "ForkFest")
+        policy = self.make_policy(
+            [w_target, w_other],
+            allowances_us={("w_target", "*"): 200, ("w_other", "*"): 100},
+            target_min_gains_us={"w_target": 1_000},
+            repeat_count=2,
+        )
+
+        def pair_run(fork_us: int, ash_us: int, hex_char: str, order: int) -> lq.HardwareRun:
+            return make_run(
+                [
+                    make_slot("ForkFest", 0, "boot", default_us=fork_us),
+                    make_slot("AshCloud", 1, "ForkFest", default_us=ash_us),
+                ],
+                hex_char=hex_char,
+                run_order=order,
+            )
+
+        ledger = lq.BaselineLedger.from_initial_runs(
+            [w_target, w_other],
+            [pair_run(55_000, 50_000, "0", 0), pair_run(55_000, 50_000, "0", 0)],
+        )
+
+        non_alternating_report = lq.evaluate_candidate_against_controls(
+            policy,
+            [pair_run(53_500, 50_050, "2", 1), pair_run(53_600, 50_050, "2", 2)],
+            ledger.as_control_runs(
+                reference_runs=[pair_run(55_000, 50_000, "1", 3), pair_run(55_000, 50_000, "1", 4)]
+            ),
+        )
+        self.assertFalse(non_alternating_report.controls["reference"]["w_target"].order_alternated)
+        self.assertIn(("w_target", "reference"), non_alternating_report.order_violations)
+        self.assertFalse(non_alternating_report.recommend)
+
+        alternating_report = lq.evaluate_candidate_against_controls(
+            policy,
+            [pair_run(53_500, 50_050, "2", 1), pair_run(53_600, 50_050, "2", 4)],
+            ledger.as_control_runs(
+                reference_runs=[pair_run(55_000, 50_000, "1", 2), pair_run(55_000, 50_000, "1", 3)]
+            ),
+            same_image_noise_us={"w_other": 5_000},
+        )
+        self.assertTrue(alternating_report.controls["reference"]["w_target"].order_alternated)
+        self.assertTrue(alternating_report.recommend)
+        self.assertEqual(set(alternating_report.controls.keys()), set(lq.REQUIRED_CONTROLS))
+
+        noise_cannot_inflate = lq.evaluate_candidate_against_controls(
+            policy,
+            [pair_run(50_000, 50_150, "2", 1), pair_run(50_000, 50_150, "2", 4)],
+            ledger.as_control_runs(
+                reference_runs=[pair_run(55_000, 50_000, "1", 2), pair_run(55_000, 50_000, "1", 3)]
+            ),
+            same_image_noise_us={"w_other": 5_000},
+        )
+        self.assertFalse(noise_cannot_inflate.recommend)
+        self.assertTrue(any(v.workload_id == "w_other" for v in noise_cannot_inflate.allowance_violations))
+
+        weak_second_repeat = lq.evaluate_candidate_against_controls(
+            policy,
+            [pair_run(53_500, 50_000, "2", 1), pair_run(54_200, 50_000, "2", 4)],
+            ledger.as_control_runs(
+                reference_runs=[pair_run(55_000, 50_000, "1", 2), pair_run(55_000, 50_000, "1", 3)]
+            ),
+        )
+        self.assertFalse(weak_second_repeat.target_gains_met)
+        self.assertFalse(weak_second_repeat.recommend)
+
+    def test_missing_policy_allowance_or_non_positive_min_gain_blocks_recommendation(self) -> None:
+        w1 = lq.ProtectedWorkload("w1", "ForkFest", 0, "boot")
+        missing_allowance = lq.EvaluationPolicy(
+            policy_id="incomplete",
+            workloads=(w1,),
+            allowances_us={("w1", "reference"): 100, ("w1", "last_qualified"): 100},
+            target_min_gains_us={"w1": 500},
+        )
+        zero_gain = lq.EvaluationPolicy(
+            policy_id="zero-gain",
+            workloads=(w1,),
+            allowances_us={("w1", "*"): 100},
+            target_min_gains_us={"w1": 0},
+        )
+        ctrl = make_run([make_slot("ForkFest", 0, "boot", default_us=55_000)], hex_char="1")
+        cand = make_run([make_slot("ForkFest", 0, "boot", default_us=53_000)], hex_char="2")
+        controls = {name: [ctrl] for name in lq.REQUIRED_CONTROLS}
+
+        rep_missing = lq.evaluate_candidate_against_controls(missing_allowance, [cand], controls)
+        self.assertFalse(rep_missing.recommend)
+        self.assertTrue(any("missing allowance" in msg for msg in rep_missing.policy_issues))
+
+        rep_zero = lq.evaluate_candidate_against_controls(zero_gain, [cand], controls)
+        self.assertFalse(rep_zero.recommend)
+        self.assertFalse(rep_zero.target_gains_met)
+
+    def test_plan_measurements_widens_when_owner_becomes_empty_and_alternates_repeats(self) -> None:
+        roster = ["Knotwork", "ForkFest", "AshCloud"]
+        workloads = (
+            lq.ProtectedWorkload("w_knot", "Knotwork", 0, "boot"),
+            lq.ProtectedWorkload("w_fork", "ForkFest", 1, "Knotwork"),
+            lq.ProtectedWorkload("w_ash_seg1", "AshCloud", 2, "ForkFest", segment=1),
+        )
+        policy = lq.EvaluationPolicy(
+            policy_id="sched",
+            workloads=workloads,
+            allowances_us={(w.workload_id, "*"): 200 for w in workloads},
+            target_min_gains_us={"w_fork": 500},
+            repeat_count=2,
+        )
+
+        before = dict(
+            schema=1,
+            playlist=roster,
+            inputs={"sec_a": dict(address=32, size=8, owners=["ForkFest"], sha256="111")},
+            veneers={},
+            gates={},
+            regions={".text.code": [32, 64, "aaa"]},
+        )
+        known_both_sides = dict(
+            schema=1,
+            playlist=roster,
+            inputs={"sec_a": dict(address=64, size=8, owners=["ForkFest"], sha256="111")},
+            veneers={},
+            gates={},
+            regions={".text.code": [32, 64, "bbb"]},
+        )
+        narrow_diff = compare_manifests(before, known_both_sides)
+        narrow_schedule = lq.plan_measurements(
+            policy,
+            roster=roster,
+            boards=["BOARD-A", "BOARD-B"],
+            audit_diff=narrow_diff,
+        )
+        self.assertEqual({task.workload_id for task in narrow_schedule}, {"w_fork", "w_ash_seg1"})
+
+        after = dict(
+            schema=1,
+            playlist=roster,
+            inputs={"sec_a": dict(address=64, size=8, owners=[], sha256="111")},
+            veneers={},
+            gates={},
+            regions={".text.code": [32, 64, "bbb"]},
+        )
+        diff = compare_manifests(before, after)
+        self.assertEqual(diff["affected"], ["ForkFest"])
+        self.assertFalse(diff.get("unknown_owners", False))
+
+        schedule = lq.plan_measurements(
+            policy,
+            roster=roster,
+            boards=["BOARD-A", "BOARD-B"],
+            high_risk_workloads=["w_fork"],
+            audit_diff=diff,
+        )
+        scheduled_ids = {task.workload_id for task in schedule}
+        self.assertEqual(scheduled_ids, {"w_knot", "w_fork", "w_ash_seg1"})
+        fork_tasks = [task for task in schedule if task.workload_id == "w_fork"]
+        self.assertEqual([task.image_order for task in fork_tasks], [("candidate", "reference"), ("reference", "candidate")])
+        self.assertEqual(fork_tasks[0].board_serial, fork_tasks[1].board_serial)
+        self.assertEqual(fork_tasks[0].entry_slot_index, 0)
+
+        unknown_diff = compare_manifests(
+            dict(before, inputs={"sec_u": dict(address=32, size=8, owners=[], sha256="111")}),
+            dict(after, inputs={"sec_u": dict(address=64, size=8, owners=[], sha256="111")}),
+        )
+        self.assertTrue(unknown_diff["unknown_owners"])
+        unknown_schedule = lq.plan_measurements(
+            policy,
+            roster=roster,
+            boards=["BOARD-A"],
+            audit_diff=unknown_diff,
+        )
+        self.assertEqual({task.workload_id for task in unknown_schedule}, {"w_knot", "w_fork", "w_ash_seg1"})
+
+
+class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
+    def setUp(self) -> None:
+        fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        self.root = Path(fixture.name)
+        self.roster = ["ForkFest", "AshCloud"]
+        self.tree_sha = "1" * 40
+        self.commit_sha = "2" * 40
+        self.baseline_hex = "3" * 64
+        self.build_meta = dict(commit=self.commit_sha, key="winner")
+
+        self.policy = lq.EvaluationPolicy(
+            policy_id="accept-v1",
+            workloads=(
+                lq.ProtectedWorkload("w_fork", "ForkFest", 0, "boot"),
+                lq.ProtectedWorkload("w_ash", "AshCloud", 1, "ForkFest"),
+            ),
+            allowances_us={("w_fork", "*"): 200, ("w_ash", "*"): 200},
+            target_min_gains_us={"w_fork": 500},
+        )
+
+    def write_sweep_dir(
+        self,
+        subdir: str,
+        *,
+        draw_a: int = 53_000,
+        draw_b: int = 52_000,
+        hex_content: bytes = b"winner-hex",
+        source_sha: str | None = None,
+    ) -> Path:
+        directory = self.root / subdir
+        directory.mkdir(parents=True, exist_ok=True)
+        code = source_sha or self.commit_sha
+        artifacts = {"hex": hex_content, "elf": b"winner-elf", "map": b"winner-map"}
+        for index, draw in enumerate((draw_a, draw_b)):
+            port = f"COM{index + 3}"
+            log_path = directory / f"full-sweep-{port}.log"
+            image_dir = directory / f"{log_path.stem}_image"
+            image_dir.mkdir(exist_ok=True)
+            for ext, data in artifacts.items():
+                target = image_dir / f"firmware.{ext}"
+                target.write_bytes(data)
+                self.build_meta[f"{ext}_sha256"] = qp.digest(target)
+            hex_sha = self.build_meta["hex_sha256"]
+            payload = (
+                f"profile selected index={index} segment=0 role=standalone rows=2 rpm=480\n"
+                f"build idx={index} build=50 window=50 budget=100 margin=50 us\n"
+                f"ft {draw} 2\n"
+                f"build idx={1 - index} build=30 window=40 budget=100 margin=60 us\n"
+            )
+            log_path.write_text(
+                payload
+                + f"profile provenance: source_sha={code}\n"
+                + f"profile provenance: phantasm_hex_sha256={hex_sha}\n"
+                + f"profile provenance: port={port}\n",
+                encoding="utf-8",
+            )
+            log_path.with_suffix(".run.log").write_text(
+                f"Phantasm firmware {hex_sha} from {code}\n"
+                f"device: {port} serial=SER-{index + 1} location=usb\n"
+                f"firmware: firmware.hex sha256={hex_sha}\n"
+                f"{payload}"
+                f"profile_capture: wrote {log_path.name} ({len(payload.splitlines())} lines)\n",
+                encoding="utf-8",
+            )
+        return directory
+
+    def passing_regression_report(self, winner_hex: str) -> lq.RegressionReport:
+        ctrl = make_run(
+            [
+                make_slot("ForkFest", 0, "boot", default_us=55_000),
+                make_slot("AshCloud", 1, "ForkFest", default_us=52_000),
+            ],
+            hex_char="9",
+        )
+        cand = replace(
+            make_run(
+                [
+                    make_slot("ForkFest", 0, "boot", default_us=53_000),
+                    make_slot("AshCloud", 1, "ForkFest", default_us=52_000),
+                ],
+                hex_char="8",
+            ),
+            hex_sha256=winner_hex,
+        )
+        return lq.evaluate_candidate_against_controls(
+            self.policy,
+            [cand],
+            {name: [ctrl] for name in lq.REQUIRED_CONTROLS},
+        )
+
+    def make_challenge(self, required_segments: tuple[int, ...] = (0,)) -> lq.FrozenChallenge:
+        return lq.FrozenChallenge(
+            winner_hex_sha256=self.build_meta["hex_sha256"],
+            winner_recipe={"schema": 1, "intervals": []},
+            source_tree=self.tree_sha,
+            source_commit=self.commit_sha,
+            baseline_hex_sha256=self.baseline_hex,
+            policy_sha256=self.policy.policy_digest(),
+            required_segments=required_segments,
+        )
+
+    def test_copied_tuning_log_rejected_for_acceptance_despite_passing_limits(self) -> None:
+        tuning_dir = self.write_sweep_dir("tuning", draw_a=53_000, draw_b=52_000)
+        ledger = lq.CaptureLedger()
+        ledger.register_evidence_dir(tuning_dir)
+
+        copied_dir = self.root / "copied_acceptance"
+        shutil.copytree(tuning_dir, copied_dir)
+        for copied_name in ("full-sweep-COM3.log", "full-sweep-COM4.log"):
+            copied_log = copied_dir / copied_name
+            copied_log.write_text(
+                copied_log.read_text(encoding="utf-8") + "profile provenance: copied_note=renamed\n",
+                encoding="utf-8",
+            )
+            copied_receipt = copied_log.with_suffix(".run.log")
+            copied_receipt.write_text(
+                copied_receipt.read_text(encoding="utf-8").replace("location=usb", "location=usb-hub-2"),
+                encoding="utf-8",
+            )
+
+        with self.assertRaisesRegex(ValueError, "reused or copied tuning/prior capture"):
+            ledger.check_fresh_acceptance_logs([copied_dir / "full-sweep-COM3.log"])
+
+        challenge = self.make_challenge()
+        reg_report = self.passing_regression_report(challenge.winner_hex_sha256)
+        cert_direct = qp.certificate(copied_dir, self.roster, self.build_meta, self.commit_sha, fresh=False)
+        self.assertTrue(cert_direct["passed"])
+
+        decision = lq.verify_acceptance_challenge(
+            challenge,
+            build_meta=self.build_meta,
+            evidence_dir=copied_dir,
+            roster=self.roster,
+            capture_ledger=ledger,
+            regression_report=reg_report,
+            current_source_tree=self.tree_sha,
+            current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+        )
+        self.assertEqual(decision.status, "retain_incumbent")
+        self.assertFalse(decision.recommend)
+        self.assertTrue(decision.preserve_baseline)
+        self.assertTrue(decision.rejected_reuse)
+        self.assertIsNone(decision.certificate)
+
+    def test_fresh_acceptance_recommends_without_mutating_checked_in_recipe(self) -> None:
+        recipe_path = TOOLS / "phantasm_layout.json"
+        recipe_hash_before = hashlib.sha256(recipe_path.read_bytes()).hexdigest()
+
+        tuning_dir = self.write_sweep_dir("tuning", draw_a=53_100, draw_b=52_100)
+        ledger = lq.CaptureLedger()
+        ledger.register_evidence_dir(tuning_dir)
+
+        fresh_dir = self.write_sweep_dir("fresh_accept", draw_a=52_900, draw_b=51_800, source_sha="4" * 40)
+        challenge = self.make_challenge()
+        reg_report = self.passing_regression_report(challenge.winner_hex_sha256)
+
+        decision = lq.verify_acceptance_challenge(
+            challenge,
+            build_meta=self.build_meta,
+            evidence_dir=fresh_dir,
+            roster=self.roster,
+            capture_ledger=ledger,
+            regression_report=reg_report,
+            current_source_tree=self.tree_sha,
+            current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+        )
+        self.assertEqual(decision.status, "recommend")
+        self.assertTrue(decision.recommend)
+        self.assertFalse(decision.preserve_baseline)
+        self.assertEqual(decision.qualification_source, self.commit_sha)
+        self.assertEqual(decision.build_source, self.build_meta["commit"])
+        self.assertEqual(decision.capture_source, "4" * 40)
+        self.assertEqual(hashlib.sha256(recipe_path.read_bytes()).hexdigest(), recipe_hash_before)
+
+        ledger.register_evidence_dir(fresh_dir)
+        reused_next = lq.verify_acceptance_challenge(
+            challenge,
+            build_meta=self.build_meta,
+            evidence_dir=fresh_dir,
+            roster=self.roster,
+            capture_ledger=ledger,
+            regression_report=reg_report,
+            current_source_tree=self.tree_sha,
+            current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+        )
+        self.assertFalse(reused_next.recommend)
+        self.assertTrue(reused_next.rejected_reuse)
+
+    def test_extra_required_segment_rejects_segment_zero_and_requires_passing_segment_capture(self) -> None:
+        fresh_dir = self.write_sweep_dir("seg0_accept", draw_a=52_900, draw_b=51_800)
+        challenge = self.make_challenge(required_segments=(0, 1))
+        reg_report = self.passing_regression_report(challenge.winner_hex_sha256)
+        ledger = lq.CaptureLedger()
+
+        missing_seg1 = lq.verify_acceptance_challenge(
+            challenge,
+            build_meta=self.build_meta,
+            evidence_dir=fresh_dir,
+            roster=self.roster,
+            capture_ledger=ledger,
+            regression_report=reg_report,
+            current_source_tree=self.tree_sha,
+            current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+        )
+        self.assertFalse(missing_seg1.recommend)
+        self.assertIn("segment 1", missing_seg1.reason)
+
+        wrong_seg_run = replace(
+            make_run([make_slot("ForkFest", 0, "boot", segment=0, default_us=50_000)]),
+            hex_sha256=challenge.winner_hex_sha256,
+        )
+        wrong_seg = lq.verify_acceptance_challenge(
+            challenge,
+            build_meta=self.build_meta,
+            evidence_dir=fresh_dir,
+            roster=self.roster,
+            capture_ledger=ledger,
+            regression_report=reg_report,
+            current_source_tree=self.tree_sha,
+            current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+            segment_captures={1: [wrong_seg_run]},
+        )
+        self.assertFalse(wrong_seg.recommend)
+
+        valid_seg1_run = replace(
+            make_run([make_slot("ForkFest", 0, "boot", segment=1, default_us=51_000)]),
+            hex_sha256=challenge.winner_hex_sha256,
+        )
+        passed_seg1 = lq.verify_acceptance_challenge(
+            challenge,
+            build_meta=self.build_meta,
+            evidence_dir=fresh_dir,
+            roster=self.roster,
+            capture_ledger=ledger,
+            regression_report=reg_report,
+            current_source_tree=self.tree_sha,
+            current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+            segment_captures={1: [valid_seg1_run]},
+        )
+        self.assertTrue(passed_seg1.recommend)
+        self.assertEqual(passed_seg1.verified_segments, (0, 1))
+
+    def test_interrupted_superseded_timeout_missing_evidence_and_hex_drift_preserve_baseline(self) -> None:
+        fresh_dir = self.write_sweep_dir("valid", draw_a=52_000, draw_b=51_000)
+        challenge = self.make_challenge()
+        reg_report = self.passing_regression_report(challenge.winner_hex_sha256)
+        ledger = lq.CaptureLedger()
+
+        pending = lq.verify_acceptance_challenge(
+            challenge,
+            build_meta=self.build_meta,
+            evidence_dir=fresh_dir,
+            roster=self.roster,
+            capture_ledger=ledger,
+            regression_report=reg_report,
+            current_source_tree=self.tree_sha,
+            current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+            job_interrupted=True,
+            job_reconciled=False,
+        )
+        self.assertEqual(pending.status, "pending")
+        self.assertFalse(pending.recommend)
+        self.assertTrue(pending.preserve_baseline)
+
+        for tree, commit, baseline in (
+            ("f" * 40, self.commit_sha, self.baseline_hex),
+            (self.tree_sha, "f" * 40, self.baseline_hex),
+            (self.tree_sha, self.commit_sha, "f" * 64),
+        ):
+            superseded = lq.verify_acceptance_challenge(
+                challenge,
+                build_meta=self.build_meta,
+                evidence_dir=fresh_dir,
+                roster=self.roster,
+                capture_ledger=ledger,
+                regression_report=reg_report,
+                current_source_tree=tree,
+                current_source_commit=commit,
+                current_baseline_hex_sha256=baseline,
+            )
+            self.assertEqual(superseded.status, "superseded")
+            self.assertFalse(superseded.recommend)
+            self.assertTrue(superseded.preserve_baseline)
+
+        timed_out = lq.verify_acceptance_challenge(
+            None,
+            build_meta=self.build_meta,
+            evidence_dir=fresh_dir,
+            roster=self.roster,
+            capture_ledger=ledger,
+            regression_report=None,
+            current_source_tree=self.tree_sha,
+            current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+        )
+        self.assertEqual(timed_out.status, "retain_incumbent")
+        self.assertFalse(timed_out.recommend)
+        self.assertTrue(timed_out.preserve_baseline)
+
+        missing_evidence = lq.verify_acceptance_challenge(
+            challenge,
+            build_meta=self.build_meta,
+            evidence_dir=self.root / "nonexistent",
+            roster=self.roster,
+            capture_ledger=ledger,
+            regression_report=reg_report,
+            current_source_tree=self.tree_sha,
+            current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+        )
+        self.assertEqual(missing_evidence.status, "retain_incumbent")
+        self.assertFalse(missing_evidence.recommend)
+        self.assertTrue(missing_evidence.preserve_baseline)
+
+        drifted_meta = dict(self.build_meta, hex_sha256="e" * 64)
+        hex_drift = lq.verify_acceptance_challenge(
+            challenge,
+            build_meta=drifted_meta,
+            evidence_dir=fresh_dir,
+            roster=self.roster,
+            capture_ledger=ledger,
+            regression_report=reg_report,
+            current_source_tree=self.tree_sha,
+            current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+        )
+        self.assertEqual(hex_drift.status, "retain_incumbent")
+        self.assertFalse(hex_drift.recommend)
+        self.assertTrue(hex_drift.preserve_baseline)
+
+    def test_select_rollback_returns_prior_verified_firmware_record_and_recipe_together(self) -> None:
+        first = {
+            "verified": True,
+            "firmware_meta": {"hex_sha256": "1" * 64, "commit": "a" * 40},
+            "layout_record": {"hex_sha256": "1" * 64, "schema": 1},
+            "recipe": {"schema": 1, "intervals": [{"zone": "hot"}]},
+        }
+        unverified = {
+            "verified": False,
+            "firmware_meta": {"hex_sha256": "2" * 64, "commit": "b" * 40},
+            "layout_record": {"hex_sha256": "2" * 64, "schema": 1},
+            "recipe": {"schema": 1, "intervals": []},
+        }
+        current = {
+            "verified": True,
+            "firmware_meta": {"hex_sha256": "3" * 64, "commit": "c" * 40},
+            "layout_record": {"hex_sha256": "3" * 64, "schema": 1},
+            "recipe": {"schema": 1, "intervals": []},
+        }
+
+        selected = lq.select_rollback([first, unverified, current])
+        self.assertEqual(selected["firmware_meta"]["hex_sha256"], "1" * 64)
+        self.assertEqual(selected["layout_record"]["hex_sha256"], "1" * 64)
+        self.assertEqual(selected["recipe"]["intervals"], [{"zone": "hot"}])
+        selected["recipe"]["intervals"].clear()
+        self.assertEqual(len(first["recipe"]["intervals"]), 1)
+
+        with self.assertRaisesRegex(ValueError, "no prior"):
+            lq.select_rollback([first])
+
+        mismatched = {
+            "verified": True,
+            "firmware_meta": {"hex_sha256": "1" * 64},
+            "layout_record": {"hex_sha256": "9" * 64},
+            "recipe": {"schema": 1},
+        }
+        with self.assertRaisesRegex(ValueError, "differs"):
+            lq.select_rollback([mismatched, current])
+
+
+class DeviceShortlistSelectionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        self.root = Path(fixture.name)
+        self.w_tight = lq.ProtectedWorkload("w_tight", "ForkFest", 0, "boot")
+        self.w_mid = lq.ProtectedWorkload("w_mid", "AshCloud", 1, "ForkFest")
+        self.w_loose = lq.ProtectedWorkload("w_loose", "Knotwork", 2, "AshCloud")
+        self.w_unknown = lq.ProtectedWorkload("w_unknown", "IslamicStars", 3, "Knotwork")
+        self.policy = lq.EvaluationPolicy(
+            policy_id="shortlist-v1",
+            workloads=(self.w_tight, self.w_mid, self.w_loose, self.w_unknown),
+            allowances_us={
+                ("w_tight", "*"): 200,
+                ("w_mid", "*"): 200,
+                ("w_loose", "*"): 200,
+                ("w_unknown", "*"): 200,
+            },
+            target_min_gains_us={"w_tight": 500},
+        )
+        ctrl_run = make_run(
+            [
+                make_slot("ForkFest", 0, "boot", end_frame=967, default_us=58_000),
+                make_slot("AshCloud", 1, "ForkFest", end_frame=967, default_us=55_000),
+                make_slot("Knotwork", 2, "AshCloud", end_frame=967, default_us=48_000),
+                make_slot("IslamicStars", 3, "Knotwork", end_frame=967, default_us=51_000),
+            ],
+            hex_char="0",
+        )
+        self.controls = {name: [ctrl_run] for name in lq.REQUIRED_CONTROLS}
+
+    def test_estimate_board_minutes_matches_single_slot_and_full_sweep_durations(self) -> None:
+        self.assertAlmostEqual(lq.estimate_board_minutes(966), 966 / 960.0, places=6)
+        self.assertAlmostEqual(lq.estimate_board_minutes(75_812), 75_812 / 960.0, places=6)
+        self.assertEqual(lq.estimate_board_minutes(0), 0.0)
+        with self.assertRaisesRegex(ValueError, "non-negative"):
+            lq.estimate_board_minutes(-1)
+        with self.assertRaisesRegex(ValueError, "positive"):
+            lq.estimate_board_minutes(100, rpm=0)
+
+    def test_shortlist_orders_least_headroom_first_drops_early_and_maximizes_min_headroom(self) -> None:
+        regressing = lq.ShortlistFinalist(
+            candidate_id="cand-regress",
+            hex_sha256="a" * 64,
+            affected_workloads=("w_loose", "w_tight", "w_mid"),
+            predicted_headroom_us={"w_loose": 12_000.0, "w_tight": 2_200.0, "w_mid": 5_000.0},
+        )
+        smaller_headroom = lq.ShortlistFinalist(
+            candidate_id="cand-small-headroom",
+            hex_sha256="b" * 64,
+            affected_workloads=("w_loose", "w_tight"),
+            predicted_headroom_us={"w_loose": 14_000.0, "w_tight": 2_500.0},
+        )
+        best_headroom = lq.ShortlistFinalist(
+            candidate_id="cand-best-headroom",
+            hex_sha256="c" * 64,
+            affected_workloads=("w_mid", "w_tight"),
+            predicted_headroom_us={"w_mid": 5_100.0, "w_tight": 3_000.0},
+        )
+
+        invoked: list[tuple[str, str]] = []
+        workload_meta = {
+            "w_tight": ("ForkFest", 0, "boot"),
+            "w_mid": ("AshCloud", 1, "ForkFest"),
+            "w_loose": ("Knotwork", 2, "AshCloud"),
+        }
+        measured_peaks = {
+            ("cand-regress", "w_tight"): 58_350,
+            ("cand-regress", "w_mid"): 54_900,
+            ("cand-regress", "w_loose"): 47_500,
+            ("cand-small-headroom", "w_tight"): 57_400,
+            ("cand-small-headroom", "w_loose"): 45_000,
+            ("cand-best-headroom", "w_tight"): 56_800,
+            ("cand-best-headroom", "w_mid"): 55_100,
+        }
+        hex_chars = {
+            "cand-regress": "a",
+            "cand-small-headroom": "b",
+            "cand-best-headroom": "c",
+        }
+
+        def provider(finalist: lq.ShortlistFinalist, workload: lq.ProtectedWorkload) -> list[lq.HardwareRun]:
+            invoked.append((finalist.candidate_id, workload.workload_id))
+            effect, idx, pred = workload_meta[workload.workload_id]
+            peak_us = measured_peaks[(finalist.candidate_id, workload.workload_id)]
+            return [
+                make_run(
+                    [make_slot(effect, idx, pred, end_frame=967, default_us=peak_us)],
+                    hex_char=hex_chars[finalist.candidate_id],
+                )
+            ]
+
+        ledger = lq.CaptureLedger()
+        result = lq.evaluate_device_shortlist(
+            self.policy,
+            [regressing, smaller_headroom, best_headroom],
+            control_runs=self.controls,
+            capture_ledger=ledger,
+            measurement_provider=provider,
+        )
+
+        dropped_trial = result.trials_by_id["cand-regress"]
+        self.assertEqual(dropped_trial.status, "dropped")
+        self.assertEqual(dropped_trial.evaluation_order, ("w_tight", "w_mid", "w_loose"))
+        self.assertEqual(dropped_trial.dropped_at_workload, "w_tight")
+        self.assertEqual(dropped_trial.measured_workloads, ("w_tight",))
+        self.assertEqual(dropped_trial.skipped_workloads, ("w_mid", "w_loose"))
+        self.assertNotIn(("cand-regress", "w_mid"), invoked)
+        self.assertNotIn(("cand-regress", "w_loose"), invoked)
+        self.assertAlmostEqual(dropped_trial.board_minutes_spent, 966 / 960.0, places=5)
+
+        self.assertEqual(result.winner_id, "cand-best-headroom")
+        self.assertEqual(result.winner_hex_sha256, "c" * 64)
+        self.assertEqual(result.winner_min_headroom_us, 3_200)
+        self.assertFalse(result.retain_incumbent)
+
+    def test_shortlist_holds_unknown_owner_candidate_until_measured_and_enforces_budget(self) -> None:
+        finalist = lq.ShortlistFinalist(
+            candidate_id="cand-unknown",
+            hex_sha256="d" * 64,
+            affected_workloads=("w_tight", "w_unknown"),
+            predicted_headroom_us={"w_tight": 2_800.0},
+            required_unknown_workloads=("w_unknown",),
+        )
+        tight_run = make_run(
+            [make_slot("ForkFest", 0, "boot", end_frame=967, default_us=57_200)],
+            hex_char="d",
+        )
+
+        held = lq.evaluate_device_shortlist(
+            self.policy,
+            [finalist],
+            control_runs=self.controls,
+            capture_ledger=lq.CaptureLedger(),
+            candidate_runs_by_workload={("cand-unknown", "w_tight"): [tight_run]},
+        )
+        trial_held = held.trials_by_id["cand-unknown"]
+        self.assertEqual(trial_held.evaluation_order, ("w_unknown", "w_tight"))
+        self.assertEqual(trial_held.status, "held_pending_measurement")
+        self.assertEqual(trial_held.missing_workloads, ("w_unknown",))
+        self.assertIsNone(held.winner_id)
+        self.assertTrue(held.retain_incumbent)
+
+        unknown_run = make_run(
+            [make_slot("IslamicStars", 3, "Knotwork", end_frame=967, default_us=51_100)],
+            hex_char="d",
+        )
+        budget_blocked = lq.evaluate_device_shortlist(
+            self.policy,
+            [finalist],
+            control_runs=self.controls,
+            capture_ledger=lq.CaptureLedger(),
+            candidate_runs_by_workload={
+                ("cand-unknown", "w_unknown"): [unknown_run],
+                ("cand-unknown", "w_tight"): [tight_run],
+            },
+            device_budget_minutes=1.5,
+        )
+        self.assertTrue(budget_blocked.budget_exhausted)
+        self.assertEqual(budget_blocked.trials_by_id["cand-unknown"].status, "budget_exhausted")
+        self.assertIsNone(budget_blocked.winner_id)
+
+        qualified = lq.evaluate_device_shortlist(
+            self.policy,
+            [finalist],
+            control_runs=self.controls,
+            capture_ledger=lq.CaptureLedger(),
+            candidate_runs_by_workload={
+                ("cand-unknown", "w_unknown"): [unknown_run],
+                ("cand-unknown", "w_tight"): [tight_run],
+            },
+            device_budget_minutes=3.0,
+        )
+        self.assertEqual(qualified.winner_id, "cand-unknown")
+        self.assertEqual(qualified.winner_min_headroom_us, 2_800)
+
+    def test_selection_runs_registered_in_ledger_are_rejected_when_reused_for_acceptance(self) -> None:
+        roster = ["ForkFest", "AshCloud"]
+        commit_sha = "2" * 40
+        tree_sha = "1" * 40
+        baseline_hex = "3" * 64
+        build_meta: dict[str, str] = {"commit": commit_sha, "key": "winner"}
+
+        selection_dir = self.root / "selection_sweeps"
+        selection_dir.mkdir()
+        artifacts = {"hex": b"sel-hex", "elf": b"sel-elf", "map": b"sel-map"}
+        parsed_selection_runs: list[lq.HardwareRun] = []
+        for idx, draw in enumerate((53_000, 52_000)):
+            port = f"COM{idx + 3}"
+            log_path = selection_dir / f"full-sweep-{port}.log"
+            img_dir = selection_dir / f"{log_path.stem}_image"
+            img_dir.mkdir()
+            for ext, blob in artifacts.items():
+                target = img_dir / f"firmware.{ext}"
+                target.write_bytes(blob)
+                build_meta[f"{ext}_sha256"] = qp.digest(target)
+            hex_sha = build_meta["hex_sha256"]
+            payload = (
+                f"profile selected index={idx} segment=0 role=standalone rows=2 rpm=480\n"
+                f"build idx={idx} build=50 window=50 budget=100 margin=50 us\n"
+                f"ft {draw} 2\n"
+                f"build idx={1 - idx} build=30 window=40 budget=100 margin=60 us\n"
+            )
+            log_path.write_text(
+                payload
+                + f"profile provenance: source_sha={commit_sha}\n"
+                + f"profile provenance: phantasm_hex_sha256={hex_sha}\n"
+                + f"profile provenance: port={port}\n",
+                encoding="utf-8",
+            )
+            log_path.with_suffix(".run.log").write_text(
+                f"Phantasm firmware {hex_sha} from {commit_sha}\n"
+                f"device: {port} serial=SER-{idx + 1} location=usb\n"
+                f"firmware: firmware.hex sha256={hex_sha}\n"
+                f"{payload}"
+                f"profile_capture: wrote {log_path.name} ({len(payload.splitlines())} lines)\n",
+                encoding="utf-8",
+            )
+            parsed_selection_runs.append(lq.parse_hardware_capture(log_path, roster))
+
+        ctrl_a = replace(
+            make_run([make_slot("ForkFest", 0, "boot", end_frame=2, default_us=54_500)], board_serial="SER-1"),
+            hex_sha256=baseline_hex,
+        )
+        ctrl_b = replace(
+            make_run([make_slot("AshCloud", 1, "boot", end_frame=2, default_us=52_000)], board_serial="SER-2"),
+            hex_sha256=baseline_hex,
+        )
+        shortlist_policy = lq.EvaluationPolicy(
+            policy_id="sel-to-accept-boot",
+            workloads=(
+                lq.ProtectedWorkload("w_fork", "ForkFest", 0, "boot"),
+                lq.ProtectedWorkload("w_ash", "AshCloud", 1, "boot"),
+            ),
+            allowances_us={("w_fork", "*"): 200, ("w_ash", "*"): 200},
+            target_min_gains_us={"w_fork": 500},
+        )
+        finalist = lq.ShortlistFinalist(
+            candidate_id="winner-1",
+            hex_sha256=build_meta["hex_sha256"],
+            affected_workloads=("w_fork", "w_ash"),
+            predicted_headroom_us={"w_fork": 7_000.0, "w_ash": 8_000.0},
+        )
+        capture_ledger = lq.CaptureLedger()
+        selection = lq.evaluate_device_shortlist(
+            shortlist_policy,
+            [finalist],
+            control_runs={name: [ctrl_a, ctrl_b] for name in lq.REQUIRED_CONTROLS},
+            capture_ledger=capture_ledger,
+            candidate_runs_by_workload={
+                ("winner-1", "w_fork"): [parsed_selection_runs[0]],
+                ("winner-1", "w_ash"): [parsed_selection_runs[1]],
+            },
+        )
+        self.assertEqual(selection.winner_id, "winner-1")
+
+        copied_accept_dir = self.root / "reused_selection_for_accept"
+        shutil.copytree(selection_dir, copied_accept_dir)
+        for name in ("full-sweep-COM3.log", "full-sweep-COM4.log"):
+            p = copied_accept_dir / name
+            p.write_text(p.read_text(encoding="utf-8") + "profile provenance: tag=copied\n", encoding="utf-8")
+
+        reg_report = lq.evaluate_candidate_against_controls(
+            shortlist_policy,
+            parsed_selection_runs,
+            {name: [ctrl_a, ctrl_b] for name in lq.REQUIRED_CONTROLS},
+        )
+        challenge = lq.FrozenChallenge(
+            winner_hex_sha256=build_meta["hex_sha256"],
+            winner_recipe={"schema": 1, "intervals": []},
+            source_tree=tree_sha,
+            source_commit=commit_sha,
+            baseline_hex_sha256=baseline_hex,
+            policy_sha256=shortlist_policy.policy_digest(),
+        )
+        decision = lq.verify_acceptance_challenge(
+            challenge,
+            build_meta=build_meta,
+            evidence_dir=copied_accept_dir,
+            roster=roster,
+            capture_ledger=capture_ledger,
+            regression_report=reg_report,
+            current_source_tree=tree_sha,
+            current_source_commit=commit_sha,
+            current_baseline_hex_sha256=baseline_hex,
+        )
+        self.assertFalse(decision.recommend)
+        self.assertTrue(decision.rejected_reuse)
+        self.assertEqual(decision.status, "retain_incumbent")
+
+
+if __name__ == "__main__":
+    unittest.main()
