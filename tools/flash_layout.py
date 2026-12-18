@@ -1,0 +1,1061 @@
+#!/usr/bin/env python3
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Offline CLI for Phantasm flash trace capture, cache replay, search and qualification."""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Mapping, Sequence
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+import armv7m_trace as at
+import hot_layout as hl
+import layout_audit
+import layout_model as lm
+import layout_qualify as lq
+import layout_records as lr
+import layout_search as ls
+
+SHIPPING_BASELINE_RECIPE = Path(__file__).resolve().with_name("phantasm_layout.json")
+
+
+def _guard_output_path(path: Path) -> Path:
+    resolved = path.resolve()
+    if resolved == SHIPPING_BASELINE_RECIPE or (
+        resolved.name == "phantasm_layout.json" and resolved.parent.name == "tools"
+    ):
+        raise ValueError(
+            f"refusing to overwrite shipping baseline recipe: {resolved}"
+        )
+    return path
+
+
+def _write_json(path: Path, payload: Mapping[str, Any]) -> None:
+    _guard_output_path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _load_json(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected top-level JSON object")
+    return data
+
+
+def _parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
+    workloads = tuple(
+        lq.ProtectedWorkload(
+            workload_id=str(item["workload_id"]),
+            effect=str(item["effect"]),
+            slot_index=int(item["slot_index"]),
+            required_predecessor=str(item.get("required_predecessor", "boot")),
+            segment=int(item.get("segment", 0)),
+            rpm=int(item.get("rpm", 480)),
+            mode=str(item.get("mode", "standalone")),
+            seed=int(item["seed"]) if item.get("seed") is not None else None,
+            frame_range=(
+                int(item.get("frame_range", [2, None])[0]),
+                int(item["frame_range"][1])
+                if item.get("frame_range", [2, None])[1] is not None
+                else None,
+            ),
+        )
+        for item in raw.get("workloads", ())
+    )
+    allowances: dict[tuple[str, str], int] = {}
+    raw_allow = raw.get("allowances_us", ())
+    if isinstance(raw_allow, Mapping):
+        for w_id, sub in raw_allow.items():
+            if isinstance(sub, Mapping):
+                for ctrl, val in sub.items():
+                    allowances[(str(w_id), str(ctrl))] = int(val)
+            else:
+                allowances[(str(w_id), "*")] = int(sub)
+    else:
+        for row in raw_allow:
+            allowances[(str(row[0]), str(row[1]))] = int(row[2])
+
+    targets = {
+        str(k): int(v) for k, v in dict(raw.get("target_min_gains_us", {})).items()
+    }
+    return lq.EvaluationPolicy(
+        policy_id=str(raw["policy_id"]),
+        workloads=workloads,
+        allowances_us=allowances,
+        target_min_gains_us=targets,
+        repeat_count=int(raw.get("repeat_count", 1)),
+        require_placement_reference=bool(raw.get("require_placement_reference", True)),
+    )
+
+
+def _parse_hardware_runs(
+    items: Sequence[Any],
+    roster: Sequence[str],
+) -> list[lq.HardwareRun]:
+    runs: list[lq.HardwareRun] = []
+    for idx, entry in enumerate(items):
+        if isinstance(entry, str):
+            runs.append(lq.parse_hardware_capture(Path(entry), roster, run_order=idx + 1))
+        elif isinstance(entry, Mapping):
+            runs.append(
+                lq.parse_hardware_capture(
+                    Path(entry["path"]),
+                    roster,
+                    seed=int(entry["seed"]) if entry.get("seed") is not None else None,
+                    run_order=int(entry.get("run_order", idx + 1)),
+                )
+            )
+        else:
+            raise ValueError(f"unsupported capture descriptor: {entry!r}")
+    return runs
+
+
+def _parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.SearchWorkload]:
+    out: list[ls.SearchWorkload] = []
+    for raw in items:
+        trace_obj: lr.TraceRecord | None = None
+        if raw.get("trace") is not None:
+            trace_data = (
+                _load_json(Path(raw["trace"]))
+                if isinstance(raw["trace"], str)
+                else dict(raw["trace"])
+            )
+            trace_obj = lr.TraceRecord.from_dict(trace_data)
+        out.append(
+            ls.SearchWorkload(
+                workload_id=str(raw["workload_id"]),
+                effect=str(raw.get("effect", str(raw["workload_id"]).split(":")[0])),
+                trace=trace_obj,
+                anchor_peak_us=(
+                    float(raw["anchor_peak_us"])
+                    if raw.get("anchor_peak_us") is not None
+                    else None
+                ),
+                untraced_anchor_peak_us=(
+                    float(raw["untraced_anchor_peak_us"])
+                    if raw.get("untraced_anchor_peak_us") is not None
+                    else None
+                ),
+                allowances_us=raw.get("allowances_us"),
+                control_peaks_us={
+                    str(k): float(v)
+                    for k, v in dict(raw.get("control_peaks_us", {})).items()
+                },
+                warmup_lines=tuple(int(x) for x in raw.get("warmup_lines", ())),
+                calibrated=raw.get("calibrated"),
+                predecessor=str(raw.get("predecessor", "boot")),
+                is_transition=bool(raw.get("is_transition", False)),
+            )
+        )
+    return out
+
+
+def _serialize_ranking(report: lm.RankingReport) -> dict[str, Any]:
+    return {
+        "status": report.status,
+        "mode": report.mode,
+        "modeled_workloads": list(report.modeled_workloads),
+        "provisional_workloads": list(report.provisional_workloads),
+        "unknown_workloads": list(report.unknown_workloads),
+        "downgraded_to_sampled_workloads": list(report.downgraded_to_sampled_workloads),
+        "quarantined_workloads": list(report.quarantined_workloads),
+        "held_candidates": list(report.held_candidates),
+        "inadmissible_candidates": list(report.inadmissible_candidates),
+        "exploratory": list(report.exploratory),
+        "scheduled_measurements": list(report.scheduled_measurements),
+        "ranked": [
+            {
+                "candidate_id": item.candidate_id,
+                "admissible": item.admissible,
+                "held_for_direct_measurement": item.held_for_direct_measurement,
+                "min_headroom_us": item.min_headroom_us,
+                "bottom_three_mean_headroom_us": item.bottom_three_mean_headroom_us,
+                "max_u_us": item.max_u_us,
+                "workload_u_us": dict(item.workload_u_us),
+                "workload_headrooms_us": dict(item.workload_headrooms_us),
+                "moved_bytes": item.moved_bytes,
+                "padding_bytes": item.padding_bytes,
+                "locality_cost": item.locality_cost,
+                "required_direct_measurements": list(item.required_direct_measurements),
+                "inadmissible_reasons": list(item.inadmissible_reasons),
+            }
+            for item in report.ranked
+        ],
+    }
+
+
+def _serialize_regression(report: lq.RegressionReport) -> dict[str, Any]:
+    return {
+        "policy_id": report.policy_id,
+        "policy_sha256": report.policy_sha256,
+        "candidate_hex_sha256": report.candidate_hex_sha256,
+        "passed": report.passed,
+        "recommend": report.recommend,
+        "absolute_limits_passed": report.absolute_limits_passed,
+        "target_gains_met": report.target_gains_met,
+        "unverified_workloads": list(report.unverified_workloads),
+        "pending_subgroups": list(report.pending_subgroups),
+        "incomplete_pairs": [list(p) for p in report.incomplete_pairs],
+        "order_violations": [list(p) for p in report.order_violations],
+        "unmet_target_gains": [list(p) for p in report.unmet_target_gains],
+        "policy_issues": list(report.policy_issues),
+        "limit_violations": [
+            {
+                "run_order": v.run_order,
+                "board_serial": v.board_serial,
+                "slot_index": v.slot_index,
+                "effect": v.effect,
+                "reason": v.reason,
+            }
+            for v in report.limit_violations
+        ],
+        "allowance_violations": [
+            {
+                "workload_id": v.workload_id,
+                "control_name": v.control_name,
+                "max_delta_us": v.max_delta_us,
+                "allowance_us": v.allowance_us,
+            }
+            for v in report.allowance_violations
+        ],
+        "controls": {
+            ctrl_name: {
+                w_id: {
+                    "allowance_us": wc.allowance_us,
+                    "repeat_deltas_us": list(wc.repeat_deltas_us),
+                    "max_delta_us": wc.max_delta_us,
+                    "order_alternated": wc.order_alternated,
+                    "within_allowance": wc.within_allowance,
+                }
+                for w_id, wc in ctrl.workloads.items()
+            }
+            for ctrl_name, ctrl in report.controls.items()
+        },
+    }
+
+
+def _build_memory_from_spec(spec: Mapping[str, Any]) -> at.MemoryHarness:
+    if "elf" in spec:
+        return at.MemoryHarness.from_elf(Path(spec["elf"]))
+    segments: dict[int, bytes] = {}
+    for addr_str, hex_payload in dict(spec.get("segments", {})).items():
+        addr = int(str(addr_str), 0)
+        segments[addr] = bytes.fromhex(str(hex_payload))
+    return at.MemoryHarness(segments)
+
+
+def _cmd_trace(args: argparse.Namespace) -> int:
+    _guard_output_path(args.output)
+    spec = _load_json(args.input)
+    mode = str(spec.get("mode", "emulator"))
+
+    if mode == "emulator":
+        memory = _build_memory_from_spec(spec)
+        manifest = dict(spec["manifest"])
+        itcm_ranges = (
+            {str(k): (int(v[0], 0) if isinstance(v[0], str) else int(v[0]), int(v[1]))
+             for k, v in dict(spec["itcm_ranges"]).items()}
+            if spec.get("itcm_ranges")
+            else None
+        )
+        sel_map = at.SelectorAddressMap.from_manifest(manifest, itcm_ranges=itcm_ranges)
+        emu = at.Armv7mEmulator(
+            memory,
+            sel_map,
+            verify_digests=bool(spec.get("verify_digests", True)),
+        )
+        entry_pc = (
+            int(spec["entry_pc"], 0)
+            if isinstance(spec["entry_pc"], str)
+            else int(spec["entry_pc"])
+        )
+        frames = [int(f) for f in spec.get("frame_numbers", [2])]
+        frame_args = {
+            int(k): [int(a) for a in v]
+            for k, v in dict(spec.get("frame_args", {})).items()
+        }
+        anchors = {
+            int(k): float(v)
+            for k, v in dict(spec.get("anchor_us_by_frame", {})).items()
+        }
+        render_buf = (
+            (int(spec["render_buffer"][0]), int(spec["render_buffer"][1]))
+            if spec.get("render_buffer")
+            else None
+        )
+        capture = emu.capture_workload_trace(
+            diagnostic_image_sha256=str(spec["diagnostic_image_sha256"]),
+            workload_id=str(spec["workload_id"]),
+            entry_pc=entry_pc,
+            frame_numbers=frames,
+            frame_args=frame_args,
+            anchor_us_by_frame=anchors,
+            symbols=tuple(spec.get("symbols", ())),
+            max_steps_per_frame=int(spec.get("max_steps_per_frame", 250_000)),
+            render_buffer=render_buf,
+        )
+        validated = at.validate_ordered_trace_against_device(
+            capture,
+            spec.get("device_observation"),
+            strict=bool(spec.get("strict_validation", False)),
+        )
+        _write_json(args.output, validated.trace.to_dict())
+        return 0
+
+    if mode == "debug_monitor":
+        memory = _build_memory_from_spec(spec)
+        trace = at.ingest_debug_monitor_trace(
+            spec["frames"],
+            memory,
+            spec["manifest"],
+            diagnostic_image_sha256=str(spec["diagnostic_image_sha256"]),
+            workload_id=str(spec["workload_id"]),
+            symbols=tuple(spec.get("symbols", ())),
+            trace_source=str(spec.get("trace_source", "debug_monitor")),
+        )
+        validated = at.validate_ordered_trace_against_device(
+            trace,
+            spec.get("device_observation"),
+            recorded_branch_counts=spec.get("recorded_branch_counts"),
+            recorded_block_counts=spec.get("recorded_block_counts"),
+            recorded_frame_draw_counts=spec.get("recorded_frame_draw_counts"),
+            recorded_render_hashes=spec.get("recorded_render_hashes"),
+            strict=bool(spec.get("strict_validation", False)),
+        )
+        _write_json(args.output, validated.trace.to_dict())
+        return 0
+
+    if mode == "validate":
+        raw_trace = (
+            _load_json(Path(spec["trace"]))
+            if isinstance(spec["trace"], str)
+            else dict(spec["trace"])
+        )
+        trace = lr.TraceRecord.from_dict(raw_trace)
+        validated = at.validate_ordered_trace_against_device(
+            trace,
+            spec.get("device_observation"),
+            recorded_branch_counts=spec.get("recorded_branch_counts"),
+            recorded_block_counts=spec.get("recorded_block_counts"),
+            recorded_frame_draw_counts=spec.get("recorded_frame_draw_counts"),
+            recorded_render_hashes=spec.get("recorded_render_hashes"),
+            strict=bool(spec.get("strict_validation", False)),
+        )
+        _write_json(args.output, validated.trace.to_dict())
+        return 0
+
+    raise ValueError(f"unsupported trace mode: {mode!r}")
+
+
+def _extract_placement(manifest_or_placement: Mapping[str, Any]) -> lm.Placement:
+    if "inputs" in manifest_or_placement or "veneers" in manifest_or_placement:
+        return lm.placement_from_manifest(manifest_or_placement)
+    return {
+        str(sel): (int(span[0]), int(span[1]))
+        for sel, span in manifest_or_placement.items()
+    }
+
+
+def _cmd_replay(args: argparse.Namespace) -> int:
+    _guard_output_path(args.output)
+    spec = _load_json(args.input)
+    model = lr.ModelRecord.from_dict(spec.get("model", {}))
+    active_policy = model.replacement_policy if model.policy_measured else "lru"
+    upper_cost = model.upper_refill_cost_us()
+
+    ref_raw = spec["reference"]
+    ref_is_manifest = "inputs" in ref_raw
+    ref_placement = _extract_placement(ref_raw)
+    workloads = _parse_search_workloads(spec.get("workloads", ()))
+    quarantined = {str(w) for w in spec.get("quarantined_workloads", ())}
+
+    raw_candidates: dict[str, Mapping[str, Any]] = {"reference": ref_raw}
+    for cand_id, cand_payload in dict(spec.get("candidates", {})).items():
+        raw_candidates[str(cand_id)] = cand_payload
+
+    ref_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
+    floors_out: dict[str, dict[str, Any]] = {}
+    for wl in workloads:
+        if wl.trace is None or not wl.trace.windows:
+            continue
+        is_valid = (
+            wl.trace.device_validated
+            and wl.trace.has_device_observation
+            and not wl.trace.simulator_self_check_only
+            and wl.trace.control_flow_matched
+            and wl.trace.render_output_matched
+        )
+        eff = lm.classify_trace_evidence(
+            wl.trace.evidence_level,
+            trace_source=wl.trace.trace_source,
+            validated=is_valid,
+            prediction_falsified=(wl.workload_id in quarantined),
+        )
+        if eff != "ordered":
+            continue
+        lines_all: list[int] = []
+        for win in wl.trace.windows:
+            st = lm.full_replay_two_way(
+                win.runs,
+                ref_placement,
+                policy=active_policy,
+                warmup_lines=wl.warmup_lines,
+            )
+            ref_replays[(wl.workload_id, win.frame)] = st
+            lines_all.extend(lm.resolve_run_lines(win.runs, ref_placement))
+        fl = lm.compute_workload_floor(
+            lines_all,
+            two_way_policy=active_policy,
+            warmup_lines=wl.warmup_lines,
+            upper_refill_cost_us=upper_cost,
+        )
+        floors_out[wl.workload_id] = {
+            "two_way_refills": fl.two_way_refills,
+            "optimal_refills": fl.optimal_refills,
+            "fa_lru_refills": fl.fa_lru_refills,
+            "beats_fa_lru": fl.beats_fa_lru,
+            "refills_above_floor": fl.refills_above_floor,
+            "recoverable_us": fl.recoverable_us,
+        }
+
+    candidate_layouts: list[lm.CandidateLayout] = []
+    for cand_id, cand_raw in raw_candidates.items():
+        cand_placement = _extract_placement(cand_raw)
+        if ref_is_manifest and "inputs" in cand_raw and cand_id != "reference":
+            for wl in workloads:
+                if wl.trace is not None:
+                    lr.transfer_trace(
+                        wl.trace,
+                        dict(ref_raw),
+                        dict(cand_raw),
+                        relinked_finalist=bool(spec.get("relinked_finalist", False)),
+                    )
+
+        evals: dict[str, lm.WorkloadEvaluation] = {}
+        changed_sels = {
+            sel for sel in set(ref_placement) | set(cand_placement)
+            if ref_placement.get(sel) != cand_placement.get(sel)
+        }
+        moved_bytes = sum(cand_placement[s][1] for s in changed_sels if s in cand_placement)
+
+        for wl in workloads:
+            if wl.trace is None:
+                evals[wl.workload_id] = lm.WorkloadEvaluation(
+                    evidence_level="missing", validated=False
+                )
+                continue
+            is_valid = (
+                wl.trace.device_validated
+                and wl.trace.has_device_observation
+                and not wl.trace.simulator_self_check_only
+                and wl.trace.control_flow_matched
+                and wl.trace.render_output_matched
+            )
+            eff = lm.classify_trace_evidence(
+                wl.trace.evidence_level,
+                trace_source=wl.trace.trace_source,
+                validated=is_valid,
+                prediction_falsified=(wl.workload_id in quarantined),
+            )
+            if eff != "ordered" or not wl.trace.windows:
+                evals[wl.workload_id] = lm.WorkloadEvaluation(
+                    evidence_level=wl.trace.evidence_level,
+                    validated=is_valid,
+                    trace_source=wl.trace.trace_source,
+                    prediction_falsified=(wl.workload_id in quarantined),
+                )
+                continue
+
+            calibrated = (
+                wl.calibrated if wl.calibrated is not None else model.refill_cost_measured
+            )
+            seq_cost: float | tuple[float, float] = (
+                model.sequential_refill_cost_us[0]
+                if calibrated
+                else model.sequential_refill_cost_us
+            )
+            nonseq_cost: float | tuple[float, float] = (
+                model.nonsequential_refill_cost_us[0]
+                if calibrated
+                else model.nonsequential_refill_cost_us
+            )
+            deltas: list[lm.FrameRefillDelta] = []
+            for win in wl.trace.windows:
+                ref_st = ref_replays[(wl.workload_id, win.frame)]
+                cand_st = (
+                    ref_st
+                    if cand_id == "reference"
+                    else lm.incremental_replay_two_way(
+                        ref_st,
+                        win.runs,
+                        cand_placement,
+                        changed_selectors=changed_sels,
+                    )
+                )
+                anchor_val = (
+                    float(win.anchor_us)
+                    if win.anchor_us is not None
+                    else float(wl.anchor_peak_us or 0.0)
+                )
+                deltas.append(
+                    lm.FrameRefillDelta(
+                        frame=win.frame,
+                        anchor_us=anchor_val,
+                        anchor_seq_refills=ref_st.sequential_refills,
+                        anchor_nonseq_refills=ref_st.nonsequential_refills,
+                        candidate_seq_refills=cand_st.sequential_refills,
+                        candidate_nonseq_refills=cand_st.nonsequential_refills,
+                    )
+                )
+            pred = lm.predict_workload_headroom(
+                deltas,
+                calibrated=calibrated,
+                seq_cost_us=seq_cost,
+                nonseq_cost_us=nonseq_cost,
+                untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
+            )
+            evals[wl.workload_id] = lm.WorkloadEvaluation.from_prediction(
+                pred,
+                allowances_us=wl.allowances_us,
+                control_peaks_us=wl.control_peaks_us,
+                trace_source=wl.trace.trace_source,
+            )
+        candidate_layouts.append(
+            lm.CandidateLayout(cand_id, evals, moved_bytes=moved_bytes)
+        )
+
+    ranking = lm.rank_candidates(candidate_layouts, quarantined_workloads=quarantined)
+    _write_json(
+        args.output,
+        {
+            "floors": floors_out,
+            "ranking": _serialize_ranking(ranking),
+        },
+    )
+    return 0
+
+
+def _cmd_search(args: argparse.Namespace) -> int:
+    out_dir: Path = args.output_dir
+    _guard_output_path(out_dir)
+    if args.recipe_out is not None:
+        _guard_output_path(args.recipe_out)
+
+    spec = _load_json(args.input)
+    if "zones" in spec:
+        extra_pl = {
+            str(k): (int(v[0]), int(v[1]))
+            for k, v in dict(spec.get("extra_placement", {})).items()
+        }
+        ref_state = ls.build_reference_zones(
+            spec["zones"],
+            {str(k): int(v) for k, v in dict(spec["sizes"]).items()},
+            {str(k): int(v) for k, v in dict(spec["alignments"]).items()},
+            owners={str(k): list(v) for k, v in dict(spec.get("owners", {})).items()},
+            gated=list(spec.get("gated", ())),
+            start=int(str(spec.get("start", 0x60010000)), 0)
+            if isinstance(spec.get("start"), str)
+            else int(spec.get("start", 0x60010000)),
+            cold_offset=int(spec.get("cold_offset", 0)),
+            extra_placement=extra_pl,
+        )
+    else:
+        tools = hl.Toolchain.beside(str(spec.get("compiler", "arm-none-eabi-gcc")))
+        program, symbols = hl.load_program(tools, str(spec["elf"]), str(spec["map"]))
+        effects = list(spec["effects"])
+        hot_sets = program.hot_sets(effects)
+        warm = program.warm(hot_sets, hl.column_range(symbols))
+        placeable = {key for hot in hot_sets.values() for _, key in hot.ranked}
+        placeable |= {
+            s.key
+            for s in program.sections
+            if s.output == hl.FLASH_OUTPUT
+            and s.origin.path != "linker stubs"
+            and s.name.startswith((".text.hot", ".text.unlikely"))
+        }
+        alignments = hl.load_alignments(tools, placeable | set(warm), str(spec["root"]))
+        ref_state = ls.build_reference_state(program, symbols, effects, alignments)
+
+    workloads = _parse_search_workloads(spec.get("workloads", ()))
+    model = lr.ModelRecord.from_dict(spec.get("model", {}))
+    raw_budgets = dict(spec.get("budgets", {}))
+    if args.max_candidates is not None:
+        raw_budgets["max_candidates"] = args.max_candidates
+    budgets = ls.SearchBudgets(
+        max_candidates=int(raw_budgets.get("max_candidates", 64)),
+        max_steps_per_seed=int(raw_budgets.get("max_steps_per_seed", 32)),
+        max_relinks=int(raw_budgets.get("max_relinks", 8)),
+        max_board_minutes=float(raw_budgets.get("max_board_minutes", 30.0)),
+        time_limit_s=(
+            float(raw_budgets["time_limit_s"])
+            if raw_budgets.get("time_limit_s") is not None
+            else None
+        ),
+    )
+    seeds = (
+        tuple(args.seeds)
+        if args.seeds
+        else tuple(int(s) for s in spec.get("seeds", [1]))
+    )
+    min_gain = (
+        float(args.min_gain_us)
+        if args.min_gain_us is not None
+        else float(spec.get("min_gain_us", 250.0))
+    )
+
+    result = ls.run_seeded_local_search(
+        ref_state,
+        workloads,
+        model=model,
+        min_gain_us=min_gain,
+        seeds=seeds,
+        budgets=budgets,
+        incumbent_recipe=spec.get("incumbent_recipe"),
+        quarantined_workloads=spec.get("quarantined_workloads", ()),
+        shortlist_size=int(spec.get("shortlist_size", 4)),
+        policy_version=str(spec.get("policy_version", ls.DEFAULT_POLICY_VERSION)),
+        manifest=spec.get("manifest"),
+    )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    _write_json(out_dir / "trial_record.json", result.trial_record.to_dict())
+
+    shortlist_paths: list[str] = []
+    for idx, cand in enumerate(result.shortlist):
+        recipe_file = out_dir / f"shortlist_{idx + 1:02d}_{cand.candidate_id}.json"
+        _write_json(recipe_file, cand.resolved.recipe)
+        shortlist_paths.append(recipe_file.name)
+
+    if args.recipe_out is not None and result.shortlist:
+        _write_json(args.recipe_out, result.shortlist[0].resolved.recipe)
+
+    summary = {
+        "status": result.status,
+        "decision": result.decision,
+        "preserve_baseline": result.preserve_baseline,
+        "shortlist_ids": [c.candidate_id for c in result.shortlist],
+        "shortlist_files": shortlist_paths,
+        "held_candidate_ids": [c.candidate_id for c in result.held_candidates],
+        "skipped_below_floor_workloads": list(result.skipped_below_floor_workloads),
+        "wider_moves_candidates": [
+            {
+                "workload_id": w.workload_id,
+                "optimal_refills": w.optimal_refills,
+                "best_schema1_refills": w.best_schema1_refills,
+                "remaining_refills_above_floor": w.remaining_refills_above_floor,
+                "remaining_recoverable_us": w.remaining_recoverable_us,
+            }
+            for w in result.wider_moves_candidates
+        ],
+        "ranking": _serialize_ranking(result.ranking),
+    }
+    _write_json(out_dir / "search_report.json", summary)
+    return 0
+
+
+def _cmd_schedule(args: argparse.Namespace) -> int:
+    _guard_output_path(args.output)
+    spec = _load_json(args.input)
+    policy = _parse_policy(spec["policy"])
+    audit_diff = spec.get("audit_diff")
+    if audit_diff is None and "before_manifest" in spec and "after_manifest" in spec:
+        before_m = (
+            _load_json(Path(spec["before_manifest"]))
+            if isinstance(spec["before_manifest"], str)
+            else dict(spec["before_manifest"])
+        )
+        after_m = (
+            _load_json(Path(spec["after_manifest"]))
+            if isinstance(spec["after_manifest"], str)
+            else dict(spec["after_manifest"])
+        )
+        audit_diff = layout_audit.compare(before_m, after_m)
+
+    scheduled = lq.plan_measurements(
+        policy,
+        roster=tuple(spec["roster"]),
+        boards=tuple(spec["boards"]),
+        high_risk_workloads=tuple(spec.get("high_risk_workloads", ())),
+        audit_diff=audit_diff,
+        displaced_effects=tuple(spec.get("displaced_effects", ())),
+        unknown_static_workloads=tuple(spec.get("unknown_static_workloads", ())),
+        stable_controls=tuple(spec.get("stable_controls", ())),
+        control_name=str(spec.get("control_name", "reference")),
+    )
+    _write_json(
+        args.output,
+        {
+            "policy_id": policy.policy_id,
+            "count": len(scheduled),
+            "schedule": [
+                {
+                    "workload_id": item.workload_id,
+                    "effect": item.effect,
+                    "slot_index": item.slot_index,
+                    "entry_slot_index": item.entry_slot_index,
+                    "reason": item.reason,
+                    "repeat_index": item.repeat_index,
+                    "image_order": list(item.image_order),
+                    "control_name": item.control_name,
+                    "board_serial": item.board_serial,
+                    "segment": item.segment,
+                    "required_predecessor": item.required_predecessor,
+                    "frame_range": list(item.frame_range),
+                    "seed": item.seed,
+                    "mode": item.mode,
+                    "rpm": item.rpm,
+                }
+                for item in scheduled
+            ],
+        },
+    )
+    return 0
+
+
+def _cmd_select(args: argparse.Namespace) -> int:
+    _guard_output_path(args.output)
+    spec = _load_json(args.input)
+    policy = _parse_policy(spec["policy"])
+    roster = tuple(spec["roster"])
+    finalists = [
+        lq.ShortlistFinalist(
+            candidate_id=str(f["candidate_id"]),
+            hex_sha256=str(f["hex_sha256"]),
+            affected_workloads=tuple(f.get("affected_workloads", ())),
+            predicted_headroom_us=dict(f.get("predicted_headroom_us", {})),
+            required_unknown_workloads=tuple(f.get("required_unknown_workloads", ())),
+            recipe=f.get("recipe"),
+        )
+        for f in spec.get("finalists", ())
+    ]
+    control_runs = {
+        str(ctrl): _parse_hardware_runs(paths, roster)
+        for ctrl, paths in dict(spec.get("control_logs", {})).items()
+    }
+    cand_runs_by_wl: dict[tuple[str, str], list[lq.HardwareRun]] = {}
+    for raw_key, paths in dict(spec.get("candidate_logs_by_workload", {})).items():
+        cand_id, _, wl_id = str(raw_key).partition(":")
+        cand_runs_by_wl[(cand_id, wl_id)] = _parse_hardware_runs(paths, roster)
+
+    ledger = lq.CaptureLedger()
+    report = lq.evaluate_device_shortlist(
+        policy,
+        finalists,
+        control_runs=control_runs,
+        capture_ledger=ledger,
+        candidate_runs_by_workload=cand_runs_by_wl,
+        device_budget_minutes=(
+            float(spec["device_budget_minutes"])
+            if spec.get("device_budget_minutes") is not None
+            else None
+        ),
+    )
+
+    if spec.get("ledger_out"):
+        ledger_path = Path(spec["ledger_out"])
+        _write_json(
+            ledger_path,
+            {
+                "capture_names": sorted(ledger.capture_names),
+                "log_sha256s": sorted(ledger.log_sha256s),
+                "raw_payload_sha256s": sorted(ledger.raw_payload_sha256s),
+                "receipt_sha256s": sorted(ledger.receipt_sha256s),
+            },
+        )
+
+    _write_json(
+        args.output,
+        {
+            "policy_id": report.policy_id,
+            "policy_sha256": report.policy_sha256,
+            "winner_id": report.winner_id,
+            "winner_hex_sha256": report.winner_hex_sha256,
+            "winner_min_headroom_us": report.winner_min_headroom_us,
+            "retain_incumbent": report.retain_incumbent,
+            "board_minutes_spent": report.board_minutes_spent,
+            "budget_exhausted": report.budget_exhausted,
+            "trials": [
+                {
+                    "candidate_id": t.candidate_id,
+                    "hex_sha256": t.hex_sha256,
+                    "status": t.status,
+                    "evaluation_order": list(t.evaluation_order),
+                    "measured_workloads": list(t.measured_workloads),
+                    "skipped_workloads": list(t.skipped_workloads),
+                    "missing_workloads": list(t.missing_workloads),
+                    "dropped_at_workload": t.dropped_at_workload,
+                    "drop_reason": t.drop_reason,
+                    "board_minutes_spent": t.board_minutes_spent,
+                    "min_headroom_us": t.min_headroom_us,
+                }
+                for t in report.trials
+            ],
+        },
+    )
+    return 0
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    _guard_output_path(args.output)
+    spec = _load_json(args.input)
+    policy = _parse_policy(spec["policy"])
+    roster = tuple(spec["roster"])
+    cand_runs = _parse_hardware_runs(spec.get("candidate_logs", ()), roster)
+    ctrl_runs = {
+        str(ctrl): _parse_hardware_runs(paths, roster)
+        for ctrl, paths in dict(spec.get("control_logs", {})).items()
+    }
+    report = lq.evaluate_candidate_against_controls(
+        policy,
+        cand_runs,
+        ctrl_runs,
+        roster=roster,
+    )
+    _write_json(args.output, _serialize_regression(report))
+    return 1 if (args.strict and not report.recommend) else 0
+
+
+def _cmd_recommend(args: argparse.Namespace) -> int:
+    _guard_output_path(args.output)
+    spec = _load_json(args.input)
+    roster = tuple(spec["roster"])
+
+    challenge: lq.FrozenChallenge | None = None
+    if spec.get("challenge") is not None:
+        ch = spec["challenge"]
+        challenge = lq.FrozenChallenge(
+            winner_hex_sha256=str(ch["winner_hex_sha256"]),
+            winner_recipe=dict(ch.get("winner_recipe", {})),
+            source_tree=str(ch["source_tree"]),
+            source_commit=str(ch["source_commit"]),
+            baseline_hex_sha256=str(ch["baseline_hex_sha256"]),
+            policy_sha256=str(ch["policy_sha256"]),
+            required_segments=tuple(int(s) for s in ch.get("required_segments", [0])),
+        )
+
+    ledger = lq.CaptureLedger()
+    for log_p in spec.get("prior_capture_logs", ()):
+        ledger.register_capture(Path(log_p))
+    if spec.get("ledger_file"):
+        l_data = _load_json(Path(spec["ledger_file"]))
+        ledger.capture_names.update(l_data.get("capture_names", ()))
+        ledger.log_sha256s.update(l_data.get("log_sha256s", ()))
+        ledger.raw_payload_sha256s.update(l_data.get("raw_payload_sha256s", ()))
+        ledger.receipt_sha256s.update(l_data.get("receipt_sha256s", ()))
+
+    reg_report: lq.RegressionReport | None = None
+    if spec.get("regression") is not None:
+        reg_spec = spec["regression"]
+        policy = _parse_policy(reg_spec["policy"])
+        cand_runs = _parse_hardware_runs(reg_spec.get("candidate_logs", ()), roster)
+        ctrl_runs = {
+            str(ctrl): _parse_hardware_runs(paths, roster)
+            for ctrl, paths in dict(reg_spec.get("control_logs", {})).items()
+        }
+        reg_report = lq.evaluate_candidate_against_controls(
+            policy,
+            cand_runs,
+            ctrl_runs,
+            roster=roster,
+        )
+
+    decision = lq.verify_acceptance_challenge(
+        challenge,
+        build_meta=dict(spec["build_meta"]),
+        evidence_dir=Path(spec["evidence_dir"]),
+        roster=roster,
+        capture_ledger=ledger,
+        regression_report=reg_report,
+        current_source_tree=str(spec["current_source_tree"]),
+        current_source_commit=str(spec["current_source_commit"]),
+        current_baseline_hex_sha256=str(spec["current_baseline_hex_sha256"]),
+        job_interrupted=bool(spec.get("job_interrupted", False)),
+        job_reconciled=bool(spec.get("job_reconciled", True)),
+    )
+    _write_json(
+        args.output,
+        {
+            "status": decision.status,
+            "recommend": decision.recommend,
+            "preserve_baseline": decision.preserve_baseline,
+            "reason": decision.reason,
+            "winner_hex_sha256": decision.winner_hex_sha256,
+            "qualification_source": decision.qualification_source,
+            "build_source": decision.build_source,
+            "capture_source": decision.capture_source,
+            "policy_sha256": decision.policy_sha256,
+            "rejected_reuse": decision.rejected_reuse,
+            "verified_segments": list(decision.verified_segments),
+        },
+    )
+    return 1 if (args.strict and not decision.recommend) else 0
+
+
+def _cmd_falsify(args: argparse.Namespace) -> int:
+    _guard_output_path(args.output)
+    spec = _load_json(args.input)
+    cases: list[lm.FalsificationCase] = []
+    for raw_case in spec.get("cases", ()):
+        layouts = tuple(
+            lm.FalsificationLayout(
+                layout_id=str(lay["layout_id"]),
+                worst_peak_us=(
+                    float(lay["worst_peak_us"])
+                    if lay.get("worst_peak_us") is not None
+                    else None
+                ),
+                predicted_peak_us=(
+                    float(lay["predicted_peak_us"])
+                    if lay.get("predicted_peak_us") is not None
+                    else None
+                ),
+                predicted_peaks_us={
+                    str(k): float(v)
+                    for k, v in dict(lay.get("predicted_peaks_us", {})).items()
+                },
+                safe_gain=bool(lay.get("safe_gain", False)),
+                independently_qualified=bool(lay.get("independently_qualified", False)),
+                allowance_violated=bool(lay.get("allowance_violated", False)),
+                device_minutes=float(lay.get("device_minutes", 0.0)),
+                strategy_scores=dict(lay.get("strategy_scores", {})),
+            )
+            for lay in raw_case.get("layouts", ())
+        )
+        cases.append(
+            lm.FalsificationCase(
+                case_id=str(raw_case["case_id"]),
+                family=str(raw_case["family"]),
+                layouts=layouts,
+                strategy_rankings={
+                    str(k): tuple(str(x) for x in v)
+                    for k, v in dict(raw_case.get("strategy_rankings", {})).items()
+                },
+                unknown_for=tuple(str(x) for x in raw_case.get("unknown_for", ())),
+                held_out=bool(raw_case.get("held_out", True)),
+                device_minutes_per_shortlisted=float(
+                    raw_case.get("device_minutes_per_shortlisted", 0.0)
+                ),
+            )
+        )
+
+    report = lm.evaluate_falsification(
+        cases,
+        shortlist_size=int(spec.get("shortlist_size", 1)),
+        device_budget_minutes=(
+            float(spec["device_budget_minutes"])
+            if spec.get("device_budget_minutes") is not None
+            else None
+        ),
+        held_out_families=(
+            [str(f) for f in spec["held_out_families"]]
+            if spec.get("held_out_families") is not None
+            else None
+        ),
+        strategies=tuple(spec.get("strategies", lm.FALSIFICATION_STRATEGIES)),
+    )
+    _write_json(
+        args.output,
+        {
+            "verdict": report.verdict,
+            "best_baseline": report.best_baseline,
+            "evaluated_cases": list(report.evaluated_cases),
+            "held_out_families": list(report.held_out_families),
+            "summaries": {
+                strat: {
+                    "safe_gains_shortlisted": s.safe_gains_shortlisted,
+                    "qualified_improvements": s.qualified_improvements,
+                    "harmful_recommendations": s.harmful_recommendations,
+                    "worst_headroom_us": s.worst_headroom_us,
+                    "unknown_cases": s.unknown_cases,
+                    "missing_measurements": s.missing_measurements,
+                    "device_minutes": s.device_minutes,
+                    "safe_gains_per_device_minute": s.safe_gains_per_device_minute,
+                    "prediction_error_us": s.prediction_error_us,
+                }
+                for strat, s in report.summaries.items()
+            },
+        },
+    )
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_trace = sub.add_parser("trace", help="Capture or validate a shipping ordered trace")
+    p_trace.add_argument("--input", type=Path, required=True)
+    p_trace.add_argument("--output", type=Path, required=True)
+    p_trace.set_defaults(handler=_cmd_trace)
+
+    p_replay = sub.add_parser("replay", help="Replay 512x2 cache, floors and headroom ranking")
+    p_replay.add_argument("--input", type=Path, required=True)
+    p_replay.add_argument("--output", type=Path, required=True)
+    p_replay.set_defaults(handler=_cmd_replay)
+
+    p_search = sub.add_parser("search", help="Run seeded local Schema 1 interval search")
+    p_search.add_argument("--input", type=Path, required=True)
+    p_search.add_argument("--output-dir", type=Path, required=True)
+    p_search.add_argument("--recipe-out", type=Path, default=None)
+    p_search.add_argument("--seeds", type=int, nargs="+", default=None)
+    p_search.add_argument("--max-candidates", type=int, default=None)
+    p_search.add_argument("--min-gain-us", type=float, default=None)
+    p_search.set_defaults(handler=_cmd_search)
+
+    p_sched = sub.add_parser("schedule", help="Plan prioritized AB/BA board measurements")
+    p_sched.add_argument("--input", type=Path, required=True)
+    p_sched.add_argument("--output", type=Path, required=True)
+    p_sched.set_defaults(handler=_cmd_schedule)
+
+    p_select = sub.add_parser("select", help="Evaluate shortlist finalists on affected workloads")
+    p_select.add_argument("--input", type=Path, required=True)
+    p_select.add_argument("--output", type=Path, required=True)
+    p_select.set_defaults(handler=_cmd_select)
+
+    p_cmp = sub.add_parser("compare", help="Enforce three-control interval allowances")
+    p_cmp.add_argument("--input", type=Path, required=True)
+    p_cmp.add_argument("--output", type=Path, required=True)
+    p_cmp.add_argument("--strict", action="store_true")
+    p_cmp.set_defaults(handler=_cmd_compare)
+
+    p_rec = sub.add_parser("recommend", help="Verify frozen acceptance challenge without mutating baseline")
+    p_rec.add_argument("--input", type=Path, required=True)
+    p_rec.add_argument("--output", type=Path, required=True)
+    p_rec.add_argument("--strict", action="store_true")
+    p_rec.set_defaults(handler=_cmd_recommend)
+
+    p_fals = sub.add_parser("falsify", help="Evaluate temporal ranking against held-out layout families")
+    p_fals.add_argument("--input", type=Path, required=True)
+    p_fals.add_argument("--output", type=Path, required=True)
+    p_fals.set_defaults(handler=_cmd_falsify)
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.handler(args))
+    except (
+        OSError,
+        KeyError,
+        ValueError,
+        TypeError,
+        hl.LayoutError,
+        at.TraceCaptureError,
+        at.TraceValidationError,
+        lr.TraceTransferError,
+    ) as exc:
+        print(f"flash_layout {args.command} failed: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

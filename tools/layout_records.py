@@ -18,7 +18,7 @@ CACHE_LINE_BYTES = 32
 ITCM_REGION = ".text.itcm"
 WORKLOAD_KINDS = ("slot", "preset", "hold", "departure", "transition", "segment", "regression")
 EVIDENCE_LEVELS = ("static", "sampled", "ordered")
-SHIPPING_ORDERED_SOURCES = ("armv7em_emulator", "debug_monitor")
+SHIPPING_ORDERED_SOURCES = ("armv7em_emulator", "debug_monitor", "debug_monitor_step")
 REPLACEMENT_POLICIES = ("lru", "round_robin", "plru", "unmeasured")
 DOWNGRADED_TRACE_UNKNOWN = "non_shipping_trace_downgraded_to_sampled"
 

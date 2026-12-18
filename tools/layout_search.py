@@ -1,0 +1,2726 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Bounded seeded local search, incremental set rescoring and finalist relink checks."""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+import copy
+from dataclasses import dataclass, field
+import hashlib
+import json
+import math
+import random
+import re
+import time
+from typing import Any
+
+import hot_layout as hl
+import layout_audit
+import layout_model as lm
+import layout_qualify as lq
+import layout_records as lr
+
+ZONE_NAMES = ("hot", "warm", "cold")
+ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}
+SOLVER_VERSION = "seeded-local-search-1.0"
+DEFAULT_POLICY_VERSION = "schema1-headroom-v1"
+COLD_EXCLUDED_LIBRARIES = frozenset({
+    "libm.a",
+    "libc_nano.a",
+    "libstdc++_nano.a",
+    "libg_nano.a",
+    "libgcc.a",
+})
+
+SectionKey = tuple[hl.Origin, str]
+ZoneEntry = SectionKey | int
+
+
+def _align_up(address: int, alignment: int) -> int:
+    return (address + alignment - 1) // alignment * alignment
+
+
+@dataclass(frozen=True)
+class SyntheticProgram:
+    """Minimal `hot_layout.Program` stand-in for offline recipe resolution and tests."""
+
+    sections: tuple[hl.Section, ...]
+    by_key: Mapping[SectionKey, hl.Section]
+
+
+@dataclass(frozen=True)
+class ReferenceState:
+    """Frozen post-grouping reference zones, section metadata and flash placement."""
+
+    program: Any
+    zones: dict[str, list[ZoneEntry]]
+    alignments: dict[SectionKey, int]
+    owners: dict[SectionKey, set[str]]
+    gated: frozenset[SectionKey]
+    start: int
+    cold_offset: int
+    selector_by_key: dict[SectionKey, str]
+    key_by_selector: dict[str, SectionKey]
+    label_by_key: dict[SectionKey, str]
+    digest_by_key: dict[SectionKey, str]
+    extra_placement: dict[str, tuple[int, int]]
+    reference_placement: lm.Placement
+    parent_layout_sha256: str
+
+
+def _assign_unique_labels(
+    keys: Sequence[SectionKey],
+    selector_by_key: Mapping[SectionKey, str],
+    preferred_labels: Mapping[SectionKey, str] | None = None,
+) -> dict[SectionKey, str]:
+    used: set[str] = set()
+    labels: dict[SectionKey, str] = {}
+    for key in keys:
+        if preferred_labels and key in preferred_labels:
+            base = preferred_labels[key]
+        else:
+            sel = selector_by_key[key]
+            raw_tail = sel.rpartition("|")[2] or sel
+            cleaned = re.sub(r"^\.text\.(?:hot|unlikely)\.", "", raw_tail)
+            cleaned = re.sub(r"[^A-Za-z0-9_]+", "_", cleaned).strip("_")
+            base = cleaned or "sec"
+        candidate = base
+        suffix = 2
+        while candidate in used:
+            candidate = f"{base}_{suffix}"
+            suffix += 1
+        used.add(candidate)
+        labels[key] = candidate
+    return labels
+
+
+def compute_zones_placement(
+    program: Any,
+    zones: Mapping[str, Sequence[ZoneEntry]],
+    alignments: Mapping[SectionKey, int],
+    start: int,
+    *,
+    selector_by_key: Mapping[SectionKey, str],
+    reference_cold: Sequence[ZoneEntry] | None = None,
+    cold_consumed_in_ref: int | None = None,
+    cold_offset: int = 0,
+    extra_placement: Mapping[str, tuple[int, int]] | None = None,
+) -> tuple[lm.Placement, int]:
+    """Place `hot`, `warm` and full `cold` order from `start`, returning `(placement, padding_bytes)`."""
+    placement: lm.Placement = dict(extra_placement or {})
+    padding_bytes = 0
+    cursor = start
+
+    for zone_name in ("hot", "warm"):
+        for entry in zones.get(zone_name, ()):
+            if isinstance(entry, int):
+                padding_bytes += entry
+                cursor += entry
+                continue
+            aligned = _align_up(cursor, alignments[entry])
+            padding_bytes += aligned - cursor
+            size = int(program.by_key[entry].size)
+            sel = selector_by_key[entry]
+            if sel in placement:
+                raise hl.LayoutError(f"duplicate physical placement for {sel!r}")
+            placement[sel] = (aligned, size)
+            cursor = aligned + size
+
+    cursor += cold_offset
+    cold_entries = list(zones.get("cold", ()))
+    if reference_cold is not None and cold_consumed_in_ref is not None:
+        cold_entries = cold_entries + list(reference_cold[cold_consumed_in_ref:])
+
+    for entry in cold_entries:
+        if isinstance(entry, int):
+            padding_bytes += entry
+            cursor += entry
+            continue
+        aligned = _align_up(cursor, alignments[entry])
+        padding_bytes += aligned - cursor
+        size = int(program.by_key[entry].size)
+        sel = selector_by_key[entry]
+        if sel in placement:
+            raise hl.LayoutError(f"duplicate physical placement for {sel!r}")
+        placement[sel] = (aligned, size)
+        cursor = aligned + size
+
+    return placement, padding_bytes
+
+
+def _placement_digest(
+    zones: Mapping[str, Sequence[ZoneEntry]],
+    placement: Mapping[str, tuple[int, int]],
+    selector_by_key: Mapping[SectionKey, str],
+) -> str:
+    serial_zones = {
+        z: [entry if isinstance(entry, int) else selector_by_key[entry] for entry in entries]
+        for z, entries in zones.items()
+    }
+    payload = {
+        "zones": serial_zones,
+        "placement": {k: [addr, size] for k, (addr, size) in sorted(placement.items())},
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def build_reference_state(
+    program: hl.Program,
+    symbols: Mapping[str, int],
+    effects: list[str],
+    alignments: Mapping[SectionKey, int],
+    *,
+    extra_placement: Mapping[str, tuple[int, int]] | None = None,
+    cold_offset: int = 0,
+) -> ReferenceState:
+    """Compute post-grouping reference zones (`hot`, `warm`, `cold`) and placement."""
+    if hl.START_SYMBOL not in symbols:
+        raise hl.LayoutError(f"probe map defines no {hl.START_SYMBOL}")
+    start = int(symbols[hl.START_SYMBOL])
+    align_dict = dict(alignments)
+    hot_sets = program.hot_sets(effects)
+    warm = program.warm(hot_sets, hl.column_range(dict(symbols)))
+    warm_sets = program.warm_sets(effects, warm, hot_sets)
+    order, warm_order = hl.plan_layout(program, hot_sets, warm, warm_sets, align_dict, start)
+    hl.group_sampling_callbacks(program, hot_sets, order, align_dict, start)
+    hl.group_shared_shaders(program, hot_sets, order, align_dict, start)
+
+    owners: dict[SectionKey, set[str]] = {}
+    for groups in (hot_sets, warm_sets):
+        for effect, group in groups.items():
+            for _, key in group.ranked:
+                owners.setdefault(key, set()).add(effect.partition(".")[0])
+    gated = frozenset(key for group in hot_sets.values() for key in group.gated)
+    used = {entry for entry in order if not isinstance(entry, int)} | {
+        entry for entry in warm_order if not isinstance(entry, int)
+    }
+    cold: list[ZoneEntry] = [
+        s.key
+        for s in sorted(program.sections, key=lambda sec: sec.address)
+        if s.output == hl.FLASH_OUTPUT
+        and s.key in align_dict
+        and s.key not in used
+        and s.name.startswith(".text.unlikely")
+        and "construct_effect" not in s.name
+        and s.origin.archive not in COLD_EXCLUDED_LIBRARIES
+    ]
+
+    zones: dict[str, list[ZoneEntry]] = {
+        "hot": list(order),
+        "warm": list(warm_order),
+        "cold": cold,
+    }
+    all_keys = [
+        entry
+        for zone_name in ZONE_NAMES
+        for entry in zones[zone_name]
+        if not isinstance(entry, int)
+    ]
+    selector_by_key = {key: hl.input_name(key) for key in all_keys}
+    key_by_selector = {sel: key for key, sel in selector_by_key.items()}
+    digest_by_key = {
+        key: hashlib.sha256(hl.input_name(key).encode("utf-8")).hexdigest()
+        for key in all_keys
+    }
+    label_by_key = _assign_unique_labels(all_keys, selector_by_key)
+    placement, _ = compute_zones_placement(
+        program,
+        zones,
+        align_dict,
+        start,
+        selector_by_key=selector_by_key,
+        cold_offset=cold_offset,
+        extra_placement=extra_placement,
+    )
+    digest = _placement_digest(zones, placement, selector_by_key)
+    return ReferenceState(
+        program=program,
+        zones=zones,
+        alignments=align_dict,
+        owners=owners,
+        gated=gated,
+        start=start,
+        cold_offset=cold_offset,
+        selector_by_key=selector_by_key,
+        key_by_selector=key_by_selector,
+        label_by_key=label_by_key,
+        digest_by_key=digest_by_key,
+        extra_placement=dict(extra_placement or {}),
+        reference_placement=placement,
+        parent_layout_sha256=digest,
+    )
+
+
+def _parse_selector_to_key(selector: str) -> SectionKey:
+    if selector.count("|") == 2:
+        path, member, sec_name = selector.split("|")
+        return (hl.Origin(path, member), sec_name)
+    return (hl.Origin("src/Phantasm.ino.cpp.o", ""), selector)
+
+
+def build_reference_zones(
+    zones: Mapping[str, Sequence[str | SectionKey | int]],
+    sizes: Mapping[str | SectionKey, int],
+    alignments: Mapping[str | SectionKey, int],
+    *,
+    owners: Mapping[str | SectionKey, Iterable[str]] | None = None,
+    gated: Iterable[str | SectionKey] = (),
+    start: int = 0x60010000,
+    cold_offset: int = 0,
+    extra_placement: Mapping[str, tuple[int, int]] | None = None,
+    preferred_labels: Mapping[str | SectionKey, str] | None = None,
+) -> ReferenceState:
+    """Construct a `ReferenceState` directly from zone lists without invoking binutils."""
+    norm_zones: dict[str, list[ZoneEntry]] = {"hot": [], "warm": [], "cold": []}
+    selector_by_key: dict[SectionKey, str] = {}
+    key_by_raw: dict[str | SectionKey, SectionKey] = {}
+    ordered_keys: list[SectionKey] = []
+
+    for zone_name in ZONE_NAMES:
+        for item in zones.get(zone_name, ()):
+            if isinstance(item, int):
+                norm_zones[zone_name].append(item)
+                continue
+            if isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], hl.Origin):
+                key = item
+                sel = hl.input_name(key)
+            else:
+                sel = str(item)
+                key = _parse_selector_to_key(sel)
+            if key in selector_by_key:
+                raise ValueError(f"duplicate section key in reference zones: {sel!r}")
+            selector_by_key[key] = sel
+            key_by_raw[item] = key
+            key_by_raw[sel] = key
+            key_by_raw[key] = key
+            ordered_keys.append(key)
+            norm_zones[zone_name].append(key)
+
+    def resolve_key(raw: str | SectionKey) -> SectionKey:
+        if raw in key_by_raw:
+            return key_by_raw[raw]
+        if isinstance(raw, str):
+            parsed = _parse_selector_to_key(raw)
+            if parsed in selector_by_key:
+                return parsed
+        raise KeyError(f"unknown section identifier {raw!r}")
+
+    sections: list[hl.Section] = []
+    align_dict: dict[SectionKey, int] = {}
+    for key in ordered_keys:
+        sel = selector_by_key[key]
+        size_val = sizes.get(key, sizes.get(sel))
+        align_val = alignments.get(key, alignments.get(sel))
+        if size_val is None or int(size_val) <= 0:
+            raise ValueError(f"positive size required for {sel!r}")
+        if align_val is None or int(align_val) <= 0:
+            raise ValueError(f"positive alignment required for {sel!r}")
+        sections.append(hl.Section(hl.FLASH_OUTPUT, key[1], key[0], 0, int(size_val)))
+        align_dict[key] = int(align_val)
+
+    # Ensure Phantasm marker section exists if callers run hl.apply_recipe directly.
+    has_phantasm_obj = any(
+        s.origin.path.replace("\\", "/").endswith("Phantasm.ino.cpp.o") for s in sections
+    )
+    if not has_phantasm_obj:
+        marker = hl.Section(
+            ".data",
+            ".data.phantasm_marker",
+            hl.Origin("src/Phantasm.ino.cpp.o", ""),
+            0,
+            4,
+        )
+        sections_all = (*sections, marker)
+    else:
+        sections_all = tuple(sections)
+
+    program = SyntheticProgram(
+        sections=sections_all,
+        by_key={sec.key: sec for sec in sections_all},
+    )
+    owners_dict: dict[SectionKey, set[str]] = {}
+    if owners:
+        for raw_k, effs in owners.items():
+            owners_dict[resolve_key(raw_k)] = {str(e) for e in effs}
+
+    gated_set = frozenset(resolve_key(raw_g) for raw_g in gated)
+    pref_labels: dict[SectionKey, str] = {}
+    if preferred_labels:
+        for raw_k, lbl in preferred_labels.items():
+            pref_labels[resolve_key(raw_k)] = str(lbl)
+    else:
+        for key, sel in selector_by_key.items():
+            if "|" not in sel and re.fullmatch(r"[A-Za-z0-9_]+", sel):
+                pref_labels[key] = sel
+
+    label_by_key = _assign_unique_labels(ordered_keys, selector_by_key, pref_labels)
+    digest_by_key = {
+        key: hashlib.sha256(hl.input_name(key).encode("utf-8")).hexdigest()
+        for key in ordered_keys
+    }
+    key_by_selector = {sel: key for key, sel in selector_by_key.items()}
+    for key in ordered_keys:
+        key_by_selector.setdefault(hl.input_name(key), key)
+
+    placement, _ = compute_zones_placement(
+        program,
+        norm_zones,
+        align_dict,
+        start,
+        selector_by_key=selector_by_key,
+        cold_offset=cold_offset,
+        extra_placement=extra_placement,
+    )
+    digest = _placement_digest(norm_zones, placement, selector_by_key)
+    return ReferenceState(
+        program=program,
+        zones=norm_zones,
+        alignments=align_dict,
+        owners=owners_dict,
+        gated=gated_set,
+        start=start,
+        cold_offset=cold_offset,
+        selector_by_key=selector_by_key,
+        key_by_selector=key_by_selector,
+        label_by_key=label_by_key,
+        digest_by_key=digest_by_key,
+        extra_placement=dict(extra_placement or {}),
+        reference_placement=placement,
+        parent_layout_sha256=digest,
+    )
+
+
+ReferenceZones = build_reference_zones
+
+
+@dataclass(frozen=True)
+class ResolvedRecipe:
+    """Authoritative result of running `hl.recipe_inputs` and `hl.recipe_order`."""
+
+    recipe: dict[str, Any]
+    zones: dict[str, list[ZoneEntry]]
+    placement: lm.Placement
+    padding_bytes: int
+    moved_bytes: int
+    changed_selectors: frozenset[str]
+    canonical_key: tuple[Any, ...]
+
+
+def resolve_recipe_against_reference(
+    ref_state: ReferenceState,
+    recipe: Mapping[str, Any],
+) -> ResolvedRecipe:
+    """Validate `recipe` with `hl.recipe_inputs` + `hl.recipe_order` and compute placement."""
+    if not recipe.get("intervals") and not recipe.get("inputs"):
+        ref_padding = compute_zones_placement(
+            ref_state.program,
+            ref_state.zones,
+            ref_state.alignments,
+            ref_state.start,
+            selector_by_key=ref_state.selector_by_key,
+            cold_offset=ref_state.cold_offset,
+            extra_placement=ref_state.extra_placement,
+        )[1]
+        return ResolvedRecipe(
+            recipe={"schema": 1, "inputs": {}, "intervals": []},
+            zones={z: list(entries) for z, entries in ref_state.zones.items()},
+            placement=dict(ref_state.reference_placement),
+            padding_bytes=ref_padding,
+            moved_bytes=0,
+            changed_selectors=frozenset(),
+            canonical_key=(),
+        )
+
+    keys = hl.recipe_inputs(
+        recipe,
+        ref_state.program,
+        ref_state.alignments,
+        ref_state.owners,
+        ref_state.gated,
+    )
+    resolved_zones = hl.recipe_order(
+        recipe,
+        keys,
+        ref_state.program,
+        ref_state.alignments,
+        ref_state.zones,
+        ref_state.start,
+    )
+    cold_consumed = 0
+    for group in recipe.get("intervals", ()):
+        if group["zone"] == "cold":
+            first_key = keys[group["before"][0]]
+            idx = ref_state.zones["cold"].index(first_key)
+            cold_consumed = max(cold_consumed, idx + len(group["before"]))
+
+    placement, padding_bytes = compute_zones_placement(
+        ref_state.program,
+        resolved_zones,
+        ref_state.alignments,
+        ref_state.start,
+        selector_by_key=ref_state.selector_by_key,
+        reference_cold=ref_state.zones["cold"],
+        cold_consumed_in_ref=cold_consumed,
+        cold_offset=ref_state.cold_offset,
+        extra_placement=ref_state.extra_placement,
+    )
+    changed = frozenset(
+        sel
+        for sel, span in placement.items()
+        if ref_state.reference_placement.get(sel) != span
+    )
+    moved_bytes = sum(placement[sel][1] for sel in changed)
+    canonical_key = tuple(
+        (
+            ZONE_RANK.get(group["zone"], 99),
+            group["anchor"],
+            tuple(ref_state.selector_by_key[keys[lbl]] for lbl in group["before"]),
+            tuple(ref_state.selector_by_key[keys[lbl]] for lbl in group["after"]),
+        )
+        for group in recipe.get("intervals", ())
+    )
+    return ResolvedRecipe(
+        recipe=copy.deepcopy(dict(recipe)),
+        zones=resolved_zones,
+        placement=placement,
+        padding_bytes=padding_bytes,
+        moved_bytes=moved_bytes,
+        changed_selectors=changed,
+        canonical_key=canonical_key,
+    )
+
+
+@dataclass(frozen=True)
+class IncumbentCheckResult:
+    """Whole-recipe incumbent compatibility verdict against `ref_state`."""
+
+    compatible: bool
+    status: str
+    resolved: ResolvedRecipe | None
+    reason: str | None = None
+
+
+def check_incumbent_recipe(
+    ref_state: ReferenceState,
+    recipe: Mapping[str, Any],
+) -> IncumbentCheckResult:
+    """Check whole incumbent recipe compatibility without partial patch stacking."""
+    try:
+        resolved = resolve_recipe_against_reference(ref_state, recipe)
+    except hl.RecipeDrift as exc:
+        return IncumbentCheckResult(
+            compatible=False,
+            status=f"reference layout, requalify: {exc}",
+            resolved=None,
+            reason=str(exc),
+        )
+    return IncumbentCheckResult(
+        compatible=True,
+        status="applied",
+        resolved=resolved,
+        reason=None,
+    )
+
+
+def cache_directed_chain_order(
+    items: Sequence[Any],
+    sizes: Mapping[Any, int],
+    edge_weights: Mapping[tuple[Any, Any], float],
+    *,
+    forward_distance_scale: float = 1024.0,
+) -> list[Any]:
+    """Greedy ExtTSP chain-merging order maximizing short forward call/fallthrough density."""
+    unique_items = list(items)
+    if len(unique_items) <= 1 or not edge_weights:
+        return unique_items
+    item_set = set(unique_items)
+    relevant_edges = [
+        (src, dst, float(w))
+        for (src, dst), w in edge_weights.items()
+        if src in item_set and dst in item_set and src != dst and float(w) > 0
+    ]
+    if not relevant_edges:
+        return unique_items
+
+    chains: list[list[Any]] = [[item] for item in unique_items]
+
+    def chain_score(seq: Sequence[Any]) -> float:
+        offsets: dict[Any, int] = {}
+        cursor = 0
+        for item in seq:
+            offsets[item] = cursor
+            cursor += max(1, int(sizes[item]))
+        total = 0.0
+        for src, dst, weight in relevant_edges:
+            if src not in offsets or dst not in offsets:
+                continue
+            src_end = offsets[src] + max(1, int(sizes[src]))
+            dst_start = offsets[dst]
+            if dst_start >= src_end:
+                dist = dst_start - src_end
+                total += weight * max(0.0, 1.0 - dist / forward_distance_scale)
+            else:
+                dist = src_end - dst_start
+                total += 0.5 * weight * max(0.0, 1.0 - dist / forward_distance_scale)
+        return total
+
+    while len(chains) > 1:
+        best_gain = 0.0
+        best_pair: tuple[int, int] | None = None
+        base_scores = [chain_score(c) for c in chains]
+        for i in range(len(chains)):
+            for j in range(len(chains)):
+                if i == j:
+                    continue
+                gain = chain_score(chains[i] + chains[j]) - (base_scores[i] + base_scores[j])
+                if gain > best_gain + 1e-12:
+                    best_gain = gain
+                    best_pair = (i, j)
+        if best_pair is None:
+            break
+        i, j = best_pair
+        merged = chains[i] + chains[j]
+        next_chains = [c for idx, c in enumerate(chains) if idx not in (i, j)]
+        next_chains.append(merged)
+        chains = next_chains
+
+    result: list[Any] = []
+    for chain in chains:
+        result.extend(chain)
+    return result
+
+
+@dataclass(frozen=True)
+class SearchWorkload:
+    """Protected workload input to offline search and finalist verification."""
+
+    workload_id: str
+    effect: str
+    trace: lr.TraceRecord | None = None
+    anchor_peak_us: float | None = None
+    untraced_anchor_peak_us: float | None = None
+    allowances_us: Mapping[str, float] | float | None = None
+    control_peaks_us: Mapping[str, float] = field(default_factory=dict)
+    warmup_lines: tuple[int, ...] = ()
+    calibrated: bool | None = None
+    predecessor: str = "boot"
+    is_transition: bool = False
+
+
+@dataclass(frozen=True)
+class MovableSpan:
+    """Contiguous non-gated span within one reference zone."""
+
+    zone: str
+    start_index: int
+    end_index: int
+    keys: tuple[SectionKey, ...]
+
+
+@dataclass(frozen=True)
+class LayoutDependencies:
+    """Section-to-workload ownership, shared physical boundary lines and movable spans."""
+
+    section_workloads: dict[str, frozenset[str]]
+    unowned_selectors: frozenset[str]
+    line_occupants: dict[int, tuple[str, ...]]
+    shared_boundary_lines: dict[int, tuple[str, ...]]
+    shared_line_neighbors: dict[str, frozenset[str]]
+    veneer_workloads: dict[str, frozenset[str]]
+    movable_spans: tuple[MovableSpan, ...]
+    overlapping_workload_groups: tuple[frozenset[str], ...]
+    mutually_exclusive_pairs: tuple[tuple[str, str], ...]
+
+
+def build_dependencies(
+    ref_state: ReferenceState,
+    *,
+    workloads: Sequence[SearchWorkload] = (),
+    manifest: Mapping[str, Any] | None = None,
+) -> LayoutDependencies:
+    """Map sections, veneers and shared 32-byte physical boundary lines to consumer workloads."""
+    workloads_by_effect: dict[str, set[str]] = defaultdict(set)
+    for wl in workloads:
+        workloads_by_effect[wl.effect].add(wl.workload_id)
+
+    sec_users: dict[str, set[str]] = defaultdict(set)
+    unowned: set[str] = set()
+
+    for key, sel in ref_state.selector_by_key.items():
+        effs = set(ref_state.owners.get(key, ()))
+        if manifest and sel in manifest.get("inputs", {}):
+            effs.update(manifest["inputs"][sel].get("owners", ()))
+        if not effs:
+            unowned.add(sel)
+        for eff in effs:
+            if eff in workloads_by_effect:
+                sec_users[sel].update(workloads_by_effect[eff])
+            else:
+                sec_users[sel].add(eff)
+
+    veneer_users: dict[str, set[str]] = defaultdict(set)
+    if manifest:
+        for name, entry in manifest.get("veneers", {}).items():
+            sel = name if name.startswith("veneer:") else f"veneer:{name}"
+            for eff in entry.get("owners", ()):
+                if eff in workloads_by_effect:
+                    veneer_users[sel].update(workloads_by_effect[eff])
+                else:
+                    veneer_users[sel].add(eff)
+
+    for wl in workloads:
+        if wl.trace is None:
+            continue
+        touched_sels: set[str] = {span.selector for span in wl.trace.spans}
+        for path in wl.trace.sampled_paths:
+            touched_sels.update(span.selector for span in path.spans)
+        for win in wl.trace.windows:
+            touched_sels.update(run.selector for run in win.runs)
+        for sel in touched_sels:
+            if sel.startswith("veneer:"):
+                veneer_users[sel].add(wl.workload_id)
+            elif not sel.startswith("itcm:"):
+                sec_users[sel].add(wl.workload_id)
+                unowned.discard(sel)
+
+    line_map: dict[int, list[str]] = defaultdict(list)
+    for sel, (addr, size) in sorted(ref_state.reference_placement.items()):
+        if sel.startswith("itcm:"):
+            continue
+        try:
+            lines = lm.instruction_flash_lines(addr, size)
+        except ValueError:
+            continue
+        for line in lines:
+            if sel not in line_map[line]:
+                line_map[line].append(sel)
+
+    line_occupants = {line: tuple(sels) for line, sels in line_map.items()}
+    shared_lines = {line: sels for line, sels in line_occupants.items() if len(sels) > 1}
+    neighbors: dict[str, set[str]] = defaultdict(set)
+    for sels in shared_lines.values():
+        for s1 in sels:
+            for s2 in sels:
+                if s1 != s2:
+                    neighbors[s1].add(s2)
+
+    spans: list[MovableSpan] = []
+    for zone_name in ZONE_NAMES:
+        entries = ref_state.zones[zone_name]
+        run_start: int | None = None
+        run_keys: list[SectionKey] = []
+        for idx, entry in enumerate(entries):
+            is_movable = not isinstance(entry, int) and entry not in ref_state.gated
+            if is_movable:
+                if run_start is None:
+                    run_start = idx
+                run_keys.append(entry)
+            elif run_start is not None:
+                spans.append(MovableSpan(zone_name, run_start, idx, tuple(run_keys)))
+                run_start = None
+                run_keys = []
+        if run_start is not None:
+            spans.append(MovableSpan(zone_name, run_start, len(entries), tuple(run_keys)))
+
+    overlapping_groups: list[frozenset[str]] = []
+    exclusive_pairs: list[tuple[str, str]] = []
+    for i, w1 in enumerate(workloads):
+        for w2 in workloads[i + 1 :]:
+            shares_scenario = (
+                w1.effect == w2.effect
+                or (w1.is_transition and w1.predecessor == w2.effect)
+                or (w2.is_transition and w2.predecessor == w1.effect)
+                or (w1.predecessor not in ("boot", "any") and w1.predecessor == w2.effect and w1.is_transition)
+                or (w2.predecessor not in ("boot", "any") and w2.predecessor == w1.effect and w2.is_transition)
+            )
+            if shares_scenario:
+                overlapping_groups.append(frozenset({w1.workload_id, w2.workload_id}))
+            else:
+                exclusive_pairs.append((w1.workload_id, w2.workload_id))
+
+    return LayoutDependencies(
+        section_workloads={sel: frozenset(users) for sel, users in sec_users.items()},
+        unowned_selectors=frozenset(unowned),
+        line_occupants=line_occupants,
+        shared_boundary_lines=shared_lines,
+        shared_line_neighbors={sel: frozenset(n) for sel, n in neighbors.items()},
+        veneer_workloads={sel: frozenset(users) for sel, users in veneer_users.items()},
+        movable_spans=tuple(spans),
+        overlapping_workload_groups=tuple(overlapping_groups),
+        mutually_exclusive_pairs=tuple(exclusive_pairs),
+    )
+
+
+def _zone_cursor_at(ref_state: ReferenceState, zone: str, index: int) -> int:
+    if zone == "cold":
+        return 0
+    base = ref_state.start
+    if zone == "warm":
+        base = hl.planned_end(ref_state.program, ref_state.zones["hot"], ref_state.alignments, base)
+    return hl.planned_end(
+        ref_state.program,
+        ref_state.zones[zone][:index],
+        ref_state.alignments,
+        base,
+    )
+
+
+def _interval_fits(
+    ref_state: ReferenceState,
+    zone: str,
+    start_index: int,
+    old_keys: Sequence[SectionKey],
+    new_keys: Sequence[SectionKey],
+    anchor: str,
+) -> bool:
+    def end_at(entries: Sequence[ZoneEntry], at: int) -> int:
+        return hl.planned_end(ref_state.program, list(entries), ref_state.alignments, at)
+
+    if not old_keys or not new_keys:
+        return False
+    if any(k in ref_state.gated for k in old_keys) or any(k in ref_state.gated for k in new_keys):
+        return False
+    if zone == "cold":
+        if anchor != "previous_end":
+            return False
+        period = max(ref_state.alignments[k] for k in (*old_keys, *new_keys))
+        return all(end_at(old_keys, at) == end_at(new_keys, at) for at in range(period))
+
+    at = _zone_cursor_at(ref_state, zone, start_index)
+    trial: list[ZoneEntry] = list(new_keys)
+    if anchor == "first_input":
+        gap = _align_up(at, ref_state.alignments[old_keys[0]]) - at
+        if gap:
+            trial.insert(0, gap)
+    elif anchor != "previous_end":
+        return False
+    return end_at(old_keys, at) == end_at(trial, at)
+
+
+def find_valid_anchor(
+    ref_state: ReferenceState,
+    zone: str,
+    start_index: int,
+    old_keys: Sequence[SectionKey],
+    new_keys: Sequence[SectionKey],
+) -> str | None:
+    """Return `'previous_end'` or `'first_input'` when `new_keys` preserves the interval end."""
+    anchors = ("previous_end",) if zone == "cold" else ("previous_end", "first_input")
+    for anchor in anchors:
+        if _interval_fits(ref_state, zone, start_index, old_keys, new_keys, anchor):
+            return anchor
+    return None
+
+
+def find_aligned_hole_fill(
+    pool_keys: Sequence[SectionKey],
+    sizes: Mapping[SectionKey, int],
+    alignments: Mapping[SectionKey, int],
+    start_cursor: int,
+    target_end: int,
+    *,
+    require_all: bool = False,
+    complement_check: tuple[int, int] | None = None,
+    max_states: int = 4096,
+) -> tuple[SectionKey, ...] | None:
+    """Find an ordered subset (or full permutation) of `pool_keys` ending at `target_end`."""
+    keys = list(pool_keys)
+    n = len(keys)
+    if n == 0 or target_end <= start_cursor:
+        return None
+
+    def sim_end(seq: Sequence[SectionKey], at: int) -> int:
+        cur = at
+        for k in seq:
+            cur = _align_up(cur, alignments[k]) + sizes[k]
+        return cur
+
+    if require_all:
+        total_raw = sum(sizes[k] for k in keys)
+        if start_cursor + total_raw > target_end:
+            return None
+        for candidate_order in (
+            keys,
+            sorted(keys, key=lambda k: (-alignments[k], -sizes[k])),
+            list(reversed(keys)),
+        ):
+            if sim_end(candidate_order, start_cursor) == target_end:
+                return tuple(candidate_order)
+        if n > 10:
+            return None
+
+    full_mask = (1 << n) - 1
+    raw_sizes = [sizes[k] for k in keys]
+    raw_aligns = [alignments[k] for k in keys]
+    total_all = sum(raw_sizes)
+    visited: set[tuple[int, int]] = set()
+    states = 0
+
+    def dfs(used_mask: int, cursor: int, rem_sum: int) -> list[int] | None:
+        nonlocal states
+        if cursor == target_end and (not require_all or used_mask == full_mask):
+            if used_mask == 0:
+                return None
+            if complement_check is not None:
+                comp_start, comp_end = complement_check
+                comp_keys = [keys[idx] for idx in range(n) if not ((used_mask >> idx) & 1)]
+                if not comp_keys:
+                    return None
+                comp_fit = find_aligned_hole_fill(
+                    comp_keys,
+                    sizes,
+                    alignments,
+                    comp_start,
+                    comp_end,
+                    require_all=True,
+                    max_states=max_states // 2,
+                )
+                if comp_fit is None:
+                    return None
+            return []
+
+        if cursor >= target_end or states >= max_states:
+            return None
+        if require_all and cursor + rem_sum > target_end:
+            return None
+        state_key = (used_mask, cursor)
+        if state_key in visited:
+            return None
+        visited.add(state_key)
+        states += 1
+
+        for idx in range(n):
+            if (used_mask >> idx) & 1:
+                continue
+            nxt = _align_up(cursor, raw_aligns[idx]) + raw_sizes[idx]
+            if nxt > target_end:
+                continue
+            tail = dfs(used_mask | (1 << idx), nxt, rem_sum - raw_sizes[idx])
+            if tail is not None:
+                return [idx, *tail]
+        return None
+
+    chosen = dfs(0, start_cursor, total_all)
+    if chosen is None:
+        return None
+    return tuple(keys[idx] for idx in chosen)
+
+
+IntervalSlot = tuple[str, int, int]
+ActiveIntervals = dict[IntervalSlot, tuple[tuple[SectionKey, ...], str]]
+
+
+def build_recipe_from_intervals(
+    ref_state: ReferenceState,
+    active: ActiveIntervals,
+) -> dict[str, Any]:
+    """Assemble a canonical Schema 1 recipe from disjoint interval replacements."""
+    non_identity: list[tuple[IntervalSlot, tuple[SectionKey, ...], tuple[SectionKey, ...], str]] = []
+    for (zone, start_idx, end_idx), (after_keys, anchor) in active.items():
+        old_keys = tuple(
+            entry  # type: ignore[misc]
+            for entry in ref_state.zones[zone][start_idx:end_idx]
+        )
+        if old_keys == after_keys and anchor == "previous_end":
+            continue
+        non_identity.append(((zone, start_idx, end_idx), old_keys, after_keys, anchor))
+
+    if not non_identity:
+        return {"schema": 1, "inputs": {}, "intervals": []}
+
+    non_identity.sort(key=lambda item: (ZONE_RANK[item[0][0]], item[0][1]))
+    touched_keys: list[SectionKey] = []
+    seen_keys: set[SectionKey] = set()
+    for _, old_keys, after_keys, _ in non_identity:
+        for key in (*old_keys, *after_keys):
+            if key not in seen_keys:
+                seen_keys.add(key)
+                touched_keys.append(key)
+
+    inputs_table: dict[str, list[Any]] = {}
+    for key in touched_keys:
+        label = ref_state.label_by_key[key]
+        inputs_table[label] = [
+            ref_state.digest_by_key[key],
+            int(ref_state.program.by_key[key].size),
+            int(ref_state.alignments[key]),
+            sorted(ref_state.owners.get(key, ())),
+        ]
+
+    intervals_list: list[dict[str, Any]] = []
+    for (zone, _, _), old_keys, after_keys, anchor in non_identity:
+        intervals_list.append({
+            "zone": zone,
+            "anchor": anchor,
+            "before": [ref_state.label_by_key[k] for k in old_keys],
+            "after": [ref_state.label_by_key[k] for k in after_keys],
+        })
+
+    return {
+        "schema": 1,
+        "inputs": inputs_table,
+        "intervals": intervals_list,
+    }
+
+
+def _extract_slot_keys(
+    ref_state: ReferenceState,
+    active: ActiveIntervals,
+    slot: IntervalSlot,
+) -> tuple[SectionKey, ...] | None:
+    """Return current keys in `slot`, or `None` if `slot` partially crosses an active interval."""
+    zone, s_idx, e_idx = slot
+    entries = ref_state.zones[zone][s_idx:e_idx]
+    if not entries or any(isinstance(e, int) or e in ref_state.gated for e in entries):
+        return None
+    if slot in active:
+        return active[slot][0]
+    for (a_zone, a_start, a_end), _ in active.items():
+        if a_zone != zone:
+            continue
+        if not (e_idx <= a_start or s_idx >= a_end):
+            return None
+    return tuple(entries)  # type: ignore[arg-type]
+
+
+def propose_neighbor_moves(
+    ref_state: ReferenceState,
+    active: ActiveIntervals,
+    *,
+    focus_keys: frozenset[SectionKey] | None = None,
+    edge_weights: Mapping[tuple[SectionKey, SectionKey], float] | None = None,
+    rng: random.Random,
+    max_proposals: int = 24,
+) -> list[ActiveIntervals]:
+    """Generate alignment-preserving rotations, swaps, exchanges and multi-input hole fills."""
+    sizes = {k: int(ref_state.program.by_key[k].size) for k in ref_state.selector_by_key}
+    aligns = ref_state.alignments
+    proposals: list[ActiveIntervals] = []
+    seen_sigs: set[tuple[Any, ...]] = set()
+
+    def record_proposal(candidate_active: ActiveIntervals) -> None:
+        cleaned: ActiveIntervals = {}
+        for slot, (after_k, anchor) in candidate_active.items():
+            old_k = tuple(ref_state.zones[slot[0]][slot[1] : slot[2]])
+            if old_k == after_k and anchor == "previous_end":
+                continue
+            cleaned[slot] = (after_k, anchor)
+        sig = tuple(sorted((slot, val) for slot, val in cleaned.items()))
+        if sig not in seen_sigs:
+            seen_sigs.add(sig)
+            proposals.append(cleaned)
+
+    movable_spans: list[MovableSpan] = []
+    for zone_name in ZONE_NAMES:
+        entries = ref_state.zones[zone_name]
+        run_start: int | None = None
+        run_keys: list[SectionKey] = []
+        for idx, entry in enumerate(entries):
+            if not isinstance(entry, int) and entry not in ref_state.gated:
+                if run_start is None:
+                    run_start = idx
+                run_keys.append(entry)
+            elif run_start is not None:
+                movable_spans.append(MovableSpan(zone_name, run_start, idx, tuple(run_keys)))
+                run_start = None
+                run_keys = []
+        if run_start is not None:
+            movable_spans.append(MovableSpan(zone_name, run_start, len(entries), tuple(run_keys)))
+
+    # 1. Contiguous swaps, block rotations and ExtTSP chain seedings.
+    span_list = list(movable_spans)
+    rng.shuffle(span_list)
+    for span in span_list:
+        n = len(span.keys)
+        if n < 2:
+            continue
+        max_win = min(n, 8)
+        starts = list(range(n - 1))
+        rng.shuffle(starts)
+        for rel_i in starts[:6]:
+            for win_len in (2, min(max_win, n - rel_i)):
+                if win_len < 2:
+                    continue
+                slot: IntervalSlot = (
+                    span.zone,
+                    span.start_index + rel_i,
+                    span.start_index + rel_i + win_len,
+                )
+                cur_keys = _extract_slot_keys(ref_state, active, slot)
+                if cur_keys is None:
+                    continue
+                if focus_keys and not (set(cur_keys) & focus_keys) and rng.random() > 0.35:
+                    continue
+                old_keys = tuple(
+                    ref_state.zones[span.zone][slot[1] : slot[2]]  # type: ignore[misc]
+                )
+                candidate_orders: list[tuple[SectionKey, ...]] = []
+                if win_len == 2:
+                    candidate_orders.append((cur_keys[1], cur_keys[0]))
+                else:
+                    cut = rng.randint(1, win_len - 1)
+                    candidate_orders.append(cur_keys[cut:] + cur_keys[:cut])
+                    candidate_orders.append(cur_keys[-1:] + cur_keys[:-1])
+                    if win_len >= 4:
+                        candidate_orders.append(cur_keys[-2:] + cur_keys[:-2])
+                    if edge_weights:
+                        tsp = tuple(cache_directed_chain_order(cur_keys, sizes, edge_weights))
+                        if tsp != cur_keys:
+                            candidate_orders.append(tsp)
+                for new_order in candidate_orders:
+                    if new_order == cur_keys:
+                        continue
+                    anchor = find_valid_anchor(ref_state, span.zone, slot[1], old_keys, new_order)
+                    if anchor is not None:
+                        nxt = dict(active)
+                        nxt[slot] = (new_order, anchor)
+                        record_proposal(nxt)
+                        if len(proposals) >= max_proposals:
+                            return proposals
+
+    # Collect atomic non-overlapping candidate slots (active intervals + free singletons).
+    free_singletons: list[IntervalSlot] = []
+    for span in movable_spans:
+        for offset in range(len(span.keys)):
+            idx = span.start_index + offset
+            slot = (span.zone, idx, idx + 1)
+            if _extract_slot_keys(ref_state, active, slot) is not None:
+                free_singletons.append(slot)
+
+    atomic_slots = list(active.keys()) + free_singletons
+    rng.shuffle(atomic_slots)
+
+    # 2. Distant 1-to-1 and active-interval exchanges across hot, warm and cold.
+    for i, slot1 in enumerate(atomic_slots[:24]):
+        keys1 = _extract_slot_keys(ref_state, active, slot1)
+        if keys1 is None:
+            continue
+        if focus_keys and not (set(keys1) & focus_keys) and rng.random() > 0.35:
+            continue
+        old1 = tuple(ref_state.zones[slot1[0]][slot1[1] : slot1[2]])  # type: ignore[misc]
+        for slot2 in atomic_slots[i + 1 : i + 25]:
+            if slot1[0] == slot2[0] and not (slot1[2] <= slot2[1] or slot2[2] <= slot1[1]):
+                continue
+            keys2 = _extract_slot_keys(ref_state, active, slot2)
+            if keys2 is None:
+                continue
+            old2 = tuple(ref_state.zones[slot2[0]][slot2[1] : slot2[2]])  # type: ignore[misc]
+            anchor1 = find_valid_anchor(ref_state, slot1[0], slot1[1], old1, keys2)
+            if anchor1 is None:
+                continue
+            anchor2 = find_valid_anchor(ref_state, slot2[0], slot2[1], old2, keys1)
+            if anchor2 is None:
+                continue
+            nxt = dict(active)
+            nxt[slot1] = (keys2, anchor1)
+            nxt[slot2] = (keys1, anchor2)
+            record_proposal(nxt)
+            if len(proposals) >= max_proposals:
+                return proposals
+
+    # 3. Alignment-aware subset-sum multi-input hole fills (1 <-> k and 2 <-> k).
+    target_singletons = [
+        s for s in free_singletons
+        if s[0] != "cold"
+        and (not focus_keys or (set(_extract_slot_keys(ref_state, active, s) or ()) & focus_keys))
+    ]
+    if not target_singletons:
+        target_singletons = [s for s in free_singletons if s[0] != "cold"]
+    rng.shuffle(target_singletons)
+
+    for slot_t in target_singletons[:8]:
+        t_keys = _extract_slot_keys(ref_state, active, slot_t)
+        if t_keys is None or len(t_keys) != 1:
+            continue
+        t_key = t_keys[0]
+        t_size = sizes[t_key]
+        at_t = _zone_cursor_at(ref_state, slot_t[0], slot_t[1])
+        end_t = hl.planned_end(ref_state.program, [t_key], aligns, at_t)
+
+        # 3a. 1 <-> k contiguous block hole fill (e.g. process_event <-> 3 smaller inputs).
+        for span in span_list:
+            m = len(span.keys)
+            for rel_start in range(m):
+                acc_size = 0
+                for rel_end in range(rel_start + 2, min(m, rel_start + 14) + 1):
+                    donor_slot: IntervalSlot = (
+                        span.zone,
+                        span.start_index + rel_start,
+                        span.start_index + rel_end,
+                    )
+                    if donor_slot[0] == slot_t[0] and not (
+                        donor_slot[2] <= slot_t[1] or slot_t[2] <= donor_slot[1]
+                    ):
+                        break
+                    donor_keys = _extract_slot_keys(ref_state, active, donor_slot)
+                    if donor_keys is None:
+                        break
+                    acc_size = sum(sizes[k] for k in donor_keys)
+                    if acc_size > t_size + 32:
+                        break
+                    if acc_size + 32 < t_size:
+                        continue
+                    old_donor = tuple(
+                        ref_state.zones[donor_slot[0]][donor_slot[1] : donor_slot[2]]  # type: ignore[misc]
+                    )
+                    donor_anchor = find_valid_anchor(
+                        ref_state, donor_slot[0], donor_slot[1], old_donor, (t_key,)
+                    )
+                    if donor_anchor is None:
+                        continue
+                    for t_anchor in ("previous_end", "first_input"):
+                        gap = (
+                            _align_up(at_t, aligns[t_key]) - at_t
+                            if t_anchor == "first_input"
+                            else 0
+                        )
+                        ordered_fill = find_aligned_hole_fill(
+                            donor_keys,
+                            sizes,
+                            aligns,
+                            at_t + gap,
+                            end_t,
+                            require_all=True,
+                        )
+                        if ordered_fill is not None and _interval_fits(
+                            ref_state, slot_t[0], slot_t[1], (t_key,), ordered_fill, t_anchor
+                        ):
+                            nxt = dict(active)
+                            nxt[slot_t] = (ordered_fill, t_anchor)
+                            nxt[donor_slot] = ((t_key,), donor_anchor)
+                            record_proposal(nxt)
+                            if len(proposals) >= max_proposals:
+                                return proposals
+                            break
+
+        # 3b. 2 <-> k partitioned subset-sum hole fill (e.g. AshCloud sample + timed <-> cold block).
+        for slot_t2 in target_singletons[:8]:
+            if slot_t2 == slot_t:
+                continue
+            if slot_t2[0] == slot_t[0] and not (
+                slot_t2[2] <= slot_t[1] or slot_t[2] <= slot_t2[1]
+            ):
+                continue
+            t2_keys = _extract_slot_keys(ref_state, active, slot_t2)
+            if t2_keys is None or len(t2_keys) != 1:
+                continue
+            t2_key = t2_keys[0]
+            pair_size = t_size + sizes[t2_key]
+            at_t2 = _zone_cursor_at(ref_state, slot_t2[0], slot_t2[1])
+            end_t2 = hl.planned_end(ref_state.program, [t2_key], aligns, at_t2)
+
+            for span in span_list:
+                m = len(span.keys)
+                for rel_start in range(m):
+                    for rel_end in range(rel_start + 2, min(m, rel_start + 16) + 1):
+                        donor_slot = (
+                            span.zone,
+                            span.start_index + rel_start,
+                            span.start_index + rel_end,
+                        )
+                        overlaps = any(
+                            donor_slot[0] == s[0]
+                            and not (donor_slot[2] <= s[1] or s[2] <= donor_slot[1])
+                            for s in (slot_t, slot_t2)
+                        )
+                        if overlaps:
+                            break
+                        donor_keys = _extract_slot_keys(ref_state, active, donor_slot)
+                        if donor_keys is None:
+                            break
+                        d_sum = sum(sizes[k] for k in donor_keys)
+                        if d_sum > pair_size + 32:
+                            break
+                        if d_sum + 32 < pair_size:
+                            continue
+                        old_donor = tuple(
+                            ref_state.zones[donor_slot[0]][donor_slot[1] : donor_slot[2]]  # type: ignore[misc]
+                        )
+                        donor_pair_order: tuple[SectionKey, ...] | None = None
+                        donor_anchor = None
+                        for pair_cand in ((t_key, t2_key), (t2_key, t_key)):
+                            da = find_valid_anchor(
+                                ref_state, donor_slot[0], donor_slot[1], old_donor, pair_cand
+                            )
+                            if da is not None:
+                                donor_pair_order = pair_cand
+                                donor_anchor = da
+                                break
+                        if donor_pair_order is None or donor_anchor is None:
+                            continue
+
+                        for a1 in ("previous_end", "first_input"):
+                            gap1 = (
+                                _align_up(at_t, aligns[t_key]) - at_t
+                                if a1 == "first_input"
+                                else 0
+                            )
+                            for a2 in ("previous_end", "first_input"):
+                                gap2 = (
+                                    _align_up(at_t2, aligns[t2_key]) - at_t2
+                                    if a2 == "first_input"
+                                    else 0
+                                )
+                                sub1 = find_aligned_hole_fill(
+                                    donor_keys,
+                                    sizes,
+                                    aligns,
+                                    at_t + gap1,
+                                    end_t,
+                                    require_all=False,
+                                    complement_check=(at_t2 + gap2, end_t2),
+                                )
+                                if sub1 is None:
+                                    continue
+                                sub1_set = set(sub1)
+                                rem = [k for k in donor_keys if k not in sub1_set]
+                                sub2 = find_aligned_hole_fill(
+                                    rem,
+                                    sizes,
+                                    aligns,
+                                    at_t2 + gap2,
+                                    end_t2,
+                                    require_all=True,
+                                )
+                                if sub2 is None:
+                                    continue
+                                if _interval_fits(
+                                    ref_state, slot_t[0], slot_t[1], (t_key,), sub1, a1
+                                ) and _interval_fits(
+                                    ref_state, slot_t2[0], slot_t2[1], (t2_key,), sub2, a2
+                                ):
+                                    nxt = dict(active)
+                                    nxt[slot_t] = (sub1, a1)
+                                    nxt[slot_t2] = (sub2, a2)
+                                    nxt[donor_slot] = (donor_pair_order, donor_anchor)
+                                    record_proposal(nxt)
+                                    if len(proposals) >= max_proposals:
+                                        return proposals
+
+    return proposals
+
+
+@dataclass(frozen=True)
+class SearchBudgets:
+    """Candidate, relink, board-time and wall-clock limits for bounded local search."""
+
+    max_candidates: int = 64
+    max_steps_per_seed: int = 32
+    max_relinks: int = 8
+    max_board_minutes: float = 30.0
+    time_limit_s: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.max_candidates < 0 or self.max_steps_per_seed < 0 or self.max_relinks < 0:
+            raise ValueError("search integer budgets must be non-negative")
+        if not math.isfinite(self.max_board_minutes) or self.max_board_minutes < 0:
+            raise ValueError("max_board_minutes must be finite and non-negative")
+        if self.time_limit_s is not None and (
+            not math.isfinite(self.time_limit_s) or self.time_limit_s < 0
+        ):
+            raise ValueError("time_limit_s must be finite and non-negative")
+
+    def to_dict(self) -> dict[str, int | float]:
+        out: dict[str, int | float] = {
+            "max_candidates": self.max_candidates,
+            "max_steps_per_seed": self.max_steps_per_seed,
+            "max_relinks": self.max_relinks,
+            "max_board_minutes": self.max_board_minutes,
+        }
+        if self.time_limit_s is not None:
+            out["time_limit_s"] = self.time_limit_s
+        return out
+
+
+@dataclass(frozen=True)
+class EvaluatedSearchCandidate:
+    """One fully resolved and incrementally scored Schema 1 recipe candidate."""
+
+    candidate_id: str
+    resolved: ResolvedRecipe
+    layout: lm.CandidateLayout
+    frame_replays: Mapping[tuple[str, int], lm.TwoWayReplayState]
+    total_refills_by_workload: Mapping[str, int]
+    changed_interval_signature: frozenset[tuple[str, tuple[str, ...]]]
+
+
+@dataclass(frozen=True)
+class WiderMoveDiagnostic:
+    """Protected workload still leaving `> min_gain_us` above floor under Schema 1."""
+
+    workload_id: str
+    optimal_refills: int
+    best_schema1_refills: int
+    remaining_refills_above_floor: int
+    remaining_recoverable_us: float
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    """Outcome of bounded seeded local search with shortlist, floors and audit record."""
+
+    status: str
+    decision: str
+    preserve_baseline: bool
+    reference_candidate: EvaluatedSearchCandidate
+    evaluated_candidates: tuple[EvaluatedSearchCandidate, ...]
+    ranking: lm.RankingReport
+    shortlist: tuple[EvaluatedSearchCandidate, ...]
+    held_candidates: tuple[EvaluatedSearchCandidate, ...]
+    workload_floors: Mapping[str, lm.WorkloadFloor]
+    skipped_below_floor_workloads: tuple[str, ...]
+    wider_moves_candidates: tuple[WiderMoveDiagnostic, ...]
+    incumbent_check: IncumbentCheckResult | None
+    trial_record: lr.TrialRecord
+
+
+def _extract_trace_edges(
+    ref_state: ReferenceState,
+    workloads: Sequence[SearchWorkload],
+) -> dict[tuple[SectionKey, SectionKey], float]:
+    weights: Counter[tuple[SectionKey, SectionKey]] = Counter()
+    for wl in workloads:
+        if wl.trace is None:
+            continue
+        for win in wl.trace.windows:
+            prev_key: SectionKey | None = None
+            for run in win.runs:
+                cur_key = ref_state.key_by_selector.get(run.selector)
+                if cur_key is not None and prev_key is not None and cur_key != prev_key:
+                    weights[(prev_key, cur_key)] += float(run.repeat)
+                if cur_key is not None:
+                    prev_key = cur_key
+    return dict(weights)
+
+
+def _workload_anchor_for_window(
+    wl: SearchWorkload,
+    window: lr.FrameTraceWindow,
+) -> float:
+    if window.anchor_us is not None:
+        return float(window.anchor_us)
+    if wl.anchor_peak_us is not None:
+        return float(wl.anchor_peak_us)
+    raise ValueError(f"modeled workload {wl.workload_id!r} missing frame or slot anchor_us")
+
+
+def _interval_signature(recipe: Mapping[str, Any]) -> frozenset[tuple[str, tuple[str, ...]]]:
+    return frozenset(
+        (str(group["zone"]), tuple(str(lbl) for lbl in group["before"]))
+        for group in recipe.get("intervals", ())
+    )
+
+
+def run_seeded_local_search(
+    ref_state: ReferenceState,
+    workloads: Sequence[SearchWorkload],
+    *,
+    model: lr.ModelRecord,
+    min_gain_us: float = 250.0,
+    seeds: Sequence[int] = (1,),
+    budgets: SearchBudgets = SearchBudgets(),
+    incumbent_recipe: Mapping[str, Any] | None = None,
+    quarantined_workloads: Iterable[str] = (),
+    edge_weights: Mapping[tuple[SectionKey, SectionKey], float] | None = None,
+    shortlist_size: int = 4,
+    temperature_us: float = 150.0,
+    policy_version: str = DEFAULT_POLICY_VERSION,
+    manifest: Mapping[str, Any] | None = None,
+    evidence_refs: Sequence[str] = (),
+) -> SearchResult:
+    """Run bounded seeded local search over Schema 1 recipes with incremental set rescoring."""
+    if not math.isfinite(min_gain_us) or min_gain_us < 0:
+        raise ValueError("min_gain_us must be finite and non-negative")
+    if shortlist_size <= 0:
+        raise ValueError("shortlist_size must be positive")
+    t_start = time.monotonic()
+
+    quarantine_set = {str(w) for w in quarantined_workloads}
+    dependencies = build_dependencies(ref_state, workloads=workloads, manifest=manifest)
+    active_policy = model.replacement_policy if model.policy_measured else "lru"
+    upper_cost = model.upper_refill_cost_us()
+
+    incumbent_check = (
+        check_incumbent_recipe(ref_state, incumbent_recipe)
+        if incumbent_recipe is not None
+        else None
+    )
+
+    modeled_wls: list[SearchWorkload] = []
+    unknown_wls: list[SearchWorkload] = []
+    eff_class_by_id: dict[str, str] = {}
+
+    for wl in workloads:
+        if wl.trace is None:
+            eff_class_by_id[wl.workload_id] = "missing"
+            unknown_wls.append(wl)
+            continue
+        is_valid = (
+            wl.trace.device_validated
+            and wl.trace.has_device_observation
+            and not wl.trace.simulator_self_check_only
+            and wl.trace.control_flow_matched
+            and wl.trace.render_output_matched
+        )
+        eff_class = lm.classify_trace_evidence(
+            wl.trace.evidence_level,
+            trace_source=wl.trace.trace_source,
+            validated=is_valid,
+            prediction_falsified=(wl.workload_id in quarantine_set),
+        )
+        eff_class_by_id[wl.workload_id] = eff_class
+        if eff_class == "ordered" and wl.trace.windows:
+            modeled_wls.append(wl)
+        else:
+            unknown_wls.append(wl)
+
+    ref_resolved = resolve_recipe_against_reference(
+        ref_state, {"schema": 1, "inputs": {}, "intervals": []}
+    )
+
+    ref_frame_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
+    ref_total_refills: dict[str, int] = {}
+    floors: dict[str, lm.WorkloadFloor] = {}
+
+    for wl in modeled_wls:
+        assert wl.trace is not None
+        tot_refills = 0
+        all_lines: list[int] = []
+        for win in wl.trace.windows:
+            st = lm.full_replay_two_way(
+                win.runs,
+                ref_state.reference_placement,
+                policy=active_policy,
+                warmup_lines=wl.warmup_lines,
+            )
+            ref_frame_replays[(wl.workload_id, win.frame)] = st
+            tot_refills += st.refills
+            all_lines.extend(lm.resolve_run_lines(win.runs, ref_state.reference_placement))
+        ref_total_refills[wl.workload_id] = tot_refills
+        floors[wl.workload_id] = lm.compute_workload_floor(
+            all_lines,
+            two_way_policy=active_policy,
+            warmup_lines=wl.warmup_lines,
+            upper_refill_cost_us=upper_cost,
+        )
+
+    def score_resolved(candidate_id: str, resolved: ResolvedRecipe) -> EvaluatedSearchCandidate:
+        is_ref = candidate_id == "reference"
+        changed_sels = resolved.changed_selectors
+        changed_lines: set[int] = set()
+        for sel in changed_sels:
+            for pl in (ref_state.reference_placement, resolved.placement):
+                if sel in pl and not sel.startswith("itcm:"):
+                    addr, size = pl[sel]
+                    changed_lines.update(lm.instruction_flash_lines(addr, size))
+
+        has_unowned_change = bool(changed_sels & dependencies.unowned_selectors)
+        cand_evals: dict[str, lm.WorkloadEvaluation] = {}
+        frame_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
+        total_refills: dict[str, int] = {}
+        moved_unknown: set[str] = set()
+
+        need_alt_hold = (not is_ref) and (
+            not model.policy_measured or not model.refill_cost_measured
+        )
+        assumption_specs: dict[str, lm.WorkloadAssumptionSpec] = {}
+
+        for wl in modeled_wls:
+            assert wl.trace is not None
+            calibrated = (
+                wl.calibrated if wl.calibrated is not None else model.refill_cost_measured
+            )
+            seq_cost: float | tuple[float, float] = (
+                model.sequential_refill_cost_us[0]
+                if calibrated
+                else model.sequential_refill_cost_us
+            )
+            nonseq_cost: float | tuple[float, float] = (
+                model.nonsequential_refill_cost_us[0]
+                if calibrated
+                else model.nonsequential_refill_cost_us
+            )
+            deltas: list[lm.FrameRefillDelta] = []
+            w_refills = 0
+            for win in wl.trace.windows:
+                ref_st = ref_frame_replays[(wl.workload_id, win.frame)]
+                cand_st = (
+                    ref_st
+                    if is_ref
+                    else lm.incremental_replay_two_way(
+                        ref_st,
+                        win.runs,
+                        resolved.placement,
+                        changed_selectors=changed_sels,
+                    )
+                )
+                frame_replays[(wl.workload_id, win.frame)] = cand_st
+                w_refills += cand_st.refills
+                anchor_val = _workload_anchor_for_window(wl, win)
+                deltas.append(
+                    lm.FrameRefillDelta(
+                        frame=win.frame,
+                        anchor_us=anchor_val,
+                        anchor_seq_refills=ref_st.sequential_refills,
+                        anchor_nonseq_refills=ref_st.nonsequential_refills,
+                        candidate_seq_refills=cand_st.sequential_refills,
+                        candidate_nonseq_refills=cand_st.nonsequential_refills,
+                    )
+                )
+            total_refills[wl.workload_id] = w_refills
+            pred = lm.predict_workload_headroom(
+                deltas,
+                calibrated=calibrated,
+                seq_cost_us=seq_cost,
+                nonseq_cost_us=nonseq_cost,
+                untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
+            )
+            ord_score = lm.score_ordered_workload(wl.trace.windows, resolved.placement)
+            w_sels = {
+                s for s, users in dependencies.section_workloads.items() if wl.workload_id in users
+            }
+            is_affected = has_unowned_change or bool(changed_sels & w_sels)
+            touches_shared = any(
+                (n in w_sels)
+                for sel in changed_sels
+                for n in dependencies.shared_line_neighbors.get(sel, ())
+            )
+            cand_evals[wl.workload_id] = lm.WorkloadEvaluation(
+                evidence_level="ordered",
+                validated=True,
+                predicted_peak_u_us=pred.predicted_peak_u_us,
+                anchor_peak_us=pred.anchor_peak_us,
+                allowances_us=wl.allowances_us,
+                control_peaks_us=wl.control_peaks_us,
+                trace_source=wl.trace.trace_source,
+                prediction_falsified=False,
+                provisional=pred.provisional,
+                affected=is_affected,
+                touches_shared_line=touches_shared,
+                holds_under_alternatives=True,
+                untraced_frames_unverified=pred.untraced_frames_unverified,
+                line_crossings=ord_score.line_crossings,
+                jump_distance=ord_score.jump_distance,
+                unknowns=wl.trace.unknowns,
+            )
+            if need_alt_hold:
+                ref_allow = 0.0
+                if isinstance(wl.allowances_us, (int, float)):
+                    ref_allow = float(wl.allowances_us)
+                elif isinstance(wl.allowances_us, Mapping):
+                    ref_allow = float(
+                        wl.allowances_us.get(
+                            "reference",
+                            min(wl.allowances_us.values(), default=0.0),
+                        )
+                    )
+                peak_win = max(
+                    wl.trace.windows,
+                    key=lambda win: _workload_anchor_for_window(wl, win),
+                )
+                assumption_specs[wl.workload_id] = lm.WorkloadAssumptionSpec(
+                    runs=peak_win.runs,
+                    anchor_us=_workload_anchor_for_window(wl, peak_win),
+                    allowance_us=ref_allow,
+                    warmup_lines=wl.warmup_lines,
+                    untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
+                )
+
+        if need_alt_hold and assumption_specs:
+            hold_report = lm.candidate_holds_across_assumptions(
+                assumption_specs,
+                ref_state.reference_placement,
+                resolved.placement,
+                policy_measured=model.policy_measured,
+                measured_policy=active_policy,
+                refill_cost_measured=model.refill_cost_measured,
+                seq_cost_us=(
+                    model.sequential_refill_cost_us[0]
+                    if model.refill_cost_measured
+                    else model.sequential_refill_cost_us
+                ),
+                nonseq_cost_us=(
+                    model.nonsequential_refill_cost_us[0]
+                    if model.refill_cost_measured
+                    else model.nonsequential_refill_cost_us
+                ),
+            )
+            if not hold_report.holds:
+                for w_id, ev in list(cand_evals.items()):
+                    cand_evals[w_id] = lm.WorkloadEvaluation(
+                        evidence_level=ev.evidence_level,
+                        validated=ev.validated,
+                        predicted_peak_u_us=ev.predicted_peak_u_us,
+                        anchor_peak_us=ev.anchor_peak_us,
+                        allowances_us=ev.allowances_us,
+                        control_peaks_us=ev.control_peaks_us,
+                        trace_source=ev.trace_source,
+                        prediction_falsified=ev.prediction_falsified,
+                        provisional=ev.provisional,
+                        affected=ev.affected,
+                        touches_shared_line=ev.touches_shared_line,
+                        holds_under_alternatives=False,
+                        untraced_frames_unverified=ev.untraced_frames_unverified,
+                        line_crossings=ev.line_crossings,
+                        jump_distance=ev.jump_distance,
+                        unknowns=ev.unknowns,
+                    )
+
+        for wl in unknown_wls:
+            w_sels = {
+                s
+                for s, users in dependencies.section_workloads.items()
+                if wl.workload_id in users or wl.effect in users
+            }
+            is_affected = (not is_ref) and (has_unowned_change or bool(changed_sels & w_sels))
+            w_lines: set[int] = set()
+            for sel in w_sels - changed_sels:
+                if sel in resolved.placement and not sel.startswith("itcm:"):
+                    addr, size = resolved.placement[sel]
+                    w_lines.update(lm.instruction_flash_lines(addr, size))
+            touches_shared = (not is_ref) and bool(w_lines & changed_lines)
+            if is_affected or touches_shared:
+                moved_unknown.add(wl.workload_id)
+
+            if wl.trace is None:
+                cand_evals[wl.workload_id] = lm.WorkloadEvaluation(
+                    evidence_level="missing",
+                    validated=False,
+                    affected=is_affected,
+                    touches_shared_line=touches_shared,
+                )
+            else:
+                is_valid = (
+                    wl.trace.device_validated
+                    and wl.trace.has_device_observation
+                    and not wl.trace.simulator_self_check_only
+                    and wl.trace.control_flow_matched
+                    and wl.trace.render_output_matched
+                )
+                cand_evals[wl.workload_id] = lm.WorkloadEvaluation(
+                    evidence_level=wl.trace.evidence_level,
+                    validated=is_valid,
+                    trace_source=wl.trace.trace_source,
+                    prediction_falsified=(wl.workload_id in quarantine_set),
+                    affected=is_affected,
+                    touches_shared_line=touches_shared,
+                    unknowns=wl.trace.unknowns,
+                )
+
+        locality_cost = int(
+            sum(ev.line_crossings + ev.jump_distance for ev in cand_evals.values())
+        )
+        layout = lm.CandidateLayout(
+            candidate_id=candidate_id,
+            workload_evaluations=cand_evals,
+            moved_bytes=resolved.moved_bytes,
+            padding_bytes=resolved.padding_bytes,
+            locality_cost=locality_cost,
+            canonical_recipe_key=resolved.canonical_key,
+            moved_unknown_workloads=tuple(sorted(moved_unknown)),
+        )
+        return EvaluatedSearchCandidate(
+            candidate_id=candidate_id,
+            resolved=resolved,
+            layout=layout,
+            frame_replays=frame_replays,
+            total_refills_by_workload=total_refills,
+            changed_interval_signature=_interval_signature(resolved.recipe),
+        )
+
+    ref_eval = score_resolved("reference", ref_resolved)
+
+    if not modeled_wls:
+        empty_ranking = lm.rank_candidates(
+            [ref_eval.layout], quarantined_workloads=quarantine_set
+        )
+        unknown_tags = tuple(
+            sorted(
+                {f"unknown_workload:{wl.workload_id}" for wl in unknown_wls}
+                | {f"downgraded:{w}" for w in empty_ranking.downgraded_to_sampled_workloads}
+                | {f"quarantined:{w}" for w in empty_ranking.quarantined_workloads}
+            )
+        )
+        trial = lr.TrialRecord(
+            policy_version=policy_version,
+            model=model,
+            seeds=tuple(seeds),
+            budgets=budgets.to_dict(),
+            parent_layout_sha256=ref_state.parent_layout_sha256,
+            proposed_intervals=(),
+            search_order=(),
+            solver_version=SOLVER_VERSION,
+            solver_status="insufficient_evidence",
+            static_checks={"reference_valid": True, "checked_candidates": 0},
+            workload_scores={},
+            workload_floors={},
+            unknowns=unknown_tags,
+            timings={"elapsed_s": round(time.monotonic() - t_start, 6)},
+            evidence_refs=tuple(evidence_refs),
+            decision="retain_incumbent",
+        )
+        return SearchResult(
+            status="insufficient_evidence",
+            decision="retain_incumbent",
+            preserve_baseline=True,
+            reference_candidate=ref_eval,
+            evaluated_candidates=(),
+            ranking=empty_ranking,
+            shortlist=(),
+            held_candidates=(),
+            workload_floors=floors,
+            skipped_below_floor_workloads=(),
+            wider_moves_candidates=(),
+            incumbent_check=incumbent_check,
+            trial_record=trial,
+        )
+
+    combined_edges = dict(_extract_trace_edges(ref_state, modeled_wls))
+    if edge_weights:
+        for pair, w in edge_weights.items():
+            combined_edges[pair] = combined_edges.get(pair, 0.0) + float(w)
+
+    skipped_below_floor = tuple(
+        sorted(
+            w_id
+            for w_id, fl in floors.items()
+            if fl.skip_below_min_gain(min_gain_us)
+        )
+    )
+    eligible_workloads = [
+        wl.workload_id
+        for wl in modeled_wls
+        if not floors[wl.workload_id].skip_below_min_gain(min_gain_us)
+    ]
+
+    evaluated_by_canon: dict[tuple[Any, ...], EvaluatedSearchCandidate] = {}
+    search_order_log: list[str] = []
+    budget_hit = False
+
+    def budget_expired() -> bool:
+        if len(evaluated_by_canon) >= budgets.max_candidates:
+            return True
+        if budgets.time_limit_s is not None and (time.monotonic() - t_start) >= budgets.time_limit_s:
+            return True
+        return False
+
+    if incumbent_check is not None and incumbent_check.compatible and incumbent_check.resolved is not None:
+        if incumbent_check.resolved.canonical_key and not budget_expired():
+            inc_cand = score_resolved("incumbent", incumbent_check.resolved)
+            evaluated_by_canon[inc_cand.resolved.canonical_key] = inc_cand
+            search_order_log.append("incumbent")
+
+    def target_priority(
+        cand: EvaluatedSearchCandidate,
+        saturated: set[str],
+    ) -> list[str]:
+        active_targets = [w_id for w_id in eligible_workloads if w_id not in saturated]
+        active_targets.sort(
+            key=lambda w_id: (
+                lm.QUALIFICATION_LIMIT_US
+                - float(cand.layout.workload_evaluations[w_id].predicted_peak_u_us or 0.0),
+                -floors[w_id].recoverable_us,
+                w_id,
+            )
+        )
+        return active_targets
+
+    def focus_keys_for_target(
+        target_id: str,
+        cand: EvaluatedSearchCandidate,
+        reopen_all: bool,
+    ) -> frozenset[SectionKey]:
+        sels = {
+            s for s, users in dependencies.section_workloads.items() if target_id in users
+        }
+        expanded = set(sels)
+        for s in sels:
+            expanded.update(dependencies.shared_line_neighbors.get(s, ()))
+        if reopen_all:
+            return frozenset(
+                ref_state.key_by_selector[s]
+                for s in expanded
+                if s in ref_state.key_by_selector
+                and ref_state.key_by_selector[s] not in ref_state.gated
+            )
+        conflicting_sets: set[int] = set()
+        for (w_id, _), st in cand.frame_replays.items():
+            if w_id == target_id:
+                for set_idx, rf in enumerate(st.refills_by_set):
+                    if rf > st.first_touches_by_set[set_idx] or st.first_touches_by_set[set_idx] > lm.CACHE_WAYS:
+                        conflicting_sets.add(set_idx)
+        if not conflicting_sets:
+            return frozenset(
+                ref_state.key_by_selector[s]
+                for s in expanded
+                if s in ref_state.key_by_selector
+                and ref_state.key_by_selector[s] not in ref_state.gated
+            )
+        focused: set[SectionKey] = set()
+        for s in expanded:
+            key = ref_state.key_by_selector.get(s)
+            if key is None or key in ref_state.gated:
+                continue
+            addr, size = cand.resolved.placement[s]
+            lines = lm.instruction_flash_lines(addr, size)
+            if any((line % lm.CACHE_SETS) in conflicting_sets for line in lines):
+                focused.add(key)
+        return frozenset(focused) if focused else frozenset(
+            ref_state.key_by_selector[s]
+            for s in expanded
+            if s in ref_state.key_by_selector
+            and ref_state.key_by_selector[s] not in ref_state.gated
+        )
+
+    for seed in seeds:
+        if budget_expired():
+            budget_hit = True
+            break
+        if not eligible_workloads:
+            break
+        rng = random.Random(seed)
+        current_active: ActiveIntervals = {}
+        current_eval = ref_eval
+        saturated_workloads: set[str] = set()
+
+        for step in range(budgets.max_steps_per_seed):
+            if budget_expired():
+                budget_hit = True
+                break
+            targets = target_priority(current_eval, saturated_workloads)
+            if not targets:
+                break
+            target_id = targets[step % len(targets)]
+            reopen_shared = (step % 4 == 3)
+            focus = focus_keys_for_target(target_id, current_eval, reopen_shared)
+
+            neighbor_actives = propose_neighbor_moves(
+                ref_state,
+                current_active,
+                focus_keys=focus,
+                edge_weights=combined_edges,
+                rng=rng,
+                max_proposals=16 if not reopen_shared else 28,
+            )
+            if not neighbor_actives:
+                continue
+
+            best_step_cand: EvaluatedSearchCandidate | None = None
+            best_step_active: ActiveIntervals | None = None
+            best_step_rank_idx: int | None = None
+
+            for prop_active in neighbor_actives:
+                if budget_expired():
+                    budget_hit = True
+                    break
+                recipe = build_recipe_from_intervals(ref_state, prop_active)
+                if not recipe["intervals"]:
+                    continue
+                try:
+                    resolved = resolve_recipe_against_reference(ref_state, recipe)
+                except (hl.RecipeDrift, hl.LayoutError):
+                    continue
+
+                existing = evaluated_by_canon.get(resolved.canonical_key)
+                if existing is not None:
+                    trial_eval = existing
+                else:
+                    cand_id = f"cand_s{seed}_{len(evaluated_by_canon) + 1:03d}"
+                    trial_eval = score_resolved(cand_id, resolved)
+                    evaluated_by_canon[resolved.canonical_key] = trial_eval
+                    search_order_log.append(f"{cand_id}:{target_id}")
+
+                pool = (
+                    [ref_eval.layout, trial_eval.layout]
+                    if current_eval.candidate_id == "reference"
+                    else [ref_eval.layout, current_eval.layout, trial_eval.layout]
+                )
+                step_rank = lm.rank_candidates(pool, quarantined_workloads=quarantine_set)
+                order_ids = [item.candidate_id for item in step_rank.ranked]
+                trial_pos = order_ids.index(trial_eval.candidate_id)
+                if best_step_rank_idx is None or trial_pos < best_step_rank_idx:
+                    best_step_cand = trial_eval
+                    best_step_active = prop_active
+                    best_step_rank_idx = trial_pos
+
+            if best_step_cand is None or best_step_active is None:
+                continue
+
+            cmp_pool = (
+                [ref_eval.layout, best_step_cand.layout]
+                if current_eval.candidate_id == "reference"
+                else [ref_eval.layout, current_eval.layout, best_step_cand.layout]
+            )
+            cmp_rank = lm.rank_candidates(cmp_pool, quarantined_workloads=quarantine_set)
+            ranked_by_id = {item.candidate_id: item for item in cmp_rank.ranked}
+            cur_r = ranked_by_id[current_eval.candidate_id]
+            nxt_r = ranked_by_id[best_step_cand.candidate_id]
+            order_ids = [item.candidate_id for item in cmp_rank.ranked]
+
+            accept = False
+            if order_ids.index(best_step_cand.candidate_id) < order_ids.index(current_eval.candidate_id):
+                accept = True
+            elif nxt_r.admissible and not nxt_r.held_for_direct_measurement and temperature_us > 0:
+                loss_us = cur_r.min_headroom_us - nxt_r.min_headroom_us
+                if loss_us >= 0 and rng.random() < math.exp(-loss_us / temperature_us):
+                    accept = True
+
+            if accept:
+                current_active = best_step_active
+                current_eval = best_step_cand
+                rem_above_floor = max(
+                    0,
+                    current_eval.total_refills_by_workload[target_id]
+                    - floors[target_id].optimal_refills,
+                )
+                if rem_above_floor * upper_cost < min_gain_us:
+                    saturated_workloads.add(target_id)
+
+    all_evaluated = tuple(evaluated_by_canon.values())
+    final_ranking = lm.rank_candidates(
+        [ref_eval.layout, *(item.layout for item in all_evaluated)],
+        quarantined_workloads=quarantine_set,
+    )
+
+    eval_by_id = {item.candidate_id: item for item in all_evaluated}
+    ranked_ids = [item.candidate_id for item in final_ranking.ranked]
+    ref_rank_pos = ranked_ids.index("reference")
+
+    beating_ref = [
+        eval_by_id[item.candidate_id]
+        for idx, item in enumerate(final_ranking.ranked)
+        if idx < ref_rank_pos
+        and item.candidate_id != "reference"
+        and item.admissible
+        and not item.held_for_direct_measurement
+    ]
+    held_evals = tuple(
+        eval_by_id[item.candidate_id]
+        for item in final_ranking.ranked
+        if item.candidate_id != "reference" and item.held_for_direct_measurement
+    )
+
+    # Build diverse shortlist preferring distinct modified interval sets first.
+    shortlist_list: list[EvaluatedSearchCandidate] = []
+    covered_intervals: set[tuple[str, tuple[str, ...]]] = set()
+    deferred: list[EvaluatedSearchCandidate] = []
+    for cand in beating_ref:
+        if len(shortlist_list) >= shortlist_size:
+            break
+        if not (cand.changed_interval_signature <= covered_intervals):
+            shortlist_list.append(cand)
+            covered_intervals.update(cand.changed_interval_signature)
+        else:
+            deferred.append(cand)
+    for cand in deferred:
+        if len(shortlist_list) >= shortlist_size:
+            break
+        shortlist_list.append(cand)
+
+    # Compute §6 Wider moves diagnostic across reference and admissible Schema 1 candidates.
+    admissible_pool = [
+        ref_eval,
+        *(
+            eval_by_id[item.candidate_id]
+            for item in final_ranking.ranked
+            if item.candidate_id != "reference" and item.admissible
+        ),
+    ]
+    wider_moves: list[WiderMoveDiagnostic] = []
+    for wl in modeled_wls:
+        w_id = wl.workload_id
+        best_refills = min(c.total_refills_by_workload[w_id] for c in admissible_pool)
+        opt_refills = floors[w_id].optimal_refills
+        rem_refills = max(0, best_refills - opt_refills)
+        rem_us = rem_refills * upper_cost
+        if rem_us > min_gain_us:
+            wider_moves.append(
+                WiderMoveDiagnostic(
+                    workload_id=w_id,
+                    optimal_refills=opt_refills,
+                    best_schema1_refills=best_refills,
+                    remaining_refills_above_floor=rem_refills,
+                    remaining_recoverable_us=rem_us,
+                )
+            )
+
+    if not all_evaluated and (budget_hit or budgets.max_candidates == 0 or budgets.max_steps_per_seed == 0):
+        status = "unresolved"
+        decision = "unresolved_budget_exhausted"
+        preserve_baseline = True
+    elif shortlist_list:
+        status = "shortlisted"
+        decision = "evaluate_shortlist_on_device"
+        preserve_baseline = True
+    elif held_evals:
+        status = "held_for_direct_measurement"
+        decision = "measure_unknown_workloads_before_selection"
+        preserve_baseline = True
+    else:
+        status = "no_gain"
+        decision = "retain_incumbent"
+        preserve_baseline = True
+
+    top_intervals = (
+        tuple(shortlist_list[0].resolved.recipe["intervals"])
+        if shortlist_list
+        else ()
+    )
+    ranked_map = {item.candidate_id: item for item in final_ranking.ranked}
+    ref_ranked = ranked_map["reference"]
+    best_ranked = ranked_map[shortlist_list[0].candidate_id] if shortlist_list else ref_ranked
+
+    workload_scores_summary = {
+        w_id: {
+            "reference_headroom_us": ref_ranked.workload_headrooms_us[w_id],
+            "best_headroom_us": best_ranked.workload_headrooms_us[w_id],
+            "reference_u_us": ref_ranked.workload_u_us[w_id],
+            "best_u_us": best_ranked.workload_u_us[w_id],
+        }
+        for w_id in final_ranking.modeled_workloads
+    }
+    workload_floors_summary = {
+        w_id: {
+            "two_way_refills": fl.two_way_refills,
+            "optimal_refills": fl.optimal_refills,
+            "fa_lru_refills": fl.fa_lru_refills,
+            "beats_fa_lru": fl.beats_fa_lru,
+            "refills_above_floor": fl.refills_above_floor,
+            "recoverable_us": fl.recoverable_us,
+        }
+        for w_id, fl in floors.items()
+    }
+    unknown_tags = tuple(
+        sorted(
+            {f"unknown_workload:{w}" for w in final_ranking.unknown_workloads}
+            | {f"downgraded:{w}" for w in final_ranking.downgraded_to_sampled_workloads}
+            | {f"quarantined:{w}" for w in final_ranking.quarantined_workloads}
+            | {f"scheduled_direct:{w}" for w in final_ranking.scheduled_measurements}
+        )
+    )
+    trial_record = lr.TrialRecord(
+        policy_version=policy_version,
+        model=model,
+        seeds=tuple(seeds),
+        budgets=budgets.to_dict(),
+        parent_layout_sha256=ref_state.parent_layout_sha256,
+        proposed_intervals=top_intervals,
+        search_order=tuple(search_order_log),
+        solver_version=SOLVER_VERSION,
+        solver_status=status,
+        static_checks={
+            "checked_candidates": len(all_evaluated),
+            "shortlisted_candidates": len(shortlist_list),
+            "held_candidates": len(held_evals),
+            "skipped_below_floor": list(skipped_below_floor),
+            "wider_moves_workloads": [item.workload_id for item in wider_moves],
+        },
+        workload_scores=workload_scores_summary,
+        workload_floors=workload_floors_summary,
+        unknowns=unknown_tags,
+        timings={"elapsed_s": round(time.monotonic() - t_start, 6)},
+        evidence_refs=tuple(evidence_refs),
+        decision=decision,
+    )
+
+    return SearchResult(
+        status=status,
+        decision=decision,
+        preserve_baseline=preserve_baseline,
+        reference_candidate=ref_eval,
+        evaluated_candidates=all_evaluated,
+        ranking=final_ranking,
+        shortlist=tuple(shortlist_list),
+        held_candidates=held_evals,
+        workload_floors=floors,
+        skipped_below_floor_workloads=skipped_below_floor,
+        wider_moves_candidates=tuple(wider_moves),
+        incumbent_check=incumbent_check,
+        trial_record=trial_record,
+    )
+
+
+@dataclass(frozen=True)
+class FinalistRelinkVerification:
+    """Verification of a relinked finalist image against predicted boundaries and gates."""
+
+    passed: bool
+    candidate_id: str
+    reasons: tuple[str, ...]
+    audit_diff: dict[str, Any]
+    transferred_traces: Mapping[str, lr.TransferredTrace]
+    recomputed_floors: Mapping[str, lm.WorkloadFloor]
+    recomputed_ranking: lm.RankingReport | None
+    shortlist_finalist: lq.ShortlistFinalist | None
+
+
+def verify_relinked_finalist(
+    *,
+    candidate_id: str,
+    reference_image: lr.ImageRecord,
+    reference_manifest: Mapping[str, Any],
+    finalist_image: lr.ImageRecord,
+    finalist_manifest: Mapping[str, Any],
+    proposed_recipe: Mapping[str, Any],
+    predicted_placement: Mapping[str, tuple[int, int]],
+    workloads: Sequence[SearchWorkload],
+    model: lr.ModelRecord,
+    cold_selectors: Iterable[str] = (),
+    diagnostic_alignments: dict[str, int] | None = None,
+    target_alignments: dict[str, int] | None = None,
+    diagnostic_callees: dict[str, tuple[str, ...]] | None = None,
+    target_callees: dict[str, tuple[str, ...]] | None = None,
+    hot_layout_passed: bool = True,
+    memory_gates_passed: bool = True,
+    numerical_gates_passed: bool = True,
+    quarantined_workloads: Iterable[str] = (),
+) -> FinalistRelinkVerification:
+    """Verify a relinked finalist built from identical objects and recompute scores and floors."""
+    reasons: list[str] = []
+    if (
+        finalist_image.source_tree != reference_image.source_tree
+        or finalist_image.source_commit != reference_image.source_commit
+        or finalist_image.toolchain != reference_image.toolchain
+        or finalist_image.flags != reference_image.flags
+        or finalist_image.object_digests != reference_image.object_digests
+        or finalist_image.playlist != reference_image.playlist
+    ):
+        reasons.append("finalist was not relinked from identical objects, flags and playlist")
+
+    if finalist_image.recipe_status != "applied":
+        reasons.append(f"finalist recipe did not apply cleanly: {finalist_image.recipe_status}")
+
+    if dict(finalist_image.recipe) != dict(proposed_recipe):
+        reasons.append("finalist image recipe differs from proposed recipe")
+
+    if not hot_layout_passed:
+        reasons.append("finalist failed hot-layout gate")
+    if not memory_gates_passed:
+        reasons.append("finalist failed memory or size gate")
+    if not numerical_gates_passed:
+        reasons.append("finalist failed numerical gate")
+
+    if finalist_manifest.get("gates") != reference_manifest.get("gates"):
+        reasons.append("finalist gate memberships drifted from same-source reference")
+
+    audit_diff = layout_audit.compare(dict(reference_manifest), dict(finalist_manifest))
+    ref_inputs = reference_manifest.get("inputs", {})
+    fin_inputs = finalist_manifest.get("inputs", {})
+    if set(ref_inputs) != set(fin_inputs):
+        reasons.append("finalist flash input set differs from reference manifest")
+
+    cold_set = set(cold_selectors)
+    for sel in sorted(set(ref_inputs) & set(fin_inputs)):
+        r_ent = ref_inputs[sel]
+        f_ent = fin_inputs[sel]
+        if r_ent.get("size") != f_ent.get("size") or r_ent.get("sha256") != f_ent.get("sha256"):
+            reasons.append(f"input {sel!r} changed size or instruction sha256 on relink")
+        elif sel in predicted_placement and sel not in cold_set:
+            pred_addr, pred_size = predicted_placement[sel]
+            if int(f_ent["address"]) != pred_addr or int(f_ent["size"]) != pred_size:
+                reasons.append(
+                    f"non-cold input {sel!r} drifted from predicted address "
+                    f"0x{pred_addr:08x} to 0x{int(f_ent['address']):08x}"
+                )
+
+    transferred: dict[str, lr.TransferredTrace] = {}
+    for wl in workloads:
+        if wl.trace is None:
+            continue
+        try:
+            transferred[wl.workload_id] = lr.transfer_trace(
+                wl.trace,
+                dict(reference_manifest),
+                dict(finalist_manifest),
+                diagnostic_alignments=diagnostic_alignments,
+                target_alignments=target_alignments,
+                diagnostic_callees=diagnostic_callees,
+                target_callees=target_callees,
+                recipe_status=finalist_image.recipe_status,
+                target_image_sha256=finalist_image.elf_sha256,
+                relinked_finalist=True,
+            )
+        except lr.TraceTransferError as exc:
+            reasons.append(f"{wl.workload_id}: trace transfer failed ({exc})")
+
+    if reasons:
+        return FinalistRelinkVerification(
+            passed=False,
+            candidate_id=candidate_id,
+            reasons=tuple(reasons),
+            audit_diff=audit_diff,
+            transferred_traces=transferred,
+            recomputed_floors={},
+            recomputed_ranking=None,
+            shortlist_finalist=None,
+        )
+
+    ref_placement = lm.placement_from_manifest(reference_manifest)
+    fin_placement = lm.placement_from_manifest(finalist_manifest)
+    active_policy = model.replacement_policy if model.policy_measured else "lru"
+    upper_cost = model.upper_refill_cost_us()
+    quarantine_set = {str(w) for w in quarantined_workloads}
+
+    ref_evals: dict[str, lm.WorkloadEvaluation] = {}
+    fin_evals: dict[str, lm.WorkloadEvaluation] = {}
+    recomputed_floors: dict[str, lm.WorkloadFloor] = {}
+    affected_effects = set(audit_diff.get("affected", ()))
+    full_roster_required = lq.audit_requires_full_roster(audit_diff)
+
+    affected_wl_ids: list[str] = []
+    unknown_required_ids: list[str] = []
+
+    for wl in workloads:
+        wl_affected = full_roster_required or (wl.effect in affected_effects)
+        if wl_affected:
+            affected_wl_ids.append(wl.workload_id)
+
+        if wl.trace is None:
+            ref_evals[wl.workload_id] = lm.WorkloadEvaluation(
+                evidence_level="missing", validated=False
+            )
+            fin_evals[wl.workload_id] = lm.WorkloadEvaluation(
+                evidence_level="missing",
+                validated=False,
+                affected=wl_affected,
+            )
+            if wl_affected:
+                unknown_required_ids.append(wl.workload_id)
+            continue
+
+        is_valid = (
+            wl.trace.device_validated
+            and wl.trace.has_device_observation
+            and not wl.trace.simulator_self_check_only
+            and wl.trace.control_flow_matched
+            and wl.trace.render_output_matched
+        )
+        eff_class = lm.classify_trace_evidence(
+            wl.trace.evidence_level,
+            trace_source=wl.trace.trace_source,
+            validated=is_valid,
+            prediction_falsified=(wl.workload_id in quarantine_set),
+        )
+        if eff_class != "ordered" or not wl.trace.windows:
+            ref_evals[wl.workload_id] = lm.WorkloadEvaluation(
+                evidence_level=wl.trace.evidence_level,
+                validated=is_valid,
+                trace_source=wl.trace.trace_source,
+                prediction_falsified=(wl.workload_id in quarantine_set),
+            )
+            fin_evals[wl.workload_id] = lm.WorkloadEvaluation(
+                evidence_level=wl.trace.evidence_level,
+                validated=is_valid,
+                trace_source=wl.trace.trace_source,
+                prediction_falsified=(wl.workload_id in quarantine_set),
+                affected=wl_affected,
+            )
+            if wl_affected:
+                unknown_required_ids.append(wl.workload_id)
+            continue
+
+        calibrated = wl.calibrated if wl.calibrated is not None else model.refill_cost_measured
+        seq_cost: float | tuple[float, float] = (
+            model.sequential_refill_cost_us[0] if calibrated else model.sequential_refill_cost_us
+        )
+        nonseq_cost: float | tuple[float, float] = (
+            model.nonsequential_refill_cost_us[0]
+            if calibrated
+            else model.nonsequential_refill_cost_us
+        )
+
+        ref_deltas: list[lm.FrameRefillDelta] = []
+        fin_deltas: list[lm.FrameRefillDelta] = []
+        fin_lines: list[int] = []
+        for win in wl.trace.windows:
+            r_st = lm.full_replay_two_way(
+                win.runs,
+                ref_placement,
+                policy=active_policy,
+                warmup_lines=wl.warmup_lines,
+            )
+            f_st = lm.full_replay_two_way(
+                win.runs,
+                fin_placement,
+                policy=active_policy,
+                warmup_lines=wl.warmup_lines,
+            )
+            anchor_val = _workload_anchor_for_window(wl, win)
+            ref_deltas.append(
+                lm.FrameRefillDelta(
+                    frame=win.frame,
+                    anchor_us=anchor_val,
+                    anchor_seq_refills=r_st.sequential_refills,
+                    anchor_nonseq_refills=r_st.nonsequential_refills,
+                    candidate_seq_refills=r_st.sequential_refills,
+                    candidate_nonseq_refills=r_st.nonsequential_refills,
+                )
+            )
+            fin_deltas.append(
+                lm.FrameRefillDelta(
+                    frame=win.frame,
+                    anchor_us=anchor_val,
+                    anchor_seq_refills=r_st.sequential_refills,
+                    anchor_nonseq_refills=r_st.nonsequential_refills,
+                    candidate_seq_refills=f_st.sequential_refills,
+                    candidate_nonseq_refills=f_st.nonsequential_refills,
+                )
+            )
+            fin_lines.extend(lm.resolve_run_lines(win.runs, fin_placement))
+
+        recomputed_floors[wl.workload_id] = lm.compute_workload_floor(
+            fin_lines,
+            two_way_policy=active_policy,
+            warmup_lines=wl.warmup_lines,
+            upper_refill_cost_us=upper_cost,
+        )
+        r_pred = lm.predict_workload_headroom(
+            ref_deltas,
+            calibrated=calibrated,
+            seq_cost_us=seq_cost,
+            nonseq_cost_us=nonseq_cost,
+            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
+        )
+        f_pred = lm.predict_workload_headroom(
+            fin_deltas,
+            calibrated=calibrated,
+            seq_cost_us=seq_cost,
+            nonseq_cost_us=nonseq_cost,
+            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
+        )
+        ref_evals[wl.workload_id] = lm.WorkloadEvaluation.from_prediction(
+            r_pred,
+            allowances_us=wl.allowances_us,
+            control_peaks_us=wl.control_peaks_us,
+            trace_source=wl.trace.trace_source,
+        )
+        fin_evals[wl.workload_id] = lm.WorkloadEvaluation.from_prediction(
+            f_pred,
+            allowances_us=wl.allowances_us,
+            control_peaks_us=wl.control_peaks_us,
+            trace_source=wl.trace.trace_source,
+            affected=wl_affected,
+        )
+
+    moved_bytes = sum(
+        int(fin_inputs[sel]["size"])
+        for sel in fin_inputs
+        if fin_inputs[sel].get("address") != ref_inputs[sel].get("address")
+    )
+    ranking = lm.rank_candidates(
+        [
+            lm.CandidateLayout("reference", ref_evals),
+            lm.CandidateLayout(
+                candidate_id,
+                fin_evals,
+                moved_bytes=moved_bytes,
+                moved_unknown_workloads=tuple(sorted(unknown_required_ids)),
+            ),
+        ],
+        quarantined_workloads=quarantine_set,
+    )
+
+    fin_ranked = next(
+        (item for item in ranking.ranked if item.candidate_id == candidate_id),
+        None,
+    )
+    if fin_ranked is not None and not fin_ranked.admissible:
+        reasons.extend(fin_ranked.inadmissible_reasons)
+
+    if reasons:
+        return FinalistRelinkVerification(
+            passed=False,
+            candidate_id=candidate_id,
+            reasons=tuple(reasons),
+            audit_diff=audit_diff,
+            transferred_traces=transferred,
+            recomputed_floors=recomputed_floors,
+            recomputed_ranking=ranking,
+            shortlist_finalist=None,
+        )
+
+    headrooms_map: dict[str, float | None] = (
+        dict(fin_ranked.workload_headrooms_us) if fin_ranked is not None else {}
+    )
+    for u_id in unknown_required_ids:
+        headrooms_map[u_id] = None
+
+    shortlist_finalist = lq.ShortlistFinalist(
+        candidate_id=candidate_id,
+        hex_sha256=finalist_image.hex_sha256,
+        affected_workloads=tuple(affected_wl_ids),
+        predicted_headroom_us=headrooms_map,
+        required_unknown_workloads=tuple(unknown_required_ids),
+        recipe=proposed_recipe,
+    )
+    return FinalistRelinkVerification(
+        passed=True,
+        candidate_id=candidate_id,
+        reasons=(),
+        audit_diff=audit_diff,
+        transferred_traces=transferred,
+        recomputed_floors=recomputed_floors,
+        recomputed_ranking=ranking,
+        shortlist_finalist=shortlist_finalist,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Optional regularized residual timing model & constrained Bayesian shortlist
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class ResidualTrainingSample:
+    """Independent observation of `(features, predicted_delta_us, measured_delta_us)`."""
+
+    features: tuple[float, ...]
+    predicted_delta_us: float
+    measured_delta_us: float
+
+
+@dataclass(frozen=True)
+class RidgeResidualModel:
+    """L2-regularized linear residual timing model with predictive uncertainty."""
+
+    weights: tuple[float, ...]
+    inv_gram: tuple[tuple[float, ...], ...]
+    noise_variance_us2: float
+    l2_alpha: float
+
+    def predict_residual(self, features: Sequence[float]) -> tuple[float, float]:
+        """Return `(mean_residual_us, std_residual_us)` for `features` (bias appended)."""
+        x = [*map(float, features), 1.0]
+        if len(x) != len(self.weights):
+            raise ValueError(f"expected {len(self.weights) - 1} features, got {len(features)}")
+        mean = sum(w * xi for w, xi in zip(self.weights, x))
+        quad = 0.0
+        for i, row in enumerate(self.inv_gram):
+            quad += x[i] * sum(row[j] * x[j] for j in range(len(x)))
+        variance = max(1e-6, self.noise_variance_us2 * (1.0 + max(0.0, quad)))
+        return mean, math.sqrt(variance)
+
+
+def _invert_matrix(matrix: Sequence[Sequence[float]]) -> list[list[float]]:
+    n = len(matrix)
+    aug = [
+        [float(matrix[i][j]) for j in range(n)] + [1.0 if i == j else 0.0 for j in range(n)]
+        for i in range(n)
+    ]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(aug[r][col]))
+        if abs(aug[pivot][col]) < 1e-15:
+            raise ValueError("singular matrix in ridge regression")
+        aug[col], aug[pivot] = aug[pivot], aug[col]
+        div = aug[col][col]
+        for j in range(2 * n):
+            aug[col][j] /= div
+        for r in range(n):
+            if r == col:
+                continue
+            factor = aug[r][col]
+            if factor != 0.0:
+                for j in range(2 * n):
+                    aug[r][j] -= factor * aug[col][j]
+    return [row[n:] for row in aug]
+
+
+def fit_residual_model(
+    samples: Sequence[ResidualTrainingSample],
+    *,
+    l2_alpha: float = 1.0,
+    min_std_us: float = 25.0,
+) -> RidgeResidualModel:
+    """Fit an L2-regularized residual timing model on independent device pairs."""
+    if not samples:
+        raise ValueError("at least one ResidualTrainingSample is required")
+    if not math.isfinite(l2_alpha) or l2_alpha <= 0:
+        raise ValueError("l2_alpha must be finite and positive")
+    dim = len(samples[0].features) + 1
+    x_rows: list[list[float]] = []
+    y_vals: list[float] = []
+    for sample in samples:
+        if len(sample.features) + 1 != dim:
+            raise ValueError("inconsistent feature dimension in ResidualTrainingSample")
+        x_rows.append([*map(float, sample.features), 1.0])
+        y_vals.append(float(sample.measured_delta_us) - float(sample.predicted_delta_us))
+
+    gram = [[0.0] * dim for _ in range(dim)]
+    xty = [0.0] * dim
+    for x, y in zip(x_rows, y_vals):
+        for i in range(dim):
+            xty[i] += x[i] * y
+            for j in range(dim):
+                gram[i][j] += x[i] * x[j]
+    for i in range(dim - 1):
+        gram[i][i] += l2_alpha
+    gram[dim - 1][dim - 1] += 1e-6 * l2_alpha
+
+    inv_gram = _invert_matrix(gram)
+    weights = [sum(inv_gram[i][j] * xty[j] for j in range(dim)) for i in range(dim)]
+
+    rss = 0.0
+    for x, y in zip(x_rows, y_vals):
+        pred = sum(w * xi for w, xi in zip(weights, x))
+        rss += (y - pred) ** 2
+    dof = max(1, len(samples) - dim + 1)
+    noise_var = max(min_std_us ** 2, rss / dof)
+    return RidgeResidualModel(
+        weights=tuple(weights),
+        inv_gram=tuple(tuple(row) for row in inv_gram),
+        noise_variance_us2=noise_var,
+        l2_alpha=l2_alpha,
+    )
+
+
+def _norm_cdf(z: float) -> float:
+    return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+
+
+def _norm_pdf(z: float) -> float:
+    return math.exp(-0.5 * z * z) / math.sqrt(2.0 * math.pi)
+
+
+@dataclass(frozen=True)
+class BayesianShortlistCandidate:
+    """Shortlist candidate annotated with workload features and estimated board cost."""
+
+    candidate_id: str
+    predicted_u_by_workload: Mapping[str, float]
+    max_allowed_u_by_workload: Mapping[str, float]
+    features_by_workload: Mapping[str, tuple[float, ...]]
+    board_minutes: float
+
+
+@dataclass(frozen=True)
+class ShortlistPolicyComparison:
+    """Equal-budget comparison between simple headroom ranking and optional Bayesian cEI."""
+
+    budget_minutes: float
+    simple_selected: tuple[str, ...]
+    simple_minutes_spent: float
+    simple_best_safe_headroom_us: float | None
+    simple_safe_gains: int
+    simple_harmful: int
+    bayesian_selected: tuple[str, ...]
+    bayesian_minutes_spent: float
+    bayesian_best_safe_headroom_us: float | None
+    bayesian_safe_gains: int
+    bayesian_harmful: int
+
+
+def select_bayesian_shortlist(
+    candidates: Sequence[BayesianShortlistCandidate],
+    residual_model: RidgeResidualModel,
+    *,
+    incumbent_min_headroom_us: float,
+    max_shortlist: int | None = None,
+) -> list[tuple[str, float]]:
+    """Order shortlist candidates by constrained Expected Improvement per board minute."""
+    scored: list[tuple[float, str]] = []
+    for cand in candidates:
+        p_feas = 1.0
+        bottleneck_mean_h = math.inf
+        bottleneck_std_h = 1.0
+        for w_id, pred_u in cand.predicted_u_by_workload.items():
+            feats = cand.features_by_workload[w_id]
+            res_mean, res_std = residual_model.predict_residual(feats)
+            adj_u = float(pred_u) + res_mean
+            limit_u = min(
+                lm.QUALIFICATION_LIMIT_US,
+                float(cand.max_allowed_u_by_workload.get(w_id, lm.QUALIFICATION_LIMIT_US)),
+            )
+            z_feas = (limit_u - adj_u) / max(1e-6, res_std)
+            p_feas *= _norm_cdf(z_feas)
+            mean_h = lm.QUALIFICATION_LIMIT_US - adj_u
+            if mean_h < bottleneck_mean_h:
+                bottleneck_mean_h = mean_h
+                bottleneck_std_h = max(1e-6, res_std)
+
+        diff = bottleneck_mean_h - incumbent_min_headroom_us
+        z_ei = diff / bottleneck_std_h
+        ei = diff * _norm_cdf(z_ei) + bottleneck_std_h * _norm_pdf(z_ei)
+        minutes = max(0.05, float(cand.board_minutes))
+        cei_per_min = (p_feas * max(0.0, ei)) / minutes
+        scored.append((cei_per_min, cand.candidate_id))
+
+    scored.sort(key=lambda pair: (-pair[0], pair[1]))
+    ordered = [(cand_id, score) for score, cand_id in scored]
+    return ordered[:max_shortlist] if max_shortlist is not None else ordered
+
+
+def compare_shortlist_policies(
+    candidates: Sequence[BayesianShortlistCandidate],
+    *,
+    residual_model: RidgeResidualModel,
+    incumbent_min_headroom_us: float,
+    measured_min_headrooms_us: Mapping[str, float],
+    measured_feasible: Mapping[str, bool],
+    budget_minutes: float,
+) -> ShortlistPolicyComparison:
+    """Compare optional Bayesian cEI shortlist ordering against simple headroom ranking."""
+    if not math.isfinite(budget_minutes) or budget_minutes <= 0:
+        raise ValueError("budget_minutes must be finite and positive")
+    by_id = {c.candidate_id: c for c in candidates}
+
+    simple_order = [
+        c.candidate_id
+        for c in sorted(
+            candidates,
+            key=lambda item: (
+                -(
+                    lm.QUALIFICATION_LIMIT_US
+                    - max(item.predicted_u_by_workload.values())
+                ),
+                item.candidate_id,
+            ),
+        )
+    ]
+    bayes_order = [
+        cand_id
+        for cand_id, _ in select_bayesian_shortlist(
+            candidates,
+            residual_model,
+            incumbent_min_headroom_us=incumbent_min_headroom_us,
+        )
+    ]
+
+    def simulate(order: Sequence[str]) -> tuple[tuple[str, ...], float, float | None, int, int]:
+        spent = 0.0
+        selected: list[str] = []
+        best_h: float | None = None
+        safe_gains = 0
+        harmful = 0
+        for cid in order:
+            cost = float(by_id[cid].board_minutes)
+            if spent + cost > budget_minutes + 1e-12:
+                continue
+            spent += cost
+            selected.append(cid)
+            h_val = float(measured_min_headrooms_us[cid])
+            is_ok = bool(measured_feasible[cid]) and h_val > 0.0
+            if is_ok:
+                if h_val > incumbent_min_headroom_us:
+                    safe_gains += 1
+                if best_h is None or h_val > best_h:
+                    best_h = h_val
+            else:
+                harmful += 1
+        return tuple(selected), spent, best_h, safe_gains, harmful
+
+    s_sel, s_min, s_best, s_gains, s_harm = simulate(simple_order)
+    b_sel, b_min, b_best, b_gains, b_harm = simulate(bayes_order)
+    return ShortlistPolicyComparison(
+        budget_minutes=budget_minutes,
+        simple_selected=s_sel,
+        simple_minutes_spent=s_min,
+        simple_best_safe_headroom_us=s_best,
+        simple_safe_gains=s_gains,
+        simple_harmful=s_harm,
+        bayesian_selected=b_sel,
+        bayesian_minutes_spent=b_min,
+        bayesian_best_safe_headroom_us=b_best,
+        bayesian_safe_gains=b_gains,
+        bayesian_harmful=b_harm,
+    )

@@ -1,0 +1,1073 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Tests for shipping ARMv7E-M trace capture, seeded local search, relink checks and CLI."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
+import armv7m_trace as at  # noqa: E402
+import flash_layout as fl_cli  # noqa: E402
+import hot_layout as hl  # noqa: E402
+import layout_model as lm  # noqa: E402
+import layout_records as lr  # noqa: E402
+import layout_search as ls  # noqa: E402
+import qualify_phantasm as qp  # noqa: E402
+
+
+def _pack_thumb16(*halfwords: int) -> bytes:
+    return b"".join(struct.pack("<H", hw & 0xFFFF) for hw in halfwords)
+
+
+def _encode_bl(pc: int, target: int) -> bytes:
+    offset = target - (pc + 4)
+    s = 1 if offset < 0 else 0
+    if s:
+        offset += 1 << 25
+    i1 = (offset >> 23) & 1
+    i2 = (offset >> 22) & 1
+    j1 = (~i1 ^ s) & 1
+    j2 = (~i2 ^ s) & 1
+    imm10 = (offset >> 12) & 0x3FF
+    imm11 = (offset >> 1) & 0x7FF
+    hw1 = 0xF000 | (s << 10) | imm10
+    hw2 = 0xD000 | (j1 << 13) | (j2 << 11) | imm11
+    return struct.pack("<HH", hw1, hw2)
+
+
+def _encode_movw(rd: int, imm16: int) -> bytes:
+    imm4 = (imm16 >> 12) & 0xF
+    i_bit = (imm16 >> 11) & 1
+    imm3 = (imm16 >> 8) & 0x7
+    imm8 = imm16 & 0xFF
+    hw1 = 0xF240 | (i_bit << 10) | imm4
+    hw2 = (imm3 << 12) | ((rd & 0xF) << 8) | imm8
+    return struct.pack("<HH", hw1, hw2)
+
+
+def _encode_movt(rd: int, imm16: int) -> bytes:
+    imm4 = (imm16 >> 12) & 0xF
+    i_bit = (imm16 >> 11) & 1
+    imm3 = (imm16 >> 8) & 0x7
+    imm8 = imm16 & 0xFF
+    hw1 = 0xF2C0 | (i_bit << 10) | imm4
+    hw2 = (imm3 << 12) | ((rd & 0xF) << 8) | imm8
+    return struct.pack("<HH", hw1, hw2)
+
+
+def _build_minimal_elf32(sections: list[tuple[str, int, bytes]]) -> bytes:
+    """Build a valid little-endian ELF32 image with `SHT_PROGBITS` sections."""
+    shstr = bytearray(b"\x00")
+    name_offsets: list[int] = []
+    for name, _, _ in sections:
+        name_offsets.append(len(shstr))
+        shstr.extend(name.encode("utf-8") + b"\x00")
+    shstr_name_off = len(shstr)
+    shstr.extend(b".shstrtab\x00")
+
+    ehdr_size = 52
+    body = bytearray()
+    sec_records: list[tuple[int, int, int, int, int]] = []
+    for idx, (_, vma, payload) in enumerate(sections):
+        off = ehdr_size + len(body)
+        body.extend(payload)
+        while len(body) % 4:
+            body.append(0)
+        sec_records.append((name_offsets[idx], 1, vma, off, len(payload)))
+
+    shstr_off = ehdr_size + len(body)
+    body.extend(shstr)
+    while len(body) % 4:
+        body.append(0)
+
+    shoff = ehdr_size + len(body)
+    shentsize = 40
+    shnum = 1 + len(sections) + 1
+    shstrndx = shnum - 1
+
+    shdrs = bytearray()
+    shdrs.extend(struct.pack("<IIIIIIIIII", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    for n_off, kind, addr, off, size in sec_records:
+        shdrs.extend(struct.pack("<IIIIIIIIII", n_off, kind, 0x6, addr, off, size, 0, 0, 4, 0))
+    shdrs.extend(
+        struct.pack("<IIIIIIIIII", shstr_name_off, 3, 0, 0, shstr_off, len(shstr), 0, 0, 1, 0)
+    )
+
+    e_ident = b"\x7fELF" + bytes([1, 1, 1]) + b"\x00" * 9
+    ehdr = e_ident + struct.pack(
+        "<HHIIIIIHHHHHH",
+        2,
+        40,
+        1,
+        sections[0][1] | 1,
+        0,
+        shoff,
+        0x05000000,
+        ehdr_size,
+        0,
+        0,
+        shentsize,
+        shnum,
+        shstrndx,
+    )
+    return bytes(ehdr + body + shdrs)
+
+
+def _make_validated_trace(
+    workload_id: str,
+    runs: tuple[lr.ByteRun, ...],
+    *,
+    anchor_us: float = 55_000.0,
+    frame: int = 2,
+) -> lr.TraceRecord:
+    spans = tuple(
+        lr.InstructionSpan(
+            selector=r.selector,
+            offset=r.offset,
+            size=r.length,
+            diagnostic_address=r.diagnostic_address or 0x60010000,
+        )
+        for r in runs
+    )
+    return lr.TraceRecord(
+        diagnostic_image_sha256="diag" * 16,
+        workload_id=workload_id,
+        evidence_level="ordered",
+        sampling_method="armv7em_emulator",
+        rate_hz=None,
+        lost_events=lr.LostEvents(),
+        symbols=(workload_id,),
+        spans=spans,
+        device_validated=True,
+        has_device_observation=True,
+        windows=(lr.FrameTraceWindow(frame=frame, runs=runs, anchor_us=anchor_us),),
+        trace_source="armv7em_emulator",
+    )
+
+
+class Armv7mTraceHarnessTests(unittest.TestCase):
+    def _build_shipping_fixture(self) -> tuple[bytes, dict]:
+        # Flash function at 0x60010000 calling flash veneer at 0x60010040 -> ITCM at 0x00000100.
+        # Loop 4 times: call veneer (adds literal 7 to r4), store word to DTCM 0x20001000.
+        flash_base = 0x60010000
+        veneer_addr = 0x60010040
+        itcm_addr = 0x00000100
+
+        code = bytearray()
+        code.extend(_pack_thumb16(0xB530))  # 0x00: push {r4, r5, lr}
+        code.extend(_encode_movw(5, 0x1000))  # 0x02: movw r5, #0x1000
+        code.extend(_encode_movt(5, 0x2000))  # 0x06: movt r5, #0x2000 (r5 = 0x20001000)
+        code.extend(_pack_thumb16(0x2400))  # 0x0A: movs r4, #0
+        # Loop body starts at 0x0C (r0 = loop count passed as arg 0)
+        code.extend(_encode_bl(flash_base + 0x0C, veneer_addr))  # 0x0C: bl veneer
+        code.extend(_pack_thumb16(0x3801))  # 0x10: subs r0, #1
+        code.extend(_pack_thumb16(0xD1FB))  # 0x12: bne 0x0C (pc=0x16 + (-5*2) = 0x0C)
+        # IT block at 0x14: cmp r4, #10; ite ge; addge r4, r4, #1; sublt r4, r4, #1
+        code.extend(_pack_thumb16(0x2C0A))  # 0x14: cmp r4, #10
+        code.extend(_pack_thumb16(0xBFAC))  # 0x16: ite ge (firstcond=0xA, mask=0b1100)
+        code.extend(_pack_thumb16(0x1C64))  # 0x18: adds r4, r4, #1 (no flag change in IT)
+        code.extend(_pack_thumb16(0x1E64))  # 0x1A: subs r4, r4, #1
+        code.extend(_pack_thumb16(0x602C))  # 0x1C: str r4, [r5, #0]
+        code.extend(_pack_thumb16(0x4620))  # 0x1E: mov r0, r4
+        code.extend(_pack_thumb16(0xBD30))  # 0x20: pop {r4, r5, pc}
+        code.extend(_pack_thumb16(0xBF00))  # 0x22: nop pad to 0x24
+        main_bytes = bytes(code)
+
+        # GNU ld Thumb-2 long-branch veneer: ldr.w pc, [pc, #0]; .word (itcm_addr | 1)
+        veneer_bytes = struct.pack("<HHI", 0xF8DF, 0xF000, itcm_addr | 1)
+
+        # ITCM helper at 0x00000100: ldr r2, [pc, #4]; add r4, r2; bx lr; nop; .word 7
+        itcm_bytes = _pack_thumb16(0x4A01, 0x4414, 0x4770, 0xBF00) + struct.pack("<I", 7)
+
+        flash_section = bytearray(0x48)
+        flash_section[0 : len(main_bytes)] = main_bytes
+        flash_section[0x40 : 0x40 + len(veneer_bytes)] = veneer_bytes
+
+        elf_blob = _build_minimal_elf32([
+            (hl.FLASH_OUTPUT, flash_base, bytes(flash_section)),
+            (lr.ITCM_REGION, itcm_addr, itcm_bytes),
+        ])
+        manifest = {
+            "schema": 1,
+            "playlist": ["ForkFest"],
+            "regions": {
+                hl.FLASH_OUTPUT: [
+                    flash_base,
+                    len(flash_section),
+                    hashlib.sha256(flash_section).hexdigest(),
+                ],
+                lr.ITCM_REGION: [
+                    itcm_addr,
+                    len(itcm_bytes),
+                    hashlib.sha256(itcm_bytes).hexdigest(),
+                ],
+            },
+            "inputs": {
+                "src/ForkFest.cpp.o||.text.hot.step": {
+                    "address": flash_base,
+                    "size": len(main_bytes),
+                    "owners": ["ForkFest"],
+                    "sha256": hashlib.sha256(main_bytes).hexdigest(),
+                }
+            },
+            "veneers": {
+                "__itcm_add7_veneer": {
+                    "address": veneer_addr,
+                    "size": len(veneer_bytes),
+                    "owners": ["ForkFest"],
+                    "sha256": hashlib.sha256(veneer_bytes).hexdigest(),
+                }
+            },
+            "gates": {"ForkFest": []},
+        }
+        return elf_blob, manifest
+
+    def test_emulator_executes_shipping_elf_bytes_veneers_itcm_and_validates_device(self) -> None:
+        elf_blob, manifest = self._build_shipping_fixture()
+        memory = at.MemoryHarness.from_elf(elf_blob)
+        sel_map = at.SelectorAddressMap.from_manifest(manifest)
+        emu = at.Armv7mEmulator(memory, sel_map)
+
+        capture = emu.capture_workload_trace(
+            diagnostic_image_sha256="1" * 64,
+            workload_id="slot:0:ForkFest#0:boot",
+            entry_pc=0x60010000,
+            frame_numbers=(2, 3),
+            frame_args={2: (4,), 3: (1,)},
+            anchor_us_by_frame={2: 54_000.0, 3: 51_000.0},
+            render_buffer=(0x20001000, 4),
+        )
+        # Frame 2: 4 * 7 = 28 >= 10 -> ITE takes THEN (+1) => 29.
+        # Frame 3: 1 * 7 = 7 < 10 -> ITE takes ELSE (-1) => 6.
+        self.assertEqual(capture.frames[0].return_value, 29)
+        self.assertEqual(capture.frames[1].return_value, 6)
+        self.assertGreater(capture.frames[0].data_accesses.dtcm_bytes, 0)
+
+        selectors_f2 = [run.selector for run in capture.frames[0].window.runs]
+        self.assertIn("src/ForkFest.cpp.o||.text.hot.step", selectors_f2)
+        self.assertIn("veneer:__itcm_add7_veneer", selectors_f2)
+        self.assertIn("itcm:.text.itcm", selectors_f2)
+
+        # Without device observation -> hypothetical.
+        hypo = at.validate_ordered_trace_against_device(capture, None)
+        self.assertEqual(hypo.status, "hypothetical")
+        self.assertFalse(hypo.trace.device_validated)
+        self.assertEqual(lr.effective_ordered_validation(hypo.trace), "hypothetical")
+
+        # Simulator self-check never counts as device validation.
+        self_chk = at.validate_ordered_trace_against_device(
+            capture,
+            {"source": "armv7em_emulator", "branch_counts": capture.branch_counts},
+        )
+        self.assertEqual(self_chk.status, "hypothetical")
+        self.assertTrue(self_chk.trace.simulator_self_check_only)
+        self.assertFalse(self_chk.trace.device_validated)
+
+        # Device observation matching frame 2 and diverging on frame 3 discards frame 3.
+        dev_obs = {
+            "source": "teensy40_hardware",
+            "frames": {
+                2: {
+                    "branch_counts": capture.frames[0].branch_counts,
+                    "render_hash": capture.frames[0].render_hash,
+                },
+                3: {
+                    "branch_counts": capture.frames[1].branch_counts,
+                    "render_hash": "0" * 64,
+                },
+            },
+        }
+        partial = at.validate_ordered_trace_against_device(capture, dev_obs)
+        self.assertEqual(partial.status, "validated")
+        self.assertTrue(partial.trace.device_validated)
+        self.assertEqual(partial.divergent_windows, (3,))
+        self.assertEqual(tuple(w.frame for w in partial.kept_windows), (2,))
+
+        with self.assertRaises(at.TraceValidationError):
+            at.validate_ordered_trace_against_device(capture, dev_obs, strict=True)
+
+    def test_debug_monitor_importer_decodes_shipping_pcs_and_checks_sha256(self) -> None:
+        elf_blob, manifest = self._build_shipping_fixture()
+        trace = at.ingest_debug_monitor_trace(
+            [
+                {
+                    "frame": 2,
+                    "pcs": [0x60010000, 0x60010002, 0x60010006, 0x6001000A],
+                    "anchor_us": 49_500.0,
+                }
+            ],
+            elf_blob,
+            manifest,
+            diagnostic_image_sha256="2" * 64,
+            workload_id="slot:0:ForkFest#0:boot",
+            trace_source="debug_monitor_step",
+        )
+        self.assertEqual(trace.evidence_level, "ordered")
+        self.assertEqual(len(trace.windows[0].runs), 1)
+        # 2 + 4 + 4 + 2 = 12 contiguous bytes.
+        self.assertEqual(trace.windows[0].runs[0].length, 12)
+
+        bad_manifest = json.loads(json.dumps(manifest))
+        bad_manifest["inputs"]["src/ForkFest.cpp.o||.text.hot.step"]["sha256"] = "f" * 64
+        with self.assertRaises(at.TraceCaptureError):
+            at.ingest_debug_monitor_trace(
+                [{"frame": 2, "pcs": [0x60010000]}],
+                elf_blob,
+                bad_manifest,
+                diagnostic_image_sha256="2" * 64,
+                workload_id="slot:0:ForkFest#0:boot",
+            )
+
+
+class AlignmentHoleFillAndSearchTests(unittest.TestCase):
+    def test_alignment_hole_fill_requires_first_input_anchor_and_excludes_gated(self) -> None:
+        # At cursor = 0x60010004: `a` (8 B @ align 8) spans [0x60010008, 0x60010010).
+        # Replacing `a` with `b` (4 B @ 4) + `c` (4 B @ 4) requires `anchor="first_input"`.
+        ref = ls.build_reference_zones(
+            zones={"hot": ["a", "gated_sec", "b", "c"], "warm": [], "cold": ["cold_x", "cold_y"]},
+            sizes={"a": 8, "gated_sec": 32, "b": 4, "c": 4, "cold_x": 8, "cold_y": 8},
+            alignments={"a": 8, "gated_sec": 4, "b": 4, "c": 4, "cold_x": 8, "cold_y": 4},
+            gated=("gated_sec",),
+            start=0x60010004,
+        )
+        k_a = ref.key_by_selector["a"]
+        k_b = ref.key_by_selector["b"]
+        k_c = ref.key_by_selector["c"]
+        k_cx = ref.key_by_selector["cold_x"]
+
+        self.assertEqual(ls.find_valid_anchor(ref, "hot", 0, (k_a,), (k_b, k_c)), "first_input")
+        # In cold, replacing align-8 `cold_x` with two align-4 `(b, c)` matches at residue 0
+        # (both end at 8) yet diverges at residue 4 (16 vs 12), so cold all-residue check rejects it!
+        self.assertIsNone(ls.find_valid_anchor(ref, "cold", 0, (k_cx,), (k_b, k_c)))
+
+        proposals = ls.propose_neighbor_moves(
+            ref,
+            {},
+            rng=ls.random.Random(7),
+            max_proposals=32,
+        )
+        found_first_input = False
+        for active in proposals:
+            recipe = ls.build_recipe_from_intervals(ref, active)
+            self.assertNotIn("gated_sec", recipe["inputs"])
+            resolved = ls.resolve_recipe_against_reference(ref, recipe)
+            if any(g["anchor"] == "first_input" for g in recipe["intervals"]):
+                found_first_input = True
+                self.assertEqual(resolved.placement["gated_sec"], ref.reference_placement["gated_sec"])
+        self.assertTrue(found_first_input)
+
+    def test_incompatible_incumbent_rejected_whole_without_blocking_fresh_search(self) -> None:
+        ref = ls.build_reference_zones(
+            zones={"hot": ["x", "y"], "warm": [], "cold": []},
+            sizes={"x": 64, "y": 64},
+            alignments={"x": 4, "y": 4},
+        )
+        stale_incumbent = {
+            "schema": 1,
+            "inputs": {
+                "x": [ref.digest_by_key[ref.key_by_selector["x"]], 128, 4, []],
+                "y": [ref.digest_by_key[ref.key_by_selector["y"]], 64, 4, []],
+            },
+            "intervals": [{"zone": "hot", "anchor": "previous_end", "before": ["x", "y"], "after": ["y", "x"]}],
+        }
+        chk = ls.check_incumbent_recipe(ref, stale_incumbent)
+        self.assertFalse(chk.compatible)
+        self.assertIn("requalify", chk.status)
+
+    def test_historical_forkfest_ashcloud_knotwork_and_provisional_costs(self) -> None:
+        # 1. Historical ForkFest writer exchange: `write_block` collides with `midpoint` and `powf`
+        # at 0, +16 KiB, +32 KiB (same cache set 0); swapping `write_block` with `measure_reach`
+        # breaks the 3-way set collision!
+        ref_fork = ls.build_reference_zones(
+            zones={
+                "hot": [
+                    "write_block",
+                    "measure_reach",
+                    16_384 - 64,
+                    "midpoint",
+                    16_384 - 32,
+                    "powf_hot",
+                ],
+                "warm": [],
+                "cold": [],
+            },
+            sizes={"write_block": 32, "measure_reach": 32, "midpoint": 32, "powf_hot": 32},
+            alignments={"write_block": 32, "measure_reach": 32, "midpoint": 32, "powf_hot": 32},
+            owners={
+                "write_block": ("ForkFest",),
+                "measure_reach": ("ForkFest",),
+                "midpoint": ("ForkFest",),
+                "powf_hot": ("ForkFest",),
+            },
+            gated=("midpoint", "powf_hot"),
+            start=0x60010000,
+        )
+        # Loop 200 times over write_block -> midpoint -> powf_hot (all in set 0 on reference!).
+        fork_runs: list[lr.ByteRun] = []
+        for _ in range(200):
+            fork_runs.extend([
+                lr.ByteRun("write_block", 0, 32, 1, 0x60010000),
+                lr.ByteRun("midpoint", 0, 32, 1, 0x60014000),
+                lr.ByteRun("powf_hot", 0, 32, 1, 0x60018000),
+            ])
+        fork_trace = _make_validated_trace("w_fork", tuple(fork_runs), anchor_us=61_540.0)
+        dev_costs = lm.fit_provisional_refill_costs([(600, 6_944.0), (240, 2_681.0)])
+        model = lr.ModelRecord(
+            replacement_policy="lru",
+            policy_measured=True,
+            sequential_refill_cost_us=(dev_costs.low_us, dev_costs.high_us),
+            nonsequential_refill_cost_us=(dev_costs.low_us, dev_costs.high_us),
+            refill_cost_measured=False,
+        )
+        res_fork = ls.run_seeded_local_search(
+            ref_fork,
+            [ls.SearchWorkload("w_fork", "ForkFest", trace=fork_trace, allowances_us=200.0)],
+            model=model,
+            min_gain_us=500.0,
+            seeds=(1, 2),
+            budgets=ls.SearchBudgets(max_candidates=20, max_steps_per_seed=8),
+        )
+        self.assertEqual(res_fork.status, "shortlisted")
+        best_fork = res_fork.shortlist[0]
+        self.assertEqual(best_fork.total_refills_by_workload["w_fork"], 3)
+        self.assertGreater(res_fork.ranking.ranked[0].min_headroom_us, 5_000.0)
+
+        # 2. Historical AshCloud `sample` + `timed` warm <-> multi-input cold subset-sum exchange.
+        ref_ash = ls.build_reference_zones(
+            zones={
+                "hot": ["ash_gate_a", 16_384 - 64, "ash_gate_b", 16_384 - 64],
+                "warm": ["sample", "timed"],
+                "cold": ["c1", "c2", "c3", "c4"],
+            },
+            sizes={
+                "ash_gate_a": 64,
+                "ash_gate_b": 64,
+                "sample": 64,
+                "timed": 32,
+                "c1": 32,
+                "c2": 32,
+                "c3": 16,
+                "c4": 16,
+            },
+            alignments={
+                "ash_gate_a": 4,
+                "ash_gate_b": 4,
+                "sample": 4,
+                "timed": 4,
+                "c1": 4,
+                "c2": 4,
+                "c3": 2,
+                "c4": 2,
+            },
+            owners={
+                "ash_gate_a": ("AshCloud",),
+                "ash_gate_b": ("AshCloud",),
+                "sample": ("AshCloud",),
+                "timed": ("AshCloud",),
+            },
+            gated=("ash_gate_a", "ash_gate_b"),
+            start=0x60010000,
+            cold_offset=256,
+        )
+        ash_runs: list[lr.ByteRun] = []
+        for _ in range(150):
+            ash_runs.extend([
+                lr.ByteRun("ash_gate_a", 0, 32, 1, 0x60010000),
+                lr.ByteRun("ash_gate_b", 0, 32, 1, 0x60014000),
+                lr.ByteRun("sample", 0, 32, 1, 0x60018000),
+            ])
+        ash_trace = _make_validated_trace("w_ash", tuple(ash_runs), anchor_us=61_317.0)
+        res_ash = ls.run_seeded_local_search(
+            ref_ash,
+            [ls.SearchWorkload("w_ash", "AshCloud", trace=ash_trace, allowances_us=200.0)],
+            model=model,
+            min_gain_us=500.0,
+            seeds=(3, 5),
+            budgets=ls.SearchBudgets(max_candidates=32, max_steps_per_seed=10),
+        )
+        self.assertEqual(res_ash.status, "shortlisted")
+        self.assertEqual(res_ash.shortlist[0].total_refills_by_workload["w_ash"], 3)
+
+        # 3. Knotwork callback ExtTSP chain ordering places hot common callbacks contiguously.
+        ordered = ls.cache_directed_chain_order(
+            ["cb_ornament", "cb_common_2", "cb_common_1"],
+            {"cb_ornament": 64, "cb_common_1": 64, "cb_common_2": 64},
+            {("cb_common_1", "cb_common_2"): 5_000.0, ("cb_common_2", "cb_ornament"): 10.0},
+        )
+        self.assertEqual(ordered, ["cb_common_1", "cb_common_2", "cb_ornament"])
+
+    def test_floor_skip_diverse_shortlist_and_wider_moves_diagnostic(self) -> None:
+        # `w_saturated` has only 2 lines in set 0 (0 refills above Belady floor -> skipped!).
+        # `w_pinned_triple` has 3 gated lines in set 1 (cannot move under Schema 1 -> wider_moves!).
+        # `w_movable` has 2 distinct interval fixes so diverse shortlist picks both intervals.
+        ref = ls.build_reference_zones(
+            zones={
+                "hot": [
+                    "m_hot",
+                    "m_pad1",
+                    16_384 - 64,
+                    "g1",
+                    32,
+                    "p_a",
+                    16_384 - 96,
+                    "g2",
+                    32,
+                    "p_b",
+                    16_384 - 32,
+                    "p_c",
+                ],
+                "warm": ["w_partner_1", "w_partner_2"],
+                "cold": ["c_partner_1", "c_partner_2"],
+            },
+            sizes={
+                "m_hot": 32,
+                "m_pad1": 32,
+                "g1": 32,
+                "p_a": 32,
+                "g2": 32,
+                "p_b": 32,
+                "p_c": 32,
+                "w_partner_1": 32,
+                "w_partner_2": 32,
+                "c_partner_1": 32,
+                "c_partner_2": 32,
+            },
+            alignments={k: 32 for k in (
+                "m_hot", "m_pad1", "g1", "p_a", "g2", "p_b", "p_c",
+                "w_partner_1", "w_partner_2", "c_partner_1", "c_partner_2",
+            )},
+            gated=("g1", "g2", "p_a", "p_b", "p_c"),
+            start=0x60010000,
+            cold_offset=256,
+        )
+        sat_runs = (
+            lr.ByteRun("g1", 0, 32, 10, 0x60014000),
+            lr.ByteRun("g2", 0, 32, 10, 0x60018000),
+        )
+        triple_runs = tuple(
+            run
+            for _ in range(50)
+            for run in (
+                lr.ByteRun("p_a", 0, 32, 1, 0x60014040),
+                lr.ByteRun("p_b", 0, 32, 1, 0x60018040),
+                lr.ByteRun("p_c", 0, 32, 1, 0x6001C040),
+            )
+        )
+        mov_runs = tuple(
+            run
+            for _ in range(50)
+            for run in (
+                lr.ByteRun("m_hot", 0, 32, 1, 0x60010000),
+                lr.ByteRun("g1", 0, 32, 1, 0x60014000),
+                lr.ByteRun("g2", 0, 32, 1, 0x60018000),
+            )
+        )
+        model = lr.ModelRecord("lru", True, (10.0, 10.0), (10.0, 10.0), True)
+        res = ls.run_seeded_local_search(
+            ref,
+            [
+                ls.SearchWorkload("w_sat", "Sat", trace=_make_validated_trace("w_sat", sat_runs, anchor_us=45_000.0)),
+                ls.SearchWorkload("w_triple", "Triple", trace=_make_validated_trace("w_triple", triple_runs, anchor_us=56_000.0)),
+                ls.SearchWorkload("w_mov", "Mov", trace=_make_validated_trace("w_mov", mov_runs, anchor_us=58_000.0)),
+            ],
+            model=model,
+            min_gain_us=100.0,
+            seeds=(1, 2, 3),
+            shortlist_size=3,
+            budgets=ls.SearchBudgets(max_candidates=24, max_steps_per_seed=8),
+        )
+        self.assertIn("w_sat", res.skipped_below_floor_workloads)
+        wider_ids = [w.workload_id for w in res.wider_moves_candidates]
+        self.assertIn("w_triple", wider_ids)
+        self.assertGreaterEqual(len(res.shortlist), 2)
+        self.assertNotEqual(
+            res.shortlist[0].changed_interval_signature,
+            res.shortlist[1].changed_interval_signature,
+        )
+
+
+class FinalistRelinkAndBayesianTests(unittest.TestCase):
+    def test_verify_relinked_finalist_updates_veneers_and_recomputes_floor(self) -> None:
+        recipe = {
+            "schema": 1,
+            "inputs": {"a": ["1" * 64, 32, 32, ["ForkFest"]], "b": ["2" * 64, 32, 32, ["ForkFest"]]},
+            "intervals": [{"zone": "hot", "anchor": "previous_end", "before": ["a", "b"], "after": ["b", "a"]}],
+        }
+        ref_img = lr.ImageRecord(
+            source_tree="t" * 40,
+            source_commit="c" * 40,
+            toolchain="gcc-11",
+            flags=("-O2",),
+            object_digests={"ForkFest.o": "d" * 64},
+            playlist=("ForkFest",),
+            recipe={"schema": 1, "inputs": {}, "intervals": []},
+            recipe_status="applied",
+            elf_sha256="e1" * 32,
+            map_sha256="m1" * 32,
+            hex_sha256="a1" * 32,
+            manifest_sha256="f1" * 32,
+        )
+        fin_img = lr.ImageRecord(
+            source_tree="t" * 40,
+            source_commit="c" * 40,
+            toolchain="gcc-11",
+            flags=("-O2",),
+            object_digests={"ForkFest.o": "d" * 64},
+            playlist=("ForkFest",),
+            recipe=recipe,
+            recipe_status="applied",
+            elf_sha256="e2" * 32,
+            map_sha256="m2" * 32,
+            hex_sha256="a2" * 32,
+            manifest_sha256="f2" * 32,
+        )
+        ref_manifest = {
+            "schema": 1,
+            "playlist": ["ForkFest"],
+            "regions": {hl.FLASH_OUTPUT: [0x60010000, 0x10000, "r" * 64]},
+            "inputs": {
+                "a": {"address": 0x60010000, "size": 32, "owners": ["ForkFest"], "sha256": "s1" * 32},
+                "b": {"address": 0x60010020, "size": 32, "owners": ["ForkFest"], "sha256": "s2" * 32},
+                "g": {"address": 0x60014000, "size": 32, "owners": ["ForkFest"], "sha256": "s3" * 32},
+            },
+            "veneers": {
+                "v_stub": {"address": 0x60018000, "size": 8, "owners": ["ForkFest"], "sha256": "v1" * 32},
+            },
+            "gates": {"ForkFest": ["g"]},
+        }
+        # Relink moves `a` to 0x60010020 (set 1) and also shifts `v_stub` to 0x60018040 (set 2)!
+        fin_manifest = json.loads(json.dumps(ref_manifest))
+        fin_manifest["inputs"]["b"]["address"] = 0x60010000
+        fin_manifest["inputs"]["a"]["address"] = 0x60010020
+        fin_manifest["veneers"]["v_stub"]["address"] = 0x60018040
+
+        runs = tuple(
+            r
+            for _ in range(20)
+            for r in (
+                lr.ByteRun("a", 0, 32, 1, 0x60010000),
+                lr.ByteRun("g", 0, 32, 1, 0x60014000),
+                lr.ByteRun("veneer:v_stub", 0, 8, 1, 0x60018000),
+            )
+        )
+        trace = _make_validated_trace("w_fork", runs, anchor_us=57_000.0)
+        model = lr.ModelRecord("lru", True, (5.0, 5.0), (5.0, 5.0), True)
+        predicted_pl = {
+            "b": (0x60010000, 32),
+            "a": (0x60010020, 32),
+            "g": (0x60014000, 32),
+        }
+        ver = ls.verify_relinked_finalist(
+            candidate_id="cand_01",
+            reference_image=ref_img,
+            reference_manifest=ref_manifest,
+            finalist_image=fin_img,
+            finalist_manifest=fin_manifest,
+            proposed_recipe=recipe,
+            predicted_placement=predicted_pl,
+            workloads=[ls.SearchWorkload("w_fork", "ForkFest", trace=trace, allowances_us=200.0)],
+            model=model,
+        )
+        self.assertTrue(ver.passed)
+        self.assertIn("w_fork", ver.recomputed_floors)
+        self.assertIsNotNone(ver.shortlist_finalist)
+        assert ver.shortlist_finalist is not None
+        self.assertEqual(ver.shortlist_finalist.affected_workloads, ("w_fork",))
+
+    def test_ridge_residual_model_and_bayesian_shortlist_comparison(self) -> None:
+        # Feature[0] = cross-bank jump count, consistently adding +800 us residual error!
+        samples = [
+            ls.ResidualTrainingSample((0.0, 1.0), -1_000.0, -990.0),
+            ls.ResidualTrainingSample((0.1, 1.0), -1_200.0, -1_120.0),
+            ls.ResidualTrainingSample((1.0, 1.0), -1_500.0, -700.0),
+            ls.ResidualTrainingSample((2.0, 1.0), -1_800.0, -200.0),
+        ]
+        rmodel = ls.fit_residual_model(samples, l2_alpha=0.05, min_std_us=30.0)
+        cands = [
+            # Looks slightly better uncorrected (U=56,200), but has high jump feature (2.0) and costs 3 min!
+            ls.BayesianShortlistCandidate(
+                candidate_id="cand_slow_biased",
+                predicted_u_by_workload={"w1": 56_200.0},
+                max_allowed_u_by_workload={"w1": 58_200.0},
+                features_by_workload={"w1": (2.0, 1.0)},
+                board_minutes=3.0,
+            ),
+            # Uncorrected U=56,500, low jump feature (0.0), costs 1 min!
+            ls.BayesianShortlistCandidate(
+                candidate_id="cand_fast_clean",
+                predicted_u_by_workload={"w1": 56_500.0},
+                max_allowed_u_by_workload={"w1": 58_200.0},
+                features_by_workload={"w1": (0.0, 1.0)},
+                board_minutes=1.0,
+            ),
+        ]
+        cmp = ls.compare_shortlist_policies(
+            cands,
+            residual_model=rmodel,
+            incumbent_min_headroom_us=2_000.0,
+            measured_min_headrooms_us={"cand_slow_biased": 2_200.0, "cand_fast_clean": 3_480.0},
+            measured_feasible={"cand_slow_biased": True, "cand_fast_clean": True},
+            budget_minutes=3.0,
+        )
+        self.assertEqual(cmp.simple_selected, ("cand_slow_biased",))
+        self.assertEqual(cmp.bayesian_selected, ("cand_fast_clean",))
+        self.assertGreater(cmp.bayesian_best_safe_headroom_us or 0.0, cmp.simple_best_safe_headroom_us or 0.0)
+
+
+class FlashLayoutCliTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def _write_log(self, name: str, hex_sha: str, draw0: int, draw1: int, serial: str = "SER-1") -> Path:
+        path = self.root / name
+        code = "a" * 40
+        payload = (
+            "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
+            "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
+            f"ft {draw0} 2\n"
+            "build idx=1 build=40 window=50 budget=100 margin=50 us\n"
+            f"ft {draw1} 2\n"
+            "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
+        )
+        path.write_text(
+            payload
+            + f"profile provenance: source_sha={code}\n"
+            + f"profile provenance: phantasm_hex_sha256={hex_sha}\n"
+            + "profile provenance: port=COM3\n",
+            encoding="utf-8",
+        )
+        path.with_suffix(".run.log").write_text(
+            f"Phantasm firmware {hex_sha} from {code}\n"
+            f"device: COM3 serial={serial} location=usb\n"
+            f"firmware: firmware.hex sha256={hex_sha}\n"
+            f"{payload}"
+            f"profile_capture: wrote {path.name} ({len(payload.splitlines())} lines)\n",
+            encoding="utf-8",
+        )
+        return path
+
+    def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
+        shipping = TOOLS / "phantasm_layout.json"
+        before = shipping.read_bytes()
+        dummy_in = self.root / "in.json"
+        dummy_in.write_text("{}", encoding="utf-8")
+        self.assertEqual(
+            fl_cli.main(["replay", "--input", str(dummy_in), "--output", str(shipping)]),
+            2,
+        )
+        self.assertEqual(
+            fl_cli.main([
+                "search",
+                "--input",
+                str(dummy_in),
+                "--output-dir",
+                str(self.root / "out"),
+                "--recipe-out",
+                str(shipping),
+            ]),
+            2,
+        )
+        self.assertEqual(shipping.read_bytes(), before)
+
+    def test_cli_all_eight_subcommands_end_to_end(self) -> None:
+        # 1. `trace`
+        code_bytes = _pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
+        manifest = {
+            "schema": 1,
+            "playlist": ["ForkFest", "AshCloud"],
+            "regions": {hl.FLASH_OUTPUT: [0x60010000, 32, hashlib.sha256(code_bytes).hexdigest()]},
+            "inputs": {
+                "a": {
+                    "address": 0x60010000,
+                    "size": len(code_bytes),
+                    "owners": ["ForkFest"],
+                    "sha256": hashlib.sha256(code_bytes).hexdigest(),
+                }
+            },
+            "veneers": {},
+            "gates": {},
+        }
+        trace_spec = self.root / "trace_spec.json"
+        trace_out = self.root / "trace_out.json"
+        trace_spec.write_text(
+            json.dumps({
+                "mode": "emulator",
+                "segments": {"0x60010000": code_bytes.hex()},
+                "manifest": manifest,
+                "diagnostic_image_sha256": "1" * 64,
+                "workload_id": "w_fork",
+                "entry_pc": "0x60010000",
+                "frame_numbers": [2],
+                "anchor_us_by_frame": {"2": 56_000.0},
+                "device_observation": {"source": "teensy40_hardware", "frame_draw_counts": {"2": 2}},
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(fl_cli.main(["trace", "--input", str(trace_spec), "--output", str(trace_out)]), 0)
+        tr_json = json.loads(trace_out.read_text(encoding="utf-8"))
+        self.assertTrue(tr_json["device_validated"])
+
+        # 2. `replay`
+        replay_spec = self.root / "replay_spec.json"
+        replay_out = self.root / "replay_out.json"
+        replay_spec.write_text(
+            json.dumps({
+                "model": {
+                    "replacement_policy": "lru",
+                    "policy_measured": True,
+                    "sequential_refill_cost_us": [5.0, 5.0],
+                    "nonsequential_refill_cost_us": [5.0, 5.0],
+                    "refill_cost_measured": True,
+                },
+                "reference": {"a": [0x60010000, 4]},
+                "candidates": {"cand_1": {"a": [0x60010020, 4]}},
+                "workloads": [{"workload_id": "w_fork", "effect": "ForkFest", "trace": str(trace_out)}],
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(fl_cli.main(["replay", "--input", str(replay_spec), "--output", str(replay_out)]), 0)
+        self.assertEqual(json.loads(replay_out.read_text(encoding="utf-8"))["ranking"]["status"], "ranked")
+
+        # 3. `search`
+        hot_trace = _make_validated_trace(
+            "w_fork",
+            tuple(
+                r
+                for _ in range(30)
+                for r in (
+                    lr.ByteRun("s1", 0, 32, 1, 0x60010000),
+                    lr.ByteRun("g1", 0, 32, 1, 0x60014000),
+                    lr.ByteRun("g2", 0, 32, 1, 0x60018000),
+                )
+            ),
+            anchor_us=58_000.0,
+        )
+        search_spec = self.root / "search_spec.json"
+        search_dir = self.root / "search_out"
+        search_spec.write_text(
+            json.dumps({
+                "zones": {
+                    "hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"],
+                    "warm": [],
+                    "cold": [],
+                },
+                "sizes": {"s1": 32, "s2": 32, "g1": 32, "g2": 32},
+                "alignments": {"s1": 32, "s2": 32, "g1": 32, "g2": 32},
+                "gated": ["g1", "g2"],
+                "model": {
+                    "replacement_policy": "lru",
+                    "policy_measured": True,
+                    "sequential_refill_cost_us": [10.0, 10.0],
+                    "nonsequential_refill_cost_us": [10.0, 10.0],
+                    "refill_cost_measured": True,
+                },
+                "min_gain_us": 100.0,
+                "workloads": [{"workload_id": "w_fork", "effect": "ForkFest", "trace": hot_trace.to_dict()}],
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            fl_cli.main(["search", "--input", str(search_spec), "--output-dir", str(search_dir)]),
+            0,
+        )
+        s_rep = json.loads((search_dir / "search_report.json").read_text(encoding="utf-8"))
+        self.assertEqual(s_rep["status"], "shortlisted")
+        self.assertTrue((search_dir / "trial_record.json").is_file())
+
+        # 4. `schedule`
+        policy_dict = {
+            "policy_id": "pol-cli",
+            "workloads": [
+                {"workload_id": "w_fork", "effect": "ForkFest", "slot_index": 0, "required_predecessor": "boot"},
+                {"workload_id": "w_ash", "effect": "AshCloud", "slot_index": 1, "required_predecessor": "ForkFest"},
+            ],
+            "allowances_us": [["w_fork", "*", 200], ["w_ash", "*", 200]],
+            "target_min_gains_us": {"w_fork": 500},
+        }
+        sched_spec = self.root / "sched_spec.json"
+        sched_out = self.root / "sched_out.json"
+        sched_spec.write_text(
+            json.dumps({
+                "policy": policy_dict,
+                "roster": ["ForkFest", "AshCloud"],
+                "boards": ["SER-1", "SER-2"],
+                "high_risk_workloads": ["w_fork"],
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(fl_cli.main(["schedule", "--input", str(sched_spec), "--output", str(sched_out)]), 0)
+        self.assertGreaterEqual(json.loads(sched_out.read_text(encoding="utf-8"))["count"], 1)
+
+        # 5 & 6. `select` & `compare`
+        ctrl_log = self._write_log("ctrl.log", "0" * 64, 56_000, 52_000)
+        sel_log = self._write_log("sel_cand.log", "b" * 64, 54_000, 52_000)
+        ledger_json = self.root / "ledger.json"
+        select_spec = self.root / "select_spec.json"
+        select_out = self.root / "select_out.json"
+        select_spec.write_text(
+            json.dumps({
+                "policy": policy_dict,
+                "roster": ["ForkFest", "AshCloud"],
+                "finalists": [{
+                    "candidate_id": "cand_1",
+                    "hex_sha256": "b" * 64,
+                    "affected_workloads": ["w_fork"],
+                    "predicted_headroom_us": {"w_fork": 6_000.0},
+                }],
+                "control_logs": {
+                    "reference": [str(ctrl_log)],
+                    "last_qualified": [str(ctrl_log)],
+                    "fixed_baseline": [str(ctrl_log)],
+                },
+                "candidate_logs_by_workload": {"cand_1:w_fork": [str(sel_log)]},
+                "ledger_out": str(ledger_json),
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(fl_cli.main(["select", "--input", str(select_spec), "--output", str(select_out)]), 0)
+        self.assertEqual(json.loads(select_out.read_text(encoding="utf-8"))["winner_id"], "cand_1")
+
+        cmp_spec = self.root / "cmp_spec.json"
+        cmp_out = self.root / "cmp_out.json"
+        cmp_spec.write_text(
+            json.dumps({
+                "policy": policy_dict,
+                "roster": ["ForkFest", "AshCloud"],
+                "candidate_logs": [{"path": str(sel_log), "run_order": 1}],
+                "control_logs": {
+                    "reference": [{"path": str(ctrl_log), "run_order": 2}],
+                    "last_qualified": [{"path": str(ctrl_log), "run_order": 2}],
+                    "fixed_baseline": [{"path": str(ctrl_log), "run_order": 2}],
+                },
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            fl_cli.main(["compare", "--input", str(cmp_spec), "--output", str(cmp_out), "--strict"]),
+            0,
+        )
+
+        # 7. `recommend` with fresh paired sweep logs (distinct from selection logs in ledger!)
+        ev_dir = self.root / "fresh_sweep"
+        ev_dir.mkdir()
+        build_meta = {"commit": "a" * 40, "key": "win"}
+        artifacts = {"hex": b"win-hex-bytes", "elf": b"win-elf", "map": b"win-map"}
+        for idx, draw in enumerate((53_500, 51_800)):
+            port = f"COM{idx + 3}"
+            lp = ev_dir / f"full-sweep-{port}.log"
+            img_d = ev_dir / f"{lp.stem}_image"
+            img_d.mkdir()
+            for ext, data in artifacts.items():
+                p = img_d / f"firmware.{ext}"
+                p.write_bytes(data)
+                build_meta[f"{ext}_sha256"] = qp.digest(p)
+            w_hex = build_meta["hex_sha256"]
+            body = (
+                f"profile selected index={idx} segment=0 role=standalone rows=2 rpm=480\n"
+                f"build idx={idx} build=55 window=55 budget=100 margin=45 us\n"
+                f"ft {draw} 2\n"
+                f"build idx={1 - idx} build=35 window=45 budget=100 margin=55 us\n"
+            )
+            lp.write_text(
+                body
+                + f"profile provenance: source_sha={'a' * 40}\n"
+                + f"profile provenance: phantasm_hex_sha256={w_hex}\n"
+                + f"profile provenance: port={port}\n",
+                encoding="utf-8",
+            )
+            lp.with_suffix(".run.log").write_text(
+                f"Phantasm firmware {w_hex} from {'a' * 40}\n"
+                f"device: {port} serial=SER-A{idx + 1} location=usb\n"
+                f"firmware: firmware.hex sha256={w_hex}\n"
+                f"{body}"
+                f"profile_capture: wrote {lp.name} ({len(body.splitlines())} lines)\n",
+                encoding="utf-8",
+            )
+        fresh_cand_log = self._write_log("fresh_cand.log", build_meta["hex_sha256"], 53_500, 51_800)
+        pol_obj = fl_cli._parse_policy(policy_dict)
+        rec_spec = self.root / "rec_spec.json"
+        rec_out = self.root / "rec_out.json"
+        rec_spec.write_text(
+            json.dumps({
+                "roster": ["ForkFest", "AshCloud"],
+                "challenge": {
+                    "winner_hex_sha256": build_meta["hex_sha256"],
+                    "winner_recipe": {"schema": 1, "inputs": {}, "intervals": []},
+                    "source_tree": "e" * 40,
+                    "source_commit": "a" * 40,
+                    "baseline_hex_sha256": "0" * 64,
+                    "policy_sha256": pol_obj.policy_digest(),
+                },
+                "build_meta": build_meta,
+                "evidence_dir": str(ev_dir),
+                "ledger_file": str(ledger_json),
+                "current_source_tree": "e" * 40,
+                "current_source_commit": "a" * 40,
+                "current_baseline_hex_sha256": "0" * 64,
+                "regression": {
+                    "policy": policy_dict,
+                    "candidate_logs": [{"path": str(fresh_cand_log), "run_order": 1}],
+                    "control_logs": {
+                        "reference": [{"path": str(ctrl_log), "run_order": 2}],
+                        "last_qualified": [{"path": str(ctrl_log), "run_order": 2}],
+                        "fixed_baseline": [{"path": str(ctrl_log), "run_order": 2}],
+                    },
+                },
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            fl_cli.main(["recommend", "--input", str(rec_spec), "--output", str(rec_out), "--strict"]),
+            0,
+        )
+        self.assertTrue(json.loads(rec_out.read_text(encoding="utf-8"))["recommend"])
+
+        # 8. `falsify`
+        fals_spec = self.root / "fals_spec.json"
+        fals_out = self.root / "fals_out.json"
+        fals_spec.write_text(
+            json.dumps({
+                "shortlist_size": 1,
+                "strategies": ["temporal", "planner"],
+                "cases": [{
+                    "case_id": "c1",
+                    "family": "fam_holdout",
+                    "held_out": True,
+                    "layouts": [
+                        {
+                            "layout_id": "l_good",
+                            "worst_peak_us": 54_000.0,
+                            "predicted_peak_us": 54_200.0,
+                            "safe_gain": True,
+                            "independently_qualified": True,
+                            "device_minutes": 1.0,
+                        },
+                        {
+                            "layout_id": "l_bad",
+                            "worst_peak_us": 60_500.0,
+                            "predicted_peak_us": 58_000.0,
+                            "allowance_violated": True,
+                            "device_minutes": 1.0,
+                        },
+                    ],
+                    "strategy_rankings": {"temporal": ["l_good", "l_bad"], "planner": ["l_bad", "l_good"]},
+                }],
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(fl_cli.main(["falsify", "--input", str(fals_spec), "--output", str(fals_out)]), 0)
+        self.assertEqual(json.loads(fals_out.read_text(encoding="utf-8"))["verdict"], "advance")
+
+
+if __name__ == "__main__":
+    unittest.main()

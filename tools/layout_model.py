@@ -20,7 +20,7 @@ EVIDENCE_LEVELS = ("ordered", "sampled", "static", "missing")
 CACHE_POLICIES = ("lru", "round_robin", "fifo", "plru", "optimal")
 PER_SET_POLICIES = ("lru", "round_robin", "fifo", "plru")
 INITIAL_CACHE_STATES = ("cold", "warmup", "adversarial")
-SHIPPING_ORDERED_TRACE_SOURCES = ("armv7em_emulator", "debug_monitor_step")
+SHIPPING_ORDERED_TRACE_SOURCES = ("armv7em_emulator", "debug_monitor", "debug_monitor_step")
 DOWNGRADED_SAMPLED_TRACE_SOURCES = (
     "host",
     "host_build",

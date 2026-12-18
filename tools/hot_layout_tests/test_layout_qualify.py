@@ -699,8 +699,10 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             regions={".text.code": [32, 64, "bbb"]},
         )
         diff = compare_manifests(before, after)
-        self.assertEqual(diff["affected"], ["ForkFest"])
-        self.assertFalse(diff.get("unknown_owners", False))
+        self.assertEqual(diff["affected"], ["AshCloud", "ForkFest", "Knotwork"])
+        self.assertTrue(diff.get("unknown_owners", False))
+        legacy_diff = dict(diff, affected=["ForkFest"], unknown_owners=False)
+        self.assertTrue(lq.audit_requires_full_roster(legacy_diff))
 
         schedule = lq.plan_measurements(
             policy,
