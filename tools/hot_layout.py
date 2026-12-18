@@ -1522,6 +1522,48 @@ def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, st
     return result["hot"], result["warm"], result["cold"], "applied"
 
 
+def phase_intervals(program, groups, order, alignments, start, intervals):
+    """Replay private render permutations with fixed extents and unchanged ownership."""
+    for block in intervals:
+        effect = block["effect"]
+        roles = block["roles"]
+        before, after = block["before"], block["after"]
+        if sorted(before) != sorted(roles) or sorted(after) != sorted(roles):
+            raise LayoutError("invalid render interval permutation")
+        wanted = {key[0] for key in roles.values()}
+        candidates = {}
+        for i, key in enumerate(order):
+            if isinstance(key, int):
+                continue
+            digest = hashlib.sha256(input_name(key).encode()).hexdigest()
+            if digest in wanted:
+                if digest in candidates:
+                    raise RecipeDrift(f"{effect}: ambiguous render input")
+                candidates[digest] = i
+        if len(candidates) != len(roles):
+            raise RecipeDrift(f"{effect}: missing render input")
+        left = min(candidates.values())
+        keys = {}
+        for i, role in enumerate(before):
+            digest, size, gated = roles[role]
+            pos = candidates[digest]
+            key = order[pos]
+            if pos != left + i or program.by_key[key].size != size:
+                raise RecipeDrift(f"{effect}: changed render interval")
+            if sorted(name for name, g in groups.items() if key in g.gated) != gated:
+                raise RecipeDrift(f"{effect}: changed render membership")
+            if any(name.partition(".")[0] != effect and any(k == key for _, k in group.ranked)
+                   for name, group in groups.items()):
+                raise RecipeDrift(f"{effect}: shared render input")
+            keys[role] = key
+        at = planned_end(program, order[:left], alignments, start)
+        replacement = [keys[role] for role in after]
+        if planned_end(program, replacement, alignments, at) != planned_end(
+                program, order[left:left + len(before)], alignments, at):
+            raise RecipeDrift(f"{effect}: changed render extent")
+        order[left:left + len(before)] = replacement
+
+
 def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase):
     """Plan a steady path first and pack measured departure blocks separately."""
     owners = {}
@@ -1590,6 +1632,7 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase):
             planning, [head], align, previous):
         raise RecipeDrift("departure bundle changed extent")
     order[i:i + 1] = bundle
+    phase_intervals(program, hot_sets, order, alignments, start, phase.get("intervals", []))
     return order, warm_order + tail, cold, "applied with separate departure placement"
 
 

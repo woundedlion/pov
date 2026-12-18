@@ -56,6 +56,36 @@
       "preset": ["10147393d02585d27dfe9bffb2106ff6e4bd1224a98dcf0f9439da236a482ed5", 1260, 4]
     },
     "bundle": ["draw_column_times", "draw_columns", "wave9", "wave19"],
-    "tail": ["melt_column", "melt_rows", "shade_column_time", "bind_shader", "wave12", "melt_shader", "prepare", "preset"]
+    "tail": ["melt_column", "melt_rows", "shade_column_time", "bind_shader", "wave12", "melt_shader", "prepare", "preset"],
+    "intervals": [
+      {
+        "effect": "MindSplatter",
+        "roles": {
+          "trail": ["96d695884845ab3dd10d091dd349c9f3adffaae83536db5b2fea8bc8cc3bc246", 928, ["MindSplatter"]],
+          "point": ["310a667d084f77830e4a50020b6aa3eed4fa1520952bb68739c1d031c0bf8237", 224, ["MindSplatter"]],
+          "edge": ["93161136348bdd4b5d8791f8b15c313c1c1c4efd29eef84132cfb4c4182ed5a4", 388, ["MindSplatter"]],
+          "batch": ["3e0f8f36f02aea4a2528329aae889f147d1da9e140f6184ffd16db088929fabe", 2592, ["MindSplatter"]],
+          "project": ["ff58216bc99f6610fd12ef1e2cbfd8f4986fd0154902368d6bc4f67c663a885b", 308, ["MindSplatter"]],
+          "edges": ["3843f0088628a63d3ded5b6e0c61bfc08652851069bf6ddc5e4be476f8953173", 280, ["MindSplatter"]],
+          "chunk": ["1bb2bf074b59b358020b0197db941f0c7a155c26c34ea55256264f1148c576a8", 336, ["MindSplatter"]]
+        },
+        "before": ["trail", "point", "edge", "batch", "project", "edges", "chunk"],
+        "after": ["batch", "point", "edges", "edge", "project", "chunk", "trail"]
+      },
+      {
+        "effect": "ForkFest",
+        "roles": {
+          "frame": ["111316db33cfba0b132a1ce288991c307410fc7291068ab9fbeca772fad51a97", 308, ["ForkFest"]],
+          "column": ["aa2461de9e56042fff11bfec6471530798971b2145be733292d674fa4d398727", 1128, ["ForkFest"]],
+          "walk": ["0a21399f7e54deb6026dcff6b2001809174f0fd1450179a84e0ff8b3baff3608", 4232, ["ForkFest"]],
+          "chain": ["36f7287d380a76db4bf192627621d68ef781f257d5b7b1bb0036eb3985cfcbf6", 2228, []],
+          "branch": ["bc32e28b359ca6916138da0f8cd3daf8fa49476858b26865e099f7387cd4ab83", 164, []],
+          "storage": ["b28e2334aa4765f74cd5107e674229a4f103d493bc1a256670dffb4975f5b597", 50, []],
+          "edge": ["8df852a684b6d586f88506c897304c33614fa3921a91a97323db13e567f70281", 756, ["ForkFest"]]
+        },
+        "before": ["frame", "column", "walk", "chain", "branch", "storage", "edge"],
+        "after": ["walk", "edge", "frame", "column", "branch", "storage", "chain"]
+      }
+    ]
   }
 }
