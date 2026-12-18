@@ -591,21 +591,30 @@ flight   = sqrt(1 − u)
 latest   = 1 − flight
 bound    = min(0.10, 0.35 × latest, 0.35 × flight)
 release  = 0.60 × latest + noise × bound × η
-position = u + max(0, t − release)²
+clock    = t × (1 − lag × (1 − t))
+position = u + max(0, clock − release)²
 ```
 
-A grain falls with constant acceleration after release. Even the last
-release is at most 0.95 × latest, leaving enough time for the flight.
+Use a periodic mix of seeded clumps and per-column hash values to vary
+the fall clock even at the north pole. The lag is nonnegative and bounded
+by 0.96 × noise. The clock accelerates until it reaches 1. With noise
+off, a grain falls with constant acceleration after release. Even the
+last release is at most 0.95 × latest, leaving enough time for the flight.
 Skip the noise lookup for a stationary or drained grain when the entire
 release interval gives that result.
 
 On entry use the visible height to include cropped displays. A grain at
-target row y starts at or above the first row. Vary the starting heights
-with the same seed. Omit negative positions and stop each grain at y.
+target row y starts at or above the first row. Use the same seed to stagger
+arrival even for grains targeting the bottom row. The added stagger
+vanishes as the image settles. Omit negative positions and stop each grain
+at y.
 
 ```text
 depth    = H − 1 − y
-position = min(y, (H − 1) × t² − depth × (0.55 − 0.45 × noise × η))
+travel   = (H − 1) × t²
+entryLag = noise × (H − 1 − travel)
+spread   = 0.45 × noise × depth + 0.24 × entryLag
+position = min(y, travel − 0.55 × depth − 0.24 × entryLag + spread × η)
 ```
 
 ### Restrict work to the destination band

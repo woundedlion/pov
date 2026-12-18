@@ -550,6 +550,33 @@ inline void test_shader_crumble_motion() {
   }
 }
 
+/** @brief The noisy front varies across longitudes, including the last row on entry. */
+inline void test_shader_crumble_front() {
+  constexpr int W = 288, H = 144;
+  using Rows = Scan::CrumbleRows<W, H>;
+  Rows::Lut::init();
+  const Rows clean(0.55f, 0.0f, 13u, true);
+  const Rows incoming(0.55f, 0.65f, 13u, true);
+  const Rows outgoing(0.55f, 0.65f, 13u);
+  float earliest = H, latest = 0.0f;
+  float outgoing_first = H, outgoing_last = 0.0f;
+  for (int x = 0; x < W; ++x) {
+    HS_EXPECT_EQ(clean.landing(x, H - 1), clean.landing(0, H - 1));
+    const float front = incoming.landing(x, H - 1);
+    HS_EXPECT_TRUE(front >= 0.0f && front < H - 1);
+    earliest = std::min(earliest, front);
+    latest = std::max(latest, front);
+    float exit = H;
+    for (int y = 0; y < H; ++y)
+      exit = std::min(exit, outgoing.landing(x, y));
+    HS_EXPECT_LT(exit, H);
+    outgoing_first = std::min(outgoing_first, exit);
+    outgoing_last = std::max(outgoing_last, exit);
+  }
+  HS_EXPECT_GT(latest - earliest, 10.0f);
+  HS_EXPECT_GT(outgoing_last - outgoing_first, 10.0f);
+}
+
 /** @brief Crumble grains in clean free fall accelerate uniformly. */
 inline void test_shader_crumble_acceleration() {
   constexpr int W = 32, H = 16, STEPS = 64, ROW = H / 2;

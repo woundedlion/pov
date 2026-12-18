@@ -61,6 +61,7 @@ inline int run_scan_tests() {
   HS_RUN(test_shader_polar_segments);
   HS_RUN(test_shader_crumble_coverage);
   HS_RUN(test_shader_crumble_motion);
+  HS_RUN(test_shader_crumble_front);
   HS_RUN(test_shader_crumble_acceleration);
   HS_RUN(test_shader_melt_coordinates);
   HS_RUN(test_shader_melt_flow);

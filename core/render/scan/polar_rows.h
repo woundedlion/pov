@@ -156,13 +156,16 @@ template <int W, int H> struct CrumbleRows {
   float time;      ///< Descent clock.
   float amplitude; ///< Grain noise strength.
   uint32_t seed;   ///< Preset edge hash.
+  float travel;    ///< Common entry displacement in display rows.
+  float entry_lag; ///< Remaining entry stagger in display rows.
 
   /** @param t Descent progress in [0, 1].
    * @param control Noise strength.
    * @param edge_seed Preset edge hash.
    * @param entering Whether the target is falling into place. */
   CrumbleRows(float t, float control, uint32_t edge_seed, bool entering = false)
-      : incoming(entering), time(t), amplitude(control), seed(edge_seed) {}
+      : incoming(entering), time(t), amplitude(control), seed(edge_seed),
+        travel(t * t * (H - 1)), entry_lag(control * ((H - 1) - travel)) {}
 
   /** @param x Original column.
    * @param y Original row.
@@ -176,16 +179,34 @@ template <int W, int H> struct CrumbleRows {
   }
 
   /** @param x Original column.
+   * @return Fall clock with a delayed start for clumps on exit. */
+  float column_clock(int x) const {
+    if (incoming || amplitude == 0.0f)
+      return time;
+    constexpr int CLUMPS = 13;
+    const float u = CLUMPS * static_cast<float>(x) / W;
+    const int i = static_cast<int>(u);
+    const float f = u - i;
+    const float blend = f * f * (3.0f - 2.0f * f);
+    const uint32_t key = seed ^ 0x37e8a741u;
+    const float a = math::hash01(i % CLUMPS, key);
+    const float b = math::hash01((i + 1) % CLUMPS, key);
+    const float grain = math::hash01(x % W, key);
+    const float lag =
+        amplitude * (0.72f * (a + blend * (b - a)) + 0.24f * grain);
+    return time * (1.0f - lag * (1.0f - time));
+  }
+
+  /** @param x Original column.
    * @param y Original row.
+   * @param clock Fall time for this column.
    * @return Fractional destination row, or H for a drained grain. */
-  float landing(int x, int y) const {
+  float landing(int x, int y, float clock) const {
     if (incoming) {
-      // Start above the visible top, even on a cropped display. Vary the
-      // starting heights, then arrest each grain at its own target row.
       const float depth = H - 1 - y;
-      const float travel = time * time * (H - 1);
-      const float spread = 0.45f * amplitude * depth;
-      float position = travel - 0.55f * depth;
+      // Depth alone gives the bottom row identical starts at every longitude.
+      const float spread = 0.45f * amplitude * depth + 0.24f * entry_lag;
+      float position = travel - 0.55f * depth - 0.24f * entry_lag;
       if (position + spread < 0.0f)
         return H;
       if (position - spread >= y)
@@ -206,17 +227,23 @@ template <int W, int H> struct CrumbleRows {
     float release = 0.60f * latest;
     if (bound > 0.0f) {
       constexpr float GUARD = 1e-6f;
-      if (time < release - bound - GUARD)
+      if (clock < release - bound - GUARD)
         return static_cast<float>(y);
-      if (time > release + bound + flight + GUARD)
+      if (clock > release + bound + flight + GUARD)
         return H;
       release += bound * jitter(x, y);
     }
-    if (time <= release)
+    if (clock <= release)
       return static_cast<float>(y);
-    const float position = u + (time - release) * (time - release);
+    const float age = clock - release;
+    const float position = u + age * age;
     return position >= 1.0f ? H : math::phi_to_y<H>(position * math::PI_F);
   }
+
+  /** @param x Original column.
+   * @param y Original row.
+   * @return Fractional destination row, or H for a drained grain. */
+  float landing(int x, int y) const { return landing(x, y, column_clock(x)); }
 
   /** @brief Composites southern grains first, sampling only visible landings.
    * @tparam Sample Callable returning a displayed pixel for a source row.
@@ -227,8 +254,9 @@ template <int W, int H> struct CrumbleRows {
   void crumble_column(Canvas &canvas, int x, Sample &&sample) const {
     constexpr float CUTOFF = Filter::Screen::SPLAT_TAP_CUTOFF;
     Pipeline<W, H> terminal;
+    const float clock = column_clock(x);
     for (int y = H - 1; y >= 0; --y) {
-      const float dest = landing(x, y);
+      const float dest = landing(x, y, clock);
       if (dest >= H)
         continue;
       auto taps = Filter::Screen::splat_taps<W, H>(x, dest);
