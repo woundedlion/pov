@@ -117,6 +117,38 @@ class Recipe(unittest.TestCase):
         with self.assertRaises(hl.LayoutError):
             hl.phase_order(self.program, {}, {}, [], self.align, 0, phase)
 
+    def render_policy(self):
+        inputs = self.policy["inputs"]
+        return dict(effect="Alpha", roles={k: v[:2] + [["Alpha"]] for k, v in inputs.items()},
+                    before=["a", "b", "c"], after=["b", "c", "a"])
+
+    def render_order(self, interval, extra=None):
+        order = list(self.keys.values())
+        hot = hl.EffectHotSet("Alpha", [(0, k) for k in order], list(order))
+        groups = {"Alpha": hot, **(extra or {})}
+        hl.phase_intervals(self.program, groups, order, self.align, 0, [interval])
+        return order
+
+    def test_private_render_permutation_keeps_occupied_span(self):
+        a, b, c = self.keys.values()
+        self.assertEqual(self.render_order(self.render_policy()), [b, c, a])
+        with self.assertRaises(hl.RecipeDrift):
+            self.render_order(dict(self.render_policy(), after=["b", "a", "c"]))
+
+    def test_render_permutation_rejects_changed_or_shared_sections(self):
+        a = self.keys["a"]
+        other = hl.EffectHotSet("Beta", [(0, a)], [])
+        with self.assertRaises(hl.RecipeDrift):
+            self.render_order(self.render_policy(), {"Beta": other})
+        changed = self.render_policy()
+        changed["roles"]["a"][2] = []
+        with self.assertRaises(hl.RecipeDrift):
+            self.render_order(changed)
+        with self.assertRaises(hl.LayoutError):
+            self.render_order(dict(self.render_policy(), after=["b", "b", "a"]))
+        with self.assertRaises(hl.RecipeDrift):
+            self.render_order(dict(self.render_policy(), before=["b", "c", "a"]))
+
     def test_checked_in_order_is_a_permutation(self):
         policy = json.loads((TOOLS / "phantasm_layout.json").read_text(encoding="utf-8"))
         for side in ("before", "after"):
