@@ -1,0 +1,150 @@
+"""Capture a normalized final Phantasm layout, or compare two captures."""
+
+import argparse
+from collections import defaultdict
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+from elf32 import read_sections
+import hot_layout as hl
+
+
+def identity(key):
+    origin, name = key
+    return "|".join((origin.path.replace("\\", "/").split("/")[-1], origin.member, name))
+
+
+def manifest(program, hot, symbols, elf, playlist):
+    """Record final flash inputs, linker veneers and their reachable consumers."""
+    blob = Path(elf).read_bytes()
+    regions = {}
+    sections = read_sections(blob)
+    for s in sections:
+        if s.name.startswith((".text.", ".data", ".bss", ".ARM.exidx")):
+            if s.kind != 8 and s.offset + s.size > len(blob):
+                raise hl.LayoutError(f"truncated {s.name}")
+            data = blob[s.offset:s.offset + s.size] if s.kind != 8 else b""
+            regions[s.name] = [s.address, s.size, hashlib.sha256(data).hexdigest()]
+    owners = defaultdict(set)
+    callers = defaultdict(set)
+    warm = program.warm(hot, hl.column_range(symbols))
+    for group in (hot, program.warm_sets(playlist, warm, hot)):
+        for effect, members in group.items():
+            for _, key in members.ranked:
+                owners[key].add(effect.partition(".")[0])
+    driver = program.roots(hl.DRIVER_CLASSES)
+    for effect in sorted(set(playlist)):
+        roots = program.roots((effect, effect + "Spec"))
+        for address in program.depths(roots + driver):
+            if program.kind[address] == hl.VENEER:
+                callers[address].add(effect)
+            section = program.section_of[address]
+            if section:
+                owners[section.key].add(effect)
+
+    inputs = {}
+    veneers = {}
+    flash = regions[hl.FLASH_OUTPUT]
+    base = next(s.offset for s in sections if s.name == hl.FLASH_OUTPUT)
+
+    def record(table, name, address, size, users):
+        if name in table:
+            raise hl.LayoutError(f"ambiguous final flash input {name}")
+        if not flash[0] <= address < address + size <= flash[0] + flash[1]:
+            raise hl.LayoutError(f"{name} outside {hl.FLASH_OUTPUT}")
+        start = base + address - flash[0]
+        table[name] = dict(address=address, size=size, owners=sorted(users),
+                           sha256=hashlib.sha256(blob[start:start + size]).hexdigest())
+
+    for s in program.sections:
+        if s.output == hl.FLASH_OUTPUT and s.origin.path != "linker stubs":
+            record(inputs, identity(s.key), s.address, s.size, owners[s.key])
+    for f in program.functions:
+        if program.kind[f.address] == hl.VENEER and flash[0] <= f.address < flash[0] + flash[1]:
+            record(veneers, f.name, f.address, f.size, callers[f.address])
+    gates = {effect: sorted(map(identity, members.gated)) for effect, members in hot.items()}
+    return dict(schema=1, playlist=playlist, regions=regions, inputs=inputs,
+                veneers=veneers, gates=gates)
+
+
+def compare(before, after):
+    """Return structural and content changes, including owners from both links."""
+    if before["schema"] != 1 or after["schema"] != 1:
+        raise ValueError("unsupported layout manifest schema")
+    affected = set()
+    report = {}
+    for group in ("inputs", "veneers", "gates", "regions"):
+        left, right = before[group], after[group]
+        delta = {}
+        for key in sorted(left.keys() | right.keys()):
+            old, new = left.get(key), right.get(key)
+            if old == new:
+                continue
+            if group == "gates":
+                affected.add(key.partition(".")[0])
+            if group in ("inputs", "veneers"):
+                owners = {owner for item in (old, new) if item for owner in item["owners"]}
+                affected.update(owners)
+                if not owners:
+                    report["unknown_owners"] = True
+            delta[key] = [old, new]
+        report[group] = delta
+    roster_changed = before["playlist"] != after["playlist"]
+    if (roster_changed or report.get("unknown_owners") or
+            (report["regions"] and not (report["inputs"] or report["veneers"])) or
+            any(k != hl.FLASH_OUTPUT for k in report["regions"])):
+        affected.update(before["playlist"] + after["playlist"])
+    changed = roster_changed or any(report.values())
+    return dict(changed=changed, playlist_changed=roster_changed,
+                affected=sorted(affected), **report)
+
+
+def write(path, value):
+    Path(path).write_text(json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n",
+                          encoding="utf-8")
+
+
+def record_at(path):
+    def audit(program, hot, symbols, elf, playlist):
+        write(path, manifest(program, hot, symbols, elf, playlist))
+    return audit
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_subparsers(dest="command", required=True)
+    capture = modes.add_parser("capture")
+    capture.add_argument("image", type=Path)
+    capture.add_argument("--compiler", default="arm-none-eabi-gcc")
+    diff = modes.add_parser("compare")
+    diff.add_argument("before", type=Path)
+    diff.add_argument("after", type=Path)
+    diff.add_argument("--strict", action="store_true")
+    for mode in (capture, diff):
+        mode.add_argument("--output", required=True)
+    args = parser.parse_args()
+    try:
+        if args.command == "capture":
+            root = str(Path(__file__).resolve().parents[1])
+            lines, passed = hl.check(hl.Toolchain.beside(args.compiler),
+                                     str(args.image / "firmware.elf"), str(args.image / "firmware.map"),
+                                     hl.roster(root), hl.phantasm_playlist(root), "phantasm",
+                                     audit=record_at(args.output))
+            if not passed:
+                print("\n".join(lines), file=sys.stderr)
+                return 1
+            return 0
+        result = compare(*(json.loads(p.read_text(encoding="utf-8")) for p in (args.before, args.after)))
+        write(args.output, result)
+        print(" ".join(f"{key}={len(result[key])}" for key in ("inputs", "veneers", "gates", "regions")))
+        print("Affected effects", ", ".join(result["affected"]) or "none identified")
+        return int(args.strict and result["changed"])
+    except (OSError, KeyError, ValueError, hl.LayoutError) as exc:
+        print(f"layout audit failed: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

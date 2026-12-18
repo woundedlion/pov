@@ -15,6 +15,7 @@ Import("env")
 _ROOT = env.subst("$PROJECT_DIR")
 sys.path.insert(0, os.path.join(_ROOT, "tools"))
 import hot_layout  # noqa: E402
+import layout_audit  # noqa: E402
 
 if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     _DIR = os.path.join(env.subst("$BUILD_DIR"), "hot_layout")
@@ -79,9 +80,12 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
 
     def _gate(target, source, env):
         try:
+            options = {}
+            if _sketch(source) == "Phantasm":
+                options["audit"] = layout_audit.record_at(os.path.join(_DIR, "manifest.json"))
             lines, passed = hot_layout.check(
                 _toolchain(env), str(target[0]), _final_map(env),
-                hot_layout.roster(_ROOT), _expected(env, source), env["PIOENV"])
+                hot_layout.roster(_ROOT), _expected(env, source), env["PIOENV"], **options)
             with open(os.path.join(_DIR, "report.txt"), "w", encoding="utf-8") as report:
                 report.write("\n".join(lines) + "\n")
         except (hot_layout.LayoutError, OSError) as exc:
@@ -108,6 +112,6 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     ])
     env.Depends("$BUILD_DIR/firmware.elf",
                 [os.path.join(_ROOT, "tools", name)
-                 for name in ("cpp_roster.py", "elf32.py", "hot_layout.py", "teensy_gate.py",
+                 for name in ("cpp_roster.py", "elf32.py", "hot_layout.py", "layout_audit.py", "teensy_gate.py",
                               "teensy_budget_schema.py", "teensy_memory.py",
                               "teensy_hot_layout.py", "phantasm.ld")])

@@ -1280,6 +1280,18 @@ effect exceeds two lines in a set, naming the effect and functions. The
 fragments live in the build directory and are never committed; a new effect
 needs no linker edits.
 
+The Phantasm final gate also writes `.pio/build/phantasm/hot_layout/manifest.json`.
+Save it with the firmware. To reconstruct one from a directory containing
+`firmware.elf` and `firmware.map`, run
+`python tools/layout_audit.py capture IMAGE --output baseline.json`
+with the corresponding checkout and compiler (`--compiler` selects its path).
+Compare two manifests with
+`python tools/layout_audit.py compare baseline.json candidate.json --output drift.json`.
+Add `--strict` to return failure on drift. The report covers addresses, sizes,
+content hashes, gate membership, flash veneers and affected owners on both
+sides of the change. Treat inferred ownership as a guide for direct controls.
+Only a measured full image can establish timing.
+
 The `bench` environment runs the stationary colour diagnostic. `just bench` builds
 and uploads it under the per-board device lock; set `HS_TEENSY_PORT=COMn` to
 select a board when several are attached. It is a diagnostic image without a
@@ -1983,6 +1995,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── cpp_roster.py           Shared comment-free X-macro body extraction for roster consumers
 │   ├── elf32.py                Shared little-endian ELF32 section-table reader
 │   ├── hot_layout.py           Instruction-cache layout planner and per-effect set-occupancy gate for hot flash code
+│   ├── layout_audit.py         Final Phantasm layout manifest, image drift and affected effects
 │   ├── hot_layout_tests/       Hot-code layout planner and gate tests
 │   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, hot-layout gate
 │   ├── profile_one.sh / profile_sweep.sh  Full-image Phantasm capture and playlist sweep

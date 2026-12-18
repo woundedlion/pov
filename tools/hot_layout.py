@@ -1515,14 +1515,16 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
 
 
 def check(tools: Toolchain, elf: str, map_path: str, effects: list[str],
-          expected: list[str], env: str) -> tuple[list[str], bool]:
+          expected: list[str], env: str, *, audit=None) -> tuple[list[str], bool]:
     """Gate lines for a linked image and whether it passes."""
-    program, _ = load_program(tools, elf, map_path)
+    program, symbols = load_program(tools, elf, map_path)
     hot_sets = program.hot_sets(effects)
     missing = [e for e in expected if e not in hot_sets]
     reports = evaluate(program, hot_sets)
-    return (format_reports(env, reports, missing),
-            bool(reports) and not missing and all(r.passed for r in reports))
+    passed = bool(reports) and not missing and all(r.passed for r in reports)
+    if audit and passed:
+        audit(program, hot_sets, symbols, elf, expected)
+    return format_reports(env, reports, missing), passed
 
 
 def roster(root: str) -> list[str]:
