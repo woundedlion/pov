@@ -685,7 +685,7 @@ struct SampleSphericalKnotwork : ValueStateModel<SphericalKnotworkState> {
             input, geometry,
             static_cast<const Pattern::SphereKnotwork::Metrics *>(
                 binding.metrics),
-            binding));
+            binding, binding.palette));
       }};
 
   /** @brief Leaves the clone's caches empty until its next prepare.

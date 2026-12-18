@@ -13,6 +13,7 @@
 #include "core/pattern/sources.h"
 
 #include "core/math/projection_patterns.h"
+#include "core/render/pullback/color_state.h"
 #include "core/render/pullback/contract.h"
 #include "core/render/pullback/fields.h"
 #include "core/render/pullback/translation_lattice.h"
@@ -679,13 +680,15 @@ ribbon_layers(const SphereSample &input, Pattern::ribbon::Sample sampled) {
  * @param prepared Geometry at the selected endpoint.
  * @param metrics Arc length table, or null for a bypassed material.
  * @param material Bound transfer.
+ * @param palette Adjacent palette with the column's mapping controls.
  * @return Shaded field layers. */
 template <typename Material>
 inline LayeredFieldSample
 sample_strands(const SphereSample &input,
                const Pattern::SphereKnotwork::Prepared &prepared,
                const Pattern::SphereKnotwork::Metrics *metrics,
-               Material material) {
+               Material material,
+               const Color::GeneratedPaletteState *palette = nullptr) {
   const auto sampled = Pattern::SphereKnotwork::sample(
       Pattern::SphereDirection::from_unit(input.dir), prepared, metrics,
       [&](float value, float t, float s, float piece, float identity)
@@ -695,7 +698,15 @@ sample_strands(const SphereSample &input,
             HS_AUDIT_CHECK(result >= 0 && result <= 1,
                            "fragment transfer must remain in [0, 1]");
             return result;
-          });
+          },
+      [palette](float value) HS_HOT_INLINE {
+        if (!palette || palette->mapping_gap <= 0.0f)
+          return true;
+        const auto cycle = Color::palette_gap_position(
+            value, palette->mapping_frequency, palette->mapping_offset,
+            palette->mapping_gap);
+        return !cycle.in_gap() && cycle.pos > 0.0f;
+      });
   return ribbon_layers(input, sampled);
 }
 
@@ -1351,15 +1362,17 @@ template <typename State> struct SphericalKnotwork : ApproximationDefaults {
    * @param prepared Borrowed geometry.
    * @param metrics Matching prepared distances.
    * @param material Bound transfer.
+   * @param palette Adjacent generated palette, if present.
    * @return Shaded layers. */
   template <typename Material>
   static LayeredFieldSample
   sample_fragments(const SphereSample &input, const Prepared &prepared,
-                   const void *metrics, Material material) {
+                   const void *metrics, Material material,
+                   const Color::GeneratedPaletteState *palette = nullptr) {
     return sample_strands(
         input, *prepared.view,
         static_cast<const Pattern::SphereKnotwork::Metrics *>(metrics),
-        material);
+        material, palette);
   }
 
   /** @brief Samples the knotwork field value and alpha coverage.

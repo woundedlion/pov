@@ -2863,11 +2863,26 @@ public:
       using Instrumentation = typename Binding::Instrumentation;
       const auto &state = std::get<Index + 1>(prepared);
       const auto start = Instrumentation::mark();
-      auto result = Producer::sample_fragments(
-          input, std::get<Index>(prepared), state.metrics,
-          [&](float value, const Fragment &fragment) HS_HOT_INLINE {
-            return Material::apply_hit(value, fragment, ctx, state);
-          });
+      const auto shade = [&](float value,
+                             const Fragment &fragment) HS_HOT_INLINE {
+        return Material::apply_hit(value, fragment, ctx, state);
+      };
+      const auto &source = std::get<Index>(prepared);
+      auto result = [&]() HS_HOT_INLINE {
+        if constexpr (Index + 2 < NODE_COUNT) {
+          using Next = typename NodeAt<Index + 2>::Descriptor;
+          const auto &next = std::get<Index + 2>(prepared);
+          if constexpr (requires {
+                          Producer::sample_fragments(
+                              input, source, state.metrics, shade,
+                              &Next::ColorPolicy::fragment_palette(next));
+                        })
+            return Producer::sample_fragments(
+                input, source, state.metrics, shade,
+                &Next::ColorPolicy::fragment_palette(next));
+        }
+        return Producer::sample_fragments(input, source, state.metrics, shade);
+      }();
       Instrumentation::template span<ProfileEvent::SOURCE>(start);
       return result;
     } else

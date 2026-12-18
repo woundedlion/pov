@@ -2040,7 +2040,7 @@ struct SphereKnotwork {
    * @param metrics Whether a fold separates material coordinates.
    * @param need_height Whether a lone hit needs a profile or elevation.
    * @return Number of nearby strands. */
-  HS_HOT_ITCM_MEMBER static int
+  HS_HOT_FLASH_MEMBER static int
   sample_grid(const knotwork_detail::PrecomputedGrid &grid, int cell,
               const math::Vector &u_eval,
               const knotwork_detail::FaceWeave &weave, int sector,
@@ -2415,14 +2415,16 @@ struct SphereKnotwork {
    * @param prepared Immutable knotwork controls.
    * @param metrics Prepared distances, or null to bypass the transfer.
    * @param material Per-hit transfer.
+   * @param visible Optional visibility test for overflowing ribbon layers.
    * @return Layered material value and coverage. */
-  template <typename Material>
+  template <typename Material, typename Visible = std::nullptr_t>
   static Sample sample(const Coordinate &coordinate, const Prepared &prepared,
-                       const Metrics *metrics, const Material &material) {
+                       const Metrics *metrics, const Material &material,
+                       const Visible &visible = nullptr) {
     if constexpr (std::is_same_v<Material, std::nullptr_t>)
       return sample(coordinate, prepared);
     else
-      return sample_impl(coordinate, prepared, metrics, material);
+      return sample_impl(coordinate, prepared, metrics, material, visible);
   }
 
   /** @brief Shades each hit before compositing.
@@ -2440,10 +2442,11 @@ struct SphereKnotwork {
   }
 
 private:
-  template <typename Material>
+  template <typename Material, typename Visible = std::nullptr_t>
   HS_HOT_FLASH_MEMBER static Sample
   sample_impl(const Coordinate &coordinate, const Prepared &prepared,
-              const Metrics *fragments, const Material &material) {
+              const Metrics *fragments, const Material &material,
+              const Visible &visible = nullptr) {
     using namespace knotwork_detail;
     constexpr bool SHADE = !std::is_same_v<Material, std::nullptr_t>;
     const PolygonSolidTable &table = *prepared.table;
@@ -2666,7 +2669,7 @@ private:
       return ornamental_or_variable_profile(i);
     };
     const auto strand_value = [&](int i, StrandProfile profile, float hole)
-                                  HS_HOT_FLASH_MEMBER -> float {
+                                  HS_HOT_ITCM_MEMBER -> float {
       // A fragment transfer can replace the field without reading its shading.
       const auto field = [&]() HS_HOT_INLINE {
         const float scale_i = profile.scale;
@@ -2920,6 +2923,19 @@ private:
 
         // Three or more overlapping lit strands: pack up to 3 distinct layers
         // front-to-back with deferred pairwise crossing transmission.
+        if constexpr (!std::is_same_v<Visible, std::nullptr_t>) {
+          if (order_len > 3) {
+            int count = 0;
+            for (int pos = 0; pos < order_len; ++pos) {
+              const int i = order_idx[pos];
+              if (visible(raw_val[i]))
+                order_idx[count++] = i;
+            }
+            if (count == 0)
+              return {0.0f, 0.0f};
+            order_len = count;
+          }
+        }
         int rep[3]{};
         float val[3]{};
         float cov[3]{};

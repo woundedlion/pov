@@ -208,6 +208,7 @@ struct alignas(std::max_align_t) FragmentBinding {
   Apply apply;                              ///< Material kernel.
   const uint8_t *controls;                  ///< Prepared transfer state.
   const void *metrics;                      ///< Borrowed geometry attributes.
+  const Color::GeneratedPaletteState *palette = nullptr; ///< Adjacent palette.
 
   /** @brief Applies the bound transfer to one visible source hit.
    * @param value Original field.

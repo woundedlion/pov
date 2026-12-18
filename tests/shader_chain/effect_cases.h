@@ -265,6 +265,45 @@ inline void test_shader_chain_knotwork_fragment_coordinate() {
     chain.advance_display();
   }
   HS_EXPECT_EQ(store->metrics.builds, 2u);
+
+  // Four overlapping ribbons at Phantasm column 13, row 95.
+  source = {};
+  source.solid =
+      static_cast<uint8_t>(Pattern::KnotworkSolid::TRUNCATED_TETRAHEDRON);
+  source.ports = static_cast<uint8_t>(Pattern::KnotworkPorts::FOUR);
+  source.curve = static_cast<uint8_t>(Pattern::KnotworkCurve::ROUNDOVER);
+  source.motif = static_cast<uint8_t>(Pattern::KnotworkMotif::COUNTER_WEAVE);
+  source.weave = 0.50584793f;
+  source.line_thickness = 0.05611f;
+  source.line_softness = 1.0f;
+  coordinate.read = P::PROGRESS;
+  coordinate.spacing = P::EQUAL_COUNT;
+  coordinate.repeats = 1;
+  color.mapping_mode = static_cast<uint8_t>(PB::Color::PaletteMapping::LINEAR);
+  color.mapping_frequency = 4;
+  color.mapping_gap = 1.3515981f;
+  color.mapping_phase = 0.7436638f;
+  color.phase_oscillation_depth = 0;
+  color.phase_motion = 0;
+  frame.params.template get<"source">() = source;
+  frame.params.template get<"coordinate">() = coordinate;
+  auto &palette = frame.params.template get<"color">();
+  static_cast<PB::Color::ColorControls &>(palette) = color;
+  palette.palette_mapping = PB::Color::PaletteMapping::LINEAR;
+  frame.palette_mapping =
+      PB::Color::PaletteMappingWeights::single(palette.palette_mapping);
+  const math::Vector crossing{-0.8107571f, 0.54077059f, 0.22414301f};
+  const auto ctx = WB::frame_context(chain);
+  program.prepare(ctx);
+  const auto result = program.evaluate(crossing, ctx);
+  HS_EXPECT_GT(result.alpha, 0.99f);
+  expect_color_within(Pipeline::shade(crossing, Pipeline::prepare(frame)),
+                      result, 1, 1e-5f);
+  program.capture_history();
+  program.advance();
+  program.prepare_column(ctx, ctx, 0.5f);
+  expect_color_within(program.evaluate_column(crossing, ctx, ctx, 0.5f), result,
+                      1, 1e-5f);
   hs::clear_mock_time();
 }
 

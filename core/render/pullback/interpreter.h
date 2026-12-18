@@ -1275,10 +1275,19 @@ private:
         const ChainOp &material = side.ops[index + 1];
         const uint8_t *base =
             suffix == PREVIOUS_SUFFIX ? column : blocks[active];
+        const size_t next = index + 2;
+        const Color::GeneratedPaletteState *palette = nullptr;
+        if (next < side.count &&
+            std::string_view(side.ops[next].op->operator_id) ==
+                Op::ColorizeGeneratedPaletteV4::ID &&
+            (index >= column_begin || !(column_endpoint_mask & (1u << next))))
+          palette = reinterpret_cast<const Color::GeneratedPaletteState *>(
+              base + side.ops[next].prepared_offset);
         ::new (prepared - sizeof(FragmentBinding)) FragmentBinding{
             material.op->runtime.material, base + material.prepared_offset,
             runtime.fragments->metrics(side.fragment_cache, side.column_cache,
-                                       prepared)};
+                                       prepared),
+            palette};
       }
       return;
     }

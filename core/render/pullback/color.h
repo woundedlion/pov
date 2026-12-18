@@ -101,6 +101,17 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
   using Core = GeneratedPaletteCore<TEMPORAL, LAB_CACHE,
                                     FUSED_TEMPORAL_COLOR>; ///< Sampling core.
   using Prepared = typename Core::Prepared;                ///< Endpoint state.
+
+  /** @brief Mapping controls shared by both palette endpoints.
+   * @param prepared Column palette state.
+   * @return Endpoint with the column's gap and phase. */
+  static const GeneratedPaletteState &
+  fragment_palette(const Prepared &prepared) {
+    if constexpr (TEMPORAL)
+      return prepared.current;
+    else
+      return prepared;
+  }
   /** @brief Binds ordered modulation endpoints against this column's palette.
    * @tparam Layout Per-stage source and color layout.
    * @tparam FrameState Column frame type.
