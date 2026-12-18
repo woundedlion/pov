@@ -3,6 +3,9 @@
 The [current full-image results](../README.md#shippingo3-captures) are in the
 main profile index.
 
+The [Knotwork cycling segue trial](../phantasm-knotwork-cycling-2026-12-18.md)
+records the four-segment follow-up on the complete Phantasm image.
+
 Ranked on-device results for the shipping `profile` image, covering the
 46 effects in `targets/Phantasm/phantasm_playlist.def`. All 46 have canonical reports. Steady peak is worst-frame render within the scheduled show slot, excluding setup frame 1; setup render is listed separately. Steady spilled counts frames whose render exceeded
 the 62.5 ms display window. Rows rank by spill fraction, then steady peak render.

@@ -7,6 +7,10 @@ was highest at 59.770 ms. The full sweep recorded 75,812 draws, zero spills and
 zero DMA overruns. See the [full-image report](phantasm-full-image-2026-12-18.md) for p99, peak
 frames and capture provenance, or download the [CSV](phantasm-full-image-2026-12-18.csv).
 
+The [Knotwork cycling segue trial](phantasm-knotwork-cycling-2026-12-18.md)
+measured the restored Collapse, Crumble and Melt cycle on all four segments.
+It exceeded the 60 ms target on every segment.
+
 Recorded capture revisions retain their original IDs. The
 [source revision crosswalk](source_revisions.json) preserves each one-to-one
 metadata rewrite in `current_commit`. For a published-branch source tree, use
