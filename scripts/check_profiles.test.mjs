@@ -359,6 +359,12 @@ test('checkProfiles validates cross-roster and index contracts', async t => {
       const text = await readFile(path, 'utf8');
       await writeFile(path, text.replaceAll(first.file, 'removed.md'));
     }, 'shipping index is missing: ' + first.file],
+    ['full-image delta sign differs from the CSV', async root => {
+      const path = join(root, 'README.md');
+      const text = await readFile(path, 'utf8');
+      await writeFile(path, text.replace(/\(Δ [+-]/, sign =>
+        sign.endsWith('+') ? '(Δ -' : '(Δ +'));
+    }, 'main profile index full-image measurements differ from CSV'],
     ['main count', async root => {
       const path = join(root, 'README.md');
       const text = await readFile(path, 'utf8');

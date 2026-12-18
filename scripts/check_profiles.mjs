@@ -296,6 +296,49 @@ function checkCount(text, pattern, expected, subject, errors) {
     errors.push(`${subject} states ${match[1]}, roster has ${expected}`);
 }
 
+async function fullImageTable(index, profilesDir, roster, errors) {
+  const capture = /\]\((phantasm-full-image-(\d{4}-\d{2}-\d{2})\.csv)\)/.exec(index);
+  if (!capture) return '';
+  const [, file, date] = capture;
+  const table = index.split(/\r?\n\r?\n/).find(block =>
+    block.startsWith('| Effect | Dominant scope | Ship peak steady ms |'));
+  if (!table) {
+    errors.push('main profile index is missing the full-image timing table');
+    return '';
+  }
+  let csv;
+  try {
+    csv = await readFile(join(profilesDir, file), 'utf8');
+  } catch {
+    errors.push('main profile index is missing the full-image timing CSV');
+    return table;
+  }
+  const [, ...results] = csv.trimEnd().split(/\r?\n/);
+  const entries = results.map(row => row.split(','));
+  const [, , ...rows] = table.split(/\r?\n/);
+  const ranked = entries.map(([effect]) => effect);
+  compareSets('full-image timing CSV', new Set(ranked), new Set(roster), errors);
+  if (rows.length !== roster.length || entries.length !== roster.length) {
+    errors.push('main profile index and full-image CSV must cover the complete roster');
+    return table;
+  }
+  let previous = Infinity;
+  for (const [i, entry] of entries.entries()) {
+    const [effect, board, peak, , , delta, , , build, spills, draws] = entry;
+    if (!(Number(peak) <= previous)) errors.push('full-image peaks must be sorted in descending order');
+    previous = Number(peak);
+    const cells = rows[i].split('|').slice(1, -1).map(cell => cell.trim());
+    const color = Number(spills) ? '🔴' : '🟢';
+    const spill = (100 * Number(spills) / Number(draws)).toFixed(2);
+    if (!cells[0]?.startsWith(`[${effect}](shipping/profile_${effect.toLowerCase()}_`) ||
+        cells[2] !== `${color} ${peak} (Δ ${delta})` || cells[3] !== build ||
+        cells[5] !== `${color} ${spills}/${draws} (${spill}%)` || cells[9] !== board ||
+        cells[11]?.split('<br>')[0] !== `ship ${date}`)
+      errors.push(`main profile index full-image measurements differ from CSV for ${effect}`);
+  }
+  return table;
+}
+
 export async function checkProfiles(profilesDir = PROFILES_DIR) {
   const errors = [];
   const [effectRoster, phantasmRoster, directories, index] = await Promise.all([
@@ -305,6 +348,8 @@ export async function checkProfiles(profilesDir = PROFILES_DIR) {
     readFile(join(profilesDir, 'README.md'), 'utf8'),
   ]);
   await checkProfileLinks(profilesDir, errors);
+  const fullImage = await fullImageTable(index, profilesDir, phantasmRoster, errors);
+  const standaloneIndex = fullImage ? index.replace(fullImage, '') : index;
   const effectKeys = new Set(effectRoster.map(name => name.toLowerCase()));
   const phantasmKeys = new Set(phantasmRoster.map(name => name.toLowerCase()));
   const reportSets = new Map();
@@ -350,7 +395,8 @@ export async function checkProfiles(profilesDir = PROFILES_DIR) {
     for (const { key, date, file } of reports) {
       const report = await readFile(join(profilesDir, directory, file), 'utf8');
       validateReport(report, directory, key, date, file, errors);
-      checkIndexCells(index, `${directory}/${file}`, report, 'main profile index', errors);
+      checkIndexCells(directory === 'shipping' ? standaloneIndex : index,
+        `${directory}/${file}`, report, 'main profile index', errors);
       const localIndex = await readFile(join(profilesDir, directory, 'README.md'), 'utf8');
       checkIndexCells(localIndex, file, report, `${directory} index`, errors);
     }

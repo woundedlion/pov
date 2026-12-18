@@ -10,6 +10,8 @@ segment 0 timing. COM3 covered the 21 slots from Knotwork through AlienBrain.
 COM4 covered the 25 slots from IslamicStars through ForkFest. The next slot's
 build marker closed each capture. Source `a08fad6805e3407cb84c29384a3aa85d94a0dbf4` and
 HEX SHA-256 `a5b7b2f74849a4234e7d69924cdb31f096b421d87f3d7be8d5a5255f82a2b1ff`.
+Knotwork's 186-second slot used the shipping mixture of Collapse and optimized
+Crumble departures.
 
 Deltas are against the previous full-image sweep, which used the same boards
 and slot split. Its source was `683c0bf343095fcb6a3ea26b3723fff80c8a9295` and its HEX SHA-256 was

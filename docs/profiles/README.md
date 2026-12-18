@@ -1,12 +1,11 @@
 # On-device effect profiles — Teensy 4.0, segmented mode
 
 On-device timing for the **46 effects in the Phantasm image**, captured on
-bench-attached Teensy 4.0 boards with the real segmented POV driver
-(`POVSegmented<288, 4, 480>`), DMA LEDs, and live flywheel/DMA ISRs. Each display window uses one 288×144 image quadrant (about 10,368 pixels).
-MeshFeedback renders the full 41,472-pixel canvas for feedback. The 62.5 ms
-display window makes cadence quantize to 16, 8, 5.3 fps, and below.
-
-Shipping reports cover all 46 effects with 46 completed captures.
+COM3 and COM4 with the real segmented POV driver, DMA LEDs and live flywheel/DMA
+interrupts. On December 18, 2026 all 46 effects peaked below 60 ms. HyperLattice
+was highest at 59.770 ms. The full sweep recorded 75,812 draws, zero spills and
+zero DMA overruns. See the [full-image report](phantasm-full-image-2026-12-18.md) for p99, peak
+frames and capture provenance, or download the [CSV](phantasm-full-image-2026-12-18.csv).
 
 Recorded capture revisions retain their original IDs. The
 [source revision crosswalk](source_revisions.json) preserves each one-to-one
@@ -16,7 +15,7 @@ identical trees. Targets `013bf2db1b`, `449e8f9c5f` and `75bd9d5f4b`
 resolve only from retained local branches. None has an identical-tree twin on
 the published branch.
 
-The current Profile harness captures ISR counters and their timestamp together
+The standalone Profile harness captured ISR counters and their timestamp together
 with interrupts masked. ISR CPU shares use the separately logged `ISR window`
 interval between successive snapshots, including report output between them.
 The frame header's elapsed window excludes the preceding report output.
@@ -36,7 +35,7 @@ metadata rather than values verified against the report or raw capture.
 
 ## Capture configurations
 
-The default profiling epoch is one hour. Images built before 2026-10-11
+The historical standalone profiling epoch defaulted to one hour. Images built before 2026-10-11
 (`e70ec46de`) ignored `HS_PROFILE_EPOCH_REVS`, so older reports listing an
 override ran on the default epoch.
 
@@ -48,10 +47,16 @@ they do not satisfy the required canonical shipping coverage. The linked
 October 17 GridSpace comparison retains its original filename without a variant
 suffix and is treated as the `temporal_comparison` supplement.
 
-### Shipping selective-O3
+### Shipping full image
 
-The [`profile` report set](shipping/README.md) uses the shipping `-Os` image
-with landed `HS_O3` hot-loop regions active.
+The current shipping columns come from one full Phantasm firmware image at
+480 RPM. The two boards selected consecutive show slots at runtime in
+standalone segment 0 mode.
+
+### Historical selective-O3
+
+The [`profile` report set](shipping/README.md) used standalone builds with `-Os` and
+landed `HS_O3` hot-loop regions active.
 
 ### Global-O3 reference
 
@@ -61,81 +66,65 @@ single-effect optimization ceiling, not a shippable full-roster image.
 
 ## Shipping/O3 captures
 
-Rows rank by in-show shipping spill fraction, then in-show live peak render. Shipping peak and spilled exclude setup frame 1, listed separately; subsequent transitions remain included. Both peaks are render, never wall time; spilled counts frames exceeding 62.5 ms.
-Shipping colours are binary: 🟢 zero spill; 🔴 any spill. IslamicStars O3 is a historical capture of the same 306-second show budget on its recorded source revision.
-CurlFlow (60 seconds) and RiverStones (105 seconds) each use the same show scope and source revision in both configurations.
-Other O3 columns retain their original historical acquisition scopes, values
-and colours; they have not been reanalyzed to the current show scope. O3 code-size
-deltas and timestamps belong to each O3 capture's original source pair, including
-MeshFeedback's adjacent-source pair and GSReactionDiffusion's pre-optimization pair.
+Rows rank by full-image shipping live peak, highest first. The signed delta in
+each shipping peak cell is in milliseconds against the previous full-image
+sweep at 683c0bf34. Setup frame 1 measures construction and the first draw.
+Spill counts cover live draws over the 62.5 ms display window. 🟢 marks zero
+spills and 🔴 marks any spill.
 
-The earlier [bidirectional Filigree capture](shipping/profile_filigree_bidirectional_teensy_2026-11-20.md) includes both transition directions.
+Effect links and dominant scopes point to the standalone diagnostics. The O3
+values and FLASH/ITCM deltas retain those captures' original sources and scopes.
+See the [standalone shipping index](shipping/README.md) for preset buckets and
+earlier device runs, including the [bidirectional Filigree capture](shipping/profile_filigree_bidirectional_teensy_2026-11-20.md).
 
 | Effect | Dominant scope | Ship peak steady ms | Ship setup frame 1 ms | O3 peak ms | Ship spilled | O3 spilled | FLASH code Δ | ITCM Δ | Ship board | Ship show s | Captured |
 |---|---|--:|--:|--:|--:|--:|--:|--:|---|--:|---|
-| [ShapeShifter](shipping/profile_shapeshifter_teensy_2026-12-17.md) / [O3](O3/profile_shapeshifter_teensy_2026-09-25.md) § ● | `ss_draw_all`<br>worst: 8, 58.058 ms / 16 fps | 🟢 58.058 (9) | 79.817 | 🟢 60.05 (9) | 🟢 0/4290 (0.00%) | 🟢 0/2457 (0.00%) | +29,288 B | +24,496 B | COM3 | 269 | ship 2026-12-17 01:15<br>O3 2026-09-25 07:29 |
-| [IslamicStars](shipping/profile_islamicstars_teensy_2026-12-16.md) / [O3](O3/profile_islamicstars_teensy_2026-11-17.md) § ● | `is_timeline_step`<br>worst: dodecahedron_hk35_ambo_hk62_ambo_relax_hk42, 57.753 ms / 16 fps | 🟢 57.753 (16) | 17.325 | 🟢 57.095 (16) | 🟢 0/4879 (0.00%) | 🟢 0/4895 (0.00%) | +28,528 B | +9,456 B | COM3 | 306 | ship 2026-12-16 07:42<br>O3 2026-11-17 10:34 |
-| [RiverStones](shipping/profile_riverstones_teensy_2026-12-14.md) / [O3](O3/profile_riverstones_teensy_2026-12-15.md) § ● | `fx_shader_draw`<br>river-stones → river-stones-2, 56.479 ms / 16 fps | 🟢 56.479 (2) | 68.503 | 🟢 53.942 (2) | 🟢 0/1670 (0.00%) | 🟢 0/1669 (0.00%) | +36,936 B | +13,392 B | COM3 | 105 | ship 2026-12-14 23:34<br>O3 2026-12-15 08:01 |
-| [HyperLattice](shipping/profile_hyperlattice_teensy_2026-12-13.md) / [O3](O3/profile_hyperlattice_architecture_teensy_2026-10-01.md) § ● | `hl_shader_draw`<br>worst: octet-4d-flight, 56.299 ms / 16 fps | 🟢 56.299 (9) | 46.475 | 🟢 36.975 (3) | 🟢 0/5423 (0.00%) | 🟢 0/2696 (0.00%) | +9,616 B | +4,912 B | COM3 | 340 | ship 2026-12-13 11:37<br>O3 2026-10-01 09:26 |
-| [MeshFeedback](shipping/profile_meshfeedback_teensy_2026-12-13.md) / [O3](O3/profile_meshfeedback_teensy_2026-08-26.md) § ● | `mf_feedback_flush`<br>worst: WigglingWormhole, 56.122 ms / 16 fps | 🟢 56.122 (12) | 31.967 | 🟢 58.32 (13) | 🟢 0/2887 (0.00%) | 🟢 0/6688 (0%) | +34,144 B | +21,776 B | COM4 | 181 | ship 2026-12-13 11:30<br>O3 2026-08-26 02:10 |
-| [AshCloud](shipping/profile_ashcloud_teensy_2026-12-13.md) / [O3](O3/profile_ashcloud_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 55.015 | 84.513 | 🔴 79.81 | 🟢 0/950 (0.00%) | 🔴 544/544 (100%) | +16,608 B | +12,112 B | COM3 | 60 | ship 2026-12-13 11:43<br>O3 2026-08-26 02:45 |
-| [JewelMelt](shipping/profile_jewelmelt_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 54.139 | 83.514 | — | 🟢 0/949 (0.00%) | — | — | — | COM4 | 60 | ship 2026-12-13 12:38 |
-| [Raymarch](shipping/profile_raymarch_teensy_2026-12-13.md) / [O3](O3/profile_raymarch_teensy_2026-09-20.md) ● | `rm_shader_draw` | 🟢 53.974 | 97.132 | 🟢 56.04 | 🟢 0/470 (0.00%) | 🟢 0/1736 (0.00%) | +12,568 B | +7,904 B | COM4 | 30 | ship 2026-12-13 11:47<br>O3 2026-09-20 23:07 |
-| [Millefiori](shipping/profile_millefiori_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 53.196 | 83.050 | — | 🟢 0/950 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-13 11:30 |
-| [HopfFibration](shipping/profile_hopffibration_teensy_2026-12-17.md) / [O3](O3/profile_hopffibration_teensy_2026-08-26.md) ● | `hf_render_trails` | 🟢 52.365 | 0.697 | 🟢 46.52 | 🟢 0/945 (0.00%) | 🟢 0/1088 (0%) | — | — | COM4 | 60 | ship 2026-12-17 09:19<br>O3 2026-08-26 01:27 |
-| [RingSpin](shipping/profile_ringspin_teensy_2026-12-13.md) / [O3](O3/profile_ringspin_teensy_2026-09-24.md) ● | `rs_draw_rings` | 🟢 52.066 | 3.324 | 🟢 50.750 | 🟢 0/948 (0.00%) | 🟢 0/1087 (0.0%) | +15,400 B | +12,880 B | COM4 | 60 | ship 2026-12-13 11:49<br>O3 2026-09-24 20:18 |
-| [BZReactionDiffusion](shipping/profile_bzreactiondiffusion_teensy_2026-12-13.md) / [O3](O3/profile_bzreactiondiffusion_teensy_2026-08-26.md) ● | `bz_render` | 🟢 51.873 | 90.616 | 🟢 48.65 | 🟢 0/950 (0.00%) | 🟢 0/2048 (0%) | +12,760 B | +10,224 B | COM3 | 60 | ship 2026-12-13 12:18<br>O3 2026-08-26 01:16 |
-| [KaleidoscopeMelt](shipping/profile_kaleidoscopemelt_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 51.291 | 81.196 | — | 🟢 0/950 (0.00%) | — | — | — | COM4 | 60 | ship 2026-12-13 12:39 |
-| [DreamBalls](shipping/profile_dreamballs_teensy_2026-12-13.md) / [O3](O3/profile_dreamballs_teensy_2026-08-26.md) § ● | `db_timeline_step`<br>worst: 9, 50.738 ms / 16 fps | 🟢 50.738 (10) | 48.002 | 🟢 34.32 (11) | 🟢 0/3188 (0.00%) | 🟢 0/3648 (0%) | +26,896 B | +12,352 B | COM4 | 200 | ship 2026-12-13 11:40<br>O3 2026-08-26 02:19 |
-| [GridWarp](shipping/profile_gridwarp_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 50.190 | 77.839 | — | 🟢 0/949 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-13 11:52 |
-| [MindSplatter](shipping/profile_mindsplatter_teensy_2026-12-17.md) / [O3](O3/profile_mindsplatter_architecture_teensy_2026-10-01.md) § ● | `msp_draw_particles`<br>Preset 7, 50.131 ms / 16 fps | 🟢 50.131 (8) | 0.645 | 🟢 54.539 (8) | 🟢 0/1264 (0.00%) | 🟢 0/1736 (0.00%) | — | — | COM4 | 80 | ship 2026-12-17 09:21<br>O3 2026-10-01 09:22 |
-| [Filigree](shipping/profile_filigree_teensy_2026-12-13.md) § ● | `fx_shader_draw`<br>worst: ember-lattice → jade-weave, 50.127 ms / 16 fps | 🟢 50.127 (2) | 56.460 | — | 🟢 0/1665 (0.00%) | — | — | — | COM3 | 105 | ship 2026-12-13 12:10 |
-| [CurlFlow](shipping/profile_curlflow_teensy_2026-12-16.md) / [O3](O3/profile_curlflow_teensy_2026-12-16.md) ● | `fx_shader_draw` | 🟢 49.764 | 83.061 | 🟢 48.767 | 🟢 0/949 (0.00%) | 🟢 0/949 (0.00%) | +30,360 B | +9,120 B | COM3 | 60 | ship 2026-12-16 00:40<br>O3 2026-12-16 00:52 |
-| [KaleidoscopeHexOil](shipping/profile_kaleidoscopehexoil_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopehexoil_teensy_2026-08-26.md) § ● | `fx_shader_draw`<br>worst: kaleidoscope-hex-oil-2, 48.834 ms / 16 fps | 🟢 48.834 (2) | 73.060 | 🟢 38.94 (3) | 🟢 0/1668 (0.00%) | 🟢 0/2208 (0%) | +13,456 B | +10,608 B | COM4 | 105 | ship 2026-12-13 12:18<br>O3 2026-08-26 02:49 |
-| [GSReactionDiffusion](shipping/profile_gsreactiondiffusion_teensy_2026-12-13.md) / [O3](O3/profile_gsreactiondiffusion_teensy_2026-09-30.md) ● | `grd_render` | 🟢 47.409 | 24.664 | 🔴 279.686 | 🟢 0/945 (0.00%) | 🔴 538/538 (100.00%) | +16,024 B | +10,832 B | COM3 | 60 | ship 2026-12-13 12:27<br>O3 2026-09-30 19:15 |
-| [MermaidSkin](shipping/profile_mermaidskin_teensy_2026-12-13.md) / [O3](O3/profile_mermaidskin_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 46.506 | 69.025 | 🟢 54.55 | 🟢 0/948 (0.00%) | 🟢 0/1088 (0%) | +16,544 B | +11,952 B | COM3 | 60 | ship 2026-12-13 11:41<br>O3 2026-08-26 02:43 |
-| [ChromaticLichen](shipping/profile_chromaticlichen_teensy_2026-12-13.md) / [O3](O3/profile_chromaticlichen_architecture_teensy_2026-10-01.md) ● | `fx_shader_draw` | 🟢 46.013 | 67.935 | 🟢 35.218 | 🟢 0/948 (0.00%) | 🟢 0/1096 (0.00%) | +15,264 B | +8,672 B | COM3 | 60 | ship 2026-12-13 11:39<br>O3 2026-10-01 09:51 |
-| [Knotwork](shipping/profile_knotwork_teensy_2026-12-15.md) § ● | `fx_shader_draw`<br>worst: `dodeca-gothic` (3), 45.401 ms / 16 fps | 🟢 45.401 (6) | 78.271 | — | 🟢 0/2143 (0.00%) | — | — | — | COM3 | 135 | ship 2026-12-15 07:54 |
-| [Iridescence](shipping/profile_iridescence_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 45.354 | 83.232 | — | 🟢 0/949 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-13 11:57 |
-| [Involution](shipping/profile_involution_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 45.107 | 81.591 | — | 🟢 0/949 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-13 11:46 |
-| [LiquidWindows](shipping/profile_liquidwindows_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 45.036 | 68.270 | — | 🟢 0/947 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-13 11:48 |
-| [DisplacementField](shipping/profile_displacementfield_teensy_2026-12-16.md) / [O3](O3/profile_displacementfield_teensy_2026-09-19.md) § ● | `df_timeline_step`<br>worst: noise, 44.144 ms / 16 fps | 🟢 44.144 (2) | 18.959 | 🟢 57.45 | 🟢 0/1919 (0.00%) | 🟢 0/1088 (0%) | +25,856 B | +22,144 B | COM3 | 121 | ship 2026-12-16 07:44<br>O3 2026-09-19 22:19 |
-| [KaleidoscopeFlowers](shipping/profile_kaleidoscopeflowers_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopeflowers_teensy_2026-08-26.md) § ● | `fx_shader_draw`<br>worst: fine-grid, 44.066 ms / 16 fps | 🟢 44.066 (3) | 64.986 | 🟢 33.38 (4) | 🟢 0/2755 (0.00%) | 🟢 0/4128 (0%) | +14,576 B | +11,712 B | COM4 | 173 | ship 2026-12-13 12:34<br>O3 2026-08-26 03:03 |
-| [Galaxies](shipping/profile_galaxies_teensy_2026-12-17.md) ● | `gx_particle_step` | 🟢 43.458 | 1.387 | — | 🟢 0/949 (0.00%) | — | — | — | COM4 | 60 | ship 2026-12-17 09:17 |
-| [KaleidoscopeSmooth](shipping/profile_kaleidoscopesmooth_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopesmooth_architecture_teensy_2026-10-01.md) § ● | `fx_shader_draw`<br>worst: coupled-grid, 41.482 ms / 16 fps | 🟢 41.482 (4) | 65.251 | 🟢 30.314 (4) | 🟢 0/3825 (0.00%) | 🟢 0/4137 (0.00%) | +15,048 B | +8,624 B | COM4 | 240 | ship 2026-12-13 12:23<br>O3 2026-10-01 11:19 |
-| [KaleidoscopeHexBright](shipping/profile_kaleidoscopehexbright_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopehexbright_teensy_2026-08-26.md) § ● | `fx_shader_draw`<br>worst: hex-twin-wave, 41.383 ms / 16 fps | 🟢 41.383 (2) | 58.081 | 🟢 32.41 (3) | 🟢 0/1663 (0.00%) | 🟢 0/2368 (0%) | +14,520 B | +11,712 B | COM4 | 105 | ship 2026-12-13 12:26<br>O3 2026-08-26 03:14 |
-| [ForkFest](shipping/profile_forkfest_teensy_2026-12-17.md) ● | `ff_render` | 🟢 40.431 | 1.342 | — | 🟢 0/944 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-17 09:23 |
-| [GridWorms](shipping/profile_gridworms_teensy_2026-12-13.md) ● | `fx_shader_draw` | 🟢 38.127 | 53.211 | — | 🟢 0/945 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-13 11:27 |
-| [AlienBrain](shipping/profile_alienbrain_teensy_2026-12-13.md) / [O3](O3/profile_alienbrain_teensy_2026-08-26.md) § ● | `fx_shader_draw`<br>worst: alien-brain-2 → alien-brain-3, 37.790 ms / 16 fps | 🟢 37.790 (4) | 58.280 | 🟢 27.90 (5) | 🟢 0/3826 (0.00%) | 🟢 0/4768 (0%) | +14,560 B | +11,712 B | COM3 | 240 | ship 2026-12-13 11:13<br>O3 2026-08-26 02:24 |
-| [NeuralStorm](shipping/profile_neuralstorm_teensy_2026-12-17.md) § ● | `ns_trails`<br>Synapse, 37.236 ms / 16 fps | 🟢 37.236 (4) | 23.197 | — | 🟢 0/1136 (0.00%) | — | — | — | COM3 | 72 | ship 2026-12-17 09:17 |
-| [MobiusGrid](shipping/profile_mobiusgrid_teensy_2026-12-13.md) / [O3](O3/profile_mobiusgrid_teensy_2026-08-26.md) § ● | `fx_shader_draw`<br>worst: mobius-grid → mobius-grid-2, 33.112 ms / 16 fps | 🟢 33.112 (2) | 55.243 | 🟢 21.44 (3) | 🟢 0/1666 (0.00%) | 🟢 0/2688 (0%) | +13,448 B | +10,560 B | COM4 | 105 | ship 2026-12-13 11:44<br>O3 2026-08-26 01:30 |
-| [GridSpace](shipping/profile_gridspace_teensy_2026-12-13.md) / [O3](O3/profile_gridspace_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 33.067 | 47.102 | 🟢 25.39 | 🟢 0/944 (0.00%) | 🟢 0/1088 (0%) | +14,424 B | +11,712 B | COM3 | 60 | ship 2026-12-13 11:25<br>O3 2026-08-26 02:33 |
-| [HankinSolids](shipping/profile_hankinsolids_teensy_2026-12-16.md) / [O3](O3/profile_hankinsolids_teensy_2026-09-28.md) § ● | `hk_timeline_step`<br>worst: truncatedDodecahedron, 32.282 ms / 16 fps | 🟢 32.282 (18) | 19.801 | 🟢 32.865 (18) | 🟢 0/2703 (0.00%) | 🟢 0/4137 (0.00%) | +17,088 B | +2,144 B | COM4 | 170 | ship 2026-12-16 06:10<br>O3 2026-09-28 16:45 |
-| [Comets](shipping/profile_comets_teensy_2026-12-16.md) / [O3](O3/profile_comets_teensy_2026-08-26.md) § ● | `cm_draw_trail`<br>worst: 5, 30.311 ms / 16 fps | 🟢 30.311 (12) | 0.862 | 🟢 28.71 (13) | 🟢 0/1903 (0.00%) | 🟢 0/4128 (0%) | +15,432 B | +12,944 B | COM4 | 120 | ship 2026-12-16 07:39<br>O3 2026-08-26 02:02 |
-| [AlienOcean](shipping/profile_alienocean_teensy_2026-12-13.md) / [O3](O3/profile_alienocean_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 28.335 | 51.197 | 🟢 24.98 | 🟢 0/463 (0.00%) | 🟢 0/1088 (0%) | +13,648 B | +11,440 B | COM3 | 30 | ship 2026-12-13 11:16<br>O3 2026-08-26 02:28 |
-| [GnomonicStars](shipping/profile_gnomonicstars_teensy_2026-12-16.md) / [O3](O3/profile_gnomonicstars_teensy_2026-08-26.md) ● | `gn_draw_stars` | 🟢 28.145 | 15.389 | 🟢 26.29 | 🟢 0/929 (0.00%) | 🟢 0/1088 (0%) | +12,184 B | +11,104 B | COM3 | 60 | ship 2026-12-16 07:46<br>O3 2026-08-26 01:22 |
-| [Fishbowl](shipping/profile_fishbowl_teensy_2026-12-17.md) / [O3](O3/profile_fishbowl_teensy_2026-08-26.md) ● | `fish_build_vertices` | 🟢 27.782 | 1.558 | 🟢 21.29 | 🟢 0/942 (0.00%) | 🟢 0/1088 (0%) | — | — | COM3 | 60 | ship 2026-12-17 09:18<br>O3 2026-08-26 01:18 |
-| [CosmicEyeball](shipping/profile_cosmiceyeball_teensy_2026-12-13.md) / [O3](O3/profile_cosmiceyeball_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 26.928 | 45.690 | 🟢 22.97 | 🟢 0/942 (0.00%) | 🟢 0/1088 (0%) | +12,552 B | +10,320 B | COM4 | 60 | ship 2026-12-13 12:36<br>O3 2026-08-26 03:05 |
-| [AlienCore](shipping/profile_aliencore_teensy_2026-12-13.md) / [O3](O3/profile_aliencore_teensy_2026-08-26.md) ● | `fx_shader_draw` | 🟢 26.500 | 40.701 | 🟢 20.10 | 🟢 0/940 (0.00%) | 🟢 0/1088 (0%) | +13,648 B | +11,440 B | COM3 | 60 | ship 2026-12-13 11:20<br>O3 2026-08-26 02:30 |
-| [PetalFlow](shipping/profile_petalflow_teensy_2026-12-13.md) / [O3](O3/profile_petalflow_teensy_2026-08-26.md) ● | `pf_draw_rings` | 🟢 25.823 | 20.375 | 🟢 10.77 | 🟢 0/459 (0.00%) | 🟢 0/1088 (0%) | +22,272 B | +21,008 B | COM4 | 30 | ship 2026-12-13 11:46<br>O3 2026-08-26 01:32 |
-| [SphericalHarmonics](shipping/profile_sphericalharmonics_teensy_2026-12-13.md) / [O3](O3/profile_sphericalharmonics_teensy_2026-08-26.md) § ● | `sh_rasterize`<br>worst: mode 24 (l=4, m=4), 11.988 ms / 16 fps | 🟢 11.988 (24) | 19.914 | 🟢 11.70 (24) | 🟢 0/1535 (0.00%) | 🟢 0/3488 (0%) | +8,016 B | +6,400 B | COM4 | 96 | ship 2026-12-13 11:23<br>O3 2026-08-26 01:57 |
-
-● The December 17 PointRoute shipping refresh covers NeuralStorm, Galaxies, Fishbowl, ForkFest, HopfFibration and MindSplatter. Size comparisons with historical O3 captures are omitted for the refreshed rows.
-
-● CurlFlow was captured on 2026-12-16 over its 60-second show slot.
-
-● RiverStones was refreshed on 2026-12-14 (shipping) and 2026-12-15 (global O3).
-
-● ShapeShifter uses the December 17 capture. The December 16 review refresh covers IslamicStars, HankinSolids, Comets, DisplacementField and GnomonicStars. The remaining December 13 rows come from the two-board sweep. Knotwork uses its December 15 capture.
-
-Shipping results use each configured show duration from the shipping firmware. The denominator counts frames confirmed complete by that elapsed-time boundary. Each report gives the possible additional boundary frames and their measured costs.
-Setup frame 1 remains separate. Post-show capture padding is excluded from every
-peak, spill denominator, phase readout and per-preset table.
-A full cycle means the scheduled show slot; an additional wrap is not required.
-
-§ Shipping cyclers carry one aligned line per preset colour bucket, red first;
-(N) counts presets. Buckets include transitions and exclude setup frame 1.
-Per-preset cost spans and hold-window selection are in the linked reports.
+| [HyperLattice](shipping/profile_hyperlattice_teensy_2026-12-13.md) / [O3](O3/profile_hyperlattice_architecture_teensy_2026-10-01.md) | `hl_shader_draw` | 🟢 59.770 (Δ +0.022) | 48.468 | 🟢 36.975 (3) | 🟢 0/4806 (0.00%) | 🟢 0/2696 (0.00%) | +9,616 B | +4,912 B | COM4 | 300 | ship 2026-12-18<br>O3 2026-10-01 09:26 |
+| [HopfFibration](shipping/profile_hopffibration_teensy_2026-12-17.md) / [O3](O3/profile_hopffibration_teensy_2026-08-26.md) | `hf_render_trails` | 🟢 58.929 (Δ +0.082) | 2.633 | 🟢 46.52 | 🟢 0/966 (0.00%) | 🟢 0/1088 (0%) | — | — | COM4 | 60 | ship 2026-12-18<br>O3 2026-08-26 01:27 |
+| [AshCloud](shipping/profile_ashcloud_teensy_2026-12-13.md) / [O3](O3/profile_ashcloud_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 58.636 (Δ -2.681) | 97.871 | 🔴 79.81 | 🟢 0/966 (0.00%) | 🔴 544/544 (100%) | +16,608 B | +12,112 B | COM4 | 60 | ship 2026-12-18<br>O3 2026-08-26 02:45 |
+| [Involution](shipping/profile_involution_teensy_2026-12-13.md) | `fx_shader_draw` | 🟢 58.018 (Δ +0.173) | 105.725 | — | 🟢 0/966 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-18 |
+| [Knotwork](shipping/profile_knotwork_teensy_2026-12-15.md) | `fx_shader_draw` | 🟢 57.913 (Δ +0.015) | 91.443 | — | 🟢 0/2974 (0.00%) | — | — | — | COM3 | 186 | ship 2026-12-18 |
+| [Filigree](shipping/profile_filigree_teensy_2026-12-13.md) | `fx_shader_draw` | 🟢 57.615 (Δ +0.095) | 139.098 | — | 🟢 0/1254 (0.00%) | — | — | — | COM3 | 78 | ship 2026-12-18 |
+| [RiverStones](shipping/profile_riverstones_teensy_2026-12-14.md) / [O3](O3/profile_riverstones_teensy_2026-12-15.md) | `fx_shader_draw` | 🟢 57.033 (Δ +0.062) | 102.621 | 🟢 53.942 (2) | 🟢 0/1686 (0.00%) | 🟢 0/1669 (0.00%) | +36,936 B | +13,392 B | COM3 | 105 | ship 2026-12-18<br>O3 2026-12-15 08:01 |
+| [MeshFeedback](shipping/profile_meshfeedback_teensy_2026-12-13.md) / [O3](O3/profile_meshfeedback_teensy_2026-08-26.md) | `mf_feedback_flush` | 🟢 56.909 (Δ -0.013) | 37.877 | 🟢 58.32 (13) | 🟢 0/2902 (0.00%) | 🟢 0/6688 (0%) | +34,144 B | +21,776 B | COM3 | 181 | ship 2026-12-18<br>O3 2026-08-26 02:10 |
+| [CurlFlow](shipping/profile_curlflow_teensy_2026-12-16.md) / [O3](O3/profile_curlflow_teensy_2026-12-16.md) | `fx_shader_draw` | 🟢 56.861 (Δ +0.129) | 104.843 | 🟢 48.767 | 🟢 0/966 (0.00%) | 🟢 0/949 (0.00%) | +30,360 B | +9,120 B | COM3 | 60 | ship 2026-12-18<br>O3 2026-12-16 00:52 |
+| [ShapeShifter](shipping/profile_shapeshifter_teensy_2026-12-17.md) / [O3](O3/profile_shapeshifter_teensy_2026-09-25.md) | `ss_draw_all` | 🟢 56.696 (Δ +0.002) | 82.472 | 🟢 60.05 (9) | 🟢 0/4310 (0.00%) | 🟢 0/2457 (0.00%) | +29,288 B | +24,496 B | COM3 | 269 | ship 2026-12-18<br>O3 2026-09-25 07:29 |
+| [Millefiori](shipping/profile_millefiori_teensy_2026-12-13.md) | `fx_shader_draw` | 🟢 56.565 (Δ +0.106) | 95.862 | — | 🟢 0/966 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-18 |
+| [KaleidoscopeHexOil](shipping/profile_kaleidoscopehexoil_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopehexoil_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 56.536 (Δ -0.072) | 87.527 | 🟢 38.94 (3) | 🟢 0/1686 (0.00%) | 🟢 0/2208 (0%) | +13,456 B | +10,608 B | COM4 | 105 | ship 2026-12-18<br>O3 2026-08-26 02:49 |
+| [JewelMelt](shipping/profile_jewelmelt_teensy_2026-12-13.md) | `fx_shader_draw` | 🟢 55.337 (Δ +0.015) | 95.163 | — | 🟢 0/966 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-18 |
+| [IslamicStars](shipping/profile_islamicstars_teensy_2026-12-16.md) / [O3](O3/profile_islamicstars_teensy_2026-11-17.md) | `is_timeline_step` | 🟢 55.137 (Δ -0.089) | 21.502 | 🟢 57.095 (16) | 🟢 0/4894 (0.00%) | 🟢 0/4895 (0.00%) | +28,528 B | +9,456 B | COM4 | 306 | ship 2026-12-18<br>O3 2026-11-17 10:34 |
+| [MindSplatter](shipping/profile_mindsplatter_teensy_2026-12-17.md) / [O3](O3/profile_mindsplatter_architecture_teensy_2026-10-01.md) | `msp_draw_particles` | 🟢 54.963 (Δ +0.064) | 2.986 | 🟢 54.539 (8) | 🟢 0/1286 (0.00%) | 🟢 0/1736 (0.00%) | — | — | COM3 | 80 | ship 2026-12-18<br>O3 2026-10-01 09:22 |
+| [ForkFest](shipping/profile_forkfest_teensy_2026-12-17.md) | `ff_render` | 🟢 54.596 (Δ -6.944) | 7.691 | — | 🟢 0/966 (0.00%) | — | — | — | COM4 | 60 | ship 2026-12-18 |
+| [Raymarch](shipping/profile_raymarch_teensy_2026-12-13.md) / [O3](O3/profile_raymarch_teensy_2026-09-20.md) | `rm_shader_draw` | 🟢 54.550 (Δ -0.024) | 105.549 | 🟢 56.04 | 🟢 0/486 (0.00%) | 🟢 0/1736 (0.00%) | +12,568 B | +7,904 B | COM3 | 30 | ship 2026-12-18<br>O3 2026-09-20 23:07 |
+| [KaleidoscopeMelt](shipping/profile_kaleidoscopemelt_teensy_2026-12-13.md) | `fx_shader_draw` | 🟢 52.627 (Δ -0.008) | 88.745 | — | 🟢 0/966 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-18 |
+| [GridWarp](shipping/profile_gridwarp_teensy_2026-12-13.md) | `fx_shader_draw` | 🟢 52.440 (Δ +0.040) | 89.400 | — | 🟢 0/966 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-18 |
+| [ChromaticLichen](shipping/profile_chromaticlichen_teensy_2026-12-13.md) / [O3](O3/profile_chromaticlichen_architecture_teensy_2026-10-01.md) | `fx_shader_draw` | 🟢 52.362 (Δ +0.003) | 95.867 | 🟢 35.218 | 🟢 0/966 (0.00%) | 🟢 0/1096 (0.00%) | +15,264 B | +8,672 B | COM4 | 60 | ship 2026-12-18<br>O3 2026-10-01 09:51 |
+| [KaleidoscopeSmooth](shipping/profile_kaleidoscopesmooth_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopesmooth_architecture_teensy_2026-10-01.md) | `fx_shader_draw` | 🟢 51.557 (Δ +0.412) | 85.615 | 🟢 30.314 (4) | 🟢 0/3846 (0.00%) | 🟢 0/4137 (0.00%) | +15,048 B | +8,624 B | COM4 | 240 | ship 2026-12-18<br>O3 2026-10-01 11:19 |
+| [RingSpin](shipping/profile_ringspin_teensy_2026-12-13.md) / [O3](O3/profile_ringspin_teensy_2026-09-24.md) | `rs_draw_rings` | 🟢 50.731 (Δ -0.012) | 5.729 | 🟢 50.750 | 🟢 0/966 (0.00%) | 🟢 0/1087 (0.0%) | +15,400 B | +12,880 B | COM4 | 60 | ship 2026-12-18<br>O3 2026-09-24 20:18 |
+| [DreamBalls](shipping/profile_dreamballs_teensy_2026-12-13.md) / [O3](O3/profile_dreamballs_teensy_2026-08-26.md) | `db_timeline_step` | 🟢 50.638 (Δ -0.019) | 63.960 | 🟢 34.32 (11) | 🟢 0/3206 (0.00%) | 🟢 0/3648 (0%) | +26,896 B | +12,352 B | COM3 | 200 | ship 2026-12-18<br>O3 2026-08-26 02:19 |
+| [Iridescence](shipping/profile_iridescence_teensy_2026-12-13.md) | `fx_shader_draw` | 🟢 49.381 (Δ -0.040) | 99.336 | — | 🟢 0/966 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-18 |
+| [BZReactionDiffusion](shipping/profile_bzreactiondiffusion_teensy_2026-12-13.md) / [O3](O3/profile_bzreactiondiffusion_teensy_2026-08-26.md) | `bz_render` | 🟢 49.288 (Δ +0.027) | 116.593 | 🟢 48.65 | 🟢 0/966 (0.00%) | 🟢 0/2048 (0%) | +12,760 B | +10,224 B | COM4 | 60 | ship 2026-12-18<br>O3 2026-08-26 01:16 |
+| [MermaidSkin](shipping/profile_mermaidskin_teensy_2026-12-13.md) / [O3](O3/profile_mermaidskin_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 48.582 (Δ +0.068) | 81.820 | 🟢 54.55 | 🟢 0/966 (0.00%) | 🟢 0/1088 (0%) | +16,544 B | +11,952 B | COM4 | 60 | ship 2026-12-18<br>O3 2026-08-26 02:43 |
+| [GSReactionDiffusion](shipping/profile_gsreactiondiffusion_teensy_2026-12-13.md) / [O3](O3/profile_gsreactiondiffusion_teensy_2026-09-30.md) | `grd_render` | 🟢 47.660 (Δ +0.020) | 112.883 | 🔴 279.686 | 🟢 0/966 (0.00%) | 🔴 538/538 (100.00%) | +16,024 B | +10,832 B | COM4 | 60 | ship 2026-12-18<br>O3 2026-09-30 19:15 |
+| [KaleidoscopeFlowers](shipping/profile_kaleidoscopeflowers_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopeflowers_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 47.493 (Δ -0.192) | 76.950 | 🟢 33.38 (4) | 🟢 0/2774 (0.00%) | 🟢 0/4128 (0%) | +14,576 B | +11,712 B | COM3 | 173 | ship 2026-12-18<br>O3 2026-08-26 03:03 |
+| [KaleidoscopeHexBright](shipping/profile_kaleidoscopehexbright_teensy_2026-12-13.md) / [O3](O3/profile_kaleidoscopehexbright_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 45.821 (Δ -0.121) | 77.727 | 🟢 32.41 (3) | 🟢 0/1686 (0.00%) | 🟢 0/2368 (0%) | +14,520 B | +11,712 B | COM4 | 105 | ship 2026-12-18<br>O3 2026-08-26 03:14 |
+| [LiquidWindows](shipping/profile_liquidwindows_teensy_2026-12-13.md) | `fx_shader_draw` | 🟢 44.508 (Δ -0.022) | 77.333 | — | 🟢 0/966 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-18 |
+| [Galaxies](shipping/profile_galaxies_teensy_2026-12-17.md) | `gx_particle_step` | 🟢 44.437 (Δ -0.034) | 4.664 | — | 🟢 0/966 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-18 |
+| [DisplacementField](shipping/profile_displacementfield_teensy_2026-12-16.md) / [O3](O3/profile_displacementfield_teensy_2026-09-19.md) | `df_timeline_step` | 🟢 44.110 (Δ -0.145) | 20.516 | 🟢 57.45 | 🟢 0/1942 (0.00%) | 🟢 0/1088 (0%) | +25,856 B | +22,144 B | COM4 | 121 | ship 2026-12-18<br>O3 2026-09-19 22:19 |
+| [AlienBrain](shipping/profile_alienbrain_teensy_2026-12-13.md) / [O3](O3/profile_alienbrain_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 43.235 (Δ -0.230) | 73.947 | 🟢 27.90 (5) | 🟢 0/3846 (0.00%) | 🟢 0/4768 (0%) | +14,560 B | +11,712 B | COM3 | 240 | ship 2026-12-18<br>O3 2026-08-26 02:24 |
+| [GridWorms](shipping/profile_gridworms_teensy_2026-12-13.md) | `fx_shader_draw` | 🟢 42.287 (Δ -0.016) | 65.099 | — | 🟢 0/966 (0.00%) | — | — | — | COM3 | 60 | ship 2026-12-18 |
+| [MobiusGrid](shipping/profile_mobiusgrid_teensy_2026-12-13.md) / [O3](O3/profile_mobiusgrid_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 39.036 (Δ +0.057) | 68.762 | 🟢 21.44 (3) | 🟢 0/1686 (0.00%) | 🟢 0/2688 (0%) | +13,448 B | +10,560 B | COM4 | 105 | ship 2026-12-18<br>O3 2026-08-26 01:30 |
+| [AlienOcean](shipping/profile_alienocean_teensy_2026-12-13.md) / [O3](O3/profile_alienocean_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 37.206 (Δ +0.302) | 74.570 | 🟢 24.98 | 🟢 0/486 (0.00%) | 🟢 0/1088 (0%) | +13,648 B | +11,440 B | COM4 | 30 | ship 2026-12-18<br>O3 2026-08-26 02:28 |
+| [AlienCore](shipping/profile_aliencore_teensy_2026-12-13.md) / [O3](O3/profile_aliencore_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 36.076 (Δ -0.168) | 66.888 | 🟢 20.10 | 🟢 0/966 (0.00%) | 🟢 0/1088 (0%) | +13,648 B | +11,440 B | COM4 | 60 | ship 2026-12-18<br>O3 2026-08-26 02:30 |
+| [GridSpace](shipping/profile_gridspace_teensy_2026-12-13.md) / [O3](O3/profile_gridspace_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 35.633 (Δ -0.009) | 61.812 | 🟢 25.39 | 🟢 0/966 (0.00%) | 🟢 0/1088 (0%) | +14,424 B | +11,712 B | COM3 | 60 | ship 2026-12-18<br>O3 2026-08-26 02:33 |
+| [NeuralStorm](shipping/profile_neuralstorm_teensy_2026-12-17.md) | `ns_trails` | 🟢 34.525 (Δ +0.062) | 83.601 | — | 🟢 0/1158 (0.00%) | — | — | — | COM4 | 72 | ship 2026-12-18 |
+| [GnomonicStars](shipping/profile_gnomonicstars_teensy_2026-12-16.md) / [O3](O3/profile_gnomonicstars_teensy_2026-08-26.md) | `gn_draw_stars` | 🟢 32.277 (Δ -0.015) | 17.284 | 🟢 26.29 | 🟢 0/966 (0.00%) | 🟢 0/1088 (0%) | +12,184 B | +11,104 B | COM4 | 60 | ship 2026-12-18<br>O3 2026-08-26 01:22 |
+| [Comets](shipping/profile_comets_teensy_2026-12-16.md) / [O3](O3/profile_comets_teensy_2026-08-26.md) | `cm_draw_trail` | 🟢 32.011 (Δ -0.033) | 5.656 | 🟢 28.71 (13) | 🟢 0/1926 (0.00%) | 🟢 0/4128 (0%) | +15,432 B | +12,944 B | COM4 | 120 | ship 2026-12-18<br>O3 2026-08-26 02:02 |
+| [HankinSolids](shipping/profile_hankinsolids_teensy_2026-12-16.md) / [O3](O3/profile_hankinsolids_teensy_2026-09-28.md) | `hk_timeline_step` | 🟢 31.635 (Δ +0.014) | 22.852 | 🟢 32.865 (18) | 🟢 0/2726 (0.00%) | 🟢 0/4137 (0.00%) | +17,088 B | +2,144 B | COM4 | 170 | ship 2026-12-18<br>O3 2026-09-28 16:45 |
+| [CosmicEyeball](shipping/profile_cosmiceyeball_teensy_2026-12-13.md) / [O3](O3/profile_cosmiceyeball_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 29.058 (Δ -0.092) | 57.609 | 🟢 22.97 | 🟢 0/966 (0.00%) | 🟢 0/1088 (0%) | +12,552 B | +10,320 B | COM4 | 60 | ship 2026-12-18<br>O3 2026-08-26 03:05 |
+| [Fishbowl](shipping/profile_fishbowl_teensy_2026-12-17.md) / [O3](O3/profile_fishbowl_teensy_2026-08-26.md) | `fish_build_vertices` | 🟢 28.899 (Δ +0.064) | 3.561 | 🟢 21.29 | 🟢 0/966 (0.00%) | 🟢 0/1088 (0%) | — | — | COM4 | 60 | ship 2026-12-18<br>O3 2026-08-26 01:18 |
+| [PetalFlow](shipping/profile_petalflow_teensy_2026-12-13.md) / [O3](O3/profile_petalflow_teensy_2026-08-26.md) | `pf_draw_rings` | 🟢 25.769 (Δ -0.019) | 21.294 | 🟢 10.77 | 🟢 0/486 (0.00%) | 🟢 0/1088 (0%) | +22,272 B | +21,008 B | COM4 | 30 | ship 2026-12-18<br>O3 2026-08-26 01:32 |
+| [SphericalHarmonics](shipping/profile_sphericalharmonics_teensy_2026-12-13.md) / [O3](O3/profile_sphericalharmonics_teensy_2026-08-26.md) | `sh_rasterize` | 🟢 12.608 (Δ -0.002) | 22.435 | 🟢 11.70 (24) | 🟢 0/1542 (0.00%) | 🟢 0/3488 (0%) | +8,016 B | +6,400 B | COM4 | 96 | ship 2026-12-18<br>O3 2026-08-26 01:57 |
 
 ## Memory captures
 
@@ -166,7 +155,7 @@ captured 2026-09-27 22:25.
 
 ## HyperLattice shipping segment
 
-Current nine-preset shipping segment on COM4. The canonical
+Earlier nine-preset shipping-profile segment on COM4. The canonical
 [report](shipping/profile_hyperlattice_teensy_2026-12-13.md#per-preset-table) gives the observed entry buckets
 and validation diagnostics. The fixed-preset supplements below retain their
 historical source snapshots and do not describe current shipping performance.
@@ -274,7 +263,7 @@ Dynamo and Thrusters are also low-resolution only and have no report here.
 
 ## Temporal sampling comparison
 
-[GridSpace matched A/B](shipping/profile_gridspace_teensy_2026-10-17.md) preserves the historical same-source temporal-on/off measurements. Current shipping timing is in the canonical report above.
+[GridSpace matched A/B](shipping/profile_gridspace_teensy_2026-10-17.md) preserves the historical same-source temporal-on/off measurements. Current shipping timing is in the full-image table above.
 
 ## Palette-pattern recipe qualification
 
