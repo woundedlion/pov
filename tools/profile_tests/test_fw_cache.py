@@ -16,7 +16,7 @@ from test_profile_one import shell_function
 
 REPO = Path(__file__).resolve().parents[2]
 FW_CACHE = REPO / "tools" / "fw_cache.sh"
-PROFILE_ONE = REPO / "tools" / "profile_one.sh"
+PROFILE_ONE = REPO / "tools" / "profile_standalone_legacy.sh"
 
 FAKE_PIO = r"""#!/bin/bash
 if [ "$1" = --version ]; then echo "PlatformIO Core, version ${FAKE_PIO_VERSION:-6.1.19}"; exit 0; fi

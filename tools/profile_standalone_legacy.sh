@@ -77,10 +77,6 @@ while [ $# -gt 0 ]; do
     *) break;;
   esac
 done
-if [ "$MODE" = capture ]; then
-  echo 'Standalone captures are historical. Use profile_one.sh for full Phantasm profiling.' >&2
-  exit 2
-fi
 # Under set -e, `shift 4` on a short list would abort with no message.
 [ $# -ge 4 ] || usage
 EFFECT=$1; ENV=$2; SECONDS_ARG=$3; WINDOW=$4; shift 4
@@ -562,6 +558,10 @@ dry_run() {
 if [ "$MODE" = dry-run ]; then
   dry_run
   exit
+fi
+if [ "$MODE" = capture ]; then
+  echo 'Standalone captures are historical. Use profile_one.sh for full Phantasm profiling.' >&2
+  exit 2
 fi
 
 # Armed before the claim (release is a no-op without a token); INT/TERM exit

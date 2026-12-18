@@ -1268,7 +1268,7 @@ class FirmwareConstants(unittest.TestCase):
         effects = (REPO / "targets" / "effects.h").read_text(encoding="utf-8")
         fps = re.search(r"constexpr int HS_SHOW_FRAMES_PER_SECOND = (\d+);", effects)
         self.assertIsNotNone(fps)
-        for name in ("profile_one.sh", "profile_sweep.sh"):
+        for name in ("profile_standalone_legacy.sh", "profile_sweep.sh"):
             with self.subTest(script=name):
                 script = (REPO / "tools" / name).read_text(encoding="utf-8")
                 rate = re.search(r"^SHOW_FRAMES_PER_S=(\d+)$", script, re.M)
