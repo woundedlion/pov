@@ -20,7 +20,7 @@ class Qualification(unittest.TestCase):
         self.write(0)
         self.write(1)
 
-    def write(self, index, draw=59999, segment=0, frame=2, source="c", serial=None, row=None):
+    def write(self, index, draw=59999, segment=0, frame=2, source="c", serial=None, row=None, extra=""):
         row = index if row is None else row
         port = f"COM{index + 3}"
         path = self.root / f"full-sweep-{port}.log"
@@ -34,7 +34,7 @@ class Qualification(unittest.TestCase):
         code = source * 40
         payload = (f"profile selected index={row} segment={segment} role=standalone rows=2 rpm=480\n"
                    f"build idx={row} build=50 window=50 budget=100 margin=50 us\n"
-                   f"ft {draw} {frame}\n"
+                   f"ft {draw} {frame}\n{extra}"
                    f"build idx={1-row} build=30 window=40 budget=100 margin=60 us\n")
         path.write_text(payload + f"profile provenance: source_sha={code}\n"
                         f"profile provenance: phantasm_hex_sha256={hex_hash}\n"
@@ -43,7 +43,7 @@ class Qualification(unittest.TestCase):
             f"Phantasm firmware {hex_hash} from {code}\n"
             f"device: {port} serial={serial or index+1} location=usb\n"
             f"firmware: firmware.hex sha256={hex_hash}\n{payload}"
-            f"profile_capture: wrote {path.name} (4 lines)\n", encoding="utf-8")
+            f"profile_capture: wrote {path.name} ({len(payload.splitlines())} lines)\n", encoding="utf-8")
 
     def verify(self, fresh=False):
         return qualify.certificate(self.root, ["A", "B"], self.build, self.revision, fresh)
@@ -62,6 +62,18 @@ class Qualification(unittest.TestCase):
         self.assertFalse(self.verify()["passed"])
         self.write(0, draw=62501)
         self.assertEqual(self.verify()["spills"], 1)
+
+    def test_reports_cumulative_dma_overruns_and_rejects_counter_errors(self):
+        self.assertEqual(self.verify()["dma_overruns"], 0)
+        self.write(0, extra="overrun 1\noverrun 2\n")
+        self.write(1, extra="overrun 4\n")
+        result = self.verify()
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["dma_overruns"], 6)
+        self.assertEqual(result["boards"][0]["dma_overruns"], 2)
+        self.write(0, extra="overrun bad\n")
+        with self.assertRaisesRegex(ValueError, "DMA counter"):
+            self.verify()
 
     def test_missing_or_mixed_evidence(self):
         for options in (dict(frame=3), dict(segment=1), dict(source="d"), dict(serial=2), dict(row=1)):

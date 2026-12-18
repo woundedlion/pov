@@ -54,6 +54,7 @@ def inspect_log(path, roster, expected):
     require(hashes["hex"] == expected, f"{path}: captured firmware differs")
     builds = []
     draws = 0
+    overruns = 0
     for line in payload.splitlines():
         if line.startswith("build idx="):
             row = BUILD.fullmatch(line)
@@ -62,6 +63,10 @@ def inspect_log(path, roster, expected):
             require(window >= build > 0 and budget - window == margin and margin > 0,
                     f"{path}: setup margin invalid at row {idx}")
             builds.append((idx, margin))
+        if line.startswith("overrun"):
+            counter = re.fullmatch(r"overrun (\d+)", line)
+            require(counter is not None, f"{path}: malformed DMA counter")
+            overruns = max(overruns, int(counter[1]))
         if line.startswith("ft "):
             require(re.fullmatch(r"ft \d+ \d+", line), f"{path}: malformed draw")
             draws += 1
@@ -77,7 +82,7 @@ def inspect_log(path, roster, expected):
         results.append(dict(effect=slot.effect, index=index, frames=len(times), peak_us=peak,
                             frame=frame, p99_us=times[(99 * len(times) - 1) // 100], spills=slot.spills,
                             setup_us=slot.build_us, margin_us=margin, port=port))
-    return dict(source=source, port=port, serial=board[0][1], image=hashes,
+    return dict(source=source, port=port, serial=board[0][1], image=hashes, dma_overruns=overruns,
                 log_sha256=digest(path), receipt_sha256=digest(log), slots=results)
 
 
@@ -99,7 +104,9 @@ def certificate(directory, roster, build, revision, fresh=False):
             "incomplete or duplicated Phantasm roster")
     worst = max(rows, key=lambda row: row["peak_us"])
     spills = sum(row["spills"] for row in rows)
-    return dict(schema=1, passed=worst["peak_us"] < LIMIT_US and spills == 0,
+    overruns = sum(board["dma_overruns"] for board in boards)
+    return dict(schema=1, passed=worst["peak_us"] < LIMIT_US and spills == 0 and overruns == 0,
+                dma_overruns=overruns,
                 qualification_source=revision, build_source=build["commit"],
                 capture_source=first["source"], reused=not fresh, segment=0, rpm=480,
                 image={e: build[e + "_sha256"] for e in ARTIFACTS}, boards=boards,
@@ -174,7 +181,8 @@ def main():
         print("Build under test", revision, "capture source", result["capture_source"])
         print("PASS" if result["passed"] else "FAIL", build["hex_sha256"],
               result["effects"], "effects,", result["frames"], "frames,",
-              result["worst"], result["peak_us"], "us,", result["spills"], "spills")
+              result["worst"], result["peak_us"], "us,", result["spills"], "spills,",
+              result["dma_overruns"], "reported DMA overruns")
         return int(not result["passed"])
     except (OSError, ValueError, KeyError, StopIteration, subprocess.CalledProcessError) as exc:
         print(f"qualification failed: {exc}", file=sys.stderr)

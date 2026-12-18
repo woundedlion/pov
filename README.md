@@ -1323,7 +1323,8 @@ identical HEX. The JSON reports the checkout, cache build and original
 measurement revisions separately. It requires two distinct boards, segment
 0 at 480 RPM, complete disjoint playlist coverage, matching provenance and
 captured artifacts, contiguous live frames and positive setup margins.
-Every peak must be strictly below 60 ms and there must be zero spills.
+Every peak must be strictly below 60 ms with zero spills and no reported
+DMA overruns. The report sums each board’s highest cumulative overrun count.
 
 For changed firmware, validate the two sweep halves and their private
 cache copies before requesting device time.
