@@ -764,23 +764,11 @@ private:
                                     const math::Vector &direction,
                                     std::span<const uint16_t> near) const {
     using namespace tiling_edges_detail;
-    size_t first = 0;
-    float least = 2.0f;
-    for (size_t i = 0; i < near.size(); ++i) {
-      const float sine = math::dot(edge_at(near[i]).normal, direction);
-      if (sine * sine < least) {
-        least = sine * sine;
-        first = i;
-      }
-    }
-    if (near.empty())
-      return 4.0f;
-    float nearest =
-        edge_chord_squared(edge_at(near[first]), direction, vertices);
-    for (size_t i = 0; i < near.size(); ++i) {
-      const auto &edge = edge_at(near[i]);
+    float nearest = 4.0f;
+    for (uint16_t id : near) {
+      const auto &edge = edge_at(id);
       const float sine = math::dot(edge.normal, direction);
-      if (i != first && !beyond(sine * sine, nearest))
+      if (!beyond(sine * sine, nearest))
         nearest =
             std::min(nearest, edge_chord_squared(edge, direction, vertices));
     }
@@ -1133,43 +1121,46 @@ private:
   // Visits every cell of a grid in face, row, column order with the ascending
   // IDs of the edges that may come within reach of its center, a superset of
   // those that do. `edge_at` returns an edge ID's record. `cap_reach` bounds
-  // every row's `row_reach(face, row)`. Each face's ranges are sized by a
-  // counting pass, and a row visits runs of cells whose lists fit `work`.
+  // every row's `row_reach(face, row)`. A row visits runs of cells whose
+  // lists fit `work`.
   template <typename EdgeAt, typename RowReach, typename Visit>
   HS_FLASH_MEMBER __attribute__((flatten)) void
   sweep_cells(size_t edge_count, EdgeAt &&edge_at, int steps, float cap_reach,
               RowReach &&row_reach, Arena &lists, Arena &work,
               Visit &&visit) const {
-    ScratchScope transient(lists);
-    const size_t lists_mark = lists.get_offset();
+    ScratchScope transient(work);
+    const size_t words =
+        (work.get_capacity() - work.get_offset()) / sizeof(uint16_t);
+    // no death case: the budget test builds every admitted solid.
+    HS_CHECK(words > alignof(uint16_t), "sphere tiling: no sweep scratch");
+    const size_t bytes = (words - alignof(uint16_t)) * sizeof(uint16_t);
+    auto *storage =
+        static_cast<uint8_t *>(work.allocate(bytes, alignof(CellRange)));
     std::array<uint32_t, SphereTilingNarrowIndex::STEPS + 1> begin;
     std::array<uint32_t, SphereTilingNarrowIndex::STEPS + 1> starts;
     std::array<uint32_t, SphereTilingNarrowIndex::STEPS> next;
     const float step = 2.0f / steps;
     for (int face = 0; face < 6; ++face) {
-      size_t count = 0;
-      CellRange probe;
-      for (size_t id = 0; id < edge_count; ++id)
-        count += cell_range(edge_at(id), cap_reach + SWEEP_MARGIN, face, steps,
-                            probe);
-      lists.set_offset(lists_mark);
-      auto *ranges = lists.allocate_n<CellRange>(std::max<size_t>(count, 1));
-      const size_t hits = count;
-      count = 0;
-      for (size_t id = 0; id < edge_count && count < hits; ++id)
+      ScratchScope face_scope(lists);
+      Block face_block({storage, bytes});
+      Tail<CellRange> hits(face_block);
+      for (size_t id = 0; id < edge_count; ++id) {
+        CellRange range;
         if (cell_range(edge_at(id), cap_reach + SWEEP_MARGIN, face, steps,
-                       ranges[count]))
-          ranges[count++].edge = static_cast<uint16_t>(id);
-      ScratchScope face_scope(work);
+                       range)) {
+          range.edge = static_cast<uint16_t>(id);
+          hits.push(range);
+        }
+      }
+      const auto ranges = hits.commit();
+      const size_t count = ranges.size();
       const size_t slots = std::max<size_t>(count, 1);
-      auto *order = work.allocate_n<uint16_t>(slots);
-      auto *live = work.allocate_n<uint16_t>(slots);
-      auto *merged = work.allocate_n<uint16_t>(slots);
-      auto *spans = work.allocate_n<uint8_t>(2 * slots);
-      const size_t room =
-          (work.get_capacity() - work.get_offset()) / sizeof(uint16_t) -
-          alignof(uint16_t);
-      auto *row = work.allocate_n<uint16_t>(room);
+      auto *order = lists.allocate_n<uint16_t>(slots);
+      auto *live = lists.allocate_n<uint16_t>(slots);
+      auto *merged = lists.allocate_n<uint16_t>(slots);
+      auto *spans = lists.allocate_n<uint8_t>(2 * slots);
+      const auto row = face_block.free<uint16_t>();
+      const size_t room = row.size();
       // Ranges by first row, each row's in ascending edge order.
       std::fill_n(starts.begin(), steps + 1, 0u);
       for (size_t i = 0; i < count; ++i)
@@ -1232,8 +1223,7 @@ private:
           }
           for (int x = x0; x < x1; ++x)
             visit(face, x, y,
-                  std::span<const uint16_t>(row + (begin[x] - begin[x0]),
-                                            begin[x + 1] - begin[x]));
+                  row.subspan(begin[x] - begin[x0], begin[x + 1] - begin[x]));
           x0 = x1;
         }
       }
