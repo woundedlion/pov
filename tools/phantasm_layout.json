@@ -37,5 +37,25 @@
     {"zone": "warm", "anchor": "previous_end", "before": ["sample"], "after": ["liquid_bind", "iridescence_stage", "iridescence_register", "iridescence_init", "grid_stage", "grid_register", "grid_init", "scalar_family"]},
     {"zone": "warm", "anchor": "previous_end", "before": ["timed"], "after": ["liquid_init", "iridescence_bind", "grid_bind", "involution_register", "involution_bind"]},
     {"zone": "cold", "anchor": "previous_end", "before": ["liquid_bind", "liquid_init", "iridescence_stage", "iridescence_register", "iridescence_bind", "iridescence_init", "grid_stage", "grid_register", "grid_bind", "grid_init", "scalar_family", "involution_register", "involution_bind"], "after": ["timed", "sample"]}
-  ]
+  ],
+  "departure": {
+    "effect": "Knotwork",
+    "shared_shader": "AshCloud",
+    "inputs": {
+      "draw_column_times": ["ec00e1c5fdc68855712f937431004a94bc5535cf48ffea531cb9f9b719072a1a", 118, 2],
+      "draw_columns": ["a40e7cef8fc78c1ab7b166c9aa42969a7c0f3386dac9192aeddc2fafd24710d7", 192, 2],
+      "wave9": ["f5e89489c7633f33e2b39c13210aec8396f72fbcac7ab1f48a3559af021f60db", 416, 4],
+      "wave19": ["1018de670b57ef69cdf4c6f962dc4df925ac7250cbbb2fb5529ab71594e9d307", 440, 4],
+      "melt_column": ["f4e5236591fea50f4a0dc597bd775f3397886d0a403896ccbeacc80f422f9c39", 76, 4],
+      "melt_rows": ["bef7d7689e614f75d4fd0ea3849df85f0236bc480456614e685949b12a3d5597", 124, 4],
+      "shade_column_time": ["300620dc421d463d9fd1c3913789e4396a3f0bca032564e055e462bcd8e42b90", 128, 4],
+      "bind_shader": ["1d30a080c837d9a7d0c5501f8ae67086f984b636113c327e8fd5fe7fd23f4ce5", 240, 4],
+      "wave12": ["9d157567dd5308a911bf517e2b9fdf5a96a3c2fcb2f52d645b096afda4e9167b", 420, 4],
+      "melt_shader": ["88e25a9665b6288d0db24470de24585f0f055708bb68d02f090e835131782aac", 968, 4],
+      "prepare": ["faca32fb151492381efa6cdee8d3803bbc5ea2b927add4cb94682415196d8482", 30, 2],
+      "preset": ["10147393d02585d27dfe9bffb2106ff6e4bd1224a98dcf0f9439da236a482ed5", 1260, 4]
+    },
+    "bundle": ["draw_column_times", "draw_columns", "wave9", "wave19"],
+    "tail": ["melt_column", "melt_rows", "shade_column_time", "bind_shader", "wave12", "melt_shader", "prepare", "preset"]
+  }
 }

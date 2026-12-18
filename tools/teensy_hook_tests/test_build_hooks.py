@@ -518,7 +518,15 @@ class TestHotLayoutLink(unittest.TestCase):
         self.assertEqual(env["HS_HOT_LAYOUT_PROBE_OUTPUT"], ["-o", str(probe / "probe.elf")])
         self.assertEqual(env["HS_HOT_LAYOUT_PROBE_FLAGS"],
                          [f"-Wl,-Map,{probe / 'probe.map'}", f"-L{probe}"])
-        self.assertEqual(env["HS_HOT_LAYOUT_FINAL_FLAGS"], [f"-L{final}"])
+        self.assertEqual(env["HS_HOT_LAYOUT_FINAL_FLAGS"],
+                         [f"-L{final}", "-Wl,--stub-group-size=-1164008"])
+
+    def test_only_shipping_image_splits_the_veneer_bank(self):
+        env = FakeEnv(PIOENV="profile", BUILD_DIR=str(Path(".pio/build/profile")), PROJECT_DIR=str(REPO),
+                      LDSCRIPT_PATH="tools/phantasm.ld")
+        load_hook("teensy_hot_layout.py", env=env)
+        self.assertEqual(env["HS_HOT_LAYOUT_FINAL_FLAGS"],
+                         [f"-L{Path('.pio/build/profile/hot_layout/final')}"])
 
     def test_other_linker_scripts_keep_their_link(self):
         env = FakeEnv(PIOENV="holosphere", PROJECT_DIR=str(REPO),

@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import copy
 import heapq
 import hashlib
 import json
@@ -54,7 +55,7 @@ import struct
 import subprocess
 import sys
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import NamedTuple
 
@@ -570,6 +571,19 @@ class Program:
                     stack.append(iter(self.calls.get(callee, ())))
         return index
 
+    def count_budget(self, group: EffectHotSet) -> None:
+        """Split an effect's ranked list at the existing flash gate budget."""
+        total = 0
+        group.gated = []
+        group.overflow = []
+        for _, key in group.ranked:
+            size = self.by_key[key].size
+            if total + size <= GATED_BYTES:
+                group.gated.append(key)
+                total += size
+            else:
+                group.overflow.append(key)
+
     def hot_set(self, effect: str, driver: list[int]) -> EffectHotSet:
         """Placed members reachable from `effect`'s roots and `driver`."""
         result = EffectHotSet(effect)
@@ -588,14 +602,7 @@ class Program:
             result.order[key] = min(visit[function], result.order.get(key, visit[function]))
         result.ranked = sorted(((level, key) for key, level in rank.items()),
                                key=lambda item: (item[0], result.order[item[1]]))
-        total = 0
-        for _, key in result.ranked:
-            size = self.by_key[key].size
-            if total + size <= GATED_BYTES:
-                result.gated.append(key)
-                total += size
-            else:
-                result.overflow.append(key)
+        self.count_budget(result)
         return result
 
     def warm(self, hot_sets: dict[str, EffectHotSet],
@@ -1248,7 +1255,8 @@ def load_alignments(tools: Toolchain, keys: set[tuple[Origin, str]],
 
 def group_sampling_callbacks(program: Program, hot_sets: dict[str, EffectHotSet],
                              order: list[tuple[Origin, str] | int],
-                             alignments: dict[tuple[Origin, str], int], start: int) -> None:
+                             alignments: dict[tuple[Origin, str], int], start: int,
+                             *, trailing: str = "") -> None:
     """Keep repeated sample callbacks together and move optional work to an edge.
 
     The caller of Ornament is inactive on unornamented holds. Prefer putting
@@ -1311,12 +1319,18 @@ def group_sampling_callbacks(program: Program, hot_sets: dict[str, EffectHotSet]
                 cursor = begin + size
             return len(stubs - covered)
 
-        order[left:right] = max((group, common + optional, optional + common), key=overlap)
+        # A qualified full-image recipe can preserve the measured edge when
+        # new departure code changes the probe's veneer locations.
+        if effect == trailing and overlap(common + optional) >= 0:
+            order[left:right] = common + optional
+        else:
+            order[left:right] = max((group, common + optional, optional + common), key=overlap)
 
 
 def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
                          order: list[tuple[Origin, str] | int],
-                         alignments: dict[tuple[Origin, str], int], start: int) -> None:
+                         alignments: dict[tuple[Origin, str], int], start: int,
+                         *, measured: str = "") -> None:
     """Keep a private shared shader behind the alternatives it does not execute.
 
     A gap filled with ungated work can separate two shader specializations.
@@ -1369,7 +1383,7 @@ def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
             lines = lines_of(_align(cursor, alignments[shader]), program.by_key[shader].size)
             return len(stubs & {line % CACHE_SETS for line in lines})
 
-        if conflicts(candidate) >= conflicts(order[gap:right]):
+        if effect != measured and conflicts(candidate) >= conflicts(order[gap:right]):
             continue
         trial = order[:gap] + candidate + order[right:]
         cursor = start
@@ -1508,6 +1522,95 @@ def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, st
     return result["hot"], result["warm"], result["cold"], "applied"
 
 
+def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase):
+    """Plan a steady path first and pack measured departure blocks separately."""
+    owners = {}
+    for groups in (hot_sets, warm_sets):
+        for effect, group in groups.items():
+            for _, key in group.ranked:
+                owners.setdefault(key, set()).add(effect.partition(".")[0])
+
+    indexed = {}
+    for s in program.sections:
+        if s.output == FLASH_OUTPUT and s.key in alignments:
+            fingerprint = hashlib.sha256(input_name(s.key).encode()).hexdigest()
+            indexed[fingerprint] = s.key if fingerprint not in indexed else None
+    keys = {}
+    for label, (digest, size, alignment) in phase["inputs"].items():
+        key = indexed.get(digest)
+        if (not key or program.by_key[key].size != size or alignments[key] != alignment
+                or owners.get(key, set()) - {phase["effect"]}):
+            raise RecipeDrift(f"{label}: changed departure input")
+        keys[label] = key
+    if sorted(phase["bundle"] + phase["tail"]) != sorted(keys) or len(set(keys.values())) != len(keys):
+        raise LayoutError("departure recipe must use each input once")
+    bundle = [keys[name] for name in phase["bundle"]]
+    tail = [keys[name] for name in phase["tail"]]
+    detached = set(keys.values())
+    if not bundle or not tail:
+        raise LayoutError("empty departure placement")
+    head = bundle[0]
+
+    def steady_groups(groups):
+        result = {}
+        for name, group in groups.items():
+            ranked = [(n, k) for n, k in group.ranked if k not in detached]
+            retained = [k for k in group.gated if k not in detached]
+            result[name] = replace(group, ranked=ranked, gated=retained)
+            if name == phase["effect"] and groups is hot_sets:
+                program.count_budget(result[name])
+        return result
+
+    # Leave the actual closures intact. Only the ranking pass uses the steady
+    # subset. The final link gate re-walks all paths including departures.
+    hot = steady_groups(hot_sets)
+    timed = steady_groups(warm_sets)
+    planning = copy.copy(program)
+    align = alignments.copy()
+    # The filler search handles a contiguous block as one aligned input.
+    align[head] = max(alignments[k] for k in bundle)
+    extent = planned_end(program, bundle, alignments, 0)
+    planning.by_key = program.by_key.copy()
+    planning.by_key[head] = replace(program.by_key[head], size=extent)
+    planning.sections = [planning.by_key[head] if s.key == head else s
+                         for s in program.sections if s.key not in detached or s.key == head]
+    order, warm_order = plan_layout(planning, hot, [k for k in warm if k not in detached],
+                                    timed, align, start)
+    group_sampling_callbacks(planning, hot, order, align, start, trailing=phase["effect"])
+    group_shared_shaders(planning, hot, order, align, start, measured=phase["shared_shader"])
+    order, warm_order, cold, status = apply_recipe(planning, hot, timed, order, warm_order, align, start)
+    if status != "applied" or order.count(head) != 1:
+        raise RecipeDrift(f"departure placement unavailable: {status}")
+    i = order.index(head)
+    previous = planned_end(program, order[:i], alignments, start)
+    gap = _align(previous, align[head]) - previous
+    if gap:
+        bundle.insert(0, gap)
+    if planned_end(program, bundle, alignments, previous) != planned_end(
+            planning, [head], align, previous):
+        raise RecipeDrift("departure bundle changed extent")
+    order[i:i + 1] = bundle
+    return order, warm_order + tail, cold, "applied with separate departure placement"
+
+
+def measured_order(program, hot_sets, warm_sets, warm, alignments, start):
+    reason = ""
+    if any(_basename(s.origin.path) == "Phantasm.ino.cpp.o" for s in program.sections):
+        try:
+            policy = json.loads(Path(__file__).with_name("phantasm_layout.json").read_text(encoding="utf-8"))
+            phase = policy.get("departure")
+            if phase and phase["effect"] in hot_sets:
+                return phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase)
+        except RecipeDrift as exc:
+            reason = f", departure not applied, requalify: {exc}"
+        except (KeyError, TypeError, IndexError, ValueError) as exc:
+            raise LayoutError(f"invalid departure recipe: {exc}") from exc
+    order, warm_order = plan_layout(program, hot_sets, warm, warm_sets, alignments, start)
+    group_sampling_callbacks(program, hot_sets, order, alignments, start)
+    group_shared_shaders(program, hot_sets, order, alignments, start)
+    hot, timed, cold, status = apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, start)
+    return hot, timed, cold, status + reason
+
 
 def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
                fragment: str, root: str) -> None:
@@ -1524,11 +1627,8 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
                   and s.name.startswith((".text.hot", ".text.unlikely"))}
     alignments = load_alignments(tools, placeable | set(warm), root)
     warm_sets = program.warm_sets(effects, warm, hot_sets)
-    order, warm_order = plan_layout(program, hot_sets, warm, warm_sets, alignments, start)
-    group_sampling_callbacks(program, hot_sets, order, alignments, start)
-    group_shared_shaders(program, hot_sets, order, alignments, start)
-    order, warm_order, cold, status = apply_recipe(
-        program, hot_sets, warm_sets, order, warm_order, alignments, start)
+    order, warm_order, cold, status = measured_order(
+        program, hot_sets, warm_sets, warm, alignments, start)
     Path(fragment).with_name("recipe.txt").write_text(status + "\n", encoding="utf-8")
     print(f"[hot-layout] Phantasm recipe: {status}")
     end = planned_end(program, order, alignments, start)

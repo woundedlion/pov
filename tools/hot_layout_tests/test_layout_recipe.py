@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -84,6 +85,37 @@ class Recipe(unittest.TestCase):
         self.assertEqual(result[0], self.zones["hot"])
         self.assertEqual(result[2], [])
         self.assertIn("requalify", result[3])
+
+    def phase(self):
+        self.policy["departure"] = dict(
+            effect="Alpha", shared_shader="Beta",
+            inputs={k: vals[:3] for k, vals in self.policy["inputs"].items()},
+            bundle=["b", "a"], tail=["c"])
+        return self.policy["departure"]
+
+    def test_departure_expansion_preserves_alignment_and_original_gate(self):
+        a, b, c = self.keys.values()
+        phase = self.phase()
+        group = hl.EffectHotSet("Alpha", [(0, a), (0, b), (1, c)], [a, b, c])
+        self.program.count_budget = lambda g: hl.Program.count_budget(self.program, g)
+        with mock.patch.object(hl, "plan_layout", return_value=([b], [])) as plan, \
+                mock.patch.object(hl, "apply_recipe", return_value=([b], [], [], "applied")):
+            result = hl.phase_order(self.program, {"Alpha": group}, {}, [], self.align, 4, phase)
+        self.assertEqual(result[:3], ([4, b, a], [c], []))
+        self.assertEqual(group.gated, [a, b, c])
+        self.assertEqual(plan.call_args.args[1]["Alpha"].gated, [])
+        self.assertEqual(self.program.by_key[b].size, 4)
+        self.assertEqual(self.align[b], 4)
+
+    def test_departure_rejects_shared_or_repeated_sections(self):
+        a = self.keys["a"]
+        other = hl.EffectHotSet("Other", [(0, a)], [a])
+        phase = self.phase()
+        with self.assertRaises(hl.RecipeDrift):
+            hl.phase_order(self.program, {"Other": other}, {}, [], self.align, 0, phase)
+        phase["tail"] = ["a"]
+        with self.assertRaises(hl.LayoutError):
+            hl.phase_order(self.program, {}, {}, [], self.align, 0, phase)
 
     def test_checked_in_order_is_a_permutation(self):
         policy = json.loads((TOOLS / "phantasm_layout.json").read_text(encoding="utf-8"))
