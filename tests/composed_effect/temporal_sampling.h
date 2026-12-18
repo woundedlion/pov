@@ -402,7 +402,12 @@ inline void test_composed_departure_motion() {
         if (index < 4) {
           if (step <= 2 && frozen)
             HS_EXPECT_TRUE(pixels == arm);
-          if (step == handoff || step == handoff + 1 || step == 3) {
+          const bool crumble =
+              std::holds_alternative<Segue::Preset::Crumble>(edge);
+          const int arrival_probe =
+              handoff + (crumble ? std::max(1, (duration - handoff) / 2) : 1);
+          if (step == handoff || step == arrival_probe || step == 3 ||
+              step == duration) {
             const bool black =
                 std::all_of(pixels.begin(), pixels.end(),
                             [](Pixel pixel) { return pixel == Pixel{}; });

@@ -1070,21 +1070,40 @@ inline void check_preset_bank(const JsonValue &document,
               (segue->text == "FADE" &&
                std::holds_alternative<Segue::Preset::Fade>(departure)) ||
               (segue->text == "COLLAPSE" &&
-               std::holds_alternative<Segue::Preset::Collapse>(departure)));
+               std::holds_alternative<Segue::Preset::Collapse>(departure)) ||
+              (segue->text == "CRUMBLE" &&
+               std::holds_alternative<Segue::Preset::Crumble>(departure)) ||
+              (segue->text == "MELT" &&
+               std::holds_alternative<Segue::Preset::Melt>(departure)));
         }
         HS_EXPECT_EQ(segue && segue->text == "SNAP" ? 0.0 : duration->number,
                      static_cast<double>(Segue::Preset::frames(departure)));
-        if (const auto *lerp = std::get_if<Segue::Preset::Lerp>(&departure)) {
+        if (Segue::Preset::polar(departure)) {
+          const bool crumble =
+              std::holds_alternative<Segue::Preset::Crumble>(departure);
+          const auto *control = edge.find(crumble ? "noise" : "viscosity");
+          const float expected_control =
+              control ? static_cast<float>(control->number)
+                      : (crumble ? Segue::Preset::Crumble{}.noise
+                                 : Segue::Preset::Melt{}.viscosity);
+          HS_EXPECT_EQ(Segue::Preset::polar_control(departure),
+                       expected_control);
+          const auto *freeze = edge.find("freeze_outgoing");
+          HS_EXPECT_EQ(Segue::Preset::freezes_outgoing(departure),
+                       !freeze || freeze->boolean);
+        }
+        if (!std::holds_alternative<Segue::Preset::Snap>(departure)) {
           const auto *easing = edge.find("easing");
           EasingFn expected = nullptr;
           if (easing && easing->text == "LINEAR")
             expected = math::ease_linear;
           else if (easing && easing->text == "EASE_IN_OUT_SIN")
             expected = math::ease_in_out_sin;
-          HS_EXPECT_TRUE(expected && lerp->easing);
-          if (expected && lerp->easing)
+          const auto actual = Segue::Preset::easing(departure);
+          HS_EXPECT_TRUE(expected && actual);
+          if (expected && actual)
             for (float t : {0.25f, 0.75f})
-              HS_EXPECT_EQ(lerp->easing(t), expected(t));
+              HS_EXPECT_EQ(actual(t), expected(t));
         }
       }
     }
