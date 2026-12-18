@@ -11,6 +11,8 @@ The [Knotwork cycling segue trial](phantasm-knotwork-cycling-2026-12-18.md)
 measured the restored Collapse, Crumble and Melt cycle on all four segments.
 It exceeded the 60 ms target on every segment.
 
+The [cycling Knotwork full-image sweep](phantasm-full-image-2026-12-18-bea384e3a.md) measured 58.690 ms across Knotwork's four standalone segments. The complete candidate sweep peaked at 66.589 ms in MindSplatter and did not qualify.
+
 Recorded capture revisions retain their original IDs. The
 [source revision crosswalk](source_revisions.json) preserves each one-to-one
 metadata rewrite in `current_commit`. For a published-branch source tree, use
