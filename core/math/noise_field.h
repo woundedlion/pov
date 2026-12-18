@@ -493,8 +493,8 @@ HS_O3_FN inline math::Vector sample_curl_tangent(const FastNoiseLite &noise,
  * @return The unit point reached after that arc.
  * @details Arcs up to π use math::poly_sincosf_0_pi; longer arcs use libm.
  */
-inline math::Vector sphere_exp_map(const math::Vector &v,
-                                   const math::Vector &tangent) {
+HS_HOT_FLASH_MEMBER inline math::Vector
+sphere_exp_map(const math::Vector &v, const math::Vector &tangent) {
   const float distance = tangent.length();
   if (distance == 0.0f)
     return v;
