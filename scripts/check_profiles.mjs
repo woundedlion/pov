@@ -297,7 +297,7 @@ function checkCount(text, pattern, expected, subject, errors) {
 }
 
 async function fullImageTable(index, profilesDir, roster, errors) {
-  const capture = /\]\((phantasm-full-image-(\d{4}-\d{2}-\d{2})\.csv)\)/.exec(index);
+  const capture = /\]\((phantasm-full-image-(\d{4}-\d{2}-\d{2})(?:-[0-9a-f]{7,40})?\.csv)\)/.exec(index);
   if (!capture) return '';
   const [, file, date] = capture;
   const table = index.split(/\r?\n\r?\n/).find(block =>
