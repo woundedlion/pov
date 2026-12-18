@@ -336,6 +336,56 @@ inline void test_shader_polar_segments() {
     }
 }
 
+/** @brief Clipped Crumble taps match a full source scan at every band edge. */
+inline void test_shader_crumble_splat() {
+  constexpr int W = 32, H = 24;
+  constexpr float CUTOFF = Filter::Screen::SPLAT_TAP_CUTOFF;
+  StubEffect fx(W, H);
+  fx.set_margin(0);
+  const auto source = [](int x, int y) {
+    return Pixel(x * 2000, y * 2700, (x + y) * 1000);
+  };
+  for (bool incoming : {false, true})
+    for (float noise : {0.0f, 0.65f, 1.0f})
+      for (int step = 1; step < 40; ++step) {
+        HS_CONTEXT(incoming ? "arrival" : "departure", int(noise * 100), step);
+        const Scan::CrumbleRows<W, H> rows(step / 40.0f, noise, 91u, incoming);
+        fx.set_clip(0, H, 0, W);
+        {
+          Canvas canvas(fx);
+          Pipeline<W, H> terminal;
+          for (int x = 0; x < W; ++x)
+            for (int y = H - 1; y >= 0; --y) {
+              const float destination = rows.landing(x, y);
+              if (destination >= H)
+                continue;
+              auto taps = Filter::Screen::splat_taps<W, H>(x, destination);
+              if (!incoming && math::DisplayGeometry<H>::HAS_SOUTH_POLE) {
+                taps.y0_physical &= taps.y0 != H - 1;
+                taps.y1_physical &= taps.y1 != H - 1;
+              }
+              terminal.plot_taps(canvas, taps, source(x, y), 1.0f, CUTOFF);
+            }
+        }
+        fx.advance_display();
+        std::array<Pixel, W * H> reference;
+        std::copy_n(fx.display_buffer(), W * H, reference.begin());
+        for (int first = 0; first < H; first += H / 4) {
+          fx.set_clip(first, first + H / 4, 0, W);
+          {
+            Canvas canvas(fx);
+            for (int x = 0; x < W; ++x)
+              rows.crumble_column(canvas, x,
+                                  [&](int y) { return source(x, y); });
+            for (int y = first; y < first + H / 4; ++y)
+              for (int x = 0; x < W; ++x)
+                HS_EXPECT_TRUE(canvas(x, y) == reference[y * W + x]);
+          }
+          fx.advance_display();
+        }
+      }
+}
+
 /** @brief Northern grains cover southern ones even when the source is black. */
 inline void test_shader_crumble_coverage() {
   constexpr int W = 16, H = 16;

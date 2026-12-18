@@ -374,6 +374,11 @@ protected:
     /** @return Whether the source interval must remain open. */
     bool holding() const { return active && freeze_outgoing && !adopted; }
 
+    /** @return Whether Crumble is holding the target pose during arrival. */
+    bool holding_arrival() const {
+      return active && freeze_outgoing && polar && !melt && adopted;
+    }
+
     /** @return Local clock for either polar fall, otherwise zero. */
     float descent() const { return active && polar ? eased : 0.0f; }
   };
@@ -555,7 +560,7 @@ protected:
     return false;
   }
 
-  /** @brief Drives the unadopted departure at fixed simulation time.
+  /** @brief Drives transition progress at fixed simulation time.
    * @param canvas Current draw buffer. */
   HS_FLASH_MEMBER void step_frozen(Canvas &canvas) {
     const uint16_t before = transition.elapsed_frames;

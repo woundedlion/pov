@@ -248,6 +248,73 @@ struct LayeredColor {
   float coordinate; ///< Foreground palette coordinate.
 };
 
+/** @brief Shares the layer mappings and crossing weights of both endpoints.
+ * @param sample Field carrying one or two underlays.
+ * @param a Retained opaque palette.
+ * @param b Current opaque palette and shared mapping.
+ * @param fraction Weight of the current palette.
+ * @return Endpoint composites interpolated at the column time. */
+HS_HOT_FLASH_MEMBER inline Color4
+shade_opaque_pair(const LayeredFieldSample &sample,
+                  const GeneratedPaletteState &a,
+                  const GeneratedPaletteState &b, float fraction) {
+  const auto top = map_layer(sample.value, b);
+  const auto under = map_layer(sample.under_value(), b);
+  const bool equal = sample.top_z_blend_q16 < 65535u;
+  float alpha = sample.coverage * top.alpha;
+  Pixel previous =
+      alpha > 0.0f ? a.palette->get_color(top.coordinate) : Pixel{};
+  const bool blend = a.palette != b.palette;
+  Pixel current =
+      blend && alpha > 0.0f ? b.palette->get_color(top.coordinate) : Pixel{};
+  // Each layer has the same coverage at both endpoints. Quantize the
+  // straight-alpha weight once, then interpolate the two RGB pairs separately.
+  const auto add = [&](float value, float amount,
+                       bool equal_height) HS_HOT_FLASH_MEMBER {
+    if (amount <= 0.0f)
+      return;
+    float upper = alpha;
+    float lower = amount * (1.0f - alpha);
+    if (equal_height) {
+      const float z = sample.top_z_blend();
+      upper = alpha * (1.0f - 0.5f * (1.0f - z) * amount);
+      lower = amount * (1.0f - 0.5f * (1.0f + z) * alpha);
+    }
+    alpha = upper + lower;
+    if (alpha <= 1.0e-6f) {
+      previous = current = Pixel{};
+      alpha = 0.0f;
+      return;
+    }
+    const uint16_t weight = frac_to_q16(upper / alpha);
+    previous = a.palette->get_color(value).lerp16(previous, weight);
+    if (blend)
+      current = b.palette->get_color(value).lerp16(current, weight);
+  };
+  bool done = alpha >= 1.0f && !equal;
+  if (!done) {
+    const float trans = crossing_transmission(sample.coverage, top.alpha,
+                                              sample.under_transmission());
+    const float opacity = sample.under_coverage() * trans * under.alpha;
+    if (opacity > 0.0f) {
+      add(under.coordinate, opacity, equal && sample.coverage > 0.0f);
+      done = alpha >= 1.0f && (!equal || sample.coverage > 0.0f);
+    }
+  }
+  if (sample.has_underlay2() && !done) {
+    const float t0 = crossing_transmission(sample.coverage, top.alpha,
+                                           sample.under2_trans0());
+    const float t1 = crossing_transmission(sample.under_coverage(), under.alpha,
+                                           sample.under2_trans1());
+    const auto other = map_layer(sample.under2_value(), b);
+    add(other.coordinate, sample.under2_coverage() * t0 * t1 * other.alpha,
+        equal && sample.coverage <= 0.0f);
+  }
+  return Color4(blend ? previous.lerp16(current, frac_to_q16(fraction))
+                      : previous,
+                alpha);
+}
+
 /** @brief Maps a two- or three-layer field sample to a composited color
  *         and its palette coordinate.
  * @param sample Layered field sample with positive underlay coverage.

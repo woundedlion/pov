@@ -9,7 +9,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <cstdint>
+#include <functional>
+#include <type_traits>
 #include "core/math/pixel_mapping.h"
 #include "core/math/scalar_noise.h"
 #include "core/pattern/polar_noise.h"
@@ -33,7 +36,8 @@ template <int W, int H> struct MeltRows {
    * @param control Viscosity in [0, 1].
    * @param edge_seed Preset edge hash.
    * @param entering Whether the new image is arriving. */
-  MeltRows(float t, float control, uint32_t edge_seed, bool entering = false)
+  HS_SIZE_FLASH_MEMBER MeltRows(float t, float control, uint32_t edge_seed,
+                                bool entering = false)
       : time(t), viscosity(control), seed(edge_seed), incoming(entering) {
     const float q = t * t * (1.0f - 0.75f * control * (1.0f - t));
     // Bias travel toward the equator, where gravity is tangent to the
@@ -47,11 +51,12 @@ template <int W, int H> struct MeltRows {
    * @param u Longitude in turns.
    * @param key Seed for this scale.
    * @return Smooth variations without a seam at the first column. */
-  template <int N> static float wave(float u, uint32_t key) {
+  template <int N>
+  HS_HOT_FLASH_MEMBER static float wave(float u, uint32_t key) {
     const float p = N * u;
     const int i = static_cast<int>(p);
     const float f = p - i;
-    const auto point = [&](int k) {
+    const auto point = [&](int k) HS_HOT_INLINE {
       return 2.0f * math::hash01(k % N, key) - 1.0f;
     };
     const float a = point(i + N - 1), b = point(i), c = point(i + 1),
@@ -131,7 +136,7 @@ template <int W, int H> struct MeltRows {
     const float h = body + mix * (detail - body);
     const float heat = wave<12>(u, seed ^ 0x68e31da4u);
     const float phase = 0.72f * travel * travel * (3.0f - 2.0f * travel);
-    const auto round_tip = [](float v) {
+    const auto round_tip = [](float v) HS_SIZE_FLASH_MEMBER {
       v = std::clamp(1.65f * v, -1.0f, 1.0f);
       return v * (1.5f - 0.5f * v * v);
     };
@@ -140,6 +145,88 @@ template <int W, int H> struct MeltRows {
     const float lag = spread * (early + phase * (late - early)) * (H - 1);
     const float front = travel * (H - 1) + lag;
     return {front, incoming ? H - 1 - front : -front, lag, incoming};
+  }
+};
+
+/** @brief Frozen source pixels on one four-segment drawing buffer.
+ * @details The display and its one-row render margin occupy 73 rows.
+ * The other 71 hold a 146-column strip of 137 source rows and a validity
+ * bitmap. The remaining seven source rows are always shaded on demand.
+ * Never retain the drawing pointer past the Canvas lifetime. */
+struct FrozenGrains {
+  static constexpr int COLUMNS = 146; ///< One arm and both margin columns.
+  static constexpr int ROWS = 137;    ///< Cached source rows.
+  static constexpr int COUNT = COLUMNS * ROWS;  ///< Pixel slots.
+  static constexpr int BYTES = (COUNT + 7) / 8; ///< Validity bytes.
+  static_assert(COUNT * sizeof(Pixel) + BYTES <= 71 * 288 * sizeof(Pixel));
+  Pixel *pixels = nullptr; ///< Null if this canvas cannot retain a strip.
+  int x0 = 0;              ///< First render column, wrapped.
+  int y0 = 0;              ///< First cached source row.
+
+  /** @return Validity bits following the last pixel. */
+  HS_HOT_INLINE unsigned char *bits() const {
+    return reinterpret_cast<unsigned char *>(pixels + COUNT);
+  }
+
+  /** @param x Display column.
+   * @return Slot of its first cached row. */
+  HS_HOT_INLINE int column(int x) const {
+    const int dx = x - x0;
+    return (dx < 0 ? dx + 288 : dx) * ROWS;
+  }
+
+  /** @brief Seeds the strip with the ordinary unwarped departure draw.
+   * @param canvas Drawing buffer before its opposite half is restored. */
+  HS_FLASH_MEMBER void seed(Canvas &canvas) const {
+    if (!pixels)
+      return;
+    const int begin = canvas.clip().render_y_start();
+    const int end = canvas.clip().render_y_end();
+    const auto *frame = canvas.data();
+    for (int i = 0; i < COLUMNS; ++i) {
+      const int x = (x0 + i) % 288;
+      for (int y = begin; y < end; ++y) {
+        const int k = i * ROWS + y - y0;
+        pixels[k] = frame[y * 288 + x];
+        bits()[k / 8] |= 1u << (k % 8);
+      }
+    }
+  }
+};
+
+/** @brief Identity of the two acquired back-buffer strips.
+ * @details Canvas opens alternate buffers. Keys include the transition,
+ * phase, arm and latitude band, so repeated or changed clips reinitialize
+ * their own strips. A discontinuity invalidates both keys. */
+struct FrozenGrainKeys {
+  uint32_t keys[2]{}; ///< Identifies the contents of each back buffer.
+
+  /** @brief Claims storage entirely outside the current render rows.
+   * @param canvas Acquired back buffer.
+   * @param serial Transition identifier.
+   * @param incoming Whether the incoming pose is frozen.
+   * @return Empty unless this is an exact half-turn quadrant. */
+  HS_FLASH_MEMBER FrozenGrains acquire(Canvas &canvas, uint16_t serial,
+                                       bool incoming) {
+    auto &key = keys[canvas.frame_number() & 1];
+    const auto &c = canvas.clip();
+    if (!canvas.fixed_display_band() || !canvas.keeps_stale_pixels() ||
+        c.w != 288 || c.h != 144 || c.margin != 1 ||
+        (c.y_start != 0 && c.y_start != 72) || c.y_end != c.y_start + 72 ||
+        (c.x_start != 0 && c.x_start != 144) || c.x_end != c.x_start + 144) {
+      key = 0;
+      return {};
+    }
+    const bool south = c.y_start != 0;
+    FrozenGrains strip{canvas.data() + (south ? 0 : 73 * 288),
+                       c.render_x_start(), (south || incoming) ? 7 : 0};
+    const uint32_t tag = (uint32_t{serial} << 4) | (incoming ? 8u : 0u) |
+                         (south ? 4u : 0u) | (c.x_start ? 2u : 0u) | 1u;
+    if (tag != key) {
+      std::memset(strip.bits(), 0, FrozenGrains::BYTES);
+      key = tag;
+    }
+    return strip;
   }
 };
 
@@ -152,12 +239,13 @@ template <int W, int H> struct CrumbleRows {
   /// Display latitude bounds and pole coverage.
   using Geometry = math::DisplayGeometry<H>;
 
-  bool incoming;   ///< True while the new preset falls into place.
-  float time;      ///< Descent clock.
-  float amplitude; ///< Grain noise strength.
-  uint32_t seed;   ///< Preset edge hash.
-  float travel;    ///< Common entry displacement in display rows.
-  float entry_lag; ///< Remaining entry stagger in display rows.
+  bool incoming;         ///< True while the new preset falls into place.
+  float time;            ///< Descent clock.
+  float amplitude;       ///< Grain noise strength.
+  uint32_t seed;         ///< Preset edge hash.
+  float travel;          ///< Common entry displacement in display rows.
+  FrozenGrains frozen{}; ///< Optional frozen source strip.
+  float entry_lag;       ///< Remaining entry stagger in display rows.
 
   /** @param t Descent progress in [0, 1].
    * @param control Noise strength.
@@ -170,10 +258,12 @@ template <int W, int H> struct CrumbleRows {
   /** @param x Original column.
    * @param y Original row.
    * @return Stable mix of neighboring clumps and individual grains. */
-  float jitter(int x, int y) const {
+  HS_HOT_INLINE float jitter(int x, int y) const {
     const int column = (x + seed % W) % W;
-    const float clump = Pattern::sample_sphere_lut(
-        Pattern::polar_noise(), math::pixel_to_vector<W, H>(column, y));
+    const auto direction = Pattern::SphereDirection::from_unit(
+        math::pixel_to_vector<W, H>(column, y));
+    const float clump =
+        Pattern::sample_sphere_lut(Pattern::polar_noise(), direction);
     const float grain = 2.0f * math::hash01(y * W + x, seed) - 1.0f;
     return 0.5f * (clump + grain);
   }
@@ -200,8 +290,9 @@ template <int W, int H> struct CrumbleRows {
   /** @param x Original column.
    * @param y Original row.
    * @param clock Fall time for this column.
-   * @return Fractional destination row, or H for a drained grain. */
-  float landing(int x, int y, float clock) const {
+   * @param end Exclusive end of the destination band.
+   * @return Fractional destination row, or H for a drained or culled grain. */
+  HS_HOT_INLINE float landing(int x, int y, float clock, int end = H) const {
     if (incoming) {
       const float depth = H - 1 - y;
       // Depth alone gives the bottom row identical starts at every longitude.
@@ -211,6 +302,8 @@ template <int W, int H> struct CrumbleRows {
         return H;
       if (position - spread >= y)
         return static_cast<float>(y);
+      if (y >= end && position - spread >= end + 0.5f)
+        return H;
       if (spread > 0.0f)
         position += spread * jitter(x, y);
       return position < 0.0f ? H : std::min(position, static_cast<float>(y));
@@ -245,30 +338,69 @@ template <int W, int H> struct CrumbleRows {
    * @return Fractional destination row, or H for a drained grain. */
   float landing(int x, int y) const { return landing(x, y, column_clock(x)); }
 
+  /** @brief Resolves one column before the shader and its tables are hot.
+   * @param x Display column.
+   * @param first First source row.
+   * @param last Last source row.
+   * @param end Exclusive end of the destination band.
+   * @param positions Scratch indexed by source row. */
+  HS_HOT_FLASH_MEMBER void landings(int x, int first, int last, int end,
+                                    float (&positions)[H]) const {
+    const float clock = column_clock(x);
+    for (int y = last; y >= first; --y)
+      positions[y] = landing(x, y, clock, end);
+  }
+
   /** @brief Composites southern grains first, sampling only visible landings.
-   * @tparam Sample Callable returning a displayed pixel for a source row.
+   * @tparam Sample Callable returning a color for a source row.
+   * @tparam Display Converts one source color to a screen pixel.
    * @param canvas Destination with a cleared clip.
    * @param x Display column.
-   * @param sample Prepared column shader. */
-  template <typename Sample>
-  void crumble_column(Canvas &canvas, int x, Sample &&sample) const {
+   * @param sample Prepared column shader.
+   * @param display Source to display conversion. */
+  template <typename Sample, typename Display = std::identity>
+  HS_HOT_FLASH_MEMBER void crumble_column(Canvas &canvas, int x,
+                                          Sample &&sample,
+                                          Display display = {}) const {
     constexpr float CUTOFF = Filter::Screen::SPLAT_TAP_CUTOFF;
+    if (!canvas.clip_contains_x(x))
+      return;
     Pipeline<W, H> terminal;
-    const float clock = column_clock(x);
-    for (int y = H - 1; y >= 0; --y) {
-      const float dest = landing(x, y, clock);
-      if (dest >= H)
+    const int start = canvas.clip().render_y_start();
+    const int end = std::min(canvas.clip().render_y_end(),
+                             H - int(!incoming && Geometry::HAS_SOUTH_POLE));
+    // Outgoing grains only move south. Allow one row for roundoff in phi_to_y.
+    const int last = incoming ? H - 1 : std::min(H - 1, end);
+    const int first = incoming ? start : 0;
+    float positions[H];
+    landings(x, first, last, end, positions);
+    for (int y = last; y >= first; --y) {
+      const float dest = positions[y];
+      if (dest >= end || dest < start - 1)
         continue;
-      auto taps = Filter::Screen::splat_taps<W, H>(x, dest);
-      if (!incoming && Geometry::HAS_SOUTH_POLE) {
-        taps.y0_physical &= taps.y0 != H - 1;
-        taps.y1_physical &= taps.y1 != H - 1;
+      const auto taps = Filter::Screen::splat_taps<W, H>(0.0f, dest);
+      const bool top = taps.y0 >= start && taps.v00 > CUTOFF;
+      const bool bottom = taps.y1 < end && taps.v01 > CUTOFF;
+      if (!top && !bottom)
+        continue;
+      Pixel pixel;
+      if (frozen.pixels && y >= frozen.y0 &&
+          y < frozen.y0 + FrozenGrains::ROWS) {
+        const int slot = frozen.column(x) + y - frozen.y0;
+        auto &valid = frozen.bits()[slot / 8];
+        const unsigned mask = 1u << (slot % 8);
+        if (!(valid & mask)) {
+          frozen.pixels[slot] = display(sample(y));
+          valid |= mask;
+        }
+        pixel = frozen.pixels[slot];
+      } else {
+        pixel = display(sample(y));
       }
-      if ((taps.y0_physical && taps.v00 > CUTOFF &&
-           canvas.clip_contains_y(taps.y0)) ||
-          (taps.y1_physical && taps.v01 > CUTOFF &&
-           canvas.clip_contains_y(taps.y1)))
-        terminal.plot_taps(canvas, taps, sample(y), 1.0f, CUTOFF);
+      if (top)
+        terminal.plot_in_bounds(canvas, x, taps.y0, pixel, 0.0f, taps.v00);
+      if (bottom)
+        terminal.plot_in_bounds(canvas, x, taps.y1, pixel, 0.0f, taps.v01);
     }
   }
 };

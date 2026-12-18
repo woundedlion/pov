@@ -62,7 +62,7 @@ struct Collapse {
 struct Crumble {
   uint16_t frames = 42;                ///< Duration including both falls.
   float noise = 0.65f;                 ///< Grain release jitter in [0, 1].
-  bool freeze_outgoing = true;         ///< Hold simulation until handoff.
+  bool freeze_outgoing = true;         ///< Hold each pose during its fall.
   EasingFn easing = math::ease_linear; ///< Curve for descent and arrival.
 };
 

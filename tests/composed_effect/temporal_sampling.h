@@ -360,7 +360,7 @@ public:
   float scale() const { return params.get<"source">().cell_scale; }
 };
 
-/// Holds the arming interval through a frozen descent and resumes on entry.
+/// Holds the appropriate interval through each frozen motion phase.
 inline void test_composed_departure_motion() {
   for (bool timed : {false, true}) {
     reset_globals();
@@ -380,6 +380,8 @@ inline void test_composed_departure_motion() {
       HS_CONTEXT("edge", index);
       const auto edge = DepartureProbe::preset(index).segue;
       const bool frozen = Segue::Preset::freezes_outgoing(edge);
+      const bool crumble = std::holds_alternative<Segue::Preset::Crumble>(edge);
+      const bool frozen_arrival = frozen && crumble;
       const auto duration = Segue::Preset::frames(edge);
       const auto handoff = index < 4    ? Segue::Preset::clear_step(duration)
                            : index == 4 ? duration
@@ -395,15 +397,13 @@ inline void test_composed_departure_motion() {
         const auto pixels = draw();
         HS_EXPECT_EQ(effect.elapsed(), step);
         HS_EXPECT_EQ(effect.active(), step < duration);
-        if (frozen && step <= handoff)
+        if (frozen && (step <= handoff || frozen_arrival))
           HS_EXPECT_EQ(Timeline::frame(), start);
-        if (!frozen || step > handoff)
+        else
           HS_EXPECT_GT(Timeline::frame(), start);
         if (index < 4) {
           if (step <= 2 && frozen)
             HS_EXPECT_TRUE(pixels == arm);
-          const bool crumble =
-              std::holds_alternative<Segue::Preset::Crumble>(edge);
           const int arrival_probe =
               handoff + (crumble ? std::max(1, (duration - handoff) / 2) : 1);
           if (step == handoff || step == arrival_probe || step == 3 ||
@@ -416,7 +416,8 @@ inline void test_composed_departure_motion() {
         }
         if (index == 4 && step == 2)
           HS_EXPECT_GT(effect.scale(), scale);
-        if (frozen && (step == 2 || (index == 0 && step == handoff - 1))) {
+        if (frozen && (step == 2 || (frozen_arrival && handoff - 1 <= step &&
+                                     step <= handoff + 1 && step < duration))) {
           effect.setAnimationsPaused(true);
           const auto paused = draw();
           if (index <= 4)
@@ -425,6 +426,10 @@ inline void test_composed_departure_motion() {
           HS_EXPECT_EQ(Timeline::frame(), start);
           effect.setAnimationsPaused(false);
         }
+      }
+      if (frozen_arrival) {
+        draw();
+        HS_EXPECT_EQ(Timeline::frame(), start + 1);
       }
       HS_EXPECT_EQ(
           effect.scale(),

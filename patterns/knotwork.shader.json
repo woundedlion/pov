@@ -1252,11 +1252,11 @@
         "to": "trunctet-roundover"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "icosidodec-gothic",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "CRUMBLE",
         "to": "dodeca-baroque"
       },
       {
@@ -1268,11 +1268,11 @@
         "to": "icosidodec-gothic"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "trunctet-roundover",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "CRUMBLE",
         "to": "dodeca-gothic"
       },
       {
@@ -1300,19 +1300,19 @@
         "to": "woven-trunccubo-lobed"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "woven-trunccubo-lobed",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "CRUMBLE",
         "to": "woven-icosa-lobed"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "woven-trunccubo-triskele",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "CRUMBLE",
         "to": "icosa-gothic"
       }
     ],

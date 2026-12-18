@@ -190,9 +190,18 @@ public:
       return resource;
   }
 
+  /** @return Whether this renderer owns a complete four-segment source. */
+  static consteval bool caches_crumble() {
+    return FRAGMENT_SOURCE && W == 288 && H == 144 &&
+           has_departure<Segue::Preset::Crumble>();
+  }
+
   /** @brief Constructs the effect at W x H with its lens column-strobe mode. */
   HS_SIZE_FLASH_MEMBER ComposedEffect()
-      : Choreography(W, H, {.strobe = Metadata::STROBE_COLUMNS}) {}
+      : Choreography(W, H,
+                     {.strobe = Metadata::STROBE_COLUMNS,
+                      .reads_outside_band = caches_crumble(),
+                      .replaces_frame = caches_crumble()}) {}
 
   /**
    * @brief Claims the runtime's persistent storage and registers the effect.
@@ -301,6 +310,8 @@ public:
 
   /// Drops borrowed endpoints before a discontinuous preset change.
   HS_FLASH_MEMBER void release_departure() {
+    if constexpr (caches_crumble())
+      grain_keys = {};
     if constexpr (TEMPORAL_SAMPLING) {
       if (state) {
         state->interval.reset();
@@ -315,17 +326,31 @@ public:
   HS_FLASH_MEMBER void draw_frame() override {
     Canvas canvas(*this);
     if constexpr (Choreography::has_frozen_departures()) {
-      if (transition.holding() && !transition.pending) {
+      constexpr bool CRUMBLE = has_departure<Segue::Preset::Crumble>();
+      const bool held_arrival = CRUMBLE && transition.holding_arrival();
+      if ((transition.holding() || held_arrival) && !transition.pending) {
         const auto elapsed = transition.elapsed_frames;
         this->step_frozen(canvas);
         step_choreography();
+        if (polar_clear(canvas))
+          return;
+        if constexpr (CRUMBLE) {
+          if (held_arrival && (transition.active || transition.elapsed_frames ==
+                                                        transition.frames)) {
+            // Prepare the adopted pose once, then retain its column interval.
+            const bool first_arrival =
+                elapsed == Segue::Preset::clear_step(transition.frames);
+            if (first_arrival)
+              palette.update_chroma();
+            draw_interval(canvas, !first_arrival);
+            return;
+          }
+        }
         if (transition.holding() && (transition.swaps_at_midpoint ||
                                      elapsed == transition.elapsed_frames)) {
           draw_interval(canvas, true);
           return;
         }
-        if (polar_clear(canvas))
-          return;
         palette.update_chroma();
         draw_interval(canvas, false);
         return;
@@ -1007,7 +1032,25 @@ private:
     draw_current_columns(canvas, state->current, rows);
   }
 
+#if defined(_MSC_VER)
+  [[msvc::no_unique_address]]
+#else
+  [[no_unique_address]]
+#endif
+  std::conditional_t<FRAGMENT_SOURCE && W == 288 && H == 144,
+                     Scan::FrozenGrainKeys, std::monostate>
+      grain_keys{}; ///< Per-buffer strip identity for frozen grains.
+
   HS_HOT_INLINE void shade_departure(Canvas &canvas) {
+    Scan::FrozenGrains frozen;
+    if constexpr (caches_crumble()) {
+      if (transition.active && transition.polar && !transition.melt &&
+          transition.freeze_outgoing)
+        frozen =
+            grain_keys.acquire(canvas, transition.serial, transition.adopted);
+      else
+        grain_keys = {};
+    }
     if constexpr (has_polar_departures()) {
       if (transition.active && transition.polar &&
           (transition.adopted ? transition.descent() < 1.0f
@@ -1019,14 +1062,18 @@ private:
                                        transition.descent(), transition.control,
                                        transition.seed, transition.adopted));
         } else if constexpr (has_departure<Segue::Preset::Crumble>()) {
-          shade_interval(canvas, Scan::CrumbleRows<W, H>(
-                                     transition.descent(), transition.control,
-                                     transition.seed, transition.adopted));
+          Scan::CrumbleRows<W, H> rows(transition.descent(), transition.control,
+                                       transition.seed, transition.adopted);
+          rows.frozen = frozen;
+          shade_interval(canvas, rows);
         }
         return;
       }
     }
     shade_interval(canvas, screen_rows());
+    if constexpr (caches_crumble())
+      if (!transition.adopted)
+        frozen.seed(canvas);
   }
 
   HS_HOT_INLINE void draw_interval(Canvas &canvas, bool held) {
@@ -1062,7 +1109,9 @@ private:
     }
     shade_departure(canvas);
     if constexpr (TEMPORAL_SAMPLING)
-      if (!Choreography::has_frozen_departures() || !transition.holding())
+      if (!Choreography::has_frozen_departures() ||
+          (!transition.holding() && !(has_departure<Segue::Preset::Crumble>() &&
+                                      transition.holding_arrival())))
         IntervalCache::capture(*state, state->current);
     if constexpr (OPACITY)
       if (preset_opacity < 1.0f)

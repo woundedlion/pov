@@ -36,7 +36,7 @@ template <int W, int H> struct CollapseRows {
 
   /** @brief Expands destination latitudes into source coordinates.
      * @param scale Fraction of the sphere covered by the image. */
-  explicit CollapseRows(float scale) {
+  HS_SIZE_FLASH_MEMBER explicit CollapseRows(float scale) {
     if (scale >= 1.0f) {
       using Lut = math::TrigLUT<W, H>;
       if (!Lut::initialized)
@@ -379,10 +379,13 @@ private:
     if (rows.time == 0.0f || (rows.incoming && rows.time == 1.0f))
       shade_column<W, H>(canvas, x, shader, Lut{});
     else
-      rows.crumble_column(canvas, x, [&](int y) {
-        return displayed(sample_column<W, H>(shader, Lut::cos_theta(x),
-                                             Lut::sin_theta[x], y));
-      });
+      rows.crumble_column(
+          canvas, x,
+          [&](int y) {
+            return sample_column<W, H>(shader, Lut::cos_theta(x),
+                                       Lut::sin_theta[x], y);
+          },
+          [](const auto &color) { return displayed(color); });
   }
 
   template <int W, int H, typename PrepareTime, typename Prepare, typename Rows>

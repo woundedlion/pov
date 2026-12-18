@@ -284,6 +284,16 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
                (fraction <= 0.0f || b.palette->constant_alpha() == 1.0f);
       };
       if (sample.has_underlay() && !hides_underlay()) {
+        // A held pose can still have layered crossings. Use the same mapping
+        // for both endpoints and skip the second lookup when only one is live.
+        const auto &first = fraction >= 1.0f ? b : a;
+        const auto &last = fraction <= 0.0f ? a : b;
+        if (b.brightness_envelope == BrightnessEnvelope::NONE &&
+            b.opacity_low == 1.0f && b.opacity_high == 1.0f &&
+            first.palette->constant_alpha() == 1.0f &&
+            last.palette->constant_alpha() == 1.0f &&
+            !identity_palette_controls(b))
+          return shade_opaque_pair(sample, first, last, fraction);
         if (fraction <= 0.0f)
           return shade_layered_palette(sample, a).color;
         const auto current = shade_layered_palette(sample, b).color;

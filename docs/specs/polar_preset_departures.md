@@ -55,7 +55,7 @@ The target runs live after adoption.
 | Lerp | `false` | Parameter interpolation, including authored morphs | Final step |
 | Fade | `false` | Brightness envelope | First eased progress ≥ 0.5 |
 | Collapse | `false` | Height envelope | First eased progress ≥ 0.5 |
-| Crumble | `true` | Grain release and fall | Clear step |
+| Crumble | `true` | Grain release and fall on both sides of the handoff | Clear step |
 | Melt | `true` | Flow and stretching | Clear step |
 
 Append `bool freeze_outgoing` with the indicated default to each timed
@@ -251,10 +251,13 @@ advancement on the clear draw. For frozen motion, use the exclusive
 path above.
 
 At the clear step the same Progress event still has I steps left.
-Resume ordinary timeline dispatch on the next draw. At step 3 + D
-restore full gain and use the same mapper with the incoming flag and
-the target's live column times. A pause holds both clocks. At F use the
-ordinary unwarped shader to guarantee an exact endpoint.
+At step 3 + D restore full gain and use the same mapper with the
+incoming flag. Frozen Crumble prepares the adopted target once and
+holds its column interval while Progress advances. The first dwell draw
+resumes the target's ordinary timeline. Live Crumble and Melt resume
+ordinary timeline dispatch on the draw after the clear. A pause holds
+both clocks. At F use the ordinary unwarped shader to guarantee an
+exact endpoint.
 
 Reuse the normal completion, event retirement and dwell restart at F,
 without a second `finish_target`. The final draw counts as the
@@ -603,6 +606,11 @@ last release is at most 0.95 × latest, leaving enough time for the flight.
 Skip the noise lookup for a stationary or drained grain when the entire
 release interval gives that result.
 
+In this experimental entry, spread the starting rows over 96% of their target
+depth. This delays the upper grains and narrows their scatter while leaving
+the lower row's stagger unchanged. The original entry starts them at 55%
+of target depth and varies their positions by up to 45% of that depth.
+
 On entry use the visible height to include cropped displays. A grain at
 target row y starts at or above the first row. Use the same seed to stagger
 arrival even for grains targeting the bottom row. The added stagger
@@ -613,8 +621,8 @@ at y.
 depth    = H − 1 − y
 travel   = (H − 1) × t²
 entryLag = noise × (H − 1 − travel)
-spread   = 0.45 × noise × depth + 0.24 × entryLag
-position = min(y, travel − 0.55 × depth − 0.24 × entryLag + spread × η)
+spread   = 0.04 × noise × depth + 0.24 × entryLag
+position = min(y, travel − 0.96 × depth − 0.24 × entryLag + spread × η)
 ```
 
 ### Restrict work to the destination band
@@ -626,7 +634,10 @@ board. Discard out-of-band taps independently. At a boundary two boards may
 evaluate the same grain, each writing only its own tap. Both use the same
 global x, y, seed and time.
 
-Test the full source range. Output ownership bounds writes, but grains
+The optimized scan can skip source rows south of the destination band
+on exit, retaining one guard row for angle conversion roundoff. On arrival
+it can skip rows north of the band because grains stop at their targets.
+Output ownership bounds writes, but grains
 from several bands can fall into one band, increasing the number of shaded
 pixels. Measure this phase separately. A board that consistently misses
 the display window can diverge in phase from its neighbors. Reject edges
@@ -656,11 +667,11 @@ for each owned x at its selected column time
         resolve landing, sink and splat taps
         skip if neither vertical tap can contribute here
         pixel = displayed Pixel from sample_column at original (x, y)
-        terminal.plot_taps(canvas, taps, pixel, 1.0f, SPLAT_TAP_CUTOFF)
+        emit surviving vertical taps with terminal.plot_in_bounds
 ```
 
-`plot_taps` performs final clip and cutoff checks and calls
-`plot_in_bounds` with the weighted alpha. This is the same quintic splat
+The column and both vertical taps have already passed the clip and cutoff
+checks at the call to `plot_in_bounds`. This is the same quintic splat
 and `blend_alpha` path used by screen anti-aliasing. Applying a second
 anti-alias stage would filter the grain twice. The normal shader row
 writer assigns a pixel and would lose partial coverage.

@@ -89,6 +89,48 @@ inline void test_pullback_terminal_palette() {
       check(solid);
     }
   }
+  // Opaque endpoints still need independent RGB rounding at every crossing.
+  TemporalPalettes<> opaque;
+  opaque.bake(CoordinatePalette{1.0f},
+              ConstantPalette{Color4(Pixel(32000, 44000, 13000), 1.0f)});
+  opaque.bind(frame);
+  frame.temporal.fraction = 0.35f;
+  for (const auto mapping :
+       {Color::PaletteMapping::BELL, Color::PaletteMapping::REVERSE}) {
+    for (float gap : {0.0f, 0.144f}) {
+      auto prepared = Policy::prepare(frame);
+      for (auto *state : {&prepared.previous, &prepared.current}) {
+        state->mapping = Color::PaletteMappingWeights::single(mapping);
+        state->mapping_gap = gap;
+        state->brightness_envelope = Color::BrightnessEnvelope::NONE;
+        state->opacity_low = state->opacity_high = 1.0f;
+      }
+      const auto check = [&](const LayeredFieldSample &sample) {
+        const auto a =
+            Color::shade_layered_palette(sample, prepared.previous).color;
+        const auto b =
+            Color::shade_layered_palette(sample, prepared.current).color;
+        for (const float t : {0.0f, frame.temporal.fraction, 1.0f}) {
+          const auto expected = t == 0.0f ? a : (t == 1.0f ? b : a.lerp(b, t));
+          const auto actual = Policy::shade_final(sample, t, prepared);
+          HS_EXPECT_EQ(actual.color, expected.color);
+          HS_EXPECT_EQ(actual.alpha, expected.alpha);
+        }
+      };
+      for (float coverage : {0.0f, 0.46f, 1.0f}) {
+        for (float height : {0.0f, 0.35f, 1.0f}) {
+          LayeredFieldSample sample{0.72f, coverage, math::Y_AXIS, 0.37f};
+          sample.set_top_z_blend(height);
+          sample.set_underlay(0.22f, 0.75f, 0.5f);
+          check(sample);
+          sample.set_underlay2(0.92f, 0.6f, 0.25f, 0.68f);
+          check(sample);
+          sample.set_underlay(0.22f, 0.75f, 0.0f);
+          check(sample);
+        }
+      }
+    }
+  }
 }
 
 /** @brief Layered crossings preserve both ribbons through one or two modulations. */

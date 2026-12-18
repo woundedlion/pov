@@ -196,6 +196,9 @@ public:
     HS_CHECK(y0 >= 0 && y0 <= y1 && y1 <= clip_region.h && x0 >= 0 &&
                  x0 <= x1 && x1 <= clip_region.w,
              "set_clip band must be non-inverted and within canvas bounds");
+    HS_CHECK(!fixed_band ||
+                 (y0 == clip_region.y_start && y1 == clip_region.y_end),
+             "set_clip cannot move a fixed display band");
     clip_region.y_start = y0;
     clip_region.y_end = y1;
     clip_region.x_start = x0;
@@ -352,9 +355,13 @@ public:
    * @brief Installs a callback run after drawing, while the previous buffer is
    * still stable.
    * @param hook Callback to install, or null to disable it.
+   * @param fixed_latitude The driver guarantees that only the current
+   * display rows can ever be scanned for this effect's lifetime.
    */
-  void set_buffer_complete_hook(BufferCompleteHook hook) {
+  void set_buffer_complete_hook(BufferCompleteHook hook,
+                                bool fixed_latitude = false) {
     buffer_complete_hook = hook;
+    fixed_band |= fixed_latitude;
   }
   /**
    * @brief Advances the display buffer pointer to the next queued frame.
@@ -398,6 +405,7 @@ protected:
    * @brief POV column-strobe flag (see strobe_columns()); set at construction.
    */
   bool strobe;
+  bool fixed_band = false; ///< Only this latitude band can be scanned.
   bool skip_frames; /**< Effect can advance skipped steps without drawing. */
 
 private:
@@ -608,6 +616,9 @@ public:
   [[nodiscard]] bool keeps_stale_pixels() const {
     return effect.replaces_frame && !effect.persist_pixels;
   }
+
+  /** @return Whether this driver owns the same latitude band for life. */
+  [[nodiscard]] bool fixed_display_band() const { return effect.fixed_band; }
 
   /**
    * @brief Clears the entire current drawing buffer to black.

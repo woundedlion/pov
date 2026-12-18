@@ -81,11 +81,16 @@ GATED_BYTES = 20 * 1024
 COLUMN_CALLEES = {
     "Knotwork": {
         "sample_impl": "pattern/sphere_knotwork.h",
+        "sample_grid": "pattern/sphere_knotwork.h",
+        "landings": "render/scan/polar_rows.h",
+        "plot_grains": "render/scan/polar_rows.h",
+        "border_value": "pattern/ribbon.h",
         "sample_cross_edge_join": "pattern/sphere_knotwork.h",
         "select_face": "pattern/knotwork_weave.h",
         "shade_column_time": "render/scan/shader.h",
         "shade_final": "render/pullback/color.h",
         "shade_layered_palette": "render/pullback/color_state.h",
+        "shade_opaque_pair": "render/pullback/color_state.h",
         "map_layer": "render/pullback/color_state.h",
         "Pipeline": "render/pullback/contract.h",
         "FrameInterval": "render/pullback/composed_interval.h",

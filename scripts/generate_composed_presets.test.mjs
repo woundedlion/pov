@@ -179,16 +179,21 @@ test('departure policy kinds must be parallel', () => {
   assert.throws(() => departureLiteral(bank, bank.edges[0].from, { ...document.descriptor, path_policies: policies }), /policy kind/);
 });
 
-test('Knotwork uses 12-frame Collapse on every departure', async () => {
+test('Knotwork keeps only Crumble and Collapse at authored durations', async () => {
   const { preset_bank: bank, descriptor } = JSON.parse(
     await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
+  const expected = [
+    'Collapse{12, math::ease_in_out_sin}',
+    'Crumble{80, 0.65f}',
+    'Collapse{12, math::ease_in_out_sin}',
+  ];
   const { generated_order: order } = bank.choreography;
   assert.equal(bank.edges.length, order.length);
   for (const [index, from] of order.entries()) {
     const edge = bank.edges.find(candidate => candidate.from === from);
     assert.equal(edge?.to, order[(index + 1) % order.length]);
     assert.equal(departureLiteral(bank, from, descriptor),
-      'Segue::Preset::Collapse{12, math::ease_in_out_sin}');
+      `Segue::Preset::${expected[index % expected.length]}`);
   }
 });
 

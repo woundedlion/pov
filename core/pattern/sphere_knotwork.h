@@ -894,7 +894,7 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
       // Both cap and (cap - other)/2 must project negative to clip at
       // this port. Their deviations from inward bound those projections
       // on a unit ray. A negative midpoint component only helps.
-      const auto bound_plane = [&](math::Vector plane) {
+      const auto bound_plane = [&](math::Vector plane) HS_SIZE_FLASH_MEMBER {
         const auto delta =
             plane - inward - mid * fminf(math::dot(plane, mid), 0.0f);
         limit_sq = fmaxf(limit_sq, math::dot(delta, delta));

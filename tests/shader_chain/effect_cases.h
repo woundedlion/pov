@@ -1080,7 +1080,8 @@ inline void test_shader_chain_departure_replay() {
         write(step);
         reference[step] = draw(step);
         const bool stopped =
-            (freeze && step > 0 && step <= swap) || edge.clear();
+            (freeze && step > 0 && (step <= swap || kind == Kind::CRUMBLE)) ||
+            edge.clear();
         HS_EXPECT_EQ(spin() == before, stopped);
         if (edge.polar() && step == 2)
           HS_EXPECT_EQ(reference[0] == reference[2], freeze);

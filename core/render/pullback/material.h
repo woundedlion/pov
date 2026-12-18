@@ -217,6 +217,9 @@ inline float fragment_coordinate(const Fragment &fragment,
                                  const FragmentCoordinateParams &params) {
   if (params.read == FragmentCoordinateParams::IDENTITY)
     return fragment.v3;
+  if (params.read == FragmentCoordinateParams::SEGMENT &&
+      params.repeats == 1.0f)
+    return math::wrap_t(fragment.v2);
   const float repeats = roundf(params.repeats);
   if (params.read == FragmentCoordinateParams::SEGMENT)
     return math::wrap_t(repeats * (fragment.v2 - floorf(fragment.v2)));

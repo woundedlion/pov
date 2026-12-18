@@ -257,7 +257,7 @@ struct PolygonSolidTable {
   bool ready = false; ///< Whether this table has been built.
 
   /** @return Whether to index the selectors by cube cell. */
-  bool uses_face_cells() const { return face_count > 24; }
+  bool uses_face_cells() const { return face_count >= 20; }
 
   /** @brief Finds the face reached by a ray, preserving selector order on ties.
    * @param dir Unit query direction.
@@ -599,7 +599,8 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
   });
 
   if (!table.catalan() && table.min_sides != table.max_sides) {
-    const auto corner_ray = [&](const PolygonFaceFrame &face, int corner) {
+    const auto corner_ray = [&](const PolygonFaceFrame &face,
+                                int corner) HS_SIZE_FLASH_MEMBER {
       const int k = face.sides - MIN_POLYGON_SIDES;
       const auto pt = polygons[k].vertices[corner];
       const auto u = math::gnomonic_lift(pt.x, pt.y, table.side_h_over_edge[k]);

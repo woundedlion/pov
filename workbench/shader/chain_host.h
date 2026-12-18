@@ -79,7 +79,8 @@ struct ShaderChainDeparture {
   float control = 0.0f;    ///< Crumble noise or Melt viscosity.
   uint16_t duration = 0;   ///< Timed edge length, or zero outside a preview.
   uint16_t evaluation = 0; ///< Zero primes the source.
-  bool freeze_outgoing = false; ///< Suspend ordinary outgoing clocks.
+  bool freeze_outgoing =
+      false;            ///< Suspend clocks on exit and on Crumble entry.
   bool adopted = false; ///< The target has replaced the outgoing preset.
   bool hold = false;    ///< Keep the final evaluation still during a seek.
 
@@ -848,7 +849,8 @@ private:
     const bool swapping = next.kind != Kind::LERP && next.adopted &&
                           !(continuing && departure.adopted);
     const bool freeze = next.freeze_outgoing && next.evaluation > 0 &&
-                        (!next.adopted || swapping || next.kind == Kind::LERP);
+                        (!next.adopted || swapping || next.kind == Kind::LERP ||
+                         next.kind == Kind::CRUMBLE);
     if (continuing) {
       // A seek can submit successive samples without an intervening draw.
       begin_evaluation();
