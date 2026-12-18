@@ -344,7 +344,7 @@ inline bool field_identical(const PB::FieldSample &a,
 /** @brief Compares layered field carriers exactly. */
 inline bool layered_field_identical(const PB::LayeredFieldSample &a,
                                     const PB::LayeredFieldSample &b) {
-  static_assert(sizeof(PB::LayeredFieldSample) == 10 * sizeof(float));
+  static_assert(sizeof(PB::LayeredFieldSample) == 13 * sizeof(float));
   return field_identical(static_cast<const PB::FieldSample &>(a),
                          static_cast<const PB::FieldSample &>(b)) &&
          a.under_value_q16 == b.under_value_q16 &&
@@ -354,7 +354,12 @@ inline bool layered_field_identical(const PB::LayeredFieldSample &a,
          a.under2_coverage_q16 == b.under2_coverage_q16 &&
          a.under2_trans0_q16 == b.under2_trans0_q16 &&
          a.under2_trans1_q16 == b.under2_trans1_q16 &&
-         a.top_z_blend_q16 == b.top_z_blend_q16;
+         a.top_z_blend_q16 == b.top_z_blend_q16 &&
+         a.under3_value_q16 == b.under3_value_q16 &&
+         a.under3_coverage_q16 == b.under3_coverage_q16 &&
+         a.under3_trans0_q16 == b.under3_trans0_q16 &&
+         a.under3_trans1_q16 == b.under3_trans1_q16 &&
+         a.under3_trans2_q16 == b.under3_trans2_q16;
 }
 
 /** @brief Whether @p s is finite with direction squared length greater than 0.25. */

@@ -174,6 +174,9 @@ __attribute__((always_inline)) inline FieldT coverage(const FieldT &input,
       if (input.has_underlay2())
         output.under2_coverage_q16 =
             frac_to_q16(input.under2_coverage() * factor);
+      if (input.has_underlay3())
+        output.under3_coverage_q16 =
+            frac_to_q16(input.under3_coverage() * factor);
     }
   }
   return output;
@@ -213,6 +216,14 @@ HS_HOT_INLINE inline FieldT value_coverage(const FieldT &input,
                                                  checked(input.under2_value()));
         output.under2_trans0_q16 = transmission(input.under2_trans0(), top);
         output.under2_trans1_q16 = transmission(input.under2_trans1(), middle);
+      }
+      if (input.has_underlay3()) {
+        output.under3_coverage_q16 = frac_to_q16(input.under3_coverage() *
+                                                 checked(input.under3_value()));
+        output.under3_trans0_q16 = transmission(input.under3_trans0(), top);
+        output.under3_trans1_q16 = transmission(input.under3_trans1(), middle);
+        output.under3_trans2_q16 =
+            transmission(input.under3_trans2(), checked(input.under2_value()));
       }
     }
   }

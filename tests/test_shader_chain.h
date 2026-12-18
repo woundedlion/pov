@@ -1164,6 +1164,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_palette_gap_modes);
   HS_RUN(test_shader_chain_palette_gap_layers);
   HS_RUN(test_shader_chain_palette_gap_knotwork);
+  HS_RUN(test_shader_chain_palette_gap_four_ribbons);
   HS_RUN(test_shader_chain_palette_gap_restore);
   HS_RUN(test_shader_chain_palette_preset_morph);
   HS_RUN(test_shader_chain_authored_palette_history);
