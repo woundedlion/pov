@@ -1341,6 +1341,30 @@ It leaves the candidate on the boards. Restore the approved firmware through
 the normal uploader after experimental runs. A timing failure returns 1 with
 per-effect measurements. Invalid or incomplete evidence returns 2.
 
+**Offline flash layout replay, search and regression checks**
+
+`tools/flash_layout.py` drives offline candidate exploration and qualification
+comparisons without modifying `tools/phantasm_layout.json`.
+
+```
+python tools/flash_layout.py search --input problem.json --output-dir trial_out
+python tools/flash_layout.py compare --input compare.json --output regression.json --strict
+python tools/flash_layout.py recommend --input challenge.json --output decision.json --strict
+```
+
+`trace` records ordered per-frame byte runs from shipping ELF instruction bytes
+through `tools/armv7m_trace.py` (ARMv7E-M Thumb/Thumb-2 execution or on-board
+DebugMonitor single-stepping) and checks control-flow counts and render digests
+against device observations. `replay` and `search` run incremental 512-set,
+two-way cache replay and unrestricted Belady floors (`tools/layout_records.py`,
+`tools/layout_model.py`, `tools/layout_search.py`), proposing Schema 1 interval
+exchanges that maximize minimum predicted headroom below 60 ms. `schedule`,
+`select`, `compare`, `recommend` and `falsify` (`tools/layout_qualify.py`)
+plan alternating AB/BA board runs, screen finalist shortlists on affected
+workloads, enforce three-control interval allowances (`reference`,
+`last_qualified`, `fixed_baseline`) and verify fresh acceptance captures
+distinct from tuning logs.
+
 The `bench` environment runs the stationary colour diagnostic. `just bench` builds
 and uploads it under the per-board device lock; set `HS_TEENSY_PORT=COMn` to
 select a board when several are attached. It is a diagnostic image without a
@@ -2045,6 +2069,12 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── elf32.py                Shared little-endian ELF32 section-table reader
 │   ├── hot_layout.py           Instruction-cache layout planner and per-effect set-occupancy gate for hot flash code
 │   ├── layout_audit.py         Final Phantasm layout manifest, image drift and affected effects
+│   ├── armv7m_trace.py         Shipping-object ARMv7E-M Thumb trace harness, DebugMonitor importer and device validator
+│   ├── layout_records.py       Immutable flash layout records, coverage plans and byte-run trace transfer
+│   ├── layout_model.py         Incremental 512x2 instruction-cache replay, Belady floors and headroom ranker
+│   ├── layout_search.py        Bounded seeded local Schema 1 search, finalist relink verifier and shortlist scorer
+│   ├── layout_qualify.py       Three-control interval regression checks, shortlist device selection and fresh acceptance
+│   ├── flash_layout.py         Offline CLI for flash trace capture, replay, search, selection and acceptance checks
 │   ├── phantasm_layout.json    Ordered input exchanges for measured Phantasm draw paths
 │   ├── hot_layout_tests/       Hot-code layout planner and gate tests
 │   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, hot-layout gate
