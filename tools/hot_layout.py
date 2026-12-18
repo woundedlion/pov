@@ -1382,6 +1382,34 @@ def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
             order[gap:right] = candidate
 
 
+def group_branch_advance(program, order, alignments, start):
+    """Move split and midpoint work away from noise sampling and event dispatch."""
+    def member(*roles):
+        matches = [k for k in order if not isinstance(k, int)
+                   and all(role in k[1] for role in roles)]
+        return matches[0] if len(matches) == 1 else None
+
+    split = member("12BranchGrowth", "9split_tip")
+    reserve = member("12BranchGrowth", "21reserve_steered_block")
+    event = member("12BranchGrowth", "13process_event")
+    init = member("12MeshFeedback", "4initEv")
+    if not all((split, reserve, event, init)):
+        return
+    i, j = order.index(reserve), order.index(split)
+    a, b = order.index(event), order.index(init)
+    if j != i + 4 or "19build_midpoint_span" not in order[j + 1][1]:
+        return
+    if "12MeshFeedback" not in order[b + 1][1] or "bz_reaction_diffusion" not in order[b + 2][1]:
+        return
+    trial = order.copy()
+    trial[i:j + 2] = order[j:j + 2] + order[i:j]
+    trial[b:b + 3] = [event]
+    trial[a:a + 1] = order[b:b + 3]
+    if planned_end(program, trial, alignments, start) != planned_end(program, order, alignments, start):
+        raise LayoutError("unexpected change in the branch layout extent")
+    order[:] = trial
+
+
 def timed_pair_probe(program, hot_sets, order, warm_order, warm, alignments, end):
     """Fixed-image causal control. Exchange only exact-sized setup and timed blocks."""
     if "AshCloud" not in hot_sets:
@@ -1468,6 +1496,7 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
                                     program.warm_sets(effects, warm, hot_sets), alignments, start)
     group_sampling_callbacks(program, hot_sets, order, alignments, start)
     group_shared_shaders(program, hot_sets, order, alignments, start)
+    group_branch_advance(program, order, alignments, start)
     end = planned_end(program, order, alignments, start)
     extra = timed_pair_probe(program, hot_sets, order, warm_order, warm, alignments, end)
     warm_end = planned_end(program, warm_order, alignments, end)
