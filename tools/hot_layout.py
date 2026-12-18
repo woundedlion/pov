@@ -1402,6 +1402,12 @@ def group_branch_advance(program, order, alignments, start):
     if "12MeshFeedback" not in order[b + 1][1] or "bz_reaction_diffusion" not in order[b + 2][1]:
         return
     trial = order.copy()
+    # Move the block writer off the powf lines without shifting its neighbors.
+    writer = member("12BranchGrowth", "19write_planned_blockER")
+    pos = order.index(writer)
+    if "13measure_reach" not in order[pos + 1][1]:
+        raise LayoutError("unexpected block writer neighbor")
+    trial[pos:pos + 2] = order[pos:pos + 2][::-1]
     trial[i:j + 2] = order[j:j + 2] + order[i:j]
     trial[b:b + 3] = [event]
     # Keep the original dispatch section's ABI alignment gap unchanged.
