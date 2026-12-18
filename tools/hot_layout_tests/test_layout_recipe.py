@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 
@@ -90,3 +91,28 @@ class Recipe(unittest.TestCase):
         for side in ("before", "after"):
             self.assertCountEqual(list(policy["inputs"]),
                                   [k for group in policy["intervals"] for k in group[side]])
+
+    def test_trial_recipe_path_applies_without_touching_default(self):
+        default_recipe = TOOLS / "phantasm_layout.json"
+        before_bytes = default_recipe.read_bytes()
+        a, b, c = self.keys.values()
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = Path(tmp) / "trial_recipe.json"
+            trial.write_text(json.dumps(self.policy), encoding="utf-8")
+            hot, warm, cold, status = hl.apply_recipe(
+                self.program, {}, {}, list(self.zones["hot"]), [], self.align, 4,
+                recipe_path=trial)
+            self.assertEqual(status, "applied")
+            self.assertEqual(hot, [4, b, c, a])
+            self.assertEqual(warm, [])
+            self.assertEqual(cold, [])
+
+            bad_json = Path(tmp) / "malformed.json"
+            bad_json.write_text("{not-json", encoding="utf-8")
+            with self.assertRaises(hl.LayoutError):
+                hl.apply_recipe(self.program, {}, {}, list(self.zones["hot"]), [], self.align, 4,
+                                recipe_path=bad_json)
+            with self.assertRaises(hl.LayoutError):
+                hl.apply_recipe(self.program, {}, {}, list(self.zones["hot"]), [], self.align, 4,
+                                recipe_path=Path(tmp) / "missing.json")
+        self.assertEqual(default_recipe.read_bytes(), before_bytes)

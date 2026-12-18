@@ -60,3 +60,43 @@ class LayoutAudit(unittest.TestCase):
         self.new["schema"] = 2
         with self.assertRaises(ValueError):
             compare(self.old, self.new)
+
+    def test_lost_ownership_widens_despite_known_old_owner(self):
+        self.new["inputs"]["object"]["owners"] = []
+        delta = compare(self.old, self.new)
+        self.assertTrue(delta["changed"])
+        self.assertTrue(delta["unknown_owners"])
+        self.assertEqual(delta["affected"], ["A", "B", "C"])
+
+    def test_shared_physical_line_revalidates_unmoved_boundary_neighbor(self):
+        self.old["veneers"].clear()
+        self.old["inputs"] = {
+            "moved": dict(address=32, size=16, owners=["A"], sha256="abc"),
+            "boundary": dict(address=48, size=16, owners=["B"], sha256="def"),
+        }
+        self.new = copy.deepcopy(self.old)
+        self.new["inputs"]["moved"]["address"] = 96
+        delta = compare(self.old, self.new)
+        self.assertEqual(delta["shared_line_neighbors"], ["boundary"])
+        self.assertEqual(delta["affected"], ["A", "B"])
+
+        self.old["inputs"]["boundary"]["owners"] = []
+        self.new["inputs"]["boundary"]["owners"] = []
+        widened = compare(self.old, self.new)
+        self.assertTrue(widened["unknown_owners"])
+        self.assertEqual(widened["affected"], ["A", "B", "C"])
+
+    def test_same_set_neighbors_report_way_aliased_sections(self):
+        self.old["veneers"].clear()
+        self.old["inputs"] = {
+            "moved": dict(address=32, size=8, owners=["A"], sha256="abc"),
+            "aliased": dict(address=32 + hl.CACHE_WAY_BYTES, size=8, owners=["C"], sha256="xyz"),
+            "unrelated": dict(address=64 + hl.CACHE_WAY_BYTES, size=8, owners=["B"], sha256="uvw"),
+        }
+        self.new = copy.deepcopy(self.old)
+        self.new["inputs"]["moved"]["sha256"] = "ghi"
+        delta = compare(self.old, self.new)
+        self.assertEqual(delta["shared_line_neighbors"], [])
+        self.assertEqual(delta["same_set_neighbors"], ["aliased"])
+        self.assertEqual(delta["same_set_effects"], ["C"])
+        self.assertEqual(delta["affected"], ["A"])

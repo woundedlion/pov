@@ -1482,7 +1482,8 @@ def recipe_order(recipe, keys, program, alignments, zones, start):
     return result
 
 
-def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, start):
+def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, start,
+                 recipe_path: str | Path | None = None):
     if not any(_basename(s.origin.path) == "Phantasm.ino.cpp.o" for s in program.sections):
         return order, warm_order, [], "not applicable"
     owners = {}
@@ -1496,21 +1497,22 @@ def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, st
     cold = [s.key for s in sorted(program.sections, key=lambda s: s.address)
             if s.output == FLASH_OUTPUT and s.key not in used and s.name.startswith(".text.unlikely")
             and "construct_effect" not in s.name and s.origin.archive not in libraries]
+    target = Path(__file__).with_name("phantasm_layout.json") if recipe_path is None else Path(recipe_path)
     try:
-        recipe = json.loads(Path(__file__).with_name("phantasm_layout.json").read_text(encoding="utf-8"))
+        recipe = json.loads(target.read_text(encoding="utf-8"))
         keys = recipe_inputs(recipe, program, alignments, owners, gated)
         result = recipe_order(recipe, keys, program, alignments,
                               {"hot": order, "warm": warm_order, "cold": cold}, start)
     except RecipeDrift as exc:
         return order, warm_order, [], f"reference layout, requalify: {exc}"
-    except (KeyError, TypeError, IndexError, ValueError) as exc:
+    except (OSError, AttributeError, KeyError, TypeError, IndexError, ValueError) as exc:
         raise LayoutError(f"invalid Phantasm recipe: {exc}") from exc
     return result["hot"], result["warm"], result["cold"], "applied"
 
 
 
 def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
-               fragment: str, root: str) -> None:
+               fragment: str, root: str, recipe_path: str | Path | None = None) -> None:
     """Plan from a probe link and write the hot fragment and the warm one beside it."""
     program, symbols = load_program(tools, elf, map_path)
     if START_SYMBOL not in symbols:
@@ -1528,7 +1530,8 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
     group_sampling_callbacks(program, hot_sets, order, alignments, start)
     group_shared_shaders(program, hot_sets, order, alignments, start)
     order, warm_order, cold, status = apply_recipe(
-        program, hot_sets, warm_sets, order, warm_order, alignments, start)
+        program, hot_sets, warm_sets, order, warm_order, alignments, start,
+        recipe_path=recipe_path)
     Path(fragment).with_name("recipe.txt").write_text(status + "\n", encoding="utf-8")
     print(f"[hot-layout] Phantasm recipe: {status}")
     end = planned_end(program, order, alignments, start)
@@ -1580,6 +1583,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="effect that must have code in the image; "
                              "'playlist' expands to the Phantasm playlist")
     parser.add_argument("--fragment", help="plan: fragment path to write")
+    parser.add_argument("--recipe", type=Path, help="plan: layout recipe JSON path")
     args = parser.parse_args(argv)
     try:
         tools = Toolchain.beside(args.compiler)
@@ -1589,7 +1593,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "plan":
             if not args.fragment:
                 parser.error("plan needs --fragment")
-            write_plan(tools, args.elf, args.map, roster(args.root), args.fragment, args.root)
+            if args.recipe is None:
+                write_plan(tools, args.elf, args.map, roster(args.root), args.fragment, args.root)
+            else:
+                write_plan(tools, args.elf, args.map, roster(args.root), args.fragment, args.root,
+                           recipe_path=args.recipe)
             return 0
         lines, passed = check(tools, args.elf, args.map, roster(args.root), expected,
                               Path(args.elf).stem)

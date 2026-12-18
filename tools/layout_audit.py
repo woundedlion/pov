@@ -65,11 +65,18 @@ def manifest(program, hot, symbols, elf, playlist):
                 veneers=veneers, gates=gates)
 
 
+def _item_lines(item) -> set[int]:
+    if isinstance(item, dict) and "address" in item and "size" in item and item["size"] > 0:
+        return set(hl.lines_of(item["address"], item["size"]))
+    return set()
+
+
 def compare(before, after):
     """Return structural and content changes, including owners from both links."""
     if before["schema"] != 1 or after["schema"] != 1:
         raise ValueError("unsupported layout manifest schema")
     affected = set()
+    changed_lines = set()
     report = {}
     for group in ("inputs", "veneers", "gates", "regions"):
         left, right = before[group], after[group]
@@ -81,18 +88,48 @@ def compare(before, after):
             if group == "gates":
                 affected.add(key.partition(".")[0])
             if group in ("inputs", "veneers"):
-                owners = {owner for item in (old, new) if item for owner in item["owners"]}
+                owners = {owner for item in (old, new) if item for owner in item.get("owners", ())}
                 affected.update(owners)
-                if not owners:
+                if (old is not None and not old.get("owners")) or (new is not None and not new.get("owners")):
                     report["unknown_owners"] = True
+                changed_lines.update(_item_lines(old))
+                changed_lines.update(_item_lines(new))
             delta[key] = [old, new]
         report[group] = delta
+    changed_sets = {line % hl.CACHE_SETS for line in changed_lines}
+    shared_line_neighbors = set()
+    same_set_neighbors = set()
+    same_set_effects = set()
+    if changed_lines:
+        for group in ("inputs", "veneers"):
+            left, right = before[group], after[group]
+            for key in sorted(left.keys() & right.keys()):
+                old, new = left[key], right[key]
+                if old != new:
+                    continue
+                lines = _item_lines(old)
+                if not lines:
+                    continue
+                owners = old.get("owners") or ()
+                if lines & changed_lines:
+                    shared_line_neighbors.add(key)
+                    affected.update(owners)
+                    if not owners:
+                        report["unknown_owners"] = True
+                if {line % hl.CACHE_SETS for line in lines} & changed_sets:
+                    same_set_neighbors.add(key)
+                    same_set_effects.update(owners)
+    report["shared_line_neighbors"] = sorted(shared_line_neighbors)
+    report["same_set_neighbors"] = sorted(same_set_neighbors)
+    report["same_set_effects"] = sorted(same_set_effects)
     roster_changed = before["playlist"] != after["playlist"]
     if (roster_changed or report.get("unknown_owners") or
             (report["regions"] and not (report["inputs"] or report["veneers"])) or
             any(k != hl.FLASH_OUTPUT for k in report["regions"])):
         affected.update(before["playlist"] + after["playlist"])
-    changed = roster_changed or any(report.values())
+    changed = (roster_changed or
+               any(report[g] for g in ("inputs", "veneers", "gates", "regions")) or
+               bool(report.get("unknown_owners")))
     return dict(changed=changed, playlist_changed=roster_changed,
                 affected=sorted(affected), **report)
 
