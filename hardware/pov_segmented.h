@@ -276,6 +276,7 @@ public:
            const uint32_t (*effect_revolutions)[R] = nullptr,
            const uint64_t (*stable_effect_seeds)[R] = nullptr,
            bool standalone = false, int32_t first_effect = 0) {
+    // no death case: Arduino-only display startup.
     HS_CHECK(first_effect >= 0 && first_effect < R, "invalid start effect");
     pov::sync::Config cfg =
         configure_show<R>(effect_revolutions, standalone, first_effect);

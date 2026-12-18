@@ -1686,6 +1686,10 @@ inline const Case *all_cases(int &n) {
               {"set_clip_mid_frame", case_set_clip_mid_frame,
                "core/render/canvas.h",
                "(!canvas_active) clip cannot change while a frame is active"},
+              {"set_clip_fixed_band", case_set_clip_fixed_band,
+               "core/render/canvas.h",
+               "(!fixed_band || (y0 == clip_region.y_start && y1 == "
+               "clip_region.y_end)) set_clip cannot move a fixed display band"},
               {"output_envelope_out_of_range",
                case_output_envelope_out_of_range, "core/render/canvas.h",
                "(std::isfinite(value) && value >= 0.0f && value <= 1.0f) output "

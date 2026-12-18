@@ -117,6 +117,7 @@ FLASHMEM void setup() {
   log_reset_cause();
   POV::begin(profiling.segment);
   if (profiling.active) {
+    // no death case: Arduino-only profile startup.
     HS_CHECK(profiling.segment >= 0 || POV::segment_index() == 0,
              "synchronized profiling requires segment 0");
     hs::log("profile selected index=%d segment=%d role=%s rows=%u rpm=%d",

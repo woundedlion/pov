@@ -405,6 +405,13 @@ inline void case_set_clip_mid_frame() {
   fx.set_clip(0, fx.height(), 0, fx.width());
 }
 
+/** @brief Death case: set_clip cannot move a fixed latitude band. */
+inline void case_set_clip_fixed_band() {
+  DeathEffect fx;
+  fx.set_buffer_complete_hook(nullptr, true);
+  fx.set_clip(opaque(1), fx.height(), 0, fx.width());
+}
+
 /** @brief Death case: the publication envelope rejects values above one. */
 inline void case_output_envelope_out_of_range() {
   DeathEffect fx;
