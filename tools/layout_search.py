@@ -2190,7 +2190,7 @@ def verify_relinked_finalist(
     ):
         reasons.append("finalist was not relinked from identical objects, flags and playlist")
 
-    if finalist_image.recipe_status != "applied":
+    if not lr.is_applied_recipe_status(finalist_image.recipe_status):
         reasons.append(f"finalist recipe did not apply cleanly: {finalist_image.recipe_status}")
 
     if dict(finalist_image.recipe) != dict(proposed_recipe):

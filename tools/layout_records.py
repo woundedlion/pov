@@ -1347,6 +1347,11 @@ def _resolve_manifest_selector(
     raise TraceTransferError(f"missing selector {selector!r} in {label}")
 
 
+def is_applied_recipe_status(recipe_status: str) -> bool:
+    """Return True for applied shipping recipes, including separate departure placement."""
+    return recipe_status == "applied" or recipe_status.startswith("applied ")
+
+
 def transfer_trace(
     trace: TraceRecord,
     diagnostic_manifest: dict,
@@ -1362,7 +1367,7 @@ def transfer_trace(
 ) -> TransferredTrace:
     """Transfer `trace` from `diagnostic_manifest` to `target_manifest`, rejecting drift."""
     _require_bool(relinked_finalist, "relinked_finalist")
-    if recipe_status != "applied":
+    if not is_applied_recipe_status(recipe_status):
         raise TraceTransferError(f"inactive or unapplied recipe: {recipe_status}")
     if diagnostic_manifest.get("schema") != SCHEMA_VERSION or target_manifest.get("schema") != SCHEMA_VERSION:
         raise TraceTransferError("unsupported layout manifest schema")
