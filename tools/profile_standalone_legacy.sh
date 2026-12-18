@@ -77,6 +77,10 @@ while [ $# -gt 0 ]; do
     *) break;;
   esac
 done
+if [ "$MODE" = capture ]; then
+  echo 'Standalone captures are historical. Use profile_one.sh for full Phantasm profiling.' >&2
+  exit 2
+fi
 # Under set -e, `shift 4` on a short list would abort with no message.
 [ $# -ge 4 ] || usage
 EFFECT=$1; ENV=$2; SECONDS_ARG=$3; WINDOW=$4; shift 4

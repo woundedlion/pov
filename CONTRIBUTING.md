@@ -330,6 +330,10 @@ playlist on two boards. Captures use complete authored slots and record the
 full firmware hash. `profile_capture.py` still reads archived telemetry from
 older images.
 
+Use `tools/parse_phantasm_profile.py` to compare two sweep halves against a
+previous sweep CSV. The parser requires all playlist rows and matching full
+firmware hashes. It ranks the new peaks from highest to lowest.
+
 The default uploader uses the verified headless TyTools release
 when installed. Install the pinned Windows executable once with:
 

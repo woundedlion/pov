@@ -1,0 +1,136 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Summarize completed Phantasm playlist slots and compare their peaks."""
+
+import argparse
+import csv
+from dataclasses import dataclass, field
+from decimal import Decimal
+from pathlib import Path
+import re
+
+from cpp_roster import playlist_shows
+
+SELECTION = re.compile(r"^profile selected index=(\d+) segment=(\d+) role=(\w+) rows=(\d+) rpm=(\d+)$")
+BUILD = re.compile(r"^build idx=(\d+) build=(\d+) ")
+FRAME = re.compile(r"^ft (\d+) (\d+)$")
+PROVENANCE = re.compile(r"^profile provenance: (\w+)=(.*)$", re.M)
+DISPLAY_WINDOW_US = 62_500
+
+
+@dataclass
+class Slot:
+    """Draws in one completed show slot."""
+    effect: str
+    build_us: int
+    frames: list[tuple[int, int]] = field(default_factory=list)
+
+    def add(self, render, frame):
+        if self.frames and frame <= self.frames[-1][1]:
+            raise ValueError(f'{self.effect}: scheduled frame repeated or went backwards')
+        self.frames.append((render, frame))
+
+    @property
+    def peak(self):
+        return max(render for render, _ in self.frames)
+
+    @property
+    def spills(self):
+        return sum(render > DISPLAY_WINDOW_US for render, _ in self.frames)
+
+
+def capture(log, roster):
+    """Read completed slots from one full-image hardware run."""
+    body = log.read_text(encoding='utf-8')
+    provenance = dict(PROVENANCE.findall(body))
+    revision = provenance.get('source_sha', '')
+    image = provenance.get('phantasm_hex_sha256', '')
+    if not re.fullmatch('[0-9a-f]{40}', revision) or not re.fullmatch('[0-9a-f]{64}', image):
+        raise ValueError(f'{log}: missing exact firmware provenance')
+    current = None
+    index = None
+    completed = []
+    for line in body.splitlines():
+        if found := SELECTION.fullmatch(line):
+            if index is not None or int(found[4]) != len(roster) or int(found[5]) != 480:
+                raise ValueError(f'{log}: unexpected playlist selection')
+            index = int(found[1])
+            if index >= len(roster):
+                raise ValueError(f'{log}: selected an out-of-range index')
+        elif found := BUILD.match(line):
+            observed, build_us = map(int, found.groups())
+            if index is None or observed != index:
+                raise ValueError(f'{log}: unexpected playlist build at row {observed}')
+            if current is not None:
+                if not current.frames:
+                    raise ValueError(f'{log}: {current.effect} has no live draw records')
+                completed.append(current)
+            current = Slot(roster[index], build_us)
+            index = (index + 1) % len(roster)
+        elif found := FRAME.fullmatch(line):
+            if current is None:
+                raise ValueError(f'{log}: frame before effect construction')
+            current.add(*map(int, found.groups()))
+    if not completed:
+        raise ValueError(f'{log}: no completed show slots')
+    return (revision, image), completed
+
+
+def compare(roster, logs, previous):
+    """Require exact full-image coverage, then sort by the new peak."""
+    captures = [capture(log, roster) for log in logs]
+    if len({metadata for metadata, _ in captures}) != 1:
+        raise ValueError('Capture revisions or full firmware hashes differ')
+    slots = {}
+    for _, captured in captures:
+        for slot in captured:
+            if slot.effect in slots:
+                raise ValueError(f'Duplicate slot for {slot.effect}')
+            slots[slot.effect] = slot
+    expected = set(roster)
+    missing = expected - (slots.keys() & previous.keys())
+    extra = (slots.keys() | previous.keys()) - expected
+    if missing or extra:
+        raise ValueError(f'Incomplete comparison. Missing {sorted(missing)}. Extra {sorted(extra)}.')
+    return captures[0][0], sorted(slots.values(), key=lambda slot: (-slot.peak, slot.effect))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--playlist', type=Path, required=True)
+    parser.add_argument('--previous', type=Path, required=True)
+    parser.add_argument('--csv', type=Path, required=True)
+    parser.add_argument('--markdown', type=Path, required=True)
+    parser.add_argument('logs', nargs='+', type=Path)
+    args = parser.parse_args()
+    roster = playlist_shows(args.playlist.read_text(encoding='utf-8'))
+    with args.previous.open(encoding='utf-8-sig', newline='') as stream:
+        previous = {row['Effect']: row for row in csv.DictReader(stream)}
+    (source, image), slots = compare(roster, args.logs, previous)
+    fields = ('Effect', 'New peak ms', 'Delta ms', 'Previous peak ms', 'New spills/live',
+              'Previous spills/live', 'Build ms')
+    lines = [
+        '# Full Phantasm sweep', '',
+        f'Source `{source}` and full firmware SHA-256 `{image}`.', '',
+        'Rows are ordered by new peak render time. The previous sweep used single-effect images.', '',
+        '| ' + ' | '.join(fields) + ' |',
+        '|---' + '|---:' * (len(fields) - 1) + '|',
+    ]
+    with args.csv.open('w', encoding='utf-8', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(fields)
+        for slot in slots:
+            old = previous[slot.effect]
+            prior = Decimal(old['Current peak ms'])
+            peak = Decimal(slot.peak) / 1000
+            values = (slot.effect, f'{peak:.3f}', f'{peak - prior:+.3f}', f'{prior:.3f}',
+                      f'{slot.spills}/{len(slot.frames)}',
+                      f'{old["Current spills"]}/{old["Current live draws"]}',
+                      f'{slot.build_us / 1000:.3f}')
+            writer.writerow(values)
+            lines.append('| ' + ' | '.join(values) + ' |')
+    args.markdown.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
+if __name__ == '__main__':
+    main()
