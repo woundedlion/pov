@@ -1384,6 +1384,8 @@ def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
 
 def timed_pair_probe(program, hot_sets, order, warm_order, warm, alignments, end):
     """Fixed-image causal control. Exchange only exact-sized setup and timed blocks."""
+    if "AshCloud" not in hot_sets:
+        return ""
     used = set(order) | set(warm_order)
     available = [s for s in program.sections if s.output == FLASH_OUTPUT
                  and s.key not in used and s.name.startswith(".text.unlikely")
