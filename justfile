@@ -178,13 +178,9 @@ python-test:
 python-ci:
     bash tools/ci/python_tests.sh
 
-# Windows only: build, flash, and capture one effect under the device lock.
-profile effect="DisplacementField" seconds="150" $HS_PROFILE_DEEP="0":
-    bash tools/profile_one.sh {{ effect }} profile {{ seconds }} 32
-
-# Windows only: PC-sampling capture of one effect plus its symbolized report.
-profile-pc effect="DisplacementField" seconds="40" $HS_PROFILE_PC="1":
-    bash tools/profile_one.sh {{ effect }} profile {{ seconds }} 32
+# Windows only: capture one authored slot on the full Phantasm image.
+profile effect="DisplacementField" timeout="3600":
+    bash tools/profile_one.sh {{ effect }} {{ timeout }}
 
 # Export fabrication files from the committed routed board.
 pcb:

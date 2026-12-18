@@ -267,6 +267,7 @@ public:
    *                           without it the per-visit stream is seeded from
    *                           the roster index alone.
    * @param standalone Use local timing with the sync transmitter disabled.
+   * @param first_effect Initial playlist index.
    * @details Both optional tables must span the roster (arrays of R).
    */
   template <int R>
@@ -274,8 +275,10 @@ public:
   run_show(const EffectFactory (&factories)[R],
            const uint32_t (*effect_revolutions)[R] = nullptr,
            const uint64_t (*stable_effect_seeds)[R] = nullptr,
-           bool standalone = false) {
-    pov::sync::Config cfg = configure_show<R>(effect_revolutions, standalone);
+           bool standalone = false, int32_t first_effect = 0) {
+    HS_CHECK(first_effect >= 0 && first_effect < R, "invalid start effect");
+    pov::sync::Config cfg =
+        configure_show<R>(effect_revolutions, standalone, first_effect);
 
     // ── Foreground: construct effects on request, render, report ────────
     Effect *cur = nullptr;
@@ -347,8 +350,11 @@ public:
         const unsigned long f0 = micros();
         cur->draw_frame();
         if (hs::debug) {
+          const unsigned long draw_us = micros() - f0;
           Serial.print("ft ");
-          Serial.println(micros() - f0);
+          Serial.print(draw_us);
+          Serial.print(' ');
+          Serial.println(cur->scheduled_frame());
         }
       }
 
@@ -377,11 +383,13 @@ private:
    * @tparam R Roster length.
    * @param effect_revolutions Optional per-effect revolution durations.
    * @param standalone Use local timing without the sync transmitter.
+   * @param first_effect Initial playlist index.
    * @return Validated sync timing configuration.
    */
   template <int R>
   HS_FLASH_MEMBER static pov::sync::Config
-  configure_show(const uint32_t (*effect_revolutions)[R], bool standalone) {
+  configure_show(const uint32_t (*effect_revolutions)[R], bool standalone,
+                 int32_t first_effect) {
     // F_CPU_ACTUAL, not F_CPU: the flywheel timebase counts ARM_DWT_CYCCNT
     // ticks, which run at the clock the core actually booted to.
     pov::sync::Config cfg =
@@ -412,7 +420,7 @@ private:
     // keeper puts a spurious edge on the wire.
     digitalWriteFast(PIN_MASTER_EN, transmit_sync ? LOW : HIGH);
 
-    sync.seed(ARM_DWT_CYCCNT, timing_master);
+    sync.seed(ARM_DWT_CYCCNT, timing_master, first_effect);
 
     if (!timing_master) {
       attachInterrupt(digitalPinToInterrupt(PIN_SYNC_RX), sync_edge_isr,

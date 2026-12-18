@@ -1,5 +1,5 @@
 #!/bin/bash
-# profile_sweep.sh <group: g1_ship..g6_ship | check>
+# profile_sweep.sh <full-1|full-2|g1_ship..g6_ship|check>
 # Phantasm-playlist profiling sweep: one group of sequential profile_one.sh
 # calls per invocation. A failed capture is recorded, the group carries on, and
 # the run exits non-zero listing the failures. The groups' union is checked
@@ -15,10 +15,10 @@ CAPTURE_BOOT_MARGIN_S=2
 SHOW_FRAMES_PER_S=16
 
 case "$GROUP" in
-check|g[1-6]_ship) ;;
+check|full-1|full-2|g[1-6]_ship) ;;
 *)
   [ -z "$GROUP" ] || printf 'profile_sweep: unknown group %s\n' "$GROUP" >&2
-  echo "usage: profile_sweep.sh <g1_ship..g6_ship|check>" >&2
+  echo "usage: profile_sweep.sh <full-1|full-2|g1_ship..g6_ship|check>" >&2
   exit 1
   ;;
 esac
@@ -31,6 +31,24 @@ playlist_roster() {
   fi
   "$python" "$(dirname "$0")/cpp_roster.py" "$PLAYLIST_DEF"
 }
+
+if [[ $GROUP == full-1 || $GROUP == full-2 ]]; then
+  roster=$(playlist_roster) || exit 1
+  first=${HS_SWEEP_FIRST:-Knotwork}
+  second=${HS_SWEEP_SPLIT:-IslamicStars}
+  first_index=$(awk -v name="$first" '$1 == name { print NR - 1 }' <<< "$roster")
+  second_index=$(awk -v name="$second" '$1 == name { print NR - 1 }' <<< "$roster")
+  total=$(wc -l <<< "$roster")
+  if [[ -z $first_index || -z $second_index || $first_index == "$second_index" ]]; then
+    echo 'The sweep requires two distinct shipping playlist entries.' >&2
+    exit 2
+  fi
+  first_count=$(((second_index - first_index + total) % total))
+  if [[ $GROUP == full-1 ]]; then
+    exec bash "$P" --slots "$first_count" "$first"
+  fi
+  exec bash "$P" --slots "$((total - first_count))" "$second"
+fi
 
 # Enumerate the reachable groups without flashing a board.
 swept_roster() {

@@ -66,17 +66,68 @@ static_assert(std::size(EFFECT_FACTORIES) == std::size(EFFECT_SEEDS));
 // The boot check validates F_CPU_ACTUAL; this check uses the nominal F_CPU.
 static_assert(phantasm_show_config(EFFECT_REVOLUTIONS).valid() == nullptr,
               "Phantasm pov::sync::Config invariants violated");
+
+/** @brief Boot selection sent over USB by the profiling runner. */
+struct ProfileSelection {
+  int first_effect = 0; ///< Initial playlist row.
+  int segment = -1;     ///< Hardware straps or standalone segment override.
+  bool active = false;  ///< Frame telemetry requested.
+};
+
+ProfileSelection profiling;
+
+/** @return Selection from `P` + two row digits + segment digit or `m` + LF. */
+HS_FLASH_MEMBER ProfileSelection read_profile_selection() {
+  char line[4]{};
+  size_t length = 0;
+  const auto started = millis();
+  while (millis() - started < 1500) {
+    const int byte = Serial.read();
+    if (byte < 0) {
+      delay(1);
+      continue;
+    }
+    if (byte != '\n') {
+      if (length < sizeof(line))
+        line[length] = static_cast<char>(byte);
+      if (length <= sizeof(line))
+        ++length;
+      continue;
+    }
+    const int effect = (line[1] - '0') * 10 + (line[2] - '0');
+    const int segment = line[3] - '0';
+    if (length == sizeof(line) && line[0] == 'P' && line[1] >= '0' &&
+        line[1] <= '9' && line[2] >= '0' && line[2] <= '9' &&
+        effect < int(std::size(EFFECT_FACTORIES)) &&
+        (line[3] == 'm' || (segment >= 0 && segment < NUM_SEGMENTS)))
+      return {effect, line[3] == 'm' ? -1 : segment, true};
+    length = 0;
+  }
+  return {};
+}
 } // namespace
 
 /** @brief Parks the sync output, brings up serial, then starts the driver. */
 FLASHMEM void setup() {
   POV::park_sync_out();
   boot_serial();
+  profiling = read_profile_selection();
+  if (profiling.active)
+    hs::configure_debug_telemetry(true);
   log_reset_cause();
-  POV::begin();
+  POV::begin(profiling.segment);
+  if (profiling.active) {
+    HS_CHECK(profiling.segment >= 0 || POV::segment_index() == 0,
+             "synchronized profiling requires segment 0");
+    hs::log("profile selected index=%d segment=%d role=%s rows=%u rpm=%d",
+            profiling.first_effect, POV::segment_index(),
+            profiling.segment >= 0 ? "standalone" : "synchronized",
+            static_cast<unsigned>(std::size(EFFECT_FACTORIES)), RPM);
+  }
 }
 
 /** @brief Runs the show; never returns. */
 void loop() {
-  POV::run_show(EFFECT_FACTORIES, &EFFECT_REVOLUTIONS, &EFFECT_SEEDS);
+  POV::run_show(EFFECT_FACTORIES, &EFFECT_REVOLUTIONS, &EFFECT_SEEDS,
+                profiling.segment >= 0, profiling.first_effect);
 }

@@ -145,13 +145,14 @@ public:
    * @brief Boot/reboot seeding (spec §8.5).
    * @param now Current timestamp, in cycles.
    * @param is_master True for the reference board.
-   * @details Master is born locked with identity (effect 0, rev 0) — it is the
+   * @param first_effect Initial playlist index for the timing reference.
+   * @details Master is born locked with identity (first effect, rev 0) — it is the
    * reference. Downstream boards start in ACQUIRE, dark, and join via boundary
    * symbols + beacon.
    * @warning Call only with the board's interrupts detached or disabled; seed
    * replaces ISR-owned state.
    */
-  void seed(uint32_t now, bool is_master) {
+  void seed(uint32_t now, bool is_master, int32_t first_effect = 0) {
     is_master_board = is_master;
     fly.seed(now);
     // A reboot must not inherit mailbox or emitter state (spec §8.5).
@@ -163,8 +164,8 @@ public:
     if (is_master) {
       fly.force_lock();
       content_tracker.identity_known = true;
-      content_tracker.effect_index = 0;
-      publish_build(0);
+      content_tracker.effect_index = first_effect;
+      publish_build(first_effect);
     }
   }
 

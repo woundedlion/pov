@@ -14,6 +14,7 @@ import contextlib
 import math
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import time
@@ -24,6 +25,42 @@ from serial.tools import list_ports
 TEENSY_VID = 0x16C0
 # Host receive queue requested where the driver supports it (Windows).
 RX_BUFFER_BYTES = 1 << 20
+PROFILE_SELECTION = re.compile(rb"profile selected index=(\d+) segment=(\d+) role=(\w+) rows=(\d+) rpm=(\d+)")
+PLAYLIST_BUILD = re.compile(rb"build idx=(\d+) ")
+
+
+class PlaylistSelection:
+    """Check the selected row and count completed slots in show order."""
+
+    def __init__(self, effect, segment, slots):
+        self.effect = effect
+        self.segment = segment
+        self.slots = slots
+        self.roster = None
+        self.builds = 0
+
+    def request(self):
+        segment = str(self.segment) if self.segment is not None else "m"
+        return f"P{self.effect:02d}{segment}\n".encode("ascii")
+
+    def observe(self, line):
+        if match := PROFILE_SELECTION.fullmatch(line.strip()):
+            effect, segment, role, roster, rpm = match.groups()
+            expected_segment = self.segment if self.segment is not None else 0
+            expected_role = b"standalone" if self.segment is not None else b"synchronized"
+            if (self.roster is not None or int(effect) != self.effect
+                    or int(segment) != expected_segment or role != expected_role
+                    or int(rpm) != 480 or int(roster) not in range(self.effect + 1, 65)):
+                raise SystemExit(f"Unexpected profile selection: {line!r}")
+            self.roster = int(roster)
+        elif match := PLAYLIST_BUILD.match(line):
+            if self.roster is None:
+                raise SystemExit("Phantasm started without accepting the profile selection")
+            expected = (self.effect + self.builds) % self.roster
+            if int(match[1]) != expected:
+                raise SystemExit(f"Expected playlist row {expected}, got {line!r}")
+            self.builds += 1
+        return self.builds > self.slots
 
 
 def find_port(want=None):
@@ -106,6 +143,9 @@ def main():
                          "to $HS_TEENSY_PORT. Unpinned, the first enumerated "
                          "Teensy is used; that order is unstable when several "
                          "are attached")
+    ap.add_argument("--profile-start", type=int, help="First row of the full Phantasm playlist")
+    ap.add_argument("--profile-segment", type=int, help="Standalone segment. Omit for synchronized segment 0")
+    ap.add_argument("--profile-slots", type=int, default=1, help="Number of complete show slots to capture")
     args = ap.parse_args()
 
     for flag, duration in (("--seconds", args.seconds),
@@ -113,6 +153,12 @@ def main():
         if not math.isfinite(duration) or duration <= 0:
             ap.error(f"{flag} must be finite and greater than zero")
 
+    if args.profile_start is not None and (
+            args.profile_start not in range(64) or args.profile_slots < 1
+            or (args.profile_segment is not None and args.profile_segment not in range(8))):
+        ap.error("invalid Phantasm profile selection")
+    selection = (PlaylistSelection(args.profile_start, args.profile_segment, args.profile_slots)
+                 if args.profile_start is not None else None)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     ser = open_port(args.connect_timeout, args.port)
@@ -125,6 +171,8 @@ def main():
             if hasattr(ser, "set_buffer_size"):
                 ser.set_buffer_size(rx_size=RX_BUFFER_BYTES)
             reader = LineReader(ser)
+            if selection:
+                ser.write(selection.request())
             print(f"profile_capture: reading {port} for {args.seconds:.0f} s",
                   flush=True)
             end = time.monotonic() + args.seconds
@@ -132,11 +180,18 @@ def main():
                     mode="w", encoding="utf-8", newline="\n", dir=out.parent,
                     prefix=f".{out.name}.", suffix=".tmp", delete=False) as handle:
                 pending = Path(handle.name)
-                while time.monotonic() < end:
+                complete = False
+                while not complete and time.monotonic() < end:
                     for line in reader.read():
                         captured += record(line, handle, tail)
-                for line in reader.rest():
-                    captured += record(line, handle, tail)
+                        if selection and selection.observe(line):
+                            complete = True
+                            break
+                if selection and not complete:
+                    raise SystemExit(f"Phantasm did not complete {selection.slots} selected slots")
+                if not selection:
+                    for line in reader.rest():
+                        captured += record(line, handle, tail)
         if not captured:
             raise SystemExit(
                 f"profile_capture: {port} streamed nothing in "

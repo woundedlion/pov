@@ -322,7 +322,15 @@ protected-branch CI.
 ## On-device uploads
 
 Use `tools/profile_one.sh` for build, upload and capture under the shared
-device lock. Its default uploader uses the verified headless TyTools release
+device lock. It flashes the full shipping Phantasm image and selects the
+starting effect over USB after boot. `--segment` chooses a standalone segment
+and `--synchronized` uses the hardware-strapped master. Use `profile_sweep.sh
+full-1` and `full-2` from separate checkouts at the same commit to cover the
+playlist on two boards. Captures use complete authored slots and record the
+full firmware hash. `profile_capture.py` still reads archived telemetry from
+older images.
+
+The default uploader uses the verified headless TyTools release
 when installed. Install the pinned Windows executable once with:
 
 ```sh

@@ -48,6 +48,26 @@ TEENSY = pc.TEENSY_VID
 OTHER_VID = 0x0403  # an FTDI adapter — present on a bench, never the target
 
 
+class PlaylistSelectionTests(unittest.TestCase):
+    def test_wraps_the_full_roster_and_ends_on_the_next_handoff(self):
+        selection = pc.PlaylistSelection(45, 3, 2)
+        self.assertEqual(selection.request(), b"P453\n")
+        self.assertFalse(selection.observe(
+            b"profile selected index=45 segment=3 role=standalone rows=46 rpm=480"))
+        self.assertFalse(selection.observe(b"build idx=45 build=100"))
+        self.assertFalse(selection.observe(b"ft 14000 2"))
+        self.assertFalse(selection.observe(b"build idx=0 build=100"))
+        self.assertTrue(selection.observe(b"build idx=1 build=100"))
+
+    def test_rejects_stale_or_wrong_segment_capture(self):
+        selection = pc.PlaylistSelection(8, None, 1)
+        self.assertEqual(selection.request(), b"P08m\n")
+        with self.assertRaises(SystemExit):
+            selection.observe(b"build idx=0 build=100")
+        with self.assertRaises(SystemExit):
+            selection.observe(b"profile selected index=8 segment=1 role=standalone rows=46 rpm=480")
+
+
 class FakePort:
     """A `list_ports.comports()` row."""
 
