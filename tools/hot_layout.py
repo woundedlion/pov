@@ -83,7 +83,6 @@ COLUMN_CALLEES = {
         "sample_impl": "pattern/sphere_knotwork.h",
         "sample_grid": "pattern/sphere_knotwork.h",
         "landings": "render/scan/polar_rows.h",
-        "plot_grains": "render/scan/polar_rows.h",
         "border_value": "pattern/ribbon.h",
         "sample_cross_edge_join": "pattern/sphere_knotwork.h",
         "select_face": "pattern/knotwork_weave.h",
