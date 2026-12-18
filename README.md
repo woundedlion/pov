@@ -2105,6 +2105,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── specs/                         Design contracts and qualification records
 │   │   ├── README.md                                 Design specification index
 │   │   ├── palette_pattern_modulation.md             Palette and pattern modulation contract
+│   │   ├── phantasm_flash_layout.md                  Proposed global flash layout and timing checks
 │   │   ├── phantasm_frame_sync_spec.md               Multi-board frame synchronization
 │   │   ├── phantasm_pcb_spec.md                      Phantasm carrier board contract
 │   │   └── polar_preset_departures.md                Crumble and Melt preset departures

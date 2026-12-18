@@ -9,6 +9,12 @@ Every spec carries its own status banner; the lines below repeat it.
 | [palette_pattern_modulation.md](palette_pattern_modulation.md) | IMPLEMENTED. Shared pattern sources feed independently owned, ordered color-modulation stages. |
 | [polar_preset_departures.md](polar_preset_departures.md) | IMPLEMENTED FOR COLUMN SHADERS. Crumble and Melt drain a frozen or moving preset toward the physical south pole. |
 
+## Phantasm firmware
+
+| Document | Status and scope |
+|---|---|
+| [phantasm_flash_layout.md](phantasm_flash_layout.md) | PROPOSED. Global flash placement, temporal instruction-cache conflicts and measured regression protection across the playlist. |
+
 ## Phantasm hardware
 
 | Document | Status and scope |
