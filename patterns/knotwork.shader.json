@@ -1228,19 +1228,19 @@
     },
     "edges": [
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "dodeca-baroque",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "MELT",
         "to": "woven-snub-gothic"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "dodeca-gothic",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "MELT",
         "to": "truncoct-girih"
       },
       {
@@ -1252,11 +1252,11 @@
         "to": "trunctet-roundover"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "icosidodec-gothic",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "CRUMBLE",
         "to": "dodeca-baroque"
       },
       {
@@ -1268,19 +1268,19 @@
         "to": "icosidodec-gothic"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "trunctet-roundover",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "CRUMBLE",
         "to": "dodeca-gothic"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "woven-icosa-lobed",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "MELT",
         "to": "woven-icosa-triskele"
       },
       {
@@ -1300,19 +1300,19 @@
         "to": "woven-trunccubo-lobed"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "woven-trunccubo-lobed",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "CRUMBLE",
         "to": "woven-icosa-lobed"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "woven-trunccubo-triskele",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "CRUMBLE",
         "to": "icosa-gothic"
       }
     ],

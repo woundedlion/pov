@@ -179,16 +179,31 @@ test('departure policy kinds must be parallel', () => {
   assert.throws(() => departureLiteral(bank, bank.edges[0].from, { ...document.descriptor, path_policies: policies }), /policy kind/);
 });
 
-test('Knotwork uses 12-frame Collapse and spherical weaves default to Fade', async () => {
+test('Knotwork cycles Collapse, Crumble and Melt with authored durations', async () => {
+  const { preset_bank: bank, descriptor } = JSON.parse(
+    await readFile(new URL('../patterns/knotwork.shader.json', import.meta.url), 'utf8'));
+  const expected = [
+    'Collapse{12, math::ease_in_out_sin}',
+    'Crumble{80, 0.65f}',
+    'Melt{80, 0.55f}',
+  ];
+  const { generated_order: order } = bank.choreography;
+  assert.equal(bank.edges.length, order.length);
+  for (const [index, from] of order.entries()) {
+    const edge = bank.edges.find(candidate => candidate.from === from);
+    assert.equal(edge?.to, order[(index + 1) % order.length]);
+    assert.equal(departureLiteral(bank, from, descriptor),
+      `Segue::Preset::${expected[index % expected.length]}`);
+  }
+});
+
+test('spherical weaves default to Fade without an authored segue', async () => {
   for (const name of ['filigree', 'knotwork']) {
     const { preset_bank: bank, descriptor } = JSON.parse(
       await readFile(new URL(`../patterns/${name}.shader.json`, import.meta.url), 'utf8'));
     for (const edge of bank.edges) {
       const easing = edge.easing === 'LINEAR' ? 'math::ease_linear' : 'math::ease_in_out_sin';
-      if (name === 'knotwork') {
-        assert.equal(departureLiteral(bank, edge.from, descriptor), 'Segue::Preset::Collapse{12, math::ease_in_out_sin}');
-        delete edge.segue;
-      }
+      delete edge.segue;
       assert.equal(departureLiteral(bank, edge.from, descriptor), `Segue::Preset::Fade{${edge.duration}, ${easing}}`);
     }
   }

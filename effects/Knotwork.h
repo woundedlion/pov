@@ -63,7 +63,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "74c67ff94f6e7f85f43e1f14cd9d19bcfe11d9763818144aa78d3e6121190890";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "4985e0421813b56fb45aa59fd2a6ee0b061e280f008048544ef5a95f508760c3";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "e7d2fca82f52c1a9d8be15b78414c4cc13aa3a0c7cb456a474726bd405b04920";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 11> PRESET_IDS{
       "icosa-gothic",
@@ -171,6 +171,7 @@ public:
    */
   HS_FLASH_MEMBER static constexpr PresetEntry<Params> preset(size_t index) {
     Params value = initial_params();
+    Segue::Preset::Departure segue = Segue::Preset::Collapse{12, math::ease_in_out_sin};
     if (index == 1) {
       value.template get<"color">().mapping_gap = 0.1f;
       value.template get<"color">().palette_chroma = 0.776f;
@@ -184,6 +185,7 @@ public:
       value.template get<"source">().curve = 11;
       value.template get<"source">().line_thickness = 0.05611f;
       value.template get<"source">().solid = 5;
+      segue = Segue::Preset::Crumble{80, 0.65f};
     }
     if (index == 2) {
       value.template get<"color">().mapping_phase = 0.29239765f;
@@ -200,6 +202,7 @@ public:
       value.template get<"source">().line_thickness = 0.11f;
       value.template get<"source">().solid = 3;
       value.template get<"source">().weave = 0.7222222f;
+      segue = Segue::Preset::Melt{80, 0.55f};
     }
     if (index == 3) {
       value.template get<"color">().palette_chroma = 0.7f;
@@ -228,6 +231,7 @@ public:
       value.template get<"source">().motif = 7;
       value.template get<"source">().solid = 12;
       value.template get<"source">().weave = 0.62865496f;
+      segue = Segue::Preset::Crumble{80, 0.65f};
     }
     if (index == 5) {
       value.template get<"color">().mapping_frequency = 5.8908653f;
@@ -241,6 +245,7 @@ public:
       value.template get<"source">().motif = 14;
       value.template get<"source">().solid = 3;
       value.template get<"source">().weave = 0.76900584f;
+      segue = Segue::Preset::Melt{80, 0.55f};
     }
     if (index == 6) {
       value.template get<"color">().mapping_gap = 0.116959065f;
@@ -279,6 +284,7 @@ public:
       value.template get<"source">().ports = 0;
       value.template get<"source">().solid = 10;
       value.template get<"source">().weave = 0.9736842f;
+      segue = Segue::Preset::Crumble{80, 0.65f};
     }
     if (index == 8) {
       value.template get<"color">().mapping_gap = 0.144f;
@@ -298,6 +304,7 @@ public:
       value.template get<"source">().line_thickness = 0.07447369f;
       value.template get<"source">().ports = 0;
       value.template get<"source">().weave = 0.9736842f;
+      segue = Segue::Preset::Melt{80, 0.55f};
     }
     if (index == 9) {
       value.template get<"color">().mapping_phase = 0.29239765f;
@@ -338,8 +345,9 @@ public:
       value.template get<"source">().ports = 0;
       value.template get<"source">().solid = 10;
       value.template get<"source">().weave = 0.0f;
+      segue = Segue::Preset::Crumble{80, 0.65f};
     }
-    return {value, Segue::Preset::Collapse{12, math::ease_in_out_sin}};
+    return {value, segue};
   }
   // clang-format on
   // End generated params.
