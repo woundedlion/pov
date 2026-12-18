@@ -56,7 +56,7 @@ Golden Lichen. **Color Mapping** (`color_mode`) chooses a position on that ramp.
 | **Age / Heat** | The fraction of each point's lifetime that has elapsed. |
 | **Hierarchy Depth** | The generation's position in the tree, including side forks. |
 | **Local Noise** | The field sampled as the branch grew. |
-| **Seed Lineage** | The root's starting color, advancing 8% of the ramp per generation and wrapping around. |
+| **Seed Lineage** | The root's starting color, advancing along the ramp per generation and wrapping around. |
 
 ## Growth and fade
 
@@ -66,7 +66,7 @@ Golden Lichen. **Color Mapping** (`color_mode`) chooses a position on that ramp.
 |---|---|
 | **Continuous Roots** | Adds a root at each spawn interval and starts one immediately if growth runs out. Cycles through the root layout. |
 | **Relay Graft (Tip-to-Root)** | Staggers the initial roots. A designated leader starts a new growth cycle from its final tip while the old path fades. |
-| **Wave Burst** | Starts a wave of roots together. Once growth ends, waits about 92% of the trunk fade time before the next wave. |
+| **Wave Burst** | Starts a wave of roots together. Once growth ends, the next wave is scheduled relative to the trunk fade time. |
 
 | Control | Field | Range | Effect |
 |---|---|---|---|
@@ -85,10 +85,10 @@ motion, increase **Fade (s)**.
 
 | Curve | Behavior |
 |---|---|
-| **Afterglow** | Drops quickly and leaves a dim tail. Brightness follows the remaining fraction of life raised to 2.1. |
+| **Afterglow** | Drops quickly and leaves a dim tail. |
 | **Smooth** | Fades slowly at first, fastest in the middle, then eases to black. |
 | **Linear** | Loses brightness at a constant rate. |
-| **Crisp Tail** | Holds full brightness for the first 66% of the lifetime, then fades smoothly. |
+| **Crisp Tail** | Holds full brightness before fading smoothly. |
 
 ## Roots and endpoint splits
 
@@ -124,7 +124,7 @@ can still grow midpoint forks when subdivided. Relay extensions use Span Arc.
 | **Ang Jit** | `angle_jitter` | 0–1 | Random variation in the spread of children and midpoint forks. |
 | **Span Jit** | `interval_jitter` | 0–1 | Random variation in span lengths and in the placement of binary subdivision points. |
 | **Prune** | `termination_chance` | 0–0.6 | Chance of skipping extra children from the second round of splits onward, and nested midpoint forks. Preserves the first child of an endpoint split. |
-| **Tropism** | `tropism` | −1–1 | Positive values pull growth north, negative values south. In Polygon Loop the latitude is `0.55 × Tropism` radians. |
+| **Tropism** | `tropism` | −1–1 | Positive values pull growth north, negative values south. In Polygon Loop it moves the root ring north or south. |
 
 **Length and speed compound separately.** If **Fork Scale** is 0.6 and
 **Vel Scale** is 0.8, a typical child takes about 0.6 / 0.8 = 75% of its

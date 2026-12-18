@@ -77,11 +77,12 @@ The default is `FADE` for chains with Tiling or Knotwork sources and `LERP` othe
 apply the envelope `|1 - 2p|` to the eased progress `p`. Only `LERP` uses the
 path policy. `SNAP` switches immediately regardless of duration.
 
-Timed `CRUMBLE` and `MELT` edges need at least five ticks. The optional polar
-controls range from 0 to 1. `CRUMBLE` accepts `noise` and defaults to 0.65.
-`MELT` accepts `viscosity` and defaults to 0.55. Timed segues other than
-`SNAP` can set the boolean `freeze_outgoing`. It defaults to true for
-`CRUMBLE` and `MELT` and false for other segues.
+Timed `CRUMBLE` and `MELT` edges need at least five ticks. `CRUMBLE` accepts
+`noise`, which controls grain release jitter. `MELT` accepts `viscosity`,
+which controls the initial resistance to motion. Both controls are optional
+and range from 0 to 1. Timed segues other than `SNAP` can set the boolean
+`freeze_outgoing`. It defaults to true for `CRUMBLE` and `MELT` and false
+for other segues.
 
 ## Generated and hand-authored sources
 
@@ -131,44 +132,17 @@ Affine parts a composed stage compiles out register no control and must stay
 inert: rotation rate and shear at zero, translations strictly between -0.5 and
 0.5, scales at identity, and speed, repeat cells and lattice period finite.
 
-`kaleidoscope_melt.shader.json` is the editable source for the `KaleidoscopeMelt`
-effect. Its single preset combines a dodecahedral kaleidoscope lens, sphere-space
-curl displacement, equirectangular square cells, and an analogous
-generated palette.
+Examples of promoted source documents include `kaleidoscope_melt.shader.json`,
+`chromatic_lichen.shader.json`, `curl_flow.shader.json`, `mermaid_skin.shader.json`,
+`grid_worms.shader.json`, `ash_cloud.shader.json`, and
+`kaleidoscope_smooth.shader.json`. Open a document in the Shader Workbench to
+inspect its graph and current preset settings.
 
-`chromatic_lichen.shader.json` is the editable source for the
-`ChromaticLichen` effect. It combines a glitch lens, post-lens curl
-displacement, and a low-frequency gnomonic grid.
-
-`curl_flow.shader.json` defines `CurlFlow`. Curl noise displaces the sphere
-before a folded gnomonic projection. Two noise layers rotate the grid’s
-hue and lift its lightness independently.
-
-`mermaid_skin.shader.json` is the editable source for the `MermaidSkin`
-effect. It combines a folded grid, maximum palette chroma, and sphere-space
-curl displacement.
-
-`grid_worms.shader.json` is the hand-authored source for `GridWorms`. It
-combines an animated twist before camera rotation, a folded gnomonic lattice,
-an analogous cup palette and a direct directional-sine hue shift.
-
-`ash_cloud.shader.json` is the editable source for the `AshCloud` effect. Its
-value cutout follows square cells displaced by sphere-space curl noise
-and folded through a dodecahedral kaleidoscope, with random ripple bursts
-whose displacement drives hue rotation.
-
-`kaleidoscope_smooth.shader.json` describes the fixed stereographic dodecahedral-grid
-pipeline used by `KaleidoscopeSmooth`. Its four presets differ only in source,
-projection, warp, and color parameters.
-
-`fishbowl.shader.json` is a standalone study. Import it into the shader
-workbench to edit Fishbowl's 12:5 spherical Lissajous figure. Direct Lens
-warps the wandering curve. **Weave** controls the shadows at alternating
-over-and-under crossings. Fragment Coordinate repeats its arc-length
-coordinate twice. The palette's **Repeats** control sets the number of
-fire runs per half loop and **Black gap** sets the space between them.
-Continuous phase motion moves the pattern along the full loop. The separate
-Fishbowl effect retains its growing trail and age fade.
+`fishbowl.shader.json` is a standalone study. Import it into the Shader
+Workbench to edit the full spherical Lissajous curve. **Weave** controls
+crossing shadows, while **Repeats** and **Black gap** control the palette
+bands along the curve. The separate Fishbowl effect traces the curve with a
+growing, fading trail.
 
 `example.shader.json` stays local as the CLI sample. Both studies have a
 null `effect_id` and stay outside the promoted catalog.

@@ -2,7 +2,9 @@
 
 Section 6.6 of the [Holosphere README](https://github.com/woundedlion/pov/blob/master/README.md#66-effects-reference).
 
-All screenshots below were captured from the [live WebAssembly simulator](https://woundedlion.github.io/daydream/) — the largest supported preset for each effect, either Phantasm 288×144 or Holosphere 96×20.
+For current shader preset settings, see the [authored shader documents](../patterns/README.md).
+
+The screenshots come from the [live WebAssembly simulator](https://woundedlion.github.io/daydream/) at the largest display resolution each effect supports.
 
 ## Contents
 
@@ -137,7 +139,7 @@ Hankin interlace patterns over the Platonic and Archimedean solids. The interlac
 
 ### SphericalHarmonics
 
-Visualizes the real spherical harmonics Yˡₘ(θ, φ) as a colored scalar field over the sphere: the harmonic value drives a positive/negative palette split — negative lobes recolor the positive palette by swapping its red and blue channels and dimming its green — with ambient-occlusion shading. The default starts at (l = 2, m = 0). The effect continuously morphs through the 24 nonconstant modes in increasing degree and order, wrapping from (4, 4) to (1, −1).
+Visualizes the real spherical harmonics Yˡₘ(θ, φ) as a colored scalar field. Positive and negative lobes use different colors with ambient-occlusion shading. The effect morphs between nonconstant harmonic modes.
 
 **Parameters**: Amplitude
 
@@ -173,7 +175,7 @@ Polyline rings drift pole-to-pole through an inverse stereographic projection, e
 
 ### DreamBalls
 
-Draws twisting wireframe knotted structures over a selectable Platonic, Archimedean, or Catalan base mesh. The `Base Mesh` dropdown exposes all 31 of them (`Solids::BaseMesh`), and its selection is stored with the other preset parameters. Edges render as an over/under weave whose crossing graph `Weave Topology` selects: `Automatic` (the default every preset carries) parallel-transports each crossing's outgoing frame to the hidden end of the incoming edge when the solid is four-regular and falls back to the medial graph when it is not, `Medial` forces that medial graph, and `Original with defects` keeps the source mesh's shared-vertex framing. `Weave Gap` is the fraction of each strand that fades out where it tucks under its crossing partner. Mesh vertices are displaced along per-vertex tangent frames to create orbiting knot patterns. Multiple copies orbit simultaneously while the whole structure tumbles under a slow Languid random-walk view orientation punctuated by periodic full-sphere spins. Ten presets cycle every 320 frames, each carrying a solid and displacement settings — rhombicuboctahedron, rhombicosidodecahedron, truncated cuboctahedron, icosidodecahedron, snub cube, truncated dodecahedron, triakis icosahedron and disdyakis triacontahedron, the triakis icosahedron taking three of the ten slots at different displacements. Eight fixed procedural palettes cover the ten: the first two presets share a blood-stream palette composed with an alpha falloff that ramps alpha linearly from full at the palette's near end to zero at its far end; the remaining eight use rich sunset, lavender lake, mauve fade, coral blue, bruised moss, lavender lake, plum sunrise, and bruised mango, in order. The outgoing sprite fades out before the incoming one fades in, so exactly one mesh renders per frame. Pause holds the current sprite before it fades out; a preset selected mid-fade finishes the fade and then holds.
+Draws twisting wireframe knots over a selectable Platonic, Archimedean, or Catalan base mesh. The **Base Mesh** selection is stored with the other preset parameters. **Weave Topology** controls how the edges cross. **Automatic** uses transported edge frames on four-regular solids and the medial graph on other solids. **Medial** uses the medial graph for every base mesh. **Original with defects** keeps the source mesh's shared-vertex framing. **Weave Gap** controls how much of each strand fades under its crossing partner. Tangential vertex displacement produces orbiting knots as the view tumbles. The outgoing sprite fades out before the incoming sprite fades in, so one mesh renders per frame. Pause holds the current sprite. Selecting a preset during a fade lets the fade finish before holding.
 
 **Parameters**: Base Mesh (source solid), Weave Topology (crossing graph), Weave Gap (under-strand fade), Copies (number of knot copies), Radius (displacement), Speed (orbit speed), Alpha
 
@@ -185,7 +187,7 @@ Draws twisting wireframe knotted structures over a selectable Platonic, Archimed
 
 ### Comets
 
-A single head traces spherical Lissajous curves, cycling through a dozen configurations, trailed by a long 115-frame orientation tail and periodically wiping the palette to a fresh triadic scheme.
+A comet traces spherical Lissajous curves with a fading orientation trail. Its palette changes periodically.
 
 Pausing preset advancement holds the selected path while periodic palette wipes continue.
 
@@ -201,7 +203,7 @@ Thickness 0 hides the comet.
 
 ### AlienBrain
 
-Glitch-folded stereographic grids pulled through an animated wave shear. Four presets morph the grid frequency, complexity, shear strength, and speed inside one composed pipeline.
+Glitch-folded stereographic grids pull through an animated wave shear. Presets vary the grid and shear controls within the same composed pipeline.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 1 Speed, Warp Strength, Warp Frequency, Warp Field Angle, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
@@ -213,7 +215,7 @@ Glitch-folded stereographic grids pulled through an animated wave shear. Four pr
 
 ### AlienOcean
 
-A broad folded gnomonic grid drifting inside a fixed mirror frame and a spherical kaleidoscope. Edge-fade coverage and a generated triadic palette give the field its soft, liquid boundary.
+A folded gnomonic grid drifts through a mirror frame and a spherical kaleidoscope. Edge-fade coverage softens the boundary.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, Edge Width, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
@@ -249,11 +251,7 @@ An affine primitive lattice rendered as soft iso contours through a folded gnomo
 
 ### Involution
 
-A moving affine frame translates and rotates a primitive lattice over an
-area-corrected cubic atlas. A generated palette retains the authored hue,
-spread, lightness and Cup lightness curve. Displacement hue modulation precedes
-a direct-noise lightness layer; their independent controls remain in the
-authored preset.
+A moving affine frame translates and rotates a primitive lattice over an area-corrected cubic atlas. Displacement can rotate the hue, and a noise field can modulate lightness independently.
 
 **Parameters**: camera.Wander, camera.Spin Speed, Cell Scale, Cell Shape, Cell Softness, Cell Radius, Edge Width, weight-mode, coverage-mode, Projection Spin Speed, Projection Wander, Central Meridian, Coordinate Scale, Area Correction, frame, Planar Warp 1 Speed, Affine Rotation Rate, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, Palette Diversity, Palette Contrast. The `modulation.*` and `modulate.*` stages each expose amount, pattern, sine, interference, grid and source controls.
 
@@ -265,7 +263,7 @@ authored preset.
 
 ### GridWorms
 
-An animated axial twist pulls a primitive lattice into flowing worms before the camera rotates it. A folded gnomonic projection wraps the lattice around the sphere; a maximum-chroma analogous palette uses cup mapping, and a direct directional-sine field shifts hue in the projection frame. Its single `grid-worms` preset preserves the saved shader's lens-before-camera order. GridWorms is available in the Phantasm playlist, the simulator and the effect library.
+An animated axial twist pulls a primitive lattice into flowing worms before the camera rotates it. A folded gnomonic projection wraps the lattice around the sphere.
 
 **Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, lens1.Twist Angle (rad), lens1.Twist Distribution, lens1.Axis Phi (rad), lens1.Axis Lambda (rad), lens1.Speed, lens1.Drift, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Frequency, Pattern Speed
 
@@ -277,7 +275,7 @@ An animated axial twist pulls a primitive lattice into flowing worms before the 
 
 ### GridWarp
 
-A wandering camera turns the sphere beneath a toroidal degree-8, order-4 harmonic potential flow that warps an equirectangular grid. A cycling analogous palette uses cup mapping; displacement-driven hue precedes a baked-cube noise hue layer. Its single `grid-warp` preset plays in the Phantasm playlist.
+A wandering camera turns the sphere beneath a toroidal harmonic potential flow that warps an equirectangular grid. Displacement and noise modulate hue.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Central Meridian, displace.Strength, displace.Orientation Azimuth, displace.Orientation Polar, displace.Drift, displace.integrator, `displace.term-1..4-{type,kind,l,m,amplitude,phase}`, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, modulate.Modulation Amount, modulate1.Modulation Amount, modulate1.Pattern Scale, modulate1.Pattern Speed
 
@@ -289,7 +287,7 @@ A wandering camera turns the sphere beneath a toroidal degree-8, order-4 harmoni
 
 ### LiquidWindows
 
-A dodecahedral poloidal potential flow folds an equirectangular grid into rounded liquid windows. A cycling analogous palette uses cup mapping, and displacement-driven hue tracks the flow's path length. Its single `liquid-windows` preset plays in the Phantasm playlist.
+A dodecahedral poloidal potential flow folds an equirectangular grid into rounded liquid windows. Hue can track the flow's path length.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Central Meridian, displace.Strength, displace.Orientation Azimuth, displace.Orientation Polar, displace.Drift, displace.integrator, `displace.term-1..4-{type,kind,l,m,amplitude,phase}`, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, modulate.Modulation Amount
 
@@ -301,7 +299,7 @@ A dodecahedral poloidal potential flow folds an equirectangular grid into rounde
 
 ### Iridescence
 
-A dodecahedral poloidal potential flow folds an equirectangular grid beneath the procedural embers palette. A baked-cube noise lightness lift precedes a baked-cube noise hue layer. Its single `iridescence` preset plays in the Phantasm playlist.
+A dodecahedral poloidal potential flow folds an equirectangular grid. Noise modulates the color and lightness of the folds.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Central Meridian, displace.Strength, displace.Orientation Azimuth, displace.Orientation Polar, displace.Drift, displace.integrator, `displace.term-1..4-{type,kind,l,m,amplitude,phase}`, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, Palette Diversity, Palette Contrast, modulate.Modulation Amount, modulate.Pattern Scale, modulate.Pattern Speed, modulate2.Modulation Amount, modulate2.Pattern Scale, modulate2.Pattern Speed
 
@@ -313,7 +311,7 @@ A dodecahedral poloidal potential flow folds an equirectangular grid beneath the
 
 ### River Stones
 
-Spherical ripple bursts distort a scrolling hexagonal lattice. The first preset holds 600 frames before a 480-frame segue, fits 16 hex cells around the longitude wrap, and uses noise to drive its hue. River Stones 2 fits 30 hex cells around the longitude wrap, softens their edges, and rotates hue with the ripple displacement. Noise drives lightness and opacity in both presets.
+Spherical ripple bursts distort a scrolling hexagonal lattice. The lattice wraps at the longitude seam. Noise can modulate lightness and opacity, and ripple displacement can shift hue.
 
 **Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, displace1.Ripple Duration, displace1.Ripple Strength, displace1.Ripple Decay, displace1.Ripple Thickness, displace1.Ripple Center Azimuth, displace1.Ripple Center Polar, displace1.Burst Rate, Planar Warp 1 Speed, Repeat Windings A, Repeat Windings B, Repeat Cells, path-length, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, Palette Diversity, Palette Contrast, modulate.Modulation Amount, modulate.Pattern Scale, modulate.Pattern Speed, modulate1.Modulation Amount, modulate1.Pattern Scale, modulate1.Pattern Speed, modulate2.Modulation Amount, modulate2.Pattern Scale, modulate2.Pattern Speed
 
@@ -325,7 +323,7 @@ Spherical ripple bursts distort a scrolling hexagonal lattice. The first preset 
 
 ### Filigree
 
-Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and Tiling Edges. Ember Lattice adds camera wander, directional lightness and hue driven by lens displacement. The presets hold for 600 frames and fade through black over 48 frames, swapping the tiled solid at zero opacity.
+Tiled edges follow the faces of a solid on the sphere. Lens and camera motion animate the tiling, with lightness and hue modulation across its edges.
 
 **Parameters**: rotate.Wander, rotate.Spin Speed, Edge Thickness (deg), Softness, solid, output, displace.Surface Noise Scale, displace.Surface Noise Strength, displace.Surface Noise Speed, displace.Surface Noise Direction, displace.basis, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, Palette Diversity, Palette Contrast, and for each of modulate and modulate1: modulation-amount, modulation-enabled, modulation-source, modulation-evaluation, modulation-mechanic, and the pattern-, sine-, interference- and grid- source fields. A modulator's source fields are read-only unless its selected source and evaluation use them.
 
@@ -337,7 +335,7 @@ Filigree cycles between Jade Weave and Ember Lattice. Both use a Direct Lens and
 
 ### Knotwork
 
-Interwoven spherical ribbons trace all 31 Platonic, Archimedean and Catalan solids. On Catalan solids the weave stretches to fit each face, so ribbon widths and spacing vary with the face geometry. Knotwork can color ribbons by strand identity or arc-length progress. Woven presets use continuous palette motion.
+Interwoven spherical ribbons trace the Platonic, Archimedean and Catalan solids. On Catalan solids the weave stretches to fit each face, so ribbon widths and spacing vary with the face geometry. Knotwork can color ribbons by strand identity or arc-length progress and animate the palette along the weave.
 
 **Parameters**: rotate.Wander, rotate.Spin Speed, solid, ports, symmetry, curve, motif, profile, output, identity, small-motif, small-curve, middle-motif, middle-curve, center, vertex, Weave Crossings, Seed, Line Thickness, Line Softness, Ribbon Border, Fragment Coordinate controls (Read, Spacing, Repeats), Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, Palette Diversity, Palette Contrast
 
@@ -349,7 +347,7 @@ Interwoven spherical ribbons trace all 31 Platonic, Archimedean and Catalan soli
 
 ### Millefiori
 
-Spherical ripple bursts feed dodecahedral and tetrahedral kaleidoscopes, a folded gnomonic projection and a planar vortex over a soft primitive lattice. An analogous palette uses a bell brightness envelope, smooth-grid lightness modulation and displacement-based hue rotation. Its single `millefiori` preset carries the effect's authored configuration. Millefiori opens by default in the simulator.
+Spherical ripple bursts and a planar vortex bend a kaleidoscopic lattice. Displacement can rotate its hue.
 
 **Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, displace.Ripple Duration, displace.Ripple Strength, displace.Ripple Decay, displace.Ripple Thickness, displace.Ripple Center Azimuth, displace.Ripple Center Polar, displace.Burst Rate, Planar Warp 1 Speed, Vortex Center X, Vortex Center Y, Vortex Radius, Vortex Turns, Vortex Center Orbit, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, field.Modulation Amount, field.Pattern Frequency, field.Pattern Speed, modulate.Modulation Amount
 
@@ -385,7 +383,7 @@ A flight through periodic wire lattices and curved shells in 3D perspective or a
 
 ### KaleidoscopeMelt
 
-A dodecahedral kaleidoscope lens folds a primitive lattice around the sphere. Curl noise displaces the folded surface before an equirectangular projection, and a generated analogous palette supplies slowly drifting colors. Its single preset comes from the saved shader-workbench document.
+A dodecahedral kaleidoscope lens folds a primitive lattice around the sphere. Curl noise displaces the folded surface before an equirectangular projection.
 
 **Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
@@ -397,7 +395,7 @@ A dodecahedral kaleidoscope lens folds a primitive lattice around the sphere. Cu
 
 ### MermaidSkin
 
-A max-chroma analogous grid folded around the sphere and rippled by curl noise. Its cup palette mapping and slowly drifting noisy hue shift preserve the iridescent skin captured in the saved workbench preset.
+Curl noise ripples a folded spherical grid. Palette mapping and hue modulation color the moving folds.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
@@ -409,7 +407,7 @@ A max-chroma analogous grid folded around the sphere and rippled by curl noise. 
 
 ### JewelMelt
 
-An octahedral kaleidoscope lens folds a lattice into jewel-like facets. Curl noise displaces the folded sphere before an equirectangular projection, and a generated analogous palette supplies the drifting colors. Its single preset comes from a saved shader-workbench document.
+An octahedral kaleidoscope lens folds a lattice into jewel-like facets. Curl noise displaces the folded sphere before equirectangular projection.
 
 **Parameters**: Cell Scale, Cell Shape, Cell Softness, Cell Radius, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
@@ -421,7 +419,7 @@ An octahedral kaleidoscope lens folds a lattice into jewel-like facets. Curl noi
 
 ### ChromaticLichen
 
-A glitch-folded gnomonic grid displaced by sphere-space curl noise. An analogous generated palette paints the slow lichen-like branching with shifting chromatic bands. One noise layer rotates the hue and a second lifts the lightness.
+A glitch-folded gnomonic grid displaced by sphere-space curl noise. Separate noise layers modulate hue and lightness across the branching field.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, modulation.Modulation Amount, modulation.Pattern Scale, modulation.Pattern Speed, modulate.Modulation Amount, modulate.Pattern Scale, modulate.Pattern Speed
 
@@ -469,7 +467,7 @@ A rotating spiral folded through a hexagonal-prism kaleidoscope, projected stere
 
 ### KaleidoscopeStainedGlass
 
-A vector-noise grid refracted across folded gnomonic dodecahedral facets and repeated through an inner mirror tile. A cup-shaped palette envelope emphasizes the warped cell interiors.
+A vector-noise grid refracts across folded gnomonic dodecahedral facets and repeats through an inner mirror tile. Palette mapping colors the warped cells.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Camera Wander, Planar Warp 1 Speed, Warp Strength, Warp Scale, Warp Vector Angle, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Repeat Windings A, Repeat Windings B, Repeat Cells, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
@@ -481,7 +479,7 @@ A vector-noise grid refracted across folded gnomonic dodecahedral facets and rep
 
 ### KaleidoscopeSmooth
 
-A generated analogous-palette grid folded through a dodecahedral kaleidoscope, then projected stereographically and repeated by an inner mirror tile. Its four presets share one composed pipeline and vary only continuous parameters.
+A grid folded through a dodecahedral kaleidoscope, projected stereographically and repeated by an inner mirror tile. Its presets vary continuous parameters within a shared pipeline.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
@@ -493,7 +491,7 @@ A generated analogous-palette grid folded through a dodecahedral kaleidoscope, t
 
 ### KaleidoscopeHexBright
 
-A mirrored twin-wave field folded through a hexagonal-prism kaleidoscope and projected stereographically, with an analogous generated palette.
+A mirrored twin-wave field folds through a hexagonal-prism kaleidoscope and projects stereographically.
 
 **Parameters**: Pattern Freq, Speed, Drift, Source Angle Speed, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
@@ -505,7 +503,7 @@ A mirrored twin-wave field folded through a hexagonal-prism kaleidoscope and pro
 
 ### KaleidoscopeFlowers
 
-Dodecahedrally folded grids mapped continuously around an equirectangular equator and repeated through an inner mirror tile. Three presets morph density and color mapping without changing structure. Pattern Mix stays at 1, so Complexity does not affect these presets.
+Dodecahedrally folded grids map continuously around an equirectangular equator and repeat through an inner mirror tile. Presets can vary the lattice density and color mapping within a shared pipeline.
 
 **Parameters**: Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Central Meridian, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Planar Warp Speed, Affine Rotation Rate, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, Modulation Amount, Pattern Scale, Pattern Speed
 
@@ -529,7 +527,7 @@ A high-contrast mirrored stereographic grid folded by the glitch lens. Hue follo
 
 ### MobiusGrid
 
-A stereographic twin-wave field folded through an inner mirror tile and a live Möbius lens. The lens follows a continuous 160-frame circular warp cycle while a complementary palette tracks displacement through the fold. Its two presets share the same fixed graph.
+A stereographic twin-wave field folds through an inner mirror tile and a live Möbius lens. Lens motion warps the field, and hue can track displacement through the fold.
 
 **Parameters**: Pattern Freq, Speed, Drift, Source Angle Speed, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Planar Warp 2 Speed, Mirror Rotation, Mirror Cell X, Mirror Cell Y, Mirror Offset X, Mirror Offset Y, Spin X, Spin Y, Spin Z, Push X, Push Y, Push Z, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Modulation Amount
 
@@ -541,7 +539,7 @@ A stereographic twin-wave field folded through an inner mirror tile and a live M
 
 ### RingSpin
 
-Four great-circle rings tumble continuously under energetic random-walk rotation, each leaving a fading motion-blur trail of its recent orientations (drawn with `Scan::RingGroup`, which fuses a frame's near-coincident sub-rings into one scan pass; head and tail of the trail thickened). Each ring is colored by a baked vignette palette.
+Great-circle rings tumble under random-walk rotation and leave fading motion trails. `Scan::RingGroup` fuses a frame's near-coincident trail rings into one scan pass.
 
 **Parameters**: Alpha, Thickness, Debug BB
 
@@ -553,7 +551,7 @@ Four great-circle rings tumble continuously under energetic random-walk rotation
 
 ### RingShower
 
-Rings bloom at random orientations and grow their radius from zero, fading in over the first few frames and then holding (no fade-out), colored by a generative mirrored analogous palette — a continuous shower of expanding rings drawn with `Plot::Ring`. Each ring's radius, fade, and lifetime are pure functions of its age driven directly from a recyclable slot rather than a per-ring `Sprite`. Each column draws a ring at its age interpolated to that column's time; a slot reused for a new ring starts from the current endpoint, and an expiring ring holds its last frame.
+Rings bloom at random orientations and expand into a continuous shower drawn with `Plot::Ring`. Each ring's radius, fade, and lifetime are pure functions of its age driven directly from a recyclable slot. Each column draws a ring at that column's time. A reused slot starts from the current endpoint, and an expiring ring holds its last frame.
 
 **Parameters**: Alpha
 
@@ -565,7 +563,7 @@ Rings bloom at random orientations and grow their radius from zero, fading in ov
 
 ### Fishbowl
 
-A head traces a fixed 12:5 spherical Lissajous figure whose long trail is continuously warped by a noise transformer, over a slowly cycling gradient palette.
+A head traces a spherical Lissajous figure. Noise warps its growing trail as the palette cycles.
 
 **Parameters**: Alpha, Cycle Dur, Speed, Jitter Amp, Noise Scale, Scale Factor, Cycle Speed, Duty Cycle
 
@@ -582,7 +580,7 @@ curve with moving palette gaps. Its controls are independent of this effect.
 
 ### MeshFeedback
 
-A selectable Platonic, Archimedean, or Catalan wireframe rendered with `Plot::Mesh`, given a noise-distorted, feedback-loop appearance via `Filter::Pixel::Feedback`. An orientation random-walk tumbles the solid while a `Segue::Preset::Snap` preset choreography hard-cuts both the base mesh and feedback/distortion style parameters.
+A selectable Platonic, Archimedean, or Catalan wireframe rendered with `Plot::Mesh`, given a noise-distorted, feedback-loop appearance via `Filter::Pixel::Feedback`. A random walk tumbles the solid. Presets change the base mesh and feedback settings together.
 
 **Parameters**: Base Mesh, Fade, Distort Amp, Distort Freq, Distort Speed, Noise Scale, Hue Shift, Feedback, Pole Half-Res
 
@@ -594,7 +592,7 @@ A selectable Platonic, Archimedean, or Catalan wireframe rendered with `Plot::Me
 
 ### MindSplatter
 
-Particles spray from emitters at the vertices of a selectable Platonic solid — each sweeping its own tangent-plane emission angle — and fall toward attractor wells at the vertices of its dual. The tetrahedron is self-dual; cube/octahedron and dodecahedron/icosahedron form the other pairs. Event-horizon kernels punch the particles out around each attractor. A random walk tumbles the view, periodic Möbius warp bursts distort the whole field, and a preset timer transitions the base mesh, friction, well strength, speeds, and warp scale between eight presets.
+Particles spray from emitters at the vertices of a selectable Platonic solid and fall toward attractor wells at the vertices of its dual. Each emitter sweeps its own tangent-plane emission angle. The tetrahedron is self-dual, while the cube pairs with the octahedron and the dodecahedron with the icosahedron. Event-horizon kernels remove particles around each attractor. A random walk tumbles the view and periodic Möbius warps distort the field. Presets can change the base mesh, particle motion, and warp controls.
 
 **Parameters**: Base Mesh, Friction, Well Str, Init Spd, Ang Spd, Warp, Particles
 
@@ -608,7 +606,7 @@ Particles spray from emitters at the vertices of a selectable Platonic solid —
 
 Each particle samples pheromone straight ahead and to either side. If both sides are stronger than the center, it turns by a random angle. Otherwise it turns toward the stronger side or holds its heading. Exploration controls the extra jitter in uncrowded regions. Each pass reinforces a filament, while diffusion and evaporation gradually erase unused paths. Sparks travel along filaments above the conductivity threshold, brightening and accelerating the particles they encounter. After a pulse passes, the refractory interval keeps that stretch of filament from firing again immediately.
 
-A Languid random walk rotates the view. Each walker keeps a seed for sampling a shared 1D noise table. Noise Frequency changes the tint pattern across walkers, and Noise Strength sets the span of hue variation in turns. At zero strength, strands take their hue from latitude alone. Excited strands blend toward the pulse color.
+A random walk rotates the view. Each walker keeps a seed for sampling a shared 1D noise table. Noise Frequency changes the tint pattern across walkers, and Noise Strength sets the span of hue variation in turns. At zero strength, strands take their hue from latitude alone. Excited strands blend toward the pulse color.
 
 **Parameters**: Population, Sensor Distance, Sensor Angle, Turn, Exploration, Diffusion, Evaporation, Threshold, Spark Rate, Refractory, Speed, Surge, Hue, Brightness, Noise Frequency, Noise Strength
 
@@ -620,7 +618,9 @@ A Languid random walk rotates the view. Each walker keeps a seed for sampling a 
 
 ### Galaxies
 
-Six spiral galaxies, one on each vertex of an octahedron, built on `Animation::ParticleSystem`. Stars form along the full length of rotating logarithmic arms, from outside the core bulge to the rim. Arm Pitch controls how open the spiral is; Arm Spin controls its rotation independently of the stars' orbital speed. Arm Sharpness narrows each arm's brightness lobe for tighter, higher-contrast arms (default 0.8; 0.5 spreads the glow across the gap between arms, and 0 lights the whole disk evenly). Successive galaxies alternate orbital and arm-spin directions, and each defaults to two arms. Orbit Spd defaults to 0.0134. Launch speed follows the net inward pull of all six cores at the spawn position, scaled by Orbit Spd. Near-unity Friction lets stars orbit while drifting inward; softened attraction limits the force near the core. A rotating brightness pattern approximates the appearance of a density wave: stars brighten within the arms as they orbit through them. Bright stars trace a narrow spine, with dimmer stars forming broader edges. Older stars fade to a faint stellar disk. Stars keep a fixed color throughout their lives: approximately 80% white, 8% bluish, 8% reddish and 4% pale yellow, scattered independently across the galaxies. Age affects brightness rather than hue. The glowing core is neutral white. Stars fade near the core and at the end of their lifetime. Black Hole replaces the central glow with a dark core. Emission Rate controls spawning from 0.15 to 4 particles per galaxy per frame (default 2.5). Higher rates fill the 12,000-particle pool sooner. Each frame the galaxies share the available slots and skip excess births. The read-only Particles display shows the current live count. Particles use 24-byte storage with two-float octahedral unit-sphere positions, floating-point velocities, and no trail history. They draw as points. The whole sphere drifts on a Languid random walk.
+Spiral galaxies sit at the vertices of an octahedron. Stars form along logarithmic arms from the core to the rim. **Arm Pitch** controls how open the spiral is, **Arm Spin** controls its rotation independently of the stars' orbital speed, and **Arm Sharpness** narrows the brightness lobe. At zero sharpness, the disk lights evenly. **Orbit Spd** scales launch speed from the net inward pull of the cores. **Friction** controls inward drift, and **Black Hole** replaces the central glow with a dark core.
+
+Stars brighten as they pass through an arm and fade near the core and at the end of their lives. Each star keeps its assigned hue. **Emission Rate** sets births per galaxy per frame. The galaxies share the `Animation::ParticleSystem` pool and skip births when it fills. The read-only **Particles** display shows the live count. Stars draw as points with 24-byte records and no trail history.
 
 **Parameters**: Friction, Core Mass, Black Hole, Orbit Spd, Arm Spin, Arm Pitch, Arm Sharpness, Arms, Emission Rate, Alpha, Particles
 
@@ -632,7 +632,7 @@ Six spiral galaxies, one on each vertex of an octahedron, built on `Animation::P
 
 ### Dynamo
 
-A vertical strand of points — spaced across the complete sphere, including hidden cap nodes — drifts horizontally around the sphere, each row dragging the next under a gap constraint so the chain wavers like a wind-blown curtain. The strand leaves motion trails, is replicated three times around the sphere, periodically reverses direction, and tumbles under random-axis rotations, while periodic color wipes sweep freshly generated analogous palettes across it. Trails record one copy of the strand; each of the three copies and its replayed trail is drawn at its own rotation and each column's time.
+A strand of points spans the sphere, including hidden cap nodes. Each row drags the next under a gap constraint, so the strand wavers like a wind-blown curtain. Rotated copies of the strand and its trail drift and tumble as the palette changes. The trail stores one copy, and each displayed copy is drawn at its own rotation and column time.
 
 **Parameters**: Speed, Gap, Trail Len, Trail Cap, Wipe Dur
 
@@ -656,7 +656,7 @@ A central distorted ring (`Plot::DistortedRing`) warps and spins; periodic rando
 
 ### FourStrokeStars
 
-Eighteen five-pointed stars stay fixed on a Fibonacci spiral against neutral gray, or against black with Black Background. A spherical random walk supplies one direction to all eighteen stars. Their colors step through eight beats every half second over two hue pairs: each hue in turn fills the stars between dark and light edges, and between those beats the pair colors the leading and trailing edges around a neutral fill. Reverse Direction flips the cue on every star. Reference Polarity, on by default, paints full-contrast strips one edge width deep on the sides of each star that face toward and away from the direction. With it off, edge contrast scales with the edge's alignment to the local direction.
+Stars stay fixed on a Fibonacci spiral while a spherical random walk supplies a shared direction. A color sequence alternates between cues in the fill and at the leading and trailing edges. **Reverse Direction** flips the cue on every star. **Reference Polarity** paints full-contrast strips on the sides that face toward and away from the direction. With it off, edge contrast scales with each edge's alignment to that direction.
 
 **Parameters**: Strength, Edge Width, Reference Polarity, Reverse Direction, Black Background
 
@@ -668,7 +668,7 @@ Eighteen five-pointed stars stay fixed on a Fibonacci spiral against neutral gra
 
 ### PlacedRingField
 
-A forward-plotted weave follows the edge midpoints of a selectable Platonic, Archimedean, or Catalan solid. The cube is the default. Underpassing strands fade out and back in at each crossing. Weave Fade sets the angular fade length on either side of the crossing, up to the length of the shorter incoming arc. Rotation and a stretching Möbius placement move the weave through stationary Fire Glow hex cells. The equirectangular pattern rounds Cell Scale to a whole number of horizontal lattice repeats so it wraps at the longitude seam.
+A forward-plotted weave follows the edge midpoints of a selectable Platonic, Archimedean, or Catalan solid. Underpassing strands fade at each crossing. **Weave Fade** sets the angular fade length on either side, up to the length of the shorter incoming arc. Rotation and Möbius placement move the weave through stationary hexagonal cells. The equirectangular pattern rounds **Cell Scale** to a whole number of horizontal repeats so it wraps at the longitude seam.
 
 **Parameters**: Base Mesh, Weave Fade (deg), Cell Scale, Cell Shape, Cell Softness, Cell Radius, Central Meridian, Singularity Fade, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Motion, Phase Oscillation Depth, Phase Oscillation Speed, Brightness Bottom, Brightness Top, Opacity at Value 0, Opacity at Value 1, Palette Mode, Palette Type, Palette Harmony, Palette Lightness Curve, Palette Name, Palette Name B, Brightness Envelope, Palette Hue, Palette Spread, Palette Lightness, Palette Lightness Range, Palette Mutation, Gradient Start R, Gradient Start G, Gradient Start B, Gradient Middle R, Gradient Middle G, Gradient Middle B, Gradient End R, Gradient End G, Gradient End B, Palette Diversity, Palette Contrast
 
@@ -684,8 +684,6 @@ A spherical forest grows from seeded roots. Branches fork into new generations, 
 
 See the [branching parameter guide](branching.md) for examples of endpoint splits, side forks, fractal detail and stroke width.
 
-**Presets**: Storm
-
 **Parameters**: Growth Mode, Root Layout, Seeds, Depth, Branches, Angle, Skew, Spiral, Span Arc, Fork Scale, Vel Scale, Ang Jitter, Span Jitter, Prune, Mid Mode, Mid Lvls, Fork Depth, Mid Disp, Roughness, Mid Fork, Mid Bias, Leader, Tropism, Speed, Spawn Rate, Max Tips, Fade Curve, Fade Dur, Fork TTL, Noise Type, Steer Mode, Anim Noise, Evolution Boost, Noise Freq, Warp, Evolution, Octaves, Lacunar, Gain, Inertia, Color Mode, Palette, Stroke, Width, Taper, Glow
 
 </td></tr></table>
@@ -696,7 +694,7 @@ See the [branching parameter guide](branching.md) for examples of endpoint split
 
 ### GnomonicStars
 
-A Fibonacci-spiral field of star-polygon SDFs, continuously deformed by an evolving Möbius warp (built on a gnomonic-projection transformer) and slowly tumbled by a Languid random walk.
+A Fibonacci-spiral field of star-polygon SDFs, continuously deformed by an evolving Möbius warp (built on a gnomonic-projection transformer) and tumbled by a random walk.
 
 **Parameters**: Points, Radius, Sides, Warp Speed, Debug BB
 
@@ -708,7 +706,7 @@ A Fibonacci-spiral field of star-polygon SDFs, continuously deformed by an evolv
 
 ### Raymarch
 
-Volumetric raymarcher that renders twisted tori at the vertices of a selectable placement solid. Its `uv-surface-noise` preset uses the 26-vertex disdyakis dodecahedron; the selector contains the 21 base solids that fit the 32-copy capacity. Each torus is ray-marched with `Scan::Volume::draw`, lit with metallic Blinn-Phong shading (half-Lambert diffuse, specular highlights, Fresnel rim), and independently tumbled by an energetic random walk. A separate random walk drives the camera orientation. A seamless two-axis UV noise field selects and hue-shifts the generated OKLCH palette across each torus surface through shared scalar sphere storage and hue-rotation color tables.
+Raymarches twisted tori at the vertices of a selectable placement solid. The selector includes solids that fit the copy capacity. `Scan::Volume::draw` shades each torus with half-Lambert diffuse lighting, Blinn-Phong specular highlights, and a Fresnel rim. A seamless two-axis UV noise field modulates color across independently tumbling tori using shared scalar sphere storage and hue-rotation tables.
 
 **Parameters**: Base Solid, Pulse Speed, Fill, Max Steps, Diffuse, Specular, Fresnel, Twist, AA Width, Hue Shift, Hue Noise Scale, Hue Noise Speed
 
@@ -720,7 +718,7 @@ Volumetric raymarcher that renders twisted tori at the vertices of a selectable 
 
 ### DisplacementField
 
-A stack of evenly spaced soft-stroked rings (`Scan::DistortedRingStack`) sharing one axis, each vertex displaced along the stack axis by a stack of displacement fields that alternate between the Noise and Balls presets (stable IDs `noise` and `balls`). In the Balls preset, cap-shaped bumps spawn at the world +Y pole on random meridians and fall to the world -Y pole at varying speeds, bowing the rings away from each falling ball; once the last ball lands, a two-octave world-space OpenSimplex noise field (octave 1 envelopes octave 2, so perturbations turn sparse wherever the envelope runs near zero) fades in from zero, dwells at full strength, then fades back out into the next Balls preset. Manual preset selection restores the authored parameters and holds advancement; Balls opens with visible bumps distributed along their fall, and Noise opens at full strength. Editing parameters restarts the current preset dwell and cancels its departure fade. Automatic advancement retains the fade, spawn-window, and drain timing. Ring colors sweep a circular analogous palette across the stack, with each fragment's hue rotated by the local displacement magnitude, and the palette slowly wipes to a freshly generated one every ~11 seconds.
+A stack of rings (`Scan::DistortedRingStack`) bows along a shared axis. The **Noise** preset displaces the rings with a world-space noise field. In **Balls**, falling bumps bow the rings as they pass. Colors can shift with the local displacement. Manual selection restores the saved values and holds advancement. Editing parameters restarts the dwell and cancels an in-flight departure fade.
 
 **Parameters**: Alpha, Rings, Thickness, Ball Amp, Noise Amp, Scale 1, Scale 2, Hue Rotate, Flow Speed, Ball Min, Ball Max, Ball Rate, Speed Min, Speed Max
 
@@ -732,7 +730,9 @@ A stack of evenly spaced soft-stroked rings (`Scan::DistortedRingStack`) sharing
 
 ### ShapeShifter
 
-P1 renders a continuous twisted star surface: each pixel takes the color of the smallest star in the radial family that contains it. The family uses 24 linear complex-scale intervals per hemisphere at its authored amplitude, with analytic first-arrival queries and area coverage at visible jumps. Both twist and orientation use the exact column time. P2 through P9 draw concentric polygon, star, or flower outlines through the `Plot` rasterizer and capture their sine-driven twist and orientation at column time. Moving planar contours use coherent screen chords and a quadratic display-pole chart walk; spherical contours use the shared column edge walk. Custom Triangle, Sawtooth, and Square waveforms retain frame-end twist while orientation follows column time. Stationary dense planar stars use direct sampled edges, with pole-crossing edges routed through the shared rasterizer and the same pre-shaded fragment shader. The rings span the full sphere radius under a selectable spacing law — **Spacing** is either uniform steps in radius or screen-balanced, which redistributes the rings away from the poles (subject to a density floor) so their on-screen spacing stays even — and **Alpha Falloff** picks each ring's alpha profile: a flat half, or full at the poles fading toward the equator. A selectable animated waveform offsets each ring's phase to twist the stack back and forth while a global random walk reorients the stack. Each preset dwells, then departs through a `Segue::Preset::Fade`: the whole stack fades out to black, the parameter set snaps to a fresh arrangement of spherical polygons, flowers, or stars inside that dark frame, and the stack fades back in — so two parameter sets never render on the same frame.
+ShapeShifter can render a continuous twisted star surface or draw concentric polygon, star, and flower outlines through the Plot rasterizer. Analytic first-arrival queries find the smallest enclosing star that shades each pixel in the continuous surface. Moving planar contours use coherent screen chords and a display-pole chart walk. Spherical contours use the shared column edge walk. Stationary dense planar stars use direct sampled edges, with pole-crossing edges routed through the shared rasterizer. The renderer samples orientation at column time. Twist also uses column time on supported paths, while the custom Triangle, Sawtooth, and Square waveforms use frame-end twist.
+
+**Spacing** chooses uniform radial steps or screen-balanced spacing. **Alpha Falloff** sets how ring opacity varies with latitude. A selectable waveform twists the stack as the view wanders.
 
 **Parameters**: Alpha, Shape, Count, Sides, Function, Amplitude, Speed, Opposite, Alpha Falloff, Spacing
 
@@ -944,17 +944,16 @@ The **Twist Lens** rotates around its animated axis with a fixed total winding:
 `a = Twist Distribution * 0.999` and
 `angle(height) = 0.5 * Twist Angle * atanh(a * height) / atanh(a)`.
 **Twist Angle (rad)** is the signed pole-to-pole rotation, from -96 to 96 radians;
-its default is 2π, one complete wind. **Twist Distribution** defaults to 0.85 and
-ranges from 0 to 1. Zero gives a linear height profile; increasing it redistributes
-spacing toward the poles while preserving the total winding and the endpoint
-rotations at ±half the Twist Angle. **Axis Phi (rad)** (0 to π) and **Axis
+2π is one complete wind. **Twist Distribution** ranges from 0 to 1. Zero gives a
+linear height profile. Increasing it shifts spacing toward the poles while
+preserving the total winding and the endpoint rotations at ±half the Twist Angle. **Axis Phi (rad)** (0 to π) and **Axis
 Lambda (rad)** (-π to π) set the axis's polar and azimuth angles; **Speed** and
 **Drift** advance its polar and azimuth angles, respectively, in radians per
 frame. Zero holds the corresponding angle; both at zero hold the authored axis.
 A small flash lookup table and polynomial evaluate the profile without per-pixel
 logarithms or inverse hyperbolic functions.
 
-Ripple emits bursts of one to four waves, staggered by 16 frames. Burst Rate
+Ripple emits bursts of staggered waves. Burst Rate
 sets how often a burst starts; zero stops new bursts after the initial burst.
 Ripple Duration sets each wave's expansion time. Random Center selects a new
 shared center for each burst and hides Center Azimuth and Center Polar; turning

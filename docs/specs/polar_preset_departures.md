@@ -61,14 +61,15 @@ The target runs live after adoption.
 Append `bool freeze_outgoing` with the indicated default to each timed
 [policy](../../core/animation/preset_departure.h), after its existing
 fields. Keep two-argument initializers valid. Snap has no such field.
-Zero duration always snaps, regardless of the flag.
+Zero duration always snaps, regardless of the flag. Here `duration` is the
+authored edge length in frames.
 
 ```cpp
-Segue::Preset::Lerp{.frames = 32, .freeze_outgoing = true}
-Segue::Preset::Fade{.frames = 32, .freeze_outgoing = true}
-Segue::Preset::Collapse{.frames = 32, .freeze_outgoing = true}
-Segue::Preset::Crumble{.frames = 42, .noise = 0.65f, .freeze_outgoing = false}
-Segue::Preset::Melt{.frames = 42, .viscosity = 0.55f, .freeze_outgoing = false}
+Segue::Preset::Lerp{.frames = duration, .freeze_outgoing = true}
+Segue::Preset::Fade{.frames = duration, .freeze_outgoing = true}
+Segue::Preset::Collapse{.frames = duration, .freeze_outgoing = true}
+Segue::Preset::Crumble{.frames = duration, .freeze_outgoing = false}
+Segue::Preset::Melt{.frames = duration, .freeze_outgoing = false}
 ```
 
 Resolve `freezes_outgoing(departure)` alongside `frames` and `easing`.
@@ -80,14 +81,8 @@ user's `anims_paused` flag.
 
 ## Crumble and Melt controls and timing
 
-Add both entries to [the preset policy library](../../core/animation/preset_departure.h).
-
-```cpp
-Segue::Preset::Crumble{.frames = 42, .noise = 0.65f}
-Segue::Preset::Melt{.frames = 42, .viscosity = 0.55f}
-```
-
-Both controls are finite and in [0, 1]. The examples give the proposed defaults.
+The [preset policies](../../core/animation/preset_departure.h) give Crumble a
+`noise` control and Melt a `viscosity` control. Both controls are finite and in [0, 1].
 The departing preset owns the policy. Keep the normal dwell bound and
 zero-duration snap. Require at least five steps for timed Crumble or Melt.
 With four, D would be one and the only descent draw would be black.
@@ -96,17 +91,16 @@ separately to exit and entry. Ease in-out sine changes grain
 speed during flight while keeping the clear frame and both holds fixed.
 
 For duration F, reserve two unwarped steps and I = floor((F - 2) / 2)
-incoming steps. The descent occupies D = F − 2 − I steps. At Phantasm's
-nominal 16 frames per second the default takes 2.625 seconds. Use widened
+incoming steps. The descent occupies D = F − 2 − I steps. Use widened
 integer arithmetic for the counts and floating-point division for both
 clocks. Reject invalid durations and nonfinite controls in both authoring
 and compiled preset validation.
 
-| One-based step | Default | Output |
-|---|---|---|
-| 1, 2 | 2 frames | Undisplaced source, frozen or advancing according to the flag |
-| 3 through 2 + D | 20 frames | Descent at t = ease((step − 2) / D), ending at exact black |
-| 3 + D through F | 20 frames | Target falling at t = ease((step − 2 − D) / I), ending in place |
+| One-based step | Output |
+|---|---|
+| 1, 2 | Undisplaced source, frozen or advancing according to the flag |
+| 3 through 2 + D | Descent at t = ease((step − 2) / D), ending at exact black |
+| 3 + D through F | Target falling at t = ease((step − 2 − D) / I), ending in place |
 
 ## Timeline dispatch follows outgoing motion
 
