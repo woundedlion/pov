@@ -723,7 +723,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 1. Choose the base: `Effect` for a custom lifecycle, `ChoreographedEffect` for parameters/presets, or `Pullback::ComposedEffect` for a generated chain. A composed promotion starts with a document under `patterns/` and an effect wrapper defining its `Spec`. Bootstrap both `// Generated identity:` and `// Generated params:` marker pairs (including their `clang-format` guards and `// End generated` markers); the placeholder identity section must reference its central `EFFECT_IDENTITY` record and include a `DESCRIPTOR_DIGEST` declaration. The document's `effect_id` must equal the canonical machine ID. Then run `node scripts/generate_composed_presets.mjs` to refresh the wrapper's generated identity and preset sections, composed header includes, and the simulator's shader-document IDs. Use `node scripts/generate_composed_presets.mjs --check` to verify these artifacts. Keep hand-authored documents as the source; generated promotions follow the [source ownership rules](https://github.com/woundedlion/pov/blob/master/patterns/README.md#generated-and-hand-authored-sources).
 2. Add the header under `effects/` and a row in `HS_EFFECT_IDENTITY_LIST` in `core/platform/effect_identity.h`. Declare `EFFECT_IDENTITY` from that row and `EFFECT_ID` as its `machine_id`, as in the example. Register its class in `HS_EFFECT_LIST` in `targets/effects.h`; retain canonical IDs and RNG keys across class renames. Add its stable identity to `IDENTITY_GOLDENS` in `tests/test_effect_factory.h`. The native roster and include tests check registration; `just docs-sync` updates the repository map and counts.
-3. Add a `show(Name, seconds)` row (or `show(Name)` to play one cycle, as the effect's `cycle_frames()` defines it), or an `exclude(Name)` row, to `targets/Phantasm/phantasm_playlist.def`. Compile-time roster assertions check the partition. Add a `tools/profile_sweep.sh` group and, for a shipping effect, a report under `docs/profiles/`; the report requires an on-device capture.
+3. Add a `show(Name, seconds)` row (or `show(Name)` to play one cycle, as the effect's `cycle_frames()` defines it), or an `exclude(Name)` row, to `targets/Phantasm/phantasm_playlist.def`. Compile-time roster assertions check the partition. The full-image sweep reads the show roster from that file. For a shipping effect, update the on-device profile archive after measuring it.
 4. Optionally add it to the curated favorites in `daydream/src/effects/effect_roster.js`; an effect no list names is still offered at every resolution. Capture its gallery PNG with `node scripts/capture_screenshots.mjs <Name>` and add its section to `docs/effects.md`. Add a capture offset to `scripts/screenshot_capture_config.mjs` if needed. The screenshot and documentation gates check gallery membership, image validity, and documentation structure.
 5. Build Phantasm to check the effect object size budget, then run native tests, the composed generator checks when applicable, and `just teensy-size` for firmware budgets. Add behavior tests appropriate to the effect.
 
@@ -731,7 +731,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 The effect gallery, parameter guides, shader authoring workbench and legacy roster are documented in [`docs/effects.md`](https://github.com/woundedlion/pov/blob/master/docs/effects.md).
 
-The compile-time roster and tests carry 53 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. FourStrokeStars, KaleidoscopeStainedGlass and RingShower are excluded by product curation. PlacedRingField remains available for standalone profiling. Current shipping-segment Teensy measurements for every playlist effect are indexed in the [on-device effect profiles](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md).
+The compile-time roster and tests carry 53 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. FourStrokeStars, KaleidoscopeStainedGlass and RingShower are excluded by product curation. PlacedRingField remains available for standalone profiling. See the [full Phantasm timing sweep](https://github.com/woundedlion/pov/blob/master/docs/profiles/phantasm-full-image-2026-12-18.md) for current hardware measurements and the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for earlier captures.
 
 ### 6.7 Fenced Effect Transitions (`control/transition.h`)
 
@@ -1309,21 +1309,18 @@ tree and prints the tail of its stored build log. On reuse, the printed cache
 entry holds the image and `.pio/build` retains its previous contents.
 `tools/upload_one.sh` and
 `tools/profile_one.sh` flash from the same cache. `profile_one.sh --build-only`
-builds, attests and caches a capture's images without the board; `--dry-run`
-prints their keys and cache state; `--elf <entry>/firmware.elf` flashes a cached
-profile image after checking that its key matches the checkout, environment and
-flags. Every flag `profile_one.sh` adds is part of the key, including the
-`HS_PROFILE_PC` sampling window derived from the capture length, so a capture
-of another length needs another image. Each flag set builds in its own
-directory under `.pio/flags/`, so alternating flag sets rebuild incrementally;
-`HS_PIO_JOBS` sets `pio run -j`.
+builds and archives the full `phantasm` image without a board. `--dry-run`
+prints the selected playlist index, segment and slot count. The capture sends
+the selection over USB at boot. Captures of the same firmware revision use
+the same image for different show slots and durations. `HS_PIO_JOBS` sets
+`pio run -j`.
 
 Run `python tools/setup_teensy_uploader.py` to install the pinned headless uploader;
 `HS_UPLOAD_BACKEND=auto|headless|vendor` selects the backend and `HS_TYCMD` selects
 its headless executable. Auto uses the installed headless uploader or falls back
 to the vendor loader.
 
-The profile harness records frame wall time from `micros()` and root cycles
+The historical standalone harness records frame wall time from `micros()` and root cycles
 from paired DWT samples taken in the same order at both frame boundaries.
 The non-inlined clock sampler resides in ITCM and restores its incoming
 interrupt mask after both reads.
@@ -1988,7 +1985,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── hot_layout.py           Instruction-cache layout planner and per-effect set-occupancy gate for hot flash code
 │   ├── hot_layout_tests/       Hot-code layout planner and gate tests
 │   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, hot-layout gate
-│   ├── profile_one.sh / profile_sweep.sh  On-device HS_PROFILE flash + capture runs
+│   ├── profile_one.sh / profile_sweep.sh  Full-image Phantasm capture and playlist sweep
+│   ├── profile_standalone_legacy.sh      Historical single-effect build diagnostics
 │   ├── profile_islamic_big.sh  Focused profiling loop for IslamicStars' largest mesh
 │   ├── profile_capture.py      Serial capture of the profiling image's readout
 │   ├── profile_envdump.py      Omit host process variables from build captures
@@ -1997,6 +1995,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── pc_sampler.h            Render-gated PC sampler for HS_PROFILE_PC images: frame decode, PC histogram, GPT2 tick
 │   ├── pc_profile.py           Symbolizes an HS_PROFILE_PC capture per function and memory region (ITCM/flash)
 │   ├── parse_profile.py        Capture-log parser behind the per-window/per-preset reports
+│   ├── parse_phantasm_profile.py  Completed full-image slot timings and peak comparisons
 │   ├── generate_pullback_manifest_header.py  Pullback manifest validator and native-test header generator
 │   ├── pullback_operations.def                Shared capture operation codes and preset count
 │   ├── pullback_capture.py / pullback_capture_native.cpp  Operation generator + binary-metric audit + native/WASM backend
