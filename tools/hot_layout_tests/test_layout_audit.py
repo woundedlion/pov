@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
-from layout_audit import compare, identity
+from layout_audit import compare
 
 
 class LayoutAudit(unittest.TestCase):
@@ -19,13 +19,22 @@ class LayoutAudit(unittest.TestCase):
         self.new = copy.deepcopy(self.old)
 
     def test_path_independent(self):
-        self.assertEqual(identity((hl.Origin(r"C:\a\lib.a", "m.o"), ".text.f")),
-                         identity((hl.Origin("b/lib.a", "m.o"), ".text.f")))
+        self.assertEqual(hl.input_name((hl.Origin(r"C:\a\lib.a", "m.o"), ".text.f")),
+                         hl.input_name((hl.Origin("b/lib.a", "m.o"), ".text.f")))
         self.assertFalse(compare(self.old, self.new)["changed"])
 
     def test_content_without_movement(self):
         self.new["inputs"]["object"]["sha256"] = "ghi"
         self.assertEqual(compare(self.old, self.new)["affected"], ["A"])
+
+    def test_same_object_basename_under_different_effects(self):
+        def name(path):
+            return hl.input_name((hl.Origin(path), ".text.f"))
+        a = name("C:/first/.pio/build/phantasm/src/A/file.o")
+        self.assertEqual(a, name(".pio/build/other/src/A/file.o"))
+        self.assertNotEqual(a, name("C:/first/.pio/build/phantasm/src/B/file.o"))
+        self.assertEqual(name(".pio/build/env/lib31e/FastLED/FastLED.cpp.o"),
+                         name(".pio/build/env/lib796/FastLED/FastLED.cpp.o"))
 
     def test_veneer_move_keeps_old_and_new_callers(self):
         self.new["veneers"]["stub"].update(address=64, owners=["B"])

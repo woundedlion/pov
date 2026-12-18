@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "inputs": {
+    "write_block": ["0d72e214107480f6a30f1faea52fdd96ed41babf46ba35d53f2cab5f0c365452", 3160, 4, []],
+    "measure_reach": ["3a782fccf13babe123c48fef8563e6b1661fef86fd5c4a464dd287b9c4e4d7c4", 1152, 4, []],
+    "process_event": ["1f76415e1164478604ed5acac74e3574e657d245804c5bf5e54ceb9e48284c01", 1380, 8, []],
+    "reserve_block": ["11c16aadea64a4373dbb46ce06c7d1923ccdc26acc0f207912f16db423b137ba", 1232, 8, []],
+    "register_parameters": ["a06cfb1b8ad6fa3364a4507f3c1e1db0a3509da0085453c51a5d5a51b62256ef", 1232, 4, []],
+    "create_root": ["199925b38ad6bb64db3a20db506a78c1b4ce0d1f496be928d843112a1ae7e1fd", 1224, 4, []],
+    "truncate_runs": ["c59a3249879fe72535dc15bc8cb86d73c290d937185378be779d7da77a00ffe5", 1208, 4, []],
+    "split_tip": ["7e454523421ec40a9e0a0afa963e5995d800ac70293759995736755f533cea1a", 1208, 4, []],
+    "midpoint": ["4e3cffe5cbbacfe265b1bb0a46f528dfb8d0555478c3bd195a6e7d4125c62726", 1192, 4, []],
+    "mesh_init": ["195533cd41ef9cc601752ac74eef295205d47b1e78244a469fa01cc804802938", 460, 4, []],
+    "mesh_ctor": ["8695af31cde068e67697f070434effd3f4fcfb49788f80ed9425c83ec1674125", 460, 4, []],
+    "bz_palette": ["7aafaa00c96fb0a6b95edf3cdd6359ee726c3e7ea61cc46ecd8b25c283b6710f", 460, 4, []],
+    "sample": ["c1612d0a959e2e72c73a664d665ac6644346655ed6462769b80711104e3cfbe6", 908, 4, ["AshCloud"]],
+    "timed": ["b6d1515c468760f8a804819a38d029f251925a32eca21c60fa596b24e7405167", 252, 4, ["AshCloud"]],
+    "liquid_bind": ["b0e4cfeb9aaee2ba8bfa744223f4d9cd19adc1281e3141a420e1cfd4572734af", 12, 2, []],
+    "liquid_init": ["27b21d82e7f6af1e42b7864f34e1e42a8934dc299682248171bd7f6e835886ed", 152, 4, []],
+    "iridescence_stage": ["178d520b1f4816d4088fe1df9fce2a39ac810d5c3361964ee46c3314dce6ea9b", 80, 4, []],
+    "iridescence_register": ["0d90894e8001d545c6cf0b5770263ed4aca271387aaf1d3c7a402e87537e9d06", 116, 4, []],
+    "iridescence_bind": ["0ec47485a3a33c32891ff729ea061eae24f74b2ef04fbeacd5f3b1f0f5c35620", 12, 2, []],
+    "iridescence_init": ["8f7f69166fc48922908378fbb3d002d53c7adeea0bcecf6e9e9c12ac07f193ec", 204, 4, []],
+    "grid_stage": ["4cf91ebddad9bda3abe4f4ad6218e06505219c96b81748a4acbed18e26a8ffcb", 80, 4, []],
+    "grid_register": ["f77e0896783bea1cbd5aa590d741526ac05a7ba8413f26c93245e945e1071cfb", 116, 4, []],
+    "grid_bind": ["98c969257648aab23df9ce8925fde1e472eae7491dd16f9b334383deba99aa98", 12, 2, []],
+    "grid_init": ["38ffa0712bfe486dadc46c3303d1acb5ade4cf39aa305f63cc73aaef1c71876d", 200, 4, []],
+    "scalar_family": ["f93327752a91b8cafdd205d5218f60f673a02849bbeb85e59ac3494cee53f4d4", 100, 4, []],
+    "involution_register": ["2e82c6a88f9550d5e9f29bca89f3ab7f90e0f42eb3f7100d8b2a3109d01a60a1", 64, 4, []],
+    "involution_bind": ["1bbdc9fe6327e0c7d1dba405b0b95bb4a33e6093f63052c2ad902d4609e8d822", 12, 2, []]
+  },
+  "intervals": [
+    {"zone": "hot", "anchor": "previous_end", "before": ["write_block", "measure_reach"], "after": ["measure_reach", "write_block"]},
+    {"zone": "hot", "anchor": "first_input", "before": ["process_event"], "after": ["mesh_init", "mesh_ctor", "bz_palette"]},
+    {"zone": "hot", "anchor": "previous_end", "before": ["reserve_block", "register_parameters", "create_root", "truncate_runs", "split_tip", "midpoint"], "after": ["split_tip", "midpoint", "reserve_block", "register_parameters", "create_root", "truncate_runs"]},
+    {"zone": "hot", "anchor": "previous_end", "before": ["mesh_init", "mesh_ctor", "bz_palette"], "after": ["process_event"]},
+    {"zone": "warm", "anchor": "previous_end", "before": ["sample"], "after": ["liquid_bind", "iridescence_stage", "iridescence_register", "iridescence_init", "grid_stage", "grid_register", "grid_init", "scalar_family"]},
+    {"zone": "warm", "anchor": "previous_end", "before": ["timed"], "after": ["liquid_init", "iridescence_bind", "grid_bind", "involution_register", "involution_bind"]},
+    {"zone": "cold", "anchor": "previous_end", "before": ["liquid_bind", "liquid_init", "iridescence_stage", "iridescence_register", "iridescence_bind", "iridescence_init", "grid_stage", "grid_register", "grid_bind", "grid_init", "scalar_family", "involution_register", "involution_bind"], "after": ["timed", "sample"]}
+  ]
+}

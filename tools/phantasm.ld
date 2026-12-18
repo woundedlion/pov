@@ -67,6 +67,7 @@ SECTIONS
 		/* Effect spawn-time setup: init(). */
 		*(.text._ZN*4initEv)
 		/* HS_FLASH_MEMBER (attribute cold) sections. */
+		INCLUDE phantasm_cold_layout.ld
 		*(.text.unlikely*)
 		/* Column-rate routes; the warm layout relocates their probe sections. */
 		hs_hot_layout_column_start = .;

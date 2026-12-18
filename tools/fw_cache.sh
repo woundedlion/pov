@@ -314,6 +314,9 @@ hs_fw_cache_store() {
     printf 'commit %s\n' "$(git rev-parse HEAD)"
     printf 'hex_sha256 %s\n' "$(sha256sum "$tmp/firmware.hex" | cut -d' ' -f1)"
     printf 'elf_sha256 %s\n' "$(sha256sum "$tmp/firmware.elf" | cut -d' ' -f1)"
+    if [ -f "$tmp/firmware.map" ]; then
+      printf 'map_sha256 %s\n' "$(sha256sum "$tmp/firmware.map" | cut -d' ' -f1)"
+    fi
   } >"$tmp/meta"
   entry=$root/$HS_FW_KEY
   if [ -n "$replace" ] || ! hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" "$env"; then

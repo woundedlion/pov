@@ -45,6 +45,8 @@ from __future__ import annotations
 import argparse
 import bisect
 import heapq
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -104,6 +106,7 @@ PLAN_ROUNDS = 32
 FRAGMENT_NAME = "phantasm_hot_layout.ld"
 #: File name of the generated warm fragment, written beside the hot fragment.
 WARM_FRAGMENT_NAME = "phantasm_warm_layout.ld"
+COLD_FRAGMENT_NAME = "phantasm_cold_layout.ld"
 #: Linker symbol tools/phantasm.ld defines where the fragment starts.
 START_SYMBOL = "hs_hot_layout_start"
 #: Linker ranges whose startup code retains its graph role after leaving ITCM.
@@ -1123,7 +1126,7 @@ def plan_layout(program: Program, hot_sets: dict[str, EffectHotSet],
     return hot.order, order
 
 
-def render_fragment(program: Program, order: list[tuple[Origin, str] | int], end: int,
+def render_fragment(program: Program, order: list[tuple[Origin, str] | int], end: int | None,
                     subject: str = "hot code layout") -> str:
     """Linker-script statements placing `order`, then an end-address check.
 
@@ -1140,6 +1143,8 @@ def render_fragment(program: Program, order: list[tuple[Origin, str] | int], end
             out.append(f"*{origin.archive}:{origin.member}({section.name})")
         else:
             out.append(f"*{_basename(origin.path)}({section.name})")
+    if end is None:
+        return "\n".join(out) + "\n"
     out.append(f"ASSERT(ABSOLUTE(.) == 0x{end:08x}, "
                f"\"{subject} differs from its plan\");")
     return "\n".join(out) + "\n"
@@ -1382,109 +1387,126 @@ def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
             order[gap:right] = candidate
 
 
-def group_branch_advance(program, order, alignments, start):
-    """Move split and midpoint work away from noise sampling and event dispatch."""
-    def member(*roles):
-        matches = [k for k in order if not isinstance(k, int)
-                   and all(role in k[1] for role in roles)]
-        return matches[0] if len(matches) == 1 else None
-
-    split = member("12BranchGrowth", "9split_tip")
-    reserve = member("12BranchGrowth", "21reserve_steered_block")
-    event = member("12BranchGrowth", "13process_event")
-    init = member("12MeshFeedback", "4initEv")
-    if not all((split, reserve, event, init)):
-        return
-    i, j = order.index(reserve), order.index(split)
-    a, b = order.index(event), order.index(init)
-    if j != i + 4 or "19build_midpoint_span" not in order[j + 1][1]:
-        return
-    if "12MeshFeedback" not in order[b + 1][1] or "bz_reaction_diffusion" not in order[b + 2][1]:
-        return
-    trial = order.copy()
-    # Move the block writer off the powf lines without shifting its neighbors.
-    writer = member("12BranchGrowth", "19write_planned_blockER")
-    pos = order.index(writer)
-    if "13measure_reach" not in order[pos + 1][1]:
-        raise LayoutError("unexpected block writer neighbor")
-    trial[pos:pos + 2] = order[pos:pos + 2][::-1]
-    trial[i:j + 2] = order[j:j + 2] + order[i:j]
-    trial[b:b + 3] = [event]
-    # Keep the original dispatch section's ABI alignment gap unchanged.
-    previous = planned_end(program, order[:a], alignments, start)
-    gap = _align(previous, alignments[event]) - previous
-    trial[a:a + 1] = ([gap] if gap else []) + order[b:b + 3]
-    if planned_end(program, trial, alignments, start) != planned_end(program, order, alignments, start):
-        raise LayoutError("unexpected change in the branch layout extent")
-    order[:] = trial
+class RecipeDrift(Exception):
+    """A measured interval no longer fits the current reference plan."""
 
 
-def timed_pair_probe(program, hot_sets, order, warm_order, warm, alignments, end):
-    """Fixed-image causal control. Exchange only exact-sized setup and timed blocks."""
-    if "AshCloud" not in hot_sets:
-        return ""
+def input_name(key) -> str:
+    origin, name = key
+    path = origin.path.replace("\\", "/")
+    package = re.search(r"(?:^|/)lib[0-9a-fA-F]{3}/(.+)$", path)
+    if package:
+        path = "lib/" + package[1]
+    elif origin.member:
+        path = origin.archive
+    elif "/src/" in path:
+        path = "src/" + path.partition("/src/")[2]
+    elif path.startswith("/") or re.match(r"^[A-Za-z]:/", path):
+        path = "/".join(path.split("/")[-2:])
+    return "|".join((path, origin.member, name))
+
+
+def recipe_inputs(recipe, program, alignments, owners, gated):
+    if recipe["schema"] != 1:
+        raise LayoutError("unsupported Phantasm recipe schema")
+    labels = recipe["inputs"]
+    for side in ("before", "after"):
+        items = [name for group in recipe["intervals"] for name in group[side]]
+        if sorted(items) != sorted(labels):
+            raise LayoutError(f"recipe {side} must contain every input exactly once")
+    found = {}
+    for s in program.sections:
+        if s.output != FLASH_OUTPUT or s.key not in alignments:
+            continue
+        digest = hashlib.sha256(input_name(s.key).encode()).hexdigest()
+        found[digest] = s.key if digest not in found else None
+    keys = {}
+    for label, (digest, size, alignment, effects) in labels.items():
+        key = found.get(digest)
+        if not key:
+            raise RecipeDrift(f"{label}: missing or ambiguous input")
+        if (program.by_key[key].size != size or alignments[key] != alignment or
+                sorted(owners.get(key, ())) != effects or key in gated):
+            raise RecipeDrift(f"{label}: changed extent, alignment, ownership or gate")
+        keys[label] = key
+    if len(set(keys.values())) != len(labels):
+        raise LayoutError("duplicate recipe selector")
+    return keys
+
+
+def recipe_order(recipe, keys, program, alignments, zones, start):
+    """Apply all intervals or none. The cold prefix follows linker-selected libraries."""
+    def end(entries, at):
+        return planned_end(program, entries, alignments, at)
+
+    changes = {name: [] for name in zones}
+    for group in recipe["intervals"]:
+        zone = group["zone"]
+        original = zones[zone]
+        old = [keys[k] for k in group["before"]]
+        new = [keys[k] for k in group["after"]]
+        label = group["before"][0]
+        if old[0] not in original or original.count(old[0]) != 1:
+            raise RecipeDrift(f"{label}: changed zone")
+        i = original.index(old[0])
+        if original[i:i + len(old)] != old:
+            raise RecipeDrift(f"{label}: changed neighborhood")
+        anchor = group["anchor"]
+        if anchor not in ("first_input", "previous_end"):
+            raise LayoutError(f"unknown recipe anchor {anchor}")
+        if zone == "cold":
+            # The probe has not yet consumed the library and factory selectors.
+            period = max(alignments[k] for k in old + new)
+            if anchor != "previous_end" or any(end(old, at) != end(new, at) for at in range(period)):
+                raise RecipeDrift(f"{label}: incompatible cold alignment")
+        else:
+            base = start if zone == "hot" else end(zones["hot"], start)
+            at = end(original[:i], base)
+            if anchor == "first_input":
+                gap = _align(at, alignments[old[0]]) - at
+                if gap:
+                    new.insert(0, gap)
+            if end(old, at) != end(new, at):
+                raise RecipeDrift(f"{label}: changed interval end")
+        changes[zone].append((i, len(old), new))
+    result = {}
+    for zone, original in zones.items():
+        trial = original.copy()
+        for i, count, new in sorted(changes[zone], reverse=True):
+            if zone == "cold" and zone not in result:
+                trial = trial[:i + count]
+            trial[i:i + count] = new
+            result[zone] = trial
+        if zone not in result:
+            result[zone] = [] if zone == "cold" else trial
+    return result
+
+
+def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, start):
+    if not any(_basename(s.origin.path) == "Phantasm.ino.cpp.o" for s in program.sections):
+        return order, warm_order, [], "not applicable"
+    owners = {}
+    for groups in (hot_sets, warm_sets):
+        for effect, group in groups.items():
+            for _, key in group.ranked:
+                owners.setdefault(key, set()).add(effect.partition(".")[0])
+    gated = {key for group in hot_sets.values() for key in group.gated}
     used = set(order) | set(warm_order)
-    available = [s for s in program.sections if s.output == FLASH_OUTPUT
-                 and s.key not in used and s.name.startswith(".text.unlikely")
-                 and s.origin.archive not in {"libm.a", "libc_nano.a", "libstdc++_nano.a",
-                                               "libg_nano.a", "libgcc.a"}]
-    cold = [s.key for s in sorted(available, key=lambda s: s.address)]
-    # Assert the original boundary from the reference map. These values only
-    # reject unexpected links. They do not introduce any location or padding.
-    first = 0x600F8440
-    start = 0x6010BA4C
-    cursor = first
-    for lo, k in enumerate(cold):
-        cursor = _align(cursor, alignments[k])
-        if cursor >= start:
-            break
-        cursor += program.by_key[k].size
-    if cursor != start:
-        raise LayoutError(f"setup boundary changed at {cursor:#x}")
-    timed, = [k for k in warm if "17shade_column_time" in k[1]
-              and "AshCloud" in mangled_identifiers(k[1])]
-    sample, = [k for k in warm if "12apply_sample" in k[1] and "13FrameInterval" in k[1]
-               and "BurstRippleParams" in mangled_identifiers(k[1])
-               and "FixedTessellationParams" in mangled_identifiers(k[1])
-               and program.by_key[k].size == 908]
-    reserved = set(warm) | {k for group in hot_sets.values() for _, k in group.ranked}
-    pair = [timed, sample]
-    finish = planned_end(program, pair, alignments, start)
-    sizes = {0: []}
-    for hi in range(lo, len(cold)):
-        k = cold[hi]
-        roles = {"ComposedRegistration", "register_scalar_family", "init"}
-        if k in reserved or not roles.intersection(mangled_identifiers(k[1])):
-            raise LayoutError("expected a setup-only section")
-        length = program.by_key[k].size
-        cursor += length
-        for total, items in list(sizes.items()):
-            if total + length <= program.by_key[timed].size:
-                sizes[total + length] = items + [k]
-        if cursor >= finish:
-            break
-    if cursor != finish or planned_end(program, cold[lo:hi + 1], alignments, start) != finish:
-        raise LayoutError("no compact setup block")
-    chosen = sizes[program.by_key[timed].size]
-    spare = [k for k in cold[lo:hi + 1] if k not in chosen]
-    for k, values in ((timed, chosen), (sample, spare)):
-        index = warm_order.index(k)
-        p = planned_end(program, warm_order[:index], alignments, end)
-        if planned_end(program, values, alignments, p) != planned_end(program, [k], alignments, p):
-            raise LayoutError("warm exchange changes its extent")
-        warm_order[index:index + 1] = values
-    # Consume the existing selectors immediately after the warm fragment
-    # before explicitly ordering the leading cold sections through the pair.
-    initial = """*libm.a:*(.text .text.*)
-*libc_nano.a:*(.text .text.*)
-*libstdc++_nano.a:*(.text .text.*)
-*libg_nano.a:*(.text .text.*)
-*libgcc.a:*(.text .text.*)
-*(.text.*construct_effect*)
-*(.text._ZN*4initEv)
-"""
-    return (initial + render_fragment(program, cold[:lo], start, "cold prefix")
-            + render_fragment(program, pair, finish, "paired timed code"))
+    libraries = {"libm.a", "libc_nano.a", "libstdc++_nano.a", "libg_nano.a", "libgcc.a"}
+    cold = [s.key for s in sorted(program.sections, key=lambda s: s.address)
+            if s.output == FLASH_OUTPUT and s.key not in used and s.name.startswith(".text.unlikely")
+            and "construct_effect" not in s.name and s.origin.archive not in libraries]
+    try:
+        recipe = json.loads(Path(__file__).with_name("phantasm_layout.json").read_text(encoding="utf-8"))
+        keys = recipe_inputs(recipe, program, alignments, owners, gated)
+        result = recipe_order(recipe, keys, program, alignments,
+                              {"hot": order, "warm": warm_order, "cold": cold}, start)
+    except RecipeDrift as exc:
+        return order, warm_order, [], f"reference layout, requalify: {exc}"
+    except (KeyError, TypeError, IndexError, ValueError) as exc:
+        raise LayoutError(f"invalid Phantasm recipe: {exc}") from exc
+    return result["hot"], result["warm"], result["cold"], "applied"
+
 
 
 def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
@@ -1501,17 +1523,21 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
                   and s.origin.path != "linker stubs"
                   and s.name.startswith((".text.hot", ".text.unlikely"))}
     alignments = load_alignments(tools, placeable | set(warm), root)
-    order, warm_order = plan_layout(program, hot_sets, warm,
-                                    program.warm_sets(effects, warm, hot_sets), alignments, start)
+    warm_sets = program.warm_sets(effects, warm, hot_sets)
+    order, warm_order = plan_layout(program, hot_sets, warm, warm_sets, alignments, start)
     group_sampling_callbacks(program, hot_sets, order, alignments, start)
     group_shared_shaders(program, hot_sets, order, alignments, start)
-    group_branch_advance(program, order, alignments, start)
+    order, warm_order, cold, status = apply_recipe(
+        program, hot_sets, warm_sets, order, warm_order, alignments, start)
+    Path(fragment).with_name("recipe.txt").write_text(status + "\n", encoding="utf-8")
+    print(f"[hot-layout] Phantasm recipe: {status}")
     end = planned_end(program, order, alignments, start)
-    extra = timed_pair_probe(program, hot_sets, order, warm_order, warm, alignments, end)
     warm_end = planned_end(program, warm_order, alignments, end)
     Path(fragment).write_text(render_fragment(program, order, end), encoding="utf-8")
     Path(fragment).with_name(WARM_FRAGMENT_NAME).write_text(
-        render_fragment(program, warm_order, warm_end, "warm code layout") + extra, encoding="utf-8")
+        render_fragment(program, warm_order, warm_end, "warm code layout"), encoding="utf-8")
+    Path(fragment).with_name(COLD_FRAGMENT_NAME).write_text(
+        render_fragment(program, cold, None), encoding="utf-8")
 
 
 def check(tools: Toolchain, elf: str, map_path: str, effects: list[str],

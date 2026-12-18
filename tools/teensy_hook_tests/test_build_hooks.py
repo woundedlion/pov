@@ -505,7 +505,7 @@ class TestHotLayoutLink(unittest.TestCase):
         self.assertLessEqual(
             {"cpp_roster.py", "elf32.py", "hot_layout.py", "layout_audit.py", "teensy_gate.py",
              "teensy_budget_schema.py", "teensy_memory.py",
-             "teensy_hot_layout.py", "phantasm.ld"}, depends)
+             "teensy_hot_layout.py", "phantasm_layout.json", "phantasm.ld"}, depends)
         for target, _ in env.dependencies:
             self.assertEqual(target, "$BUILD_DIR/firmware.elf")
             self.assertNotIn("PROGNAME", target)
@@ -532,6 +532,7 @@ class TestHotLayoutLink(unittest.TestCase):
             self.assertEqual(env["LINKCOM"][0][1]([], [], env), 0)
             fragment = Path(tmp, "hot_layout", "probe", "phantasm_hot_layout.ld")
             self.assertNotIn("*(", fragment.read_text(encoding="utf-8"))
+            self.assertNotIn("*(", fragment.with_name("phantasm_cold_layout.ld").read_text(encoding="utf-8"))
             self.assertTrue(Path(tmp, "hot_layout", "final").is_dir())
 
     def test_failing_gate_writes_a_report_and_returns_failure(self):

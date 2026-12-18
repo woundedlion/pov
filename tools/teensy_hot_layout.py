@@ -63,7 +63,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     def _write_probe_fragment(target, source, env):
         for directory in (_PROBE_DIR, _FINAL_DIR):
             os.makedirs(directory, exist_ok=True)
-        for name in (hot_layout.FRAGMENT_NAME, hot_layout.WARM_FRAGMENT_NAME):
+        for name in (hot_layout.FRAGMENT_NAME, hot_layout.WARM_FRAGMENT_NAME, hot_layout.COLD_FRAGMENT_NAME):
             with open(os.path.join(_PROBE_DIR, name), "w", encoding="utf-8") as fragment:
                 fragment.write("/* Probe link: no hot code layout. */\n")
         return 0
@@ -114,4 +114,4 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
                 [os.path.join(_ROOT, "tools", name)
                  for name in ("cpp_roster.py", "elf32.py", "hot_layout.py", "layout_audit.py", "teensy_gate.py",
                               "teensy_budget_schema.py", "teensy_memory.py",
-                              "teensy_hot_layout.py", "phantasm.ld")])
+                              "teensy_hot_layout.py", "phantasm_layout.json", "phantasm.ld")])

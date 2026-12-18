@@ -1292,6 +1292,21 @@ content hashes, gate membership, flash veneers and affected owners on both
 sides of the change. Treat inferred ownership as a guide for direct controls.
 Only a measured full image can establish timing.
 
+The Phantasm link applies `tools/phantasm_layout.json` to the reference order.
+Each input records the SHA-256 of its normalized object, archive member and
+section name joined by `|`, plus size, alignment and ranked owners. The
+intervals preserve the previous boundary or the original first input's
+alignment gap. An incompatible input, owner, alignment or neighborhood skips
+the entire recipe and records the reason in `hot_layout/final/recipe.txt`.
+Malformed policies and failed memory or cache gates stop the build. Keep
+new effects in reference order until an exact full image has been measured.
+Check proposed exchanges against a separate clean build and compare final
+manifests before updating the recipe.
+
+For a cached build, pass the directory from `bash tools/fw_cache.sh get phantasm`
+to `layout_audit.py capture`. The command verifies the clean Git tree and
+the cached ELF, map and HEX hashes. Rebuild older entries missing a map hash.
+
 The `bench` environment runs the stationary colour diagnostic. `just bench` builds
 and uploads it under the per-board device lock; set `HS_TEENSY_PORT=COMn` to
 select a board when several are attached. It is a diagnostic image without a
@@ -1996,6 +2011,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── elf32.py                Shared little-endian ELF32 section-table reader
 │   ├── hot_layout.py           Instruction-cache layout planner and per-effect set-occupancy gate for hot flash code
 │   ├── layout_audit.py         Final Phantasm layout manifest, image drift and affected effects
+│   ├── phantasm_layout.json    Ordered input exchanges for measured Phantasm draw paths
 │   ├── hot_layout_tests/       Hot-code layout planner and gate tests
 │   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, hot-layout gate
 │   ├── profile_one.sh / profile_sweep.sh  Full-image Phantasm capture and playlist sweep

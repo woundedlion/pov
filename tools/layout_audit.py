@@ -5,15 +5,11 @@ from collections import defaultdict
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 
 from elf32 import read_sections
 import hot_layout as hl
-
-
-def identity(key):
-    origin, name = key
-    return "|".join((origin.path.replace("\\", "/").split("/")[-1], origin.member, name))
 
 
 def manifest(program, hot, symbols, elf, playlist):
@@ -60,11 +56,11 @@ def manifest(program, hot, symbols, elf, playlist):
 
     for s in program.sections:
         if s.output == hl.FLASH_OUTPUT and s.origin.path != "linker stubs":
-            record(inputs, identity(s.key), s.address, s.size, owners[s.key])
+            record(inputs, hl.input_name(s.key), s.address, s.size, owners[s.key])
     for f in program.functions:
         if program.kind[f.address] == hl.VENEER and flash[0] <= f.address < flash[0] + flash[1]:
             record(veneers, f.name, f.address, f.size, callers[f.address])
-    gates = {effect: sorted(map(identity, members.gated)) for effect, members in hot.items()}
+    gates = {effect: sorted(map(hl.input_name, members.gated)) for effect, members in hot.items()}
     return dict(schema=1, playlist=playlist, regions=regions, inputs=inputs,
                 veneers=veneers, gates=gates)
 
@@ -112,6 +108,28 @@ def record_at(path):
     return audit
 
 
+def cached_image(image, root):
+    """Verify a shipping cache entry against the clean source tree and all three files."""
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+    fields = {}
+    for line in (image / "meta").read_text(encoding="utf-8").splitlines():
+        key, _, value = line.partition(" ")
+        if key in {"commit", "tree", "env", "hex_sha256", "elf_sha256", "map_sha256"}:
+            if key in fields:
+                raise ValueError(f"duplicate cache field {key}")
+            fields[key] = value
+    if (fields["env"] != "phantasm" or fields["tree"] != git("rev-parse", "HEAD^{tree}") or
+            git("status", "--porcelain")):
+        raise ValueError("Phantasm cache requires the corresponding clean checkout")
+    for ext in ("elf", "map", "hex"):
+        digest = hashlib.sha256((image / f"firmware.{ext}").read_bytes()).hexdigest()
+        if fields.get(f"{ext}_sha256") != digest:
+            raise ValueError(f"missing or stale {ext} cache hash")
+    return fields
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="command", required=True)
@@ -128,6 +146,8 @@ def main():
     try:
         if args.command == "capture":
             root = str(Path(__file__).resolve().parents[1])
+            if (args.image / "meta").is_file():
+                cached_image(args.image, root)
             lines, passed = hl.check(hl.Toolchain.beside(args.compiler),
                                      str(args.image / "firmware.elf"), str(args.image / "firmware.map"),
                                      hl.roster(root), hl.phantasm_playlist(root), "phantasm",
@@ -141,7 +161,7 @@ def main():
         print(" ".join(f"{key}={len(result[key])}" for key in ("inputs", "veneers", "gates", "regions")))
         print("Affected effects", ", ".join(result["affected"]) or "none identified")
         return int(args.strict and result["changed"])
-    except (OSError, KeyError, ValueError, hl.LayoutError) as exc:
+    except (OSError, KeyError, ValueError, hl.LayoutError, subprocess.CalledProcessError) as exc:
         print(f"layout audit failed: {exc}", file=sys.stderr)
         return 2
 
