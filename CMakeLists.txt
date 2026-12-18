@@ -265,13 +265,6 @@ if(EMSCRIPTEN)
     # Record the engine commit, the .wasm and .js content hashes, and the
     # toolchain that produced them.
     install(CODE "
-      # Normalize Windows glue to LF; escape literal @ tokens before CONFIGURE.
-      set(HS_AT \"@\")
-      file(READ \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.js\" HS_GLUE_CONTENT)
-      string(REPLACE \"@\" \"@HS_AT@\" HS_GLUE_CONTENT \"\${HS_GLUE_CONTENT}\")
-      file(CONFIGURE OUTPUT \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.js\"
-           CONTENT \"\${HS_GLUE_CONTENT}\" @ONLY NEWLINE_STYLE LF)
-
       execute_process(
         COMMAND git -C \"${CMAKE_CURRENT_SOURCE_DIR}\" rev-parse HEAD
         OUTPUT_VARIABLE HS_ENGINE_SHA
@@ -294,11 +287,24 @@ if(EMSCRIPTEN)
         file(CONFIGURE OUTPUT \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.sha\"
              CONTENT \"\${HS_ENGINE_SHA}\\n\" @ONLY NEWLINE_STYLE LF)
         message(STATUS \"Wrote engine provenance ${TARGET_NAME}.sha: \${HS_ENGINE_SHA}\")
+      else()
+        set(HS_ENGINE_SHA \"\")
+      endif()
 
-        # The sha256sum manifest records the binary and LF-normalized glue hashes.
-        # Written after .sha when source identity is available.
-        # The glue hash is taken over the LF-normalized copy written above.
-        file(SHA256 \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.wasm\" HS_WASM_SHA256)
+      file(SHA256 \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.wasm\" HS_WASM_SHA256)
+      file(TIMESTAMP \"${CMAKE_CURRENT_BINARY_DIR}/${TARGET_NAME}.wasm\"
+           HS_WASM_BUILT_AT \"%Y-%m-%dT%H:%M:%SZ\" UTC)
+
+      # Read the original glue so reinstalling cannot append a second export.
+      set(HS_AT \"@\")
+      file(READ \"${CMAKE_CURRENT_BINARY_DIR}/${TARGET_NAME}.js\" HS_GLUE_CONTENT)
+      string(REPLACE \"@\" \"@HS_AT@\" HS_GLUE_CONTENT \"\${HS_GLUE_CONTENT}\")
+      file(CONFIGURE OUTPUT \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.js\"
+           CONTENT \"\${HS_GLUE_CONTENT}\\nexport const wasmBuild = Object.freeze({ sha256: '\${HS_WASM_SHA256}', builtAt: '\${HS_WASM_BUILT_AT}', revision: '\${HS_ENGINE_SHA}' });\\n\"
+           @ONLY NEWLINE_STYLE LF)
+
+      if(HS_GIT_RC EQUAL 0)
+        # The manifest covers the stamped, LF-normalized glue.
         file(SHA256 \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.js\" HS_GLUE_SHA256)
         file(CONFIGURE OUTPUT \"${DAYDREAM_DIR}/generated/${TARGET_NAME}.wasm.sha256\"
              CONTENT \"\${HS_WASM_SHA256}  ${TARGET_NAME}.wasm\\n\${HS_GLUE_SHA256}  ${TARGET_NAME}.js\\n\"
