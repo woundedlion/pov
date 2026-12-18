@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "replacement_policy": "round_robin",
+  "policy_measured": true,
+  "sequential_refill_cost_us": [
+    0.4884,
+    0.4884
+  ],
+  "nonsequential_refill_cost_us": [
+    0.8952,
+    0.8952
+  ],
+  "refill_cost_measured": true,
+  "calibration_report": {
+    "board": "COM3",
+    "serial": "6362410",
+    "f_cpu_hz": 600000000,
+    "abac_refills_per_period_median": 2.9316,
+    "abac_trials": [
+      3.026,
+      2.9315,
+      2.9313,
+      2.9316,
+      2.9964
+    ],
+    "seq_us_median": 0.4884,
+    "way_us_median": 0.6083,
+    "rand_us_median": 0.8952,
+    "two_costs_needed": true
+  }
+}

@@ -1343,8 +1343,20 @@ per-effect measurements. Invalid or incomplete evidence returns 2.
 
 **Offline flash layout replay, search and regression checks**
 
-`tools/flash_layout.py` drives offline candidate exploration and qualification
-comparisons without modifying `tools/phantasm_layout.json`.
+`just optimize-layout` runs or resumes the seven-stage checkpointed workflow
+(`tools/layout_pipeline.py`) keyed to the current Git tree under
+`build/layout_opt/`, loading the measured Teensy 4.0 I-cache model
+(`tools/phantasm_icache_model.json`) without modifying `tools/phantasm_layout.json`.
+
+```
+just optimize-layout --status
+just optimize-layout --dry-run
+just optimize-layout --ports COM3 COM4
+```
+
+For individual offline stages, `tools/flash_layout.py` drives candidate
+exploration and qualification comparisons directly without modifying
+`tools/phantasm_layout.json`.
 
 ```
 python tools/flash_layout.py search --input problem.json --output-dir trial_out
@@ -2074,7 +2086,9 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_model.py         Incremental 512x2 instruction-cache replay, Belady floors and headroom ranker
 │   ├── layout_search.py        Bounded seeded local Schema 1 search, finalist relink verifier and shortlist scorer
 │   ├── layout_qualify.py       Three-control interval regression checks, shortlist device selection and fresh acceptance
+│   ├── layout_pipeline.py      Checkpointed, restartable seven-stage orchestrator behind `just optimize-layout`
 │   ├── flash_layout.py         Offline CLI for flash trace capture, replay, search, selection and acceptance checks
+│   ├── phantasm_icache_model.json  Measured Teensy 4.0 Cortex-M7 I-cache replacement policy and refill costs
 │   ├── phantasm_layout.json    Ordered input exchanges for measured Phantasm draw paths
 │   ├── hot_layout_tests/       Hot-code layout planner and gate tests
 │   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, hot-layout gate

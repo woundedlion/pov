@@ -182,6 +182,10 @@ python-ci:
 profile effect="DisplacementField" timeout="3600":
     bash tools/profile_one.sh {{ effect }} {{ timeout }}
 
+# Run or resume the checkpointed Phantasm flash layout optimization workflow.
+optimize-layout *args:
+    {{ python_command }} tools/layout_pipeline.py {{ args }}
+
 # Export fabrication files from the committed routed board.
 pcb:
     {{ python_command }} hardware/phantasm/gen/fab.py

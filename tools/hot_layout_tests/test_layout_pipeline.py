@@ -1,0 +1,767 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Behavioral tests for the checkpointed `just optimize-layout` pipeline."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from typing import Any
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
+
+import layout_pipeline as lp  # noqa: E402
+import layout_qualify as lq  # noqa: E402
+import layout_records as lr  # noqa: E402
+import layout_search as ls  # noqa: E402
+import qualify_phantasm as qp  # noqa: E402
+
+
+def _make_conflict_zones_and_workloads() -> tuple[
+    ls.ReferenceState,
+    dict[str, Any],
+    list[ls.SearchWorkload],
+    dict[str, Any],
+]:
+    """Build a small 2-effect conflict fixture where Schema 1 swaps produce >= 2 distinct finalists."""
+    # Place 6 equal-size 32B sections in `hot` so multiple swaps resolve set-0 thrashing.
+    # Start at 0x60010000; 32B * 512 = 0x4000 stride maps set 0.
+    start = 0x60010000
+    hot_sels = [f"obj.o:.text.hot.fn_{i}" for i in range(6)]
+    filler_sel = "obj.o:.text.warm.pad"
+    # hot_sels[0] at +0x0000 (set 0), hot_sels[1] at +0x0020 (set 1), ...
+    # filler_sel makes warm jump to +0x4000 so cold_sels[0] also lands on set 0!
+    cold_sels = [f"obj.o:.text.cold.fn_{i}" for i in range(4)]
+
+    sizes: dict[str, int] = {s: 32 for s in hot_sels}
+    sizes[filler_sel] = 0x4000 - len(hot_sels) * 32
+    for s in cold_sels:
+        sizes[s] = 32
+    alignments = {s: 32 for s in sizes}
+    owners: dict[str, list[str]] = {
+        hot_sels[0]: ["ForkFest"],
+        hot_sels[1]: ["ForkFest"],
+        hot_sels[2]: ["AshCloud"],
+        hot_sels[3]: ["AshCloud"],
+        hot_sels[4]: ["ForkFest"],
+        hot_sels[5]: ["AshCloud"],
+        filler_sel: [],
+        cold_sels[0]: ["ForkFest"],
+        cold_sels[1]: ["ForkFest"],
+        cold_sels[2]: ["AshCloud"],
+        cold_sels[3]: ["AshCloud"],
+    }
+    zones = {
+        "hot": list(hot_sels),
+        "warm": [filler_sel],
+        "cold": list(cold_sels),
+    }
+    ref_state = ls.build_reference_zones(
+        zones,
+        sizes,
+        alignments,
+        owners=owners,
+        gated=[],
+        start=start,
+    )
+
+    inputs_manifest: dict[str, dict[str, Any]] = {}
+    for sel, (addr, size) in ref_state.reference_placement.items():
+        digest = hashlib.sha256(sel.encode("utf-8")).hexdigest()
+        inputs_manifest[sel] = {
+            "address": addr,
+            "size": size,
+            "owners": list(owners.get(sel, ())),
+            "sha256": digest,
+        }
+
+    manifest: dict[str, Any] = {
+        "schema": 1,
+        "playlist": ["ForkFest", "AshCloud"],
+        "regions": {
+            ".text.progmem": [start, 0x8000, hashlib.sha256(b"progmem").hexdigest()],
+        },
+        "inputs": inputs_manifest,
+        "veneers": {},
+        "gates": {"ForkFest": [], "AshCloud": []},
+    }
+
+    # Three-way conflict on set 0 for ForkFest: hot_sels[0], cold_sels[0], and a third set-0
+    # section via warm/cold. Using 3 conflicting sections on set 0 guarantees a large Belady
+    # recoverable floor (> 500 us) that swapping hot_sels[0] with hot_sels[1..5] eliminates.
+    # Let's add a 3rd set-0 section in extra_placement for deterministic 3-way thrashing!
+    extra_sel = "obj.o:.text.extra.set0"
+    extra_addr = start + 0x8000  # also set 0
+    ref_state = ls.build_reference_zones(
+        zones,
+        sizes,
+        alignments,
+        owners=owners,
+        gated=[],
+        start=start,
+        extra_placement={extra_sel: (extra_addr, 32)},
+    )
+    inputs_manifest[extra_sel] = {
+        "address": extra_addr,
+        "size": 32,
+        "owners": ["ForkFest"],
+        "sha256": hashlib.sha256(extra_sel.encode("utf-8")).hexdigest(),
+    }
+
+    # Build ordered runs: loop (hot_sels[0], cold_sels[0], extra_sel) 400 times -> 1200 refills
+    # under 2-way round_robin, vs 3 refills once hot_sels[0] moves to set 1..5!
+    fork_runs = [
+        lr.ByteRun(selector=hot_sels[0], offset=0, length=32, repeat=1),
+        lr.ByteRun(selector=cold_sels[0], offset=0, length=32, repeat=1),
+        lr.ByteRun(selector=extra_sel, offset=0, length=32, repeat=1),
+    ] * 400
+    fork_trace = lr.TraceRecord(
+        diagnostic_image_sha256="e" * 64,
+        workload_id="w_fork",
+        sampling_method="ordered",
+        rate_hz=1,
+        lost_events=lr.LostEvents(),
+        symbols=(),
+        spans=(),
+        evidence_level="ordered",
+        trace_source="armv7em_emulator",
+        device_validated=True,
+        has_device_observation=True,
+        simulator_self_check_only=False,
+        control_flow_matched=True,
+        render_output_matched=True,
+        windows=(lr.FrameTraceWindow(frame=2, anchor_us=56_000.0, runs=tuple(fork_runs)),),
+    )
+
+    ash_runs = [
+        lr.ByteRun(selector=hot_sels[2], offset=0, length=32, repeat=1),
+        lr.ByteRun(selector=hot_sels[3], offset=0, length=32, repeat=1),
+    ] * 20
+    ash_trace = lr.TraceRecord(
+        diagnostic_image_sha256="e" * 64,
+        workload_id="w_ash",
+        sampling_method="ordered",
+        rate_hz=1,
+        lost_events=lr.LostEvents(),
+        symbols=(),
+        spans=(),
+        evidence_level="ordered",
+        trace_source="armv7em_emulator",
+        device_validated=True,
+        has_device_observation=True,
+        simulator_self_check_only=False,
+        control_flow_matched=True,
+        render_output_matched=True,
+        windows=(lr.FrameTraceWindow(frame=2, anchor_us=52_000.0, runs=tuple(ash_runs)),),
+    )
+
+    workloads = [
+        ls.SearchWorkload(
+            workload_id="w_fork",
+            effect="ForkFest",
+            trace=fork_trace,
+            anchor_peak_us=56_000.0,
+            allowances_us={"reference": 200, "last_qualified": 200, "fixed_baseline": 200},
+            control_peaks_us={"reference": 56_000.0, "last_qualified": 56_000.0, "fixed_baseline": 56_000.0},
+            predecessor="boot",
+        ),
+        ls.SearchWorkload(
+            workload_id="w_ash",
+            effect="AshCloud",
+            trace=ash_trace,
+            anchor_peak_us=52_000.0,
+            allowances_us={"reference": 200, "last_qualified": 200, "fixed_baseline": 200},
+            control_peaks_us={"reference": 52_000.0, "last_qualified": 52_000.0, "fixed_baseline": 52_000.0},
+            predecessor="ForkFest",
+        ),
+    ]
+
+    policy_dict: dict[str, Any] = {
+        "policy_id": "pipeline-test-v1",
+        "workloads": [
+            {
+                "workload_id": "w_fork",
+                "effect": "ForkFest",
+                "slot_index": 0,
+                "required_predecessor": "boot",
+            },
+            {
+                "workload_id": "w_ash",
+                "effect": "AshCloud",
+                "slot_index": 1,
+                "required_predecessor": "ForkFest",
+            },
+        ],
+        "allowances_us": {
+            "w_fork": {"*": 200},
+            "w_ash": {"*": 200},
+        },
+        "target_min_gains_us": {"w_fork": 500},
+        "repeat_count": 1,
+        "require_placement_reference": True,
+    }
+    return ref_state, manifest, workloads, policy_dict
+
+
+def _make_slot(effect: str, slot_idx: int, pred: str, draw_us: int) -> lq.SlotCapture:
+    return lq.SlotCapture(
+        effect=effect,
+        slot_index=slot_idx,
+        observed_predecessor=pred,
+        segment=0,
+        rpm=480,
+        mode="standalone",
+        setup_us=4_000,
+        margin_us=50_000,
+        frames_by_number={2: draw_us, 3: draw_us},
+        spills=0,
+        dma_overruns=0,
+        window_us=4_500,
+        budget_us=54_500,
+        complete=True,
+    )
+
+
+def _write_sweep_logs(
+    evidence_dir: Path,
+    *,
+    commit_sha: str,
+    draw_fork: int,
+    draw_ash: int,
+    hex_bytes: bytes,
+    tag: str = "accept",
+) -> tuple[dict[str, Any], list[Path]]:
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    build_meta: dict[str, Any] = {"commit": commit_sha, "key": tag}
+    artifacts = {"hex": hex_bytes, "elf": b"elf-" + hex_bytes, "map": b"map-" + hex_bytes}
+    log_paths: list[Path] = []
+    for index, draw in enumerate((draw_fork, draw_ash)):
+        port = f"COM{index + 3}"
+        log_path = evidence_dir / f"full-sweep-{port}.log"
+        image_dir = evidence_dir / f"{log_path.stem}_image"
+        image_dir.mkdir(exist_ok=True)
+        for ext, blob in artifacts.items():
+            target = image_dir / f"firmware.{ext}"
+            target.write_bytes(blob)
+            build_meta[f"{ext}_sha256"] = qp.digest(target)
+        hex_sha = build_meta["hex_sha256"]
+        payload = (
+            f"profile selected index={index} segment=0 role=standalone rows=2 rpm=480\n"
+            f"build idx={index} build=50 window=50 budget=100 margin=50 us\n"
+            f"ft {draw} 2\n"
+            f"build idx={1 - index} build=30 window=40 budget=100 margin=60 us\n"
+        )
+        log_path.write_text(
+            payload
+            + f"profile provenance: source_sha={commit_sha}\n"
+            + f"profile provenance: phantasm_hex_sha256={hex_sha}\n"
+            + f"profile provenance: port={port}\n"
+            + f"profile provenance: capture_id={tag}-{port}\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        log_path.with_suffix(".run.log").write_text(
+            f"Phantasm firmware {hex_sha} from {commit_sha}\n"
+            f"device: {port} serial=SER-{index + 1} location=usb\n"
+            f"firmware: firmware.hex sha256={hex_sha}\n"
+            f"{payload}"
+            f"profile_capture: wrote {log_path.name} ({len(payload.splitlines())} lines)\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        log_paths.append(log_path)
+    return build_meta, log_paths
+
+
+class LayoutPipelineTests(unittest.TestCase):
+    def setUp(self) -> None:
+        fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        self.tmp = Path(fixture.name)
+        self.tree_sha = "a" * 40
+        self.commit_sha = "b" * 40
+        self.ref_state, self.manifest, self.workloads, self.policy_dict = (
+            _make_conflict_zones_and_workloads()
+        )
+        self.policy_path = self.tmp / "policy.json"
+        self.policy_path.write_text(json.dumps(self.policy_dict, indent=2) + "\n", encoding="utf-8")
+
+    def _build_hooks(
+        self,
+        *,
+        fail_relink_on_nth: int | None = None,
+        fail_measure_on_nth: int | None = None,
+        reuse_selection_dir_for_acceptance: bool = False,
+        supply_workloads: bool = True,
+    ) -> tuple[lp.PipelineHooks, dict[str, Any]]:
+        counts: dict[str, Any] = {
+            "build": 0,
+            "ref_state": 0,
+            "relink": {},
+            "relink_total": 0,
+            "measure": {},
+            "measure_total": 0,
+            "qualify": 0,
+            "selection_log_dir": None,
+        }
+        base_hex = hashlib.sha256(b"baseline-hex").hexdigest()
+        base_elf = hashlib.sha256(b"baseline-elf").hexdigest()
+        base_map = hashlib.sha256(b"baseline-map").hexdigest()
+        obj_digests = {sel: str(ent["sha256"]) for sel, ent in self.manifest["inputs"].items()}
+
+        def git_state_fn(_root: Path) -> tuple[str, str]:
+            return self.tree_sha, self.commit_sha
+
+        def build_and_audit_fn(_cfg: lp.PipelineConfig, _state_dir: Path) -> lp.BuildAuditResult:
+            counts["build"] += 1
+            img = lr.ImageRecord(
+                source_tree=self.tree_sha,
+                source_commit=self.commit_sha,
+                toolchain="arm-none-eabi-gcc",
+                flags=(),
+                object_digests=obj_digests,
+                playlist=("ForkFest", "AshCloud"),
+                recipe={"schema": 1, "inputs": {}, "intervals": []},
+                recipe_status="applied",
+                elf_sha256=base_elf,
+                map_sha256=base_map,
+                hex_sha256=base_hex,
+                manifest_sha256=lr.record_digest(self.manifest),
+            )
+            return lp.BuildAuditResult(
+                image_dir=self.tmp / "image",
+                image_record=img,
+                manifest=dict(self.manifest),
+                affected=("ForkFest", "AshCloud"),
+            )
+
+        def load_ref_fn(_ba: lp.BuildAuditResult, _cfg: lp.PipelineConfig) -> ls.ReferenceState:
+            counts["ref_state"] += 1
+            return self.ref_state
+
+        def relink_fn(
+            cand_id: str,
+            recipe: dict[str, Any],
+            ba: lp.BuildAuditResult,
+            _state_dir: Path,
+        ) -> lp.RelinkArtifact:
+            counts["relink"][cand_id] = counts["relink"].get(cand_id, 0) + 1
+            counts["relink_total"] += 1
+            if fail_relink_on_nth is not None and counts["relink_total"] == fail_relink_on_nth:
+                raise RuntimeError(f"simulated crash during relink of {cand_id}")
+
+            resolved = ls.resolve_recipe_against_reference(self.ref_state, recipe)
+            fin_manifest = json.loads(json.dumps(ba.manifest))
+            for sel, (addr, size) in resolved.placement.items():
+                if sel in fin_manifest["inputs"]:
+                    fin_manifest["inputs"][sel]["address"] = addr
+                    fin_manifest["inputs"][sel]["size"] = size
+
+            hex_blob = f"winner-{cand_id}".encode("utf-8")
+            fin_hex = hashlib.sha256(hex_blob).hexdigest()
+            fin_img = lr.ImageRecord(
+                source_tree=ba.image_record.source_tree,
+                source_commit=ba.image_record.source_commit,
+                toolchain=ba.image_record.toolchain,
+                flags=ba.image_record.flags,
+                object_digests=ba.image_record.object_digests,
+                playlist=ba.image_record.playlist,
+                recipe=dict(recipe),
+                recipe_status="applied",
+                elf_sha256=hashlib.sha256(b"elf-" + hex_blob).hexdigest(),
+                map_sha256=hashlib.sha256(b"map-" + hex_blob).hexdigest(),
+                hex_sha256=fin_hex,
+                manifest_sha256=lr.record_digest(fin_manifest),
+            )
+            return lp.RelinkArtifact(finalist_image=fin_img, finalist_manifest=fin_manifest)
+
+        def control_runs_fn(
+            ba: lp.BuildAuditResult,
+            _policy: lq.EvaluationPolicy,
+        ) -> dict[str, list[lq.HardwareRun]]:
+            ctrl = lq.HardwareRun(
+                source_sha=ba.image_record.source_commit,
+                hex_sha256=ba.image_record.hex_sha256,
+                slots=(
+                    _make_slot("ForkFest", 0, "boot", 56_000),
+                    _make_slot("AshCloud", 1, "ForkFest", 52_000),
+                ),
+                port="COM3",
+                board_serial="SER-1",
+                log_sha256=hashlib.sha256(b"ctrl-log").hexdigest(),
+                raw_payload_sha256=hashlib.sha256(b"ctrl-payload").hexdigest(),
+            )
+            return {name: [ctrl] for name in lq.REQUIRED_CONTROLS}
+
+        def measure_workload_fn(
+            finalist: lq.ShortlistFinalist,
+            workload: lq.ProtectedWorkload,
+            ba: lp.BuildAuditResult,
+            state_dir: Path,
+        ) -> list[lq.HardwareRun]:
+            key = f"{finalist.candidate_id}::{workload.workload_id}"
+            counts["measure"][key] = counts["measure"].get(key, 0) + 1
+            counts["measure_total"] += 1
+            if fail_measure_on_nth is not None and counts["measure_total"] == fail_measure_on_nth:
+                raise RuntimeError(f"simulated crash measuring {key}")
+
+            sel_dir = state_dir / "selection_logs" / finalist.candidate_id / workload.workload_id
+            hex_blob = f"winner-{finalist.candidate_id}".encode("utf-8")
+            _, logs = _write_sweep_logs(
+                sel_dir,
+                commit_sha=ba.image_record.source_commit,
+                draw_fork=54_500,
+                draw_ash=51_900,
+                hex_bytes=hex_blob,
+                tag=f"select-{finalist.candidate_id}-{workload.workload_id}",
+            )
+            counts["selection_log_dir"] = sel_dir
+            run = lq.HardwareRun(
+                source_sha=ba.image_record.source_commit,
+                hex_sha256=finalist.hex_sha256,
+                slots=(
+                    _make_slot("ForkFest", 0, "boot", 54_500),
+                    _make_slot("AshCloud", 1, "ForkFest", 51_900),
+                ),
+                port="COM3",
+                board_serial="SER-1",
+                log_sha256=qp.digest(logs[0]),
+                raw_payload_sha256=lq.raw_payload_digest(logs[0].read_text(encoding="utf-8")),
+                receipt_sha256=qp.digest(logs[0].with_suffix(".run.log")),
+                log_path=logs[0],
+            )
+            return [run]
+
+        def qualify_fn(
+            challenge: lq.FrozenChallenge,
+            ba: lp.BuildAuditResult,
+            evidence_dir: Path,
+            _ports: tuple[str, str],
+            _dry_run: bool,
+        ) -> lp.QualificationArtifact:
+            counts["qualify"] += 1
+            # Recover finalist id from hex_sha256.
+            winner_id = next(
+                cid for cid in counts["relink"]
+                if hashlib.sha256(f"winner-{cid}".encode("utf-8")).hexdigest()
+                == challenge.winner_hex_sha256
+            )
+            hex_blob = f"winner-{winner_id}".encode("utf-8")
+            if reuse_selection_dir_for_acceptance and counts["selection_log_dir"] is not None:
+                target_dir = Path(counts["selection_log_dir"])
+                build_meta = {
+                    "commit": ba.image_record.source_commit,
+                    "key": "reused",
+                    "hex_sha256": challenge.winner_hex_sha256,
+                    "elf_sha256": hashlib.sha256(b"elf-" + hex_blob).hexdigest(),
+                    "map_sha256": hashlib.sha256(b"map-" + hex_blob).hexdigest(),
+                }
+            else:
+                target_dir = evidence_dir
+                build_meta, _ = _write_sweep_logs(
+                    target_dir,
+                    commit_sha=ba.image_record.source_commit,
+                    draw_fork=54_480 - counts["qualify"],
+                    draw_ash=51_890 - counts["qualify"],
+                    hex_bytes=hex_blob,
+                    tag=f"accept-fresh-{counts['qualify']}",
+                )
+
+            cand_run = lq.HardwareRun(
+                source_sha=ba.image_record.source_commit,
+                hex_sha256=challenge.winner_hex_sha256,
+                slots=(
+                    _make_slot("ForkFest", 0, "boot", 54_500),
+                    _make_slot("AshCloud", 1, "ForkFest", 51_900),
+                ),
+                port="COM3",
+                board_serial="SER-1",
+            )
+            ctrl_runs = control_runs_fn(ba, lq.EvaluationPolicy("p", (), {}, {}))
+            return lp.QualificationArtifact(
+                evidence_dir=target_dir,
+                build_meta=build_meta,
+                candidate_runs=(cand_run,),
+                control_runs=ctrl_runs,
+            )
+
+        hooks = lp.PipelineHooks(
+            git_state_fn=git_state_fn,
+            build_and_audit_fn=build_and_audit_fn,
+            load_reference_state_fn=load_ref_fn,
+            relink_fn=relink_fn,
+            control_runs_fn=control_runs_fn,
+            measure_workload_fn=measure_workload_fn,
+            qualify_fn=qualify_fn,
+            workloads_override=self.workloads if supply_workloads else None,
+        )
+        return hooks, counts
+
+    def test_checked_in_icache_model_record_valid(self) -> None:
+        raw = json.loads(lp.DEFAULT_MODEL_PATH.read_text(encoding="utf-8"))
+        model = lr.ModelRecord.from_dict(raw)
+        self.assertEqual(model.replacement_policy, "round_robin")
+        self.assertTrue(model.policy_measured)
+        self.assertTrue(model.refill_cost_measured)
+        self.assertLess(model.sequential_refill_cost_us[0], model.nonsequential_refill_cost_us[0])
+        self.assertIsNotNone(model.calibration_report)
+        assert model.calibration_report is not None
+        self.assertEqual(model.calibration_report["board"], "COM3")
+        self.assertEqual(model.calibration_report["serial"], "6362410")
+        self.assertEqual(model.calibration_report["f_cpu_hz"], 600000000)
+
+    def test_end_to_end_seven_stage_pipeline_recommends_without_touching_baseline(self) -> None:
+        baseline_before = lp.SHIPPING_BASELINE_RECIPE.read_bytes()
+        state_dir = self.tmp / "opt" / "run1"
+        hooks, _ = self._build_hooks()
+        cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1, 2),
+            max_candidates=24,
+            shortlist_size=2,
+        )
+        buf = io.StringIO()
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=buf)
+        self.assertEqual(outcome.exit_code, lp.EXIT_OK)
+        self.assertEqual(outcome.status, "done")
+        self.assertIsNotNone(outcome.recommendation_path)
+        self.assertIsNotNone(outcome.winner_recipe_path)
+        rec = json.loads(outcome.recommendation_path.read_text(encoding="utf-8"))
+        self.assertEqual(rec["status"], "recommend")
+        self.assertTrue(rec["recommend"])
+        self.assertEqual(lp.SHIPPING_BASELINE_RECIPE.read_bytes(), baseline_before)
+
+    def test_mid_stage5_crash_resumes_without_rerunning_prior_stages_or_first_finalist(self) -> None:
+        state_dir = self.tmp / "opt" / "crash5"
+        hooks, counts = self._build_hooks(fail_relink_on_nth=2)
+        cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1, 2, 3),
+            max_candidates=32,
+            shortlist_size=2,
+        )
+        with self.assertRaisesRegex(RuntimeError, "simulated crash during relink"):
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+
+        cp = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
+        self.assertEqual(cp["stages"]["search"]["status"], "done")
+        self.assertEqual(cp["stages"]["relink_finalists"]["status"], "in_progress")
+        relinked = cp["stages"]["relink_finalists"]["relinked_finalists"]
+        self.assertEqual(len(relinked), 1)
+        first_cid = next(iter(relinked))
+        self.assertTrue(relinked[first_cid]["completed"])
+
+        # Resume on the same state_dir: Stages 1-4 and finalist 1 must NOT re-execute.
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(outcome.exit_code, lp.EXIT_OK)
+        self.assertEqual(counts["build"], 1)
+        self.assertEqual(counts["ref_state"], 1)
+        self.assertEqual(counts["relink"][first_cid], 1)
+
+    def test_mid_stage6_crash_resumes_without_remeasuring_first_workload_and_keeps_ledger(self) -> None:
+        state_dir = self.tmp / "opt" / "crash6"
+        hooks, counts = self._build_hooks(fail_measure_on_nth=2)
+        cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1, 2),
+            max_candidates=24,
+            shortlist_size=2,
+        )
+        with self.assertRaisesRegex(RuntimeError, "simulated crash measuring"):
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+
+        cp = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
+        self.assertEqual(cp["stages"]["device_select"]["status"], "in_progress")
+        saved_caps = cp["stages"]["device_select"]["captures"]
+        self.assertEqual(len(saved_caps), 1)
+        first_key = next(iter(saved_caps))
+        ledger_data = json.loads((state_dir.parent / "capture_ledger.json").read_text(encoding="utf-8"))
+        self.assertTrue(len(ledger_data["log_sha256s"]) >= 1)
+
+        # Resume: first workload capture must NOT be re-measured on hardware.
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(outcome.exit_code, lp.EXIT_OK)
+        self.assertEqual(counts["measure"][first_key], 1)
+
+    def test_blocked_on_missing_traces_preserves_early_stages_and_resumes_at_stage3(self) -> None:
+        state_dir = self.tmp / "opt" / "blocked3"
+        hooks_missing, counts = self._build_hooks(supply_workloads=False)
+        cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1,),
+            max_candidates=16,
+            shortlist_size=2,
+        )
+        blocked_out = lp.run_pipeline(cfg, hooks=hooks_missing, stream=io.StringIO())
+        self.assertEqual(blocked_out.exit_code, lp.EXIT_BLOCKED)
+        self.assertEqual(blocked_out.status, "blocked")
+        cp = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
+        self.assertEqual(cp["stages"]["model_params"]["status"], "done")
+        self.assertEqual(cp["stages"]["build_and_audit"]["status"], "done")
+        self.assertEqual(cp["stages"]["traces_and_floors"]["status"], "blocked")
+        self.assertEqual(cp["stages"]["traces_and_floors"]["missing_workloads"], ["ForkFest", "AshCloud"])
+
+        # Supply traces and resume: Stage 2 build_and_audit must NOT re-run.
+        hooks_missing.workloads_override = self.workloads
+        resumed_out = lp.run_pipeline(cfg, hooks=hooks_missing, stream=io.StringIO())
+        self.assertEqual(resumed_out.exit_code, lp.EXIT_OK)
+        self.assertEqual(counts["build"], 1)
+
+    def test_supersession_guard_blocks_stale_checkpoint_until_reset(self) -> None:
+        state_dir = self.tmp / "opt" / "superseded"
+        hooks, _ = self._build_hooks()
+        cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1,),
+            max_candidates=16,
+            shortlist_size=1,
+            dry_run=True,
+        )
+        first = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(first.exit_code, lp.EXIT_OK)
+
+        # Advance Git tree/commit: existing checkpoint must be marked superseded.
+        self.tree_sha = "c" * 40
+        self.commit_sha = "d" * 40
+        second = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(second.exit_code, lp.EXIT_SUPERSEDED)
+        self.assertEqual(second.status, "superseded")
+        cp = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
+        self.assertEqual(cp["status"], "superseded")
+
+    def test_capture_ledger_anti_reuse_survives_reset_and_from_stage(self) -> None:
+        state_dir = self.tmp / "opt" / "antireuse"
+        hooks, counts = self._build_hooks(reuse_selection_dir_for_acceptance=False)
+        cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1,),
+            max_candidates=16,
+            shortlist_size=1,
+        )
+        first = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(first.exit_code, lp.EXIT_OK)
+
+        # Copy the pre-reset selection capture to a separate directory and register it in the ledger,
+        # then change the post-reset selection draw timing so only the pre-reset ledger entry can catch it.
+        pre_reset_dir = self.tmp / "pre_reset_capture"
+        winner_cid = next(iter(counts["relink"]))
+        hex_blob = f"winner-{winner_cid}".encode("utf-8")
+        pre_meta, pre_logs = _write_sweep_logs(
+            pre_reset_dir,
+            commit_sha=self.commit_sha,
+            draw_fork=54_517,
+            draw_ash=51_917,
+            hex_bytes=hex_blob,
+            tag="pre-reset-selection",
+        )
+        ledger = lp._load_capture_ledger(first.ledger_path)
+        for p in pre_logs:
+            ledger.register_capture(p)
+        lp._save_capture_ledger(first.ledger_path, ledger)
+
+        # Now run with --reset and offer the pre-reset capture as acceptance evidence.
+        hooks_reuse, _ = self._build_hooks(reuse_selection_dir_for_acceptance=False)
+        orig_qualify = hooks_reuse.qualify_fn
+        assert orig_qualify is not None
+
+        def qualify_offering_pre_reset(
+            challenge: lq.FrozenChallenge,
+            ba: lp.BuildAuditResult,
+            evidence_dir: Path,
+            ports: tuple[str, str],
+            dry_run: bool,
+        ) -> lp.QualificationArtifact:
+            art = orig_qualify(challenge, ba, evidence_dir, ports, dry_run)
+            return lp.QualificationArtifact(
+                evidence_dir=pre_reset_dir,
+                build_meta=pre_meta,
+                candidate_runs=art.candidate_runs,
+                control_runs=art.control_runs,
+            )
+
+        hooks_reuse.qualify_fn = qualify_offering_pre_reset
+        cfg_reset = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1,),
+            max_candidates=16,
+            shortlist_size=1,
+            reset=True,
+        )
+        second = lp.run_pipeline(cfg_reset, hooks=hooks_reuse, stream=io.StringIO())
+        self.assertEqual(second.exit_code, lp.EXIT_OK)
+        rec = json.loads((state_dir / "recommendation.json").read_text(encoding="utf-8"))
+        self.assertEqual(rec["status"], "retain_incumbent")
+        self.assertFalse(rec["recommend"])
+        self.assertTrue(rec["rejected_reuse"])
+
+        # Re-entering via --from-stage must also preserve capture_ledger.json and reject reuse.
+        cfg_from = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1,),
+            max_candidates=16,
+            shortlist_size=1,
+            from_stage="qualify_and_recommend",
+        )
+        third = lp.run_pipeline(cfg_from, hooks=hooks_reuse, stream=io.StringIO())
+        self.assertEqual(third.exit_code, lp.EXIT_OK)
+        rec3 = json.loads((state_dir / "recommendation.json").read_text(encoding="utf-8"))
+        self.assertEqual(rec3["status"], "retain_incumbent")
+        self.assertTrue(rec3["rejected_reuse"])
+
+    def test_cli_status_and_dry_run_modes(self) -> None:
+        state_dir = self.tmp / "opt" / "dryrun"
+        hooks, counts = self._build_hooks()
+        dry_cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1,),
+            max_candidates=16,
+            shortlist_size=1,
+            dry_run=True,
+        )
+        dry_out = lp.run_pipeline(dry_cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(dry_out.exit_code, lp.EXIT_OK)
+        self.assertEqual(dry_out.status, "dry_run_ready")
+        self.assertTrue((state_dir / "schedule.json").is_file())
+        self.assertEqual(counts["measure_total"], 0)
+        self.assertEqual(counts["qualify"], 0)
+
+        status_buf = io.StringIO()
+        status_cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            status_only=True,
+        )
+        st_out = lp.run_pipeline(status_cfg, hooks=hooks, stream=status_buf)
+        self.assertEqual(st_out.exit_code, lp.EXIT_OK)
+        table = status_buf.getvalue()
+        for stage in lp.PIPELINE_STAGES:
+            self.assertIn(stage, table)
+        self.assertIn("dry_run_ready", table)
+
+
+if __name__ == "__main__":
+    unittest.main()
