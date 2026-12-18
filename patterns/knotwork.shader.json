@@ -1228,19 +1228,19 @@
     },
     "edges": [
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "dodeca-baroque",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "MELT",
         "to": "woven-snub-gothic"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "dodeca-gothic",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "MELT",
         "to": "truncoct-girih"
       },
       {
@@ -1276,11 +1276,11 @@
         "to": "dodeca-gothic"
       },
       {
-        "duration": 12,
-        "easing": "EASE_IN_OUT_SIN",
+        "duration": 80,
+        "easing": "LINEAR",
         "from": "woven-icosa-lobed",
         "path_policy": "parallel",
-        "segue": "COLLAPSE",
+        "segue": "MELT",
         "to": "woven-icosa-triskele"
       },
       {

@@ -63,7 +63,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "74c67ff94f6e7f85f43e1f14cd9d19bcfe11d9763818144aa78d3e6121190890";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "0dbc9ea9f884edbc002138b903f487e5e7fe8ad0dfd3e6f7e3ced81a21712e26";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "e7d2fca82f52c1a9d8be15b78414c4cc13aa3a0c7cb456a474726bd405b04920";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 11> PRESET_IDS{
       "icosa-gothic",
@@ -202,6 +202,7 @@ public:
       value.template get<"source">().line_thickness = 0.11f;
       value.template get<"source">().solid = 3;
       value.template get<"source">().weave = 0.7222222f;
+      segue = Segue::Preset::Melt{80, 0.55f};
     }
     if (index == 3) {
       value.template get<"color">().palette_chroma = 0.7f;
@@ -244,6 +245,7 @@ public:
       value.template get<"source">().motif = 14;
       value.template get<"source">().solid = 3;
       value.template get<"source">().weave = 0.76900584f;
+      segue = Segue::Preset::Melt{80, 0.55f};
     }
     if (index == 6) {
       value.template get<"color">().mapping_gap = 0.116959065f;
@@ -302,6 +304,7 @@ public:
       value.template get<"source">().line_thickness = 0.07447369f;
       value.template get<"source">().ports = 0;
       value.template get<"source">().weave = 0.9736842f;
+      segue = Segue::Preset::Melt{80, 0.55f};
     }
     if (index == 9) {
       value.template get<"color">().mapping_phase = 0.29239765f;

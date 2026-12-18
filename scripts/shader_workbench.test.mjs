@@ -1822,7 +1822,7 @@ test('Knotwork reads curve registers under a stationary or drifting palette', as
   const transitions = [
     [12, 'COLLAPSE', 'EASE_IN_OUT_SIN'],
     [80, 'CRUMBLE', 'LINEAR'],
-    [12, 'COLLAPSE', 'EASE_IN_OUT_SIN'],
+    [80, 'MELT', 'LINEAR'],
   ];
   for (const [index, presetId] of order.entries()) {
     assert.equal(bank.choreography.dwell[presetId], 240);
