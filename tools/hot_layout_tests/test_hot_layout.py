@@ -598,6 +598,45 @@ def _worst(program, keys):
     return max(len(lines) for lines in per_set.values())
 
 
+class SamplingGroups(unittest.TestCase):
+    def _plan(self, stub_line, shared=False, optional=True, hole=False):
+        start = 0x60008000
+        functions = []
+        for i in range(3):
+            name = f"_ZZN5Alpha11sample_implEvENKUliE{i}_clEi"
+            functions.append((name, start + 64 * i, 64, ".text.hot." + name, PHANTASM))
+        stub = start + WAY + stub_line * hl.CACHE_LINE_BYTES
+        functions += [
+            ("_ZN8Ornament7nearestEv", start + 192, 32, ".text.hot.lookup", PHANTASM),
+            ("__shader_veneer", stub, 8, ".fini.__stub", hl.Origin("linker stubs")),
+        ]
+        refs = [(start, stub)]
+        if optional:
+            refs.append((start + 64, start + 192))
+        program = _program(functions, refs)
+        order = [s.key for s in program.sections[:3]]
+        alignments = {k: 4 for k in order}
+        hot = hl.EffectHotSet("Alpha", [(0, k) for k in order], list(order))
+        sets = {"Alpha": hot}
+        if shared:
+            sets["Beta"] = hl.EffectHotSet("Beta", [(0, order[0])], [order[0]])
+        if hole:
+            order.insert(1, 32)
+        original = list(order)
+        hl.group_sampling_callbacks(program, sets, order, alignments, start)
+        return [original.index(k) for k in order]
+
+    def test_prefers_edge_that_keeps_common_callbacks_off_the_veneer(self):
+        self.assertEqual(self._plan(0), [1, 0, 2])
+        self.assertEqual(self._plan(5), [0, 2, 1])
+
+    def test_preserves_unaffected_or_ambiguous_groups(self):
+        self.assertEqual(self._plan(8), [0, 1, 2])
+        self.assertEqual(self._plan(5, shared=True), [0, 1, 2])
+        self.assertEqual(self._plan(5, optional=False), [0, 1, 2])
+        self.assertEqual(self._plan(5, hole=True), [0, 1, 2, 3])
+
+
 class Planner(unittest.TestCase):
     def _relocated(self, program, order, start):
         at = start

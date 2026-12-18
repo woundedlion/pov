@@ -1241,6 +1241,147 @@ def load_alignments(tools: Toolchain, keys: set[tuple[Origin, str]],
     return alignments
 
 
+def group_sampling_callbacks(program: Program, hot_sets: dict[str, EffectHotSet],
+                             order: list[tuple[Origin, str] | int],
+                             alignments: dict[tuple[Origin, str], int], start: int) -> None:
+    """Keep repeated sample callbacks together and move optional work to an edge.
+
+    The caller of Ornament is inactive on unornamented holds. Prefer putting
+    that callback over cache indices used by direct flash veneers in the
+    remaining column path. This is a probe-link estimate, not a miss count.
+    Preserve common callback order, gate membership and total occupied span.
+    Leave shared groups or ambiguous optional paths in the original order.
+    """
+    owners = {}
+    for name, hot in hot_sets.items():
+        for _, key in hot.ranked:
+            owners.setdefault(key, set()).add(name.partition(".")[0])
+    for effect, hot in hot_sets.items():
+        if effect.endswith(".columns"):
+            continue
+        callbacks = {key for _, key in hot.ranked
+                     if "._ZZ" in key[1] and "sample_impl" in mangled_identifiers(key[1])}
+        if len(callbacks) < 2 or any(owners[k] != {effect} for k in callbacks):
+            continue
+        indices = [i for i, key in enumerate(order) if key in callbacks]
+        if len(indices) != len(callbacks) or indices[-1] - indices[0] + 1 != len(indices):
+            continue
+        if any(0 < len(callbacks.intersection(g.gated)) < len(callbacks)
+               for g in hot_sets.values()):
+            continue
+        left, right = indices[0], indices[-1] + 1
+        group = order[left:right]
+        optional = [k for k in group if any(
+            "Ornament" in program.identifiers[a]
+            for a in program.calls.get(program.by_key[k].address, ()))]
+        if len(optional) != 1:
+            continue
+        phase = hot_sets.get(effect + ".columns", hot)
+        if not callbacks.issubset(phase.gated):
+            continue
+        key = optional[0]
+        common = [k for k in group if k != key]
+        roots = {program.by_key[k].address for k in phase.gated if k != key}
+        roots.update(f.address for f in program.functions
+                     if "17shade_column_time" in f.name
+                     and program.identifiers[f.address] & {effect, effect + "Spec"})
+        stubs = {a // CACHE_LINE_BYTES % CACHE_SETS for r in roots
+                 for a in program.calls.get(r, ())
+                 if program.kind[a] == VENEER and region_for_address(a) == "FLASH"}
+        if not stubs:
+            continue
+        at = planned_end(program, order[:left], alignments, start)
+        end = planned_end(program, group, alignments, at)
+
+        def overlap(entries):
+            if planned_end(program, entries, alignments, at) != end:
+                return -1
+            cursor = at
+            covered = set()
+            for entry in entries:
+                begin = _align(cursor, alignments[entry])
+                size = program.by_key[entry].size
+                if entry != key:
+                    covered.update(i % CACHE_SETS for i in lines_of(begin, size))
+                cursor = begin + size
+            return len(stubs - covered)
+
+        order[left:right] = max((group, common + optional, optional + common), key=overlap)
+
+
+def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
+                         order: list[tuple[Origin, str] | int],
+                         alignments: dict[tuple[Origin, str], int], start: int) -> None:
+    """Keep a private shared shader behind the alternatives it does not execute.
+
+    A gap filled with ungated work can separate two shader specializations.
+    Move the second cluster before the gap, keeping fallback callees together.
+    Do this only where the repeated shader escapes direct flash veneers and
+    no gated section outside the effect moves. Recheck the original bound.
+    """
+    gates = {}
+    owners = {}
+    for name, hot in hot_sets.items():
+        for _, k in hot.ranked:
+            owners.setdefault(k, set()).add(name.partition(".")[0])
+        for k in hot.gated:
+            gates.setdefault(k, set()).add(name)
+    for effect, hot in hot_sets.items():
+        shaders = [k for k in hot.gated if "shade_shared" in mangled_identifiers(k[1])]
+        if len(shaders) != 1:
+            continue
+        shader = shaders[0]
+        ordinary = [k for k in hot.gated if "shade" in mangled_identifiers(k[1])]
+        if len(ordinary) != 1 or owners.get(shader) != {effect}:
+            continue
+        index = order.index(shader)
+        left, right = index, index + 1
+        while left and owners.get(order[left - 1]) == {effect}:
+            left -= 1
+        while right < len(order) and owners.get(order[right]) == {effect}:
+            right += 1
+        previous = order.index(ordinary[0])
+        if previous >= left or any(gates.get(k, {effect}) != {effect}
+                                   for k in order[left:right]):
+            continue
+        gap = left
+        while gap > previous and order[gap - 1] not in gates:
+            gap -= 1
+        if gap == left or any(isinstance(k, int) for k in order[gap:right]):
+            continue
+        run = [k for k in order[left:right] if k != shader] + [shader]
+        candidate = run + order[gap:left]
+        at = planned_end(program, order[:gap], alignments, start)
+        end = planned_end(program, candidate, alignments, at)
+        if end != planned_end(program, order[gap:right], alignments, at):
+            continue
+        stubs = {a // CACHE_LINE_BYTES % CACHE_SETS
+                 for a in program.calls.get(program.by_key[shader].address, ())
+                 if program.kind[a] == VENEER and region_for_address(a) == "FLASH"}
+
+        def conflicts(entries):
+            cursor = planned_end(program, entries[:entries.index(shader)], alignments, at)
+            lines = lines_of(_align(cursor, alignments[shader]), program.by_key[shader].size)
+            return len(stubs & {line % CACHE_SETS for line in lines})
+
+        if conflicts(candidate) >= conflicts(order[gap:right]):
+            continue
+        trial = order[:gap] + candidate + order[right:]
+        cursor = start
+        seen = {}
+        for k in trial:
+            if isinstance(k, int):
+                cursor += k
+                continue
+            cursor = _align(cursor, alignments[k])
+            if k in hot.gated:
+                for line in lines_of(cursor, program.by_key[k].size):
+                    seen.setdefault(line % CACHE_SETS, set()).add(line)
+            cursor += program.by_key[k].size
+        if all(len(v) <= MAX_LINES_PER_SET for v in seen.values()):
+            order[gap:right] = candidate
+
+
 def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
                fragment: str, root: str) -> None:
     """Plan from a probe link and write the hot fragment and the warm one beside it."""
@@ -1257,6 +1398,8 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
     alignments = load_alignments(tools, placeable | set(warm), root)
     order, warm_order = plan_layout(program, hot_sets, warm,
                                     program.warm_sets(effects, warm, hot_sets), alignments, start)
+    group_sampling_callbacks(program, hot_sets, order, alignments, start)
+    group_shared_shaders(program, hot_sets, order, alignments, start)
     end = planned_end(program, order, alignments, start)
     warm_end = planned_end(program, warm_order, alignments, end)
     Path(fragment).write_text(render_fragment(program, order, end), encoding="utf-8")
