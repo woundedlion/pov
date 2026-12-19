@@ -188,7 +188,7 @@ def replay_peaks(
                     ref.anchor_seq_refills if ref else seq, ref.anchor_nonseq_refills if ref else nonseq,
                     seq, nonseq,
                 ))
-            calibrated = model.calibrated if wl.calibrated is None else wl.calibrated
+            calibrated = model.calibrated and wl.calibrated is not False
             seq_cost, nonseq_cost = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
             out[key][wid] = lm.predict_workload_headroom(
                 deltas[key], calibrated=calibrated, seq_cost_us=seq_cost[0] if calibrated else seq_cost,

@@ -1683,6 +1683,8 @@ class TrialRecord:
     model: ModelRecord = field(default_factory=ModelRecord)
     workload_floors: dict[str, Any] = field(default_factory=dict)
     schema: int = SCHEMA_VERSION
+    candidate_log: str | None = None
+    coverage_revision: str = ""
 
     def __post_init__(self) -> None:
         _require_schema(self.schema)
@@ -1739,6 +1741,8 @@ class TrialRecord:
             "search_order": list(self.search_order),
             "solver_version": self.solver_version,
             "solver_status": self.solver_status,
+            "candidate_log": self.candidate_log,
+            "coverage_revision": self.coverage_revision,
             "static_checks": copy.deepcopy(self.static_checks),
             "workload_scores": copy.deepcopy(self.workload_scores),
             "workload_floors": copy.deepcopy(self.workload_floors),
@@ -1761,6 +1765,8 @@ class TrialRecord:
             search_order=tuple(data["search_order"]),
             solver_version=data["solver_version"],
             solver_status=data["solver_status"],
+            candidate_log=data.get("candidate_log"),
+            coverage_revision=data.get("coverage_revision", ""),
             static_checks=dict(data["static_checks"]),
             workload_scores=dict(data["workload_scores"]),
             unknowns=tuple(data.get("unknowns", ())),

@@ -46,13 +46,15 @@ class CandidateLog:
 
     def __init__(self, path: Path | None, search_key: str, seed: int, coverage_revision: str,
                  *, rebuild=False, objective="headroom_value", started_at=None,
-                 quarantined_workloads=()):
+                 quarantined_workloads=(), minimum_margin_us=None, required_assumptions=()):
         """Resume matching evidence or begin a new run without discarding older records."""
         self.path = Path(path) if path is not None else None
         self.started_at = perf_counter()
         self.identity = dict(schema=1, search_key=search_key, seed=seed,
                              coverage_revision=coverage_revision, objective=objective)
         self.quarantined = tuple(quarantined_workloads)
+        self.minimum_margin_us = minimum_margin_us
+        self.required_assumptions = tuple(required_assumptions)
         self.reference = None
         self.proposals = {}
         self.results = {}
@@ -147,7 +149,10 @@ class CandidateLog:
             raise ValueError(f"replay for {cid} used a different packed recipe")
         objective = self.identity["objective"]
         pool = [self.reference] if cid == "reference" else [self.reference, scored.layout]
-        report = rank_candidates(pool, objective=objective, quarantined_workloads=self.quarantined)
+        report = rank_candidates(
+            pool, objective=objective, quarantined_workloads=self.quarantined,
+            minimum_margin_us=self.minimum_margin_us, required_assumptions=self.required_assumptions,
+        )
         ranked = next((x for x in report.ranked if x.candidate_id == scored.candidate_id), None)
         peaks = dict(ranked.workload_u_us) if ranked else {}
         score = None
@@ -174,6 +179,8 @@ class CandidateLog:
                 for wid, ev in scored.layout.workload_evaluations.items()
             },
             admissible=bool(ranked and ranked.admissible and not ranked.held_for_direct_measurement),
+            worst_margin_us=ranked.worst_margin_us if ranked else None,
+            limiting_workload=ranked.limiting_workload if ranked else None,
             reasons=ranked.inadmissible_reasons if ranked else (report.status,),
             held=bool(ranked and ranked.held_for_direct_measurement),
             slack={wid: limits[wid] - peak for wid, peak in peaks.items() if wid in (limits or {})},

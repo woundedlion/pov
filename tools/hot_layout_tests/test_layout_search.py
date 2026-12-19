@@ -1239,6 +1239,14 @@ class FlashLayoutCliTests(unittest.TestCase):
         )
         self.assertEqual(inc_cmp.refills, inc_lm.refills)
         self.assertEqual(inc_cmp.sequential_refills, inc_lm.sequential_refills)
+        window = cmeta.windows[0]
+        args = ("w_fork", str(cmeta.runs_bin_path), ((window.frame, window.byte_offset, window.n_runs),),
+                cmeta.selectors, {window.frame: ref_cmp}, pl_new, frozenset({"s1"}), True, False)
+        before = ls._window_index.cache_info()
+        full = ls._score_compact_wl_worker((*args, False))
+        self.assertEqual(ls._score_compact_wl_worker((*args, True)), full)
+        self.assertEqual(ls._score_compact_wl_worker((*args, True)), full)
+        self.assertGreater(ls._window_index.cache_info().hits, before.hits)
         self.assertEqual(inc_cmp.nonsequential_refills, inc_lm.nonsequential_refills)
         self.assertEqual(inc_cmp.refills_by_set, inc_lm.refills_by_set)
 
@@ -1298,6 +1306,31 @@ class FlashLayoutCliTests(unittest.TestCase):
         resumed = ls.run_seeded_local_search(ref_state, [wl_lazy], progress_stream=log, **global_options)
         self.assertIn("resuming exact replay", log.getvalue())
         self.assertEqual(first.ranking, resumed.ranking)
+        events = self.root / "candidates.jsonl"
+        warm = replace(wl_lazy, warmup_runs=(runs[0],), is_transition=True)
+        experiment = dict(global_options, candidate_log_path=events, indexed_replay=True,
+                          search_variant="population", coverage_revision="warm", minimum_margin_us=25)
+        result = ls.run_seeded_local_search(ref_state, [warm], **experiment)
+        trial = lr.TrialRecord.from_dict(result.trial_record.to_dict())
+        self.assertEqual(trial.coverage_revision, "warm")
+        self.assertEqual(trial.candidate_log, str(events))
+        self.assertTrue(result.shortlist)
+        self.assertEqual(trial.static_checks["verified_windows"], len(result.shortlist))
+        ls.run_seeded_local_search(ref_state, [warm], **experiment)
+        rows = [json.loads(line) for line in events.read_text().splitlines()]
+        completed = [row["proposal_id"] for row in rows if row["event"] == "complete"]
+        self.assertEqual(len(completed), len(set(completed)))
+        self.assertEqual(rows[-1]["proposal_ids"], [item.candidate_id for item in result.shortlist])
+        experiment["minimum_margin_us"] = 10_000
+        blocked = ls.run_seeded_local_search(ref_state, [warm], **experiment)
+        self.assertFalse(blocked.shortlist)
+        self.assertTrue(blocked.trial_record.static_checks["frontier"]["empty_tested_pool"])
+        last = next(row for row in map(json.loads, reversed(events.read_text().splitlines()))
+                    if row["event"] == "complete")
+        self.assertFalse(last["exact"]["admissible"])
+        events.unlink()
+        ls.run_seeded_local_search(ref_state, [warm], **experiment)
+        self.assertIn('"event":"complete"', events.read_text())
         for stage in ("trg", "search"):
             log = io.StringIO()
             ls.run_seeded_local_search(

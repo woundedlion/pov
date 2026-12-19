@@ -150,6 +150,9 @@ def _parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.Searc
                     for k, v in dict(raw.get("control_peaks_us", {})).items()
                 },
                 warmup_lines=tuple(int(x) for x in raw.get("warmup_lines", ())),
+                warmup_runs=tuple(lr.ByteRun.from_dict(run) for run in raw.get("warmup_runs", ())),
+                warmup_path=Path(raw["warmup_path"]) if raw.get("warmup_path") else None,
+                warmup_frame=raw.get("warmup_frame"),
                 calibrated=raw.get("calibrated"),
                 predecessor=str(raw.get("predecessor", "boot")),
                 is_transition=bool(raw.get("is_transition", False)),
@@ -177,6 +180,10 @@ def _serialize_ranking(report: lm.RankingReport) -> dict[str, Any]:
                 "admissible": item.admissible,
                 "held_for_direct_measurement": item.held_for_direct_measurement,
                 "min_headroom_us": item.min_headroom_us,
+                "worst_margin_us": item.worst_margin_us,
+                "limiting_workload": item.limiting_workload,
+                "weighted_residual": item.weighted_residual,
+                "meets_margin": item.meets_margin,
                 "bottom_three_mean_headroom_us": item.bottom_three_mean_headroom_us,
                 "max_u_us": item.max_u_us,
                 "workload_u_us": dict(item.workload_u_us),
@@ -502,7 +509,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                 continue
 
             calibrated = (
-                wl.calibrated if wl.calibrated is not None else model.calibrated
+                model.calibrated and wl.calibrated is not False
             )
             seq_cost: float | tuple[float, float] = (
                 model.sequential_refill_cost_us[0]
@@ -577,6 +584,16 @@ def add_solver_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-added-padding-bytes", type=int, default=65_536)
     parser.add_argument("--cpsat-time-limit-s", type=float, default=120.0)
     parser.add_argument("--max-episodes-per-window", type=int, default=50_000)
+    parser.add_argument("--search-variant", choices=ls.SEARCH_VARIANTS, default="legacy",
+                        help="Schema 2 search path for paired trials")
+    parser.add_argument("--candidate-log", type=Path,
+                        help="Append proposal and replay evidence to this JSONL file")
+    parser.add_argument("--elite-recipe", action="append", type=Path, default=[],
+                        help="Seed a population with a compatible recipe (repeatable)")
+    parser.add_argument("--minimum-margin-us", type=float,
+                        help="Require this worst predicted margin across protected assumptions")
+    parser.add_argument("--indexed-replay", action="store_true",
+                        help="Reuse ordered set indexes across compact replay moves")
 
 
 def incumbent_placement(manifest: Mapping[str, Any]) -> lm.Placement:
@@ -663,6 +680,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
         else float(spec.get("min_gain_us", 250.0))
     )
 
+    log_path = args.candidate_log or out_dir / "candidates.jsonl"
+    _guard_output_path(log_path)
     result = ls.run_seeded_local_search(
         ref_state,
         workloads,
@@ -677,6 +696,12 @@ def _cmd_search(args: argparse.Namespace) -> int:
         manifest=manifest,
         incumbent_placement=incumbent,
         solver=args.solver,
+        search_variant=args.search_variant,
+        elite_recipes=tuple(_load_json(path) for path in args.elite_recipe),
+        candidate_log_path=log_path,
+        coverage_revision=str(spec.get("coverage_revision", "")),
+        minimum_margin_us=args.minimum_margin_us,
+        indexed_replay=args.indexed_replay,
         max_added_padding_bytes=args.max_added_padding_bytes,
         cpsat_time_limit_s=args.cpsat_time_limit_s,
         max_episodes_per_window=args.max_episodes_per_window,
@@ -722,6 +747,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
             for w in result.wider_moves_candidates
         ],
         "ranking": _serialize_ranking(result.ranking),
+        "frontier": result.trial_record.static_checks.get("frontier", {}),
+        "candidate_log": result.trial_record.candidate_log,
     }
     _write_json(out_dir / "search_report.json", summary)
     return 0

@@ -25,6 +25,7 @@ import hot_layout as hl
 import layout_audit
 import layout_cache as lc
 import layout_coverage as cov
+import layout_calibration
 import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
@@ -315,6 +316,11 @@ class PipelineConfig:
     shortlist_size: int = 4
     objective: str = "headroom_value"
     solver: str = "cpsat"
+    search_variant: str = "legacy"
+    candidate_log_path: Path | None = None
+    elite_recipes: tuple[Mapping[str, Any], ...] = ()
+    indexed_replay: bool = False
+    minimum_margin_us: float | None = None
     max_added_padding_bytes: int = 65_536
     cpsat_time_limit_s: float = 120.0
     max_episodes_per_window: int = 50_000
@@ -1674,6 +1680,7 @@ def _start_coverage(
     policy: lq.EvaluationPolicy,
     workloads: Sequence[ls.SearchWorkload],
     build: BuildAuditResult,
+    model: lr.ModelRecord,
     state_dir: Path,
 ) -> tuple[dict[str, Any], list[ls.SearchWorkload]]:
     """Freeze live timing context and reopen the last committed expansion."""
@@ -1685,7 +1692,9 @@ def _start_coverage(
         "workloads": _workloads_material(workloads), "roster": st3.get("slots", {}),
         "error": config.coverage_error_us, "frames": config.coverage_frames,
         "code": lc.code_digest(("layout_coverage.py", "layout_pipeline.py")),
-        "search": [config.solver, config.objective, config.seeds, config.shortlist_size,
+        "search": [ls.solver_identity(config.solver), config.search_variant, config.elite_recipes,
+                   config.indexed_replay, config.minimum_margin_us, config.workers,
+                   config.objective, config.seeds, config.shortlist_size,
                    config.max_candidates, config.time_limit_s, config.max_episodes_per_window,
                    config.max_added_padding_bytes, config.cpsat_time_limit_s],
     })
@@ -1772,6 +1781,34 @@ def _start_coverage(
         if not ctx.get("incomplete"):
             wl = replace(wl, untraced_anchor_peak_us=cov.untraced_peak(ctx))
         updated.append(wl)
+    if any(ctx.get("warm_predecessor_id") for ctx in state["contexts"].values()):
+        by_id = {wl.workload_id: wl for wl in updated}
+        for index, wl in enumerate(updated):
+            prior = state["contexts"][wl.workload_id].get("warm_predecessor_id")
+            if not prior:
+                continue
+            source = by_id[prior]
+            terminal = max(map(int, state["contexts"][prior]["timings"]))
+            if terminal not in state["contexts"][prior]["certified"]:
+                continue
+            if source.trace_path:
+                updated[index] = replace(
+                    wl, is_transition=True, warmup_path=source.trace_path, warmup_frame=terminal,
+                )
+            else:
+                runs = next(win.runs for win in cov.read_trace(source).windows if win.frame == terminal)
+                updated[index] = replace(wl, is_transition=True, warmup_runs=runs, warmup_frame=terminal)
+            context = state["contexts"][wl.workload_id]
+            if context.get("warm_revision") != state["revision"]:
+                placement = fl.incumbent_placement(build.manifest)
+                context["warm_floor"] = _trace_floor(
+                    cov.read_trace(wl), placement,
+                    model.replacement_policy if model.policy_measured else "lru", model.upper_refill_cost_us(),
+                    warmup_lines=ls._physical_warmup(updated[index], placement),
+                )
+                context["warm_revision"] = state["revision"]
+            floors[wl.workload_id] = context["warm_floor"]
+        _atomic_write_json(path, state)
     st3["coverage_revision"] = state["revision"]
     st3["coverage_elites"] = state.get("elites", [])
     st3["skipped_below_floor_workloads"] = sorted(
@@ -2061,6 +2098,18 @@ def _run_pipeline_pass(
         )
         save_cp()
     model_digest = lr.record_digest(model)
+    margin = ls.effective_margin(model, config.minimum_margin_us)
+    if model.calibrated:
+        if model.calibration_report["f_cpu_hz"] != 600_000_000:
+            raise ValueError("calibration clock does not match the 600 MHz Phantasm build")
+        if model.calibration_report["objective"] != config.objective:
+            raise ValueError("calibration objective does not match the pipeline objective")
+        config = replace(config, coverage_error_us=max(
+            config.coverage_error_us, model.calibration_report["positive_error_p95_us"]
+        ))
+    calibration_digests = layout_calibration.evidence_digests(model)
+    report = model.calibration_report or {}
+    eligible_boards = frozenset(report.get("boards", ())) if model.calibrated else frozenset()
 
     # Stage 2: build_and_audit (fw_cache reuses the image; only its inputs are compared here)
     st2 = checkpoint["stages"]["build_and_audit"]
@@ -2668,7 +2717,7 @@ def _run_pipeline_pass(
                     ref_placement,
                     active_policy,
                     upper_cost,
-                    warmup_lines=wl.warmup_lines,
+                    warmup_lines=ls._physical_warmup(wl, ref_placement, cache.root / "compact_traces"),
                 )
                 del trace_for_floor
                 if floors_out[wl.workload_id]["recoverable_us"] < config.min_gain_us:
@@ -2695,7 +2744,7 @@ def _run_pipeline_pass(
 
     policy = _load_or_build_policy(config, roster, workloads)
     if config.adaptive_coverage:
-        coverage, workloads = _start_coverage(config, st3, policy, workloads, build_audit, state_dir)
+        coverage, workloads = _start_coverage(config, st3, policy, workloads, build_audit, model, state_dir)
         if coverage["status"] == "incomplete" and config.coverage_rounds > coverage["round_limit"]:
             coverage["status"] = "new"
         if coverage["status"] == "expand":
@@ -2721,6 +2770,7 @@ def _run_pipeline_pass(
 
     # Stage 4: search (cached by reference state, workloads, model and search parameters)
     incumbent = dict(base_rec.recipe) if base_rec.recipe else None
+    candidate_log = _guard_output_path(config.candidate_log_path or state_dir / "candidates.jsonl")
     search_material: dict[str, Any] = {
         "coverage_revision": st3.get("coverage_revision", ""),
         "coverage_elites": st3.get("coverage_elites", []),
@@ -2735,6 +2785,11 @@ def _run_pipeline_pass(
         "objective": config.objective,
         "allow_gated": config.allow_gated,
         "solver": config.solver,
+        "search_variant": config.search_variant,
+        "elite_recipes": config.elite_recipes,
+        "indexed_replay": config.indexed_replay,
+        "minimum_margin_us": margin,
+        "candidate_log": str(candidate_log.resolve()),
         **ls.solver_identity(config.solver),
         "max_added_padding_bytes": config.max_added_padding_bytes,
         "cpsat_time_limit_s": config.cpsat_time_limit_s,
@@ -2747,7 +2802,7 @@ def _run_pipeline_pass(
     stage_inputs_unchanged("search", lc.digest(search_material))
     st4 = checkpoint["stages"]["search"]
     shortlist_meta_path = state_dir / "shortlist.json"
-    if st4.get("status") == "done" and shortlist_meta_path.is_file():
+    if st4.get("status") == "done" and shortlist_meta_path.is_file() and candidate_log.is_file():
         sl_meta = _load_json(shortlist_meta_path)
     else:
         st4["status"] = "in_progress"
@@ -2757,7 +2812,8 @@ def _run_pipeline_pass(
         search_key = cache.key(
             "search", {**search_material, "reference_state": _reference_state_material(ref_state)}
         )
-        search_payload = None if "trg" in cache.bypass else cache.get("search", search_key)
+        search_payload = (cache.get("search", search_key)
+                          if "trg" not in cache.bypass and candidate_log.is_file() else None)
         if search_payload is None:
             floors_path = state_dir / "floors.json"
             pre_floors = (
@@ -2786,6 +2842,13 @@ def _run_pipeline_pass(
                 workers=config.workers,
                 allow_gated=config.allow_gated,
                 solver=config.solver,
+                search_variant=config.search_variant,
+                candidate_log_path=candidate_log,
+                coverage_revision=st3.get("coverage_revision", ""),
+                elite_recipes=(*config.elite_recipes, *st3.get("coverage_elites", ()))
+                if config.search_variant.startswith("population") else config.elite_recipes,
+                indexed_replay=config.indexed_replay,
+                minimum_margin_us=margin,
                 max_added_padding_bytes=config.max_added_padding_bytes,
                 cpsat_time_limit_s=config.cpsat_time_limit_s,
                 max_episodes_per_window=config.max_episodes_per_window,
@@ -2858,20 +2921,6 @@ def _run_pipeline_pass(
                 checkpoint_path, ledger_path, message=msg,
             )
         save_cp()
-        by_id = {wl.workload_id: wl for wl in workloads}
-        for index, wl in enumerate(workloads):
-            prior = coverage["contexts"][wl.workload_id].get("warm_predecessor_id")
-            if not prior:
-                continue
-            source = by_id[prior]
-            terminal = max(map(int, coverage["contexts"][prior]["timings"]))
-            if source.trace_path:
-                workloads[index] = replace(
-                    wl, is_transition=True, warmup_path=source.trace_path, warmup_frame=terminal,
-                )
-            else:
-                runs = next(win.runs for win in cov.read_trace(source).windows if win.frame == terminal)
-                workloads[index] = replace(wl, is_transition=True, warmup_runs=runs, warmup_frame=terminal)
     extra_placement = {
         sel: (int(addr), int(size))
         for sel, (addr, size) in sl_meta["extra_placement"].items()
@@ -2964,6 +3013,7 @@ def _run_pipeline_pass(
                 hot_layout_passed=art.hot_layout_passed,
                 memory_gates_passed=art.memory_gates_passed,
                 numerical_gates_passed=art.numerical_gates_passed,
+                minimum_margin_us=margin,
                 trace_cache_dir=cache.root / "compact_traces",
                 objective=config.objective,
             )
@@ -2992,12 +3042,21 @@ def _run_pipeline_pass(
         if rec.get("passed") and rec.get("shortlist_finalist") is not None:
             verified_finalists.append(_deserialize_finalist(rec["shortlist_finalist"]))
 
+    qualification = ls.relink_qualification(st5.get("relinked_finalists", {}), build_audit.manifest, workloads)
+    st5["qualification"] = qualification
+    save_cp()
+    if len(workloads) >= 46 and qualification["status"] != "pass":
+        print(f"Relink qualification incomplete: {qualification['reasons']}", file=out)
+        verified_finalists.clear()
+
     # Stage 6: device_select (checkpointed per finalist/workload capture + persistent ledger)
     stage_inputs_unchanged(
         "device_select",
         lc.digest(
             {
                 "finalists": [_serialize_finalist(f) for f in verified_finalists],
+                "model": model_digest,
+                "minimum_margin_us": margin,
                 "policy": policy.policy_digest(),
                 "controls": _control_identity(control_runs),
                 "image": image_digest,
@@ -3187,6 +3246,10 @@ def _run_pipeline_pass(
                 control_runs=control_runs,
                 capture_ledger=ledger,
                 measurement_provider=checkpointed_provider,
+                calibration_digests=calibration_digests,
+                eligible_boards=eligible_boards,
+                minimum_margin_us=margin,
+                repeatability_us=float(report.get("repeatability_p95_us", 0.0)) if model.calibrated else 0.0,
                 device_budget_minutes=config.device_budget_minutes,
                 objective=config.objective,
             )
@@ -3199,6 +3262,7 @@ def _run_pipeline_pass(
             "policy_id": selection.policy_id,
             "policy_sha256": selection.policy_sha256,
             "winner_id": selection.winner_id,
+            "quarantined_workloads": list(selection.quarantined_workloads),
             "winner_hex_sha256": selection.winner_hex_sha256,
             "winner_min_headroom_us": selection.winner_min_headroom_us,
             "retain_incumbent": selection.retain_incumbent,
@@ -3371,6 +3435,11 @@ def _run_pipeline_pass(
             current_source_commit=current_commit,
             current_baseline_hex_sha256=build_audit.image_record.hex_sha256,
             segment_captures=qual_art.segment_captures,
+            calibration_digests=calibration_digests,
+            eligible_boards=eligible_boards,
+            minimum_margin_us=margin,
+            candidate_runs=qual_art.candidate_runs if used_real_boards_s7 else None,
+            fresh_controls=qual_art.control_runs if used_real_boards_s7 else None,
         )
         # Register Stage 7 acceptance captures into persistent ledger so they cannot be reused later (§7).
         for run in qual_art.candidate_runs:
@@ -3557,6 +3626,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         shortlist_size=int(args.shortlist_size),
         objective=str(args.objective),
         solver=args.solver,
+        search_variant=args.search_variant,
+        candidate_log_path=args.candidate_log,
+        elite_recipes=tuple(_load_json(path) for path in args.elite_recipe),
+        indexed_replay=bool(args.indexed_replay),
+        minimum_margin_us=args.minimum_margin_us,
         max_added_padding_bytes=args.max_added_padding_bytes,
         cpsat_time_limit_s=args.cpsat_time_limit_s,
         max_episodes_per_window=args.max_episodes_per_window,

@@ -10,6 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 import copy
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 import gc
 import hashlib
 from importlib import metadata
@@ -29,6 +30,10 @@ import hot_layout as hl
 import layout_audit
 import layout_cache as lc
 import layout_frontier
+import layout_calibration
+import layout_index
+import layout_native
+from layout_population import VARIANTS as SEARCH_VARIANTS
 import layout_replay
 import layout_model as lm
 import layout_qualify as lq
@@ -43,7 +48,18 @@ DEFAULT_POLICY_VERSION = "schema1-headroom-v1"
 SEARCH_CODE: tuple[str, ...] = (
     "layout_search.py", "layout_model.py", "layout_records.py", "hot_layout.py",
     "layout_trg.py", "layout_cpsat.py", "layout_pack.py", "layout_polish.py", "layout_replay.py",
+    "layout_population.py", "layout_telemetry.py", "layout_calibration.py", "layout_frontier.py",
+    "layout_native.py", "layout_index.py",
 )
+
+
+def effective_margin(model: lr.ModelRecord, requested: float | None) -> float | None:
+    """Keep an explicitly requested margin at least as tight as the validated margin."""
+    if requested is not None and (not math.isfinite(requested) or requested < 0):
+        raise ValueError("minimum margin must be finite and non-negative")
+    if not model.calibrated:
+        return requested
+    return max(requested or 0.0, layout_calibration.proposed_margin_us(model))
 
 def solver_identity(solver: str) -> dict[str, str | None]:
     """Keep stage and candidate caches separate across code and optional solver changes."""
@@ -51,7 +67,8 @@ def solver_identity(solver: str) -> dict[str, str | None]:
         version = metadata.version("ortools") if solver == "cpsat" else None
     except metadata.PackageNotFoundError:
         version = None
-    return {"code": lc.code_digest(SEARCH_CODE), "ortools_version": version}
+    return {"code": lc.code_digest(SEARCH_CODE), "ortools_version": version,
+            "native_backend": layout_native.build_digest(), "index": str(layout_index.INDEX_VERSION)}
 
 
 SectionKey = tuple[hl.Origin, str]
@@ -2220,6 +2237,22 @@ def _interval_signature(recipe: Mapping[str, Any]) -> frozenset[tuple[str, tuple
     )
 
 
+@lru_cache(maxsize=2)
+def _window_index(
+    path: str, offset: int, count: int, selectors: tuple[str, ...],
+    spans: tuple[tuple[str, tuple[int, int]], ...], policy: str, initial_state: str,
+    warmup: tuple[int, ...], locality: bool, backend: str,
+) -> layout_index.ReplayIndex:
+    """Cache immutable reference indexes for content-addressed compact traces per worker."""
+    runs = array("I")
+    with Path(path).open("rb") as source:
+        source.seek(offset)
+        runs.fromfile(source, count * 4)
+    return layout_index.ReplayIndex(runs, selectors, dict(spans), policy=policy,
+                                    warmup_lines=warmup, initial_state=initial_state,
+                                    compute_locality=locality)
+
+
 def _score_compact_wl_worker(
     args: tuple[
         str,
@@ -2229,6 +2262,7 @@ def _score_compact_wl_worker(
         dict[int, lm.TwoWayReplayState],
         dict[str, tuple[int, int]],
         frozenset[str],
+        bool,
         bool,
         bool,
     ],
@@ -2244,6 +2278,7 @@ def _score_compact_wl_worker(
         changed_sub,
         compute_locality,
         dual,
+        use_index,
     ) = args
     runs_path = Path(runs_bin_str)
     win_results: list[tuple[int, int, int, int]] = []
@@ -2252,13 +2287,22 @@ def _score_compact_wl_worker(
     tot_lc = 0
     tot_jd = 0
     for frame, byte_offset, n_runs in win_specs:
+        ref_st = ref_states_by_frame[frame]
+        indexed = (use_index and ref_st.placement is not None
+                   and len(changed_sub) * 2 < len(selectors))
         arr = array("I")
-        if n_runs > 0:
+        if n_runs > 0 and not indexed:
             with runs_path.open("rb") as handle:
                 handle.seek(byte_offset)
                 arr.fromfile(handle, n_runs * 4)
-        ref_st = ref_states_by_frame[frame]
-        if len(changed_sub) * 2 >= len(selectors):
+        if indexed:
+            index = _window_index(
+                runs_bin_str, byte_offset, n_runs, selectors, tuple(sorted(ref_st.placement.items())),
+                ref_st.policy, ref_st.initial_state, ref_st.warmup_lines, compute_locality,
+                layout_native.build_digest(),
+            )
+            cand_st, w_lc, w_jd = index.fork().apply(sub_placement)
+        elif len(changed_sub) * 2 >= len(selectors):
             counts = [] if dual else None
             cand_st, w_lc, w_jd = layout_replay.replay(
                 arr, selectors, sub_placement, policy=ref_st.policy,
@@ -2352,10 +2396,6 @@ def _optimal_counts(args):
     """Compute per-frame physical Belady floors for one workload and placement."""
     wl, meta, placement, *cache = args
     warm = _physical_warmup(wl, placement, *cache)
-    try:
-        import layout_native
-    except ImportError:
-        layout_native = None
     counts = {}
     for win in (meta or wl.trace).windows:
         lines = (_compact_lines(meta, win, placement) if meta
@@ -2363,7 +2403,7 @@ def _optimal_counts(args):
         distinct = set(lines)
         if len(distinct.union(warm)) <= lm.FULL_CACHE_LINES:
             counts[win.frame] = len(distinct.difference(warm))
-        elif layout_native and layout_native.enabled():
+        elif layout_native.enabled():
             counts[win.frame] = layout_native.belady(lines, warm)
         else:
             counts[win.frame] = lm._replay_belady_single_set(
@@ -2378,9 +2418,33 @@ def _required_assumptions(model: lr.ModelRecord) -> tuple[str, ...]:
     return tuple(f"{p}/{s}" for p in policies for s in lm.INITIAL_CACHE_STATES)
 
 
+def _verify_window_counts(args) -> int:
+    """Check each shortlisted placement independently of incremental and native scoring."""
+    wl, meta, placement, policy, deltas, cache_dir = args
+    incoming = _physical_warmup(wl, placement, cache_dir)
+    windows = (meta or wl.trace).windows
+    for window, expected in zip(windows, deltas, strict=True):
+        if meta is not None:
+            state = layout_replay.replay_python(
+                _load_compact_window_runs(meta, window), meta.selectors, placement,
+                policy=policy, warmup_lines=incoming, compute_locality=False,
+            )[0]
+        else:
+            state = lm.full_replay_two_way(
+                window.runs, placement, policy=policy, warmup_lines=incoming
+            )
+        if (window.frame, state.sequential_refills, state.nonsequential_refills) != (
+            expected.frame, expected.candidate_seq_refills, expected.candidate_nonseq_refills
+        ):
+            raise ValueError(f"independent replay mismatch: {wl.workload_id} frame {window.frame}")
+    return len(windows)
+
+
 def _baseline_worker(args):
     """Replay the unmodified probe plan and the measured image over the same windows."""
-    meta, warmup, policy, reference, incumbent = args
+    meta, wl, policy, reference, incumbent = args
+    warmup = _physical_warmup(wl, reference)
+    incoming = warmup if reference == incumbent else _physical_warmup(wl, incumbent)
     results = []
     ref = {s: reference[s] for s in meta.selectors if s in reference}
     inc = {s: incumbent[s] for s in meta.selectors if s in incumbent}
@@ -2389,8 +2453,8 @@ def _baseline_worker(args):
         state, lc_count, distance = layout_replay.replay(
             runs, meta.selectors, ref, policy=policy, warmup_lines=warmup
         )
-        anchor = state if ref == inc else layout_replay.replay(
-            runs, meta.selectors, inc, policy=policy, warmup_lines=warmup, compute_locality=False
+        anchor = state if ref == inc and warmup == incoming else layout_replay.replay(
+            runs, meta.selectors, inc, policy=policy, warmup_lines=incoming, compute_locality=False
         )[0]
         results.append((state, anchor, lc_count, distance))
     return results
@@ -2402,7 +2466,7 @@ def _assumption_worker(args):
     anchor_warm = _physical_warmup(wl, anchor, *cache)
     candidate_warm = _physical_warmup(wl, candidate, *cache)
     has_warmup = bool(anchor_warm or candidate_warm)
-    calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
+    calibrated = model.calibrated and wl.calibrated is not False
     policies = (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
     deltas = defaultdict(list)
     predictions = {}
@@ -2532,6 +2596,7 @@ def run_seeded_local_search(
     hex_sha256: str = "",
     manifest_sha256: str = "",
     flash_bytes: int = 0,
+    indexed_replay: bool = False,
 ) -> SearchResult:
     """Search local intervals or global ring colorings against a common measured image."""
     if not math.isfinite(min_gain_us) or min_gain_us < 0:
@@ -2544,6 +2609,14 @@ def run_seeded_local_search(
         raise ValueError("workers must be positive")
     if solver not in ("local", "cpsat", "local-trg"):
         raise ValueError(f"unsupported solver {solver!r}")
+    if search_variant not in SEARCH_VARIANTS or (solver == "local" and search_variant != "legacy"):
+        raise ValueError("unsupported solver and search variant combination")
+    if elite_recipes and not search_variant.startswith("population"):
+        raise ValueError("elite recipes require population search")
+    minimum_margin_us = effective_margin(model, minimum_margin_us)
+    calibration = model.calibration_report or {}
+    if model.calibrated and calibration.get("objective") != objective:
+        raise ValueError("calibration objective does not match search objective")
     if (max_added_padding_bytes < 0 or max_episodes_per_window <= 0
             or not math.isfinite(cpsat_time_limit_s) or cpsat_time_limit_s < 0):
         raise ValueError("invalid global solver budget")
@@ -2555,6 +2628,7 @@ def run_seeded_local_search(
             print(msg, file=progress_stream, flush=True)
 
     quarantine_set = {str(w) for w in quarantined_workloads}
+    quarantine_set.update(calibration.get("quarantined_workloads", ()))
     compact_meta_by_id: dict[str, CompactTraceMeta] = {}
     compact_mode = False
     for wl in workloads:
@@ -2658,7 +2732,7 @@ def run_seeded_local_search(
     anchor_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
     worker_pool = ProcessPoolExecutor(max_workers=workers) if compact_mode and workers > 1 else None
     baseline_jobs = [
-        (meta, wl.warmup_lines, active_policy, ref_state.reference_placement, anchor_placement)
+        (meta, wl, active_policy, ref_state.reference_placement, anchor_placement)
         for wl in modeled_wls if (meta := compact_meta_by_id.get(wl.workload_id))
     ]
     baselines = iter(
@@ -2675,8 +2749,16 @@ def run_seeded_local_search(
             if isinstance(precomputed_floors, Mapping)
             else None
         )
+        incoming = _physical_warmup(wl, anchor_placement, trace_cache_dir)
+        warm_selectors = frozenset(run.selector for run in wl.warmup_runs)
+        if wl.warmup_path:
+            warm_selectors |= frozenset(_ensure_compact_trace(
+                wl.warmup_path, trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
+            ).selectors)
+        if warm_selectors:
+            pre_fl = None
         if cmeta is not None:
-            trace_selectors_by_wl[wl.workload_id] = frozenset(cmeta.selectors)
+            trace_selectors_by_wl[wl.workload_id] = frozenset(cmeta.selectors) | warm_selectors
             win_floors: list[lm.WorkloadFloor] = []
             distinct_all: set[int] = set()
             for cwin, (st, anchor, w_lc, w_jd) in zip(cmeta.windows, next(baselines), strict=True):
@@ -2692,7 +2774,7 @@ def run_seeded_local_search(
                         lm.compute_workload_floor(
                             win_lines,
                             two_way_policy=active_policy,
-                            warmup_lines=wl.warmup_lines,
+                            warmup_lines=incoming,
                             upper_refill_cost_us=upper_cost,
                         )
                     )
@@ -2708,7 +2790,7 @@ def run_seeded_local_search(
             assert wl.trace is not None
             trace_selectors_by_wl[wl.workload_id] = frozenset(
                 run.selector for win in wl.trace.windows for run in win.runs
-            )
+            ) | warm_selectors
             win_floors = []
             distinct_all = set()
             for win in wl.trace.windows:
@@ -2716,12 +2798,12 @@ def run_seeded_local_search(
                     win.runs,
                     ref_state.reference_placement,
                     policy=active_policy,
-                    warmup_lines=wl.warmup_lines,
+                    warmup_lines=_physical_warmup(wl, ref_state.reference_placement, trace_cache_dir),
                 )
                 ref_frame_replays[(wl.workload_id, win.frame)] = st
                 anchor_replays[wl.workload_id, win.frame] = (
                     st if anchor_placement == ref_state.reference_placement else lm.full_replay_two_way(
-                        win.runs, anchor_placement, policy=active_policy, warmup_lines=wl.warmup_lines
+                        win.runs, anchor_placement, policy=active_policy, warmup_lines=incoming
                     )
                 )
                 tot_refills += st.refills
@@ -2732,7 +2814,7 @@ def run_seeded_local_search(
                         lm.compute_workload_floor(
                             win_lines,
                             two_way_policy=active_policy,
-                            warmup_lines=wl.warmup_lines,
+                            warmup_lines=incoming,
                             upper_refill_cost_us=upper_cost,
                         )
                     )
@@ -2781,12 +2863,17 @@ def run_seeded_local_search(
         frozenset[str],
         bool,
         bool,
+        bool,
     ]:
         cmeta = compact_meta_by_id[wl_id]
         win_specs = tuple((cw.frame, cw.byte_offset, cw.n_runs) for cw in cmeta.windows)
         ref_by_frame = {cw.frame: ref_frame_replays[(wl_id, cw.frame)] for cw in cmeta.windows}
         sub_pl = {sel: resolved.placement[sel] for sel in cmeta.selectors if sel in resolved.placement}
         changed_sub = frozenset(resolved.changed_selectors & set(cmeta.selectors))
+        incoming = _physical_warmup(wl_by_id[wl_id], resolved.placement, trace_cache_dir)
+        if any(st.warmup_lines != incoming for st in ref_by_frame.values()):
+            changed_sub = frozenset(cmeta.selectors)
+            ref_by_frame = {f: replace(st, warmup_lines=incoming) for f, st in ref_by_frame.items()}
         if len(changed_sub) * 2 >= len(cmeta.selectors):
             # A full replay only needs the policy and initial state. Avoid copying
             # every reference miss through the process queue for every proposal.
@@ -2801,7 +2888,8 @@ def run_seeded_local_search(
             sub_pl,
             changed_sub,
             compute_locality,
-            compute_locality and model.policy_measured and not model.calibrated,
+            compute_locality and model.policy_measured,
+            indexed_replay,
         )
 
     def _screen_target_refills(
@@ -2845,12 +2933,12 @@ def run_seeded_local_search(
             tot = 0
             for win in wl.trace.windows:
                 ref_st = ref_frame_replays[(target_id, win.frame)]
-                cand_st = lm.incremental_replay_two_way(
-                    ref_st,
-                    win.runs,
-                    res.placement,
-                    changed_selectors=res.changed_selectors,
-                )
+                incoming = _physical_warmup(wl, res.placement, trace_cache_dir)
+                cand_st = (lm.incremental_replay_two_way(
+                    ref_st, win.runs, res.placement, changed_selectors=res.changed_selectors,
+                ) if incoming == ref_st.warmup_lines else lm.full_replay_two_way(
+                    win.runs, res.placement, policy=active_policy, warmup_lines=incoming,
+                ))
                 tot += cand_st.refills
             out_refills.append(tot)
         return out_refills
@@ -2890,7 +2978,7 @@ def run_seeded_local_search(
             str, tuple[list[tuple[int, int, int, int]], frozenset[int], int, int]
         ] = {}
         alternate_counts = {}
-        if candidate_id not in ("reference", "incumbent") and worker_pool is not None:
+        if candidate_id not in ("reference", "incumbent") and compact_mode:
             compact_jobs: list[Any] = []
             for wl in modeled_wls:
                 if (
@@ -2902,9 +2990,10 @@ def run_seeded_local_search(
                             wl.workload_id, resolved, compute_locality=True
                         )
                     )
-            if len(compact_jobs) >= 2:
+            if compact_jobs:
                 compact_jobs.sort(key=lambda job: -sum(spec[2] for spec in job[2]))
-                for w_id, win_res, csets, w_lc_p, w_jd_p, alt in worker_pool.map(
+                dispatch = worker_pool.map if worker_pool else map
+                for w_id, win_res, csets, w_lc_p, w_jd_p, alt in dispatch(
                     _score_compact_wl_worker, compact_jobs
                 ):
                     alternate_counts[w_id] = alt
@@ -2933,7 +3022,7 @@ def run_seeded_local_search(
                 continue
 
             calibrated = (
-                wl.calibrated if wl.calibrated is not None else effective_refill_calibrated
+                effective_refill_calibrated and wl.calibrated is not False
             )
             seq_cost: float | tuple[float, float] = (
                 model.sequential_refill_cost_us[0]
@@ -3011,9 +3100,13 @@ def run_seeded_local_search(
                 assert wl.trace is not None
                 for win in wl.trace.windows:
                     ref_st = ref_frame_replays[(wl.workload_id, win.frame)]
+                    incoming = _physical_warmup(wl, resolved.placement, trace_cache_dir)
                     cand_st = (
                         ref_st
                         if is_ref
+                        else lm.full_replay_two_way(
+                            win.runs, resolved.placement, policy=active_policy, warmup_lines=incoming
+                        ) if incoming != ref_st.warmup_lines
                         else lm.incremental_replay_two_way(
                             ref_st,
                             win.runs,
@@ -3187,7 +3280,8 @@ def run_seeded_local_search(
     from layout_telemetry import CandidateLog
 
     checkpoint_key = lc.digest({
-        "minimum_margin_us": minimum_margin_us,
+        "minimum_margin_us": minimum_margin_us, "indexed_replay": indexed_replay,
+        "warmup_digests": {w.workload_id: lc.file_digest(w.warmup_path) for w in workloads if w.warmup_path},
         **solver_identity(solver), "flash_bytes": flash_bytes, "floors": precomputed_floors,
         "version": version, "solver": solver, "model": model, "anchor": anchor_placement,
         "manifest": manifest_sha256, "hex": hex_sha256, "padding": max_added_padding_bytes,
@@ -3204,7 +3298,10 @@ def run_seeded_local_search(
                            coverage_revision, rebuild=(rebuild or checkpoint_path is None
                                                        or not checkpoint_path.is_file()),
                            objective=objective,
-                           started_at=t_start, quarantined_workloads=quarantine_set)
+                           started_at=t_start, quarantined_workloads=quarantine_set,
+                           minimum_margin_us=minimum_margin_us, required_assumptions=required_assumptions)
+    if candidate_log_path is not None and "reference" not in journal.results:
+        rebuild = True
     journal.propose("reference", None, "reference", ref_resolved.canonical_key)
     reference_predictions = {}
     ref_eval = score_resolved("reference", ref_resolved, reference_predictions)
@@ -3236,6 +3333,8 @@ def run_seeded_local_search(
             )
         )
         trial = lr.TrialRecord(
+            candidate_log=str(candidate_log_path) if candidate_log_path else None,
+            coverage_revision=coverage_revision,
             policy_version=policy_version,
             model=model,
             seeds=tuple(seeds),
@@ -3338,7 +3437,7 @@ def run_seeded_local_search(
         }
 
 
-    pending_colors: list[dict[str, int]] | None = None
+    pending_colors: list[dict[str, int]] | dict[str, Any] | None = None
 
     def _save_search_checkpoint() -> None:
         if checkpoint_path is None:
@@ -3369,6 +3468,9 @@ def run_seeded_local_search(
                 and cp_raw.get("search_key") == checkpoint_key
             ):
                 for entry in cp_raw.get("candidates", ()):
+                    if (candidate_log_path is not None
+                            and journal.results.get(entry["candidate_id"], {}).get("event") != "complete"):
+                        raise ValueError("checkpoint candidate has no complete journal entry")
                     try:
                         if entry["candidate_id"] == "incumbent":
                             if not incumbent_check or not incumbent_check.resolved:
@@ -3451,8 +3553,11 @@ def run_seeded_local_search(
                         f"[search] resumed {len(evaluated_by_canon)}/{budgets.max_candidates} "
                         f"candidates from {checkpoint_path.name}"
                     )
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            _log(f"[search] ignoring incomplete checkpoint: {exc}")
+            evaluated_by_canon.clear()
+            search_order_log.clear()
+            pending_colors = None
 
     def budget_expired() -> bool:
         if len(evaluated_by_canon) >= budgets.max_candidates:
@@ -3468,7 +3573,9 @@ def run_seeded_local_search(
             and not budget_expired()
         ):
             t_c0 = time.monotonic()
+            journal.propose("incumbent", "reference", "incumbent", incumbent_check.resolved.canonical_key)
             inc_cand = score_resolved("incumbent", incumbent_check.resolved)
+            journal.complete("incumbent", inc_cand)
             evaluated_by_canon[inc_cand.resolved.canonical_key] = inc_cand
             search_order_log.append("incumbent")
             _save_search_checkpoint()
@@ -3701,7 +3808,7 @@ def run_seeded_local_search(
         except (hl.LayoutError, hl.RecipeDrift) as exc:
             _log(f"[search] cannot place aligned seed: {exc}")
             return
-        jobs = [(meta, wl_by_id[wid].warmup_lines, active_policy, seed_placement, seed_placement)
+        jobs = [(meta, wl_by_id[wid], active_policy, seed_placement, seed_placement)
                 for wid, meta in traces.items()]
         results = worker_pool.map(_baseline_worker, jobs) if worker_pool else map(_baseline_worker, jobs)
         anchors = {}
@@ -3716,7 +3823,7 @@ def run_seeded_local_search(
                     base.sequential_refills, base.nonsequential_refills,
                     st.sequential_refills, st.nonsequential_refills,
                 )
-                calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
+                calibrated = model.calibrated and wl.calibrated is not False
                 seq, nonseq = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
                 anchors[wid, win.frame] = lm.predict_workload_headroom(
                     [delta], calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
@@ -4082,7 +4189,9 @@ def run_seeded_local_search(
                     else:
                         t_c0 = time.monotonic()
                         cand_id = _next_cand_id(seed)
+                        journal.propose(cand_id, current_eval.candidate_id, "local", resolved.canonical_key)
                         trial_eval = score_resolved(cand_id, resolved)
+                        journal.complete(cand_id, trial_eval)
                         evaluated_by_canon[resolved.canonical_key] = trial_eval
                         search_order_log.append(f"{cand_id}:{target_id}")
                         _save_search_checkpoint()
@@ -4203,6 +4312,16 @@ def run_seeded_local_search(
                 break
             shortlist_list.append(cand)
 
+        verified_windows = 0
+        for candidate in shortlist_list:
+            checks = [
+                (wl, compact_meta_by_id.get(wid), candidate.resolved.placement, active_policy,
+                 candidate.layout.workload_evaluations[wid].window_deltas, trace_cache_dir)
+                for wid, wl in wl_by_id.items()
+            ]
+            dispatch = worker_pool.map if worker_pool else map
+            verified_windows += sum(dispatch(_verify_window_counts, checks))
+        journal.event("independent_replay", layouts=len(shortlist_list), windows=verified_windows)
         opportunities = {}
         baselines = [ref_eval] + ([eval_by_id["incumbent"]] if "incumbent" in eval_by_id else [])
         for candidate in [*baselines, *shortlist_list]:
@@ -4306,7 +4425,10 @@ def run_seeded_local_search(
             | {f"scheduled_direct:{w}" for w in final_ranking.scheduled_measurements}
         )
     )
+    journal.event("shortlist", proposal_ids=[candidate.candidate_id for candidate in shortlist_list])
     trial_record = lr.TrialRecord(
+        candidate_log=str(candidate_log_path) if candidate_log_path else None,
+        coverage_revision=coverage_revision,
         policy_version=policy_version,
         model=model,
         seeds=tuple(seeds),
@@ -4321,6 +4443,13 @@ def run_seeded_local_search(
         static_checks={
             "frontier": frontier,
             "checked_candidates": len(all_evaluated),
+            "search_variant": search_variant,
+            "indexed_replay": indexed_replay,
+            "verified_windows": verified_windows,
+            "minimum_margin_us": minimum_margin_us,
+            "native_backend": layout_native.build_digest(),
+            "trg_hits": cache.hits.get("trg", 0) if cache else 0,
+            "trg_misses": cache.misses.get("trg", 0) if cache else 0,
             "shortlisted_candidates": len(shortlist_list),
             "held_candidates": len(held_evals),
             "skipped_below_floor": list(skipped_below_floor),
@@ -4613,6 +4742,8 @@ def verify_relinked_finalist(
     upper_cost = model.upper_refill_cost_us()
     quarantine_set = {str(w) for w in quarantined_workloads}
 
+    quarantine_set.update((model.calibration_report or {}).get("quarantined_workloads", ()))
+    minimum_margin_us = effective_margin(model, minimum_margin_us)
     ref_evals: dict[str, lm.WorkloadEvaluation] = {}
     fin_evals: dict[str, lm.WorkloadEvaluation] = {}
     alternative_predictions = defaultdict(dict)
@@ -4692,7 +4823,7 @@ def verify_relinked_finalist(
                 unknown_required_ids.append(wl.workload_id)
             continue
 
-        calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
+        calibrated = model.calibrated and wl.calibrated is not False
         seq_cost: float | tuple[float, float] = (
             model.sequential_refill_cost_us[0] if calibrated else model.sequential_refill_cost_us
         )
