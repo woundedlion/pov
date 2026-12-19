@@ -157,8 +157,8 @@ def main():
     actions = parser.add_subparsers(dest="command", required=True)
     run = actions.add_parser("run", help="run both locked shipping sweeps and verify")
     run.add_argument("--ports", nargs=2, required=True)
-    run.add_argument("--previous", type=Path, help="comparison evidence directory for report.html")
-    run.add_argument("--profiles", type=Path, help="instrumented *_ship.log directory for report.html")
+    run.add_argument("--previous", type=Path, help="comparison evidence for Daydream Profiler report.json")
+    run.add_argument("--profiles", type=Path, help="instrumented *_ship.log directory for report.json")
     run.add_argument("--dry-run", action="store_true", help="verify staging only, no board access")
     verify = actions.add_parser("verify", help="reuse evidence only for identical shipping HEX")
     for mode in (run, verify):
@@ -186,15 +186,15 @@ def main():
               result["worst"], result["peak_us"], "us,", result["spills"], "spills,",
               result["dma_overruns"], "reported DMA overruns")
         if fresh:
-            # The viewer is auxiliary. Preserve the hardware verdict even if rendering fails.
+            # Preserve the hardware verdict even if the Daydream data export fails.
             try:
                 from phantasm_report import write_report
-                report = args.evidence / "report.html"
+                report = args.evidence / "report.json"
                 if report.resolve() == args.output.resolve():
                     raise ValueError("report path conflicts with qualification output")
                 write_report(args.evidence, report, args.previous, args.profiles, result)
             except (ImportError, OSError, ValueError, KeyError) as exc:
-                print(f"Could not build report.html: {exc}", file=sys.stderr)
+                print(f"Could not build report.json: {exc}", file=sys.stderr)
         return int(not result["passed"])
     except (OSError, ValueError, KeyError, StopIteration, subprocess.CalledProcessError) as exc:
         print(f"qualification failed: {exc}", file=sys.stderr)

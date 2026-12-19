@@ -98,7 +98,7 @@ class Qualification(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "receipt"):
             self.verify()
 
-    def test_fresh_run_writes_viewer_without_changing_verdict(self):
+    def test_fresh_run_exports_sweep_without_changing_verdict(self):
         output = self.root / "result.json"
         command = ["qualify_phantasm.py", "run", "--image", str(self.root), "--ports", "COM3", "COM4",
                    "--evidence", str(self.root), "--output", str(output), "--profiles", str(self.root)]
@@ -113,19 +113,23 @@ class Qualification(unittest.TestCase):
               mock.patch.object(report, "schedules", return_value={})):
             self.assertEqual(qualify.main(), 1)
         self.assertEqual(json.loads(output.read_text(encoding="utf-8")), result)
-        self.assertTrue((self.root / "report.html").is_file())
+        self.assertTrue((self.root / "report.json").is_file())
 
     def test_report_reads_raw_frames_and_rejects_stale_logs(self):
         result = self.verify()
         (self.root / "qualification.json").write_text(json.dumps(result), encoding="utf-8")
-        output = self.root / "report.html"
+        output = self.root / "report.json"
         with mock.patch.object(report, "schedules", return_value={}):
             report.write_report(self.root, output, profiles=self.root)
-        html = output.read_text(encoding="utf-8")
-        self.assertIn('"trace":[59999]', html)
-        self.assertIn('"profile":null', html)
-        self.assertIn('"prior":null', html)
-        self.assertNotIn("/*DATA*/", html)
+        data = json.loads(output.read_text(encoding="utf-8"))
+        row = data["effects"][0]
+        self.assertEqual(row["trace"], [59999])
+        self.assertIsNone(row["profile"])
+        self.assertIsNone(row["prior"])
+        self.assertNotIn("serial", row)
+        self.assertNotIn("boards", data["current"])
+        with self.assertRaisesRegex(ValueError, "separate"):
+            report.write_report(self.root, self.root / "qualification.json")
         self.write(0, draw=42000)
         with self.assertRaisesRegex(ValueError, "changed log"):
             report.load_sweep(self.root)

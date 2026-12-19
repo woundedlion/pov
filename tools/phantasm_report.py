@@ -1,9 +1,10 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Build one offline Phantasm visualizer from qualification.json and raw serial logs.
+"""Export qualification.json and raw serial logs for Daydream's Tools > Profiler.
 
-Example: python tools/phantasm_report.py build/prof/full-image-NEW
-    --previous build/prof/full-image-OLD --profiles build/prof/sweep-REV
+Open report.json in Profiler, or refresh the bundled sweep with
+python tools/phantasm_report.py build/prof/full-image-NEW --previous build/prof/full-image-OLD
+    --profiles build/prof/sweep-REV --output ../daydream/tools/profiler.json
 """
 
 import argparse
@@ -154,9 +155,32 @@ def hotspots(directory, effects, revision):
     return {name: max(runs, key=score) for name, runs in profiles.items()}
 
 
-def write_report(directory, output, previous=None, profiles=None, result=None):
-    if output.suffix.lower() != ".html":
-        raise ValueError("report output must be an .html file")
+def standalone(daydream, payload):
+    """Inline the same Daydream viewer and sweep for use without a web server."""
+    tools = daydream / "tools"
+    html = (tools / "profiler.html").read_text(encoding="utf-8")
+    css = (tools / "profiler.css").read_text(encoding="utf-8")
+    js = (tools / "profiler.js").read_text(encoding="utf-8")
+    # The hosted page's CSP, module guard, icon and shared site styles need a server.
+    html = re.sub(r'^\s*(?:<link .*|<meta http-equiv=.*|<script src=.*)$', '', html, flags=re.M)
+    entry = '<script type="module" src="profiler.js"></script>'
+    if entry not in html or "embedded-sweep" not in js:
+        raise ValueError("incompatible Daydream Profiler")
+    script = f'<script type="application/json" id="embedded-sweep">{payload}</script>'
+    return html.replace("</head>", f"<style>{css}</style></head>").replace(
+        entry, script + f'<script type="module">{js}</script>')
+
+
+def public_summary(result):
+    """Leave hardware serial numbers and upload receipts in the evidence directory."""
+    return dict(ports=[b["port"] for b in result["boards"]], **{
+        key: result[key] for key in ("rpm", "segment", "capture_source", "image", "passed",
+                                     "limit_exclusive_us", "frames", "spills", "dma_overruns", "worst")})
+
+
+def write_report(directory, output, previous=None, profiles=None, result=None, daydream=None):
+    if output.suffix.lower() not in (".html", ".json") or output.name.lower() == "qualification.json":
+        raise ValueError("choose a report .json or .html path separate from qualification.json")
     current, effects = load_sweep(directory, result)
     prior, old = load_sweep(previous) if previous else (None, {})
     if prior and (prior["rpm"], prior["segment"]) != (current["rpm"], current["segment"]):
@@ -173,13 +197,18 @@ def write_report(directory, output, previous=None, profiles=None, result=None):
     presets = schedules(revision)
     for name, row in effects.items():
         row["prior"] = old.get(name)
+        serial = row.pop("serial")
+        if row["prior"]:
+            row["board_changed"] = row["prior"].pop("serial") != serial
         row["presets"] = presets.get(name.lower(), [])
         row["profile"] = counters.get(name)
-    data = dict(current=current, previous=prior, effects=list(effects.values()))
-    template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
+    data = dict(current=public_summary(current), previous=public_summary(prior) if prior else None,
+                effects=list(effects.values()))
     payload = json.dumps(data, separators=(",", ":")).replace("<", r"\u003c")
+    if output.suffix.lower() == ".html":
+        payload = standalone(daydream or ROOT.parent / "daydream", payload)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(template.replace("/*DATA*/", payload), encoding="utf-8")
+    output.write_text(payload + "\n", encoding="utf-8", newline="\n")
     print(f"{output} ({len(effects)} effects, {len(counters)} with instrumented hotspots)")
 
 
@@ -189,11 +218,12 @@ def main():
     parser.add_argument("--previous", type=Path, help="previous evidence directory for comparison")
     parser.add_argument("--profiles", type=Path, help="instrumented *_ship.log directory "
                         "(default: sibling sweep-REV, otherwise newest sweep-* directory)")
-    parser.add_argument("--output", type=Path, help="default: EVIDENCE/report.html")
+    parser.add_argument("--output", type=Path, help="default: EVIDENCE/report.json, or .html for offline use")
+    parser.add_argument("--daydream", type=Path, help="Daydream checkout for .html export (default: ../daydream)")
     args = parser.parse_args()
     try:
-        write_report(args.evidence, args.output or args.evidence / "report.html",
-                     args.previous, args.profiles)
+        write_report(args.evidence, args.output or args.evidence / "report.json",
+                     args.previous, args.profiles, daydream=args.daydream)
     except (OSError, ValueError, KeyError) as exc:
         parser.error(str(exc))
 
