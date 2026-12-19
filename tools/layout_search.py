@@ -1530,14 +1530,34 @@ def run_seeded_local_search(
                 two_way_refills=tot_two_way,
                 optimal_refills=tot_opt,
                 fa_lru_refills=tot_fa,
-                beats_fa_lru=tot_opt <= tot_fa,
+                beats_fa_lru=tot_two_way < tot_fa,
                 refills_above_floor=tot_above,
                 recoverable_us=tot_recov,
-                vs_optimal=lm.compare_refill_counts(
-                    tot_two_way, tot_opt, upper_refill_cost_us=upper_cost
+                vs_optimal=lm.CacheReplayComparison(
+                    policy="optimal",
+                    accesses=sum(f.vs_optimal.accesses for f in win_floors),
+                    warmed_lines=win_floors[0].vs_optimal.warmed_lines if win_floors else 0,
+                    two_way_misses=sum(f.vs_optimal.two_way_misses for f in win_floors),
+                    fully_associative_misses=sum(
+                        f.vs_optimal.fully_associative_misses for f in win_floors
+                    ),
+                    both_miss=sum(f.vs_optimal.both_miss for f in win_floors),
+                    both_hit=sum(f.vs_optimal.both_hit for f in win_floors),
+                    two_way_miss_fa_hit=sum(f.vs_optimal.two_way_miss_fa_hit for f in win_floors),
+                    two_way_hit_fa_miss=sum(f.vs_optimal.two_way_hit_fa_miss for f in win_floors),
                 ),
-                vs_fa_lru=lm.compare_refill_counts(
-                    tot_two_way, tot_fa, upper_refill_cost_us=upper_cost
+                vs_fa_lru=lm.CacheReplayComparison(
+                    policy="lru",
+                    accesses=sum(f.vs_fa_lru.accesses for f in win_floors),
+                    warmed_lines=win_floors[0].vs_fa_lru.warmed_lines if win_floors else 0,
+                    two_way_misses=sum(f.vs_fa_lru.two_way_misses for f in win_floors),
+                    fully_associative_misses=sum(
+                        f.vs_fa_lru.fully_associative_misses for f in win_floors
+                    ),
+                    both_miss=sum(f.vs_fa_lru.both_miss for f in win_floors),
+                    both_hit=sum(f.vs_fa_lru.both_hit for f in win_floors),
+                    two_way_miss_fa_hit=sum(f.vs_fa_lru.two_way_miss_fa_hit for f in win_floors),
+                    two_way_hit_fa_miss=sum(f.vs_fa_lru.two_way_hit_fa_miss for f in win_floors),
                 ),
             )
 
