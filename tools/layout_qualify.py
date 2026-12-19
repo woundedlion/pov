@@ -930,6 +930,7 @@ class RegressionReport:
     policy_issues: tuple[str, ...]
     same_image_noise_us: Mapping[str, int]
     scheduled_followups: tuple[ScheduledMeasurement, ...] = ()
+    paired_evidence_sha256: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "controls", MappingProxyType(dict(self.controls)))
@@ -1098,6 +1099,19 @@ def plan_measurements(
                 )
             )
     return schedule
+
+
+def _paired_evidence_digest(
+    candidate_runs: Sequence[HardwareRun], control_runs: Mapping[str, Sequence[HardwareRun]],
+) -> str:
+    """Identify the ordered fresh regression inputs independently of file names."""
+    evidence = [
+        (role, run.log_sha256, run.receipt_sha256, run.run_order, run.seed)
+        for role, runs in (("winner", candidate_runs), ("reference", control_runs.get("reference", ())),
+                           ("last_qualified", control_runs.get("last_qualified", ())))
+        for run in runs
+    ]
+    return hashlib.sha256(json.dumps(evidence).encode("utf-8")).hexdigest()
 
 
 def evaluate_candidate_against_controls(
@@ -1556,6 +1570,7 @@ def evaluate_candidate_against_controls(
         policy_issues=tuple(issues),
         same_image_noise_us=noise_copy,
         scheduled_followups=tuple(followups),
+        paired_evidence_sha256=_paired_evidence_digest(candidate_runs, control_runs),
     )
 
 
@@ -1585,6 +1600,10 @@ class FrozenChallenge:
         qualify_phantasm.require(bool(segments) and all(seg >= 0 for seg in segments), "invalid required_segments")
         object.__setattr__(self, "required_segments", segments)
         object.__setattr__(self, "winner_recipe", freeze_json_value(self.winner_recipe))
+
+
+class ReusedCaptureError(ValueError):
+    """A capture, payload or receipt already informed an earlier decision."""
 
 
 class CaptureLedger:
@@ -1630,7 +1649,9 @@ class CaptureLedger:
         if run.receipt_sha256:
             self.receipt_sha256s.add(run.receipt_sha256)
 
-    def check_fresh_acceptance_logs(self, logs: Sequence[Path]) -> None:
+    def check_fresh_acceptance_logs(
+        self, logs: Sequence[Path], *, calibration_digests: frozenset[str] = frozenset(),
+    ) -> None:
         """Reject any acceptance log matching a recorded or duplicated capture, payload, or receipt."""
         seen_names: set[str] = set()
         seen_logs: set[str] = set()
@@ -1647,6 +1668,8 @@ class CaptureLedger:
             receipt_path = path.with_suffix(".run.log")
             receipt_sha = qualify_phantasm.digest(receipt_path) if receipt_path.is_file() else None
 
+            if calibration_digests.intersection((log_sha, payload_sha, receipt_sha)):
+                raise ReusedCaptureError("reused calibration capture or receipt")
             reused = (
                 resolved in self.capture_names
                 or resolved in seen_names
@@ -1661,7 +1684,7 @@ class CaptureLedger:
                 )
             )
             if reused:
-                raise ValueError("reused or copied tuning/prior capture")
+                raise ReusedCaptureError("reused or copied tuning/prior capture")
 
             seen_names.add(resolved)
             if capture_id is not None:
@@ -1698,6 +1721,45 @@ class AcceptanceDecision:
             object.__setattr__(self, "certificate", freeze_json_value(self.certificate))
 
 
+def _validate_fresh_pair(
+    candidate_runs: Sequence[HardwareRun],
+    fresh_controls: Mapping[str, Sequence[HardwareRun]],
+    logs: Sequence[Path],
+    roster: Sequence[str],
+    challenge: FrozenChallenge,
+) -> list[Path]:
+    """Bind the paired regression inputs to the two archived board sweeps."""
+    require = qualify_phantasm.require
+    require(len(candidate_runs) == len(logs) == 2, "missing candidate board sweep")
+    candidate_paths = {path.resolve() for path in logs}
+    control_paths: set[Path] = set()
+    schedules = {}
+    for role, runs in (
+        ("winner", candidate_runs),
+        ("reference", fresh_controls.get("reference", ())),
+        ("last_qualified", fresh_controls.get("last_qualified", ())),
+    ):
+        require(len(runs) == 2, f"missing {role} board sweep")
+        expected_hex = challenge.winner_hex_sha256 if role == "winner" else challenge.baseline_hex_sha256
+        for run in runs:
+            if run.log_path is None or not run.receipt_sha256 or not run.board_serial:
+                raise ValueError(f"missing {role} receipt or serial")
+            path = run.log_path.resolve()
+            parsed = parse_hardware_capture(path, roster, seed=run.seed, run_order=run.run_order)
+            require(parsed == replace(run, log_path=path) and run.hex_sha256 == expected_hex,
+                    f"{role} regression evidence differs from captured sweep")
+            schedule = tuple((s.slot_index, s.observed_predecessor) for s in run.slots)
+            if role == "winner":
+                require(path in candidate_paths, "winner regression evidence differs from certified sweep")
+                candidate_paths.remove(path)
+                schedules[run.board_serial] = schedule
+            else:
+                require(schedules.get(run.board_serial) == schedule, "control board or schedule mismatch")
+                control_paths.add(path)
+        require(len({r.board_serial for r in runs}) == 2, f"expected distinct {role} boards")
+    return sorted(control_paths)
+
+
 def verify_acceptance_challenge(
     challenge: FrozenChallenge | None,
     *,
@@ -1712,6 +1774,11 @@ def verify_acceptance_challenge(
     segment_captures: Mapping[int, Sequence[HardwareRun]] | None = None,
     job_interrupted: bool = False,
     job_reconciled: bool = True,
+    candidate_runs: Sequence[HardwareRun] | None = None,
+    fresh_controls: Mapping[str, Sequence[HardwareRun]] | None = None,
+    calibration_digests: frozenset[str] = frozenset(),
+    eligible_boards: frozenset[str] = frozenset(),
+    minimum_margin_us: float | None = None,
 ) -> AcceptanceDecision:
     """Verify fresh acceptance evidence, extra segments, and three-control regression gates."""
     build_source = build_meta.get("commit")
@@ -1819,8 +1886,20 @@ def verify_acceptance_challenge(
                         extra_logs.append(run.log_path)
 
     try:
-        capture_ledger.check_fresh_acceptance_logs([*logs, *extra_logs])
-    except ValueError as exc:
+        bound_pair = candidate_runs is not None or fresh_controls is not None
+        if bound_pair:
+            extra_logs.extend(_validate_fresh_pair(
+                candidate_runs or (), fresh_controls or {}, logs, roster, challenge,
+            ))
+            qualify_phantasm.require(
+                regression_report is not None and regression_report.paired_evidence_sha256
+                == _paired_evidence_digest(candidate_runs or (), fresh_controls or {}),
+                "regression report differs from fresh evidence",
+            )
+        capture_ledger.check_fresh_acceptance_logs(
+            [*logs, *extra_logs], calibration_digests=calibration_digests,
+        )
+    except (OSError, ValueError, KeyError, StopIteration) as exc:
         return AcceptanceDecision(
             status="retain_incumbent",
             recommend=False,
@@ -1833,7 +1912,7 @@ def verify_acceptance_challenge(
             policy_sha256=challenge.policy_sha256,
             winner_recipe=challenge.winner_recipe,
             regression_report=regression_report,
-            rejected_reuse=True,
+            rejected_reuse=isinstance(exc, ReusedCaptureError),
         )
 
     try:
@@ -1842,8 +1921,18 @@ def verify_acceptance_challenge(
             list(roster),
             dict(build_meta),
             current_source_commit,
-            fresh=False,
+            fresh=bound_pair,
         )
+        if eligible_boards:
+            qualify_phantasm.require(
+                all(board["serial"] in eligible_boards for board in cert["boards"]),
+                "acceptance board outside calibration set",
+            )
+        if minimum_margin_us is not None:
+            qualify_phantasm.require(
+                0 <= minimum_margin_us <= PEAK_LIMIT_EXCLUSIVE_US - cert["peak_us"],
+                "fresh sweep below frozen minimum margin",
+            )
     except (OSError, ValueError, KeyError, StopIteration) as exc:
         return AcceptanceDecision(
             status="retain_incumbent",
@@ -1902,6 +1991,8 @@ def verify_acceptance_challenge(
                 and run.hex_sha256 == challenge.winner_hex_sha256
                 and run.dma_overruns == 0
                 and bool(run.slots)
+                and (not bound_pair or (run.log_path is not None and bool(run.receipt_sha256)))
+                and (not eligible_boards or run.board_serial in eligible_boards)
             )
             if seg_ok:
                 for slot in run.slots:
@@ -1912,6 +2003,8 @@ def verify_acceptance_challenge(
                         or slot.spills != 0
                         or slot.dma_overruns != 0
                         or max(slot.frames_by_number.values()) >= PEAK_LIMIT_EXCLUSIVE_US
+                        or (minimum_margin_us is not None and
+                            max(slot.frames_by_number.values()) > PEAK_LIMIT_EXCLUSIVE_US - minimum_margin_us)
                     ):
                         seg_ok = False
                         break
@@ -2105,6 +2198,7 @@ class DeviceSelectionReport:
     trials: tuple[FinalistDeviceTrial, ...]
     trials_by_id: Mapping[str, FinalistDeviceTrial]
     policy_issues: tuple[str, ...]
+    quarantined_workloads: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "trials", tuple(self.trials))
@@ -2129,9 +2223,18 @@ def evaluate_device_shortlist(
     device_budget_minutes: float | None = None,
     anchor_peaks_us: Mapping[str, int] | None = None,
     objective: str = "max_min",
+    calibration_digests: frozenset[str] = frozenset(),
+    eligible_boards: frozenset[str] = frozenset(),
+    repeatability_us: float = 0.0,
+    minimum_margin_us: float | None = None,
 ) -> DeviceSelectionReport:
     """Measure shortlist finalists least-headroom-first, dropping on first violation and registering captures."""
     qualify_phantasm.require(objective in OBJECTIVES, f"unsupported objective {objective!r}")
+    qualify_phantasm.require(math.isfinite(repeatability_us) and repeatability_us >= 0,
+                             "invalid repeatability bound")
+    if minimum_margin_us is not None:
+        qualify_phantasm.require(math.isfinite(minimum_margin_us) and minimum_margin_us >= 0,
+                                 "invalid minimum margin")
     if device_budget_minutes is not None:
         qualify_phantasm.require(device_budget_minutes >= 0.0, "device_budget_minutes must be non-negative")
     candidate_ids = [finalist.candidate_id for finalist in finalists]
@@ -2200,9 +2303,10 @@ def evaluate_device_shortlist(
     total_board_minutes = 0.0
     budget_exhausted = False
     trials: list[FinalistDeviceTrial] = []
+    quarantined: set[str] = set()
 
     for finalist in finalists:
-        ordered_ids = finalist.ordered_workloads(tuple(policy.target_min_gains_us.keys()))
+        ordered_ids = finalist.ordered_workloads((*policy.target_min_gains_us, *sorted(quarantined)))
         finalist_minutes = 0.0
         measured_ids: list[str] = []
         skipped_ids: list[str] = []
@@ -2289,6 +2393,21 @@ def evaluate_device_shortlist(
                 skipped_ids.extend(ordered_ids[idx + 1 :])
                 break
 
+            screening_runs = [*cand_runs, *(r for runs in step_controls.values() for r in runs)]
+            if any(calibration_digests.intersection(
+                (run.receipt_sha256, run.log_sha256, run.raw_payload_sha256)
+            ) for run in screening_runs):
+                status = "dropped"
+                dropped_at = workload_id
+                drop_reason = f"{workload_id}: reused calibration capture or receipt"
+                skipped_ids.extend(ordered_ids[idx + 1 :])
+                break
+            if eligible_boards and any(run.board_serial not in eligible_boards for run in cand_runs):
+                status = "dropped"
+                dropped_at = workload_id
+                drop_reason = f"{workload_id}: board outside calibration set"
+                skipped_ids.extend(ordered_ids[idx + 1 :])
+                break
             if any(run.hex_sha256 != finalist.hex_sha256 for run in cand_runs):
                 status = "dropped"
                 dropped_at = workload_id
@@ -2316,6 +2435,13 @@ def evaluate_device_shortlist(
             )
             sub_report = evaluate_candidate_against_controls(sub_policy, cand_runs, step_controls)
             workload_reports[workload_id] = sub_report
+            predicted = finalist.predicted_headroom_us.get(workload_id)
+            anchor = anchored_headroom.get(workload_id)
+            reference = sub_report.controls.get("reference")
+            if (predicted is not None and anchor is not None and predicted > anchor
+                    and reference is not None and workload_id in reference
+                    and any(pair.delta_us > repeatability_us for pair in reference[workload_id].pairs)):
+                quarantined.add(workload_id)
 
             if not sub_report.absolute_limits_passed:
                 measured_ids.append(workload_id)
@@ -2380,6 +2506,9 @@ def evaluate_device_shortlist(
         effective_headroom.update(measured_headroom)
         if status == "qualified":
             min_headroom = min(effective_headroom.values()) if effective_headroom else None
+            if minimum_margin_us is not None and (min_headroom is None or min_headroom < minimum_margin_us):
+                status = "dropped"
+                drop_reason = "measured headroom below frozen minimum margin"
         else:
             min_headroom = min(measured_headroom.values()) if measured_headroom else None
 
@@ -2402,6 +2531,13 @@ def evaluate_device_shortlist(
             )
         )
 
+    for index, trial in enumerate(trials):
+        missing = quarantined.difference(trial.measured_workloads)
+        if trial.status == "qualified" and missing:
+            trials[index] = replace(
+                trial, status="held_pending_measurement", missing_workloads=tuple(sorted(missing)),
+                drop_reason="falsified prediction requires a direct measurement",
+            )
     winner: FinalistDeviceTrial | None = None
     if not policy_issues:
         survivors = [
@@ -2434,6 +2570,7 @@ def evaluate_device_shortlist(
         trials=tuple(trials),
         trials_by_id=trials_by_id,
         policy_issues=policy_issues,
+        quarantined_workloads=tuple(sorted(quarantined)),
     )
 
 

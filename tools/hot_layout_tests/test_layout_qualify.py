@@ -834,6 +834,50 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
             required_segments=required_segments,
         )
 
+    def test_regression_is_bound_to_fresh_paired_captures_and_calibrated_boards(self):
+        ctrl = self.write_sweep_dir("reference", draw_a=55_000, draw_b=52_100, hex_content=b"baseline")
+        self.baseline_hex = self.build_meta["hex_sha256"]
+        winner = self.write_sweep_dir("winner")
+        self.policy = replace(self.policy, workloads=(
+            self.policy.workloads[0], replace(self.policy.workloads[1], required_predecessor="boot"),
+        ))
+        challenge = self.make_challenge()
+
+        def read(directory, order):
+            return [lq.parse_hardware_capture(path, self.roster, run_order=order)
+                    for path in sorted(directory.glob("full-sweep-COM?.log"))]
+
+        candidates, controls = read(winner, 1), read(ctrl, 2)
+        table = {name: controls for name in lq.REQUIRED_CONTROLS}
+        report = lq.evaluate_candidate_against_controls(self.policy, candidates, table, roster=self.roster)
+        self.assertTrue(report.recommend, report)
+        ledger = lq.CaptureLedger()
+        args = dict(
+            build_meta=self.build_meta, evidence_dir=winner, roster=self.roster, capture_ledger=ledger,
+            regression_report=report, current_source_tree=self.tree_sha, current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex, candidate_runs=candidates, fresh_controls=table,
+            eligible_boards=frozenset({"SER-1", "SER-2"}), minimum_margin_us=7_000,
+        )
+        decision = lq.verify_acceptance_challenge(challenge, **args)
+        self.assertTrue(decision.recommend, decision.reason)
+        self.assertFalse(decision.certificate["reused"])
+        for change in (
+            {"eligible_boards": frozenset({"SER-1", "SER-3"})},
+            {"minimum_margin_us": 7_001},
+            {"regression_report": self.passing_regression_report(challenge.winner_hex_sha256)},
+            {"fresh_controls": {}},
+            {"candidate_runs": [replace(run, slots=()) for run in candidates]},
+            {"build_meta": dict(self.build_meta, map_sha256="0" * 64)},
+        ):
+            self.assertFalse(lq.verify_acceptance_challenge(challenge, **(args | change)).recommend)
+        for run in (candidates[0], controls[1]):
+            for digest in (run.log_sha256, run.raw_payload_sha256, run.receipt_sha256):
+                rejected = lq.verify_acceptance_challenge(challenge, **args, calibration_digests=frozenset({digest}))
+                self.assertFalse(rejected.recommend)
+                self.assertTrue(rejected.rejected_reuse)
+        ledger.register_run(controls[0])
+        self.assertTrue(lq.verify_acceptance_challenge(challenge, **args).rejected_reuse)
+
     def test_copied_tuning_log_rejected_for_acceptance_despite_passing_limits(self) -> None:
         tuning_dir = self.write_sweep_dir("tuning", draw_a=53_000, draw_b=52_000)
         ledger = lq.CaptureLedger()
@@ -1225,6 +1269,41 @@ class DeviceShortlistSelectionTests(unittest.TestCase):
         self.assertEqual(result.winner_hex_sha256, "c" * 64)
         self.assertEqual(result.winner_min_headroom_us, 3_200)
         self.assertFalse(result.retain_incumbent)
+
+    def test_selection_disjointness_margin_and_prediction_falsification(self):
+        finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight", "w_mid"), {"w_mid": 6_000})
+        captures = {
+            ("a", key): [replace(make_run([make_slot(effect, slot, pred, end_frame=967, default_us=peak)],
+                                           hex_char="a"), receipt_sha256=key * 8)]
+            for key, effect, slot, pred, peak in (
+                ("w_tight", "ForkFest", 0, "boot", 57_000),
+                ("w_mid", "AshCloud", 1, "ForkFest", 55_101),
+            )
+        }
+
+        def select(**kwargs):
+            return lq.evaluate_device_shortlist(
+                self.policy, [finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
+                candidate_runs_by_workload=captures, **kwargs,
+            )
+
+        self.assertTrue(select(eligible_boards=frozenset({"OTHER"})).retain_incumbent)
+        self.assertTrue(select(calibration_digests=frozenset({"w_tight" * 8})).retain_incumbent)
+        self.assertTrue(select(minimum_margin_us=3_001).retain_incumbent)
+        result = select(minimum_margin_us=3_000, repeatability_us=100)
+        self.assertEqual(result.winner_id, "a")
+        self.assertEqual(result.quarantined_workloads, ("w_mid",))
+        self.assertEqual(select(repeatability_us=101).quarantined_workloads, ())
+        earlier = lq.ShortlistFinalist("earlier", "b" * 64, ("w_tight",))
+        captures["earlier", "w_tight"] = [replace(captures["a", "w_tight"][0], hex_sha256="b" * 64)]
+        checked = lq.evaluate_device_shortlist(
+            self.policy, [earlier, finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
+            candidate_runs_by_workload=captures, repeatability_us=100,
+        )
+        held = checked.trials_by_id["earlier"]
+        self.assertEqual(held.status, "held_pending_measurement")
+        self.assertEqual(held.missing_workloads, ("w_mid",))
+        self.assertEqual(checked.winner_id, "a")
 
     def test_device_shortlist_honors_headroom_objective(self) -> None:
         """Measured headroom gains across workloads can outweigh a lower minimum."""
