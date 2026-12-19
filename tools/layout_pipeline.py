@@ -24,6 +24,7 @@ import flash_layout as fl
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
+import layout_coverage as cov
 import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
@@ -325,6 +326,10 @@ class PipelineConfig:
     no_cache: bool = False
     rebuild: tuple[str, ...] = ()
     max_capture_age_days: float = 7.0
+    adaptive_coverage: bool = False
+    coverage_rounds: int = 4
+    coverage_frames: int = 8
+    coverage_error_us: float = 0.0
 
 
 @dataclass
@@ -490,6 +495,8 @@ def _workloads_material(workloads: Sequence[ls.SearchWorkload]) -> list[dict[str
             entry["trace"] = _path_digest(wl.trace_path)
         else:
             entry["trace"] = None
+        if entry.get("warmup_path") is not None:
+            entry["warmup_path"] = _path_digest(entry["warmup_path"])
         out.append(entry)
     return out
 
@@ -1063,6 +1070,7 @@ def _write_search_outputs(state_dir: Path, payload: Mapping[str, Any]) -> dict[s
                 "candidate_id": cand["candidate_id"],
                 "recipe_path": str(recipe_file),
                 "predicted_placement": cand["predicted_placement"],
+                "peaks": cand.get("peaks", {}),
             }
         )
     sl_meta = {
@@ -1660,7 +1668,279 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
     return "\n".join(lines)
 
 
+def _start_coverage(
+    config: PipelineConfig,
+    st3: dict[str, Any],
+    policy: lq.EvaluationPolicy,
+    workloads: Sequence[ls.SearchWorkload],
+    build: BuildAuditResult,
+    state_dir: Path,
+) -> tuple[dict[str, Any], list[ls.SearchWorkload]]:
+    """Freeze live timing context and reopen the last committed expansion."""
+    if config.coverage_rounds < 0 or config.coverage_frames < 1:
+        raise ValueError("coverage requires nonnegative rounds and a positive frame budget")
+    key = lc.digest({
+        "stage": st3["key"], "policy": policy.policy_digest(), "image": _image_digest(build),
+        "dry_run": config.dry_run,
+        "workloads": _workloads_material(workloads), "roster": st3.get("slots", {}),
+        "error": config.coverage_error_us, "frames": config.coverage_frames,
+        "code": lc.code_digest(("layout_coverage.py", "layout_pipeline.py")),
+        "search": [config.solver, config.objective, config.seeds, config.shortlist_size,
+                   config.max_candidates, config.time_limit_s, config.max_episodes_per_window,
+                   config.max_added_padding_bytes, config.cpsat_time_limit_s],
+    })
+    path = state_dir / "coverage.json"
+    state = _load_json(path) if path.is_file() else {}
+    if state.get("identity") != key:
+        state = {"schema": 1, "identity": key, "rounds": 0, "status": "new",
+                 "contexts": {}, "requests": [], "revision": key}
+        protected = {w.workload_id: w for w in policy.workloads}
+        obs = _load_json(config.device_observations_path) if config.device_observations_path else {}
+        if set(protected) != {w.workload_id for w in workloads}:
+            raise ValueError("adaptive coverage requires all protected workloads")
+        for wl in workloads:
+            wid = wl.workload_id
+            spec = protected[wid]
+            context = dict(st3.get("slots", {}).get(wid, {}))
+            external = obs.get(wid) or obs.get(wl.effect)
+            if not context and external:
+                context = {
+                    "timings": {k: v["anchor_us"] for k, v in external.get("frames", {}).items()
+                                if int(k) >= 2 and v.get("anchor_us") is not None},
+                    "observed": bool(external.get("predecessor")),
+                    "predecessor": external.get("predecessor", wl.predecessor),
+                    "setup_us": external.get("setup_us"),
+                    "incomplete": not external.get("complete", False),
+                }
+            trace = cov.read_trace(wl)
+            timings = context.get("timings", {})
+            if not timings:
+                timings = {str(w.frame): w.anchor_us for w in trace.windows if w.anchor_us is not None}
+                context["incomplete"] = True
+            active = sorted(w.frame for w in trace.windows)
+            if (
+                not _is_valid_ordered_trace(trace)
+                or trace.lost_events.lost_ticks or trace.lost_events.truncated
+                or len(set(active)) != len(active)
+                or any(not w.runs for w in trace.windows)
+                or trace.workload_id != wid
+                or any(str(f) not in timings for f in active)
+                or not spec.matches_predecessor(wl.predecessor)
+                or context.get("slot", spec.slot_index) != spec.slot_index
+                or context.get("predecessor", wl.predecessor) != wl.predecessor
+                or (wl.anchor_peak_us is not None and max(timings.values(), default=None) != wl.anchor_peak_us)
+            ):
+                context["incomplete"] = True
+            if wl.is_transition or spec.required_predecessor not in ("boot", "any"):
+                pred = next((item for item in policy.workloads
+                             if item.slot_index == spec.slot_index - 1 and item.effect == wl.predecessor), None)
+                if pred is None or not context.get("observed"):
+                    context["incomplete"] = True
+                else:
+                    context["warm_predecessor_id"] = pred.workload_id
+            context.update({"timings": timings, "certified": active,
+                            "slot": spec.slot_index, "predecessor": wl.predecessor})
+            if not context.get("incomplete") and any(
+                w.anchor_us != timings[str(w.frame)] for w in trace.windows
+            ):
+                folder = state_dir / "coverage"
+                folder.mkdir(exist_ok=True)
+                target = folder / f"{lc.digest([key, wid, 0])}.json.gz"
+                aligned = replace(trace, windows=tuple(
+                    replace(w, anchor_us=timings[str(w.frame)]) for w in trace.windows
+                ))
+                at.write_trace_json(target, aligned.to_dict())
+                context.update(path=str(target), digest=lc.file_digest(target))
+                del aligned
+            state["contexts"][wid] = context
+            del trace
+        _atomic_write_json(path, state)
+
+    updated = []
+    if "base_floors" not in st3:
+        st3["base_floors"] = _load_json(state_dir / "floors.json")["floors"]
+    floors = dict(st3["base_floors"])
+    for wl in workloads:
+        ctx = state["contexts"][wl.workload_id]
+        if "path" in ctx:
+            trace_path = Path(ctx["path"])
+            if lc.file_digest(trace_path) != ctx["digest"]:
+                raise ValueError("expanded trace digest mismatch")
+            wl = replace(wl, trace=None, trace_path=trace_path)
+            if "floor" in ctx:
+                floors[wl.workload_id] = ctx["floor"]
+        if not ctx.get("incomplete"):
+            wl = replace(wl, untraced_anchor_peak_us=cov.untraced_peak(ctx))
+        updated.append(wl)
+    st3["coverage_revision"] = state["revision"]
+    st3["coverage_elites"] = state.get("elites", [])
+    st3["skipped_below_floor_workloads"] = sorted(
+        wid for wid, floor in floors.items() if floor["recoverable_us"] < config.min_gain_us
+    )
+    _atomic_write_json(state_dir / "floors.json", {
+        "floors": floors, "skipped_below_floor_workloads": st3["skipped_below_floor_workloads"],
+        "coverage_revision": state["revision"],
+    })
+    return state, updated
+
+
+def _expand_coverage(
+    config: PipelineConfig, hooks: PipelineHooks, state_dir: Path, build: BuildAuditResult,
+    workloads: Sequence[ls.SearchWorkload], model: lr.ModelRecord, state: dict[str, Any], out: Any,
+) -> None:
+    """Certify and commit pending requests per workload before the next search."""
+    path = state_dir / "coverage.json"
+    by_id = {w.workload_id: w for w in workloads}
+    pending: dict[str, list[dict[str, Any]]] = {}
+    for request in state["requests"]:
+        if request["status"] == "pending":
+            pending.setdefault(request["workload_id"], []).append(request)
+    observations = _load_json(config.device_observations_path) if config.device_observations_path else {}
+    probe = []
+    for wid, batch in pending.items():
+        ctx = state["contexts"][wid]
+        if not config.dry_run and config.device_observations_path is None and (
+            hooks.render_hash_fn is not None or hooks.trace_effect_fn is None
+        ):
+            probe.append((ctx["slot"], by_id[wid].effect, tuple(r["frame"] for r in batch)))
+    if probe:
+        probe_dir = state_dir / "render_hash_probe_build"
+        if hooks.render_hash_fn:
+            observations = hooks.render_hash_fn(
+                config.repo_root, config.ports[0], build.image_dir, probe_dir, probe,
+            )
+        else:
+            observations = trh.capture_device_render_hashes(
+                config.repo_root, port=config.ports[0], restore_image_dir=build.image_dir,
+                probe_build_dir=probe_dir, requests=probe, stream=out,
+            )
+    tracer = None
+    for wid, batch in pending.items():
+        wl = by_id[wid]
+        frames = tuple(sorted(r["frame"] for r in batch))
+        ctx = state["contexts"][wid]
+        if hooks.trace_effect_fn:
+            capture = hooks.trace_effect_fn(wl.effect, ctx["slot"], build, frames)
+        else:
+            if tracer is None:
+                tracer = at.UnicornPhantasmTracer(build.image_dir / "firmware.elf", build.manifest)
+            capture = tracer.trace_effect(wl.effect, frames=frames, workload_id=wid)
+        trace = capture.trace if isinstance(capture, at.UnicornTraceCapture) else capture
+        if not _is_valid_ordered_trace(trace):
+            observed = observations.get(wid) or observations.get(wl.effect)
+            if observed:
+                raw = {wid: {"frames": {str(f): {"anchor_us": ctx["timings"][str(f)]} for f in frames}}}
+                observed = _merge_device_observations(raw, {wid: observed})[wid]
+                trace = at.validate_ordered_trace_against_device(capture, observed).trace
+        try:
+            merged = cov.merge_certified(cov.read_trace(wl), trace, frames, ctx["timings"])
+        except ValueError as exc:
+            for row in batch:
+                row.update(status="rejected", reason=str(exc))
+            _atomic_write_json(path, state)
+            continue
+        folder = state_dir / "coverage"
+        folder.mkdir(exist_ok=True)
+        target = folder / f"{lc.digest([state['identity'], wid, state['rounds']])}.json.gz"
+        at.write_trace_json(target, merged.to_dict())
+        floor = _trace_floor(
+            merged, fl.incumbent_placement(build.manifest),
+            model.replacement_policy if model.policy_measured else "lru", model.upper_refill_cost_us(),
+        )
+        ctx.update(path=str(target), digest=lc.file_digest(target), floor=floor,
+                   certified=sorted(w.frame for w in merged.windows))
+        state["revision"] = lc.digest([state["revision"], wid, lr.record_digest(merged)])
+        for row in batch:
+            row["status"] = "certified"
+        _atomic_write_json(path, state)
+        del merged
+    state["status"] = "new"
+    _atomic_write_json(path, state)
+
+
+def _advance_coverage(
+    config: PipelineConfig, hooks: PipelineHooks, state_dir: Path, build: BuildAuditResult,
+    workloads: Sequence[ls.SearchWorkload], model: lr.ModelRecord, state: dict[str, Any],
+    entries: Sequence[Mapping[str, Any]], out: Any,
+) -> str:
+    """Check all finalists, scheduling only previously uncaptured live windows."""
+    path = state_dir / "coverage.json"
+    contexts = state["contexts"]
+    evidence = lc.digest([state["revision"], entries, [
+        (wl.workload_id, wl.control_peaks_us, wl.allowances_us) for wl in workloads
+    ]])
+    if state["status"] in ("converged", "incomplete") and state.get("evidence") == evidence:
+        return state["status"]
+    state["evidence"] = evidence
+
+    peaks = {e["candidate_id"]: e["peaks"] for e in entries}
+    recipes = [_load_json(Path(e["recipe_path"])) for e in entries]
+    winner = lc.digest(recipes[0]) if entries else "reference"
+    base = {wl.workload_id: float(wl.anchor_peak_us or 0) for wl in workloads}
+    top = peaks[entries[0]["candidate_id"]] if entries else base
+    requests, missing = cov.plan(contexts, workloads, peaks, config.coverage_error_us, config.objective)
+    if not requests and not missing:
+        placements = {"reference": fl.incumbent_placement(build.manifest)}
+        for entry in entries:
+            placements[entry["candidate_id"]] = {
+                sel: tuple(span) for sel, span in entry["predicted_placement"].items()
+            }
+        verified = cov.replay_peaks(workloads, contexts, placements, model)
+        requests, missing = cov.plan(
+            contexts, workloads, {**peaks, **{f"replay:{k}": v for k, v in verified.items()}},
+            config.coverage_error_us, config.objective,
+        )
+        violations = []
+        for key, measured in verified.items():
+            if key == "reference":
+                continue
+            for wl in workloads:
+                wid = wl.workload_id
+                ev = lm.WorkloadEvaluation(
+                    "ordered", predicted_peak_u_us=measured[wid], anchor_peak_us=base[wid],
+                    allowances_us=wl.allowances_us, control_peaks_us=wl.control_peaks_us,
+                )
+                violations.extend(lm._check_control_allowances(wid, ev, base[wid], config.objective))
+                if measured[wid] >= 60000 > base[wid]:
+                    violations.append(f"{wid}: live limit")
+        if not requests and violations:
+            state["violations"] = violations
+            missing.extend(violations)
+        state["replay_peaks"] = verified
+        top = {**top, **{f"replay:{k}": v for k, v in verified[next(iter(peaks), "reference")].items()}}
+    state["status"] = cov.compare_round(state, winner, top, requests, missing, config.coverage_rounds)
+    state["round_limit"] = config.coverage_rounds
+    if state["status"] == "expand":
+        state["elites"] = recipes
+        for wid, wanted in requests.items():
+            contexts[wid]["deferred"] = list(wanted)[config.coverage_frames:]
+            for frame, reason in list(wanted.items())[:config.coverage_frames]:
+                state["requests"].append({
+                    "image": build.image_record.hex_sha256, "workload_id": wid,
+                    "predecessor": contexts[wid]["predecessor"], "frame": frame,
+                    "trigger": reason, "round": state["rounds"], "status": "pending",
+                })
+        _atomic_write_json(path, state)
+        _expand_coverage(config, hooks, state_dir, build, workloads, model, state, out)
+        return "expanding"
+    if state["status"] == "verify":
+        state["status"] = "converged"
+    _atomic_write_json(path, state)
+    return "expanding" if state["status"] == "replay" else state["status"]
+
+
 def run_pipeline(
+    config: PipelineConfig, *, hooks: PipelineHooks | None = None, stream: Any | None = None,
+) -> PipelineOutcome:
+    """Continue through committed coverage revisions until terminal or blocked."""
+    while True:
+        result = _run_pipeline_pass(config, hooks=hooks, stream=stream)
+        if result.status != "expanding" or config.status_only:
+            return result
+        config = replace(config, from_stage=None, reset=False, rebuild=())
+
+
+def _run_pipeline_pass(
     config: PipelineConfig,
     *,
     hooks: PipelineHooks | None = None,
@@ -1719,6 +1999,7 @@ def run_pipeline(
         if fresh_run:
             for stale_file in (
                 state_dir / "traces_index.json",
+                state_dir / "coverage.json",
                 state_dir / "floors.json",
                 state_dir / "device_observations.json",
             ):
@@ -1878,6 +2159,7 @@ def run_pipeline(
                 "model": model_digest,
                 "effects": list(config.effects),
                 "trace_frames": list(config.trace_frames),
+                "adaptive_coverage": config.adaptive_coverage,
                 "profile": _path_digest(config.profile_path),
                 "device_observations": _path_digest(config.device_observations_path),
                 "traces": _path_digest(config.traces_path),
@@ -2135,9 +2417,9 @@ def run_pipeline(
                     existing_obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
                     has_rhash = bool(
                         isinstance(existing_obs, Mapping)
-                        and any(
-                            isinstance(fv, Mapping) and fv.get("render_hash")
-                            for fv in dict(existing_obs.get("frames", {})).values()
+                        and all(
+                            existing_obs.get("frames", {}).get(str(f), {}).get("render_hash")
+                            for f in meta["traced_frames"]
                         )
                     )
                     if not has_rhash:
@@ -2218,6 +2500,7 @@ def run_pipeline(
                                 recorded_render_hashes=rec_rhashes_int or None,
                             )
                             trace_obj = validated_res.trace
+                            traced_set = {w.frame for w in trace_obj.windows}
                             at.write_trace_json(trace_file, trace_obj.to_dict())
                             now_valid = _is_valid_ordered_trace(trace_obj)
                             win_anchors_tmp = [
@@ -2226,6 +2509,7 @@ def run_pipeline(
                             traced_effects[eff] = {
                                 **dict(meta),
                                 "validated": now_valid,
+                                "traced_frames": sorted(traced_set),
                                 "validated_rhash_key": rhash_key if now_valid else None,
                                 "anchor_peak_us": (
                                     float(max(win_anchors_tmp))
@@ -2266,6 +2550,24 @@ def run_pipeline(
                 elif meta.get("anchor_peak_us") is not None:
                     anchor_peak_us = float(meta["anchor_peak_us"])
 
+                obs = device_obs_map.get(wl_id) or device_obs_map.get(eff, {})
+                timings = (
+                    {str(f): t for f, t in sl_cap.frames_by_number.items() if f >= 2}
+                    if sl_cap else {
+                        str(f): float(data["anchor_us"]) for f, data in obs.get("frames", {}).items()
+                        if int(f) >= 2 and data.get("anchor_us") is not None
+                    }
+                )
+                if not sl_cap and config.adaptive_coverage and timings:
+                    pred_name = obs.get("predecessor", pred_name)
+                    anchor_peak_us = max(timings.values())
+                    untraced_peak_us = max((v for k, v in timings.items() if int(k) not in traced_set), default=None)
+                st3.setdefault("slots", {})[wl_id] = {
+                    "slot": slot_idx, "predecessor": pred_name, "timings": timings,
+                    "observed": bool(sl_cap or obs.get("predecessor")),
+                    "setup_us": sl_cap.setup_us if sl_cap else obs.get("setup_us"),
+                    "incomplete": not sl_cap.complete if sl_cap else not obs.get("complete", False),
+                }
                 collected_workloads.append(
                     ls.SearchWorkload(
                         workload_id=wl_id,
@@ -2286,6 +2588,8 @@ def run_pipeline(
                         "effect": eff,
                         "trace_path": str(trace_file),
                         "predecessor": pred_name,
+                        "live_frames": timings,
+                        "certified_frames": sorted(traced_set) if traced_effects[eff].get("validated") else [],
                         "anchor_peak_us": anchor_peak_us,
                         "untraced_anchor_peak_us": untraced_peak_us,
                         "control_peaks_us": ctrl_peaks,
@@ -2390,6 +2694,13 @@ def run_pipeline(
         save_cp()
 
     policy = _load_or_build_policy(config, roster, workloads)
+    if config.adaptive_coverage:
+        coverage, workloads = _start_coverage(config, st3, policy, workloads, build_audit, state_dir)
+        if coverage["status"] == "incomplete" and config.coverage_rounds > coverage["round_limit"]:
+            coverage["status"] = "new"
+        if coverage["status"] == "expand":
+            _expand_coverage(config, active_hooks, state_dir, build_audit, workloads, model, coverage, out)
+            return PipelineOutcome(EXIT_OK, "expanding", state_dir, checkpoint_path, ledger_path)
     baseline_path = (state_dir if config.state_dir else state_dir.parent) / "baseline_ledger.json"
     control_runs: dict[str, list[lq.HardwareRun]] = {}
     if not config.dry_run:
@@ -2411,6 +2722,8 @@ def run_pipeline(
     # Stage 4: search (cached by reference state, workloads, model and search parameters)
     incumbent = dict(base_rec.recipe) if base_rec.recipe else None
     search_material: dict[str, Any] = {
+        "coverage_revision": st3.get("coverage_revision", ""),
+        "coverage_elites": st3.get("coverage_elites", []),
         "image": image_digest,
         "workloads": _workloads_material(workloads),
         "model": model_digest,
@@ -2501,6 +2814,11 @@ def run_pipeline(
                     {
                         "candidate_id": cand.candidate_id,
                         "recipe": cand.resolved.recipe,
+                        "peaks": {
+                            wid: ev.predicted_peak_u_us
+                            for wid, ev in cand.layout.workload_evaluations.items()
+                            if ev.predicted_peak_u_us is not None
+                        },
                         "predicted_placement": {
                             sel: [int(span[0]), int(span[1])]
                             for sel, span in cand.resolved.placement.items()
@@ -2522,6 +2840,38 @@ def run_pipeline(
         )
         save_cp()
     shortlist_entries = list(sl_meta.get("candidates", ()))
+    if config.adaptive_coverage:
+        status = _advance_coverage(
+            config, active_hooks, state_dir, build_audit, workloads, model, coverage, shortlist_entries, out,
+        )
+        st3["coverage_status"] = status
+        if status != "converged":
+            blocked = status == "incomplete"
+            checkpoint["status"] = "blocked" if blocked else "expanding"
+            msg = f"Adaptive trace coverage {status}, round {coverage['rounds']}"
+            if blocked:
+                msg += ". Direct measurement required. See coverage.json"
+            print(msg, file=out)
+            save_cp()
+            return PipelineOutcome(
+                EXIT_BLOCKED if blocked else EXIT_OK, checkpoint["status"], state_dir,
+                checkpoint_path, ledger_path, message=msg,
+            )
+        save_cp()
+        by_id = {wl.workload_id: wl for wl in workloads}
+        for index, wl in enumerate(workloads):
+            prior = coverage["contexts"][wl.workload_id].get("warm_predecessor_id")
+            if not prior:
+                continue
+            source = by_id[prior]
+            terminal = max(map(int, coverage["contexts"][prior]["timings"]))
+            if source.trace_path:
+                workloads[index] = replace(
+                    wl, is_transition=True, warmup_path=source.trace_path, warmup_frame=terminal,
+                )
+            else:
+                runs = next(win.runs for win in cov.read_trace(source).windows if win.frame == terminal)
+                workloads[index] = replace(wl, is_transition=True, warmup_runs=runs, warmup_frame=terminal)
     extra_placement = {
         sel: (int(addr), int(size))
         for sel, (addr, size) in sl_meta["extra_placement"].items()
@@ -3122,6 +3472,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Fallback 1-based frames to trace per effect when not overridden by --profile",
     )
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
+    parser.add_argument("--adaptive-coverage", action="store_true", help="Expand certified live peak traces")
+    parser.add_argument("--coverage-rounds", type=int, default=4)
+    parser.add_argument("--coverage-frames", type=int, default=8)
+    parser.add_argument("--coverage-error-us", type=float, default=0.0)
     parser.add_argument("--policy", type=Path, default=None)
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     parser.add_argument("--max-candidates", type=int, default=192)
@@ -3179,6 +3533,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         repo_root=args.repo_root.resolve(),
         state_dir=args.state_dir,
         model_path=args.model,
+        adaptive_coverage=args.adaptive_coverage,
+        coverage_rounds=args.coverage_rounds,
+        coverage_frames=args.coverage_frames,
+        coverage_error_us=args.coverage_error_us,
         image_dir=args.image,
         baseline_manifest=args.baseline_manifest,
         traces_path=args.traces,

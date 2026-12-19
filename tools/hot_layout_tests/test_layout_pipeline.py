@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import hashlib
 import io
 import json
@@ -19,6 +20,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
+import layout_coverage as cov  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
@@ -748,6 +750,126 @@ class LayoutPipelineTests(unittest.TestCase):
         }
         settings.update(overrides)
         return lp.PipelineConfig(**settings)
+
+    def _adaptive_fixture(self) -> tuple[lp.PipelineConfig, lp.PipelineHooks, list]:
+        state_dir = self.tmp / "opt" / "adaptive"
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        observations = self.tmp / "observations.json"
+        observations.write_text(json.dumps({
+            wl.workload_id: {
+                "frames": {
+                    str(f): {"anchor_us": wl.anchor_peak_us - delta}
+                    for f, delta in [(2, 0), (3, 100), (4, 100), (5, 2000)]
+                },
+                "predecessor": wl.predecessor, "complete": True,
+            }
+            for wl in self.workloads
+        }), encoding="utf-8")
+        calls = []
+
+        def trace(effect, slot, build, frames):
+            calls.append((effect, tuple(frames)))
+            base = self.workloads[slot].trace
+            return replace(base, windows=tuple(replace(base.windows[0], frame=f) for f in frames))
+
+        hooks.trace_effect_fn = trace
+        cfg = self._full_config(
+            state_dir, dry_run=True, trace_frames=(2,), adaptive_coverage=True,
+            device_observations_path=observations, max_candidates=12, seeds=(1,),
+        )
+        return cfg, hooks, calls
+
+    def test_adaptive_capture_resumes_without_repeating_completed_windows(self) -> None:
+        cfg, hooks, calls = self._adaptive_fixture()
+        capture = hooks.trace_effect_fn
+
+        def interrupt(effect, slot, build, frames):
+            if len(calls) == 3:
+                raise RuntimeError("interrupted")
+            return capture(effect, slot, build, frames)
+
+        hooks.trace_effect_fn = interrupt
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        hooks.trace_effect_fn = capture
+        resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(resumed.status, "dry_run_ready", state)
+        self.assertEqual(state["status"], "converged")
+        self.assertEqual(state["stable"], 2)
+        self.assertTrue(all(r["status"] == "certified" for r in state["requests"]))
+        self.assertEqual(len(calls), 4)
+        for ctx in state["contexts"].values():
+            self.assertEqual(ctx["certified"], [2, 3, 4, 5])
+        self.assertEqual(state["contexts"]["w_ash"]["warm_predecessor_id"], "w_fork")
+        self.assertIn("reference", state["replay_peaks"])
+        lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(len(calls), 4)
+
+    def test_adaptive_cap_reports_open_peaks_before_device_selection(self) -> None:
+        cfg, hooks, calls = self._adaptive_fixture()
+        outcome = lp.run_pipeline(replace(cfg, coverage_rounds=0), hooks=hooks, stream=io.StringIO())
+        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(outcome.status, "blocked")
+        self.assertEqual(state["status"], "incomplete")
+        self.assertIn("w_fork", state["unresolved"])
+        self.assertEqual(len(calls), 2)
+        resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(resumed.status, "dry_run_ready")
+        self.assertEqual(len(calls), 4)
+
+    def test_adaptive_missing_observed_predecessor_cannot_converge(self) -> None:
+        cfg, hooks, _ = self._adaptive_fixture()
+        path = cfg.device_observations_path
+        observations = json.loads(path.read_text(encoding="utf-8"))
+        del observations["w_ash"]["predecessor"]
+        path.write_text(json.dumps(observations), encoding="utf-8")
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(outcome.status, "blocked")
+        self.assertIn("w_ash", state["missing"])
+
+    def test_adaptive_one_frame_budget_preserves_ties_and_neighbors(self) -> None:
+        cfg, hooks, calls = self._adaptive_fixture()
+        cfg = replace(cfg, coverage_frames=1, coverage_rounds=6)
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(outcome.status, "dry_run_ready", state)
+        self.assertTrue(all(len(frames) == 1 for _, frames in calls))
+        for effect in ("ForkFest", "AshCloud"):
+            self.assertEqual(sorted(f for name, (f,) in calls if name == effect), [2, 3, 4, 5])
+
+    def test_adaptive_rejection_preserves_untraced_bound(self) -> None:
+        cfg, hooks, _ = self._adaptive_fixture()
+        capture = hooks.trace_effect_fn
+
+        def invalid(effect, slot, build, frames):
+            result = capture(effect, slot, build, frames)
+            return replace(result, diagnostic_image_sha256="a" * 64) if 2 not in frames else result
+
+        hooks.trace_effect_fn = invalid
+        outcome = lp.run_pipeline(replace(cfg, coverage_rounds=1), hooks=hooks, stream=io.StringIO())
+        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(outcome.status, "blocked")
+        self.assertTrue(all(r["status"] == "rejected" for r in state["requests"]))
+        self.assertEqual(cov.untraced_peak(state["contexts"]["w_fork"]), 55900)
+
+    def test_adaptive_successive_maxima_neighbors_and_anchor_retention(self) -> None:
+        wl = self.workloads[0]
+        times = {"2": 56000, "3": 55174, "4": 55000, "5": 55174, "6": 55200}
+        context = {"timings": times, "certified": [2]}
+        for expected in (55200, 55174, 55000):
+            self.assertEqual(cov.untraced_peak(context), expected)
+            requested, missing = cov.plan(
+                {"w_fork": context}, [wl], {"pilot": {"w_fork": expected}}, 0, "headroom_value",
+            )
+            self.assertFalse(missing)
+            ties = [frame for frame, reason in requested["w_fork"].items() if reason == "binding"]
+            if expected == 55174:
+                self.assertEqual(ties, [3, 5])
+                self.assertEqual(requested["w_fork"][4], "neighbor")
+            context["certified"].extend(ties)
+        self.assertIsNone(cov.untraced_peak(context))
 
     def test_new_tree_archives_checkpoint_and_reuses_cached_stage_results(self) -> None:
         state_dir = self.tmp / "opt" / "superseded"
