@@ -130,6 +130,7 @@ class Window:
         # holds frames of both.
         self.frame_rows = []
         self.counters = {}  # label -> dict(us, calls, cyc, tags)
+        self.counter_rows = []  # Preserve indentation and repeated names for the scope tree.
         self.marker = None  # active preset marker at this window
         self.marker_events = []  # emitted records, never inherited attribution
         self.has_isr_window = False
@@ -304,6 +305,7 @@ class _CaptureParser:
                 us=int(m.group(3)),
                 calls=int(m.group(5)), cyc=int(m.group(6)),
                 tags=tuple(m.group(7).split()))
+            self.cur.counter_rows.append((len(m.group(1)), label, self.cur.counters[label]))
             return True
         return False
 

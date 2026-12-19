@@ -1,5 +1,6 @@
 """Whole-image qualification rejects incomplete, mixed and stale evidence."""
 
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -8,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import qualify_phantasm as qualify
+import phantasm_report as report
 
 
 class Qualification(unittest.TestCase):
@@ -95,6 +97,67 @@ class Qualification(unittest.TestCase):
         (self.root / "full-sweep-COM3.run.log").write_text("", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "receipt"):
             self.verify()
+
+    def test_fresh_run_writes_viewer_without_changing_verdict(self):
+        output = self.root / "result.json"
+        command = ["qualify_phantasm.py", "run", "--image", str(self.root), "--ports", "COM3", "COM4",
+                   "--evidence", str(self.root), "--output", str(output), "--profiles", str(self.root)]
+        self.write(0, draw=60001)
+        result = self.verify()
+        with (mock.patch.object(sys, "argv", command),
+              mock.patch.object(qualify, "cached_image", return_value=self.build),
+              mock.patch.object(qualify, "phantasm_playlist", return_value=["A", "B"]),
+              mock.patch.object(qualify, "run_pair"),
+              mock.patch.object(qualify, "certificate", return_value=result),
+              mock.patch.object(qualify.subprocess, "check_output", return_value=self.revision),
+              mock.patch.object(report, "schedules", return_value={})):
+            self.assertEqual(qualify.main(), 1)
+        self.assertEqual(json.loads(output.read_text(encoding="utf-8")), result)
+        self.assertTrue((self.root / "report.html").is_file())
+
+    def test_report_reads_raw_frames_and_rejects_stale_logs(self):
+        result = self.verify()
+        (self.root / "qualification.json").write_text(json.dumps(result), encoding="utf-8")
+        output = self.root / "report.html"
+        with mock.patch.object(report, "schedules", return_value={}):
+            report.write_report(self.root, output, profiles=self.root)
+        html = output.read_text(encoding="utf-8")
+        self.assertIn('"trace":[59999]', html)
+        self.assertIn('"profile":null', html)
+        self.assertIn('"prior":null', html)
+        self.assertNotIn("/*DATA*/", html)
+        self.write(0, draw=42000)
+        with self.assertRaisesRegex(ValueError, "changed log"):
+            report.load_sweep(self.root)
+
+    def test_report_keeps_repeated_scopes_and_marks_switch_frames(self):
+        log = self.root / "a_ship.log"
+        log.write_text(
+            "profile harness: effect=A config=ship segments=4 rpm=480 f_cpu=600000000\n"
+            "f 1 w=90 r=86\nPreset: 2/3\nf 2 w=110 r=104\n"
+            "=== profile A [288x144] frames 1-2 window=200 us ===\n"
+            "frame 200 us (100%) 2 calls 120000 cyc\n"
+            "  draw 50 us (25%) 1 calls 30000 cyc DUPLICATE-NAME\n"
+            "  draw 70 us (35%) 1 calls 42000 cyc DUPLICATE-NAME\n"
+            "    paint 20 us (10%) 1 calls 12000 cyc\n"
+            "  canvas_buffer_wait 10 us (5%) 2 calls 6000 cyc\n"
+            "ISR window=200 us\nprofile provenance: source_sha=" + "d" * 40 + "\n",
+            encoding="utf-8")
+        profile = report.instrumented(log)
+        self.assertEqual(profile["switches"], [[2, "2"]])
+        window = profile["windows"][0]
+        self.assertEqual(window["times"], [86, 104])
+        self.assertEqual([row[2] for row in window["rows"] if row[1] == "draw"], [30000, 42000])
+        self.assertEqual(window["rows"][3][:2], [4, "paint"])
+
+    def test_preset_holds_include_transition_completion(self):
+        bank = {"choreography": {"generated_order": ["a", "b", "c", "d"],
+                                 "dwell": dict(a=240, b=240, c=20, d=10)},
+                "edges": [{"from": "a", "to": "b", "duration": 12},
+                          {"from": "b", "to": "c", "duration": 80},
+                          {"from": "c", "to": "d", "duration": 0}]}
+        self.assertEqual(report.preset_starts(bank),
+                         [[1, "a"], [252, "b"], [571, "c"], [591, "d"]])
 
     def test_dry_run_stages_both_pinned_sweeps(self):
         directory = self.root / "new"

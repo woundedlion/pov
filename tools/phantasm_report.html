@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phantasm · Sweep explorer</title>
+<style>
+:root {color-scheme:dark; --mint:#74ead0; --lilac:#c7a9ff; --gold:#ffbd6d; --line:#324650}
+* {box-sizing:border-box}
+body {margin:0; background:#10181e; color:#edf5f8; font:15px/1.5 system-ui; font-variant-numeric:tabular-nums}
+main {max-width:1600px; margin:auto; padding:22px 3vw}
+small,p,th,footer,.legend {color:#acc1cb; font-size:13px}
+h1,h2,h3,p {margin:0}
+h1 {font-size:clamp(22px,3vw,32px); letter-spacing:-1px}
+h2 {font-size:24px}
+h3 {font-size:19px}
+header,.tools,.legend,.stats {display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+header {border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:18px}
+.now {color:var(--mint)}
+.then {color:var(--lilac)}
+.warn {color:var(--gold)}
+.workspace {display:grid; grid-template-columns:minmax(390px,35%) minmax(0,1fr); gap:2vw}
+nav {position:sticky; top:14px; min-width:0; align-self:start}
+section {background:#19262e; border:1px solid var(--line); padding:18px 22px; border-radius:12px; margin-bottom:16px}
+.scroll {overflow:auto}
+nav .scroll {max-height:calc(100vh - 90px)}
+input,select {font:inherit; color:inherit; background:#1b2b34; border:1px solid #415763; border-radius:6px; padding:7px 10px; min-width:0}
+.tools input {flex:1; width:130px}
+.tools {gap:7px; margin-bottom:9px}
+table {width:100%; border-collapse:collapse; white-space:nowrap; font-size:14px}
+td,th {padding:7px 6px; text-align:right; border-bottom:1px solid var(--line)}
+th {position:sticky; top:0; background:#21333d; font-weight:500; z-index:1}
+td:first-child,th:first-child {text-align:left}
+tr[data-id] {cursor:pointer}
+tr[data-id]:hover {background:#223843}
+tr[aria-selected=true] {background:#21504e; box-shadow:inset 3px 0 var(--mint)}
+button {font:inherit; color:inherit; border:0; padding:0; background:none; cursor:pointer}
+button:hover {text-decoration:underline}
+button:disabled {opacity:0.5; cursor:default; text-decoration:none}
+.stats {margin:12px 0; gap:8px}
+.stats strong {font-size:20px; display:block; font-weight:600}
+canvas {display:block; width:100%; height:clamp(185px,27vh,335px); touch-action:pan-y; cursor:crosshair}
+.legend {justify-content:flex-start; gap:6px 16px; margin:12px 0}
+.legend span:before {content:"━ "; font-weight:900}
+#markers:before {content:"┊ "}
+#pos {width:100%; accent-color:var(--mint); padding:0; margin:8px 0}
+#readout,#controls {font-size:14px}
+#controls {margin-top:14px}
+#controls select {max-width:100%}
+#scope td:first-child {font:13px ui-monospace,monospace}
+#scope button {text-align:left}
+#scope .bar {background:linear-gradient(to right,#26504f var(--share),transparent var(--share))}
+#scope small {margin-left:10px; font-size:11px}
+footer,details {margin:14px 0 0}
+summary {cursor:pointer; color:#c8dce4}
+[hidden] {display:none}
+@media(max-width:1000px) {
+  .workspace {display:block}
+  nav {position:static; margin-bottom:12px}
+  nav .scroll {max-height:175px}
+  section {padding:14px}
+  table {font-size:13px}
+  main {padding:14px}
+  header {gap:6px}
+  .stats strong {font-size:16px}
+  td,th {padding:6px 4px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><small id="meta"></small><h1 id="heading"></h1></div>
+  <div><strong id="status"></strong><span id="count"></span><br><small id="totals"></small></div>
+</header>
+<div class="workspace">
+<nav>
+  <div class="tools">
+    <input id="query" type="search" placeholder="Find an effect" aria-label="Find effect">
+    <select id="sort" aria-label="Sort effects">
+      <option value="peak_us">Highest peak</option><option value="delta">Largest increase</option>
+      <option value="p99_us">Highest p99</option><option value="mean_us">Highest mean</option>
+      <option value="setup_us">Longest setup</option><option value="effect">A to Z</option>
+    </select>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>Effect</th><th>Peak ms</th><th id="comparison">Δ ms</th><th>p99 ms</th></tr></thead>
+    <tbody id="list"></tbody>
+  </table></div>
+</nav>
+<article>
+  <section>
+    <div class="tools"><h2 id="title"></h2><small id="device"></small></div>
+    <div class="stats" id="stats"></div>
+    <div class="legend"><span class="now" id="current"></span><span class="then" id="previous"></span>
+      <span class="warn" id="limit"></span><span id="markers"></span>
+    </div>
+    <canvas id="chart" aria-label="Draw time by frame. Use the frame slider for exact values."></canvas>
+    <input type="range" id="pos" aria-label="Scheduled frame" step="1">
+    <div class="tools"><div id="readout"></div><button id="peak" class="now">Jump to peak</button></div>
+    <div class="scroll"><table>
+      <thead><tr><th>Build</th><th>Mean ms</th><th>p99 ms</th><th>Peak ms</th><th>Frame</th><th>Setup ms</th><th>Spills</th></tr></thead>
+      <tbody id="summary"></tbody>
+    </table></div>
+    <p id="warning" class="warn"></p>
+    <details id="intervals">
+      <summary>Preset intervals</summary>
+      <p id="interval-note"></p>
+      <div class="scroll"><table>
+        <thead><tr><th>Preset</th><th>Frames</th><th>Mean ms</th><th>p99 ms</th><th>Peak ms</th><th>Jump to</th></tr></thead>
+        <tbody id="interval-list"></tbody>
+      </table></div>
+    </details>
+  </section>
+  <section>
+    <div class="tools"><h3>Call tree &amp; hotspots</h3><small id="source"></small></div>
+    <p id="origin"></p>
+    <div id="detail">
+      <div class="tools" id="controls">
+        <select id="window" aria-label="Counter window"></select>
+        <button id="hottest" class="now">Hottest live window</button>
+        <button id="match" class="now">Find frame</button>
+      </div>
+      <div class="scroll"><table>
+        <thead><tr><th>Inclusive scope</th><th>Frame share</th><th>ms/draw</th><th>Calls/draw</th><th>Cycles/draw</th></tr></thead>
+        <tbody id="scope"></tbody>
+      </table></div>
+      <footer id="method"></footer>
+    </div>
+  </section>
+  <details><summary>How to read this sweep</summary>
+    <p>Setup includes construction and the first draw. Live timing starts at frame 2 and includes interrupts.
+    A draw above 62.5 ms spills. The peak must stay below the orange line. The table compares independent
+    peaks. Hover or use the slider to compare the same scheduled frame. Dotted lines mark the start of a
+    full hold from the captured choreography, or a switch from the indicated instrumented run when no
+    authored schedule is available. Switches can precede the end of a transition.</p>
+    <footer id="provenance"></footer>
+  </details>
+</article>
+</div>
+</main>
+<script>
+"use strict";
+const { current, previous, effects } = /*DATA*/;
+const $ = id => document.getElementById(id);
+const ms = us => (us / 1000).toFixed(3);
+const delta = us => (us > 0 ? "+" : "") + ms(us);
+const number = n => n.toLocaleString("en-US");
+const short = sha => sha.slice(0, 9);
+const budget = current.limit_exclusive_us;
+const canvas = $("chart"), pos = $("pos");
+let selected, boundaries;
+
+function add(parent, tag, text, style = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = style;
+  parent.append(node);
+  return node;
+}
+
+$("meta").textContent = "PHANTASM   /   " + current.rpm + " RPM   /   SEGMENT " + current.segment;
+$("heading").textContent = "Full sweep · " + effects.length + " effects";
+$("status").textContent = current.passed ? "Passed" : "Failed";
+$("status").className = current.passed ? "now" : "warn";
+$("count").textContent = " · " + number(current.frames) + " live draws";
+$("totals").textContent = current.spills + " spills · " + current.dma_overruns + " DMA overruns";
+$("current").textContent = short(current.capture_source);
+$("limit").textContent = budget / 1000 + " ms limit";
+$("provenance").textContent = [current, previous].filter(Boolean).map(run =>
+  short(run.capture_source) + " · HEX " + run.image.hex.slice(0, 12) + " · " +
+  run.boards.map(b => b.port + " #" + b.serial).join(", ")).join(" / ");
+if (!previous) {
+  $("sort").querySelector('[value="delta"]').remove();
+  $("comparison").textContent = "Mean ms";
+}
+for (const row of effects) row.delta = row.prior ? row.peak_us - row.prior.peak_us : null;
+
+function table() {
+  const key = $("sort").value;
+  const query = $("query").value.trim().toLowerCase();
+  const rows = effects.filter(r => r.effect.toLowerCase().includes(query));
+  rows.sort((a, b) => key === "effect" ? a.effect.localeCompare(b.effect)
+    : (b[key] ?? -Infinity) - (a[key] ?? -Infinity));
+  $("list").replaceChildren();
+  if (!rows.length) add(add($("list"), "tr", ""), "td", "No matching effects").colSpan = 4;
+  for (const row of rows) {
+    const tr = add($("list"), "tr", "");
+    tr.dataset.id = row.index;
+    tr.setAttribute("aria-selected", row === selected);
+    add(add(tr, "td", ""), "button", row.effect);
+    add(tr, "td", ms(row.peak_us), row.peak_us >= budget ? "warn" : "");
+    add(tr, "td", previous ? (row.prior ? delta(row.delta) : "—") : ms(row.mean_us));
+    add(tr, "td", ms(row.p99_us));
+    tr.onclick = () => show(row);
+  }
+}
+
+function show(row) {
+  selected = row;
+  for (const tr of $("list").rows) tr.setAttribute("aria-selected", Number(tr.dataset.id) === row.index);
+  $("title").textContent = row.effect;
+  $("device").textContent = row.port + " · " + number(row.frames) + " live draws";
+  $("previous").hidden = !row.prior;
+  if (row.prior) $("previous").textContent = short(previous.capture_source);
+  const warnings = [];
+  if (previous && !row.prior) warnings.push("No previous capture for this effect.");
+  if (row.prior && row.serial !== row.prior.serial) warnings.push("Different Teensy boards.");
+  if (row.prior && row.frames !== row.prior.frames) warnings.push("Different lengths. Only shared frames are overlaid.");
+  $("warning").textContent = warnings.join(" ");
+  $("stats").replaceChildren();
+  const stats = [["Live peak", ms(row.peak_us)], row.prior ? ["Peak change", delta(row.delta)]
+    : ["Mean draw", ms(row.mean_us)], ["Headroom", ms(budget - row.peak_us)]];
+  for (const [label, value] of stats) {
+    const stat = add($("stats"), "div", "");
+    add(stat, "small", label);
+    add(stat, "strong", value + " ms");
+  }
+  $("summary").replaceChildren();
+  for (const r of [row, row.prior].filter(Boolean)) {
+    const tr = add($("summary"), "tr", "");
+    add(tr, "td", short((r === row ? current : previous).capture_source), r === row ? "now" : "then");
+    for (const v of [ms(r.mean_us), ms(r.p99_us), ms(r.peak_us), r.frame, ms(r.setup_us), r.spills])
+      add(tr, "td", v);
+  }
+  pos.min = 2;
+  pos.max = row.frames + 1;
+  pos.value = row.frame;
+  boundaries = row.presets.length ? row.presets : row.profile?.switches || [];
+  $("markers").hidden = !boundaries.length;
+  if (boundaries.length) $("markers").textContent = row.presets.length ? "Preset holds · authored"
+    : "Reference switches · " + short(row.profile.source);
+  showIntervals(row);
+  draw();
+  showProfile(row.profile);
+}
+
+function showIntervals(row) {
+  $("intervals").hidden = !boundaries.length;
+  $("interval-list").replaceChildren();
+  if (!boundaries.length) return;
+  $("interval-note").textContent = row.presets.length
+    ? "Live draws from each authored hold start through the outgoing transition."
+    : "Approximate grouping by switch frames from the separate instrumented run. Times come from the full sweep.";
+  const spans = boundaries.filter(([start]) => start <= +pos.max);
+  if (!spans.length || spans[0][0] > 2) spans.unshift([2, "Initial"]);
+  spans.forEach(([start, name], i) => {
+    start = Math.max(2, start);
+    const end = spans[i + 1] ? spans[i + 1][0] - 1 : +pos.max;
+    if (end < start) return;
+    const values = row.trace.slice(start - 2, end - 1);
+    const mean = values.reduce((a, b) => a + b) / values.length;
+    const sorted = [...values].sort((a, b) => a - b);
+    const peak = sorted.at(-1), frame = start + values.lastIndexOf(peak);
+    const tr = add($("interval-list"), "tr", "");
+    for (const value of [name, start + "–" + end, ms(mean), ms(sorted[Math.ceil(0.99 * values.length) - 1]), ms(peak)])
+      add(tr, "td", value);
+    add(add(tr, "td", ""), "button", "Frame " + frame, "now").onclick = () => {
+      pos.value = frame;
+      draw();
+    };
+  });
+}
+
+function draw() {
+  const ctx = canvas.getContext("2d"), d = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * d;
+  canvas.height = h * d;
+  ctx.scale(d, d);
+  const r = selected, frame = Number(pos.value);
+  const high = Math.max(budget, r.peak_us, r.prior?.peak_us || 0);
+  const x = f => 38 + (f - 2) * (w - 50) / Math.max(1, r.frames - 1);
+  const y = v => h - 24 - (h - 44) * v / high;
+  function line(x1, y1, x2, y2, color) {
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+  ctx.font = "12px system-ui";
+  ctx.fillStyle = "#afc6ce";
+  for (let v = 0; v <= budget; v += budget / 4) {
+    line(38, y(v), w - 12, y(v), v === budget ? "#ffbd6d" : "#314854");
+    ctx.fillText(v / 1000, 5, y(v) + 4);
+  }
+  ctx.fillText("ms", 5, 10);
+  ctx.fillText("Frame 2", 38, h - 4);
+  ctx.textAlign = "right";
+  ctx.fillText(pos.max, w - 12, h - 4);
+  ctx.setLineDash([2, 4]);
+  for (const [start] of boundaries) {
+    if (start > 2 && start <= +pos.max) line(x(start), 10, x(start), h - 24, "#adbdc9");
+  }
+  ctx.setLineDash([]);
+  for (const series of [r.prior, r].filter(Boolean)) {
+    ctx.beginPath();
+    ctx.strokeStyle = series === r ? "#74ead0" : "#c7a9ff";
+    ctx.globalAlpha = series === r ? 0.9 : 0.65;
+    ctx.lineWidth = 0.9;
+    for (let j = 0; j < Math.min(r.frames, series.frames); ++j) ctx.lineTo(x(j + 2), y(series.trace[j]));
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  line(x(frame), 10, x(frame), h - 24, "#fff");
+  const us = r.trace[frame - 2], old = r.prior?.trace[frame - 2];
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.arc(x(frame), y(us), 3, 0, Math.PI * 2);
+  ctx.fill();
+  const text = $("readout");
+  text.textContent = "Frame " + frame + "  ·  ";
+  add(text, "b", ms(us) + " ms", "now");
+  if (old !== undefined) {
+    add(text, "span", "  /  " + ms(old) + " ms", "then");
+    add(text, "span", "  Δ " + delta(us - old) + " ms");
+  }
+  const preset = boundaries.findLast(([start]) => start <= frame);
+  if (preset) add(text, "small", (r.presets.length ? "  ·  " : "  ·  Ref. ") + preset[1]);
+  $("match").textContent = "Find frame " + frame;
+  $("match").disabled = !selected.profile?.windows.some(win =>
+    frame >= win.start && frame < win.start + win.times.length);
+}
+
+function showProfile(profile) {
+  $("detail").hidden = !profile;
+  $("source").textContent = profile ? "Instrumented · " + short(profile.source) : "";
+  $("origin").textContent = profile
+    ? "Separate capture from " + profile.file + ". " +
+      (profile.source === current.capture_source ? "Same source, instrumented firmware."
+        : "Different revision. Frame numbers are for reference only.")
+    : "No instrumented capture available. The full image records draw times only.";
+  if (!profile) return;
+  const picker = $("window");
+  picker.replaceChildren();
+  let best = 0, max = -1;
+  profile.windows.forEach((win, i) => {
+    const end = win.start + win.times.length - 1;
+    const peak = Math.max(...win.times);
+    const kind = win.wall ? "wall" : "render";
+    const option = add(picker, "option", "Frames " + win.start + "–" + end +
+      " · " + ms(peak) + " ms " + kind + " peak");
+    option.value = i;
+    if (win.start > 1 && peak > max) {
+      best = i;
+      max = peak;
+    }
+  });
+  $("hottest").hidden = max < 0;
+  $("hottest").onclick = () => {
+    picker.value = best;
+    showWindow();
+  };
+  $("match").onclick = () => {
+    picker.value = profile.windows.findIndex(w => +pos.value >= w.start && +pos.value < w.start + w.times.length);
+    showWindow();
+  };
+  $("hottest").onclick();
+}
+
+function showWindow() {
+  const win = selected.profile.windows[$("window").value];
+  const root = win.rows.find(row => row[1] === "frame")[2];
+  const n = win.times.length;
+  const stack = [], roots = [];
+  for (const [indent, name, cycles, calls, tags, us] of win.rows) {
+    const node = {indent, name, cycles, calls, tags, us, children:[]};
+    while (stack.length && stack.at(-1).indent >= indent) stack.pop();
+    (stack.at(-1)?.children || roots).push(node);
+    stack.push(node);
+  }
+  function render(nodes, depth) {
+    nodes.sort((a, b) => b.cycles - a.cycles);
+    for (const node of nodes) {
+      const tr = add($("scope"), "tr", "");
+      const label = add(tr, "td", "");
+      label.style.paddingLeft = (6 + depth * 16) + "px";
+      if (node.children.length) {
+        const button = add(label, "button", (node.closed ? "▸ " : "▾ ") + node.name);
+        button.setAttribute("aria-expanded", !node.closed);
+        button.onclick = () => {
+          node.closed = !node.closed;
+          refresh(node);
+        };
+        node.button = button;
+      } else {
+        add(label, "span", "  " + node.name);
+      }
+      if (node.tags) add(label, "small", node.tags, "warn");
+      const share = 100 * node.cycles / root;
+      add(tr, "td", share.toFixed(1) + "%", "bar").style.setProperty("--share", Math.min(100, share) + "%");
+      add(tr, "td", ms(node.us / n));
+      add(tr, "td", (node.calls / n).toFixed(2));
+      add(tr, "td", number(Math.round(node.cycles / n)));
+      if (!node.closed) render(node.children, depth + 1);
+    }
+  }
+  function refresh(focus) {
+    $("scope").replaceChildren();
+    render(roots, 0);
+    focus?.button.focus({preventScroll:true});
+  }
+  refresh();
+  $("method").textContent = "Averages over " + n + " draws. Each parent includes its children. " +
+    "Shares use the frame counter, including buffer waits. " +
+    "Mixed parents and repeated names retain the firmware’s labels.";
+}
+
+$("sort").onchange = $("query").oninput = table;
+$("window").onchange = showWindow;
+pos.oninput = draw;
+$("peak").onclick = () => { pos.value = selected.frame; draw(); };
+canvas.onpointermove = canvas.onpointerdown = e => {
+  pos.value = 2 + Math.round((e.offsetX - 38) / (canvas.clientWidth - 50) * (selected.frames - 1));
+  draw();
+};
+window.onresize = draw;
+table();
+show(effects.find(r => r.effect === location.hash.slice(1)) || effects.find(r => r.effect === current.worst));
+</script>
+</body>
+</html>
