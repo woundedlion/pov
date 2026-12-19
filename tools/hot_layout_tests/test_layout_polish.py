@@ -1,0 +1,128 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Incremental conflict costs, capacity repair, and dependency-free ring search."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import random
+import sys
+from types import SimpleNamespace
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_polish as lp
+import layout_search as ls
+
+
+def _reference(sizes, gates=(), alignment=32):
+    """Build an all-hot synthetic ring with explicit per-effect gates."""
+    ref = ls.build_reference_zones({"hot": list(sizes)}, sizes, dict.fromkeys(sizes, alignment))
+    fields = vars(ref).copy()
+    fields["gated_by_effect"] = {
+        str(i): frozenset(ref.key_by_selector[n] for n in group)
+        for i, group in enumerate(gates)
+    }
+    return SimpleNamespace(**fields)
+
+
+def _cycle(lines, frame=1, count=100):
+    """A repeated loop over the supplied virtual lines."""
+    full = (1 << len(lines)) - 1
+    return SimpleNamespace(
+        workload_id="loop", frame=frame, lines=lines,
+        episodes=tuple(((full ^ (1 << i), count),) for i in range(len(lines))),
+    )
+
+
+class DirtySetTests(unittest.TestCase):
+    """Verify set-local updates against full virtual-line replay."""
+
+    def test_cliff_and_rollback(self):
+        """With a fixed veneer, the second recolor incurs the full three-line cliff."""
+        graph = _cycle([(1, 1024), ("B", 0), ("C", 0)])
+        seed = {"B": 1, "C": 2}
+        anchors = {("loop", 1): 50000}
+        ev = lp._Evaluator([graph], seed, anchors, {}, 1, True)
+        ev.update(seed, {"B": 0})
+        self.assertEqual(ev.windows[0].delta, 0)
+        undo = ev.update({"B": 0, "C": 2}, {"C": 0})
+        self.assertEqual(ev.peaks(), {"loop": 50300})
+        ev.undo(undo)
+        self.assertEqual(ev.windows[0].masks[:3], [3, 0, 4])
+        self.assertEqual(ev.peaks(), {"loop": 50000})
+
+    def test_incremental_swaps_match_full(self):
+        """Wrapped runs, overlapping moves and rejected swaps retain exact set totals."""
+        rng = random.Random(1)
+        names = list("abcdefgh")
+        colors = {name: i for i, name in enumerate(names)}
+        lines = [(name, offset) for name in names for offset in (0, 1, 512)]
+        lines.append((2, 513))
+        graph = _cycle(lines)
+        ev = lp._Evaluator([graph], colors, {("loop", 1): 40000}, {}, 1, True)
+        for i in range(80):
+            change = {n: rng.randrange(8) for n in rng.sample(names, 3)}
+            undo = ev.update(colors, change)
+            if i % 3:
+                colors.update(change)
+            else:
+                ev.undo(undo)
+            expected = [0] * 512
+            for owner, k in lines:
+                expected[(colors.get(owner, 0) + k) % 512] += 1
+            state = ev.windows[0]
+            self.assertEqual(state.misses, [100 * n if n >= 3 else 0 for n in expected])
+            self.assertEqual(state.delta, sum(state.misses) - state.baseline)
+
+    def test_peak_and_provisional_cost(self):
+        """A 3 ms non-peak gain cannot mask a 200 us peak loss."""
+        graphs = [_cycle([("X", 0), (0, 0), (0, 512)], count=1000),
+                  _cycle([("X", 0), (0, 511), (1, 1023)], frame=2, count=200)]
+        anchors = {("loop", 1): 42000, ("loop", 2): 58000}
+        seed = {"X": 0}
+        for calibrated, expected in [(True, 200), (False, 250)]:
+            ev = lp._Evaluator(graphs, seed, anchors, {}, 1/3, calibrated)
+            ev.update(seed, {"X": 511})
+            self.assertEqual(ev.peaks()["loop"], 58000 + expected)
+            self.assertEqual(ev.rank({"loop": 58150}, "max_min")[0], 150 - expected)
+        self.assertEqual(lp.worst_sets(graphs, seed, {"X": 511}, anchors, {},
+                                      cost=1, calibrated=True, count=1), [511])
+
+
+class PolisherTests(unittest.TestCase):
+    """Exercise local search under ring constraints."""
+
+    def test_aligned_wrapped_gate(self):
+        """A wrapped line consumes the second gate way, independently of zone depth."""
+        ref = _reference({"A": 16386, "B": 32, "C": 32}, ["AB", "AC"], 64)
+        seed = {"A": 0, "B": 2, "C": 4}
+        capacity = lp._Capacity(ref, seed)
+        self.assertFalse(capacity.try_move(seed, {"B": 0}))
+        self.assertFalse(capacity.try_move(seed, {"C": 1}))
+        self.assertTrue(capacity.try_move(seed, {"C": 2}))
+
+    def test_zone_repair(self):
+        """Active bytes alone determine the page cap even with large fillers."""
+        seed = dict.fromkeys("ABCD", 10)
+        ref = _reference({**dict.fromkeys(seed, 32), "filler": 65536})
+        cap = lp._Capacity(ref, seed)
+        self.assertTrue(cap.repair(seed, random.Random(1)))
+        self.assertEqual(max(seed.values()), 11)
+        self.assertEqual(min(cap.free[0]), 0)
+
+    def test_fallback_and_diversity(self):
+        """Search without CP-SAT separates a fixed conflict and returns distant legal colors."""
+        seed = {str(i): i for i in range(50)}
+        ref = _reference(dict.fromkeys(seed, 32), [list(seed)])
+        graph = _cycle([("0", 0), (0, 0), (1, 512)])
+        winners = lp.polish(ref, [graph], seed, {("loop", 1): 59000}, {"loop": 59150},
+                            {}, [], cost=1, calibrated=False, objective="headroom_value",
+                            random_seed=4, moves=1000)
+        self.assertNotEqual(winners[0]["0"], 0)
+        self.assertGreater(len(winners), 1)
+        self.assertLessEqual(len(winners), 16)
+        for i, colors in enumerate(winners):
+            self.assertTrue(all(min(row) >= 0 for row in lp._Capacity(ref, colors).free))
+            for other in winners[:i]:
+                self.assertGreaterEqual(sum(colors[n] != other[n] for n in seed), 16)
