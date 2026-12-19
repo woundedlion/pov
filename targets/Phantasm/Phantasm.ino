@@ -129,6 +129,10 @@ FLASHMEM void setup() {
 
 /** @brief Runs the show; never returns. */
 void loop() {
+#ifdef HS_RENDER_HASH_PROBE
+  POV::run_render_hash_probe(EFFECT_FACTORIES, &EFFECT_SEEDS);
+#else
   POV::run_show(EFFECT_FACTORIES, &EFFECT_REVOLUTIONS, &EFFECT_SEEDS,
                 profiling.segment >= 0, profiling.first_effect);
+#endif
 }

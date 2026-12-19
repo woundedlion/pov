@@ -1155,6 +1155,99 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(seen_env["HS_PROFILE_EXPECTED_HEX"], finalist.hex_sha256)
         self.assertIn("cand-01", seen_env["HS_PROFILE_PINNED_IMAGE"])
 
+    def test_stage3_auto_render_hash_hook_validates_unvalidated_traces(self) -> None:
+        state_dir = self.tmp / "opt" / "auto_rhash"
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        by_effect = {wl.effect: wl.trace for wl in self.workloads}
+
+        def fake_unvalidated(
+            effect: str, slot_idx: int, ba: lp.BuildAuditResult, frames: tuple[int, ...]
+        ) -> at.UnicornTraceCapture:
+            base = by_effect[effect]
+            assert base is not None
+            hypo = lr.TraceRecord(
+                diagnostic_image_sha256=base.diagnostic_image_sha256,
+                workload_id=base.workload_id,
+                evidence_level="ordered",
+                sampling_method="unicorn_cortex_m7_block",
+                rate_hz=600_000_000,
+                lost_events=lr.LostEvents(),
+                symbols=base.symbols,
+                spans=(),
+                device_validated=False,
+                has_device_observation=False,
+                simulator_self_check_only=False,
+                control_flow_matched=False,
+                render_output_matched=False,
+                unknowns=("hypothetical_stream",),
+                windows=base.windows,
+                trace_source="armv7em_emulator",
+            )
+            f_recs = tuple(
+                at.FrameExecutionResult(
+                    frame=w.frame,
+                    window=w,
+                    step_count=10,
+                    return_value=0,
+                    branch_counts={},
+                    block_counts={},
+                    data_accesses=at.DataAccessSummary(),
+                    render_hash=hashlib.sha256(f"{effect}:{w.frame}".encode()).hexdigest(),
+                )
+                for w in base.windows
+            )
+            return at.UnicornTraceCapture(
+                effect=effect,
+                slot_index=slot_idx,
+                workload_id=base.workload_id,
+                trace=hypo,
+                frame_records=f_recs,
+                traced_frames=tuple(w.frame for w in base.windows),
+                warmup_frames=1,
+                wall_seconds=0.1,
+                flash_blocks_recorded=10,
+            )
+
+        def fake_rhash(
+            repo_root: Path,
+            port: str,
+            restore_image_dir: Path,
+            probe_build_dir: Path,
+            requests: list[tuple[int, str, tuple[int, ...]]],
+        ) -> dict[str, dict[str, Any]]:
+            obs: dict[str, dict[str, Any]] = {}
+            for _slot, eff, _frames in requests:
+                base = by_effect[eff]
+                assert base is not None
+                entry = {
+                    "source": "teensy40_hardware",
+                    "frames": {
+                        str(w.frame): {
+                            "render_hash": hashlib.sha256(f"{eff}:{w.frame}".encode()).hexdigest()
+                        }
+                        for w in base.windows
+                    },
+                }
+                obs[base.workload_id] = entry
+                obs[eff] = entry
+            return obs
+
+        hooks.trace_effect_fn = fake_unvalidated
+        hooks.render_hash_fn = fake_rhash
+        cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1,),
+            max_candidates=16,
+            shortlist_size=1,
+            dry_run=False,
+        )
+        out = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(out.exit_code, lp.EXIT_OK)
+        self.assertEqual(out.status, "done")
+        self.assertTrue((state_dir / "device_observations.json").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1802,6 +1802,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── dma_led_core.h          Pure double-buffer / transfer-length / stale-transfer math (host-testable)
 │   ├── hd107s_frame.h          HD107S protocol buffer + inline color correction (host-testable)
 │   ├── pov_segment_map.h       Pure segment index math (host-testable)
+│   ├── pov_render_hash_probe.h Diagnostic-only framebuffer SHA-256 probe for layout trace validation (`HS_RENDER_HASH_PROBE`)
 │   ├── pov_segment_frame.h     Segment-frame lifecycle: initial full-width prime, next-frame scheduling and clipping, opposite-half retention, publication when due or late
 │   ├── pov_segment_map.json    Segment→canvas golden emitted from that header; read by daydream's cross-check
 │   ├── device_effect.h         Foreground device effect construction
@@ -2093,6 +2094,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_search.py        Bounded seeded local Schema 1 search, finalist relink verifier and shortlist scorer
 │   ├── layout_qualify.py       Three-control interval regression checks, shortlist device selection and fresh acceptance
 │   ├── layout_pipeline.py      Checkpointed, restartable seven-stage orchestrator behind `just optimize-layout`
+│   ├── teensy_render_hash.py   Teensy 4.0 framebuffer SHA-256 probe driver for §4 layout trace validation
 │   ├── flash_layout.py         Offline CLI for flash trace capture, replay, search, selection and acceptance checks
 │   ├── phantasm_icache_model.json  Measured Teensy 4.0 Cortex-M7 I-cache replacement policy and refill costs
 │   ├── phantasm_layout.json    Ordered input exchanges for measured Phantasm draw paths

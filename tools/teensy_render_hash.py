@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Capture real Teensy 4.0 framebuffer SHA-256 digests for §4 trace validation."""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Mapping, Sequence
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+from typing import Any
+
+_RHASH_RE = re.compile(r"^RHASH\s+(\d+)\s+(\d+)\s+([0-9a-f]{64})$")
+_RDONE_RE = re.compile(r"^RDONE\s+(\d+)$")
+
+
+def _flash_dir(image_dir: Path, port: str, repo_root: Path) -> None:
+    env = os.environ.copy()
+    env["HS_TEENSY_PORT"] = str(port)
+    subprocess.run(
+        [
+            "bash",
+            "-lc",
+            (
+                "set -euo pipefail; "
+                "source tools/device_lock.sh; "
+                "source tools/teensy_flash.sh; "
+                "trap hs_device_release EXIT; "
+                "hs_device_acquire render_hash phantasm 300; "
+                f'hs_teensy_flash "{image_dir.as_posix()}"'
+            ),
+        ],
+        cwd=str(repo_root),
+        env=env,
+        check=True,
+    )
+
+
+def build_render_hash_probe(
+    repo_root: Path,
+    probe_build_dir: Path,
+) -> Path:
+    """Build the diagnostic `-D HS_RENDER_HASH_PROBE` image in an isolated build dir."""
+    probe_build_dir = probe_build_dir.resolve()
+    probe_build_dir.mkdir(parents=True, exist_ok=True)
+
+    # Ensure offline FastLED dependency is present in worktrees when needed.
+    libdeps_dst = repo_root / ".pio" / "libdeps" / "phantasm" / "FastLED"
+    if not libdeps_dst.is_dir():
+        for candidate in (
+            Path("C:/work/Holosphere/.pio/libdeps/phantasm/FastLED"),
+            repo_root.parent / "Holosphere" / ".pio" / "libdeps" / "phantasm" / "FastLED",
+        ):
+            if candidate.is_dir():
+                libdeps_dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(candidate, libdeps_dst)
+                break
+
+    env = os.environ.copy()
+    env["PLATFORMIO_BUILD_DIR"] = str(probe_build_dir)
+    existing_flags = env.get("PLATFORMIO_BUILD_FLAGS", "").strip()
+    env["PLATFORMIO_BUILD_FLAGS"] = (
+        f"{existing_flags} -D HS_RENDER_HASH_PROBE".strip()
+    )
+    subprocess.run(
+        ["pio", "run", "-e", "phantasm"],
+        cwd=str(repo_root),
+        env=env,
+        check=True,
+    )
+    out_dir = probe_build_dir / "phantasm"
+    if not (out_dir / "firmware.hex").is_file():
+        out_dir = probe_build_dir
+    if not (out_dir / "firmware.hex").is_file():
+        raise RuntimeError(f"render_hash probe build did not produce firmware.hex under {probe_build_dir}")
+    return out_dir
+
+
+def _open_serial(port: str, timeout_s: float = 20.0) -> Any:
+    import serial  # optional runtime dependency (pyserial)
+
+    deadline = time.monotonic() + timeout_s
+    last_err: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            return serial.Serial(port, baudrate=115200, timeout=1.0)
+        except Exception as exc:
+            last_err = exc
+            time.sleep(0.4)
+    raise RuntimeError(f"failed to open Teensy serial port {port}: {last_err}")
+
+
+def capture_device_render_hashes(
+    repo_root: Path,
+    *,
+    port: str,
+    restore_image_dir: Path,
+    probe_build_dir: Path,
+    requests: Sequence[tuple[int, str, Sequence[int]]],
+    segment: int = 0,
+    per_effect_timeout_s: float = 300.0,
+    stream: Any = None,
+) -> dict[str, dict[str, Any]]:
+    """Flash the render-hash probe on `port`, collect real Teensy SHA-256 digests,
+    and always restore `restore_image_dir` before returning.
+    """
+    out = stream if stream is not None else sys.stdout
+    probe_dir = build_render_hash_probe(repo_root, probe_build_dir)
+    observations: dict[str, dict[str, Any]] = {}
+
+    _flash_dir(probe_dir, port, repo_root)
+    try:
+        ser = _open_serial(port)
+        try:
+            # Wait for RHASH_READY banner (probing with Q\n).
+            ready = False
+            deadline = time.monotonic() + 15.0
+            while time.monotonic() < deadline:
+                ser.write(b"Q\n")
+                ser.flush()
+                raw = ser.readline().decode("utf-8", errors="replace").strip()
+                if "RHASH_READY" in raw:
+                    ready = True
+                    break
+            if not ready:
+                raise RuntimeError(f"Teensy on {port} did not answer RHASH_READY")
+
+            for pos, (slot_idx, effect_name, frames) in enumerate(requests, start=1):
+                live_frames = sorted({int(f) for f in frames if int(f) >= 2})
+                if not live_frames:
+                    continue
+                cmd = f"H {slot_idx} {','.join(str(f) for f in live_frames)}\n"
+                ser.write(cmd.encode("ascii"))
+                ser.flush()
+
+                frame_obs: dict[str, dict[str, Any]] = {}
+                t0 = time.perf_counter()
+                eff_deadline = time.monotonic() + per_effect_timeout_s
+                done = False
+                while time.monotonic() < eff_deadline:
+                    line = ser.readline().decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+                    m_hash = _RHASH_RE.match(line)
+                    if m_hash and int(m_hash.group(1)) == slot_idx:
+                        f_num = int(m_hash.group(2))
+                        frame_obs[str(f_num)] = {"render_hash": m_hash.group(3)}
+                        continue
+                    m_done = _RDONE_RE.match(line)
+                    if m_done and int(m_done.group(1)) == slot_idx:
+                        done = True
+                        break
+                    if line.startswith("RERR "):
+                        raise RuntimeError(f"Teensy render_hash probe error for {effect_name}: {line}")
+                if not done:
+                    raise RuntimeError(
+                        f"Timed out waiting for RDONE on {effect_name} (slot {slot_idx}) after {per_effect_timeout_s}s"
+                    )
+                entry = {
+                    "source": "teensy40_hardware",
+                    "frames": frame_obs,
+                }
+                observations[f"{effect_name}:s{segment}"] = entry
+                observations[effect_name] = entry
+                print(
+                    f"[rhash {pos}/{len(requests)}] {effect_name} frames={live_frames} "
+                    f"wall={time.perf_counter() - t0:.2f}s hashes={len(frame_obs)}",
+                    file=out,
+                )
+        finally:
+            ser.close()
+    finally:
+        if (restore_image_dir / "firmware.hex").is_file():
+            _flash_dir(restore_image_dir, port, repo_root)
+
+    return observations
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", default="COM3")
+    parser.add_argument("--restore-image", type=Path, required=True)
+    parser.add_argument("--probe-build-dir", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument(
+        "--request",
+        action="append",
+        required=True,
+        help="Format: <slot>:<effect>:<f1,f2,...>",
+    )
+    args = parser.parse_args(argv)
+
+    reqs: list[tuple[int, str, list[int]]] = []
+    for item in args.request:
+        slot_s, eff, frames_s = item.split(":", 2)
+        reqs.append((int(slot_s), eff, [int(x) for x in frames_s.split(",") if x.strip()]))
+
+    obs: Mapping[str, Any] = capture_device_render_hashes(
+        args.repo_root.resolve(),
+        port=args.port,
+        restore_image_dir=args.restore_image.resolve(),
+        probe_build_dir=args.probe_build_dir.resolve(),
+        requests=reqs,
+    )
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(obs, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

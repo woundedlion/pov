@@ -35,6 +35,9 @@
 #pragma once
 #include "hardware/pov_segment_map.h"
 #include "hardware/pov_segment_frame.h"
+#ifdef HS_RENDER_HASH_PROBE
+#include "hardware/pov_render_hash_probe.h"
+#endif
 #include "hardware/pov_sync.h"
 #include "hardware/pov_handoff.h"
 #include "hardware/pov_submit_gate.h"
@@ -365,6 +368,117 @@ public:
       }
     }
   }
+
+#ifdef HS_RENDER_HASH_PROBE
+  /**
+   * @brief Diagnostic-only serial server that computes real Teensy 4.0 SHA-256
+   *        framebuffer digests for requested `(slot, frames)` pairs.
+   * @tparam R Roster length.
+   * @param factories Playlist constructors.
+   * @param stable_effect_seeds Stable RNG seed table.
+   */
+  template <int R>
+  [[noreturn]] HS_FLASH_MEMBER static void
+  run_render_hash_probe(const EffectFactory (&factories)[R],
+                        const uint64_t (*stable_effect_seeds)[R] = nullptr) {
+    constexpr size_t FRAME_BYTES = static_cast<size_t>(CANVAS_W) *
+                                   static_cast<size_t>(ROWS) * sizeof(Pixel);
+    Serial.print("RHASH_READY rows=");
+    Serial.print(R);
+    Serial.print(" bytes=");
+    Serial.println(static_cast<unsigned long>(FRAME_BYTES));
+
+    char line[256];
+    size_t pos = 0;
+    for (;;) {
+      const int ch = Serial.read();
+      if (ch < 0) {
+        delay(1);
+        continue;
+      }
+      if (ch == '\r')
+        continue;
+      if (ch != '\n') {
+        if (pos + 1 < sizeof(line))
+          line[pos++] = static_cast<char>(ch);
+        continue;
+      }
+      line[pos] = '\0';
+      pos = 0;
+      if (line[0] == 'Q') {
+        Serial.println("RHASH_READY");
+        continue;
+      }
+      if (line[0] != 'H' || line[1] != ' ')
+        continue;
+
+      char *cursor = line + 2;
+      const long slot = std::strtol(cursor, &cursor, 10);
+      if (slot < 0 || slot >= R) {
+        Serial.print("RERR bad_slot ");
+        Serial.println(slot);
+        continue;
+      }
+
+      uint32_t targets[32];
+      int target_count = 0;
+      uint32_t max_frame = 0;
+      while (*cursor != '\0' && target_count < 32) {
+        while (*cursor == ' ' || *cursor == ',')
+          ++cursor;
+        if (*cursor == '\0')
+          break;
+        char *next = cursor;
+        const unsigned long val = std::strtoul(cursor, &next, 10);
+        if (next == cursor)
+          break;
+        cursor = next;
+        if (val >= 2) {
+          targets[target_count++] = static_cast<uint32_t>(val);
+          if (val > max_frame)
+            max_frame = static_cast<uint32_t>(val);
+        }
+      }
+      if (target_count == 0) {
+        Serial.print("RDONE ");
+        Serial.println(slot);
+        continue;
+      }
+
+      hs::seed_effect_stream(stable_effect_seeds
+                                 ? (*stable_effect_seeds)[slot]
+                                 : hs::epoch_seed(static_cast<uint32_t>(slot)));
+      Effect *cur = factories[slot]();
+      validate_show_effect(cur);
+      cur->set_presentation_interval(
+          pov::segment_presentation_interval(1, RPM));
+      pov::prime_segment_frame(*cur,
+                               pov::segment_clip(segment, true, S, N, CANVAS_W),
+                               prepare_segment_clip);
+
+      for (uint32_t frame = 2; frame <= max_frame; ++frame) {
+        cur->advance_display();
+        const uint32_t win_idx = frame - 2u;
+        const bool arm_a_left = (win_idx & 1u) == 0u;
+        handoff.set_probe_window(pov::DisplayWindow{win_idx, arm_a_left});
+        cur->draw_frame();
+        cur->advance_display();
+        for (int ti = 0; ti < target_count; ++ti) {
+          if (targets[ti] == frame) {
+            pov::probe::print_frame_hash(
+                static_cast<int>(slot), frame,
+                reinterpret_cast<const uint8_t *>(cur->display_buffer()),
+                FRAME_BYTES);
+            break;
+          }
+        }
+      }
+      delete cur;
+      Serial.print("RDONE ");
+      Serial.println(slot);
+    }
+  }
+#endif
 
 private:
   /** @brief Checks the segmented driver's effect geometry contract.

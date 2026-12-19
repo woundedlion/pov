@@ -132,6 +132,11 @@ public:
     return consumed_gen.load(std::memory_order_relaxed) == gen;
   }
 
+#ifdef HS_RENDER_HASH_PROBE
+  /** @brief Diagnostic-only window override for offline framebuffer hashing. */
+  void set_probe_window(DisplayWindow window) { publish_window(window); }
+#endif
+
   // ── ISR side ───────────────────────────────────────────────────────────
 
   /**
