@@ -183,7 +183,7 @@ const INTERPOLATION_KINDS = new Set([
   'NORMALIZED_LINEAR',
   'MIXED_ENUM',
 ]);
-const SEGUE_KINDS = new Set(['SNAP', 'LERP', 'FADE', 'COLLAPSE', 'CRUMBLE', 'MELT']);
+const SEGUE_KINDS = new Set(['SNAP', 'LERP', 'FADE', 'COLLAPSE', 'CRUMBLE', 'MELT', 'CIRCLE']);
 const polarSegue = segue => segue === 'CRUMBLE' || segue === 'MELT';
 const easingCurves = {
   LINEAR: t => t,
@@ -1730,6 +1730,12 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
     };
   }
   const eased = segue === 'SNAP' ? raw : applyEasing(edge.easing, raw);
+  if (segue === 'CIRCLE') {
+    return {
+      ...sample, adopted: evaluation === edge.duration, easing: edge.easing, eased_progress: eased,
+      opacity: 1, height_scale: 1, values: { ...(evaluation === 0 ? from : to) },
+    };
+  }
   if (segue !== 'LERP') {
     const adopted = segue === 'SNAP' ? raw > 0 : eased >= 0.5;
     const envelope = Math.fround(Math.abs(1 - 2 * eased));
@@ -1847,6 +1853,8 @@ export function promotionDepartureDiagnostics(bank, presetId, descriptor) {
     const issue = departureIssue(edge);
     if (issue) add(issue.code, issue.message);
     if (segue === 'SNAP' || edge.duration === 0) continue;
+    if (segue === 'CIRCLE')
+      add('WORKBENCH_ONLY_SEGUE', 'Circle is available only in the editable Shader Workbench');
     const tiling = descriptor.chain.find(slot => slot.operator === TILING_OPERATOR && !slot.source_morph);
     if (segue === 'LERP' && tiling) {
       const solid = id => bank.presets.find(preset => preset.preset_id === id)?.values[`${tiling.label}.solid`];

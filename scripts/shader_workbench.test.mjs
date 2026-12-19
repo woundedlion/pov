@@ -1520,7 +1520,7 @@ test('authored segues round-trip and switch endpoints without blending parameter
 });
 
 test('timed policies resolve outgoing motion without writing defaults into the bank', () => {
-  for (const segue of ['LERP', 'FADE', 'COLLAPSE', 'CRUMBLE', 'MELT']) {
+  for (const segue of ['LERP', 'FADE', 'COLLAPSE', 'CRUMBLE', 'MELT', 'CIRCLE']) {
     const document = example();
     const { descriptor, preset_bank: bank } = document;
     const edge = bank.edges[0];
@@ -1566,6 +1566,24 @@ test('all engine easing curves are bounded and selectable on timed preset edges'
   }
   assert.equal(applyEasing('EASE_OUT_ELASTIC', 0.125), 1);
   assert.equal(applyEasing('EASE_IN_CUBIC', 0.25), 1 / 64);
+});
+
+test('circle primes the source then supplies intact target parameters for the expanding cap', () => {
+  const document = example();
+  const { descriptor, preset_bank: bank } = document;
+  const edge = bank.edges[0];
+  Object.assign(edge, { segue: 'CIRCLE', duration: 80, easing: 'EASE_IN_SIN' });
+  const sample = step => evaluateTransition(descriptor, bank, edge.from, edge.to, step, CATALOG);
+  assert.deepEqual(sample(0).values, bank.presets[0].values);
+  for (const step of [1, 40, 79, 80]) {
+    const frame = sample(step);
+    assert.equal(frame.adopted, step === 80);
+    assert.equal(frame.easing, edge.easing);
+    assert.equal(frame.opacity, 1);
+    assert.equal(frame.height_scale, 1);
+    assert.deepEqual(frame.values, bank.presets[1].values);
+  }
+  assert.ok(promotionDiagnostics(document, { catalog: CATALOG }).some(issue => issue.code === 'WORKBENCH_ONLY_SEGUE'));
 });
 
 test('polar evaluation hands off on the clear step for live and frozen motion', () => {

@@ -10,6 +10,7 @@
 #if HS_ENABLE_CHAIN_INTERPRETER
 
 #include <bit>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -73,7 +74,7 @@ struct ShaderChainColorMorphWrite {
 /** @brief A sampled timed departure in the editable preset transport. */
 struct ShaderChainDeparture {
   /// Visual transform selected on the outgoing edge.
-  enum class Kind { LERP, FADE, COLLAPSE, CRUMBLE, MELT };
+  enum class Kind { LERP, FADE, COLLAPSE, CRUMBLE, MELT, CIRCLE };
   Kind kind = Kind::LERP;  ///< Sampled policy.
   uint32_t seed = 0;       ///< Stable hash of the edge endpoints.
   float control = 0.0f;    ///< Crumble noise or Melt viscosity.
@@ -85,7 +86,7 @@ struct ShaderChainDeparture {
   bool hold = false;    ///< Keep the final evaluation still during a seek.
 
   EasingFn easing =
-      math::ease_linear; ///< Displacement curve for the polar phase.
+      math::ease_linear; ///< Curve for polar descent or circle radius.
 
   /// @return Whether this edge drains toward the south pole.
   bool polar() const { return kind == Kind::CRUMBLE || kind == Kind::MELT; }
@@ -103,6 +104,325 @@ struct ShaderChainDeparture {
   }
 };
 
+/** @brief One independently animated preset in the Shader Workbench. */
+class ShaderChainEndpoint {
+  template <int, int> friend class ShaderChain;
+  friend struct ::hs_test::shader_chain_tests::ShaderChainWhiteBox;
+
+  using ModulationParams = Pullback::Interp::Op::ModulationParams;
+  using PaletteParams = Pullback::Interp::Op::GeneratedPaletteParams;
+  using PaletteMode = Pullback::Interp::Op::PaletteMode;
+  using PaletteType = Pullback::Interp::Op::PaletteType;
+
+  static bool is_modulation(const Pullback::Interp::ChainProgram::ChainOp &op) {
+    return op.op->runtime.modulation_key != nullptr;
+  }
+
+  static ModulationParams &modulation_params(void *block) {
+    return *static_cast<ModulationParams *>(block);
+  }
+
+  const ModulationParams &modulation_params(size_t index) const {
+    return *reinterpret_cast<const ModulationParams *>(
+        program.param_block(index));
+  }
+
+  static constexpr size_t MAX_MODULATION_LAYERS =
+      Pullback::Interp::MAX_CHAIN_PARAMS /
+      Pullback::Interp::Op::ModulationParams::EXTRA_SCHEMA.size();
+
+  struct LayerMorph {
+    ModulationParams spatial;
+    Pullback::Interp::ModulationMorph blend;
+  };
+
+  struct PaletteMorph {
+    PaletteParams from, to;
+    float mix;
+  };
+
+  struct LayerResources {
+    std::optional<LayerMorph> morph;
+    std::array<char, Pullback::Interp::MAX_INSTANCE_ID + 1> name{};
+    std::string_view key;
+    bool used = false;
+    Pullback::Modulation::BakedResources<> modulation;
+    Pullback::Modulation::Prepared previous;
+    std::array<int8_t, Pattern::SphereLutView::SIZE> previous_pattern{};
+  };
+
+  /** @brief Engine-owned shared resources the FrameContext borrows. */
+  struct Resources {
+    std::array<Pixel, HueRotationLutView::SIZE> hue_rotation_lut{};
+    HueRotationGamutMask hue_rotation_gamut;
+    std::array<LayerResources, MAX_MODULATION_LAYERS> layers;
+    std::array<Pullback::Interp::ModulationMorph, MAX_MODULATION_LAYERS> morphs,
+        previous_morphs;
+    std::array<Pullback::Modulation::Endpoint, MAX_MODULATION_LAYERS> endpoints;
+    std::array<Pullback::Modulation::Endpoint, MAX_MODULATION_LAYERS>
+        previous_endpoints;
+    Spacetime::FrameHistory<Pullback::Interp::FrameContext> context;
+    BakedPaletteStorage previous_palette;
+    AuthoredPaletteResources palette_selection;
+    std::optional<PaletteMorph> palette_morph;
+    AuthoredPaletteResources palette_to;
+    BakedPaletteStorage palette_blend;
+    bool palette_blend_baked = false;
+    std::array<Pixel, HueRotationLutView::SIZE> previous_hue_rotation{};
+    HueRotationGamutMask previous_hue_rotation_gamut;
+  };
+
+  /** @brief The committed program's colorize entry. */
+  struct ColorizeTap {
+    int index = -1;
+    const Pullback::Interp::Op::GeneratedPaletteParams *params = nullptr;
+  };
+
+  LayerResources &modulation_resources(std::string_view key) {
+    for (auto &layer : resources->layers)
+      if (layer.used && layer.key == key)
+        return layer;
+    for (auto &layer : resources->layers)
+      if (!layer.used) {
+        layer.used = true;
+        std::copy(key.begin(), key.end(), layer.name.begin());
+        layer.name[key.size()] = '\0';
+        layer.key = std::string_view(layer.name.data(), key.size());
+        layer.modulation.reset();
+        return layer;
+      }
+    HS_CHECK(false, "ShaderChain: modulation resource capacity exceeded");
+    return resources->layers[0];
+  }
+
+  Pullback::Interp::ChainProgram program;
+  /** Refreshed on every commit; the param block it points at stays put until
+      the next compile. */
+  ColorizeTap colorize;
+  Resources *resources = nullptr;
+  GeneratedPaletteBank generated_palettes;
+
+  static constexpr float DEFAULT_CHROMA =
+      Pullback::Color::ColorParams{}.palette_chroma;
+
+  Arena &arena;
+  float sample_radius;
+
+  ShaderChainEndpoint(Arena &storage, float radius)
+      : arena(storage), sample_radius(radius) {}
+
+  void init_endpoint() {
+    resources = arena.make<Resources>();
+    static_assert(
+        Pullback::Interp::CHAIN_ARENA_BYTES % sizeof(std::max_align_t) == 0);
+    uint8_t *block_a = allocate_chain_block();
+    uint8_t *block_b = allocate_chain_block();
+    program.bind_storage(block_a, block_b);
+    program.bind_temporal_storage(
+        {allocate_chain_block(), Pullback::Interp::CHAIN_ARENA_BYTES},
+        {allocate_chain_block(), Pullback::Interp::CHAIN_ARENA_BYTES});
+    generated_palettes.init(arena, DEFAULT_CHROMA, math::ease_in_out_sin);
+  }
+
+  uint8_t *allocate_chain_block() {
+    return reinterpret_cast<uint8_t *>(arena.allocate_n<std::max_align_t>(
+        Pullback::Interp::CHAIN_ARENA_BYTES / sizeof(std::max_align_t)));
+  }
+
+  ColorizeTap find_colorize_tap() {
+    const auto ops = program.ops();
+    for (size_t index = ops.size(); index-- > 0;)
+      if (std::string_view(ops[index].op->operator_id) ==
+          Pullback::Interp::Op::ColorizeGeneratedPaletteV4::ID)
+        return {static_cast<int>(index),
+                reinterpret_cast<const Pullback::Interp::Op::
+                                     ColorizeGeneratedPaletteV4::Params *>(
+                    program.param_block(index))};
+    HS_CHECK(false, "ShaderChain: compiled program has no colorize entry");
+    return {};
+  }
+
+  void advance_clocks() {
+    program.advance([&](size_t index, const void *params) -> const void * {
+      const auto &op = program.ops()[index];
+      if (is_modulation(op)) {
+        const auto &layer = modulation_resources(op.instance);
+        if (layer.morph)
+          return &layer.morph->spatial;
+      }
+      return params;
+    });
+    update_palette(true);
+  }
+
+  void update_palette(bool advance) {
+    float chroma = colorize.params->palette_chroma;
+    float cycle_speed = colorize.params->palette_cycle_speed;
+    const auto *journey = colorize.params;
+    auto mode = static_cast<PaletteMode>(colorize.params->palette_mode);
+    std::optional<PaletteMode> second_mode;
+    if (const auto &morph = resources->palette_morph) {
+      const bool from_cycling = morph->mix < 1.0f && uses_cycle(morph->from);
+      const bool to_cycling = morph->mix > 0.0f && uses_cycle(morph->to);
+      if (from_cycling)
+        mode = static_cast<PaletteMode>(morph->from.palette_mode);
+      if (from_cycling && mode == PaletteMode::JOURNEY)
+        journey = &morph->from;
+      else if (to_cycling && static_cast<PaletteMode>(morph->to.palette_mode) ==
+                                 PaletteMode::JOURNEY)
+        journey = &morph->to;
+      if (from_cycling != to_cycling) {
+        chroma = from_cycling ? morph->from.palette_chroma
+                              : morph->to.palette_chroma;
+        cycle_speed = from_cycling ? morph->from.palette_cycle_speed
+                                   : morph->to.palette_cycle_speed;
+      }
+      if (to_cycling) {
+        const auto to_mode = static_cast<PaletteMode>(morph->to.palette_mode);
+        if (from_cycling)
+          second_mode = to_mode;
+        else
+          mode = to_mode;
+      }
+    }
+    generated_palettes.set_chroma(chroma, journey->palette_diversity,
+                                  journey->palette_contrast);
+    if (advance)
+      generated_palettes.step(mode, second_mode, cycle_speed);
+  }
+
+  static bool uses_cycle(const PaletteParams &params) {
+    return params.palette_type ==
+           static_cast<uint8_t>(PaletteType::CYCLING_GENERATED);
+  }
+
+  const BakedPalette &selected_palette(const PaletteParams &params,
+                                       AuthoredPaletteResources &storage) {
+    if (uses_cycle(params))
+      return generated_palettes.palette(
+          static_cast<PaletteMode>(params.palette_mode));
+    return storage.prepare(arena, params, params.palette_chroma);
+  }
+
+  const BakedPalette &blended_palette(const PaletteMorph &morph) {
+    if (morph.mix == 0.0f)
+      return selected_palette(morph.from, resources->palette_selection);
+    if (morph.mix == 1.0f)
+      return selected_palette(morph.to, resources->palette_selection);
+    const auto &from =
+        selected_palette(morph.from, resources->palette_selection);
+    const auto &to = selected_palette(morph.to, resources->palette_to);
+    if (!resources->palette_blend_baked) {
+      resources->palette_blend.bake_blend(arena, from, to, morph.mix);
+      resources->palette_blend_baked = true;
+    } else
+      resources->palette_blend.rebake_crossfade(from, to, morph.mix);
+    return resources->palette_blend.view();
+  }
+
+  /** @brief Builds the per-frame snapshot, baking hue LUTs when active. */
+  Pullback::Interp::FrameContext make_frame_context(const ColorizeTap &tap) {
+    Pullback::Interp::FrameContext ctx;
+    ctx.angular_sample_radius = sample_radius;
+    ctx.palettes = {&generated_palettes.palette(PaletteMode::TRIADIC),
+                    &generated_palettes.palette(PaletteMode::COMPLEMENTARY),
+                    &generated_palettes.palette(PaletteMode::ANALOGOUS),
+                    &generated_palettes.palette(PaletteMode::JOURNEY)};
+    if (const auto &morph = resources->palette_morph)
+      ctx.palettes.fill(&blended_palette(*morph));
+    else if (!uses_cycle(*tap.params))
+      ctx.palettes[tap.params->palette_mode] =
+          &selected_palette(*tap.params, resources->palette_selection);
+    size_t count = 0;
+    size_t morph_count = 0;
+    bool hue_active = false;
+    const auto ops = program.ops();
+    for (size_t index = 0; index < ops.size(); ++index) {
+      const auto key = ops[index].op->runtime.modulation_key;
+      if (!is_modulation(ops[index]))
+        continue;
+      const auto &params = modulation_params(index);
+      auto &clock = *static_cast<Pullback::Interp::Op::ModulationClockState *>(
+          program.state_block(index));
+      auto &layer = modulation_resources(key(&clock));
+      const auto &recipe =
+          layer.morph ? layer.morph->spatial.modulation : params.modulation;
+      Pullback::Modulation::synchronize(clock.modulation, recipe);
+      HS_CHECK(count < MAX_MODULATION_LAYERS,
+               "ShaderChain: modulation endpoint capacity exceeded");
+      const Pullback::Modulation::Prepared *prepared = nullptr;
+      if (recipe.source != Pattern::SourceKind::DISPLACEMENT)
+        prepared = &layer.modulation.prepare(recipe, clock.modulation);
+      resources->endpoints[count++] = {layer.key, prepared};
+      if (layer.morph) {
+        const auto &blend = layer.morph->blend;
+        resources->morphs[morph_count++] = blend;
+        hue_active |=
+            blend.from.kind == ColorModulation::Mechanic::HUE_ROTATION &&
+            (blend.from.amount != 0.0f || blend.to.amount != 0.0f);
+      }
+      hue_active |= params.modulation.enabled &&
+                    params.modulation.mechanic.kind ==
+                        ColorModulation::Mechanic::HUE_ROTATION &&
+                    params.modulation.mechanic.amount != 0.0f;
+    }
+    ctx.modulations = std::span(resources->endpoints).first(count);
+    ctx.modulation_morphs = std::span(resources->morphs).first(morph_count);
+    if (hue_active) {
+      const size_t palette_index = tap.params->palette_mode;
+      prepare_hue_rotation_lut(std::span<Pixel, HueRotationLutView::SIZE>(
+                                   resources->hue_rotation_lut),
+                               *ctx.palettes[palette_index],
+                               &resources->hue_rotation_gamut);
+      ctx.hue_rotation_lut = resources->hue_rotation_lut.data();
+      ctx.hue_rotation_gamut = &resources->hue_rotation_gamut;
+    }
+    return ctx;
+  }
+
+  /**
+   * @brief Retains this frame's params, operator state, palette and hue
+   *        tables as the previous endpoint.
+   * @param ctx Frame context the frame was drawn with.
+   */
+  void capture_history(const Pullback::Interp::FrameContext &ctx) {
+    program.capture_history();
+    Pullback::Interp::FrameContext previous = ctx;
+    // The retained colorize stage reads a single baked endpoint, including during morphs.
+    const auto &selected = *ctx.palettes[colorize.params->palette_mode];
+    auto &copy = resources->previous_palette;
+    if (resources->context.initialized)
+      copy.rebake_copy(selected);
+    else
+      copy.clone_from(selected, arena);
+    previous.palettes.fill(&copy.view());
+    if (ctx.hue_rotation_lut != nullptr) {
+      std::copy_n(ctx.hue_rotation_lut, resources->previous_hue_rotation.size(),
+                  resources->previous_hue_rotation.data());
+      previous.hue_rotation_lut = resources->previous_hue_rotation.data();
+      if (ctx.hue_rotation_gamut) {
+        resources->previous_hue_rotation_gamut = *ctx.hue_rotation_gamut;
+        previous.hue_rotation_gamut = &resources->previous_hue_rotation_gamut;
+      }
+    }
+    for (size_t index = 0; index < ctx.modulations.size(); ++index) {
+      const auto &endpoint = ctx.modulations[index];
+      auto &layer = modulation_resources(endpoint.key);
+      resources->previous_endpoints[index] = {
+          endpoint.key,
+          Pullback::Modulation::retain(endpoint.prepared, layer.previous,
+                                       layer.previous_pattern)};
+    }
+    previous.modulations =
+        std::span(resources->previous_endpoints).first(ctx.modulations.size());
+    std::copy(ctx.modulation_morphs.begin(), ctx.modulation_morphs.end(),
+              resources->previous_morphs.begin());
+    previous.modulation_morphs = std::span(resources->previous_morphs)
+                                     .first(ctx.modulation_morphs.size());
+    resources->context.capture(previous);
+  }
+};
+
 /**
  * @brief Stage-program interpreter effect over the pullback operator table.
  * @tparam W Canvas width in pixels.
@@ -111,7 +431,8 @@ struct ShaderChainDeparture {
  * borrows, and the dynamic parameter schema. Presets belong to the document
  * layer.
  */
-template <int W, int H> class ShaderChain : public Effect {
+template <int W, int H>
+class ShaderChain : public Effect, private ShaderChainEndpoint {
 public:
   /// Machine/display identity and compatibility keys.
   static constexpr hs::EffectIdentity EFFECT_IDENTITY =
@@ -127,7 +448,11 @@ public:
   using ChainStatus = Pullback::Interp::ChainStatus;
 
   /// Enables POV column strobing.
-  ShaderChain() : Effect(W, H, {.strobe = true}) {}
+  ShaderChain()
+      : Effect(W, H, {.strobe = true}),
+        ShaderChainEndpoint(persistent_arena,
+                            0.125f * std::min(math::RADIANS_PER_COLUMN<W>,
+                                              math::RADIANS_PER_ROW<H>)) {}
 
   /** @brief Allocates chain storage and color resources, compiles the default
       chain, and registers its parameters. */
@@ -135,21 +460,10 @@ public:
     use_parameter_storage(persistent_arena,
                           persistent_arena.allocate_n<ParamDef>(PARAM_CAPACITY),
                           PARAM_CAPACITY);
-    resources = persistent_arena.make<Resources>();
-    static_assert(
-        Pullback::Interp::CHAIN_ARENA_BYTES % sizeof(std::max_align_t) == 0);
-    uint8_t *block_a = allocate_chain_block();
-    uint8_t *block_b = allocate_chain_block();
-    program.bind_storage(block_a, block_b);
-    program.bind_temporal_storage(
-        {allocate_chain_block(), Pullback::Interp::CHAIN_ARENA_BYTES},
-        {allocate_chain_block(), Pullback::Interp::CHAIN_ARENA_BYTES});
+    init_endpoint();
 #if HS_ENABLE_PARAM_GUI_BRIDGE
     candidates = persistent_arena.allocate_n<ParameterCandidates>(1)->blocks;
 #endif
-
-    generated_palettes.init(persistent_arena, DEFAULT_CHROMA,
-                            math::ease_in_out_sin);
 
     const ChainRefusal refusal = set_chain(
         std::span<const ChainEntryRequest>(SHADER_CHAIN_DEFAULT_CHAIN));
@@ -228,60 +542,12 @@ public:
    * @return APPLIED on commit; otherwise the refusal, with prior state kept.
    */
   ChainSnapshotRestoreResult restore_snapshot(const ChainSnapshot &snapshot) {
-    using Result = ChainSnapshotRestoreResult;
-    using namespace Pullback::Interp;
-    if (!ChainSnapshot::supports(snapshot.schema_version))
-      return Result::UNSUPPORTED_VERSION;
-    if (snapshot.chain.empty() || snapshot.chain.size() > MAX_CHAIN_OPS ||
-        snapshot.parameters.size() > MAX_CHAIN_PARAMS ||
-        snapshot.modulation.size() > MAX_CHAIN_OPS ||
-        (snapshot.runtime && snapshot.runtime->size() > MAX_CHAIN_OPS))
-      return Result::INVALID_LENGTH;
-    if (snapshot.palette_bank &&
-        !GeneratedPaletteBank::valid_snapshot(*snapshot.palette_bank))
-      return Result::INVALID_VALUE;
-    ChainEntryRequest requests[MAX_CHAIN_OPS];
-    for (size_t index = 0; index < snapshot.chain.size(); ++index)
-      requests[index] = {snapshot.chain[index].instance,
-                         snapshot.chain[index].operator_id};
-    const auto refusal = program.compile(
-        std::span<const ChainEntryRequest>(requests, snapshot.chain.size()),
-        [&](std::span<const ChainProgram::ChainOp> ops, uint8_t *base) {
-          if (!apply_snapshot_parameters(ops, base, snapshot))
-            return false;
-          if (plane_bound_overflow(ops, [&](size_t index) {
-                return static_cast<const void *>(base +
-                                                 ops[index].param_offset);
-              }) >= 0)
-            return false;
-          size_t runtime_count = 0;
-          size_t modulation_count = 0;
-          for (size_t index = 0; index < ops.size(); ++index)
-            if (!apply_snapshot_instance(ops, index, base, snapshot,
-                                         runtime_count, modulation_count))
-              return false;
-          return modulation_count == snapshot.modulation.size() &&
-                 (!snapshot.runtime ||
-                  runtime_count == snapshot.runtime->size());
-        },
-        false);
-    if (refusal.code != ChainStatus::OK)
-      return refusal.code == ChainStatus::MALFORMED_PAYLOAD
-                 ? Result::INVALID_VALUE
-                 : Result::INVALID_CHAIN;
+    const auto result = restore_endpoint(*this, snapshot);
+    if (result != ChainSnapshotRestoreResult::APPLIED)
+      return result;
     program_committed();
-    GeneratedPaletteBank::Snapshot palette;
-    palette.chroma = colorize.params->palette_chroma;
-    palette.hues.fill(GeneratedPaletteBank::HUE_STEP);
-    generated_palettes.restore_snapshot(snapshot.palette_bank.value_or(palette),
-                                        colorize.params->palette_diversity,
-                                        colorize.params->palette_contrast);
-    for (auto &layer : resources->layers) {
-      layer.used = false;
-      layer.modulation.reset();
-    }
     setAnimationsPaused(snapshot.animations_paused);
-    return Result::APPLIED;
+    return ChainSnapshotRestoreResult::APPLIED;
   }
 
   /**
@@ -315,8 +581,10 @@ public:
             canvas, [&](int) { return ChainShader{&program, &ctx}; }, rows);
       }
     };
-    if (const float t = departure.descent();
-        departure.polar() && (departure.adopted ? t < 1.0f : t > 0.0f)) {
+    if (outgoing) {
+      draw_circle(canvas, ctx, temporal);
+    } else if (const float t = departure.descent();
+               departure.polar() && (departure.adopted ? t < 1.0f : t > 0.0f)) {
       canvas.fill_display_clip(Pixel{});
       if (departure.kind == ShaderChainDeparture::Kind::MELT)
         mapped(Scan::MeltRows<W, H>(t, departure.control, departure.seed,
@@ -488,7 +756,8 @@ public:
       if (overflows(source_to))
         return refuse_endpoint(morph->to);
     }
-    select_evaluation(edge);
+    if (!select_evaluation(edge))
+      return ParamSetResult::INADMISSIBLE;
     for (size_t index = 0; index < ops.size(); ++index)
       std::memcpy(program.param_block(index), candidates[index],
                   ops[index].op->runtime.param.size);
@@ -623,22 +892,80 @@ public:
 #endif
 
 private:
-  using ModulationParams = Pullback::Interp::Op::ModulationParams;
-  using PaletteParams = Pullback::Interp::Op::GeneratedPaletteParams;
-  using PaletteMode = Pullback::Interp::Op::PaletteMode;
-  using PaletteType = Pullback::Interp::Op::PaletteType;
+  static constexpr size_t ENDPOINT_BYTES =
+      sizeof(Resources) + alignof(Resources) +
+      4 * (Pullback::Interp::CHAIN_ARENA_BYTES + alignof(std::max_align_t)) +
+      4 * BakedPalette::required_arena_bytes() +
+      GeneratedPaletteBank::required_arena_bytes();
 
-  static bool is_modulation(const Pullback::Interp::ChainProgram::ChainOp &op) {
-    return op.op->runtime.modulation_key != nullptr;
-  }
+  struct Outgoing {
+    alignas(std::max_align_t) uint8_t bytes[ENDPOINT_BYTES];
+    Arena storage{bytes, sizeof(bytes)};
+    ShaderChainEndpoint endpoint;
 
-  static ModulationParams &modulation_params(void *block) {
-    return *static_cast<ModulationParams *>(block);
-  }
+    explicit Outgoing(float radius) : endpoint(storage, radius) {
+      endpoint.init_endpoint();
+    }
+  };
+  std::unique_ptr<Outgoing> outgoing;
 
-  const ModulationParams &modulation_params(size_t index) const {
-    return *reinterpret_cast<const ModulationParams *>(
-        program.param_block(index));
+  static ChainSnapshotRestoreResult
+  restore_endpoint(ShaderChainEndpoint &endpoint,
+                   const ChainSnapshot &snapshot) {
+    using Result = ChainSnapshotRestoreResult;
+    using namespace Pullback::Interp;
+    if (!ChainSnapshot::supports(snapshot.schema_version))
+      return Result::UNSUPPORTED_VERSION;
+    if (snapshot.chain.empty() || snapshot.chain.size() > MAX_CHAIN_OPS ||
+        snapshot.parameters.size() > MAX_CHAIN_PARAMS ||
+        snapshot.modulation.size() > MAX_CHAIN_OPS ||
+        (snapshot.runtime && snapshot.runtime->size() > MAX_CHAIN_OPS))
+      return Result::INVALID_LENGTH;
+    if (snapshot.palette_bank &&
+        !GeneratedPaletteBank::valid_snapshot(*snapshot.palette_bank))
+      return Result::INVALID_VALUE;
+    ChainEntryRequest requests[MAX_CHAIN_OPS];
+    for (size_t index = 0; index < snapshot.chain.size(); ++index)
+      requests[index] = {snapshot.chain[index].instance,
+                         snapshot.chain[index].operator_id};
+    const auto refusal = endpoint.program.compile(
+        std::span<const ChainEntryRequest>(requests, snapshot.chain.size()),
+        [&](std::span<const ChainProgram::ChainOp> ops, uint8_t *base) {
+          if (!apply_snapshot_parameters(ops, base, snapshot))
+            return false;
+          if (plane_bound_overflow(ops, [&](size_t index) {
+                return static_cast<const void *>(base +
+                                                 ops[index].param_offset);
+              }) >= 0)
+            return false;
+          size_t runtime_count = 0;
+          size_t modulation_count = 0;
+          for (size_t index = 0; index < ops.size(); ++index)
+            if (!apply_snapshot_instance(ops, index, base, snapshot,
+                                         runtime_count, modulation_count))
+              return false;
+          return modulation_count == snapshot.modulation.size() &&
+                 (!snapshot.runtime ||
+                  runtime_count == snapshot.runtime->size());
+        },
+        false);
+    if (refusal.code != ChainStatus::OK)
+      return refusal.code == ChainStatus::MALFORMED_PAYLOAD
+                 ? Result::INVALID_VALUE
+                 : Result::INVALID_CHAIN;
+    endpoint.colorize = endpoint.find_colorize_tap();
+    GeneratedPaletteBank::Snapshot palette;
+    palette.chroma = endpoint.colorize.params->palette_chroma;
+    palette.hues.fill(GeneratedPaletteBank::HUE_STEP);
+    endpoint.generated_palettes.restore_snapshot(
+        snapshot.palette_bank.value_or(palette),
+        endpoint.colorize.params->palette_diversity,
+        endpoint.colorize.params->palette_contrast);
+    for (auto &layer : endpoint.resources->layers) {
+      layer.used = false;
+      layer.modulation.reset();
+    }
+    return Result::APPLIED;
   }
 
   template <typename Entry>
@@ -749,12 +1076,6 @@ private:
                                 op.runtime.param_address(params, field), value);
   }
 
-  uint8_t *allocate_chain_block() {
-    return reinterpret_cast<uint8_t *>(
-        persistent_arena.allocate_n<std::max_align_t>(
-            Pullback::Interp::CHAIN_ARENA_BYTES / sizeof(std::max_align_t)));
-  }
-
   /**
    * @brief Shades each column at its sweep time between the retained and
    *        current endpoints.
@@ -784,46 +1105,42 @@ private:
         rows);
   }
 
-  /**
-   * @brief Retains this frame's params, operator state, palette and hue
-   *        tables as the previous endpoint.
-   * @param ctx Frame context the frame was drawn with.
-   */
-  void capture_history(const Pullback::Interp::FrameContext &ctx) {
-    program.capture_history();
-    Pullback::Interp::FrameContext previous = ctx;
-    // The retained colorize stage reads a single baked endpoint, including during morphs.
-    const auto &selected = *ctx.palettes[colorize.params->palette_mode];
-    auto &copy = resources->previous_palette;
-    if (resources->context.initialized)
-      copy.rebake_copy(selected);
-    else
-      copy.clone_from(selected, persistent_arena);
-    previous.palettes.fill(&copy.view());
-    if (ctx.hue_rotation_lut != nullptr) {
-      std::copy_n(ctx.hue_rotation_lut, resources->previous_hue_rotation.size(),
-                  resources->previous_hue_rotation.data());
-      previous.hue_rotation_lut = resources->previous_hue_rotation.data();
-      if (ctx.hue_rotation_gamut) {
-        resources->previous_hue_rotation_gamut = *ctx.hue_rotation_gamut;
-        previous.hue_rotation_gamut = &resources->previous_hue_rotation_gamut;
-      }
-    }
-    for (size_t index = 0; index < ctx.modulations.size(); ++index) {
-      const auto &endpoint = ctx.modulations[index];
-      auto &layer = modulation_resources(endpoint.key);
-      resources->previous_endpoints[index] = {
-          endpoint.key,
-          Pullback::Modulation::retain(endpoint.prepared, layer.previous,
-                                       layer.previous_pattern)};
-    }
-    previous.modulations =
-        std::span(resources->previous_endpoints).first(ctx.modulations.size());
-    std::copy(ctx.modulation_morphs.begin(), ctx.modulation_morphs.end(),
-              resources->previous_morphs.begin());
-    previous.modulation_morphs = std::span(resources->previous_morphs)
-                                     .first(ctx.modulation_morphs.size());
-    resources->context.capture(previous);
+  void draw_circle(Canvas &canvas, const Pullback::Interp::FrameContext &ctx,
+                   bool temporal) {
+    auto &source = outgoing->endpoint;
+    const auto from = source.make_frame_context(source.colorize);
+    source.program.prepare(from);
+    source.program.check_ready();
+    const bool moving = !Spacetime::flat_surface() &&
+                        !departure.freeze_outgoing &&
+                        source.program.history_continuous();
+    const float phase = departure.easing(
+        static_cast<float>(departure.evaluation) / departure.duration);
+    const float threshold = cosf(math::PI_F * hs::clamp(phase, 0.0f, 1.0f));
+    const auto &old = source.resources->context.previous;
+    const auto &previous = resources->context.previous;
+    Scan::Shader::draw_column_times<W, H>(
+        canvas,
+        [&](int c) {
+          const float fraction = Spacetime::SamplingSurface<W>::time(c);
+          if (temporal)
+            program.prepare_column(ctx, previous, fraction);
+          if (moving)
+            source.program.prepare_column(from, old, fraction);
+          return fraction;
+        },
+        [&](float fraction, int) {
+          return [&, fraction](const math::Vector &view) {
+            if (view.z >= threshold)
+              return temporal ? program.evaluate_column(view, ctx, previous,
+                                                        fraction)
+                              : program.evaluate(view, ctx);
+            return moving ? source.program.evaluate_column(view, from, old,
+                                                           fraction)
+                          : source.program.evaluate(view, from);
+          };
+        },
+        math::TrigLUT<W, H>{});
   }
 
   void begin_evaluation() {
@@ -834,18 +1151,48 @@ private:
     if (evaluation_started || departure.clear())
       return;
     evaluation_started = true;
+    if (outgoing && !departure.freeze_outgoing)
+      outgoing->endpoint.advance_clocks();
     if (freeze_clocks)
       update_palette(false);
     else
       advance_clocks();
   }
 
-  void select_evaluation(const ShaderChainDeparture &next) {
+  bool select_evaluation(const ShaderChainDeparture &next) {
     using Kind = ShaderChainDeparture::Kind;
     const bool continuing =
         departure.duration && next.duration == departure.duration &&
         next.kind == departure.kind && next.seed == departure.seed &&
         next.evaluation > departure.evaluation;
+    if (next.kind == Kind::CIRCLE) {
+      if (!next.duration || !next.easing || next.evaluation > next.duration)
+        return false;
+      if (continuing)
+        begin_evaluation();
+      if (next.evaluation == 0 || next.evaluation == next.duration)
+        outgoing.reset();
+      else if (!continuing || !outgoing) {
+        auto source = std::make_unique<Outgoing>(sample_radius);
+        if (restore_endpoint(source->endpoint, snapshot()) !=
+            ChainSnapshotRestoreResult::APPLIED)
+          return false;
+        outgoing = std::move(source);
+      }
+      if (!continuing || departure.evaluation == 0)
+        program.clear_history();
+      else if (!Spacetime::flat_surface())
+        capture_history(make_frame_context(colorize));
+      if (outgoing && !next.freeze_outgoing && !Spacetime::flat_surface()) {
+        auto &source = outgoing->endpoint;
+        source.capture_history(source.make_frame_context(source.colorize));
+      }
+      departure = next;
+      freeze_clocks = false;
+      evaluation_started = false;
+      return true;
+    }
+    outgoing.reset();
     const bool swapping = next.kind != Kind::LERP && next.adopted &&
                           !(continuing && departure.adopted);
     const bool freeze = next.freeze_outgoing && next.evaluation > 0 &&
@@ -864,55 +1211,7 @@ private:
     departure = next;
     freeze_clocks = freeze;
     evaluation_started = false;
-  }
-
-  void advance_clocks() {
-    program.advance([&](size_t index, const void *params) -> const void * {
-      const auto &op = program.ops()[index];
-      if (is_modulation(op)) {
-        const auto &layer = modulation_resources(op.instance);
-        if (layer.morph)
-          return &layer.morph->spatial;
-      }
-      return params;
-    });
-    update_palette(true);
-  }
-
-  void update_palette(bool advance) {
-    float chroma = colorize.params->palette_chroma;
-    float cycle_speed = colorize.params->palette_cycle_speed;
-    const auto *journey = colorize.params;
-    auto mode = static_cast<PaletteMode>(colorize.params->palette_mode);
-    std::optional<PaletteMode> second_mode;
-    if (const auto &morph = resources->palette_morph) {
-      const bool from_cycling = morph->mix < 1.0f && uses_cycle(morph->from);
-      const bool to_cycling = morph->mix > 0.0f && uses_cycle(morph->to);
-      if (from_cycling)
-        mode = static_cast<PaletteMode>(morph->from.palette_mode);
-      if (from_cycling && mode == PaletteMode::JOURNEY)
-        journey = &morph->from;
-      else if (to_cycling && static_cast<PaletteMode>(morph->to.palette_mode) ==
-                                 PaletteMode::JOURNEY)
-        journey = &morph->to;
-      if (from_cycling != to_cycling) {
-        chroma = from_cycling ? morph->from.palette_chroma
-                              : morph->to.palette_chroma;
-        cycle_speed = from_cycling ? morph->from.palette_cycle_speed
-                                   : morph->to.palette_cycle_speed;
-      }
-      if (to_cycling) {
-        const auto to_mode = static_cast<PaletteMode>(morph->to.palette_mode);
-        if (from_cycling)
-          second_mode = to_mode;
-        else
-          mode = to_mode;
-      }
-    }
-    generated_palettes.set_chroma(chroma, journey->palette_diversity,
-                                  journey->palette_contrast);
-    if (advance)
-      generated_palettes.step(mode, second_mode, cycle_speed);
+    return true;
   }
 
   friend struct ::hs_test::shader_chain_tests::ShaderChainWhiteBox;
@@ -926,74 +1225,6 @@ private:
       return program->evaluate(view, *ctx);
     }
   };
-
-  static constexpr size_t MAX_MODULATION_LAYERS =
-      Pullback::Interp::MAX_CHAIN_PARAMS /
-      Pullback::Interp::Op::ModulationParams::EXTRA_SCHEMA.size();
-
-  struct LayerMorph {
-    ModulationParams spatial;
-    Pullback::Interp::ModulationMorph blend;
-  };
-
-  struct PaletteMorph {
-    PaletteParams from, to;
-    float mix;
-  };
-
-  struct LayerResources {
-    std::optional<LayerMorph> morph;
-    std::array<char, Pullback::Interp::MAX_INSTANCE_ID + 1> name{};
-    std::string_view key;
-    bool used = false;
-    Pullback::Modulation::BakedResources<> modulation;
-    Pullback::Modulation::Prepared previous;
-    std::array<int8_t, Pattern::SphereLutView::SIZE> previous_pattern{};
-  };
-
-  /** @brief Engine-owned shared resources the FrameContext borrows. */
-  struct Resources {
-    std::array<Pixel, HueRotationLutView::SIZE> hue_rotation_lut{};
-    HueRotationGamutMask hue_rotation_gamut;
-    std::array<LayerResources, MAX_MODULATION_LAYERS> layers;
-    std::array<Pullback::Interp::ModulationMorph, MAX_MODULATION_LAYERS> morphs,
-        previous_morphs;
-    std::array<Pullback::Modulation::Endpoint, MAX_MODULATION_LAYERS> endpoints;
-    std::array<Pullback::Modulation::Endpoint, MAX_MODULATION_LAYERS>
-        previous_endpoints;
-    Spacetime::FrameHistory<Pullback::Interp::FrameContext> context;
-    BakedPaletteStorage previous_palette;
-    AuthoredPaletteResources palette_selection;
-    std::optional<PaletteMorph> palette_morph;
-    AuthoredPaletteResources palette_to;
-    BakedPaletteStorage palette_blend;
-    bool palette_blend_baked = false;
-    std::array<Pixel, HueRotationLutView::SIZE> previous_hue_rotation{};
-    HueRotationGamutMask previous_hue_rotation_gamut;
-  };
-
-  /** @brief The committed program's colorize entry. */
-  struct ColorizeTap {
-    int index = -1;
-    const Pullback::Interp::Op::GeneratedPaletteParams *params = nullptr;
-  };
-
-  LayerResources &modulation_resources(std::string_view key) {
-    for (auto &layer : resources->layers)
-      if (layer.used && layer.key == key)
-        return layer;
-    for (auto &layer : resources->layers)
-      if (!layer.used) {
-        layer.used = true;
-        std::copy(key.begin(), key.end(), layer.name.begin());
-        layer.name[key.size()] = '\0';
-        layer.key = std::string_view(layer.name.data(), key.size());
-        layer.modulation.reset();
-        return layer;
-      }
-    HS_CHECK(false, "ShaderChain: modulation resource capacity exceeded");
-    return resources->layers[0];
-  }
 
   void reconcile_modulation_resources() {
     for (auto &layer : resources->layers) {
@@ -1009,19 +1240,6 @@ private:
     }
   }
 
-  ColorizeTap find_colorize_tap() {
-    const auto ops = program.ops();
-    for (size_t index = ops.size(); index-- > 0;)
-      if (std::string_view(ops[index].op->operator_id) ==
-          Pullback::Interp::Op::ColorizeGeneratedPaletteV4::ID)
-        return {static_cast<int>(index),
-                reinterpret_cast<const Pullback::Interp::Op::
-                                     ColorizeGeneratedPaletteV4::Params *>(
-                    program.param_block(index))};
-    HS_CHECK(false, "ShaderChain: compiled program has no colorize entry");
-    return {};
-  }
-
   /** @brief Clears all layer preview morphs.
    * @return Whether a morph was active. */
   bool clear_modulation_morphs() {
@@ -1034,6 +1252,7 @@ private:
   }
 
   void program_committed() {
+    outgoing.reset();
     preview_height = preview_opacity = 1.0f;
     departure = {};
     clear_modulation_morphs();
@@ -1393,99 +1612,6 @@ private:
   const char *refusal_warning = nullptr;
 #endif
 
-  static bool uses_cycle(const PaletteParams &params) {
-    return params.palette_type ==
-           static_cast<uint8_t>(PaletteType::CYCLING_GENERATED);
-  }
-
-  const BakedPalette &selected_palette(const PaletteParams &params,
-                                       AuthoredPaletteResources &storage) {
-    if (uses_cycle(params))
-      return generated_palettes.palette(
-          static_cast<PaletteMode>(params.palette_mode));
-    return storage.prepare(persistent_arena, params, params.palette_chroma);
-  }
-
-  const BakedPalette &blended_palette(const PaletteMorph &morph) {
-    if (morph.mix == 0.0f)
-      return selected_palette(morph.from, resources->palette_selection);
-    if (morph.mix == 1.0f)
-      return selected_palette(morph.to, resources->palette_selection);
-    const auto &from =
-        selected_palette(morph.from, resources->palette_selection);
-    const auto &to = selected_palette(morph.to, resources->palette_to);
-    if (!resources->palette_blend_baked) {
-      resources->palette_blend.bake_blend(persistent_arena, from, to,
-                                          morph.mix);
-      resources->palette_blend_baked = true;
-    } else
-      resources->palette_blend.rebake_crossfade(from, to, morph.mix);
-    return resources->palette_blend.view();
-  }
-
-  /** @brief Builds the per-frame snapshot, baking hue LUTs when active. */
-  Pullback::Interp::FrameContext make_frame_context(const ColorizeTap &tap) {
-    Pullback::Interp::FrameContext ctx;
-    ctx.angular_sample_radius = 0.125f * std::min(math::RADIANS_PER_COLUMN<W>,
-                                                  math::RADIANS_PER_ROW<H>);
-    ctx.palettes = {&generated_palettes.palette(PaletteMode::TRIADIC),
-                    &generated_palettes.palette(PaletteMode::COMPLEMENTARY),
-                    &generated_palettes.palette(PaletteMode::ANALOGOUS),
-                    &generated_palettes.palette(PaletteMode::JOURNEY)};
-    if (const auto &morph = resources->palette_morph)
-      ctx.palettes.fill(&blended_palette(*morph));
-    else if (!uses_cycle(*tap.params))
-      ctx.palettes[tap.params->palette_mode] =
-          &selected_palette(*tap.params, resources->palette_selection);
-    size_t count = 0;
-    size_t morph_count = 0;
-    bool hue_active = false;
-    const auto ops = program.ops();
-    for (size_t index = 0; index < ops.size(); ++index) {
-      const auto key = ops[index].op->runtime.modulation_key;
-      if (!is_modulation(ops[index]))
-        continue;
-      const auto &params = modulation_params(index);
-      auto &clock = *static_cast<Pullback::Interp::Op::ModulationClockState *>(
-          program.state_block(index));
-      auto &layer = modulation_resources(key(&clock));
-      const auto &recipe =
-          layer.morph ? layer.morph->spatial.modulation : params.modulation;
-      Pullback::Modulation::synchronize(clock.modulation, recipe);
-      HS_CHECK(count < MAX_MODULATION_LAYERS,
-               "ShaderChain: modulation endpoint capacity exceeded");
-      const Pullback::Modulation::Prepared *prepared = nullptr;
-      if (recipe.source != Pattern::SourceKind::DISPLACEMENT)
-        prepared = &layer.modulation.prepare(recipe, clock.modulation);
-      resources->endpoints[count++] = {layer.key, prepared};
-      if (layer.morph) {
-        const auto &blend = layer.morph->blend;
-        resources->morphs[morph_count++] = blend;
-        hue_active |=
-            blend.from.kind == ColorModulation::Mechanic::HUE_ROTATION &&
-            (blend.from.amount != 0.0f || blend.to.amount != 0.0f);
-      }
-      hue_active |= params.modulation.enabled &&
-                    params.modulation.mechanic.kind ==
-                        ColorModulation::Mechanic::HUE_ROTATION &&
-                    params.modulation.mechanic.amount != 0.0f;
-    }
-    ctx.modulations = std::span(resources->endpoints).first(count);
-    ctx.modulation_morphs = std::span(resources->morphs).first(morph_count);
-    if (hue_active) {
-      const size_t palette_index = tap.params->palette_mode;
-      prepare_hue_rotation_lut(std::span<Pixel, HueRotationLutView::SIZE>(
-                                   resources->hue_rotation_lut),
-                               *ctx.palettes[palette_index],
-                               &resources->hue_rotation_gamut);
-      ctx.hue_rotation_lut = resources->hue_rotation_lut.data();
-      ctx.hue_rotation_gamut = &resources->hue_rotation_gamut;
-    }
-    return ctx;
-  }
-
-  static constexpr float DEFAULT_CHROMA =
-      Pullback::Color::ColorParams{}.palette_chroma;
   /** Chain schema capacity; the effect registers no globals of its own. */
   static constexpr size_t PARAM_CAPACITY = Pullback::Interp::MAX_CHAIN_PARAMS;
 
@@ -1494,24 +1620,14 @@ private:
   ShaderChainDeparture departure;
   bool evaluation_started = false;
   bool freeze_clocks = false;
-  Pullback::Interp::ChainProgram program;
-  /** Refreshed on every commit; the param block it points at stays put until
-      the next compile. */
-  ColorizeTap colorize;
-  Resources *resources = nullptr;
-  GeneratedPaletteBank generated_palettes;
-
   // Against the browser module's arena, not the build's: this effect never
   // reaches the device.
-  static constexpr size_t FOOTPRINT_BYTES =
-      PARAM_CAPACITY * sizeof(ParamDef) + sizeof(Resources) +
-      alignof(Resources) +
-      4 * (Pullback::Interp::CHAIN_ARENA_BYTES + alignof(std::max_align_t)) +
-      4 * BakedPalette::required_arena_bytes() +
+  static constexpr size_t FOOTPRINT_BYTES = PARAM_CAPACITY * sizeof(ParamDef) +
 #if HS_ENABLE_PARAM_GUI_BRIDGE
-      sizeof(ParameterCandidates) + alignof(ParameterCandidates) +
+                                            sizeof(ParameterCandidates) +
+                                            alignof(ParameterCandidates) +
 #endif
-      GeneratedPaletteBank::required_arena_bytes();
+                                            ENDPOINT_BYTES;
   static_assert(FOOTPRINT_BYTES <= WASM_PERSISTENT_BUDGET,
                 "ShaderChain persistent footprint exceeds the browser "
                 "module's default partition");

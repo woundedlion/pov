@@ -463,6 +463,8 @@ private:
       edge.kind = Kind::CRUMBLE;
     else if (kind == "MELT")
       edge.kind = Kind::MELT;
+    else if (kind == "CIRCLE")
+      edge.kind = Kind::CIRCLE;
     else if (kind == "FADE")
       edge.kind = Kind::FADE;
     else if (kind == "COLLAPSE")
@@ -476,14 +478,19 @@ private:
     edge.hold = !value["hold"].isUndefined() && value["hold"].as<bool>();
     opacity = value["opacity"].as<float>();
     height = value["height_scale"].as<float>();
+    if (edge.kind == Kind::CIRCLE &&
+        (edge.adopted != (edge.evaluation == edge.duration) ||
+         opacity != 1.0f || height != 1.0f))
+      return ParamSetResult::INADMISSIBLE;
+    if ((edge.polar() || edge.kind == Kind::CIRCLE) &&
+        !value["easing"].isUndefined()) {
+      if (!value["easing"].isString())
+        return ParamSetResult::MALFORMED_PAYLOAD;
+      edge.easing = decode_easing(value["easing"].as<std::string>());
+      if (!edge.easing)
+        return ParamSetResult::INADMISSIBLE;
+    }
     if (edge.polar()) {
-      if (!value["easing"].isUndefined()) {
-        if (!value["easing"].isString())
-          return ParamSetResult::MALFORMED_PAYLOAD;
-        edge.easing = decode_easing(value["easing"].as<std::string>());
-        if (!edge.easing)
-          return ParamSetResult::INADMISSIBLE;
-      }
       const auto control =
           value[edge.kind == Kind::MELT ? "viscosity" : "noise"];
       if (!control.isNumber())

@@ -1085,23 +1085,24 @@ inline void test_shader_chain_departure_replay() {
   };
   draw(0);
   const size_t warmed = persistent_arena.get_offset();
-  for (const auto kind :
-       {Kind::CRUMBLE, Kind::MELT, Kind::FADE, Kind::COLLAPSE, Kind::LERP}) {
+  for (const auto kind : {Kind::CRUMBLE, Kind::MELT, Kind::FADE, Kind::COLLAPSE,
+                          Kind::LERP, Kind::CIRCLE}) {
     for (const bool freeze : {false, true}) {
       ShaderChainDeparture edge{.kind = kind,
                                 .seed = 385,
                                 .control = 0.55f,
                                 .duration = 10,
                                 .freeze_outgoing = freeze};
-      const int swap = edge.polar() ? 6 : kind == Kind::LERP ? 10 : 5;
+      const bool circle = kind == Kind::CIRCLE;
+      const int swap = edge.polar() ? 6 : kind == Kind::LERP || circle ? 10 : 5;
       const auto write = [&](uint16_t step) {
         edge.evaluation = step;
         edge.adopted = step >= swap;
         const float gain = edge.polar() ? (step == swap ? 0.0f : 1.0f)
                                         : std::abs(1.0f - 0.2f * step);
         const float frequency = kind == Kind::LERP ? 8.0f - 0.4f * step
-                                : edge.adopted     ? 4.0f
-                                                   : 8.0f;
+                                : edge.adopted || (circle && step > 0) ? 4.0f
+                                                                       : 8.0f;
         const ShaderChainParameterWrite values[] = {
             {"sample.pattern-freq", frequency}};
         HS_EXPECT_EQ(chain.update_parameters(
@@ -1118,9 +1119,9 @@ inline void test_shader_chain_departure_replay() {
         const float before = spin();
         write(step);
         reference[step] = draw(step);
-        const bool stopped =
-            (freeze && step > 0 && (step <= swap || kind == Kind::CRUMBLE)) ||
-            edge.clear();
+        const bool stopped = (!circle && freeze && step > 0 &&
+                              (step <= swap || kind == Kind::CRUMBLE)) ||
+                             edge.clear();
         HS_EXPECT_EQ(spin() == before, stopped);
         if (edge.polar() && step == 2)
           HS_EXPECT_EQ(reference[0] == reference[2], freeze);
@@ -1134,7 +1135,7 @@ inline void test_shader_chain_departure_replay() {
         HS_EXPECT_EQ(chain.restore_snapshot(start),
                      ChainSnapshotRestoreResult::APPLIED);
         for (int step = 0; step <= seek; ++step) {
-          if (freeze && kind != Kind::LERP && step > 0 &&
+          if (!circle && freeze && kind != Kind::LERP && step > 0 &&
               step < std::min(seek, swap))
             continue;
           write(step);
@@ -1143,6 +1144,65 @@ inline void test_shader_chain_departure_replay() {
         HS_EXPECT_EQ(persistent_arena.get_offset(), warmed);
       }
     }
+  }
+  hs::clear_mock_time();
+}
+
+/** @brief A circular reveal selects exactly one animated endpoint per direction. */
+inline void test_shader_chain_circle() {
+  reset_globals();
+  const ScopedTemporalSampling instantaneous(false);
+  ShaderChainWhiteBox::FX chain;
+  chain.init();
+  spin_default_chain(chain);
+  const auto start = chain.snapshot();
+  using Kind = ShaderChainDeparture::Kind;
+  const auto render = [&](Kind kind, bool target, bool freeze) {
+    HS_EXPECT_EQ(chain.restore_snapshot(start),
+                 ChainSnapshotRestoreResult::APPLIED);
+    ShaderChainDeparture edge{.kind = kind,
+                              .duration = 8,
+                              .freeze_outgoing = freeze,
+                              .easing = math::ease_in_sin};
+    std::vector<Pixel> pixels;
+    for (int step = 0; step <= 8; ++step) {
+      edge.evaluation = step;
+      edge.adopted = step == 8;
+      const ShaderChainParameterWrite writes[] = {
+          {"sample.pattern-freq", target && step ? 4.0f : 8.0f}};
+      HS_EXPECT_EQ(chain.update_parameters(writes, true, nullptr, {}, nullptr,
+                                           1, 1, edge),
+                   ParamSetResult::APPLIED);
+      draw_pinned_frame(chain, step);
+      for (int y = 0; y < 20; ++y)
+        for (int x = 0; x < 96; ++x)
+          pixels.push_back(chain.get_pixel(x, y));
+    }
+    return pixels;
+  };
+  const auto from = render(Kind::LERP, false, false);
+  const auto to = render(Kind::LERP, true, false);
+  for (const bool freeze : {false, true}) {
+    const auto circle = render(Kind::CIRCLE, true, freeze);
+    int changed = 0;
+    int worst = 0;
+    for (int step = 0; step <= 8; ++step) {
+      const float radius = math::PI_F * math::ease_in_sin(step / 8.0f);
+      for (int y = 0; y < 20; ++y)
+        for (int x = 0; x < 96; ++x) {
+          const int pixel = y * 96 + x;
+          const int index = step * 96 * 20 + pixel;
+          const bool inside =
+              math::pixel_to_vector<96, 20>(x, y).z >= cosf(radius);
+          const auto &old = from[freeze ? pixel : index];
+          changed +=
+              inside && step < 8 && max_channel_gap(old, to[index]) > 1024;
+          worst = std::max<int>(
+              worst, max_channel_gap(circle[index], inside ? to[index] : old));
+        }
+    }
+    HS_EXPECT_GT(changed, 0);
+    HS_EXPECT_EQ(worst, 0);
   }
   hs::clear_mock_time();
 }

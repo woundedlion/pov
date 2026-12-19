@@ -1183,6 +1183,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_param_names_and_budget);
   HS_RUN(test_shader_chain_segue_preview);
   HS_RUN(test_shader_chain_departure_replay);
+  HS_RUN(test_shader_chain_circle);
   HS_RUN(test_shader_chain_late_fragment_cache_binding);
   HS_RUN(test_shader_chain_knotwork_solid_snap);
   HS_RUN(test_shader_chain_knotwork_fragment_coordinate);
