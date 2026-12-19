@@ -2128,6 +2128,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── pc_profile.py           Symbolizes an HS_PROFILE_PC capture per function and memory region (ITCM/flash)
 │   ├── parse_profile.py        Capture-log parser behind the per-window/per-preset reports
 │   ├── parse_phantasm_profile.py  Completed full-image slot timings and peak comparisons
+│   ├── phantasm_report.py      Exports full-image qualifications and serial logs for Daydream's Profiler
 │   ├── generate_pullback_manifest_header.py  Pullback manifest validator and native-test header generator
 │   ├── pullback_operations.def                Shared capture operation codes and preset count
 │   ├── pullback_capture.py / pullback_capture_native.cpp  Operation generator + binary-metric audit + native/WASM backend
