@@ -21,8 +21,9 @@ def replay(
     warmup_lines: Sequence[int] = (),
     initial_state: str | None = None,
     compute_locality: bool = True,
+    adversarial_counts: list[tuple[int, int]] | None = None,
 ) -> tuple[lm.TwoWayReplayState, int, int]:
-    """Return exact refill events, line crossings and jump distance for one window."""
+    """Replay one window and optionally append adversarial sequential and nonsequential counts."""
     if policy not in lm.PER_SET_POLICIES:
         raise ValueError(f"unsupported per-set cache policy {policy!r}")
     warm = tuple(int(line) for line in warmup_lines)
@@ -46,6 +47,10 @@ def replay(
     events: list[list[tuple[int, int]]] = [[] for _ in range(lm.CACHE_SETS)]
     seen: set[int] = set()
     accesses = step = sequential = crossings = distance = 0
+    alt_old = [None] * lm.CACHE_SETS
+    alt_new = [None] * lm.CACHE_SETS
+    alt_total = alt_seq = 0
+    alt_prev = -2
     prev_last = None
     prev_miss = -2
     for sid, offset, length, repeat in struct.iter_unpack("4I", runs_arr):
@@ -87,6 +92,18 @@ def replay(
                     if line == prev_miss + 1:
                         sequential += 1
                     prev_miss = line
+            if adversarial_counts is not None and alt_new[index] != line:
+                if alt_old[index] == line:
+                    if promote:
+                        alt_old[index], alt_new[index] = alt_new[index], line
+                elif alt_new[index] is None:
+                    alt_old[index], alt_new[index] = (-1, line) if promote else (line, -1)
+                else:
+                    alt_old[index], alt_new[index] = alt_new[index], line
+                    alt_total += 1
+                    if line == alt_prev + 1:
+                        alt_seq += 1
+                    alt_prev = line
             if line == last:
                 if span < 512 or step + 1 == end_step:
                     break
@@ -96,6 +113,8 @@ def replay(
                 line += 1
         step = end_step
 
+    if adversarial_counts is not None:
+        adversarial_counts.append((alt_seq, alt_total - alt_seq))
     touches = [0] * lm.CACHE_SETS
     for line in seen:
         touches[line & 511] += 1

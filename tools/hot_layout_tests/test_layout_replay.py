@@ -44,10 +44,16 @@ class CompactReplayTests(unittest.TestCase):
             for state in (*lm.INITIAL_CACHE_STATES, None):
                 with self.subTest(policy=policy, state=state):
                     kwargs = dict(policy=policy, initial_state=state, warmup_lines=warm)
+                    counts = []
                     self.assertEqual(
-                        layout_replay.replay(runs, selectors, placement, **kwargs),
+                        layout_replay.replay(runs, selectors, placement, adversarial_counts=counts, **kwargs),
                         ls._full_replay_compact_two_way(runs, selectors, placement, **kwargs),
                     )
+
+                    adversarial = ls._full_replay_compact_two_way(
+                        runs, selectors, placement, policy=policy, initial_state="adversarial"
+                    )[0]
+                    self.assertEqual(counts, [(adversarial.sequential_refills, adversarial.nonsequential_refills)])
 
     def test_repeated_single_revolution(self) -> None:
         """Consecutive passes over 512 distinct sets retain the original refill keys."""

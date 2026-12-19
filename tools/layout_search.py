@@ -2220,8 +2220,9 @@ def _score_compact_wl_worker(
         dict[str, tuple[int, int]],
         frozenset[str],
         bool,
+        bool,
     ],
-) -> tuple[str, list[tuple[int, int, int, int]], frozenset[int], int, int]:
+) -> tuple[str, list[tuple[int, int, int, int]], frozenset[int], int, int, dict[tuple[str, str, int], tuple[int, int]]]:
     """Top-level worker to incrementally replay one compact workload from disk."""
     (
         wl_id,
@@ -2232,10 +2233,12 @@ def _score_compact_wl_worker(
         sub_placement,
         changed_sub,
         compute_locality,
+        dual,
     ) = args
     runs_path = Path(runs_bin_str)
     win_results: list[tuple[int, int, int, int]] = []
     conflicts: set[int] = set()
+    alternates = {}
     tot_lc = 0
     tot_jd = 0
     for frame, byte_offset, n_runs in win_specs:
@@ -2246,11 +2249,14 @@ def _score_compact_wl_worker(
                 arr.fromfile(handle, n_runs * 4)
         ref_st = ref_states_by_frame[frame]
         if len(changed_sub) * 2 >= len(selectors):
+            counts = [] if dual else None
             cand_st, w_lc, w_jd = layout_replay.replay(
                 arr, selectors, sub_placement, policy=ref_st.policy,
                 initial_state=ref_st.initial_state, warmup_lines=ref_st.warmup_lines,
-                compute_locality=compute_locality,
+                compute_locality=compute_locality, adversarial_counts=counts,
             )
+            if counts:
+                alternates[ref_st.policy, "adversarial", frame] = counts[0]
         else:
             cand_st, w_lc, w_jd = _incremental_replay_compact_two_way(
                 ref_st,
@@ -2267,7 +2273,7 @@ def _score_compact_wl_worker(
         conflicts.update(_conflicting_sets_from_replay(cand_st))
         tot_lc += w_lc
         tot_jd += w_jd
-    return wl_id, win_results, frozenset(conflicts), tot_lc, tot_jd
+    return wl_id, win_results, frozenset(conflicts), tot_lc, tot_jd, alternates
 
 
 def _combine_floors(windows: Sequence[lm.WorkloadFloor], distinct: int) -> lm.WorkloadFloor:
@@ -2338,7 +2344,7 @@ def _baseline_worker(args):
 
 def _assumption_worker(args):
     """Compare all windows under each replacement policy and initial state."""
-    wl, meta, anchor, candidate, model, primary, cached = args
+    wl, meta, anchor, candidate, model, primary, cached, alternates = args
     calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
     policies = (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
     deltas = defaultdict(list)
@@ -2346,7 +2352,7 @@ def _assumption_worker(args):
     if primary and not wl.warmup_lines:
         predictions[policies[0], "cold"] = predictions[policies[0], "warmup"] = primary
     for win in (meta or wl.trace).windows:
-        runs = _load_compact_window_runs(meta, win) if meta else win.runs
+        runs = None
         for policy in policies:
             for state in lm.INITIAL_CACHE_STATES:
                 if (policy, state) in predictions:
@@ -2356,6 +2362,9 @@ def _assumption_worker(args):
                     continue
                 options = dict(policy=policy, initial_state=state, warmup_lines=wl.warmup_lines)
                 def counts(pl):
+                    nonlocal runs
+                    if runs is None:
+                        runs = _load_compact_window_runs(meta, win) if meta else win.runs
                     replay = (layout_replay.replay(
                         runs, meta.selectors, pl, compute_locality=False, **options
                     )[0] if meta else lm.full_replay_two_way(runs, pl, **options))
@@ -2365,7 +2374,7 @@ def _assumption_worker(args):
                 if key not in cached:
                     cached[key] = counts(anchor)
                 a = cached[key]
-                b = counts(candidate)
+                b = alternates.get(key) or counts(candidate)
                 deltas[policy, state].append(lm.FrameRefillDelta(
                     frame=win.frame, anchor_us=_workload_anchor_for_window(wl, win),
                     anchor_seq_refills=a[0],
@@ -2709,12 +2718,18 @@ def run_seeded_local_search(
         dict[str, tuple[int, int]],
         frozenset[str],
         bool,
+        bool,
     ]:
         cmeta = compact_meta_by_id[wl_id]
         win_specs = tuple((cw.frame, cw.byte_offset, cw.n_runs) for cw in cmeta.windows)
         ref_by_frame = {cw.frame: ref_frame_replays[(wl_id, cw.frame)] for cw in cmeta.windows}
         sub_pl = {sel: resolved.placement[sel] for sel in cmeta.selectors if sel in resolved.placement}
         changed_sub = frozenset(resolved.changed_selectors & set(cmeta.selectors))
+        if len(changed_sub) * 2 >= len(cmeta.selectors):
+            # A full replay only needs the policy and initial state. Avoid copying
+            # every reference miss through the process queue for every proposal.
+            ref_by_frame = {f: replace(st, refill_events_by_set=(), placement=None)
+                            for f, st in ref_by_frame.items()}
         return (
             wl_id,
             str(cmeta.runs_bin_path),
@@ -2724,6 +2739,7 @@ def run_seeded_local_search(
             sub_pl,
             changed_sub,
             compute_locality,
+            compute_locality and model.policy_measured and not model.calibrated,
         )
 
     def _screen_target_refills(
@@ -2748,11 +2764,11 @@ def run_seeded_local_search(
                 return results
             if worker_pool is not None and len(jobs) >= 2:
                 mapped = list(worker_pool.map(_score_compact_wl_worker, [j[1] for j in jobs]))
-                for (idx, _), (_, win_res, _, _, _) in zip(jobs, mapped, strict=True):
+                for (idx, _), (_, win_res, _, _, _, _) in zip(jobs, mapped, strict=True):
                     results[idx] = sum(item[1] for item in win_res)
             else:
                 for idx, arg in jobs:
-                    _, win_res, _, _, _ = _score_compact_wl_worker(arg)
+                    _, win_res, _, _, _, _ = _score_compact_wl_worker(arg)
                     results[idx] = sum(item[1] for item in win_res)
             return results
 
@@ -2812,6 +2828,7 @@ def run_seeded_local_search(
         parallel_compact_results: dict[
             str, tuple[list[tuple[int, int, int, int]], frozenset[int], int, int]
         ] = {}
+        alternate_counts = {}
         if candidate_id not in ("reference", "incumbent") and worker_pool is not None:
             compact_jobs: list[Any] = []
             for wl in modeled_wls:
@@ -2825,9 +2842,11 @@ def run_seeded_local_search(
                         )
                     )
             if len(compact_jobs) >= 2:
-                for w_id, win_res, csets, w_lc_p, w_jd_p in worker_pool.map(
+                compact_jobs.sort(key=lambda job: -sum(spec[2] for spec in job[2]))
+                for w_id, win_res, csets, w_lc_p, w_jd_p, alt in worker_pool.map(
                     _score_compact_wl_worker, compact_jobs
                 ):
+                    alternate_counts[w_id] = alt
                     parallel_compact_results[w_id] = (win_res, csets, w_lc_p, w_jd_p)
 
         for wl in modeled_wls:
@@ -3026,7 +3045,7 @@ def run_seeded_local_search(
                 jobs = [
                     (wl, compact_meta_by_id.get(wl.workload_id), anchor_placement,
                      resolved.placement, model, primary_predictions.get(wl.workload_id),
-                     assumption_anchors[wl.workload_id])
+                     assumption_anchors[wl.workload_id], alternate_counts.get(wl.workload_id, {}))
                     for wl in modeled_wls
                 ]
                 results = worker_pool.map(_assumption_worker, jobs) if worker_pool else map(
