@@ -19,7 +19,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 
 CACHE_SCHEMA = 1
 
-CACHED_STAGES: tuple[str, ...] = ("traces", "render_hashes", "search", "relink", "baseline", "captures")
+CACHED_STAGES: tuple[str, ...] = ("traces", "render_hashes", "trg", "search", "relink", "baseline", "captures")
 
 
 def canonical(value: Any) -> Any:
