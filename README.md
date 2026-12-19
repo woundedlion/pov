@@ -1358,7 +1358,7 @@ HEX, workload, baseline controls and board match and the capture is younger
 than `--capture-max-age-days` (7 by default; 0 disables reuse). Stage 7
 acceptance always captures fresh. A resumed checkpoint reruns any stage whose
 inputs changed, and a checkpoint from another tree is archived beside the new
-one. `--rebuild <kind>` (`traces`, `render_hashes`, `search`, `relink`,
+one. `--rebuild <kind>` (`traces`, `render_hashes`, `trg`, `search`, `relink`,
 `baseline`, `captures`) recomputes and replaces one kind of cached result;
 `--no-cache` recomputes all of them.
 
@@ -1368,7 +1368,25 @@ just optimize-layout --dry-run
 just optimize-layout --profile docs/profiles/phantasm-full-image-2026-12-18.csv
 just optimize-layout --ports COM3 COM4
 just optimize-layout --rebuild search
+just optimize-layout --solver local
 ```
+
+Stage 4 defaults to `--solver cpsat`. Install `ortools` in the Python
+environment running the optimizer to enable CP-SAT. Without it, the optimizer
+logs a warning and polishes the aligned seed with the standard library.
+Both paths pack Schema 2 layouts on a 16 KiB cache ring and replay the
+ordered windows against the measured incumbent. Use `--solver local` for
+Schema 1 interval exchanges. Both search commands accept
+`--max-added-padding-bytes` (65536), `--cpsat-time-limit-s` (120) and
+`--max-episodes-per-window` (50000). The time limit covers CP-SAT and its
+neighborhood searches. Exact replay runs separately.
+
+Search ranks by summed log headroom by default. Use `--objective max_min`
+to prioritize the smallest headroom. The fixed control persists in
+`baseline_ledger.json` beside the default per-tree directories, or inside
+an explicit state directory. Reuse that directory across promotions.
+Regenerate traces and measurements when the shipping HEX changes, including
+after changing the linker stub group size.
 
 When `--traces` is omitted and `unicorn` is installed, Stage 3 traces every
 effect in the Phantasm playlist (checkpointing after each effect) using
@@ -1390,8 +1408,8 @@ through `tools/armv7m_trace.py` (ARMv7E-M Thumb/Thumb-2 execution or on-board
 DebugMonitor single-stepping) and checks control-flow counts and render digests
 against device observations. `replay` and `search` run incremental 512-set,
 two-way cache replay and unrestricted Belady floors (`tools/layout_records.py`,
-`tools/layout_model.py`, `tools/layout_search.py`), proposing Schema 1 interval
-exchanges that maximize minimum predicted headroom below 60 ms. `schedule`,
+`tools/layout_model.py`, `tools/layout_search.py`), scoring each
+workload by its peak predicted live time. `schedule`,
 `select`, `compare`, `recommend` and `falsify` (`tools/layout_qualify.py`)
 plan alternating AB/BA board runs, screen finalist shortlists on affected
 workloads, enforce three-control interval allowances (`reference`,
@@ -2106,7 +2124,12 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── armv7m_trace.py         Shipping-object ARMv7E-M Thumb trace harness, DebugMonitor importer and device validator
 │   ├── layout_records.py       Immutable flash layout records, coverage plans and byte-run trace transfer
 │   ├── layout_model.py         Incremental 512x2 instruction-cache replay, Belady floors and headroom ranker
-│   ├── layout_search.py        Bounded seeded local Schema 1 search, finalist relink verifier and shortlist scorer
+│   ├── layout_search.py        Global and local search, finalist relink verifier and shortlist scorer
+│   ├── layout_trg.py           Virtual cache lines, temporal reuse graphs and aligned seed colors
+│   ├── layout_cpsat.py         Optional joint CP-SAT coloring and neighborhood search
+│   ├── layout_polish.py        Incremental late-acceptance search over cache colors
+│   ├── layout_pack.py          Phase-locked flash packing with cross-zone fillers
+│   ├── layout_replay.py        Single-pass two-way cache replay for compact byte runs
 │   ├── layout_qualify.py       Three-control interval regression checks, shortlist device selection and fresh acceptance
 │   ├── layout_pipeline.py      Checkpointed, restartable seven-stage orchestrator behind `just optimize-layout`
 │   ├── layout_cache.py         Content-addressed stage result cache for `layout_pipeline.py`
