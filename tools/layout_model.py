@@ -1647,7 +1647,13 @@ def compute_workload_floor(
         warmup_lines,
         lines,
     )
-    optimal_hits = _replay_belady_single_set(capacity_lines, warmup_lines, lines)
+    import layout_native
+
+    optimal_hits = (
+        layout_native.belady_hits(lines, warmup_lines, capacity_lines)
+        if layout_native.enabled()
+        else _replay_belady_single_set(capacity_lines, warmup_lines, lines)
+    )
     fa_lru_hits = _replay_online_stream(1, capacity_lines, "lru", warmup_lines, lines)
 
     vs_optimal = _compare_hit_vectors("optimal", len(warmup_lines), two_way_hits, optimal_hits)

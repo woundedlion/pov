@@ -9,10 +9,24 @@ from collections.abc import Mapping, Sequence
 import struct
 
 import layout_model as lm
+import layout_native
 from teensy_memory import region_for_address
 
 
-def replay(
+def replay(runs_arr, selectors, placement, **options):
+    """Dispatch one compact window to the configured offline backend."""
+    implementation = layout_native.replay if layout_native.enabled() else replay_python
+    return implementation(runs_arr, selectors, placement, **options)
+
+
+def replay_batch(runs_arr, selectors, placements, **options):
+    """Replay multiple placements against a shared compact window."""
+    if layout_native.enabled():
+        return layout_native.replay_batch(runs_arr, selectors, placements, **options)
+    return [replay_python(runs_arr, selectors, placement, **options) for placement in placements]
+
+
+def replay_python(
     runs_arr: array,
     selectors: Sequence[str],
     placement: Mapping[str, tuple[int, int]],

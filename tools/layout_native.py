@@ -1,0 +1,223 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Optional single-threaded offline replay for an explicit HS_LAYOUT_NATIVE library."""
+
+from __future__ import annotations
+
+import argparse
+from array import array
+import ctypes as ct
+from functools import lru_cache
+import hashlib
+import logging
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+import layout_model as lm
+from teensy_memory import region_for_address
+
+_U32 = ct.c_uint32
+_U64 = ct.c_uint64
+_SIZE = ct.c_size_t
+_WORDS = ct.POINTER(_U32)
+_EVENTS = ct.POINTER(_U64)
+
+
+class _Counts(ct.Structure):
+    """Per-placement totals produced by layout_batch."""
+
+    _fields_ = [(name, _U64) for name in (
+        "accesses", "crossings", "distance", "misses", "sequential", "alt_misses", "alt_sequential",
+    )] + [("touches", _U64 * lm.CACHE_SETS)]
+
+
+@lru_cache(maxsize=4)
+def _load(name):
+    """Bind the requested ABI once in each offline worker."""
+    if name:
+        try:
+            path = Path(name).resolve(strict=True)
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            lib = ct.CDLL(str(path))
+            if lib.layout_abi() != 1:
+                raise ValueError("unsupported layout ABI")
+            lib.layout_batch.argtypes = [
+                _WORDS, _SIZE, _WORDS, _SIZE, _SIZE, _U32, _WORDS, _SIZE,
+                ct.POINTER(_Counts), ct.POINTER(_EVENTS), ct.POINTER(ct.c_void_p),
+            ]
+            lib.layout_release.argtypes = [ct.c_void_p]
+            lib.layout_release.restype = None
+            lib.layout_set.argtypes = [_EVENTS, _SIZE, _U32, _WORDS, _SIZE, _EVENTS]
+            lib.layout_belady.argtypes = [
+                _WORDS, _SIZE, _SIZE, _SIZE, ct.POINTER(ct.c_uint8),
+            ]
+            return lib, digest
+        except (OSError, AttributeError, ValueError) as exc:
+            logging.getLogger(__name__).warning("Using Python replay for %s: %s", name, exc)
+    return None, "python"
+
+
+def enabled() -> bool:
+    """Whether a compatible native backend is explicitly selected."""
+    return _load(os.environ.get("HS_LAYOUT_NATIVE"))[0] is not None
+
+
+def build_digest() -> str:
+    """Identify the loaded binary or the Python fallback for checkpoint keys."""
+    return _load(os.environ.get("HS_LAYOUT_NATIVE"))[1]
+
+
+def _backend():
+    """Require an active library for a direct native call."""
+    lib, _ = _load(os.environ.get("HS_LAYOUT_NATIVE"))
+    if lib is None:
+        raise RuntimeError("HS_LAYOUT_NATIVE must name a compatible shared library")
+    return lib
+
+
+def _words(values):
+    """Borrow a contiguous native-endian 32-bit array or copy a sequence."""
+    if not isinstance(values, array) or values.typecode != "I":
+        values = array("I", values)
+    if values.itemsize != 4:
+        raise ValueError("expected 32-bit words")
+    return (_U32 * len(values)).from_buffer(values)
+
+
+def _options(policy, initial_state, warm):
+    """Encode the hit policy and initial state for the C ABI."""
+    if policy not in lm.PER_SET_POLICIES:
+        raise ValueError(f"unsupported per-set cache policy {policy!r}")
+    state = lm._normalize_initial_state(initial_state, warm)
+    flags = int(policy in ("lru", "plru")) | (2 if state == "adversarial" else 0)
+    return state, flags, _words(warm if state == "warmup" else ())
+
+
+def replay_set(events, *, policy, initial_state, set_warmup):
+    """Return first touches, misses and ordered miss events for one dirty set."""
+    _, flags, warm = _options(policy, initial_state, set_warmup)
+    pairs = array("Q", (item for pair in events for item in pair))
+    if len(pairs) != 2 * len(events):
+        raise ValueError("expected pairs of access key and line")
+    data = (_U64 * len(pairs)).from_buffer(pairs)
+    counts = (_U64 * 2)()
+    if _backend().layout_set(data, len(events), flags, warm, len(warm), counts):
+        raise MemoryError("native set replay failed")
+    return counts[0], counts[1], tuple(
+        (pairs[i], pairs[i + 1]) for i in range(0, counts[1] * 2, 2)
+    )
+
+
+def replay_batch(
+    runs_arr, selectors, placements, *, policy="lru", warmup_lines=(), initial_state=None,
+    compute_locality=True, adversarial_counts=None,
+):
+    """Replay the same compact window on packed placements in input order."""
+    lib = _backend()
+    runs = _words(runs_arr)
+    if len(runs) % 4:
+        raise ValueError("incomplete compact run")
+    full_warm = tuple(map(int, warmup_lines))
+    state, flags, warm = _options(policy, initial_state, full_warm)
+    flags |= 4 if compute_locality else 0
+    flags |= 8 if adversarial_counts is not None else 0
+    placements = tuple(placements)
+    bases = _words(
+        placement[sel][0]
+        if not sel.startswith("itcm:") and region_for_address(placement[sel][0]) == "FLASH"
+        else 0xFFFFFFFF
+        for placement in placements for sel in selectors
+    )
+    stats = (_Counts * len(placements))()
+    events = _EVENTS()
+    owner = ct.c_void_p()
+    status = lib.layout_batch(
+        runs, len(runs) // 4, bases, len(selectors), len(placements), flags,
+        warm, len(warm), stats, ct.byref(events), ct.byref(owner),
+    )
+    if status < 0:
+        raise MemoryError("native replay failed")
+    if status:
+        raise ValueError("invalid compact run or access key overflow")
+    try:
+        results = []
+        offset = 0
+        for counts, placement in zip(stats, placements):
+            buckets = [[] for _ in range(lm.CACHE_SETS)]
+            for i in range(offset, offset + counts.misses * 2, 2):
+                line = events[i + 1]
+                buckets[line % lm.CACHE_SETS].append((events[i], line))
+            offset += counts.misses * 2
+            if adversarial_counts is not None:
+                adversarial_counts.append((
+                    counts.alt_sequential, counts.alt_misses - counts.alt_sequential
+                ))
+            result = lm.TwoWayReplayState(
+                policy=policy, initial_state=state, accesses=counts.accesses,
+                first_touches=sum(counts.touches), refills=counts.misses,
+                sequential_refills=counts.sequential,
+                nonsequential_refills=counts.misses - counts.sequential,
+                first_touches_by_set=tuple(counts.touches),
+                refills_by_set=tuple(map(len, buckets)),
+                refill_events_by_set=tuple(map(tuple, buckets)),
+                replayed_sets=frozenset(range(lm.CACHE_SETS)),
+                reused_set_count=0, placement=dict(placement), warmup_lines=full_warm,
+            )
+            results.append((result, counts.crossings, counts.distance))
+        return results
+    finally:
+        lib.layout_release(owner)
+
+
+def replay(runs_arr, selectors, placement, **options):
+    """Replay a single compact window."""
+    return replay_batch(runs_arr, selectors, [placement], **options)[0]
+
+
+def _optimal(lines, warmup_lines, capacity):
+    """Return one byte per measured access after the shared warm prefix."""
+    if capacity < 0:
+        raise ValueError("capacity must be nonnegative")
+    if warmup_lines:
+        stream = array("I", warmup_lines)
+        stream.extend(lines)
+    else:
+        stream = lines
+    words = _words(stream)
+    hits = (ct.c_uint8 * (len(words) - len(warmup_lines)))()
+    if _backend().layout_belady(words, len(words), len(warmup_lines), capacity, hits):
+        raise MemoryError("native Belady replay failed")
+    return bytes(hits)
+
+
+def belady_hits(lines, warmup_lines=(), capacity=lm.FULL_CACHE_LINES):
+    """Return the measured optimal hit vector for per-access comparisons."""
+    return list(map(bool, _optimal(lines, warmup_lines, capacity)))
+
+
+def belady(lines, warmup_lines=(), capacity=lm.FULL_CACHE_LINES):
+    """Return the measured fully associative optimal refill count."""
+    return _optimal(lines, warmup_lines, capacity).count(0)
+
+
+def build(output: Path) -> None:
+    """Compile the host backend with CXX or the platform's C++ compiler."""
+    compiler = os.environ.get("CXX", "cl" if os.name == "nt" else "c++")
+    source = str(Path(__file__).resolve().with_suffix(".cpp"))
+    target = str(output.resolve())
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if Path(compiler).stem.lower() in ("cl", "clang-cl"):
+        command = [compiler, "/nologo", "/LD", "/EHsc", "/O2", "/std:c++17",
+                   source, "/link", "/OUT:" + target, "/IMPLIB:layout_native.lib"]
+    else:
+        command = [compiler, "-shared", "-fPIC", "-std=c++17", "-O3", source, "-o", target]
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(command, cwd=tmp, check=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", type=Path, required=True, metavar="LIBRARY")
+    build(parser.parse_args().build)
