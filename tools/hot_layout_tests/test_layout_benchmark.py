@@ -1,0 +1,187 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Regression tests for paired offline optimizer experiments."""
+
+from __future__ import annotations
+
+from argparse import Namespace
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import layout_benchmark as bench
+
+
+def arm(variant, scores, target_s=None):
+    """Create five independent warmed trials, including explicit failures."""
+    return [dict(seed=i, variant=variant, cache="warm", historical=True, target_s=target_s,
+                 score=s, failure=None if s is not None else "timeout", elite_supplied=False)
+            for i, s in enumerate(scores, 1)]
+
+
+class PairedBenchmarkTests(unittest.TestCase):
+    """Require equal-time progress and a fixed denominator for comparisons."""
+
+    def test_order_and_failures(self):
+        """Alternating paired trials cannot cherry-pick successful runs."""
+        order = bench.schedule(("local", "population"))
+        self.assertEqual(order[:4], [(1, "local"), (1, "population"),
+                                     (2, "population"), (2, "local")])
+        control = arm("local", [4] * 5)
+        candidate = arm("population", [5, 5, 4, None, 3])
+        report = bench.compare(control, candidate)
+        self.assertEqual(report["retain"], "fail")
+        self.assertEqual((report["wins"], report["ties"], report["losses"], report["failed_pairs"]),
+                         (2, 1, 1, 1))
+        candidate[-1]["score"] = 5
+        self.assertEqual(bench.compare(control, candidate)["retain"], "pass")
+        candidate[-1]["fallbacks"] = ["absent_library"]
+        self.assertEqual(bench.compare(control, candidate)["retain"], "unverified")
+        self.assertEqual(bench.compare(control, candidate[:-1])["retain"], "unverified")
+
+    def test_time_to_target(self):
+        """The speed gate needs every target time and a nonregressing median."""
+        control = arm("lahc", [10] * 5, 100)
+        trial = arm("global-lahc", [10] * 5, 90)
+        self.assertEqual(bench.compare(control, trial)["retain"], "pass")
+        slow = arm("global-lahc", [10] * 5, 90.01)
+        self.assertEqual(bench.compare(control, slow)["retain"], "fail")
+        worse = arm("global-lahc", [9, 10, 9, 10, 9], 80)
+        self.assertEqual(bench.compare(control, worse)["retain"], "fail")
+        trial[0]["target_s"] = None
+        self.assertEqual(bench.compare(control, trial)["retain"], "fail")
+
+    def test_blind_rediscovery(self):
+        """Neither pilot arms nor elite descendants can count as rediscovery."""
+        blind = arm("population", [417.4211, 418, 418, 417, 415])
+        pilot = arm("pilot", [419] * 5)
+        variants = ("population", "pilot")
+        report = bench.summarize(blind + pilot, variants)
+        self.assertEqual(report["rediscovery"]["seeds"], [1, 2, 3])
+        self.assertEqual(report["rediscovery"]["status"], "pass")
+        blind[1]["elite_supplied"] = True
+        self.assertEqual(bench.summarize(blind + pilot, variants)["rediscovery"]["status"], "fail")
+        blind[1]["historical"] = False
+        self.assertEqual(bench.summarize(blind, variants)["rediscovery"]["status"], "unverified")
+
+    def test_archive_requires_fixed_selectors_and_distinct_recipes(self):
+        """A different selector ordering invalidates the color distance."""
+        events = []
+        for i in range(16):
+            events.append(dict(event="proposal", proposal_id=i, canonical_key=str(i),
+                               active_keys_digest="fixed", active_colors=[i, 0, 0, 0],
+                               batch=i // 8, start_id=i % 4))
+            events.append(dict(event="complete", proposal_id=i, elapsed_s=i + 1,
+                               exact=dict(score=i, admissible=i != 7)))
+        report = bench.attribution(events, 7)
+        self.assertEqual(report["first_pass_score"], 6)
+        self.assertEqual(report["target_s"], 9)
+        self.assertEqual(report["diversity"]["status"], "pass")
+        self.assertEqual(report["diversity"]["median_distance"], 0.25)
+        events[0]["active_keys_digest"] = "disjoint"
+        self.assertIsNone(bench.diversity(events)["median_distance"])
+        events[0]["canonical_key"] = events[2]["canonical_key"]
+        self.assertEqual(bench.diversity(events)["status"], "fail")
+        events[0]["origin"] = "elite"
+        self.assertTrue(bench.attribution(events, None)["elite_supplied"])
+
+    def test_process_tree_sampling(self):
+        """Sample aggregate process memory and keep a raw timing series."""
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "run.log"
+            process = mock.Mock()
+            process.memory_info.return_value.rss = 100
+            child = mock.Mock()
+            child.memory_info.return_value.rss = 75
+            process.children.return_value = [child]
+            module = mock.Mock()
+            module.Process.return_value = process
+            with mock.patch.dict(sys.modules, {"psutil": module}), \
+                    mock.patch.object(bench.subprocess, "Popen") as launch:
+                worker = launch.return_value.__enter__.return_value
+                worker.poll.side_effect = [None, 0, 0]
+                worker.returncode = 0
+                measured = bench.measure(["solver"], path)
+            self.assertEqual(measured["returncode"], 0)
+            self.assertFalse(measured["timeout"])
+            samples = bench.read(path.with_suffix(".rss.json"))["time_s_and_rss_bytes"]
+            self.assertEqual(samples[0][1], 175)
+            self.assertTrue(process.children.call_args.kwargs["recursive"])
+
+    def test_manifest_commits_to_predecessor_and_frames(self):
+        """Changing a warmup without changing the frame must invalidate the manifest."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            args = Namespace(output_dir=root, indexed_replay=False, target_score=None, pilot=None)
+            trace = {"windows": [{"frame": 44}]}
+            workload = {"workload_id": "w", "trace": trace, "warmup_lines": [1]}
+            before, _ = bench.freeze({"workloads": [workload]}, args, ("seed",))
+            workload["warmup_lines"] = [2]
+            after, _ = bench.freeze({"workloads": [workload]}, args, ("seed",))
+            self.assertEqual(before["frames"]["w"]["frames"], [44])
+            self.assertNotEqual(before["frames"]["w"]["warmup_digest"],
+                                after["frames"]["w"]["warmup_digest"])
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                bench.freeze({"workloads": [workload, workload]}, args, ("seed",))
+
+    def test_runner_isolates_caches_and_records_evidence(self):
+        """Only the graph propagates from the cold seed to fresh search directories."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = root / "campaign"
+            source = root / "search.json"
+            bench.write(source, {"workloads": [{"workload_id": "w", "warmup_lines": [8]}]})
+            calls = []
+
+            def search(command, log):
+                """Emit Stage 4 artifacts in the same directory as the raw log."""
+                calls.append(command)
+                self.assertTrue((out / "manifest.json").exists())
+                directory = log.parent
+                graph = directory / "cache" / "trg" / "graph"
+                if len(calls) == 1:
+                    graph.parent.mkdir(parents=True)
+                    graph.write_bytes(b"cache")
+                    (directory / "search_checkpoint.json").write_bytes(b"scores")
+                    (directory / "cache" / "search").mkdir()
+                else:
+                    self.assertEqual(graph.read_bytes(), b"cache")
+                    self.assertFalse((directory / "cache" / "search").exists())
+                    self.assertFalse((directory / "search_checkpoint.json").exists())
+                seed = int(command[command.index("--seeds") + 1])
+                checks = {"trg_hits": int(len(calls) > 1), "frontier": {
+                    "opportunities": {"id": {"w": {"aggregate_gap_refills": 7}}}}}
+                bench.write(directory / "trial_record.json", {
+                    "static_checks": checks, "model": {}, "parent_layout_sha256": "layout",
+                    "workload_floors": {}, "seeds": [seed], "solver_version": "version",
+                })
+                bench.write(directory / "search_report.json", {
+                    "shortlist_ids": ["id"], "ranking": {"ranked": [
+                        {"candidate_id": "id", "admissible": True, "held_for_direct_measurement": False,
+                         "workload_u_us": {"w": 59_000}},
+                    ]},
+                })
+                return dict(returncode=0, timeout=False, peak_rss=None, elapsed_s=1)
+
+            opts = ["--input", str(source), "--output-dir", str(out), "--variants", "seed"]
+            with mock.patch.dict(sys.modules, {"layout_telemetry": mock.Mock()}), \
+                    mock.patch.object(bench, "measure", side_effect=search):
+                self.assertEqual(bench.main(opts), 0)
+                with self.assertRaises(FileExistsError):
+                    bench.main(opts)
+            report = bench.read(out / "report.json")
+            self.assertEqual(len(calls), 6)
+            self.assertEqual(report["summary"]["seed"]["completed"], 5)
+            self.assertEqual(report["runs"][1]["memory_gate"], "unverified")
+            self.assertEqual(report["runs"][1]["excess_refills"], 7)
+            self.assertEqual(report["rediscovery"]["status"], "unverified")
+            self.assertEqual(bench.read(out / "input.json")["budgets"]["time_limit_s"], 600)
+            self.assertEqual(bench.read(out / "input.json")["shortlist_size"], 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
