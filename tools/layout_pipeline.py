@@ -10,7 +10,6 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field, fields, replace
 import hashlib
-from importlib import metadata
 import json
 import os
 from pathlib import Path
@@ -50,10 +49,6 @@ DEFAULT_PORTS: tuple[str, str] = ("COM3", "COM4")
 
 TRACE_CODE: tuple[str, ...] = ("armv7m_trace.py", "layout_records.py")
 FLOOR_CODE: tuple[str, ...] = ("layout_model.py",)
-SEARCH_CODE: tuple[str, ...] = (
-    "layout_search.py", "layout_model.py", "layout_records.py", "hot_layout.py",
-    "layout_trg.py", "layout_cpsat.py", "layout_pack.py", "layout_polish.py", "layout_replay.py",
-)
 RELINK_CODE: tuple[str, ...] = ("teensy_hot_layout.py", "hot_layout.py", "layout_audit.py", "layout_records.py")
 CAPTURE_CODE: tuple[str, ...] = (
     "profile_one.sh",
@@ -2415,10 +2410,6 @@ def run_pipeline(
 
     # Stage 4: search (cached by reference state, workloads, model and search parameters)
     incumbent = dict(base_rec.recipe) if base_rec.recipe else None
-    try:
-        ortools_version = metadata.version("ortools") if config.solver == "cpsat" else None
-    except metadata.PackageNotFoundError:
-        ortools_version = None
     search_material: dict[str, Any] = {
         "image": image_digest,
         "workloads": _workloads_material(workloads),
@@ -2431,13 +2422,12 @@ def run_pipeline(
         "objective": config.objective,
         "allow_gated": config.allow_gated,
         "solver": config.solver,
-        "ortools_version": ortools_version,
+        **ls.solver_identity(config.solver),
         "max_added_padding_bytes": config.max_added_padding_bytes,
         "cpsat_time_limit_s": config.cpsat_time_limit_s,
         "max_episodes_per_window": config.max_episodes_per_window,
         "workers": config.workers,
         "incumbent": incumbent,
-        "code": lc.code_digest(SEARCH_CODE),
     }
     if {"search", "trg"}.intersection(cache.bypass):
         checkpoint["stages"]["search"] = {"status": "pending"}

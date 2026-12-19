@@ -4,7 +4,9 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import hashlib
+import io
 import json
 from pathlib import Path
 import random
@@ -18,6 +20,7 @@ sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
 import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
+import layout_cache as lc  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
@@ -383,6 +386,36 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertFalse(chk.compatible)
         self.assertIn("requalify", chk.status)
 
+    def test_manifest_anchor_charges_lost_departure_in_reference_and_compact_replay(self):
+        ref = ls.build_reference_zones(
+            {"hot": ["a", "pad", 16320, "b", 16352, "c"], "warm": [], "cold": []},
+            dict.fromkeys(("a", "pad", "b", "c"), 32),
+            dict.fromkeys(("a", "pad", "b", "c"), 32),
+        )
+        runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
+                     for name in "abc" * 20)
+        trace = _make_validated_trace("k", runs, anchor_us=59000)
+        incumbent = dict(ref.reference_placement)
+        incumbent["a"], incumbent["pad"] = incumbent["pad"], incumbent["a"]
+        model = lr.ModelRecord("round_robin", True, (10, 10), (10, 10), True,
+                               calibration_report={"microbenchmark_only": True})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "k.json"
+            path.write_text(json.dumps(trace.to_dict()))
+            for wl in (ls.SearchWorkload("k", "Knotwork", trace=trace),
+                       ls.SearchWorkload("k", "Knotwork", trace_path=path)):
+                result = ls.run_seeded_local_search(
+                    ref, [wl], model=model, incumbent_placement=incumbent,
+                    incumbent_recipe={"schema": 1, "inputs": {}, "intervals": []},
+                    budgets=ls.SearchBudgets(max_candidates=1),
+                )
+                self.assertEqual(result.reference_candidate.total_refills_by_workload["k"], 60)
+                self.assertEqual(result.evaluated_candidates[0].total_refills_by_workload["k"], 3)
+                peaks = {r.candidate_id: r.workload_u_us["k"] for r in result.ranking.ranked}
+                self.assertEqual(peaks, {"reference": 59712.5, "incumbent": 59000.0})
+                self.assertEqual(result.workload_floors["k"].two_way_refills, 3)
+                self.assertFalse(result.shortlist)
+
     def test_historical_forkfest_ashcloud_knotwork_and_provisional_costs(self) -> None:
         # 1. Historical ForkFest writer exchange: `write_block` collides with `midpoint` and `powf`
         # at 0, +16 KiB, +32 KiB (same cache set 0); swapping `write_block` with `measure_reach`
@@ -683,6 +716,42 @@ class FinalistRelinkAndBayesianTests(unittest.TestCase):
         assert ver.shortlist_finalist is not None
         self.assertEqual(ver.shortlist_finalist.affected_workloads, ("w_fork",))
 
+        schema2 = {"schema": 2, "zones": {"hot": ["g"], "warm": [], "cold": ["a", "b"]}}
+        final = replace(fin_img, recipe=schema2)
+        placement = lm.placement_from_manifest(fin_manifest)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fork.json"
+            trace = replace(trace, windows=trace.windows + (replace(trace.windows[0], frame=3),))
+            path.write_text(json.dumps(trace.to_dict()))
+            args = dict(
+                candidate_id="global", reference_image=ref_img, reference_manifest=ref_manifest,
+                finalist_image=final, finalist_manifest=fin_manifest, proposed_recipe=schema2,
+                predicted_placement=placement, cold_selectors=("a", "b"),
+                workloads=[ls.SearchWorkload("w_fork", "ForkFest", trace_path=path)],
+                schema2_extra_placement={"veneer:v_stub": placement["veneer:v_stub"]}, model=model,
+            )
+            checked = ls.verify_relinked_finalist(**args)
+            self.assertTrue(checked.passed, checked.reasons)
+            floor = checked.recomputed_floors["w_fork"]
+            self.assertEqual(floor.two_way_refills, 6)
+            self.assertEqual(floor.vs_optimal.two_way_misses, 6)
+            drift = ls.verify_relinked_finalist(
+                **args, diagnostic_callees={"a": ("b",)}, target_callees={"a": ("g",)}
+            )
+            self.assertFalse(drift.passed)
+            self.assertTrue(any("callees" in r for r in drift.reasons))
+            missing = ls.verify_relinked_finalist(
+                **dict(args, reference_manifest={**ref_manifest, "veneers": {}})
+            )
+            self.assertFalse(missing.passed)
+            self.assertTrue(any("missing trace selector" in r for r in missing.reasons))
+            args["schema2_extra_placement"] = {"veneer:v_stub": (0x60018000, 8)}
+            args["predicted_placement"] = {**placement, "a": (0x60010024, 32)}
+            rejected = ls.verify_relinked_finalist(**args)
+            self.assertFalse(rejected.passed)
+            self.assertTrue(any("phase" in r for r in rejected.reasons))
+            self.assertTrue(any("'a' drifted" in r for r in rejected.reasons))
+
     def test_ridge_residual_model_and_bayesian_shortlist_comparison(self) -> None:
         # Feature[0] = cross-bank jump count, consistently adding +800 us residual error!
         samples = [
@@ -878,11 +947,16 @@ class FlashLayoutCliTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.assertEqual(
-            fl_cli.main(["search", "--input", str(search_spec), "--output-dir", str(search_dir)]),
+            fl_cli.main(["search", "--input", str(search_spec), "--output-dir", str(search_dir),
+                         "--cpsat-time-limit-s", "0"]),
             0,
         )
         s_rep = json.loads((search_dir / "search_report.json").read_text(encoding="utf-8"))
         self.assertEqual(s_rep["status"], "shortlisted")
+        best = json.loads((search_dir / s_rep["shortlist_files"][0]).read_text())
+        self.assertEqual(best["schema"], 2)
+        trial = json.loads((search_dir / "trial_record.json").read_text())
+        self.assertEqual(len(trial["proposed_intervals"]), sum(map(len, best["zones"].values())))
         self.assertTrue((search_dir / "trial_record.json").is_file())
 
         # 4. `schedule`
@@ -1166,6 +1240,25 @@ class FlashLayoutCliTests(unittest.TestCase):
         )
         self.assertGreaterEqual(len(res2.evaluated_candidates), len(res1.evaluated_candidates))
         self.assertEqual(res2.status, "shortlisted")
+
+        global_options = dict(
+            model=model, solver="cpsat", cpsat_time_limit_s=0, min_gain_us=100.0,
+            checkpoint_path=cp_path, trace_cache_dir=cache_dir, objective="headroom_value",
+        )
+        first = ls.run_seeded_local_search(ref_state, [wl_lazy], **global_options)
+        self.assertTrue(first.shortlist)
+        log = io.StringIO()
+        resumed = ls.run_seeded_local_search(ref_state, [wl_lazy], progress_stream=log, **global_options)
+        self.assertIn("resuming exact replay", log.getvalue())
+        self.assertEqual(first.ranking, resumed.ranking)
+        for stage in ("trg", "search"):
+            log = io.StringIO()
+            ls.run_seeded_local_search(
+                ref_state, [wl_lazy], progress_stream=log, **global_options,
+                cache=lc.StageCache(self.root / "cache", bypass=(stage,)),
+            )
+            self.assertNotIn("resumed", log.getvalue())
+            self.assertIn("polishing", log.getvalue())
 
     def test_move_quotas_allow_distant_swaps_and_conflict_coloring(self) -> None:
         # 12 sections in hot + 4 in warm: Move 1 alone could generate >16 local swaps,

@@ -1620,7 +1620,7 @@ def recipe_order(recipe, keys, program, alignments, zones, start):
 
 
 def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, start,
-                 recipe_path: str | Path | None = None):
+                 recipe_path: str | Path | None = None, *, recipe=None):
     if not any(_basename(s.origin.path) == "Phantasm.ino.cpp.o" for s in program.sections):
         return order, warm_order, [], "not applicable"
     owners = {}
@@ -1633,7 +1633,8 @@ def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, st
     cold = cold_sections(program, used)
     target = Path(__file__).with_name("phantasm_layout.json") if recipe_path is None else Path(recipe_path)
     try:
-        recipe = json.loads(target.read_text(encoding="utf-8"))
+        if recipe is None:
+            recipe = json.loads(target.read_text(encoding="utf-8"))
         keys = recipe_inputs(recipe, program, alignments, owners, gated)
         zones = {"hot": order, "warm": warm_order, "cold": cold}
         if recipe["schema"] == 2:
@@ -1742,7 +1743,7 @@ def order_steady_peers(group, policy, keys):
             group.order[key] = rank
 
 
-def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *, recipe_path=None):
+def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *, recipe_path=None, recipe=None):
     """Plan a steady path first and pack measured departure blocks separately."""
     owners = {}
     for groups in (hot_sets, warm_sets):
@@ -1810,8 +1811,9 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
                                     timed, align, start)
     group_sampling_callbacks(planning, hot, order, align, start, trailing=phase["effect"])
     group_shared_shaders(planning, hot, order, align, start, measured=phase["shared_shader"])
+    source = {"recipe_path": recipe_path} if recipe is None else {"recipe": recipe}
     order, warm_order, cold, status = apply_recipe(
-        planning, hot, timed, order, warm_order, align, start, recipe_path=recipe_path)
+        planning, hot, timed, order, warm_order, align, start, **source)
     if status != "applied" or order.count(head) != 1:
         raise RecipeDrift(f"departure placement unavailable: {status}")
     i = order.index(head)

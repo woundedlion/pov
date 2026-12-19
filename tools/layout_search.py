@@ -1,6 +1,6 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Bounded seeded local search, incremental set rescoring and finalist relink checks."""
+"""Global flash coloring, local interval search and finalist relink verification."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import copy
 from dataclasses import dataclass, field, replace
 import gc
 import hashlib
+from importlib import metadata
 import json
 import math
 import os
@@ -36,6 +37,20 @@ ZONE_NAMES = ("hot", "warm", "cold")
 ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}
 SOLVER_VERSION = "seeded-local-search-1.0"
 DEFAULT_POLICY_VERSION = "schema1-headroom-v1"
+
+SEARCH_CODE: tuple[str, ...] = (
+    "layout_search.py", "layout_model.py", "layout_records.py", "hot_layout.py",
+    "layout_trg.py", "layout_cpsat.py", "layout_pack.py", "layout_polish.py", "layout_replay.py",
+)
+
+def solver_identity(solver: str) -> dict[str, str | None]:
+    """Keep stage and candidate caches separate across code and optional solver changes."""
+    try:
+        version = metadata.version("ortools") if solver == "cpsat" else None
+    except metadata.PackageNotFoundError:
+        version = None
+    return {"code": lc.code_digest(SEARCH_CODE), "ortools_version": version}
+
 
 SectionKey = tuple[hl.Origin, str]
 ZoneEntry = SectionKey | int
@@ -596,7 +611,35 @@ def check_incumbent_recipe(
 ) -> IncumbentCheckResult:
     """Check whole incumbent recipe compatibility without partial patch stacking."""
     try:
-        resolved = resolve_recipe_against_reference(ref_state, recipe)
+        phase = recipe.get("departure")
+        if recipe.get("schema") == 1 and phase and ref_state.hot_sets is not None:
+            if phase["effect"] not in ref_state.hot_sets:
+                raise hl.RecipeDrift("departure effect unavailable")
+            hot, warm, prefix, _ = hl.phase_order(
+                ref_state.program, ref_state.hot_sets, ref_state.warm_sets, ref_state.warm,
+                ref_state.alignments, ref_state.start, phase, recipe=recipe,
+            )
+            cold = hl.cold_sections(ref_state.program, set(hot) | set(warm) | set(prefix))
+            zones = {"hot": hot, "warm": warm, "cold": prefix + cold}
+            end, start, tail = hl.layout_bounds(
+                ref_state.program, zones, ref_state.alignments, ref_state.start, ref_state.probe_inter
+            )
+            extras = _reference_extras(
+                ref_state.program, ref_state.reference_placement, ref_state.key_by_selector,
+                ref_state.alignments, ref_state.start, ref_state.probe_inter, end, tail,
+            )
+            placement, padding = compute_zones_placement(
+                ref_state.program, zones, ref_state.alignments, ref_state.start,
+                selector_by_key=ref_state.selector_by_key, cold_offset=start - end, extra_placement=extras,
+            )
+            changed = frozenset(s for s, span in placement.items()
+                                if ref_state.reference_placement.get(s) != span)
+            resolved = ResolvedRecipe(
+                dict(recipe), zones, placement, padding, sum(placement[s][1] for s in changed),
+                changed, (1, ("departure", lc.digest(recipe))),
+            )
+        else:
+            resolved = resolve_recipe_against_reference(ref_state, recipe)
     except hl.RecipeDrift as exc:
         return IncumbentCheckResult(
             compatible=False,
@@ -2070,7 +2113,7 @@ class WiderMoveDiagnostic:
 
 @dataclass(frozen=True)
 class SearchResult:
-    """Outcome of bounded seeded local search with shortlist, floors and audit record."""
+    """Search outcome with shortlist, floors and audit record."""
 
     status: str
     decision: str
@@ -2202,14 +2245,21 @@ def _score_compact_wl_worker(
                 handle.seek(byte_offset)
                 arr.fromfile(handle, n_runs * 4)
         ref_st = ref_states_by_frame[frame]
-        cand_st, w_lc, w_jd = _incremental_replay_compact_two_way(
-            ref_st,
-            arr,
-            selectors,
-            sub_placement,
-            changed_selectors=changed_sub,
-            compute_locality=compute_locality,
-        )
+        if len(changed_sub) * 2 >= len(selectors):
+            cand_st, w_lc, w_jd = layout_replay.replay(
+                arr, selectors, sub_placement, policy=ref_st.policy,
+                initial_state=ref_st.initial_state, warmup_lines=ref_st.warmup_lines,
+                compute_locality=compute_locality,
+            )
+        else:
+            cand_st, w_lc, w_jd = _incremental_replay_compact_two_way(
+                ref_st,
+                arr,
+                selectors,
+                sub_placement,
+                changed_selectors=changed_sub,
+                compute_locality=compute_locality,
+            )
         del arr
         win_results.append(
             (frame, cand_st.refills, cand_st.sequential_refills, cand_st.nonsequential_refills)
@@ -2288,39 +2338,50 @@ def _baseline_worker(args):
 
 def _assumption_worker(args):
     """Compare all windows under each replacement policy and initial state."""
-    wl, meta, anchor, candidate, model = args
+    wl, meta, anchor, candidate, model, primary, cached = args
     calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
     policies = (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
     deltas = defaultdict(list)
+    predictions = {}
+    if primary and not wl.warmup_lines:
+        predictions[policies[0], "cold"] = predictions[policies[0], "warmup"] = primary
     for win in (meta or wl.trace).windows:
         runs = _load_compact_window_runs(meta, win) if meta else win.runs
         for policy in policies:
             for state in lm.INITIAL_CACHE_STATES:
+                if (policy, state) in predictions:
+                    continue
                 if state == "warmup" and not wl.warmup_lines:
                     deltas[policy, state].append(deltas[policy, "cold"][-1])
                     continue
                 options = dict(policy=policy, initial_state=state, warmup_lines=wl.warmup_lines)
-                a, b = (
-                    layout_replay.replay(runs, meta.selectors, pl, compute_locality=False, **options)[0]
-                    if meta else lm.full_replay_two_way(runs, pl, **options)
-                    for pl in (anchor, candidate)
-                )
+                def counts(pl):
+                    replay = (layout_replay.replay(
+                        runs, meta.selectors, pl, compute_locality=False, **options
+                    )[0] if meta else lm.full_replay_two_way(runs, pl, **options))
+                    return replay.sequential_refills, replay.nonsequential_refills
+
+                key = policy, state, win.frame
+                if key not in cached:
+                    cached[key] = counts(anchor)
+                a = cached[key]
+                b = counts(candidate)
                 deltas[policy, state].append(lm.FrameRefillDelta(
                     frame=win.frame, anchor_us=_workload_anchor_for_window(wl, win),
-                    anchor_seq_refills=a.sequential_refills,
-                    anchor_nonseq_refills=a.nonsequential_refills,
-                    candidate_seq_refills=b.sequential_refills,
-                    candidate_nonseq_refills=b.nonsequential_refills,
+                    anchor_seq_refills=a[0],
+                    anchor_nonseq_refills=a[1],
+                    candidate_seq_refills=b[0],
+                    candidate_nonseq_refills=b[1],
                 ))
     seq = model.sequential_refill_cost_us
     nonseq = model.nonsequential_refill_cost_us
-    return {
+    return predictions | {
         key: lm.predict_workload_headroom(
             frames, calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
             nonseq_cost_us=nonseq[0] if calibrated else nonseq,
             untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
         ) for key, frames in deltas.items()
-    }
+    }, cached
 
 
 def _compact_raw(wl: SearchWorkload, directory: Path) -> CompactTraceMeta:
@@ -2408,6 +2469,8 @@ def run_seeded_local_search(
         raise ValueError("shortlist_size must be positive")
     if objective not in lm.OBJECTIVES:
         raise ValueError(f"unsupported objective {objective!r}; expected one of {lm.OBJECTIVES}")
+    if workers < 1:
+        raise ValueError("workers must be positive")
     if solver not in ("local", "cpsat", "local-trg"):
         raise ValueError(f"unsupported solver {solver!r}")
     if (max_added_padding_bytes < 0 or max_episodes_per_window <= 0
@@ -2714,10 +2777,14 @@ def run_seeded_local_search(
             out_refills.append(tot)
         return out_refills
 
+    assumption_anchors = defaultdict(dict)
+
     def score_resolved(
         candidate_id: str,
         resolved: ResolvedRecipe,
+        predictions_out: dict[str, lm.WorkloadHeadroomPrediction] | None = None,
     ) -> EvaluatedSearchCandidate:
+        primary_predictions = {} if predictions_out is None else predictions_out
         is_ref = candidate_id == "reference"
         changed_sels = resolved.changed_selectors
         changed_lines: set[int] = set()
@@ -2735,7 +2802,7 @@ def run_seeded_local_search(
         moved_unknown: set[str] = set()
 
         effective_refill_calibrated = model.calibrated
-        need_alt_hold = (not is_ref) and (
+        need_alt_hold = candidate_id not in ("reference", "incumbent") and (
             not model.policy_measured or not effective_refill_calibrated
         )
         touched_for_alt: list[SearchWorkload] = []
@@ -2745,7 +2812,7 @@ def run_seeded_local_search(
         parallel_compact_results: dict[
             str, tuple[list[tuple[int, int, int, int]], frozenset[int], int, int]
         ] = {}
-        if not is_ref and worker_pool is not None:
+        if candidate_id not in ("reference", "incumbent") and worker_pool is not None:
             compact_jobs: list[Any] = []
             for wl in modeled_wls:
                 if (
@@ -2766,7 +2833,8 @@ def run_seeded_local_search(
         for wl in modeled_wls:
             cmeta = compact_meta_by_id.get(wl.workload_id)
             wl_sels = trace_selectors_by_wl[wl.workload_id]
-            if not is_ref and ref_eval_cur is not None and changed_sels.isdisjoint(wl_sels):
+            if (not is_ref and candidate_id != "incumbent" and ref_eval_cur is not None
+                    and changed_sels.isdisjoint(wl_sels)):
                 # No executed selector of this workload moved: exact reference reuse.
                 cand_evals[wl.workload_id] = ref_eval_cur.layout.workload_evaluations[wl.workload_id]
                 total_refills[wl.workload_id] = ref_total_refills[wl.workload_id]
@@ -2822,7 +2890,9 @@ def run_seeded_local_search(
                 else:
                     for cwin in cmeta.windows:
                         ref_st = ref_frame_replays[(wl.workload_id, cwin.frame)]
-                        if is_ref:
+                        if candidate_id == "incumbent":
+                            cand_st = anchor_replays[wl.workload_id, cwin.frame]
+                        elif is_ref:
                             cand_st = ref_st
                             w_lc, w_jd = ref_locality[wl.workload_id]
                         else:
@@ -2901,6 +2971,7 @@ def run_seeded_local_search(
                 nonseq_cost_us=nonseq_cost,
                 untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
             )
+            primary_predictions[wl.workload_id] = pred
             w_sels = {
                 s for s, users in dependencies.section_workloads.items() if wl.workload_id in users
             }
@@ -2954,14 +3025,16 @@ def run_seeded_local_search(
             if prelim_cand.admissible and prelim_ids.index(candidate_id) < prelim_ids.index("reference"):
                 jobs = [
                     (wl, compact_meta_by_id.get(wl.workload_id), anchor_placement,
-                     resolved.placement, model)
+                     resolved.placement, model, primary_predictions.get(wl.workload_id),
+                     assumption_anchors[wl.workload_id])
                     for wl in modeled_wls
                 ]
                 results = worker_pool.map(_assumption_worker, jobs) if worker_pool else map(
                     _assumption_worker, jobs
                 )
                 predictions = defaultdict(dict)
-                for wl, predicted in zip(modeled_wls, results, strict=True):
+                for wl, (predicted, cached) in zip(modeled_wls, results, strict=True):
+                    assumption_anchors[wl.workload_id] = cached
                     for key, pred_alt in predicted.items():
                         predictions[key][wl.workload_id] = pred_alt
                 hold_report = lm.check_assumption_predictions(
@@ -3048,6 +3121,8 @@ def run_seeded_local_search(
     )
 
     if not modeled_wls:
+        if worker_pool is not None:
+            worker_pool.shutdown()
         empty_ranking = lm.rank_candidates(
             [ref_eval.layout], quarantined_workloads=quarantine_set, objective=objective
         )
@@ -3158,12 +3233,16 @@ def run_seeded_local_search(
         }
 
     checkpoint_key = lc.digest({
+        **solver_identity(solver), "flash_bytes": flash_bytes, "floors": precomputed_floors,
         "version": version, "solver": solver, "model": model, "anchor": anchor_placement,
         "manifest": manifest_sha256, "hex": hex_sha256, "padding": max_added_padding_bytes,
         "time": cpsat_time_limit_s, "episodes": max_episodes_per_window, "gated": allow_gated,
         "quarantine": quarantine_set, "workloads": workloads, "floor": min_gain_us,
+        "incumbent": incumbent_recipe, "seeds": seeds if solver != "local" else None, "workers": workers,
         "traces": {wid: meta.runs_bin_path.name for wid, meta in compact_meta_by_id.items()},
     }) if checkpoint_path else None
+
+    pending_colors: list[dict[str, int]] | None = None
 
     def _save_search_checkpoint() -> None:
         if checkpoint_path is None:
@@ -3176,13 +3255,15 @@ def run_seeded_local_search(
             "search_key": checkpoint_key,
             "max_candidates": budgets.max_candidates,
             "search_order": list(search_order_log),
+            "pending_colors": pending_colors,
             "candidates": [
                 _serialize_candidate_for_cp(c) for c in evaluated_by_canon.values()
             ],
         }
         _atomic_write_json_search(checkpoint_path, payload)
 
-    if checkpoint_path is not None and checkpoint_path.is_file():
+    rebuild = cache is not None and not cache.bypass.isdisjoint({"trg", "search"})
+    if not rebuild and checkpoint_path is not None and checkpoint_path.is_file():
         try:
             cp_raw = json.loads(checkpoint_path.read_text(encoding="utf-8"))
             if (
@@ -3265,6 +3346,8 @@ def run_seeded_local_search(
                     )
                     evaluated_by_canon[res.canonical_key] = restored
                 search_order_log.extend(str(x) for x in cp_raw.get("search_order", ()))
+                if len(evaluated_by_canon) == len(cp_raw.get("candidates", ())):
+                    pending_colors = cp_raw.get("pending_colors")
                 if evaluated_by_canon:
                     _log(
                         f"[search] resumed {len(evaluated_by_canon)}/{budgets.max_candidates} "
@@ -3397,6 +3480,8 @@ def run_seeded_local_search(
             ):
                 continue
             cand_obj = by_id_init[r_item.candidate_id]
+            if cand_obj.resolved.recipe.get("departure"):
+                continue
             act_rec = _active_intervals_from_recipe(ref_state, cand_obj.resolved.recipe)
             if act_rec is None or not act_rec:
                 continue
@@ -3417,29 +3502,14 @@ def run_seeded_local_search(
         {ref_state.selector_by_key[key] for key in ref_state.gated}.union(*trace_selectors_by_wl.values())
     )
 
-    def global_search() -> None:
+    def global_search(temp: Path) -> None:
         """Generate, pack and exactly replay candidates on the measured timing anchor."""
-        nonlocal budget_hit
+        nonlocal budget_hit, pending_colors
         import layout_cpsat
         import layout_pack
         import layout_polish
         import layout_trg
 
-        with tempfile.TemporaryDirectory() as temp:
-            traces = {
-                wl.workload_id: compact_meta_by_id.get(wl.workload_id) or _compact_raw(wl, Path(temp))
-                for wl in modeled_wls
-            }
-            windows, colors = layout_trg.build_trg(
-                ref_state, traces, workers=workers, max_episodes_per_window=max_episodes_per_window,
-                cache=cache, hex_sha256=hex_sha256, manifest_sha256=manifest_sha256,
-            )
-        active_selectors.clear()
-        active_selectors.update(colors)
-        if not colors:
-            return
-        _log(f"[search] TRG windows={len(windows)} active={len(colors)} "
-             f"unmodeled_reuses={sum(w.unmodeled_reuses for w in windows)}")
         edges = [
             (ref_state.selector_by_key[a], ref_state.selector_by_key[b], weight)
             for (a, b), weight in combined_edges.items()
@@ -3453,63 +3523,85 @@ def run_seeded_local_search(
             return resolve_recipe_against_reference(ref_state, recipe)
 
         random_seed = seeds[0] if seeds else 1
-        colors = layout_polish.repair_seed(ref_state, colors, random_seed)
-        try:
-            seed_recipe = layout_pack.pack_colored_zones(
-                ref_state, colors, max_added_padding_bytes=2_031_616, edges=edges,
+        repaired = pending_colors is not None
+        if pending_colors is None:
+            traces = {
+                wl.workload_id: compact_meta_by_id.get(wl.workload_id) or _compact_raw(wl, temp)
+                for wl in modeled_wls
+            }
+            windows, colors = layout_trg.build_trg(
+                ref_state, traces, workers=workers, max_episodes_per_window=max_episodes_per_window,
+                cache=cache, hex_sha256=hex_sha256, manifest_sha256=manifest_sha256,
             )
-            seed_placement = resolve_recipe_against_reference(ref_state, seed_recipe).placement
-        except (hl.LayoutError, hl.RecipeDrift) as exc:
-            _log(f"[search] cannot place aligned seed: {exc}")
-            return
-        jobs = [(meta, wl_by_id[wid].warmup_lines, active_policy, seed_placement, seed_placement)
-                for wid, meta in traces.items()]
-        results = worker_pool.map(_baseline_worker, jobs) if worker_pool else map(_baseline_worker, jobs)
-        anchors = {}
-        limits = {}
-        untraced = {}
-        for (wid, meta), states in zip(traces.items(), results, strict=True):
-            wl = wl_by_id[wid]
-            for win, (st, _, _, _) in zip(meta.windows, states, strict=True):
-                base = anchor_replays[wid, win.frame]
-                delta = lm.FrameRefillDelta(
-                    win.frame, _workload_anchor_for_window(wl, win),
-                    base.sequential_refills, base.nonsequential_refills,
-                    st.sequential_refills, st.nonsequential_refills,
+            active_selectors.clear()
+            active_selectors.update(colors)
+            if not colors:
+                return
+            _log(f"[search] TRG windows={len(windows)} active={len(colors)} "
+                 f"unmodeled_reuses={sum(w.unmodeled_reuses for w in windows)}")
+            colors = layout_polish.repair_seed(ref_state, colors, random_seed)
+            try:
+                seed_recipe = layout_pack.pack_colored_zones(
+                    ref_state, colors, max_added_padding_bytes=2_031_616, edges=edges,
                 )
-                calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
-                seq, nonseq = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
-                anchors[wid, win.frame] = lm.predict_workload_headroom(
-                    [delta], calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
-                    nonseq_cost_us=nonseq[0] if calibrated else nonseq,
-                ).predicted_peak_u_us
-            peak = ref_eval.layout.workload_evaluations[wid].anchor_peak_us
-            assert peak is not None
-            limits[wid] = _peak_limit(wl, peak, objective)
-            untraced[wid] = wl.untraced_anchor_peak_us or 0.0
+                seed_placement = resolve_recipe_against_reference(ref_state, seed_recipe).placement
+            except (hl.LayoutError, hl.RecipeDrift) as exc:
+                _log(f"[search] cannot place aligned seed: {exc}")
+                return
+            jobs = [(meta, wl_by_id[wid].warmup_lines, active_policy, seed_placement, seed_placement)
+                    for wid, meta in traces.items()]
+            results = worker_pool.map(_baseline_worker, jobs) if worker_pool else map(_baseline_worker, jobs)
+            anchors = {}
+            limits = {}
+            untraced = {}
+            for (wid, meta), states in zip(traces.items(), results, strict=True):
+                wl = wl_by_id[wid]
+                for win, (st, _, _, _) in zip(meta.windows, states, strict=True):
+                    base = anchor_replays[wid, win.frame]
+                    delta = lm.FrameRefillDelta(
+                        win.frame, _workload_anchor_for_window(wl, win),
+                        base.sequential_refills, base.nonsequential_refills,
+                        st.sequential_refills, st.nonsequential_refills,
+                    )
+                    calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
+                    seq, nonseq = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
+                    anchors[wid, win.frame] = lm.predict_workload_headroom(
+                        [delta], calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
+                        nonseq_cost_us=nonseq[0] if calibrated else nonseq,
+                    ).predicted_peak_u_us
+                peak = ref_eval.layout.workload_evaluations[wid].anchor_peak_us
+                assert peak is not None
+                limits[wid] = _peak_limit(wl, peak, objective)
+                untraced[wid] = wl.untraced_anchor_peak_us or 0.0
 
-        options = dict(cost=model.nonsequential_refill_cost_us[0], calibrated=model.calibrated,
-                       objective=objective, random_seed=random_seed)
-        remaining = cpsat_time_limit_s
-        if budgets.time_limit_s is not None:
-            remaining = min(remaining, max(0.0, budgets.time_limit_s - (time.monotonic() - t_start)))
-        starts = [colors]
-        if solver == "cpsat" and not budget_expired():
-            starts = layout_cpsat.solve(
-                ref_state, windows, colors, anchors, limits, untraced, set(eligible_workloads),
-                workers=workers, time_limit_s=remaining, **options,
+            options = dict(cost=model.nonsequential_refill_cost_us[0], calibrated=model.calibrated,
+                           objective=objective, random_seed=random_seed)
+            remaining = cpsat_time_limit_s
+            if budgets.time_limit_s is not None:
+                remaining = min(remaining, max(0.0, budgets.time_limit_s - (time.monotonic() - t_start)))
+            starts = [colors]
+            if solver == "cpsat" and not budget_expired():
+                starts = layout_cpsat.solve(
+                    ref_state, windows, colors, anchors, limits, untraced, set(eligible_workloads),
+                    workers=workers, time_limit_s=remaining, **options,
+                )
+            _log(f"[search] polishing {len(starts)} coloring(s)")
+            if budget_expired():
+                budget_hit = True
+                return
+            finalists = layout_polish.polish(
+                ref_state, windows, colors, anchors, limits, untraced, starts, **options,
             )
-        _log(f"[search] polishing {len(starts)} coloring(s)")
-        if budget_expired():
-            budget_hit = True
-            return
-        finalists = layout_polish.polish(
-            ref_state, windows, colors, anchors, limits, untraced, starts, **options,
-        )
-        for coloring in finalists:
+            pending_colors = finalists
+        else:
+            finalists = pending_colors
+            _log(f"[search] resuming exact replay of {len(finalists)} packed proposals")
+        remaining_trials = len(finalists)
+        while finalists and remaining_trials:
             if budget_expired():
                 budget_hit = True
                 break
+            coloring = finalists.pop(0)
             try:
                 candidate = pack(coloring)
             except (hl.LayoutError, hl.RecipeDrift) as exc:
@@ -3518,16 +3610,45 @@ def run_seeded_local_search(
             if candidate.canonical_key in evaluated_by_canon:
                 continue
             cid = _next_cand_id(random_seed)
-            scored = score_resolved(cid, candidate)
+            exact = {}
+            scored = score_resolved(cid, candidate, exact)
+            remaining_trials -= 1
             evaluated_by_canon[candidate.canonical_key] = scored
             search_order_log.append(cid)
             _save_search_checkpoint()
             _log(f"[search] {cid} padding={candidate.padding_bytes} "
                  f"elapsed={time.monotonic() - t_start:.1f}s")
+            if repaired or not remaining_trials or budget_expired() or exact.keys() != traces.keys():
+                continue
+            repaired = True
+            failing = {wid for wid, pred in exact.items() if pred.predicted_peak_u_us > limits[wid]}
+            if not failing:
+                continue
+            observed = {
+                (wid, win.frame): value for wid, meta in traces.items()
+                for win, value in zip(meta.windows, exact[wid].frame_predictions_us, strict=True)
+            }
+            revised = []
+            for window in windows:
+                wid = window.workload_id
+                if (wid in failing and window.unmodeled_reuses
+                        and observed[wid, window.frame] > limits[wid]):
+                    meta = traces[wid]
+                    win = next(w for w in meta.windows if w.frame == window.frame)
+                    window = layout_trg.repair_window(ref_state, meta, win, max_episodes_per_window)
+                revised.append(window)
+            _log(f"[search] refining {len(failing)} workload(s) above control limits")
+            refined = layout_polish.polish(
+                ref_state, revised, coloring, observed, limits, untraced, [coloring],
+                moves=12000, **options,
+            )
+            finalists[:] = (refined + finalists)[:remaining_trials]
+            _save_search_checkpoint()
 
     try:
         if solver != "local" and eligible_workloads and not budget_expired():
-            global_search()
+            with tempfile.TemporaryDirectory() as temp:
+                global_search(Path(temp))
         for seed_idx, seed in enumerate(seeds if solver == "local" else ()):
             if budget_expired():
                 budget_hit = True
@@ -3823,7 +3944,9 @@ def run_seeded_local_search(
                 )
             )
 
-    if not all_evaluated and (budget_hit or budgets.max_candidates == 0 or budgets.max_steps_per_seed == 0):
+    if not any(c.candidate_id != "incumbent" for c in all_evaluated) and (
+        budget_hit or budget_expired() or budgets.max_steps_per_seed == 0
+    ):
         status = "unresolved"
         decision = "unresolved_budget_exhausted"
         preserve_baseline = True
@@ -4024,9 +4147,28 @@ def verify_relinked_finalist(
                     f"0x{pred_addr:08x} to 0x{int(f_ent['address']):08x}"
                 )
 
+    for name, before, after in (
+        ("alignment", diagnostic_alignments, target_alignments),
+        ("resolved callees", diagnostic_callees, target_callees),
+    ):
+        if before != after:
+            reasons.append(f"finalist {name} changed or could not be verified")
+
+    compact = {}
     transferred: dict[str, lr.TransferredTrace] = {}
     for wl in workloads:
         if wl.trace is None:
+            if wl.trace_path is not None and wl.trace_path.is_file():
+                cdir = trace_cache_dir or wl.trace_path.parent / ".compact_traces"
+                meta = _ensure_compact_trace(wl.trace_path, cdir)
+                compact[wl.workload_id] = meta
+                for sel in meta.selectors:
+                    if sel.startswith("itcm:"):
+                        continue
+                    if sel not in ref_placement or sel not in fin_placement:
+                        reasons.append(f"{wl.workload_id}: missing trace selector {sel!r}")
+                    elif ref_placement[sel][1] != fin_placement[sel][1]:
+                        reasons.append(f"{wl.workload_id}: trace selector {sel!r} changed size")
             continue
         try:
             transferred[wl.workload_id] = lr.transfer_trace(
@@ -4074,15 +4216,7 @@ def verify_relinked_finalist(
         if wl_affected:
             affected_wl_ids.append(wl.workload_id)
 
-        cmeta: CompactTraceMeta | None = None
-        if wl.trace is None and wl.trace_path is not None and wl.trace_path.is_file():
-            cdir = (
-                trace_cache_dir
-                if trace_cache_dir is not None
-                else (wl.trace_path.parent / ".compact_traces")
-            )
-            cmeta = _ensure_compact_trace(wl.trace_path, cdir)
-
+        cmeta = compact.get(wl.workload_id)
         if wl.trace is None and cmeta is None:
             ref_evals[wl.workload_id] = lm.WorkloadEvaluation(
                 evidence_level="missing", validated=False

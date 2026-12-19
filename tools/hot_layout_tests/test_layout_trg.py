@@ -87,7 +87,7 @@ class TrgTests(unittest.TestCase):
             {"hot": ["a"], "cold": ["b"]}, {"a": 8, "b": 8}, {"a": 4, "b": 4},
             cold_offset=16384, extra_placement=extra,
         )
-        meta = self.trace(extra, [[(i, 0, 4, 1) for i in range(4)] * 5])
+        meta = self.trace([*extra, "itcm:local"], [[(i, 0, 4, 1) for i in range(5)] * 5])
         windows, seed = lt.build_trg(ref, {"A:s0": meta}, workers=1)
         self.assertEqual(seed, {})
         self.assertEqual(windows[0].lru_refills(seed), 15)
@@ -125,6 +125,11 @@ class TrgTests(unittest.TestCase):
         self.assertEqual(graph.clusters, {56: 9.0})
         self.assertEqual(graph, build(3))
         self.assertEqual(build(6).unmodeled_reuses, 0)
+        meta = self.trace("abcdef", [runs])
+        sampled = lt.repair_window(ref, meta, meta.windows[0], 3)
+        self.assertLessEqual(sum(map(len, sampled.episodes)), 3)
+        self.assertNotEqual(sampled.episodes, graph.episodes)
+        self.assertEqual(sampled, lt.repair_window(ref, meta, meta.windows[0], 3))
         runs[0] = (1, 0, 4, 1)
         self.assertNotEqual(build(3), graph)
         self.assertEqual(cache.summary(), "cache: trg=1hit/3miss")

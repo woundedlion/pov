@@ -219,15 +219,31 @@ def extract_window(
                      tuple(tuple(row.items()) for row in rows), clusters, dropped)
 
 
+def repair_window(ref: ls.ReferenceState, meta: ls.CompactTraceMeta,
+                  win: ls.CompactWindowMeta, limit: int) -> TrgWindow:
+    """Sample across the reuse tail when high-frequency episodes missed a peak regression."""
+    lines, rows = _episodes(ls._load_compact_window_runs(meta, win), _bases(ref, meta))
+    stride = max(1, (sum(map(len, rows)) + limit - 1) // limit)
+    offset = 0
+    episodes = []
+    for row in rows:
+        episodes.append(tuple((mask, count * stride) for i, (mask, count) in enumerate(row.items())
+                              if (offset + i) % stride == 0))
+        offset += len(row)
+    return TrgWindow(meta.workload_id, win.frame, lines, tuple(episodes), {})
+
+
 def _bases(ref: ls.ReferenceState, meta: ls.CompactTraceMeta) -> list[tuple[str | int, int] | None]:
     """Index movable byte offsets and fixed block-physical addresses by compact selector ID."""
     result = []
     for selector in meta.selectors:
-        if selector in ref.key_by_selector:
+        if selector.startswith("itcm:"):
+            result.append(None)
+        elif selector in ref.key_by_selector:
             result.append((selector, 0))
         else:
             address = ref.extra_placement[selector][0]
-            if selector.startswith("itcm:") or region_for_address(address) != "FLASH":
+            if region_for_address(address) != "FLASH":
                 result.append(None)
             else:
                 block = 0 if address < ref.start else 1 if address < ref.ref_cold_end else 2

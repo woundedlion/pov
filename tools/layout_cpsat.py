@@ -346,6 +346,11 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
         if domains is not None:
             solver.parameters.cp_model_presolve = False
         if len(moving) > 32:
+            # Full search workers each replicate the ring model. Keep the other
+            # workers on first solutions and local search, with our own LNS below.
+            solver.parameters.num_full_subsolvers = min(workers, 2)
+            solver.parameters.use_lns = False
+            solver.parameters.max_presolve_iterations = 1
             solver.parameters.cp_model_probing_level = 0
             solver.parameters.symmetry_level = 0
             solver.parameters.linearization_level = 0
