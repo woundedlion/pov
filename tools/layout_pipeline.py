@@ -16,6 +16,7 @@ import subprocess
 import sys
 from typing import Any
 
+import armv7m_trace as at
 import flash_layout as fl
 import hot_layout as hl
 import layout_audit
@@ -276,6 +277,10 @@ class PipelineConfig:
     image_dir: Path | None = None
     baseline_manifest: Path | None = None
     traces_path: Path | None = None
+    profile_path: Path | None = None
+    device_observations_path: Path | None = None
+    effects: tuple[str, ...] = ()
+    trace_frames: tuple[int, ...] = at.DEFAULT_TRACE_FRAMES
     policy_path: Path | None = None
     ports: tuple[str, str] = DEFAULT_PORTS
     from_stage: str | None = None
@@ -318,6 +323,10 @@ class PipelineHooks:
         | None
     ) = None
     workloads_override: Sequence[ls.SearchWorkload] | None = field(default=None)
+    trace_effect_fn: (
+        Callable[[str, int, BuildAuditResult, Sequence[int]], at.UnicornTraceCapture | lr.TraceRecord]
+        | None
+    ) = None
 
 
 @dataclass(frozen=True)
@@ -607,8 +616,18 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
         elif stage == "build_and_audit" and st == "done":
             detail = f"hex={str(info.get('hex_sha256', ''))[:12]} affected={len(info.get('affected', ()))}"
         elif stage == "traces_and_floors":
+            traced_map = info.get("traced_effects", {})
+            total_eff = info.get("total_effects", len(traced_map))
             if st == "blocked":
-                detail = f"missing={len(info.get('missing_workloads', ()))}"
+                if traced_map:
+                    detail = (
+                        f"traced={len(traced_map)}/{total_eff} "
+                        f"validated={info.get('validated_count', 0)} (needs device validation)"
+                    )
+                else:
+                    detail = f"missing={len(info.get('missing_workloads', ()))}"
+            elif st == "in_progress" and total_eff:
+                detail = f"traced={len(traced_map)}/{total_eff}"
             elif st == "done":
                 detail = f"traced={info.get('traced_count', 0)} skipped_below_floor={len(info.get('skipped_below_floor_workloads', ()))}"
         elif stage == "search" and st == "done":
@@ -791,24 +810,179 @@ def run_pipeline(
         trace_source = config.traces_path if config.traces_path is not None else (state_dir / "traces")
         workloads = _load_workloads_from_path(trace_source)
 
-    # Stage 3: traces_and_floors
+    # Stage 3: traces_and_floors (checkpointed per effect)
     st3 = checkpoint["stages"]["traces_and_floors"]
     if st3.get("status") != "done":
         st3["status"] = "in_progress"
         save_cp()
+
+        # When neither workloads_override nor --traces was supplied, auto-trace
+        # every playlist effect (or --effects subset) with per-effect checkpointing.
+        use_auto_trace = (
+            active_hooks.workloads_override is None
+            and config.traces_path is None
+            and (
+                active_hooks.trace_effect_fn is not None
+                or (at.unicorn_available() and (build_audit.image_dir / "firmware.elf").is_file())
+            )
+        )
+        if use_auto_trace:
+            target_effects = tuple(config.effects) if config.effects else roster
+            roster_idx = {eff: idx for idx, eff in enumerate(roster)}
+            peak_frames_by_effect: dict[str, tuple[int, ...]] = {}
+            if config.profile_path is not None:
+                peak_frames_by_effect = at.load_peak_frames_from_profile(
+                    config.profile_path,
+                    fallback_frames=config.trace_frames,
+                )
+            device_obs_map: dict[str, Any] = {}
+            if config.device_observations_path is not None:
+                device_obs_map = _load_json(config.device_observations_path)
+
+            traced_effects: dict[str, dict[str, Any]] = dict(st3.get("traced_effects", {}))
+            st3["traced_effects"] = traced_effects
+            st3["total_effects"] = len(target_effects)
+            save_cp()
+
+            ref_placement = lm.placement_from_manifest(build_audit.manifest)
+            active_policy = model.replacement_policy if model.policy_measured else "lru"
+            upper_cost = model.upper_refill_cost_us()
+            traces_dir = state_dir / "traces"
+            traces_dir.mkdir(parents=True, exist_ok=True)
+
+            unicorn_tracer: at.UnicornPhantasmTracer | None = None
+            collected_workloads: list[ls.SearchWorkload] = []
+            floors_out: dict[str, dict[str, Any]] = {}
+            skipped_below_floor: list[str] = []
+
+            for pos, eff in enumerate(target_effects, start=1):
+                slot_idx = roster_idx.get(eff, pos - 1)
+                frames = peak_frames_by_effect.get(eff, config.trace_frames)
+                existing = traced_effects.get(eff)
+                existing_path = (
+                    Path(existing["trace_path"])
+                    if isinstance(existing, Mapping) and existing.get("trace_path")
+                    else None
+                )
+
+                if (
+                    isinstance(existing, Mapping)
+                    and existing.get("completed")
+                    and existing_path is not None
+                    and existing_path.is_file()
+                    and tuple(existing.get("traced_frames", ())) == tuple(frames)
+                ):
+                    trace_obj = lr.TraceRecord.from_dict(_load_json(existing_path))
+                    wl_id = trace_obj.workload_id
+                    fl_dict = dict(existing.get("floor", {}))
+                else:
+                    if active_hooks.trace_effect_fn is not None:
+                        raw_cap = active_hooks.trace_effect_fn(eff, slot_idx, build_audit, frames)
+                    else:
+                        if unicorn_tracer is None:
+                            unicorn_tracer = at.UnicornPhantasmTracer(
+                                build_audit.image_dir / "firmware.elf",
+                                build_audit.manifest,
+                            )
+                        raw_cap = unicorn_tracer.trace_effect(eff, frames=frames)
+
+                    if isinstance(raw_cap, at.UnicornTraceCapture):
+                        trace_obj = raw_cap.trace
+                        wall_s = float(raw_cap.wall_seconds)
+                    else:
+                        trace_obj = raw_cap
+                        wall_s = 0.0
+
+                    wl_id = trace_obj.workload_id
+                    obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
+                    if obs is not None:
+                        validated_res = at.validate_ordered_trace_against_device(
+                            raw_cap if isinstance(raw_cap, at.UnicornTraceCapture) else trace_obj,
+                            obs,
+                        )
+                        trace_obj = validated_res.trace
+
+                    trace_file = traces_dir / f"{eff}.json"
+                    _atomic_write_json(trace_file, trace_obj.to_dict())
+
+                    lines_all: list[int] = []
+                    for win in trace_obj.windows:
+                        lines_all.extend(lm.resolve_run_lines(win.runs, ref_placement))
+                    fl_res = lm.compute_workload_floor(
+                        lines_all,
+                        two_way_policy=active_policy,
+                        upper_refill_cost_us=upper_cost,
+                    )
+                    fl_dict = {
+                        "two_way_refills": fl_res.two_way_refills,
+                        "optimal_refills": fl_res.optimal_refills,
+                        "fa_lru_refills": fl_res.fa_lru_refills,
+                        "beats_fa_lru": fl_res.beats_fa_lru,
+                        "refills_above_floor": fl_res.refills_above_floor,
+                        "recoverable_us": fl_res.recoverable_us,
+                    }
+                    traced_effects[eff] = {
+                        "completed": True,
+                        "slot_index": slot_idx,
+                        "workload_id": wl_id,
+                        "trace_path": str(trace_file),
+                        "traced_frames": list(frames),
+                        "wall_seconds": round(wall_s, 3),
+                        "validated": _is_valid_ordered_trace(trace_obj),
+                        "floor": fl_dict,
+                    }
+                    save_cp()
+                    print(
+                        f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} "
+                        f"wall={wall_s:.2f}s 2way={fl_res.two_way_refills} "
+                        f"opt={fl_res.optimal_refills} recov={fl_res.recoverable_us:.1f}us",
+                        file=out,
+                    )
+
+                floors_out[wl_id] = fl_dict
+                if float(fl_dict.get("recoverable_us", 0.0)) < config.min_gain_us:
+                    skipped_below_floor.append(wl_id)
+                collected_workloads.append(
+                    ls.SearchWorkload(
+                        workload_id=wl_id,
+                        effect=eff,
+                        trace=trace_obj,
+                        predecessor="boot" if slot_idx == 0 else roster[slot_idx - 1],
+                    )
+                )
+
+            _atomic_write_json(
+                state_dir / "floors.json",
+                {
+                    "floors": floors_out,
+                    "skipped_below_floor_workloads": skipped_below_floor,
+                },
+            )
+            workloads = collected_workloads
+
         valid_workloads = [wl for wl in workloads if _is_valid_ordered_trace(wl.trace)]
         if not valid_workloads:
             target_missing = list(build_audit.affected) if build_audit.affected else list(roster)
+            traced_n = len(st3.get("traced_effects", {}))
+            if traced_n > 0:
+                reason = (
+                    f"captured shipping Unicorn traces and Belady floors for {traced_n} effects; "
+                    f"supply --device-observations to validate before search"
+                )
+            else:
+                reason = "no validated shipping ordered traces available for current image"
             st3.update(
                 {
                     "status": "blocked",
-                    "reason": "no validated shipping ordered traces available for current image",
+                    "reason": reason,
+                    "traced_count": traced_n,
+                    "validated_count": 0,
                     "missing_workloads": target_missing,
                 }
             )
             checkpoint["status"] = "blocked"
             save_cp()
-            msg = f"traces_and_floors blocked: missing validated ordered traces for {target_missing}"
+            msg = f"traces_and_floors blocked: {reason}"
             print(msg, file=out)
             return PipelineOutcome(
                 exit_code=EXIT_BLOCKED,
@@ -822,8 +996,8 @@ def run_pipeline(
         ref_placement = lm.placement_from_manifest(build_audit.manifest)
         active_policy = model.replacement_policy if model.policy_measured else "lru"
         upper_cost = model.upper_refill_cost_us()
-        floors_out: dict[str, dict[str, Any]] = {}
-        skipped_below_floor: list[str] = []
+        floors_out = {}
+        skipped_below_floor = []
 
         for wl in valid_workloads:
             assert wl.trace is not None
@@ -834,7 +1008,7 @@ def run_pipeline(
                 recipe_status=build_audit.image_record.recipe_status,
                 target_image_sha256=build_audit.image_record.elf_sha256,
             )
-            lines_all: list[int] = []
+            lines_all = []
             for win in wl.trace.windows:
                 lm.full_replay_two_way(
                     win.runs,
@@ -871,6 +1045,7 @@ def run_pipeline(
             {
                 "status": "done",
                 "traced_count": len(valid_workloads),
+                "validated_count": len(valid_workloads),
                 "missing_workloads": [],
                 "skipped_below_floor_workloads": skipped_below_floor,
             }
@@ -1330,6 +1505,31 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--image", type=Path, default=None)
     parser.add_argument("--baseline-manifest", type=Path, default=None)
     parser.add_argument("--traces", type=Path, default=None)
+    parser.add_argument(
+        "--profile",
+        type=Path,
+        default=None,
+        help="Hardware profile CSV or serial log used to target each effect's peak frames",
+    )
+    parser.add_argument(
+        "--device-observations",
+        type=Path,
+        default=None,
+        help="JSON mapping workload/effect IDs to device control-flow/render observations",
+    )
+    parser.add_argument(
+        "--effects",
+        nargs="+",
+        default=(),
+        help="Optional subset of playlist effects to trace (defaults to all effects)",
+    )
+    parser.add_argument(
+        "--trace-frames",
+        type=int,
+        nargs="+",
+        default=list(at.DEFAULT_TRACE_FRAMES),
+        help="Fallback 1-based frames to trace per effect when not overridden by --profile",
+    )
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
     parser.add_argument("--policy", type=Path, default=None)
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
@@ -1353,6 +1553,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         image_dir=args.image,
         baseline_manifest=args.baseline_manifest,
         traces_path=args.traces,
+        profile_path=args.profile,
+        device_observations_path=args.device_observations,
+        effects=tuple(str(e) for e in args.effects),
+        trace_frames=tuple(int(f) for f in args.trace_frames),
         policy_path=args.policy,
         ports=(str(args.ports[0]), str(args.ports[1])),
         from_stage=args.from_stage,

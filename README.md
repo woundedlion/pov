@@ -1351,8 +1351,14 @@ per-effect measurements. Invalid or incomplete evidence returns 2.
 ```
 just optimize-layout --status
 just optimize-layout --dry-run
+just optimize-layout --profile docs/profiles/phantasm-full-image-2026-12-18.csv
 just optimize-layout --ports COM3 COM4
 ```
+
+When `--traces` is omitted and `unicorn` is installed, Stage 3 traces every
+effect in the Phantasm playlist (checkpointing after each effect) using
+`UnicornPhantasmTracer` on the shipping `firmware.elf`, targeting each effect's
+measured peak frames when `--profile` is supplied.
 
 For individual offline stages, `tools/flash_layout.py` drives candidate
 exploration and qualification comparisons directly without modifying

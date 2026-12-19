@@ -7,9 +7,12 @@ from __future__ import annotations
 import bisect
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
+import csv
 from dataclasses import dataclass, field
 import hashlib
 from pathlib import Path
+import struct
+import time
 from typing import Any
 
 from elf32 import SHT_PROGBITS, read_sections
@@ -1551,28 +1554,45 @@ def validate_ordered_trace_against_device(
     strict: bool = False,
 ) -> TraceValidationResult:
     """Validate ordered trace windows against real device control-flow and render outputs."""
-    if isinstance(capture_or_trace, EmulatedWorkloadCapture):
+    if isinstance(capture_or_trace, (EmulatedWorkloadCapture, UnicornTraceCapture)):
         trace = capture_or_trace.trace
-        frame_by_num = {item.frame: item for item in capture_or_trace.frames}
+        if isinstance(capture_or_trace, UnicornTraceCapture):
+            frame_by_num = {item.frame: item for item in capture_or_trace.frame_records}
+            cap_branches: dict[str, int] = {}
+            cap_blocks: Counter[str] = Counter()
+            for item in capture_or_trace.frame_records:
+                cap_blocks.update(item.block_counts)
+            cap_draws = {item.frame: item.step_count for item in capture_or_trace.frame_records}
+            cap_renders = {
+                item.frame: item.render_hash
+                for item in capture_or_trace.frame_records
+                if item.render_hash is not None
+            }
+        else:
+            frame_by_num = {item.frame: item for item in capture_or_trace.frames}
+            cap_branches = dict(capture_or_trace.branch_counts)
+            cap_blocks = Counter(capture_or_trace.block_counts)
+            cap_draws = dict(capture_or_trace.frame_draw_counts)
+            cap_renders = dict(capture_or_trace.render_hashes)
         rec_branches = (
             dict(recorded_branch_counts)
             if recorded_branch_counts is not None
-            else dict(capture_or_trace.branch_counts)
+            else cap_branches
         )
         rec_blocks = (
             dict(recorded_block_counts)
             if recorded_block_counts is not None
-            else dict(capture_or_trace.block_counts)
+            else dict(cap_blocks)
         )
         rec_draws = (
             {int(k): int(v) for k, v in recorded_frame_draw_counts.items()}
             if recorded_frame_draw_counts is not None
-            else dict(capture_or_trace.frame_draw_counts)
+            else cap_draws
         )
         rec_renders: dict[int, str] = (
             {int(k): str(v) for k, v in recorded_render_hashes.items()}
             if isinstance(recorded_render_hashes, Mapping)
-            else dict(capture_or_trace.render_hashes)
+            else cap_renders
         )
         workload_render = recorded_render_hashes if isinstance(recorded_render_hashes, str) else None
     else:
@@ -1833,3 +1853,711 @@ def validate_ordered_trace_against_device(
         divergent_windows=divergent_sorted,
         reasons=tuple(reasons),
     )
+
+
+SHT_SYMTAB = 2
+SHT_STRTAB = 3
+SHF_ALLOC = 0x2
+_UNICORN_STOP_ADDR = 0x0007FFF0
+_ITCM_BASE = 0x00000000
+_ITCM_SIZE = 0x00080000
+_DTCM_BASE = 0x20000000
+_DTCM_SIZE = 0x00080000
+_RAM2_BASE = 0x20200000
+_RAM2_SIZE = 0x00080000
+_FLASH_BASE = 0x60000000
+_SCS_BASE = 0xE0000000
+_SCS_SIZE = 0x00100000
+_CPACR_ADDR = 0xE000ED88
+_MMIO_BASE = 0x40000000
+_MMIO_END = 0x40500000
+_CANVAS_BYTES = 288 * 144 * 3
+DEFAULT_TRACE_FRAMES: tuple[int, ...] = (2, 16, 48)
+
+
+def unicorn_available() -> bool:
+    """Return True when the optional `unicorn` ARMv7E-M JIT engine is importable."""
+    try:
+        import unicorn  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def _import_unicorn() -> tuple[Any, Any]:
+    try:
+        import unicorn
+        from unicorn import arm_const
+    except ImportError as exc:
+        raise TraceCaptureError(
+            "unicorn is not installed; install unicorn>=2.1 to trace shipping ARMv7E-M ELFs"
+        ) from exc
+    return unicorn, arm_const
+
+
+def read_elf_symbols(elf_bytes: bytes) -> dict[str, tuple[int, int]]:
+    """Read defined ELF32 symbol table entries as `{name: (address, size)}`."""
+    if len(elf_bytes) < 52 or elf_bytes[:4] != b"\x7fELF":
+        raise TraceCaptureError("input is not an ELF32 binary")
+    shoff = struct.unpack_from("<I", elf_bytes, 32)[0]
+    shentsize, shnum = struct.unpack_from("<HH", elf_bytes, 46)
+    if shoff == 0 or shnum == 0 or shoff + shnum * shentsize > len(elf_bytes):
+        raise TraceCaptureError("ELF32 has no valid section header table")
+
+    headers = [
+        struct.unpack_from("<IIIIIIIIII", elf_bytes, shoff + idx * shentsize)
+        for idx in range(shnum)
+    ]
+    symbols: dict[str, tuple[int, int]] = {}
+    for hdr in headers:
+        sh_type, _flags, _addr, sh_offset, sh_size, sh_link, _info, _align, sh_entsize = hdr[1:]
+        if sh_type != SHT_SYMTAB or sh_entsize < 16 or sh_link >= len(headers):
+            continue
+        str_off = headers[sh_link][4]
+        str_size = headers[sh_link][5]
+        strtab = elf_bytes[str_off : str_off + str_size]
+        count = sh_size // sh_entsize
+        for idx in range(count):
+            st_name, st_value, st_size, _st_info, _st_other, st_shndx = struct.unpack_from(
+                "<IIIBBH", elf_bytes, sh_offset + idx * sh_entsize
+            )
+            if st_shndx == 0 or st_name == 0 or st_name >= len(strtab):
+                continue
+            end = strtab.find(b"\0", st_name)
+            if end <= st_name:
+                continue
+            name = strtab[st_name:end].decode("utf-8", "replace")
+            if name not in symbols or st_size > symbols[name][1]:
+                symbols[name] = (int(st_value), int(st_size))
+    return symbols
+
+
+def _read_alloc_progbits(elf_bytes: bytes) -> list[tuple[str, int, bytes]]:
+    """Return `(name, vma, payload)` for every `SHF_ALLOC | SHT_PROGBITS` section."""
+    shoff = struct.unpack_from("<I", elf_bytes, 32)[0]
+    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", elf_bytes, 46)
+    headers = [
+        struct.unpack_from("<IIIIIIIIII", elf_bytes, shoff + idx * shentsize)
+        for idx in range(shnum)
+    ]
+    str_off, str_size = headers[shstrndx][4], headers[shstrndx][5]
+    strtab = elf_bytes[str_off : str_off + str_size]
+    out: list[tuple[str, int, bytes]] = []
+    for name_off, kind, flags, addr, offset, size, *_rest in headers:
+        if kind != SHT_PROGBITS or (flags & SHF_ALLOC) == 0 or size <= 0:
+            continue
+        if offset + size > len(elf_bytes):
+            raise TraceCaptureError(f"truncated ELF section at offset 0x{offset:x}")
+        end = strtab.find(b"\0", name_off)
+        name = strtab[name_off:end].decode("utf-8", "replace") if end > name_off else ""
+        out.append((name, int(addr), elf_bytes[offset : offset + size]))
+    return out
+
+
+def _find_symbol(
+    symbols: Mapping[str, tuple[int, int]],
+    *,
+    exact: Sequence[str] = (),
+    contains: Sequence[str] = (),
+    exclude: Sequence[str] = ("_veneer",),
+) -> tuple[str, int, int] | None:
+    for name in exact:
+        if name in symbols:
+            addr, size = symbols[name]
+            return name, addr, size
+    for name, (addr, size) in symbols.items():
+        if any(bad in name for bad in exclude):
+            continue
+        if all(part in name for part in contains):
+            return name, addr, size
+    return None
+
+
+def _decode_buffer_free_offsets(uc: Any, buffer_free_addr: int) -> tuple[int, int]:
+    """Decode `(prev_offset, next_offset)` from `Effect::buffer_free()` Thumb-2 code."""
+    addr = buffer_free_addr & ~1
+    raw = bytes(uc.mem_read(addr, 16))
+    offsets: list[int] = []
+    pos = 0
+    while pos + 4 <= len(raw) and len(offsets) < 2:
+        hw1, hw2 = struct.unpack_from("<HH", raw, pos)
+        # Thumb-2 LDR.W Rt, [Rn, #imm12]: 0xF8D0 | Rn, (Rt << 12) | imm12
+        if (hw1 & 0xFFF0) == 0xF8D0 and (hw1 & 0xF) == 0:
+            offsets.append(hw2 & 0xFFF)
+            pos += 4
+        else:
+            pos += 2
+    if len(offsets) == 2:
+        return offsets[0], offsets[1]
+    return 0x228, 0x230
+
+
+@dataclass(frozen=True)
+class UnicornTraceCapture:
+    """Result of tracing one shipping Phantasm effect through Unicorn Cortex-M7."""
+
+    effect: str
+    slot_index: int
+    workload_id: str
+    trace: lr.TraceRecord
+    frame_records: tuple[FrameExecutionResult, ...]
+    traced_frames: tuple[int, ...]
+    warmup_frames: int
+    wall_seconds: float
+    flash_blocks_recorded: int
+
+
+class UnicornPhantasmTracer:
+    """Execute shipping Phantasm ARMv7E-M ELF bytes via Unicorn Cortex-M7 JIT.
+
+    Boots `.text.itcm`, `.data`, `.bss`, `.bss.dma`, and FLASH once, runs
+    `__init_array` + `init_geometry_luts()` + `configure_segment()`, and
+    snapshots post-init DTCM/RAM2 so each of the 46 playlist effects resets
+    cleanly in milliseconds before tracing target frames.
+    """
+
+    def __init__(
+        self,
+        elf_path: Path | str,
+        manifest: Mapping[str, Any],
+        *,
+        segment: int = 0,
+        rpm: int = 480,
+        verify_manifest_digests: bool = True,
+    ) -> None:
+        unicorn, arm_const = _import_unicorn()
+        self._unicorn = unicorn
+        self._arm = arm_const
+        self.elf_path = Path(elf_path)
+        self.manifest = manifest
+        self.segment = int(segment)
+        self.rpm = int(rpm)
+        self._frame_us = 30_000_000 // max(1, self.rpm)
+
+        elf_bytes = self.elf_path.read_bytes()
+        self.elf_sha256 = hashlib.sha256(elf_bytes).hexdigest()
+        self.address_map = SelectorAddressMap.from_manifest(manifest)
+        self.symbols = read_elf_symbols(elf_bytes)
+        self.playlist = self._resolve_playlist(manifest)
+
+        self._uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_THUMB)
+        if hasattr(arm_const, "UC_CPU_ARM_CORTEX_M7"):
+            self._uc.ctl_set_cpu_model(arm_const.UC_CPU_ARM_CORTEX_M7)
+
+        alloc_sections = _read_alloc_progbits(elf_bytes)
+        flash_end = _FLASH_BASE + 0x00200000
+        for _name, addr, payload in alloc_sections:
+            if addr >= _FLASH_BASE:
+                end = (addr + len(payload) + 0xFFF) & ~0xFFF
+                if end > flash_end:
+                    flash_end = end
+        self._flash_end = flash_end
+
+        self._uc.mem_map(_ITCM_BASE, _ITCM_SIZE)
+        self._uc.mem_map(_DTCM_BASE, _DTCM_SIZE)
+        self._uc.mem_map(_RAM2_BASE, _RAM2_SIZE)
+        self._uc.mem_map(_FLASH_BASE, self._flash_end - _FLASH_BASE)
+        self._uc.mem_map(_SCS_BASE, _SCS_SIZE)
+
+        for _name, addr, payload in alloc_sections:
+            self._uc.mem_write(addr, payload)
+
+        if verify_manifest_digests:
+            self._verify_manifest_bytes()
+
+        # Enable Cortex-M7 VFPv5-D16 (CP10 + CP11 full access).
+        self._write_u32(_CPACR_ADDR, 0x00F00000)
+        if hasattr(arm_const, "UC_ARM_REG_C1_C0_2"):
+            try:
+                self._uc.reg_write(arm_const.UC_ARM_REG_C1_C0_2, 0x00F00000)
+            except Exception:
+                pass
+        if hasattr(arm_const, "UC_ARM_REG_FPEXC"):
+            try:
+                self._uc.reg_write(arm_const.UC_ARM_REG_FPEXC, 0x40000000)
+            except Exception:
+                pass
+
+        self._resolve_required_symbols()
+        self._prev_off, self._next_off = _decode_buffer_free_offsets(
+            self._uc, self._sym_buffer_free
+        )
+
+        self._sim_us = 0
+        self._fatal_error: str | None = None
+        self._install_runtime_hooks()
+        self._boot_and_snapshot()
+
+    @staticmethod
+    def _resolve_playlist(manifest: Mapping[str, Any]) -> tuple[str, ...]:
+        raw = manifest.get("playlist")
+        if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)) and raw:
+            return tuple(str(x) for x in raw)
+        return ()
+
+    def _verify_manifest_bytes(self) -> None:
+        for entry in self.address_map.ranges:
+            if not entry.sha256:
+                continue
+            blob = bytes(self._uc.mem_read(entry.start, entry.end - entry.start))
+            digest = hashlib.sha256(blob).hexdigest()
+            if digest != entry.sha256:
+                raise TraceCaptureError(
+                    f"shipping byte sha256 mismatch for {entry.selector!r}: "
+                    f"{digest} != {entry.sha256}"
+                )
+
+    def _must_find(
+        self,
+        label: str,
+        *,
+        exact: Sequence[str] = (),
+        contains: Sequence[str] = (),
+    ) -> tuple[int, int]:
+        hit = _find_symbol(self.symbols, exact=exact, contains=contains)
+        if hit is None:
+            raise TraceCaptureError(f"shipping ELF is missing required symbol for {label}")
+        return hit[1], hit[2]
+
+    def _resolve_required_symbols(self) -> None:
+        self._estack, _ = self._must_find("_estack", exact=("_estack",))
+        self._init_array_start, _ = self._must_find(
+            "__init_array_start", exact=("__init_array_start",)
+        )
+        self._init_array_end, _ = self._must_find(
+            "__init_array_end", exact=("__init_array_end",)
+        )
+        self._sym_init_luts, _ = self._must_find(
+            "init_geometry_luts", contains=("init_geometry_luts",)
+        )
+        self._sym_configure_segment, _ = self._must_find(
+            "configure_segment", contains=("POVSegmented", "configure_segment")
+        )
+        self._sym_segment_id, _ = self._must_find(
+            "segment_id", contains=("POVSegmented", "segment_id")
+        )
+        self._sym_handoff, _ = self._must_find(
+            "handoff", contains=("POVSegmented", "handoff")
+        )
+        self._sym_factories, self._factories_size = self._must_find(
+            "EFFECT_FACTORIES", contains=("EFFECT_FACTORIES",)
+        )
+        self._sym_seeds, _ = self._must_find(
+            "HS_PHANTASM_EFFECT_SEEDS", contains=("HS_PHANTASM_EFFECT_SEEDS",)
+        )
+        self._sym_build_lambda, _ = self._must_find(
+            "run_show effect builder lambda",
+            contains=("POVSegmented", "run_show", "UlvE1_clEv"),
+        )
+        self._sym_buffer_a, _ = self._must_find(
+            "Effect::buffer_a", exact=("_ZN6Effect8buffer_aE",)
+        )
+        self._sym_buffer_b, _ = self._must_find(
+            "Effect::buffer_b", exact=("_ZN6Effect8buffer_bE",)
+        )
+        self._sym_buffer_free, _ = self._must_find(
+            "Effect::buffer_free", exact=("_ZNK6Effect11buffer_freeEv",)
+        )
+        self.roster_count = self._factories_size // 4 if self._factories_size >= 4 else len(self.playlist)
+
+    def _read_u32(self, addr: int) -> int:
+        return struct.unpack("<I", bytes(self._uc.mem_read(addr, 4)))[0]
+
+    def _write_u32(self, addr: int, val: int) -> None:
+        self._uc.mem_write(addr, struct.pack("<I", val & MASK32))
+
+    def _read_cstr(self, addr: int, max_len: int = 160) -> str:
+        if addr == 0:
+            return "<null>"
+        try:
+            raw = bytes(self._uc.mem_read(addr, max_len))
+        except Exception:
+            return f"<unreadable@0x{addr:08x}>"
+        end = raw.find(b"\0")
+        if end >= 0:
+            raw = raw[:end]
+        return raw.decode("utf-8", "replace")
+
+    def _install_runtime_hooks(self) -> None:
+        uc = self._uc
+        unicorn = self._unicorn
+        arm = self._arm
+
+        # Allow peripheral MMIO reads/writes in 0x40000000..0x40500000 to return 0.
+        def _on_unmapped(u: Any, access: int, address: int, size: int, value: int, _ud: Any) -> bool:
+            if _MMIO_BASE <= address < _MMIO_END:
+                page = address & ~0xFFF
+                u.mem_map(page, 0x1000)
+                return True
+            self._fatal_error = (
+                f"unmapped memory access={access} addr=0x{address:08x} size={size} "
+                f"pc=0x{u.reg_read(arm.UC_ARM_REG_PC):08x}"
+            )
+            return False
+
+        uc.hook_add(
+            unicorn.UC_HOOK_MEM_READ_UNMAPPED | unicorn.UC_HOOK_MEM_WRITE_UNMAPPED,
+            _on_unmapped,
+        )
+
+        # Hook hs::check_fail to surface exact assertion message immediately.
+        chk = _find_symbol(self.symbols, exact=("_ZN2hs10check_failEPKcS1_z",))
+        if chk is not None:
+            chk_addr = chk[1] & ~1
+
+            def _on_check_fail(u: Any, _addr: int, _size: int, _ud: Any) -> None:
+                cond = self._read_cstr(u.reg_read(arm.UC_ARM_REG_R0))
+                fmt = self._read_cstr(u.reg_read(arm.UC_ARM_REG_R1))
+                self._fatal_error = f"HS_CHECK failed: cond={cond!r} msg={fmt!r}"
+                u.emu_stop()
+
+            uc.hook_add(unicorn.UC_HOOK_CODE, _on_check_fail, begin=chk_addr, end=chk_addr)
+
+        # No-op stubs for serial/logging/delay/yield if any effect calls them.
+        noop_targets = [
+            "_ZN2hs3logEPKcz",
+            "_ZN2hs12log_fragmentEPKcz",
+            "delay",
+            "yield",
+        ]
+        for sym_name in noop_targets:
+            hit = _find_symbol(self.symbols, exact=(sym_name,))
+            if hit is None:
+                continue
+            target = hit[1] & ~1
+
+            def _on_noop(u: Any, _addr: int, _size: int, _ud: Any) -> None:
+                u.reg_write(arm.UC_ARM_REG_PC, u.reg_read(arm.UC_ARM_REG_LR))
+
+            uc.hook_add(unicorn.UC_HOOK_CODE, _on_noop, begin=target, end=target)
+
+        # Deterministic micros() / millis() returning simulated frame time.
+        micros_hit = _find_symbol(self.symbols, exact=("micros",))
+        if micros_hit is not None:
+            target = micros_hit[1] & ~1
+
+            def _on_micros(u: Any, _addr: int, _size: int, _ud: Any) -> None:
+                u.reg_write(arm.UC_ARM_REG_R0, self._sim_us & MASK32)
+                u.reg_write(arm.UC_ARM_REG_PC, u.reg_read(arm.UC_ARM_REG_LR))
+
+            uc.hook_add(unicorn.UC_HOOK_CODE, _on_micros, begin=target, end=target)
+
+    def _call(self, fn_addr: int, *, r0: int = 0, r1: int = 0, r2: int = 0, r3: int = 0) -> int:
+        uc = self._uc
+        arm = self._arm
+        self._fatal_error = None
+        uc.reg_write(arm.UC_ARM_REG_R0, r0 & MASK32)
+        uc.reg_write(arm.UC_ARM_REG_R1, r1 & MASK32)
+        uc.reg_write(arm.UC_ARM_REG_R2, r2 & MASK32)
+        uc.reg_write(arm.UC_ARM_REG_R3, r3 & MASK32)
+        uc.reg_write(arm.UC_ARM_REG_LR, (_UNICORN_STOP_ADDR | 1) & MASK32)
+        try:
+            uc.emu_start(fn_addr | 1, _UNICORN_STOP_ADDR)
+        except Exception as exc:
+            if self._fatal_error:
+                raise TraceCaptureError(self._fatal_error) from exc
+            pc = uc.reg_read(arm.UC_ARM_REG_PC)
+            lr_val = uc.reg_read(arm.UC_ARM_REG_LR)
+            sp = uc.reg_read(arm.UC_ARM_REG_SP)
+            raise TraceCaptureError(
+                f"Unicorn execution failed at pc=0x{pc:08x} lr=0x{lr_val:08x} sp=0x{sp:08x}: {exc}"
+            ) from exc
+        if self._fatal_error:
+            raise TraceCaptureError(self._fatal_error)
+        return int(uc.reg_read(arm.UC_ARM_REG_R0))
+
+    def _boot_and_snapshot(self) -> None:
+        self._uc.reg_write(self._arm.UC_ARM_REG_SP, self._estack & ~7)
+        for ptr_addr in range(self._init_array_start, self._init_array_end, 4):
+            fn = self._read_u32(ptr_addr)
+            if fn:
+                self._call(fn)
+        self._write_u32(self._sym_segment_id, self.segment)
+        self._call(self._sym_configure_segment)
+        self._call(self._sym_init_luts)
+
+        self._dtcm_snap_size = self._estack - _DTCM_BASE
+        self._dtcm_snapshot = bytes(self._uc.mem_read(_DTCM_BASE, self._dtcm_snap_size))
+        self._ram2_snapshot = bytes(self._uc.mem_read(_RAM2_BASE, _RAM2_SIZE))
+
+    def _restore_snapshot(self) -> None:
+        self._uc.mem_write(_DTCM_BASE, self._dtcm_snapshot)
+        self._uc.mem_write(_RAM2_BASE, self._ram2_snapshot)
+        self._uc.reg_write(self._arm.UC_ARM_REG_SP, (self._estack - 64) & ~7)
+        self._sim_us = 0
+
+    def resolve_slot(self, effect_or_slot: str | int) -> tuple[int, str]:
+        """Resolve an effect name or zero-based slot index to `(slot_index, effect_name)`."""
+        if isinstance(effect_or_slot, int):
+            slot = effect_or_slot
+            if slot < 0 or slot >= self.roster_count:
+                raise ValueError(f"slot index {slot} out of range 0..{self.roster_count - 1}")
+            name = self.playlist[slot] if slot < len(self.playlist) else f"slot_{slot}"
+            return slot, name
+        name = str(effect_or_slot)
+        if name in self.playlist:
+            return self.playlist.index(name), name
+        raise ValueError(f"effect {name!r} is not in manifest playlist ({len(self.playlist)} entries)")
+
+    def _compress_blocks_to_window(
+        self,
+        frame_num: int,
+        blocks: Sequence[tuple[int, int]],
+    ) -> tuple[lr.FrameTraceWindow, FrameExecutionResult]:
+        runs: list[lr.ByteRun] = []
+        block_counts: Counter[str] = Counter()
+        for addr, size in blocks:
+            if size <= 0:
+                continue
+            sel, rel_off = self.address_map.resolve(addr, size)
+            block_counts[f"{sel}+{rel_off}"] += 1
+            if runs and runs[-1].selector == sel and runs[-1].offset + runs[-1].length == rel_off:
+                prev = runs[-1]
+                runs[-1] = lr.ByteRun(
+                    selector=prev.selector,
+                    offset=prev.offset,
+                    length=prev.length + size,
+                )
+            else:
+                runs.append(lr.ByteRun(selector=sel, offset=rel_off, length=size))
+        window = lr.FrameTraceWindow(
+            frame=frame_num,
+            runs=tuple(runs),
+            phase="live" if frame_num > 1 else "setup",
+        )
+        record = FrameExecutionResult(
+            frame=frame_num,
+            window=window,
+            step_count=len(blocks),
+            return_value=0,
+            branch_counts={},
+            block_counts=dict(block_counts),
+            data_accesses=DataAccessSummary(),
+        )
+        return window, record
+
+    def _hash_active_framebuffer(self, effect_ptr: int) -> str:
+        next_idx = self._read_u32(effect_ptr + self._next_off)
+        buf_addr = self._sym_buffer_b if (next_idx & 1) else self._sym_buffer_a
+        pixels = bytes(self._uc.mem_read(buf_addr, _CANVAS_BYTES))
+        return hashlib.sha256(pixels).hexdigest()
+
+    def trace_effect(
+        self,
+        effect_or_slot: str | int,
+        *,
+        frames: Sequence[int] = DEFAULT_TRACE_FRAMES,
+        workload_id: str | None = None,
+    ) -> UnicornTraceCapture:
+        """Trace target 1-based frames of one shipping Phantasm effect.
+
+        Intermediate frames between traced targets execute unhooked at full JIT
+        speed so later peak/ripple frames can be reached without recording overhead.
+        """
+        t0 = time.perf_counter()
+        slot_idx, effect_name = self.resolve_slot(effect_or_slot)
+        target_frames = tuple(sorted({int(f) for f in frames if int(f) >= 1}))
+        if not target_frames:
+            raise ValueError("frames must contain at least one positive 1-based frame index")
+        max_frame = target_frames[-1]
+        target_set = set(target_frames)
+
+        self._restore_snapshot()
+
+        # Lay out the 3-word closure struct for run_show::{lambda()#3}::operator()()
+        # in scratch DTCM right above the reset stack pointer.
+        scratch = (self._estack - 48) & ~7
+        idx_addr = scratch
+        seeds_ptr_addr = scratch + 4
+        closure_addr = scratch + 8
+        self._write_u32(idx_addr, slot_idx)
+        self._write_u32(seeds_ptr_addr, self._sym_seeds)
+        self._write_u32(closure_addr, idx_addr)
+        self._write_u32(closure_addr + 4, seeds_ptr_addr)
+        self._write_u32(closure_addr + 8, self._sym_factories)
+
+        flash_lo = _FLASH_BASE
+        flash_hi = self._flash_end
+        windows: list[lr.FrameTraceWindow] = []
+        frame_records: list[FrameExecutionResult] = []
+        total_flash_blocks = 0
+        warmup_count = 0
+
+        def _run_traced_call(fn_addr: int, arg0: int, frame_num: int) -> int:
+            nonlocal total_flash_blocks
+            blocks: list[tuple[int, int]] = []
+
+            def _on_block(_u: Any, addr: int, size: int, _ud: Any) -> None:
+                blocks.append((addr, size))
+
+            # Flush cached FLASH translation blocks so hooks fire even for
+            # blocks already JIT-compiled during unhooked warmup frames.
+            if hasattr(self._uc, "ctl_remove_cache"):
+                self._uc.ctl_remove_cache(flash_lo, flash_hi)
+            hook_id = self._uc.hook_add(
+                self._unicorn.UC_HOOK_BLOCK,
+                _on_block,
+                begin=flash_lo,
+                end=flash_hi - 1,
+            )
+            try:
+                ret = self._call(fn_addr, r0=arg0)
+            finally:
+                self._uc.hook_del(hook_id)
+                if hasattr(self._uc, "ctl_remove_cache"):
+                    self._uc.ctl_remove_cache(flash_lo, flash_hi)
+            total_flash_blocks += len(blocks)
+            win, rec = self._compress_blocks_to_window(frame_num, blocks)
+            windows.append(win)
+            frame_records.append(rec)
+            return ret
+
+        # Frame 1: construct effect and prime segment frame via shipping lambda.
+        if 1 in target_set:
+            cur_ptr = _run_traced_call(self._sym_build_lambda, closure_addr, 1)
+            rhash = self._hash_active_framebuffer(cur_ptr)
+            rec = frame_records[-1]
+            frame_records[-1] = FrameExecutionResult(
+                frame=rec.frame,
+                window=rec.window,
+                step_count=rec.step_count,
+                return_value=rec.return_value,
+                branch_counts=rec.branch_counts,
+                block_counts=rec.block_counts,
+                data_accesses=rec.data_accesses,
+                render_hash=rhash,
+            )
+        else:
+            cur_ptr = self._call(self._sym_build_lambda, r0=closure_addr)
+            warmup_count += 1
+
+        if cur_ptr == 0:
+            raise TraceCaptureError(f"effect factory for slot {slot_idx} ({effect_name}) returned NULL")
+
+        vtable_ptr = self._read_u32(cur_ptr)
+        draw_frame_fn = self._read_u32(vtable_ptr + 28)
+
+        for frame_num in range(2, max_frame + 1):
+            next_idx = self._read_u32(cur_ptr + self._next_off)
+            self._write_u32(cur_ptr + self._prev_off, next_idx)
+            win_idx = frame_num - 2
+            arm_a_left = 1 - (win_idx & 1)
+            self._write_u32(self._sym_handoff + 24, (win_idx << 1) | arm_a_left)
+            self._sim_us = (frame_num - 1) * self._frame_us
+
+            if frame_num in target_set:
+                _run_traced_call(draw_frame_fn, cur_ptr, frame_num)
+                rhash = self._hash_active_framebuffer(cur_ptr)
+                rec = frame_records[-1]
+                frame_records[-1] = FrameExecutionResult(
+                    frame=rec.frame,
+                    window=rec.window,
+                    step_count=rec.step_count,
+                    return_value=rec.return_value,
+                    branch_counts=rec.branch_counts,
+                    block_counts=rec.block_counts,
+                    data_accesses=rec.data_accesses,
+                    render_hash=rhash,
+                )
+            else:
+                self._call(draw_frame_fn, r0=cur_ptr)
+                warmup_count += 1
+
+        wl_id = workload_id or f"{effect_name}:s{self.segment}"
+        seen_selectors = tuple(
+            dict.fromkeys(run.selector for win in windows for run in win.runs)
+        )
+        trace = lr.TraceRecord(
+            diagnostic_image_sha256=self.elf_sha256,
+            workload_id=wl_id,
+            evidence_level="ordered",
+            sampling_method="unicorn_cortex_m7_block",
+            rate_hz=600_000_000,
+            lost_events=lr.LostEvents(),
+            symbols=seen_selectors,
+            spans=(),
+            device_validated=False,
+            has_device_observation=False,
+            simulator_self_check_only=False,
+            control_flow_matched=False,
+            render_output_matched=False,
+            unknowns=("hypothetical_stream",),
+            windows=tuple(windows),
+            trace_source="armv7em_emulator",
+        )
+        return UnicornTraceCapture(
+            effect=effect_name,
+            slot_index=slot_idx,
+            workload_id=wl_id,
+            trace=trace,
+            frame_records=tuple(frame_records),
+            traced_frames=target_frames,
+            warmup_frames=warmup_count,
+            wall_seconds=time.perf_counter() - t0,
+            flash_blocks_recorded=total_flash_blocks,
+        )
+
+
+def load_peak_frames_from_profile(
+    profile_path: Path | str,
+    *,
+    fallback_frames: Sequence[int] = DEFAULT_TRACE_FRAMES,
+) -> dict[str, tuple[int, ...]]:
+    """Extract per-effect target frame numbers from a hardware profile CSV or serial log.
+
+    For profile CSVs (`Effect`, `Peak frame` columns, as produced by `just profile`),
+    includes each effect's measured peak frame (plus its immediate predecessor when
+    `peak_frame > 2`) so transient bursts such as ripples are traced directly.
+    """
+    path = Path(profile_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"profile file not found: {path}")
+
+    out: dict[str, tuple[int, ...]] = {}
+    if path.suffix.lower() == ".csv":
+        with path.open("r", encoding="utf-8", newline="") as handle:
+            reader = csv.DictReader(handle)
+            for row in reader:
+                effect = (row.get("Effect") or row.get("effect") or "").strip()
+                raw_peak = (row.get("Peak frame") or row.get("peak_frame") or "").strip()
+                if not effect or not raw_peak:
+                    continue
+                try:
+                    peak = int(raw_peak)
+                except ValueError:
+                    continue
+                if peak < 1:
+                    continue
+                frames = {peak}
+                if peak > 2:
+                    frames.add(peak - 1)
+                out[effect] = tuple(sorted(frames))
+        return out
+
+    # Raw serial log with `# effect <name>` / `build idx=...` + `ft <us> <frame>` lines.
+    current_effect: str | None = None
+    best_by_effect: dict[str, tuple[int, int]] = {}
+    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if line.startswith("effect ") or line.startswith("# effect "):
+            current_effect = line.split()[-1].strip()
+        elif line.startswith("ft ") and current_effect is not None:
+            parts = line.split()
+            if len(parts) >= 3:
+                try:
+                    draw_us = int(parts[1])
+                    frame_num = int(parts[2])
+                except ValueError:
+                    continue
+                if frame_num >= 2:
+                    prev = best_by_effect.get(current_effect)
+                    if prev is None or draw_us > prev[0]:
+                        best_by_effect[current_effect] = (draw_us, frame_num)
+    for effect, (_us, peak) in best_by_effect.items():
+        frames = {peak}
+        if peak > 2:
+            frames.add(peak - 1)
+        out[effect] = tuple(sorted(frames))
+    if not out and fallback_frames:
+        return {}
+    return out

@@ -308,6 +308,33 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         _write_json(args.output, validated.trace.to_dict())
         return 0
 
+    if mode == "unicorn":
+        manifest = (
+            _load_json(Path(spec["manifest"]))
+            if isinstance(spec["manifest"], str)
+            else dict(spec["manifest"])
+        )
+        tracer = at.UnicornPhantasmTracer(
+            Path(spec["elf"]),
+            manifest,
+            segment=int(spec.get("segment", 0)),
+            rpm=int(spec.get("rpm", 480)),
+            verify_manifest_digests=bool(spec.get("verify_digests", True)),
+        )
+        frames = [int(f) for f in spec.get("frame_numbers", at.DEFAULT_TRACE_FRAMES)]
+        capture = tracer.trace_effect(
+            spec["effect"],
+            frames=frames,
+            workload_id=spec.get("workload_id"),
+        )
+        validated = at.validate_ordered_trace_against_device(
+            capture,
+            spec.get("device_observation"),
+            strict=bool(spec.get("strict_validation", False)),
+        )
+        _write_json(args.output, validated.trace.to_dict())
+        return 0
+
     if mode == "debug_monitor":
         memory = _build_memory_from_spec(spec)
         trace = at.ingest_debug_monitor_trace(

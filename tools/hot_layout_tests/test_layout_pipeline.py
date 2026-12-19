@@ -16,6 +16,7 @@ from typing import Any
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
+import armv7m_trace as at  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
@@ -761,6 +762,139 @@ class LayoutPipelineTests(unittest.TestCase):
         for stage in lp.PIPELINE_STAGES:
             self.assertIn(stage, table)
         self.assertIn("dry_run_ready", table)
+
+    def test_stage3_per_effect_checkpoint_resume_mid_roster(self) -> None:
+        state_dir = self.tmp / "opt" / "crash3"
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        trace_calls: list[str] = []
+        fail_once = {"done": False}
+        by_effect = {wl.effect: wl.trace for wl in self.workloads}
+
+        def fake_trace(effect: str, slot_idx: int, ba: lp.BuildAuditResult, frames: tuple[int, ...]) -> lr.TraceRecord:
+            trace_calls.append(effect)
+            if effect == "AshCloud" and not fail_once["done"]:
+                fail_once["done"] = True
+                raise RuntimeError("simulated interruption during effect 2/2")
+            assert by_effect[effect] is not None
+            return by_effect[effect]
+
+        hooks.trace_effect_fn = fake_trace
+        cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            seeds=(1,),
+            max_candidates=16,
+            shortlist_size=1,
+            dry_run=True,
+        )
+        with self.assertRaisesRegex(RuntimeError, "simulated interruption"):
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+
+        cp = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
+        traced_map = cp["stages"]["traces_and_floors"]["traced_effects"]
+        self.assertIn("ForkFest", traced_map)
+        self.assertNotIn("AshCloud", traced_map)
+        self.assertTrue((state_dir / "traces" / "ForkFest.json").is_file())
+
+        # Resume: ForkFest must NOT be re-traced.
+        out = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(out.exit_code, lp.EXIT_OK)
+        self.assertEqual(trace_calls, ["ForkFest", "AshCloud", "AshCloud"])
+        self.assertTrue((state_dir / "floors.json").is_file())
+
+    def test_stage3_profile_csv_guides_peak_frames(self) -> None:
+        state_dir = self.tmp / "opt" / "profile_guided"
+        profile_csv = self.tmp / "profile.csv"
+        profile_csv.write_text(
+            "Effect,Board,Peak ms,Peak frame\n"
+            "ForkFest,COM4,54.596,498\n",
+            encoding="utf-8",
+        )
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        seen_frames: dict[str, tuple[int, ...]] = {}
+        by_effect = {wl.effect: wl.trace for wl in self.workloads}
+
+        def fake_trace(effect: str, slot_idx: int, ba: lp.BuildAuditResult, frames: tuple[int, ...]) -> lr.TraceRecord:
+            seen_frames[effect] = tuple(frames)
+            assert by_effect[effect] is not None
+            return by_effect[effect]
+
+        hooks.trace_effect_fn = fake_trace
+        cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            profile_path=profile_csv,
+            trace_frames=(2, 16),
+            policy_path=self.policy_path,
+            seeds=(1,),
+            max_candidates=16,
+            shortlist_size=1,
+            dry_run=True,
+        )
+        out = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(out.exit_code, lp.EXIT_OK)
+        self.assertEqual(seen_frames["ForkFest"], (497, 498))
+        self.assertEqual(seen_frames["AshCloud"], (2, 16))
+
+    def test_stage3_unvalidated_unicorn_traces_persist_floors_and_block(self) -> None:
+        state_dir = self.tmp / "opt" / "unvalidated3"
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        by_effect = {wl.effect: wl.trace for wl in self.workloads}
+
+        def fake_unvalidated(effect: str, slot_idx: int, ba: lp.BuildAuditResult, frames: tuple[int, ...]) -> lr.TraceRecord:
+            base = by_effect[effect]
+            assert base is not None
+            return lr.TraceRecord(
+                diagnostic_image_sha256=base.diagnostic_image_sha256,
+                workload_id=base.workload_id,
+                evidence_level="ordered",
+                sampling_method="unicorn_cortex_m7_block",
+                rate_hz=600_000_000,
+                lost_events=lr.LostEvents(),
+                symbols=base.symbols,
+                spans=(),
+                device_validated=False,
+                has_device_observation=False,
+                simulator_self_check_only=False,
+                control_flow_matched=False,
+                render_output_matched=False,
+                unknowns=("hypothetical_stream",),
+                windows=base.windows,
+                trace_source="armv7em_emulator",
+            )
+
+        hooks.trace_effect_fn = fake_unvalidated
+        cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            policy_path=self.policy_path,
+            dry_run=True,
+        )
+        out = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(out.exit_code, lp.EXIT_BLOCKED)
+        self.assertEqual(out.status, "blocked")
+        self.assertTrue((state_dir / "floors.json").is_file())
+        self.assertTrue((state_dir / "traces" / "ForkFest.json").is_file())
+        self.assertTrue((state_dir / "traces" / "AshCloud.json").is_file())
+
+    def test_load_peak_frames_from_profile_csv_and_log(self) -> None:
+        csv_path = self.tmp / "p.csv"
+        csv_path.write_text("Effect,Peak frame\nAshCloud,409\nInvolution,2\n", encoding="utf-8")
+        from_csv = at.load_peak_frames_from_profile(csv_path)
+        self.assertEqual(from_csv["AshCloud"], (408, 409))
+        self.assertEqual(from_csv["Involution"], (2,))
+
+        log_path = self.tmp / "p.log"
+        log_path.write_text(
+            "# effect ForkFest\n"
+            "ft 41000 10\n"
+            "ft 54596 498\n"
+            "ft 43000 499\n",
+            encoding="utf-8",
+        )
+        from_log = at.load_peak_frames_from_profile(log_path)
+        self.assertEqual(from_log["ForkFest"], (497, 498))
 
 
 if __name__ == "__main__":
