@@ -1470,6 +1470,49 @@ def build_recipe_from_intervals(
     return recipe_out
 
 
+def _active_intervals_from_recipe(
+    ref_state: ReferenceState,
+    recipe: Mapping[str, Any],
+) -> ActiveIntervals | None:
+    """Reconstruct `ActiveIntervals` from a valid Schema 1 `recipe` for warm-starting search."""
+    intervals = recipe.get("intervals")
+    if not intervals:
+        return {}
+    try:
+        keys = hl.recipe_inputs(
+            dict(recipe),
+            ref_state.program,
+            ref_state.alignments,
+            ref_state.owners,
+            ref_state.gated,
+        )
+    except (hl.RecipeDrift, hl.LayoutError, KeyError, TypeError, ValueError):
+        return None
+    active: ActiveIntervals = {}
+    for group in intervals:
+        zone = str(group["zone"])
+        if zone not in ref_state.zones:
+            return None
+        try:
+            old_keys = [keys[str(lbl)] for lbl in group["before"]]
+            after_keys = tuple(keys[str(lbl)] for lbl in group["after"])
+        except KeyError:
+            return None
+        if not old_keys:
+            return None
+        anchor = str(group["anchor"])
+        z_entries = ref_state.zones[zone]
+        try:
+            start_idx = z_entries.index(old_keys[0])
+        except ValueError:
+            return None
+        end_idx = start_idx + len(old_keys)
+        if list(z_entries[start_idx:end_idx]) != old_keys:
+            return None
+        active[(zone, start_idx, end_idx)] = (after_keys, anchor)
+    return active
+
+
 def _extract_slot_keys(
     ref_state: ReferenceState,
     active: ActiveIntervals,
@@ -3176,16 +3219,75 @@ def run_seeded_local_search(
             and (allow_gated or ref_state.key_by_selector[s] not in ref_state.gated)
         )
 
+    used_cand_ids: set[str] = {"reference", *(c.candidate_id for c in evaluated_by_canon.values())}
+
+    def _next_cand_id(seed_val: int) -> str:
+        seq = len(evaluated_by_canon) + 1
+        while True:
+            cid = f"cand_s{seed_val}_{seq:03d}"
+            if cid not in used_cand_ids:
+                used_cand_ids.add(cid)
+                return cid
+            seq += 1
+
+    # Build diverse warm-start states from any retained admissible checkpoint candidates
+    # that already beat reference, so resumed/pruned runs stack multi-effect gains on top.
+    warm_starts: list[tuple[EvaluatedSearchCandidate, ActiveIntervals]] = []
+    if evaluated_by_canon:
+        init_rank = lm.rank_candidates(
+            [ref_eval.layout, *(c.layout for c in evaluated_by_canon.values())],
+            quarantined_workloads=quarantine_set,
+            objective=objective,
+        )
+        init_ids = [item.candidate_id for item in init_rank.ranked]
+        ref_pos_init = init_ids.index("reference")
+        by_id_init = {c.candidate_id: c for c in evaluated_by_canon.values()}
+        warm_covered: set[tuple[str, tuple[str, ...]]] = set()
+        warm_deferred: list[tuple[EvaluatedSearchCandidate, ActiveIntervals]] = []
+        for idx_r, r_item in enumerate(init_rank.ranked):
+            if (
+                idx_r >= ref_pos_init
+                or r_item.candidate_id == "reference"
+                or not r_item.admissible
+                or r_item.held_for_direct_measurement
+            ):
+                continue
+            cand_obj = by_id_init[r_item.candidate_id]
+            act_rec = _active_intervals_from_recipe(ref_state, cand_obj.resolved.recipe)
+            if act_rec is None or not act_rec:
+                continue
+            if not (cand_obj.changed_interval_signature <= warm_covered):
+                warm_starts.append((cand_obj, act_rec))
+                warm_covered.update(cand_obj.changed_interval_signature)
+            else:
+                warm_deferred.append((cand_obj, act_rec))
+        warm_starts.extend(warm_deferred)
+
+    max_warm_seeds = (
+        1
+        if len(seeds) == 1 and warm_starts
+        else min(len(warm_starts), max(0, len(seeds) - 1))
+    )
+
     try:
-        for seed in seeds:
+        for seed_idx, seed in enumerate(seeds):
             if budget_expired():
                 budget_hit = True
                 break
             if not eligible_workloads:
                 break
             rng = random.Random(seed)
-            current_active: ActiveIntervals = {}
-            current_eval = ref_eval
+            if seed_idx < max_warm_seeds:
+                warm_cand, warm_act = warm_starts[seed_idx]
+                current_active: ActiveIntervals = dict(warm_act)
+                current_eval = warm_cand
+                _log(
+                    f"[search] seed={seed} warm-starting from {warm_cand.candidate_id} "
+                    f"(intervals={len(current_active)})"
+                )
+            else:
+                current_active = {}
+                current_eval = ref_eval
             saturated_workloads: set[str] = set()
             stagnant_steps: Counter[str] = Counter()
 
@@ -3254,16 +3356,25 @@ def run_seeded_local_search(
                         item for item in resolved_batch if item[1].canonical_key not in evaluated_by_canon
                     ]
                     screened_refills = _screen_target_refills(target_id, new_items)
+                    min_step_refills = (
+                        max(4, int(round(25.0 / max(upper_cost, 1e-6))))
+                        if upper_cost > 0
+                        else 1
+                    )
                     improving: list[tuple[int, ActiveIntervals, ResolvedRecipe]] = []
                     for (pa, res), rf_val in zip(new_items, screened_refills, strict=True):
-                        if rf_val < cur_target_refills:
+                        if cur_target_refills - rf_val >= min_step_refills:
                             improving.append((rf_val, pa, res))
                     improving.sort(key=lambda t: t[0])
                     if not improving:
                         stagnant_steps[target_id] += 1
+                        best_drop = (
+                            max((cur_target_refills - r for r in screened_refills), default=0)
+                        )
                         _log(
                             f"[screen] s{seed} step={step} target={target_id} "
-                            f"0/{len(new_items)} improved in {time.monotonic() - t_scr:.1f}s "
+                            f"0/{len(new_items)} >= {min_step_refills} refills "
+                            f"(best -{best_drop}) in {time.monotonic() - t_scr:.1f}s "
                             f"(stagnant={stagnant_steps[target_id]}/2)"
                         )
                         if stagnant_steps[target_id] >= 2:
@@ -3271,11 +3382,11 @@ def run_seeded_local_search(
                         continue
                     _log(
                         f"[screen] s{seed} step={step} target={target_id} "
-                        f"{len(improving)}/{len(new_items)} improved "
+                        f"{len(improving)}/{len(new_items)} >= {min_step_refills} refills "
                         f"(best -{cur_target_refills - improving[0][0]} refills) "
                         f"in {time.monotonic() - t_scr:.1f}s"
                     )
-                    to_score = [(pa, res) for _, pa, res in improving[:4]]
+                    to_score = [(pa, res) for _, pa, res in improving[:3]]
 
                 best_step_cand: EvaluatedSearchCandidate | None = None
                 best_step_active: ActiveIntervals | None = None
@@ -3291,7 +3402,7 @@ def run_seeded_local_search(
                         trial_eval = existing
                     else:
                         t_c0 = time.monotonic()
-                        cand_id = f"cand_s{seed}_{len(evaluated_by_canon) + 1:03d}"
+                        cand_id = _next_cand_id(seed)
                         trial_eval = score_resolved(cand_id, resolved)
                         evaluated_by_canon[resolved.canonical_key] = trial_eval
                         search_order_log.append(f"{cand_id}:{target_id}")

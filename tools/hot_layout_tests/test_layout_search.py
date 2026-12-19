@@ -1250,6 +1250,74 @@ class FlashLayoutCliTests(unittest.TestCase):
         with self.assertRaises(hl.LayoutError):
             ls.resolve_recipe_against_reference(ref_state, bad_recipe)
 
+    def test_warm_start_from_pruned_checkpoint_reconstructs_intervals_and_avoids_id_collision(
+        self,
+    ) -> None:
+        import io
+
+        ref_state = ls.build_reference_zones(
+            zones={
+                "hot": ["s1", "s2", "s3", 16_384 - 96, "g1", 16_384 - 32, "g2"],
+                "warm": [],
+                "cold": [],
+            },
+            sizes={"s1": 32, "s2": 32, "s3": 32, "g1": 32, "g2": 32},
+            alignments={"s1": 32, "s2": 32, "s3": 32, "g1": 32, "g2": 32},
+            gated=["g1", "g2"],
+        )
+        s1_k = ref_state.key_by_selector["s1"]
+        s2_k = ref_state.key_by_selector["s2"]
+        act = {("hot", 0, 2): ((s2_k, s1_k), "previous_end")}
+        rec = ls.build_recipe_from_intervals(ref_state, act)
+        reconstructed = ls._active_intervals_from_recipe(ref_state, rec)
+        self.assertEqual(reconstructed, act)
+
+        runs = tuple(
+            r
+            for _ in range(30)
+            for r in (
+                lr.ByteRun("s1", 0, 32, 1, 0x60010000),
+                lr.ByteRun("g1", 0, 32, 1, 0x60014000),
+                lr.ByteRun("g2", 0, 32, 1, 0x60018000),
+            )
+        )
+        trace = _make_validated_trace("w_fork", runs, anchor_us=58_000.0)
+        model = lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
+        wl = ls.SearchWorkload("w_fork", "ForkFest", trace=trace)
+        cp_path = self.root / "pruned_cp.json"
+
+        ls.run_seeded_local_search(
+            ref_state,
+            [wl],
+            model=model,
+            min_gain_us=100.0,
+            seeds=(1,),
+            budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=2),
+            objective="headroom_value",
+            checkpoint_path=cp_path,
+        )
+        cp_raw = json.loads(cp_path.read_text(encoding="utf-8"))
+        # Simulate pruning keeping only candidate named cand_s1_002 (potential ID collision on next cand #2!).
+        cp_raw["candidates"] = cp_raw["candidates"][-1:]
+        cp_raw["candidates"][0]["candidate_id"] = "cand_s1_002"
+        cp_path.write_text(json.dumps(cp_raw), encoding="utf-8")
+
+        log_buf = io.StringIO()
+        res = ls.run_seeded_local_search(
+            ref_state,
+            [wl],
+            model=model,
+            min_gain_us=100.0,
+            seeds=(1, 2),
+            budgets=ls.SearchBudgets(max_candidates=4, max_steps_per_seed=4),
+            objective="headroom_value",
+            checkpoint_path=cp_path,
+            progress_stream=log_buf,
+        )
+        self.assertIn("warm-starting from cand_s1_002", log_buf.getvalue())
+        ids = [c.candidate_id for c in res.evaluated_candidates]
+        self.assertEqual(len(ids), len(set(ids)))
+
 
 if __name__ == "__main__":
     unittest.main()
