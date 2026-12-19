@@ -739,6 +739,9 @@ class SearchWorkload:
     predecessor: str = "boot"
     is_transition: bool = False
     trace_path: Path | None = None
+    warmup_runs: tuple[lr.ByteRun, ...] = ()
+    warmup_path: Path | None = None
+    warmup_frame: int | None = None
 
 
 @dataclass(frozen=True)
@@ -4079,6 +4082,98 @@ class FinalistRelinkVerification:
     shortlist_finalist: lq.ShortlistFinalist | None
 
 
+def relink_qualification(
+    relinked: Mapping[str, Mapping[str, Any]],
+    manifest: Mapping[str, Any],
+    workloads: Sequence[SearchWorkload],
+) -> dict[str, Any]:
+    """Grade the full-roster replay benchmark separately from static relinking."""
+    reasons = []
+    gates = set(manifest.get("gates", ()))
+    effects = set(manifest.get("playlist", ()))
+    ids = {wl.workload_id for wl in workloads}
+    if len(effects) != 46 or len(gates) != 47 or gates != effects | {"Knotwork.columns"}:
+        reasons.append("expected all 46 effects and 47 incumbent gates")
+    if not ids or len(ids) != len(workloads) or {wl.effect for wl in workloads} != effects:
+        reasons.append("incomplete or ambiguous protected workload roster")
+    if any(wl.is_transition and not wl.warmup_runs and wl.warmup_path is None for wl in workloads):
+        reasons.append("missing predecessor warmup for a protected transition")
+    checked = 0
+    images = set()
+    failed = False
+    for candidate_id, rec in relinked.items():
+        floors = rec.get("recomputed_floors", {})
+        finalist = rec.get("shortlist_finalist") or {}
+        if not rec.get("completed"):
+            reasons.append(f"{candidate_id}: incomplete relink")
+        elif not rec.get("passed"):
+            failed = True
+            reasons.append(f"{candidate_id}: relink verification failed")
+        elif (not ids or set(floors) != ids or any(
+            not floor or not 0 <= floor.get("optimal_refills", -1) <= floor.get("two_way_refills", -1)
+            or floor.get("accesses", 0) <= 0 for floor in floors.values()
+        )):
+            reasons.append(f"{candidate_id}: missing certified replay or floors")
+        elif (finalist.get("candidate_id") != candidate_id or not rec.get("finalist_hex_sha256")
+              or finalist.get("hex_sha256") != rec["finalist_hex_sha256"]):
+            reasons.append(f"{candidate_id}: missing finalist identity")
+        else:
+            images.add(rec["finalist_hex_sha256"])
+            checked += 1
+    if len(relinked) != 4 or len(images) != 4:
+        reasons.append("expected four distinct verified finalists")
+    return {
+        "schema": 1, "gates": len(gates), "workloads": len(ids), "checked": checked,
+        "status": "fail" if failed else "unverified" if reasons else "pass",
+        "reasons": reasons,
+    }
+
+
+def _relink_manifest_issues(manifest: Mapping[str, Any], placement: lm.Placement) -> list[str]:
+    """Check actual gate occupancy and the identity of each relocated stub."""
+    issues = []
+    for gate, selectors in manifest.get("gates", {}).items():
+        if not set(selectors).issubset(manifest["inputs"]):
+            issues.append(f"{gate}: missing gated input")
+            continue
+        lines = {line for sel in selectors for line in hl.lines_of(*placement[sel])}
+        counts = Counter(line % hl.CACHE_SETS for line in lines)
+        if any(count > hl.MAX_LINES_PER_SET for count in counts.values()):
+            issues.append(f"{gate}: relink exceeded gated set limit")
+    for name, entry in manifest.get("veneers", {}).items():
+        selector = name if name.startswith("veneer:") else f"veneer:{name}"
+        address, size = placement[selector]
+        if (not entry.get("sha256")
+                or address % 2 or region_for_address(address) != "FLASH"
+                or region_for_address(address + size - 1) != "FLASH"):
+            issues.append(f"invalid relinked veneer {selector!r}")
+    return issues
+
+
+def _relink_warmup(
+    wl: SearchWorkload, placement: lm.Placement, trace_cache_dir: Path | None = None,
+) -> tuple[int, ...]:
+    """Resolve predecessor instructions in the same image as the live trace."""
+    if wl.warmup_path is not None:
+        cache = trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
+        meta = _ensure_compact_trace(wl.warmup_path, cache)
+        windows = [w for w in meta.windows if w.frame == wl.warmup_frame]
+        if (len(windows) != 1 or not meta.device_validated or not meta.has_device_observation
+                or not meta.control_flow_matched or not meta.render_output_matched
+                or meta.simulator_self_check_only or meta.unknowns or wl.warmup_runs
+                or lm.classify_trace_evidence(meta.evidence_level, trace_source=meta.trace_source,
+                                              validated=True) != "ordered"):
+            raise ValueError(f"{wl.workload_id}: invalid predecessor trace")
+        lines = tuple(_compact_lines(meta, windows[0], placement))
+    elif wl.warmup_runs:
+        lines = tuple(lm.resolve_run_lines(wl.warmup_runs, placement))
+    else:
+        return wl.warmup_lines
+    if not lines:
+        raise ValueError(f"{wl.workload_id}: empty predecessor warmup")
+    return lines
+
+
 def verify_relinked_finalist(
     *,
     candidate_id: str,
@@ -4141,6 +4236,7 @@ def verify_relinked_finalist(
     cold_set = set() if global_recipe else set(cold_selectors)
     ref_placement = lm.placement_from_manifest(reference_manifest)
     fin_placement = lm.placement_from_manifest(finalist_manifest)
+    reasons.extend(_relink_manifest_issues(finalist_manifest, fin_placement))
     if global_recipe:
         extras = schema2_extra_placement or {}
         for sel in sorted(set(fin_placement) | set(predicted_placement) | set(extras)):
@@ -4176,6 +4272,18 @@ def verify_relinked_finalist(
     compact = {}
     transferred: dict[str, lr.TransferredTrace] = {}
     for wl in workloads:
+        if wl.workload_id in compact or wl.workload_id in transferred:
+            reasons.append(f"{wl.workload_id}: duplicate trace identity")
+            continue
+        if wl.is_transition and not wl.warmup_runs and wl.warmup_path is None:
+            reasons.append(f"{wl.workload_id}: missing predecessor-specific warmup")
+        for run in wl.warmup_runs:
+            if run.selector.startswith("itcm:"):
+                continue
+            if any(run.selector not in pl or run.offset + run.length > pl[run.selector][1]
+                   for pl in (ref_placement, fin_placement)):
+                reasons.append(f"{wl.workload_id}: invalid warmup selector {run.selector!r}")
+                break
         if wl.trace is None:
             if wl.trace_path is not None and wl.trace_path.is_file():
                 cdir = trace_cache_dir or wl.trace_path.parent / ".compact_traces"
@@ -4311,23 +4419,31 @@ def verify_relinked_finalist(
         fin_deltas: list[lm.FrameRefillDelta] = []
         window_floors = []
         distinct = set()
+        try:
+            ref_warmup = _relink_warmup(wl, ref_placement, trace_cache_dir)
+            fin_warmup = _relink_warmup(wl, fin_placement, trace_cache_dir)
+        except (OSError, KeyError, ValueError) as exc:
+            return FinalistRelinkVerification(
+                False, candidate_id, (f"{wl.workload_id}: invalid predecessor ({exc})",),
+                audit_diff, transferred, recomputed_floors, None, None,
+            )
         for win in (cmeta or wl.trace).windows:
-            options = dict(policy=active_policy, warmup_lines=wl.warmup_lines)
             if cmeta:
                 runs = _load_compact_window_runs(cmeta, win)
                 r_st, f_st = (
-                    layout_replay.replay(runs, cmeta.selectors, pl, compute_locality=False, **options)[0]
-                    for pl in (ref_placement, fin_placement)
+                    layout_replay.replay(runs, cmeta.selectors, pl, compute_locality=False,
+                                         policy=active_policy, warmup_lines=warmup)[0]
+                    for pl, warmup in ((ref_placement, ref_warmup), (fin_placement, fin_warmup))
                 )
                 del runs
                 lines = _compact_lines(cmeta, win, fin_placement)
             else:
-                r_st = lm.full_replay_two_way(win.runs, ref_placement, **options)
-                f_st = lm.full_replay_two_way(win.runs, fin_placement, **options)
+                r_st = lm.full_replay_two_way(win.runs, ref_placement, policy=active_policy, warmup_lines=ref_warmup)
+                f_st = lm.full_replay_two_way(win.runs, fin_placement, policy=active_policy, warmup_lines=fin_warmup)
                 lines = lm.resolve_run_lines(win.runs, fin_placement)
             distinct.update(lines)
             window_floors.append(lm.compute_workload_floor(
-                lines, two_way_policy=active_policy, warmup_lines=wl.warmup_lines,
+                lines, two_way_policy=active_policy, warmup_lines=fin_warmup,
                 upper_refill_cost_us=upper_cost,
             ))
             del lines

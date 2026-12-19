@@ -629,6 +629,37 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
 
 
 class FinalistRelinkAndBayesianTests(unittest.TestCase):
+    def test_relink_benchmark_requires_the_complete_shortlist_and_evidence(self):
+        roster = ["Knotwork", *(f"effect{i}" for i in range(45))]
+        manifest = {"playlist": roster, "gates": {e: ["g"] for e in [*roster, "Knotwork.columns"]}}
+        workloads = [ls.SearchWorkload(e, e) for e in roster]
+        reports = {str(i): {
+            "completed": True, "passed": True,
+            "shortlist_finalist": {"candidate_id": str(i), "hex_sha256": str(i) * 64},
+            "finalist_hex_sha256": str(i) * 64, "recomputed_floors": {
+                w: {"two_way_refills": 3, "optimal_refills": 2, "accesses": 10} for w in roster
+            },
+        } for i in range(4)}
+        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "pass")
+        self.assertEqual(ls.relink_qualification(reports, manifest, [])["status"], "unverified")
+        workloads[0] = replace(workloads[0], is_transition=True)
+        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "unverified")
+        workloads[0] = replace(workloads[0], warmup_runs=(lr.ByteRun("g", 0, 2),))
+        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "pass")
+        del reports["0"]["recomputed_floors"]["Knotwork"]
+        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "unverified")
+        reports["0"]["passed"] = False
+        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "fail")
+        del reports["0"]
+        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "unverified")
+
+    def test_relinked_gates_count_distinct_physical_lines(self):
+        manifest = {"inputs": {s: {} for s in "abc"}, "gates": {"Knotwork.columns": list("abc")}}
+        placement = {"a": (0x60000000, 8), "b": (0x60000008, 8), "c": (0x60004000, 8)}
+        self.assertFalse(ls._relink_manifest_issues(manifest, placement))
+        placement["b"] = (0x60008000, 8)
+        self.assertIn("Knotwork.columns", ls._relink_manifest_issues(manifest, placement)[0])
+
     def test_verify_relinked_finalist_updates_veneers_and_recomputes_floor(self) -> None:
         recipe = {
             "schema": 1,
@@ -735,6 +766,22 @@ class FinalistRelinkAndBayesianTests(unittest.TestCase):
             floor = checked.recomputed_floors["w_fork"]
             self.assertEqual(floor.two_way_refills, 6)
             self.assertEqual(floor.vs_optimal.two_way_misses, 6)
+            warm = replace(args["workloads"][0], is_transition=True, warmup_runs=(lr.ByteRun("a", 0, 32),))
+            checked = ls.verify_relinked_finalist(**dict(args, workloads=[warm]))
+            self.assertTrue(checked.passed, checked.reasons)
+            self.assertEqual(checked.recomputed_floors["w_fork"].two_way_refills, 4)
+            previous = replace(warm, warmup_runs=(), warmup_path=path, warmup_frame=3)
+            checked = ls.verify_relinked_finalist(**dict(args, workloads=[previous]))
+            self.assertTrue(checked.passed, checked.reasons)
+            self.assertEqual(checked.recomputed_floors["w_fork"].two_way_refills, 0)
+            bad_frame = replace(previous, warmup_frame=99)
+            self.assertFalse(ls.verify_relinked_finalist(**dict(args, workloads=[bad_frame])).passed)
+            bad = replace(warm, warmup_runs=(lr.ByteRun("veneer:deleted", 0, 2),))
+            self.assertFalse(ls.verify_relinked_finalist(**dict(args, workloads=[bad])).passed)
+            missing_hash = {**fin_manifest, "veneers": {"v_stub": {"address": 0x60018040, "size": 8}}}
+            rejected = ls.verify_relinked_finalist(**dict(args, finalist_manifest=missing_hash))
+            self.assertFalse(rejected.passed)
+            self.assertIn("invalid relinked veneer", rejected.reasons[0])
             drift = ls.verify_relinked_finalist(
                 **args, diagnostic_callees={"a": ("b",)}, target_callees={"a": ("g",)}
             )
