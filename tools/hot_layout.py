@@ -7,9 +7,10 @@ an effect slows when its hot flash code maps more lines to one set than the
 cache has ways.
 
 `plan` reads a probe link (ELF, linker map and object section tables), derives
-each effect's hot set and writes the two linker-script fragments that
+each effect's hot set and writes the linker-script fragments that
 tools/phantasm.ld INCLUDEs: the hot fragment places every hot set, and the warm
-fragment follows it with the column-rate code outside every hot set. `check`
+fragment follows it with the column-rate code outside every hot set and the
+cold fragment places selected cold code after libraries and factories. `check`
 measures the per-set occupancy of every effect's hot set in a linked image and
 fails when any effect exceeds `MAX_LINES_PER_SET`.
 
@@ -1420,21 +1421,96 @@ def input_name(key) -> str:
     return "|".join((path, origin.member, name))
 
 
+#: Archives consumed before the cold fragment.
+COLD_EXCLUDED_LIBRARIES = frozenset({
+    "libm.a", "libc_nano.a", "libstdc++_nano.a", "libg_nano.a", "libgcc.a",
+})
+
+
+def flash_keys(program):
+    """Input sections with alignment data in the flash output."""
+    return {s.key for s in program.sections
+            if s.output == FLASH_OUTPUT and s.origin.path != "linker stubs"}
+
+
+def probe_intermediate(program, start):
+    """Probe-order library, constructor and init selectors after the warm fragment."""
+    return tuple(s.key for s in sorted(program.sections, key=lambda sec: sec.address)
+                 if s.output == FLASH_OUTPUT and s.address >= start and s.origin.path != "linker stubs"
+                 and ((s.origin.archive in COLD_EXCLUDED_LIBRARIES
+                       and (s.name == ".text" or s.name.startswith(".text.")))
+                      or (s.name.startswith(".text.") and "construct_effect" in s.name)
+                      or (s.name.startswith(".text._ZN") and s.name.endswith("4initEv"))))
+
+
+def cold_sections(program, used):
+    """Cold wildcard inputs left after the hot, warm and intermediate blocks."""
+    return [s.key for s in sorted(program.sections, key=lambda sec: sec.address)
+            if s.output == FLASH_OUTPUT and s.origin.path != "linker stubs"
+            and s.key not in used and s.name.startswith(".text.unlikely")
+            and "construct_effect" not in s.name and s.origin.archive not in COLD_EXCLUDED_LIBRARIES]
+
+
+def layout_bounds(program, zones, alignments, start, probe_inter, cold_offset=None):
+    """Warm end, cold start and cold end after linker input consumption."""
+    hot_end = planned_end(program, zones["hot"], alignments, start)
+    warm_end = planned_end(program, zones["warm"], alignments, hot_end)
+    used = set(zones["hot"]) | set(zones["warm"])
+    remaining = [key for key in probe_inter if key not in used]
+    cold_start = (planned_end(program, remaining, alignments, warm_end)
+                  if cold_offset is None else warm_end + cold_offset)
+    cold_end = planned_end(program, zones["cold"], alignments, cold_start)
+    return warm_end, cold_start, cold_end
+
+
+def _validate_complete_recipe(recipe):
+    """Validate Schema 2 syntax independently of the current probe."""
+    if "departure" in recipe:
+        raise LayoutError("Schema 2 forbids departure")
+    zones = recipe.get("zones")
+    inputs = recipe.get("inputs")
+    locks = recipe.get("phase_locks")
+    if (not isinstance(inputs, dict) or not isinstance(zones, dict)
+            or set(zones) != {"hot", "warm", "cold"} or not isinstance(locks, dict)):
+        raise LayoutError("Schema 2 requires inputs, hot/warm/cold zones and phase_locks")
+    for name in ("hot_start_mod_16k", "warm_end_mod_16k", "cold_end_mod_16k"):
+        if type(locks.get(name)) is not int or not 0 <= locks[name] < CACHE_WAY_BYTES:
+            raise LayoutError(f"invalid phase lock {name}")
+    labels = []
+    for entries in zones.values():
+        if not isinstance(entries, list):
+            raise LayoutError("zone must be a list")
+        for entry in entries:
+            if isinstance(entry, str):
+                labels.append(entry)
+            elif type(entry) is not int or entry <= 0:
+                raise LayoutError("zone padding must be a positive integer")
+    if len(labels) != len(inputs) or set(labels) != set(inputs):
+        raise LayoutError("zones must contain each input exactly once")
+    for label, info in inputs.items():
+        if (not isinstance(info, (tuple, list)) or len(info) != 4 or not isinstance(info[0], str)
+                or type(info[1]) is not int or type(info[2]) is not int or not isinstance(info[3], list)):
+            raise LayoutError(f"invalid fingerprint for {label}")
+
+
 def recipe_inputs(recipe, program, alignments, owners, gated):
-    if recipe["schema"] != 1:
+    if type(recipe.get("schema")) is not int or recipe["schema"] not in (1, 2):
         raise LayoutError("unsupported Phantasm recipe schema")
+    if recipe["schema"] == 2:
+        _validate_complete_recipe(recipe)
+    else:
+        for side in ("before", "after"):
+            items = [name for group in recipe["intervals"] for name in group[side]]
+            if sorted(items) != sorted(recipe["inputs"]):
+                raise LayoutError(f"recipe {side} must contain every input exactly once")
     labels = recipe["inputs"]
-    for side in ("before", "after"):
-        items = [name for group in recipe["intervals"] for name in group[side]]
-        if sorted(items) != sorted(labels):
-            raise LayoutError(f"recipe {side} must contain every input exactly once")
     found = {}
     for s in program.sections:
         if s.output != FLASH_OUTPUT or s.key not in alignments:
             continue
         digest = hashlib.sha256(input_name(s.key).encode()).hexdigest()
         found[digest] = s.key if digest not in found else None
-    allow_gated = bool(recipe.get("allow_gated", False))
+    allow_gated = recipe["schema"] == 2 or bool(recipe.get("allow_gated", False))
     keys = {}
     for label, (digest, size, alignment, effects) in labels.items():
         key = found.get(digest)
@@ -1447,6 +1523,52 @@ def recipe_inputs(recipe, program, alignments, owners, gated):
     if len(set(keys.values())) != len(labels):
         raise LayoutError("duplicate recipe selector")
     return keys
+
+
+def check_gate_lines(gated_by_effect, addresses, program, error=RecipeDrift):
+    """Check distinct physical lines of each gate at the proposed addresses."""
+    for name, gated in gated_by_effect.items():
+        lines = {line for key in gated for line in lines_of(addresses[key], program.by_key[key].size)}
+        for index, count in Counter(line % CACHE_SETS for line in lines).items():
+            if count > MAX_LINES_PER_SET:
+                raise error(f"gated set limit exceeded for {name} on cache set {index}")
+
+
+def complete_order(recipe, keys, program, alignments, reference, start, gated_by_effect,
+                   probe_inter, cold_offset=None):
+    """Resolve a complete partition with fixed intermediate membership and cache phases."""
+    zones = {name: [keys[item] if isinstance(item, str) else item for item in entries]
+             for name, entries in recipe["zones"].items()}
+    required = {key for entries in reference.values() for key in entries if not isinstance(key, int)}
+    if required != set(keys.values()):
+        raise RecipeDrift("reference partition changed")
+    hot = set(zones["hot"])
+    if any(not hot.issuperset(gate) for gate in gated_by_effect.values()):
+        raise RecipeDrift("gated section outside hot zone")
+    for key in set(zones["cold"]) - set(reference["cold"]):
+        if not isinstance(key, int) and not key[1].startswith(".text.unlikely"):
+            raise RecipeDrift("non-cold section placed in cold zone")
+    used = hot | set(zones["warm"])
+    previous = set(reference["hot"]) | set(reference["warm"])
+    if (used ^ previous).intersection(probe_inter):
+        raise RecipeDrift("intermediate input membership changed")
+    locks = recipe["phase_locks"]
+    for plan in (reference, zones):
+        warm_end, _, cold_end = layout_bounds(program, plan, alignments, start, probe_inter, cold_offset)
+        if (start % CACHE_WAY_BYTES != locks["hot_start_mod_16k"]
+                or warm_end % CACHE_WAY_BYTES != locks["warm_end_mod_16k"]
+                or cold_end % CACHE_WAY_BYTES != locks["cold_end_mod_16k"]):
+            raise RecipeDrift("cache phase changed")
+    addresses = {}
+    at = start
+    for key in zones["hot"]:
+        if isinstance(key, int):
+            at += key
+        else:
+            addresses[key] = _align(at, alignments[key])
+            at = addresses[key] + program.by_key[key].size
+    check_gate_lines(gated_by_effect, addresses, program)
+    return zones
 
 
 def recipe_order(recipe, keys, program, alignments, zones, start):
@@ -1508,16 +1630,18 @@ def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, st
                 owners.setdefault(key, set()).add(effect.partition(".")[0])
     gated = {key for group in hot_sets.values() for key in group.gated}
     used = set(order) | set(warm_order)
-    libraries = {"libm.a", "libc_nano.a", "libstdc++_nano.a", "libg_nano.a", "libgcc.a"}
-    cold = [s.key for s in sorted(program.sections, key=lambda s: s.address)
-            if s.output == FLASH_OUTPUT and s.key not in used and s.name.startswith(".text.unlikely")
-            and "construct_effect" not in s.name and s.origin.archive not in libraries]
+    cold = cold_sections(program, used)
     target = Path(__file__).with_name("phantasm_layout.json") if recipe_path is None else Path(recipe_path)
     try:
         recipe = json.loads(target.read_text(encoding="utf-8"))
         keys = recipe_inputs(recipe, program, alignments, owners, gated)
-        result = recipe_order(recipe, keys, program, alignments,
-                              {"hot": order, "warm": warm_order, "cold": cold}, start)
+        zones = {"hot": order, "warm": warm_order, "cold": cold}
+        if recipe["schema"] == 2:
+            result = complete_order(recipe, keys, program, alignments, zones, start,
+                                    {name: hs.gated for name, hs in hot_sets.items()},
+                                    probe_intermediate(program, start))
+        else:
+            result = recipe_order(recipe, keys, program, alignments, zones, start)
     except RecipeDrift as exc:
         return order, warm_order, [], f"reference layout, requalify: {exc}"
     except (OSError, AttributeError, KeyError, TypeError, IndexError, ValueError) as exc:
@@ -1719,7 +1843,7 @@ def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, rec
         try:
             target = Path(__file__).with_name("phantasm_layout.json") if recipe_path is None else Path(recipe_path)
             policy = json.loads(target.read_text(encoding="utf-8"))
-            phase = policy.get("departure")
+            phase = policy.get("departure") if policy.get("schema") == 1 else None
             if phase and phase["effect"] in hot_sets:
                 return phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase,
                                    recipe_path=recipe_path)
@@ -1744,23 +1868,21 @@ def write_plan(tools: Toolchain, elf: str, map_path: str, effects: list[str],
     hot_sets = program.hot_sets(effects)
     start = symbols[START_SYMBOL]
     warm = program.warm(hot_sets, column_range(symbols))
-    placeable = {key for hot in hot_sets.values() for _, key in hot.ranked}
-    placeable |= {s.key for s in program.sections if s.output == FLASH_OUTPUT
-                  and s.origin.path != "linker stubs"
-                  and s.name.startswith((".text.hot", ".text.unlikely"))}
-    alignments = load_alignments(tools, placeable | set(warm), root)
+    alignments = load_alignments(tools, flash_keys(program), root)
     warm_sets = program.warm_sets(effects, warm, hot_sets)
     order, warm_order, cold, status = measured_order(
         program, hot_sets, warm_sets, warm, alignments, start, recipe_path=recipe_path)
     Path(fragment).with_name("recipe.txt").write_text(status + "\n", encoding="utf-8")
     print(f"[hot-layout] Phantasm recipe: {status}")
     end = planned_end(program, order, alignments, start)
-    warm_end = planned_end(program, warm_order, alignments, end)
+    warm_end, _, cold_end = layout_bounds(
+        program, {"hot": order, "warm": warm_order, "cold": cold},
+        alignments, start, probe_intermediate(program, start))
     Path(fragment).write_text(render_fragment(program, order, end), encoding="utf-8")
     Path(fragment).with_name(WARM_FRAGMENT_NAME).write_text(
         render_fragment(program, warm_order, warm_end, "warm code layout"), encoding="utf-8")
     Path(fragment).with_name(COLD_FRAGMENT_NAME).write_text(
-        render_fragment(program, cold, None), encoding="utf-8")
+        render_fragment(program, cold, cold_end, "cold code layout"), encoding="utf-8")
 
 
 def check(tools: Toolchain, elf: str, map_path: str, effects: list[str],

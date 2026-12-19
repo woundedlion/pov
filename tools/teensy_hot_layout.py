@@ -29,10 +29,8 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
         HS_HOT_LAYOUT_FINAL_FLAGS=["-L" + _FINAL_DIR])
 
     if env["PIOENV"] == "phantasm":
-        # Limit the first veneer group to the measured steady image's flash
-        # code span. GNU ld picks a whole input boundary. A negative group
-        # size keeps each veneer island after its callers.
-        group_bytes = 1_164_008
+        # A negative group size puts the stub island after its callers.
+        group_bytes = 2_031_616
         env.Append(HS_HOT_LAYOUT_FINAL_FLAGS=[f"-Wl,--stub-group-size=-{group_bytes}"])
 
     def _toolchain(env):
@@ -127,5 +125,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     if _recipe_override:
         _deps.append(_recipe_override)
     env.Depends("$BUILD_DIR/firmware.elf", _deps)
+    if os.environ.get("HS_HOT_LAYOUT_FORCE_PROBE"):
+        env.AlwaysBuild("$BUILD_DIR/firmware.elf")
     if hasattr(env, "Value"):
         env.Depends("$BUILD_DIR/firmware.elf", env.Value(_recipe_override or ""))

@@ -519,9 +519,15 @@ class TestHotLayoutLink(unittest.TestCase):
         self.assertEqual(env["HS_HOT_LAYOUT_PROBE_FLAGS"],
                          [f"-Wl,-Map,{probe / 'probe.map'}", f"-L{probe}"])
         self.assertEqual(env["HS_HOT_LAYOUT_FINAL_FLAGS"],
-                         [f"-L{final}", "-Wl,--stub-group-size=-1164008"])
+                         [f"-L{final}", "-Wl,--stub-group-size=-2031616"])
 
-    def test_only_shipping_image_splits_the_veneer_bank(self):
+    def test_force_probe_rebuilds_the_link(self):
+        with mock.patch.dict(os.environ, HS_HOT_LAYOUT_FORCE_PROBE="1"), \
+                mock.patch.object(FakeEnv, "AlwaysBuild", create=True) as force:
+            _hot_layout_hook()
+            force.assert_called_once_with("$BUILD_DIR/firmware.elf")
+
+    def test_only_shipping_image_sets_the_veneer_group_size(self):
         env = FakeEnv(PIOENV="profile", BUILD_DIR=str(Path(".pio/build/profile")), PROJECT_DIR=str(REPO),
                       LDSCRIPT_PATH="tools/phantasm.ld")
         load_hook("teensy_hot_layout.py", env=env)

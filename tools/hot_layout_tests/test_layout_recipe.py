@@ -12,6 +12,7 @@ from unittest import mock
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import hot_layout as hl  # noqa: E402
+import layout_search as ls  # noqa: E402
 
 
 class Recipe(unittest.TestCase):
@@ -245,3 +246,122 @@ class Recipe(unittest.TestCase):
                 hl.apply_recipe(self.program, {}, {}, list(self.zones["hot"]), [], self.align, 4,
                                 recipe_path=Path(tmp) / "missing.json")
         self.assertEqual(default_recipe.read_bytes(), before_bytes)
+
+
+class CompleteRecipe(unittest.TestCase):
+    def setUp(self):
+        self.base = 0x60010000
+        self.filler = ".text.unlikely.filler"
+        self.ref = ls.build_reference_zones(
+            {"hot": ["a"], "warm": ["b"], "cold": [self.filler]},
+            {"a": 8, "b": 8, self.filler: 8}, {"a": 4, "b": 4, self.filler: 4},
+            start=self.base, cold_offset=16, gated_by_effect={"Knotwork.columns": ["a"]},
+            extra_placement={"prefix": (self.base - 8, 8), "inter": (self.base + 16, 16),
+                             "veneer:stub": (self.base + 40, 8), "itcm:x": (100, 8)})
+        self.recipe = self.make_recipe(self.ref)
+        self.recipe["zones"] = {"hot": ["a", "filler"], "warm": ["b", 16376], "cold": [16392]}
+
+    @staticmethod
+    def make_recipe(ref):
+        return {
+            "schema": 2,
+            "inputs": {ref.label_by_key[key]: [digest, ref.program.by_key[key].size, ref.alignments[key],
+                                                sorted(ref.owners.get(key, ()))]
+                       for key, digest in ref.digest_by_key.items()},
+            "zones": {zone: [ref.label_by_key.get(item, item) for item in items]
+                      for zone, items in ref.zones.items()},
+            "phase_locks": {"hot_start_mod_16k": ref.start % 16384,
+                            "warm_end_mod_16k": ref.ref_warm_end % 16384,
+                            "cold_end_mod_16k": ref.ref_cold_end % 16384},
+        }
+
+    def test_cross_zone_filler_and_fixed_block_shifts(self):
+        result = ls.resolve_recipe_against_reference(self.ref, self.recipe)
+        self.assertEqual(result.canonical_key[0], 2)
+        self.assertEqual(result.placement[self.filler], (self.base + 8, 8))
+        self.assertEqual(result.placement["inter"], (self.base + 16 + 16384, 16))
+        self.assertEqual(result.placement["veneer:stub"], (self.base + 40 + 32768, 8))
+        for key in ("prefix", "itcm:x"):
+            self.assertEqual(result.placement[key], self.ref.extra_placement[key])
+
+    def test_invalid_structure_precedes_probe_drift(self):
+        self.recipe["inputs"]["a"][1] += 1
+        for name in ("inputs", "zones", "phase_locks"):
+            with self.subTest(name=name), self.assertRaises(hl.LayoutError):
+                ls.resolve_recipe_against_reference(self.ref, {k: v for k, v in self.recipe.items() if k != name})
+        for override in ({"schema": 3}, {"departure": None}, {"schema": True}):
+            with self.subTest(override=override), self.assertRaises(hl.LayoutError):
+                ls.resolve_recipe_against_reference(self.ref, self.recipe | override)
+        for bad in (0, True, -8, "a", "missing"):
+            with self.subTest(bad=bad), self.assertRaises(hl.LayoutError):
+                self.recipe["zones"]["cold"] = [bad]
+                ls.resolve_recipe_against_reference(self.ref, self.recipe)
+
+    def test_source_drift_and_bad_partition(self):
+        with self.assertRaises(hl.RecipeDrift):
+            self.recipe["zones"]["hot"][0], self.recipe["zones"]["warm"][0] = "b", "a"
+            ls.resolve_recipe_against_reference(self.ref, self.recipe)
+        for name in ("hot_start_mod_16k", "warm_end_mod_16k", "cold_end_mod_16k"):
+            policy = self.make_recipe(self.ref)
+            policy["phase_locks"][name] += 64
+            with self.subTest(name=name), self.assertRaises(hl.RecipeDrift):
+                ls.resolve_recipe_against_reference(self.ref, policy)
+        policy = self.make_recipe(self.ref)
+        del policy["inputs"]["filler"]
+        policy["zones"]["cold"] = []
+        with self.assertRaises(hl.RecipeDrift):
+            ls.resolve_recipe_against_reference(self.ref, policy)
+
+    def test_shared_lines_and_column_gate(self):
+        ref = ls.build_reference_zones(
+            {"hot": ["a", "b", 16376, "c", 16380, "d"]},
+            dict.fromkeys("abcd", 4), dict.fromkeys("abcd", 4),
+            owners=dict.fromkeys("abcd", ["ForkFest"]),
+            gated_by_effect={"ForkFest": ["a", "b", "c"], "Knotwork.columns": ["b", "d"]})
+        policy = self.make_recipe(ref)
+        ls.resolve_recipe_against_reference(ref, policy)
+        policy["zones"]["hot"] = ["a", "d", 16376, "c", 16380, "b"]
+        with self.assertRaisesRegex(hl.RecipeDrift, "ForkFest"):
+            ls.resolve_recipe_against_reference(ref, policy)
+
+    def test_intermediate_block_consumes_unplaced_inputs_in_probe_order(self):
+        lib = hl.Origin("libm.a", "f.o")
+        user = hl.Origin("src/Phantasm.ino.cpp.o")
+        sections = [
+            hl.Section(hl.FLASH_OUTPUT, ".text.f", lib, 0, 6),
+            hl.Section(hl.FLASH_OUTPUT, ".text.g", lib, 6, 4),
+            hl.Section(hl.FLASH_OUTPUT, ".text.construct_effect", user, 10, 8),
+            hl.Section(hl.FLASH_OUTPUT, ".text._ZN1X4initEv", user, 18, 2),
+            hl.Section(hl.FLASH_OUTPUT, ".text.unlikely.x", user, 20, 4),
+        ]
+        program = SimpleNamespace(sections=sections, by_key={s.key: s for s in sections})
+        align = {s.key: a for s, a in zip(sections, (2, 16, 8, 4, 4), strict=True)}
+        probe_inter = hl.probe_intermediate(program, 0)
+        self.assertEqual(probe_inter, tuple(s.key for s in sections[:4]))
+        zones = {"hot": [sections[0].key], "warm": [], "cold": [sections[-1].key]}
+        self.assertEqual(hl.layout_bounds(program, zones, align, 0, probe_inter), (6, 34, 40))
+
+    def test_build_fragments_and_drift_fallback(self):
+        ref = self.ref
+        program = SimpleNamespace(sections=ref.program.sections, by_key=ref.program.by_key,
+                                  hot_sets=lambda effects: {}, warm=lambda groups, bounds: [],
+                                  warm_sets=lambda *args: {})
+        self.recipe["phase_locks"]["cold_end_mod_16k"] -= 16
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(hl, "load_program", return_value=(program, {hl.START_SYMBOL: self.base})), \
+                mock.patch.object(hl, "load_alignments", return_value=ref.alignments), \
+                mock.patch.object(hl, "plan_layout", return_value=(ref.zones["hot"], ref.zones["warm"])), \
+                mock.patch.object(hl, "group_sampling_callbacks"), mock.patch.object(hl, "group_shared_shaders"):
+            trial = Path(tmp, "trial.json")
+            trial.write_text(json.dumps(self.recipe), encoding="utf-8")
+            hl.write_plan(mock.Mock(), "probe.elf", "probe.map", [], str(Path(tmp, hl.FRAGMENT_NAME)), ".", trial)
+            for fragment, end in ((hl.FRAGMENT_NAME, 16), (hl.WARM_FRAGMENT_NAME, 16400),
+                                  (hl.COLD_FRAGMENT_NAME, 32792)):
+                self.assertIn(f"ASSERT(ABSOLUTE(.) == 0x{self.base + end:08x}",
+                              Path(tmp, fragment).read_text(encoding="utf-8"))
+            self.recipe["inputs"]["b"][1] += 2
+            trial.write_text(json.dumps(self.recipe), encoding="utf-8")
+            hot, warm, cold, status = hl.apply_recipe(program, {}, {}, ref.zones["hot"], ref.zones["warm"],
+                                                       ref.alignments, ref.start, trial)
+            self.assertEqual((hot, warm, cold), (ref.zones["hot"], ref.zones["warm"], []))
+            self.assertIn("requalify", status)
