@@ -1363,6 +1363,9 @@ def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
                     tpath = Path(item["trace_path"])
                     if not tpath.is_file():
                         continue
+                    raw_allow = item.get("allowances_us")
+                    if isinstance(raw_allow, Mapping) and set(raw_allow) == {"*"}:
+                        raw_allow = float(raw_allow["*"])
                     out.append(
                         ls.SearchWorkload(
                             workload_id=str(item["workload_id"]),
@@ -1379,7 +1382,7 @@ def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
                                 if item.get("untraced_anchor_peak_us") is not None
                                 else None
                             ),
-                            allowances_us=item.get("allowances_us"),
+                            allowances_us=raw_allow,
                             control_peaks_us={
                                 str(k): float(v)
                                 for k, v in dict(item.get("control_peaks_us", {})).items()
@@ -2186,8 +2189,8 @@ def run_pipeline(
                     if win_anchors:
                         anchor_peak_us = float(max(win_anchors))
 
-                allow_dict = (
-                    {"*": float(_default_allowance_us(anchor_peak_us, objective=config.objective))}
+                allow_val = (
+                    float(_default_allowance_us(anchor_peak_us, objective=config.objective))
                     if ctrl_peaks
                     else None
                 )
@@ -2199,7 +2202,7 @@ def run_pipeline(
                         trace_path=trace_file,
                         anchor_peak_us=anchor_peak_us,
                         untraced_anchor_peak_us=untraced_peak_us,
-                        allowances_us=allow_dict,
+                        allowances_us=allow_val,
                         control_peaks_us=ctrl_peaks,
                         predecessor=pred_name,
                     )
@@ -2213,7 +2216,7 @@ def run_pipeline(
                         "predecessor": pred_name,
                         "anchor_peak_us": anchor_peak_us,
                         "untraced_anchor_peak_us": untraced_peak_us,
-                        "allowances_us": allow_dict,
+                        "allowances_us": allow_val,
                         "control_peaks_us": ctrl_peaks,
                     }
                 )
