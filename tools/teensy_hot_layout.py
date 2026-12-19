@@ -119,8 +119,13 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
         + "','$LINKCOMSTR')}",
         env.Action(_gate, "Checking hot code layout"),
     ])
-    env.Depends("$BUILD_DIR/firmware.elf",
-                [os.path.join(_ROOT, "tools", name)
-                 for name in ("cpp_roster.py", "elf32.py", "hot_layout.py", "layout_audit.py", "teensy_gate.py",
-                              "teensy_budget_schema.py", "teensy_memory.py",
-                              "teensy_hot_layout.py", "phantasm_layout.json", "phantasm.ld")])
+    _deps = [os.path.join(_ROOT, "tools", name)
+             for name in ("cpp_roster.py", "elf32.py", "hot_layout.py", "layout_audit.py", "teensy_gate.py",
+                          "teensy_budget_schema.py", "teensy_memory.py",
+                          "teensy_hot_layout.py", "phantasm_layout.json", "phantasm.ld")]
+    _recipe_override = os.environ.get("HS_HOT_LAYOUT_RECIPE")
+    if _recipe_override:
+        _deps.append(_recipe_override)
+    env.Depends("$BUILD_DIR/firmware.elf", _deps)
+    if hasattr(env, "Value"):
+        env.Depends("$BUILD_DIR/firmware.elf", env.Value(_recipe_override or ""))

@@ -1488,7 +1488,8 @@ def run_seeded_local_search(
     for wl in modeled_wls:
         assert wl.trace is not None
         tot_refills = 0
-        all_lines: list[int] = []
+        win_floors: list[lm.WorkloadFloor] = []
+        distinct_all: set[int] = set()
         for win in wl.trace.windows:
             st = lm.full_replay_two_way(
                 win.runs,
@@ -1498,14 +1499,44 @@ def run_seeded_local_search(
             )
             ref_frame_replays[(wl.workload_id, win.frame)] = st
             tot_refills += st.refills
-            all_lines.extend(lm.resolve_run_lines(win.runs, ref_state.reference_placement))
+            win_lines = lm.resolve_run_lines(win.runs, ref_state.reference_placement)
+            distinct_all.update(win_lines)
+            win_floors.append(
+                lm.compute_workload_floor(
+                    win_lines,
+                    two_way_policy=active_policy,
+                    warmup_lines=wl.warmup_lines,
+                    upper_refill_cost_us=upper_cost,
+                )
+            )
         ref_total_refills[wl.workload_id] = tot_refills
-        floors[wl.workload_id] = lm.compute_workload_floor(
-            all_lines,
-            two_way_policy=active_policy,
-            warmup_lines=wl.warmup_lines,
-            upper_refill_cost_us=upper_cost,
-        )
+        if len(win_floors) == 1:
+            floors[wl.workload_id] = win_floors[0]
+        else:
+            tot_two_way = sum(f.two_way_refills for f in win_floors)
+            tot_opt = sum(f.optimal_refills for f in win_floors)
+            tot_fa = sum(f.fa_lru_refills for f in win_floors)
+            tot_above = sum(f.refills_above_floor for f in win_floors)
+            tot_recov = sum(f.recoverable_us for f in win_floors)
+            tot_acc = sum(f.accesses for f in win_floors)
+            cap = win_floors[0].capacity_lines if win_floors else 1024
+            floors[wl.workload_id] = lm.WorkloadFloor(
+                capacity_lines=cap,
+                accesses=tot_acc,
+                distinct_lines=len(distinct_all),
+                two_way_refills=tot_two_way,
+                optimal_refills=tot_opt,
+                fa_lru_refills=tot_fa,
+                beats_fa_lru=tot_opt <= tot_fa,
+                refills_above_floor=tot_above,
+                recoverable_us=tot_recov,
+                vs_optimal=lm.compare_refill_counts(
+                    tot_two_way, tot_opt, upper_refill_cost_us=upper_cost
+                ),
+                vs_fa_lru=lm.compare_refill_counts(
+                    tot_two_way, tot_fa, upper_refill_cost_us=upper_cost
+                ),
+            )
 
     def score_resolved(candidate_id: str, resolved: ResolvedRecipe) -> EvaluatedSearchCandidate:
         is_ref = candidate_id == "reference"
@@ -1523,15 +1554,21 @@ def run_seeded_local_search(
         total_refills: dict[str, int] = {}
         moved_unknown: set[str] = set()
 
+        microbench_only = bool(
+            isinstance(model.calibration_report, Mapping)
+            and model.calibration_report.get("microbenchmark_only", False)
+            and not model.calibration_report.get("held_out_workloads")
+        )
+        effective_refill_calibrated = model.refill_cost_measured and not microbench_only
         need_alt_hold = (not is_ref) and (
-            not model.policy_measured or not model.refill_cost_measured
+            not model.policy_measured or not effective_refill_calibrated
         )
         assumption_specs: dict[str, lm.WorkloadAssumptionSpec] = {}
 
         for wl in modeled_wls:
             assert wl.trace is not None
             calibrated = (
-                wl.calibrated if wl.calibrated is not None else model.refill_cost_measured
+                wl.calibrated if wl.calibrated is not None else effective_refill_calibrated
             )
             seq_cost: float | tuple[float, float] = (
                 model.sequential_refill_cost_us[0]

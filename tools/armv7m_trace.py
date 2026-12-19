@@ -9,8 +9,11 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 import csv
 from dataclasses import dataclass, field
+import gzip
 import hashlib
+import json
 from pathlib import Path
+import re
 import struct
 import time
 from typing import Any
@@ -1719,14 +1722,21 @@ def validate_ordered_trace_against_device(
     divergent_frames: set[int] = set()
     cf_ok_global = True
     render_ok_global = True
+    has_cf_check = False
+    has_render_check = False
 
-    if obs.branch_counts is not None and dict(obs.branch_counts) != rec_branches:
-        cf_ok_global = False
-        reasons.append("workload branch_counts diverged from device")
-    if obs.block_counts is not None and dict(obs.block_counts) != rec_blocks:
-        cf_ok_global = False
-        reasons.append("workload block_counts diverged from device")
+    if obs.branch_counts is not None:
+        has_cf_check = True
+        if dict(obs.branch_counts) != rec_branches:
+            cf_ok_global = False
+            reasons.append("workload branch_counts diverged from device")
+    if obs.block_counts is not None:
+        has_cf_check = True
+        if dict(obs.block_counts) != rec_blocks:
+            cf_ok_global = False
+            reasons.append("workload block_counts diverged from device")
     if obs.render_hash is not None:
+        has_render_check = True
         candidate_hash = workload_render
         if candidate_hash is None and len(rec_renders) == 1:
             candidate_hash = next(iter(rec_renders.values()))
@@ -1742,6 +1752,7 @@ def validate_ordered_trace_against_device(
         anchor_us = win.anchor_us
 
         if obs.frame_draw_counts is not None and f_num in obs.frame_draw_counts:
+            has_cf_check = True
             if rec_draws.get(f_num) != int(obs.frame_draw_counts[f_num]):
                 win_cf_ok = False
                 reasons.append(f"frame {f_num}: draw/step count diverged from device")
@@ -1752,21 +1763,25 @@ def validate_ordered_trace_against_device(
                 anchor_us = float(f_obs.anchor_us)
             f_rec = frame_by_num.get(f_num)
             if f_obs.branch_counts is not None:
+                has_cf_check = True
                 cmp_branches = f_rec.branch_counts if f_rec is not None else rec_branches
                 if dict(f_obs.branch_counts) != dict(cmp_branches):
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: branch_counts diverged from device")
             if f_obs.block_counts is not None:
+                has_cf_check = True
                 cmp_blocks = f_rec.block_counts if f_rec is not None else rec_blocks
                 if dict(f_obs.block_counts) != dict(cmp_blocks):
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: block_counts diverged from device")
             if f_obs.step_count is not None:
+                has_cf_check = True
                 cmp_steps = f_rec.step_count if f_rec is not None else rec_draws.get(f_num)
                 if cmp_steps != f_obs.step_count:
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: step_count diverged from device")
             if f_obs.render_hash is not None:
+                has_render_check = True
                 cmp_hash = (
                     f_rec.render_hash
                     if (f_rec is not None and f_rec.render_hash is not None)
@@ -1795,7 +1810,48 @@ def validate_ordered_trace_against_device(
             divergent_windows=divergent_sorted,
         )
 
-    cleaned_unknowns = [u for u in trace.unknowns if u != "hypothetical_stream"]
+    # Timing-only observations (anchor_us without control-flow or render checks)
+    # cannot claim §4 device validation; attach anchors but keep hypothetical.
+    if not (has_cf_check or has_render_check):
+        if strict:
+            raise TraceValidationError(
+                "device observation contains neither control-flow counts nor render_hash",
+                divergent_windows=(),
+            )
+        timing_unknowns = tuple(
+            dict.fromkeys((*trace.unknowns, "hypothetical_stream", "missing_control_flow_or_render_check"))
+        )
+        anchored_hypo = lr.TraceRecord(
+            diagnostic_image_sha256=trace.diagnostic_image_sha256,
+            workload_id=trace.workload_id,
+            evidence_level="ordered",
+            sampling_method=trace.sampling_method,
+            rate_hz=trace.rate_hz,
+            lost_events=trace.lost_events,
+            symbols=trace.symbols,
+            spans=trace.spans,
+            sampled_paths=trace.sampled_paths,
+            device_validated=False,
+            has_device_observation=True,
+            simulator_self_check_only=False,
+            control_flow_matched=False,
+            render_output_matched=False,
+            unknowns=timing_unknowns,
+            windows=tuple(kept),
+            trace_source=trace.trace_source,
+        )
+        return TraceValidationResult(
+            trace=anchored_hypo,
+            status="hypothetical",
+            kept_windows=tuple(kept),
+            divergent_windows=(),
+            reasons=("missing_control_flow_or_render_check",),
+        )
+
+    cleaned_unknowns = [
+        u for u in trace.unknowns
+        if u not in ("hypothetical_stream", "missing_control_flow_or_render_check")
+    ]
     for f_num in divergent_sorted:
         cleaned_unknowns.append(f"discarded_divergent_window:{f_num}")
 
@@ -1871,8 +1927,41 @@ _SCS_SIZE = 0x00100000
 _CPACR_ADDR = 0xE000ED88
 _MMIO_BASE = 0x40000000
 _MMIO_END = 0x40500000
-_CANVAS_BYTES = 288 * 144 * 3
+# Pixel is 3 x uint16_t (6 bytes); 288 x 144 x 6 = 248,832 B.
+_CANVAS_BYTES = 288 * 144 * 6
+_DEFAULT_MAX_INSNS_PER_CALL = 100_000_000
 DEFAULT_TRACE_FRAMES: tuple[int, ...] = (2, 16, 48)
+_BUILD_IDX_RE = re.compile(r"build idx=(\d+)\b")
+
+
+def write_trace_json(path: Path, payload: Mapping[str, Any]) -> None:
+    """Write a trace JSON atomically, using compact gzip when suffix is `.gz`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f"{path.name}.tmp.{id(payload)}")
+    raw = (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    try:
+        if path.suffix.lower() == ".gz":
+            with gzip.open(tmp_path, "wb", compresslevel=5) as handle:
+                handle.write(raw)
+        else:
+            tmp_path.write_bytes(raw)
+        tmp_path.replace(path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def read_trace_json(path: Path) -> dict[str, Any]:
+    """Read a plain `.json` or gzip-compressed `.json.gz` trace record."""
+    if path.suffix.lower() == ".gz":
+        with gzip.open(path, "rb") as handle:
+            data = json.loads(handle.read().decode("utf-8"))
+    else:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected top-level JSON object")
+    return data
 
 
 def unicorn_available() -> bool:
@@ -1976,20 +2065,28 @@ def _find_symbol(
 def _decode_buffer_free_offsets(uc: Any, buffer_free_addr: int) -> tuple[int, int]:
     """Decode `(prev_offset, next_offset)` from `Effect::buffer_free()` Thumb-2 code."""
     addr = buffer_free_addr & ~1
-    raw = bytes(uc.mem_read(addr, 16))
+    raw = bytes(uc.mem_read(addr, 24))
     offsets: list[int] = []
     pos = 0
-    while pos + 4 <= len(raw) and len(offsets) < 2:
-        hw1, hw2 = struct.unpack_from("<HH", raw, pos)
-        # Thumb-2 LDR.W Rt, [Rn, #imm12]: 0xF8D0 | Rn, (Rt << 12) | imm12
-        if (hw1 & 0xFFF0) == 0xF8D0 and (hw1 & 0xF) == 0:
-            offsets.append(hw2 & 0xFFF)
+    while pos + 2 <= len(raw) and len(offsets) < 2:
+        hw1 = struct.unpack_from("<H", raw, pos)[0]
+        is_wide = (hw1 & 0xF800) in (0xE800, 0xF000, 0xF800)
+        if is_wide:
+            if pos + 4 > len(raw):
+                break
+            hw2 = struct.unpack_from("<H", raw, pos + 2)[0]
+            # Thumb-2 LDR.W Rt, [R0, #imm12]: 0xF8D0, (Rt << 12) | imm12
+            if hw1 == 0xF8D0:
+                offsets.append(hw2 & 0xFFF)
             pos += 4
         else:
             pos += 2
-    if len(offsets) == 2:
-        return offsets[0], offsets[1]
-    return 0x228, 0x230
+    if len(offsets) != 2:
+        raise TraceCaptureError(
+            f"failed to decode Effect::buffer_free() prev/next offsets at 0x{addr:08x} "
+            f"(decoded {offsets})"
+        )
+    return offsets[0], offsets[1]
 
 
 @dataclass(frozen=True)
@@ -2149,15 +2246,19 @@ class UnicornPhantasmTracer:
             "run_show effect builder lambda",
             contains=("POVSegmented", "run_show", "UlvE1_clEv"),
         )
-        self._sym_buffer_a, _ = self._must_find(
+        self._sym_buffer_a, buf_a_size = self._must_find(
             "Effect::buffer_a", exact=("_ZN6Effect8buffer_aE",)
         )
         self._sym_buffer_b, _ = self._must_find(
             "Effect::buffer_b", exact=("_ZN6Effect8buffer_bE",)
         )
+        self._canvas_bytes = buf_a_size if buf_a_size > 0 else _CANVAS_BYTES
         self._sym_buffer_free, _ = self._must_find(
             "Effect::buffer_free", exact=("_ZNK6Effect11buffer_freeEv",)
         )
+        systick_hit = _find_symbol(self.symbols, exact=("systick_millis_count",))
+        self._sym_systick_millis = systick_hit[1] if systick_hit is not None else None
+        self._max_insns_per_call = _DEFAULT_MAX_INSNS_PER_CALL
         self.roster_count = self._factories_size // 4 if self._factories_size >= 4 else len(self.playlist)
 
     def _read_u32(self, addr: int) -> int:
@@ -2242,17 +2343,23 @@ class UnicornPhantasmTracer:
 
             uc.hook_add(unicorn.UC_HOOK_CODE, _on_micros, begin=target, end=target)
 
+    def _sync_sim_clocks(self) -> None:
+        if self._sym_systick_millis is not None:
+            self._write_u32(self._sym_systick_millis, (self._sim_us // 1000) & MASK32)
+        self._write_u32(DWT_CYCCNT_ADDR, (self._sim_us * 600) & MASK32)
+
     def _call(self, fn_addr: int, *, r0: int = 0, r1: int = 0, r2: int = 0, r3: int = 0) -> int:
         uc = self._uc
         arm = self._arm
         self._fatal_error = None
+        self._sync_sim_clocks()
         uc.reg_write(arm.UC_ARM_REG_R0, r0 & MASK32)
         uc.reg_write(arm.UC_ARM_REG_R1, r1 & MASK32)
         uc.reg_write(arm.UC_ARM_REG_R2, r2 & MASK32)
         uc.reg_write(arm.UC_ARM_REG_R3, r3 & MASK32)
         uc.reg_write(arm.UC_ARM_REG_LR, (_UNICORN_STOP_ADDR | 1) & MASK32)
         try:
-            uc.emu_start(fn_addr | 1, _UNICORN_STOP_ADDR)
+            uc.emu_start(fn_addr | 1, _UNICORN_STOP_ADDR, count=self._max_insns_per_call)
         except Exception as exc:
             if self._fatal_error:
                 raise TraceCaptureError(self._fatal_error) from exc
@@ -2264,6 +2371,11 @@ class UnicornPhantasmTracer:
             ) from exc
         if self._fatal_error:
             raise TraceCaptureError(self._fatal_error)
+        end_pc = int(uc.reg_read(arm.UC_ARM_REG_PC)) & ~1
+        if end_pc != _UNICORN_STOP_ADDR:
+            raise TraceCaptureError(
+                f"Unicorn call exceeded instruction cap ({self._max_insns_per_call}) at pc=0x{end_pc:08x}"
+            )
         return int(uc.reg_read(arm.UC_ARM_REG_R0))
 
     def _boot_and_snapshot(self) -> None:
@@ -2281,10 +2393,28 @@ class UnicornPhantasmTracer:
         self._ram2_snapshot = bytes(self._uc.mem_read(_RAM2_BASE, _RAM2_SIZE))
 
     def _restore_snapshot(self) -> None:
+        arm = self._arm
         self._uc.mem_write(_DTCM_BASE, self._dtcm_snapshot)
         self._uc.mem_write(_RAM2_BASE, self._ram2_snapshot)
-        self._uc.reg_write(self._arm.UC_ARM_REG_SP, (self._estack - 64) & ~7)
+        for reg_name in (
+            "UC_ARM_REG_R0", "UC_ARM_REG_R1", "UC_ARM_REG_R2", "UC_ARM_REG_R3",
+            "UC_ARM_REG_R4", "UC_ARM_REG_R5", "UC_ARM_REG_R6", "UC_ARM_REG_R7",
+            "UC_ARM_REG_R8", "UC_ARM_REG_R9", "UC_ARM_REG_R10", "UC_ARM_REG_R11",
+            "UC_ARM_REG_R12", "UC_ARM_REG_FPSCR",
+        ):
+            reg = getattr(arm, reg_name, None)
+            if reg is not None:
+                self._uc.reg_write(reg, 0)
+        for idx in range(16):
+            dreg = getattr(arm, f"UC_ARM_REG_D{idx}", None)
+            if dreg is not None:
+                self._uc.reg_write(dreg, 0)
+        if hasattr(arm, "UC_ARM_REG_CPSR"):
+            # Clear NZCV flags while preserving Thumb mode bit (T=0x20).
+            self._uc.reg_write(arm.UC_ARM_REG_CPSR, 0x30)
+        self._uc.reg_write(arm.UC_ARM_REG_SP, (self._estack - 64) & ~7)
         self._sim_us = 0
+        self._sync_sim_clocks()
 
     def resolve_slot(self, effect_or_slot: str | int) -> tuple[int, str]:
         """Resolve an effect name or zero-based slot index to `(slot_index, effect_name)`."""
@@ -2311,19 +2441,36 @@ class UnicornPhantasmTracer:
                 continue
             sel, rel_off = self.address_map.resolve(addr, size)
             block_counts[f"{sel}+{rel_off}"] += 1
-            if runs and runs[-1].selector == sel and runs[-1].offset + runs[-1].length == rel_off:
+            if runs:
                 prev = runs[-1]
-                runs[-1] = lr.ByteRun(
-                    selector=prev.selector,
-                    offset=prev.offset,
-                    length=prev.length + size,
-                )
-            else:
-                runs.append(lr.ByteRun(selector=sel, offset=rel_off, length=size))
+                if (
+                    prev.selector == sel
+                    and prev.offset == rel_off
+                    and prev.length == size
+                ):
+                    runs[-1] = lr.ByteRun(
+                        selector=prev.selector,
+                        offset=prev.offset,
+                        length=prev.length,
+                        repeat=prev.repeat + 1,
+                    )
+                    continue
+                if (
+                    prev.repeat == 1
+                    and prev.selector == sel
+                    and prev.offset + prev.length == rel_off
+                ):
+                    runs[-1] = lr.ByteRun(
+                        selector=prev.selector,
+                        offset=prev.offset,
+                        length=prev.length + size,
+                    )
+                    continue
+            runs.append(lr.ByteRun(selector=sel, offset=rel_off, length=size))
         window = lr.FrameTraceWindow(
             frame=frame_num,
             runs=tuple(runs),
-            phase="live" if frame_num > 1 else "setup",
+            phase="live",
         )
         record = FrameExecutionResult(
             frame=frame_num,
@@ -2339,7 +2486,7 @@ class UnicornPhantasmTracer:
     def _hash_active_framebuffer(self, effect_ptr: int) -> str:
         next_idx = self._read_u32(effect_ptr + self._next_off)
         buf_addr = self._sym_buffer_b if (next_idx & 1) else self._sym_buffer_a
-        pixels = bytes(self._uc.mem_read(buf_addr, _CANVAS_BYTES))
+        pixels = bytes(self._uc.mem_read(buf_addr, self._canvas_bytes))
         return hashlib.sha256(pixels).hexdigest()
 
     def trace_effect(
@@ -2356,9 +2503,14 @@ class UnicornPhantasmTracer:
         """
         t0 = time.perf_counter()
         slot_idx, effect_name = self.resolve_slot(effect_or_slot)
-        target_frames = tuple(sorted({int(f) for f in frames if int(f) >= 1}))
+        raw_frames = [int(f) for f in frames]
+        if any(f < 2 for f in raw_frames):
+            raise ValueError(
+                f"traced live frames must be >= 2 (frame 1 is setup-only): got {raw_frames}"
+            )
+        target_frames = tuple(sorted(set(raw_frames)))
         if not target_frames:
-            raise ValueError("frames must contain at least one positive 1-based frame index")
+            raise ValueError("frames must contain at least one live frame index >= 2")
         max_frame = target_frames[-1]
         target_set = set(target_frames)
 
@@ -2501,17 +2653,27 @@ class UnicornPhantasmTracer:
 def load_peak_frames_from_profile(
     profile_path: Path | str,
     *,
-    fallback_frames: Sequence[int] = DEFAULT_TRACE_FRAMES,
+    roster: Sequence[str] | None = None,
 ) -> dict[str, tuple[int, ...]]:
-    """Extract per-effect target frame numbers from a hardware profile CSV or serial log.
+    """Extract per-effect live target frame numbers (>= 2) from a CSV, serial log, or sweep dir.
 
-    For profile CSVs (`Effect`, `Peak frame` columns, as produced by `just profile`),
-    includes each effect's measured peak frame (plus its immediate predecessor when
-    `peak_frame > 2`) so transient bursts such as ripples are traced directly.
+    Supports:
+    - Profile CSVs (`Effect`, `Peak frame` columns).
+    - Real Phantasm serial logs (`build idx=<N>` mapped via `roster`, or `# effect <name>`)
+      with `ft <us> <frame>` lines.
+    - Sweep directories containing `full-sweep-*.log` files.
     """
     path = Path(profile_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"profile file not found: {path}")
+    if not path.exists():
+        raise FileNotFoundError(f"profile path not found: {path}")
+
+    if path.is_dir():
+        merged: dict[str, tuple[int, ...]] = {}
+        for log_file in sorted(path.glob("full-sweep-*.log")):
+            if log_file.name.endswith(".run.log"):
+                continue
+            merged.update(load_peak_frames_from_profile(log_file, roster=roster))
+        return merged
 
     out: dict[str, tuple[int, ...]] = {}
     if path.suffix.lower() == ".csv":
@@ -2526,7 +2688,7 @@ def load_peak_frames_from_profile(
                     peak = int(raw_peak)
                 except ValueError:
                     continue
-                if peak < 1:
+                if peak < 2:
                     continue
                 frames = {peak}
                 if peak > 2:
@@ -2534,13 +2696,18 @@ def load_peak_frames_from_profile(
                 out[effect] = tuple(sorted(frames))
         return out
 
-    # Raw serial log with `# effect <name>` / `build idx=...` + `ft <us> <frame>` lines.
+    # Raw serial log with `build idx=<N>` (real Phantasm firmware) or `# effect <name>`.
     current_effect: str | None = None
     best_by_effect: dict[str, tuple[int, int]] = {}
     for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         line = raw_line.strip()
         if line.startswith("effect ") or line.startswith("# effect "):
             current_effect = line.split()[-1].strip()
+        elif line.startswith("build idx="):
+            match = _BUILD_IDX_RE.match(line)
+            if match is not None and roster is not None:
+                idx = int(match.group(1))
+                current_effect = roster[idx] if 0 <= idx < len(roster) else None
         elif line.startswith("ft ") and current_effect is not None:
             parts = line.split()
             if len(parts) >= 3:
@@ -2558,6 +2725,4 @@ def load_peak_frames_from_profile(
         if peak > 2:
             frames.add(peak - 1)
         out[effect] = tuple(sorted(frames))
-    if not out and fallback_frames:
-        return {}
     return out

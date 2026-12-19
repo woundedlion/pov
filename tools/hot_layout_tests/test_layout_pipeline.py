@@ -813,13 +813,14 @@ class LayoutPipelineTests(unittest.TestCase):
         traced_map = cp["stages"]["traces_and_floors"]["traced_effects"]
         self.assertIn("ForkFest", traced_map)
         self.assertNotIn("AshCloud", traced_map)
-        self.assertTrue((state_dir / "traces" / "ForkFest.json").is_file())
+        self.assertTrue((state_dir / "traces" / "ForkFest.json.gz").is_file())
 
         # Resume: ForkFest must NOT be re-traced.
         out = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(out.exit_code, lp.EXIT_OK)
         self.assertEqual(trace_calls, ["ForkFest", "AshCloud", "AshCloud"])
         self.assertTrue((state_dir / "floors.json").is_file())
+        self.assertTrue((state_dir / "traces_index.json").is_file())
 
     def test_stage3_profile_csv_guides_peak_frames(self) -> None:
         state_dir = self.tmp / "opt" / "profile_guided"
@@ -893,8 +894,34 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(out.exit_code, lp.EXIT_BLOCKED)
         self.assertEqual(out.status, "blocked")
         self.assertTrue((state_dir / "floors.json").is_file())
-        self.assertTrue((state_dir / "traces" / "ForkFest.json").is_file())
-        self.assertTrue((state_dir / "traces" / "AshCloud.json").is_file())
+        self.assertTrue((state_dir / "traces" / "ForkFest.json.gz").is_file())
+        self.assertTrue((state_dir / "traces" / "AshCloud.json.gz").is_file())
+
+        # Resume with --device-observations containing real control-flow/render check:
+        # cached traces must be re-validated in-place without re-tracing and unblock Stage 3.
+        obs_path = self.tmp / "dev_obs.json"
+        obs_path.write_text(
+            json.dumps(
+                {
+                    "w_fork": {"source": "teensy40_hardware", "block_counts": {}},
+                    "w_ash": {"source": "teensy40_hardware", "block_counts": {}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        resumed_cfg = lp.PipelineConfig(
+            repo_root=TOOLS.parent,
+            state_dir=state_dir,
+            device_observations_path=obs_path,
+            policy_path=self.policy_path,
+            seeds=(1,),
+            max_candidates=16,
+            shortlist_size=1,
+            dry_run=True,
+        )
+        resumed_out = lp.run_pipeline(resumed_cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(resumed_out.exit_code, lp.EXIT_OK)
+        self.assertEqual(resumed_out.status, "dry_run_ready")
 
     def test_load_peak_frames_from_profile_csv_and_log(self) -> None:
         csv_path = self.tmp / "p.csv"
@@ -913,6 +940,18 @@ class LayoutPipelineTests(unittest.TestCase):
         )
         from_log = at.load_peak_frames_from_profile(log_path)
         self.assertEqual(from_log["ForkFest"], (497, 498))
+
+        # Real Phantasm serial log format (`build idx=<N>` + sweep directory).
+        sweep_dir = self.tmp / "sweep"
+        sweep_dir.mkdir()
+        (sweep_dir / "full-sweep-com3.log").write_text(
+            "build idx=0 build=7500 window=7500 budget=62500 margin=55000 us\n"
+            "ft 41000 10\n"
+            "ft 55000 498\n",
+            encoding="utf-8",
+        )
+        from_sweep = at.load_peak_frames_from_profile(sweep_dir, roster=("ForkFest", "AshCloud"))
+        self.assertEqual(from_sweep["ForkFest"], (497, 498))
 
     def test_observations_and_peaks_from_hardware_runs_validates_unicorn_trace(self) -> None:
         slot = lq.SlotCapture(
@@ -959,7 +998,25 @@ class LayoutPipelineTests(unittest.TestCase):
             windows=(lr.FrameTraceWindow(frame=498, runs=base.windows[0].runs),),
             trace_source="armv7em_emulator",
         )
-        validated = at.validate_ordered_trace_against_device(hypo, obs_map["ForkFest:s0"])
+        # Timing-only anchor_us must NOT claim §4 device validation.
+        timing_only = at.validate_ordered_trace_against_device(hypo, obs_map["ForkFest:s0"])
+        self.assertEqual(timing_only.status, "hypothetical")
+        self.assertFalse(timing_only.trace.device_validated)
+        self.assertFalse(timing_only.trace.control_flow_matched)
+        self.assertFalse(timing_only.trace.render_output_matched)
+        self.assertIn("missing_control_flow_or_render_check", timing_only.trace.unknowns)
+        self.assertEqual(timing_only.trace.windows[0].anchor_us, 54596.0)
+
+        # Adding a concrete control-flow or render check validates the trace.
+        obs_with_render = {
+            **obs_map["ForkFest:s0"],
+            "render_hash": "a" * 64,
+        }
+        validated = at.validate_ordered_trace_against_device(
+            hypo,
+            obs_with_render,
+            recorded_render_hashes={498: "a" * 64},
+        )
         self.assertEqual(validated.status, "validated")
         self.assertTrue(validated.trace.device_validated)
         self.assertEqual(validated.trace.windows[0].anchor_us, 54596.0)
@@ -989,8 +1046,17 @@ class LayoutPipelineTests(unittest.TestCase):
 
         def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
             seen_env.update(kwargs.get("env", {}))
-            # Recreate firmware.elf since _default_relink_finalist deletes it before pio run.
-            (pio_build / "firmware.elf").write_bytes(b"ELF-CAND")
+            iso_dir = Path(seen_env["PLATFORMIO_BUILD_DIR"])
+            (iso_dir / "hot_layout" / "final").mkdir(parents=True, exist_ok=True)
+            (iso_dir / "firmware.elf").write_bytes(b"ELF-CAND")
+            (iso_dir / "firmware.hex").write_bytes(b"HEX-CAND")
+            (iso_dir / "firmware.map").write_bytes(b"MAP-CAND")
+            (iso_dir / "hot_layout" / "manifest.json").write_text(
+                json.dumps(self.manifest), encoding="utf-8"
+            )
+            (iso_dir / "hot_layout" / "final" / "recipe.txt").write_text(
+                "applied\n", encoding="utf-8"
+            )
             return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
 
         with mock.patch("layout_pipeline.subprocess.run", side_effect=fake_run):
@@ -1005,9 +1071,13 @@ class LayoutPipelineTests(unittest.TestCase):
 
         self.assertTrue(art.hot_layout_passed)
         self.assertTrue(seen_env["HS_HOT_LAYOUT_RECIPE"].endswith("recipe.json"))
+        self.assertIn("pio_build", seen_env["PLATFORMIO_BUILD_DIR"])
         self.assertIsNotNone(art.image_dir)
         assert art.image_dir is not None
         self.assertTrue((art.image_dir / "firmware.hex").is_file())
+        self.assertTrue((art.image_dir / "meta").is_file())
+        self.assertTrue((art.image_dir / "build.log").is_file())
+        self.assertEqual(art.finalist_image.recipe_status, "applied")
         self.assertEqual(lp.SHIPPING_BASELINE_RECIPE.read_bytes(), baseline_before)
 
         # Failed gate relink returns hot_layout_passed=False cleanly.

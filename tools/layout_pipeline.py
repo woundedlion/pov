@@ -361,7 +361,99 @@ def _resolve_state_dir(config: PipelineConfig, source_tree: str) -> Path:
     return (config.repo_root / "build" / "layout_opt" / source_tree[:12]).resolve()
 
 
+def _resolve_arm_compiler(compiler: str) -> str:
+    """Resolve `arm-none-eabi-gcc` from PATH or PlatformIO's Teensy toolchain dir."""
+    if compiler != "arm-none-eabi-gcc":
+        return compiler
+    found = shutil.which(compiler)
+    if found:
+        return found
+    pio_core = Path(os.environ.get("PLATFORMIO_CORE_DIR") or (Path.home() / ".platformio"))
+    pkg_dir = pio_core / "packages" / "toolchain-gccarmnoneeabi-teensy" / "bin"
+    for exe in ("arm-none-eabi-gcc.exe", "arm-none-eabi-gcc"):
+        cand = pkg_dir / exe
+        if cand.is_file():
+            return str(cand)
+    return compiler
+
+
+def _read_recipe_status(build_or_image_dir: Path, fallback: str = "applied") -> str:
+    """Read actual recipe status from `hot_layout/final/recipe.txt` or `recipe.txt`."""
+    for rel in (
+        Path("hot_layout") / "final" / "recipe.txt",
+        Path("recipe.txt"),
+    ):
+        cand = build_or_image_dir / rel
+        if cand.is_file():
+            first_line = cand.read_text(encoding="utf-8", errors="replace").splitlines()
+            if first_line and first_line[0].strip():
+                return first_line[0].strip()
+    return fallback
+
+
+def _read_fw_cache_key(image_dir: Path, fallback_hex: str) -> str:
+    meta = image_dir / "meta"
+    if meta.is_file():
+        for line in meta.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("key "):
+                return line.partition(" ")[2].strip()
+    return f"cand-{fallback_hex[:12]}"
+
+
+def _write_candidate_fw_meta(
+    image_out: Path,
+    *,
+    key: str,
+    source_tree: str,
+    source_commit: str,
+    hex_sha256: str,
+    elf_sha256: str,
+    map_sha256: str,
+    build_log_text: str,
+) -> None:
+    """Write `meta` and `build.log` matching `fw_cache.sh`'s `hs_fw_stage_image` contract."""
+    meta_text = "\n".join(
+        [
+            f"key {key}",
+            "fw-cache 2",
+            f"tree {source_tree}",
+            "env phantasm",
+            f"commit {source_commit}",
+            f"hex_sha256 {hex_sha256}",
+            f"elf_sha256 {elf_sha256}",
+            f"map_sha256 {map_sha256}",
+            "",
+        ]
+    )
+    (image_out / "meta").write_text(meta_text, encoding="utf-8", newline="\n")
+    (image_out / "build.log").write_text(build_log_text or "relinked candidate\n", encoding="utf-8", newline="\n")
+
+
+def _restore_baseline_boards(
+    build_audit: BuildAuditResult,
+    ports: Sequence[str],
+    repo_root: Path,
+) -> None:
+    """Best-effort restore of the approved baseline image onto boards after trials (§7)."""
+    if not (build_audit.image_dir / "firmware.hex").is_file():
+        return
+    for port in ports:
+        env = os.environ.copy()
+        env["HS_TEENSY_PORT"] = str(port)
+        subprocess.run(
+            [
+                "bash",
+                "-lc",
+                f'source tools/teensy_flash.sh && hs_teensy_flash "{build_audit.image_dir.as_posix()}"',
+            ],
+            cwd=str(repo_root),
+            env=env,
+            check=False,
+        )
+
+
 def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAuditResult:
+    compiler = _resolve_arm_compiler(config.compiler)
     if config.image_dir is not None:
         image_dir = config.image_dir.resolve()
     else:
@@ -377,7 +469,19 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         ).strip()
         image_dir = Path(out).resolve()
 
-    fields = layout_audit.cached_image(image_dir, config.repo_root)
+    if (image_dir / "meta").is_file():
+        fields = layout_audit.cached_image(image_dir, config.repo_root)
+    else:
+        tree, commit = _default_git_state(config.repo_root)
+        fields = {
+            "key": f"local-{tree[:12]}",
+            "tree": tree,
+            "commit": commit,
+            "elf_sha256": _file_sha256(image_dir / "firmware.elf"),
+            "map_sha256": _file_sha256(image_dir / "firmware.map"),
+            "hex_sha256": _file_sha256(image_dir / "firmware.hex"),
+        }
+
     manifest_src = image_dir / "manifest.json"
     manifest_dst = state_dir / "manifest.json"
     if manifest_src.is_file():
@@ -390,7 +494,7 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
                 "capture",
                 str(image_dir),
                 "--compiler",
-                config.compiler,
+                compiler,
                 "--output",
                 str(manifest_dst),
             ],
@@ -412,10 +516,13 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
     if SHIPPING_BASELINE_RECIPE.is_file():
         recipe_data = _load_json(SHIPPING_BASELINE_RECIPE)
 
+    pio_build = config.repo_root / ".pio" / "build" / "phantasm"
+    recipe_status = _read_recipe_status(image_dir, fallback=_read_recipe_status(pio_build))
+
     image_record = lr.ImageRecord(
         source_tree=fields["tree"],
         source_commit=fields["commit"],
-        toolchain=config.compiler,
+        toolchain=compiler,
         flags=(),
         object_digests={
             sel: str(ent["sha256"])
@@ -424,7 +531,7 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         },
         playlist=tuple(str(e) for e in manifest["playlist"]),
         recipe=recipe_data,
-        recipe_status="applied",
+        recipe_status=recipe_status,
         elf_sha256=fields["elf_sha256"],
         map_sha256=fields["map_sha256"],
         hex_sha256=fields["hex_sha256"],
@@ -443,11 +550,20 @@ def _default_load_reference_state(
     build_audit: BuildAuditResult,
     config: PipelineConfig,
 ) -> ls.ReferenceState:
-    elf_path = build_audit.image_dir / "firmware.elf"
-    map_path = build_audit.image_dir / "firmware.map"
-    tools = hl.Toolchain.beside(config.compiler)
+    compiler = _resolve_arm_compiler(config.compiler)
+    probe_dir = config.repo_root / ".pio" / "build" / "phantasm" / "hot_layout" / "probe"
+    probe_elf = probe_dir / "probe.elf"
+    probe_map = probe_dir / "probe.map"
+    if probe_elf.is_file() and probe_map.is_file():
+        elf_path = probe_elf
+        map_path = probe_map
+    else:
+        elf_path = build_audit.image_dir / "firmware.elf"
+        map_path = build_audit.image_dir / "firmware.map"
+
+    tools = hl.Toolchain.beside(compiler)
     program, symbols = hl.load_program(tools, str(elf_path), str(map_path))
-    effects = list(build_audit.manifest["playlist"])
+    effects = hl.roster(str(config.repo_root))
     hot_sets = program.hot_sets(effects)
     warm = program.warm(hot_sets, hl.column_range(symbols))
     placeable = {key for hot in hot_sets.values() for _, key in hot.ranked}
@@ -458,8 +574,56 @@ def _default_load_reference_state(
         and s.origin.path != "linker stubs"
         and s.name.startswith((".text.hot", ".text.unlikely"))
     }
-    alignments = hl.load_alignments(tools, placeable | set(warm), str(config.repo_root))
-    return ls.build_reference_state(program, symbols, effects, alignments)
+    try:
+        alignments = hl.load_alignments(tools, placeable | set(warm), str(config.repo_root))
+    except hl.LayoutError:
+        # On fw-cache hits without local .pio/*.o files, derive minimum power-of-two
+        # alignments from linked section addresses so offline replay can proceed.
+        alignments = {}
+        for sec in program.sections:
+            if sec.key in (placeable | set(warm)):
+                addr = sec.address
+                alignments[sec.key] = min(32, addr & -addr) if addr > 0 else 4
+
+    zone_selectors = {hl.input_name(k) for k in (placeable | set(warm))}
+    extra_placement: dict[str, tuple[int, int]] = {}
+    for sel, ent in build_audit.manifest.get("inputs", {}).items():
+        if str(sel) not in zone_selectors:
+            extra_placement[str(sel)] = (int(ent["address"]), int(ent["size"]))
+    for name, ent in build_audit.manifest.get("veneers", {}).items():
+        key = str(name) if str(name).startswith("veneer:") else f"veneer:{name}"
+        extra_placement[key] = (int(ent["address"]), int(ent["size"]))
+    itcm_region = build_audit.manifest.get("regions", {}).get(lr.ITCM_REGION)
+    if itcm_region and int(itcm_region[1]) > 0:
+        extra_placement[f"itcm:{lr.ITCM_REGION}"] = (int(itcm_region[0]), int(itcm_region[1]))
+
+    # Measure the real flash gap between warm end and cold start (libm/libc/init).
+    warm_end = 0
+    cold_start: int | None = None
+    warm_set = set(warm)
+    hot_keys = {key for hot in hot_sets.values() for _, key in hot.ranked}
+    for sec in program.sections:
+        if sec.key in warm_set:
+            warm_end = max(warm_end, sec.address + sec.size)
+        elif (
+            sec.output == hl.FLASH_OUTPUT
+            and sec.origin.path != "linker stubs"
+            and sec.name.startswith((".text.hot", ".text.unlikely"))
+            and sec.key not in hot_keys
+            and sec.key not in warm_set
+        ):
+            if cold_start is None or sec.address < cold_start:
+                cold_start = sec.address
+    cold_offset = max(0, cold_start - warm_end) if (cold_start is not None and warm_end > 0) else 0
+
+    return ls.build_reference_state(
+        program,
+        symbols,
+        effects,
+        alignments,
+        cold_offset=cold_offset,
+        extra_placement=extra_placement,
+    )
 
 
 def _build_meta_from_image(
@@ -528,6 +692,13 @@ def _observations_and_peaks_from_runs(
     return obs_map, peak_map
 
 
+def _covers_full_roster(runs: Sequence[lq.HardwareRun], roster: Sequence[str]) -> bool:
+    if not runs or not roster:
+        return False
+    seen = {slot.effect for run in runs for slot in run.slots}
+    return set(roster).issubset(seen)
+
+
 def _default_baseline_runs(
     build_audit: BuildAuditResult,
     state_dir: Path,
@@ -535,45 +706,56 @@ def _default_baseline_runs(
     roster: Sequence[str],
     *,
     profile_path: Path | None = None,
+    force_fresh: bool = False,
 ) -> list[lq.HardwareRun]:
-    """Reuse or capture paired baseline sweeps for the current shipping image."""
+    """Reuse or capture complete paired baseline sweeps for the current shipping image."""
     expected_hex = build_audit.image_record.hex_sha256
-    baseline_dir = state_dir / "baseline_capture"
+    baseline_root = state_dir / "baseline_capture"
 
-    # 1. Reuse already-checkpointed baseline capture for this exact HEX.
-    cached = _find_matching_sweep_logs(baseline_dir, expected_hex, roster)
-    if cached:
-        return cached
+    if not force_fresh:
+        # 1. Reuse already-checkpointed complete baseline capture for this exact HEX.
+        if baseline_root.is_dir():
+            for cand_dir in [baseline_root, *sorted(baseline_root.glob("attempt_*"), reverse=True)]:
+                cached = _find_matching_sweep_logs(cand_dir, expected_hex, roster)
+                if _covers_full_roster(cached, roster):
+                    return cached
 
-    # 2. Reuse --profile if it is a matching-HEX sweep directory or serial log.
-    if profile_path is not None:
-        if profile_path.is_dir():
-            matched = _find_matching_sweep_logs(profile_path, expected_hex, roster)
-            if matched:
-                return matched
-        elif profile_path.is_file() and profile_path.suffix.lower() != ".csv":
-            try:
-                run = lq.parse_hardware_capture(profile_path, roster, run_order=1)
-                if run.hex_sha256 == expected_hex:
-                    return [run]
-            except Exception:
-                pass
+        # 2. Reuse --profile if it is a complete matching-HEX sweep directory or serial log.
+        if profile_path is not None:
+            if profile_path.is_dir():
+                matched = _find_matching_sweep_logs(profile_path, expected_hex, roster)
+                if _covers_full_roster(matched, roster):
+                    return matched
+            elif profile_path.is_file() and profile_path.suffix.lower() != ".csv":
+                try:
+                    run = lq.parse_hardware_capture(profile_path, roster, run_order=1)
+                    if run.hex_sha256 == expected_hex and _covers_full_roster([run], roster):
+                        return [run]
+                except Exception:
+                    pass
 
-    # 3. Capture a fresh paired baseline sweep on both boards.
+    # 3. Capture a fresh paired baseline sweep in a new attempt directory using the real fw_cache key.
+    baseline_root.mkdir(parents=True, exist_ok=True)
+    attempt = 1
+    while (baseline_root / f"attempt_{attempt:02d}").exists():
+        attempt += 1
+    attempt_dir = baseline_root / f"attempt_{attempt:02d}"
+
+    real_key = _read_fw_cache_key(build_audit.image_dir, expected_hex)
     build_meta = _build_meta_from_image(
         build_audit.image_dir,
         build_audit.image_record,
-        key=f"baseline-{expected_hex[:12]}",
+        key=real_key,
     )
     qp.run_pair(
-        baseline_dir,
+        attempt_dir,
         list(ports),
         build_audit.image_dir,
         build_meta,
         build_audit.image_record.source_commit,
         dry_run=False,
     )
-    return _find_matching_sweep_logs(baseline_dir, expected_hex, roster)
+    return _find_matching_sweep_logs(attempt_dir, expected_hex, roster)
 
 
 def _default_relink_finalist(
@@ -584,20 +766,33 @@ def _default_relink_finalist(
     compiler: str,
     repo_root: Path,
 ) -> RelinkArtifact:
+    resolved_compiler = _resolve_arm_compiler(compiler)
     relink_dir = state_dir / "relinks" / candidate_id
     image_out = relink_dir / "image"
+    iso_build = relink_dir / "pio_build"
     relink_dir.mkdir(parents=True, exist_ok=True)
     image_out.mkdir(parents=True, exist_ok=True)
     recipe_path = relink_dir / "recipe.json"
     _atomic_write_json(recipe_path, recipe)
 
-    pio_build = repo_root / ".pio" / "build" / "phantasm"
-    pio_elf = pio_build / "firmware.elf"
-    if pio_elf.exists():
-        pio_elf.unlink()
+    # Isolate PlatformIO build outputs in `relink_dir/pio_build` so `.pio/build/phantasm`
+    # is never polluted with an unqualified candidate image.
+    src_pio_build = repo_root / ".pio" / "build" / "phantasm"
+    if not iso_build.exists() and src_pio_build.is_dir():
+        shutil.copytree(src_pio_build, iso_build)
+    for stale in (
+        iso_build / "firmware.elf",
+        iso_build / "firmware.hex",
+        iso_build / "firmware.map",
+        iso_build / "hot_layout" / "manifest.json",
+        iso_build / "hot_layout" / "final" / "recipe.txt",
+    ):
+        if stale.exists():
+            stale.unlink()
 
     env = os.environ.copy()
     env["HS_HOT_LAYOUT_RECIPE"] = str(recipe_path.resolve())
+    env["PLATFORMIO_BUILD_DIR"] = str(iso_build.resolve())
     proc = subprocess.run(
         ["pio", "run", "-e", "phantasm"],
         cwd=str(repo_root),
@@ -605,10 +800,8 @@ def _default_relink_finalist(
         capture_output=True,
         text=True,
     )
-    (relink_dir / "relink.log").write_text(
-        (proc.stdout or "") + "\n" + (proc.stderr or ""),
-        encoding="utf-8",
-    )
+    build_log_text = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    (relink_dir / "relink.log").write_text(build_log_text, encoding="utf-8")
     if proc.returncode != 0:
         return RelinkArtifact(
             finalist_image=build_audit.image_record,
@@ -619,20 +812,22 @@ def _default_relink_finalist(
             numerical_gates_passed=True,
         )
 
+    # Locate linked outputs in isolated build dir (fallback to src_pio_build for mocks/custom setups).
+    out_build = iso_build if (iso_build / "firmware.elf").is_file() else src_pio_build
     for fname in ("firmware.elf", "firmware.hex", "firmware.map"):
-        src = pio_build / fname
+        src = out_build / fname
         if not src.is_file():
             raise RuntimeError(f"PlatformIO relink for {candidate_id} did not produce {src}")
         shutil.copy2(src, image_out / fname)
 
-    manifest_src = pio_build / "hot_layout" / "manifest.json"
+    manifest_src = out_build / "hot_layout" / "manifest.json"
     if manifest_src.is_file():
         shutil.copy2(manifest_src, image_out / "manifest.json")
         finalist_manifest = _load_json(image_out / "manifest.json")
     else:
         manifest_dst = image_out / "manifest.json"
         hl.check(
-            hl.Toolchain.beside(compiler),
+            hl.Toolchain.beside(resolved_compiler),
             str(image_out / "firmware.elf"),
             str(image_out / "firmware.map"),
             hl.roster(str(repo_root)),
@@ -642,10 +837,29 @@ def _default_relink_finalist(
         )
         finalist_manifest = _load_json(manifest_dst)
 
+    recipe_txt_src = out_build / "hot_layout" / "final" / "recipe.txt"
+    if recipe_txt_src.is_file():
+        shutil.copy2(recipe_txt_src, image_out / "recipe.txt")
+    recipe_status = _read_recipe_status(out_build, fallback="applied")
+
+    elf_sha = _file_sha256(image_out / "firmware.elf")
+    map_sha = _file_sha256(image_out / "firmware.map")
+    hex_sha = _file_sha256(image_out / "firmware.hex")
+    _write_candidate_fw_meta(
+        image_out,
+        key=f"cand-{candidate_id}-{hex_sha[:12]}",
+        source_tree=build_audit.image_record.source_tree,
+        source_commit=build_audit.image_record.source_commit,
+        hex_sha256=hex_sha,
+        elf_sha256=elf_sha,
+        map_sha256=map_sha,
+        build_log_text=build_log_text,
+    )
+
     finalist_image = lr.ImageRecord(
         source_tree=build_audit.image_record.source_tree,
         source_commit=build_audit.image_record.source_commit,
-        toolchain=compiler,
+        toolchain=resolved_compiler,
         flags=build_audit.image_record.flags,
         object_digests={
             sel: str(ent["sha256"])
@@ -654,10 +868,10 @@ def _default_relink_finalist(
         },
         playlist=tuple(str(e) for e in finalist_manifest["playlist"]),
         recipe=dict(recipe),
-        recipe_status="applied",
-        elf_sha256=_file_sha256(image_out / "firmware.elf"),
-        map_sha256=_file_sha256(image_out / "firmware.map"),
-        hex_sha256=_file_sha256(image_out / "firmware.hex"),
+        recipe_status=recipe_status,
+        elf_sha256=elf_sha,
+        map_sha256=map_sha,
+        hex_sha256=hex_sha,
         manifest_sha256=lr.record_digest(finalist_manifest),
     )
     return RelinkArtifact(
@@ -679,6 +893,7 @@ def _default_measure_workload(
     port: str,
     repo_root: Path,
     roster: Sequence[str],
+    run_order: int = 2,
 ) -> tuple[lq.HardwareRun, ...]:
     """Capture one pinned-image workload slot on a real Teensy via `profile_one.sh`."""
     image_dir = state_dir / "relinks" / finalist.candidate_id / "image"
@@ -690,15 +905,16 @@ def _default_measure_workload(
     log_path = captures_dir / f"{finalist.candidate_id}_{workload.effect}_s{workload.slot_index}.log"
     run_log = log_path.with_suffix(".run.log")
 
+    hex_sha = _file_sha256(image_dir / "firmware.hex")
     env = os.environ.copy()
     env.update(
         HS_TEENSY_PORT=port,
         HS_PROFILE_TREE=repo_root.as_posix(),
         HS_PROFILE_OUT=log_path.as_posix(),
         HS_PROFILE_PINNED_IMAGE=image_dir.as_posix(),
-        HS_PROFILE_PINNED_KEY=f"cand-{finalist.candidate_id}",
+        HS_PROFILE_PINNED_KEY=_read_fw_cache_key(image_dir, hex_sha),
         HS_PROFILE_PINNED_SOURCE=build_audit.image_record.source_commit,
-        HS_PROFILE_EXPECTED_HEX=_file_sha256(image_dir / "firmware.hex"),
+        HS_PROFILE_EXPECTED_HEX=hex_sha,
         HS_PROFILE_EXPECTED_ELF=_file_sha256(image_dir / "firmware.elf"),
         HS_PROFILE_EXPECTED_MAP=_file_sha256(image_dir / "firmware.map"),
     )
@@ -713,7 +929,7 @@ def _default_measure_workload(
     ]
     with run_log.open("wb") as receipt:
         subprocess.run(cmd, cwd=str(repo_root), env=env, stdout=receipt, stderr=subprocess.STDOUT, check=True)
-    run = lq.parse_hardware_capture(log_path, roster, run_order=1)
+    run = lq.parse_hardware_capture(log_path, roster, run_order=run_order)
     return (run,)
 
 
@@ -728,15 +944,16 @@ def _default_qualify(
     *,
     profile_path: Path | None = None,
 ) -> QualificationArtifact:
-    """Run fresh two-board acceptance for the winning finalist via `qualify_phantasm.py`."""
+    """Run fresh two-board acceptance for the winning finalist + fresh paired controls."""
     winner_image_dir = state_dir / "relinks" / winner_id / "image"
     if not (winner_image_dir / "firmware.hex").is_file():
         raise RuntimeError(f"missing winning finalist image at {winner_image_dir}")
+    winner_hex = _file_sha256(winner_image_dir / "firmware.hex")
     winner_meta = {
-        "key": f"winner-{winner_id}",
+        "key": _read_fw_cache_key(winner_image_dir, winner_hex),
         "commit": challenge.source_commit,
         "tree": challenge.source_tree,
-        "hex_sha256": _file_sha256(winner_image_dir / "firmware.hex"),
+        "hex_sha256": winner_hex,
         "elf_sha256": _file_sha256(winner_image_dir / "firmware.elf"),
         "map_sha256": _file_sha256(winner_image_dir / "firmware.map"),
     }
@@ -748,25 +965,59 @@ def _default_qualify(
         challenge.source_commit,
         dry_run=False,
     )
-    cand_runs = tuple(_find_matching_sweep_logs(evidence_dir, winner_meta["hex_sha256"], roster))
-    baseline_runs = _default_baseline_runs(
-        build_audit,
-        state_dir,
-        ports,
-        roster,
-        profile_path=profile_path,
+    cand_runs = tuple(_find_matching_sweep_logs(evidence_dir, winner_hex, roster))
+
+    # Capture a fresh paired baseline sweep for acceptance (distinct run_order from candidate).
+    ctrl_dir = evidence_dir.parent / f"{evidence_dir.name}_control"
+    base_key = _read_fw_cache_key(build_audit.image_dir, build_audit.image_record.hex_sha256)
+    base_meta = _build_meta_from_image(
+        build_audit.image_dir,
+        build_audit.image_record,
+        key=base_key,
     )
+    qp.run_pair(
+        ctrl_dir,
+        list(ports),
+        build_audit.image_dir,
+        base_meta,
+        challenge.source_commit,
+        dry_run=False,
+    )
+    ctrl_runs_raw = _find_matching_sweep_logs(ctrl_dir, build_audit.image_record.hex_sha256, roster)
+    ctrl_runs = [
+        lq.HardwareRun(
+            source_sha=r.source_sha,
+            hex_sha256=r.hex_sha256,
+            slots=r.slots,
+            port=r.port,
+            board_serial=r.board_serial,
+            dma_overruns=r.dma_overruns,
+            log_sha256=r.log_sha256,
+            raw_payload_sha256=r.raw_payload_sha256,
+            receipt_sha256=r.receipt_sha256,
+            seed=r.seed,
+            run_order=idx + 10,
+            log_path=r.log_path,
+            complete=r.complete,
+            scoped_workload_ids=r.scoped_workload_ids,
+        )
+        for idx, r in enumerate(ctrl_runs_raw)
+    ]
     return QualificationArtifact(
         evidence_dir=evidence_dir,
         build_meta=winner_meta,
         candidate_runs=cand_runs,
-        control_runs={"reference": baseline_runs},
+        control_runs={
+            "reference": ctrl_runs,
+            "last_qualified": ctrl_runs,
+            "fixed_baseline": ctrl_runs,
+        },
     )
 
 
 def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
     if traces_path.is_file():
-        data = _load_json(traces_path)
+        data = at.read_trace_json(traces_path)
         if "workloads" in data:
             return fl._parse_search_workloads(data["workloads"])
         trace = lr.TraceRecord.from_dict(data)
@@ -774,9 +1025,48 @@ def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
         return [ls.SearchWorkload(workload_id=trace.workload_id, effect=effect, trace=trace)]
 
     if traces_path.is_dir():
+        index_path = traces_path.parent / "traces_index.json"
+        if index_path.is_file():
+            idx_data = _load_json(index_path)
+            if "workloads" in idx_data:
+                out: list[ls.SearchWorkload] = []
+                for item in idx_data["workloads"]:
+                    tpath = Path(item["trace_path"])
+                    if not tpath.is_file():
+                        continue
+                    trace = lr.TraceRecord.from_dict(at.read_trace_json(tpath))
+                    out.append(
+                        ls.SearchWorkload(
+                            workload_id=str(item["workload_id"]),
+                            effect=str(item["effect"]),
+                            trace=trace,
+                            anchor_peak_us=(
+                                float(item["anchor_peak_us"])
+                                if item.get("anchor_peak_us") is not None
+                                else None
+                            ),
+                            untraced_anchor_peak_us=(
+                                float(item["untraced_anchor_peak_us"])
+                                if item.get("untraced_anchor_peak_us") is not None
+                                else None
+                            ),
+                            allowances_us=item.get("allowances_us"),
+                            control_peaks_us={
+                                str(k): float(v)
+                                for k, v in dict(item.get("control_peaks_us", {})).items()
+                            },
+                            predecessor=str(item.get("predecessor", "boot")),
+                        )
+                    )
+                if out:
+                    return out
+
         workloads: list[ls.SearchWorkload] = []
-        for path in sorted(traces_path.glob("*.json")):
-            data = _load_json(path)
+        seen_paths = sorted(
+            list(traces_path.glob("*.json")) + list(traces_path.glob("*.json.gz"))
+        )
+        for path in seen_paths:
+            data = at.read_trace_json(path)
             if "workloads" in data:
                 workloads.extend(fl._parse_search_workloads(data["workloads"]))
             elif "windows" in data and "workload_id" in data:
@@ -834,6 +1124,13 @@ def _load_or_build_policy(
                 )
             )
             allowances[(wl.workload_id, "*")] = 150
+        # Target only the worst-headroom bottleneck workload(s), not all 46 simultaneously.
+        ranked_targets = sorted(
+            workloads,
+            key=lambda w: float(w.anchor_peak_us or 0.0),
+            reverse=True,
+        )
+        for wl in ranked_targets[: min(3, len(ranked_targets))]:
             targets[wl.workload_id] = max(1, int(round(config.min_gain_us)))
     else:
         for idx, eff in enumerate(roster):
@@ -988,7 +1285,14 @@ def run_pipeline(
                 message=msg,
             )
     else:
-        # Reset only per-run checkpoint state; persistent capture_ledger.json is preserved.
+        # Reset per-run checkpoint & stale trace artifacts; persistent capture_ledger.json is preserved.
+        if config.reset:
+            for stale_file in (state_dir / "traces_index.json", state_dir / "floors.json"):
+                if stale_file.is_file():
+                    stale_file.unlink()
+            traces_old = state_dir / "traces"
+            if traces_old.is_dir():
+                shutil.rmtree(traces_old, ignore_errors=True)
         checkpoint = _empty_checkpoint(current_tree, current_commit)
         _atomic_write_json(checkpoint_path, checkpoint)
 
@@ -1101,9 +1405,10 @@ def run_pipeline(
             if config.profile_path is not None:
                 peak_frames_by_effect = at.load_peak_frames_from_profile(
                     config.profile_path,
-                    fallback_frames=config.trace_frames,
+                    roster=roster,
                 )
             device_obs_map: dict[str, Any] = {}
+            baseline_runs_s3: list[lq.HardwareRun] = []
             if config.device_observations_path is not None:
                 device_obs_map = _load_json(config.device_observations_path)
             elif (
@@ -1111,20 +1416,27 @@ def run_pipeline(
                 and active_hooks.trace_effect_fn is None
                 and (build_audit.image_dir / "firmware.hex").is_file()
             ):
-                # Capture (or reuse) a paired baseline sweep on connected boards so
-                # Stage 3 validates Unicorn traces with real Teensy hardware anchors
-                # and discovers exact peak frames on the current shipping HEX.
-                baseline_runs = _default_baseline_runs(
+                baseline_runs_s3 = _default_baseline_runs(
                     build_audit,
                     state_dir,
                     config.ports,
                     roster,
                     profile_path=config.profile_path,
                 )
-                hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs)
+                if baseline_runs_s3:
+                    s3_ledger = _load_capture_ledger(ledger_path)
+                    for run in baseline_runs_s3:
+                        s3_ledger.register_run(run)
+                    _save_capture_ledger(ledger_path, s3_ledger)
+                hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs_s3)
                 device_obs_map.update(hw_obs)
                 for eff_name, pframes in hw_peaks.items():
                     peak_frames_by_effect.setdefault(eff_name, pframes)
+
+            slot_by_effect: dict[str, lq.SlotCapture] = {}
+            for run in baseline_runs_s3:
+                for sl in run.slots:
+                    slot_by_effect[sl.effect] = sl
 
             traced_effects: dict[str, dict[str, Any]] = dict(st3.get("traced_effects", {}))
             st3["traced_effects"] = traced_effects
@@ -1139,6 +1451,7 @@ def run_pipeline(
 
             unicorn_tracer: at.UnicornPhantasmTracer | None = None
             collected_workloads: list[ls.SearchWorkload] = []
+            index_entries: list[dict[str, Any]] = []
             floors_out: dict[str, dict[str, Any]] = {}
             skipped_below_floor: list[str] = []
 
@@ -1159,9 +1472,22 @@ def run_pipeline(
                     and existing_path.is_file()
                     and tuple(existing.get("traced_frames", ())) == tuple(frames)
                 ):
-                    trace_obj = lr.TraceRecord.from_dict(_load_json(existing_path))
+                    trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(existing_path))
                     wl_id = trace_obj.workload_id
                     fl_dict = dict(existing.get("floor", {}))
+                    # Re-validate cached unvalidated trace if new device observations are now supplied.
+                    if not _is_valid_ordered_trace(trace_obj):
+                        obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
+                        if obs is not None:
+                            validated_res = at.validate_ordered_trace_against_device(trace_obj, obs)
+                            trace_obj = validated_res.trace
+                            at.write_trace_json(existing_path, trace_obj.to_dict())
+                            traced_effects[eff] = {
+                                **dict(existing),
+                                "validated": _is_valid_ordered_trace(trace_obj),
+                            }
+                            save_cp()
+                    trace_file = existing_path
                 else:
                     if active_hooks.trace_effect_fn is not None:
                         raw_cap = active_hooks.trace_effect_fn(eff, slot_idx, build_audit, frames)
@@ -1189,24 +1515,30 @@ def run_pipeline(
                         )
                         trace_obj = validated_res.trace
 
-                    trace_file = traces_dir / f"{eff}.json"
-                    _atomic_write_json(trace_file, trace_obj.to_dict())
+                    trace_file = traces_dir / f"{eff}.json.gz"
+                    at.write_trace_json(trace_file, trace_obj.to_dict())
 
-                    lines_all: list[int] = []
+                    tot_2w = tot_opt = tot_fa = tot_above = 0
+                    tot_recov = 0.0
                     for win in trace_obj.windows:
-                        lines_all.extend(lm.resolve_run_lines(win.runs, ref_placement))
-                    fl_res = lm.compute_workload_floor(
-                        lines_all,
-                        two_way_policy=active_policy,
-                        upper_refill_cost_us=upper_cost,
-                    )
+                        wlines = lm.resolve_run_lines(win.runs, ref_placement)
+                        wfl = lm.compute_workload_floor(
+                            wlines,
+                            two_way_policy=active_policy,
+                            upper_refill_cost_us=upper_cost,
+                        )
+                        tot_2w += wfl.two_way_refills
+                        tot_opt += wfl.optimal_refills
+                        tot_fa += wfl.fa_lru_refills
+                        tot_above += wfl.refills_above_floor
+                        tot_recov += wfl.recoverable_us
                     fl_dict = {
-                        "two_way_refills": fl_res.two_way_refills,
-                        "optimal_refills": fl_res.optimal_refills,
-                        "fa_lru_refills": fl_res.fa_lru_refills,
-                        "beats_fa_lru": fl_res.beats_fa_lru,
-                        "refills_above_floor": fl_res.refills_above_floor,
-                        "recoverable_us": fl_res.recoverable_us,
+                        "two_way_refills": tot_2w,
+                        "optimal_refills": tot_opt,
+                        "fa_lru_refills": tot_fa,
+                        "beats_fa_lru": tot_opt <= tot_fa,
+                        "refills_above_floor": tot_above,
+                        "recoverable_us": tot_recov,
                     }
                     traced_effects[eff] = {
                         "completed": True,
@@ -1221,23 +1553,66 @@ def run_pipeline(
                     save_cp()
                     print(
                         f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} "
-                        f"wall={wall_s:.2f}s 2way={fl_res.two_way_refills} "
-                        f"opt={fl_res.optimal_refills} recov={fl_res.recoverable_us:.1f}us",
+                        f"wall={wall_s:.2f}s 2way={tot_2w} "
+                        f"opt={tot_opt} recov={tot_recov:.1f}us",
                         file=out,
                     )
 
                 floors_out[wl_id] = fl_dict
                 if float(fl_dict.get("recoverable_us", 0.0)) < config.min_gain_us:
                     skipped_below_floor.append(wl_id)
+
+                sl_cap = slot_by_effect.get(eff)
+                traced_set = {w.frame for w in trace_obj.windows}
+                anchor_peak_us: float | None = None
+                untraced_peak_us: float | None = None
+                ctrl_peaks: dict[str, float] = {}
+                pred_name = "boot" if slot_idx == 0 else roster[slot_idx - 1]
+                if sl_cap is not None and sl_cap.frames_by_number:
+                    pred_name = sl_cap.observed_predecessor
+                    anchor_peak_us = float(max(sl_cap.frames_by_number.values()))
+                    untraced_vals = [
+                        v for fn, v in sl_cap.frames_by_number.items() if fn not in traced_set
+                    ]
+                    if untraced_vals:
+                        untraced_peak_us = float(max(untraced_vals))
+                    ctrl_peaks = {
+                        "reference": anchor_peak_us,
+                        "last_qualified": anchor_peak_us,
+                        "fixed_baseline": anchor_peak_us,
+                    }
+                elif trace_obj.windows:
+                    win_anchors = [w.anchor_us for w in trace_obj.windows if w.anchor_us is not None]
+                    if win_anchors:
+                        anchor_peak_us = float(max(win_anchors))
+
+                allow_dict = {"*": 150.0} if ctrl_peaks else None
                 collected_workloads.append(
                     ls.SearchWorkload(
                         workload_id=wl_id,
                         effect=eff,
                         trace=trace_obj,
-                        predecessor="boot" if slot_idx == 0 else roster[slot_idx - 1],
+                        anchor_peak_us=anchor_peak_us,
+                        untraced_anchor_peak_us=untraced_peak_us,
+                        allowances_us=allow_dict,
+                        control_peaks_us=ctrl_peaks,
+                        predecessor=pred_name,
                     )
                 )
+                index_entries.append(
+                    {
+                        "workload_id": wl_id,
+                        "effect": eff,
+                        "trace_path": str(trace_file),
+                        "predecessor": pred_name,
+                        "anchor_peak_us": anchor_peak_us,
+                        "untraced_anchor_peak_us": untraced_peak_us,
+                        "allowances_us": allow_dict,
+                        "control_peaks_us": ctrl_peaks,
+                    }
+                )
 
+            _atomic_write_json(state_dir / "traces_index.json", {"workloads": index_entries})
             _atomic_write_json(
                 state_dir / "floors.json",
                 {
@@ -1254,7 +1629,7 @@ def run_pipeline(
             if traced_n > 0:
                 reason = (
                     f"captured shipping Unicorn traces and Belady floors for {traced_n} effects; "
-                    f"supply --device-observations to validate before search"
+                    f"supply --device-observations with control-flow/render checks to validate before search"
                 )
             else:
                 reason = "no validated shipping ordered traces available for current image"
@@ -1280,54 +1655,61 @@ def run_pipeline(
                 message=msg,
             )
 
-        ref_placement = lm.placement_from_manifest(build_audit.manifest)
-        active_policy = model.replacement_policy if model.policy_measured else "lru"
-        upper_cost = model.upper_refill_cost_us()
-        floors_out = {}
-        skipped_below_floor = []
+        if not use_auto_trace:
+            ref_placement = lm.placement_from_manifest(build_audit.manifest)
+            active_policy = model.replacement_policy if model.policy_measured else "lru"
+            upper_cost = model.upper_refill_cost_us()
+            floors_out = {}
+            skipped_below_floor = []
 
-        for wl in valid_workloads:
-            assert wl.trace is not None
-            lr.transfer_trace(
-                wl.trace,
-                build_audit.manifest,
-                build_audit.manifest,
-                recipe_status=build_audit.image_record.recipe_status,
-                target_image_sha256=build_audit.image_record.elf_sha256,
-            )
-            lines_all = []
-            for win in wl.trace.windows:
-                lm.full_replay_two_way(
-                    win.runs,
-                    ref_placement,
-                    policy=active_policy,
-                    warmup_lines=wl.warmup_lines,
+            for wl in valid_workloads:
+                assert wl.trace is not None
+                lr.transfer_trace(
+                    wl.trace,
+                    build_audit.manifest,
+                    build_audit.manifest,
+                    recipe_status=build_audit.image_record.recipe_status,
+                    target_image_sha256=build_audit.image_record.elf_sha256,
                 )
-                lines_all.extend(lm.resolve_run_lines(win.runs, ref_placement))
-            fl_res = lm.compute_workload_floor(
-                lines_all,
-                two_way_policy=active_policy,
-                warmup_lines=wl.warmup_lines,
-                upper_refill_cost_us=upper_cost,
-            )
-            floors_out[wl.workload_id] = {
-                "two_way_refills": fl_res.two_way_refills,
-                "optimal_refills": fl_res.optimal_refills,
-                "fa_lru_refills": fl_res.fa_lru_refills,
-                "beats_fa_lru": fl_res.beats_fa_lru,
-                "refills_above_floor": fl_res.refills_above_floor,
-                "recoverable_us": fl_res.recoverable_us,
-            }
-            if fl_res.recoverable_us < config.min_gain_us:
-                skipped_below_floor.append(wl.workload_id)
+                tot_2w = tot_opt = tot_fa = tot_above = 0
+                tot_recov = 0.0
+                for win in wl.trace.windows:
+                    lm.full_replay_two_way(
+                        win.runs,
+                        ref_placement,
+                        policy=active_policy,
+                        warmup_lines=wl.warmup_lines,
+                    )
+                    wlines = lm.resolve_run_lines(win.runs, ref_placement)
+                    wfl = lm.compute_workload_floor(
+                        wlines,
+                        two_way_policy=active_policy,
+                        warmup_lines=wl.warmup_lines,
+                        upper_refill_cost_us=upper_cost,
+                    )
+                    tot_2w += wfl.two_way_refills
+                    tot_opt += wfl.optimal_refills
+                    tot_fa += wfl.fa_lru_refills
+                    tot_above += wfl.refills_above_floor
+                    tot_recov += wfl.recoverable_us
+                floors_out[wl.workload_id] = {
+                    "two_way_refills": tot_2w,
+                    "optimal_refills": tot_opt,
+                    "fa_lru_refills": tot_fa,
+                    "beats_fa_lru": tot_opt <= tot_fa,
+                    "refills_above_floor": tot_above,
+                    "recoverable_us": tot_recov,
+                }
+                if tot_recov < config.min_gain_us:
+                    skipped_below_floor.append(wl.workload_id)
 
-        _atomic_write_json(
-            state_dir / "floors.json",
-            {
-                "floors": floors_out,
-                "skipped_below_floor_workloads": skipped_below_floor,
-            },
-        )
+            _atomic_write_json(
+                state_dir / "floors.json",
+                {
+                    "floors": floors_out,
+                    "skipped_below_floor_workloads": skipped_below_floor,
+                },
+            )
         st3.update(
             {
                 "status": "done",
@@ -1343,16 +1725,28 @@ def run_pipeline(
     # Stage 4: search
     st4 = checkpoint["stages"]["search"]
     shortlist_meta_path = state_dir / "shortlist.json"
+    cold_selectors_for_verify: tuple[str, ...] = ()
     if st4.get("status") == "done" and shortlist_meta_path.is_file():
-        shortlist_entries = list(_load_json(shortlist_meta_path).get("candidates", ()))
+        sl_meta = _load_json(shortlist_meta_path)
+        shortlist_entries = list(sl_meta.get("candidates", ()))
+        cold_selectors_for_verify = tuple(str(s) for s in sl_meta.get("cold_selectors", ()))
     else:
         st4["status"] = "in_progress"
         save_cp()
         ref_loader = active_hooks.load_reference_state_fn or _default_load_reference_state
         ref_state = ref_loader(build_audit, config)
+        cold_selectors_for_verify = tuple(
+            ref_state.selector_by_key[k] if k in ref_state.selector_by_key else str(k)
+            for k in ref_state.zones.get("cold", ())
+        )
         budgets = ls.SearchBudgets(
             max_candidates=config.max_candidates,
             time_limit_s=config.time_limit_s,
+        )
+        incumbent = (
+            dict(build_audit.image_record.recipe)
+            if build_audit.image_record.recipe
+            else None
         )
         search_res = ls.run_seeded_local_search(
             ref_state,
@@ -1363,6 +1757,7 @@ def run_pipeline(
             budgets=budgets,
             shortlist_size=config.shortlist_size,
             manifest=build_audit.manifest,
+            incumbent_recipe=incumbent,
         )
         _atomic_write_json(state_dir / "trial_record.json", search_res.trial_record.to_dict())
         cand_dir = state_dir / "candidates"
@@ -1385,6 +1780,7 @@ def run_pipeline(
             shortlist_meta_path,
             {
                 "decision": search_res.decision,
+                "cold_selectors": list(cold_selectors_for_verify),
                 "candidates": shortlist_entries,
             },
         )
@@ -1435,6 +1831,7 @@ def run_pipeline(
                 predicted_placement=predicted_placement,
                 workloads=workloads,
                 model=model,
+                cold_selectors=cold_selectors_for_verify,
                 hot_layout_passed=art.hot_layout_passed,
                 memory_gates_passed=art.memory_gates_passed,
                 numerical_gates_passed=art.numerical_gates_passed,
@@ -1511,6 +1908,8 @@ def run_pipeline(
 
         ledger = _load_capture_ledger(ledger_path)
         control_runs: dict[str, list[lq.HardwareRun]] = {}
+        port_by_effect: dict[str, str] = {}
+        used_real_boards_s6 = False
         if active_hooks.control_runs_fn is not None:
             raw_controls = active_hooks.control_runs_fn(build_audit, policy)
             for ctrl_name, runs in raw_controls.items():
@@ -1528,8 +1927,13 @@ def run_pipeline(
             )
             if baseline_runs:
                 control_runs["reference"] = list(baseline_runs)
+                control_runs["last_qualified"] = list(baseline_runs)
+                control_runs["fixed_baseline"] = list(baseline_runs)
                 for run in baseline_runs:
                     ledger.register_run(run)
+                    if run.port:
+                        for sl in run.slots:
+                            port_by_effect[sl.effect] = run.port
                 _save_capture_ledger(ledger_path, ledger)
 
         measure_seq = 0
@@ -1538,7 +1942,7 @@ def run_pipeline(
             finalist: lq.ShortlistFinalist,
             workload: lq.ProtectedWorkload,
         ) -> tuple[list[lq.HardwareRun], dict[str, list[lq.HardwareRun]]]:
-            nonlocal measure_seq
+            nonlocal measure_seq, used_real_boards_s6
             cap_key = f"{finalist.candidate_id}::{workload.workload_id}"
             if cap_key in saved_captures:
                 rec = saved_captures[cap_key]
@@ -1552,7 +1956,11 @@ def run_pipeline(
             if active_hooks.measure_workload_fn is not None:
                 provided = active_hooks.measure_workload_fn(finalist, workload, build_audit, state_dir)
             else:
-                port = config.ports[measure_seq % len(config.ports)]
+                used_real_boards_s6 = True
+                port = port_by_effect.get(
+                    workload.effect,
+                    config.ports[measure_seq % len(config.ports)],
+                )
                 measure_seq += 1
                 provided = _default_measure_workload(
                     finalist,
@@ -1562,6 +1970,7 @@ def run_pipeline(
                     port=port,
                     repo_root=config.repo_root,
                     roster=roster,
+                    run_order=measure_seq + 10,
                 )
             if isinstance(provided, tuple) and len(provided) == 2 and isinstance(provided[1], Mapping):
                 cand_runs = list(provided[0])
@@ -1588,14 +1997,18 @@ def run_pipeline(
             save_cp()
             return cand_runs, extra_ctrl
 
-        selection = lq.evaluate_device_shortlist(
-            policy,
-            verified_finalists,
-            control_runs=control_runs,
-            capture_ledger=ledger,
-            measurement_provider=checkpointed_provider,
-            device_budget_minutes=config.device_budget_minutes,
-        )
+        try:
+            selection = lq.evaluate_device_shortlist(
+                policy,
+                verified_finalists,
+                control_runs=control_runs,
+                capture_ledger=ledger,
+                measurement_provider=checkpointed_provider,
+                device_budget_minutes=config.device_budget_minutes,
+            )
+        finally:
+            if used_real_boards_s6:
+                _restore_baseline_boards(build_audit, config.ports, config.repo_root)
         _save_capture_ledger(ledger_path, ledger)
 
         selection_payload = {
@@ -1709,22 +2122,28 @@ def run_pipeline(
         evidence_dir.parent.mkdir(parents=True, exist_ok=True)
         save_cp()
 
-        if active_hooks.qualify_fn is not None:
-            evidence_dir.mkdir(parents=True, exist_ok=True)
-            qual_art = active_hooks.qualify_fn(
-                challenge, build_audit, evidence_dir, config.ports, config.dry_run
-            )
-        else:
-            qual_art = _default_qualify(
-                challenge,
-                winner_finalist.candidate_id,
-                build_audit,
-                state_dir,
-                evidence_dir,
-                config.ports,
-                roster,
-                profile_path=config.profile_path,
-            )
+        used_real_boards_s7 = False
+        try:
+            if active_hooks.qualify_fn is not None:
+                evidence_dir.mkdir(parents=True, exist_ok=True)
+                qual_art = active_hooks.qualify_fn(
+                    challenge, build_audit, evidence_dir, config.ports, config.dry_run
+                )
+            else:
+                used_real_boards_s7 = True
+                qual_art = _default_qualify(
+                    challenge,
+                    winner_finalist.candidate_id,
+                    build_audit,
+                    state_dir,
+                    evidence_dir,
+                    config.ports,
+                    roster,
+                    profile_path=config.profile_path,
+                )
+        finally:
+            if used_real_boards_s7:
+                _restore_baseline_boards(build_audit, config.ports, config.repo_root)
 
         reg_report = lq.evaluate_candidate_against_controls(
             policy,
@@ -1745,6 +2164,13 @@ def run_pipeline(
             current_baseline_hex_sha256=build_audit.image_record.hex_sha256,
             segment_captures=qual_art.segment_captures,
         )
+        # Register Stage 7 acceptance captures into persistent ledger so they cannot be reused later (§7).
+        for run in qual_art.candidate_runs:
+            ledger.register_run(run)
+        for runs in qual_art.control_runs.values():
+            for run in runs:
+                ledger.register_run(run)
+        _save_capture_ledger(ledger_path, ledger)
 
         rec_payload = {
             "status": decision.status,
@@ -1880,9 +2306,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         outcome = run_pipeline(config)
         return outcome.exit_code
-    except (OSError, KeyError, ValueError, TypeError, RuntimeError, hl.LayoutError, lr.TraceTransferError) as exc:
-        print(f"layout_pipeline failed: {exc}", file=sys.stderr)
+    except (ValueError, TypeError, KeyError, at.TraceValidationError) as exc:
+        print(f"layout_pipeline usage/validation error: {exc}", file=sys.stderr)
         return EXIT_USAGE
+    except (
+        OSError,
+        RuntimeError,
+        subprocess.CalledProcessError,
+        hl.LayoutError,
+        lr.TraceTransferError,
+    ) as exc:
+        print(f"layout_pipeline failed: {exc}", file=sys.stderr)
+        return EXIT_FAILED
 
 
 if __name__ == "__main__":

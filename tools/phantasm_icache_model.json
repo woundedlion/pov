@@ -26,6 +26,8 @@
     "seq_us_median": 0.4884,
     "way_us_median": 0.6083,
     "rand_us_median": 0.8952,
-    "two_costs_needed": true
+    "two_costs_needed": true,
+    "abac_tolerance_used": 0.1,
+    "microbenchmark_only": true
   }
 }
