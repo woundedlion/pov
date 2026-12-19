@@ -77,9 +77,11 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
 
     def _plan(target, source, env):
         try:
+            recipe_override = os.environ.get("HS_HOT_LAYOUT_RECIPE") or None
+            kwargs = {"recipe_path": recipe_override} if recipe_override else {}
             hot_layout.write_plan(
                 _toolchain(env), _PROBE_ELF, _PROBE_MAP, hot_layout.roster(_ROOT),
-                os.path.join(_FINAL_DIR, hot_layout.FRAGMENT_NAME), _ROOT)
+                os.path.join(_FINAL_DIR, hot_layout.FRAGMENT_NAME), _ROOT, **kwargs)
         except (hot_layout.LayoutError, OSError) as exc:
             print(f"::error::hot-layout: {exc}")
             return 2

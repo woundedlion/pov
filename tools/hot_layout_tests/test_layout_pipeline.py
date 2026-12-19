@@ -8,10 +8,12 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
 from typing import Any
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -292,6 +294,22 @@ class LayoutPipelineTests(unittest.TestCase):
         )
         self.policy_path = self.tmp / "policy.json"
         self.policy_path.write_text(json.dumps(self.policy_dict, indent=2) + "\n", encoding="utf-8")
+        self.ref_image = lr.ImageRecord(
+            source_tree=self.tree_sha,
+            source_commit=self.commit_sha,
+            toolchain="arm-none-eabi-gcc",
+            flags=(),
+            object_digests={
+                sel: str(ent["sha256"]) for sel, ent in self.manifest["inputs"].items()
+            },
+            playlist=("ForkFest", "AshCloud"),
+            recipe={"schema": 1, "inputs": {}, "intervals": []},
+            recipe_status="applied",
+            elf_sha256=hashlib.sha256(b"baseline-elf").hexdigest(),
+            map_sha256=hashlib.sha256(b"baseline-map").hexdigest(),
+            hex_sha256=hashlib.sha256(b"baseline-hex").hexdigest(),
+            manifest_sha256=lr.record_digest(self.manifest),
+        )
 
     def _build_hooks(
         self,
@@ -895,6 +913,177 @@ class LayoutPipelineTests(unittest.TestCase):
         )
         from_log = at.load_peak_frames_from_profile(log_path)
         self.assertEqual(from_log["ForkFest"], (497, 498))
+
+    def test_observations_and_peaks_from_hardware_runs_validates_unicorn_trace(self) -> None:
+        slot = lq.SlotCapture(
+            effect="ForkFest",
+            slot_index=0,
+            observed_predecessor="boot",
+            segment=0,
+            rpm=480,
+            mode="standalone",
+            setup_us=7_500,
+            margin_us=55_000,
+            frames_by_number={2: 41_000, 497: 53_100, 498: 54_596},
+            spills=0,
+        )
+        run = lq.HardwareRun(
+            source_sha="abc123",
+            hex_sha256="f" * 64,
+            slots=(slot,),
+            port="COM3",
+            board_serial="6362410",
+        )
+        obs_map, peak_map = lp._observations_and_peaks_from_runs([run])
+        self.assertEqual(peak_map["ForkFest"], (497, 498))
+        self.assertEqual(obs_map["ForkFest:s0"]["source"], "teensy40_hardware")
+        self.assertEqual(obs_map["ForkFest:s0"]["frames"]["498"]["anchor_us"], 54596.0)
+
+        base = self.workloads[0].trace
+        assert base is not None
+        hypo = lr.TraceRecord(
+            diagnostic_image_sha256=base.diagnostic_image_sha256,
+            workload_id="ForkFest:s0",
+            evidence_level="ordered",
+            sampling_method="unicorn_cortex_m7_block",
+            rate_hz=600_000_000,
+            lost_events=lr.LostEvents(),
+            symbols=base.symbols,
+            spans=(),
+            device_validated=False,
+            has_device_observation=False,
+            simulator_self_check_only=False,
+            control_flow_matched=False,
+            render_output_matched=False,
+            unknowns=("hypothetical_stream",),
+            windows=(lr.FrameTraceWindow(frame=498, runs=base.windows[0].runs),),
+            trace_source="armv7em_emulator",
+        )
+        validated = at.validate_ordered_trace_against_device(hypo, obs_map["ForkFest:s0"])
+        self.assertEqual(validated.status, "validated")
+        self.assertTrue(validated.trace.device_validated)
+        self.assertEqual(validated.trace.windows[0].anchor_us, 54596.0)
+
+    def test_default_relink_finalist_sets_recipe_env_and_preserves_baseline(self) -> None:
+        baseline_before = lp.SHIPPING_BASELINE_RECIPE.read_bytes()
+        fake_repo = self.tmp / "repo"
+        pio_build = fake_repo / ".pio" / "build" / "phantasm"
+        (pio_build / "hot_layout").mkdir(parents=True)
+        for name, data in (
+            ("firmware.elf", b"ELF-CAND"),
+            ("firmware.hex", b"HEX-CAND"),
+            ("firmware.map", b"MAP-CAND"),
+        ):
+            (pio_build / name).write_bytes(data)
+        (pio_build / "hot_layout" / "manifest.json").write_text(
+            json.dumps(self.manifest), encoding="utf-8"
+        )
+
+        ba = lp.BuildAuditResult(
+            image_dir=self.tmp / "base_img",
+            image_record=self.ref_image,
+            manifest=self.manifest,
+        )
+        state_dir = self.tmp / "state_relink"
+        seen_env: dict[str, str] = {}
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            seen_env.update(kwargs.get("env", {}))
+            # Recreate firmware.elf since _default_relink_finalist deletes it before pio run.
+            (pio_build / "firmware.elf").write_bytes(b"ELF-CAND")
+            return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+        with mock.patch("layout_pipeline.subprocess.run", side_effect=fake_run):
+            art = lp._default_relink_finalist(
+                "cand-01",
+                {"schema": 1, "blocks": []},
+                ba,
+                state_dir,
+                "arm-none-eabi-gcc",
+                fake_repo,
+            )
+
+        self.assertTrue(art.hot_layout_passed)
+        self.assertTrue(seen_env["HS_HOT_LAYOUT_RECIPE"].endswith("recipe.json"))
+        self.assertIsNotNone(art.image_dir)
+        assert art.image_dir is not None
+        self.assertTrue((art.image_dir / "firmware.hex").is_file())
+        self.assertEqual(lp.SHIPPING_BASELINE_RECIPE.read_bytes(), baseline_before)
+
+        # Failed gate relink returns hot_layout_passed=False cleanly.
+        def fake_fail(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="gate failed")
+
+        with mock.patch("layout_pipeline.subprocess.run", side_effect=fake_fail):
+            bad = lp._default_relink_finalist(
+                "cand-fail",
+                {"schema": 1, "blocks": []},
+                ba,
+                state_dir,
+                "arm-none-eabi-gcc",
+                fake_repo,
+            )
+        self.assertFalse(bad.hot_layout_passed)
+
+    def test_default_measure_workload_pins_candidate_image_and_port(self) -> None:
+        state_dir = self.tmp / "state_measure"
+        cand_img = state_dir / "relinks" / "cand-01" / "image"
+        cand_img.mkdir(parents=True)
+        for name, blob in (
+            ("firmware.elf", b"ELF1"),
+            ("firmware.hex", b"HEX1"),
+            ("firmware.map", b"MAP1"),
+        ):
+            (cand_img / name).write_bytes(blob)
+
+        ba = lp.BuildAuditResult(
+            image_dir=self.tmp / "base_img",
+            image_record=self.ref_image,
+            manifest=self.manifest,
+        )
+        finalist = lq.ShortlistFinalist(
+            candidate_id="cand-01",
+            hex_sha256=hashlib.sha256(b"HEX1").hexdigest(),
+            affected_workloads=("ForkFest:s0",),
+            predicted_headroom_us={"ForkFest:s0": 5000.0},
+        )
+        workload = lq.ProtectedWorkload(
+            workload_id="ForkFest:s0",
+            effect="ForkFest",
+            slot_index=0,
+            required_predecessor="boot",
+        )
+        seen_env: dict[str, str] = {}
+        fake_hw_run = lq.HardwareRun(
+            source_sha=self.ref_image.source_commit,
+            hex_sha256=finalist.hex_sha256,
+            slots=(_make_slot("ForkFest", 0, "boot", 54_000),),
+            port="COM3",
+            board_serial="6362410",
+        )
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            seen_env.update(kwargs.get("env", {}))
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with (
+            mock.patch("layout_pipeline.subprocess.run", side_effect=fake_run),
+            mock.patch("layout_pipeline.lq.parse_hardware_capture", return_value=fake_hw_run),
+        ):
+            runs = lp._default_measure_workload(
+                finalist,
+                workload,
+                ba,
+                state_dir,
+                port="COM3",
+                repo_root=TOOLS.parent,
+                roster=("ForkFest", "AshCloud"),
+            )
+
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(seen_env["HS_TEENSY_PORT"], "COM3")
+        self.assertEqual(seen_env["HS_PROFILE_EXPECTED_HEX"], finalist.hex_sha256)
+        self.assertIn("cand-01", seen_env["HS_PROFILE_PINNED_IMAGE"])
 
 
 if __name__ == "__main__":

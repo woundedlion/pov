@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from typing import Any
@@ -24,6 +25,7 @@ import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
 import layout_search as ls
+import qualify_phantasm as qp
 
 TOOLS_DIR = Path(__file__).resolve().parent
 
@@ -460,39 +462,305 @@ def _default_load_reference_state(
     return ls.build_reference_state(program, symbols, effects, alignments)
 
 
+def _build_meta_from_image(
+    image_dir: Path,
+    image_record: lr.ImageRecord,
+    *,
+    key: str,
+) -> dict[str, str]:
+    return {
+        "key": key,
+        "commit": image_record.source_commit,
+        "tree": image_record.source_tree,
+        "hex_sha256": image_record.hex_sha256,
+        "elf_sha256": image_record.elf_sha256,
+        "map_sha256": image_record.map_sha256,
+        "image_dir": str(image_dir),
+    }
+
+
+def _find_matching_sweep_logs(
+    directory: Path,
+    expected_hex_sha256: str,
+    roster: Sequence[str],
+) -> list[lq.HardwareRun]:
+    if not directory.is_dir():
+        return []
+    runs: list[lq.HardwareRun] = []
+    for log_path in sorted(directory.glob("full-sweep-*.log")):
+        if log_path.name.endswith(".run.log"):
+            continue
+        try:
+            run = lq.parse_hardware_capture(log_path, roster, run_order=len(runs) + 1)
+        except Exception:
+            continue
+        if run.hex_sha256 == expected_hex_sha256:
+            runs.append(run)
+    return runs
+
+
+def _observations_and_peaks_from_runs(
+    runs: Sequence[lq.HardwareRun],
+) -> tuple[dict[str, dict[str, Any]], dict[str, tuple[int, ...]]]:
+    """Derive per-effect hardware DeviceWorkloadObservations and peak frames."""
+    obs_map: dict[str, dict[str, Any]] = {}
+    peak_map: dict[str, tuple[int, ...]] = {}
+    for run in runs:
+        for slot in run.slots:
+            if not slot.frames_by_number:
+                continue
+            frames_obs = {
+                str(f_num): {"anchor_us": float(draw_us)}
+                for f_num, draw_us in slot.frames_by_number.items()
+            }
+            wl_id = f"{slot.effect}:s{slot.segment}"
+            entry = {
+                "source": "teensy40_hardware",
+                "frames": frames_obs,
+            }
+            obs_map[wl_id] = entry
+            obs_map[slot.effect] = entry
+            peak_frame = max(slot.frames_by_number.items(), key=lambda kv: kv[1])[0]
+            peaks = {peak_frame}
+            if peak_frame > 2:
+                peaks.add(peak_frame - 1)
+            peak_map[slot.effect] = tuple(sorted(peaks))
+    return obs_map, peak_map
+
+
+def _default_baseline_runs(
+    build_audit: BuildAuditResult,
+    state_dir: Path,
+    ports: tuple[str, str],
+    roster: Sequence[str],
+    *,
+    profile_path: Path | None = None,
+) -> list[lq.HardwareRun]:
+    """Reuse or capture paired baseline sweeps for the current shipping image."""
+    expected_hex = build_audit.image_record.hex_sha256
+    baseline_dir = state_dir / "baseline_capture"
+
+    # 1. Reuse already-checkpointed baseline capture for this exact HEX.
+    cached = _find_matching_sweep_logs(baseline_dir, expected_hex, roster)
+    if cached:
+        return cached
+
+    # 2. Reuse --profile if it is a matching-HEX sweep directory or serial log.
+    if profile_path is not None:
+        if profile_path.is_dir():
+            matched = _find_matching_sweep_logs(profile_path, expected_hex, roster)
+            if matched:
+                return matched
+        elif profile_path.is_file() and profile_path.suffix.lower() != ".csv":
+            try:
+                run = lq.parse_hardware_capture(profile_path, roster, run_order=1)
+                if run.hex_sha256 == expected_hex:
+                    return [run]
+            except Exception:
+                pass
+
+    # 3. Capture a fresh paired baseline sweep on both boards.
+    build_meta = _build_meta_from_image(
+        build_audit.image_dir,
+        build_audit.image_record,
+        key=f"baseline-{expected_hex[:12]}",
+    )
+    qp.run_pair(
+        baseline_dir,
+        list(ports),
+        build_audit.image_dir,
+        build_meta,
+        build_audit.image_record.source_commit,
+        dry_run=False,
+    )
+    return _find_matching_sweep_logs(baseline_dir, expected_hex, roster)
+
+
 def _default_relink_finalist(
     candidate_id: str,
     recipe: Mapping[str, Any],
     build_audit: BuildAuditResult,
     state_dir: Path,
     compiler: str,
+    repo_root: Path,
 ) -> RelinkArtifact:
     relink_dir = state_dir / "relinks" / candidate_id
+    image_out = relink_dir / "image"
     relink_dir.mkdir(parents=True, exist_ok=True)
+    image_out.mkdir(parents=True, exist_ok=True)
     recipe_path = relink_dir / "recipe.json"
-    plan_out = relink_dir / "plan.ld"
     _atomic_write_json(recipe_path, recipe)
-    subprocess.run(
-        [
-            sys.executable,
-            str(TOOLS_DIR / "hot_layout.py"),
-            "plan",
-            "--elf",
-            str(build_audit.image_dir / "firmware.elf"),
-            "--map",
-            str(build_audit.image_dir / "firmware.map"),
-            "--compiler",
-            compiler,
-            "--recipe",
-            str(recipe_path),
-            "--output",
-            str(plan_out),
-        ],
-        check=True,
+
+    pio_build = repo_root / ".pio" / "build" / "phantasm"
+    pio_elf = pio_build / "firmware.elf"
+    if pio_elf.exists():
+        pio_elf.unlink()
+
+    env = os.environ.copy()
+    env["HS_HOT_LAYOUT_RECIPE"] = str(recipe_path.resolve())
+    proc = subprocess.run(
+        ["pio", "run", "-e", "phantasm"],
+        cwd=str(repo_root),
+        env=env,
+        capture_output=True,
+        text=True,
     )
-    raise RuntimeError(
-        f"relink_finalists requires a relink_fn or PlatformIO relink integration for {candidate_id}; "
-        f"linker fragment staged at {plan_out}"
+    (relink_dir / "relink.log").write_text(
+        (proc.stdout or "") + "\n" + (proc.stderr or ""),
+        encoding="utf-8",
+    )
+    if proc.returncode != 0:
+        return RelinkArtifact(
+            finalist_image=build_audit.image_record,
+            finalist_manifest=build_audit.manifest,
+            image_dir=image_out,
+            hot_layout_passed=False,
+            memory_gates_passed=False,
+            numerical_gates_passed=True,
+        )
+
+    for fname in ("firmware.elf", "firmware.hex", "firmware.map"):
+        src = pio_build / fname
+        if not src.is_file():
+            raise RuntimeError(f"PlatformIO relink for {candidate_id} did not produce {src}")
+        shutil.copy2(src, image_out / fname)
+
+    manifest_src = pio_build / "hot_layout" / "manifest.json"
+    if manifest_src.is_file():
+        shutil.copy2(manifest_src, image_out / "manifest.json")
+        finalist_manifest = _load_json(image_out / "manifest.json")
+    else:
+        manifest_dst = image_out / "manifest.json"
+        hl.check(
+            hl.Toolchain.beside(compiler),
+            str(image_out / "firmware.elf"),
+            str(image_out / "firmware.map"),
+            hl.roster(str(repo_root)),
+            hl.phantasm_playlist(str(repo_root)),
+            "phantasm",
+            audit=layout_audit.record_at(str(manifest_dst)),
+        )
+        finalist_manifest = _load_json(manifest_dst)
+
+    finalist_image = lr.ImageRecord(
+        source_tree=build_audit.image_record.source_tree,
+        source_commit=build_audit.image_record.source_commit,
+        toolchain=compiler,
+        flags=build_audit.image_record.flags,
+        object_digests={
+            sel: str(ent["sha256"])
+            for sel, ent in finalist_manifest.get("inputs", {}).items()
+            if ent.get("sha256")
+        },
+        playlist=tuple(str(e) for e in finalist_manifest["playlist"]),
+        recipe=dict(recipe),
+        recipe_status="applied",
+        elf_sha256=_file_sha256(image_out / "firmware.elf"),
+        map_sha256=_file_sha256(image_out / "firmware.map"),
+        hex_sha256=_file_sha256(image_out / "firmware.hex"),
+        manifest_sha256=lr.record_digest(finalist_manifest),
+    )
+    return RelinkArtifact(
+        finalist_image=finalist_image,
+        finalist_manifest=finalist_manifest,
+        image_dir=image_out,
+        hot_layout_passed=True,
+        memory_gates_passed=True,
+        numerical_gates_passed=True,
+    )
+
+
+def _default_measure_workload(
+    finalist: lq.ShortlistFinalist,
+    workload: lq.ProtectedWorkload,
+    build_audit: BuildAuditResult,
+    state_dir: Path,
+    *,
+    port: str,
+    repo_root: Path,
+    roster: Sequence[str],
+) -> tuple[lq.HardwareRun, ...]:
+    """Capture one pinned-image workload slot on a real Teensy via `profile_one.sh`."""
+    image_dir = state_dir / "relinks" / finalist.candidate_id / "image"
+    if not (image_dir / "firmware.hex").is_file():
+        raise RuntimeError(f"missing relinked image for {finalist.candidate_id} at {image_dir}")
+
+    captures_dir = state_dir / "captures"
+    captures_dir.mkdir(parents=True, exist_ok=True)
+    log_path = captures_dir / f"{finalist.candidate_id}_{workload.effect}_s{workload.slot_index}.log"
+    run_log = log_path.with_suffix(".run.log")
+
+    env = os.environ.copy()
+    env.update(
+        HS_TEENSY_PORT=port,
+        HS_PROFILE_TREE=repo_root.as_posix(),
+        HS_PROFILE_OUT=log_path.as_posix(),
+        HS_PROFILE_PINNED_IMAGE=image_dir.as_posix(),
+        HS_PROFILE_PINNED_KEY=f"cand-{finalist.candidate_id}",
+        HS_PROFILE_PINNED_SOURCE=build_audit.image_record.source_commit,
+        HS_PROFILE_EXPECTED_HEX=_file_sha256(image_dir / "firmware.hex"),
+        HS_PROFILE_EXPECTED_ELF=_file_sha256(image_dir / "firmware.elf"),
+        HS_PROFILE_EXPECTED_MAP=_file_sha256(image_dir / "firmware.map"),
+    )
+    cmd = [
+        "bash",
+        "tools/profile_one.sh",
+        "--slots",
+        "1",
+        "--segment",
+        str(workload.segment),
+        workload.effect,
+    ]
+    with run_log.open("wb") as receipt:
+        subprocess.run(cmd, cwd=str(repo_root), env=env, stdout=receipt, stderr=subprocess.STDOUT, check=True)
+    run = lq.parse_hardware_capture(log_path, roster, run_order=1)
+    return (run,)
+
+
+def _default_qualify(
+    challenge: lq.FrozenChallenge,
+    winner_id: str,
+    build_audit: BuildAuditResult,
+    state_dir: Path,
+    evidence_dir: Path,
+    ports: tuple[str, str],
+    roster: Sequence[str],
+    *,
+    profile_path: Path | None = None,
+) -> QualificationArtifact:
+    """Run fresh two-board acceptance for the winning finalist via `qualify_phantasm.py`."""
+    winner_image_dir = state_dir / "relinks" / winner_id / "image"
+    if not (winner_image_dir / "firmware.hex").is_file():
+        raise RuntimeError(f"missing winning finalist image at {winner_image_dir}")
+    winner_meta = {
+        "key": f"winner-{winner_id}",
+        "commit": challenge.source_commit,
+        "tree": challenge.source_tree,
+        "hex_sha256": _file_sha256(winner_image_dir / "firmware.hex"),
+        "elf_sha256": _file_sha256(winner_image_dir / "firmware.elf"),
+        "map_sha256": _file_sha256(winner_image_dir / "firmware.map"),
+    }
+    qp.run_pair(
+        evidence_dir,
+        list(ports),
+        winner_image_dir,
+        winner_meta,
+        challenge.source_commit,
+        dry_run=False,
+    )
+    cand_runs = tuple(_find_matching_sweep_logs(evidence_dir, winner_meta["hex_sha256"], roster))
+    baseline_runs = _default_baseline_runs(
+        build_audit,
+        state_dir,
+        ports,
+        roster,
+        profile_path=profile_path,
+    )
+    return QualificationArtifact(
+        evidence_dir=evidence_dir,
+        build_meta=winner_meta,
+        candidate_runs=cand_runs,
+        control_runs={"reference": baseline_runs},
     )
 
 
@@ -838,6 +1106,25 @@ def run_pipeline(
             device_obs_map: dict[str, Any] = {}
             if config.device_observations_path is not None:
                 device_obs_map = _load_json(config.device_observations_path)
+            elif (
+                not config.dry_run
+                and active_hooks.trace_effect_fn is None
+                and (build_audit.image_dir / "firmware.hex").is_file()
+            ):
+                # Capture (or reuse) a paired baseline sweep on connected boards so
+                # Stage 3 validates Unicorn traces with real Teensy hardware anchors
+                # and discovers exact peak frames on the current shipping HEX.
+                baseline_runs = _default_baseline_runs(
+                    build_audit,
+                    state_dir,
+                    config.ports,
+                    roster,
+                    profile_path=config.profile_path,
+                )
+                hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs)
+                device_obs_map.update(hw_obs)
+                for eff_name, pframes in hw_peaks.items():
+                    peak_frames_by_effect.setdefault(eff_name, pframes)
 
             traced_effects: dict[str, dict[str, Any]] = dict(st3.get("traced_effects", {}))
             st3["traced_effects"] = traced_effects
@@ -1135,7 +1422,7 @@ def run_pipeline(
                 art = active_hooks.relink_fn(cand_id, recipe, build_audit, state_dir)
             else:
                 art = _default_relink_finalist(
-                    cand_id, recipe, build_audit, state_dir, config.compiler
+                    cand_id, recipe, build_audit, state_dir, config.compiler, config.repo_root
                 )
 
             ver = ls.verify_relinked_finalist(
@@ -1231,11 +1518,27 @@ def run_pipeline(
                 for run in runs:
                     ledger.register_run(run)
             _save_capture_ledger(ledger_path, ledger)
+        else:
+            baseline_runs = _default_baseline_runs(
+                build_audit,
+                state_dir,
+                config.ports,
+                roster,
+                profile_path=config.profile_path,
+            )
+            if baseline_runs:
+                control_runs["reference"] = list(baseline_runs)
+                for run in baseline_runs:
+                    ledger.register_run(run)
+                _save_capture_ledger(ledger_path, ledger)
+
+        measure_seq = 0
 
         def checkpointed_provider(
             finalist: lq.ShortlistFinalist,
             workload: lq.ProtectedWorkload,
         ) -> tuple[list[lq.HardwareRun], dict[str, list[lq.HardwareRun]]]:
+            nonlocal measure_seq
             cap_key = f"{finalist.candidate_id}::{workload.workload_id}"
             if cap_key in saved_captures:
                 rec = saved_captures[cap_key]
@@ -1246,11 +1549,20 @@ def run_pipeline(
                 }
                 return cached_cand, cached_ctrl
 
-            if active_hooks.measure_workload_fn is None:
-                raise RuntimeError(
-                    f"device_select requires measure_workload_fn or connected boards for {cap_key}"
+            if active_hooks.measure_workload_fn is not None:
+                provided = active_hooks.measure_workload_fn(finalist, workload, build_audit, state_dir)
+            else:
+                port = config.ports[measure_seq % len(config.ports)]
+                measure_seq += 1
+                provided = _default_measure_workload(
+                    finalist,
+                    workload,
+                    build_audit,
+                    state_dir,
+                    port=port,
+                    repo_root=config.repo_root,
+                    roster=roster,
                 )
-            provided = active_hooks.measure_workload_fn(finalist, workload, build_audit, state_dir)
             if isinstance(provided, tuple) and len(provided) == 2 and isinstance(provided[1], Mapping):
                 cand_runs = list(provided[0])
                 extra_ctrl = {str(k): list(v) for k, v in provided[1].items()}
@@ -1394,30 +1706,24 @@ def run_pipeline(
         attempt_num = int(st7.get("attempt_count", 0)) + 1
         st7["attempt_count"] = attempt_num
         evidence_dir = state_dir / "acceptance" / f"attempt_{attempt_num:02d}"
-        evidence_dir.mkdir(parents=True, exist_ok=True)
+        evidence_dir.parent.mkdir(parents=True, exist_ok=True)
         save_cp()
 
         if active_hooks.qualify_fn is not None:
+            evidence_dir.mkdir(parents=True, exist_ok=True)
             qual_art = active_hooks.qualify_fn(
                 challenge, build_audit, evidence_dir, config.ports, config.dry_run
             )
         else:
-            subprocess.run(
-                [
-                    sys.executable,
-                    str(TOOLS_DIR / "qualify_phantasm.py"),
-                    "run",
-                    "--ports",
-                    config.ports[0],
-                    config.ports[1],
-                    "--out",
-                    str(evidence_dir),
-                ],
-                cwd=str(config.repo_root),
-                check=True,
-            )
-            raise RuntimeError(
-                f"qualify_phantasm completed in {evidence_dir}; supply qualify_fn to bind controls"
+            qual_art = _default_qualify(
+                challenge,
+                winner_finalist.candidate_id,
+                build_audit,
+                state_dir,
+                evidence_dir,
+                config.ports,
+                roster,
+                profile_path=config.profile_path,
             )
 
         reg_report = lq.evaluate_candidate_against_controls(
