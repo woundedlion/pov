@@ -624,14 +624,13 @@ def _collect_object_digests(
     pio_build: Path,
     manifest: Mapping[str, Any],
 ) -> dict[str, str]:
-    """Hash pre-link `.o`/`.a` build artifacts so relinking does not churn on relocated ELF bytes."""
+    """Hash pre-link `.o` object files so relinking does not churn on ELF relocations or `.a` timestamps."""
     if pio_build.is_dir():
         digests: dict[str, str] = {}
-        for ext in ("*.o", "*.a"):
-            for obj in sorted(pio_build.rglob(ext)):
-                if obj.is_file():
-                    rel = obj.relative_to(pio_build).as_posix()
-                    digests[rel] = _file_sha256(obj)
+        for obj in sorted(pio_build.rglob("*.o")):
+            if obj.is_file():
+                rel = obj.relative_to(pio_build).as_posix()
+                digests[rel] = _file_sha256(obj)
         if digests:
             return digests
     return {
