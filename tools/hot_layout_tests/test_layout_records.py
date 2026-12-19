@@ -157,6 +157,22 @@ class RecordIdentityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             lr.ModelRecord(sequential_refill_cost_us=(0.30, 0.20))
 
+    def test_microbenchmark_only_costs_need_held_out_calibration(self):
+        """A measured point cost remains provisional before held-out validation."""
+        model = lr.ModelRecord(
+            refill_cost_measured=True,
+            nonsequential_refill_cost_us=(0.8, 0.8),
+            calibration_report={"microbenchmark_only": True},
+        )
+        self.assertFalse(model.calibrated)
+        self.assertAlmostEqual(model.cost_for_delta(10, sequential=False), 10)
+        self.assertAlmostEqual(model.cost_for_delta(-10, sequential=False), -6)
+        data = model.to_dict()
+        data["calibration_report"]["held_out_workloads"] = ["ForkFest"]
+        calibrated = lr.ModelRecord.from_dict(data)
+        self.assertTrue(calibrated.calibrated)
+        self.assertAlmostEqual(calibrated.cost_for_delta(-10, sequential=False), -8)
+
     def test_trial_record_roundtrip_and_validation(self):
         model = lr.ModelRecord(
             replacement_policy="lru",

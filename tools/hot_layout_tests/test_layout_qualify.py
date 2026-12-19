@@ -1226,6 +1226,28 @@ class DeviceShortlistSelectionTests(unittest.TestCase):
         self.assertEqual(result.winner_min_headroom_us, 3_200)
         self.assertFalse(result.retain_incumbent)
 
+    def test_device_shortlist_honors_headroom_objective(self) -> None:
+        """Measured headroom gains across workloads can outweigh a lower minimum."""
+        finalists = [
+            lq.ShortlistFinalist(name, name * 64, ("w_tight", "w_mid"))
+            for name in ("a", "b")
+        ]
+        captures = {}
+        for name, tight, mid in (("a", 57_000, 55_000), ("b", 57_100, 53_000)):
+            for workload, peak in ((self.w_tight, tight), (self.w_mid, mid)):
+                slot = make_slot(
+                    workload.effect, workload.slot_index, workload.required_predecessor,
+                    end_frame=967, default_us=peak,
+                )
+                captures[name, workload.workload_id] = [make_run([slot], hex_char=name)]
+        for objective, winner in (("max_min", "a"), ("headroom_value", "b")):
+            result = lq.evaluate_device_shortlist(
+                self.policy, finalists, control_runs=self.controls,
+                capture_ledger=lq.CaptureLedger(), candidate_runs_by_workload=captures,
+                objective=objective,
+            )
+            self.assertEqual(result.winner_id, winner)
+
     def test_shortlist_holds_unknown_owner_candidate_until_measured_and_enforces_budget(self) -> None:
         finalist = lq.ShortlistFinalist(
             candidate_id="cand-unknown",

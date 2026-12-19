@@ -1564,6 +1564,15 @@ def transfer_trace(
     )
 
 
+def refill_cost_bounds(
+    low: float, high: float, *, calibrated: bool
+) -> tuple[float, float]:
+    """Expand provisional point costs into removal and addition rates in microseconds."""
+    if not calibrated and low == high:
+        return 0.75 * low, 1.25 * high
+    return low, high
+
+
 @dataclass(frozen=True)
 class ModelRecord:
     """Cache replacement policy and flash refill cost model parameters."""
@@ -1601,12 +1610,19 @@ class ModelRecord:
                 self, "calibration_report", copy.deepcopy(dict(self.calibration_report))
             )
 
+    @property
+    def calibrated(self) -> bool:
+        """Whether the measured costs apply to whole-image predictions."""
+        report = self.calibration_report or {}
+        return self.refill_cost_measured and (
+            not report.get("microbenchmark_only", False) or bool(report.get("held_out_workloads"))
+        )
+
     def cost_for_delta(self, delta_refills: int, *, sequential: bool) -> float:
         delta = _require_int(delta_refills, "delta_refills")
         _require_bool(sequential, "sequential")
-        low_us, high_us = (
-            self.sequential_refill_cost_us if sequential else self.nonsequential_refill_cost_us
-        )
+        costs = self.sequential_refill_cost_us if sequential else self.nonsequential_refill_cost_us
+        low_us, high_us = refill_cost_bounds(*costs, calibrated=self.calibrated)
         if delta > 0:
             return high_us * delta
         if delta < 0:
@@ -1614,7 +1630,10 @@ class ModelRecord:
         return 0.0
 
     def upper_refill_cost_us(self) -> float:
-        return max(self.sequential_refill_cost_us[1], self.nonsequential_refill_cost_us[1])
+        return max(
+            self.cost_for_delta(1, sequential=True),
+            self.cost_for_delta(1, sequential=False),
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {

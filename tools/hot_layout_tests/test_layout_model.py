@@ -495,6 +495,89 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         self.assertFalse(bool(hold_bad))
         self.assertGreater(len(hold_bad.failing_assumptions), 0)
 
+    def test_assumptions_use_the_active_objective_and_per_control_allowances(self) -> None:
+        """A measured gain near the live limit can justify spending abundant headroom."""
+        ref = {
+            name: (FLASH_BASE + idx * lm.CACHE_WAY_BYTES, 32)
+            for idx, name in enumerate("abcdef")
+        }
+        cand = dict(ref)
+        cand["c"] = (cand["c"][0] + 32, 32)
+        ref["f"] = (ref["f"][0] + 32, 32)
+        gain = [lm.ByteRunSpan(name, 0, 4) for name in "abc"]
+        loss = [lm.ByteRunSpan(name, 0, 4) for name in "def"]
+        costs = dict(
+            seq_cost_us=100 / 3, nonseq_cost_us=100 / 3, refill_cost_measured=True,
+            policy_measured=True, measured_policy="round_robin", initial_states=("cold",),
+        )
+        workloads = {
+            "tight": lm.WorkloadAssumptionSpec(gain * 11, 59_000),
+            "fast": lm.WorkloadAssumptionSpec(loss * 101, 25_000),
+        }
+        report = lm.candidate_holds_across_assumptions(
+            workloads, ref, cand, objective="headroom_value", **costs
+        )
+        self.assertTrue(report, report.failing_assumptions)
+        self.assertAlmostEqual(report.min_headroom_by_assumption[("round_robin", "cold")], 2_000)
+        workloads["fast"] = lm.WorkloadAssumptionSpec(
+            loss * 101, 25_000,
+            allowance_us={"reference": 30_000, "fixed_baseline": 10_000},
+            control_peaks_us={"fixed_baseline": 24_900},
+        )
+        report = lm.candidate_holds_across_assumptions(
+            workloads, ref, cand, objective="headroom_value", **costs
+        )
+        self.assertIn("fixed_baseline", report.failing_assumptions[0])
+
+        workloads = {
+            "tight": lm.WorkloadAssumptionSpec(loss * 2, 59_000),
+            "fast": lm.WorkloadAssumptionSpec(gain * 21, 48_000),
+        }
+        for objective, holds in (("headroom_value", True), ("max_min", False)):
+            report = lm.candidate_holds_across_assumptions(
+                workloads, ref, cand, objective=objective, **costs
+            )
+            self.assertEqual(report.holds, holds, report.failing_assumptions)
+
+    def test_assumption_checks_account_for_peak_frame_changes(self) -> None:
+        """A previously faster frame can become the limiting frame."""
+        ref = {
+            name: (FLASH_BASE + idx * lm.CACHE_WAY_BYTES, 32)
+            for idx, name in enumerate("abc")
+        }
+        cand = dict(ref)
+        ref["c"] = (ref["c"][0] + 32, 32)
+        runs = [lm.ByteRunSpan(name, 0, 4) for name in "abc"]
+        workload = lm.WorkloadAssumptionSpec(windows=((runs, 58_000), (runs * 2, 57_900)))
+        report = lm.candidate_holds_across_assumptions(
+            {"tight": workload}, ref, cand, objective="headroom_value",
+            policy_measured=True, measured_policy="round_robin", calibrated=False,
+            seq_cost_us=80, nonseq_cost_us=80,
+        )
+        self.assertEqual(len(report.checked_assumptions), 3)
+        self.assertEqual(report.min_headroom_by_assumption[("round_robin", "cold")], 1_800)
+        self.assertIn("+200.00 us vs reference exceeds allowance 150.00 us", report.failing_assumptions[0])
+
+    def test_peak_allowance_and_safe_ceiling_apply_across_assumptions(self) -> None:
+        """Neither nonpeak frame gains nor gains elsewhere waive peak constraints."""
+        pred = lm.predict_workload_headroom(
+            [lm.FrameRefillDelta(0, 42_000, 0, 3000, 0, 0),
+             lm.FrameRefillDelta(1, 58_000, 0, 0, 0, 200)],
+            calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
+        )
+        self.assertEqual(pred.predicted_delta_vs_anchor_us, 200)
+        fast = lm.predict_workload_headroom(
+            [lm.FrameRefillDelta(0, 25_000, 0, 0, 0, 30_200)],
+            calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
+        )
+        report = lm.check_assumption_predictions(
+            {("lru", "cold"): {"tight": pred, "fast": fast}},
+            {"tight": lm.WorkloadAssumptionSpec(), "fast": lm.WorkloadAssumptionSpec()},
+            objective="headroom_value",
+        )
+        self.assertIn("exceeds allowance 150.00 us", report.failing_assumptions[0])
+        self.assertIn("exceeds allowance 30000.00 us", report.failing_assumptions[1])
+
     def test_provisional_headroom_applies_upper_to_added_and_lower_to_removed_and_keeps_untraced_peak(
         self,
     ) -> None:
@@ -798,6 +881,25 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
             [r.candidate_id for r in report.ranked],
             ["cand_small_move", "cand_large_move", "reference"],
         )
+
+    def test_unreciped_reference_must_preserve_incumbent_allowances(self) -> None:
+        """A reference that drops a useful incumbent placement can be inadmissible."""
+        candidates = [
+            lm.CandidateLayout(
+                name,
+                {"Knotwork": lm.WorkloadEvaluation(
+                    "ordered", predicted_peak_u_us=peak, anchor_peak_us=56_000,
+                )},
+            )
+            for name, peak in (("reference", 62_920), ("incumbent", 56_000), ("challenger", 60_100))
+        ]
+        report = lm.rank_candidates(candidates, objective="headroom_value")
+        self.assertEqual(report.ranked[0].candidate_id, "incumbent")
+        self.assertTrue(report.ranked[0].admissible)
+        for item in report.ranked[1:]:
+            self.assertFalse(item.admissible)
+            self.assertTrue(any("live limit" in reason for reason in item.inadmissible_reasons))
+            self.assertTrue(any("allowance" in reason for reason in item.inadmissible_reasons))
 
     def test_headroom_value_objective_values_tight_headroom_above_abundant_headroom(self) -> None:
         reference = lm.CandidateLayout(

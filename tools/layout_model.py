@@ -12,6 +12,7 @@ import math
 from typing import Any, NamedTuple
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAY_BYTES, CACHE_WAYS
+from layout_records import refill_cost_bounds
 from teensy_memory import MEMORY_MAP, region_for_address
 
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
@@ -86,10 +87,12 @@ __all__ = [
     "WorkloadHeadroomPrediction",
     "calibrate_refill_costs_from_experiment",
     "candidate_holds_across_assumptions",
+    "check_assumption_predictions",
     "classify_trace_evidence",
     "compare_sampled_refill_rise",
     "compute_headroom_value",
     "compute_workload_floor",
+    "default_allowance_us",
     "evaluate_falsification",
     "extract_reuse_hyperedges",
     "fit_provisional_refill_costs",
@@ -1818,7 +1821,7 @@ def _normalize_cost_bounds(
         raise ValueError(f"invalid refill cost bounds ({low!r}, {high!r})")
     if calibrated and low != high:
         raise ValueError("calibrated refill cost must be a single point value")
-    return low, high
+    return refill_cost_bounds(low, high, calibrated=calibrated)
 
 
 def _unpack_frame_delta(item: object) -> tuple[float, int, int, int, int]:
@@ -1903,11 +1906,13 @@ def predict_workload_headroom(
 class WorkloadAssumptionSpec:
     """Trace runs, anchor peak, allowance, and optional warmup for assumption checks."""
 
-    runs: object
-    anchor_us: float
-    allowance_us: float = 0.0
+    runs: object = ()
+    anchor_us: float | None = None
+    allowance_us: Mapping[str, float] | float | None = None
     warmup_lines: tuple[int, ...] = ()
     untraced_anchor_peak_us: float | None = None
+    windows: tuple[tuple[object, float], ...] = ()
+    control_peaks_us: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -1923,6 +1928,63 @@ class AssumptionHoldReport:
         return self.holds
 
 
+def default_allowance_us(peak_us: float | None, *, objective: str = "headroom_value") -> int:
+    """Default maximum regression relative to one control peak in microseconds."""
+    if objective not in OBJECTIVES:
+        raise ValueError(f"unsupported objective {objective!r}")
+    if peak_us is None or peak_us >= 55_000:
+        return 150
+    margin = 55_000 - peak_us
+    if objective == "max_min":
+        return max(150, min(5000, round(0.25 * margin)))
+    return max(150, round(margin))
+
+
+def check_assumption_predictions(
+    predictions: Mapping[tuple[str, str], Mapping[str, WorkloadHeadroomPrediction]],
+    workloads: Mapping[str, Any],
+    *,
+    objective: str,
+) -> AssumptionHoldReport:
+    """Check each policy/state's full set of peak predictions against controls and the objective."""
+    if objective not in OBJECTIVES:
+        raise ValueError(f"unsupported objective {objective!r}")
+    if not predictions or not workloads:
+        raise ValueError("assumptions and workloads must be non-empty")
+    failures: list[str] = []
+    min_headrooms: dict[tuple[str, str], float] = {}
+    score = compute_headroom_value if objective == "headroom_value" else min
+    for (policy, state), by_workload in predictions.items():
+        if by_workload.keys() != workloads.keys():
+            raise ValueError(f"{policy}/{state}: incomplete workload predictions")
+        ref_headrooms: list[float] = []
+        cand_headrooms: list[float] = []
+        for workload_id, pred in by_workload.items():
+            spec = workloads[workload_id]
+            ev = WorkloadEvaluation.from_prediction(
+                pred,
+                allowances_us=getattr(spec, "allowances_us", getattr(spec, "allowance_us", None)),
+                control_peaks_us=getattr(spec, "control_peaks_us", None),
+            )
+            for violation in _check_control_allowances(workload_id, ev, pred.anchor_peak_us, objective):
+                failures.append(f"{policy}/{state}:{violation}")
+            ref_headrooms.append(QUALIFICATION_LIMIT_US - pred.anchor_peak_us)
+            cand_headrooms.append(pred.predicted_headroom_us)
+
+        min_headrooms[(policy, state)] = min(cand_headrooms)
+        cand_value, ref_value = score(cand_headrooms), score(ref_headrooms)
+        if cand_value < ref_value - 1e-9:
+            failures.append(
+                f"{policy}/{state}: {objective} {cand_value:.6f} < reference {ref_value:.6f}"
+            )
+    return AssumptionHoldReport(
+        holds=not failures,
+        checked_assumptions=tuple(predictions),
+        failing_assumptions=tuple(failures),
+        min_headroom_by_assumption=min_headrooms,
+    )
+
+
 def candidate_holds_across_assumptions(
     workloads: Mapping[str, WorkloadAssumptionSpec | Any],
     reference_placement: Mapping[str, tuple[int, int]],
@@ -1935,102 +1997,55 @@ def candidate_holds_across_assumptions(
     nonseq_cost_us: float | tuple[float, float] = (0.05, 0.25),
     policies: Sequence[str] = ("lru", "round_robin", "plru"),
     initial_states: Sequence[str] = ("cold", "warmup", "adversarial"),
+    objective: str = "max_min",
+    calibrated: bool | None = None,
 ) -> AssumptionHoldReport:
-    """Verify a candidate stays admissible and preserves min headroom across assumptions."""
-    if not workloads:
-        raise ValueError("workloads must be non-empty")
+    """Replay all workload windows and check controls and the objective under each assumption."""
+    calibrated = refill_cost_measured if calibrated is None else calibrated
     active_policies = (measured_policy,) if policy_measured else tuple(policies)
-    active_states = (
-        ("warmup",)
-        if (
-            policy_measured
-            and refill_cost_measured
-            and any(getattr(w, "warmup_lines", ()) for w in workloads.values())
-        )
-        else (("cold",) if (policy_measured and refill_cost_measured) else tuple(initial_states))
-    )
-
-    checked: list[tuple[str, str]] = []
-    failures: list[str] = []
-    min_headrooms: dict[tuple[str, str], float] = {}
-
+    predictions: dict[tuple[str, str], dict[str, WorkloadHeadroomPrediction]] = {}
+    has_warmup = any(getattr(spec, "warmup_lines", ()) for spec in workloads.values())
     for policy in active_policies:
-        for state in active_states:
-            if state == "warmup" and not any(
-                getattr(spec, "warmup_lines", ()) for spec in workloads.values()
-            ):
+        for state in initial_states:
+            if state == "warmup" and not has_warmup and (policy, "cold") in predictions:
+                predictions[(policy, state)] = predictions[(policy, "cold")]
                 continue
-            assumption = (policy, state)
-            checked.append(assumption)
-
-            ref_headrooms: list[float] = []
-            cand_headrooms: list[float] = []
-            for workload_id, spec in sorted(workloads.items()):
-                runs = getattr(spec, "runs")
-                anchor_us = float(getattr(spec, "anchor_us"))
-                allowance_us = float(getattr(spec, "allowance_us", 0.0))
-                warm = tuple(getattr(spec, "warmup_lines", ()))
-                untraced = getattr(spec, "untraced_anchor_peak_us", None)
-
-                ref_replay = full_replay_two_way(
-                    runs,
-                    reference_placement,
-                    policy=policy,
-                    warmup_lines=warm,
-                    initial_state=state,
-                )
-                cand_replay = incremental_replay_two_way(
-                    ref_replay,
-                    runs,
-                    candidate_placement,
-                )
-                pred = predict_workload_headroom(
-                    [
+            by_workload: dict[str, WorkloadHeadroomPrediction] = {}
+            for workload_id, spec in workloads.items():
+                windows = getattr(spec, "windows", ())
+                if not windows:
+                    if spec.anchor_us is None:
+                        raise ValueError(f"{workload_id}: missing anchor for assumption checks")
+                    windows = ((spec.runs, spec.anchor_us),)
+                deltas: list[FrameRefillDelta] = []
+                for frame, (runs, anchor_us) in enumerate(windows):
+                    ref = full_replay_two_way(
+                        runs,
+                        reference_placement,
+                        policy=policy,
+                        warmup_lines=getattr(spec, "warmup_lines", ()),
+                        initial_state=state,
+                    )
+                    cand = incremental_replay_two_way(ref, runs, candidate_placement)
+                    deltas.append(
                         FrameRefillDelta(
-                            frame=0,
+                            frame=frame,
                             anchor_us=anchor_us,
-                            anchor_seq_refills=ref_replay.sequential_refills,
-                            anchor_nonseq_refills=ref_replay.nonsequential_refills,
-                            candidate_seq_refills=cand_replay.sequential_refills,
-                            candidate_nonseq_refills=cand_replay.nonsequential_refills,
+                            anchor_seq_refills=ref.sequential_refills,
+                            anchor_nonseq_refills=ref.nonsequential_refills,
+                            candidate_seq_refills=cand.sequential_refills,
+                            candidate_nonseq_refills=cand.nonsequential_refills,
                         )
-                    ],
-                    calibrated=refill_cost_measured,
+                    )
+                by_workload[workload_id] = predict_workload_headroom(
+                    deltas,
+                    calibrated=calibrated,
                     seq_cost_us=seq_cost_us,
                     nonseq_cost_us=nonseq_cost_us,
-                    untraced_anchor_peak_us=untraced,
+                    untraced_anchor_peak_us=getattr(spec, "untraced_anchor_peak_us", None),
                 )
-                ref_peak = (
-                    max(anchor_us, untraced) if untraced is not None else anchor_us
-                )
-                ref_headrooms.append(QUALIFICATION_LIMIT_US - ref_peak)
-                cand_headrooms.append(pred.predicted_headroom_us)
-
-                if pred.predicted_delta_vs_anchor_us > allowance_us + 1e-9:
-                    failures.append(
-                        f"{policy}/{state}:{workload_id}: delta "
-                        f"{pred.predicted_delta_vs_anchor_us:.2f} us exceeds allowance {allowance_us:.2f} us"
-                    )
-                if pred.predicted_peak_u_us >= QUALIFICATION_LIMIT_US and ref_peak < QUALIFICATION_LIMIT_US:
-                    failures.append(
-                        f"{policy}/{state}:{workload_id}: predicted peak "
-                        f"{pred.predicted_peak_u_us:.2f} us reaches 60000 us limit"
-                    )
-
-            ref_min = min(ref_headrooms)
-            cand_min = min(cand_headrooms)
-            min_headrooms[assumption] = cand_min
-            if cand_min < ref_min - 1e-9:
-                failures.append(
-                    f"{policy}/{state}: min headroom {cand_min:.2f} us < reference {ref_min:.2f} us"
-                )
-
-    return AssumptionHoldReport(
-        holds=not failures,
-        checked_assumptions=tuple(checked),
-        failing_assumptions=tuple(failures),
-        min_headroom_by_assumption=min_headrooms,
-    )
+            predictions[(policy, state)] = by_workload
+    return check_assumption_predictions(predictions, workloads, objective=objective)
 
 
 # ---------------------------------------------------------------------------
@@ -2283,6 +2298,7 @@ def _check_control_allowances(
     workload: str,
     cand_ev: WorkloadEvaluation,
     ref_peak_us: float,
+    objective: str,
 ) -> list[str]:
     """Return any allowance or model-hold violation descriptions for `workload`."""
     assert cand_ev.predicted_peak_u_us is not None
@@ -2292,30 +2308,24 @@ def _check_control_allowances(
     if not cand_ev.holds_under_alternatives:
         violations.append(f"{workload}: fails alternative policy or initial-state hold")
 
-    if cand_u >= QUALIFICATION_LIMIT_US and ref_peak_us < QUALIFICATION_LIMIT_US:
+    controls = dict(cand_ev.control_peaks_us)
+    controls.setdefault(
+        "reference", cand_ev.anchor_peak_us if cand_ev.anchor_peak_us is not None else ref_peak_us
+    )
+    if cand_u >= QUALIFICATION_LIMIT_US and controls["reference"] < QUALIFICATION_LIMIT_US:
         violations.append(
             f"{workload}: predicted peak {cand_u:.2f} us reaches 60000.00 us live limit"
         )
 
-    controls = dict(cand_ev.control_peaks_us)
-    if "reference" not in controls:
-        controls["reference"] = (
-            cand_ev.anchor_peak_us if cand_ev.anchor_peak_us is not None else ref_peak_us
-        )
-
-    allowances = cand_ev.allowances_us
-    if allowances is None:
-        return violations
-    if isinstance(allowances, (int, float)):
-        limit = float(allowances)
-        for ctrl_name, ctrl_peak in sorted(controls.items()):
-            delta = cand_u - ctrl_peak
-            if delta > limit + 1e-9:
-                violations.append(
-                    f"{workload}: +{delta:.2f} us vs {ctrl_name} exceeds allowance {limit:.2f} us"
-                )
-        return violations
-
+    explicit = cand_ev.allowances_us
+    if isinstance(explicit, (int, float)):
+        allowances = dict.fromkeys(controls, float(explicit))
+    else:
+        allowances = {
+            name: default_allowance_us(peak, objective=objective)
+            for name, peak in controls.items()
+        }
+        allowances.update(explicit or {})
     for ctrl_name, limit in sorted(allowances.items()):
         if ctrl_name not in controls:
             violations.append(f"{workload}: missing control peak for {ctrl_name!r}")
@@ -2508,10 +2518,7 @@ def rank_candidates(
                 all_provisional.add(workload)
             if ev.untraced_frames_unverified:
                 cand_untraced.append(workload)
-            if cand.candidate_id != "reference":
-                violations.extend(_check_control_allowances(workload, ev, ref_peaks[workload]))
-            elif not ev.holds_under_alternatives:
-                violations.append(f"{workload}: fails alternative policy or initial-state hold")
+            violations.extend(_check_control_allowances(workload, ev, ref_peaks[workload], objective))
 
         headroom_vals = list(headroom_by_w.values())
         min_headroom = min(headroom_vals)

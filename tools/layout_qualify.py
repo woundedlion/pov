@@ -16,6 +16,7 @@ from types import MappingProxyType
 from typing import Any
 
 from hot_layout import FLASH_OUTPUT
+from layout_model import OBJECTIVES, compute_headroom_value
 from parse_phantasm_profile import DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION
 import qualify_phantasm
 
@@ -2127,8 +2128,10 @@ def evaluate_device_shortlist(
     | None = None,
     device_budget_minutes: float | None = None,
     anchor_peaks_us: Mapping[str, int] | None = None,
+    objective: str = "max_min",
 ) -> DeviceSelectionReport:
     """Measure shortlist finalists least-headroom-first, dropping on first violation and registering captures."""
+    qualify_phantasm.require(objective in OBJECTIVES, f"unsupported objective {objective!r}")
     if device_budget_minutes is not None:
         qualify_phantasm.require(device_budget_minutes >= 0.0, "device_budget_minutes must be non-negative")
     candidate_ids = [finalist.candidate_id for finalist in finalists]
@@ -2407,11 +2410,13 @@ def evaluate_device_shortlist(
             if trial.status == "qualified" and trial.min_headroom_us is not None
         ]
         if survivors:
-            def survivor_key(item: tuple[int, FinalistDeviceTrial]) -> tuple[int, float, int]:
+            def survivor_key(item: tuple[int, FinalistDeviceTrial]) -> tuple[float, float, int]:
                 idx, trial = item
-                worst_three = sorted(trial.effective_headroom_us.values())[:3]
-                mean_worst_three = sum(worst_three) / len(worst_three)
-                return (int(trial.min_headroom_us or 0), mean_worst_three, -idx)
+                headrooms = sorted(trial.effective_headroom_us.values())
+                if objective == "headroom_value":
+                    return (compute_headroom_value(headrooms), headrooms[0], -idx)
+                worst_three = headrooms[:3]
+                return (headrooms[0], sum(worst_three) / len(worst_three), -idx)
 
             _, winner = max(survivors, key=survivor_key)
 
