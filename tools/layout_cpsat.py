@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from itertools import pairwise
 import logging
 import math
+import random
 from time import monotonic
 from typing import TYPE_CHECKING
 
@@ -94,9 +95,11 @@ def _objective(model, deltas, anchors, limits, untraced, cost, calibrated, objec
 class _Ring:
     """One-hot colors and static gate and active zone line capacities."""
 
-    def __init__(self, cp, ref_state, colors, moving):
+    def __init__(self, cp, ref_state, colors, moving, domains=None):
         """Freeze sections outside the global pass or current neighborhood."""
         self.model = cp.CpModel()
+        self.expr = cp.LinearExpr
+        self.sparse = domains is not None
         self.colors = colors
         self.x = {}
         self.color_vars = {}
@@ -110,7 +113,8 @@ class _Ring:
             self.lengths[sel] = (size + CACHE_LINE_BYTES - 1) // CACHE_LINE_BYTES
             if sel in moving:
                 alignment = ref_state.alignments[key]
-                row = {c: self.model.new_bool_var("") for c in range(CACHE_SETS)
+                candidates = range(CACHE_SETS) if domains is None else domains[sel]
+                row = {c: self.model.new_bool_var("") for c in candidates
                        if (CACHE_LINE_BYTES * c) % alignment == 0}
                 self.x[sel] = row
                 self.model.add_exactly_one(row.values())
@@ -149,9 +153,10 @@ class _Ring:
             return
         depth = [self.model.new_int_var(0, capacity - n, "") for n in fixed]
         # The cyclic difference equations leave a free constant for complete revolutions.
-        self.model.add(sum(depth) == total - sum(fixed))
+        self.model.add(self.expr.sum(depth) == total - sum(fixed))
         for s in range(CACHE_SETS):
-            self.model.add(depth[s] - depth[s - 1] == sum(starts[s]) - sum(ends[s]))
+            self.model.add(depth[s] - depth[s - 1] ==
+                           self.expr.sum(starts[s]) - self.expr.sum(ends[s]))
 
     def _cliff(self, terms, fixed, frequency, blockers=()):
         """Charge round(frequency * m) exactly when at least three lines collide."""
@@ -183,7 +188,8 @@ class _Ring:
         """Channel an integer section color from its legal one-hot columns."""
         if sel not in self.color_vars:
             color = self.model.new_int_var(0, CACHE_SETS - 1, "")
-            self.model.add(color == sum(c * x for c, x in self.x[sel].items()))
+            row = self.x[sel]
+            self.model.add(color == self.expr.weighted_sum(list(row.values()), list(row)))
             self.color_vars[sel] = color
         return self.color_vars[sel]
 
@@ -240,6 +246,14 @@ class _Ring:
             return 0
         if not fixed and set.intersection(*(self.gates[sel] for sel in moving)):
             return 0
+        if self.sparse:
+            terms = defaultdict(list)
+            for sel, offsets in moving.items():
+                for k in offsets.elements():
+                    for c, var in self.x[sel].items():
+                        terms[(c + k) % CACHE_SETS].append(var)
+            return sum(self._cliff(terms[s], fixed[s], frequency)
+                       for s in terms.keys() | fixed.keys() if len(terms[s]) + fixed[s] >= 3)
         penalties = []
         if reach >= 3:
             penalties.append(self._moving_sets(moving, fixed, frequency))
@@ -272,7 +286,7 @@ class _Ring:
                 base = Counter((seed.get(sel, 0) + k) % CACHE_SETS for sel, k in lines)
                 anchor = sum(round(n * frequency) for n in base.values() if n >= 3)
                 terms.append(self._cluster(lines, frequency) - anchor)
-            result[window.workload_id, window.frame] = sum(terms)
+            result[window.workload_id, window.frame] = self.expr.sum(terms)
         return result
 
 
@@ -306,9 +320,10 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
     deadline = start + time_limit_s
     solutions = []
 
-    def run(colors, moving, stop):
+    def run(colors, stop, domains=None):
         """Build a bounded coloring model and retain its best diverse assignments."""
-        ring = _Ring(cp, ref_state, colors, moving)
+        moving = _contested(ref_state, windows, targets) if domains is None else domains
+        ring = _Ring(cp, ref_state, colors, moving, domains)
         try:
             deltas = ring.deltas(windows, seed, stop)
         except TimeoutError:
@@ -328,6 +343,8 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
         solver = cp.CpSolver()
         solver.parameters.random_seed = random_seed % 2_147_483_647
         solver.parameters.num_search_workers = workers
+        if domains is not None:
+            solver.parameters.cp_model_presolve = False
         if len(moving) > 32:
             solver.parameters.cp_model_probing_level = 0
             solver.parameters.symmetry_level = 0
@@ -335,30 +352,37 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
         remaining = stop - monotonic()
         if remaining <= 0:
             return
-        solver.parameters.max_time_in_seconds = remaining
+        solver.parameters.max_time_in_seconds = remaining if domains is None else min(3.0, remaining)
         status = solver.solve(ring.model, Collector())
         if status == cp.MODEL_INVALID:
             raise ValueError(ring.model.validate())
 
-    run(seed, _contested(ref_state, windows, targets), start + time_limit_s * 0.7)
+    run(seed, start + time_limit_s * 0.7)
     if deadline - monotonic() >= 1:
         from layout_polish import worst_sets
 
+        rng = random.Random(random_seed)
         previous = None
         while deadline - monotonic() >= 1:
             best = solutions[0][1] if solutions else seed
-            if best == previous:
-                break
-            previous = best
-            worst = worst_sets(windows, seed, best, anchors, untraced,
-                               cost=cost, calibrated=calibrated, count=16)
-            moving = set()
-            for sel, c in best.items():
-                key = ref_state.key_by_selector[sel]
-                size = ref_state.program.by_key[key].size
-                if any(((s - c) % CACHE_SETS) * CACHE_LINE_BYTES < size for s in worst):
-                    moving.add(sel)
-            if not moving:
-                break
-            run(best, moving, min(deadline, monotonic() + 3.0))
+            if best != previous:
+                previous = best
+                worst = worst_sets(windows, seed, best, anchors, untraced,
+                                   cost=cost, calibrated=calibrated, count=16)
+                moving = []
+                for sel, c in sorted(best.items()):
+                    key = ref_state.key_by_selector[sel]
+                    size = ref_state.program.by_key[key].size
+                    if any(((s - c) % CACHE_SETS) * CACHE_LINE_BYTES < size for s in worst):
+                        moving.append(sel)
+                if not moving:
+                    break
+            domains = {}
+            for sel in moving:
+                alignment = ref_state.alignments[ref_state.key_by_selector[sel]]
+                stride = max(1, alignment // CACHE_LINE_BYTES)
+                alternatives = {rng.randrange(0, CACHE_SETS, stride) for _ in range(8)}
+                alternatives.update(best[rng.choice(moving)] for _ in range(4))
+                domains[sel] = sorted({best[sel], seed[sel]} | alternatives)
+            run(best, deadline, domains)
     return [colors for _, colors in solutions] or [seed]

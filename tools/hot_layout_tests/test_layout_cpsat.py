@@ -124,6 +124,23 @@ class CpSatTests(unittest.TestCase):
             self.assertEqual(solver.solve(model), self.cp.OPTIMAL)
             self.assertEqual(solver.objective_value, (1850 - loss) * 10 - lc.SLACK_COST * loss * 10)
 
+    def test_neighborhood_deltas(self):
+        """Frozen neighborhood changes remain relative to the original seed."""
+        ref = _reference(dict.fromkeys("abcd", 32))
+        ref.zones = {"hot": ["a"], "cold": ["b", "c", "d"]}
+        lines = (("a", 0), ("b", 0), ("c", 0), ("d", 0), (1, 512))
+        windows = [SimpleNamespace(workload_id="A", frame=1, lines=lines, clusters={31: 2.5})]
+        seed = dict(a=2, b=2, c=4, d=4)
+        current = dict(a=2, b=0, c=0, d=4)
+        for new, expected in [(0, 10), (2, 8)]:
+            ring = lc._Ring(self.cp, ref, current, {"a"}, {"a": [0, 1, 2]})
+            self.assertEqual(list(ring.x["a"]), [0, 2])
+            ring.model.add(ring.x["a"][new] == 1)
+            deltas = ring.deltas(windows, seed, math.inf)
+            solver = self.cp.CpSolver()
+            self.assertEqual(solver.solve(ring.model), self.cp.OPTIMAL)
+            self.assertEqual(solver.value(deltas["A", 1]), expected)
+
     def test_secants(self):
         """Knot values use scaled logs of microsecond headroom."""
         for h in (10, 250, 50_000, 600_000):
