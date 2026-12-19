@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 import copy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import gc
 import hashlib
 import json
@@ -18,12 +18,15 @@ import os
 from pathlib import Path
 import random
 import re
+import tempfile
 import time
 from typing import Any
 
 import armv7m_trace as at
 import hot_layout as hl
 import layout_audit
+import layout_cache as lc
+import layout_replay
 import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
@@ -1117,6 +1120,13 @@ def _incremental_replay_compact_two_way(
     if not dirty_sets:
         return previous_state, 0, 0
 
+    if len(dirty_sets) == lm.CACHE_SETS:
+        return layout_replay.replay(
+            runs_arr, selectors, new_placement, policy=previous_state.policy,
+            warmup_lines=previous_state.warmup_lines, initial_state=previous_state.initial_state,
+            compute_locality=compute_locality,
+        )
+
     total_accesses, dirty_buckets, line_crossings, jump_distance = _bucket_compact_runs(
         runs_arr,
         selectors,
@@ -2036,7 +2046,7 @@ class SearchBudgets:
 
 @dataclass(frozen=True)
 class EvaluatedSearchCandidate:
-    """One fully resolved and incrementally scored Schema 1 recipe candidate."""
+    """One fully resolved and replayed recipe candidate."""
 
     candidate_id: str
     resolved: ResolvedRecipe
@@ -2137,16 +2147,16 @@ def _floor_from_precomputed_dict(
     empty_fa = lm.CacheReplayComparison("lru", 0, 0, two_way, fa, 0, 0, 0, 0)
     return lm.WorkloadFloor(
         capacity_lines=lm.FULL_CACHE_LINES,
-        accesses=0,
-        distinct_lines=0,
+        accesses=int(raw.get("accesses", 0)),
+        distinct_lines=int(raw.get("distinct_lines", 0)),
         two_way_refills=two_way,
         optimal_refills=opt,
         fa_lru_refills=fa,
         beats_fa_lru=bool(raw.get("beats_fa_lru", two_way < fa)),
         refills_above_floor=above,
         recoverable_us=recov,
-        vs_optimal=empty_opt,
-        vs_fa_lru=empty_fa,
+        vs_optimal=lm.CacheReplayComparison(**raw["vs_optimal"]) if "vs_optimal" in raw else empty_opt,
+        vs_fa_lru=lm.CacheReplayComparison(**raw["vs_fa_lru"]) if "vs_fa_lru" in raw else empty_fa,
     )
 
 
@@ -2210,6 +2220,154 @@ def _score_compact_wl_worker(
     return wl_id, win_results, frozenset(conflicts), tot_lc, tot_jd
 
 
+def _combine_floors(windows: Sequence[lm.WorkloadFloor], distinct: int) -> lm.WorkloadFloor:
+    """Aggregate independent window floors and their per-access comparisons."""
+    def combine(parts: list[lm.CacheReplayComparison]) -> lm.CacheReplayComparison:
+        return lm.CacheReplayComparison(
+            policy=parts[0].policy,
+            warmed_lines=parts[0].warmed_lines,
+            accesses=sum(p.accesses for p in parts),
+            two_way_misses=sum(p.two_way_misses for p in parts),
+            fully_associative_misses=sum(p.fully_associative_misses for p in parts),
+            both_miss=sum(p.both_miss for p in parts),
+            both_hit=sum(p.both_hit for p in parts),
+            two_way_miss_fa_hit=sum(p.two_way_miss_fa_hit for p in parts),
+            two_way_hit_fa_miss=sum(p.two_way_hit_fa_miss for p in parts),
+        )
+
+    two_way = sum(w.two_way_refills for w in windows)
+    lru = sum(w.fa_lru_refills for w in windows)
+    return lm.WorkloadFloor(
+        capacity_lines=windows[0].capacity_lines,
+        accesses=sum(w.accesses for w in windows),
+        distinct_lines=distinct,
+        two_way_refills=two_way,
+        optimal_refills=sum(w.optimal_refills for w in windows),
+        fa_lru_refills=lru,
+        beats_fa_lru=two_way < lru,
+        refills_above_floor=sum(w.refills_above_floor for w in windows),
+        recoverable_us=sum(w.recoverable_us for w in windows),
+        vs_optimal=combine([w.vs_optimal for w in windows]),
+        vs_fa_lru=combine([w.vs_fa_lru for w in windows]),
+    )
+
+
+def _compact_lines(meta: CompactTraceMeta, window: CompactWindowMeta, placement: lm.Placement) -> array:
+    """Expand compact byte runs to physical line numbers for Belady replay."""
+    runs = _load_compact_window_runs(meta, window)
+    lines = array("I")
+    bases = [None if sel.startswith("itcm:") else placement[sel][0] for sel in meta.selectors]
+    for i in range(0, len(runs), 4):
+        base = bases[runs[i]]
+        if base is None or region_for_address(base) != "FLASH":
+            continue
+        addr = base + runs[i + 1]
+        first = addr >> 5
+        last = (addr + runs[i + 2] - 1) >> 5
+        lines.extend(array("I", range(first, last + 1)) * runs[i + 3])
+    return lines
+
+
+def _baseline_worker(args):
+    """Replay the unmodified probe plan and the measured image over the same windows."""
+    meta, warmup, policy, reference, incumbent = args
+    results = []
+    ref = {s: reference[s] for s in meta.selectors if s in reference}
+    inc = {s: incumbent[s] for s in meta.selectors if s in incumbent}
+    for win in meta.windows:
+        runs = _load_compact_window_runs(meta, win)
+        state, lc_count, distance = layout_replay.replay(
+            runs, meta.selectors, ref, policy=policy, warmup_lines=warmup
+        )
+        anchor = state if ref == inc else layout_replay.replay(
+            runs, meta.selectors, inc, policy=policy, warmup_lines=warmup, compute_locality=False
+        )[0]
+        results.append((state, anchor, lc_count, distance))
+    return results
+
+
+def _assumption_worker(args):
+    """Compare all windows under each replacement policy and initial state."""
+    wl, meta, anchor, candidate, model = args
+    calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
+    policies = (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
+    deltas = defaultdict(list)
+    for win in (meta or wl.trace).windows:
+        runs = _load_compact_window_runs(meta, win) if meta else win.runs
+        for policy in policies:
+            for state in lm.INITIAL_CACHE_STATES:
+                if state == "warmup" and not wl.warmup_lines:
+                    deltas[policy, state].append(deltas[policy, "cold"][-1])
+                    continue
+                options = dict(policy=policy, initial_state=state, warmup_lines=wl.warmup_lines)
+                a, b = (
+                    layout_replay.replay(runs, meta.selectors, pl, compute_locality=False, **options)[0]
+                    if meta else lm.full_replay_two_way(runs, pl, **options)
+                    for pl in (anchor, candidate)
+                )
+                deltas[policy, state].append(lm.FrameRefillDelta(
+                    frame=win.frame, anchor_us=_workload_anchor_for_window(wl, win),
+                    anchor_seq_refills=a.sequential_refills,
+                    anchor_nonseq_refills=a.nonsequential_refills,
+                    candidate_seq_refills=b.sequential_refills,
+                    candidate_nonseq_refills=b.nonsequential_refills,
+                ))
+    seq = model.sequential_refill_cost_us
+    nonseq = model.nonsequential_refill_cost_us
+    return {
+        key: lm.predict_workload_headroom(
+            frames, calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
+            nonseq_cost_us=nonseq[0] if calibrated else nonseq,
+            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
+        ) for key, frames in deltas.items()
+    }
+
+
+def _compact_raw(wl: SearchWorkload, directory: Path) -> CompactTraceMeta:
+    """Provide the same binary run stream for in-memory CLI traces."""
+    assert wl.trace is not None
+    trace = wl.trace
+    selectors: dict[str, int] = {}
+    windows = []
+    path = directory / (hashlib.sha256(wl.workload_id.encode()).hexdigest() + ".runs.bin")
+    with path.open("wb") as handle:
+        for win in trace.windows:
+            windows.append(CompactWindowMeta(win.frame, win.anchor_us, handle.tell(), len(win.runs)))
+            runs = array("I")
+            for r in win.runs:
+                runs.extend((selectors.setdefault(r.selector, len(selectors)), r.offset, r.length, r.repeat))
+            runs.tofile(handle)
+    return CompactTraceMeta(
+        wl.workload_id, trace.evidence_level, trace.trace_source, trace.device_validated,
+        trace.has_device_observation, trace.control_flow_matched, trace.render_output_matched,
+        trace.simulator_self_check_only, trace.unknowns, tuple(selectors), tuple(windows), (), path,
+    )
+
+
+def _peak_limit(wl: SearchWorkload, anchor: float, objective: str) -> float:
+    """Strictest control ceiling in microseconds, including the live limit."""
+    controls = {"reference": anchor, **wl.control_peaks_us}
+    limits = [59999.9] if anchor < lm.QUALIFICATION_LIMIT_US else []
+    for name, peak in controls.items():
+        allowance = wl.allowances_us
+        if isinstance(allowance, Mapping):
+            allowance = allowance.get(name)
+        if allowance is None:
+            allowance = lm.default_allowance_us(peak, objective=objective)
+        limits.append(peak + allowance)
+    return min(limits)
+
+
+def _is_diverse(candidate: ResolvedRecipe, selected: Sequence[EvaluatedSearchCandidate],
+                active: set[str]) -> bool:
+    """Require at least sixteen distinct active colors between global plans."""
+    return all(
+        sum(((candidate.placement[s][0] ^ other.resolved.placement[s][0]) & 0x3fe0) != 0
+            for s in active) >= 16
+        for other in selected
+    )
+
+
 def run_seeded_local_search(
     ref_state: ReferenceState,
     workloads: Sequence[SearchWorkload],
@@ -2233,14 +2391,29 @@ def run_seeded_local_search(
     precomputed_floors: Mapping[str, Mapping[str, Any]] | None = None,
     workers: int = 1,
     allow_gated: bool = False,
+    solver: str = "local",
+    max_added_padding_bytes: int = 65536,
+    cpsat_time_limit_s: float = 120.0,
+    max_episodes_per_window: int = 50000,
+    cache: lc.StageCache | None = None,
+    incumbent_placement: lm.Placement | None = None,
+    hex_sha256: str = "",
+    manifest_sha256: str = "",
+    flash_bytes: int = 0,
 ) -> SearchResult:
-    """Run bounded seeded local search over Schema 1 recipes with incremental set rescoring."""
+    """Search local intervals or global ring colorings against a common measured image."""
     if not math.isfinite(min_gain_us) or min_gain_us < 0:
         raise ValueError("min_gain_us must be finite and non-negative")
     if shortlist_size <= 0:
         raise ValueError("shortlist_size must be positive")
     if objective not in lm.OBJECTIVES:
         raise ValueError(f"unsupported objective {objective!r}; expected one of {lm.OBJECTIVES}")
+    if solver not in ("local", "cpsat", "local-trg"):
+        raise ValueError(f"unsupported solver {solver!r}")
+    if (max_added_padding_bytes < 0 or max_episodes_per_window <= 0
+            or not math.isfinite(cpsat_time_limit_s) or cpsat_time_limit_s < 0):
+        raise ValueError("invalid global solver budget")
+    version = SOLVER_VERSION if solver == "local" else "trg-cpsat-2.0"
     t_start = time.monotonic()
 
     def _log(msg: str) -> None:
@@ -2274,6 +2447,24 @@ def run_seeded_local_search(
         if incumbent_recipe is not None
         else None
     )
+
+    anchor_placement = dict(ref_state.reference_placement)
+    if incumbent_placement is None and manifest and manifest.get("inputs"):
+        incumbent_placement = lm.placement_from_manifest(manifest)
+    if incumbent_placement:
+        anchor_placement.update(incumbent_placement)
+    elif incumbent_check and incumbent_check.resolved:
+        anchor_placement = incumbent_check.resolved.placement
+    if incumbent_check and incumbent_check.resolved and incumbent_placement:
+        changed = frozenset(
+            sel for sel, span in anchor_placement.items()
+            if ref_state.reference_placement.get(sel) != span
+        )
+        incumbent_check = replace(incumbent_check, resolved=replace(
+            incumbent_check.resolved, placement=anchor_placement, changed_selectors=changed,
+            moved_bytes=sum(anchor_placement[sel][1] for sel in changed),
+            canonical_key=(0, incumbent_check.resolved.canonical_key),
+        ))
 
     modeled_wls: list[SearchWorkload] = []
     unknown_wls: list[SearchWorkload] = []
@@ -2330,6 +2521,16 @@ def run_seeded_local_search(
     floors: dict[str, lm.WorkloadFloor] = {}
     trace_selectors_by_wl: dict[str, frozenset[str]] = {}
 
+    anchor_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
+    worker_pool = ProcessPoolExecutor(max_workers=workers) if compact_mode and workers > 1 else None
+    baseline_jobs = [
+        (meta, wl.warmup_lines, active_policy, ref_state.reference_placement, anchor_placement)
+        for wl in modeled_wls if (meta := compact_meta_by_id.get(wl.workload_id))
+    ]
+    baselines = iter(
+        worker_pool.map(_baseline_worker, baseline_jobs) if worker_pool
+        else map(_baseline_worker, baseline_jobs)
+    )
     for wl in modeled_wls:
         cmeta = compact_meta_by_id.get(wl.workload_id)
         tot_refills = 0
@@ -2344,23 +2545,14 @@ def run_seeded_local_search(
             trace_selectors_by_wl[wl.workload_id] = frozenset(cmeta.selectors)
             win_floors: list[lm.WorkloadFloor] = []
             distinct_all: set[int] = set()
-            for cwin in cmeta.windows:
-                runs_arr = _load_compact_window_runs(cmeta, cwin)
-                st, w_lc, w_jd = _full_replay_compact_two_way(
-                    runs_arr,
-                    cmeta.selectors,
-                    ref_state.reference_placement,
-                    policy=active_policy,
-                    warmup_lines=wl.warmup_lines,
-                    compute_locality=True,
-                )
+            for cwin, (st, anchor, w_lc, w_jd) in zip(cmeta.windows, next(baselines), strict=True):
+                anchor_replays[wl.workload_id, cwin.frame] = anchor
                 ref_frame_replays[(wl.workload_id, cwin.frame)] = st
                 tot_refills += st.refills
                 tot_lc += w_lc
                 tot_jd += w_jd
                 if pre_fl is None:
-                    spans = _compact_runs_to_spans(runs_arr, cmeta.selectors)
-                    win_lines = lm.resolve_run_lines(spans, ref_state.reference_placement)
+                    win_lines = _compact_lines(cmeta, cwin, anchor_placement)
                     distinct_all.update(win_lines)
                     win_floors.append(
                         lm.compute_workload_floor(
@@ -2370,8 +2562,7 @@ def run_seeded_local_search(
                             upper_refill_cost_us=upper_cost,
                         )
                     )
-                    del spans, win_lines
-                del runs_arr
+                    del win_lines
             ref_total_refills[wl.workload_id] = tot_refills
             ref_locality[wl.workload_id] = (tot_lc, tot_jd)
             if pre_fl is not None:
@@ -2394,9 +2585,14 @@ def run_seeded_local_search(
                     warmup_lines=wl.warmup_lines,
                 )
                 ref_frame_replays[(wl.workload_id, win.frame)] = st
+                anchor_replays[wl.workload_id, win.frame] = (
+                    st if anchor_placement == ref_state.reference_placement else lm.full_replay_two_way(
+                        win.runs, anchor_placement, policy=active_policy, warmup_lines=wl.warmup_lines
+                    )
+                )
                 tot_refills += st.refills
                 if pre_fl is None:
-                    win_lines = lm.resolve_run_lines(win.runs, ref_state.reference_placement)
+                    win_lines = lm.resolve_run_lines(win.runs, anchor_placement)
                     distinct_all.update(win_lines)
                     win_floors.append(
                         lm.compute_workload_floor(
@@ -2415,60 +2611,9 @@ def run_seeded_local_search(
                 )
                 continue
 
-        if len(win_floors) == 1:
-            floors[wl.workload_id] = win_floors[0]
-        else:
-            tot_two_way = sum(f.two_way_refills for f in win_floors)
-            tot_opt = sum(f.optimal_refills for f in win_floors)
-            tot_fa = sum(f.fa_lru_refills for f in win_floors)
-            tot_above = sum(f.refills_above_floor for f in win_floors)
-            tot_recov = sum(f.recoverable_us for f in win_floors)
-            tot_acc = sum(f.accesses for f in win_floors)
-            cap = win_floors[0].capacity_lines if win_floors else 1024
-            floors[wl.workload_id] = lm.WorkloadFloor(
-                capacity_lines=cap,
-                accesses=tot_acc,
-                distinct_lines=len(distinct_all),
-                two_way_refills=tot_two_way,
-                optimal_refills=tot_opt,
-                fa_lru_refills=tot_fa,
-                beats_fa_lru=tot_two_way < tot_fa,
-                refills_above_floor=tot_above,
-                recoverable_us=tot_recov,
-                vs_optimal=lm.CacheReplayComparison(
-                    policy="optimal",
-                    accesses=sum(f.vs_optimal.accesses for f in win_floors),
-                    warmed_lines=win_floors[0].vs_optimal.warmed_lines if win_floors else 0,
-                    two_way_misses=sum(f.vs_optimal.two_way_misses for f in win_floors),
-                    fully_associative_misses=sum(
-                        f.vs_optimal.fully_associative_misses for f in win_floors
-                    ),
-                    both_miss=sum(f.vs_optimal.both_miss for f in win_floors),
-                    both_hit=sum(f.vs_optimal.both_hit for f in win_floors),
-                    two_way_miss_fa_hit=sum(f.vs_optimal.two_way_miss_fa_hit for f in win_floors),
-                    two_way_hit_fa_miss=sum(f.vs_optimal.two_way_hit_fa_miss for f in win_floors),
-                ),
-                vs_fa_lru=lm.CacheReplayComparison(
-                    policy="lru",
-                    accesses=sum(f.vs_fa_lru.accesses for f in win_floors),
-                    warmed_lines=win_floors[0].vs_fa_lru.warmed_lines if win_floors else 0,
-                    two_way_misses=sum(f.vs_fa_lru.two_way_misses for f in win_floors),
-                    fully_associative_misses=sum(
-                        f.vs_fa_lru.fully_associative_misses for f in win_floors
-                    ),
-                    both_miss=sum(f.vs_fa_lru.both_miss for f in win_floors),
-                    both_hit=sum(f.vs_fa_lru.both_hit for f in win_floors),
-                    two_way_miss_fa_hit=sum(f.vs_fa_lru.two_way_miss_fa_hit for f in win_floors),
-                    two_way_hit_fa_miss=sum(f.vs_fa_lru.two_way_hit_fa_miss for f in win_floors),
-                ),
-            )
+        floors[wl.workload_id] = _combine_floors(win_floors, len(distinct_all))
 
     ref_eval_holder: list[EvaluatedSearchCandidate] = []
-    worker_pool: ProcessPoolExecutor | None = (
-        ProcessPoolExecutor(max_workers=max(1, int(workers)))
-        if (compact_mode and int(workers) > 1)
-        else None
-    )
     free_sets_by_wl: dict[str, frozenset[int]] = {}
     for wl in modeled_wls:
         max_ft = [0] * lm.CACHE_SETS
@@ -2589,12 +2734,7 @@ def run_seeded_local_search(
         total_refills: dict[str, int] = {}
         moved_unknown: set[str] = set()
 
-        microbench_only = bool(
-            isinstance(model.calibration_report, Mapping)
-            and model.calibration_report.get("microbenchmark_only", False)
-            and not model.calibration_report.get("held_out_workloads")
-        )
-        effective_refill_calibrated = model.refill_cost_measured and not microbench_only
+        effective_refill_calibrated = model.calibrated
         need_alt_hold = (not is_ref) and (
             not model.policy_measured or not effective_refill_calibrated
         )
@@ -2666,15 +2806,15 @@ def run_seeded_local_search(
                     w_conflicts.update(par_csets)
                     win_by_frame = {cw.frame: cw for cw in cmeta.windows}
                     for fr, rf_n, seq_n, nonseq_n in win_res_list:
-                        ref_st = ref_frame_replays[(wl.workload_id, fr)]
                         w_refills += rf_n
+                        anchor_st = anchor_replays[wl.workload_id, fr]
                         anchor_val = _workload_anchor_for_window(wl, win_by_frame[fr])
                         deltas.append(
                             lm.FrameRefillDelta(
                                 frame=fr,
                                 anchor_us=anchor_val,
-                                anchor_seq_refills=ref_st.sequential_refills,
-                                anchor_nonseq_refills=ref_st.nonsequential_refills,
+                                anchor_seq_refills=anchor_st.sequential_refills,
+                                anchor_nonseq_refills=anchor_st.nonsequential_refills,
                                 candidate_seq_refills=seq_n,
                                 candidate_nonseq_refills=nonseq_n,
                             )
@@ -2700,13 +2840,14 @@ def run_seeded_local_search(
                             w_jd += win_jd
                         w_conflicts.update(_conflicting_sets_from_replay(cand_st))
                         w_refills += cand_st.refills
+                        anchor_st = anchor_replays[wl.workload_id, cwin.frame]
                         anchor_val = _workload_anchor_for_window(wl, cwin)
                         deltas.append(
                             lm.FrameRefillDelta(
                                 frame=cwin.frame,
                                 anchor_us=anchor_val,
-                                anchor_seq_refills=ref_st.sequential_refills,
-                                anchor_nonseq_refills=ref_st.nonsequential_refills,
+                                anchor_seq_refills=anchor_st.sequential_refills,
+                                anchor_nonseq_refills=anchor_st.nonsequential_refills,
                                 candidate_seq_refills=cand_st.sequential_refills,
                                 candidate_nonseq_refills=cand_st.nonsequential_refills,
                             )
@@ -2730,13 +2871,14 @@ def run_seeded_local_search(
                     frame_replays[(wl.workload_id, win.frame)] = cand_st
                     w_conflicts.update(_conflicting_sets_from_replay(cand_st))
                     w_refills += cand_st.refills
+                    anchor_st = anchor_replays[wl.workload_id, win.frame]
                     anchor_val = _workload_anchor_for_window(wl, win)
                     deltas.append(
                         lm.FrameRefillDelta(
                             frame=win.frame,
                             anchor_us=anchor_val,
-                            anchor_seq_refills=ref_st.sequential_refills,
-                            anchor_nonseq_refills=ref_st.nonsequential_refills,
+                            anchor_seq_refills=anchor_st.sequential_refills,
+                            anchor_nonseq_refills=anchor_st.nonsequential_refills,
                             candidate_seq_refills=cand_st.sequential_refills,
                             candidate_nonseq_refills=cand_st.nonsequential_refills,
                         )
@@ -2810,86 +2952,24 @@ def run_seeded_local_search(
             prelim_ids = [r.candidate_id for r in prelim_rank.ranked]
             prelim_cand = next(r for r in prelim_rank.ranked if r.candidate_id == candidate_id)
             if prelim_cand.admissible and prelim_ids.index(candidate_id) < prelim_ids.index("reference"):
-                assumption_specs: dict[str, lm.WorkloadAssumptionSpec] = {}
-                for wl in touched_for_alt:
-                    ref_allow = 0.0
-                    if isinstance(wl.allowances_us, (int, float)):
-                        ref_allow = float(wl.allowances_us)
-                    elif isinstance(wl.allowances_us, Mapping):
-                        ref_allow = float(
-                            wl.allowances_us.get(
-                                "reference",
-                                min(wl.allowances_us.values(), default=0.0),
-                            )
-                        )
-                    cmeta = compact_meta_by_id.get(wl.workload_id)
-                    if cmeta is not None:
-                        peak_cwin = max(
-                            cmeta.windows,
-                            key=lambda win: _workload_anchor_for_window(wl, win),
-                        )
-                        runs_arr = _load_compact_window_runs(cmeta, peak_cwin)
-                        spans = _compact_runs_to_spans(runs_arr, cmeta.selectors)
-                        del runs_arr
-                        assumption_specs[wl.workload_id] = lm.WorkloadAssumptionSpec(
-                            runs=spans,
-                            anchor_us=_workload_anchor_for_window(wl, peak_cwin),
-                            allowance_us=ref_allow,
-                            warmup_lines=wl.warmup_lines,
-                            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
-                        )
-                    else:
-                        assert wl.trace is not None
-                        peak_win = max(
-                            wl.trace.windows,
-                            key=lambda win: _workload_anchor_for_window(wl, win),
-                        )
-                        assumption_specs[wl.workload_id] = lm.WorkloadAssumptionSpec(
-                            runs=peak_win.runs,
-                            anchor_us=_workload_anchor_for_window(wl, peak_win),
-                            allowance_us=ref_allow,
-                            warmup_lines=wl.warmup_lines,
-                            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
-                        )
-                hold_report = lm.candidate_holds_across_assumptions(
-                    assumption_specs,
-                    ref_state.reference_placement,
-                    resolved.placement,
-                    policy_measured=model.policy_measured,
-                    measured_policy=active_policy,
-                    refill_cost_measured=model.refill_cost_measured,
-                    seq_cost_us=(
-                        model.sequential_refill_cost_us[0]
-                        if model.refill_cost_measured
-                        else model.sequential_refill_cost_us
-                    ),
-                    nonseq_cost_us=(
-                        model.nonsequential_refill_cost_us[0]
-                        if model.refill_cost_measured
-                        else model.nonsequential_refill_cost_us
-                    ),
+                jobs = [
+                    (wl, compact_meta_by_id.get(wl.workload_id), anchor_placement,
+                     resolved.placement, model)
+                    for wl in modeled_wls
+                ]
+                results = worker_pool.map(_assumption_worker, jobs) if worker_pool else map(
+                    _assumption_worker, jobs
                 )
-                assumption_specs.clear()
+                predictions = defaultdict(dict)
+                for wl, predicted in zip(modeled_wls, results, strict=True):
+                    for key, pred_alt in predicted.items():
+                        predictions[key][wl.workload_id] = pred_alt
+                hold_report = lm.check_assumption_predictions(
+                    predictions, wl_by_id, objective=objective
+                )
                 if not hold_report.holds:
                     for w_id, ev in list(cand_evals.items()):
-                        cand_evals[w_id] = lm.WorkloadEvaluation(
-                            evidence_level=ev.evidence_level,
-                            validated=ev.validated,
-                            predicted_peak_u_us=ev.predicted_peak_u_us,
-                            anchor_peak_us=ev.anchor_peak_us,
-                            allowances_us=ev.allowances_us,
-                            control_peaks_us=ev.control_peaks_us,
-                            trace_source=ev.trace_source,
-                            prediction_falsified=ev.prediction_falsified,
-                            provisional=ev.provisional,
-                            affected=ev.affected,
-                            touches_shared_line=ev.touches_shared_line,
-                            holds_under_alternatives=False,
-                            untraced_frames_unverified=ev.untraced_frames_unverified,
-                            line_crossings=ev.line_crossings,
-                            jump_distance=ev.jump_distance,
-                            unknowns=ev.unknowns,
-                        )
+                        cand_evals[w_id] = replace(ev, holds_under_alternatives=False)
 
         for wl in unknown_wls:
             w_sels = {
@@ -2982,11 +3062,13 @@ def run_seeded_local_search(
             policy_version=policy_version,
             model=model,
             seeds=tuple(seeds),
-            budgets=budgets.to_dict(),
+            budgets={**budgets.to_dict(), "max_added_padding_bytes": max_added_padding_bytes,
+                     "max_episodes_per_window": max_episodes_per_window,
+                     "cpsat_time_limit_s": cpsat_time_limit_s},
             parent_layout_sha256=ref_state.parent_layout_sha256,
             proposed_intervals=(),
             search_order=(),
-            solver_version=SOLVER_VERSION,
+            solver_version=version,
             solver_status="insufficient_evidence",
             static_checks={"reference_valid": True, "checked_candidates": 0},
             workload_scores={},
@@ -3075,6 +3157,14 @@ def run_seeded_local_search(
             "workload_evaluations": evals_out,
         }
 
+    checkpoint_key = lc.digest({
+        "version": version, "solver": solver, "model": model, "anchor": anchor_placement,
+        "manifest": manifest_sha256, "hex": hex_sha256, "padding": max_added_padding_bytes,
+        "time": cpsat_time_limit_s, "episodes": max_episodes_per_window, "gated": allow_gated,
+        "quarantine": quarantine_set, "workloads": workloads, "floor": min_gain_us,
+        "traces": {wid: meta.runs_bin_path.name for wid, meta in compact_meta_by_id.items()},
+    }) if checkpoint_path else None
+
     def _save_search_checkpoint() -> None:
         if checkpoint_path is None:
             return
@@ -3083,6 +3173,7 @@ def run_seeded_local_search(
             "parent_layout_sha256": ref_state.parent_layout_sha256,
             "objective": objective,
             "model_policy": active_policy,
+            "search_key": checkpoint_key,
             "max_candidates": budgets.max_candidates,
             "search_order": list(search_order_log),
             "candidates": [
@@ -3099,10 +3190,16 @@ def run_seeded_local_search(
                 and cp_raw.get("parent_layout_sha256") == ref_state.parent_layout_sha256
                 and cp_raw.get("objective") == objective
                 and cp_raw.get("model_policy") == active_policy
+                and cp_raw.get("search_key") == checkpoint_key
             ):
                 for entry in cp_raw.get("candidates", ()):
                     try:
-                        res = resolve_recipe_against_reference(ref_state, entry["recipe"])
+                        if entry["candidate_id"] == "incumbent":
+                            if not incumbent_check or not incumbent_check.resolved:
+                                continue
+                            res = incumbent_check.resolved
+                        else:
+                            res = resolve_recipe_against_reference(ref_state, entry["recipe"])
                     except (hl.RecipeDrift, hl.LayoutError, KeyError, ValueError):
                         continue
                     evals_restored: dict[str, lm.WorkloadEvaluation] = {}
@@ -3185,7 +3282,7 @@ def run_seeded_local_search(
 
     if incumbent_check is not None and incumbent_check.compatible and incumbent_check.resolved is not None:
         if (
-            incumbent_check.resolved.canonical_key
+            incumbent_check.resolved.canonical_key != ref_resolved.canonical_key
             and incumbent_check.resolved.canonical_key not in evaluated_by_canon
             and not budget_expired()
         ):
@@ -3316,8 +3413,122 @@ def run_seeded_local_search(
         else min(len(warm_starts), max(0, len(seeds) - 1))
     )
 
+    active_selectors = set(ref_state.key_by_selector).intersection(
+        {ref_state.selector_by_key[key] for key in ref_state.gated}.union(*trace_selectors_by_wl.values())
+    )
+
+    def global_search() -> None:
+        """Generate, pack and exactly replay candidates on the measured timing anchor."""
+        nonlocal budget_hit
+        import layout_cpsat
+        import layout_pack
+        import layout_polish
+        import layout_trg
+
+        with tempfile.TemporaryDirectory() as temp:
+            traces = {
+                wl.workload_id: compact_meta_by_id.get(wl.workload_id) or _compact_raw(wl, Path(temp))
+                for wl in modeled_wls
+            }
+            windows, colors = layout_trg.build_trg(
+                ref_state, traces, workers=workers, max_episodes_per_window=max_episodes_per_window,
+                cache=cache, hex_sha256=hex_sha256, manifest_sha256=manifest_sha256,
+            )
+        active_selectors.clear()
+        active_selectors.update(colors)
+        if not colors:
+            return
+        _log(f"[search] TRG windows={len(windows)} active={len(colors)} "
+             f"unmodeled_reuses={sum(w.unmodeled_reuses for w in windows)}")
+        edges = [
+            (ref_state.selector_by_key[a], ref_state.selector_by_key[b], weight)
+            for (a, b), weight in combined_edges.items()
+        ]
+
+        def pack(coloring: dict[str, int]) -> ResolvedRecipe:
+            recipe = layout_pack.pack_colored_zones(
+                ref_state, coloring, max_added_padding_bytes=max_added_padding_bytes,
+                flash_bytes=flash_bytes, edges=edges,
+            )
+            return resolve_recipe_against_reference(ref_state, recipe)
+
+        random_seed = seeds[0] if seeds else 1
+        colors = layout_polish.repair_seed(ref_state, colors, random_seed)
+        try:
+            seed_recipe = layout_pack.pack_colored_zones(
+                ref_state, colors, max_added_padding_bytes=2_031_616, edges=edges,
+            )
+            seed_placement = resolve_recipe_against_reference(ref_state, seed_recipe).placement
+        except (hl.LayoutError, hl.RecipeDrift) as exc:
+            _log(f"[search] cannot place aligned seed: {exc}")
+            return
+        jobs = [(meta, wl_by_id[wid].warmup_lines, active_policy, seed_placement, seed_placement)
+                for wid, meta in traces.items()]
+        results = worker_pool.map(_baseline_worker, jobs) if worker_pool else map(_baseline_worker, jobs)
+        anchors = {}
+        limits = {}
+        untraced = {}
+        for (wid, meta), states in zip(traces.items(), results, strict=True):
+            wl = wl_by_id[wid]
+            for win, (st, _, _, _) in zip(meta.windows, states, strict=True):
+                base = anchor_replays[wid, win.frame]
+                delta = lm.FrameRefillDelta(
+                    win.frame, _workload_anchor_for_window(wl, win),
+                    base.sequential_refills, base.nonsequential_refills,
+                    st.sequential_refills, st.nonsequential_refills,
+                )
+                calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
+                seq, nonseq = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
+                anchors[wid, win.frame] = lm.predict_workload_headroom(
+                    [delta], calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
+                    nonseq_cost_us=nonseq[0] if calibrated else nonseq,
+                ).predicted_peak_u_us
+            peak = ref_eval.layout.workload_evaluations[wid].anchor_peak_us
+            assert peak is not None
+            limits[wid] = _peak_limit(wl, peak, objective)
+            untraced[wid] = wl.untraced_anchor_peak_us or 0.0
+
+        options = dict(cost=model.nonsequential_refill_cost_us[0], calibrated=model.calibrated,
+                       objective=objective, random_seed=random_seed)
+        remaining = cpsat_time_limit_s
+        if budgets.time_limit_s is not None:
+            remaining = min(remaining, max(0.0, budgets.time_limit_s - (time.monotonic() - t_start)))
+        starts = [colors]
+        if solver == "cpsat" and not budget_expired():
+            starts = layout_cpsat.solve(
+                ref_state, windows, colors, anchors, limits, untraced, set(eligible_workloads),
+                workers=workers, time_limit_s=remaining, **options,
+            )
+        _log(f"[search] polishing {len(starts)} coloring(s)")
+        if budget_expired():
+            budget_hit = True
+            return
+        finalists = layout_polish.polish(
+            ref_state, windows, colors, anchors, limits, untraced, starts, **options,
+        )
+        for coloring in finalists:
+            if budget_expired():
+                budget_hit = True
+                break
+            try:
+                candidate = pack(coloring)
+            except (hl.LayoutError, hl.RecipeDrift) as exc:
+                _log(f"[search] rejected packing: {exc}")
+                continue
+            if candidate.canonical_key in evaluated_by_canon:
+                continue
+            cid = _next_cand_id(random_seed)
+            scored = score_resolved(cid, candidate)
+            evaluated_by_canon[candidate.canonical_key] = scored
+            search_order_log.append(cid)
+            _save_search_checkpoint()
+            _log(f"[search] {cid} padding={candidate.padding_bytes} "
+                 f"elapsed={time.monotonic() - t_start:.1f}s")
+
     try:
-        for seed_idx, seed in enumerate(seeds):
+        if solver != "local" and eligible_workloads and not budget_expired():
+            global_search()
+        for seed_idx, seed in enumerate(seeds if solver == "local" else ()):
             if budget_expired():
                 budget_hit = True
                 break
@@ -3550,7 +3761,7 @@ def run_seeded_local_search(
 
     eval_by_id = {item.candidate_id: item for item in all_evaluated}
     ranked_ids = [item.candidate_id for item in final_ranking.ranked]
-    ref_rank_pos = ranked_ids.index("reference")
+    ref_rank_pos = min(ranked_ids.index(name) for name in ("reference", "incumbent") if name in ranked_ids)
 
     beating_ref = [
         eval_by_id[item.candidate_id]
@@ -3566,14 +3777,16 @@ def run_seeded_local_search(
         if item.candidate_id != "reference" and item.held_for_direct_measurement
     )
 
-    # Build diverse shortlist preferring distinct modified interval sets first.
     shortlist_list: list[EvaluatedSearchCandidate] = []
     covered_intervals: set[tuple[str, tuple[str, ...]]] = set()
     deferred: list[EvaluatedSearchCandidate] = []
     for cand in beating_ref:
         if len(shortlist_list) >= shortlist_size:
             break
-        if not (cand.changed_interval_signature <= covered_intervals):
+        if cand.resolved.recipe.get("schema") == 2:
+            if _is_diverse(cand.resolved, shortlist_list, active_selectors):
+                shortlist_list.append(cand)
+        elif not (cand.changed_interval_signature <= covered_intervals):
             shortlist_list.append(cand)
             covered_intervals.update(cand.changed_interval_signature)
         else:
@@ -3627,11 +3840,13 @@ def run_seeded_local_search(
         decision = "retain_incumbent"
         preserve_baseline = True
 
-    top_intervals = (
-        tuple(shortlist_list[0].resolved.recipe["intervals"])
-        if shortlist_list
-        else ()
-    )
+    best_recipe = shortlist_list[0].resolved.recipe if shortlist_list else {}
+    top_intervals = tuple(best_recipe.get("intervals", ()))
+    if best_recipe.get("schema") == 2:
+        top_intervals = tuple(
+            {"zone": name, "entry": entry}
+            for name, entries in best_recipe["zones"].items() for entry in entries
+        )
     ranked_map = {item.candidate_id: item for item in final_ranking.ranked}
     ref_ranked = ranked_map["reference"]
     best_ranked = ranked_map[shortlist_list[0].candidate_id] if shortlist_list else ref_ranked
@@ -3668,11 +3883,13 @@ def run_seeded_local_search(
         policy_version=policy_version,
         model=model,
         seeds=tuple(seeds),
-        budgets=budgets.to_dict(),
+        budgets={**budgets.to_dict(), "max_added_padding_bytes": max_added_padding_bytes,
+                     "max_episodes_per_window": max_episodes_per_window,
+                     "cpsat_time_limit_s": cpsat_time_limit_s},
         parent_layout_sha256=ref_state.parent_layout_sha256,
         proposed_intervals=top_intervals,
         search_order=tuple(search_order_log),
-        solver_version=SOLVER_VERSION,
+        solver_version=version,
         solver_status=status,
         static_checks={
             "checked_candidates": len(all_evaluated),
@@ -3732,6 +3949,7 @@ def verify_relinked_finalist(
     workloads: Sequence[SearchWorkload],
     model: lr.ModelRecord,
     cold_selectors: Iterable[str] = (),
+    schema2_extra_placement: lm.Placement | None = None,
     diagnostic_alignments: dict[str, int] | None = None,
     target_alignments: dict[str, int] | None = None,
     diagnostic_callees: dict[str, tuple[str, ...]] | None = None,
@@ -3777,13 +3995,28 @@ def verify_relinked_finalist(
     if set(ref_inputs) != set(fin_inputs):
         reasons.append("finalist flash input set differs from reference manifest")
 
-    cold_set = set(cold_selectors)
+    global_recipe = proposed_recipe.get("schema") == 2
+    cold_set = set() if global_recipe else set(cold_selectors)
+    ref_placement = lm.placement_from_manifest(reference_manifest)
+    fin_placement = lm.placement_from_manifest(finalist_manifest)
+    if global_recipe:
+        extras = schema2_extra_placement or {}
+        for sel in sorted(set(fin_placement) | set(predicted_placement) | set(extras)):
+            if sel.startswith("itcm:"):
+                continue
+            actual = fin_placement.get(sel)
+            if actual is None or predicted_placement.get(sel) != actual:
+                reasons.append(f"Schema 2 input {sel!r} drifted from predicted placement")
+            if actual is not None and sel in extras and region_for_address(extras[sel][0]) == "FLASH":
+                if (actual[0] - extras[sel][0]) % hl.CACHE_WAY_BYTES:
+                    reasons.append(f"fixed flash input {sel!r} changed cache phase")
+
     for sel in sorted(set(ref_inputs) & set(fin_inputs)):
         r_ent = ref_inputs[sel]
         f_ent = fin_inputs[sel]
         if r_ent.get("size") != f_ent.get("size"):
             reasons.append(f"input {sel!r} changed size on relink")
-        elif sel in predicted_placement and sel not in cold_set:
+        elif not global_recipe and sel in predicted_placement and sel not in cold_set:
             pred_addr, pred_size = predicted_placement[sel]
             if int(f_ent["address"]) != pred_addr or int(f_ent["size"]) != pred_size:
                 reasons.append(
@@ -3823,11 +4056,6 @@ def verify_relinked_finalist(
             shortlist_finalist=None,
         )
 
-    ref_placement = lm.placement_from_manifest(reference_manifest)
-    fin_placement = {
-        **{k: v for k, v in ref_placement.items() if k.startswith("veneer:")},
-        **lm.placement_from_manifest(finalist_manifest),
-    }
     active_policy = model.replacement_policy if model.policy_measured else "lru"
     upper_cost = model.upper_refill_cost_us()
     quarantine_set = {str(w) for w in quarantined_workloads}
@@ -3840,12 +4068,6 @@ def verify_relinked_finalist(
 
     affected_wl_ids: list[str] = []
     unknown_required_ids: list[str] = []
-
-    moved_sels = {
-        sel
-        for sel in (set(ref_inputs) & set(fin_inputs))
-        if int(fin_inputs[sel]["address"]) != int(ref_inputs[sel]["address"])
-    }
 
     for wl in workloads:
         wl_affected = full_roster_required or (wl.effect in affected_effects)
@@ -3922,7 +4144,7 @@ def verify_relinked_finalist(
                 unknown_required_ids.append(wl.workload_id)
             continue
 
-        calibrated = wl.calibrated if wl.calibrated is not None else model.refill_cost_measured
+        calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
         seq_cost: float | tuple[float, float] = (
             model.sequential_refill_cost_us[0] if calibrated else model.sequential_refill_cost_us
         )
@@ -3934,106 +4156,37 @@ def verify_relinked_finalist(
 
         ref_deltas: list[lm.FrameRefillDelta] = []
         fin_deltas: list[lm.FrameRefillDelta] = []
-        if cmeta is not None:
-            if moved_sels.isdisjoint(cmeta.selectors):
-                for cwin in cmeta.windows:
-                    anchor_val = _workload_anchor_for_window(wl, cwin)
-                    zero_d = lm.FrameRefillDelta(
-                        frame=cwin.frame,
-                        anchor_us=anchor_val,
-                        anchor_seq_refills=0,
-                        anchor_nonseq_refills=0,
-                        candidate_seq_refills=0,
-                        candidate_nonseq_refills=0,
-                    )
-                    ref_deltas.append(zero_d)
-                    fin_deltas.append(zero_d)
+        window_floors = []
+        distinct = set()
+        for win in (cmeta or wl.trace).windows:
+            options = dict(policy=active_policy, warmup_lines=wl.warmup_lines)
+            if cmeta:
+                runs = _load_compact_window_runs(cmeta, win)
+                r_st, f_st = (
+                    layout_replay.replay(runs, cmeta.selectors, pl, compute_locality=False, **options)[0]
+                    for pl in (ref_placement, fin_placement)
+                )
+                del runs
+                lines = _compact_lines(cmeta, win, fin_placement)
             else:
-                for cwin in cmeta.windows:
-                    runs_arr = _load_compact_window_runs(cmeta, cwin)
-                    r_st, _, _ = _full_replay_compact_two_way(
-                        runs_arr,
-                        cmeta.selectors,
-                        ref_placement,
-                        policy=active_policy,
-                        warmup_lines=wl.warmup_lines,
-                        compute_locality=False,
-                    )
-                    f_st, _, _ = _full_replay_compact_two_way(
-                        runs_arr,
-                        cmeta.selectors,
-                        fin_placement,
-                        policy=active_policy,
-                        warmup_lines=wl.warmup_lines,
-                        compute_locality=False,
-                    )
-                    del runs_arr
-                    anchor_val = _workload_anchor_for_window(wl, cwin)
-                    ref_deltas.append(
-                        lm.FrameRefillDelta(
-                            frame=cwin.frame,
-                            anchor_us=anchor_val,
-                            anchor_seq_refills=r_st.sequential_refills,
-                            anchor_nonseq_refills=r_st.nonsequential_refills,
-                            candidate_seq_refills=r_st.sequential_refills,
-                            candidate_nonseq_refills=r_st.nonsequential_refills,
-                        )
-                    )
-                    fin_deltas.append(
-                        lm.FrameRefillDelta(
-                            frame=cwin.frame,
-                            anchor_us=anchor_val,
-                            anchor_seq_refills=r_st.sequential_refills,
-                            anchor_nonseq_refills=r_st.nonsequential_refills,
-                            candidate_seq_refills=f_st.sequential_refills,
-                            candidate_nonseq_refills=f_st.nonsequential_refills,
-                        )
-                    )
-        else:
-            assert wl.trace is not None
-            fin_lines: list[int] = []
-            for win in wl.trace.windows:
-                r_st = lm.full_replay_two_way(
-                    win.runs,
-                    ref_placement,
-                    policy=active_policy,
-                    warmup_lines=wl.warmup_lines,
-                )
-                f_st = lm.full_replay_two_way(
-                    win.runs,
-                    fin_placement,
-                    policy=active_policy,
-                    warmup_lines=wl.warmup_lines,
-                )
-                anchor_val = _workload_anchor_for_window(wl, win)
-                ref_deltas.append(
-                    lm.FrameRefillDelta(
-                        frame=win.frame,
-                        anchor_us=anchor_val,
-                        anchor_seq_refills=r_st.sequential_refills,
-                        anchor_nonseq_refills=r_st.nonsequential_refills,
-                        candidate_seq_refills=r_st.sequential_refills,
-                        candidate_nonseq_refills=r_st.nonsequential_refills,
-                    )
-                )
-                fin_deltas.append(
-                    lm.FrameRefillDelta(
-                        frame=win.frame,
-                        anchor_us=anchor_val,
-                        anchor_seq_refills=r_st.sequential_refills,
-                        anchor_nonseq_refills=r_st.nonsequential_refills,
-                        candidate_seq_refills=f_st.sequential_refills,
-                        candidate_nonseq_refills=f_st.nonsequential_refills,
-                    )
-                )
-                fin_lines.extend(lm.resolve_run_lines(win.runs, fin_placement))
-
-            recomputed_floors[wl.workload_id] = lm.compute_workload_floor(
-                fin_lines,
-                two_way_policy=active_policy,
-                warmup_lines=wl.warmup_lines,
+                r_st = lm.full_replay_two_way(win.runs, ref_placement, **options)
+                f_st = lm.full_replay_two_way(win.runs, fin_placement, **options)
+                lines = lm.resolve_run_lines(win.runs, fin_placement)
+            distinct.update(lines)
+            window_floors.append(lm.compute_workload_floor(
+                lines, two_way_policy=active_policy, warmup_lines=wl.warmup_lines,
                 upper_refill_cost_us=upper_cost,
-            )
+            ))
+            del lines
+            for deltas, state in ((ref_deltas, r_st), (fin_deltas, f_st)):
+                deltas.append(lm.FrameRefillDelta(
+                    frame=win.frame, anchor_us=_workload_anchor_for_window(wl, win),
+                    anchor_seq_refills=r_st.sequential_refills,
+                    anchor_nonseq_refills=r_st.nonsequential_refills,
+                    candidate_seq_refills=state.sequential_refills,
+                    candidate_nonseq_refills=state.nonsequential_refills,
+                ))
+        recomputed_floors[wl.workload_id] = _combine_floors(window_floors, len(distinct))
 
         r_pred = lm.predict_workload_headroom(
             ref_deltas,
