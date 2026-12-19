@@ -1381,6 +1381,40 @@ Schema 1 interval exchanges. Both search commands accept
 `--max-episodes-per-window` (50000). The time limit covers CP-SAT and its
 neighborhood searches. Exact replay runs separately.
 
+The default `--search-variant legacy` keeps the existing Schema 2 sequence.
+Use `--search-variant population` for independent starts with replay feedback
+or `population-global` to include the global CP-SAT pass. Supply compatible
+prior layouts with repeated `--elite-recipe` options. Keep these out of blind
+comparisons. Each run writes proposals and exact replay outcomes to
+`candidates.jsonl` or the chosen `--candidate-log`. The trial record includes
+per-workload excess refills and estimated peak opportunity for the finalists.
+Its margin sweep compares the same pool at 25, 50, 100 and 150 µs.
+`--minimum-margin-us` filters layouts across required cache assumptions.
+Validated calibration can increase this margin.
+
+Use `--adaptive-coverage` in the pipeline to request untraced peak contenders,
+neighbors and protected predecessor frames. By default it allows four rounds
+of eight additional frames per workload. Inspect `coverage.json` for rejected
+or pending frames. A capped run requires direct measurement. Empty warmups
+cannot certify a protected transition.
+
+Run paired experiments on a frozen search input with
+`python tools/layout_benchmark.py --input problem.json --output-dir experiment`.
+Use a new output directory and install `psutil` to measure aggregate memory.
+For an independent ranking audit, run `tools/layout_rank_audit.py plan`
+with a manifest and fresh journal paths before search. Run `lock` and `score`
+afterward. The manifest must specify the same objective and nonempty
+`coverage_revision` as the search input.
+
+The optional `--indexed-replay` caches ordered accesses during compact
+search. To try native replay on Windows, build the offline library with
+`python tools/layout_native.py --build build/layout_native.dll` in a C++
+developer shell and set `HS_LAYOUT_NATIVE` to its absolute path.
+Use `tools/layout_index_bench.py` to compare certified moves with Python.
+Use `tools/layout_calibration.py prepare` to freeze the device schedule,
+then `fit` to validate held-out paired captures. Only a passing model can
+enable calibrated costs. Device selection and fresh acceptance still apply.
+
 Search ranks by summed log headroom by default. Use `--objective max_min`
 to prioritize the smallest headroom. The fixed control persists in
 `baseline_ledger.json` beside the default per-tree directories, or inside
@@ -2130,6 +2164,17 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_polish.py        Incremental late-acceptance search over cache colors
 │   ├── layout_pack.py          Phase-locked flash packing with cross-zone fillers
 │   ├── layout_replay.py        Single-pass two-way cache replay for compact byte runs
+│   ├── layout_index.py         Reversible cache-set updates on compact traces
+│   ├── layout_index_bench.py   Indexed replay parity and throughput measurements
+│   ├── layout_native.cpp       Optional native compact replay and Belady implementation
+│   ├── layout_native.py        Offline library build, dispatch and identity
+│   ├── layout_population.py    Diverse starting layouts and adaptive neighborhoods
+│   ├── layout_telemetry.py     Resumable proposal and exact replay journal
+│   ├── layout_benchmark.py     Paired solver comparisons and pilot rediscovery checks
+│   ├── layout_rank_audit.py    Frozen counter reproduction and blind ranking audits
+│   ├── layout_coverage.py      Adaptive peak trace selection and convergence checks
+│   ├── layout_frontier.py      Per-effect Belady gaps and worst-margin trade-offs
+│   ├── layout_calibration.py   Paired timing experiments and held-out model checks
 │   ├── layout_qualify.py       Three-control interval regression checks, shortlist device selection and fresh acceptance
 │   ├── layout_pipeline.py      Checkpointed, restartable seven-stage orchestrator behind `just optimize-layout`
 │   ├── layout_cache.py         Content-addressed stage result cache for `layout_pipeline.py`
