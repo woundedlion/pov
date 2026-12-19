@@ -35,7 +35,11 @@ public:
     buffered = 0;
   }
 
-  /** @brief Absorbs @p len bytes from @p data into the digest. */
+  /**
+   * @brief Absorbs @p len bytes from @p data into the digest.
+   * @param data Bytes to hash.
+   * @param len Number of bytes in @p data.
+   */
   HS_FLASH_MEMBER void update(const uint8_t *data, size_t len) {
     total_bits += static_cast<uint64_t>(len) * 8u;
     size_t pos = 0;
@@ -59,7 +63,10 @@ public:
     }
   }
 
-  /** @brief Finalizes the digest into a 32-byte big-endian buffer @p out. */
+  /**
+   * @brief Finalizes the digest into a 32-byte big-endian buffer @p out.
+   * @param out Receives the 32-byte digest.
+   */
   HS_FLASH_MEMBER void finish(uint8_t out[32]) {
     block[buffered++] = 0x80u;
     if (buffered > 56u) {
@@ -149,7 +156,13 @@ private:
   size_t buffered = 0;
 };
 
-/** @brief Prints one `RHASH <slot> <frame> <64-hex>` line for @p bytes. */
+/**
+ * @brief Prints one `RHASH <slot> <frame> <64-hex>` line for @p bytes.
+ * @param slot Playlist slot index printed in the line.
+ * @param frame Frame number printed in the line.
+ * @param bytes Framebuffer bytes to hash.
+ * @param len Number of bytes in @p bytes.
+ */
 HS_FLASH_MEMBER inline void print_frame_hash(int slot, uint32_t frame,
                                              const uint8_t *bytes, size_t len) {
   Sha256 sha;
