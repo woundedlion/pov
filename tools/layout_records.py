@@ -1613,10 +1613,11 @@ class ModelRecord:
     @property
     def calibrated(self) -> bool:
         """Whether the measured costs apply to whole-image predictions."""
-        report = self.calibration_report or {}
-        return self.refill_cost_measured and (
-            not report.get("microbenchmark_only", False) or bool(report.get("held_out_workloads"))
-        )
+        if not self.refill_cost_measured or (self.calibration_report or {}).get("decision") != "pass":
+            return False
+        from layout_calibration import validation_passed
+
+        return validation_passed(self)
 
     def cost_for_delta(self, delta_refills: int, *, sequential: bool) -> float:
         delta = _require_int(delta_refills, "delta_refills")

@@ -170,8 +170,9 @@ class RecordIdentityTests(unittest.TestCase):
         data = model.to_dict()
         data["calibration_report"]["held_out_workloads"] = ["ForkFest"]
         calibrated = lr.ModelRecord.from_dict(data)
-        self.assertTrue(calibrated.calibrated)
-        self.assertAlmostEqual(calibrated.cost_for_delta(-10, sequential=False), -8)
+        self.assertFalse(calibrated.calibrated)
+        self.assertAlmostEqual(calibrated.cost_for_delta(-10, sequential=False), -6)
+        self.assertFalse(lr.ModelRecord(refill_cost_measured=True).calibrated)
 
     def test_trial_record_roundtrip_and_validation(self):
         model = lr.ModelRecord(
