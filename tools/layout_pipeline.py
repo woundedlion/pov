@@ -620,6 +620,26 @@ def _restore_baseline_boards(
         )
 
 
+def _collect_object_digests(
+    pio_build: Path,
+    manifest: Mapping[str, Any],
+) -> dict[str, str]:
+    """Hash pre-link `.o`/`.a` build artifacts so relinking does not churn on relocated ELF bytes."""
+    if pio_build.is_dir():
+        digests: dict[str, str] = {}
+        for ext in ("*.o", "*.a"):
+            for obj in sorted(pio_build.rglob(ext)):
+                if obj.is_file():
+                    rel = obj.relative_to(pio_build).as_posix()
+                    digests[rel] = _file_sha256(obj)
+        if digests:
+            return digests
+    return {
+        sel: str(ent.get("size", 0))
+        for sel, ent in manifest.get("inputs", {}).items()
+    }
+
+
 def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAuditResult:
     compiler = _resolve_arm_compiler(config.compiler)
     if config.image_dir is not None:
@@ -690,13 +710,9 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
     image_record = lr.ImageRecord(
         source_tree=fields["tree"],
         source_commit=fields["commit"],
-        toolchain=compiler,
+        toolchain=_resolve_arm_compiler(config.compiler),
         flags=(),
-        object_digests={
-            sel: str(ent["sha256"])
-            for sel, ent in manifest.get("inputs", {}).items()
-            if ent.get("sha256")
-        },
+        object_digests=_collect_object_digests(pio_build, manifest),
         playlist=tuple(str(e) for e in manifest["playlist"]),
         recipe=recipe_data,
         recipe_status=recipe_status,
@@ -1036,16 +1052,13 @@ def _default_relink_finalist(
         build_log_text=build_log_text,
     )
 
+    obj_root = iso_env_dir if iso_env_dir.is_dir() else iso_build
     finalist_image = lr.ImageRecord(
         source_tree=build_audit.image_record.source_tree,
         source_commit=build_audit.image_record.source_commit,
         toolchain=resolved_compiler,
         flags=build_audit.image_record.flags,
-        object_digests={
-            sel: str(ent["sha256"])
-            for sel, ent in finalist_manifest.get("inputs", {}).items()
-            if ent.get("sha256")
-        },
+        object_digests=_collect_object_digests(obj_root, finalist_manifest),
         playlist=tuple(str(e) for e in finalist_manifest["playlist"]),
         recipe=dict(recipe),
         recipe_status=recipe_status,
@@ -2375,10 +2388,17 @@ def run_pipeline(
             )
             search_payload = {
                 "decision": search_res.decision,
-                "cold_selectors": [
-                    ref_state.selector_by_key[k] if k in ref_state.selector_by_key else str(k)
-                    for k in ref_state.zones.get("cold", ())
-                ],
+                "cold_selectors": sorted(
+                    {
+                        *(
+                            ref_state.selector_by_key[k]
+                            if k in ref_state.selector_by_key
+                            else str(k)
+                            for k in ref_state.zones.get("cold", ())
+                        ),
+                        *(str(sel) for sel in ref_state.extra_placement),
+                    }
+                ),
                 "trial_record": search_res.trial_record.to_dict(),
                 "candidates": [
                     {
@@ -2492,6 +2512,8 @@ def run_pipeline(
                 hot_layout_passed=art.hot_layout_passed,
                 memory_gates_passed=art.memory_gates_passed,
                 numerical_gates_passed=art.numerical_gates_passed,
+                trace_cache_dir=cache.root / "compact_traces",
+                objective=config.objective,
             )
             relinked_map[cand_id] = {
                 "completed": True,

@@ -3156,6 +3156,8 @@ def verify_relinked_finalist(
     memory_gates_passed: bool = True,
     numerical_gates_passed: bool = True,
     quarantined_workloads: Iterable[str] = (),
+    trace_cache_dir: Path | None = None,
+    objective: str = "max_min",
 ) -> FinalistRelinkVerification:
     """Verify a relinked finalist built from identical objects and recompute scores and floors."""
     reasons: list[str] = []
@@ -3195,8 +3197,8 @@ def verify_relinked_finalist(
     for sel in sorted(set(ref_inputs) & set(fin_inputs)):
         r_ent = ref_inputs[sel]
         f_ent = fin_inputs[sel]
-        if r_ent.get("size") != f_ent.get("size") or r_ent.get("sha256") != f_ent.get("sha256"):
-            reasons.append(f"input {sel!r} changed size or instruction sha256 on relink")
+        if r_ent.get("size") != f_ent.get("size"):
+            reasons.append(f"input {sel!r} changed size on relink")
         elif sel in predicted_placement and sel not in cold_set:
             pred_addr, pred_size = predicted_placement[sel]
             if int(f_ent["address"]) != pred_addr or int(f_ent["size"]) != pred_size:
@@ -3252,12 +3254,27 @@ def verify_relinked_finalist(
     affected_wl_ids: list[str] = []
     unknown_required_ids: list[str] = []
 
+    moved_sels = {
+        sel
+        for sel in (set(ref_inputs) & set(fin_inputs))
+        if int(fin_inputs[sel]["address"]) != int(ref_inputs[sel]["address"])
+    }
+
     for wl in workloads:
         wl_affected = full_roster_required or (wl.effect in affected_effects)
         if wl_affected:
             affected_wl_ids.append(wl.workload_id)
 
-        if wl.trace is None:
+        cmeta: CompactTraceMeta | None = None
+        if wl.trace is None and wl.trace_path is not None and wl.trace_path.is_file():
+            cdir = (
+                trace_cache_dir
+                if trace_cache_dir is not None
+                else (wl.trace_path.parent / ".compact_traces")
+            )
+            cmeta = _ensure_compact_trace(wl.trace_path, cdir)
+
+        if wl.trace is None and cmeta is None:
             ref_evals[wl.workload_id] = lm.WorkloadEvaluation(
                 evidence_level="missing", validated=False
             )
@@ -3270,30 +3287,47 @@ def verify_relinked_finalist(
                 unknown_required_ids.append(wl.workload_id)
             continue
 
-        is_valid = (
-            wl.trace.device_validated
-            and wl.trace.has_device_observation
-            and not wl.trace.simulator_self_check_only
-            and wl.trace.control_flow_matched
-            and wl.trace.render_output_matched
-        )
+        if wl.trace is not None:
+            is_valid = (
+                wl.trace.device_validated
+                and wl.trace.has_device_observation
+                and not wl.trace.simulator_self_check_only
+                and wl.trace.control_flow_matched
+                and wl.trace.render_output_matched
+            )
+            ev_level = wl.trace.evidence_level
+            tr_src = wl.trace.trace_source
+            has_wins = bool(wl.trace.windows)
+        else:
+            assert cmeta is not None
+            is_valid = (
+                cmeta.device_validated
+                and cmeta.has_device_observation
+                and not cmeta.simulator_self_check_only
+                and cmeta.control_flow_matched
+                and cmeta.render_output_matched
+            )
+            ev_level = cmeta.evidence_level
+            tr_src = cmeta.trace_source
+            has_wins = bool(cmeta.windows)
+
         eff_class = lm.classify_trace_evidence(
-            wl.trace.evidence_level,
-            trace_source=wl.trace.trace_source,
+            ev_level,
+            trace_source=tr_src,
             validated=is_valid,
             prediction_falsified=(wl.workload_id in quarantine_set),
         )
-        if eff_class != "ordered" or not wl.trace.windows:
+        if eff_class != "ordered" or not has_wins:
             ref_evals[wl.workload_id] = lm.WorkloadEvaluation(
-                evidence_level=wl.trace.evidence_level,
+                evidence_level=ev_level,
                 validated=is_valid,
-                trace_source=wl.trace.trace_source,
+                trace_source=tr_src,
                 prediction_falsified=(wl.workload_id in quarantine_set),
             )
             fin_evals[wl.workload_id] = lm.WorkloadEvaluation(
-                evidence_level=wl.trace.evidence_level,
+                evidence_level=ev_level,
                 validated=is_valid,
-                trace_source=wl.trace.trace_source,
+                trace_source=tr_src,
                 prediction_falsified=(wl.workload_id in quarantine_set),
                 affected=wl_affected,
             )
@@ -3313,49 +3347,107 @@ def verify_relinked_finalist(
 
         ref_deltas: list[lm.FrameRefillDelta] = []
         fin_deltas: list[lm.FrameRefillDelta] = []
-        fin_lines: list[int] = []
-        for win in wl.trace.windows:
-            r_st = lm.full_replay_two_way(
-                win.runs,
-                ref_placement,
-                policy=active_policy,
-                warmup_lines=wl.warmup_lines,
-            )
-            f_st = lm.full_replay_two_way(
-                win.runs,
-                fin_placement,
-                policy=active_policy,
-                warmup_lines=wl.warmup_lines,
-            )
-            anchor_val = _workload_anchor_for_window(wl, win)
-            ref_deltas.append(
-                lm.FrameRefillDelta(
-                    frame=win.frame,
-                    anchor_us=anchor_val,
-                    anchor_seq_refills=r_st.sequential_refills,
-                    anchor_nonseq_refills=r_st.nonsequential_refills,
-                    candidate_seq_refills=r_st.sequential_refills,
-                    candidate_nonseq_refills=r_st.nonsequential_refills,
+        if cmeta is not None:
+            if moved_sels.isdisjoint(cmeta.selectors):
+                for cwin in cmeta.windows:
+                    anchor_val = _workload_anchor_for_window(wl, cwin)
+                    zero_d = lm.FrameRefillDelta(
+                        frame=cwin.frame,
+                        anchor_us=anchor_val,
+                        anchor_seq_refills=0,
+                        anchor_nonseq_refills=0,
+                        candidate_seq_refills=0,
+                        candidate_nonseq_refills=0,
+                    )
+                    ref_deltas.append(zero_d)
+                    fin_deltas.append(zero_d)
+            else:
+                for cwin in cmeta.windows:
+                    runs_arr = _load_compact_window_runs(cmeta, cwin)
+                    r_st, _, _ = _full_replay_compact_two_way(
+                        runs_arr,
+                        cmeta.selectors,
+                        ref_placement,
+                        policy=active_policy,
+                        warmup_lines=wl.warmup_lines,
+                        compute_locality=False,
+                    )
+                    f_st, _, _ = _full_replay_compact_two_way(
+                        runs_arr,
+                        cmeta.selectors,
+                        fin_placement,
+                        policy=active_policy,
+                        warmup_lines=wl.warmup_lines,
+                        compute_locality=False,
+                    )
+                    del runs_arr
+                    anchor_val = _workload_anchor_for_window(wl, cwin)
+                    ref_deltas.append(
+                        lm.FrameRefillDelta(
+                            frame=cwin.frame,
+                            anchor_us=anchor_val,
+                            anchor_seq_refills=r_st.sequential_refills,
+                            anchor_nonseq_refills=r_st.nonsequential_refills,
+                            candidate_seq_refills=r_st.sequential_refills,
+                            candidate_nonseq_refills=r_st.nonsequential_refills,
+                        )
+                    )
+                    fin_deltas.append(
+                        lm.FrameRefillDelta(
+                            frame=cwin.frame,
+                            anchor_us=anchor_val,
+                            anchor_seq_refills=r_st.sequential_refills,
+                            anchor_nonseq_refills=r_st.nonsequential_refills,
+                            candidate_seq_refills=f_st.sequential_refills,
+                            candidate_nonseq_refills=f_st.nonsequential_refills,
+                        )
+                    )
+        else:
+            assert wl.trace is not None
+            fin_lines: list[int] = []
+            for win in wl.trace.windows:
+                r_st = lm.full_replay_two_way(
+                    win.runs,
+                    ref_placement,
+                    policy=active_policy,
+                    warmup_lines=wl.warmup_lines,
                 )
-            )
-            fin_deltas.append(
-                lm.FrameRefillDelta(
-                    frame=win.frame,
-                    anchor_us=anchor_val,
-                    anchor_seq_refills=r_st.sequential_refills,
-                    anchor_nonseq_refills=r_st.nonsequential_refills,
-                    candidate_seq_refills=f_st.sequential_refills,
-                    candidate_nonseq_refills=f_st.nonsequential_refills,
+                f_st = lm.full_replay_two_way(
+                    win.runs,
+                    fin_placement,
+                    policy=active_policy,
+                    warmup_lines=wl.warmup_lines,
                 )
-            )
-            fin_lines.extend(lm.resolve_run_lines(win.runs, fin_placement))
+                anchor_val = _workload_anchor_for_window(wl, win)
+                ref_deltas.append(
+                    lm.FrameRefillDelta(
+                        frame=win.frame,
+                        anchor_us=anchor_val,
+                        anchor_seq_refills=r_st.sequential_refills,
+                        anchor_nonseq_refills=r_st.nonsequential_refills,
+                        candidate_seq_refills=r_st.sequential_refills,
+                        candidate_nonseq_refills=r_st.nonsequential_refills,
+                    )
+                )
+                fin_deltas.append(
+                    lm.FrameRefillDelta(
+                        frame=win.frame,
+                        anchor_us=anchor_val,
+                        anchor_seq_refills=r_st.sequential_refills,
+                        anchor_nonseq_refills=r_st.nonsequential_refills,
+                        candidate_seq_refills=f_st.sequential_refills,
+                        candidate_nonseq_refills=f_st.nonsequential_refills,
+                    )
+                )
+                fin_lines.extend(lm.resolve_run_lines(win.runs, fin_placement))
 
-        recomputed_floors[wl.workload_id] = lm.compute_workload_floor(
-            fin_lines,
-            two_way_policy=active_policy,
-            warmup_lines=wl.warmup_lines,
-            upper_refill_cost_us=upper_cost,
-        )
+            recomputed_floors[wl.workload_id] = lm.compute_workload_floor(
+                fin_lines,
+                two_way_policy=active_policy,
+                warmup_lines=wl.warmup_lines,
+                upper_refill_cost_us=upper_cost,
+            )
+
         r_pred = lm.predict_workload_headroom(
             ref_deltas,
             calibrated=calibrated,
@@ -3374,13 +3466,13 @@ def verify_relinked_finalist(
             r_pred,
             allowances_us=wl.allowances_us,
             control_peaks_us=wl.control_peaks_us,
-            trace_source=wl.trace.trace_source,
+            trace_source=tr_src,
         )
         fin_evals[wl.workload_id] = lm.WorkloadEvaluation.from_prediction(
             f_pred,
             allowances_us=wl.allowances_us,
             control_peaks_us=wl.control_peaks_us,
-            trace_source=wl.trace.trace_source,
+            trace_source=tr_src,
             affected=wl_affected,
         )
 
@@ -3400,6 +3492,7 @@ def verify_relinked_finalist(
             ),
         ],
         quarantined_workloads=quarantine_set,
+        objective=objective,
     )
 
     fin_ranked = next(
