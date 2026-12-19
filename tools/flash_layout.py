@@ -15,6 +15,7 @@ from typing import Any
 import armv7m_trace as at
 import hot_layout as hl
 import layout_audit
+import layout_cache as lc
 import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
@@ -132,6 +133,7 @@ def _parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.Searc
                 workload_id=str(raw["workload_id"]),
                 effect=str(raw.get("effect", str(raw["workload_id"]).split(":")[0])),
                 trace=trace_obj,
+                trace_path=Path(raw["trace_path"]) if raw.get("trace_path") else None,
                 anchor_peak_us=(
                     float(raw["anchor_peak_us"])
                     if raw.get("anchor_peak_us") is not None
@@ -500,7 +502,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                 continue
 
             calibrated = (
-                wl.calibrated if wl.calibrated is not None else model.refill_cost_measured
+                wl.calibrated if wl.calibrated is not None else model.calibrated
             )
             seq_cost: float | tuple[float, float] = (
                 model.sequential_refill_cost_us[0]
@@ -568,6 +570,33 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     return 0
 
 
+def add_solver_options(parser: argparse.ArgumentParser) -> None:
+    """Add shared solver and packing budgets to a search command."""
+    parser.add_argument("--solver", choices=("cpsat", "local"), default="cpsat",
+                        help="Use global coloring (stdlib fallback) or Schema 1 local search")
+    parser.add_argument("--max-added-padding-bytes", type=int, default=65_536)
+    parser.add_argument("--cpsat-time-limit-s", type=float, default=120.0)
+    parser.add_argument("--max-episodes-per-window", type=int, default=50_000)
+
+
+def incumbent_placement(manifest: Mapping[str, Any]) -> lm.Placement:
+    """Read the measured image's flash and ITCM spans."""
+    placement = lm.placement_from_manifest(manifest)
+    itcm = manifest.get("regions", {}).get(lr.ITCM_REGION)
+    if itcm and int(itcm[1]) > 0:
+        placement[f"itcm:{lr.ITCM_REGION}"] = (int(itcm[0]), int(itcm[1]))
+    return placement
+
+
+def flash_bytes(manifest: Mapping[str, Any]) -> int:
+    """Return the linked flash image extent including the trailing CSF sector."""
+    regions = manifest.get("regions", {})
+    if ".text.csf" not in regions:
+        return 0
+    addr, size, *_ = regions[".text.csf"]
+    return int(addr) + int(size) - hl.FLASH_START
+
+
 def _cmd_search(args: argparse.Namespace) -> int:
     out_dir: Path = args.output_dir
     _guard_output_path(out_dir)
@@ -575,6 +604,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
         _guard_output_path(args.recipe_out)
 
     spec = _load_json(args.input)
+    manifest = spec.get("manifest")
+    incumbent = incumbent_placement(manifest) if manifest else None
     if "zones" in spec:
         extra_pl = {
             str(k): (int(v[0]), int(v[1]))
@@ -586,6 +617,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             {str(k): int(v) for k, v in dict(spec["alignments"]).items()},
             owners={str(k): list(v) for k, v in dict(spec.get("owners", {})).items()},
             gated=list(spec.get("gated", ())),
+            gated_by_effect=spec.get("gated_by_effect"),
             start=int(str(spec.get("start", 0x60010000)), 0)
             if isinstance(spec.get("start"), str)
             else int(spec.get("start", 0x60010000)),
@@ -595,19 +627,14 @@ def _cmd_search(args: argparse.Namespace) -> int:
     else:
         tools = hl.Toolchain.beside(str(spec.get("compiler", "arm-none-eabi-gcc")))
         program, symbols = hl.load_program(tools, str(spec["elf"]), str(spec["map"]))
+        column = hl.column_range(symbols)
+        if column and column[0] == column[1]:
+            raise hl.LayoutError("empty column range, expected probe.elf and probe.map")
         effects = list(spec["effects"])
-        hot_sets = program.hot_sets(effects)
-        warm = program.warm(hot_sets, hl.column_range(symbols))
-        placeable = {key for hot in hot_sets.values() for _, key in hot.ranked}
-        placeable |= {
-            s.key
-            for s in program.sections
-            if s.output == hl.FLASH_OUTPUT
-            and s.origin.path != "linker stubs"
-            and s.name.startswith((".text.hot", ".text.unlikely"))
-        }
-        alignments = hl.load_alignments(tools, placeable | set(warm), str(spec["root"]))
-        ref_state = ls.build_reference_state(program, symbols, effects, alignments)
+        alignments = hl.load_alignments(tools, hl.flash_keys(program), str(spec["root"]))
+        ref_state = ls.build_reference_state(
+            program, symbols, effects, alignments, incumbent_placement=incumbent
+        )
 
     workloads = _parse_search_workloads(spec.get("workloads", ()))
     model = lr.ModelRecord.from_dict(spec.get("model", {}))
@@ -647,7 +674,21 @@ def _cmd_search(args: argparse.Namespace) -> int:
         quarantined_workloads=spec.get("quarantined_workloads", ()),
         shortlist_size=int(spec.get("shortlist_size", 4)),
         policy_version=str(spec.get("policy_version", ls.DEFAULT_POLICY_VERSION)),
-        manifest=spec.get("manifest"),
+        manifest=manifest,
+        incumbent_placement=incumbent,
+        solver=args.solver,
+        max_added_padding_bytes=args.max_added_padding_bytes,
+        cpsat_time_limit_s=args.cpsat_time_limit_s,
+        max_episodes_per_window=args.max_episodes_per_window,
+        objective=args.objective or spec.get("objective", "headroom_value"),
+        workers=args.workers,
+        cache=lc.StageCache(out_dir / "cache"),
+        trace_cache_dir=out_dir / "cache" / "compact_traces",
+        checkpoint_path=out_dir / "search_checkpoint.json",
+        progress_stream=sys.stderr,
+        hex_sha256=str(spec.get("hex_sha256", "")),
+        manifest_sha256=lr.record_digest(manifest) if manifest else "",
+        flash_bytes=flash_bytes(manifest or {}),
     )
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -791,6 +832,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
         control_runs=control_runs,
         capture_ledger=ledger,
         candidate_runs_by_workload=cand_runs_by_wl,
+        objective=spec.get("objective", "headroom_value"),
         device_budget_minutes=(
             float(spec["device_budget_minutes"])
             if spec.get("device_budget_minutes") is not None
@@ -1040,7 +1082,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_replay.add_argument("--output", type=Path, required=True)
     p_replay.set_defaults(handler=_cmd_replay)
 
-    p_search = sub.add_parser("search", help="Run seeded local Schema 1 interval search")
+    p_search = sub.add_parser("search", help="Search for a flash layout")
+    add_solver_options(p_search)
+    p_search.add_argument("--objective", choices=lm.OBJECTIVES)
+    p_search.add_argument("--workers", type=int, default=1)
     p_search.add_argument("--input", type=Path, required=True)
     p_search.add_argument("--output-dir", type=Path, required=True)
     p_search.add_argument("--recipe-out", type=Path, default=None)

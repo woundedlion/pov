@@ -520,6 +520,100 @@ class LayoutPipelineTests(unittest.TestCase):
         )
         return hooks, counts
 
+    def test_stage3_sums_comparison_counts_across_windows(self) -> None:
+        """Each window has independent compulsory refills."""
+        trace = self.workloads[0].trace
+        assert trace is not None
+        augmented = lp.replace(trace, windows=(trace.windows[0], lp.replace(trace.windows[0], frame=3)))
+        placement = self.ref_state.reference_placement
+        one = lp._trace_floor(trace, placement, "round_robin", 1.0)
+        two = lp._trace_floor(augmented, placement, "round_robin", 1.0)
+        self.assertEqual(one["distinct_lines"], two["distinct_lines"])
+        self.assertFalse(two["beats_fa_lru"])
+        for comparison in ("vs_optimal", "vs_fa_lru"):
+            self.assertEqual(two[comparison]["accesses"], 2 * one[comparison]["accesses"])
+            self.assertEqual(two[comparison]["two_way_misses"], 2 * one[comparison]["two_way_misses"])
+
+    def test_solver_flags_match_between_pipeline_and_offline_search(self) -> None:
+        """Both entry points default to Schema 2 and accept the local solver."""
+        cfg = lp.PipelineConfig(TOOLS.parent)
+        for parser, base in (
+            (lp.build_parser(), []),
+            (lp.fl.build_parser(), ["search", "--input", "in.json", "--output-dir", "out"]),
+        ):
+            defaults = parser.parse_args(base)
+            for key in ("solver", "max_added_padding_bytes", "cpsat_time_limit_s", "max_episodes_per_window"):
+                self.assertEqual(getattr(defaults, key), getattr(cfg, key))
+            self.assertEqual(defaults.solver, "cpsat")
+            custom = parser.parse_args(base + [
+                "--solver", "local", "--max-added-padding-bytes", "4096",
+                "--cpsat-time-limit-s", "1.25", "--max-episodes-per-window", "250",
+            ])
+            self.assertEqual(custom.solver, "local")
+            self.assertEqual(custom.max_added_padding_bytes, 4096)
+            self.assertEqual(custom.cpsat_time_limit_s, 1.25)
+            self.assertEqual(custom.max_episodes_per_window, 250)
+
+    def test_missing_and_stale_probes_force_a_fresh_link(self) -> None:
+        """Post-link output cannot substitute for a probe linked against the measured image."""
+        cfg = lp.PipelineConfig(self.tmp)
+        build = self.tmp / ".pio" / "build" / "phantasm"
+        probe = build / "hot_layout" / "probe"
+        probe.mkdir(parents=True)
+        for ext in ("elf", "map", "hex"):
+            (build / f"firmware.{ext}").write_bytes(b"incumbent")
+        digest = hashlib.sha256(b"incumbent").hexdigest()
+        with mock.patch.object(lp.subprocess, "run") as run:
+            with self.assertRaisesRegex(lp.hl.LayoutError, "missing hot-layout probe"):
+                lp._ensure_probe(cfg, digest)
+            self.assertEqual(run.call_args.kwargs["env"]["HS_HOT_LAYOUT_FORCE_PROBE"], "1")
+            for ext in ("elf", "map"):
+                (probe / f"probe.{ext}").touch()
+            self.assertEqual(lp._ensure_probe(cfg, digest), (probe / "probe.elf", probe / "probe.map"))
+            self.assertEqual(run.call_count, 1)
+            with self.assertRaisesRegex(lp.hl.LayoutError, "incumbent HEX"):
+                lp._ensure_probe(cfg, "f" * 64)
+            self.assertEqual(run.call_count, 2)
+
+    def test_qualification_rejects_changed_clean_build_before_capture(self) -> None:
+        """A changed clean build cannot supply acceptance evidence."""
+        challenge = lq.FrozenChallenge("a" * 64, {}, self.tree_sha, self.commit_sha, "b" * 64, "c" * 64)
+        (self.tmp / "firmware.hex").write_bytes(b"changed")
+        build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
+        with mock.patch.object(qp, "run_pair") as capture:
+            with self.assertRaisesRegex(RuntimeError, "changed the selected HEX"):
+                lp._default_qualify(challenge, self.tmp, build, self.tmp, lp.DEFAULT_PORTS, ())
+            capture.assert_not_called()
+
+    def test_fixed_ledger_survives_promotions_and_floor_removes_only_gain_target(self) -> None:
+        """A floor workload keeps its fixed allowance across successive promotions."""
+        cfg = lp.PipelineConfig(self.tmp)
+        workloads = [
+            ls.SearchWorkload("floor", "HyperLattice", anchor_peak_us=59_958),
+            ls.SearchWorkload("target", "ForkFest", anchor_peak_us=59_000, predecessor="HyperLattice"),
+            ls.SearchWorkload("fast", "AshCloud", anchor_peak_us=54_900, predecessor="ForkFest"),
+        ]
+        policy = lp._load_or_build_policy(cfg, tuple(w.effect for w in workloads), workloads)
+        path = self.tmp / "baseline_ledger.json"
+        for step in range(11):
+            control = lq.HardwareRun(
+                source_sha=str(step), hex_sha256=str(step), board_serial="A",
+                slots=(
+                    _make_slot("HyperLattice", 0, "boot", 58_458 + step * 150),
+                    _make_slot("ForkFest", 1, "HyperLattice", 59_000),
+                    _make_slot("AshCloud", 2, "ForkFest", 48_000 + step * 690),
+                ),
+            )
+            fixed = lp._fixed_ledger(path, policy, [control])
+        protected, modeled = lp._protected_search_inputs(cfg, policy, workloads, fixed, ["floor", "fast"])
+        self.assertEqual(dict(protected.target_min_gains_us), {"target": 250})
+        self.assertEqual(protected.workloads, policy.workloads)
+        self.assertEqual(protected.allowance_for("floor", "fixed_baseline"), 150)
+        self.assertEqual(protected.allowance_for("fast", "fixed_baseline"), 7_000)
+        self.assertEqual(modeled[0].control_peaks_us["fixed_baseline"], 58_458)
+        self.assertEqual(modeled[2].control_peaks_us["fixed_baseline"], 48_000)
+        self.assertEqual(modeled[2].control_peaks_us["reference"], 54_900)
+
     def test_checked_in_icache_model_record_valid(self) -> None:
         raw = json.loads(lp.DEFAULT_MODEL_PATH.read_text(encoding="utf-8"))
         model = lr.ModelRecord.from_dict(raw)
@@ -540,6 +634,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1, 2),
             max_candidates=24,
@@ -562,6 +657,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1, 2, 3),
             max_candidates=32,
@@ -591,6 +687,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1, 2),
             max_candidates=24,
@@ -618,6 +715,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1,),
             max_candidates=16,
@@ -643,6 +741,7 @@ class LayoutPipelineTests(unittest.TestCase):
             "repo_root": TOOLS.parent,
             "state_dir": state_dir,
             "policy_path": self.policy_path,
+            "solver": "local",
             "seeds": (1, 2),
             "max_candidates": 24,
             "shortlist_size": 2,
@@ -735,6 +834,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1,),
             max_candidates=16,
@@ -785,6 +885,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg_reset = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1,),
             max_candidates=16,
@@ -802,6 +903,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg_from = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1,),
             max_candidates=16,
@@ -820,6 +922,7 @@ class LayoutPipelineTests(unittest.TestCase):
         dry_cfg = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1,),
             max_candidates=16,
@@ -865,6 +968,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1,),
             max_candidates=16,
@@ -910,6 +1014,7 @@ class LayoutPipelineTests(unittest.TestCase):
             state_dir=state_dir,
             profile_path=profile_csv,
             trace_frames=(2, 16),
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1,),
             max_candidates=16,
@@ -952,6 +1057,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             dry_run=True,
         )
@@ -978,6 +1084,7 @@ class LayoutPipelineTests(unittest.TestCase):
             repo_root=TOOLS.parent,
             state_dir=state_dir,
             device_observations_path=obs_path,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1,),
             max_candidates=16,
@@ -1307,6 +1414,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
+            solver="local",
             policy_path=self.policy_path,
             seeds=(1,),
             max_candidates=16,

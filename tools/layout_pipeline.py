@@ -8,8 +8,9 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 import hashlib
+from importlib import metadata
 import json
 import os
 from pathlib import Path
@@ -49,7 +50,10 @@ DEFAULT_PORTS: tuple[str, str] = ("COM3", "COM4")
 
 TRACE_CODE: tuple[str, ...] = ("armv7m_trace.py", "layout_records.py")
 FLOOR_CODE: tuple[str, ...] = ("layout_model.py",)
-SEARCH_CODE: tuple[str, ...] = ("layout_search.py", "layout_model.py", "layout_records.py")
+SEARCH_CODE: tuple[str, ...] = (
+    "layout_search.py", "layout_model.py", "layout_records.py", "hot_layout.py",
+    "layout_trg.py", "layout_cpsat.py", "layout_pack.py", "layout_polish.py", "layout_replay.py",
+)
 RELINK_CODE: tuple[str, ...] = ("teensy_hot_layout.py", "hot_layout.py", "layout_audit.py", "layout_records.py")
 CAPTURE_CODE: tuple[str, ...] = (
     "profile_one.sh",
@@ -74,7 +78,7 @@ def _guard_output_path(path: Path) -> Path:
     return path
 
 
-def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
+def _atomic_write_json(path: Path, payload: Mapping[str, Any], *, create_only: bool = False) -> None:
     """Write JSON atomically with fsync and replace; never overwrites shipping baseline."""
     _guard_output_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,7 +89,11 @@ def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
             handle.write(encoded)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp_path, path)
+        if create_only:
+            os.link(tmp_path, path)
+            tmp_path.unlink()
+        else:
+            os.replace(tmp_path, path)
     except Exception:
         if tmp_path.exists():
             try:
@@ -310,6 +318,10 @@ class PipelineConfig:
     min_gain_us: float = 250.0
     shortlist_size: int = 4
     objective: str = "headroom_value"
+    solver: str = "cpsat"
+    max_added_padding_bytes: int = 65_536
+    cpsat_time_limit_s: float = 120.0
+    max_episodes_per_window: int = 50_000
     allow_gated: bool = True
     device_budget_minutes: float | None = None
     workers: int = 1
@@ -408,28 +420,20 @@ def _trace_floor(
     warmup_lines: Sequence[int] = (),
 ) -> dict[str, Any]:
     """Sum per-window Belady and two-way refill floors of `trace` under `placement`."""
-    tot_2w = tot_opt = tot_fa = tot_above = 0
-    tot_recov = 0.0
+    windows = []
+    distinct: set[int] = set()
     for win in trace.windows:
-        wfl = lm.compute_workload_floor(
-            lm.resolve_run_lines(win.runs, placement),
+        lines = lm.resolve_run_lines(win.runs, placement)
+        distinct.update(lines)
+        windows.append(lm.compute_workload_floor(
+            lines,
             two_way_policy=policy,
             warmup_lines=warmup_lines,
             upper_refill_cost_us=upper_cost,
-        )
-        tot_2w += wfl.two_way_refills
-        tot_opt += wfl.optimal_refills
-        tot_fa += wfl.fa_lru_refills
-        tot_above += wfl.refills_above_floor
-        tot_recov += wfl.recoverable_us
-    return {
-        "two_way_refills": tot_2w,
-        "optimal_refills": tot_opt,
-        "fa_lru_refills": tot_fa,
-        "beats_fa_lru": tot_opt <= tot_fa,
-        "refills_above_floor": tot_above,
-        "recoverable_us": tot_recov,
-    }
+        ))
+    if not windows:
+        raise ValueError(f"{trace.workload_id}: cannot compute a floor without traced windows")
+    return asdict(ls._combine_floors(windows, len(distinct)))
 
 
 def _image_digest(build_audit: BuildAuditResult) -> str:
@@ -462,6 +466,11 @@ def _reference_state_material(ref_state: ls.ReferenceState) -> dict[str, Any]:
         "alignments": {sel(k): v for k, v in ref_state.alignments.items()},
         "owners": {sel(k): sorted(v) for k, v in ref_state.owners.items()},
         "gated": sorted(str(sel(k)) for k in ref_state.gated),
+        "probe_inter": [sel(k) for k in ref_state.probe_inter],
+        "gated_by_effect": {
+            effect: sorted(sel(k) for k in keys)
+            for effect, keys in ref_state.gated_by_effect.items()
+        },
         "start": ref_state.start,
         "cold_offset": ref_state.cold_offset,
         "labels": {sel(k): v for k, v in ref_state.label_by_key.items()},
@@ -640,6 +649,27 @@ def _collect_object_digests(
     }
 
 
+def _ensure_probe(config: PipelineConfig, hex_sha256: str) -> tuple[Path, Path]:
+    """Materialize the two-pass linker inputs on a firmware cache hit."""
+    build_dir = config.repo_root / ".pio" / "build" / "phantasm"
+    probe_dir = build_dir / "hot_layout" / "probe"
+    elf, link_map = probe_dir / "probe.elf", probe_dir / "probe.map"
+    firmware = build_dir / "firmware.hex"
+    if not (
+        elf.is_file() and link_map.is_file() and firmware.is_file()
+        and _file_sha256(firmware) == hex_sha256
+    ):
+        env = {**os.environ, "HS_HOT_LAYOUT_FORCE_PROBE": "1"}
+        env.pop("HS_HOT_LAYOUT_RECIPE", None)
+        env.pop("PLATFORMIO_BUILD_DIR", None)
+        subprocess.run(["pio", "run", "-e", "phantasm"], cwd=config.repo_root, env=env, check=True)
+        if not (elf.is_file() and link_map.is_file()):
+            raise hl.LayoutError(f"missing hot-layout probe ELF or map in {probe_dir}")
+        if not firmware.is_file() or _file_sha256(firmware) != hex_sha256:
+            raise hl.LayoutError("probe build does not reproduce the incumbent HEX")
+    return elf, link_map
+
+
 def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAuditResult:
     compiler = _resolve_arm_compiler(config.compiler)
     if config.image_dir is not None:
@@ -705,6 +735,7 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
         recipe_data = _load_json(SHIPPING_BASELINE_RECIPE)
 
     pio_build = config.repo_root / ".pio" / "build" / "phantasm"
+    _ensure_probe(config, fields["hex_sha256"])
     recipe_status = _read_recipe_status(image_dir, fallback=_read_recipe_status(pio_build))
 
     image_record = lr.ImageRecord(
@@ -735,78 +766,20 @@ def _default_load_reference_state(
     config: PipelineConfig,
 ) -> ls.ReferenceState:
     compiler = _resolve_arm_compiler(config.compiler)
-    probe_dir = config.repo_root / ".pio" / "build" / "phantasm" / "hot_layout" / "probe"
-    probe_elf = probe_dir / "probe.elf"
-    probe_map = probe_dir / "probe.map"
-    if probe_elf.is_file() and probe_map.is_file():
-        elf_path = probe_elf
-        map_path = probe_map
-    else:
-        elf_path = build_audit.image_dir / "firmware.elf"
-        map_path = build_audit.image_dir / "firmware.map"
-
+    probe_elf, probe_map = _ensure_probe(config, build_audit.image_record.hex_sha256)
     tools = hl.Toolchain.beside(compiler)
-    program, symbols = hl.load_program(tools, str(elf_path), str(map_path))
-    effects = hl.roster(str(config.repo_root))
-    hot_sets = program.hot_sets(effects)
-    warm = program.warm(hot_sets, hl.column_range(symbols))
-    placeable = {key for hot in hot_sets.values() for _, key in hot.ranked}
-    placeable |= {
-        s.key
-        for s in program.sections
-        if s.output == hl.FLASH_OUTPUT
-        and s.origin.path != "linker stubs"
-        and s.name.startswith((".text.hot", ".text.unlikely"))
-    }
-    try:
-        alignments = hl.load_alignments(tools, placeable | set(warm), str(config.repo_root))
-    except hl.LayoutError:
-        # On fw-cache hits without local .pio/*.o files, derive minimum power-of-two
-        # alignments from linked section addresses so offline replay can proceed.
-        alignments = {}
-        for sec in program.sections:
-            if sec.key in (placeable | set(warm)):
-                addr = sec.address
-                alignments[sec.key] = min(32, addr & -addr) if addr > 0 else 4
-
-    zone_selectors = {hl.input_name(k) for k in (placeable | set(warm))}
-    extra_placement: dict[str, tuple[int, int]] = {}
-    for sel, ent in build_audit.manifest.get("inputs", {}).items():
-        if str(sel) not in zone_selectors:
-            extra_placement[str(sel)] = (int(ent["address"]), int(ent["size"]))
-    for name, ent in build_audit.manifest.get("veneers", {}).items():
-        key = str(name) if str(name).startswith("veneer:") else f"veneer:{name}"
-        extra_placement[key] = (int(ent["address"]), int(ent["size"]))
-    itcm_region = build_audit.manifest.get("regions", {}).get(lr.ITCM_REGION)
-    if itcm_region and int(itcm_region[1]) > 0:
-        extra_placement[f"itcm:{lr.ITCM_REGION}"] = (int(itcm_region[0]), int(itcm_region[1]))
-
-    # Measure the real flash gap between warm end and cold start (libm/libc/init).
-    warm_end = 0
-    cold_start: int | None = None
-    warm_set = set(warm)
-    hot_keys = {key for hot in hot_sets.values() for _, key in hot.ranked}
-    for sec in program.sections:
-        if sec.key in warm_set:
-            warm_end = max(warm_end, sec.address + sec.size)
-        elif (
-            sec.output == hl.FLASH_OUTPUT
-            and sec.origin.path != "linker stubs"
-            and sec.name.startswith((".text.hot", ".text.unlikely"))
-            and sec.key not in hot_keys
-            and sec.key not in warm_set
-        ):
-            if cold_start is None or sec.address < cold_start:
-                cold_start = sec.address
-    cold_offset = max(0, cold_start - warm_end) if (cold_start is not None and warm_end > 0) else 0
-
+    program, symbols = hl.load_program(tools, str(probe_elf), str(probe_map))
+    flash_keys = hl.flash_keys(program)
+    sizes = {hl.input_name(key): program.by_key[key].size for key in flash_keys}
+    if sizes != {k: v["size"] for k, v in build_audit.manifest["inputs"].items()}:
+        raise hl.LayoutError("probe inputs differ from the incumbent manifest")
+    alignments = hl.load_alignments(tools, flash_keys, str(config.repo_root))
     return ls.build_reference_state(
         program,
         symbols,
-        effects,
+        hl.roster(str(config.repo_root)),
         alignments,
-        cold_offset=cold_offset,
-        extra_placement=extra_placement,
+        incumbent_placement=fl.incumbent_placement(build_audit.manifest),
     )
 
 
@@ -954,6 +927,8 @@ def _default_relink_finalist(
     state_dir: Path,
     compiler: str,
     repo_root: Path,
+    *,
+    clean: bool = False,
 ) -> RelinkArtifact:
     resolved_compiler = _resolve_arm_compiler(compiler)
     relink_dir = state_dir / "relinks" / candidate_id
@@ -968,7 +943,9 @@ def _default_relink_finalist(
     # is never polluted with an unqualified candidate image.
     src_pio_build = repo_root / ".pio" / "build" / "phantasm"
     iso_env_dir = iso_build / "phantasm"
-    if not iso_env_dir.exists() and src_pio_build.is_dir():
+    if clean and iso_build.exists():
+        raise RuntimeError(f"acceptance build directory already exists: {iso_build}")
+    if not clean and not iso_env_dir.exists() and src_pio_build.is_dir():
         shutil.copytree(src_pio_build, iso_env_dir)
     for base_dir in (iso_env_dir, iso_build):
         for stale in (
@@ -1009,7 +986,7 @@ def _default_relink_finalist(
     elif (iso_build / "firmware.elf").is_file():
         out_build = iso_build
     else:
-        out_build = src_pio_build
+        raise RuntimeError(f"PlatformIO produced no isolated image for {candidate_id}")
     for fname in ("firmware.elf", "firmware.hex", "firmware.map"):
         src = out_build / fname
         if not src.is_file():
@@ -1095,6 +1072,7 @@ def _write_search_outputs(state_dir: Path, payload: Mapping[str, Any]) -> dict[s
         )
     sl_meta = {
         "decision": payload["decision"],
+        "extra_placement": payload["extra_placement"],
         "cold_selectors": list(payload["cold_selectors"]),
         "candidates": entries,
     }
@@ -1208,9 +1186,8 @@ def _default_measure_workload(
 
 def _default_qualify(
     challenge: lq.FrozenChallenge,
-    winner_id: str,
+    winner_image_dir: Path,
     build_audit: BuildAuditResult,
-    state_dir: Path,
     evidence_dir: Path,
     ports: tuple[str, str],
     roster: Sequence[str],
@@ -1218,10 +1195,11 @@ def _default_qualify(
     profile_path: Path | None = None,
 ) -> QualificationArtifact:
     """Run fresh two-board acceptance for the winning finalist + fresh paired controls."""
-    winner_image_dir = state_dir / "relinks" / winner_id / "image"
     if not (winner_image_dir / "firmware.hex").is_file():
         raise RuntimeError(f"missing winning finalist image at {winner_image_dir}")
     winner_hex = _file_sha256(winner_image_dir / "firmware.hex")
+    if winner_hex != challenge.winner_hex_sha256:
+        raise RuntimeError("clean qualification build changed the selected HEX")
     winner_meta = {
         "key": _read_fw_cache_key(winner_image_dir, winner_hex),
         "commit": challenge.source_commit,
@@ -1283,7 +1261,6 @@ def _default_qualify(
         control_runs={
             "reference": ctrl_runs,
             "last_qualified": ctrl_runs,
-            "fixed_baseline": ctrl_runs,
         },
     )
 
@@ -1329,7 +1306,7 @@ def _trace_effect_worker(
         "render_hashes": render_hashes,
         "validated": False,
         "floor": _trace_floor(
-            cap.trace, lm.placement_from_manifest(manifest), active_policy, upper_cost
+            cap.trace, fl.incumbent_placement(manifest), active_policy, upper_cost
         ),
     }
 
@@ -1471,26 +1448,90 @@ def _is_valid_ordered_trace(trace: lr.TraceRecord | None) -> bool:
     return eff == "ordered"
 
 
-def _default_allowance_us(
-    peak_us: float | None,
-    *,
-    objective: str = "headroom_value",
-) -> int:
-    """Compute a headroom-aware regression allowance in microseconds.
+_default_allowance_us = lm.default_allowance_us
 
-    Workloads near the 60 ms live ceiling (>= 55 ms) stay tightly guarded at
-    150 us. Under ``headroom_value``, faster workloads may trade headroom up to
-    the 55 ms safe ceiling while ``sum ln(h_i)`` governs the tradeoff; under
-    ``max_min``, faster workloads scale up to 25% of their margin below 55 ms
-    (capped at 5,000 us).
-    """
-    if peak_us is None or peak_us >= 55_000.0:
-        return 150
-    margin_below_55ms = 55_000.0 - float(peak_us)
-    if objective == "headroom_value":
-        return max(150, int(round(margin_below_55ms)))
-    scaled = int(round(0.25 * margin_below_55ms))
-    return max(150, min(5_000, scaled))
+
+def _fixed_ledger(
+    path: Path,
+    policy: lq.EvaluationPolicy,
+    approved: Sequence[lq.HardwareRun],
+) -> lq.BaselineLedger | None:
+    """Restore the initial approved measurements, independent of the active source tree."""
+    if path.is_file():
+        data = _load_json(path)
+        if data["schema"] != 1:
+            raise ValueError("unknown baseline ledger schema")
+        ledger = lq.BaselineLedger()
+        for workload in policy.workloads:
+            entry = data["fixed_baseline"].get(workload.workload_id)
+            if not entry or entry["context"] != lc.digest(workload):
+                raise ValueError(f"{workload.workload_id}: missing or changed fixed baseline context")
+            runs = [_deserialize_hardware_run(raw) for raw in entry["runs"]]
+            ledger.record_initial_acceptance(lq.BaselineEntry.from_runs(workload, runs))
+        return ledger
+    if not approved:
+        return None
+    ledger = lq.BaselineLedger.from_initial_runs(policy.workloads, approved)
+    entries = {}
+    for workload in policy.workloads:
+        runs = ledger.fixed_baseline[workload.workload_id].scoped_runs()
+        for run in runs:
+            if not run.complete or not all(slot.complete for slot in run.slots):
+                raise ValueError(f"{workload.workload_id}: incomplete initial baseline")
+            for slot in run.slots:
+                lq.slice_interval(slot, workload.frame_range)
+        entries[workload.workload_id] = {
+            "context": lc.digest(workload),
+            "runs": [_serialize_hardware_run(run) for run in runs],
+        }
+    try:
+        _atomic_write_json(path, {"schema": 1, "fixed_baseline": entries}, create_only=True)
+    except FileExistsError:
+        return _fixed_ledger(path, policy, ())
+    return ledger
+
+
+def _protected_search_inputs(
+    config: PipelineConfig,
+    policy: lq.EvaluationPolicy,
+    workloads: Sequence[ls.SearchWorkload],
+    ledger: lq.BaselineLedger | None,
+    skipped: Sequence[str],
+) -> tuple[lq.EvaluationPolicy, list[ls.SearchWorkload]]:
+    """Apply per-control allowances and remove infeasible gains without dropping protection."""
+    by_id = {w.workload_id: w for w in policy.workloads}
+    allowances = dict(policy.allowances_us)
+    updated = []
+    for wl in workloads:
+        wid = wl.workload_id
+        peaks = dict(wl.control_peaks_us)
+        if wl.anchor_peak_us is not None:
+            peaks.setdefault("reference", wl.anchor_peak_us)
+            peaks.setdefault("last_qualified", wl.anchor_peak_us)
+        if ledger is not None and wid in ledger.fixed_baseline:
+            peaks["fixed_baseline"] = max(
+                lq.slice_interval(slot, by_id[wid].frame_range).peak_us
+                for run in ledger.fixed_baseline[wid].runs
+                for slot in run.slots
+            )
+        limits = {}
+        for name, peak in peaks.items():
+            if config.policy_path is None:
+                explicit = wl.allowances_us
+                if isinstance(explicit, Mapping):
+                    explicit = explicit.get(name, explicit.get("*"))
+                limit = (
+                    _default_allowance_us(peak, objective=config.objective)
+                    if explicit is None else int(explicit)
+                )
+                allowances[wid, name] = limit
+            else:
+                limit = policy.allowance_for(wid, name)
+            if limit is not None:
+                limits[name] = limit
+        updated.append(replace(wl, control_peaks_us=peaks, allowances_us=limits or wl.allowances_us))
+    targets = {wid: gain for wid, gain in policy.target_min_gains_us.items() if wid not in skipped}
+    return replace(policy, allowances_us=allowances, target_min_gains_us=targets), updated
 
 
 def _load_or_build_policy(
@@ -1918,7 +1959,7 @@ def run_pipeline(
             st3["total_effects"] = len(target_effects)
             save_cp()
 
-            ref_placement = lm.placement_from_manifest(build_audit.manifest)
+            ref_placement = fl.incumbent_placement(build_audit.manifest)
             active_policy = model.replacement_policy if model.policy_measured else "lru"
             upper_cost = model.upper_refill_cost_us()
             traces_dir = state_dir / "traces"
@@ -1931,6 +1972,7 @@ def run_pipeline(
             tracer_id = "hook" if active_hooks.trace_effect_fn is not None else "unicorn"
             floor_key = lc.digest(
                 {
+                    "schema": 2,
                     "policy": active_policy,
                     "upper_cost": upper_cost,
                     "manifest": base_rec.manifest_sha256,
@@ -2221,7 +2263,6 @@ def run_pipeline(
                     ctrl_peaks = {
                         "reference": anchor_peak_us,
                         "last_qualified": anchor_peak_us,
-                        "fixed_baseline": anchor_peak_us,
                     }
                 elif trace_obj is not None and trace_obj.windows:
                     win_anchors = [w.anchor_us for w in trace_obj.windows if w.anchor_us is not None]
@@ -2230,11 +2271,6 @@ def run_pipeline(
                 elif meta.get("anchor_peak_us") is not None:
                     anchor_peak_us = float(meta["anchor_peak_us"])
 
-                allow_val = (
-                    float(_default_allowance_us(anchor_peak_us, objective=config.objective))
-                    if ctrl_peaks
-                    else None
-                )
                 collected_workloads.append(
                     ls.SearchWorkload(
                         workload_id=wl_id,
@@ -2243,7 +2279,6 @@ def run_pipeline(
                         trace_path=trace_file,
                         anchor_peak_us=anchor_peak_us,
                         untraced_anchor_peak_us=untraced_peak_us,
-                        allowances_us=allow_val,
                         control_peaks_us=ctrl_peaks,
                         predecessor=pred_name,
                     )
@@ -2258,7 +2293,6 @@ def run_pipeline(
                         "predecessor": pred_name,
                         "anchor_peak_us": anchor_peak_us,
                         "untraced_anchor_peak_us": untraced_peak_us,
-                        "allowances_us": allow_val,
                         "control_peaks_us": ctrl_peaks,
                     }
                 )
@@ -2311,7 +2345,7 @@ def run_pipeline(
             )
 
         if not use_auto_trace:
-            ref_placement = lm.placement_from_manifest(build_audit.manifest)
+            ref_placement = fl.incumbent_placement(build_audit.manifest)
             active_policy = model.replacement_policy if model.policy_measured else "lru"
             upper_cost = model.upper_refill_cost_us()
             floors_out = {}
@@ -2360,8 +2394,31 @@ def run_pipeline(
         checkpoint["status"] = "in_progress"
         save_cp()
 
+    policy = _load_or_build_policy(config, roster, workloads)
+    baseline_path = (state_dir if config.state_dir else state_dir.parent) / "baseline_ledger.json"
+    control_runs: dict[str, list[lq.HardwareRun]] = {}
+    if not config.dry_run:
+        if active_hooks.control_runs_fn is not None:
+            raw_controls = active_hooks.control_runs_fn(build_audit, policy)
+            control_runs = {name: list(runs) for name, runs in raw_controls.items()}
+        else:
+            baseline_runs = shipping_baseline_runs()
+            control_runs = {"reference": baseline_runs, "last_qualified": baseline_runs}
+    fixed = _fixed_ledger(
+        baseline_path, policy, control_runs.get("fixed_baseline", control_runs.get("reference", ()))
+    )
+    if fixed is not None:
+        control_runs["fixed_baseline"] = list(fixed.fixed_baseline_runs())
+    policy, workloads = _protected_search_inputs(
+        config, policy, workloads, fixed, st3["skipped_below_floor_workloads"]
+    )
+
     # Stage 4: search (cached by reference state, workloads, model and search parameters)
     incumbent = dict(base_rec.recipe) if base_rec.recipe else None
+    try:
+        ortools_version = metadata.version("ortools") if config.solver == "cpsat" else None
+    except metadata.PackageNotFoundError:
+        ortools_version = None
     search_material: dict[str, Any] = {
         "image": image_digest,
         "workloads": _workloads_material(workloads),
@@ -2373,9 +2430,17 @@ def run_pipeline(
         "shortlist_size": config.shortlist_size,
         "objective": config.objective,
         "allow_gated": config.allow_gated,
+        "solver": config.solver,
+        "ortools_version": ortools_version,
+        "max_added_padding_bytes": config.max_added_padding_bytes,
+        "cpsat_time_limit_s": config.cpsat_time_limit_s,
+        "max_episodes_per_window": config.max_episodes_per_window,
+        "workers": config.workers,
         "incumbent": incumbent,
         "code": lc.code_digest(SEARCH_CODE),
     }
+    if {"search", "trg"}.intersection(cache.bypass):
+        checkpoint["stages"]["search"] = {"status": "pending"}
     stage_inputs_unchanged("search", lc.digest(search_material))
     st4 = checkpoint["stages"]["search"]
     shortlist_meta_path = state_dir / "shortlist.json"
@@ -2389,7 +2454,7 @@ def run_pipeline(
         search_key = cache.key(
             "search", {**search_material, "reference_state": _reference_state_material(ref_state)}
         )
-        search_payload = cache.get("search", search_key)
+        search_payload = None if "trg" in cache.bypass else cache.get("search", search_key)
         if search_payload is None:
             floors_path = state_dir / "floors.json"
             pre_floors = (
@@ -2417,9 +2482,19 @@ def run_pipeline(
                 precomputed_floors=pre_floors,
                 workers=config.workers,
                 allow_gated=config.allow_gated,
+                solver=config.solver,
+                max_added_padding_bytes=config.max_added_padding_bytes,
+                cpsat_time_limit_s=config.cpsat_time_limit_s,
+                max_episodes_per_window=config.max_episodes_per_window,
+                cache=cache,
+                incumbent_placement=fl.incumbent_placement(build_audit.manifest),
+                hex_sha256=base_rec.hex_sha256,
+                manifest_sha256=base_rec.manifest_sha256,
+                flash_bytes=fl.flash_bytes(build_audit.manifest),
             )
             search_payload = {
                 "decision": search_res.decision,
+                "extra_placement": ref_state.extra_placement,
                 "cold_selectors": sorted(
                     {
                         *(
@@ -2444,7 +2519,7 @@ def run_pipeline(
                     for cand in search_res.shortlist
                 ],
             }
-            cache.put("search", search_key, search_payload)
+            cache.put("search", search_key, search_payload, replace="trg" in cache.bypass)
         sl_meta = _write_search_outputs(state_dir, search_payload)
         st4.update(
             {
@@ -2457,6 +2532,10 @@ def run_pipeline(
         )
         save_cp()
     shortlist_entries = list(sl_meta.get("candidates", ()))
+    extra_placement = {
+        sel: (int(addr), int(size))
+        for sel, (addr, size) in sl_meta["extra_placement"].items()
+    }
     cold_selectors_for_verify = tuple(str(s) for s in sl_meta.get("cold_selectors", ()))
 
     # Stage 5: relink_finalists (checkpointed per finalist, relinks cached by base image and recipe)
@@ -2540,7 +2619,8 @@ def run_pipeline(
                 predicted_placement=predicted_placement,
                 workloads=workloads,
                 model=model,
-                cold_selectors=cold_selectors_for_verify,
+                cold_selectors=() if recipe["schema"] == 2 else cold_selectors_for_verify,
+                schema2_extra_placement=extra_placement if recipe["schema"] == 2 else None,
                 hot_layout_passed=art.hot_layout_passed,
                 memory_gates_passed=art.memory_gates_passed,
                 numerical_gates_passed=art.numerical_gates_passed,
@@ -2551,6 +2631,7 @@ def run_pipeline(
                 "completed": True,
                 "relink_key": rkey,
                 "passed": ver.passed,
+                "recomputed_floors": {wid: asdict(floor) for wid, floor in ver.recomputed_floors.items()},
                 "reasons": list(ver.reasons),
                 "finalist_hex_sha256": art.finalist_image.hex_sha256,
                 "shortlist_finalist": (
@@ -2571,8 +2652,6 @@ def run_pipeline(
         if rec.get("passed") and rec.get("shortlist_finalist") is not None:
             verified_finalists.append(_deserialize_finalist(rec["shortlist_finalist"]))
 
-    policy = _load_or_build_policy(config, roster, workloads)
-
     # Stage 6: device_select (checkpointed per finalist/workload capture + persistent ledger)
     stage_inputs_unchanged(
         "device_select",
@@ -2580,6 +2659,7 @@ def run_pipeline(
             {
                 "finalists": [_serialize_finalist(f) for f in verified_finalists],
                 "policy": policy.policy_digest(),
+                "controls": _control_identity(control_runs),
                 "image": image_digest,
                 "ports": list(config.ports),
                 "budget_minutes": config.device_budget_minutes,
@@ -2631,28 +2711,16 @@ def run_pipeline(
         save_cp()
 
         ledger = _load_capture_ledger(ledger_path)
-        control_runs: dict[str, list[lq.HardwareRun]] = {}
         port_by_effect: dict[str, str] = {}
         used_real_boards_s6 = False
-        if active_hooks.control_runs_fn is not None:
-            raw_controls = active_hooks.control_runs_fn(build_audit, policy)
-            for ctrl_name, runs in raw_controls.items():
-                control_runs[str(ctrl_name)] = list(runs)
-                for run in runs:
-                    ledger.register_run(run)
-            _save_capture_ledger(ledger_path, ledger)
-        else:
-            baseline_runs = shipping_baseline_runs()
-            if baseline_runs:
-                control_runs["reference"] = list(baseline_runs)
-                control_runs["last_qualified"] = list(baseline_runs)
-                control_runs["fixed_baseline"] = list(baseline_runs)
-                for run in baseline_runs:
-                    ledger.register_run(run)
-                    if run.port:
-                        for sl in run.slots:
-                            port_by_effect[sl.effect] = run.port
-                _save_capture_ledger(ledger_path, ledger)
+        for runs in control_runs.values():
+            for run in runs:
+                ledger.register_run(run)
+        _save_capture_ledger(ledger_path, ledger)
+        for run in control_runs.get("reference", ()):
+            if run.port:
+                for slot in run.slots:
+                    port_by_effect[slot.effect] = run.port
 
         measure_seq = 0
         control_ids = _control_identity(control_runs)
@@ -2780,6 +2848,7 @@ def run_pipeline(
                 capture_ledger=ledger,
                 measurement_provider=checkpointed_provider,
                 device_budget_minutes=config.device_budget_minutes,
+                objective=config.objective,
             )
         finally:
             if used_real_boards_s6:
@@ -2894,8 +2963,13 @@ def run_pipeline(
             required_segments=(0,),
         )
         attempt_num = int(st7.get("attempt_count", 0)) + 1
+        while True:
+            evidence_dir = state_dir / "acceptance" / f"attempt_{attempt_num:02d}"
+            build_dir = evidence_dir.with_name(f"{evidence_dir.name}_build")
+            if not evidence_dir.exists() and not build_dir.exists():
+                break
+            attempt_num += 1
         st7["attempt_count"] = attempt_num
-        evidence_dir = state_dir / "acceptance" / f"attempt_{attempt_num:02d}"
         evidence_dir.parent.mkdir(parents=True, exist_ok=True)
         save_cp()
 
@@ -2907,12 +2981,29 @@ def run_pipeline(
                     challenge, build_audit, evidence_dir, config.ports, config.dry_run
                 )
             else:
+                clean = _default_relink_finalist(
+                    winner_finalist.candidate_id,
+                    lq.thaw_json_value(challenge.winner_recipe),
+                    build_audit,
+                    build_dir,
+                    config.compiler,
+                    config.repo_root,
+                    clean=True,
+                )
+                if not (
+                    clean.image_dir
+                    and clean.hot_layout_passed
+                    and clean.memory_gates_passed
+                    and clean.numerical_gates_passed
+                    and lr.is_applied_recipe_status(clean.finalist_image.recipe_status)
+                    and clean.finalist_image.hex_sha256 == challenge.winner_hex_sha256
+                ):
+                    raise RuntimeError("clean qualification build did not reproduce the selected image")
                 used_real_boards_s7 = True
                 qual_art = _default_qualify(
                     challenge,
-                    winner_finalist.candidate_id,
+                    clean.image_dir,
                     build_audit,
-                    state_dir,
                     evidence_dir,
                     config.ports,
                     roster,
@@ -2925,7 +3016,7 @@ def run_pipeline(
         reg_report = lq.evaluate_candidate_against_controls(
             policy,
             qual_art.candidate_runs,
-            qual_art.control_runs,
+            {**qual_art.control_runs, "fixed_baseline": control_runs.get("fixed_baseline", ())},
             roster=roster,
         )
         ledger = _load_capture_ledger(ledger_path)
@@ -3046,6 +3137,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-candidates", type=int, default=192)
     parser.add_argument("--time-limit", type=float, default=None)
     parser.add_argument("--min-gain-us", type=float, default=250.0)
+    fl.add_solver_options(parser)
     parser.add_argument("--shortlist-size", type=int, default=4)
     parser.add_argument(
         "--objective",
@@ -3062,8 +3154,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--workers",
         type=int,
-        default=min(4, os.cpu_count() or 1),
-        help="Parallel CPU workers for Stage 3 Unicorn tracing (default: up to 4)",
+        default=min(8, os.cpu_count() or 1),
+        help="Parallel CPU workers for tracing and search (default: up to 8)",
     )
     parser.add_argument("--compiler", default="arm-none-eabi-gcc")
     parser.add_argument(
@@ -3116,6 +3208,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         min_gain_us=float(args.min_gain_us),
         shortlist_size=int(args.shortlist_size),
         objective=str(args.objective),
+        solver=args.solver,
+        max_added_padding_bytes=args.max_added_padding_bytes,
+        cpsat_time_limit_s=args.cpsat_time_limit_s,
+        max_episodes_per_window=args.max_episodes_per_window,
         allow_gated=not bool(args.no_allow_gated),
         device_budget_minutes=args.device_budget_minutes,
         workers=max(1, int(args.workers)),
