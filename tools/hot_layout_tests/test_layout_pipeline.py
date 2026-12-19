@@ -1337,5 +1337,16 @@ class LayoutPipelineTests(unittest.TestCase):
         index = json.loads((state_dir / "traces_index.json").read_text(encoding="utf-8"))
         self.assertEqual(len(index["workloads"]), 2)
 
+    def test_headroom_aware_default_allowance_scales_with_margin(self) -> None:
+        self.assertEqual(lp._default_allowance_us(None), 150)
+        self.assertEqual(lp._default_allowance_us(59_000.0), 150)
+        self.assertEqual(lp._default_allowance_us(55_000.0), 150)
+        self.assertEqual(lp._default_allowance_us(53_000.0), 500)
+        self.assertEqual(lp._default_allowance_us(50_000.0), 1_250)
+        self.assertEqual(lp._default_allowance_us(45_000.0), 2_500)
+        self.assertEqual(lp._default_allowance_us(35_000.0), 5_000)
+        self.assertEqual(lp._default_allowance_us(12_000.0), 5_000)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1419,6 +1419,20 @@ def _is_valid_ordered_trace(trace: lr.TraceRecord | None) -> bool:
     return eff == "ordered"
 
 
+def _default_allowance_us(peak_us: float | None) -> int:
+    """Compute a headroom-aware regression allowance in microseconds.
+
+    Workloads near the 60 ms live ceiling (>= 55 ms) stay tightly guarded at
+    150 us; faster workloads scale up to 25% of their margin below 55 ms
+    (capped at 5,000 us) so optimizing a bottleneck can trade small amounts of
+    abundant headroom on fast effects.
+    """
+    if peak_us is None or peak_us >= 55_000.0:
+        return 150
+    scaled = int(round(0.25 * (55_000.0 - float(peak_us))))
+    return max(150, min(5_000, scaled))
+
+
 def _load_or_build_policy(
     config: PipelineConfig,
     roster: Sequence[str],
@@ -1443,7 +1457,7 @@ def _load_or_build_policy(
                     required_predecessor=wl.predecessor,
                 )
             )
-            allowances[(wl.workload_id, "*")] = 150
+            allowances[(wl.workload_id, "*")] = _default_allowance_us(wl.anchor_peak_us)
         # Target only the worst-headroom bottleneck workload(s), not all 46 simultaneously.
         ranked_targets = sorted(
             workloads,
@@ -2126,7 +2140,9 @@ def run_pipeline(
                     if win_anchors:
                         anchor_peak_us = float(max(win_anchors))
 
-                allow_dict = {"*": 150.0} if ctrl_peaks else None
+                allow_dict = (
+                    {"*": float(_default_allowance_us(anchor_peak_us))} if ctrl_peaks else None
+                )
                 collected_workloads.append(
                     ls.SearchWorkload(
                         workload_id=wl_id,
