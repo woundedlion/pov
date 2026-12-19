@@ -16,6 +16,7 @@ from teensy_memory import MEMORY_MAP, region_for_address
 
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
 QUALIFICATION_LIMIT_US = 60_000.0
+OBJECTIVES = ("max_min", "headroom_value")
 EVIDENCE_LEVELS = ("ordered", "sampled", "static", "missing")
 CACHE_POLICIES = ("lru", "round_robin", "fifo", "plru", "optimal")
 PER_SET_POLICIES = ("lru", "round_robin", "fifo", "plru")
@@ -59,6 +60,7 @@ __all__ = [
     "INITIAL_CACHE_STATES",
     "InstructionSpan",
     "LostSampleEvents",
+    "OBJECTIVES",
     "OrderedScore",
     "PER_SET_POLICIES",
     "Placement",
@@ -86,6 +88,7 @@ __all__ = [
     "candidate_holds_across_assumptions",
     "classify_trace_evidence",
     "compare_sampled_refill_rise",
+    "compute_headroom_value",
     "compute_workload_floor",
     "evaluate_falsification",
     "extract_reuse_hyperedges",
@@ -2188,6 +2191,7 @@ class CandidateLayout:
     padding_bytes: int = 0
     locality_cost: int = 0
     canonical_recipe_key: tuple[Any, ...] = ()
+    headroom_value: float = 0.0
     moved_unknown_workloads: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
@@ -2225,6 +2229,7 @@ class RankedCandidate:
     padding_bytes: int = 0
     locality_cost: int = 0
     canonical_recipe_key: tuple[Any, ...] = ()
+    headroom_value: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -2260,6 +2265,18 @@ def _unknown_tier_rank(effective_class: str) -> int:
 def _bottom_three_mean(headrooms: Sequence[float]) -> float:
     smallest = sorted(headrooms)[:3]
     return sum(smallest) / len(smallest)
+
+
+def _headroom_value_term(headroom_us: float) -> float:
+    """Concave marginal-value term V(h) = ln(h) for h >= 1 us, linear continuation below."""
+    if headroom_us >= 1.0:
+        return math.log(headroom_us)
+    return headroom_us - 1.0
+
+
+def compute_headroom_value(headrooms_us: Sequence[float]) -> float:
+    """Return total concave headroom value sum_i V(h_i) across modeled workloads."""
+    return sum(_headroom_value_term(float(h)) for h in headrooms_us)
 
 
 def _check_control_allowances(
@@ -2315,8 +2332,11 @@ def rank_candidates(
     candidates: Sequence[CandidateLayout],
     *,
     quarantined_workloads: Iterable[str] = (),
+    objective: str = "max_min",
 ) -> RankingReport:
-    """Rank comparable candidates by admissibility and predicted minimum headroom in µs."""
+    """Rank comparable candidates by admissibility and predicted headroom objective."""
+    if objective not in OBJECTIVES:
+        raise ValueError(f"unsupported objective {objective!r}; expected one of {OBJECTIVES}")
     seen_ids: set[str] = set()
     reference: CandidateLayout | None = None
     for candidate in candidates:
@@ -2496,6 +2516,7 @@ def rank_candidates(
         headroom_vals = list(headroom_by_w.values())
         min_headroom = min(headroom_vals)
         bottom3_mean = _bottom_three_mean(headroom_vals)
+        h_val = compute_headroom_value(headroom_vals)
         max_u = max(u_by_w.values())
         req_direct = required_by_cand[cand.candidate_id]
         is_held = bool(req_direct) and cand.candidate_id != "reference"
@@ -2518,12 +2539,16 @@ def rank_candidates(
             padding_bytes=cand.padding_bytes,
             locality_cost=cand.locality_cost,
             canonical_recipe_key=cand.canonical_recipe_key,
+            headroom_value=h_val,
         )
+        if objective == "headroom_value":
+            primary_key: tuple[float, float] = (-h_val, -min_headroom)
+        else:
+            primary_key = (-min_headroom, -bottom3_mean)
         sort_key = (
             not is_admissible,
             is_held,
-            -min_headroom,
-            -bottom3_mean,
+            *primary_key,
             cand.moved_bytes,
             cand.padding_bytes,
             cand.locality_cost,
@@ -2544,7 +2569,7 @@ def rank_candidates(
 
     return RankingReport(
         status="ranked",
-        mode="predicted_headroom_us",
+        mode="headroom_value" if objective == "headroom_value" else "predicted_headroom_us",
         ranked=ordered_ranked,
         held_candidates=held_candidates,
         inadmissible_candidates=inadmissible_candidates,

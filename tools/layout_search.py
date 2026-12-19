@@ -1430,12 +1430,15 @@ def run_seeded_local_search(
     policy_version: str = DEFAULT_POLICY_VERSION,
     manifest: Mapping[str, Any] | None = None,
     evidence_refs: Sequence[str] = (),
+    objective: str = "max_min",
 ) -> SearchResult:
     """Run bounded seeded local search over Schema 1 recipes with incremental set rescoring."""
     if not math.isfinite(min_gain_us) or min_gain_us < 0:
         raise ValueError("min_gain_us must be finite and non-negative")
     if shortlist_size <= 0:
         raise ValueError("shortlist_size must be positive")
+    if objective not in lm.OBJECTIVES:
+        raise ValueError(f"unsupported objective {objective!r}; expected one of {lm.OBJECTIVES}")
     t_start = time.monotonic()
 
     quarantine_set = {str(w) for w in quarantined_workloads}
@@ -1772,7 +1775,7 @@ def run_seeded_local_search(
 
     if not modeled_wls:
         empty_ranking = lm.rank_candidates(
-            [ref_eval.layout], quarantined_workloads=quarantine_set
+            [ref_eval.layout], quarantined_workloads=quarantine_set, objective=objective
         )
         unknown_tags = tuple(
             sorted(
@@ -1975,7 +1978,9 @@ def run_seeded_local_search(
                     if current_eval.candidate_id == "reference"
                     else [ref_eval.layout, current_eval.layout, trial_eval.layout]
                 )
-                step_rank = lm.rank_candidates(pool, quarantined_workloads=quarantine_set)
+                step_rank = lm.rank_candidates(
+                    pool, quarantined_workloads=quarantine_set, objective=objective
+                )
                 order_ids = [item.candidate_id for item in step_rank.ranked]
                 trial_pos = order_ids.index(trial_eval.candidate_id)
                 if best_step_rank_idx is None or trial_pos < best_step_rank_idx:
@@ -1991,7 +1996,9 @@ def run_seeded_local_search(
                 if current_eval.candidate_id == "reference"
                 else [ref_eval.layout, current_eval.layout, best_step_cand.layout]
             )
-            cmp_rank = lm.rank_candidates(cmp_pool, quarantined_workloads=quarantine_set)
+            cmp_rank = lm.rank_candidates(
+                cmp_pool, quarantined_workloads=quarantine_set, objective=objective
+            )
             ranked_by_id = {item.candidate_id: item for item in cmp_rank.ranked}
             cur_r = ranked_by_id[current_eval.candidate_id]
             nxt_r = ranked_by_id[best_step_cand.candidate_id]
@@ -2001,7 +2008,11 @@ def run_seeded_local_search(
             if order_ids.index(best_step_cand.candidate_id) < order_ids.index(current_eval.candidate_id):
                 accept = True
             elif nxt_r.admissible and not nxt_r.held_for_direct_measurement and temperature_us > 0:
-                loss_us = cur_r.min_headroom_us - nxt_r.min_headroom_us
+                if objective == "headroom_value":
+                    scale_us = max(1_000.0, cur_r.min_headroom_us)
+                    loss_us = (cur_r.headroom_value - nxt_r.headroom_value) * scale_us
+                else:
+                    loss_us = cur_r.min_headroom_us - nxt_r.min_headroom_us
                 if loss_us >= 0 and rng.random() < math.exp(-loss_us / temperature_us):
                     accept = True
 
@@ -2020,6 +2031,7 @@ def run_seeded_local_search(
     final_ranking = lm.rank_candidates(
         [ref_eval.layout, *(item.layout for item in all_evaluated)],
         quarantined_workloads=quarantine_set,
+        objective=objective,
     )
 
     eval_by_id = {item.candidate_id: item for item in all_evaluated}

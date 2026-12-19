@@ -1338,14 +1338,27 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(len(index["workloads"]), 2)
 
     def test_headroom_aware_default_allowance_scales_with_margin(self) -> None:
+        # Default headroom_value objective uses a 55 ms safe ceiling on fast effects.
         self.assertEqual(lp._default_allowance_us(None), 150)
         self.assertEqual(lp._default_allowance_us(59_000.0), 150)
         self.assertEqual(lp._default_allowance_us(55_000.0), 150)
-        self.assertEqual(lp._default_allowance_us(53_000.0), 500)
-        self.assertEqual(lp._default_allowance_us(50_000.0), 1_250)
-        self.assertEqual(lp._default_allowance_us(45_000.0), 2_500)
-        self.assertEqual(lp._default_allowance_us(35_000.0), 5_000)
-        self.assertEqual(lp._default_allowance_us(12_000.0), 5_000)
+        self.assertEqual(lp._default_allowance_us(53_000.0), 2_000)
+        self.assertEqual(lp._default_allowance_us(25_000.0), 30_000)
+        self.assertEqual(lp._default_allowance_us(12_000.0), 43_000)
+
+        # max_min objective keeps the 25% scaled allowance with a 5,000 us cap.
+        self.assertEqual(lp._default_allowance_us(None, objective="max_min"), 150)
+        self.assertEqual(lp._default_allowance_us(55_000.0, objective="max_min"), 150)
+        self.assertEqual(lp._default_allowance_us(53_000.0, objective="max_min"), 500)
+        self.assertEqual(lp._default_allowance_us(50_000.0, objective="max_min"), 1_250)
+        self.assertEqual(lp._default_allowance_us(45_000.0, objective="max_min"), 2_500)
+        self.assertEqual(lp._default_allowance_us(35_000.0, objective="max_min"), 5_000)
+        self.assertEqual(lp._default_allowance_us(12_000.0, objective="max_min"), 5_000)
+
+        args_default = lp.build_parser().parse_args([])
+        self.assertEqual(args_default.objective, "headroom_value")
+        args_max_min = lp.build_parser().parse_args(["--objective", "max_min"])
+        self.assertEqual(args_max_min.objective, "max_min")
 
 
 if __name__ == "__main__":

@@ -309,6 +309,7 @@ class PipelineConfig:
     time_limit_s: float | None = None
     min_gain_us: float = 250.0
     shortlist_size: int = 4
+    objective: str = "headroom_value"
     device_budget_minutes: float | None = None
     workers: int = 1
     compiler: str = "arm-none-eabi-gcc"
@@ -1419,17 +1420,25 @@ def _is_valid_ordered_trace(trace: lr.TraceRecord | None) -> bool:
     return eff == "ordered"
 
 
-def _default_allowance_us(peak_us: float | None) -> int:
+def _default_allowance_us(
+    peak_us: float | None,
+    *,
+    objective: str = "headroom_value",
+) -> int:
     """Compute a headroom-aware regression allowance in microseconds.
 
     Workloads near the 60 ms live ceiling (>= 55 ms) stay tightly guarded at
-    150 us; faster workloads scale up to 25% of their margin below 55 ms
-    (capped at 5,000 us) so optimizing a bottleneck can trade small amounts of
-    abundant headroom on fast effects.
+    150 us. Under ``headroom_value``, faster workloads may trade headroom up to
+    the 55 ms safe ceiling while ``sum ln(h_i)`` governs the tradeoff; under
+    ``max_min``, faster workloads scale up to 25% of their margin below 55 ms
+    (capped at 5,000 us).
     """
     if peak_us is None or peak_us >= 55_000.0:
         return 150
-    scaled = int(round(0.25 * (55_000.0 - float(peak_us))))
+    margin_below_55ms = 55_000.0 - float(peak_us)
+    if objective == "headroom_value":
+        return max(150, int(round(margin_below_55ms)))
+    scaled = int(round(0.25 * margin_below_55ms))
     return max(150, min(5_000, scaled))
 
 
@@ -1457,7 +1466,9 @@ def _load_or_build_policy(
                     required_predecessor=wl.predecessor,
                 )
             )
-            allowances[(wl.workload_id, "*")] = _default_allowance_us(wl.anchor_peak_us)
+            allowances[(wl.workload_id, "*")] = _default_allowance_us(
+                wl.anchor_peak_us, objective=config.objective
+            )
         # Target only the worst-headroom bottleneck workload(s), not all 46 simultaneously.
         ranked_targets = sorted(
             workloads,
@@ -2141,7 +2152,9 @@ def run_pipeline(
                         anchor_peak_us = float(max(win_anchors))
 
                 allow_dict = (
-                    {"*": float(_default_allowance_us(anchor_peak_us))} if ctrl_peaks else None
+                    {"*": float(_default_allowance_us(anchor_peak_us, objective=config.objective))}
+                    if ctrl_peaks
+                    else None
                 )
                 collected_workloads.append(
                     ls.SearchWorkload(
@@ -2268,6 +2281,7 @@ def run_pipeline(
         "time_limit_s": config.time_limit_s,
         "min_gain_us": config.min_gain_us,
         "shortlist_size": config.shortlist_size,
+        "objective": config.objective,
         "incumbent": incumbent,
         "code": lc.code_digest(SEARCH_CODE),
     }
@@ -2297,6 +2311,7 @@ def run_pipeline(
                     time_limit_s=config.time_limit_s,
                 ),
                 shortlist_size=config.shortlist_size,
+                objective=config.objective,
                 manifest=build_audit.manifest,
                 incumbent_recipe=incumbent,
             )
@@ -2920,6 +2935,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--time-limit", type=float, default=None)
     parser.add_argument("--min-gain-us", type=float, default=250.0)
     parser.add_argument("--shortlist-size", type=int, default=4)
+    parser.add_argument(
+        "--objective",
+        choices=lm.OBJECTIVES,
+        default="headroom_value",
+        help="Candidate ranking objective (default: headroom_value = sum ln(headroom))",
+    )
     parser.add_argument("--device-budget-minutes", type=float, default=None)
     parser.add_argument(
         "--workers",
@@ -2977,6 +2998,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         time_limit_s=args.time_limit,
         min_gain_us=float(args.min_gain_us),
         shortlist_size=int(args.shortlist_size),
+        objective=str(args.objective),
         device_budget_minutes=args.device_budget_minutes,
         workers=max(1, int(args.workers)),
         compiler=str(args.compiler),

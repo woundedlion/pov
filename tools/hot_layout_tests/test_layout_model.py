@@ -799,6 +799,76 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
             ["cand_small_move", "cand_large_move", "reference"],
         )
 
+    def test_headroom_value_objective_values_tight_headroom_above_abundant_headroom(self) -> None:
+        reference = lm.CandidateLayout(
+            "reference",
+            {
+                "Fast25ms": lm.WorkloadEvaluation("ordered", True, predicted_peak_u_us=25_000.0),
+                "Tight59ms": lm.WorkloadEvaluation("ordered", True, predicted_peak_u_us=59_000.0),
+            },
+        )
+        # Trading 10 ms on a 25 ms effect for +1 ms on a 59 ms effect is a clear net win.
+        good_trade = lm.CandidateLayout(
+            "cand_good_trade",
+            {
+                "Fast25ms": lm.WorkloadEvaluation(
+                    "ordered", True, predicted_peak_u_us=35_000.0, allowances_us=30_000.0
+                ),
+                "Tight59ms": lm.WorkloadEvaluation(
+                    "ordered", True, predicted_peak_u_us=58_000.0, allowances_us=150.0
+                ),
+            },
+            moved_bytes=64,
+        )
+        # Saving 10 ms on a 25 ms effect at the cost of 0.5 ms on a 59 ms effect is a net loss.
+        bad_trade = lm.CandidateLayout(
+            "cand_bad_trade",
+            {
+                "Fast25ms": lm.WorkloadEvaluation(
+                    "ordered", True, predicted_peak_u_us=15_000.0, allowances_us=30_000.0
+                ),
+                "Tight59ms": lm.WorkloadEvaluation(
+                    "ordered", True, predicted_peak_u_us=59_500.0, allowances_us=600.0
+                ),
+            },
+            moved_bytes=32,
+        )
+        # Pushing a tight effect to the 60 ms ceiling remains inadmissible even with huge fast gains.
+        spill_trade = lm.CandidateLayout(
+            "cand_spill",
+            {
+                "Fast25ms": lm.WorkloadEvaluation(
+                    "ordered", True, predicted_peak_u_us=5_000.0, allowances_us=30_000.0
+                ),
+                "Tight59ms": lm.WorkloadEvaluation(
+                    "ordered", True, predicted_peak_u_us=60_000.0, allowances_us=2_000.0
+                ),
+            },
+            moved_bytes=32,
+        )
+        report = lm.rank_candidates(
+            [reference, bad_trade, spill_trade, good_trade],
+            objective="headroom_value",
+        )
+        self.assertEqual(report.mode, "headroom_value")
+        self.assertEqual(
+            [r.candidate_id for r in report.ranked],
+            ["cand_good_trade", "reference", "cand_bad_trade", "cand_spill"],
+        )
+        self.assertTrue(report.ranked[0].admissible)
+        self.assertFalse(report.ranked[3].admissible)
+        self.assertGreater(report.ranked[0].headroom_value, report.ranked[1].headroom_value)
+        self.assertLess(report.ranked[2].headroom_value, report.ranked[1].headroom_value)
+        # Non-positive headroom continuation stays strictly ordered and finite.
+        self.assertLess(
+            lm.compute_headroom_value([-500.0]),
+            lm.compute_headroom_value([0.0]),
+        )
+        self.assertLess(
+            lm.compute_headroom_value([0.0]),
+            lm.compute_headroom_value([1.0]),
+        )
+
 
 class FalsificationEvaluationTests(unittest.TestCase):
     def _build_case(
