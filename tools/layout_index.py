@@ -51,6 +51,7 @@ class _Snapshot:
     misses: tuple[_Event, ...]
     result: _Result
     fallback_reason: str | None = None
+    changed_sets: frozenset[int] | None = None
 
 
 def _splice(
@@ -162,6 +163,7 @@ class ReplayIndex:
         self, placement: _Placement, bases: tuple[int | None, ...],
         warm: Sequence[int], state: str | None, reason: str | None = None,
         sections: tuple[_Section, ...] | None = None,
+        changed_sets: frozenset[int] | None = None,
     ) -> _Snapshot:
         """Create a full replay anchor for initialization or a crossover."""
         result = layout_replay.replay(
@@ -175,7 +177,7 @@ class ReplayIndex:
             for s, stream in section.sets.items():
                 streams[s][i] = stream
         misses = tuple(heapq.merge(*result[0].refill_events_by_set))
-        return _Snapshot(bases, sections, streams, misses, result, reason)
+        return _Snapshot(bases, sections, streams, misses, result, reason, changed_sets)
 
     @property
     def result(self) -> _Result:
@@ -186,6 +188,14 @@ class ReplayIndex:
     def fallback_reason(self) -> str | None:
         """Return the cause of a full replay on the visible placement."""
         return (self._pending or self._current).fallback_reason
+
+    @property
+    def dirty_sets(self) -> frozenset[int]:
+        """Return the number and identity of dirty sets before any crossover."""
+        visible = self._pending or self._current
+        if visible.changed_sets is not None:
+            return visible.changed_sets
+        return visible.result[0].replayed_sets
 
     def fork(self) -> ReplayIndex:
         """Start an independent trajectory at the visible placement, sharing immutable streams."""
@@ -277,7 +287,8 @@ class ReplayIndex:
                 distance += after.jumps - before.jumps
         if len(dirty) >= self._crossover:
             self._pending = self._build(
-                new_placement, bases, warm, state, "dirty-set crossover", tuple(sections)
+                new_placement, bases, warm, state, "dirty-set crossover", tuple(sections),
+                frozenset(dirty),
             )
             return self.result
         if self._locality:

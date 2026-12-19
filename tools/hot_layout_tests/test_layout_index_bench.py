@@ -1,0 +1,92 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Evidence checks for the offline index benchmark."""
+
+from array import array
+import json
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_index_bench as bench
+import layout_records as lr
+import layout_search as ls
+
+
+FLASH = 0x60010000
+
+
+class IndexBenchmarkTests(unittest.TestCase):
+    """Exercise complete transactions on a small multi-window corpus."""
+
+    def test_certified_fixture(self):
+        """Audit indexed counts and guard against claiming success on partial data."""
+        with tempfile.TemporaryDirectory() as tmp:
+            live = Path(tmp)
+            placement = {name: {"address": FLASH + 32 * i, "size": 8} for i, name in enumerate("abc")}
+            (live / "manifest.json").write_text(json.dumps({"inputs": placement}), encoding="utf-8")
+            model = lr.ModelRecord(
+                replacement_policy="round_robin", policy_measured=True,
+                sequential_refill_cost_us=(0.2, 0.2), nonsequential_refill_cost_us=(1, 1),
+            )
+            (live / "model.json").write_text(json.dumps(model.to_dict()), encoding="utf-8")
+            workload = ls.SearchWorkload("sample", "sample", untraced_anchor_peak_us=58999)
+            runs = array("I", (0, 0, 8, 1, 1, 0, 8, 1, 2, 0, 8, 1))
+            path = live / "sample.runs.bin"
+            path.write_bytes(runs.tobytes() * 2)
+            meta = SimpleNamespace(
+                workload_id="sample", selectors=("a", "b", "c"), runs_bin_path=path,
+                device_validated=True, control_flow_matched=True, render_output_matched=True,
+                unknowns=(), simulator_self_check_only=False,
+                windows=(
+                    ls.CompactWindowMeta(0, 58000, 0, 3),
+                    ls.CompactWindowMeta(1, 59000, len(runs.tobytes()), 3),
+                ),
+            )
+            moves = [
+                {"kind": "single", "changes": {"a": [FLASH + 16384, 8]}},
+                {"kind": "swap", "changes": {"a": [FLASH + 32, 8], "b": [FLASH, 8]}},
+                {"kind": "cascade", "changes": {
+                    "a": [FLASH + 32, 8], "b": [FLASH + 64, 8], "c": [FLASH + 96, 8],
+                }},
+            ]
+            for move in moves:
+                move.update(certified=True, packing_ms=3)
+            with (
+                patch.object(bench.lp, "_load_workloads_from_path", return_value=[workload]),
+                patch.object(bench.ls, "_ensure_compact_trace", return_value=meta),
+            ):
+                report = bench.benchmark(live, moves)
+                self.assertEqual(report["summary"]["full_audits"], 3)
+                self.assertEqual(report["summary"]["latency"], "unverified")
+                self.assertEqual(report["summary"]["native"], "unverified")
+                self.assertEqual([r["dirty_sets"] for r in report["trials"]], [1, 2, 4])
+                self.assertLess(report["trials"][0]["score"], report["trials"][2]["score"])
+                partial = bench.benchmark(live, moves, audit_stride=2, crossover=2)
+                self.assertEqual(partial["summary"]["full_audits"], 2)
+                self.assertEqual([r["dirty_sets"] for r in partial["trials"]], [1, 2, 4])
+                self.assertEqual(partial["summary"]["fallback_fraction"], 2 / 3)
+                self.assertEqual(partial["summary"]["latency"], "unverified")
+                moves[0]["certified"] = False
+                with self.assertRaisesRegex(ValueError, "certified"):
+                    bench.benchmark(live, moves)
+
+    def test_invalid_moves(self):
+        """Reject mislabeled swaps, unchanged layouts and unmeasured packing costs."""
+        placement = {"a": (FLASH, 8), "b": (FLASH + 32, 8)}
+        for changes, kind, cost in (
+            (placement, "swap", 0),
+            ({"a": (FLASH + 2, 8), "b": (FLASH + 64, 8)}, "swap", 0),
+            ({"a": (FLASH + 64, 8)}, "single", -1),
+            ({"a": (FLASH + 64, 8)}, "single", float("nan")),
+            ({"a": (FLASH + 32, 6)}, "single", 1),
+            ({"a": (FLASH + 32, 8)}, "single", 1),
+        ):
+            with self.assertRaises(ValueError):
+                bench._validate_move(
+                    dict(changes=changes, kind=kind, packing_ms=cost, certified=True), placement
+                )
