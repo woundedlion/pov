@@ -1937,7 +1937,7 @@ def run_pipeline(
                 }
             )
 
-            def store_trace(eff: str, tkey: str) -> None:
+            def store_trace(eff: str, tkey: str, *, replace: bool = False) -> None:
                 meta = traced_effects[eff]
                 meta.update({"trace_key": tkey, "floor_key": floor_key})
                 save_cp()
@@ -1946,6 +1946,7 @@ def run_pipeline(
                     tkey,
                     {k: v for k, v in meta.items() if k != "trace_path"},
                     files={"trace.json.gz": Path(meta["trace_path"])},
+                    replace=replace,
                 )
 
             # Restore cached traces; collect effects that still need Unicorn tracing.
@@ -2149,36 +2150,61 @@ def run_pipeline(
                 meta = traced_effects[eff]
                 slot_idx = int(meta["slot_index"])
                 trace_file = Path(meta["trace_path"])
-                trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(trace_file))
-                wl_id = trace_obj.workload_id
                 fl_dict = dict(meta.get("floor", {}))
+                sl_cap = slot_by_effect.get(eff)
 
-                if not _is_valid_ordered_trace(trace_obj):
-                    obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
-                    if obs is not None:
-                        rec_rhashes_int = {
-                            int(k): str(v)
-                            for k, v in dict(meta.get("render_hashes", {})).items()
-                        }
-                        validated_res = at.validate_ordered_trace_against_device(
-                            trace_obj,
-                            obs,
-                            recorded_render_hashes=rec_rhashes_int or None,
-                        )
-                        trace_obj = validated_res.trace
-                        at.write_trace_json(trace_file, trace_obj.to_dict())
-                        traced_effects[eff] = {
-                            **dict(meta),
-                            "validated": _is_valid_ordered_trace(trace_obj),
-                        }
-                        save_cp()
+                # Fast path: trace was already certified against hardware render_hashes and cached.
+                if (
+                    meta.get("validated")
+                    and meta.get("workload_id")
+                    and meta.get("traced_frames")
+                    and (sl_cap is not None or meta.get("anchor_peak_us") is not None)
+                ):
+                    wl_id = str(meta["workload_id"])
+                    traced_set = {int(f) for f in meta["traced_frames"]}
+                    trace_obj: lr.TraceRecord | None = None
+                else:
+                    trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(trace_file))
+                    wl_id = trace_obj.workload_id
+                    traced_set = {w.frame for w in trace_obj.windows}
+                    if not _is_valid_ordered_trace(trace_obj):
+                        obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
+                        if obs is not None:
+                            rec_rhashes_int = {
+                                int(k): str(v)
+                                for k, v in dict(meta.get("render_hashes", {})).items()
+                            }
+                            validated_res = at.validate_ordered_trace_against_device(
+                                trace_obj,
+                                obs,
+                                recorded_render_hashes=rec_rhashes_int or None,
+                            )
+                            trace_obj = validated_res.trace
+                            at.write_trace_json(trace_file, trace_obj.to_dict())
+                            now_valid = _is_valid_ordered_trace(trace_obj)
+                            win_anchors_tmp = [
+                                w.anchor_us for w in trace_obj.windows if w.anchor_us is not None
+                            ]
+                            traced_effects[eff] = {
+                                **dict(meta),
+                                "validated": now_valid,
+                                "validated_rhash_key": rhash_key if now_valid else None,
+                                "anchor_peak_us": (
+                                    float(max(win_anchors_tmp))
+                                    if win_anchors_tmp
+                                    else meta.get("anchor_peak_us")
+                                ),
+                            }
+                            tkey_eff = str(meta.get("trace_key") or "")
+                            if now_valid and tkey_eff:
+                                store_trace(eff, tkey_eff, replace=True)
+                            else:
+                                save_cp()
 
                 floors_out[wl_id] = fl_dict
                 if float(fl_dict.get("recoverable_us", 0.0)) < config.min_gain_us:
                     skipped_below_floor.append(wl_id)
 
-                sl_cap = slot_by_effect.get(eff)
-                traced_set = {w.frame for w in trace_obj.windows}
                 anchor_peak_us: float | None = None
                 untraced_peak_us: float | None = None
                 ctrl_peaks: dict[str, float] = {}
@@ -2196,10 +2222,12 @@ def run_pipeline(
                         "last_qualified": anchor_peak_us,
                         "fixed_baseline": anchor_peak_us,
                     }
-                elif trace_obj.windows:
+                elif trace_obj is not None and trace_obj.windows:
                     win_anchors = [w.anchor_us for w in trace_obj.windows if w.anchor_us is not None]
                     if win_anchors:
                         anchor_peak_us = float(max(win_anchors))
+                elif meta.get("anchor_peak_us") is not None:
+                    anchor_peak_us = float(meta["anchor_peak_us"])
 
                 allow_val = (
                     float(_default_allowance_us(anchor_peak_us, objective=config.objective))
@@ -2219,7 +2247,8 @@ def run_pipeline(
                         predecessor=pred_name,
                     )
                 )
-                del trace_obj
+                if trace_obj is not None:
+                    del trace_obj
                 index_entries.append(
                     {
                         "workload_id": wl_id,
