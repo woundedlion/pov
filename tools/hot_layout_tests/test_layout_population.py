@@ -1,0 +1,135 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Independent ring starts and exact-feedback search checkpoints."""
+
+import json
+from pathlib import Path
+import random
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_polish as lp
+import layout_population as population
+import layout_records as lr
+import layout_search as ls
+import layout_telemetry as telemetry
+
+
+def _fixture():
+    """Exercise a gated pair sharing the reference set with a long-accessed section."""
+    hot = [f"s{i}" for i in range(24)]
+    sizes = dict.fromkeys(hot + ["g1", "g2"], 32)
+    ref = ls.build_reference_zones(
+        zones={"hot": [*hot, 16384 - 32 * len(hot), "g1", 16384 - 32, "g2"],
+               "warm": [], "cold": []},
+        sizes=sizes, alignments=sizes, gated=["g1", "g2"],
+    )
+    runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
+                 for name in ["s0", "g1", "g2"] * 30 + hot)
+    trace = lr.TraceRecord(
+        diagnostic_image_sha256="0" * 64, workload_id="loop", evidence_level="ordered",
+        sampling_method="armv7em_emulator", rate_hz=None, lost_events=lr.LostEvents(),
+        symbols=("loop",), device_validated=True, has_device_observation=True,
+        spans=tuple(lr.InstructionSpan(r.selector, 0, 32, r.diagnostic_address) for r in runs),
+        windows=(lr.FrameTraceWindow(frame=2, runs=runs, anchor_us=58000),),
+        trace_source="armv7em_emulator",
+    )
+    return dict(ref_state=ref, workloads=[ls.SearchWorkload("loop", "loop", trace)],
+                model=lr.ModelRecord("round_robin", True, (10, 10), (10, 10), True),
+                min_gain_us=100, objective="headroom_value", solver="local-trg",
+                cpsat_time_limit_s=0, search_variant="population")
+
+
+class PopulationTests(unittest.TestCase):
+    """Exercise admission, exploration and recovery independently of OR-Tools."""
+
+    def test_balanced_batch(self):
+        """A predicted rejection competes against many high-ranked proposals."""
+        pool = [dict(start=i % 4, colors={"x": i}, estimate=dict(
+            rank=(-i,), admissible=i != 15, slack={"w": 14 - i})) for i in range(16)]
+        chosen = population.schedule(pool, random.Random(1))[:8]
+        self.assertEqual({p["start"] for p in chosen}, set(range(4)))
+        self.assertEqual(chosen[0]["colors"], {"x": 15})
+        self.assertTrue({"random", "rejected", "near-limit", "diverse"}
+                        <= {p["sampling"] for p in chosen})
+
+    def test_population_resume(self):
+        """An interrupted batch keeps all exact evidence and pending slots."""
+        with tempfile.TemporaryDirectory() as temp:
+            cp = Path(temp) / "checkpoint.json"
+            log = Path(temp) / "search.jsonl"
+            kwargs = _fixture() | dict(checkpoint_path=cp, candidate_log_path=log)
+            first = ls.run_seeded_local_search(**kwargs, budgets=ls.SearchBudgets(max_candidates=3))
+            partial = json.loads(cp.read_text())["pending_colors"]
+            self.assertEqual(len(partial["trajectories"]), 4)
+            self.assertEqual(len(partial["observations"]), 3)
+            self.assertGreaterEqual(len(partial["pending"]), 5)
+            resumed = ls.run_seeded_local_search(**kwargs, budgets=ls.SearchBudgets(max_candidates=16))
+            evidence = telemetry.read_events(log)
+            final = json.loads(cp.read_text())["pending_colors"]
+        self.assertEqual(final["revision"], 2)
+        self.assertEqual(final["remaining_candidates"], 0)
+        self.assertEqual(len(resumed.evaluated_candidates), 16)
+        self.assertEqual([c.resolved.canonical_key for c in first.evaluated_candidates],
+                         [c.resolved.canonical_key for c in resumed.evaluated_candidates[:3]])
+        scored = [row["proposal_id"] for row in evidence
+                  if row["event"] == "complete" and row["proposal_id"] != "reference"]
+        self.assertEqual(len(scored), len(set(scored)))
+        proposals = [row for row in evidence if row["event"] == "proposal"
+                     and row["proposal_id"] in scored]
+        self.assertEqual({row["start_id"] for row in proposals}, set(range(4)))
+        self.assertGreaterEqual(sum(row["sampling"] in ("random", "near-limit", "diverse", "rejected")
+                                    for row in proposals), 4)
+
+    def test_false_rejection_is_audited(self):
+        """Uniformly pessimistic estimates cannot eliminate the exact winner."""
+        original = lp.estimate
+
+        def reject(*args, **kwargs):
+            """Mispredict the peak and flag every coloring as inadmissible."""
+            prediction = original(*args, **kwargs)
+            prediction["admissible"] = False
+            prediction["windows"]["loop"]["2"] += 2000
+            return prediction
+
+        with tempfile.TemporaryDirectory() as temp, patch.object(lp, "estimate", reject):
+            cp = Path(temp) / "checkpoint.json"
+            log = Path(temp) / "search.jsonl"
+            result = ls.run_seeded_local_search(
+                **_fixture(), checkpoint_path=cp, candidate_log_path=log,
+                budgets=ls.SearchBudgets(max_candidates=16))
+            events = telemetry.read_events(log)
+            archive = json.loads(cp.read_text())["pending_colors"]["archive"]
+        self.assertTrue(result.shortlist)
+        self.assertIn(result.ranking.ranked[0].candidate_id, archive)
+        feedback = [entry for entry in events if entry["event"] == "feedback"]
+        self.assertEqual([entry["revision"] for entry in feedback], [1, 2])
+        self.assertGreater(feedback[0]["false_rejections"], 0)
+        self.assertGreater(feedback[0]["worst_error_us"], 0)
+        self.assertTrue(any(entry["event"] == "proposal" and entry.get("sampling") == "rejected"
+                            and entry["surrogate_revision"] == 1 for entry in events))
+
+    def test_supplied_elite_replayed(self):
+        """A compatible supplied elite survives deduplication and is scored again."""
+        initial = ls.run_seeded_local_search(**_fixture(), budgets=ls.SearchBudgets(max_candidates=6))
+        winner = initial.evaluated_candidates[4].resolved
+        repeated = ls.run_seeded_local_search(
+            **_fixture(), elite_recipes=[winner.recipe], budgets=ls.SearchBudgets(max_candidates=1))
+        self.assertEqual(repeated.evaluated_candidates[0].resolved.canonical_key,
+                         winner.canonical_key)
+
+    def test_solver_ablation(self):
+        """Each solver phase can be isolated without a global pass in population mode."""
+        import layout_cpsat
+        for variant in population.VARIANTS:
+            with self.subTest(variant=variant), patch.object(
+                    layout_cpsat, "solve", side_effect=lambda *a, **kw: [a[2]]) as solve:
+                run = _fixture() | dict(solver="cpsat", search_variant=variant)
+                ls.run_seeded_local_search(**run, budgets=ls.SearchBudgets(max_candidates=1))
+                self.assertEqual(solve.called, variant not in ("seed", "lahc", "population"))
+                if solve.called:
+                    self.assertEqual(solve.call_args.kwargs["lns"],
+                                     variant not in ("global", "global-lahc"))

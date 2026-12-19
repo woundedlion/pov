@@ -2465,6 +2465,10 @@ def run_seeded_local_search(
     workers: int = 1,
     allow_gated: bool = False,
     solver: str = "local",
+    search_variant: str = "legacy",
+    elite_recipes: Sequence[Mapping[str, Any]] = (),
+    candidate_log_path: Path | None = None,
+    coverage_revision: str = "",
     max_added_padding_bytes: int = 65536,
     cpsat_time_limit_s: float = 120.0,
     max_episodes_per_window: int = 50000,
@@ -3129,7 +3133,30 @@ def run_seeded_local_search(
             conflicting_sets_by_workload=conflicting_sets_map,
         )
 
-    ref_eval = score_resolved("reference", ref_resolved)
+    from layout_telemetry import CandidateLog
+
+    checkpoint_key = lc.digest({
+        **solver_identity(solver), "flash_bytes": flash_bytes, "floors": precomputed_floors,
+        "version": version, "solver": solver, "model": model, "anchor": anchor_placement,
+        "manifest": manifest_sha256, "hex": hex_sha256, "padding": max_added_padding_bytes,
+        "time": cpsat_time_limit_s, "episodes": max_episodes_per_window, "gated": allow_gated,
+        "quarantine": quarantine_set, "workloads": workloads, "floor": min_gain_us,
+        "incumbent": incumbent_recipe, "seeds": seeds if solver != "local" else None, "workers": workers,
+        "traces": {wid: meta.runs_bin_path.name for wid, meta in compact_meta_by_id.items()},
+        "variant": search_variant, "elite_recipes": elite_recipes, "objective": objective,
+        "journal": str(candidate_log_path), "coverage_revision": coverage_revision,
+    })
+
+    rebuild = cache is not None and not cache.bypass.isdisjoint({"trg", "search"})
+    journal = CandidateLog(candidate_log_path, checkpoint_key, seeds[0] if seeds else 1,
+                           coverage_revision, rebuild=(rebuild or checkpoint_path is None
+                                                       or not checkpoint_path.is_file()),
+                           objective=objective,
+                           started_at=t_start, quarantined_workloads=quarantine_set)
+    journal.propose("reference", None, "reference", ref_resolved.canonical_key)
+    reference_predictions = {}
+    ref_eval = score_resolved("reference", ref_resolved, reference_predictions)
+    journal.complete("reference", ref_eval)
     ref_eval_holder.append(ref_eval)
     ref_rank_single = lm.rank_candidates(
         [ref_eval.layout], quarantined_workloads=quarantine_set, objective=objective
@@ -3254,15 +3281,6 @@ def run_seeded_local_search(
             "workload_evaluations": evals_out,
         }
 
-    checkpoint_key = lc.digest({
-        **solver_identity(solver), "flash_bytes": flash_bytes, "floors": precomputed_floors,
-        "version": version, "solver": solver, "model": model, "anchor": anchor_placement,
-        "manifest": manifest_sha256, "hex": hex_sha256, "padding": max_added_padding_bytes,
-        "time": cpsat_time_limit_s, "episodes": max_episodes_per_window, "gated": allow_gated,
-        "quarantine": quarantine_set, "workloads": workloads, "floor": min_gain_us,
-        "incumbent": incumbent_recipe, "seeds": seeds if solver != "local" else None, "workers": workers,
-        "traces": {wid: meta.runs_bin_path.name for wid, meta in compact_meta_by_id.items()},
-    }) if checkpoint_path else None
 
     pending_colors: list[dict[str, int]] | None = None
 
@@ -3284,7 +3302,6 @@ def run_seeded_local_search(
         }
         _atomic_write_json_search(checkpoint_path, payload)
 
-    rebuild = cache is not None and not cache.bypass.isdisjoint({"trg", "search"})
     if not rebuild and checkpoint_path is not None and checkpoint_path.is_file():
         try:
             cp_raw = json.loads(checkpoint_path.read_text(encoding="utf-8"))
@@ -3531,6 +3548,7 @@ def run_seeded_local_search(
         import layout_pack
         import layout_polish
         import layout_trg
+        import layout_population as population
 
         edges = [
             (ref_state.selector_by_key[a], ref_state.selector_by_key[b], weight)
@@ -3545,127 +3563,283 @@ def run_seeded_local_search(
             return resolve_recipe_against_reference(ref_state, recipe)
 
         random_seed = seeds[0] if seeds else 1
-        repaired = pending_colors is not None
-        if pending_colors is None:
-            traces = {
-                wl.workload_id: compact_meta_by_id.get(wl.workload_id) or _compact_raw(wl, temp)
-                for wl in modeled_wls
-            }
-            windows, colors = layout_trg.build_trg(
-                ref_state, traces, workers=workers, max_episodes_per_window=max_episodes_per_window,
-                cache=cache, hex_sha256=hex_sha256, manifest_sha256=manifest_sha256,
+        adaptive = search_variant in ("population", "population-global")
+        if pending_colors is not None:
+            _log("[search] resuming exact replay")
+            if not pending_colors or (adaptive and pending_colors.get("finished")):
+                return
+        traces = {
+            wl.workload_id: compact_meta_by_id.get(wl.workload_id) or _compact_raw(wl, temp)
+            for wl in modeled_wls
+        }
+        before_graph = time.monotonic()
+        windows, colors = layout_trg.build_trg(
+            ref_state, traces, workers=workers, max_episodes_per_window=max_episodes_per_window,
+            cache=cache, hex_sha256=hex_sha256, manifest_sha256=manifest_sha256,
+        )
+        journal.event("graph", duration_s=time.monotonic() - before_graph,
+                      active=len(colors), unmodeled_reuses=sum(w.unmodeled_reuses for w in windows))
+        active_selectors.clear()
+        active_selectors.update(colors)
+        if not colors:
+            return
+        _log(f"[search] TRG windows={len(windows)} active={len(colors)} "
+             f"unmodeled_reuses={sum(w.unmodeled_reuses for w in windows)}")
+        colors = layout_polish.repair_seed(ref_state, colors, random_seed)
+        try:
+            seed_recipe = layout_pack.pack_colored_zones(
+                ref_state, colors, max_added_padding_bytes=2_031_616, edges=edges,
             )
-            active_selectors.clear()
-            active_selectors.update(colors)
-            if not colors:
-                return
-            _log(f"[search] TRG windows={len(windows)} active={len(colors)} "
-                 f"unmodeled_reuses={sum(w.unmodeled_reuses for w in windows)}")
-            colors = layout_polish.repair_seed(ref_state, colors, random_seed)
-            try:
-                seed_recipe = layout_pack.pack_colored_zones(
-                    ref_state, colors, max_added_padding_bytes=2_031_616, edges=edges,
+            seed_placement = resolve_recipe_against_reference(ref_state, seed_recipe).placement
+        except (hl.LayoutError, hl.RecipeDrift) as exc:
+            _log(f"[search] cannot place aligned seed: {exc}")
+            return
+        jobs = [(meta, wl_by_id[wid].warmup_lines, active_policy, seed_placement, seed_placement)
+                for wid, meta in traces.items()]
+        results = worker_pool.map(_baseline_worker, jobs) if worker_pool else map(_baseline_worker, jobs)
+        anchors = {}
+        limits = {}
+        untraced = {}
+        for (wid, meta), states in zip(traces.items(), results, strict=True):
+            wl = wl_by_id[wid]
+            for win, (st, _, _, _) in zip(meta.windows, states, strict=True):
+                base = anchor_replays[wid, win.frame]
+                delta = lm.FrameRefillDelta(
+                    win.frame, _workload_anchor_for_window(wl, win),
+                    base.sequential_refills, base.nonsequential_refills,
+                    st.sequential_refills, st.nonsequential_refills,
                 )
-                seed_placement = resolve_recipe_against_reference(ref_state, seed_recipe).placement
-            except (hl.LayoutError, hl.RecipeDrift) as exc:
-                _log(f"[search] cannot place aligned seed: {exc}")
-                return
-            jobs = [(meta, wl_by_id[wid].warmup_lines, active_policy, seed_placement, seed_placement)
-                    for wid, meta in traces.items()]
-            results = worker_pool.map(_baseline_worker, jobs) if worker_pool else map(_baseline_worker, jobs)
-            anchors = {}
-            limits = {}
-            untraced = {}
-            for (wid, meta), states in zip(traces.items(), results, strict=True):
-                wl = wl_by_id[wid]
-                for win, (st, _, _, _) in zip(meta.windows, states, strict=True):
-                    base = anchor_replays[wid, win.frame]
-                    delta = lm.FrameRefillDelta(
-                        win.frame, _workload_anchor_for_window(wl, win),
-                        base.sequential_refills, base.nonsequential_refills,
-                        st.sequential_refills, st.nonsequential_refills,
-                    )
-                    calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
-                    seq, nonseq = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
-                    anchors[wid, win.frame] = lm.predict_workload_headroom(
-                        [delta], calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
-                        nonseq_cost_us=nonseq[0] if calibrated else nonseq,
-                    ).predicted_peak_u_us
-                peak = ref_eval.layout.workload_evaluations[wid].anchor_peak_us
-                assert peak is not None
-                limits[wid] = _peak_limit(wl, peak, objective)
-                untraced[wid] = wl.untraced_anchor_peak_us or 0.0
+                calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
+                seq, nonseq = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
+                anchors[wid, win.frame] = lm.predict_workload_headroom(
+                    [delta], calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
+                    nonseq_cost_us=nonseq[0] if calibrated else nonseq,
+                ).predicted_peak_u_us
+            peak = ref_eval.layout.workload_evaluations[wid].anchor_peak_us
+            assert peak is not None
+            limits[wid] = _peak_limit(wl, peak, objective)
+            untraced[wid] = wl.untraced_anchor_peak_us or 0.0
 
-            options = dict(cost=model.nonsequential_refill_cost_us[0], calibrated=model.calibrated,
-                           objective=objective, random_seed=random_seed)
-            remaining = cpsat_time_limit_s
-            if budgets.time_limit_s is not None:
-                remaining = min(remaining, max(0.0, budgets.time_limit_s - (time.monotonic() - t_start)))
-            starts = [colors]
-            if solver == "cpsat" and not budget_expired():
-                starts = layout_cpsat.solve(
-                    ref_state, windows, colors, anchors, limits, untraced, set(eligible_workloads),
-                    workers=workers, time_limit_s=remaining, **options,
-                )
-            _log(f"[search] polishing {len(starts)} coloring(s)")
-            if budget_expired():
-                budget_hit = True
-                return
-            finalists = layout_polish.polish(
-                ref_state, windows, colors, anchors, limits, untraced, starts, **options,
+        parameters = dict(cost=model.nonsequential_refill_cost_us[0], calibrated=model.calibrated,
+                          objective=objective)
+        options = dict(**parameters, random_seed=random_seed, telemetry=journal)
+        ordered = sorted(colors)
+        active_digest = lc.digest(ordered)
+        frames = {wid: [w.frame for w in meta.windows] for wid, meta in traces.items()}
+        remaining = cpsat_time_limit_s
+        if budgets.time_limit_s is not None:
+            remaining = min(remaining, max(0.0, budgets.time_limit_s - (time.monotonic() - t_start)))
+        starts = [colors]
+        if (pending_colors is None and solver == "cpsat" and not budget_expired()
+                and search_variant not in ("seed", "lahc", "population")):
+            starts = layout_cpsat.solve(
+                ref_state, windows, colors, anchors, limits, untraced, set(eligible_workloads),
+                workers=workers, time_limit_s=remaining,
+                lns=search_variant not in ("global", "global-lahc"), **options,
             )
-            pending_colors = finalists
-        else:
-            finalists = pending_colors
-            _log(f"[search] resuming exact replay of {len(finalists)} packed proposals")
-        remaining_trials = len(finalists)
-        while finalists and remaining_trials:
-            if budget_expired():
-                budget_hit = True
-                break
-            coloring = finalists.pop(0)
+        if budget_expired():
+            budget_hit = True
+            return
+
+        replay_s = pending_colors.get("replay_s", 0.0) if adaptive and pending_colors else 0.0
+
+        def expired(carried=0.0):
+            """Reserve measured throughput for a final replay of the full shortlist."""
+            return budget_expired() or (budgets.time_limit_s is not None and
+                                        carried + time.monotonic() - t_start
+                                        + (1 + shortlist_size) * replay_s >= budgets.time_limit_s)
+
+        def evaluate(item, batch, attempt, revision):
+            """Log raw and corrected estimates before independent ordered replay."""
+            nonlocal replay_s
+            coloring = item["colors"]
+            parent, operator = item["parent"], item["operator"]
+            raw = layout_polish.estimate(
+                windows, colors, coloring, anchors, limits, untraced, **parameters)
+            estimate = item.get("estimate", raw)
+            details = dict(estimated=estimate, raw_estimated=raw, start_id=item["start"],
+                           trajectory=item["start"], sampling=item["sampling"],
+                           random_draw=item["sampling"] == "random", batch=batch,
+                           surrogate_revision=revision, origin=item.get("origin", operator),
+                           active_colors=[coloring[name] for name in ordered],
+                           active_keys_digest=active_digest)
+            start = time.monotonic()
             try:
                 candidate = pack(coloring)
             except (hl.LayoutError, hl.RecipeDrift) as exc:
+                cid = journal.proposal_id(coloring, parent, operator, attempt)
+                journal.propose(cid, parent, operator, None, **details)
+                journal.reject(cid, "packing", error=str(exc), packing_s=time.monotonic() - start)
                 _log(f"[search] rejected packing: {exc}")
-                continue
+                return None
+            details["packing_s"] = time.monotonic() - start
             if candidate.canonical_key in evaluated_by_canon:
-                continue
+                cid = journal.proposal_id(coloring, parent, operator, attempt)
+                journal.propose(cid, parent, operator, candidate.canonical_key, **details)
+                journal.reject(cid, "duplicate")
+                return None
             cid = _next_cand_id(random_seed)
+            journal.propose(cid, parent, operator, candidate.canonical_key, **details)
             exact = {}
+            replay_start = time.monotonic()
             scored = score_resolved(cid, candidate, exact)
-            remaining_trials -= 1
+            duration = time.monotonic() - replay_start
+            replay_s = 0.75 * replay_s + 0.25 * duration if replay_s else duration
             evaluated_by_canon[candidate.canonical_key] = scored
             search_order_log.append(cid)
-            _save_search_checkpoint()
+            for wid in traces.keys() - exact.keys():
+                exact[wid] = reference_predictions[wid]
+            journal.complete(cid, scored, predictions=exact, windows=frames, limits=limits)
             _log(f"[search] {cid} padding={candidate.padding_bytes} "
                  f"elapsed={time.monotonic() - t_start:.1f}s")
-            if repaired or not remaining_trials or budget_expired() or exact.keys() != traces.keys():
-                continue
-            repaired = True
-            failing = {wid for wid, pred in exact.items() if pred.predicted_peak_u_us > limits[wid]}
-            if not failing:
-                continue
-            observed = {
-                (wid, win.frame): value for wid, meta in traces.items()
-                for win, value in zip(meta.windows, exact[wid].frame_predictions_us, strict=True)
-            }
+            observed = {}
+            for wid, prediction in exact.items():
+                observed[wid] = {str(frame): value for frame, value in
+                                 zip(frames[wid], prediction.frame_predictions_us, strict=True)}
+            return dict(**item, observed=observed, raw=raw["windows"], id=cid)
+
+        def archive_ranking():
+            """Rank exact replays including the incumbent independently of surrogate order."""
+            return lm.rank_candidates(
+                [ref_eval.layout, *(c.layout for c in evaluated_by_canon.values())],
+                quarantined_workloads=quarantine_set, objective=objective,
+            )
+
+        def correction(repairs, anchor, repaired):
+            """Refresh only windows whose residuals justify sampling the reuse tail."""
+            if not anchor:
+                return windows, colors, anchors
             revised = []
             for window in windows:
-                wid = window.workload_id
-                if (wid in failing and window.unmodeled_reuses
-                        and observed[wid, window.frame] > limits[wid]):
-                    meta = traces[wid]
-                    win = next(w for w in meta.windows if w.frame == window.frame)
-                    window = layout_trg.repair_window(ref_state, meta, win, max_episodes_per_window)
+                wid, frame = window.workload_id, window.frame
+                if window.unmodeled_reuses and [wid, frame] in repairs:
+                    key = wid, frame
+                    if key not in repaired:
+                        meta = traces[wid]
+                        win = next(w for w in meta.windows if w.frame == frame)
+                        repaired[key] = layout_trg.repair_window(
+                            ref_state, meta, win, max_episodes_per_window)
+                    window = repaired[key]
                 revised.append(window)
-            _log(f"[search] refining {len(failing)} workload(s) above control limits")
-            refined = layout_polish.polish(
-                ref_state, revised, coloring, observed, limits, untraced, [coloring],
-                moves=12000, **options,
-            )
-            finalists[:] = (refined + finalists)[:remaining_trials]
+            adjusted = {(wid, frame): anchor["windows"].get(wid, {}).get(str(frame), value)
+                        for (wid, frame), value in anchors.items()}
+            return revised, anchor["colors"], adjusted
+
+        if not adaptive:
+            repaired = pending_colors is not None
+            if pending_colors is None:
+                finalists = starts
+                if search_variant not in ("seed", "global"):
+                    _log(f"[search] polishing {len(starts)} coloring(s)")
+                    finalists = layout_polish.polish(
+                        ref_state, windows, colors, anchors, limits, untraced, starts, **options,
+                    )
+                pending_colors = [
+                    dict(colors=c, start=0, parent="reference", operator=search_variant,
+                         sampling="leader") for c in finalists
+                ]
+                _save_search_checkpoint()
+            while pending_colors:
+                if expired():
+                    budget_hit = True
+                    break
+                observation = evaluate(pending_colors.pop(0), 1, len(pending_colors), int(repaired))
+                _save_search_checkpoint()
+                if (not observation or search_variant != "legacy" or repaired
+                        or not pending_colors or budget_expired()):
+                    continue
+                observed = observation["observed"]
+                if observed.keys() != traces.keys():
+                    continue
+                repaired = True
+                repairs = [[wid, int(frame)] for wid, values in observed.items()
+                           for frame, value in values.items() if value > limits[wid]]
+                if not repairs:
+                    continue
+                revised, coloring, adjusted = correction(
+                    repairs, dict(windows=observed, colors=observation["colors"]), {})
+                _log(f"[search] refining {len(repairs)} windows above control limits")
+                refined = layout_polish.polish(
+                    ref_state, revised, coloring, adjusted, limits, untraced, [coloring],
+                    moves=12000, **options,
+                )
+                new = [dict(colors=c, start=0, parent=observation["id"], operator="repair",
+                            estimate=layout_polish.estimate(
+                                revised, coloring, c, adjusted, limits, untraced, **parameters),
+                            sampling="leader") for c in refined]
+                pending_colors = (new + pending_colors)[:len(pending_colors)]
+                _save_search_checkpoint()
+            return
+
+        def placement_colors(placement):
+            """Round incumbent offsets down to a legal ring alignment."""
+            result = {}
+            for name in ordered:
+                stride = max(hl.CACHE_LINE_BYTES, ref_state.alignments[ref_state.key_by_selector[name]])
+                result[name] = ((placement[name][0] // stride * stride) // hl.CACHE_LINE_BYTES
+                                % hl.CACHE_SETS)
+            return result
+
+        if pending_colors is None:
+            sources = []
+            for document in elite_recipes:
+                try:
+                    resolved = resolve_recipe_against_reference(ref_state, document)
+                    sources.append(("elite", placement_colors(resolved.placement)))
+                except (hl.LayoutError, hl.RecipeDrift, KeyError, ValueError) as exc:
+                    journal.event("elite_rejected", reason=str(exc))
+            sources.append(("incumbent", placement_colors(anchor_placement)))
+            sources.extend(("cpsat", c) for c in starts if c != colors)
+            trajectories = population.starts(ref_state, colors, sources, random_seed)
+            pending_colors = population.make_state(
+                trajectories, random_seed, population.result_values(archive_ranking(), objective))
+        state = pending_colors
+        carried = state["elapsed_s"]
+        sampled = {}
+
+        def save():
+            """Persist trajectory state with exactly the candidates that produced it."""
+            state["elapsed_s"] = carried + time.monotonic() - t_start
+            state["replay_s"] = replay_s
+            state["remaining_candidates"] = budgets.max_candidates - len(evaluated_by_canon)
+            state["remaining_s"] = (None if budgets.time_limit_s is None
+                                    else max(0.0, budgets.time_limit_s - state["elapsed_s"]))
             _save_search_checkpoint()
+
+        while state["stale"] < 2 and state["trajectories"]:
+            if expired(carried):
+                budget_hit = True
+                save()
+                return
+            if not state["pending"] and not state["observations"]:
+                revised, base, adjusted = correction(state["repairs"], state["anchor"], sampled)
+                population.propose(
+                    state, ref_state, revised, base, adjusted, limits, untraced, parameters, journal)
+                save()
+            while state["pending"] and len(state["observations"]) < 8:
+                if expired(carried):
+                    budget_hit = True
+                    save()
+                    return
+                item = state["pending"].pop(0)
+                state["attempt"] += 1
+                item["origin"] = state["trajectories"][item["start"]]["origin"]
+                before = time.monotonic()
+                observation = evaluate(item, state["batch"], state["attempt"], state["revision"])
+                duration = time.monotonic() - before + item["duration_s"]
+                if observation:
+                    observation["duration_s"] = duration
+                    state["observations"].append(observation)
+                else:
+                    stats = state["operators"][item["operator"]]
+                    stats["reward"] *= 0.75
+                    stats["failed_s"] = stats.get("failed_s", 0) + duration
+                    population.reserve_alternative(state, item)
+                save()
+            population.update(state, archive_ranking(), objective, journal)
+            save()
+        state["finished"] = True
+        save()
 
     try:
         if solver != "local" and eligible_workloads and not budget_expired():
