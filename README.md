@@ -1348,11 +1348,26 @@ per-effect measurements. Invalid or incomplete evidence returns 2.
 `build/layout_opt/`, loading the measured Teensy 4.0 I-cache model
 (`tools/phantasm_icache_model.json`) without modifying `tools/phantasm_layout.json`.
 
+Stage results are also cached in `build/layout_opt/cache/` under a digest of
+each stage's inputs and the tool sources it runs, so a new commit reuses
+everything its inputs leave unchanged. Unicorn traces are keyed by the shipping
+ELF, manifest, effect and frames; render hashes and baseline sweeps by the HEX;
+search by the reference state, traces, model and search options; relinks by the
+base image and recipe. A Stage 6 selection capture is reused when the finalist
+HEX, workload, baseline controls and board match and the capture is younger
+than `--capture-max-age-days` (7 by default; 0 disables reuse). Stage 7
+acceptance always captures fresh. A resumed checkpoint reruns any stage whose
+inputs changed, and a checkpoint from another tree is archived beside the new
+one. `--rebuild <kind>` (`traces`, `render_hashes`, `search`, `relink`,
+`baseline`, `captures`) recomputes and replaces one kind of cached result;
+`--no-cache` recomputes all of them.
+
 ```
 just optimize-layout --status
 just optimize-layout --dry-run
 just optimize-layout --profile docs/profiles/phantasm-full-image-2026-12-18.csv
 just optimize-layout --ports COM3 COM4
+just optimize-layout --rebuild search
 ```
 
 When `--traces` is omitted and `unicorn` is installed, Stage 3 traces every
@@ -2094,6 +2109,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_search.py        Bounded seeded local Schema 1 search, finalist relink verifier and shortlist scorer
 │   ├── layout_qualify.py       Three-control interval regression checks, shortlist device selection and fresh acceptance
 │   ├── layout_pipeline.py      Checkpointed, restartable seven-stage orchestrator behind `just optimize-layout`
+│   ├── layout_cache.py         Content-addressed stage result cache for `layout_pipeline.py`
 │   ├── teensy_render_hash.py   Teensy 4.0 framebuffer SHA-256 probe driver for §4 layout trace validation
 │   ├── flash_layout.py         Offline CLI for flash trace capture, replay, search, selection and acceptance checks
 │   ├── phantasm_icache_model.json  Measured Teensy 4.0 Cortex-M7 I-cache replacement policy and refill costs

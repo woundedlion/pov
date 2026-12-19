@@ -1,0 +1,91 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Behavioral tests for the `layout_pipeline` content-addressed stage cache."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
+
+import layout_cache as lc  # noqa: E402
+
+
+@dataclass(frozen=True)
+class _Workload:
+    workload_id: str
+    frame_range: tuple[int, int]
+
+
+class LayoutCacheTests(unittest.TestCase):
+    def setUp(self) -> None:
+        fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        self.tmp = Path(fixture.name)
+
+    def test_digest_ignores_mapping_and_set_order(self) -> None:
+        a = {"b": [1, 2], "a": {"y": frozenset({3, 1}), "x": 0.5}, ("k", 1): "tuple-key"}
+        b = {("k", 1): "tuple-key", "a": {"x": 0.5, "y": frozenset({1, 3})}, "b": [1, 2]}
+        self.assertEqual(lc.digest(a), lc.digest(b))
+        self.assertNotEqual(lc.digest({"b": [2, 1]}), lc.digest({"b": [1, 2]}))
+
+    def test_digest_covers_dataclass_fields(self) -> None:
+        self.assertEqual(lc.digest(_Workload("w", (2, 9))), lc.digest(_Workload("w", (2, 9))))
+        self.assertNotEqual(lc.digest(_Workload("w", (2, 9))), lc.digest(_Workload("w", (2, 10))))
+
+    def test_put_then_get_returns_payload_and_files(self) -> None:
+        cache = lc.StageCache(self.tmp / "cache")
+        src = self.tmp / "trace.json.gz"
+        src.write_bytes(b"trace-bytes")
+        key = cache.key("traces", {"effect": "ForkFest"})
+        self.assertIsNone(cache.get("traces", key))
+        cache.put("traces", key, {"floor": 1.5}, files={"trace.json.gz": src})
+        self.assertEqual(cache.get("traces", key), {"floor": 1.5})
+        self.assertEqual((cache.entry_dir("traces", key) / "trace.json.gz").read_bytes(), b"trace-bytes")
+        self.assertEqual(cache.summary(), "cache: traces=1hit/1miss")
+
+    def test_existing_entry_is_kept_unless_replaced(self) -> None:
+        cache = lc.StageCache(self.tmp / "cache")
+        key = cache.key("search", {"seeds": [1]})
+        cache.put("search", key, {"decision": "first"})
+        cache.put("search", key, {"decision": "second"})
+        self.assertEqual(cache.get("search", key), {"decision": "first"})
+        cache.put("search", key, {"decision": "third"}, replace=True)
+        self.assertEqual(cache.get("search", key), {"decision": "third"})
+
+    def test_bypassed_stage_misses_and_overwrites(self) -> None:
+        root = self.tmp / "cache"
+        warm = lc.StageCache(root)
+        key = warm.key("relink", {"recipe": {}})
+        warm.put("relink", key, {"hex": "old"})
+        rebuild = lc.StageCache(root, bypass=("relink",))
+        self.assertIsNone(rebuild.get("relink", key))
+        rebuild.put("relink", key, {"hex": "new"})
+        self.assertEqual(lc.StageCache(root).get("relink", key), {"hex": "new"})
+
+    def test_get_rejects_entries_older_than_max_age(self) -> None:
+        cache = lc.StageCache(self.tmp / "cache")
+        key = cache.key("captures", {"hex": "h"})
+        cache.put("captures", key, {"runs": []})
+        entry_json = cache.entry_dir("captures", key) / "entry.json"
+        body = json.loads(entry_json.read_text(encoding="utf-8"))
+        body["created"] -= 3600.0
+        entry_json.write_text(json.dumps(body), encoding="utf-8")
+        self.assertIsNone(cache.get("captures", key, max_age_s=60.0))
+        self.assertEqual(cache.get("captures", key, max_age_s=7200.0), {"runs": []})
+
+    def test_code_digest_tracks_file_content(self) -> None:
+        self.assertEqual(lc.code_digest(("layout_cache.py",)), lc.code_digest(("layout_cache.py",)))
+        self.assertNotEqual(
+            lc.code_digest(("layout_cache.py",)), lc.code_digest(("layout_cache.py", "missing.py"))
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

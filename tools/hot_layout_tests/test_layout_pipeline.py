@@ -294,6 +294,7 @@ class LayoutPipelineTests(unittest.TestCase):
         )
         self.policy_path = self.tmp / "policy.json"
         self.policy_path.write_text(json.dumps(self.policy_dict, indent=2) + "\n", encoding="utf-8")
+        self.winner_ids: dict[str, str] = {}
         self.ref_image = lr.ImageRecord(
             source_tree=self.tree_sha,
             source_commit=self.commit_sha,
@@ -318,6 +319,7 @@ class LayoutPipelineTests(unittest.TestCase):
         fail_measure_on_nth: int | None = None,
         reuse_selection_dir_for_acceptance: bool = False,
         supply_workloads: bool = True,
+        control_log_tag: bytes = b"ctrl-log",
     ) -> tuple[lp.PipelineHooks, dict[str, Any]]:
         counts: dict[str, Any] = {
             "build": 0,
@@ -384,6 +386,7 @@ class LayoutPipelineTests(unittest.TestCase):
 
             hex_blob = f"winner-{cand_id}".encode("utf-8")
             fin_hex = hashlib.sha256(hex_blob).hexdigest()
+            self.winner_ids[fin_hex] = cand_id
             fin_img = lr.ImageRecord(
                 source_tree=ba.image_record.source_tree,
                 source_commit=ba.image_record.source_commit,
@@ -413,7 +416,7 @@ class LayoutPipelineTests(unittest.TestCase):
                 ),
                 port="COM3",
                 board_serial="SER-1",
-                log_sha256=hashlib.sha256(b"ctrl-log").hexdigest(),
+                log_sha256=hashlib.sha256(control_log_tag).hexdigest(),
                 raw_payload_sha256=hashlib.sha256(b"ctrl-payload").hexdigest(),
             )
             return {name: [ctrl] for name in lq.REQUIRED_CONTROLS}
@@ -465,12 +468,7 @@ class LayoutPipelineTests(unittest.TestCase):
             _dry_run: bool,
         ) -> lp.QualificationArtifact:
             counts["qualify"] += 1
-            # Recover finalist id from hex_sha256.
-            winner_id = next(
-                cid for cid in counts["relink"]
-                if hashlib.sha256(f"winner-{cid}".encode("utf-8")).hexdigest()
-                == challenge.winner_hex_sha256
-            )
+            winner_id = self.winner_ids[challenge.winner_hex_sha256]
             hex_blob = f"winner-{winner_id}".encode("utf-8")
             if reuse_selection_dir_for_acceptance and counts["selection_log_dir"] is not None:
                 target_dir = Path(counts["selection_log_dir"])
@@ -640,29 +638,96 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(resumed_out.exit_code, lp.EXIT_OK)
         self.assertEqual(counts["build"], 1)
 
-    def test_supersession_guard_blocks_stale_checkpoint_until_reset(self) -> None:
-        state_dir = self.tmp / "opt" / "superseded"
-        hooks, _ = self._build_hooks()
-        cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            policy_path=self.policy_path,
-            seeds=(1,),
-            max_candidates=16,
-            shortlist_size=1,
-            dry_run=True,
-        )
-        first = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
-        self.assertEqual(first.exit_code, lp.EXIT_OK)
+    def _full_config(self, state_dir: Path, **overrides: Any) -> lp.PipelineConfig:
+        settings: dict[str, Any] = {
+            "repo_root": TOOLS.parent,
+            "state_dir": state_dir,
+            "policy_path": self.policy_path,
+            "seeds": (1, 2),
+            "max_candidates": 24,
+            "shortlist_size": 2,
+        }
+        settings.update(overrides)
+        return lp.PipelineConfig(**settings)
 
-        # Advance Git tree/commit: existing checkpoint must be marked superseded.
+    def test_new_tree_archives_checkpoint_and_reuses_cached_stage_results(self) -> None:
+        state_dir = self.tmp / "opt" / "superseded"
+        hooks, counts = self._build_hooks()
+        first = lp.run_pipeline(self._full_config(state_dir), hooks=hooks, stream=io.StringIO())
+        self.assertEqual(first.status, "done")
+        relinks_before = counts["relink_total"]
+        measures_before = counts["measure_total"]
+        self.assertGreater(measures_before, 0)
+
         self.tree_sha = "c" * 40
         self.commit_sha = "d" * 40
-        second = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
-        self.assertEqual(second.exit_code, lp.EXIT_SUPERSEDED)
-        self.assertEqual(second.status, "superseded")
+        buf = io.StringIO()
+        second = lp.run_pipeline(self._full_config(state_dir), hooks=hooks, stream=buf)
+        self.assertEqual(second.exit_code, lp.EXIT_OK)
+        self.assertEqual(second.status, "done")
+        archived = json.loads(
+            (state_dir / f"checkpoint.superseded-{'a' * 12}.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(archived["status"], "superseded")
         cp = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
-        self.assertEqual(cp["status"], "superseded")
+        self.assertEqual(cp["source_tree"], self.tree_sha)
+        self.assertEqual(counts["relink_total"], relinks_before)
+        self.assertEqual(counts["measure_total"], measures_before)
+        self.assertEqual(counts["qualify"], 2)
+        self.assertIn("search=1hit/0miss", buf.getvalue())
+        rec = json.loads(second.recommendation_path.read_text(encoding="utf-8"))
+        self.assertEqual(rec["qualification_source"], self.commit_sha)
+
+    def test_changed_search_parameters_rerun_search_and_later_stages_on_resume(self) -> None:
+        state_dir = self.tmp / "opt" / "params"
+        hooks, _ = self._build_hooks()
+        lp.run_pipeline(self._full_config(state_dir, dry_run=True), hooks=hooks, stream=io.StringIO())
+        cp1 = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
+
+        buf = io.StringIO()
+        out = lp.run_pipeline(
+            self._full_config(state_dir, dry_run=True, seeds=(3,)), hooks=hooks, stream=buf
+        )
+        self.assertEqual(out.status, "dry_run_ready")
+        cp2 = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
+        self.assertNotEqual(cp1["stages"]["search"]["key"], cp2["stages"]["search"]["key"])
+        self.assertIn("search=0hit/1miss", buf.getvalue())
+        self.assertEqual(cp1["stages"]["traces_and_floors"]["key"], cp2["stages"]["traces_and_floors"]["key"])
+
+    def test_capture_reuse_requires_matching_controls_and_age(self) -> None:
+        state_dir = self.tmp / "opt" / "capture_reuse"
+        hooks, counts = self._build_hooks()
+        lp.run_pipeline(self._full_config(state_dir), hooks=hooks, stream=io.StringIO())
+        measured = counts["measure_total"]
+
+        self.tree_sha = "e" * 40
+        recaptured_hooks, recaptured_counts = self._build_hooks(control_log_tag=b"ctrl-log-recaptured")
+        lp.run_pipeline(self._full_config(state_dir), hooks=recaptured_hooks, stream=io.StringIO())
+        self.assertEqual(recaptured_counts["measure_total"], measured)
+
+        self.tree_sha = "f" * 40
+        aged_hooks, aged_counts = self._build_hooks(control_log_tag=b"ctrl-log-recaptured")
+        lp.run_pipeline(
+            self._full_config(state_dir, max_capture_age_days=0.0), hooks=aged_hooks, stream=io.StringIO()
+        )
+        self.assertEqual(aged_counts["measure_total"], measured)
+
+    def test_rebuild_bypasses_cached_relinks(self) -> None:
+        state_dir = self.tmp / "opt" / "rebuild"
+        hooks, counts = self._build_hooks()
+        lp.run_pipeline(self._full_config(state_dir, dry_run=True), hooks=hooks, stream=io.StringIO())
+        relinks = counts["relink_total"]
+        self.assertGreater(relinks, 0)
+
+        self.tree_sha = "c" * 40
+        lp.run_pipeline(self._full_config(state_dir, dry_run=True), hooks=hooks, stream=io.StringIO())
+        self.assertEqual(counts["relink_total"], relinks)
+
+        self.tree_sha = "d" * 40
+        lp.run_pipeline(
+            self._full_config(state_dir, dry_run=True, rebuild=("relink",)), hooks=hooks, stream=io.StringIO()
+        )
+        self.assertEqual(counts["relink_total"], 2 * relinks)
 
     def test_capture_ledger_anti_reuse_survives_reset_and_from_stage(self) -> None:
         state_dir = self.tmp / "opt" / "antireuse"
@@ -1155,14 +1220,14 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(seen_env["HS_PROFILE_EXPECTED_HEX"], finalist.hex_sha256)
         self.assertIn("cand-01", seen_env["HS_PROFILE_PINNED_IMAGE"])
 
-    def test_stage3_auto_render_hash_hook_validates_unvalidated_traces(self) -> None:
-        state_dir = self.tmp / "opt" / "auto_rhash"
-        hooks, _ = self._build_hooks(supply_workloads=False)
+    def _unvalidated_trace_hooks(self, calls: dict[str, int]) -> tuple[Any, Any]:
+        """Return a Unicorn-like trace hook and a render-hash probe hook that count their calls."""
         by_effect = {wl.effect: wl.trace for wl in self.workloads}
 
         def fake_unvalidated(
             effect: str, slot_idx: int, ba: lp.BuildAuditResult, frames: tuple[int, ...]
         ) -> at.UnicornTraceCapture:
+            calls["trace"] = calls.get("trace", 0) + 1
             base = by_effect[effect]
             assert base is not None
             hypo = lr.TraceRecord(
@@ -1215,6 +1280,7 @@ class LayoutPipelineTests(unittest.TestCase):
             probe_build_dir: Path,
             requests: list[tuple[int, str, tuple[int, ...]]],
         ) -> dict[str, dict[str, Any]]:
+            calls["rhash"] = calls.get("rhash", 0) + 1
             obs: dict[str, dict[str, Any]] = {}
             for _slot, eff, _frames in requests:
                 base = by_effect[eff]
@@ -1232,8 +1298,12 @@ class LayoutPipelineTests(unittest.TestCase):
                 obs[eff] = entry
             return obs
 
-        hooks.trace_effect_fn = fake_unvalidated
-        hooks.render_hash_fn = fake_rhash
+        return fake_unvalidated, fake_rhash
+
+    def test_stage3_auto_render_hash_hook_validates_unvalidated_traces(self) -> None:
+        state_dir = self.tmp / "opt" / "auto_rhash"
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        hooks.trace_effect_fn, hooks.render_hash_fn = self._unvalidated_trace_hooks({})
         cfg = lp.PipelineConfig(
             repo_root=TOOLS.parent,
             state_dir=state_dir,
@@ -1248,6 +1318,24 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(out.status, "done")
         self.assertTrue((state_dir / "device_observations.json").is_file())
 
+    def test_new_tree_with_same_image_reuses_traces_and_render_hashes(self) -> None:
+        state_dir = self.tmp / "opt" / "trace_reuse"
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        calls: dict[str, int] = {}
+        hooks.trace_effect_fn, hooks.render_hash_fn = self._unvalidated_trace_hooks(calls)
+        cfg = self._full_config(state_dir, seeds=(1,), max_candidates=16, shortlist_size=1)
+        self.assertEqual(lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO()).status, "done")
+        self.assertEqual(calls, {"trace": 2, "rhash": 1})
+
+        self.tree_sha = "c" * 40
+        self.commit_sha = "d" * 40
+        buf = io.StringIO()
+        out = lp.run_pipeline(cfg, hooks=hooks, stream=buf)
+        self.assertEqual(out.status, "done")
+        self.assertEqual(calls, {"trace": 2, "rhash": 1})
+        self.assertIn("traces=2hit/0miss", buf.getvalue())
+        index = json.loads((state_dir / "traces_index.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(index["workloads"]), 2)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Content-addressed store for `layout_pipeline` stage results."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+import dataclasses
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import time
+from typing import Any
+
+TOOLS_DIR = Path(__file__).resolve().parent
+
+CACHE_SCHEMA = 1
+
+CACHED_STAGES: tuple[str, ...] = ("traces", "render_hashes", "search", "relink", "baseline", "captures")
+
+
+def canonical(value: Any) -> Any:
+    """Convert `value` to a JSON-encodable form whose encoding is independent of insertion order."""
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        return repr(value)
+    if isinstance(value, Path):
+        return value.as_posix()
+    if hasattr(value, "to_dict"):
+        return canonical(value.to_dict())
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {f.name: canonical(getattr(value, f.name)) for f in dataclasses.fields(value)}
+    if isinstance(value, Mapping):
+        items = [(canonical(k), canonical(v)) for k, v in value.items()]
+        if all(isinstance(k, str) for k, _ in items):
+            return dict(sorted(items, key=lambda kv: kv[0]))
+        return sorted(([k, v] for k, v in items), key=lambda kv: json.dumps(kv[0], sort_keys=True))
+    if isinstance(value, (set, frozenset)):
+        return sorted((canonical(v) for v in value), key=lambda v: json.dumps(v, sort_keys=True))
+    if isinstance(value, (list, tuple)):
+        return [canonical(v) for v in value]
+    return repr(value)
+
+
+def digest(value: Any) -> str:
+    """SHA-256 of the canonical JSON encoding of `value`."""
+    encoded = json.dumps(canonical(value), sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def file_digest(path: Path) -> str:
+    """SHA-256 of a file's bytes."""
+    hasher = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def code_digest(names: Sequence[str]) -> str:
+    """Digest of the named files under `tools/`; a missing file contributes its name only."""
+    parts: dict[str, str | None] = {}
+    for name in names:
+        path = TOOLS_DIR / name
+        parts[name] = file_digest(path) if path.is_file() else None
+    return digest(parts)
+
+
+class StageCache:
+    """Directory of immutable entries keyed by stage and input digest.
+
+    An entry is a directory holding `entry.json` plus any copied files; it is
+    published with one directory rename, so a reader sees it whole or not at all.
+    """
+
+    def __init__(
+        self,
+        root: Path,
+        *,
+        bypass: Collection[str] = (),
+        max_capture_age_s: float | None = None,
+    ) -> None:
+        self.root = root
+        self.bypass = frozenset(bypass)
+        self.max_capture_age_s = max_capture_age_s
+        self.hits: dict[str, int] = {}
+        self.misses: dict[str, int] = {}
+
+    def key(self, stage: str, material: Mapping[str, Any]) -> str:
+        """Entry key for `stage` given every input that determines its result."""
+        return digest({"schema": CACHE_SCHEMA, "stage": stage, "material": material})
+
+    def entry_dir(self, stage: str, key: str) -> Path:
+        """Directory an entry for `stage`/`key` is published at."""
+        return self.root / stage / key
+
+    def get(self, stage: str, key: str, *, max_age_s: float | None = None) -> dict[str, Any] | None:
+        """Return the entry payload, or None when absent, bypassed or older than `max_age_s`."""
+        if stage in self.bypass:
+            self.misses[stage] = self.misses.get(stage, 0) + 1
+            return None
+        entry_json = self.entry_dir(stage, key) / "entry.json"
+        if not entry_json.is_file():
+            self.misses[stage] = self.misses.get(stage, 0) + 1
+            return None
+        payload = json.loads(entry_json.read_text(encoding="utf-8"))
+        if max_age_s is not None and time.time() - float(payload.get("created", 0.0)) > max_age_s:
+            self.misses[stage] = self.misses.get(stage, 0) + 1
+            return None
+        self.hits[stage] = self.hits.get(stage, 0) + 1
+        return dict(payload["payload"])
+
+    def put(
+        self,
+        stage: str,
+        key: str,
+        payload: Mapping[str, Any],
+        files: Mapping[str, Path] | None = None,
+        *,
+        replace: bool = False,
+    ) -> Path:
+        """Publish `payload` and copies of `files` (entry-relative name -> source) as `stage`/`key`.
+
+        An existing entry is kept unless `replace` is set or the stage is bypassed.
+        """
+        final = self.entry_dir(stage, key)
+        final.parent.mkdir(parents=True, exist_ok=True)
+        tmp = final.parent / f".{key}.tmp.{os.getpid()}"
+        if tmp.exists():
+            shutil.rmtree(tmp)
+        tmp.mkdir()
+        try:
+            for rel, src in (files or {}).items():
+                dst = tmp / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                if src.is_dir():
+                    shutil.copytree(src, dst)
+                else:
+                    shutil.copy2(src, dst)
+            body = {"created": time.time(), "stage": stage, "key": key, "payload": dict(payload)}
+            (tmp / "entry.json").write_text(
+                json.dumps(body, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
+            if final.exists():
+                if not replace and stage not in self.bypass:
+                    shutil.rmtree(tmp)
+                    return final
+                shutil.rmtree(final)
+            os.replace(tmp, final)
+        except BaseException:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
+        return final
+
+    def summary(self) -> str:
+        """One line of per-stage hit/miss counts for this run."""
+        stages = sorted(set(self.hits) | set(self.misses))
+        if not stages:
+            return "cache: no lookups"
+        return "cache: " + " ".join(
+            f"{s}={self.hits.get(s, 0)}hit/{self.misses.get(s, 0)}miss" for s in stages
+        )

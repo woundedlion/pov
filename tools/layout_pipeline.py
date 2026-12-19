@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 import hashlib
 import json
 import os
@@ -16,12 +16,14 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 from typing import Any
 
 import armv7m_trace as at
 import flash_layout as fl
 import hot_layout as hl
 import layout_audit
+import layout_cache as lc
 import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
@@ -45,11 +47,22 @@ SHIPPING_BASELINE_RECIPE = TOOLS_DIR / "phantasm_layout.json"
 DEFAULT_MODEL_PATH = TOOLS_DIR / "phantasm_icache_model.json"
 DEFAULT_PORTS: tuple[str, str] = ("COM3", "COM4")
 
+TRACE_CODE: tuple[str, ...] = ("armv7m_trace.py", "layout_records.py")
+FLOOR_CODE: tuple[str, ...] = ("layout_model.py",)
+SEARCH_CODE: tuple[str, ...] = ("layout_search.py", "layout_model.py", "layout_records.py")
+RELINK_CODE: tuple[str, ...] = ("teensy_hot_layout.py", "hot_layout.py", "layout_audit.py", "layout_records.py")
+CAPTURE_CODE: tuple[str, ...] = (
+    "profile_one.sh",
+    "teensy_flash.sh",
+    "qualify_phantasm.py",
+    "layout_qualify.py",
+)
+RENDER_HASH_CODE: tuple[str, ...] = ("teensy_render_hash.py", "teensy_flash.sh")
+
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
 EXIT_BLOCKED = 3
-EXIT_SUPERSEDED = 4
 
 
 def _guard_output_path(path: Path) -> Path:
@@ -299,6 +312,10 @@ class PipelineConfig:
     device_budget_minutes: float | None = None
     workers: int = 1
     compiler: str = "arm-none-eabi-gcc"
+    cache_dir: Path | None = None
+    no_cache: bool = False
+    rebuild: tuple[str, ...] = ()
+    max_capture_age_days: float = 7.0
 
 
 @dataclass
@@ -369,6 +386,131 @@ def _resolve_state_dir(config: PipelineConfig, source_tree: str) -> Path:
     if config.state_dir is not None:
         return config.state_dir.resolve()
     return (config.repo_root / "build" / "layout_opt" / source_tree[:12]).resolve()
+
+
+def _resolve_cache(config: PipelineConfig, state_dir: Path) -> lc.StageCache:
+    root = config.cache_dir.resolve() if config.cache_dir is not None else state_dir.parent / "cache"
+    return lc.StageCache(
+        root,
+        bypass=lc.CACHED_STAGES if config.no_cache else config.rebuild,
+        max_capture_age_s=max(0.0, config.max_capture_age_days) * 86400.0,
+    )
+
+
+def _trace_floor(
+    trace: lr.TraceRecord,
+    placement: lm.Placement,
+    policy: str,
+    upper_cost: float,
+    *,
+    warmup_lines: Sequence[int] = (),
+) -> dict[str, Any]:
+    """Sum per-window Belady and two-way refill floors of `trace` under `placement`."""
+    tot_2w = tot_opt = tot_fa = tot_above = 0
+    tot_recov = 0.0
+    for win in trace.windows:
+        wfl = lm.compute_workload_floor(
+            lm.resolve_run_lines(win.runs, placement),
+            two_way_policy=policy,
+            warmup_lines=warmup_lines,
+            upper_refill_cost_us=upper_cost,
+        )
+        tot_2w += wfl.two_way_refills
+        tot_opt += wfl.optimal_refills
+        tot_fa += wfl.fa_lru_refills
+        tot_above += wfl.refills_above_floor
+        tot_recov += wfl.recoverable_us
+    return {
+        "two_way_refills": tot_2w,
+        "optimal_refills": tot_opt,
+        "fa_lru_refills": tot_fa,
+        "beats_fa_lru": tot_opt <= tot_fa,
+        "refills_above_floor": tot_above,
+        "recoverable_us": tot_recov,
+    }
+
+
+def _image_digest(build_audit: BuildAuditResult) -> str:
+    """Digest of the built image and its audit, excluding the source tree and commit."""
+    rec = build_audit.image_record
+    return lc.digest(
+        {
+            "elf": rec.elf_sha256,
+            "hex": rec.hex_sha256,
+            "map": rec.map_sha256,
+            "manifest": rec.manifest_sha256,
+            "recipe": rec.recipe,
+            "recipe_status": rec.recipe_status,
+            "affected": list(build_audit.affected),
+            "audit_diff": build_audit.audit_diff,
+        }
+    )
+
+
+def _reference_state_material(ref_state: ls.ReferenceState) -> dict[str, Any]:
+    """Checkout-independent identity of `ref_state`, naming sections by selector."""
+
+    def sel(key: Any) -> Any:
+        if isinstance(key, tuple) and len(key) == 2:
+            return ref_state.selector_by_key.get(key) or hl.input_name(key)
+        return key
+
+    return {
+        "zones": {zone: [sel(e) for e in entries] for zone, entries in ref_state.zones.items()},
+        "alignments": {sel(k): v for k, v in ref_state.alignments.items()},
+        "owners": {sel(k): sorted(v) for k, v in ref_state.owners.items()},
+        "gated": sorted(str(sel(k)) for k in ref_state.gated),
+        "start": ref_state.start,
+        "cold_offset": ref_state.cold_offset,
+        "labels": {sel(k): v for k, v in ref_state.label_by_key.items()},
+        "digests": {sel(k): v for k, v in ref_state.digest_by_key.items()},
+        "extra_placement": ref_state.extra_placement,
+        "reference_placement": ref_state.reference_placement,
+        "parent_layout_sha256": ref_state.parent_layout_sha256,
+    }
+
+
+def _workloads_material(workloads: Sequence[ls.SearchWorkload]) -> list[dict[str, Any]]:
+    return [
+        {
+            **{f.name: getattr(wl, f.name) for f in fields(wl) if f.name != "trace"},
+            "trace": lr.record_digest(wl.trace) if wl.trace is not None else None,
+        }
+        for wl in sorted(workloads, key=lambda w: w.workload_id)
+    ]
+
+
+def _control_identity(control_runs: Mapping[str, Sequence[lq.HardwareRun]]) -> list[str]:
+    return sorted(
+        {run.log_sha256 or run.raw_payload_sha256 for runs in control_runs.values() for run in runs}
+    )
+
+
+def _control_serial(effect: str, control_runs: Mapping[str, Sequence[lq.HardwareRun]]) -> str | None:
+    for run in control_runs.get("reference", ()):
+        if run.board_serial and any(slot.effect == effect for slot in run.slots):
+            return run.board_serial
+    return None
+
+
+def _cacheable_runs(
+    runs: Sequence[lq.HardwareRun],
+    entry_dir: Path,
+    files: dict[str, Path],
+) -> list[dict[str, Any]]:
+    """Serialize `runs` with logs (and `.run.log` receipts) relocated into `entry_dir`."""
+    out: list[dict[str, Any]] = []
+    for run in runs:
+        data = _serialize_hardware_run(run)
+        if run.log_path is not None and run.log_path.is_file():
+            rel = f"logs/{len(files)}-{run.log_path.name}"
+            files[rel] = run.log_path
+            receipt = run.log_path.with_suffix(".run.log")
+            if receipt.is_file():
+                files[Path(rel).with_suffix(".run.log").as_posix()] = receipt
+            data["log_path"] = str(entry_dir / rel)
+        out.append(data)
+    return out
 
 
 def _resolve_arm_compiler(compiler: str) -> str:
@@ -664,12 +806,17 @@ def _find_matching_sweep_logs(
     directory: Path,
     expected_hex_sha256: str,
     roster: Sequence[str],
+    *,
+    max_age_s: float | None = None,
 ) -> list[lq.HardwareRun]:
     if not directory.is_dir():
         return []
     runs: list[lq.HardwareRun] = []
+    now = time.time()
     for log_path in sorted(directory.glob("full-sweep-*.log")):
         if log_path.name.endswith(".run.log"):
+            continue
+        if max_age_s is not None and now - log_path.stat().st_mtime > max_age_s:
             continue
         try:
             run = lq.parse_hardware_capture(log_path, roster, run_order=len(runs) + 1)
@@ -718,22 +865,22 @@ def _covers_full_roster(runs: Sequence[lq.HardwareRun], roster: Sequence[str]) -
 
 def _default_baseline_runs(
     build_audit: BuildAuditResult,
-    state_dir: Path,
+    baseline_root: Path,
     ports: tuple[str, str],
     roster: Sequence[str],
     *,
     profile_path: Path | None = None,
     force_fresh: bool = False,
+    max_age_s: float | None = None,
 ) -> list[lq.HardwareRun]:
-    """Reuse or capture complete paired baseline sweeps for the current shipping image."""
+    """Reuse a complete paired baseline sweep of this HEX under `baseline_root`, or capture one."""
     expected_hex = build_audit.image_record.hex_sha256
-    baseline_root = state_dir / "baseline_capture"
 
     if not force_fresh:
-        # 1. Reuse already-checkpointed complete baseline capture for this exact HEX.
+        # 1. Reuse a complete baseline capture of this exact HEX younger than `max_age_s`.
         if baseline_root.is_dir():
             for cand_dir in [baseline_root, *sorted(baseline_root.glob("attempt_*"), reverse=True)]:
-                cached = _find_matching_sweep_logs(cand_dir, expected_hex, roster)
+                cached = _find_matching_sweep_logs(cand_dir, expected_hex, roster, max_age_s=max_age_s)
                 if _covers_full_roster(cached, roster):
                     return cached
 
@@ -908,6 +1055,86 @@ def _default_relink_finalist(
     )
 
 
+def _write_search_outputs(state_dir: Path, payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Write `trial_record.json`, candidate recipes and `shortlist.json`; return the shortlist."""
+    _atomic_write_json(state_dir / "trial_record.json", payload["trial_record"])
+    cand_dir = state_dir / "candidates"
+    cand_dir.mkdir(parents=True, exist_ok=True)
+    entries: list[dict[str, Any]] = []
+    for cand in payload["candidates"]:
+        recipe_file = cand_dir / f"{cand['candidate_id']}.json"
+        _atomic_write_json(recipe_file, cand["recipe"])
+        entries.append(
+            {
+                "candidate_id": cand["candidate_id"],
+                "recipe_path": str(recipe_file),
+                "predicted_placement": cand["predicted_placement"],
+            }
+        )
+    sl_meta = {
+        "decision": payload["decision"],
+        "cold_selectors": list(payload["cold_selectors"]),
+        "candidates": entries,
+    }
+    _atomic_write_json(state_dir / "shortlist.json", sl_meta)
+    return sl_meta
+
+
+def _restore_relink(
+    entry_dir: Path,
+    payload: Mapping[str, Any],
+    candidate_id: str,
+    build_audit: BuildAuditResult,
+    state_dir: Path,
+) -> RelinkArtifact:
+    """Rebuild a passing `RelinkArtifact` from a cache entry, restamped with the current source."""
+    base = build_audit.image_record
+    finalist_image = replace(
+        lr.ImageRecord.from_dict(payload["finalist_image"]),
+        source_tree=base.source_tree,
+        source_commit=base.source_commit,
+    )
+    image_dir: Path | None = None
+    if payload.get("has_image"):
+        image_dir = state_dir / "relinks" / candidate_id / "image"
+        if image_dir.exists():
+            shutil.rmtree(image_dir)
+        shutil.copytree(entry_dir / "image", image_dir)
+        build_log = image_dir / "build.log"
+        _write_candidate_fw_meta(
+            image_dir,
+            key=f"cand-{candidate_id}-{finalist_image.hex_sha256[:12]}",
+            source_tree=base.source_tree,
+            source_commit=base.source_commit,
+            hex_sha256=finalist_image.hex_sha256,
+            elf_sha256=finalist_image.elf_sha256,
+            map_sha256=finalist_image.map_sha256,
+            build_log_text=build_log.read_text(encoding="utf-8") if build_log.is_file() else "",
+        )
+    return RelinkArtifact(
+        finalist_image=finalist_image,
+        finalist_manifest=dict(payload["finalist_manifest"]),
+        image_dir=image_dir,
+    )
+
+
+def _path_digest(path: Path | None) -> str | None:
+    """Digest of a file, or of every file under a directory by relative path; None passes through."""
+    if path is None:
+        return None
+    if path.is_file():
+        return lc.file_digest(path)
+    if path.is_dir():
+        return lc.digest(
+            {
+                p.relative_to(path).as_posix(): lc.file_digest(p)
+                for p in sorted(path.rglob("*"))
+                if p.is_file()
+            }
+        )
+    return lc.digest({"missing": path.as_posix()})
+
+
 def _default_measure_workload(
     finalist: lq.ShortlistFinalist,
     workload: lq.ProtectedWorkload,
@@ -1064,21 +1291,6 @@ def _trace_effect_worker(
     trace_file = Path(trace_file_str)
     at.write_trace_json(trace_file, cap.trace.to_dict())
 
-    ref_placement = lm.placement_from_manifest(manifest)
-    tot_2w = tot_opt = tot_fa = tot_above = 0
-    tot_recov = 0.0
-    for win in cap.trace.windows:
-        wlines = lm.resolve_run_lines(win.runs, ref_placement)
-        wfl = lm.compute_workload_floor(
-            wlines,
-            two_way_policy=active_policy,
-            upper_refill_cost_us=upper_cost,
-        )
-        tot_2w += wfl.two_way_refills
-        tot_opt += wfl.optimal_refills
-        tot_fa += wfl.fa_lru_refills
-        tot_above += wfl.refills_above_floor
-        tot_recov += wfl.recoverable_us
     render_hashes = {
         str(rec.frame): rec.render_hash
         for rec in cap.frame_records
@@ -1094,14 +1306,9 @@ def _trace_effect_worker(
         "wall_seconds": round(float(cap.wall_seconds), 3),
         "render_hashes": render_hashes,
         "validated": False,
-        "floor": {
-            "two_way_refills": tot_2w,
-            "optimal_refills": tot_opt,
-            "fa_lru_refills": tot_fa,
-            "beats_fa_lru": tot_opt <= tot_fa,
-            "refills_above_floor": tot_above,
-            "recoverable_us": tot_recov,
-        },
+        "floor": _trace_floor(
+            cap.trace, lm.placement_from_manifest(manifest), active_policy, upper_cost
+        ),
     }
 
 
@@ -1329,7 +1536,7 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
     lines.append("")
     overall = checkpoint.get("status")
     if overall == "superseded":
-        lines.append("Next action: checkpoint is superseded by a newer commit/tree; pass --reset to start fresh.")
+        lines.append("Next action: run `just optimize-layout` to start this tree from cached stage results.")
     elif overall == "blocked":
         lines.append("Next action: supply validated shipping ordered traces via --traces and re-run.")
     elif overall == "dry_run_ready":
@@ -1371,36 +1578,38 @@ def run_pipeline(
         )
 
     state_dir.mkdir(parents=True, exist_ok=True)
+    cache = _resolve_cache(config, state_dir)
+    checkpoint: dict[str, Any] | None = None
+    fresh_run = config.reset
     if checkpoint_path.is_file() and not config.reset:
         checkpoint = _load_json(checkpoint_path)
         if (
             checkpoint.get("source_tree") != current_tree
             or checkpoint.get("source_commit") != current_commit
         ):
+            old_tree = str(checkpoint.get("source_tree", "unknown"))
             checkpoint["status"] = "superseded"
             checkpoint["superseded_by"] = {
                 "source_tree": current_tree,
                 "source_commit": current_commit,
             }
-            _atomic_write_json(checkpoint_path, checkpoint)
-            msg = (
-                f"checkpoint at {checkpoint_path} is superseded "
-                f"(checkpoint tree={checkpoint.get('source_tree')}, current tree={current_tree}); "
-                "pass --reset to start a fresh run for the current commit"
+            archived = state_dir / f"checkpoint.superseded-{old_tree[:12]}.json"
+            _atomic_write_json(archived, checkpoint)
+            print(
+                f"checkpoint for tree {old_tree[:12]} archived to {archived.name}; "
+                f"starting tree {current_tree[:12]} from cached stage results",
+                file=out,
             )
-            print(msg, file=out)
-            return PipelineOutcome(
-                exit_code=EXIT_SUPERSEDED,
-                status="superseded",
-                state_dir=state_dir,
-                checkpoint_path=checkpoint_path,
-                ledger_path=ledger_path,
-                message=msg,
-            )
-    else:
-        # Reset per-run checkpoint & stale trace artifacts; persistent capture_ledger.json is preserved.
-        if config.reset:
-            for stale_file in (state_dir / "traces_index.json", state_dir / "floors.json"):
+            checkpoint = None
+            fresh_run = True
+    if checkpoint is None:
+        # Per-run artifacts never outlive their checkpoint; the cache and capture_ledger.json persist.
+        if fresh_run:
+            for stale_file in (
+                state_dir / "traces_index.json",
+                state_dir / "floors.json",
+                state_dir / "device_observations.json",
+            ):
                 if stale_file.is_file():
                     stale_file.unlink()
             traces_old = state_dir / "traces"
@@ -1421,9 +1630,24 @@ def run_pipeline(
     def save_cp() -> None:
         _atomic_write_json(checkpoint_path, checkpoint)
 
+    def stage_inputs_unchanged(name: str, key: str) -> bool:
+        """Record `key` for stage `name`; a changed key resets it and every later stage."""
+        if checkpoint["stages"][name].get("key") == key:
+            return True
+        for later in PIPELINE_STAGES[PIPELINE_STAGES.index(name) :]:
+            checkpoint["stages"][later] = {"status": "pending"}
+        checkpoint["stages"][name]["key"] = key
+        save_cp()
+        return False
+
     # Stage 1: model_params
     st1 = checkpoint["stages"]["model_params"]
-    if st1.get("status") == "done" and (state_dir / "model.json").is_file():
+    model_sha256 = lc.file_digest(config.model_path)
+    if (
+        st1.get("status") == "done"
+        and st1.get("model_sha256") == model_sha256
+        and (state_dir / "model.json").is_file()
+    ):
         model = lr.ModelRecord.from_dict(_load_json(state_dir / "model.json"))
     else:
         st1["status"] = "in_progress"
@@ -1434,6 +1658,7 @@ def run_pipeline(
             {
                 "status": "done",
                 "model_path": str(config.model_path.resolve()),
+                "model_sha256": model_sha256,
                 "replacement_policy": model.replacement_policy,
                 "policy_measured": model.policy_measured,
                 "refill_cost_measured": model.refill_cost_measured,
@@ -1442,11 +1667,25 @@ def run_pipeline(
             }
         )
         save_cp()
+    model_digest = lr.record_digest(model)
 
-    # Stage 2: build_and_audit
+    # Stage 2: build_and_audit (fw_cache reuses the image; only its inputs are compared here)
     st2 = checkpoint["stages"]["build_and_audit"]
+    build_inputs = lc.digest(
+        {
+            "image_dir": config.image_dir.resolve() if config.image_dir is not None else None,
+            "baseline_manifest": (
+                lc.file_digest(config.baseline_manifest) if config.baseline_manifest is not None else None
+            ),
+            "shipping_recipe": (
+                lc.file_digest(SHIPPING_BASELINE_RECIPE) if SHIPPING_BASELINE_RECIPE.is_file() else None
+            ),
+            "compiler": config.compiler,
+        }
+    )
     if (
         st2.get("status") == "done"
+        and st2.get("inputs") == build_inputs
         and (state_dir / "manifest.json").is_file()
         and (state_dir / "image_record.json").is_file()
     ):
@@ -1473,6 +1712,7 @@ def run_pipeline(
         st2.update(
             {
                 "status": "done",
+                "inputs": build_inputs,
                 "image_dir": str(build_audit.image_dir),
                 "source_commit": build_audit.image_record.source_commit,
                 "source_tree": build_audit.image_record.source_tree,
@@ -1487,6 +1727,28 @@ def run_pipeline(
         save_cp()
 
     roster = tuple(build_audit.image_record.playlist)
+    image_digest = _image_digest(build_audit)
+    base_rec = build_audit.image_record
+    capture_code = lc.code_digest(CAPTURE_CODE)
+    baseline_root = cache.entry_dir(
+        "baseline", cache.key("baseline", {"hex": base_rec.hex_sha256, "code": capture_code})
+    )
+    baseline_memo: list[list[lq.HardwareRun]] = []
+
+    def shipping_baseline_runs() -> list[lq.HardwareRun]:
+        if not baseline_memo:
+            baseline_memo.append(
+                _default_baseline_runs(
+                    build_audit,
+                    baseline_root,
+                    config.ports,
+                    roster,
+                    profile_path=config.profile_path,
+                    force_fresh="baseline" in cache.bypass,
+                    max_age_s=cache.max_capture_age_s,
+                )
+            )
+        return baseline_memo[0]
 
     # Load workloads for Stage 3+
     if active_hooks.workloads_override is not None:
@@ -1495,7 +1757,27 @@ def run_pipeline(
         trace_source = config.traces_path if config.traces_path is not None else (state_dir / "traces")
         workloads = _load_workloads_from_path(trace_source)
 
-    # Stage 3: traces_and_floors (checkpointed per effect)
+    # Stage 3: traces_and_floors (checkpointed per effect, traces cached by image and frames)
+    stage_inputs_unchanged(
+        "traces_and_floors",
+        lc.digest(
+            {
+                "image": image_digest,
+                "model": model_digest,
+                "effects": list(config.effects),
+                "trace_frames": list(config.trace_frames),
+                "profile": _path_digest(config.profile_path),
+                "device_observations": _path_digest(config.device_observations_path),
+                "traces": _path_digest(config.traces_path),
+                "workloads_override": (
+                    _workloads_material(active_hooks.workloads_override)
+                    if active_hooks.workloads_override is not None
+                    else None
+                ),
+                "min_gain_us": config.min_gain_us,
+            }
+        ),
+    )
     st3 = checkpoint["stages"]["traces_and_floors"]
     if st3.get("status") != "done":
         st3["status"] = "in_progress"
@@ -1520,10 +1802,15 @@ def run_pipeline(
                     config.profile_path,
                     roster=roster,
                 )
-            device_obs_map: dict[str, Any] = {}
             cached_obs_path = state_dir / "device_observations.json"
-            if cached_obs_path.is_file():
-                device_obs_map = _merge_device_observations(device_obs_map, _load_json(cached_obs_path))
+            rhash_key = cache.key(
+                "render_hashes",
+                {"hex": base_rec.hex_sha256, "code": lc.code_digest(RENDER_HASH_CODE)},
+            )
+            cached_rhash_obs: dict[str, Any] = dict(
+                (cache.get("render_hashes", rhash_key) or {}).get("observations", {})
+            )
+            device_obs_map = _merge_device_observations({}, cached_rhash_obs)
             baseline_runs_s3: list[lq.HardwareRun] = []
             if config.device_observations_path is not None:
                 device_obs_map = _merge_device_observations(
@@ -1534,13 +1821,7 @@ def run_pipeline(
                 and active_hooks.trace_effect_fn is None
                 and (build_audit.image_dir / "firmware.hex").is_file()
             ):
-                baseline_runs_s3 = _default_baseline_runs(
-                    build_audit,
-                    state_dir,
-                    config.ports,
-                    roster,
-                    profile_path=config.profile_path,
-                )
+                baseline_runs_s3 = shipping_baseline_runs()
                 if baseline_runs_s3:
                     s3_ledger = _load_capture_ledger(ledger_path)
                     for run in baseline_runs_s3:
@@ -1570,25 +1851,76 @@ def run_pipeline(
             if not manifest_for_workers.is_file():
                 _atomic_write_json(manifest_for_workers, build_audit.manifest)
 
-            # Determine which effects still need Unicorn tracing.
-            pending_traces: list[tuple[int, int, str, tuple[int, ...]]] = []
+            trace_code = lc.code_digest(TRACE_CODE)
+            tracer_id = "hook" if active_hooks.trace_effect_fn is not None else "unicorn"
+            floor_key = lc.digest(
+                {
+                    "policy": active_policy,
+                    "upper_cost": upper_cost,
+                    "manifest": base_rec.manifest_sha256,
+                    "code": lc.code_digest(FLOOR_CODE),
+                }
+            )
+
+            def store_trace(eff: str, tkey: str) -> None:
+                meta = traced_effects[eff]
+                meta.update({"trace_key": tkey, "floor_key": floor_key})
+                save_cp()
+                cache.put(
+                    "traces",
+                    tkey,
+                    {k: v for k, v in meta.items() if k != "trace_path"},
+                    files={"trace.json.gz": Path(meta["trace_path"])},
+                )
+
+            # Restore cached traces; collect effects that still need Unicorn tracing.
+            pending_traces: list[tuple[int, int, str, tuple[int, ...], str]] = []
             for pos, eff in enumerate(target_effects, start=1):
                 slot_idx = roster_idx.get(eff, pos - 1)
                 frames = tuple(peak_frames_by_effect.get(eff, config.trace_frames))
+                tkey = cache.key(
+                    "traces",
+                    {
+                        "elf": base_rec.elf_sha256,
+                        "manifest": base_rec.manifest_sha256,
+                        "effect": eff,
+                        "slot": slot_idx,
+                        "frames": list(frames),
+                        "tracer": tracer_id,
+                        "code": trace_code,
+                    },
+                )
                 existing = traced_effects.get(eff)
                 existing_path = (
                     Path(existing["trace_path"])
                     if isinstance(existing, Mapping) and existing.get("trace_path")
                     else None
                 )
-                if not (
+                if (
                     isinstance(existing, Mapping)
                     and existing.get("completed")
+                    and existing.get("trace_key") == tkey
                     and existing_path is not None
                     and existing_path.is_file()
-                    and tuple(existing.get("traced_frames", ())) == frames
                 ):
-                    pending_traces.append((pos, slot_idx, eff, frames))
+                    continue
+                cached_meta = cache.get("traces", tkey)
+                if cached_meta is None:
+                    pending_traces.append((pos, slot_idx, eff, frames, tkey))
+                    continue
+                trace_file = traces_dir / f"{eff}.json.gz"
+                shutil.copyfile(cache.entry_dir("traces", tkey) / "trace.json.gz", trace_file)
+                if cached_meta.get("floor_key") != floor_key:
+                    cached_meta["floor"] = _trace_floor(
+                        lr.TraceRecord.from_dict(at.read_trace_json(trace_file)),
+                        ref_placement,
+                        active_policy,
+                        upper_cost,
+                    )
+                    cached_meta["floor_key"] = floor_key
+                traced_effects[eff] = {**cached_meta, "trace_path": str(trace_file)}
+                save_cp()
+                print(f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} cached", file=out)
 
             # Run Unicorn tracing (parallel across CPU cores when workers > 1 and no custom hook).
             if (
@@ -1611,16 +1943,16 @@ def run_pipeline(
                             str(traces_dir / f"{eff}.json.gz"),
                             active_policy,
                             upper_cost,
-                        ): (pos, eff)
-                        for pos, slot_idx, eff, frames in pending_traces
+                        ): (pos, eff, tkey)
+                        for pos, slot_idx, eff, frames, tkey in pending_traces
                     }
                     for fut in as_completed(fut_map):
-                        pos, eff = fut_map[fut]
+                        pos, eff, tkey = fut_map[fut]
                         res_meta = fut.result()
                         traced_effects[eff] = {
                             k: v for k, v in res_meta.items() if k != "effect"
                         }
-                        save_cp()
+                        store_trace(eff, tkey)
                         fl_m = res_meta["floor"]
                         print(
                             f"[{pos}/{len(target_effects)}] {eff} frames={res_meta['traced_frames']} "
@@ -1630,7 +1962,7 @@ def run_pipeline(
                         )
             else:
                 unicorn_tracer: at.UnicornPhantasmTracer | None = None
-                for pos, slot_idx, eff, frames in pending_traces:
+                for pos, slot_idx, eff, frames, tkey in pending_traces:
                     if active_hooks.trace_effect_fn is not None:
                         raw_cap = active_hooks.trace_effect_fn(eff, slot_idx, build_audit, frames)
                     else:
@@ -1658,28 +1990,7 @@ def run_pipeline(
                     trace_file = traces_dir / f"{eff}.json.gz"
                     at.write_trace_json(trace_file, trace_obj.to_dict())
 
-                    tot_2w = tot_opt = tot_fa = tot_above = 0
-                    tot_recov = 0.0
-                    for win in trace_obj.windows:
-                        wlines = lm.resolve_run_lines(win.runs, ref_placement)
-                        wfl = lm.compute_workload_floor(
-                            wlines,
-                            two_way_policy=active_policy,
-                            upper_refill_cost_us=upper_cost,
-                        )
-                        tot_2w += wfl.two_way_refills
-                        tot_opt += wfl.optimal_refills
-                        tot_fa += wfl.fa_lru_refills
-                        tot_above += wfl.refills_above_floor
-                        tot_recov += wfl.recoverable_us
-                    fl_dict = {
-                        "two_way_refills": tot_2w,
-                        "optimal_refills": tot_opt,
-                        "fa_lru_refills": tot_fa,
-                        "beats_fa_lru": tot_opt <= tot_fa,
-                        "refills_above_floor": tot_above,
-                        "recoverable_us": tot_recov,
-                    }
+                    fl_dict = _trace_floor(trace_obj, ref_placement, active_policy, upper_cost)
                     traced_effects[eff] = {
                         "completed": True,
                         "slot_index": slot_idx,
@@ -1691,11 +2002,11 @@ def run_pipeline(
                         "validated": _is_valid_ordered_trace(trace_obj),
                         "floor": fl_dict,
                     }
-                    save_cp()
+                    store_trace(eff, tkey)
                     print(
                         f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} "
-                        f"wall={wall_s:.2f}s 2way={tot_2w} "
-                        f"opt={tot_opt} recov={tot_recov:.1f}us",
+                        f"wall={wall_s:.2f}s 2way={fl_dict['two_way_refills']} "
+                        f"opt={fl_dict['optimal_refills']} recov={fl_dict['recoverable_us']:.1f}us",
                         file=out,
                     )
 
@@ -1746,6 +2057,12 @@ def run_pipeline(
                         )
                     device_obs_map = _merge_device_observations(device_obs_map, rhash_obs)
                     _atomic_write_json(cached_obs_path, device_obs_map)
+                    cache.put(
+                        "render_hashes",
+                        rhash_key,
+                        {"observations": _merge_device_observations(cached_rhash_obs, rhash_obs)},
+                        replace=True,
+                    )
 
             # Finalize validation, floors.json, traces_index.json, and SearchWorkload list.
             collected_workloads: list[ls.SearchWorkload] = []
@@ -1869,6 +2186,7 @@ def run_pipeline(
             save_cp()
             msg = f"traces_and_floors blocked: {reason}"
             print(msg, file=out)
+            print(cache.summary(), file=out)
             return PipelineOutcome(
                 exit_code=EXIT_BLOCKED,
                 status="blocked",
@@ -1894,36 +2212,14 @@ def run_pipeline(
                     recipe_status=build_audit.image_record.recipe_status,
                     target_image_sha256=build_audit.image_record.elf_sha256,
                 )
-                tot_2w = tot_opt = tot_fa = tot_above = 0
-                tot_recov = 0.0
-                for win in wl.trace.windows:
-                    lm.full_replay_two_way(
-                        win.runs,
-                        ref_placement,
-                        policy=active_policy,
-                        warmup_lines=wl.warmup_lines,
-                    )
-                    wlines = lm.resolve_run_lines(win.runs, ref_placement)
-                    wfl = lm.compute_workload_floor(
-                        wlines,
-                        two_way_policy=active_policy,
-                        warmup_lines=wl.warmup_lines,
-                        upper_refill_cost_us=upper_cost,
-                    )
-                    tot_2w += wfl.two_way_refills
-                    tot_opt += wfl.optimal_refills
-                    tot_fa += wfl.fa_lru_refills
-                    tot_above += wfl.refills_above_floor
-                    tot_recov += wfl.recoverable_us
-                floors_out[wl.workload_id] = {
-                    "two_way_refills": tot_2w,
-                    "optimal_refills": tot_opt,
-                    "fa_lru_refills": tot_fa,
-                    "beats_fa_lru": tot_opt <= tot_fa,
-                    "refills_above_floor": tot_above,
-                    "recoverable_us": tot_recov,
-                }
-                if tot_recov < config.min_gain_us:
+                floors_out[wl.workload_id] = _trace_floor(
+                    wl.trace,
+                    ref_placement,
+                    active_policy,
+                    upper_cost,
+                    warmup_lines=wl.warmup_lines,
+                )
+                if floors_out[wl.workload_id]["recoverable_us"] < config.min_gain_us:
                     skipped_below_floor.append(wl.workload_id)
 
             _atomic_write_json(
@@ -1945,79 +2241,88 @@ def run_pipeline(
         checkpoint["status"] = "in_progress"
         save_cp()
 
-    # Stage 4: search
+    # Stage 4: search (cached by reference state, workloads, model and search parameters)
+    incumbent = dict(base_rec.recipe) if base_rec.recipe else None
+    search_material: dict[str, Any] = {
+        "image": image_digest,
+        "workloads": _workloads_material(workloads),
+        "model": model_digest,
+        "seeds": list(config.seeds),
+        "max_candidates": config.max_candidates,
+        "time_limit_s": config.time_limit_s,
+        "min_gain_us": config.min_gain_us,
+        "shortlist_size": config.shortlist_size,
+        "incumbent": incumbent,
+        "code": lc.code_digest(SEARCH_CODE),
+    }
+    stage_inputs_unchanged("search", lc.digest(search_material))
     st4 = checkpoint["stages"]["search"]
     shortlist_meta_path = state_dir / "shortlist.json"
-    cold_selectors_for_verify: tuple[str, ...] = ()
     if st4.get("status") == "done" and shortlist_meta_path.is_file():
         sl_meta = _load_json(shortlist_meta_path)
-        shortlist_entries = list(sl_meta.get("candidates", ()))
-        cold_selectors_for_verify = tuple(str(s) for s in sl_meta.get("cold_selectors", ()))
     else:
         st4["status"] = "in_progress"
         save_cp()
         ref_loader = active_hooks.load_reference_state_fn or _default_load_reference_state
         ref_state = ref_loader(build_audit, config)
-        cold_selectors_for_verify = tuple(
-            ref_state.selector_by_key[k] if k in ref_state.selector_by_key else str(k)
-            for k in ref_state.zones.get("cold", ())
+        search_key = cache.key(
+            "search", {**search_material, "reference_state": _reference_state_material(ref_state)}
         )
-        budgets = ls.SearchBudgets(
-            max_candidates=config.max_candidates,
-            time_limit_s=config.time_limit_s,
-        )
-        incumbent = (
-            dict(build_audit.image_record.recipe)
-            if build_audit.image_record.recipe
-            else None
-        )
-        search_res = ls.run_seeded_local_search(
-            ref_state,
-            workloads,
-            model=model,
-            min_gain_us=config.min_gain_us,
-            seeds=config.seeds,
-            budgets=budgets,
-            shortlist_size=config.shortlist_size,
-            manifest=build_audit.manifest,
-            incumbent_recipe=incumbent,
-        )
-        _atomic_write_json(state_dir / "trial_record.json", search_res.trial_record.to_dict())
-        cand_dir = state_dir / "candidates"
-        cand_dir.mkdir(parents=True, exist_ok=True)
-        shortlist_entries = []
-        for cand in search_res.shortlist:
-            recipe_file = cand_dir / f"{cand.candidate_id}.json"
-            _atomic_write_json(recipe_file, cand.resolved.recipe)
-            shortlist_entries.append(
-                {
-                    "candidate_id": cand.candidate_id,
-                    "recipe_path": str(recipe_file),
-                    "predicted_placement": {
-                        sel: [int(span[0]), int(span[1])]
-                        for sel, span in cand.resolved.placement.items()
-                    },
-                }
+        search_payload = cache.get("search", search_key)
+        if search_payload is None:
+            search_res = ls.run_seeded_local_search(
+                ref_state,
+                workloads,
+                model=model,
+                min_gain_us=config.min_gain_us,
+                seeds=config.seeds,
+                budgets=ls.SearchBudgets(
+                    max_candidates=config.max_candidates,
+                    time_limit_s=config.time_limit_s,
+                ),
+                shortlist_size=config.shortlist_size,
+                manifest=build_audit.manifest,
+                incumbent_recipe=incumbent,
             )
-        _atomic_write_json(
-            shortlist_meta_path,
-            {
+            search_payload = {
                 "decision": search_res.decision,
-                "cold_selectors": list(cold_selectors_for_verify),
-                "candidates": shortlist_entries,
-            },
-        )
+                "cold_selectors": [
+                    ref_state.selector_by_key[k] if k in ref_state.selector_by_key else str(k)
+                    for k in ref_state.zones.get("cold", ())
+                ],
+                "trial_record": search_res.trial_record.to_dict(),
+                "candidates": [
+                    {
+                        "candidate_id": cand.candidate_id,
+                        "recipe": cand.resolved.recipe,
+                        "predicted_placement": {
+                            sel: [int(span[0]), int(span[1])]
+                            for sel, span in cand.resolved.placement.items()
+                        },
+                    }
+                    for cand in search_res.shortlist
+                ],
+            }
+            cache.put("search", search_key, search_payload)
+        sl_meta = _write_search_outputs(state_dir, search_payload)
         st4.update(
             {
                 "status": "done",
-                "decision": search_res.decision,
-                "shortlist_ids": [e["candidate_id"] for e in shortlist_entries],
+                "decision": sl_meta["decision"],
+                "shortlist_ids": [e["candidate_id"] for e in sl_meta["candidates"]],
                 "trial_record_path": str(state_dir / "trial_record.json"),
+                "search_key": search_key,
             }
         )
         save_cp()
+    shortlist_entries = list(sl_meta.get("candidates", ()))
+    cold_selectors_for_verify = tuple(str(s) for s in sl_meta.get("cold_selectors", ()))
 
-    # Stage 5: relink_finalists (checkpointed per finalist)
+    # Stage 5: relink_finalists (checkpointed per finalist, relinks cached by base image and recipe)
+    stage_inputs_unchanged(
+        "relink_finalists",
+        lc.digest({"search": checkpoint["stages"]["search"].get("key"), "compiler": config.compiler}),
+    )
     st5 = checkpoint["stages"]["relink_finalists"]
     if st5.get("status") != "done":
         st5["status"] = "in_progress"
@@ -2025,24 +2330,64 @@ def run_pipeline(
         relinked_map: dict[str, dict[str, Any]] = dict(st5.get("relinked_finalists", {}))
         st5["relinked_finalists"] = relinked_map
         save_cp()
+        relink_code = lc.code_digest(RELINK_CODE)
+        relinker_id = "hook" if active_hooks.relink_fn is not None else "pio"
 
         for entry in shortlist_entries:
             cand_id = str(entry["candidate_id"])
+            recipe = _load_json(Path(entry["recipe_path"]))
+            rkey = cache.key(
+                "relink",
+                {
+                    "elf": base_rec.elf_sha256,
+                    "map": base_rec.map_sha256,
+                    "manifest": base_rec.manifest_sha256,
+                    "recipe": recipe,
+                    "compiler": config.compiler,
+                    "relinker": relinker_id,
+                    "code": relink_code,
+                },
+            )
             existing_rec = relinked_map.get(cand_id)
-            if isinstance(existing_rec, Mapping) and existing_rec.get("completed"):
+            if (
+                isinstance(existing_rec, Mapping)
+                and existing_rec.get("completed")
+                and existing_rec.get("relink_key") == rkey
+            ):
                 continue
 
-            recipe = _load_json(Path(entry["recipe_path"]))
             predicted_placement = {
                 str(sel): (int(span[0]), int(span[1]))
                 for sel, span in dict(entry.get("predicted_placement", {})).items()
             }
-            if active_hooks.relink_fn is not None:
-                art = active_hooks.relink_fn(cand_id, recipe, build_audit, state_dir)
-            else:
-                art = _default_relink_finalist(
-                    cand_id, recipe, build_audit, state_dir, config.compiler, config.repo_root
+            cached_relink = cache.get("relink", rkey)
+            if cached_relink is not None:
+                art = _restore_relink(
+                    cache.entry_dir("relink", rkey), cached_relink, cand_id, build_audit, state_dir
                 )
+            else:
+                if active_hooks.relink_fn is not None:
+                    art = active_hooks.relink_fn(cand_id, recipe, build_audit, state_dir)
+                else:
+                    art = _default_relink_finalist(
+                        cand_id, recipe, build_audit, state_dir, config.compiler, config.repo_root
+                    )
+                if art.hot_layout_passed and art.memory_gates_passed and art.numerical_gates_passed:
+                    image_files = (
+                        {"image": art.image_dir}
+                        if art.image_dir is not None and (art.image_dir / "firmware.hex").is_file()
+                        else {}
+                    )
+                    cache.put(
+                        "relink",
+                        rkey,
+                        {
+                            "finalist_image": art.finalist_image.to_dict(),
+                            "finalist_manifest": art.finalist_manifest,
+                            "has_image": bool(image_files),
+                        },
+                        files=image_files,
+                    )
 
             ver = ls.verify_relinked_finalist(
                 candidate_id=cand_id,
@@ -2061,6 +2406,7 @@ def run_pipeline(
             )
             relinked_map[cand_id] = {
                 "completed": True,
+                "relink_key": rkey,
                 "passed": ver.passed,
                 "reasons": list(ver.reasons),
                 "finalist_hex_sha256": art.finalist_image.hex_sha256,
@@ -2085,6 +2431,18 @@ def run_pipeline(
     policy = _load_or_build_policy(config, roster, workloads)
 
     # Stage 6: device_select (checkpointed per finalist/workload capture + persistent ledger)
+    stage_inputs_unchanged(
+        "device_select",
+        lc.digest(
+            {
+                "finalists": [_serialize_finalist(f) for f in verified_finalists],
+                "policy": policy.policy_digest(),
+                "image": image_digest,
+                "ports": list(config.ports),
+                "budget_minutes": config.device_budget_minutes,
+            }
+        ),
+    )
     st6 = checkpoint["stages"]["device_select"]
     if config.dry_run:
         schedule = lq.plan_measurements(
@@ -2141,13 +2499,7 @@ def run_pipeline(
                     ledger.register_run(run)
             _save_capture_ledger(ledger_path, ledger)
         else:
-            baseline_runs = _default_baseline_runs(
-                build_audit,
-                state_dir,
-                config.ports,
-                roster,
-                profile_path=config.profile_path,
-            )
+            baseline_runs = shipping_baseline_runs()
             if baseline_runs:
                 control_runs["reference"] = list(baseline_runs)
                 control_runs["last_qualified"] = list(baseline_runs)
@@ -2160,6 +2512,8 @@ def run_pipeline(
                 _save_capture_ledger(ledger_path, ledger)
 
         measure_seq = 0
+        control_ids = _control_identity(control_runs)
+        measurer_id = "hook" if active_hooks.measure_workload_fn is not None else "profile_one"
 
         def checkpointed_provider(
             finalist: lq.ShortlistFinalist,
@@ -2175,6 +2529,46 @@ def run_pipeline(
                     for k, v in dict(rec.get("extra_controls", {})).items()
                 }
                 return cached_cand, cached_ctrl
+
+            capture_key = cache.key(
+                "captures",
+                {
+                    "hex": finalist.hex_sha256,
+                    "workload": workload,
+                    "measurer": measurer_id,
+                    "code": capture_code,
+                },
+            )
+            reused = cache.get("captures", capture_key, max_age_s=cache.max_capture_age_s)
+            expected_serial = _control_serial(workload.effect, control_runs)
+            if (
+                reused is not None
+                and reused.get("controls") == control_ids
+                and (
+                    expected_serial is None
+                    or all(
+                        r.get("board_serial") in (None, expected_serial)
+                        for r in reused.get("candidate_runs", ())
+                    )
+                )
+            ):
+                saved_captures[cap_key] = {
+                    "candidate_runs": list(reused["candidate_runs"]),
+                    "extra_controls": dict(reused.get("extra_controls", {})),
+                    "reused_capture": capture_key,
+                }
+                st6["captures"] = saved_captures
+                save_cp()
+                reused_cand = [_deserialize_hardware_run(r) for r in reused["candidate_runs"]]
+                reused_ctrl = {
+                    str(k): [_deserialize_hardware_run(r) for r in v]
+                    for k, v in dict(reused.get("extra_controls", {})).items()
+                }
+                for run in [*reused_cand, *(r for v in reused_ctrl.values() for r in v)]:
+                    ledger.register_run(run)
+                _save_capture_ledger(ledger_path, ledger)
+                print(f"device_select: reused cached capture for {cap_key}", file=out)
+                return reused_cand, reused_ctrl
 
             if active_hooks.measure_workload_fn is not None:
                 provided = active_hooks.measure_workload_fn(finalist, workload, build_audit, state_dir)
@@ -2218,6 +2612,21 @@ def run_pipeline(
             }
             st6["captures"] = saved_captures
             save_cp()
+            entry_dir = cache.entry_dir("captures", capture_key)
+            entry_files: dict[str, Path] = {}
+            cache.put(
+                "captures",
+                capture_key,
+                {
+                    "candidate_runs": _cacheable_runs(cand_runs, entry_dir, entry_files),
+                    "extra_controls": {
+                        k: _cacheable_runs(v, entry_dir, entry_files) for k, v in extra_ctrl.items()
+                    },
+                    "controls": control_ids,
+                },
+                files=entry_files,
+                replace=True,
+            )
             return cand_runs, extra_ctrl
 
         try:
@@ -2289,6 +2698,7 @@ def run_pipeline(
         st7.update({"status": "dry_run_ready", "decision_status": "dry_run_ready"})
         checkpoint["status"] = "dry_run_ready"
         save_cp()
+        print(cache.summary(), file=out)
         return PipelineOutcome(
             exit_code=EXIT_OK,
             status="dry_run_ready",
@@ -2317,6 +2727,7 @@ def run_pipeline(
             st7.update({"status": "done", "decision_status": "retain_incumbent"})
             checkpoint["status"] = "done"
             save_cp()
+            print(cache.summary(), file=out)
             return PipelineOutcome(
                 exit_code=EXIT_OK,
                 status="done",
@@ -2438,6 +2849,7 @@ def run_pipeline(
         raw_winner = st7.get("winner_recipe_path")
         winner_recipe_path = Path(raw_winner) if raw_winner else None
 
+    print(cache.summary(), file=out)
     return PipelineOutcome(
         exit_code=EXIT_OK,
         status=str(checkpoint["status"]),
@@ -2500,6 +2912,26 @@ def build_parser() -> argparse.ArgumentParser:
         help="Parallel CPU workers for Stage 3 Unicorn tracing (default: up to 4)",
     )
     parser.add_argument("--compiler", default="arm-none-eabi-gcc")
+    parser.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=None,
+        help="Stage result cache shared across commits (default: <state-dir>/../cache)",
+    )
+    parser.add_argument("--no-cache", action="store_true", help="Recompute every cached stage result")
+    parser.add_argument(
+        "--rebuild",
+        action="append",
+        choices=lc.CACHED_STAGES,
+        default=[],
+        help="Recompute one cached result kind, replacing its cache entries (repeatable)",
+    )
+    parser.add_argument(
+        "--capture-max-age-days",
+        type=float,
+        default=7.0,
+        help="Oldest board capture reused from the cache; 0 disables reuse (default: 7)",
+    )
     parser.add_argument("--repo-root", type=Path, default=TOOLS_DIR.parent)
     return parser
 
@@ -2532,6 +2964,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         device_budget_minutes=args.device_budget_minutes,
         workers=max(1, int(args.workers)),
         compiler=str(args.compiler),
+        cache_dir=args.cache_dir,
+        no_cache=bool(args.no_cache),
+        rebuild=tuple(args.rebuild),
+        max_capture_age_days=float(args.capture_max_age_days),
     )
     try:
         outcome = run_pipeline(config)
