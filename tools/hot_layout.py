@@ -1566,6 +1566,57 @@ def phase_intervals(program, groups, order, alignments, start, intervals):
         order[left:left + len(before)] = replacement
 
 
+def steady_blocks(program, group, alignments, policy, keys):
+    """Pack private hot inputs into measured spans without moving adjacent code."""
+    spans = {}
+    blocks = []
+    used = set()
+    for block in policy.get("blocks", []):
+        members = [keys[label] for label in block["members"]]
+        slots = []
+        for label, size in block["slots"]:
+            key = keys[label]
+            if key in spans or type(size) is not int or size <= 0:
+                raise LayoutError("invalid steady slot")
+            spans[key] = size
+            slots.append(key)
+        if not slots or not members or len(set(members)) != len(members) or used.intersection(members):
+            raise LayoutError("empty or overlapping steady block")
+        if not all(key in group.gated for key in members):
+            raise RecipeDrift("steady block changed gate membership")
+        used.update(members)
+        alignment = alignments[slots[0]]
+        if (alignments[members[0]] != alignment or any(alignments[key] > alignment for key in members + slots)
+                or any(spans[k] % alignment for k in slots[:-1])):
+            raise RecipeDrift("steady block changed alignment")
+        padding = sum(spans[k] for k in slots) - planned_end(program, members, alignments, 0)
+        if padding < 0:
+            raise RecipeDrift("steady block exceeds its reserved span")
+        blocks.append((slots, members + ([padding] if padding else [])))
+    if used != spans.keys():
+        raise LayoutError("steady blocks must use every input once")
+    return spans, blocks
+
+
+def order_steady_peers(group, policy, keys):
+    """Keep same-depth private callees in measured order on the planning copy."""
+    group.order = group.order.copy()
+    seen = set()
+    for labels in policy.get("order", []):
+        peers = [keys[label] for label in labels]
+        if not peers or len(set(peers)) != len(peers) or seen.intersection(peers):
+            raise LayoutError("empty or overlapping steady order")
+        seen.update(peers)
+        positions = [i for i, (_, k) in enumerate(group.ranked) if k in peers]
+        if (len(positions) != len(peers) or positions[-1] - positions[0] != len(peers) - 1
+                or len({group.ranked[i][0] for i in positions}) != 1):
+            raise RecipeDrift("steady callees changed neighborhood or depth")
+        ranks = sorted(group.order[k] for k in peers)
+        for i, key, rank in zip(positions, peers, ranks):
+            group.ranked[i] = (group.ranked[i][0], key)
+            group.order[key] = rank
+
+
 def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *, recipe_path=None):
     """Plan a steady path first and pack measured departure blocks separately."""
     owners = {}
@@ -1579,21 +1630,30 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
         if s.output == FLASH_OUTPUT and s.key in alignments:
             fingerprint = hashlib.sha256(input_name(s.key).encode()).hexdigest()
             indexed[fingerprint] = s.key if fingerprint not in indexed else None
+    steady = phase.get("steady", {})
+    inputs = steady.get("inputs", {})
+    if inputs.keys() & phase["inputs"].keys():
+        raise LayoutError("duplicate steady and departure label")
     keys = {}
-    for label, (digest, size, alignment) in phase["inputs"].items():
+    for label, (digest, size, alignment) in (phase["inputs"] | inputs).items():
         key = indexed.get(digest)
         if (not key or program.by_key[key].size != size or alignments[key] != alignment
                 or owners.get(key, set()) - {phase["effect"]}):
-            raise RecipeDrift(f"{label}: changed departure input")
+            raise RecipeDrift(f"{label}: changed phase input")
         keys[label] = key
-    if sorted(phase["bundle"] + phase["tail"]) != sorted(keys) or len(set(keys.values())) != len(keys):
+    if (sorted(phase["bundle"] + phase["tail"]) != sorted(phase["inputs"])
+            or len(set(keys.values())) != len(keys)):
         raise LayoutError("departure recipe must use each input once")
     bundle = [keys[name] for name in phase["bundle"]]
     tail = [keys[name] for name in phase["tail"]]
-    detached = set(keys.values())
+    detached = set(bundle + tail)
     if not bundle or not tail:
         raise LayoutError("empty departure placement")
     head = bundle[0]
+    private = {label: keys[label] for label in inputs}
+    spans, blocks = {}, []
+    if steady:
+        spans, blocks = steady_blocks(program, hot_sets[phase["effect"]], alignments, steady, private)
 
     def steady_groups(groups):
         result = {}
@@ -1602,13 +1662,12 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
             retained = [k for k in group.gated if k not in detached]
             result[name] = replace(group, ranked=ranked, gated=retained)
             if name == phase["effect"] and groups is hot_sets:
-                program.count_budget(result[name])
+                order_steady_peers(result[name], steady, private)
+                planning.count_budget(result[name])
         return result
 
     # Leave the actual closures intact. Only the ranking pass uses the steady
     # subset. The final link gate re-walks all paths including departures.
-    hot = steady_groups(hot_sets)
-    timed = steady_groups(warm_sets)
     planning = copy.copy(program)
     align = alignments.copy()
     # The filler search handles a contiguous block as one aligned input.
@@ -1616,8 +1675,12 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
     extent = planned_end(program, bundle, alignments, 0)
     planning.by_key = program.by_key.copy()
     planning.by_key[head] = replace(program.by_key[head], size=extent)
-    planning.sections = [planning.by_key[head] if s.key == head else s
+    for key, size in spans.items():
+        planning.by_key[key] = replace(program.by_key[key], size=size)
+    planning.sections = [planning.by_key[s.key] if s.key == head or s.key in spans else s
                          for s in program.sections if s.key not in detached or s.key == head]
+    hot = steady_groups(hot_sets)
+    timed = steady_groups(warm_sets)
     order, warm_order = plan_layout(planning, hot, [k for k in warm if k not in detached],
                                     timed, align, start)
     group_sampling_callbacks(planning, hot, order, align, start, trailing=phase["effect"])
@@ -1636,6 +1699,16 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
         raise RecipeDrift("departure bundle changed extent")
     order[i:i + 1] = bundle
     phase_intervals(program, hot_sets, order, alignments, start, phase.get("intervals", []))
+    replacements = []
+    for slots, members in blocks:
+        if order.count(slots[0]) != 1:
+            raise RecipeDrift("steady block missing from hot layout")
+        i = order.index(slots[0])
+        if order[i:i + len(slots)] != slots:
+            raise RecipeDrift("steady block changed neighborhood")
+        replacements.append((i, len(slots), members))
+    for i, count, members in sorted(replacements, reverse=True):
+        order[i:i + count] = members
     return order, warm_order + tail, cold, "applied with separate departure placement"
 
 

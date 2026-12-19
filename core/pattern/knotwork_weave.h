@@ -344,8 +344,7 @@ struct FaceSector {
   /** @param table Catalan solid.
    * @param f Face index.
    * @param edge Local edge index. */
-  HS_SIZE_FLASH_MEMBER FaceSector(const PolygonSolidTable &table, int f,
-                                  int edge) {
+  FaceSector(const PolygonSolidTable &table, int f, int edge) {
     const auto &face = table.faces[f];
     const int base = table.face_he_offset[f];
     center = face.selector;
@@ -369,8 +368,7 @@ struct FaceSector {
   /** @param dir Unit query direction.
    * @param point Projected regular polygon coordinate.
    * @return Minimum barycentric weight, negative outside the triangle. */
-  HS_SIZE_FLASH_MEMBER float project(const math::Vector &dir,
-                                     FacePoint2D &point) const {
+  float project(const math::Vector &dir, FacePoint2D &point) const {
     const auto x = a - center;
     const auto y = b - center;
     const auto normal = math::cross(x, y);

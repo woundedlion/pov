@@ -2040,7 +2040,7 @@ struct SphereKnotwork {
    * @param metrics Whether a fold separates material coordinates.
    * @param need_height Whether a lone hit needs a profile or elevation.
    * @return Number of nearby strands. */
-  HS_HOT_FLASH_MEMBER static int
+  HS_HOT_ITCM_MEMBER static int
   sample_grid(const knotwork_detail::PrecomputedGrid &grid, int cell,
               const math::Vector &u_eval,
               const knotwork_detail::FaceWeave &weave, int sector,
@@ -2668,8 +2668,23 @@ private:
         return {1.0f, 0.0f};
       return ornamental_or_variable_profile(i);
     };
-    const auto strand_value = [&](int i, StrandProfile profile, float hole)
-                                  HS_HOT_ITCM_MEMBER -> float {
+    const auto strand_value =
+        [&](int i, StrandProfile profile, float *alpha = nullptr)
+            HS_HOT_FLASH_MEMBER -> float {
+      float hole = 1.0f;
+      if (alpha) {
+        *alpha = ribbon::coverage(prepared.profile, inner * profile.scale,
+                                  outer * profile.scale, near[i].dist, hole);
+        if (metrics && i > 0 && near[i].strand >= 0 &&
+            near[i].strand == near[i - 1].strand) {
+          // Both legs share a cap. Fade in the second over a quarter segment.
+          const float span =
+              fabsf(near[i].t - near[i - 1].t) * MAX_STRAND_SEGMENTS;
+          *alpha *= math::cubic_kernel(4.0f * span);
+        }
+        if (*alpha <= 0.0f)
+          return 0.0f;
+      }
       // A fragment transfer can replace the field without reading its shading.
       const auto field = [&]() HS_HOT_INLINE {
         const float scale_i = profile.scale;
@@ -2711,21 +2726,8 @@ private:
     const auto strand_alpha_val =
         [&](int i, StrandProfile profile, float &out_a, float &out_val)
             HS_HOT_INLINE -> bool {
-      const float scale_i = profile.scale;
-      float hole = 1.0f;
-      out_a = ribbon::coverage(prepared.profile, inner * scale_i,
-                               outer * scale_i, near[i].dist, hole);
-      if (metrics && i > 0 && near[i].strand >= 0 &&
-          near[i].strand == near[i - 1].strand) {
-        // Both legs share a cap. Fade in the second over a quarter segment.
-        const float span =
-            fabsf(near[i].t - near[i - 1].t) * MAX_STRAND_SEGMENTS;
-        out_a *= math::cubic_kernel(4.0f * span);
-      }
-      if (out_a <= 0.0f)
-        return false;
-      out_val = strand_value(i, profile, hole);
-      return true;
+      out_val = strand_value(i, profile, &out_a);
+      return out_a > 0.0f;
     };
 
     // A single nearby strand has no crossings.
@@ -2789,12 +2791,18 @@ private:
                                      near[top_i].dist, inner * scale_top,
                                      outer * scale_top, inv_span);
         if (top_a <= 0.0f && trans < 1.0f)
-          top_val = strand_value(top_i, first_top ? profile0 : profile1, 1.0f);
+          top_val = strand_value(top_i, first_top ? profile0 : profile1);
       }
       return ribbon::compose(top_val, top_a, bot_val, bot_a, dz, trans);
     }
 
-    const auto layered = [&]() HS_SIZE_FLASH_MEMBER -> Sample {
+    // Keep the short layer-count dispatch in the instruction stream on Phantasm.
+    const auto layered = [&]() HS_SIZE_FLASH_MEMBER
+#if defined(ARDUINO) && defined(__GNUC__) && !defined(__clang__) &&            \
+    defined(__OPTIMIZE_SIZE__)
+        __attribute__((optimize("no-jump-tables")))
+#endif
+    -> Sample {
       StrandProfile profiles[MAX_NEAR];
       float raw_alpha[MAX_NEAR];
       float raw_val[MAX_NEAR];
@@ -2879,10 +2887,10 @@ private:
           }
           if (c0 < 0)
             return {raw_val[i], raw_alpha[i]};
-          const float v0 = strand_value(c0, profiles[c0], 1.0f);
+          const float v0 = strand_value(c0, profiles[c0]);
           if (c1 < 0)
             return {v0, 0.0f, raw_val[i], raw_alpha[i], t0};
-          const float v1 = strand_value(c1, profiles[c1], 1.0f);
+          const float v1 = strand_value(c1, profiles[c1]);
           return {v0, 0.0f, v1, 0.0f, 1.0f, raw_val[i], raw_alpha[i], t0, t1};
         }
 
@@ -2913,7 +2921,7 @@ private:
           if (caster < 0)
             return ribbon::compose(raw_val[top_i], raw_alpha[top_i],
                                    raw_val[bot_i], raw_alpha[bot_i], dz, t_tb);
-          const float caster_val = strand_value(caster, profiles[caster], 1.0f);
+          const float caster_val = strand_value(caster, profiles[caster]);
           const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
           return {caster_val,       0.0f,         raw_val[top_i],
                   raw_alpha[top_i], caster_t_top, raw_val[bot_i],
@@ -2978,10 +2986,10 @@ private:
           }
           return t;
         };
+        const float t01 = layer_trans(1, 0);
         if (n == 2) {
           const float dz = fabsf(near[rep[0]].z - near[rep[1]].z);
-          return ribbon::compose(val[0], cov[0], val[1], cov[1], dz,
-                                 layer_trans(1, 0));
+          return ribbon::compose(val[0], cov[0], val[1], cov[1], dz, t01);
         }
         const float z_blend = math::smooth_ramp(
             0.0f, 0.25f, fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
@@ -2989,7 +2997,7 @@ private:
                 cov[0],
                 val[1],
                 cov[1],
-                layer_trans(1, 0),
+                t01,
                 val[2],
                 cov[2],
                 layer_trans(2, 0),

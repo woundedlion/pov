@@ -118,6 +118,56 @@ class Recipe(unittest.TestCase):
         with self.assertRaises(hl.LayoutError):
             hl.phase_order(self.program, {}, {}, [], self.align, 0, phase)
 
+    def test_steady_span_expands_once_and_preserves_real_gate(self):
+        a, b, c = self.keys.values()
+        phase = self.phase()
+        phase["bundle"] = ["b"]
+        phase["steady"] = dict(inputs={"a": phase["inputs"].pop("a")},
+                               blocks=[dict(members=["a"], slots=[["a", 16]])])
+        group = hl.EffectHotSet("Alpha", [(0, a), (0, b), (1, c)], [a, b, c])
+        self.program.count_budget = lambda g: hl.Program.count_budget(self.program, g)
+        with mock.patch.object(hl, "plan_layout", return_value=([a, b], [])) as plan, \
+                mock.patch.object(hl, "apply_recipe", return_value=([a, b], [], [], "applied")):
+            result = hl.phase_order(self.program, {"Alpha": group}, {}, [], self.align, 0, phase)
+        self.assertEqual(result[:3], ([a, 8, b], [c], []))
+        self.assertEqual(plan.call_args.args[0].by_key[a].size, 16)
+        self.assertEqual(self.program.by_key[a].size, 8)
+        self.assertEqual(group.gated, [a, b, c])
+        other = hl.EffectHotSet("Other", [(0, a)], [a])
+        with self.assertRaises(hl.RecipeDrift):
+            hl.phase_order(self.program, {"Alpha": group, "Other": other}, {}, [], self.align, 0, phase)
+
+    def test_steady_blocks_reject_changed_gate_alignment_and_extent(self):
+        a, b, c = self.keys.values()
+        group = hl.EffectHotSet("Alpha", [(0, a), (0, b), (1, c)], [a, b])
+
+        def pack(members, size):
+            policy = dict(blocks=[dict(members=members,
+                                       slots=[[members[0], size - 4], [members[1], 4]])])
+            return hl.steady_blocks(self.program, group, self.align, policy, self.keys)
+
+        self.assertEqual(pack(["a", "b"], 20), ({a: 16, b: 4}, [([a, b], [a, b, 8])]))
+        for members, size in [(["a", "c"], 16), (["b", "a"], 16), (["a", "b"], 8)]:
+            with self.assertRaises(hl.RecipeDrift):
+                pack(members, size)
+        with self.assertRaises(hl.LayoutError):
+            pack(["a", "a"], 16)
+        with self.assertRaises(hl.RecipeDrift):
+            hl.steady_blocks(self.program, group, self.align,
+                             dict(blocks=[dict(members=["a"], slots=[["a", 4]])]), self.keys)
+
+    def test_steady_order_only_exchanges_adjacent_peers(self):
+        a, b, c = self.keys.values()
+        ranks = {a: 5, b: 4, c: 9}
+        group = hl.EffectHotSet("Alpha", [(0, b), (0, a), (1, c)], order=ranks)
+        hl.order_steady_peers(group, dict(order=[["a", "b"]]), self.keys)
+        self.assertEqual(group.ranked, [(0, a), (0, b), (1, c)])
+        self.assertEqual(group.order, {a: 4, b: 5, c: 9})
+        self.assertEqual(ranks, {a: 5, b: 4, c: 9})
+        for pair in [["a", "c"], ["b", "c"]]:
+            with self.assertRaises(hl.RecipeDrift):
+                hl.order_steady_peers(group, dict(order=[pair]), self.keys)
+
     def render_policy(self):
         inputs = self.policy["inputs"]
         return dict(effect="Alpha", roles={k: v[:2] + [["Alpha"]] for k, v in inputs.items()},

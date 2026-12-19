@@ -71,6 +71,28 @@
   "departure": {
     "effect": "Knotwork",
     "shared_shader": "AshCloud",
+    "steady": {
+      "inputs": {
+        "sampler": ["ee2871e3a84d2ee02ffb6e5edd1385339afee20cfff5de635ba150203fba733b", 3416, 4],
+        "value": ["ce6588e6d7440174a4419a74063dda74d7563ee4f1403b34155db9da300c6898", 1500, 4],
+        "profile": ["3572f1d75bbdfdc6c1b4488910e2fb5ee28d8fd5a2452df39a6bec53594f841b", 252, 4],
+        "ornaments": ["31c40388590af4727498bacda4697365e5ce8c21bfe54d24b18ba952a8ef91ff", 1888, 4],
+        "glow": ["e973645e0ad6ab6bf9d26a4ba2ce32882ce6a82b52d070726011c6b4864725a1", 316, 4],
+        "layers": ["6f707a624afc4f8e42fcf7f9e09e3a2730e683886c4ce3f8a2fd02ce931df56f", 2040, 4],
+        "transmission": ["7f6126d581358ae71c82b12eaf46b01856098c7c923269058de4f75b7019921c", 384, 4],
+        "border": ["b2b434db1c517772fc32bc312e775532156c30c462b517add14ab5ca09bf41cd", 120, 4],
+        "join": ["e626e88424076c5150c0921e78b1415dc573cbdb33f31bbb772ecde7f20deccf", 920, 4]
+      },
+      "order": [
+        ["value", "profile", "ornaments", "glow", "layers", "transmission"],
+        ["border", "join"]
+      ],
+      "blocks": [
+        {"slots": [["sampler", 4408]], "members": ["glow", "profile", "sampler"]},
+        {"slots": [["value", 1056], ["profile", 252], ["glow", 316]], "members": ["value"]},
+        {"slots": [["layers", 2268]], "members": ["layers"]}
+      ]
+    },
     "inputs": {
       "draw_column_times": ["ec00e1c5fdc68855712f937431004a94bc5535cf48ffea531cb9f9b719072a1a", 118, 2],
       "draw_columns": ["a40e7cef8fc78c1ab7b166c9aa42969a7c0f3386dac9192aeddc2fafd24710d7", 192, 2],
