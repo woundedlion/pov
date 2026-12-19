@@ -1434,13 +1434,14 @@ def recipe_inputs(recipe, program, alignments, owners, gated):
             continue
         digest = hashlib.sha256(input_name(s.key).encode()).hexdigest()
         found[digest] = s.key if digest not in found else None
+    allow_gated = bool(recipe.get("allow_gated", False))
     keys = {}
     for label, (digest, size, alignment, effects) in labels.items():
         key = found.get(digest)
         if not key:
             raise RecipeDrift(f"{label}: missing or ambiguous input")
         if (program.by_key[key].size != size or alignments[key] != alignment or
-                sorted(owners.get(key, ())) != effects or key in gated):
+                sorted(owners.get(key, ())) != effects or (not allow_gated and key in gated)):
             raise RecipeDrift(f"{label}: changed extent, alignment, ownership or gate")
         keys[label] = key
     if len(set(keys.values())) != len(labels):

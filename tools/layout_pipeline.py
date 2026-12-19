@@ -310,6 +310,7 @@ class PipelineConfig:
     min_gain_us: float = 250.0
     shortlist_size: int = 4
     objective: str = "headroom_value"
+    allow_gated: bool = True
     device_budget_minutes: float | None = None
     workers: int = 1
     compiler: str = "arm-none-eabi-gcc"
@@ -2371,6 +2372,7 @@ def run_pipeline(
         "min_gain_us": config.min_gain_us,
         "shortlist_size": config.shortlist_size,
         "objective": config.objective,
+        "allow_gated": config.allow_gated,
         "incumbent": incumbent,
         "code": lc.code_digest(SEARCH_CODE),
     }
@@ -2414,6 +2416,7 @@ def run_pipeline(
                 progress_stream=out,
                 precomputed_floors=pre_floors,
                 workers=config.workers,
+                allow_gated=config.allow_gated,
             )
             search_payload = {
                 "decision": search_res.decision,
@@ -3050,6 +3053,11 @@ def build_parser() -> argparse.ArgumentParser:
         default="headroom_value",
         help="Candidate ranking objective (default: headroom_value = sum ln(headroom))",
     )
+    parser.add_argument(
+        "--no-allow-gated",
+        action="store_true",
+        help="Disallow relocating hot-layout gated sections during Stage 4 search",
+    )
     parser.add_argument("--device-budget-minutes", type=float, default=None)
     parser.add_argument(
         "--workers",
@@ -3108,6 +3116,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         min_gain_us=float(args.min_gain_us),
         shortlist_size=int(args.shortlist_size),
         objective=str(args.objective),
+        allow_gated=not bool(args.no_allow_gated),
         device_budget_minutes=args.device_budget_minutes,
         workers=max(1, int(args.workers)),
         compiler=str(args.compiler),

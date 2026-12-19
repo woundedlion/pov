@@ -1199,6 +1199,57 @@ class FlashLayoutCliTests(unittest.TestCase):
         )
         self.assertTrue(has_cross_zone, "expected Move 2 distant cross-zone swap under quotas")
 
+    def test_allow_gated_unlocks_gated_moves_while_enforcing_two_lines_per_set(self) -> None:
+        # g1, g2, g3 are all gated for EffectA; s_free is an unowned/non-gated slot.
+        # g1 sits at set 0, g2 at set 0 (16 KiB later), g3 at set 1 (32 B after g2), s_free at set 0 (32 KiB after g1).
+        # Swapping g3 into set 0 would put 3 gated lines of EffectA on set 0 -> must be rejected!
+        # Swapping g3 with a non-conflicting set (set 2) -> must be accepted with allow_gated=True!
+        ref_state = ls.build_reference_zones(
+            zones={
+                "hot": ["g1", 16_384 - 32, "g2", "g3", "s_ok", 16_384 - 96, "s_bad"],
+                "warm": [],
+                "cold": [],
+            },
+            sizes={"g1": 32, "g2": 32, "g3": 32, "s_ok": 32, "s_bad": 32},
+            alignments={"g1": 32, "g2": 32, "g3": 32, "s_ok": 32, "s_bad": 32},
+            owners={"g1": {"EffectA"}, "g2": {"EffectA"}, "g3": {"EffectA"}},
+            gated=["g1", "g2", "g3"],
+        )
+        g3_key = ref_state.key_by_selector["g3"]
+        s_ok_key = ref_state.key_by_selector["s_ok"]
+        s_bad_key = ref_state.key_by_selector["s_bad"]
+        g3_idx = ref_state.zones["hot"].index(g3_key)
+        s_ok_idx = ref_state.zones["hot"].index(s_ok_key)
+        s_bad_idx = ref_state.zones["hot"].index(s_bad_key)
+
+        # Safe swap: g3 <-> s_ok (EffectA stays <= 2 lines/set).
+        safe_recipe = ls.build_recipe_from_intervals(
+            ref_state,
+            {
+                ("hot", g3_idx, g3_idx + 1): ((s_ok_key,), "previous_end"),
+                ("hot", s_ok_idx, s_ok_idx + 1): ((g3_key,), "previous_end"),
+            },
+        )
+        self.assertTrue(safe_recipe.get("allow_gated"))
+        resolved = ls.resolve_recipe_against_reference(ref_state, safe_recipe)
+        self.assertIn("g3", resolved.changed_selectors)
+
+        # Without allow_gated, hot_layout.recipe_inputs still rejects moving g3.
+        no_gate_recipe = {k: v for k, v in safe_recipe.items() if k != "allow_gated"}
+        with self.assertRaises(hl.RecipeDrift):
+            ls.resolve_recipe_against_reference(ref_state, no_gate_recipe)
+
+        # Unsafe swap: g3 <-> s_bad puts g1, g2, g3 all on set 0 (3 > 2 lines/set) -> LayoutError.
+        bad_recipe = ls.build_recipe_from_intervals(
+            ref_state,
+            {
+                ("hot", g3_idx, g3_idx + 1): ((s_bad_key,), "previous_end"),
+                ("hot", s_bad_idx, s_bad_idx + 1): ((g3_key,), "previous_end"),
+            },
+        )
+        with self.assertRaises(hl.LayoutError):
+            ls.resolve_recipe_against_reference(ref_state, bad_recipe)
+
 
 if __name__ == "__main__":
     unittest.main()

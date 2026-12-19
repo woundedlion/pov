@@ -479,6 +479,36 @@ def resolve_recipe_against_reference(
         for sel, span in placement.items()
         if ref_state.reference_placement.get(sel) != span
     )
+    if recipe.get("allow_gated") and ref_state.gated:
+        # Enforce the hot-layout <= MAX_LINES_PER_SET invariant on every effect whose gated
+        # sections moved, so Stage 4 never proposes a layout that fails the post-link gate.
+        moved_gated_effects: set[str] = set()
+        for sel in changed:
+            k = ref_state.key_by_selector.get(sel)
+            if k is not None and k in ref_state.gated:
+                moved_gated_effects.update(ref_state.owners.get(k, ()))
+        if moved_gated_effects:
+            per_effect_sets: dict[str, Counter[int]] = {eff: Counter() for eff in moved_gated_effects}
+            for gk in ref_state.gated:
+                effs = ref_state.owners.get(gk, ())
+                relevant = [eff for eff in effs if eff in per_effect_sets]
+                if not relevant:
+                    continue
+                sel = ref_state.selector_by_key.get(gk)
+                if sel is None or sel not in placement:
+                    continue
+                addr, size = placement[sel]
+                first_l = addr >> 5
+                last_l = (addr + max(1, size) - 1) >> 5
+                for eff in relevant:
+                    ctr = per_effect_sets[eff]
+                    for line in range(first_l, last_l + 1):
+                        cs = line & 511
+                        ctr[cs] += 1
+                        if ctr[cs] > hl.MAX_LINES_PER_SET:
+                            raise hl.LayoutError(
+                                f"gated set limit exceeded for {eff} on cache set {cs}"
+                            )
     moved_bytes = sum(placement[sel][1] for sel in changed)
     canonical_key = tuple(
         (
@@ -1232,13 +1262,17 @@ def _interval_fits(
     old_keys: Sequence[SectionKey],
     new_keys: Sequence[SectionKey],
     anchor: str,
+    *,
+    allow_gated: bool = False,
 ) -> bool:
     def end_at(entries: Sequence[ZoneEntry], at: int) -> int:
         return hl.planned_end(ref_state.program, list(entries), ref_state.alignments, at)
 
     if not old_keys or not new_keys:
         return False
-    if any(k in ref_state.gated for k in old_keys) or any(k in ref_state.gated for k in new_keys):
+    if not allow_gated and (
+        any(k in ref_state.gated for k in old_keys) or any(k in ref_state.gated for k in new_keys)
+    ):
         return False
     if zone == "cold":
         if anchor != "previous_end":
@@ -1263,11 +1297,15 @@ def find_valid_anchor(
     start_index: int,
     old_keys: Sequence[SectionKey],
     new_keys: Sequence[SectionKey],
+    *,
+    allow_gated: bool = False,
 ) -> str | None:
     """Return `'previous_end'` or `'first_input'` when `new_keys` preserves the interval end."""
     anchors = ("previous_end",) if zone == "cold" else ("previous_end", "first_input")
     for anchor in anchors:
-        if _interval_fits(ref_state, zone, start_index, old_keys, new_keys, anchor):
+        if _interval_fits(
+            ref_state, zone, start_index, old_keys, new_keys, anchor, allow_gated=allow_gated
+        ):
             return anchor
     return None
 
@@ -1416,22 +1454,35 @@ def build_recipe_from_intervals(
             "after": [ref_state.label_by_key[k] for k in after_keys],
         })
 
-    return {
+    uses_gated = any(
+        k in ref_state.gated
+        for (zone, s_idx, e_idx), (after_k, _) in active.items()
+        for k in (*ref_state.zones[zone][s_idx:e_idx], *after_k)
+        if not isinstance(k, int)
+    )
+    recipe_out: dict[str, Any] = {
         "schema": 1,
         "inputs": inputs_table,
         "intervals": intervals_list,
     }
+    if uses_gated:
+        recipe_out["allow_gated"] = True
+    return recipe_out
 
 
 def _extract_slot_keys(
     ref_state: ReferenceState,
     active: ActiveIntervals,
     slot: IntervalSlot,
+    *,
+    allow_gated: bool = False,
 ) -> tuple[SectionKey, ...] | None:
     """Return current keys in `slot`, or `None` if `slot` partially crosses an active interval."""
     zone, s_idx, e_idx = slot
     entries = ref_state.zones[zone][s_idx:e_idx]
-    if not entries or any(isinstance(e, int) or e in ref_state.gated for e in entries):
+    if not entries or any(
+        isinstance(e, int) or (not allow_gated and e in ref_state.gated) for e in entries
+    ):
         return None
     if slot in active:
         return active[slot][0]
@@ -1453,6 +1504,7 @@ def propose_neighbor_moves(
     max_proposals: int = 24,
     conflicting_sets: frozenset[int] = frozenset(),
     free_sets: frozenset[int] = frozenset(),
+    allow_gated: bool = False,
 ) -> list[ActiveIntervals]:
     """Generate conflict-directed swaps, distant cross-zone exchanges and hole fills."""
     sizes = {k: int(ref_state.program.by_key[k].size) for k in ref_state.selector_by_key}
@@ -1500,7 +1552,7 @@ def propose_neighbor_moves(
         run_start: int | None = None
         run_keys: list[SectionKey] = []
         for idx, entry in enumerate(entries):
-            if not isinstance(entry, int) and entry not in ref_state.gated:
+            if not isinstance(entry, int) and (allow_gated or entry not in ref_state.gated):
                 if run_start is None:
                     run_start = idx
                 run_keys.append(entry)
@@ -1547,7 +1599,7 @@ def propose_neighbor_moves(
                     span.start_index + rel_i,
                     span.start_index + rel_i + win_len,
                 )
-                cur_keys = _extract_slot_keys(ref_state, active, slot)
+                cur_keys = _extract_slot_keys(ref_state, active, slot, allow_gated=allow_gated)
                 if cur_keys is None:
                     continue
                 if focus_keys and not (set(cur_keys) & focus_keys):
@@ -1571,7 +1623,9 @@ def propose_neighbor_moves(
                 for new_order in candidate_orders:
                     if new_order == cur_keys:
                         continue
-                    anchor = find_valid_anchor(ref_state, span.zone, slot[1], old_keys, new_order)
+                    anchor = find_valid_anchor(
+                        ref_state, span.zone, slot[1], old_keys, new_order, allow_gated=allow_gated
+                    )
                     if anchor is not None:
                         nxt = dict(active)
                         nxt[slot] = (new_order, anchor)
@@ -1586,7 +1640,7 @@ def propose_neighbor_moves(
         for offset in range(len(span.keys)):
             idx = span.start_index + offset
             slot = (span.zone, idx, idx + 1)
-            if _extract_slot_keys(ref_state, active, slot) is not None:
+            if _extract_slot_keys(ref_state, active, slot, allow_gated=allow_gated) is not None:
                 free_singletons.append(slot)
 
     atomic_slots = list(active.keys()) + free_singletons
@@ -1595,7 +1649,8 @@ def propose_neighbor_moves(
         focus_slots = [
             s
             for s in atomic_slots
-            if set(_extract_slot_keys(ref_state, active, s) or ()) & focus_keys
+            if set(_extract_slot_keys(ref_state, active, s, allow_gated=allow_gated) or ())
+            & focus_keys
         ]
     else:
         focus_slots = list(atomic_slots)
@@ -1605,7 +1660,7 @@ def propose_neighbor_moves(
     for slot1 in focus_slots[:24]:
         if move2_count >= q2_limit or len(proposals) >= max_proposals:
             break
-        keys1 = _extract_slot_keys(ref_state, active, slot1)
+        keys1 = _extract_slot_keys(ref_state, active, slot1, allow_gated=allow_gated)
         if keys1 is None:
             continue
         old1 = tuple(ref_state.zones[slot1[0]][slot1[1] : slot1[2]])  # type: ignore[misc]
@@ -1620,14 +1675,18 @@ def propose_neighbor_moves(
         for slot2 in dest_pool[:24]:
             if move2_count >= q2_limit or len(proposals) >= max_proposals:
                 break
-            keys2 = _extract_slot_keys(ref_state, active, slot2)
+            keys2 = _extract_slot_keys(ref_state, active, slot2, allow_gated=allow_gated)
             if keys2 is None:
                 continue
             old2 = tuple(ref_state.zones[slot2[0]][slot2[1] : slot2[2]])  # type: ignore[misc]
-            anchor1 = find_valid_anchor(ref_state, slot1[0], slot1[1], old1, keys2)
+            anchor1 = find_valid_anchor(
+                ref_state, slot1[0], slot1[1], old1, keys2, allow_gated=allow_gated
+            )
             if anchor1 is None:
                 continue
-            anchor2 = find_valid_anchor(ref_state, slot2[0], slot2[1], old2, keys1)
+            anchor2 = find_valid_anchor(
+                ref_state, slot2[0], slot2[1], old2, keys1, allow_gated=allow_gated
+            )
             if anchor2 is None:
                 continue
             nxt = dict(active)
@@ -1640,14 +1699,17 @@ def propose_neighbor_moves(
     target_singletons = [
         s for s in free_singletons
         if s[0] != "cold"
-        and (not focus_keys or (set(_extract_slot_keys(ref_state, active, s) or ()) & focus_keys))
+        and (
+            not focus_keys
+            or (set(_extract_slot_keys(ref_state, active, s, allow_gated=allow_gated) or ()) & focus_keys)
+        )
     ]
     if not target_singletons:
         target_singletons = [s for s in free_singletons if s[0] != "cold"]
     rng.shuffle(target_singletons)
 
     for slot_t in target_singletons[:8]:
-        t_keys = _extract_slot_keys(ref_state, active, slot_t)
+        t_keys = _extract_slot_keys(ref_state, active, slot_t, allow_gated=allow_gated)
         if t_keys is None or len(t_keys) != 1:
             continue
         t_key = t_keys[0]
@@ -1670,7 +1732,9 @@ def propose_neighbor_moves(
                         donor_slot[2] <= slot_t[1] or slot_t[2] <= donor_slot[1]
                     ):
                         break
-                    donor_keys = _extract_slot_keys(ref_state, active, donor_slot)
+                    donor_keys = _extract_slot_keys(
+                        ref_state, active, donor_slot, allow_gated=allow_gated
+                    )
                     if donor_keys is None:
                         break
                     acc_size = sum(sizes[k] for k in donor_keys)
@@ -1682,7 +1746,12 @@ def propose_neighbor_moves(
                         ref_state.zones[donor_slot[0]][donor_slot[1] : donor_slot[2]]  # type: ignore[misc]
                     )
                     donor_anchor = find_valid_anchor(
-                        ref_state, donor_slot[0], donor_slot[1], old_donor, (t_key,)
+                        ref_state,
+                        donor_slot[0],
+                        donor_slot[1],
+                        old_donor,
+                        (t_key,),
+                        allow_gated=allow_gated,
                     )
                     if donor_anchor is None:
                         continue
@@ -1701,7 +1770,13 @@ def propose_neighbor_moves(
                             require_all=True,
                         )
                         if ordered_fill is not None and _interval_fits(
-                            ref_state, slot_t[0], slot_t[1], (t_key,), ordered_fill, t_anchor
+                            ref_state,
+                            slot_t[0],
+                            slot_t[1],
+                            (t_key,),
+                            ordered_fill,
+                            t_anchor,
+                            allow_gated=allow_gated,
                         ):
                             nxt = dict(active)
                             nxt[slot_t] = (ordered_fill, t_anchor)
@@ -1719,7 +1794,7 @@ def propose_neighbor_moves(
                 slot_t2[2] <= slot_t[1] or slot_t[2] <= slot_t2[1]
             ):
                 continue
-            t2_keys = _extract_slot_keys(ref_state, active, slot_t2)
+            t2_keys = _extract_slot_keys(ref_state, active, slot_t2, allow_gated=allow_gated)
             if t2_keys is None or len(t2_keys) != 1:
                 continue
             t2_key = t2_keys[0]
@@ -1743,7 +1818,9 @@ def propose_neighbor_moves(
                         )
                         if overlaps:
                             break
-                        donor_keys = _extract_slot_keys(ref_state, active, donor_slot)
+                        donor_keys = _extract_slot_keys(
+                            ref_state, active, donor_slot, allow_gated=allow_gated
+                        )
                         if donor_keys is None:
                             break
                         d_sum = sum(sizes[k] for k in donor_keys)
@@ -1758,7 +1835,12 @@ def propose_neighbor_moves(
                         donor_anchor = None
                         for pair_cand in ((t_key, t2_key), (t2_key, t_key)):
                             da = find_valid_anchor(
-                                ref_state, donor_slot[0], donor_slot[1], old_donor, pair_cand
+                                ref_state,
+                                donor_slot[0],
+                                donor_slot[1],
+                                old_donor,
+                                pair_cand,
+                                allow_gated=allow_gated,
                             )
                             if da is not None:
                                 donor_pair_order = pair_cand
@@ -1803,9 +1885,21 @@ def propose_neighbor_moves(
                                 if sub2 is None:
                                     continue
                                 if _interval_fits(
-                                    ref_state, slot_t[0], slot_t[1], (t_key,), sub1, a1
+                                    ref_state,
+                                    slot_t[0],
+                                    slot_t[1],
+                                    (t_key,),
+                                    sub1,
+                                    a1,
+                                    allow_gated=allow_gated,
                                 ) and _interval_fits(
-                                    ref_state, slot_t2[0], slot_t2[1], (t2_key,), sub2, a2
+                                    ref_state,
+                                    slot_t2[0],
+                                    slot_t2[1],
+                                    (t2_key,),
+                                    sub2,
+                                    a2,
+                                    allow_gated=allow_gated,
                                 ):
                                     nxt = dict(active)
                                     nxt[slot_t] = (sub1, a1)
@@ -2048,6 +2142,7 @@ def run_seeded_local_search(
     progress_stream: Any = None,
     precomputed_floors: Mapping[str, Mapping[str, Any]] | None = None,
     workers: int = 1,
+    allow_gated: bool = False,
 ) -> SearchResult:
     """Run bounded seeded local search over Schema 1 recipes with incremental set rescoring."""
     if not math.isfinite(min_gain_us) or min_gain_us < 0:
@@ -3034,9 +3129,13 @@ def run_seeded_local_search(
         cand: EvaluatedSearchCandidate,
         reopen_all: bool,
     ) -> frozenset[SectionKey]:
-        sels = {
-            s for s, users in dependencies.section_workloads.items() if target_id in users
-        }
+        # Prefer actually executed trace selectors so we focus on real runtime code.
+        exec_sels = trace_selectors_by_wl.get(target_id, frozenset())
+        sels = (
+            set(exec_sels)
+            if exec_sels
+            else {s for s, users in dependencies.section_workloads.items() if target_id in users}
+        )
         expanded = set(sels)
         for s in sels:
             expanded.update(dependencies.shared_line_neighbors.get(s, ()))
@@ -3045,7 +3144,7 @@ def run_seeded_local_search(
                 ref_state.key_by_selector[s]
                 for s in expanded
                 if s in ref_state.key_by_selector
-                and ref_state.key_by_selector[s] not in ref_state.gated
+                and (allow_gated or ref_state.key_by_selector[s] not in ref_state.gated)
             )
         conflicting_sets: set[int] = set(cand.conflicting_sets_by_workload.get(target_id, ()))
         if not conflicting_sets:
@@ -3059,12 +3158,12 @@ def run_seeded_local_search(
                 ref_state.key_by_selector[s]
                 for s in expanded
                 if s in ref_state.key_by_selector
-                and ref_state.key_by_selector[s] not in ref_state.gated
+                and (allow_gated or ref_state.key_by_selector[s] not in ref_state.gated)
             )
         focused: set[SectionKey] = set()
         for s in expanded:
             key = ref_state.key_by_selector.get(s)
-            if key is None or key in ref_state.gated:
+            if key is None or (not allow_gated and key in ref_state.gated):
                 continue
             addr, size = cand.resolved.placement[s]
             lines = lm.instruction_flash_lines(addr, size)
@@ -3074,7 +3173,7 @@ def run_seeded_local_search(
             ref_state.key_by_selector[s]
             for s in expanded
             if s in ref_state.key_by_selector
-            and ref_state.key_by_selector[s] not in ref_state.gated
+            and (allow_gated or ref_state.key_by_selector[s] not in ref_state.gated)
         )
 
     try:
@@ -3114,6 +3213,7 @@ def run_seeded_local_search(
                     max_proposals=16 if not reopen_shared else 28,
                     conflicting_sets=target_conflicts,
                     free_sets=target_free,
+                    allow_gated=allow_gated,
                 )
                 if not neighbor_actives:
                     stagnant_steps[target_id] += 1
