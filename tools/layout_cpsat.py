@@ -1,0 +1,364 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Joint I-cache ring coloring and conflict-directed neighborhood search."""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from itertools import pairwise
+import logging
+import math
+from time import monotonic
+from typing import TYPE_CHECKING
+
+from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, MAX_LINES_PER_SET
+
+if TYPE_CHECKING:
+    from layout_search import ReferenceState
+    from layout_trg import TrgWindow
+
+
+KNOTS = (10, 250, 500, 1000, 2000, 4000, 7500, 12500, 20000, 35000, 50000,
+         80000, 130000, 200000, 320000, 450000, 600000)
+MAX_TICKS = 100_000_000
+LOG_SCALE = 10_000
+SLACK_COST = 10_000_000
+Coloring = dict[str, int]
+
+
+def _members(window, mask):
+    """Decode a window-local cluster bitmask."""
+    while mask:
+        bit = mask & -mask
+        yield window.lines[bit.bit_length() - 1]
+        mask ^= bit
+
+
+def _contested(ref_state, windows, targets):
+    """Select the busiest target clusters and their direct gate peers."""
+    weights = Counter()
+    for window in windows:
+        if window.workload_id in targets:
+            for mask, frequency in window.clusters.items():
+                for section, _ in _members(window, mask):
+                    if isinstance(section, str):
+                        weights[section] += frequency
+    peers = set()
+    for gate in ref_state.gated_by_effect.values():
+        members = {ref_state.selector_by_key[key] for key in gate}
+        if not members.isdisjoint(weights):
+            peers.update(members)
+    ordered = sorted(peers.union(weights), key=lambda sel: (-weights[sel], sel))
+    return set(ordered[:199_999 // CACHE_SETS])
+
+
+def _log_envelope(model, headroom):
+    """Bound scaled log utility by secants over decimicrosecond knots."""
+    utility = model.new_int_var(0, math.ceil(LOG_SCALE * math.log(60_000)), "")
+    scale = 100_000_000
+    for a, b in pairwise(KNOTS):
+        slope = LOG_SCALE * math.log(b / a) / (b - a)
+        start = LOG_SCALE * math.log(a / 10)
+        model.add(scale * utility <= math.floor(scale * start)
+                  + math.floor(scale * slope) * (headroom - a))
+    return utility
+
+
+def _objective(model, deltas, anchors, limits, untraced, cost, calibrated, objective):
+    """Optimize peak headroom with lexicographically dominant repair slack."""
+    costs = (round(10 * cost),) if calibrated else (round(7.5 * cost), round(12.5 * cost))
+    slack, headrooms = [], []
+    by_workload = defaultdict(list)
+    for key, delta in deltas.items():
+        by_workload[key[0]].append((round(10 * anchors[key]), delta))
+    for wid in sorted(by_workload.keys() | untraced.keys()):
+        peak = model.new_int_var(round(10 * (untraced.get(wid) or 0)), MAX_TICKS, "")
+        for anchor, delta in by_workload[wid]:
+            for rate in costs:
+                model.add(peak >= anchor + rate * delta)
+        if wid in limits and math.isfinite(limits[wid]):
+            repair = model.new_int_var(0, MAX_TICKS, "")
+            model.add(peak - repair <= round(10 * limits[wid]))
+            slack.append(repair)
+        h = model.new_int_var(10, 600_000, "")
+        model.add_max_equality(h, [10, 600_000 - peak])
+        headrooms.append(h)
+    if objective == "max_min":
+        value = model.new_int_var(10, 600_000, "")
+        model.add_min_equality(value, headrooms)
+    else:
+        value = sum(_log_envelope(model, h) for h in headrooms)
+    model.maximize(value - SLACK_COST * sum(slack))
+
+
+class _Ring:
+    """One-hot colors and static gate and active zone line capacities."""
+
+    def __init__(self, cp, ref_state, colors, moving):
+        """Freeze sections outside the global pass or current neighborhood."""
+        self.model = cp.CpModel()
+        self.colors = colors
+        self.x = {}
+        self.color_vars = {}
+        self.distances = {}
+        self.matches = {}
+        self.lengths = {}
+        self.gates = defaultdict(set)
+        for sel, color in sorted(colors.items()):
+            key = ref_state.key_by_selector[sel]
+            size = ref_state.program.by_key[key].size
+            self.lengths[sel] = (size + CACHE_LINE_BYTES - 1) // CACHE_LINE_BYTES
+            if sel in moving:
+                alignment = ref_state.alignments[key]
+                row = {c: self.model.new_bool_var("") for c in range(CACHE_SETS)
+                       if (CACHE_LINE_BYTES * c) % alignment == 0}
+                self.x[sel] = row
+                self.model.add_exactly_one(row.values())
+                self.model.add_hint(row[color], 1)
+        for name, gate in ref_state.gated_by_effect.items():
+            group = sorted(ref_state.selector_by_key[k] for k in gate)
+            for sel in group:
+                self.gates[sel].add(name)
+            self._cap(group, MAX_LINES_PER_SET)
+        for entries in ref_state.zones.values():
+            active = [ref_state.selector_by_key[k] for k in entries
+                      if not isinstance(k, int) and ref_state.selector_by_key[k] in colors]
+            self._cap(active, math.ceil(sum(self.lengths[s] for s in active) / CACHE_SETS) + 1)
+
+    def _cap(self, group, capacity):
+        """Constrain circular line depth via starts and ends, including full wraps."""
+        total = sum(self.lengths[s] for s in group)
+        if total <= capacity:
+            return
+        fixed = [0] * CACHE_SETS
+        starts = [[] for _ in fixed]
+        ends = [[] for _ in fixed]
+        for sel in group:
+            length = self.lengths[sel]
+            if sel in self.x:
+                for c, var in self.x[sel].items():
+                    starts[c].append(var)
+                    ends[(c + length) % CACHE_SETS].append(var)
+            else:
+                for k in range(length):
+                    fixed[(self.colors[sel] + k) % CACHE_SETS] += 1
+        if max(fixed) > capacity:
+            self.model.add(False)
+            return
+        if not any(starts):
+            return
+        depth = [self.model.new_int_var(0, capacity - n, "") for n in fixed]
+        # The cyclic difference equations leave a free constant for complete revolutions.
+        self.model.add(sum(depth) == total - sum(fixed))
+        for s in range(CACHE_SETS):
+            self.model.add(depth[s] - depth[s - 1] == sum(starts[s]) - sum(ends[s]))
+
+    def _cliff(self, terms, fixed, frequency, blockers=()):
+        """Charge round(frequency * m) exactly when at least three lines collide."""
+        m = sum(terms) + fixed
+        upper = len(terms) + fixed - 2
+        if blockers:
+            count = self.model.new_int_var(0, upper + 2, "")
+            self.model.add(count == m).only_enforce_if([~b for b in blockers])
+            for blocked in blockers:
+                self.model.add(count == 0).only_enforce_if(blocked)
+            m = count
+        z = self.model.new_bool_var("")
+        e = self.model.new_int_var(0, upper, "")
+        self.model.add(m - 2 <= upper * z)
+        self.model.add(3 * z <= m)
+        self.model.add(e >= m - 2)
+        self.model.add(e <= upper * z)
+        self.model.add(e == m - 2).only_enforce_if(z)
+        if frequency == int(frequency):
+            return int(frequency) * (2 * z + e)
+        if upper == 1:
+            return round(frequency * 3) * z
+        values = [0] + [round(frequency * (2 + i)) for i in range(1, upper + 1)]
+        penalty = self.model.new_int_var(0, values[-1], "")
+        self.model.add_element(e, values, penalty)
+        return penalty
+
+    def _color(self, sel):
+        """Channel an integer section color from its legal one-hot columns."""
+        if sel not in self.color_vars:
+            color = self.model.new_int_var(0, CACHE_SETS - 1, "")
+            self.model.add(color == sum(c * x for c, x in self.x[sel].items()))
+            self.color_vars[sel] = color
+        return self.color_vars[sel]
+
+    def _same(self, a, k, b, j):
+        """Return the shared literal for a pair of lines having the same set."""
+        if a > b:
+            a, b, k, j = b, a, j, k
+        delta = (j - k) % CACHE_SETS
+        if (a, b) not in self.distances:
+            diff = self.model.new_int_var(0, CACHE_SETS - 1, "")
+            self.model.add_modulo_equality(
+                diff, self._color(a) - self._color(b) + CACHE_SETS, CACHE_SETS)
+            self.distances[a, b] = diff
+        if (a, b, delta) not in self.matches:
+            match = self.model.new_bool_var("")
+            diff = self.distances[a, b]
+            self.model.add(diff == delta).only_enforce_if(match)
+            self.model.add(diff != delta).only_enforce_if(~match)
+            self.matches[a, b, delta] = match
+        return self.matches[a, b, delta]
+
+    def _moving_sets(self, moving, fixed, frequency):
+        """Represent each set without fixed lines by its first occupying line."""
+        order = sorted(moving, key=lambda sel: len(moving[sel]))
+        total = 0
+        for i, a in enumerate(order):
+            later = order[i + 1:]
+            reach = sum(max(moving[b].values()) for b in later)
+            for k, n in moving[a].items():
+                if n + reach < 3:
+                    continue
+                blockers = [self._same(a, k, b, j) for b in order[:i] for j in moving[b]]
+                for s in fixed:
+                    var = self.x[a].get((s - k) % CACHE_SETS)
+                    if var is not None:
+                        blockers.append(var)
+                terms = [self._same(a, k, b, j) for b in later for j in moving[b].elements()]
+                total += self._cliff(terms, n, frequency, blockers)
+        return total
+
+    def _cluster(self, lines, frequency):
+        """Build penalties only for cache sets reachable by three distinct lines."""
+        fixed = Counter()
+        moving = defaultdict(Counter)
+        for sel, k in lines:
+            if sel in self.x:
+                moving[sel][k % CACHE_SETS] += 1
+            else:
+                fixed[(self.colors.get(sel, 0) + k) % CACHE_SETS] += 1
+        reach = sum(max(offsets.values()) for offsets in moving.values())
+        if not reach:
+            return sum(round(n * frequency) for n in fixed.values() if n >= 3)
+        if reach + max(fixed.values(), default=0) < 3:
+            return 0
+        if not fixed and set.intersection(*(self.gates[sel] for sel in moving)):
+            return 0
+        penalties = []
+        if reach >= 3:
+            penalties.append(self._moving_sets(moving, fixed, frequency))
+        for s in fixed:
+            if fixed[s] + reach < 3:
+                continue
+            terms = []
+            possible = fixed[s]
+            for sel, offsets in moving.items():
+                multiplicity = 0
+                for k, n in offsets.items():
+                    var = self.x[sel].get((s - k) % CACHE_SETS)
+                    if var is not None:
+                        terms.extend([var] * n)
+                        multiplicity = max(multiplicity, n)
+                possible += multiplicity
+            if possible >= 3:
+                penalties.append(self._cliff(terms, fixed[s], frequency))
+        return sum(penalties)
+
+    def deltas(self, windows, seed, deadline):
+        """Return per-window refill deltas from the original seed even during LNS."""
+        result = {}
+        for window in windows:
+            terms = []
+            for mask, frequency in window.clusters.items():
+                if monotonic() >= deadline:
+                    raise TimeoutError
+                lines = tuple(_members(window, mask))
+                base = Counter((seed.get(sel, 0) + k) % CACHE_SETS for sel, k in lines)
+                anchor = sum(round(n * frequency) for n in base.values() if n >= 3)
+                terms.append(self._cluster(lines, frequency) - anchor)
+            result[window.workload_id, window.frame] = sum(terms)
+        return result
+
+
+def _retain(solutions, score, candidate):
+    """Keep at most eight best solutions separated by sixteen active colors."""
+    close = [(v, c) for v, c in solutions
+             if sum(c[s] != x for s, x in candidate.items()) < 16]
+    if any(v >= score for v, _ in close):
+        return
+    for other in close:
+        solutions.remove(other)
+    solutions.append((score, candidate))
+    solutions.sort(key=lambda item: item[0], reverse=True)
+    del solutions[8:]
+
+
+def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
+          anchors: dict[tuple[str, int], float], limits: dict[str, float],
+          untraced: dict[str, float], targets: set[str], *, cost: float, calibrated: bool,
+          objective: str, workers: int, time_limit_s: float, random_seed: int) -> list[Coloring]:
+    """Search over contested sections, then repair neighborhoods of costly sets."""
+    try:
+        from ortools.sat.python import cp_model as cp
+    except ImportError:
+        logging.warning("OR-Tools unavailable, using the standard-library TRG polisher")
+        return [seed]
+    if not windows or not seed or time_limit_s <= 0:
+        return [seed]
+
+    start = monotonic()
+    deadline = start + time_limit_s
+    solutions = []
+
+    def run(colors, moving, stop):
+        """Build a bounded coloring model and retain its best diverse assignments."""
+        ring = _Ring(cp, ref_state, colors, moving)
+        try:
+            deltas = ring.deltas(windows, seed, stop)
+        except TimeoutError:
+            return
+        _objective(ring.model, deltas, anchors, limits, untraced, cost, calibrated, objective)
+
+        class Collector(cp.CpSolverSolutionCallback):
+            """Capture intermediate solutions before CP-SAT replaces its incumbent."""
+
+            def on_solution_callback(self):
+                """Decode each one-hot row at a feasible solution."""
+                candidate = colors.copy()
+                for sel, row in ring.x.items():
+                    candidate[sel] = next(c for c, x in row.items() if self.value(x))
+                _retain(solutions, self.objective_value, candidate)
+
+        solver = cp.CpSolver()
+        solver.parameters.random_seed = random_seed % 2_147_483_647
+        solver.parameters.num_search_workers = workers
+        if len(moving) > 32:
+            solver.parameters.cp_model_probing_level = 0
+            solver.parameters.symmetry_level = 0
+            solver.parameters.linearization_level = 0
+        remaining = stop - monotonic()
+        if remaining <= 0:
+            return
+        solver.parameters.max_time_in_seconds = remaining
+        status = solver.solve(ring.model, Collector())
+        if status == cp.MODEL_INVALID:
+            raise ValueError(ring.model.validate())
+
+    run(seed, _contested(ref_state, windows, targets), start + time_limit_s * 0.7)
+    if deadline - monotonic() >= 1:
+        from layout_polish import worst_sets
+
+        previous = None
+        while deadline - monotonic() >= 1:
+            best = solutions[0][1] if solutions else seed
+            if best == previous:
+                break
+            previous = best
+            worst = worst_sets(windows, seed, best, anchors, untraced,
+                               cost=cost, calibrated=calibrated, count=16)
+            moving = set()
+            for sel, c in best.items():
+                key = ref_state.key_by_selector[sel]
+                size = ref_state.program.by_key[key].size
+                if any(((s - c) % CACHE_SETS) * CACHE_LINE_BYTES < size for s in worst):
+                    moving.add(sel)
+            if not moving:
+                break
+            run(best, moving, min(deadline, monotonic() + 3.0))
+    return [colors for _, colors in solutions] or [seed]
