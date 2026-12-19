@@ -1068,6 +1068,104 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(fl_cli.main(["falsify", "--input", str(fals_spec), "--output", str(fals_out)]), 0)
         self.assertEqual(json.loads(fals_out.read_text(encoding="utf-8"))["verdict"], "advance")
 
+    def test_compact_trace_replay_matches_reference_and_checkpoints_resume(self) -> None:
+        runs = tuple(
+            r
+            for _ in range(30)
+            for r in (
+                lr.ByteRun("s1", 0, 32, 1, 0x60010000),
+                lr.ByteRun("g1", 0, 32, 1, 0x60014000),
+                lr.ByteRun("g2", 0, 32, 1, 0x60018000),
+            )
+        )
+        trace = _make_validated_trace("w_fork", runs, anchor_us=58_000.0)
+        trace_file = self.root / "w_fork.json.gz"
+        at.write_trace_json(trace_file, trace.to_dict())
+        cache_dir = self.root / "compact_cache"
+
+        cmeta = ls._ensure_compact_trace(trace_file, cache_dir)
+        self.assertEqual(cmeta.workload_id, "w_fork")
+        self.assertEqual(len(cmeta.windows), 1)
+        runs_arr = ls._load_compact_window_runs(cmeta, cmeta.windows[0])
+
+        pl_ref = {
+            "s1": (0x60010000, 32),
+            "s2": (0x60010020, 32),
+            "g1": (0x60014000, 32),
+            "g2": (0x60018000, 32),
+        }
+        pl_new = {
+            "s1": (0x60010020, 32),
+            "s2": (0x60010000, 32),
+            "g1": (0x60014000, 32),
+            "g2": (0x60018000, 32),
+        }
+        ref_lm = lm.full_replay_two_way(trace.windows[0].runs, pl_ref, policy="round_robin")
+        ref_cmp, _, _ = ls._full_replay_compact_two_way(
+            runs_arr, cmeta.selectors, pl_ref, policy="round_robin"
+        )
+        self.assertEqual(ref_cmp.refills, ref_lm.refills)
+        self.assertEqual(ref_cmp.sequential_refills, ref_lm.sequential_refills)
+        self.assertEqual(ref_cmp.nonsequential_refills, ref_lm.nonsequential_refills)
+        self.assertEqual(ref_cmp.refills_by_set, ref_lm.refills_by_set)
+
+        inc_lm = lm.incremental_replay_two_way(
+            ref_lm, trace.windows[0].runs, pl_new, changed_selectors={"s1", "s2"}
+        )
+        inc_cmp, _, _ = ls._incremental_replay_compact_two_way(
+            ref_cmp, runs_arr, cmeta.selectors, pl_new, changed_selectors={"s1", "s2"}
+        )
+        self.assertEqual(inc_cmp.refills, inc_lm.refills)
+        self.assertEqual(inc_cmp.sequential_refills, inc_lm.sequential_refills)
+        self.assertEqual(inc_cmp.nonsequential_refills, inc_lm.nonsequential_refills)
+        self.assertEqual(inc_cmp.refills_by_set, inc_lm.refills_by_set)
+
+        # Verify per-candidate checkpointing + resume in compact mode.
+        ref_state = ls.build_reference_zones(
+            zones={
+                "hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"],
+                "warm": [],
+                "cold": [],
+            },
+            sizes={"s1": 32, "s2": 32, "g1": 32, "g2": 32},
+            alignments={"s1": 32, "s2": 32, "g1": 32, "g2": 32},
+            gated=["g1", "g2"],
+        )
+        model = lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
+        wl_lazy = ls.SearchWorkload("w_fork", "ForkFest", trace=None, trace_path=trace_file)
+        cp_path = self.root / "search_cp.json"
+
+        res1 = ls.run_seeded_local_search(
+            ref_state,
+            [wl_lazy],
+            model=model,
+            min_gain_us=100.0,
+            seeds=(1,),
+            budgets=ls.SearchBudgets(max_candidates=1, max_steps_per_seed=2),
+            objective="headroom_value",
+            checkpoint_path=cp_path,
+            trace_cache_dir=cache_dir,
+        )
+        self.assertTrue(cp_path.is_file())
+        cp_data = json.loads(cp_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(cp_data["candidates"]), len(res1.evaluated_candidates))
+        for c in res1.evaluated_candidates:
+            self.assertEqual(c.frame_replays, {})
+
+        res2 = ls.run_seeded_local_search(
+            ref_state,
+            [wl_lazy],
+            model=model,
+            min_gain_us=100.0,
+            seeds=(1,),
+            budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
+            objective="headroom_value",
+            checkpoint_path=cp_path,
+            trace_cache_dir=cache_dir,
+        )
+        self.assertGreaterEqual(len(res2.evaluated_candidates), len(res1.evaluated_candidates))
+        self.assertEqual(res2.status, "shortlisted")
+
 
 if __name__ == "__main__":
     unittest.main()

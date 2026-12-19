@@ -472,13 +472,21 @@ def _reference_state_material(ref_state: ls.ReferenceState) -> dict[str, Any]:
 
 
 def _workloads_material(workloads: Sequence[ls.SearchWorkload]) -> list[dict[str, Any]]:
-    return [
-        {
-            **{f.name: getattr(wl, f.name) for f in fields(wl) if f.name != "trace"},
-            "trace": lr.record_digest(wl.trace) if wl.trace is not None else None,
+    out: list[dict[str, Any]] = []
+    for wl in sorted(workloads, key=lambda w: w.workload_id):
+        entry: dict[str, Any] = {
+            f.name: getattr(wl, f.name)
+            for f in fields(wl)
+            if f.name not in ("trace", "trace_path")
         }
-        for wl in sorted(workloads, key=lambda w: w.workload_id)
-    ]
+        if wl.trace is not None:
+            entry["trace"] = lr.record_digest(wl.trace)
+        elif wl.trace_path is not None and wl.trace_path.is_file():
+            entry["trace"] = _path_digest(wl.trace_path)
+        else:
+            entry["trace"] = None
+        out.append(entry)
+    return out
 
 
 def _control_identity(control_runs: Mapping[str, Sequence[lq.HardwareRun]]) -> list[str]:
@@ -1355,12 +1363,12 @@ def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
                     tpath = Path(item["trace_path"])
                     if not tpath.is_file():
                         continue
-                    trace = lr.TraceRecord.from_dict(at.read_trace_json(tpath))
                     out.append(
                         ls.SearchWorkload(
                             workload_id=str(item["workload_id"]),
                             effect=str(item["effect"]),
-                            trace=trace,
+                            trace=None,
+                            trace_path=tpath,
                             anchor_peak_us=(
                                 float(item["anchor_peak_us"])
                                 if item.get("anchor_peak_us") is not None
@@ -1399,6 +1407,33 @@ def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
         return workloads
 
     return []
+
+
+def _is_valid_ordered_workload(
+    wl: ls.SearchWorkload,
+    compact_cache_dir: Path,
+) -> bool:
+    if wl.trace is not None:
+        return _is_valid_ordered_trace(wl.trace)
+    if wl.trace_path is None or not wl.trace_path.is_file():
+        return False
+    cmeta = ls._ensure_compact_trace(wl.trace_path, compact_cache_dir)
+    if not cmeta.windows:
+        return False
+    is_valid = (
+        cmeta.device_validated
+        and cmeta.has_device_observation
+        and not cmeta.simulator_self_check_only
+        and cmeta.control_flow_matched
+        and cmeta.render_output_matched
+    )
+    eff = lm.classify_trace_evidence(
+        cmeta.evidence_level,
+        trace_source=cmeta.trace_source,
+        validated=is_valid,
+        prediction_falsified=False,
+    )
+    return eff == "ordered"
 
 
 def _is_valid_ordered_trace(trace: lr.TraceRecord | None) -> bool:
@@ -2160,7 +2195,8 @@ def run_pipeline(
                     ls.SearchWorkload(
                         workload_id=wl_id,
                         effect=eff,
-                        trace=trace_obj,
+                        trace=None,
+                        trace_path=trace_file,
                         anchor_peak_us=anchor_peak_us,
                         untraced_anchor_peak_us=untraced_peak_us,
                         allowances_us=allow_dict,
@@ -2168,6 +2204,7 @@ def run_pipeline(
                         predecessor=pred_name,
                     )
                 )
+                del trace_obj
                 index_entries.append(
                     {
                         "workload_id": wl_id,
@@ -2191,7 +2228,10 @@ def run_pipeline(
             )
             workloads = collected_workloads
 
-        valid_workloads = [wl for wl in workloads if _is_valid_ordered_trace(wl.trace)]
+        compact_traces_dir = cache.root / "compact_traces"
+        valid_workloads = [
+            wl for wl in workloads if _is_valid_ordered_workload(wl, compact_traces_dir)
+        ]
         if not valid_workloads:
             target_missing = list(build_audit.affected) if build_audit.affected else list(roster)
             traced_n = len(st3.get("traced_effects", {}))
@@ -2233,21 +2273,26 @@ def run_pipeline(
             skipped_below_floor = []
 
             for wl in valid_workloads:
-                assert wl.trace is not None
+                trace_for_floor = (
+                    wl.trace
+                    if wl.trace is not None
+                    else lr.TraceRecord.from_dict(at.read_trace_json(wl.trace_path))  # type: ignore[arg-type]
+                )
                 lr.transfer_trace(
-                    wl.trace,
+                    trace_for_floor,
                     build_audit.manifest,
                     build_audit.manifest,
                     recipe_status=build_audit.image_record.recipe_status,
                     target_image_sha256=build_audit.image_record.elf_sha256,
                 )
                 floors_out[wl.workload_id] = _trace_floor(
-                    wl.trace,
+                    trace_for_floor,
                     ref_placement,
                     active_policy,
                     upper_cost,
                     warmup_lines=wl.warmup_lines,
                 )
+                del trace_for_floor
                 if floors_out[wl.workload_id]["recoverable_us"] < config.min_gain_us:
                     skipped_below_floor.append(wl.workload_id)
 
@@ -2300,6 +2345,12 @@ def run_pipeline(
         )
         search_payload = cache.get("search", search_key)
         if search_payload is None:
+            floors_path = state_dir / "floors.json"
+            pre_floors = (
+                _load_json(floors_path).get("floors")
+                if floors_path.is_file()
+                else None
+            )
             search_res = ls.run_seeded_local_search(
                 ref_state,
                 workloads,
@@ -2314,6 +2365,10 @@ def run_pipeline(
                 objective=config.objective,
                 manifest=build_audit.manifest,
                 incumbent_recipe=incumbent,
+                checkpoint_path=state_dir / "search_checkpoint.json",
+                trace_cache_dir=cache.root / "compact_traces",
+                progress_stream=out,
+                precomputed_floors=pre_floors,
             )
             search_payload = {
                 "decision": search_res.decision,

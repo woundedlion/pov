@@ -4,23 +4,29 @@
 
 from __future__ import annotations
 
+from array import array
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 import copy
 from dataclasses import dataclass, field
+import gc
 import hashlib
 import json
 import math
+import os
+from pathlib import Path
 import random
 import re
 import time
 from typing import Any
 
+import armv7m_trace as at
 import hot_layout as hl
 import layout_audit
 import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
+from teensy_memory import region_for_address
 
 ZONE_NAMES = ("hot", "warm", "cold")
 ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}
@@ -608,6 +614,7 @@ class SearchWorkload:
     calibrated: bool | None = None
     predecessor: str = "boot"
     is_transition: bool = False
+    trace_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -635,11 +642,456 @@ class LayoutDependencies:
     mutually_exclusive_pairs: tuple[tuple[str, str], ...]
 
 
+@dataclass(frozen=True)
+class CompactWindowMeta:
+    """On-disk byte-offset index for one frame window in a compact binary trace."""
+
+    frame: int
+    anchor_us: float | None
+    byte_offset: int
+    n_runs: int
+
+
+@dataclass(frozen=True)
+class CompactTraceMeta:
+    """Lightweight metadata for a workload trace stored as a compact binary array on disk."""
+
+    workload_id: str
+    evidence_level: str
+    trace_source: str
+    device_validated: bool
+    has_device_observation: bool
+    control_flow_matched: bool
+    render_output_matched: bool
+    simulator_self_check_only: bool
+    unknowns: tuple[str, ...]
+    selectors: tuple[str, ...]
+    windows: tuple[CompactWindowMeta, ...]
+    edges: tuple[tuple[str, str, float], ...]
+    runs_bin_path: Path
+
+
+def _atomic_write_json_search(path: Path, payload: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
+    """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`."""
+    st = trace_path.stat()
+    key_str = f"{trace_path.resolve()}|{st.st_size}|{st.st_mtime_ns}"
+    digest = hashlib.sha256(key_str.encode("utf-8")).hexdigest()[:16]
+    stem = f"{trace_path.name.split('.')[0]}_{digest}"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    meta_path = cache_dir / f"{stem}.meta.json"
+    runs_path = cache_dir / f"{stem}.runs.bin"
+
+    if meta_path.is_file() and runs_path.is_file():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if (
+            meta.get("schema") == 1
+            and meta.get("source_size") == st.st_size
+            and meta.get("source_mtime_ns") == st.st_mtime_ns
+        ):
+            return CompactTraceMeta(
+                workload_id=str(meta["workload_id"]),
+                evidence_level=str(meta["evidence_level"]),
+                trace_source=str(meta["trace_source"]),
+                device_validated=bool(meta["device_validated"]),
+                has_device_observation=bool(meta["has_device_observation"]),
+                control_flow_matched=bool(meta["control_flow_matched"]),
+                render_output_matched=bool(meta["render_output_matched"]),
+                simulator_self_check_only=bool(meta["simulator_self_check_only"]),
+                unknowns=tuple(str(u) for u in meta.get("unknowns", ())),
+                selectors=tuple(str(s) for s in meta.get("selectors", ())),
+                windows=tuple(
+                    CompactWindowMeta(
+                        frame=int(w["frame"]),
+                        anchor_us=float(w["anchor_us"]) if w.get("anchor_us") is not None else None,
+                        byte_offset=int(w["byte_offset"]),
+                        n_runs=int(w["n_runs"]),
+                    )
+                    for w in meta.get("windows", ())
+                ),
+                edges=tuple(
+                    (str(e[0]), str(e[1]), float(e[2])) for e in meta.get("edges", ())
+                ),
+                runs_bin_path=runs_path,
+            )
+
+    raw = at.read_trace_json(trace_path)
+    sel_to_id: dict[str, int] = {}
+    selectors: list[str] = []
+
+    def intern_sel(sel: str) -> int:
+        idx = sel_to_id.get(sel)
+        if idx is None:
+            idx = len(selectors)
+            sel_to_id[sel] = idx
+            selectors.append(sel)
+        return idx
+
+    for span in raw.get("spans", ()):
+        if isinstance(span, Mapping) and span.get("selector"):
+            intern_sel(str(span["selector"]))
+    for spath in raw.get("sampled_paths", ()):
+        if isinstance(spath, Mapping):
+            for span in spath.get("spans", ()):
+                if isinstance(span, Mapping) and span.get("selector"):
+                    intern_sel(str(span["selector"]))
+
+    edge_counts: Counter[tuple[int, int]] = Counter()
+    win_metas: list[dict[str, Any]] = []
+    tmp_runs = runs_path.with_name(f".{runs_path.name}.tmp-{os.getpid()}")
+    byte_offset = 0
+
+    with tmp_runs.open("wb") as handle:
+        for win in raw.get("windows", ()):
+            raw_runs = win.get("runs", ())
+            arr = array("I")
+            prev_sid: int | None = None
+            n_runs = 0
+            for item in raw_runs:
+                if isinstance(item, Mapping):
+                    sid = intern_sel(str(item["selector"]))
+                    off = int(item["offset"])
+                    length = int(item["length"])
+                    rep = int(item.get("repeat", 1))
+                else:
+                    sid = intern_sel(str(item[0]))
+                    off = int(item[1])
+                    length = int(item[2])
+                    rep = int(item[3]) if len(item) > 3 else 1
+                arr.append(sid)
+                arr.append(off)
+                arr.append(length)
+                arr.append(rep)
+                n_runs += 1
+                if prev_sid is not None and sid != prev_sid:
+                    edge_counts[(prev_sid, sid)] += rep
+                prev_sid = sid
+            arr.tofile(handle)
+            win_metas.append(
+                {
+                    "frame": int(win["frame"]),
+                    "anchor_us": float(win["anchor_us"]) if win.get("anchor_us") is not None else None,
+                    "byte_offset": byte_offset,
+                    "n_runs": n_runs,
+                }
+            )
+            byte_offset += len(arr) * arr.itemsize
+            del arr
+
+    os.replace(tmp_runs, runs_path)
+    edges_list = [
+        [selectors[a], selectors[b], float(w)] for (a, b), w in edge_counts.items()
+    ]
+    meta_payload = {
+        "schema": 1,
+        "source_size": st.st_size,
+        "source_mtime_ns": st.st_mtime_ns,
+        "workload_id": str(raw["workload_id"]),
+        "evidence_level": str(raw.get("evidence_level", "ordered")),
+        "trace_source": str(raw.get("trace_source", "armv7em_emulator")),
+        "device_validated": bool(raw.get("device_validated", False)),
+        "has_device_observation": bool(raw.get("has_device_observation", False)),
+        "control_flow_matched": bool(raw.get("control_flow_matched", False)),
+        "render_output_matched": bool(raw.get("render_output_matched", False)),
+        "simulator_self_check_only": bool(raw.get("simulator_self_check_only", False)),
+        "unknowns": [str(u) for u in raw.get("unknowns", ())],
+        "selectors": selectors,
+        "windows": win_metas,
+        "edges": edges_list,
+    }
+    _atomic_write_json_search(meta_path, meta_payload)
+    del raw
+    gc.collect()
+
+    return CompactTraceMeta(
+        workload_id=meta_payload["workload_id"],
+        evidence_level=meta_payload["evidence_level"],
+        trace_source=meta_payload["trace_source"],
+        device_validated=meta_payload["device_validated"],
+        has_device_observation=meta_payload["has_device_observation"],
+        control_flow_matched=meta_payload["control_flow_matched"],
+        render_output_matched=meta_payload["render_output_matched"],
+        simulator_self_check_only=meta_payload["simulator_self_check_only"],
+        unknowns=tuple(meta_payload["unknowns"]),
+        selectors=tuple(selectors),
+        windows=tuple(
+            CompactWindowMeta(
+                frame=w["frame"],
+                anchor_us=w["anchor_us"],
+                byte_offset=w["byte_offset"],
+                n_runs=w["n_runs"],
+            )
+            for w in win_metas
+        ),
+        edges=tuple((e[0], e[1], e[2]) for e in edges_list),
+        runs_bin_path=runs_path,
+    )
+
+
+def _load_compact_window_runs(meta: CompactTraceMeta, win: CompactWindowMeta) -> array:
+    arr = array("I")
+    if win.n_runs <= 0:
+        return arr
+    with meta.runs_bin_path.open("rb") as handle:
+        handle.seek(win.byte_offset)
+        arr.fromfile(handle, win.n_runs * 4)
+    return arr
+
+
+def _compact_runs_to_spans(
+    runs_arr: array,
+    selectors: Sequence[str],
+) -> list[lm.ByteRunSpan]:
+    return [
+        lm.ByteRunSpan(selectors[runs_arr[i]], runs_arr[i + 1], runs_arr[i + 2], runs_arr[i + 3])
+        for i in range(0, len(runs_arr), 4)
+    ]
+
+
+def _bucket_compact_runs(
+    runs_arr: array,
+    selectors: Sequence[str],
+    placement: Mapping[str, tuple[int, int]],
+    *,
+    target_sets: frozenset[int] | None = None,
+    compute_locality: bool = False,
+) -> tuple[int, dict[int, list[tuple[int, int]]], int, int]:
+    """Fast tight-loop bucketing of a compact `array('I')` run stream into 512 cache sets."""
+    n_sels = len(selectors)
+    sel_base = [-1] * n_sels
+    sel_dirty = [False] * n_sels
+    for idx, sel in enumerate(selectors):
+        span = placement.get(sel)
+        if span is None:
+            raise KeyError(f"missing placement for selector {sel!r}")
+        addr, size = span
+        if sel.startswith("itcm:") and region_for_address(addr) == "ITCM":
+            continue
+        sel_base[idx] = addr
+        if target_sets is None:
+            sel_dirty[idx] = True
+        else:
+            first_l = addr >> 5
+            last_l = (addr + max(1, size) - 1) >> 5
+            if last_l - first_l + 1 >= lm.CACHE_SETS:
+                sel_dirty[idx] = True
+            else:
+                for line in range(first_l, last_l + 1):
+                    if (line & 511) in target_sets:
+                        sel_dirty[idx] = True
+                        break
+
+    buckets: dict[int, list[tuple[int, int]]] = (
+        {s: [] for s in target_sets}
+        if target_sets is not None
+        else {s: [] for s in range(lm.CACHE_SETS)}
+    )
+    total_accesses = 0
+    base_rep = 0
+    line_crossings = 0
+    jump_distance = 0
+    prev_last_line: int | None = None
+    n_ints = len(runs_arr)
+
+    for i in range(0, n_ints, 4):
+        sid = runs_arr[i]
+        base = sel_base[sid]
+        rep = runs_arr[i + 3]
+        if base < 0:
+            base_rep += rep
+            continue
+        start_addr = base + runs_arr[i + 1]
+        first_line = start_addr >> 5
+        last_line = (start_addr + runs_arr[i + 2] - 1) >> 5
+        line_count = last_line - first_line + 1
+        total_accesses += line_count * rep
+
+        if compute_locality:
+            if line_count > 1:
+                line_crossings += (line_count - 1) * rep
+            if prev_last_line is not None:
+                jump_distance += abs(first_line - prev_last_line)
+                if rep > 1:
+                    jump_distance += abs(first_line - last_line) * (rep - 1)
+            elif rep > 1:
+                jump_distance += abs(first_line - last_line) * (rep - 1)
+            prev_last_line = last_line
+
+        if sel_dirty[sid]:
+            if line_count == 1:
+                cs = first_line & 511
+                if target_sets is None or cs in target_sets:
+                    b = buckets[cs]
+                    if rep == 1:
+                        b.append((base_rep << 16, first_line))
+                    else:
+                        for r in range(rep):
+                            b.append(((base_rep + r) << 16, first_line))
+            elif target_sets is None:
+                for r in range(rep):
+                    rep_prefix = (base_rep + r) << 16
+                    for sub_idx in range(line_count):
+                        line = first_line + sub_idx
+                        buckets[line & 511].append((rep_prefix + sub_idx, line))
+            else:
+                filtered = [
+                    (sub_idx, first_line + sub_idx, (first_line + sub_idx) & 511)
+                    for sub_idx in range(line_count)
+                    if ((first_line + sub_idx) & 511) in target_sets
+                ]
+                if filtered:
+                    for r in range(rep):
+                        rep_prefix = (base_rep + r) << 16
+                        for sub_idx, line, cs in filtered:
+                            buckets[cs].append((rep_prefix + sub_idx, line))
+        base_rep += rep
+
+    return total_accesses, buckets, line_crossings, jump_distance
+
+
+def _full_replay_compact_two_way(
+    runs_arr: array,
+    selectors: Sequence[str],
+    placement: Mapping[str, tuple[int, int]],
+    *,
+    policy: str = "lru",
+    warmup_lines: Sequence[int] = (),
+    initial_state: str | None = None,
+    compute_locality: bool = True,
+) -> tuple[lm.TwoWayReplayState, int, int]:
+    """Full 512-set two-way replay directly over a compact `array('I')` run stream."""
+    warm_tuple = tuple(int(line) for line in warmup_lines)
+    effective_state = lm._normalize_initial_state(initial_state, warm_tuple)
+    warm_by_set: list[list[int]] = [[] for _ in range(lm.CACHE_SETS)]
+    for line in warm_tuple:
+        warm_by_set[line % lm.CACHE_SETS].append(line)
+
+    total_accesses, buckets, line_crossings, jump_distance = _bucket_compact_runs(
+        runs_arr,
+        selectors,
+        placement,
+        target_sets=None,
+        compute_locality=compute_locality,
+    )
+    first_touches_list = [0] * lm.CACHE_SETS
+    refills_list = [0] * lm.CACHE_SETS
+    events_list: list[tuple[tuple[int, int], ...]] = [()] * lm.CACHE_SETS
+
+    for s in range(lm.CACHE_SETS):
+        ft, rf, evs = lm._replay_single_two_way_set(
+            buckets[s],
+            policy=policy,
+            initial_state=effective_state,
+            set_warmup=warm_by_set[s],
+        )
+        first_touches_list[s] = ft
+        refills_list[s] = rf
+        events_list[s] = evs
+
+    seq_refills, nonseq_refills = lm._classify_merged_refills(events_list)
+    state = lm.TwoWayReplayState(
+        policy=policy,
+        initial_state=effective_state,
+        accesses=total_accesses,
+        first_touches=sum(first_touches_list),
+        refills=sum(refills_list),
+        sequential_refills=seq_refills,
+        nonsequential_refills=nonseq_refills,
+        first_touches_by_set=tuple(first_touches_list),
+        refills_by_set=tuple(refills_list),
+        refill_events_by_set=tuple(events_list),
+        replayed_sets=frozenset(range(lm.CACHE_SETS)),
+        reused_set_count=0,
+        placement=dict(placement),
+        warmup_lines=warm_tuple,
+    )
+    return state, line_crossings, jump_distance
+
+
+def _incremental_replay_compact_two_way(
+    previous_state: lm.TwoWayReplayState,
+    runs_arr: array,
+    selectors: Sequence[str],
+    new_placement: Mapping[str, tuple[int, int]],
+    *,
+    changed_selectors: Iterable[str],
+    compute_locality: bool = True,
+) -> tuple[lm.TwoWayReplayState, int, int]:
+    """Incremental dirty-set two-way replay directly over a compact `array('I')` run stream."""
+    old_placement = previous_state.placement
+    if old_placement is None:
+        raise ValueError("incremental replay requires placement-backed previous_state")
+
+    sel_set = set(selectors)
+    dirty_sels = sel_set & set(changed_selectors)
+    dirty_sets_mut: set[int] = set()
+    for sel in dirty_sels:
+        dirty_sets_mut.update(lm._selector_sets(sel, old_placement))
+        dirty_sets_mut.update(lm._selector_sets(sel, new_placement))
+    dirty_sets = frozenset(dirty_sets_mut)
+
+    if not dirty_sets:
+        return previous_state, 0, 0
+
+    total_accesses, dirty_buckets, line_crossings, jump_distance = _bucket_compact_runs(
+        runs_arr,
+        selectors,
+        new_placement,
+        target_sets=dirty_sets,
+        compute_locality=compute_locality,
+    )
+
+    warm_by_set: list[list[int]] = [[] for _ in range(lm.CACHE_SETS)]
+    for line in previous_state.warmup_lines:
+        warm_by_set[line % lm.CACHE_SETS].append(line)
+
+    first_touches_list = list(previous_state.first_touches_by_set)
+    refills_list = list(previous_state.refills_by_set)
+    events_list = list(previous_state.refill_events_by_set)
+
+    for s in dirty_sets:
+        ft, rf, evs = lm._replay_single_two_way_set(
+            dirty_buckets[s],
+            policy=previous_state.policy,
+            initial_state=previous_state.initial_state,
+            set_warmup=warm_by_set[s],
+        )
+        first_touches_list[s] = ft
+        refills_list[s] = rf
+        events_list[s] = evs
+
+    seq_refills, nonseq_refills = lm._classify_merged_refills(events_list)
+    state = lm.TwoWayReplayState(
+        policy=previous_state.policy,
+        initial_state=previous_state.initial_state,
+        accesses=total_accesses,
+        first_touches=sum(first_touches_list),
+        refills=sum(refills_list),
+        sequential_refills=seq_refills,
+        nonsequential_refills=nonseq_refills,
+        first_touches_by_set=tuple(first_touches_list),
+        refills_by_set=tuple(refills_list),
+        refill_events_by_set=tuple(events_list),
+        replayed_sets=dirty_sets,
+        reused_set_count=lm.CACHE_SETS - len(dirty_sets),
+        placement=dict(new_placement),
+        warmup_lines=previous_state.warmup_lines,
+    )
+    return state, line_crossings, jump_distance
+
+
 def build_dependencies(
     ref_state: ReferenceState,
     *,
     workloads: Sequence[SearchWorkload] = (),
     manifest: Mapping[str, Any] | None = None,
+    compact_meta_by_id: Mapping[str, CompactTraceMeta] | None = None,
 ) -> LayoutDependencies:
     """Map sections, veneers and shared 32-byte physical boundary lines to consumer workloads."""
     workloads_by_effect: dict[str, set[str]] = defaultdict(set)
@@ -672,13 +1124,17 @@ def build_dependencies(
                     veneer_users[sel].add(eff)
 
     for wl in workloads:
-        if wl.trace is None:
+        touched_sels: set[str] = set()
+        if wl.trace is not None:
+            touched_sels.update(span.selector for span in wl.trace.spans)
+            for path in wl.trace.sampled_paths:
+                touched_sels.update(span.selector for span in path.spans)
+            for win in wl.trace.windows:
+                touched_sels.update(run.selector for run in win.runs)
+        elif compact_meta_by_id and wl.workload_id in compact_meta_by_id:
+            touched_sels.update(compact_meta_by_id[wl.workload_id].selectors)
+        if not touched_sels:
             continue
-        touched_sels: set[str] = {span.selector for span in wl.trace.spans}
-        for path in wl.trace.sampled_paths:
-            touched_sels.update(span.selector for span in path.spans)
-        for win in wl.trace.windows:
-            touched_sels.update(run.selector for run in win.runs)
         for sel in touched_sels:
             if sel.startswith("veneer:"):
                 veneer_users[sel].add(wl.workload_id)
@@ -1345,6 +1801,7 @@ class EvaluatedSearchCandidate:
     frame_replays: Mapping[tuple[str, int], lm.TwoWayReplayState]
     total_refills_by_workload: Mapping[str, int]
     changed_interval_signature: frozenset[tuple[str, tuple[str, ...]]]
+    conflicting_sets_by_workload: Mapping[str, frozenset[int]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -1380,31 +1837,74 @@ class SearchResult:
 def _extract_trace_edges(
     ref_state: ReferenceState,
     workloads: Sequence[SearchWorkload],
+    *,
+    compact_meta_by_id: Mapping[str, CompactTraceMeta] | None = None,
 ) -> dict[tuple[SectionKey, SectionKey], float]:
     weights: Counter[tuple[SectionKey, SectionKey]] = Counter()
     for wl in workloads:
-        if wl.trace is None:
-            continue
-        for win in wl.trace.windows:
-            prev_key: SectionKey | None = None
-            for run in win.runs:
-                cur_key = ref_state.key_by_selector.get(run.selector)
-                if cur_key is not None and prev_key is not None and cur_key != prev_key:
-                    weights[(prev_key, cur_key)] += float(run.repeat)
-                if cur_key is not None:
-                    prev_key = cur_key
+        if wl.trace is not None:
+            for win in wl.trace.windows:
+                prev_key: SectionKey | None = None
+                for run in win.runs:
+                    cur_key = ref_state.key_by_selector.get(run.selector)
+                    if cur_key is not None and prev_key is not None and cur_key != prev_key:
+                        weights[(prev_key, cur_key)] += float(run.repeat)
+                    if cur_key is not None:
+                        prev_key = cur_key
+        elif compact_meta_by_id and wl.workload_id in compact_meta_by_id:
+            for sel_a, sel_b, w in compact_meta_by_id[wl.workload_id].edges:
+                ka = ref_state.key_by_selector.get(sel_a)
+                kb = ref_state.key_by_selector.get(sel_b)
+                if ka is not None and kb is not None and ka != kb:
+                    weights[(ka, kb)] += w
     return dict(weights)
 
 
 def _workload_anchor_for_window(
     wl: SearchWorkload,
-    window: lr.FrameTraceWindow,
+    window: lr.FrameTraceWindow | CompactWindowMeta,
 ) -> float:
     if window.anchor_us is not None:
         return float(window.anchor_us)
     if wl.anchor_peak_us is not None:
         return float(wl.anchor_peak_us)
     raise ValueError(f"modeled workload {wl.workload_id!r} missing frame or slot anchor_us")
+
+
+def _conflicting_sets_from_replay(st: lm.TwoWayReplayState) -> frozenset[int]:
+    return frozenset(
+        set_idx
+        for set_idx, rf in enumerate(st.refills_by_set)
+        if rf > st.first_touches_by_set[set_idx]
+        or st.first_touches_by_set[set_idx] > lm.CACHE_WAYS
+    )
+
+
+def _floor_from_precomputed_dict(
+    raw: Mapping[str, Any],
+    *,
+    upper_cost: float,
+) -> lm.WorkloadFloor:
+    two_way = int(raw["two_way_refills"])
+    opt = int(raw["optimal_refills"])
+    fa = int(raw["fa_lru_refills"])
+    above = int(raw.get("refills_above_floor", max(0, two_way - opt)))
+    recov = float(raw.get("recoverable_us", above * upper_cost))
+    empty_opt = lm.CacheReplayComparison("optimal", 0, 0, two_way, opt, 0, 0, 0, 0)
+    empty_fa = lm.CacheReplayComparison("lru", 0, 0, two_way, fa, 0, 0, 0, 0)
+    return lm.WorkloadFloor(
+        capacity_lines=lm.FULL_CACHE_LINES,
+        accesses=0,
+        distinct_lines=0,
+        two_way_refills=two_way,
+        optimal_refills=opt,
+        fa_lru_refills=fa,
+        beats_fa_lru=bool(raw.get("beats_fa_lru", two_way < fa)),
+        refills_above_floor=above,
+        recoverable_us=recov,
+        vs_optimal=empty_opt,
+        vs_fa_lru=empty_fa,
+    )
 
 
 def _interval_signature(recipe: Mapping[str, Any]) -> frozenset[tuple[str, tuple[str, ...]]]:
@@ -1431,6 +1931,10 @@ def run_seeded_local_search(
     manifest: Mapping[str, Any] | None = None,
     evidence_refs: Sequence[str] = (),
     objective: str = "max_min",
+    checkpoint_path: Path | None = None,
+    trace_cache_dir: Path | None = None,
+    progress_stream: Any = None,
+    precomputed_floors: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> SearchResult:
     """Run bounded seeded local search over Schema 1 recipes with incremental set rescoring."""
     if not math.isfinite(min_gain_us) or min_gain_us < 0:
@@ -1441,8 +1945,29 @@ def run_seeded_local_search(
         raise ValueError(f"unsupported objective {objective!r}; expected one of {lm.OBJECTIVES}")
     t_start = time.monotonic()
 
+    def _log(msg: str) -> None:
+        if progress_stream is not None:
+            print(msg, file=progress_stream, flush=True)
+
     quarantine_set = {str(w) for w in quarantined_workloads}
-    dependencies = build_dependencies(ref_state, workloads=workloads, manifest=manifest)
+    compact_meta_by_id: dict[str, CompactTraceMeta] = {}
+    compact_mode = False
+    for wl in workloads:
+        if wl.trace is None and wl.trace_path is not None and wl.trace_path.is_file():
+            compact_mode = True
+            cdir = (
+                trace_cache_dir
+                if trace_cache_dir is not None
+                else (wl.trace_path.parent / ".compact_traces")
+            )
+            compact_meta_by_id[wl.workload_id] = _ensure_compact_trace(wl.trace_path, cdir)
+
+    dependencies = build_dependencies(
+        ref_state,
+        workloads=workloads,
+        manifest=manifest,
+        compact_meta_by_id=compact_meta_by_id,
+    )
     active_policy = model.replacement_policy if model.policy_measured else "lru"
     upper_cost = model.upper_refill_cost_us()
 
@@ -1457,25 +1982,42 @@ def run_seeded_local_search(
     eff_class_by_id: dict[str, str] = {}
 
     for wl in workloads:
-        if wl.trace is None:
+        cmeta = compact_meta_by_id.get(wl.workload_id)
+        if wl.trace is None and cmeta is None:
             eff_class_by_id[wl.workload_id] = "missing"
             unknown_wls.append(wl)
             continue
-        is_valid = (
-            wl.trace.device_validated
-            and wl.trace.has_device_observation
-            and not wl.trace.simulator_self_check_only
-            and wl.trace.control_flow_matched
-            and wl.trace.render_output_matched
-        )
+        if wl.trace is not None:
+            is_valid = (
+                wl.trace.device_validated
+                and wl.trace.has_device_observation
+                and not wl.trace.simulator_self_check_only
+                and wl.trace.control_flow_matched
+                and wl.trace.render_output_matched
+            )
+            ev_level = wl.trace.evidence_level
+            tr_src = wl.trace.trace_source
+            has_wins = bool(wl.trace.windows)
+        else:
+            assert cmeta is not None
+            is_valid = (
+                cmeta.device_validated
+                and cmeta.has_device_observation
+                and not cmeta.simulator_self_check_only
+                and cmeta.control_flow_matched
+                and cmeta.render_output_matched
+            )
+            ev_level = cmeta.evidence_level
+            tr_src = cmeta.trace_source
+            has_wins = bool(cmeta.windows)
         eff_class = lm.classify_trace_evidence(
-            wl.trace.evidence_level,
-            trace_source=wl.trace.trace_source,
+            ev_level,
+            trace_source=tr_src,
             validated=is_valid,
             prediction_falsified=(wl.workload_id in quarantine_set),
         )
         eff_class_by_id[wl.workload_id] = eff_class
-        if eff_class == "ordered" and wl.trace.windows:
+        if eff_class == "ordered" and has_wins:
             modeled_wls.append(wl)
         else:
             unknown_wls.append(wl)
@@ -1485,34 +2027,96 @@ def run_seeded_local_search(
     )
 
     ref_frame_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
+    ref_locality: dict[str, tuple[int, int]] = {}
     ref_total_refills: dict[str, int] = {}
     floors: dict[str, lm.WorkloadFloor] = {}
+    trace_selectors_by_wl: dict[str, frozenset[str]] = {}
 
     for wl in modeled_wls:
-        assert wl.trace is not None
+        cmeta = compact_meta_by_id.get(wl.workload_id)
         tot_refills = 0
-        win_floors: list[lm.WorkloadFloor] = []
-        distinct_all: set[int] = set()
-        for win in wl.trace.windows:
-            st = lm.full_replay_two_way(
-                win.runs,
-                ref_state.reference_placement,
-                policy=active_policy,
-                warmup_lines=wl.warmup_lines,
-            )
-            ref_frame_replays[(wl.workload_id, win.frame)] = st
-            tot_refills += st.refills
-            win_lines = lm.resolve_run_lines(win.runs, ref_state.reference_placement)
-            distinct_all.update(win_lines)
-            win_floors.append(
-                lm.compute_workload_floor(
-                    win_lines,
-                    two_way_policy=active_policy,
+        tot_lc = 0
+        tot_jd = 0
+        pre_fl = (
+            precomputed_floors.get(wl.workload_id)
+            if isinstance(precomputed_floors, Mapping)
+            else None
+        )
+        if cmeta is not None:
+            trace_selectors_by_wl[wl.workload_id] = frozenset(cmeta.selectors)
+            win_floors: list[lm.WorkloadFloor] = []
+            distinct_all: set[int] = set()
+            for cwin in cmeta.windows:
+                runs_arr = _load_compact_window_runs(cmeta, cwin)
+                st, w_lc, w_jd = _full_replay_compact_two_way(
+                    runs_arr,
+                    cmeta.selectors,
+                    ref_state.reference_placement,
+                    policy=active_policy,
                     warmup_lines=wl.warmup_lines,
-                    upper_refill_cost_us=upper_cost,
+                    compute_locality=True,
                 )
+                ref_frame_replays[(wl.workload_id, cwin.frame)] = st
+                tot_refills += st.refills
+                tot_lc += w_lc
+                tot_jd += w_jd
+                if pre_fl is None:
+                    spans = _compact_runs_to_spans(runs_arr, cmeta.selectors)
+                    win_lines = lm.resolve_run_lines(spans, ref_state.reference_placement)
+                    distinct_all.update(win_lines)
+                    win_floors.append(
+                        lm.compute_workload_floor(
+                            win_lines,
+                            two_way_policy=active_policy,
+                            warmup_lines=wl.warmup_lines,
+                            upper_refill_cost_us=upper_cost,
+                        )
+                    )
+                    del spans, win_lines
+                del runs_arr
+            ref_total_refills[wl.workload_id] = tot_refills
+            ref_locality[wl.workload_id] = (tot_lc, tot_jd)
+            if pre_fl is not None:
+                floors[wl.workload_id] = _floor_from_precomputed_dict(
+                    pre_fl, upper_cost=upper_cost
+                )
+                continue
+        else:
+            assert wl.trace is not None
+            trace_selectors_by_wl[wl.workload_id] = frozenset(
+                run.selector for win in wl.trace.windows for run in win.runs
             )
-        ref_total_refills[wl.workload_id] = tot_refills
+            win_floors = []
+            distinct_all = set()
+            for win in wl.trace.windows:
+                st = lm.full_replay_two_way(
+                    win.runs,
+                    ref_state.reference_placement,
+                    policy=active_policy,
+                    warmup_lines=wl.warmup_lines,
+                )
+                ref_frame_replays[(wl.workload_id, win.frame)] = st
+                tot_refills += st.refills
+                if pre_fl is None:
+                    win_lines = lm.resolve_run_lines(win.runs, ref_state.reference_placement)
+                    distinct_all.update(win_lines)
+                    win_floors.append(
+                        lm.compute_workload_floor(
+                            win_lines,
+                            two_way_policy=active_policy,
+                            warmup_lines=wl.warmup_lines,
+                            upper_refill_cost_us=upper_cost,
+                        )
+                    )
+            ref_total_refills[wl.workload_id] = tot_refills
+            ord_ref = lm.score_ordered_workload(wl.trace.windows, ref_state.reference_placement)
+            ref_locality[wl.workload_id] = (ord_ref.line_crossings, ord_ref.jump_distance)
+            if pre_fl is not None:
+                floors[wl.workload_id] = _floor_from_precomputed_dict(
+                    pre_fl, upper_cost=upper_cost
+                )
+                continue
+
         if len(win_floors) == 1:
             floors[wl.workload_id] = win_floors[0]
         else:
@@ -1561,7 +2165,12 @@ def run_seeded_local_search(
                 ),
             )
 
-    def score_resolved(candidate_id: str, resolved: ResolvedRecipe) -> EvaluatedSearchCandidate:
+    ref_eval_holder: list[EvaluatedSearchCandidate] = []
+
+    def score_resolved(
+        candidate_id: str,
+        resolved: ResolvedRecipe,
+    ) -> EvaluatedSearchCandidate:
         is_ref = candidate_id == "reference"
         changed_sels = resolved.changed_selectors
         changed_lines: set[int] = set()
@@ -1574,6 +2183,7 @@ def run_seeded_local_search(
         has_unowned_change = bool(changed_sels & dependencies.unowned_selectors)
         cand_evals: dict[str, lm.WorkloadEvaluation] = {}
         frame_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
+        conflicting_sets_map: dict[str, frozenset[int]] = {}
         total_refills: dict[str, int] = {}
         moved_unknown: set[str] = set()
 
@@ -1586,10 +2196,27 @@ def run_seeded_local_search(
         need_alt_hold = (not is_ref) and (
             not model.policy_measured or not effective_refill_calibrated
         )
-        assumption_specs: dict[str, lm.WorkloadAssumptionSpec] = {}
+        touched_for_alt: list[SearchWorkload] = []
+        ref_eval_cur = ref_eval_holder[0] if ref_eval_holder else None
 
         for wl in modeled_wls:
-            assert wl.trace is not None
+            cmeta = compact_meta_by_id.get(wl.workload_id)
+            wl_sels = trace_selectors_by_wl[wl.workload_id]
+            if not is_ref and ref_eval_cur is not None and changed_sels.isdisjoint(wl_sels):
+                # No executed selector of this workload moved: exact reference reuse.
+                cand_evals[wl.workload_id] = ref_eval_cur.layout.workload_evaluations[wl.workload_id]
+                total_refills[wl.workload_id] = ref_total_refills[wl.workload_id]
+                conflicting_sets_map[wl.workload_id] = ref_eval_cur.conflicting_sets_by_workload[
+                    wl.workload_id
+                ]
+                if not compact_mode:
+                    wins_iter = cmeta.windows if cmeta is not None else wl.trace.windows  # type: ignore[union-attr]
+                    for w_obj in wins_iter:
+                        frame_replays[(wl.workload_id, w_obj.frame)] = ref_frame_replays[
+                            (wl.workload_id, w_obj.frame)
+                        ]
+                continue
+
             calibrated = (
                 wl.calibrated if wl.calibrated is not None else effective_refill_calibrated
             )
@@ -1605,32 +2232,83 @@ def run_seeded_local_search(
             )
             deltas: list[lm.FrameRefillDelta] = []
             w_refills = 0
-            for win in wl.trace.windows:
-                ref_st = ref_frame_replays[(wl.workload_id, win.frame)]
-                cand_st = (
-                    ref_st
-                    if is_ref
-                    else lm.incremental_replay_two_way(
-                        ref_st,
-                        win.runs,
-                        resolved.placement,
-                        changed_selectors=changed_sels,
+            w_conflicts: set[int] = set()
+            w_lc = 0
+            w_jd = 0
+
+            if cmeta is not None:
+                for cwin in cmeta.windows:
+                    ref_st = ref_frame_replays[(wl.workload_id, cwin.frame)]
+                    if is_ref:
+                        cand_st = ref_st
+                        w_lc, w_jd = ref_locality[wl.workload_id]
+                    else:
+                        runs_arr = _load_compact_window_runs(cmeta, cwin)
+                        cand_st, win_lc, win_jd = _incremental_replay_compact_two_way(
+                            ref_st,
+                            runs_arr,
+                            cmeta.selectors,
+                            resolved.placement,
+                            changed_selectors=changed_sels,
+                            compute_locality=True,
+                        )
+                        del runs_arr
+                        w_lc += win_lc
+                        w_jd += win_jd
+                    w_conflicts.update(_conflicting_sets_from_replay(cand_st))
+                    w_refills += cand_st.refills
+                    anchor_val = _workload_anchor_for_window(wl, cwin)
+                    deltas.append(
+                        lm.FrameRefillDelta(
+                            frame=cwin.frame,
+                            anchor_us=anchor_val,
+                            anchor_seq_refills=ref_st.sequential_refills,
+                            anchor_nonseq_refills=ref_st.nonsequential_refills,
+                            candidate_seq_refills=cand_st.sequential_refills,
+                            candidate_nonseq_refills=cand_st.nonsequential_refills,
+                        )
                     )
-                )
-                frame_replays[(wl.workload_id, win.frame)] = cand_st
-                w_refills += cand_st.refills
-                anchor_val = _workload_anchor_for_window(wl, win)
-                deltas.append(
-                    lm.FrameRefillDelta(
-                        frame=win.frame,
-                        anchor_us=anchor_val,
-                        anchor_seq_refills=ref_st.sequential_refills,
-                        anchor_nonseq_refills=ref_st.nonsequential_refills,
-                        candidate_seq_refills=cand_st.sequential_refills,
-                        candidate_nonseq_refills=cand_st.nonsequential_refills,
+                tr_source = cmeta.trace_source
+                tr_unknowns = cmeta.unknowns
+            else:
+                assert wl.trace is not None
+                for win in wl.trace.windows:
+                    ref_st = ref_frame_replays[(wl.workload_id, win.frame)]
+                    cand_st = (
+                        ref_st
+                        if is_ref
+                        else lm.incremental_replay_two_way(
+                            ref_st,
+                            win.runs,
+                            resolved.placement,
+                            changed_selectors=changed_sels,
+                        )
                     )
-                )
+                    frame_replays[(wl.workload_id, win.frame)] = cand_st
+                    w_conflicts.update(_conflicting_sets_from_replay(cand_st))
+                    w_refills += cand_st.refills
+                    anchor_val = _workload_anchor_for_window(wl, win)
+                    deltas.append(
+                        lm.FrameRefillDelta(
+                            frame=win.frame,
+                            anchor_us=anchor_val,
+                            anchor_seq_refills=ref_st.sequential_refills,
+                            anchor_nonseq_refills=ref_st.nonsequential_refills,
+                            candidate_seq_refills=cand_st.sequential_refills,
+                            candidate_nonseq_refills=cand_st.nonsequential_refills,
+                        )
+                    )
+                if is_ref:
+                    w_lc, w_jd = ref_locality[wl.workload_id]
+                else:
+                    ord_score = lm.score_ordered_workload(wl.trace.windows, resolved.placement)
+                    w_lc = ord_score.line_crossings
+                    w_jd = ord_score.jump_distance
+                tr_source = wl.trace.trace_source
+                tr_unknowns = wl.trace.unknowns
+
             total_refills[wl.workload_id] = w_refills
+            conflicting_sets_map[wl.workload_id] = frozenset(w_conflicts)
             pred = lm.predict_workload_headroom(
                 deltas,
                 calibrated=calibrated,
@@ -1638,7 +2316,6 @@ def run_seeded_local_search(
                 nonseq_cost_us=nonseq_cost,
                 untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
             )
-            ord_score = lm.score_ordered_workload(wl.trace.windows, resolved.placement)
             w_sels = {
                 s for s, users in dependencies.section_workloads.items() if wl.workload_id in users
             }
@@ -1655,79 +2332,121 @@ def run_seeded_local_search(
                 anchor_peak_us=pred.anchor_peak_us,
                 allowances_us=wl.allowances_us,
                 control_peaks_us=wl.control_peaks_us,
-                trace_source=wl.trace.trace_source,
+                trace_source=tr_source,
                 prediction_falsified=False,
                 provisional=pred.provisional,
                 affected=is_affected,
                 touches_shared_line=touches_shared,
                 holds_under_alternatives=True,
                 untraced_frames_unverified=pred.untraced_frames_unverified,
-                line_crossings=ord_score.line_crossings,
-                jump_distance=ord_score.jump_distance,
-                unknowns=wl.trace.unknowns,
+                line_crossings=w_lc,
+                jump_distance=w_jd,
+                unknowns=tr_unknowns,
             )
             if need_alt_hold:
-                ref_allow = 0.0
-                if isinstance(wl.allowances_us, (int, float)):
-                    ref_allow = float(wl.allowances_us)
-                elif isinstance(wl.allowances_us, Mapping):
-                    ref_allow = float(
-                        wl.allowances_us.get(
-                            "reference",
-                            min(wl.allowances_us.values(), default=0.0),
-                        )
-                    )
-                peak_win = max(
-                    wl.trace.windows,
-                    key=lambda win: _workload_anchor_for_window(wl, win),
-                )
-                assumption_specs[wl.workload_id] = lm.WorkloadAssumptionSpec(
-                    runs=peak_win.runs,
-                    anchor_us=_workload_anchor_for_window(wl, peak_win),
-                    allowance_us=ref_allow,
-                    warmup_lines=wl.warmup_lines,
-                    untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
-                )
+                touched_for_alt.append(wl)
 
-        if need_alt_hold and assumption_specs:
-            hold_report = lm.candidate_holds_across_assumptions(
-                assumption_specs,
-                ref_state.reference_placement,
-                resolved.placement,
-                policy_measured=model.policy_measured,
-                measured_policy=active_policy,
-                refill_cost_measured=model.refill_cost_measured,
-                seq_cost_us=(
-                    model.sequential_refill_cost_us[0]
-                    if model.refill_cost_measured
-                    else model.sequential_refill_cost_us
+        # Defer alternative-assumption replays to touched workloads only, and only
+        # when the candidate is otherwise admissible and beats reference.
+        if need_alt_hold and touched_for_alt and ref_eval_cur is not None:
+            prelim_layout = lm.CandidateLayout(
+                candidate_id=candidate_id,
+                workload_evaluations=cand_evals,
+                moved_bytes=resolved.moved_bytes,
+                padding_bytes=resolved.padding_bytes,
+                locality_cost=int(
+                    sum(ev.line_crossings + ev.jump_distance for ev in cand_evals.values())
                 ),
-                nonseq_cost_us=(
-                    model.nonsequential_refill_cost_us[0]
-                    if model.refill_cost_measured
-                    else model.nonsequential_refill_cost_us
-                ),
+                canonical_recipe_key=resolved.canonical_key,
             )
-            if not hold_report.holds:
-                for w_id, ev in list(cand_evals.items()):
-                    cand_evals[w_id] = lm.WorkloadEvaluation(
-                        evidence_level=ev.evidence_level,
-                        validated=ev.validated,
-                        predicted_peak_u_us=ev.predicted_peak_u_us,
-                        anchor_peak_us=ev.anchor_peak_us,
-                        allowances_us=ev.allowances_us,
-                        control_peaks_us=ev.control_peaks_us,
-                        trace_source=ev.trace_source,
-                        prediction_falsified=ev.prediction_falsified,
-                        provisional=ev.provisional,
-                        affected=ev.affected,
-                        touches_shared_line=ev.touches_shared_line,
-                        holds_under_alternatives=False,
-                        untraced_frames_unverified=ev.untraced_frames_unverified,
-                        line_crossings=ev.line_crossings,
-                        jump_distance=ev.jump_distance,
-                        unknowns=ev.unknowns,
-                    )
+            prelim_rank = lm.rank_candidates(
+                [ref_eval_cur.layout, prelim_layout],
+                quarantined_workloads=quarantine_set,
+                objective=objective,
+            )
+            prelim_ids = [r.candidate_id for r in prelim_rank.ranked]
+            prelim_cand = next(r for r in prelim_rank.ranked if r.candidate_id == candidate_id)
+            if prelim_cand.admissible and prelim_ids.index(candidate_id) < prelim_ids.index("reference"):
+                assumption_specs: dict[str, lm.WorkloadAssumptionSpec] = {}
+                for wl in touched_for_alt:
+                    ref_allow = 0.0
+                    if isinstance(wl.allowances_us, (int, float)):
+                        ref_allow = float(wl.allowances_us)
+                    elif isinstance(wl.allowances_us, Mapping):
+                        ref_allow = float(
+                            wl.allowances_us.get(
+                                "reference",
+                                min(wl.allowances_us.values(), default=0.0),
+                            )
+                        )
+                    cmeta = compact_meta_by_id.get(wl.workload_id)
+                    if cmeta is not None:
+                        peak_cwin = max(
+                            cmeta.windows,
+                            key=lambda win: _workload_anchor_for_window(wl, win),
+                        )
+                        runs_arr = _load_compact_window_runs(cmeta, peak_cwin)
+                        spans = _compact_runs_to_spans(runs_arr, cmeta.selectors)
+                        del runs_arr
+                        assumption_specs[wl.workload_id] = lm.WorkloadAssumptionSpec(
+                            runs=spans,
+                            anchor_us=_workload_anchor_for_window(wl, peak_cwin),
+                            allowance_us=ref_allow,
+                            warmup_lines=wl.warmup_lines,
+                            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
+                        )
+                    else:
+                        assert wl.trace is not None
+                        peak_win = max(
+                            wl.trace.windows,
+                            key=lambda win: _workload_anchor_for_window(wl, win),
+                        )
+                        assumption_specs[wl.workload_id] = lm.WorkloadAssumptionSpec(
+                            runs=peak_win.runs,
+                            anchor_us=_workload_anchor_for_window(wl, peak_win),
+                            allowance_us=ref_allow,
+                            warmup_lines=wl.warmup_lines,
+                            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
+                        )
+                hold_report = lm.candidate_holds_across_assumptions(
+                    assumption_specs,
+                    ref_state.reference_placement,
+                    resolved.placement,
+                    policy_measured=model.policy_measured,
+                    measured_policy=active_policy,
+                    refill_cost_measured=model.refill_cost_measured,
+                    seq_cost_us=(
+                        model.sequential_refill_cost_us[0]
+                        if model.refill_cost_measured
+                        else model.sequential_refill_cost_us
+                    ),
+                    nonseq_cost_us=(
+                        model.nonsequential_refill_cost_us[0]
+                        if model.refill_cost_measured
+                        else model.nonsequential_refill_cost_us
+                    ),
+                )
+                assumption_specs.clear()
+                if not hold_report.holds:
+                    for w_id, ev in list(cand_evals.items()):
+                        cand_evals[w_id] = lm.WorkloadEvaluation(
+                            evidence_level=ev.evidence_level,
+                            validated=ev.validated,
+                            predicted_peak_u_us=ev.predicted_peak_u_us,
+                            anchor_peak_us=ev.anchor_peak_us,
+                            allowances_us=ev.allowances_us,
+                            control_peaks_us=ev.control_peaks_us,
+                            trace_source=ev.trace_source,
+                            prediction_falsified=ev.prediction_falsified,
+                            provisional=ev.provisional,
+                            affected=ev.affected,
+                            touches_shared_line=ev.touches_shared_line,
+                            holds_under_alternatives=False,
+                            untraced_frames_unverified=ev.untraced_frames_unverified,
+                            line_crossings=ev.line_crossings,
+                            jump_distance=ev.jump_distance,
+                            unknowns=ev.unknowns,
+                        )
 
         for wl in unknown_wls:
             w_sels = {
@@ -1786,12 +2505,24 @@ def run_seeded_local_search(
             candidate_id=candidate_id,
             resolved=resolved,
             layout=layout,
-            frame_replays=frame_replays,
+            frame_replays={} if compact_mode else frame_replays,
             total_refills_by_workload=total_refills,
             changed_interval_signature=_interval_signature(resolved.recipe),
+            conflicting_sets_by_workload=conflicting_sets_map,
         )
 
     ref_eval = score_resolved("reference", ref_resolved)
+    ref_eval_holder.append(ref_eval)
+    ref_rank_single = lm.rank_candidates(
+        [ref_eval.layout], quarantined_workloads=quarantine_set, objective=objective
+    )
+    ref_hval = ref_rank_single.ranked[0].headroom_value if ref_rank_single.ranked else 0.0
+    ref_min_h = ref_rank_single.ranked[0].min_headroom_us if ref_rank_single.ranked else 0.0
+    _log(
+        f"[search] reference scored in {time.monotonic() - t_start:.1f}s: "
+        f"modeled={len(modeled_wls)} hval={ref_hval:.4f} min_h={ref_min_h:.1f}us "
+        f"objective={objective}"
+    )
 
     if not modeled_wls:
         empty_ranking = lm.rank_candidates(
@@ -1838,7 +2569,9 @@ def run_seeded_local_search(
             trial_record=trial,
         )
 
-    combined_edges = dict(_extract_trace_edges(ref_state, modeled_wls))
+    combined_edges = dict(
+        _extract_trace_edges(ref_state, modeled_wls, compact_meta_by_id=compact_meta_by_id)
+    )
     if edge_weights:
         for pair, w in edge_weights.items():
             combined_edges[pair] = combined_edges.get(pair, 0.0) + float(w)
@@ -1860,6 +2593,146 @@ def run_seeded_local_search(
     search_order_log: list[str] = []
     budget_hit = False
 
+    def _serialize_candidate_for_cp(cand: EvaluatedSearchCandidate) -> dict[str, Any]:
+        evals_out: dict[str, dict[str, Any]] = {}
+        for w_id, ev in cand.layout.workload_evaluations.items():
+            evals_out[w_id] = {
+                "evidence_level": ev.evidence_level,
+                "validated": ev.validated,
+                "predicted_peak_u_us": ev.predicted_peak_u_us,
+                "anchor_peak_us": ev.anchor_peak_us,
+                "allowances_us": (
+                    dict(ev.allowances_us)
+                    if isinstance(ev.allowances_us, Mapping)
+                    else ev.allowances_us
+                ),
+                "control_peaks_us": dict(ev.control_peaks_us),
+                "trace_source": ev.trace_source,
+                "prediction_falsified": ev.prediction_falsified,
+                "provisional": ev.provisional,
+                "affected": ev.affected,
+                "touches_shared_line": ev.touches_shared_line,
+                "holds_under_alternatives": ev.holds_under_alternatives,
+                "untraced_frames_unverified": ev.untraced_frames_unverified,
+                "line_crossings": ev.line_crossings,
+                "jump_distance": ev.jump_distance,
+                "unknowns": list(ev.unknowns),
+            }
+        return {
+            "candidate_id": cand.candidate_id,
+            "recipe": cand.resolved.recipe,
+            "moved_bytes": cand.layout.moved_bytes,
+            "padding_bytes": cand.layout.padding_bytes,
+            "locality_cost": cand.layout.locality_cost,
+            "moved_unknown_workloads": list(cand.layout.moved_unknown_workloads),
+            "total_refills_by_workload": dict(cand.total_refills_by_workload),
+            "conflicting_sets_by_workload": {
+                w_id: sorted(s) for w_id, s in cand.conflicting_sets_by_workload.items()
+            },
+            "workload_evaluations": evals_out,
+        }
+
+    def _save_search_checkpoint() -> None:
+        if checkpoint_path is None:
+            return
+        payload = {
+            "schema": 1,
+            "parent_layout_sha256": ref_state.parent_layout_sha256,
+            "objective": objective,
+            "model_policy": active_policy,
+            "max_candidates": budgets.max_candidates,
+            "search_order": list(search_order_log),
+            "candidates": [
+                _serialize_candidate_for_cp(c) for c in evaluated_by_canon.values()
+            ],
+        }
+        _atomic_write_json_search(checkpoint_path, payload)
+
+    if checkpoint_path is not None and checkpoint_path.is_file():
+        try:
+            cp_raw = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+            if (
+                cp_raw.get("schema") == 1
+                and cp_raw.get("parent_layout_sha256") == ref_state.parent_layout_sha256
+                and cp_raw.get("objective") == objective
+                and cp_raw.get("model_policy") == active_policy
+            ):
+                for entry in cp_raw.get("candidates", ()):
+                    try:
+                        res = resolve_recipe_against_reference(ref_state, entry["recipe"])
+                    except (hl.RecipeDrift, hl.LayoutError, KeyError, ValueError):
+                        continue
+                    evals_restored: dict[str, lm.WorkloadEvaluation] = {}
+                    for w_id, evd in entry.get("workload_evaluations", {}).items():
+                        evals_restored[w_id] = lm.WorkloadEvaluation(
+                            evidence_level=str(evd["evidence_level"]),
+                            validated=bool(evd["validated"]),
+                            predicted_peak_u_us=(
+                                float(evd["predicted_peak_u_us"])
+                                if evd.get("predicted_peak_u_us") is not None
+                                else None
+                            ),
+                            anchor_peak_us=(
+                                float(evd["anchor_peak_us"])
+                                if evd.get("anchor_peak_us") is not None
+                                else None
+                            ),
+                            allowances_us=evd.get("allowances_us"),
+                            control_peaks_us={
+                                str(k): float(v)
+                                for k, v in dict(evd.get("control_peaks_us", {})).items()
+                            },
+                            trace_source=str(evd.get("trace_source", "armv7em_emulator")),
+                            prediction_falsified=bool(evd.get("prediction_falsified", False)),
+                            provisional=bool(evd.get("provisional", False)),
+                            affected=bool(evd.get("affected", False)),
+                            touches_shared_line=bool(evd.get("touches_shared_line", False)),
+                            holds_under_alternatives=bool(evd.get("holds_under_alternatives", True)),
+                            untraced_frames_unverified=bool(
+                                evd.get("untraced_frames_unverified", False)
+                            ),
+                            line_crossings=int(evd.get("line_crossings", 0)),
+                            jump_distance=int(evd.get("jump_distance", 0)),
+                            unknowns=tuple(str(u) for u in evd.get("unknowns", ())),
+                        )
+                    lay = lm.CandidateLayout(
+                        candidate_id=str(entry["candidate_id"]),
+                        workload_evaluations=evals_restored,
+                        moved_bytes=int(entry.get("moved_bytes", res.moved_bytes)),
+                        padding_bytes=int(entry.get("padding_bytes", res.padding_bytes)),
+                        locality_cost=int(entry.get("locality_cost", 0)),
+                        canonical_recipe_key=res.canonical_key,
+                        moved_unknown_workloads=tuple(
+                            str(w) for w in entry.get("moved_unknown_workloads", ())
+                        ),
+                    )
+                    restored = EvaluatedSearchCandidate(
+                        candidate_id=str(entry["candidate_id"]),
+                        resolved=res,
+                        layout=lay,
+                        frame_replays={},
+                        total_refills_by_workload={
+                            str(k): int(v)
+                            for k, v in dict(entry.get("total_refills_by_workload", {})).items()
+                        },
+                        changed_interval_signature=_interval_signature(res.recipe),
+                        conflicting_sets_by_workload={
+                            str(k): frozenset(int(s) for s in v)
+                            for k, v in dict(
+                                entry.get("conflicting_sets_by_workload", {})
+                            ).items()
+                        },
+                    )
+                    evaluated_by_canon[res.canonical_key] = restored
+                search_order_log.extend(str(x) for x in cp_raw.get("search_order", ()))
+                if evaluated_by_canon:
+                    _log(
+                        f"[search] resumed {len(evaluated_by_canon)}/{budgets.max_candidates} "
+                        f"candidates from {checkpoint_path.name}"
+                    )
+        except Exception:
+            pass
+
     def budget_expired() -> bool:
         if len(evaluated_by_canon) >= budgets.max_candidates:
             return True
@@ -1868,10 +2741,20 @@ def run_seeded_local_search(
         return False
 
     if incumbent_check is not None and incumbent_check.compatible and incumbent_check.resolved is not None:
-        if incumbent_check.resolved.canonical_key and not budget_expired():
+        if (
+            incumbent_check.resolved.canonical_key
+            and incumbent_check.resolved.canonical_key not in evaluated_by_canon
+            and not budget_expired()
+        ):
+            t_c0 = time.monotonic()
             inc_cand = score_resolved("incumbent", incumbent_check.resolved)
             evaluated_by_canon[inc_cand.resolved.canonical_key] = inc_cand
             search_order_log.append("incumbent")
+            _save_search_checkpoint()
+            _log(
+                f"[search {len(evaluated_by_canon)}/{budgets.max_candidates}] incumbent "
+                f"dt={time.monotonic() - t_c0:.1f}s"
+            )
 
     def target_priority(
         cand: EvaluatedSearchCandidate,
@@ -1906,12 +2789,13 @@ def run_seeded_local_search(
                 if s in ref_state.key_by_selector
                 and ref_state.key_by_selector[s] not in ref_state.gated
             )
-        conflicting_sets: set[int] = set()
-        for (w_id, _), st in cand.frame_replays.items():
-            if w_id == target_id:
-                for set_idx, rf in enumerate(st.refills_by_set):
-                    if rf > st.first_touches_by_set[set_idx] or st.first_touches_by_set[set_idx] > lm.CACHE_WAYS:
-                        conflicting_sets.add(set_idx)
+        conflicting_sets: set[int] = set(cand.conflicting_sets_by_workload.get(target_id, ()))
+        if not conflicting_sets:
+            for (w_id, _), st in cand.frame_replays.items():
+                if w_id == target_id:
+                    for set_idx, rf in enumerate(st.refills_by_set):
+                        if rf > st.first_touches_by_set[set_idx] or st.first_touches_by_set[set_idx] > lm.CACHE_WAYS:
+                            conflicting_sets.add(set_idx)
         if not conflicting_sets:
             return frozenset(
                 ref_state.key_by_selector[s]
@@ -1988,10 +2872,36 @@ def run_seeded_local_search(
                 if existing is not None:
                     trial_eval = existing
                 else:
+                    t_c0 = time.monotonic()
                     cand_id = f"cand_s{seed}_{len(evaluated_by_canon) + 1:03d}"
                     trial_eval = score_resolved(cand_id, resolved)
                     evaluated_by_canon[resolved.canonical_key] = trial_eval
                     search_order_log.append(f"{cand_id}:{target_id}")
+                    _save_search_checkpoint()
+                    if progress_stream is not None:
+                        c_rank = lm.rank_candidates(
+                            [ref_eval.layout, trial_eval.layout],
+                            quarantined_workloads=quarantine_set,
+                            objective=objective,
+                        )
+                        c_item = next(
+                            r for r in c_rank.ranked if r.candidate_id == cand_id
+                        )
+                        touched_n = sum(
+                            1
+                            for wl in modeled_wls
+                            if not resolved.changed_selectors.isdisjoint(
+                                trace_selectors_by_wl[wl.workload_id]
+                            )
+                        )
+                        _log(
+                            f"[search {len(evaluated_by_canon)}/{budgets.max_candidates}] "
+                            f"{cand_id} target={target_id} touched={touched_n}/{len(modeled_wls)} "
+                            f"dt={time.monotonic() - t_c0:.1f}s "
+                            f"hval={c_item.headroom_value:.4f} "
+                            f"({c_item.headroom_value - ref_hval:+.4f}) "
+                            f"min_h={c_item.min_headroom_us:.1f}us adm={c_item.admissible}"
+                        )
 
                 pool = (
                     [ref_eval.layout, trial_eval.layout]
