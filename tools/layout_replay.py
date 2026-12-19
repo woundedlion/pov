@@ -1,0 +1,120 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Single-pass two-way flash replay over compact trace windows."""
+
+from __future__ import annotations
+
+from array import array
+from collections.abc import Mapping, Sequence
+import struct
+
+import layout_model as lm
+from teensy_memory import region_for_address
+
+
+def replay(
+    runs_arr: array,
+    selectors: Sequence[str],
+    placement: Mapping[str, tuple[int, int]],
+    *,
+    policy: str = "lru",
+    warmup_lines: Sequence[int] = (),
+    initial_state: str | None = None,
+    compute_locality: bool = True,
+) -> tuple[lm.TwoWayReplayState, int, int]:
+    """Return exact refill events, line crossings and jump distance for one window."""
+    if policy not in lm.PER_SET_POLICIES:
+        raise ValueError(f"unsupported per-set cache policy {policy!r}")
+    warm = tuple(int(line) for line in warmup_lines)
+    state = lm._normalize_initial_state(initial_state, warm)
+    # Two-way tree PLRU and LRU have the same victim bit.
+    promote = policy in ("lru", "plru")
+    adversarial = state == "adversarial"
+    older: list[int | None] = [None] * lm.CACHE_SETS
+    newer: list[int | None] = [None] * lm.CACHE_SETS
+    if state == "warmup":
+        for line in warm:
+            index = line & 511
+            if newer[index] != line and (promote or older[index] != line):
+                older[index], newer[index] = newer[index], line
+
+    bases = [
+        None if sel.startswith("itcm:") or region_for_address(placement[sel][0]) != "FLASH"
+        else placement[sel][0]
+        for sel in selectors
+    ]
+    events: list[list[tuple[int, int]]] = [[] for _ in range(lm.CACHE_SETS)]
+    seen: set[int] = set()
+    accesses = step = sequential = crossings = distance = 0
+    prev_last = None
+    prev_miss = -2
+    for sid, offset, length, repeat in struct.iter_unpack("4I", runs_arr):
+        if length == 0 or repeat == 0:
+            raise ValueError("compact run length and repeat must be positive")
+        start = bases[sid]
+        if start is None:
+            step += repeat
+            continue
+        addr = start + offset
+        first = addr >> 5
+        last = (addr + length - 1) >> 5
+        span = last - first
+        accesses += (span + 1) * repeat
+        if compute_locality:
+            crossings += span * repeat
+            if prev_last is not None:
+                distance += abs(first - prev_last)
+            if repeat > 1:
+                distance += span * (repeat - 1)
+            prev_last = last
+
+        # Up to one line per set leaves the next repetition entirely resident.
+        end_step = step + repeat
+        line = first
+        while True:
+            index = line & 511
+            seen.add(line)
+            if newer[index] != line:
+                if older[index] == line:
+                    if promote:
+                        older[index], newer[index] = newer[index], line
+                elif adversarial and newer[index] is None:
+                    # The first measured touch hits the oldest slot next to a foreign line.
+                    older[index], newer[index] = (-1, line) if promote else (line, -1)
+                else:
+                    older[index], newer[index] = newer[index], line
+                    events[index].append(((step << 16) + (line - first), line))
+                    if line == prev_miss + 1:
+                        sequential += 1
+                    prev_miss = line
+            if line == last:
+                if span < 512 or step + 1 == end_step:
+                    break
+                step += 1
+                line = first
+            else:
+                line += 1
+        step = end_step
+
+    touches = [0] * lm.CACHE_SETS
+    for line in seen:
+        touches[line & 511] += 1
+    misses = tuple(map(len, events))
+    refills = sum(misses)
+    result = lm.TwoWayReplayState(
+        policy=policy,
+        initial_state=state,
+        accesses=accesses,
+        first_touches=len(seen),
+        refills=refills,
+        sequential_refills=sequential,
+        nonsequential_refills=refills - sequential,
+        first_touches_by_set=tuple(touches),
+        refills_by_set=misses,
+        refill_events_by_set=tuple(map(tuple, events)),
+        replayed_sets=frozenset(range(lm.CACHE_SETS)),
+        reused_set_count=0,
+        placement=dict(placement),
+        warmup_lines=warm,
+    )
+    return result, crossings, distance
