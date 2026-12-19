@@ -94,6 +94,7 @@ def select_board(output: str, port: str) -> tuple[str, str, str]:
         raise UploadError("tycmd returned invalid board JSON") from error
     if not isinstance(boards, list) or any(not isinstance(board, dict) for board in boards):
         raise UploadError("tycmd board JSON is not a board list")
+    target_port = port.removeprefix("\\\\.\\").upper()
     matches = []
     for board in boards:
         interfaces = board.get("interfaces", [])
@@ -101,7 +102,10 @@ def select_board(output: str, port: str) -> tuple[str, str, str]:
             raise UploadError("tycmd returned malformed board interfaces")
         if any(not isinstance(item, list) or len(item) != 2 for item in interfaces):
             raise UploadError("tycmd returned malformed board interface")
-        if any(item[0] == "Serial" and str(item[1]).upper() == port.upper() for item in interfaces):
+        if any(
+            item[0] == "Serial" and str(item[1]).removeprefix("\\\\.\\").upper() == target_port
+            for item in interfaces
+        ):
             matches.append(board)
     if not matches:
         raise BoardAbsent(f"no Teensy at {port}")

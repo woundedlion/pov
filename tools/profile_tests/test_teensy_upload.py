@@ -34,6 +34,16 @@ class BoardSelectionTests(unittest.TestCase):
         self.assertEqual(upload.select_board(json.dumps(BOARDS), "com3")[0],
                          "6362410-Teensy@usb-2-1")
 
+    def test_com10_win32_device_prefix_matches(self):
+        boards = copy.deepcopy(BOARDS)
+        boards[1]["interfaces"] = [["Serial", "\\\\.\\COM10"]]
+        self.assertEqual(upload.select_board(json.dumps(boards), "COM10"),
+                         ("6362390-Teensy@usb-2-9", "6362390", "usb-2-9"))
+        self.assertEqual(upload.select_board(json.dumps(boards), "com10")[0],
+                         "6362390-Teensy@usb-2-9")
+        with self.assertRaisesRegex(upload.BoardAbsent, "no Teensy at COM1"):
+            upload.select_board(json.dumps(boards), "COM1")
+
     def test_missing_com_does_not_select_another_attached_board(self):
         with self.assertRaisesRegex(upload.BoardAbsent, "no Teensy at COM9"):
             upload.select_board(json.dumps(BOARDS), "COM9")
