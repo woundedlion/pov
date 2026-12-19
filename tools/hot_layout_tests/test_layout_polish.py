@@ -9,6 +9,7 @@ import random
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_polish as lp
@@ -92,6 +93,30 @@ class DirtySetTests(unittest.TestCase):
 
 class PolisherTests(unittest.TestCase):
     """Exercise local search under ring constraints."""
+
+    def test_attribution_and_estimate(self):
+        """Every attempted move has one disposition and per-window estimates retain peak anchors."""
+        seed = dict(A=0, B=1, C=2)
+        ref = _reference(dict.fromkeys(seed, 32))
+        graph = _cycle([("A", 0), (0, 0), (1, 512)])
+        anchors = {("loop", 1): 59000}
+        limits = {"loop": 59150}
+        untraced = {"loop": 58900}
+        journal = Mock()
+        options = dict(cost=1, calibrated=True, objective="max_min")
+        winners = lp.polish(ref, [graph], seed, anchors, limits, untraced, [seed],
+                            moves=500, random_seed=8, focus={"A"}, telemetry=journal, **options)
+        stats = journal.event.call_args.kwargs
+        self.assertEqual(sum(stats["proposals"].values()), 500)
+        accepted = sum(stats["accepted"].values())
+        self.assertEqual(accepted + sum(stats["rejected"].values()), 500)
+        self.assertEqual(accepted + stats["rejected"]["late_acceptance"], sum(stats["legal"].values()))
+        estimated = lp.estimate([graph], seed, winners[0], anchors, limits, untraced, **options)
+        self.assertEqual(estimated["windows"]["loop"]["1"], 58700)
+        self.assertEqual(estimated["peaks"]["loop"], 58900)
+        self.assertEqual(estimated["slack"]["loop"], 250)
+        self.assertEqual(estimated["score"], 1100)
+        self.assertTrue(estimated["admissible"])
 
     def test_aligned_wrapped_gate(self):
         """A wrapped line consumes the second gate way, independently of zone depth."""

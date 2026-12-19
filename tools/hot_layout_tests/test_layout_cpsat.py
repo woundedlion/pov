@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_cpsat as lc
@@ -26,11 +26,11 @@ def _reference(sizes, *, gates=None):
         program=SimpleNamespace(by_key=sections), alignments=dict.fromkeys(sizes, 64))
 
 
-def _solve(ref, windows, seed):
+def _solve(ref, windows, seed, *, budget=0.9, **kwargs):
     """Run a short single-worker search on a tight target."""
     return lc.solve(ref, windows, seed, {("A", 1): 59_000}, {"A": 59_150}, {}, {"A"},
                     cost=0.8952, calibrated=True, objective="headroom_value",
-                    workers=1, time_limit_s=0.9, random_seed=17)
+                    workers=1, time_limit_s=budget, random_seed=17, **kwargs)
 
 
 class SolverTests(unittest.TestCase):
@@ -38,8 +38,10 @@ class SolverTests(unittest.TestCase):
 
     def test_absent_ortools_passes_seed_to_polisher(self):
         """Without OR-Tools the seed remains available to the polisher."""
+        journal = Mock()
         with patch.dict(sys.modules, {"ortools.sat.python": None}), self.assertLogs(level="WARNING"):
-            self.assertEqual(_solve(None, [], {"a": 2}), [{"a": 2}])
+            self.assertEqual(_solve(None, [], {"a": 2}, telemetry=journal), [{"a": 2}])
+        self.assertEqual(journal.event.call_args.kwargs["fallback_reason"], "absent_library")
 
     def test_gate_peers_and_target_filter(self):
         """Include direct gate peers without unfreezing unrelated workloads."""
@@ -155,6 +157,40 @@ class CpSatTests(unittest.TestCase):
         """Recover the peak by moving away from two stationary lines."""
         window = SimpleNamespace(workload_id="A", frame=1, lines=(("a", 0), (2, 0), (2, 512)),
                                  clusters={7: 100})
-        best = _solve(_reference({"a": 32}), [window], {"a": 0})[0]
+        journal = Mock()
+        best = _solve(_reference({"a": 32}), [window], {"a": 0}, telemetry=journal, lns=False)[0]
         self.assertNotEqual(best["a"], 0)
         self.assertEqual(best["a"] % 2, 0)
+        solve, summary = journal.event.call_args_list
+        self.assertEqual(solve.args, ("cp_global",))
+        self.assertIn(solve.kwargs["status"], {"OPTIMAL", "FEASIBLE"})
+        for name in ("variables", "constraints", "solution_count", "first_feasible_s",
+                     "construction_s", "solve_s"):
+            self.assertGreater(solve.kwargs[name], 0)
+        self.assertGreaterEqual(solve.kwargs["best_bound"], solve.kwargs["objective_value"])
+        self.assertIsNone(summary.kwargs["fallback_reason"])
+        self.assertEqual(summary.kwargs["accepted_colorings"], 1)
+
+    def test_seed_fallbacks(self):
+        """Construction expiry, zero budget and a solved seed are separate outcomes."""
+        window = SimpleNamespace(workload_id="A", frame=1, lines=(("a", 0),), clusters={})
+        for budget, reason in [(0, "zero_budget"), (1e-15, "construction_timeout"),
+                               (0.9, "equal_to_seed")]:
+            journal = Mock()
+            result = _solve(_reference({"a": 32}), [window], {"a": 0}, budget=budget,
+                            telemetry=journal, lns=False)
+            self.assertEqual(result, [{"a": 0}])
+            self.assertEqual(journal.event.call_args.kwargs["fallback_reason"], reason)
+
+    def test_infeasible_model_uses_seed_without_claiming_a_solution(self):
+        """An overfull fixed gate makes the model infeasible before coloring."""
+        ref = _reference(dict.fromkeys("abc", 32), gates={"A": {"a", "b", "c"}})
+        window = SimpleNamespace(workload_id="A", frame=1, lines=(), clusters={})
+        journal = Mock()
+        seed = dict.fromkeys("abc", 0)
+        self.assertEqual(_solve(ref, [window], seed, telemetry=journal, lns=False), [seed])
+        solve, summary = journal.event.call_args_list
+        self.assertEqual(solve.kwargs["status"], "INFEASIBLE")
+        self.assertEqual(solve.kwargs["solution_count"], 0)
+        self.assertIsNone(solve.kwargs["objective_value"])
+        self.assertEqual(summary.kwargs["fallback_reason"], "no_feasible_result")

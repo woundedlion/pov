@@ -9,7 +9,7 @@ from itertools import pairwise
 import logging
 import math
 import random
-from time import monotonic
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, MAX_LINES_PER_SET
@@ -280,7 +280,7 @@ class _Ring:
         for window in windows:
             terms = []
             for mask, frequency in window.clusters.items():
-                if monotonic() >= deadline:
+                if perf_counter() >= deadline:
                     raise TimeoutError
                 lines = tuple(_members(window, mask))
                 base = Counter((seed.get(sel, 0) + k) % CACHE_SETS for sel, k in lines)
@@ -306,27 +306,60 @@ def _retain(solutions, score, candidate):
 def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
           anchors: dict[tuple[str, int], float], limits: dict[str, float],
           untraced: dict[str, float], targets: set[str], *, cost: float, calibrated: bool,
-          objective: str, workers: int, time_limit_s: float, random_seed: int) -> list[Coloring]:
+          objective: str, workers: int, time_limit_s: float, random_seed: int,
+          lns: bool = True, telemetry=None) -> list[Coloring]:
     """Search over contested sections, then repair neighborhoods of costly sets."""
+    start = perf_counter()
+    solutions = []
+    failures = []
+
+    def finish(reason=None):
+        """Report the final seed decision independently of the last neighborhood."""
+        if not solutions and not reason:
+            reason = "construction_timeout" if failures and all(failures) else "no_feasible_result"
+        if len(solutions) == 1 and solutions[0][1] == seed:
+            reason = "equal_to_seed"
+        if telemetry is not None:
+            telemetry.event("cp_sat", fallback_reason=reason, accepted_colorings=len(solutions),
+                            duration_s=perf_counter() - start, lns=lns, random_seed=random_seed)
+        return [colors for _, colors in solutions] or [seed]
+
     try:
         from ortools.sat.python import cp_model as cp
     except ImportError:
         logging.warning("OR-Tools unavailable, using the standard-library TRG polisher")
-        return [seed]
-    if not windows or not seed or time_limit_s <= 0:
-        return [seed]
+        return finish("absent_library")
+    if time_limit_s <= 0:
+        return finish("zero_budget")
+    if not windows or not seed:
+        return finish("empty_input")
 
-    start = monotonic()
     deadline = start + time_limit_s
-    solutions = []
 
     def run(colors, stop, domains=None):
         """Build a bounded coloring model and retain its best diverse assignments."""
+        begin = perf_counter()
         moving = _contested(ref_state, windows, targets) if domains is None else domains
         ring = _Ring(cp, ref_state, colors, moving, domains)
+        stats = dict(solution_count=0, first_feasible_s=None, objective_value=None,
+                     best_bound=None, solve_s=0.0, moving=len(moving))
+
+        def report(status):
+            """Record construction failures as well as completed solver calls."""
+            failures.append(status == "construction_timeout")
+            if telemetry is not None:
+                proto = ring.model.proto
+                telemetry.event(
+                    "cp_global" if domains is None else "cp_neighborhood",
+                    status=status, variables=len(proto.variables), constraints=len(proto.constraints),
+                    construction_s=perf_counter() - begin - stats["solve_s"],
+                    accepted_colorings=len(solutions), random_seed=random_seed, **stats,
+                )
+
         try:
             deltas = ring.deltas(windows, seed, stop)
         except TimeoutError:
+            report("construction_timeout")
             return
         _objective(ring.model, deltas, anchors, limits, untraced, cost, calibrated, objective)
 
@@ -335,6 +368,9 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
 
             def on_solution_callback(self):
                 """Decode each one-hot row at a feasible solution."""
+                if not stats["solution_count"]:
+                    stats["first_feasible_s"] = perf_counter() - begin
+                stats["solution_count"] += 1
                 candidate = colors.copy()
                 for sel, row in ring.x.items():
                     candidate[sel] = next(c for c, x in row.items() if self.value(x))
@@ -356,21 +392,29 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
             solver.parameters.cp_model_probing_level = 0
             solver.parameters.symmetry_level = 0
             solver.parameters.linearization_level = 0
-        remaining = stop - monotonic()
+        remaining = stop - perf_counter()
         if remaining <= 0:
+            report("construction_timeout")
             return
         solver.parameters.max_time_in_seconds = remaining if domains is None else min(3.0, remaining)
+        solve_start = perf_counter()
         status = solver.solve(ring.model, Collector())
+        stats["solve_s"] = perf_counter() - solve_start
+        if stats["solution_count"]:
+            stats["objective_value"] = solver.objective_value
+        if math.isfinite(solver.best_objective_bound):
+            stats["best_bound"] = solver.best_objective_bound
+        report(solver.status_name(status))
         if status == cp.MODEL_INVALID:
             raise ValueError(ring.model.validate())
 
-    run(seed, start + time_limit_s * 0.7)
-    if deadline - monotonic() >= 1:
+    run(seed, start + time_limit_s * 0.7 if lns else deadline)
+    if lns and deadline - perf_counter() >= 1:
         from layout_polish import worst_sets
 
         rng = random.Random(random_seed)
         previous = None
-        while deadline - monotonic() >= 1:
+        while deadline - perf_counter() >= 1:
             best = solutions[0][1] if solutions else seed
             if best != previous:
                 previous = best
@@ -392,4 +436,4 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
                 alternatives.update(best[rng.choice(moving)] for _ in range(4))
                 domains[sel] = sorted({best[sel], seed[sel]} | alternatives)
             run(best, deadline, domains)
-    return [colors for _, colors in solutions] or [seed]
+    return finish()

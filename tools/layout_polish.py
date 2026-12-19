@@ -4,10 +4,11 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 import math
 import random
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, MAX_LINES_PER_SET
@@ -130,6 +131,26 @@ class _Evaluator:
             cost = self.cost_high if state.delta > 0 else self.cost_low
             if state.anchor + cost * state.delta >= peak:
                 yield state, cost / max(1, QUALIFICATION_LIMIT_US - peak)
+
+
+def estimate(windows, seed, colors, anchors, limits, untraced, *, cost, calibrated, objective):
+    """Return a snapshot of pre-replay surrogate estimates for one coloring."""
+    evaluator = _Evaluator(windows, seed, anchors, untraced, cost, calibrated)
+    evaluator.update(seed, colors)
+    peaks = evaluator.peaks()
+    rank = evaluator.rank(limits, objective)
+    predictions = {}
+    deltas = {}
+    for state in evaluator.windows:
+        wid, frame = state.trace.workload_id, str(state.trace.frame)
+        rate = evaluator.cost_high if state.delta > 0 else evaluator.cost_low
+        predictions.setdefault(wid, {})[frame] = state.anchor + state.delta * rate
+        deltas.setdefault(wid, {})[frame] = state.delta
+    return dict(
+        rank=rank, score=rank[1], admissible=rank[0] == 0, peaks=peaks,
+        windows=predictions, miss_deltas=deltas,
+        slack={wid: limits[wid] - peak for wid, peak in peaks.items()},
+    )
 
 
 def worst_sets(windows, seed, colors, anchors, untraced, *, cost, calibrated, count=16) -> list[int]:
@@ -296,6 +317,8 @@ def polish(
     objective: str,
     random_seed: int,
     moves: int = 8000,
+    focus: Sequence[str] = (),
+    telemetry=None,
 ) -> list[dict[str, int]]:
     """Polish feasible starts by late acceptance, using the aligned seed as fallback."""
     if not seed:
@@ -303,16 +326,28 @@ def polish(
     evaluator = _Evaluator(windows, seed, anchors, untraced, cost, calibrated)
     rng = random.Random(random_seed)
     names = sorted(seed)
+    focused = sorted(set(focus).intersection(seed))
     elites = []
     previous = seed
-    for start in starts or [seed]:
+    for index, start in enumerate(starts or [seed]):
+        begin = perf_counter()
         colors = start.copy()
         capacity = _Capacity(ref_state, colors)
         if not capacity.repair(colors, rng):
+            if telemetry is not None:
+                telemetry.event("polish", start_index=index, random_seed=random_seed,
+                                reason="infeasible_start", duration_s=perf_counter() - begin)
             continue
+        repair_s = perf_counter() - begin
+        repair_distance = sum(colors[k] != v for k, v in start.items())
         evaluator.update(previous, colors)
         previous = colors
         current = evaluator.rank(limits, objective)
+        initial = current
+        proposals = Counter()
+        legal = Counter()
+        accepted = Counter()
+        rejected = Counter()
         _retain(elites, current, colors)
         history = [current] * 50
         slot = 0
@@ -320,40 +355,68 @@ def polish(
             if step % 100 == 0:
                 weights = _conflicts(evaluator, capacity)
                 targets = rng.choices(list(weights), weights=list(weights.values()), k=100) if weights else []
-            name = targets.pop() if targets and rng.random() < 0.6 else rng.choice(names)
+            if focused and rng.random() < 0.8:
+                name = rng.choice(focused)
+            else:
+                name = targets.pop() if targets and rng.random() < 0.6 else rng.choice(names)
             kind = rng.random()
             if kind < 0.65 or len(names) == 1:
                 stride = capacity.stride[name]
                 if kind < 0.2:
+                    operator = "shift"
                     shift = rng.choice((-2, -1, 1, 2)) * stride
                     changes = {name: (colors[name] + shift) % CACHE_SETS}
                 else:
+                    operator = "recolor"
                     changes = {name: rng.randrange(0, CACHE_SETS, stride)}
             else:
                 peers = capacity.peers[name]
                 pool = peers if len(peers) >= 3 and rng.random() < 0.7 else names
                 if kind < 0.9 or len(names) == 2:
+                    operator = "swap"
                     other = rng.choice(pool)
                     changes = {name: colors[other], other: colors[name]}
                 else:
+                    operator = "cycle"
                     second, third = rng.sample(pool, 2)
                     if name in (second, third):
+                        proposals[operator] += 1
+                        rejected["duplicate_selector"] += 1
                         continue
                     changes = {name: colors[second], second: colors[third], third: colors[name]}
-            if changes[name] == colors[name] or not capacity.try_move(colors, changes):
+            proposals[operator] += 1
+            if changes[name] == colors[name]:
+                rejected["unchanged"] += 1
                 continue
+            if not capacity.try_move(colors, changes):
+                rejected["infeasible"] += 1
+                continue
+            legal[operator] += 1
             undo = evaluator.update(colors, changes)
             rank = evaluator.rank(limits, objective)
             if rank >= current or rank >= history[slot]:
+                accepted[operator] += 1
                 colors.update(changes)
                 current = rank
                 if rank > elites[0][0] or step % 10 == 0:
                     _retain(elites, rank, colors)
             else:
+                rejected["late_acceptance"] += 1
                 evaluator.undo(undo)
                 capacity.adjust(changes, 1)
                 capacity.adjust({n: colors[n] for n in changes}, -1)
             history[slot] = current
             slot = (slot + 1) % len(history)
         _retain(elites, current, colors)
+        if telemetry is not None:
+            duration = perf_counter() - begin
+            telemetry.event(
+                "polish", start_index=index, random_seed=random_seed, duration_s=duration,
+                repair_s=repair_s, repair_distance=repair_distance,
+                color_distance=sum(colors[k] != v for k, v in start.items()),
+                initial_rank=initial, final_rank=current, best_rank=elites[0][0],
+                proposals=proposals, legal=legal, accepted=accepted, rejected=rejected,
+                proposals_per_s=sum(proposals.values()) / duration if duration else None,
+                legal_moves_per_s=sum(legal.values()) / duration if duration else None,
+            )
     return [colors for _, colors in elites]
