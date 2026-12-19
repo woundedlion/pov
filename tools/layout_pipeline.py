@@ -1941,7 +1941,7 @@ def run_pipeline(
                 tkey = cache.key(
                     "traces",
                     {
-                        "elf": base_rec.elf_sha256,
+                        "hex": base_rec.hex_sha256,
                         "manifest": base_rec.manifest_sha256,
                         "effect": eff,
                         "slot": slot_idx,
