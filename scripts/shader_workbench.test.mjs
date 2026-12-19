@@ -2224,3 +2224,63 @@ test('fixed bindings skip dormant width and noise controls while preserving thei
   values['modulation.modulation-source'] = 'noise';
   assert.equal(fixedDerivedBinding(descriptor, 'modulation.pattern-scale', values), null);
 });
+
+test('modulation LERP holds noise and topology controls across variant and evaluation changes', async () => {
+  const doc = JSON.parse(await readFile(
+    new URL('../patterns/river_stones.shader.json', import.meta.url), 'utf8'));
+  const mod = doc.descriptor.chain.find(slot => slot.operator === 'color.modulate.v1');
+  assert.ok(mod, 'fixture needs a color.modulate.v1 stage');
+  const key = (id) => `${mod.label}.${id}`;
+  const [first, second] = doc.preset_bank.presets;
+  const variantFrom = structuredClone(first);
+  const variantTo = structuredClone(second);
+  variantFrom.preset_id = 'from';
+  variantTo.preset_id = 'to';
+  Object.assign(variantFrom.values, {
+    [key('modulation-source')]: 'noise',
+    [key('modulation-evaluation')]: 'baked-cube',
+    [key('pattern-noise-variant')]: 'configured-single',
+    [key('pattern-noise-basis')]: 'simplex',
+    [key('pattern-contrast')]: 0,
+    [key('pattern-scale')]: 1,
+    [key('modulation-amount')]: 0,
+  });
+  Object.assign(variantTo.values, {
+    [key('modulation-source')]: 'noise',
+    [key('modulation-evaluation')]: 'baked-cube',
+    [key('pattern-noise-variant')]: 'octave-contour',
+    [key('pattern-noise-basis')]: 'fbm3',
+    [key('pattern-contrast')]: 3.5,
+    [key('pattern-scale')]: 4,
+    [key('modulation-amount')]: 1,
+  });
+  const bank = {
+    ...doc.preset_bank,
+    presets: [variantFrom, variantTo],
+    edges: [{ from: 'from', to: 'to', duration: 4, easing: 'LINEAR', path_policy: 'parallel', segue: 'LERP' }],
+  };
+  const mid = evaluateTransition(doc.descriptor, bank, 'from', 'to', 2, CATALOG);
+  assert.equal(mid.values[key('pattern-noise-variant')], 'configured-single');
+  assert.equal(mid.values[key('pattern-noise-basis')], 'simplex');
+  assert.equal(mid.values[key('pattern-contrast')], 0);
+  assert.equal(mid.values[key('pattern-scale')], 1);
+  assert.equal(mid.values[key('modulation-amount')], 0.5);
+  const end = evaluateTransition(doc.descriptor, bank, 'from', 'to', 4, CATALOG);
+  assert.equal(end.values[key('pattern-noise-variant')], 'octave-contour');
+  assert.equal(end.values[key('pattern-noise-basis')], 'fbm3');
+  assert.equal(end.values[key('pattern-contrast')], 3.5);
+  assert.equal(end.values[key('pattern-scale')], 4);
+
+  // Switching evaluation from baked-cube to direct holds scale below the baked cap until adopted.
+  variantTo.values[key('modulation-evaluation')] = 'direct';
+  variantTo.values[key('pattern-noise-variant')] = 'configured-single';
+  variantTo.values[key('pattern-noise-basis')] = 'simplex';
+  variantTo.values[key('pattern-contrast')] = 0;
+  variantTo.values[key('pattern-scale')] = 32;
+  const evalMid = evaluateTransition(doc.descriptor, bank, 'from', 'to', 2, CATALOG);
+  assert.equal(evalMid.values[key('modulation-evaluation')], 'baked-cube');
+  assert.equal(evalMid.values[key('pattern-scale')], 1);
+  const evalEnd = evaluateTransition(doc.descriptor, bank, 'from', 'to', 4, CATALOG);
+  assert.equal(evalEnd.values[key('modulation-evaluation')], 'direct');
+  assert.equal(evalEnd.values[key('pattern-scale')], 32);
+});

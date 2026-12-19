@@ -1791,6 +1791,43 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
   const sourceMorph = transitionSourceMorph(descriptor, operatorById, from, to, edge, evaluation);
   const modulationMorphs = transitionModulationMorphs(descriptor, operatorById, from, to, progressFor);
   const paletteMorph = transitionPaletteMorph(descriptor, operatorById, from, to, progressFor);
+  if (raw > 0 && raw < 1) {
+    // Mirror ColorModulation::interpolate (core/render/pullback/modulation.h):
+    // hold source controls when topology, noise variant, or noise basis differs.
+    for (const slot of descriptor.chain) {
+      if (slot.operator !== 'color.modulate.v1') continue;
+      const operator = operatorById.get(slot.operator);
+      const key = (id) => `${slot.label}.${id}`;
+      const read = (src, id) => src[key(id)] ??
+        operator?.params.find(parameter => parameter.id === id)?.default;
+      const topologyChanged = read(from, 'modulation-source') !== read(to, 'modulation-source') ||
+        read(from, 'modulation-evaluation') !== read(to, 'modulation-evaluation');
+      if (topologyChanged) {
+        const adoptedTopology = read(values, 'modulation-source') === read(to, 'modulation-source') &&
+          read(values, 'modulation-evaluation') === read(to, 'modulation-evaluation');
+        const endpoint = adoptedTopology ? to : from;
+        for (const parameter of descriptor.parameters) {
+          const [label, fieldId] = parameter.id.split('.');
+          if (label === slot.label && fieldId !== 'modulation-amount' &&
+              Object.hasOwn(endpoint, parameter.id))
+            values[parameter.id] = endpoint[parameter.id];
+        }
+        continue;
+      }
+      if (read(from, 'modulation-source') === 'noise' &&
+          (read(from, 'pattern-noise-variant') !== read(to, 'pattern-noise-variant') ||
+           read(from, 'pattern-noise-basis') !== read(to, 'pattern-noise-basis'))) {
+        const adoptedNoise = read(values, 'pattern-noise-variant') === read(to, 'pattern-noise-variant') &&
+          read(values, 'pattern-noise-basis') === read(to, 'pattern-noise-basis');
+        const endpoint = adoptedNoise ? to : from;
+        for (const fieldId of ['pattern-scale', 'pattern-speed', 'pattern-contrast',
+          'pattern-noise-basis', 'pattern-noise-variant']) {
+          const id = key(fieldId);
+          if (Object.hasOwn(endpoint, id)) values[id] = endpoint[id];
+        }
+      }
+    }
+  }
   if (raw > 0 && raw < 1 && modulationMorphs.length) {
     const layer = modulationMorphs.at(-1);
     const id = `${layer.instance}.modulation-source`;
