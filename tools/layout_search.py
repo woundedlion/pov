@@ -7,6 +7,7 @@ from __future__ import annotations
 from array import array
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
 import copy
 from dataclasses import dataclass, field
 import gc
@@ -1450,14 +1451,16 @@ def propose_neighbor_moves(
     edge_weights: Mapping[tuple[SectionKey, SectionKey], float] | None = None,
     rng: random.Random,
     max_proposals: int = 24,
+    conflicting_sets: frozenset[int] = frozenset(),
+    free_sets: frozenset[int] = frozenset(),
 ) -> list[ActiveIntervals]:
-    """Generate alignment-preserving rotations, swaps, exchanges and multi-input hole fills."""
+    """Generate conflict-directed swaps, distant cross-zone exchanges and hole fills."""
     sizes = {k: int(ref_state.program.by_key[k].size) for k in ref_state.selector_by_key}
     aligns = ref_state.alignments
     proposals: list[ActiveIntervals] = []
     seen_sigs: set[tuple[Any, ...]] = set()
 
-    def record_proposal(candidate_active: ActiveIntervals) -> None:
+    def record_proposal(candidate_active: ActiveIntervals) -> bool:
         cleaned: ActiveIntervals = {}
         for slot, (after_k, anchor) in candidate_active.items():
             old_k = tuple(ref_state.zones[slot[0]][slot[1] : slot[2]])
@@ -1468,6 +1471,28 @@ def propose_neighbor_moves(
         if sig not in seen_sigs:
             seen_sigs.add(sig)
             proposals.append(cleaned)
+            return True
+        return False
+
+    def _dest_coloring_score(dest_slot: IntervalSlot, moving_keys: tuple[SectionKey, ...]) -> int:
+        """Score how well placing `moving_keys` at `dest_slot` avoids `conflicting_sets`."""
+        if not conflicting_sets and not free_sets:
+            return 0
+        cursor = _zone_cursor_at(ref_state, dest_slot[0], dest_slot[1])
+        score = 0
+        for key in moving_keys:
+            addr = _align_up(cursor, aligns[key])
+            size = sizes[key]
+            first_l = addr >> 5
+            last_l = (addr + max(1, size) - 1) >> 5
+            for line in range(first_l, last_l + 1):
+                cs = line & 511
+                if cs in free_sets:
+                    score += 2
+                elif cs in conflicting_sets:
+                    score -= 3
+            cursor = addr + size
+        return score
 
     movable_spans: list[MovableSpan] = []
     for zone_name in ZONE_NAMES:
@@ -1486,20 +1511,37 @@ def propose_neighbor_moves(
         if run_start is not None:
             movable_spans.append(MovableSpan(zone_name, run_start, len(entries), tuple(run_keys)))
 
-    # 1. Contiguous swaps, block rotations and ExtTSP chain seedings.
+    # Reserved quotas so local swaps cannot starve distant cross-zone swaps or hole fills.
+    q1_limit = max(2, max_proposals // 4)
+    q2_limit = max(2, (max_proposals - q1_limit) // 2)
+
+    # 1. Contiguous swaps, block rotations and ExtTSP chain seedings (focus-directed).
     span_list = list(movable_spans)
     rng.shuffle(span_list)
+    if focus_keys:
+        span_list.sort(key=lambda sp: not bool(set(sp.keys) & focus_keys))
+    move1_count = 0
     for span in span_list:
+        if move1_count >= q1_limit or len(proposals) >= max_proposals:
+            break
         n = len(span.keys)
         if n < 2:
+            continue
+        if focus_keys and not (set(span.keys) & focus_keys):
             continue
         max_win = min(n, 8)
         starts = list(range(n - 1))
         rng.shuffle(starts)
-        for rel_i in starts[:6]:
+        if focus_keys:
+            starts.sort(
+                key=lambda ri: not bool(set(span.keys[ri : min(n, ri + max_win)]) & focus_keys)
+            )
+        for rel_i in starts[:8]:
+            if move1_count >= q1_limit or len(proposals) >= max_proposals:
+                break
             for win_len in (2, min(max_win, n - rel_i)):
-                if win_len < 2:
-                    continue
+                if win_len < 2 or move1_count >= q1_limit or len(proposals) >= max_proposals:
+                    break
                 slot: IntervalSlot = (
                     span.zone,
                     span.start_index + rel_i,
@@ -1508,7 +1550,7 @@ def propose_neighbor_moves(
                 cur_keys = _extract_slot_keys(ref_state, active, slot)
                 if cur_keys is None:
                     continue
-                if focus_keys and not (set(cur_keys) & focus_keys) and rng.random() > 0.35:
+                if focus_keys and not (set(cur_keys) & focus_keys):
                     continue
                 old_keys = tuple(
                     ref_state.zones[span.zone][slot[1] : slot[2]]  # type: ignore[misc]
@@ -1533,9 +1575,10 @@ def propose_neighbor_moves(
                     if anchor is not None:
                         nxt = dict(active)
                         nxt[slot] = (new_order, anchor)
-                        record_proposal(nxt)
-                        if len(proposals) >= max_proposals:
-                            return proposals
+                        if record_proposal(nxt):
+                            move1_count += 1
+                            if move1_count >= q1_limit or len(proposals) >= max_proposals:
+                                break
 
     # Collect atomic non-overlapping candidate slots (active intervals + free singletons).
     free_singletons: list[IntervalSlot] = []
@@ -1548,18 +1591,35 @@ def propose_neighbor_moves(
 
     atomic_slots = list(active.keys()) + free_singletons
     rng.shuffle(atomic_slots)
+    if focus_keys:
+        focus_slots = [
+            s
+            for s in atomic_slots
+            if set(_extract_slot_keys(ref_state, active, s) or ()) & focus_keys
+        ]
+    else:
+        focus_slots = list(atomic_slots)
 
-    # 2. Distant 1-to-1 and active-interval exchanges across hot, warm and cold.
-    for i, slot1 in enumerate(atomic_slots[:24]):
+    # 2. Distant 1-to-1 and active-interval exchanges directed into free/non-conflicting sets.
+    move2_count = 0
+    for slot1 in focus_slots[:24]:
+        if move2_count >= q2_limit or len(proposals) >= max_proposals:
+            break
         keys1 = _extract_slot_keys(ref_state, active, slot1)
         if keys1 is None:
             continue
-        if focus_keys and not (set(keys1) & focus_keys) and rng.random() > 0.35:
-            continue
         old1 = tuple(ref_state.zones[slot1[0]][slot1[1] : slot1[2]])  # type: ignore[misc]
-        for slot2 in atomic_slots[i + 1 : i + 25]:
-            if slot1[0] == slot2[0] and not (slot1[2] <= slot2[1] or slot2[2] <= slot1[1]):
-                continue
+        # Rank candidate destination slots by cache-coloring gain into free_sets.
+        dest_pool = [
+            s
+            for s in atomic_slots[:128]
+            if not (slot1[0] == s[0] and not (slot1[2] <= s[1] or s[2] <= slot1[1]))
+        ]
+        if conflicting_sets or free_sets:
+            dest_pool.sort(key=lambda s: _dest_coloring_score(s, keys1), reverse=True)
+        for slot2 in dest_pool[:24]:
+            if move2_count >= q2_limit or len(proposals) >= max_proposals:
+                break
             keys2 = _extract_slot_keys(ref_state, active, slot2)
             if keys2 is None:
                 continue
@@ -1573,9 +1633,8 @@ def propose_neighbor_moves(
             nxt = dict(active)
             nxt[slot1] = (keys2, anchor1)
             nxt[slot2] = (keys1, anchor2)
-            record_proposal(nxt)
-            if len(proposals) >= max_proposals:
-                return proposals
+            if record_proposal(nxt):
+                move2_count += 1
 
     # 3. Alignment-aware subset-sum multi-input hole fills (1 <-> k and 2 <-> k).
     target_singletons = [
@@ -1914,6 +1973,59 @@ def _interval_signature(recipe: Mapping[str, Any]) -> frozenset[tuple[str, tuple
     )
 
 
+def _score_compact_wl_worker(
+    args: tuple[
+        str,
+        str,
+        tuple[tuple[int, int, int], ...],
+        tuple[str, ...],
+        dict[int, lm.TwoWayReplayState],
+        dict[str, tuple[int, int]],
+        frozenset[str],
+        bool,
+    ],
+) -> tuple[str, list[tuple[int, int, int, int]], frozenset[int], int, int]:
+    """Top-level worker to incrementally replay one compact workload from disk."""
+    (
+        wl_id,
+        runs_bin_str,
+        win_specs,
+        selectors,
+        ref_states_by_frame,
+        sub_placement,
+        changed_sub,
+        compute_locality,
+    ) = args
+    runs_path = Path(runs_bin_str)
+    win_results: list[tuple[int, int, int, int]] = []
+    conflicts: set[int] = set()
+    tot_lc = 0
+    tot_jd = 0
+    for frame, byte_offset, n_runs in win_specs:
+        arr = array("I")
+        if n_runs > 0:
+            with runs_path.open("rb") as handle:
+                handle.seek(byte_offset)
+                arr.fromfile(handle, n_runs * 4)
+        ref_st = ref_states_by_frame[frame]
+        cand_st, w_lc, w_jd = _incremental_replay_compact_two_way(
+            ref_st,
+            arr,
+            selectors,
+            sub_placement,
+            changed_selectors=changed_sub,
+            compute_locality=compute_locality,
+        )
+        del arr
+        win_results.append(
+            (frame, cand_st.refills, cand_st.sequential_refills, cand_st.nonsequential_refills)
+        )
+        conflicts.update(_conflicting_sets_from_replay(cand_st))
+        tot_lc += w_lc
+        tot_jd += w_jd
+    return wl_id, win_results, frozenset(conflicts), tot_lc, tot_jd
+
+
 def run_seeded_local_search(
     ref_state: ReferenceState,
     workloads: Sequence[SearchWorkload],
@@ -1935,6 +2047,7 @@ def run_seeded_local_search(
     trace_cache_dir: Path | None = None,
     progress_stream: Any = None,
     precomputed_floors: Mapping[str, Mapping[str, Any]] | None = None,
+    workers: int = 1,
 ) -> SearchResult:
     """Run bounded seeded local search over Schema 1 recipes with incremental set rescoring."""
     if not math.isfinite(min_gain_us) or min_gain_us < 0:
@@ -2166,6 +2279,110 @@ def run_seeded_local_search(
             )
 
     ref_eval_holder: list[EvaluatedSearchCandidate] = []
+    worker_pool: ProcessPoolExecutor | None = (
+        ProcessPoolExecutor(max_workers=max(1, int(workers)))
+        if (compact_mode and int(workers) > 1)
+        else None
+    )
+    free_sets_by_wl: dict[str, frozenset[int]] = {}
+    for wl in modeled_wls:
+        max_ft = [0] * lm.CACHE_SETS
+        wins_seq = (
+            compact_meta_by_id[wl.workload_id].windows
+            if wl.workload_id in compact_meta_by_id
+            else wl.trace.windows  # type: ignore[union-attr]
+        )
+        for w_obj in wins_seq:
+            st = ref_frame_replays[(wl.workload_id, w_obj.frame)]
+            for s_idx, ft in enumerate(st.first_touches_by_set):
+                if ft > max_ft[s_idx]:
+                    max_ft[s_idx] = ft
+        free_sets_by_wl[wl.workload_id] = frozenset(
+            s_idx for s_idx, ft in enumerate(max_ft) if ft <= 1
+        )
+    wl_by_id: dict[str, SearchWorkload] = {wl.workload_id: wl for wl in modeled_wls}
+
+    def _build_compact_worker_args(
+        wl_id: str,
+        resolved: ResolvedRecipe,
+        *,
+        compute_locality: bool,
+    ) -> tuple[
+        str,
+        str,
+        tuple[tuple[int, int, int], ...],
+        tuple[str, ...],
+        dict[int, lm.TwoWayReplayState],
+        dict[str, tuple[int, int]],
+        frozenset[str],
+        bool,
+    ]:
+        cmeta = compact_meta_by_id[wl_id]
+        win_specs = tuple((cw.frame, cw.byte_offset, cw.n_runs) for cw in cmeta.windows)
+        ref_by_frame = {cw.frame: ref_frame_replays[(wl_id, cw.frame)] for cw in cmeta.windows}
+        sub_pl = {sel: resolved.placement[sel] for sel in cmeta.selectors if sel in resolved.placement}
+        changed_sub = frozenset(resolved.changed_selectors & set(cmeta.selectors))
+        return (
+            wl_id,
+            str(cmeta.runs_bin_path),
+            win_specs,
+            cmeta.selectors,
+            ref_by_frame,
+            sub_pl,
+            changed_sub,
+            compute_locality,
+        )
+
+    def _screen_target_refills(
+        target_id: str,
+        resolved_items: list[tuple[ActiveIntervals, ResolvedRecipe]],
+    ) -> list[int]:
+        """Fast target-only refill screening across a step's proposals (parallel when pooled)."""
+        if not resolved_items:
+            return []
+        cmeta = compact_meta_by_id.get(target_id)
+        if cmeta is not None:
+            wl_sels = trace_selectors_by_wl[target_id]
+            jobs: list[tuple[int, Any]] = []
+            results = [ref_total_refills[target_id]] * len(resolved_items)
+            for idx, (_, res) in enumerate(resolved_items):
+                if res.changed_selectors.isdisjoint(wl_sels):
+                    continue
+                jobs.append(
+                    (idx, _build_compact_worker_args(target_id, res, compute_locality=False))
+                )
+            if not jobs:
+                return results
+            if worker_pool is not None and len(jobs) >= 2:
+                mapped = list(worker_pool.map(_score_compact_wl_worker, [j[1] for j in jobs]))
+                for (idx, _), (_, win_res, _, _, _) in zip(jobs, mapped, strict=True):
+                    results[idx] = sum(item[1] for item in win_res)
+            else:
+                for idx, arg in jobs:
+                    _, win_res, _, _, _ = _score_compact_wl_worker(arg)
+                    results[idx] = sum(item[1] for item in win_res)
+            return results
+
+        wl = wl_by_id[target_id]
+        assert wl.trace is not None
+        wl_sels = trace_selectors_by_wl[target_id]
+        out_refills: list[int] = []
+        for _, res in resolved_items:
+            if res.changed_selectors.isdisjoint(wl_sels):
+                out_refills.append(ref_total_refills[target_id])
+                continue
+            tot = 0
+            for win in wl.trace.windows:
+                ref_st = ref_frame_replays[(target_id, win.frame)]
+                cand_st = lm.incremental_replay_two_way(
+                    ref_st,
+                    win.runs,
+                    res.placement,
+                    changed_selectors=res.changed_selectors,
+                )
+                tot += cand_st.refills
+            out_refills.append(tot)
+        return out_refills
 
     def score_resolved(
         candidate_id: str,
@@ -2198,6 +2415,28 @@ def run_seeded_local_search(
         )
         touched_for_alt: list[SearchWorkload] = []
         ref_eval_cur = ref_eval_holder[0] if ref_eval_holder else None
+
+        # Pre-dispatch touched compact workloads across the worker pool in parallel.
+        parallel_compact_results: dict[
+            str, tuple[list[tuple[int, int, int, int]], frozenset[int], int, int]
+        ] = {}
+        if not is_ref and worker_pool is not None:
+            compact_jobs: list[Any] = []
+            for wl in modeled_wls:
+                if (
+                    wl.workload_id in compact_meta_by_id
+                    and not changed_sels.isdisjoint(trace_selectors_by_wl[wl.workload_id])
+                ):
+                    compact_jobs.append(
+                        _build_compact_worker_args(
+                            wl.workload_id, resolved, compute_locality=True
+                        )
+                    )
+            if len(compact_jobs) >= 2:
+                for w_id, win_res, csets, w_lc_p, w_jd_p in worker_pool.map(
+                    _score_compact_wl_worker, compact_jobs
+                ):
+                    parallel_compact_results[w_id] = (win_res, csets, w_lc_p, w_jd_p)
 
         for wl in modeled_wls:
             cmeta = compact_meta_by_id.get(wl.workload_id)
@@ -2237,37 +2476,56 @@ def run_seeded_local_search(
             w_jd = 0
 
             if cmeta is not None:
-                for cwin in cmeta.windows:
-                    ref_st = ref_frame_replays[(wl.workload_id, cwin.frame)]
-                    if is_ref:
-                        cand_st = ref_st
-                        w_lc, w_jd = ref_locality[wl.workload_id]
-                    else:
-                        runs_arr = _load_compact_window_runs(cmeta, cwin)
-                        cand_st, win_lc, win_jd = _incremental_replay_compact_two_way(
-                            ref_st,
-                            runs_arr,
-                            cmeta.selectors,
-                            resolved.placement,
-                            changed_selectors=changed_sels,
-                            compute_locality=True,
+                if not is_ref and wl.workload_id in parallel_compact_results:
+                    win_res_list, par_csets, w_lc, w_jd = parallel_compact_results[wl.workload_id]
+                    w_conflicts.update(par_csets)
+                    win_by_frame = {cw.frame: cw for cw in cmeta.windows}
+                    for fr, rf_n, seq_n, nonseq_n in win_res_list:
+                        ref_st = ref_frame_replays[(wl.workload_id, fr)]
+                        w_refills += rf_n
+                        anchor_val = _workload_anchor_for_window(wl, win_by_frame[fr])
+                        deltas.append(
+                            lm.FrameRefillDelta(
+                                frame=fr,
+                                anchor_us=anchor_val,
+                                anchor_seq_refills=ref_st.sequential_refills,
+                                anchor_nonseq_refills=ref_st.nonsequential_refills,
+                                candidate_seq_refills=seq_n,
+                                candidate_nonseq_refills=nonseq_n,
+                            )
                         )
-                        del runs_arr
-                        w_lc += win_lc
-                        w_jd += win_jd
-                    w_conflicts.update(_conflicting_sets_from_replay(cand_st))
-                    w_refills += cand_st.refills
-                    anchor_val = _workload_anchor_for_window(wl, cwin)
-                    deltas.append(
-                        lm.FrameRefillDelta(
-                            frame=cwin.frame,
-                            anchor_us=anchor_val,
-                            anchor_seq_refills=ref_st.sequential_refills,
-                            anchor_nonseq_refills=ref_st.nonsequential_refills,
-                            candidate_seq_refills=cand_st.sequential_refills,
-                            candidate_nonseq_refills=cand_st.nonsequential_refills,
+                else:
+                    for cwin in cmeta.windows:
+                        ref_st = ref_frame_replays[(wl.workload_id, cwin.frame)]
+                        if is_ref:
+                            cand_st = ref_st
+                            w_lc, w_jd = ref_locality[wl.workload_id]
+                        else:
+                            runs_arr = _load_compact_window_runs(cmeta, cwin)
+                            cand_st, win_lc, win_jd = _incremental_replay_compact_two_way(
+                                ref_st,
+                                runs_arr,
+                                cmeta.selectors,
+                                resolved.placement,
+                                changed_selectors=changed_sels,
+                                compute_locality=True,
+                            )
+                            del runs_arr
+                            w_lc += win_lc
+                            w_jd += win_jd
+                        w_conflicts.update(_conflicting_sets_from_replay(cand_st))
+                        w_refills += cand_st.refills
+                        anchor_val = _workload_anchor_for_window(wl, cwin)
+                        deltas.append(
+                            lm.FrameRefillDelta(
+                                frame=cwin.frame,
+                                anchor_us=anchor_val,
+                                anchor_seq_refills=ref_st.sequential_refills,
+                                anchor_nonseq_refills=ref_st.nonsequential_refills,
+                                candidate_seq_refills=cand_st.sequential_refills,
+                                candidate_nonseq_refills=cand_st.nonsequential_refills,
+                            )
                         )
-                    )
                 tr_source = cmeta.trace_source
                 tr_unknowns = cmeta.unknowns
             else:
@@ -2819,143 +3077,211 @@ def run_seeded_local_search(
             and ref_state.key_by_selector[s] not in ref_state.gated
         )
 
-    for seed in seeds:
-        if budget_expired():
-            budget_hit = True
-            break
-        if not eligible_workloads:
-            break
-        rng = random.Random(seed)
-        current_active: ActiveIntervals = {}
-        current_eval = ref_eval
-        saturated_workloads: set[str] = set()
-
-        for step in range(budgets.max_steps_per_seed):
+    try:
+        for seed in seeds:
             if budget_expired():
                 budget_hit = True
                 break
-            targets = target_priority(current_eval, saturated_workloads)
-            if not targets:
+            if not eligible_workloads:
                 break
-            target_id = targets[step % len(targets)]
-            reopen_shared = (step % 4 == 3)
-            focus = focus_keys_for_target(target_id, current_eval, reopen_shared)
+            rng = random.Random(seed)
+            current_active: ActiveIntervals = {}
+            current_eval = ref_eval
+            saturated_workloads: set[str] = set()
+            stagnant_steps: Counter[str] = Counter()
 
-            neighbor_actives = propose_neighbor_moves(
-                ref_state,
-                current_active,
-                focus_keys=focus,
-                edge_weights=combined_edges,
-                rng=rng,
-                max_proposals=16 if not reopen_shared else 28,
-            )
-            if not neighbor_actives:
-                continue
-
-            best_step_cand: EvaluatedSearchCandidate | None = None
-            best_step_active: ActiveIntervals | None = None
-            best_step_rank_idx: int | None = None
-
-            for prop_active in neighbor_actives:
+            for step in range(budgets.max_steps_per_seed):
                 if budget_expired():
                     budget_hit = True
                     break
-                recipe = build_recipe_from_intervals(ref_state, prop_active)
-                if not recipe["intervals"]:
-                    continue
-                try:
-                    resolved = resolve_recipe_against_reference(ref_state, recipe)
-                except (hl.RecipeDrift, hl.LayoutError):
+                targets = target_priority(current_eval, saturated_workloads)
+                if not targets:
+                    break
+                target_id = targets[step % len(targets)]
+                reopen_shared = (step % 4 == 3)
+                focus = focus_keys_for_target(target_id, current_eval, reopen_shared)
+                target_conflicts = current_eval.conflicting_sets_by_workload.get(
+                    target_id, frozenset()
+                )
+                target_free = free_sets_by_wl.get(target_id, frozenset())
+
+                neighbor_actives = propose_neighbor_moves(
+                    ref_state,
+                    current_active,
+                    focus_keys=focus,
+                    edge_weights=combined_edges,
+                    rng=rng,
+                    max_proposals=16 if not reopen_shared else 28,
+                    conflicting_sets=target_conflicts,
+                    free_sets=target_free,
+                )
+                if not neighbor_actives:
+                    stagnant_steps[target_id] += 1
+                    if stagnant_steps[target_id] >= 2:
+                        saturated_workloads.add(target_id)
                     continue
 
-                existing = evaluated_by_canon.get(resolved.canonical_key)
-                if existing is not None:
-                    trial_eval = existing
-                else:
-                    t_c0 = time.monotonic()
-                    cand_id = f"cand_s{seed}_{len(evaluated_by_canon) + 1:03d}"
-                    trial_eval = score_resolved(cand_id, resolved)
-                    evaluated_by_canon[resolved.canonical_key] = trial_eval
-                    search_order_log.append(f"{cand_id}:{target_id}")
-                    _save_search_checkpoint()
-                    if progress_stream is not None:
-                        c_rank = lm.rank_candidates(
-                            [ref_eval.layout, trial_eval.layout],
-                            quarantined_workloads=quarantine_set,
-                            objective=objective,
-                        )
-                        c_item = next(
-                            r for r in c_rank.ranked if r.candidate_id == cand_id
-                        )
-                        touched_n = sum(
-                            1
-                            for wl in modeled_wls
-                            if not resolved.changed_selectors.isdisjoint(
-                                trace_selectors_by_wl[wl.workload_id]
-                            )
-                        )
+                # Resolve proposals up front; deduplicate against already-scored candidates.
+                resolved_batch: list[tuple[ActiveIntervals, ResolvedRecipe]] = []
+                seen_batch_keys: set[tuple[Any, ...]] = set()
+                for prop_active in neighbor_actives:
+                    recipe = build_recipe_from_intervals(ref_state, prop_active)
+                    if not recipe["intervals"]:
+                        continue
+                    try:
+                        resolved = resolve_recipe_against_reference(ref_state, recipe)
+                    except (hl.RecipeDrift, hl.LayoutError):
+                        continue
+                    if resolved.canonical_key in seen_batch_keys:
+                        continue
+                    seen_batch_keys.add(resolved.canonical_key)
+                    resolved_batch.append((prop_active, resolved))
+
+                if not resolved_batch:
+                    stagnant_steps[target_id] += 1
+                    if stagnant_steps[target_id] >= 2:
+                        saturated_workloads.add(target_id)
+                    continue
+
+                # Two-stage target-first screening for multi-workload runs (> 3 modeled workloads):
+                # quickly screen all proposals on `target_id` only, then run exact full-corpus
+                # scoring only on the top proposals that strictly reduce `target_id` refills.
+                to_score = resolved_batch
+                if len(modeled_wls) > 3:
+                    t_scr = time.monotonic()
+                    cur_target_refills = current_eval.total_refills_by_workload[target_id]
+                    new_items = [
+                        item for item in resolved_batch if item[1].canonical_key not in evaluated_by_canon
+                    ]
+                    screened_refills = _screen_target_refills(target_id, new_items)
+                    improving: list[tuple[int, ActiveIntervals, ResolvedRecipe]] = []
+                    for (pa, res), rf_val in zip(new_items, screened_refills, strict=True):
+                        if rf_val < cur_target_refills:
+                            improving.append((rf_val, pa, res))
+                    improving.sort(key=lambda t: t[0])
+                    if not improving:
+                        stagnant_steps[target_id] += 1
                         _log(
-                            f"[search {len(evaluated_by_canon)}/{budgets.max_candidates}] "
-                            f"{cand_id} target={target_id} touched={touched_n}/{len(modeled_wls)} "
-                            f"dt={time.monotonic() - t_c0:.1f}s "
-                            f"hval={c_item.headroom_value:.4f} "
-                            f"({c_item.headroom_value - ref_hval:+.4f}) "
-                            f"min_h={c_item.min_headroom_us:.1f}us adm={c_item.admissible}"
+                            f"[screen] s{seed} step={step} target={target_id} "
+                            f"0/{len(new_items)} improved in {time.monotonic() - t_scr:.1f}s "
+                            f"(stagnant={stagnant_steps[target_id]}/2)"
                         )
+                        if stagnant_steps[target_id] >= 2:
+                            saturated_workloads.add(target_id)
+                        continue
+                    _log(
+                        f"[screen] s{seed} step={step} target={target_id} "
+                        f"{len(improving)}/{len(new_items)} improved "
+                        f"(best -{cur_target_refills - improving[0][0]} refills) "
+                        f"in {time.monotonic() - t_scr:.1f}s"
+                    )
+                    to_score = [(pa, res) for _, pa, res in improving[:4]]
 
-                pool = (
-                    [ref_eval.layout, trial_eval.layout]
+                best_step_cand: EvaluatedSearchCandidate | None = None
+                best_step_active: ActiveIntervals | None = None
+                best_step_rank_idx: int | None = None
+
+                for prop_active, resolved in to_score:
+                    if budget_expired():
+                        budget_hit = True
+                        break
+
+                    existing = evaluated_by_canon.get(resolved.canonical_key)
+                    if existing is not None:
+                        trial_eval = existing
+                    else:
+                        t_c0 = time.monotonic()
+                        cand_id = f"cand_s{seed}_{len(evaluated_by_canon) + 1:03d}"
+                        trial_eval = score_resolved(cand_id, resolved)
+                        evaluated_by_canon[resolved.canonical_key] = trial_eval
+                        search_order_log.append(f"{cand_id}:{target_id}")
+                        _save_search_checkpoint()
+                        if progress_stream is not None:
+                            c_rank = lm.rank_candidates(
+                                [ref_eval.layout, trial_eval.layout],
+                                quarantined_workloads=quarantine_set,
+                                objective=objective,
+                            )
+                            c_item = next(
+                                r for r in c_rank.ranked if r.candidate_id == cand_id
+                            )
+                            touched_n = sum(
+                                1
+                                for wl in modeled_wls
+                                if not resolved.changed_selectors.isdisjoint(
+                                    trace_selectors_by_wl[wl.workload_id]
+                                )
+                            )
+                            _log(
+                                f"[search {len(evaluated_by_canon)}/{budgets.max_candidates}] "
+                                f"{cand_id} target={target_id} touched={touched_n}/{len(modeled_wls)} "
+                                f"dt={time.monotonic() - t_c0:.1f}s "
+                                f"hval={c_item.headroom_value:.4f} "
+                                f"({c_item.headroom_value - ref_hval:+.4f}) "
+                                f"min_h={c_item.min_headroom_us:.1f}us adm={c_item.admissible}"
+                            )
+
+                    pool = (
+                        [ref_eval.layout, trial_eval.layout]
+                        if current_eval.candidate_id == "reference"
+                        else [ref_eval.layout, current_eval.layout, trial_eval.layout]
+                    )
+                    step_rank = lm.rank_candidates(
+                        pool, quarantined_workloads=quarantine_set, objective=objective
+                    )
+                    order_ids = [item.candidate_id for item in step_rank.ranked]
+                    trial_pos = order_ids.index(trial_eval.candidate_id)
+                    if best_step_rank_idx is None or trial_pos < best_step_rank_idx:
+                        best_step_cand = trial_eval
+                        best_step_active = prop_active
+                        best_step_rank_idx = trial_pos
+
+                if best_step_cand is None or best_step_active is None:
+                    continue
+
+                cmp_pool = (
+                    [ref_eval.layout, best_step_cand.layout]
                     if current_eval.candidate_id == "reference"
-                    else [ref_eval.layout, current_eval.layout, trial_eval.layout]
+                    else [ref_eval.layout, current_eval.layout, best_step_cand.layout]
                 )
-                step_rank = lm.rank_candidates(
-                    pool, quarantined_workloads=quarantine_set, objective=objective
+                cmp_rank = lm.rank_candidates(
+                    cmp_pool, quarantined_workloads=quarantine_set, objective=objective
                 )
-                order_ids = [item.candidate_id for item in step_rank.ranked]
-                trial_pos = order_ids.index(trial_eval.candidate_id)
-                if best_step_rank_idx is None or trial_pos < best_step_rank_idx:
-                    best_step_cand = trial_eval
-                    best_step_active = prop_active
-                    best_step_rank_idx = trial_pos
+                ranked_by_id = {item.candidate_id: item for item in cmp_rank.ranked}
+                cur_r = ranked_by_id[current_eval.candidate_id]
+                nxt_r = ranked_by_id[best_step_cand.candidate_id]
+                order_ids = [item.candidate_id for item in cmp_rank.ranked]
 
-            if best_step_cand is None or best_step_active is None:
-                continue
-
-            cmp_pool = (
-                [ref_eval.layout, best_step_cand.layout]
-                if current_eval.candidate_id == "reference"
-                else [ref_eval.layout, current_eval.layout, best_step_cand.layout]
-            )
-            cmp_rank = lm.rank_candidates(
-                cmp_pool, quarantined_workloads=quarantine_set, objective=objective
-            )
-            ranked_by_id = {item.candidate_id: item for item in cmp_rank.ranked}
-            cur_r = ranked_by_id[current_eval.candidate_id]
-            nxt_r = ranked_by_id[best_step_cand.candidate_id]
-            order_ids = [item.candidate_id for item in cmp_rank.ranked]
-
-            accept = False
-            if order_ids.index(best_step_cand.candidate_id) < order_ids.index(current_eval.candidate_id):
-                accept = True
-            elif nxt_r.admissible and not nxt_r.held_for_direct_measurement and temperature_us > 0:
-                if objective == "headroom_value":
-                    scale_us = max(1_000.0, cur_r.min_headroom_us)
-                    loss_us = (cur_r.headroom_value - nxt_r.headroom_value) * scale_us
-                else:
-                    loss_us = cur_r.min_headroom_us - nxt_r.min_headroom_us
-                if loss_us >= 0 and rng.random() < math.exp(-loss_us / temperature_us):
+                accept = False
+                if order_ids.index(best_step_cand.candidate_id) < order_ids.index(current_eval.candidate_id):
                     accept = True
+                elif nxt_r.admissible and not nxt_r.held_for_direct_measurement and temperature_us > 0:
+                    if objective == "headroom_value":
+                        scale_us = max(1_000.0, cur_r.min_headroom_us)
+                        loss_us = (cur_r.headroom_value - nxt_r.headroom_value) * scale_us
+                    else:
+                        loss_us = cur_r.min_headroom_us - nxt_r.min_headroom_us
+                    if loss_us >= 0 and rng.random() < math.exp(-loss_us / temperature_us):
+                        accept = True
 
-            if accept:
-                current_active = best_step_active
-                current_eval = best_step_cand
-                rem_above_floor = max(
-                    0,
-                    current_eval.total_refills_by_workload[target_id]
-                    - floors[target_id].optimal_refills,
-                )
-                if rem_above_floor * upper_cost < min_gain_us:
-                    saturated_workloads.add(target_id)
+                if accept:
+                    current_active = best_step_active
+                    current_eval = best_step_cand
+                    stagnant_steps[target_id] = 0
+                    rem_above_floor = max(
+                        0,
+                        current_eval.total_refills_by_workload[target_id]
+                        - floors[target_id].optimal_refills,
+                    )
+                    if rem_above_floor * upper_cost < min_gain_us:
+                        saturated_workloads.add(target_id)
+                else:
+                    stagnant_steps[target_id] += 1
+                    if stagnant_steps[target_id] >= 2:
+                        saturated_workloads.add(target_id)
+    finally:
+        if worker_pool is not None:
+            worker_pool.shutdown(wait=True)
 
     all_evaluated = tuple(evaluated_by_canon.values())
     final_ranking = lm.rank_candidates(
@@ -3240,7 +3566,10 @@ def verify_relinked_finalist(
         )
 
     ref_placement = lm.placement_from_manifest(reference_manifest)
-    fin_placement = lm.placement_from_manifest(finalist_manifest)
+    fin_placement = {
+        **{k: v for k, v in ref_placement.items() if k.startswith("veneer:")},
+        **lm.placement_from_manifest(finalist_manifest),
+    }
     active_policy = model.replacement_policy if model.policy_measured else "lru"
     upper_cost = model.upper_refill_cost_us()
     quarantine_set = {str(w) for w in quarantined_workloads}

@@ -305,7 +305,7 @@ class PipelineConfig:
     dry_run: bool = False
     status_only: bool = False
     seeds: tuple[int, ...] = (1, 2, 3)
-    max_candidates: int = 64
+    max_candidates: int = 192
     time_limit_s: float | None = None
     min_gain_us: float = 250.0
     shortlist_size: int = 4
@@ -2384,6 +2384,7 @@ def run_pipeline(
                 trace_cache_dir=cache.root / "compact_traces",
                 progress_stream=out,
                 precomputed_floors=pre_floors,
+                workers=config.workers,
             )
             search_payload = {
                 "decision": search_res.decision,
@@ -3010,7 +3011,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
     parser.add_argument("--policy", type=Path, default=None)
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
-    parser.add_argument("--max-candidates", type=int, default=64)
+    parser.add_argument("--max-candidates", type=int, default=192)
     parser.add_argument("--time-limit", type=float, default=None)
     parser.add_argument("--min-gain-us", type=float, default=250.0)
     parser.add_argument("--shortlist-size", type=int, default=4)

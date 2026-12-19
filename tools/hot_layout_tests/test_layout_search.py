@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import random
 import struct
 import sys
 import tempfile
@@ -1165,6 +1166,38 @@ class FlashLayoutCliTests(unittest.TestCase):
         )
         self.assertGreaterEqual(len(res2.evaluated_candidates), len(res1.evaluated_candidates))
         self.assertEqual(res2.status, "shortlisted")
+
+    def test_move_quotas_allow_distant_swaps_and_conflict_coloring(self) -> None:
+        # 12 sections in hot + 4 in warm: Move 1 alone could generate >16 local swaps,
+        # so reserved quotas must still emit distant cross-zone swaps into free sets.
+        hot_names = [f"h{i}" for i in range(12)]
+        warm_names = [f"w{i}" for i in range(4)]
+        all_names = hot_names + warm_names
+        ref_state = ls.build_reference_zones(
+            zones={"hot": hot_names, "warm": warm_names, "cold": []},
+            sizes={name: 32 for name in all_names},
+            alignments={name: 32 for name in all_names},
+            gated=[],
+        )
+        h0_key = ref_state.key_by_selector["h0"]
+        h0_set = (ref_state.reference_placement["h0"][0] >> 5) & 511
+        w3_set = (ref_state.reference_placement["w3"][0] >> 5) & 511
+        props = ls.propose_neighbor_moves(
+            ref_state,
+            {},
+            focus_keys=frozenset({h0_key}),
+            rng=random.Random(7),
+            max_proposals=16,
+            conflicting_sets=frozenset({h0_set}),
+            free_sets=frozenset({w3_set}),
+        )
+        self.assertGreater(len(props), 4)
+        # At least one proposal must be a 2-slot distant swap touching warm.
+        has_cross_zone = any(
+            len(p) == 2 and any(slot[0] == "warm" for slot in p)
+            for p in props
+        )
+        self.assertTrue(has_cross_zone, "expected Move 2 distant cross-zone swap under quotas")
 
 
 if __name__ == "__main__":
