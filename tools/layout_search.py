@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import random
 import re
+import struct
 import tempfile
 import time
 from typing import Any
@@ -27,6 +28,7 @@ import armv7m_trace as at
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
+import layout_frontier
 import layout_replay
 import layout_model as lm
 import layout_qualify as lq
@@ -2132,6 +2134,11 @@ class SearchResult:
     incumbent_check: IncumbentCheckResult | None
     trial_record: lr.TrialRecord
 
+    @property
+    def frontier(self) -> dict[str, Any]:
+        """Return the measured trade-offs and fixed-mapping opportunities."""
+        return self.trial_record.static_checks.get("frontier", {})
+
 
 def _extract_trace_edges(
     ref_state: ReferenceState,
@@ -2315,16 +2322,60 @@ def _compact_lines(meta: CompactTraceMeta, window: CompactWindowMeta, placement:
     """Expand compact byte runs to physical line numbers for Belady replay."""
     runs = _load_compact_window_runs(meta, window)
     lines = array("I")
-    bases = [None if sel.startswith("itcm:") else placement[sel][0] for sel in meta.selectors]
-    for i in range(0, len(runs), 4):
-        base = bases[runs[i]]
-        if base is None or region_for_address(base) != "FLASH":
+    bases = [
+        None if sel.startswith("itcm:") or region_for_address(placement[sel][0]) != "FLASH"
+        else placement[sel][0]
+        for sel in meta.selectors
+    ]
+    spans = {}
+    for sid, offset, length, repeat in struct.iter_unpack("4I", runs):
+        base = bases[sid]
+        if base is None:
             continue
-        addr = base + runs[i + 1]
+        addr = base + offset
         first = addr >> 5
-        last = (addr + runs[i + 2] - 1) >> 5
-        lines.extend(array("I", range(first, last + 1)) * runs[i + 3])
+        last = (addr + length - 1) >> 5
+        if first == last and repeat == 1:
+            lines.append(first)
+        else:
+            key = first, last, repeat
+            block = spans.get(key)
+            if block is None:
+                block = array("I", range(first, last + 1)) * repeat
+                if len(block) <= 64 and len(spans) < 4096:
+                    spans[key] = block
+            lines.extend(block)
     return lines
+
+
+def _optimal_counts(args):
+    """Compute per-frame physical Belady floors for one workload and placement."""
+    wl, meta, placement, *cache = args
+    warm = _physical_warmup(wl, placement, *cache)
+    try:
+        import layout_native
+    except ImportError:
+        layout_native = None
+    counts = {}
+    for win in (meta or wl.trace).windows:
+        lines = (_compact_lines(meta, win, placement) if meta
+                 else lm.resolve_run_lines(win.runs, placement))
+        distinct = set(lines)
+        if len(distinct.union(warm)) <= lm.FULL_CACHE_LINES:
+            counts[win.frame] = len(distinct.difference(warm))
+        elif layout_native and layout_native.enabled():
+            counts[win.frame] = layout_native.belady(lines, warm)
+        else:
+            counts[win.frame] = lm._replay_belady_single_set(
+                lm.FULL_CACHE_LINES, warm, lines
+            ).count(False)
+    return counts
+
+
+def _required_assumptions(model: lr.ModelRecord) -> tuple[str, ...]:
+    """Enumerate every protected policy and incoming cache state."""
+    policies = (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
+    return tuple(f"{p}/{s}" for p in policies for s in lm.INITIAL_CACHE_STATES)
 
 
 def _baseline_worker(args):
@@ -2347,12 +2398,15 @@ def _baseline_worker(args):
 
 def _assumption_worker(args):
     """Compare all windows under each replacement policy and initial state."""
-    wl, meta, anchor, candidate, model, primary, cached, alternates = args
+    wl, meta, anchor, candidate, model, primary, cached, alternates, *cache = args
+    anchor_warm = _physical_warmup(wl, anchor, *cache)
+    candidate_warm = _physical_warmup(wl, candidate, *cache)
+    has_warmup = bool(anchor_warm or candidate_warm)
     calibrated = wl.calibrated if wl.calibrated is not None else model.calibrated
     policies = (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
     deltas = defaultdict(list)
     predictions = {}
-    if primary and not wl.warmup_lines:
+    if primary and not has_warmup:
         predictions[policies[0], "cold"] = predictions[policies[0], "warmup"] = primary
     for win in (meta or wl.trace).windows:
         runs = None
@@ -2360,12 +2414,12 @@ def _assumption_worker(args):
             for state in lm.INITIAL_CACHE_STATES:
                 if (policy, state) in predictions:
                     continue
-                if state == "warmup" and not wl.warmup_lines:
+                if state == "warmup" and not has_warmup:
                     deltas[policy, state].append(deltas[policy, "cold"][-1])
                     continue
-                options = dict(policy=policy, initial_state=state, warmup_lines=wl.warmup_lines)
-                def counts(pl):
+                def counts(pl, warm):
                     nonlocal runs
+                    options = dict(policy=policy, initial_state=state, warmup_lines=warm)
                     if runs is None:
                         runs = _load_compact_window_runs(meta, win) if meta else win.runs
                     replay = (layout_replay.replay(
@@ -2375,9 +2429,9 @@ def _assumption_worker(args):
 
                 key = policy, state, win.frame
                 if key not in cached:
-                    cached[key] = counts(anchor)
+                    cached[key] = counts(anchor, anchor_warm)
                 a = cached[key]
-                b = alternates.get(key) or counts(candidate)
+                b = alternates.get(key) or counts(candidate, candidate_warm)
                 deltas[policy, state].append(lm.FrameRefillDelta(
                     frame=win.frame, anchor_us=_workload_anchor_for_window(wl, win),
                     anchor_seq_refills=a[0],
@@ -2447,6 +2501,7 @@ def run_seeded_local_search(
     *,
     model: lr.ModelRecord,
     min_gain_us: float = 250.0,
+    minimum_margin_us: float | None = None,
     seeds: Sequence[int] = (1,),
     budgets: SearchBudgets = SearchBudgets(),
     incumbent_recipe: Mapping[str, Any] | None = None,
@@ -2801,6 +2856,8 @@ def run_seeded_local_search(
         return out_refills
 
     assumption_anchors = defaultdict(dict)
+    reference_assumptions = {}
+    required_assumptions = _required_assumptions(model)
 
     def score_resolved(
         candidate_id: str,
@@ -2825,9 +2882,6 @@ def run_seeded_local_search(
         moved_unknown: set[str] = set()
 
         effective_refill_calibrated = model.calibrated
-        need_alt_hold = candidate_id not in ("reference", "incumbent") and (
-            not model.policy_measured or not effective_refill_calibrated
-        )
         touched_for_alt: list[SearchWorkload] = []
         ref_eval_cur = ref_eval_holder[0] if ref_eval_holder else None
 
@@ -2862,7 +2916,10 @@ def run_seeded_local_search(
             if (not is_ref and candidate_id != "incumbent" and ref_eval_cur is not None
                     and changed_sels.isdisjoint(wl_sels)):
                 # No executed selector of this workload moved: exact reference reuse.
-                cand_evals[wl.workload_id] = ref_eval_cur.layout.workload_evaluations[wl.workload_id]
+                cand_evals[wl.workload_id] = replace(
+                    ref_eval_cur.layout.workload_evaluations[wl.workload_id],
+                    holds_under_alternatives=True,
+                )
                 total_refills[wl.workload_id] = ref_total_refills[wl.workload_id]
                 conflicting_sets_map[wl.workload_id] = ref_eval_cur.conflicting_sets_by_workload[
                     wl.workload_id
@@ -3024,51 +3081,45 @@ def run_seeded_local_search(
                 line_crossings=w_lc,
                 jump_distance=w_jd,
                 unknowns=tr_unknowns,
+                window_deltas=tuple(deltas),
+                frame_predictions_us=pred.frame_predictions_us,
             )
-            if need_alt_hold:
-                touched_for_alt.append(wl)
+            touched_for_alt.append(wl)
 
-        # Defer alternative-assumption replays to touched workloads only, and only
-        # when the candidate is otherwise admissible and beats reference.
-        if need_alt_hold and touched_for_alt and ref_eval_cur is not None:
-            prelim_layout = lm.CandidateLayout(
-                candidate_id=candidate_id,
-                workload_evaluations=cand_evals,
-                moved_bytes=resolved.moved_bytes,
-                padding_bytes=resolved.padding_bytes,
-                locality_cost=int(
-                    sum(ev.line_crossings + ev.jump_distance for ev in cand_evals.values())
-                ),
-                canonical_recipe_key=resolved.canonical_key,
+        if modeled_wls and (is_ref or all(
+            not lm._check_control_allowances(wid, ev, ev.anchor_peak_us, objective)
+            for wid, ev in cand_evals.items()
+        )):
+            jobs = [
+                (wl, compact_meta_by_id.get(wl.workload_id), anchor_placement,
+                 resolved.placement, model, primary_predictions[wl.workload_id],
+                 assumption_anchors[wl.workload_id], alternate_counts.get(wl.workload_id, {}),
+                 trace_cache_dir)
+                for wl in touched_for_alt
+            ]
+            results = worker_pool.map(_assumption_worker, jobs) if worker_pool else map(
+                _assumption_worker, jobs
             )
-            prelim_rank = lm.rank_candidates(
-                [ref_eval_cur.layout, prelim_layout],
-                quarantined_workloads=quarantine_set,
-                objective=objective,
+            by_workload = dict(reference_assumptions)
+            for wl, (predicted, cached) in zip(touched_for_alt, results, strict=True):
+                assumption_anchors[wl.workload_id] = cached
+                by_workload[wl.workload_id] = predicted
+            if is_ref:
+                reference_assumptions.update(by_workload)
+            predictions = defaultdict(dict)
+            for wid, alternatives in by_workload.items():
+                for key, value in alternatives.items():
+                    predictions[key][wid] = value
+                cand_evals[wid] = replace(cand_evals[wid], assumption_peaks_us={
+                    f"{p}/{state}": pred.predicted_peak_u_us
+                    for (p, state), pred in alternatives.items()
+                })
+            hold_report = lm.check_assumption_predictions(
+                predictions, wl_by_id, objective=objective
             )
-            prelim_ids = [r.candidate_id for r in prelim_rank.ranked]
-            prelim_cand = next(r for r in prelim_rank.ranked if r.candidate_id == candidate_id)
-            if prelim_cand.admissible and prelim_ids.index(candidate_id) < prelim_ids.index("reference"):
-                jobs = [
-                    (wl, compact_meta_by_id.get(wl.workload_id), anchor_placement,
-                     resolved.placement, model, primary_predictions.get(wl.workload_id),
-                     assumption_anchors[wl.workload_id], alternate_counts.get(wl.workload_id, {}))
-                    for wl in modeled_wls
-                ]
-                results = worker_pool.map(_assumption_worker, jobs) if worker_pool else map(
-                    _assumption_worker, jobs
-                )
-                predictions = defaultdict(dict)
-                for wl, (predicted, cached) in zip(modeled_wls, results, strict=True):
-                    assumption_anchors[wl.workload_id] = cached
-                    for key, pred_alt in predicted.items():
-                        predictions[key][wl.workload_id] = pred_alt
-                hold_report = lm.check_assumption_predictions(
-                    predictions, wl_by_id, objective=objective
-                )
-                if not hold_report.holds:
-                    for w_id, ev in list(cand_evals.items()):
-                        cand_evals[w_id] = replace(ev, holds_under_alternatives=False)
+            if not hold_report.holds:
+                for w_id, ev in list(cand_evals.items()):
+                    cand_evals[w_id] = replace(ev, holds_under_alternatives=False)
 
         for wl in unknown_wls:
             w_sels = {
@@ -3136,6 +3187,7 @@ def run_seeded_local_search(
     from layout_telemetry import CandidateLog
 
     checkpoint_key = lc.digest({
+        "minimum_margin_us": minimum_margin_us,
         **solver_identity(solver), "flash_bytes": flash_bytes, "floors": precomputed_floors,
         "version": version, "solver": solver, "model": model, "anchor": anchor_placement,
         "manifest": manifest_sha256, "hex": hex_sha256, "padding": max_added_padding_bytes,
@@ -3159,7 +3211,8 @@ def run_seeded_local_search(
     journal.complete("reference", ref_eval)
     ref_eval_holder.append(ref_eval)
     ref_rank_single = lm.rank_candidates(
-        [ref_eval.layout], quarantined_workloads=quarantine_set, objective=objective
+        [ref_eval.layout], quarantined_workloads=quarantine_set, objective=objective,
+        minimum_margin_us=minimum_margin_us, required_assumptions=required_assumptions,
     )
     ref_hval = ref_rank_single.ranked[0].headroom_value if ref_rank_single.ranked else 0.0
     ref_min_h = ref_rank_single.ranked[0].min_headroom_us if ref_rank_single.ranked else 0.0
@@ -3266,6 +3319,9 @@ def run_seeded_local_search(
                 "line_crossings": ev.line_crossings,
                 "jump_distance": ev.jump_distance,
                 "unknowns": list(ev.unknowns),
+                "assumption_peaks_us": dict(ev.assumption_peaks_us),
+                "window_deltas": [vars(delta) for delta in ev.window_deltas],
+                "frame_predictions_us": list(ev.frame_predictions_us),
             }
         return {
             "candidate_id": cand.candidate_id,
@@ -3354,6 +3410,9 @@ def run_seeded_local_search(
                             line_crossings=int(evd.get("line_crossings", 0)),
                             jump_distance=int(evd.get("jump_distance", 0)),
                             unknowns=tuple(str(u) for u in evd.get("unknowns", ())),
+                            assumption_peaks_us=dict(evd["assumption_peaks_us"]),
+                            window_deltas=tuple(lm.FrameRefillDelta(**d) for d in evd["window_deltas"]),
+                            frame_predictions_us=tuple(evd["frame_predictions_us"]),
                         )
                     lay = lm.CandidateLayout(
                         candidate_id=str(entry["candidate_id"]),
@@ -3496,15 +3555,63 @@ def run_seeded_local_search(
                 return cid
             seq += 1
 
+    floor_cache = {}
+
+    def exact_layout(layout: lm.CandidateLayout) -> lm.CandidateLayout:
+        """Resolve physical OPT only for tied or reported candidates."""
+        scored = (ref_eval if layout.candidate_id == "reference"
+                  else evaluated_by_canon[layout.canonical_recipe_key])
+        placement = scored.resolved.placement
+        keys = {}
+        jobs = []
+        missing = []
+        for wid, wl in wl_by_id.items():
+            subset = {sel: placement[sel] for sel in trace_selectors_by_wl[wid] if sel in placement}
+            if getattr(wl, "warmup_runs", ()) or getattr(wl, "warmup_path", None):
+                subset = placement
+            key = wid, tuple(sorted(subset.items()))
+            keys[wid] = key
+            if key not in floor_cache:
+                jobs.append((wl, compact_meta_by_id.get(wid), subset, trace_cache_dir))
+                missing.append(key)
+        results = worker_pool.map(_optimal_counts, jobs) if worker_pool else map(_optimal_counts, jobs)
+        floor_cache.update(zip(missing, results, strict=True))
+        evaluations = dict(layout.workload_evaluations)
+        for wid, key in keys.items():
+            ev = evaluations[wid]
+            counts = floor_cache[key]
+            if len(counts) != len(ev.window_deltas):
+                raise ValueError(f"{wid}: incomplete physical replay")
+            gaps = tuple(
+                max(0, d.candidate_seq_refills + d.candidate_nonseq_refills - counts[d.frame])
+                for d in ev.window_deltas
+            )
+            evaluations[wid] = replace(ev, window_refill_gaps=gaps)
+        return replace(layout, workload_evaluations=evaluations)
+
+    def rank_pool(layouts: Sequence[lm.CandidateLayout], *, margin=minimum_margin_us):
+        """Resolve exact objective ties before byte and locality costs."""
+        options = dict(
+            quarantined_workloads=quarantine_set, objective=objective,
+            minimum_margin_us=margin, required_assumptions=required_assumptions,
+        )
+        initial = lm.rank_candidates(layouts, **options)
+        groups = defaultdict(list)
+        for row in initial.ranked:
+            if row.admissible and not row.held_for_direct_measurement:
+                groups[row.objective_pair(objective)].append(row.candidate_id)
+        tied = {cid for ids in groups.values() if len(ids) > 1 for cid in ids}
+        if not tied:
+            return initial
+        return lm.rank_candidates(
+            [exact_layout(c) if c.candidate_id in tied else c for c in layouts], **options
+        )
+
     # Build diverse warm-start states from any retained admissible checkpoint candidates
     # that already beat reference, so resumed/pruned runs stack multi-effect gains on top.
     warm_starts: list[tuple[EvaluatedSearchCandidate, ActiveIntervals]] = []
     if evaluated_by_canon:
-        init_rank = lm.rank_candidates(
-            [ref_eval.layout, *(c.layout for c in evaluated_by_canon.values())],
-            quarantined_workloads=quarantine_set,
-            objective=objective,
-        )
+        init_rank = rank_pool([ref_eval.layout, *(c.layout for c in evaluated_by_canon.values())])
         init_ids = [item.candidate_id for item in init_rank.ranked]
         ref_pos_init = init_ids.index("reference")
         by_id_init = {c.candidate_id: c for c in evaluated_by_canon.values()}
@@ -3700,10 +3807,7 @@ def run_seeded_local_search(
 
         def archive_ranking():
             """Rank exact replays including the incumbent independently of surrogate order."""
-            return lm.rank_candidates(
-                [ref_eval.layout, *(c.layout for c in evaluated_by_canon.values())],
-                quarantined_workloads=quarantine_set, objective=objective,
-            )
+            return rank_pool([ref_eval.layout, *(c.layout for c in evaluated_by_canon.values())])
 
         def correction(repairs, anchor, repaired):
             """Refresh only windows whose residuals justify sampling the reuse tail."""
@@ -3983,11 +4087,7 @@ def run_seeded_local_search(
                         search_order_log.append(f"{cand_id}:{target_id}")
                         _save_search_checkpoint()
                         if progress_stream is not None:
-                            c_rank = lm.rank_candidates(
-                                [ref_eval.layout, trial_eval.layout],
-                                quarantined_workloads=quarantine_set,
-                                objective=objective,
-                            )
+                            c_rank = rank_pool([ref_eval.layout, trial_eval.layout])
                             c_item = next(
                                 r for r in c_rank.ranked if r.candidate_id == cand_id
                             )
@@ -4012,9 +4112,7 @@ def run_seeded_local_search(
                         if current_eval.candidate_id == "reference"
                         else [ref_eval.layout, current_eval.layout, trial_eval.layout]
                     )
-                    step_rank = lm.rank_candidates(
-                        pool, quarantined_workloads=quarantine_set, objective=objective
-                    )
+                    step_rank = rank_pool(pool)
                     order_ids = [item.candidate_id for item in step_rank.ranked]
                     trial_pos = order_ids.index(trial_eval.candidate_id)
                     if best_step_rank_idx is None or trial_pos < best_step_rank_idx:
@@ -4030,9 +4128,7 @@ def run_seeded_local_search(
                     if current_eval.candidate_id == "reference"
                     else [ref_eval.layout, current_eval.layout, best_step_cand.layout]
                 )
-                cmp_rank = lm.rank_candidates(
-                    cmp_pool, quarantined_workloads=quarantine_set, objective=objective
-                )
+                cmp_rank = rank_pool(cmp_pool)
                 ranked_by_id = {item.candidate_id: item for item in cmp_rank.ranked}
                 cur_r = ranked_by_id[current_eval.candidate_id]
                 nxt_r = ranked_by_id[best_step_cand.candidate_id]
@@ -4065,54 +4161,66 @@ def run_seeded_local_search(
                     stagnant_steps[target_id] += 1
                     if stagnant_steps[target_id] >= 2:
                         saturated_workloads.add(target_id)
+        all_evaluated = tuple(evaluated_by_canon.values())
+        layouts = [ref_eval.layout, *(item.layout for item in all_evaluated)]
+        unconstrained = rank_pool(layouts, margin=None)
+        frontier = layout_frontier.frontier_report(unconstrained, minimum_margin_us=minimum_margin_us)
+        final_ranking = unconstrained if minimum_margin_us is None else rank_pool(layouts)
+        eval_by_id = {item.candidate_id: item for item in all_evaluated}
+        ranked_ids = [item.candidate_id for item in final_ranking.ranked]
+        ref_rank_pos = min(ranked_ids.index(name) for name in ("reference", "incumbent") if name in ranked_ids)
+
+        beating_ref = [
+            eval_by_id[item.candidate_id]
+            for idx, item in enumerate(final_ranking.ranked)
+            if idx < ref_rank_pos
+            and item.candidate_id != "reference"
+            and item.admissible
+            and not item.held_for_direct_measurement
+        ]
+        held_evals = tuple(
+            eval_by_id[item.candidate_id]
+            for item in final_ranking.ranked
+            if item.candidate_id != "reference" and item.held_for_direct_measurement
+        )
+
+        shortlist_list: list[EvaluatedSearchCandidate] = []
+        covered_intervals: set[tuple[str, tuple[str, ...]]] = set()
+        deferred: list[EvaluatedSearchCandidate] = []
+        for cand in beating_ref:
+            if len(shortlist_list) >= shortlist_size:
+                break
+            if cand.resolved.recipe.get("schema") == 2:
+                if _is_diverse(cand.resolved, shortlist_list, active_selectors):
+                    shortlist_list.append(cand)
+            elif not (cand.changed_interval_signature <= covered_intervals):
+                shortlist_list.append(cand)
+                covered_intervals.update(cand.changed_interval_signature)
+            else:
+                deferred.append(cand)
+        for cand in deferred:
+            if len(shortlist_list) >= shortlist_size:
+                break
+            shortlist_list.append(cand)
+
+        opportunities = {}
+        baselines = [ref_eval] + ([eval_by_id["incumbent"]] if "incumbent" in eval_by_id else [])
+        for candidate in [*baselines, *shortlist_list]:
+            exact = exact_layout(candidate.layout)
+            opportunities[candidate.candidate_id] = {
+                wid: layout_frontier.opportunity(
+                    exact.workload_evaluations[wid], wl.untraced_anchor_peak_us, model
+                ) for wid, wl in wl_by_id.items()
+            }
+        frontier["opportunities"] = opportunities
+        frontier["required_assumptions"] = list(required_assumptions)
+        frontier["residual_weights"] = {
+            wid: lm.residual_weight(ref_eval.layout.workload_evaluations[wid].anchor_peak_us)
+            for wid in wl_by_id
+        }
     finally:
         if worker_pool is not None:
             worker_pool.shutdown(wait=True)
-
-    all_evaluated = tuple(evaluated_by_canon.values())
-    final_ranking = lm.rank_candidates(
-        [ref_eval.layout, *(item.layout for item in all_evaluated)],
-        quarantined_workloads=quarantine_set,
-        objective=objective,
-    )
-
-    eval_by_id = {item.candidate_id: item for item in all_evaluated}
-    ranked_ids = [item.candidate_id for item in final_ranking.ranked]
-    ref_rank_pos = min(ranked_ids.index(name) for name in ("reference", "incumbent") if name in ranked_ids)
-
-    beating_ref = [
-        eval_by_id[item.candidate_id]
-        for idx, item in enumerate(final_ranking.ranked)
-        if idx < ref_rank_pos
-        and item.candidate_id != "reference"
-        and item.admissible
-        and not item.held_for_direct_measurement
-    ]
-    held_evals = tuple(
-        eval_by_id[item.candidate_id]
-        for item in final_ranking.ranked
-        if item.candidate_id != "reference" and item.held_for_direct_measurement
-    )
-
-    shortlist_list: list[EvaluatedSearchCandidate] = []
-    covered_intervals: set[tuple[str, tuple[str, ...]]] = set()
-    deferred: list[EvaluatedSearchCandidate] = []
-    for cand in beating_ref:
-        if len(shortlist_list) >= shortlist_size:
-            break
-        if cand.resolved.recipe.get("schema") == 2:
-            if _is_diverse(cand.resolved, shortlist_list, active_selectors):
-                shortlist_list.append(cand)
-        elif not (cand.changed_interval_signature <= covered_intervals):
-            shortlist_list.append(cand)
-            covered_intervals.update(cand.changed_interval_signature)
-        else:
-            deferred.append(cand)
-    for cand in deferred:
-        if len(shortlist_list) >= shortlist_size:
-            break
-        shortlist_list.append(cand)
-
     # Compute §6 Wider moves diagnostic across reference and admissible Schema 1 candidates.
     admissible_pool = [
         ref_eval,
@@ -4211,6 +4319,7 @@ def run_seeded_local_search(
         solver_version=version,
         solver_status=status,
         static_checks={
+            "frontier": frontier,
             "checked_candidates": len(all_evaluated),
             "shortlisted_candidates": len(shortlist_list),
             "held_candidates": len(held_evals),
@@ -4324,7 +4433,7 @@ def _relink_manifest_issues(manifest: Mapping[str, Any], placement: lm.Placement
     return issues
 
 
-def _relink_warmup(
+def _physical_warmup(
     wl: SearchWorkload, placement: lm.Placement, trace_cache_dir: Path | None = None,
 ) -> tuple[int, ...]:
     """Resolve predecessor instructions in the same image as the live trace."""
@@ -4371,6 +4480,7 @@ def verify_relinked_finalist(
     quarantined_workloads: Iterable[str] = (),
     trace_cache_dir: Path | None = None,
     objective: str = "max_min",
+    minimum_margin_us: float | None = None,
 ) -> FinalistRelinkVerification:
     """Verify a relinked finalist built from identical objects and recompute scores and floors."""
     reasons: list[str] = []
@@ -4505,6 +4615,9 @@ def verify_relinked_finalist(
 
     ref_evals: dict[str, lm.WorkloadEvaluation] = {}
     fin_evals: dict[str, lm.WorkloadEvaluation] = {}
+    alternative_predictions = defaultdict(dict)
+    protected = {}
+    reference_jobs = {}
     recomputed_floors: dict[str, lm.WorkloadFloor] = {}
     affected_effects = set(audit_diff.get("affected", ()))
     full_roster_required = lq.audit_requires_full_roster(audit_diff)
@@ -4594,8 +4707,8 @@ def verify_relinked_finalist(
         window_floors = []
         distinct = set()
         try:
-            ref_warmup = _relink_warmup(wl, ref_placement, trace_cache_dir)
-            fin_warmup = _relink_warmup(wl, fin_placement, trace_cache_dir)
+            ref_warmup = _physical_warmup(wl, ref_placement, trace_cache_dir)
+            fin_warmup = _physical_warmup(wl, fin_placement, trace_cache_dir)
         except (OSError, KeyError, ValueError) as exc:
             return FinalistRelinkVerification(
                 False, candidate_id, (f"{wl.workload_id}: invalid predecessor ({exc})",),
@@ -4658,25 +4771,69 @@ def verify_relinked_finalist(
             trace_source=tr_src,
             affected=wl_affected,
         )
+        protected[wl.workload_id] = wl
+        reference_jobs[wl.workload_id] = (wl, cmeta, ref_placement, trace_cache_dir)
+        alternatives, _ = _assumption_worker((
+            wl, cmeta, ref_placement, fin_placement, model, f_pred, {}, {}, trace_cache_dir,
+        ))
+        for key, pred in alternatives.items():
+            alternative_predictions[key][wl.workload_id] = pred
+        ref_evals[wl.workload_id] = replace(
+            ref_evals[wl.workload_id],
+            window_deltas=tuple(ref_deltas),
+            assumption_peaks_us=dict.fromkeys(_required_assumptions(model), r_pred.anchor_peak_us),
+        )
+        fin_evals[wl.workload_id] = replace(
+            fin_evals[wl.workload_id],
+            window_deltas=tuple(fin_deltas),
+            window_refill_gaps=tuple(fl.refills_above_floor for fl in window_floors),
+            assumption_peaks_us={
+                f"{p}/{state}": pred.predicted_peak_u_us
+                for (p, state), pred in alternatives.items()
+            },
+        )
+
+    if alternative_predictions:
+        report = lm.check_assumption_predictions(alternative_predictions, protected, objective=objective)
+        reasons.extend(report.failing_assumptions)
+        if not report.holds:
+            for wid in protected:
+                fin_evals[wid] = replace(fin_evals[wid], holds_under_alternatives=False)
 
     moved_bytes = sum(
         int(fin_inputs[sel]["size"])
         for sel in fin_inputs
         if fin_inputs[sel].get("address") != ref_inputs[sel].get("address")
     )
-    ranking = lm.rank_candidates(
-        [
-            lm.CandidateLayout("reference", ref_evals),
-            lm.CandidateLayout(
-                candidate_id,
-                fin_evals,
-                moved_bytes=moved_bytes,
-                moved_unknown_workloads=tuple(sorted(unknown_required_ids)),
-            ),
-        ],
-        quarantined_workloads=quarantine_set,
-        objective=objective,
-    )
+    def relink_ranking() -> lm.RankingReport:
+        return lm.rank_candidates(
+            [
+                lm.CandidateLayout("reference", ref_evals),
+                lm.CandidateLayout(
+                    candidate_id,
+                    fin_evals,
+                    moved_bytes=moved_bytes,
+                    moved_unknown_workloads=tuple(sorted(unknown_required_ids)),
+                ),
+            ],
+            quarantined_workloads=quarantine_set,
+            objective=objective,
+            minimum_margin_us=minimum_margin_us,
+            required_assumptions=_required_assumptions(model),
+        )
+
+    ranking = relink_ranking()
+    if (len(ranking.ranked) == 2
+            and all(r.admissible and not r.held_for_direct_measurement for r in ranking.ranked)
+            and len({r.objective_pair(objective) for r in ranking.ranked}) == 1):
+        for wid, job in reference_jobs.items():
+            counts = _optimal_counts(job)
+            ev = ref_evals[wid]
+            ref_evals[wid] = replace(ev, window_refill_gaps=tuple(
+                max(0, d.anchor_seq_refills + d.anchor_nonseq_refills - counts[d.frame])
+                for d in ev.window_deltas
+            ))
+        ranking = relink_ranking()
 
     fin_ranked = next(
         (item for item in ranking.ranked if item.candidate_id == candidate_id),

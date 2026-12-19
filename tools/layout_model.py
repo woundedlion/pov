@@ -105,6 +105,7 @@ __all__ = [
     "predict_workload_headroom",
     "quarantine_falsified_workloads",
     "rank_candidates",
+    "residual_weight",
     "replay_cache",
     "resolve_run_lines",
     "resolve_span_lines",
@@ -2144,8 +2145,20 @@ class WorkloadEvaluation:
     line_crossings: int | float = 0
     jump_distance: int | float = 0
     unknowns: tuple[str, ...] = ()
+    assumption_peaks_us: Mapping[str, float] = field(default_factory=dict)
+    window_refill_gaps: tuple[int, ...] = ()
+    window_deltas: tuple[FrameRefillDelta, ...] = ()
+    frame_predictions_us: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
+        if any(not math.isfinite(v) or v < 0 for v in self.assumption_peaks_us.values()):
+            raise ValueError("assumption peaks must be finite and non-negative")
+        if any(not isinstance(g, int) or g < 0 for g in self.window_refill_gaps):
+            raise ValueError("window gaps must be non-negative refill counts")
+        if self.window_refill_gaps and self.window_deltas and (
+            len(self.window_refill_gaps) != len(self.window_deltas)
+        ):
+            raise ValueError("incomplete per-window gaps")
         if self.evidence_level not in EVIDENCE_LEVELS:
             raise ValueError(
                 f"invalid evidence_level {self.evidence_level!r}; expected one of {EVIDENCE_LEVELS}"
@@ -2199,6 +2212,7 @@ class WorkloadEvaluation:
             touches_shared_line=touches_shared_line,
             holds_under_alternatives=holds_under_alternatives,
             untraced_frames_unverified=prediction.untraced_frames_unverified,
+            frame_predictions_us=prediction.frame_predictions_us,
         )
 
 
@@ -2251,6 +2265,19 @@ class RankedCandidate:
     locality_cost: int = 0
     canonical_recipe_key: tuple[Any, ...] = ()
     headroom_value: float = 0.0
+    weighted_residual: float | None = None
+    worst_margin_us: float | None = None
+    limiting_workload: str | None = None
+    limiting_assumption: str | None = None
+    meets_margin: bool = True
+
+    def objective_pair(self, objective: str) -> tuple[float, float]:
+        """Return the two full-precision headroom statistics in descending priority."""
+        if objective == "headroom_value":
+            return self.headroom_value, self.min_headroom_us
+        if objective == "max_min":
+            return self.min_headroom_us, self.bottom_three_mean_headroom_us
+        raise ValueError(f"unsupported objective {objective!r}")
 
 
 @dataclass(frozen=True)
@@ -2344,13 +2371,25 @@ def _check_control_allowances(
     return violations
 
 
+def residual_weight(incumbent_peak_us: float) -> float:
+    """Freeze residual costs at the incumbent's marginal log-headroom value."""
+    return 1.0 / max(1.0, QUALIFICATION_LIMIT_US - incumbent_peak_us)
+
+
 def rank_candidates(
     candidates: Sequence[CandidateLayout],
     *,
     quarantined_workloads: Iterable[str] = (),
     objective: str = "max_min",
+    minimum_margin_us: float | None = None,
+    required_assumptions: Iterable[str] = (),
 ) -> RankingReport:
     """Rank comparable candidates by admissibility and predicted headroom objective."""
+    if minimum_margin_us is not None and (
+        not math.isfinite(minimum_margin_us) or minimum_margin_us < 0
+    ):
+        raise ValueError("minimum_margin_us must be finite and non-negative")
+    required = set(required_assumptions)
     if objective not in OBJECTIVES:
         raise ValueError(f"unsupported objective {objective!r}; expected one of {OBJECTIVES}")
     seen_ids: set[str] = set()
@@ -2505,6 +2544,11 @@ def rank_candidates(
 
     all_provisional: set[str] = set()
     ranked_entries: list[tuple[tuple[Any, ...], RankedCandidate]] = []
+    weights = {}
+    for workload in modeled_workloads:
+        anchor = reference.workload_evaluations[workload].anchor_peak_us
+        peak = ref_peaks[workload] if anchor is None else anchor
+        weights[workload] = residual_weight(peak)
 
     for cand in comparable:
         u_by_w: dict[str, float] = {}
@@ -2512,6 +2556,9 @@ def rank_candidates(
         cand_provisional: list[str] = []
         cand_untraced: list[str] = []
         violations: list[str] = []
+        margins = []
+        residuals = []
+        incomplete = False
 
         for workload in modeled_workloads:
             ev = cand.workload_evaluations[workload]
@@ -2519,6 +2566,18 @@ def rank_candidates(
             u_val = float(ev.predicted_peak_u_us)
             u_by_w[workload] = u_val
             headroom_by_w[workload] = QUALIFICATION_LIMIT_US - u_val
+            margins.append((headroom_by_w[workload], workload, "primary"))
+            margins.extend(
+                (QUALIFICATION_LIMIT_US - peak, workload, name)
+                for name, peak in ev.assumption_peaks_us.items()
+            )
+            missing = required.difference(ev.assumption_peaks_us)
+            if missing:
+                incomplete = True
+                violations.append(f"{workload}: missing assumptions {sorted(missing)}")
+            gaps = ev.window_refill_gaps
+            if gaps:
+                residuals.append(weights[workload] * (sum(gaps) / len(gaps)))
             if ev.provisional:
                 cand_provisional.append(workload)
                 all_provisional.add(workload)
@@ -2533,6 +2592,13 @@ def rank_candidates(
         max_u = max(u_by_w.values())
         req_direct = required_by_cand[cand.candidate_id]
         is_held = bool(req_direct) and cand.candidate_id != "reference"
+        worst, limiting, assumption = min(margins)
+        meets_margin = minimum_margin_us is None or (
+            not incomplete and worst >= minimum_margin_us
+        )
+        if not meets_margin:
+            violations.append(f"{limiting}: required minimum margin {minimum_margin_us} us not met")
+        residual = math.fsum(residuals) if len(residuals) == len(modeled_workloads) else None
         is_admissible = not violations
 
         entry = RankedCandidate(
@@ -2553,15 +2619,15 @@ def rank_candidates(
             locality_cost=cand.locality_cost,
             canonical_recipe_key=cand.canonical_recipe_key,
             headroom_value=h_val,
+            weighted_residual=residual,
+            worst_margin_us=None if incomplete else worst,
+            limiting_workload=None if incomplete else limiting,
+            limiting_assumption=None if incomplete else assumption,
+            meets_margin=meets_margin,
         )
-        if objective == "headroom_value":
-            primary_key: tuple[float, float] = (-h_val, -min_headroom)
-        else:
-            primary_key = (-min_headroom, -bottom3_mean)
-        sort_key = (
-            not is_admissible,
-            is_held,
-            *primary_key,
+        first, second = entry.objective_pair(objective)
+        tier = (not is_admissible, is_held, -first, -second)
+        costs = (
             cand.moved_bytes,
             cand.padding_bytes,
             cand.locality_cost,
@@ -2569,9 +2635,15 @@ def rank_candidates(
             cand.candidate_id != "reference",
             cand.candidate_id,
         )
-        ranked_entries.append((sort_key, entry))
+        ranked_entries.append(((tier, costs), entry))
 
-    ranked_entries.sort(key=lambda pair: pair[0])
+    incomplete_ties = {tier for (tier, _), entry in ranked_entries if entry.weighted_residual is None}
+
+    def ranking_key(pair):
+        (tier, costs), entry = pair
+        return tier, 0.0 if tier in incomplete_ties else entry.weighted_residual, costs
+
+    ranked_entries.sort(key=ranking_key)
     ordered_ranked = tuple(pair[1] for pair in ranked_entries)
     held_candidates = tuple(
         item.candidate_id for item in ordered_ranked if item.held_for_direct_measurement

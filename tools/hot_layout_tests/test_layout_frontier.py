@@ -1,0 +1,175 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Physical refill opportunity, objective ties and protected-margin selection."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+import itertools
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_frontier as lf
+import layout_model as lm
+import layout_records as lr
+import layout_search as ls
+
+
+def _evaluation(peak, gaps, *, adverse=None, anchor=59958.0):
+    return lm.WorkloadEvaluation(
+        "ordered", predicted_peak_u_us=peak, anchor_peak_us=anchor,
+        window_refill_gaps=gaps,
+        assumption_peaks_us={"rr/adversarial": peak if adverse is None else adverse},
+    )
+
+
+def _trace(runs):
+    return lr.TraceRecord(
+        diagnostic_image_sha256="diag" * 16, workload_id="x", evidence_level="ordered",
+        sampling_method="armv7em_emulator", lost_events=lr.LostEvents(), rate_hz=None,
+        symbols=("x",), spans=tuple(lr.InstructionSpan(r.selector, 0, r.length, r.diagnostic_address)
+                                    for r in runs),
+        device_validated=True, has_device_observation=True, trace_source="armv7em_emulator",
+        windows=(lr.FrameTraceWindow(frame=2, runs=runs, anchor_us=59958),),
+    )
+
+
+class RankTests(unittest.TestCase):
+    def test_ties_use_frozen_means_across_schemas_and_objectives(self):
+        reference = lm.CandidateLayout("reference", {
+            "x": _evaluation(59958, (1, 1)), "y": _evaluation(50000, (0,), anchor=50000),
+        })
+        fewer = lm.CandidateLayout("fewer", {
+            "x": _evaluation(59958, (0, 0, 0, 0)), "y": _evaluation(50000, (100,), anchor=50000),
+        }, moved_bytes=200, canonical_recipe_key=(2, "a"))
+        more = replace(reference, candidate_id="more", canonical_recipe_key=(1, 1))
+        for order, objective in itertools.product(itertools.permutations([reference, fewer, more]), lm.OBJECTIVES):
+            ranked = lm.rank_candidates(order, objective=objective).ranked
+            self.assertEqual([r.candidate_id for r in ranked], ["fewer", "reference", "more"])
+            self.assertEqual(ranked[0].weighted_residual, 0.01)
+            self.assertEqual(ranked[1].weighted_residual, 1 / 42)
+        partial = replace(reference, workload_evaluations={
+            **reference.workload_evaluations, "x": _evaluation(59958, ()),
+        })
+        self.assertEqual(lm.rank_candidates([partial, fewer]).ranked[0].candidate_id, "reference")
+
+    def test_secondary_objective_controls_and_holds_take_precedence(self):
+        reference = lm.CandidateLayout("reference", {
+            "x": _evaluation(59958, (0,)), "y": _evaluation(50000, (0,), anchor=50000),
+            "z": lm.WorkloadEvaluation("missing"),
+        })
+        better = replace(reference, candidate_id="better", workload_evaluations={
+            **reference.workload_evaluations, "y": _evaluation(49999.999999, (200,), anchor=50000),
+        })
+        held = replace(better, candidate_id="held", moved_unknown_workloads=("z",))
+        failed = replace(better, candidate_id="over", workload_evaluations={
+            **better.workload_evaluations, "x": _evaluation(60000, (0,)),
+        })
+        for objective in lm.OBJECTIVES:
+            ranking = lm.rank_candidates([reference, better, held, failed], objective=objective)
+            self.assertEqual(ranking.ranked[0].candidate_id, "better")
+            self.assertEqual(ranking.held_candidates, ("held",))
+            self.assertEqual(ranking.inadmissible_candidates, ("over",))
+            self.assertEqual(lf.frontier_report(ranking)["sweep"][0]["feasible"], ["better", "reference"])
+
+    def test_margin_frontier_and_missing_assumptions(self):
+        def candidate(cid, peak, adverse):
+            return lm.CandidateLayout(cid, {"x": _evaluation(peak, (0,), adverse=adverse)})
+
+        ref = candidate("reference", 59958, 59958)
+        pilot = candidate("pilot", 59948.05, 59969.21)
+        dominated = candidate("dominated", 59955, 59971)
+        inferior = candidate("tied", 59948.05, 59975)
+        pool = [ref, dominated, inferior, pilot]
+        report = lf.frontier_report(lm.rank_candidates(pool), minimum_margin_us=50)
+        self.assertEqual([p["candidate_id"] for p in report["points"]], ["pilot", "reference"])
+        self.assertAlmostEqual(report["points"][0]["worst_margin_us"], 30.79)
+        self.assertAlmostEqual(report["points"][0]["objective"], 51.95)
+        self.assertEqual(report["sweep"][1]["winner"], "pilot")
+        self.assertTrue(report["empty_tested_pool"])
+        self.assertIsNone(report["winner"])
+        self.assertEqual(report["limiting_workload"], "x")
+        sweep = report["sweep"]
+        for left, right in itertools.pairwise(sweep):
+            self.assertTrue(set(right["feasible"]).issubset(left["feasible"]))
+        ranking = lm.rank_candidates(pool, minimum_margin_us=50)
+        self.assertTrue(all(not r.admissible for r in ranking.ranked))
+        with self.assertRaises(ValueError):
+            lf.frontier_report(ranking)
+        missing = lm.rank_candidates(pool, required_assumptions=("rr/warmup",))
+        self.assertTrue(all(not r.admissible and r.worst_margin_us is None for r in missing.ranked))
+
+    def test_physical_floor_depends_on_line_sharing(self):
+        runs = tuple(lr.ByteRun(sel, 0, 4, 1, 0x60010000) for sel in "ab")
+        wl = ls.SearchWorkload("x", "x", trace=_trace(runs))
+        placement = {"a": (0x60010000, 4), "b": (0x60010004, 4)}
+        self.assertEqual(ls._optimal_counts((wl, None, placement)), {2: 1})
+        placement["b"] = (0x60010020, 4)
+        self.assertEqual(ls._optimal_counts((wl, None, placement)), {2: 2})
+        warm = replace(wl, warmup_lines=(0x60010000 >> 5,))
+        self.assertEqual(ls._optimal_counts((warm, None, placement)), {2: 1})
+        ref = ls.build_reference_zones(
+            {"hot": ["a", "b"], "warm": [], "cold": []}, {"a": 4, "b": 4}, {"a": 4, "b": 4}
+        )
+        result = ls.run_seeded_local_search(
+            ref, [wl], model=lr.ModelRecord(), minimum_margin_us=50,
+            budgets=ls.SearchBudgets(max_candidates=1),
+        )
+        self.assertTrue(result.frontier["empty_tested_pool"])
+        self.assertEqual(len(result.reference_candidate.layout.workload_evaluations["x"].assumption_peaks_us), 9)
+        self.assertTrue(result.preserve_baseline)
+        self.assertFalse(result.shortlist)
+
+    def test_search_replays_tied_packed_layouts_under_a_binding_anchor(self):
+        names = ("a", "pad", "b", "c")
+        ref = ls.build_reference_zones(
+            {"hot": ["a", "pad", 16320, "b", 16352, "c"], "warm": [], "cold": []},
+            dict.fromkeys(names, 32), dict.fromkeys(names, 32),
+            owners=dict.fromkeys(names, ("x",)), gated=("b", "c"),
+        )
+        runs = tuple(lr.ByteRun(n, 0, 32, 1, ref.reference_placement[n][0]) for n in "abc" * 20)
+        trace = _trace(runs)
+        model = lr.ModelRecord("round_robin", True, (1, 1), (1, 1), True)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "x.json"
+            path.write_text(json.dumps(trace.to_dict()), encoding="utf-8")
+            for source in ({"trace": trace}, {"trace_path": path}):
+                workload = ls.SearchWorkload("x", "x", untraced_anchor_peak_us=59960, **source)
+                result = ls.run_seeded_local_search(
+                    ref, [workload], model=model, min_gain_us=1,
+                    budgets=ls.SearchBudgets(max_candidates=4, max_steps_per_seed=4),
+                )
+                self.assertTrue(result.shortlist)
+                top = result.ranking.ranked[0]
+                self.assertGreater(top.moved_bytes, 0)
+                self.assertEqual(top.weighted_residual, 0)
+                self.assertEqual(top.min_headroom_us, 40)
+                self.assertEqual(result.ranking.ranked[-1].weighted_residual, 57 / 40)
+                estimates = result.frontier["opportunities"]
+                self.assertEqual(estimates["reference"]["x"]["aggregate_gap_refills"], 57)
+                self.assertEqual(estimates["reference"]["x"]["optimistic_peak_opportunity_us"], 0)
+
+    def test_forkfest_nominal_and_peak_opportunities(self):
+        model = lr.ModelRecord(nonsequential_refill_cost_us=(0.8952, 0.8952))
+
+        def audit(peaks, gaps):
+            ev = replace(_evaluation(max(*peaks, 55174), gaps), frame_predictions_us=peaks)
+            return lf.opportunity(ev, 55174, model)
+
+        original = audit((50995.0, 59619.0), (15627 - 1470, 16442 - 1376))
+        selected = audit((47771.6554, 56204.0679), (9730 - 1450, 10291 - 1354))
+        pilot = audit((44279.8831, 52399.5033), (2812 - 1450, 2674 - 1354))
+        self.assertEqual(original["aggregate_gap_refills"], 29223)
+        self.assertAlmostEqual(0.8952 * original["aggregate_gap_refills"], 26160.4296)
+        self.assertAlmostEqual(selected["screening_rate_us"], 1.119)
+        self.assertAlmostEqual(selected["optimistic_peak_opportunity_us"], 1030.0679)
+        self.assertEqual(pilot["aggregate_gap_refills"], 2682)
+        self.assertEqual(pilot["optimistic_peak_opportunity_us"], 0)
+        full = replace(_evaluation(600, (0, 0)), frame_predictions_us=(599, 600))
+        self.assertEqual(lf.opportunity(full, None, model)["optimistic_peak_opportunity_us"], 0)
+        with self.assertRaises(ValueError):
+            lf.opportunity(replace(full, window_refill_gaps=(0,)), None, model)
