@@ -18,27 +18,37 @@ declare warmup_sha256 and warmup_runs in both PLAN and their certificates.
 Pass the same --model PROVISIONAL to
 both commands when overriding phantasm_icache_model.json. A failed validation
 writes a provisional model and exits 1. See test_layout_calibration.py.
+
+Run `audit --baseline DIR --candidate DIR --baseline-hex SHA --candidate-hex SHA
+--predictions FRAMES.csv --out REPORT.json` to screen a specific pair of full
+sweeps. Supply the SHA-256 of each HEX and CSV columns effect, frame,
+incumbent_us and new_us. Optional baseline_hex and candidate_hex columns
+must match the pinned digests. The exit status screens the predictions.
+The candidate_passed field records hardware qualification. This diagnostic
+cannot certify a fitted model.
 """
 
 from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+import csv
 from dataclasses import replace
 import hashlib
 import json
 import math
 from pathlib import Path
 import re
+import statistics
 
 from layout_model import (
     OBJECTIVES, QUALIFICATION_LIMIT_US, default_allowance_us, identify_replacement_policy_abac,
 )
-from layout_qualify import parse_hardware_capture, slice_interval
+from layout_qualify import parse_hardware_capture, slice_interval, verified_sweep
 from layout_records import ModelRecord, record_digest
-from qualify_phantasm import require
+from qualify_phantasm import ROOT, phantasm_playlist, require
 
-FIT_VERSION = 1
+FIT_VERSION = 2
 DEFAULT_MODEL = Path(__file__).with_name("phantasm_icache_model.json")
 EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()
 HASHES = ("control_flow_sha256", "output_sha256")
@@ -225,16 +235,19 @@ def metrics(rows, margin, variation):
                      and QUALIFICATION_LIMIT_US - r["predicted"] >= margin for r in rows)
     false_gain = sum(r["predicted"] < r["anchor"] and r["actual"] > r["anchor"] + variation
                      for r in rows)
+    false_live_raw = sum(r["predicted"] < QUALIFICATION_LIMIT_US <= r["actual"] for r in rows)
     return dict(samples=len(rows), signed_mean_us=sum(errors)/len(errors),
                 absolute_p50_us=percentile(absolute, .5), absolute_p95_us=percentile(absolute, .95),
                 absolute_max_us=max(absolute), provisional_p95_us=percentile(baseline, .95),
                 false_safe_controls=false_control, false_safe_live=false_live,
+                false_safe_before_margin=false_live_raw,
                 gain_sign_errors=false_gain, repeatability_p95_us=variation)
 
 
 def safe(stats):
     """Check all held-out falsification counters."""
-    return all(stats[k] == 0 for k in ("false_safe_controls", "false_safe_live", "gain_sign_errors"))
+    return all(stats[k] == 0 for k in ("false_safe_controls", "false_safe_live",
+                                       "false_safe_before_margin", "gain_sign_errors"))
 
 
 def fit_model(manifest, evidence, provisional, base=Path(".")):
@@ -274,7 +287,8 @@ def fit_model(manifest, evidence, provisional, base=Path(".")):
         w = plan["workloads"][name]
         _, predicted, baseline = paired_peak(w, anchor, candidate, reference, layout, costs, provisional)
         partition = results if layout in plan["held_out"] else development
-        partition.append(dict(name=name, board=board, actual=candidate.peak_us, anchor=anchor.peak_us,
+        partition.append(dict(name=name, board=board, layout=layout,
+                              actual=candidate.peak_us, anchor=anchor.peak_us,
                               predicted=predicted, provisional=baseline,
                               limit=control_limit(w, anchor.peak_us, plan["objective"])))
     diffs = defaultdict(list)
@@ -283,6 +297,14 @@ def fit_model(manifest, evidence, provisional, base=Path(".")):
     variation = percentile([d for group in diffs.values() for d in group], .95)
     risk = percentile([max(0, r["actual"] - r["predicted"]) for r in results], .95)
     margin = max(risk, variation)
+    held_out_safety = {}
+    for layout in plan["held_out"]:
+        subset = [r for r in results if r["layout"] == layout]
+        held_out_safety[layout] = dict(
+            samples=len(subset),
+            false_safe_before_margin=sum(r["predicted"] < QUALIFICATION_LIMIT_US <= r["actual"]
+                                         for r in subset),
+        )
     boards = {}
     workloads = {}
     for board in plan["boards"]:
@@ -309,7 +331,7 @@ def fit_model(manifest, evidence, provisional, base=Path(".")):
                   abac_refills_per_period=periods, training_frames=len(training),
                   excluded_captures=0, pair_count=len(manifest["schedule"]),
                   training_gain_sign_errors=len(harmful),
-                  held_out_by_board=boards, held_out_by_workload=workloads,
+                  held_out_by_board=boards, held_out_by_workload=workloads, held_out_safety=held_out_safety,
                   positive_error_p95_us=risk, repeatability_p95_us=variation,
                   proposed_margin_us=margin, decision="pass" if passed else "fail",
                   quarantined_workloads=sorted(failed or (set() if passed else plan["workloads"])))
@@ -331,6 +353,9 @@ def validation_passed(model: ModelRecord) -> bool:
         validate_split(report)
         boards = set(report["boards"])
         stats = report["held_out_by_board"]
+        groups = report["held_out_by_workload"]
+        names = set(groups[report["boards"][0]])
+        held_out_safety = report["held_out_safety"]
         n = len(report["held_out"]) * report["pairs"]
         minimum = (len(report["training"]) + len(report["held_out"])) * report["pairs"] * len(boards)
         margin = report["proposed_margin_us"]
@@ -338,7 +363,10 @@ def validation_passed(model: ModelRecord) -> bool:
             report["report_sha256"] == record_digest({k: v for k, v in report.items() if k != "report_sha256"})
             and all(is_sha256(report[k]) for k in ("manifest_sha256", "evidence_sha256", "provisional_sha256"))
             and report["policy"] == model.replacement_policy
-            and set(report["policies"]) == set(stats) == set(report["held_out_by_workload"]) == boards
+            and set(report["policies"]) == set(stats) == set(groups) == boards
+            and set(held_out_safety) == set(report["held_out"])
+            and all(s["samples"] == len(names) * len(boards) * report["pairs"]
+                    and s["false_safe_before_margin"] == 0 for s in held_out_safety.values())
             and set(report["policies"].values()) == {model.replacement_policy}
             and report["coefficients_us"] == [model.sequential_refill_cost_us[0],
                                               model.nonsequential_refill_cost_us[0]]
@@ -348,10 +376,10 @@ def validation_passed(model: ModelRecord) -> bool:
             and finite(margin) and margin >= max(0, report["repeatability_p95_us"],
                                                   report["positive_error_p95_us"])
             and not report["quarantined_workloads"]
-            and all(s["samples"] >= n and safe(s) and s["absolute_p95_us"] < s["provisional_p95_us"]
+            and all(s["samples"] == n * len(names) and safe(s) and s["absolute_p95_us"] < s["provisional_p95_us"]
                     for s in stats.values())
-            and all(group and all(safe(s) and s["samples"] >= n for s in group.values())
-                    for group in report["held_out_by_workload"].values())
+            and all(group and set(group) == names and all(safe(s) and s["samples"] == n for s in group.values())
+                    for group in groups.values())
         )
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         return False
@@ -368,8 +396,119 @@ def proposed_margin_us(model: ModelRecord) -> float:
     return model.calibration_report["proposed_margin_us"] if validation_passed(model) else 0.0
 
 
+def _read_predictions(path, baseline_hex, candidate_hex, control):
+    """Load one forecast per traced frame, pinned to the observed baseline times."""
+    predictions = defaultdict(dict)
+    payload = path.read_bytes()
+    rows = csv.DictReader(payload.decode("utf-8-sig").splitlines(), strict=True)
+    headers = rows.fieldnames or []
+    require(len(headers) == len(set(headers))
+            and {"effect", "frame", "incumbent_us", "new_us"} <= set(headers),
+            "expected unique prediction columns effect, frame, incumbent_us, new_us")
+    for row in rows:
+        require(None not in row.values(), f"missing field at row {rows.line_num}")
+        name, frame = row["effect"], int(row["frame"])
+        require(None not in row and name in control and frame not in predictions[name],
+                f"unknown or repeated prediction at row {rows.line_num}")
+        require(row.get("baseline_hex", baseline_hex) == baseline_hex
+                and row.get("candidate_hex", candidate_hex) == candidate_hex,
+                "wrong prediction HEX")
+        anchors = control[name].frames_by_number
+        require(anchors.get(frame) == float(row["incumbent_us"]),
+                f"{name} frame {frame} baseline mismatch")
+        value = float(row["new_us"])
+        require(math.isfinite(value) and value > 0, f"{name} frame {frame} invalid prediction")
+        predictions[name][frame] = value
+    require(set(predictions) == set(control), "missing prediction for a roster effect")
+    return predictions, hashlib.sha256(payload).hexdigest()
+
+
+def _effect_audit(name, before, after, predictions, objective):
+    """Separate measured shifts outside the sampled frames from errors on those frames."""
+    baseline, candidate = before.frames_by_number, after.frames_by_number
+    target = max(sorted(predictions), key=baseline.get)
+    require(baseline[target] == max(baseline.values()), f"{name} missing original target")
+    peak = max(candidate, key=candidate.get)
+    matched = predictions.keys() & candidate.keys()
+    measured = max((candidate[f] for f in matched), default=None)
+    predicted = max((predictions[f] for f in matched), default=None)
+    forecast = max(predictions.values())
+    actual = candidate[peak]
+    limit = baseline[target] + default_allowance_us(baseline[target], objective=objective)
+    shared = baseline.keys() & candidate.keys()
+    regression = max(sorted(shared), key=lambda f: candidate[f] - baseline[f])
+    worst_error = max(sorted(matched), key=lambda f: candidate[f] - predictions[f], default=None)
+    target_gain = baseline[target] - candidate[target] if target in candidate else None
+    false_safe = forecast < QUALIFICATION_LIMIT_US <= actual
+    false_control = forecast <= limit < actual
+    retrace = set()
+    if baseline.keys() != candidate.keys() or actual >= QUALIFICATION_LIMIT_US or actual > limit or (
+            target_gain is not None and target_gain > 0 and actual > baseline[target]):
+        retrace = {peak, target, regression, worst_error} & shared
+    return dict(
+        target_frame=target, baseline_peak_us=baseline[target], peak_frame=peak, peak_us=actual,
+        predicted_target_gain_us=baseline[target] - predictions[target], target_gain_us=target_gain,
+        peak_gain_us=baseline[target] - actual if baseline.keys() == candidate.keys() else None,
+        matched_peak_gain_us=max(baseline[f] for f in shared) - max(candidate[f] for f in shared),
+        predicted_peak_us=forecast, control_limit_us=limit,
+        matched_prediction_us=predicted, measured_on_trace_us=measured,
+        timing_error_us=measured - predicted if matched else None,
+        coverage_gap_us=actual - measured if matched else None,
+        worst_error_frame=worst_error, largest_regression_frame=regression,
+        frames=len(candidate), spills=after.spills, setup_us=after.setup_us, margin_us=after.margin_us,
+        missing_frames=sorted(baseline.keys() - candidate.keys()),
+        extra_frames=sorted(candidate.keys() - baseline.keys()),
+        missing_predictions_on_device=sorted(predictions.keys() - candidate.keys()),
+        windows=[dict(frame=f, baseline_us=baseline[f], predicted_us=predictions[f],
+                      measured_us=candidate.get(f)) for f in sorted(predictions)],
+        traced_frames=len(predictions), matched_traces=len(matched),
+        false_safe=false_safe, false_safe_control=false_control,
+        unsafe_on_trace=measured is not None and measured >= QUALIFICATION_LIMIT_US,
+        false_alarm=actual < QUALIFICATION_LIMIT_US <= forecast, retrace_frames=sorted(retrace),
+    )
+
+
+def audit_predictions(baseline, candidate, baseline_hex, candidate_hex, predictions, *,
+                      roster=None, objective="headroom_value"):
+    """Screen a complete predicted layout against paired captures without authorizing promotion."""
+    require(objective in OBJECTIVES, "unknown objective")
+    require(is_sha256(baseline_hex) and is_sha256(candidate_hex) and baseline_hex != candidate_hex,
+            "expected two distinct HEX digests")
+    if roster is None:
+        roster = phantasm_playlist(str(ROOT))
+    reference, control = verified_sweep(baseline, roster, baseline_hex)
+    trial, observed = verified_sweep(candidate, roster, candidate_hex)
+    require(reference["passed"], "baseline failed hardware qualification")
+
+    def schedule(sweep):
+        return {b["serial"]: [s["index"] for s in b["slots"]] for b in sweep["boards"]}
+
+    require(schedule(reference) == schedule(trial), "board or slot schedule mismatch")
+    traces, prediction_digest = _read_predictions(predictions, baseline_hex, candidate_hex, control)
+    effects = {e: _effect_audit(e, control[e], observed[e], traces[e], objective) for e in roster}
+    false_safe = [e for e in roster if effects[e]["false_safe"]]
+    false_control = [e for e in roster if effects[e]["false_safe_control"]]
+    missing = sum(len(r["missing_frames"]) for r in effects.values())
+    extra = sum(len(r["extra_frames"]) for r in effects.values())
+    matched = [r for r in effects.values() if r["target_gain_us"] is not None]
+    errors = [abs(r["target_gain_us"] - r["predicted_target_gain_us"]) for r in matched]
+    passed = not (false_safe or false_control or missing or extra or trial["dma_overruns"])
+    report = dict(
+        schema=1, objective=objective, baseline_hex=baseline_hex, candidate_hex=candidate_hex,
+        predictions_sha256=prediction_digest, baseline=reference, candidate=trial,
+        passed=passed, candidate_passed=trial["passed"], effects=effects,
+        missing_frames=missing, extra_frames=extra, matched_targets=len(matched),
+        correct_target_direction=sum(r["target_gain_us"] * r["predicted_target_gain_us"] > 0 for r in matched),
+        mean_absolute_target_error_us=statistics.mean(errors) if errors else None,
+        false_safe_effects=false_safe, false_safe_controls=false_control,
+        false_alarm_effects=[e for e in roster if effects[e]["false_alarm"]],
+        retrace_frames={e: r["retrace_frames"] for e, r in effects.items() if r["retrace_frames"]},
+    )
+    return dict(report, report_sha256=record_digest(report))
+
+
 def main(argv=None):
-    """Prepare a capture schedule or validate a paired experiment."""
+    """Plan, validate or audit paired hardware measurements."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     prepare = commands.add_parser("prepare")
@@ -381,6 +520,14 @@ def main(argv=None):
     fit.add_argument("evidence", type=Path)
     fit.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     fit.add_argument("--out", type=Path, required=True)
+    audit = commands.add_parser("audit", help="Check frame predictions against an archived sweep pair")
+    audit.add_argument("--baseline", type=Path, required=True)
+    audit.add_argument("--candidate", type=Path, required=True)
+    audit.add_argument("--baseline-hex", required=True)
+    audit.add_argument("--candidate-hex", required=True)
+    audit.add_argument("--predictions", type=Path, required=True)
+    audit.add_argument("--objective", choices=sorted(OBJECTIVES), default="headroom_value")
+    audit.add_argument("--out", "--output", type=Path, required=True)
     args = parser.parse_args(argv)
 
     def read(path):
@@ -390,6 +537,10 @@ def main(argv=None):
         status = 0
         if args.command == "prepare":
             result = prepare_manifest(read(args.plan), ModelRecord.from_dict(read(args.model)))
+        elif args.command == "audit":
+            result = audit_predictions(args.baseline, args.candidate, args.baseline_hex,
+                                       args.candidate_hex, args.predictions, objective=args.objective)
+            status = int(not result["passed"])
         else:
             model = fit_model(read(args.manifest), read(args.evidence), ModelRecord.from_dict(read(args.model)),
                               args.evidence.parent)
@@ -399,7 +550,7 @@ def main(argv=None):
             json.dump(result, stream, indent=2, sort_keys=True, allow_nan=False)
             stream.write("\n")
         return status
-    except (ValueError, KeyError, AttributeError, TypeError, OSError, IndexError, OverflowError) as exc:
+    except (ValueError, KeyError, AttributeError, TypeError, OSError, IndexError, OverflowError, csv.Error) as exc:
         parser.error(str(exc))
 
 

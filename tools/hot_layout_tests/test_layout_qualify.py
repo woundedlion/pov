@@ -6,15 +6,18 @@ from __future__ import annotations
 
 from dataclasses import replace
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from layout_audit import compare as compare_manifests  # noqa: E402
+import layout_calibration as lc  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
 
@@ -759,6 +762,7 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         *,
         draw_a: int = 53_000,
         draw_b: int = 52_000,
+        later_draws_a: tuple[int, ...] = (),
         hex_content: bytes = b"winner-hex",
         source_sha: str | None = None,
     ) -> Path:
@@ -776,10 +780,11 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
                 target.write_bytes(data)
                 self.build_meta[f"{ext}_sha256"] = qp.digest(target)
             hex_sha = self.build_meta["hex_sha256"]
+            later = "".join(f"ft {us} {f}\n" for f, us in enumerate(later_draws_a, 3)) if index == 0 else ""
             payload = (
                 f"profile selected index={index} segment=0 role=standalone rows=2 rpm=480\n"
                 f"build idx={index} build=50 window=50 budget=100 margin=50 us\n"
-                f"ft {draw} 2\n"
+                f"ft {draw} 2\n{later}"
                 f"build idx={1 - index} build=30 window=40 budget=100 margin=60 us\n"
             )
             log_path.write_text(
@@ -798,6 +803,88 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
                 encoding="utf-8",
             )
         return directory
+
+    def test_prediction_audit_separates_trace_error_from_coverage(self):
+        before = self.write_sweep_dir("saved", hex_content=b"control", later_draws_a=(51_000,))
+        baseline_hex = self.build_meta["hex_sha256"]
+        after = self.write_sweep_dir("trial", draw_a=51_000, later_draws_a=(60_000,), draw_b=63_000)
+        predictions = self.root / "frames.csv"
+        predictions.write_text(
+            "effect,frame,incumbent_us,new_us\nForkFest,2,53000,50000\nAshCloud,2,52000,51900\n",
+            encoding="utf-8",
+        )
+        output = self.root / "audit.json"
+        with patch.object(lc, "phantasm_playlist", return_value=self.roster):
+            status = lc.main(["audit", "--baseline", str(before), "--baseline-hex", baseline_hex,
+                              "--candidate", str(after), "--candidate-hex", self.build_meta["hex_sha256"],
+                              "--predictions", str(predictions), "--out", str(output)])
+        self.assertEqual(status, 1)
+        report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(report.pop("report_sha256"), lc.record_digest(report))
+        self.assertEqual(report["predictions_sha256"], qp.digest(predictions))
+        self.assertFalse(report["passed"])
+        self.assertFalse(report["candidate_passed"])
+        self.assertEqual(report["false_safe_effects"], self.roster)
+        self.assertEqual(report["retrace_frames"]["ForkFest"], [2, 3])
+        self.assertEqual(report["correct_target_direction"], 1)
+        self.assertEqual(report["candidate"]["spills"], 1)
+        effect = report["effects"]["ForkFest"]
+        self.assertEqual(effect["target_gain_us"], 2_000)
+        self.assertEqual(effect["peak_gain_us"], -7_000)
+        self.assertEqual(effect["timing_error_us"], 1_000)
+        self.assertEqual(effect["coverage_gap_us"], 9_000)
+        self.assertFalse(effect["unsafe_on_trace"])
+        self.assertTrue(report["effects"]["AshCloud"]["unsafe_on_trace"])
+
+    def test_prediction_audit_rejects_shorter_slot_without_credit(self):
+        before = self.write_sweep_dir("saved", hex_content=b"control", later_draws_a=(57_000,))
+        baseline_hex = self.build_meta["hex_sha256"]
+        after = self.write_sweep_dir("trial")
+        forecasts = self.root / "frames.csv"
+        forecasts.write_text("effect,frame,incumbent_us,new_us\nForkFest,3,57000,55500\n"
+                             "AshCloud,2,52000,52000\n", encoding="utf-8")
+        report = lc.audit_predictions(before, after, baseline_hex, self.build_meta["hex_sha256"],
+                                      forecasts, roster=self.roster)
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["missing_frames"], 1)
+        self.assertEqual(report["matched_targets"], 1)
+        effect = report["effects"]["ForkFest"]
+        self.assertEqual(effect["missing_predictions_on_device"], [3])
+        self.assertIsNone(effect["target_gain_us"])
+        self.assertIsNone(effect["peak_gain_us"])
+        self.assertEqual(effect["matched_peak_gain_us"], 0)
+        self.assertIsNone(effect["timing_error_us"])
+
+    def test_prediction_audit_validates_identity_and_anchors(self):
+        before = self.write_sweep_dir("saved", hex_content=b"control")
+        baseline_hex = self.build_meta["hex_sha256"]
+        after = self.write_sweep_dir("trial", draw_a=51_000, draw_b=51_100)
+        trial_hex = self.build_meta["hex_sha256"]
+        forecasts = self.root / "frames.csv"
+        header = "effect,frame,incumbent_us,new_us\n"
+        fork = "ForkFest,2,53000,51500\n"
+        ash = "AshCloud,2,52000,51200\n"
+
+        def run():
+            return lc.audit_predictions(before, after, baseline_hex, trial_hex, forecasts, roster=self.roster)
+
+        for rows in (fork, fork + fork + ash, fork.replace("53000", "52999") + ash,
+                     fork.replace("51500", "nan") + ash, fork.replace(",2,", ",3,") + ash):
+            forecasts.write_text(header + rows, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                run()
+        forecasts.write_text(header + fork + ash, encoding="utf-8")
+        self.assertTrue(run()["passed"])
+        with self.assertRaisesRegex(ValueError, "different HEX"):
+            lc.audit_predictions(before, after, baseline_hex, "1"*64, forecasts, roster=self.roster)
+        receipt = after / "full-sweep-COM3.run.log"
+        text = receipt.read_text(encoding="utf-8")
+        receipt.write_text(text.replace("SER-1", "SER-3"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "schedule mismatch"):
+            run()
+        receipt.write_text(text.replace("ft 51000", "ft 51001"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "serial transcript"):
+            run()
 
     def passing_regression_report(self, winner_hex: str) -> lq.RegressionReport:
         ctrl = make_run(

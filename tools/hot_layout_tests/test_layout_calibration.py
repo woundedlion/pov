@@ -125,6 +125,39 @@ class CalibrationTests(unittest.TestCase):
         case = dict(actual=60000, predicted=59950, provisional=60001, limit=60010, anchor=59910)
         self.assertEqual(lc.metrics([case], 50, 2)["false_safe_live"], 1)
         self.assertEqual(lc.metrics([case], 51, 2)["false_safe_live"], 0)
+        self.assertFalse(lc.safe(lc.metrics([case], 51, 2)))
+
+    def test_held_out_layout_false_safe_cannot_hide_behind_fitted_margin(self):
+        bad = self.images[4]
+        manifest, evidence = self.experiment(lambda board, image: 2100 if image == bad else 0)
+        model = lc.fit_model(manifest, evidence, self.model, self.base)
+        self.assertFalse(model.calibrated)
+        report = model.calibration_report
+        self.assertEqual(report["held_out_safety"][bad]["false_safe_before_margin"], 6)
+        self.assertEqual(report["held_out_by_board"]["B1"]["false_safe_live"], 0)
+        self.assertEqual(report["held_out_by_board"]["B1"]["false_safe_before_margin"], 3)
+
+    def test_held_out_layout_audit_required_and_bound_to_split(self):
+        manifest, evidence = self.experiment()
+        model = lc.fit_model(manifest, evidence, self.model, self.base)
+        self.assertTrue(model.calibrated)
+        for change in ("missing", "training", "unsafe", "incomplete"):
+            with self.subTest(change=change):
+                altered = copy.deepcopy(model)
+                report = altered.calibration_report
+                layouts = report["held_out_safety"]
+                layout = self.images[4]
+                if change == "missing":
+                    del report["held_out_safety"]
+                elif change == "training":
+                    layouts[self.images[1]] = layouts.pop(layout)
+                elif change == "unsafe":
+                    layouts[layout]["false_safe_before_margin"] = 1
+                else:
+                    layouts[layout]["samples"] -= 1
+                del report["report_sha256"]
+                report["report_sha256"] = lc.record_digest(report)
+                self.assertFalse(altered.calibrated)
 
     def test_falsification_and_false_safe_are_quarantined(self):
         """Regression on just one board defeats the calibration."""

@@ -346,6 +346,27 @@ def parse_hardware_capture(
     )
 
 
+def verified_sweep(
+    directory: Path, roster: Sequence[str], expected_hex: str,
+) -> tuple[dict[str, Any], dict[str, SlotCapture]]:
+    """Read a complete historical sweep, including live failures, with verified image and receipts."""
+    require = qualify_phantasm.require
+    logs = sorted(p for p in directory.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+    require(len(logs) == 2, "expected two board sweeps")
+    runs = [parse_hardware_capture(log, roster) for log in logs]
+    image = logs[0].with_name(logs[0].stem + "_image")
+    build = dict(commit=runs[0].source_sha, hex_sha256=expected_hex,
+                 elf_sha256=qualify_phantasm.digest(image / "firmware.elf"),
+                 map_sha256=qualify_phantasm.digest(image / "firmware.map"))
+    certificate = qualify_phantasm.certificate(directory, roster, build, runs[0].source_sha)
+    for board, run in zip(certificate["boards"], runs):
+        require(board["image"] == certificate["image"] and board["log_sha256"] == run.log_sha256
+                and board["receipt_sha256"] == run.receipt_sha256, "sweep changed during verification")
+    slots = {s.effect: s for run in runs for s in run.slots}
+    require(len(slots) == len(roster), "duplicate effect in sweep")
+    return certificate, slots
+
+
 def slice_interval(
     slot_capture: SlotCapture,
     frame_range: tuple[int, int | None],
