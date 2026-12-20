@@ -10,6 +10,7 @@ Run:  python -m unittest discover -s tools/teensy_hook_tests
 import configparser
 import contextlib
 import io
+import json
 import os
 import re
 import sys
@@ -512,22 +513,25 @@ class TestHotLayoutLink(unittest.TestCase):
 
     def test_link_paths_with_spaces_are_list_arguments(self):
         build = Path("release builds", "phantasm")
-        _, env = _hot_layout_hook(BUILD_DIR=str(build))
+        recipe = TOOLS / "phantasm_layout.json"
+        group_bytes = json.loads(recipe.read_text(encoding="utf-8"))["stub_group_bytes"]
+        with mock.patch.dict(os.environ, HS_HOT_LAYOUT_RECIPE=str(recipe)):
+            _, env = _hot_layout_hook(BUILD_DIR=str(build))
         probe = build / "hot_layout" / "probe"
         final = build / "hot_layout" / "final"
         self.assertEqual(env["HS_HOT_LAYOUT_PROBE_OUTPUT"], ["-o", str(probe / "probe.elf")])
         self.assertEqual(env["HS_HOT_LAYOUT_PROBE_FLAGS"],
                          [f"-Wl,-Map,{probe / 'probe.map'}", f"-L{probe}"])
         self.assertEqual(env["HS_HOT_LAYOUT_FINAL_FLAGS"],
-                         [f"-L{final}", "-Wl,--stub-group-size=-2031616"])
+                         [f"-L{final}", f"-Wl,--stub-group-size=-{group_bytes}"])
 
     def test_override_pins_the_measured_stub_group(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "recipe.json"
-            path.write_text('{"stub_group_bytes":1164008}', encoding="utf-8")
+            path.write_text('{"stub_group_bytes":1500000}', encoding="utf-8")
             with mock.patch.dict(os.environ, HS_HOT_LAYOUT_RECIPE=str(path)):
                 _, env = _hot_layout_hook()
-                self.assertIn("-Wl,--stub-group-size=-1164008", env["HS_HOT_LAYOUT_FINAL_FLAGS"])
+                self.assertIn("-Wl,--stub-group-size=-1500000", env["HS_HOT_LAYOUT_FINAL_FLAGS"])
 
     def test_force_probe_rebuilds_the_link(self):
         with mock.patch.dict(os.environ, HS_HOT_LAYOUT_FORCE_PROBE="1"), \
