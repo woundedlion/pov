@@ -1,0 +1,170 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Incremental trace generation, certification and reuse."""
+
+from dataclasses import replace
+import gzip
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_trace_expand as expand
+
+
+def _slot(times):
+    return expand.lq.SlotCapture("Test", 0, "Test", 0, 480, "live", 100, 100, times, 0)
+
+
+class PlanningTests(unittest.TestCase):
+    def setUp(self):
+        self.row = dict(effect="Test", certified_frames=[3], live_frames={"2": 15, "3": 30, "4": 10})
+
+    def test_ties_multi_image_queue_and_band(self):
+        sweeps = [("a", {"Test": _slot({2: 51, 3: 51, 4: 50})}),
+                  ("b", {"Test": _slot({2: 40, 3: 50, 4: 49})})]
+        report = expand.plan([self.row], sweeps, {"Test": [2, 3]})
+        self.assertEqual(report["missing"], {"Test": [2]})
+        self.assertEqual(report["targets"]["a"], {"Test": [2, 3]})
+        self.assertEqual(report["requests"], ["0:Test:2"])
+        self.assertEqual(report["observed_us"]["b"]["Test"], {"3": 50})
+        self.assertEqual(expand.plan([self.row], sweeps, {}, 1)["missing"], {"Test": [2, 4]})
+        self.assertEqual(expand.plan([self.row], [], {"Test": [3]})["windows"], 0)
+
+    def test_rejects_bad_anchors_frames_and_segments(self):
+        for queue in ({"Test": [1]}, {"Test": [5]}, {"Unknown": [2]}):
+            with self.assertRaises(ValueError):
+                expand.plan([self.row], [], queue)
+        for slot in (_slot({2: 1, 4: 1}), replace(_slot({2: 1}), segment=1)):
+            with self.assertRaises(ValueError):
+                expand.plan([self.row], [("a", {"Test": slot})], {})
+
+    def test_reused_build_receipts_must_match(self):
+        stored = dict(boards=[{"log": "A"}], capture_source="src", image={"hex": "a", "elf": "x"},
+                      frames=2, passed=False, segment=0, rpm=480)
+        capture = dict(stored, image={"hex": "a", "elf": "y"})
+        with patch.object(expand, "_read", return_value=stored), patch.object(
+                expand.lq, "verified_sweep", return_value=(capture, {})):
+            self.assertEqual(expand._sweep(Path("."), []), ("a", {}))
+            capture["boards"] = [{"log": "B"}]
+            with self.assertRaisesRegex(ValueError, "different certificate"):
+                expand._sweep(Path("."), [])
+
+
+class PublicationTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name) / "parent"
+        self.out = Path(temp.name) / "child"
+        self.effect = "Test"
+        expand._write(self.root / "inputs/firmware.elf", {})
+        expand._write(self.root / "inputs/manifest.json", {"playlist": ["Test"]})
+        self.elf = expand._digest(self.root / "inputs/firmware.elf")
+        self.device = "a" * 64
+        self.obs = {"Test": dict(source="teensy40_hardware", frames={"3": {"render_hash": self.device}})}
+        expand._write(self.root / "Test.device.json", {"2": "b" * 64, "4": "c" * 64})
+        self.trace = self.root / "traces/Test.json.gz"
+        self.trace.parent.mkdir()
+        original = expand.lr.TraceRecord(
+            diagnostic_image_sha256=self.elf, workload_id="Test:s0", evidence_level="ordered",
+            sampling_method="unicorn_cortex_m7_block", rate_hz=600_000_000,
+            lost_events=expand.lr.LostEvents(), symbols=("a", "b"), spans=(), device_validated=True,
+            has_device_observation=True, windows=tuple(expand.lr.FrameTraceWindow(
+                f, (expand.lr.ByteRun("a", 0, 4), expand.lr.ByteRun("b", 2, 2)),
+                anchor_us=t, phase="live") for f, t in [(2, 10), (4, 30)]))
+        with gzip.open(self.trace, "wb") as stream:
+            stream.write(expand._encode(original.to_dict()))
+        expand.ls._ensure_compact_trace(self.trace, self.root / "compact")
+        self.row = dict(effect="Test", workload_id="Test:s0", trace_path=str(self.trace),
+                        live_frames={"2": 10, "3": 20, "4": 30, "5": 13},
+                        certified_frames=[2, 4], untraced_anchor_peak_us=20)
+        self.report = expand.plan([self.row], [], {"Test": [3]})
+        expand._write(self.root / "audit-stamp.json", {})
+        folder = self.out / "raw/Test"
+        folder.mkdir(parents=True)
+        self.blob = folder / "3.bin.gz"
+        with gzip.open(self.blob, "wb") as stream:
+            stream.write(struct.pack("<8I", 0, 2, 4, 1, 1, 6, 2, 3))
+        expand._write(folder / "3.json", dict(workload="Test", elf=self.elf, frame=3, hash=self.device,
+                                             blob=expand._digest(self.blob), runs=2, selectors=["b", "c"]))
+
+    def publish(self):
+        return expand.publish(self.root, self.out, [self.row], self.elf, self.report, self.obs)
+
+    def test_stream_round_trip_and_followup(self):
+        original = expand._digest(self.trace)
+        self.assertEqual(self.publish()["windows"], 3)
+        rows, elf = expand._library(self.out, full=True)
+        self.assertEqual(elf, self.elf)
+        self.assertEqual(rows[0]["certified_frames"], [2, 3, 4])
+        self.assertEqual(rows[0]["untraced_anchor_peak_us"], 13)
+        self.assertEqual(expand._digest(self.trace), original)
+        self.assertFalse(expand.plan(rows, [], {"Test": [3]})["missing"])
+        path = Path(rows[0]["trace_path"])
+        loaded = expand.lr.TraceRecord.from_dict(expand.at.read_trace_json(path))
+        self.assertTrue(loaded.device_validated)
+        self.assertEqual([w.anchor_us for w in loaded.windows], [10, 20, 30])
+        self.assertEqual([run.selector for run in loaded.windows[1].runs], ["b", "c"])
+        meta = expand.ls._ensure_compact_trace(path, self.out / "compact")
+        rebuilt = expand.ls._ensure_compact_trace(path, self.out / "fresh")
+        self.assertEqual(meta.selectors, rebuilt.selectors)
+        self.assertEqual(meta.windows, rebuilt.windows)
+        self.assertEqual(dict(((a, b), n) for a, b, n in meta.edges), {("a", "b"): 2, ("b", "c"): 3})
+        self.assertEqual(meta.runs_bin_path.read_bytes(), rebuilt.runs_bin_path.read_bytes())
+        meta.runs_bin_path.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "changed audit input"):
+            expand._library(self.out, full=True)
+
+    def test_missing_inputs_leave_index_unpublished(self):
+        (self.out / "raw/Test/3.json").unlink()
+        with self.assertRaisesRegex(ValueError, "missing generated windows"):
+            self.publish()
+        self.assertFalse((self.out / "traces_index.json").exists())
+
+    def test_second_expansion_reuses_parent_without_mutation(self):
+        self.publish()
+        rows, elf = expand._library(self.out, full=True)
+        second = self.out.parent / "second"
+        plan = expand.plan(rows, [], {"Test": [3]})
+        result = expand.publish(self.out, second, rows, elf, plan, {})
+        self.assertEqual(result["added"], 0)
+        self.assertEqual(result["ordered_runs"], 6)
+        self.assertEqual(expand._library(second, full=True)[0][0]["certified_frames"], [2, 3, 4])
+        self.assertEqual(expand._library(self.out, full=True)[0], rows)
+        with self.assertRaisesRegex(ValueError, "fresh output"):
+            self.publish()
+
+    def test_pending_and_corrupt_do_not_publish(self):
+        for offset in ("invalid", "missing", "wrong", "drift"):
+            with self.subTest(offset=offset):
+                self.obs["Test"] = dict(source="teensy40_hardware", frames={"3": {"render_hash": self.device}})
+                if offset == "invalid":
+                    self.obs["Test"]["source"] = "emulator"
+                if offset == "missing":
+                    self.obs["Test"]["frames"] = {}
+                if offset == "wrong":
+                    self.obs["Test"]["frames"]["3"]["render_hash"] = "b" * 64
+                if offset == "drift":
+                    self.obs["Test"]["frames"]["2"] = {"render_hash": "d" * 64}
+                with self.assertRaises(ValueError):
+                    self.publish()
+                self.assertFalse((self.out / "traces_index.json").exists())
+
+    def test_resume_requires_same_image_and_intact_stream(self):
+        with patch.object(expand, "_Spool") as tracer:
+            self.assertEqual(expand._generate(self.root, self.out, "Test", [3], self.elf), ("Test", []))
+            tracer.assert_not_called()
+        with self.assertRaises(ValueError):
+            expand._record(self.out, "Test", 3, "different")
+        self.blob.write_bytes(b"bad")
+        with self.assertRaises(ValueError):
+            self.publish()
+        self.assertFalse((self.out / "traces_index.json").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
