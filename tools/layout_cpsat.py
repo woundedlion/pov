@@ -413,7 +413,10 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
         if remaining <= 0:
             report("construction_timeout")
             return
-        solver.parameters.max_time_in_seconds = remaining if domains is None else min(3.0, remaining)
+        # A forced move rules out the supplied hint. Allow time to find a new
+        # feasible assignment while respecting the same overall deadline.
+        cap = 12.0 if stats["minimum_changes"] else 3.0
+        solver.parameters.max_time_in_seconds = remaining if domains is None else min(cap, remaining)
         solve_start = perf_counter()
         status = solver.solve(ring.model, Collector())
         stats["solve_s"] = perf_counter() - solve_start
