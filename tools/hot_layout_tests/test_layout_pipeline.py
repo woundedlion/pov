@@ -789,6 +789,117 @@ class LayoutPipelineTests(unittest.TestCase):
         )
         return cfg, hooks, calls
 
+    def test_preset_schedule_handles_timed_departures_snaps_and_shape_markers(self):
+        self.assertEqual(cov.estimate_phases("Knotwork", 11, [(4, 2), (5, 0)]), [
+            cov.Phase(0, "dwell", 2, 3), cov.Phase(1, "transition", 4, 5),
+            cov.Phase(1, "dwell", 6, 9), cov.Phase(0, "dwell", 10, 11),
+        ])
+        self.assertEqual(cov.estimate_phases("DreamBalls", 6, [(3, 0), (3, 0)]), [
+            cov.Phase(0, "dwell", 2, 3), cov.Phase(1, "dwell", 4, 6),
+        ])
+        self.assertEqual(cov.estimate_phases("IslamicStars", 7, [(4, 0), (4, 0)], [2, 6]), [
+            cov.Phase(0, "shape", 2, 5), cov.Phase(1, "shape", 6, 7),
+        ])
+        with self.assertRaisesRegex(ValueError, "spawn marker"):
+            cov.estimate_phases("IslamicStars", 7, [(4, 0), (4, 0)], [2])
+
+    def test_preset_and_time_guards_preserve_target_predecessor_and_counterexamples(self):
+        times = {str(i): t for i, t in enumerate([40, 42, 13, 34, 33, 22, 10, 16, 50, 25], 2)}
+        phases = [
+            cov.Phase(0, "dwell", 2, 4), cov.Phase(1, "transition", 5, 6),
+            cov.Phase(1, "dwell", 7, 8), cov.Phase(0, "dwell", 9, 11),
+        ]
+        self.assertEqual(cov.required_frames(times, phases, 2, [4, 7, 10]), [
+            (10, "target"), (9, "target_predecessor"), (4, "measured_regression"),
+            (7, "measured_regression"), (5, "transition:1"), (3, "interval_peak"),
+        ])
+        selected = cov.phase_peaks({int(k): v for k, v in times.items()}, phases, 0)
+        self.assertEqual(selected, {10: "dwell:0", 5: "transition:1", 7: "dwell:1"})
+        self.assertEqual(cov.phase_peaks({2: 6, 3: 5, 4: 5, 5: 4}, [], 2), {
+            2: "interval_peak", 4: "interval_peak",
+        })
+        with self.assertRaisesRegex(ValueError, "live timeline"):
+            cov.required_frames(times, phases[:-1], 2, [])
+        with self.assertRaisesRegex(ValueError, "failure frame"):
+            cov.required_frames(times, phases, 2, [1])
+
+    def test_preset_schedule_and_failure_report_reject_mismatch_or_corruption(self):
+        path = self.tmp / "phases.csv"
+        path.write_text(
+            "effect,preset_index,phase,first,last,baseline_hex\n"
+            "ShapeShifter,0,dwell,2,5,abc\nShapeShifter,1,transition,7,9,abc\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "noncontiguous"):
+            cov.read_phases(path, "abc")
+        with self.assertRaisesRegex(ValueError, "baseline image"):
+            cov.read_phases(path, "def")
+        path = self.tmp / "report.json"
+        report = {"baseline_hex": "abc", "retrace_frames": {"ForkFest": [2]}}
+        report["report_sha256"] = lr.record_digest(report)
+        path.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "baseline image"):
+            cov.read_failures(path, "def")
+        report["retrace_frames"]["ForkFest"].append(7)
+        path.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "intact report"):
+            cov.read_failures(path, "abc")
+
+    def test_preset_guard_budget_resume_and_failure_replanning(self):
+        cfg, hooks, calls = self._adaptive_fixture()
+        path = self.tmp / "phases.csv"
+        path.write_text(
+            "effect,preset_index,phase,first,last\n"
+            "ForkFest,0,dwell,2,4\nForkFest,1,transition,5,5\nAshCloud,0,dwell,2,5\n",
+            encoding="utf-8",
+        )
+        audit = self.tmp / "audit.json"
+        report = {"baseline_hex": hashlib.sha256(b"baseline-hex").hexdigest(),
+                  "retrace_frames": {"AshCloud": [5]}}
+        audit.write_text(json.dumps(dict(report, report_sha256=lr.record_digest(report))))
+        cfg = replace(cfg, adaptive_coverage=False, coverage_phases=path, coverage_failures=audit,
+                      coverage_bins=0, coverage_frames=1, coverage_rounds=1)
+        result = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(result.status, "blocked")
+        state_path = cfg.state_dir / "coverage.json"
+        state = json.loads(state_path.read_text())
+        self.assertEqual(state["status"], "incomplete")
+        self.assertEqual({r["trigger"] for r in state["requests"]}, {"transition:1", "measured_regression"})
+        self.assertEqual(len(calls), 4)
+        cfg = replace(cfg, coverage_rounds=6)
+        self.assertEqual(lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO()).status, "dry_run_ready")
+        for effect in ("ForkFest", "AshCloud"):
+            self.assertEqual(sorted(f for name, (f,) in calls if name == effect), [2, 3, 4, 5])
+        report["retrace_frames"]["AshCloud"].append(4)
+        audit.write_text(json.dumps(dict(report, report_sha256=lr.record_digest(report))))
+        lp.run_pipeline(replace(cfg, coverage_rounds=0), hooks=hooks, stream=io.StringIO())
+        updated = json.loads(state_path.read_text())
+        self.assertNotEqual(updated["identity"], state["identity"])
+        self.assertIn([4, "measured_regression"], updated["contexts"]["w_ash"]["required_frames"])
+
+    def test_adaptive_saved_profile_supplies_wraparound_predecessor_for_loaded_traces(self):
+        slots = (
+            _make_slot("AshCloud", 1, "boot", 52000),
+            _make_slot("ForkFest", 0, "AshCloud", 56000),
+        )
+        run = lq.HardwareRun(self.commit_sha, self.ref_image.hex_sha256, slots)
+        build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
+        cfg = self._full_config(self.tmp, policy_path=None, profile_path=self.tmp, adaptive_coverage=True)
+        workloads = [replace(wl, predecessor=slots[1 - i].observed_predecessor)
+                     for i, wl in enumerate(self.workloads)]
+        policy = lp._load_or_build_policy(cfg, self.ref_image.playlist, workloads)
+        model = lr.ModelRecord.from_dict(json.loads(lp.DEFAULT_MODEL_PATH.read_text(encoding="utf-8")))
+        with mock.patch.object(lp, "_find_matching_sweep_logs", return_value=[run]) as read:
+            state, _ = lp._start_coverage(
+                cfg, {"key": "test", "base_floors": {}}, policy, workloads, build, model, self.tmp,
+            )
+        read.assert_called_once_with(self.tmp, self.ref_image.hex_sha256, self.ref_image.playlist)
+        fork = state["contexts"]["w_fork"]
+        self.assertTrue(fork["observed"])
+        self.assertFalse(fork["incomplete"])
+        self.assertEqual(fork["warm_predecessor_id"], "w_ash")
+        self.assertEqual(fork["timings"], {"2": 56000, "3": 56000})
+
     def test_adaptive_capture_resumes_without_repeating_completed_windows(self) -> None:
         cfg, hooks, calls = self._adaptive_fixture()
         capture = hooks.trace_effect_fn

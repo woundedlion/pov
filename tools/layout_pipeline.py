@@ -336,6 +336,9 @@ class PipelineConfig:
     coverage_rounds: int = 4
     coverage_frames: int = 8
     coverage_error_us: float = 0.0
+    coverage_phases: Path | None = None
+    coverage_failures: Path | None = None
+    coverage_bins: int = 8
 
 
 @dataclass
@@ -1674,6 +1677,14 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
     return "\n".join(lines)
 
 
+def _coverage_slot(slot: lq.SlotCapture) -> dict[str, Any]:
+    return {
+        "slot": slot.slot_index, "predecessor": slot.observed_predecessor,
+        "timings": {str(f): t for f, t in slot.frames_by_number.items() if f >= 2},
+        "observed": True, "setup_us": slot.setup_us, "incomplete": not slot.has_contiguous_live_frames(),
+    }
+
+
 def _start_coverage(
     config: PipelineConfig,
     st3: dict[str, Any],
@@ -1691,6 +1702,8 @@ def _start_coverage(
         "dry_run": config.dry_run,
         "workloads": _workloads_material(workloads), "roster": st3.get("slots", {}),
         "error": config.coverage_error_us, "frames": config.coverage_frames,
+        "phases": _path_digest(config.coverage_phases), "bins": config.coverage_bins,
+        "failures": _path_digest(config.coverage_failures),
         "code": lc.code_digest(("layout_coverage.py", "layout_pipeline.py")),
         "search": [ls.solver_identity(config.solver), config.search_variant, config.elite_recipes,
                    config.indexed_replay, config.minimum_margin_us, config.workers,
@@ -1705,12 +1718,31 @@ def _start_coverage(
                  "contexts": {}, "requests": [], "revision": key}
         protected = {w.workload_id: w for w in policy.workloads}
         obs = _load_json(config.device_observations_path) if config.device_observations_path else {}
+        baseline_hex = build.image_record.hex_sha256
+        phases = cov.read_phases(config.coverage_phases, baseline_hex) if config.coverage_phases else {}
+        failures = cov.read_failures(config.coverage_failures, baseline_hex) if config.coverage_failures else {}
+        roster = build.image_record.playlist
+        if set(failures) - set(roster):
+            raise ValueError("coverage failures reference unknown effects")
+        saved_slots = {}
+        if not st3.get("slots") and config.profile_path and config.profile_path.is_dir():
+            runs = _find_matching_sweep_logs(config.profile_path, baseline_hex, roster)
+            for run in runs:
+                for slot in run.slots:
+                    if slot.effect in saved_slots:
+                        raise ValueError(f"{slot.effect}: ambiguous coverage sweep")
+                    saved_slots[slot.effect] = slot
         if set(protected) != {w.workload_id for w in workloads}:
             raise ValueError("adaptive coverage requires all protected workloads")
         for wl in workloads:
             wid = wl.workload_id
             spec = protected[wid]
             context = dict(st3.get("slots", {}).get(wid, {}))
+            saved = saved_slots.get(wl.effect)
+            if saved and not spec.is_subgroup and (saved.segment, saved.mode, saved.rpm) == (
+                spec.segment, spec.mode, spec.rpm,
+            ):
+                context = _coverage_slot(saved)
             external = obs.get(wid) or obs.get(wl.effect)
             if not context and external:
                 context = {
@@ -1742,11 +1774,18 @@ def _start_coverage(
                 context["incomplete"] = True
             if wl.is_transition or spec.required_predecessor not in ("boot", "any"):
                 pred = next((item for item in policy.workloads
-                             if item.slot_index == spec.slot_index - 1 and item.effect == wl.predecessor), None)
+                             if item.slot_index == (spec.slot_index - 1) % len(roster)
+                             and item.effect == wl.predecessor), None)
                 if pred is None or not context.get("observed"):
                     context["incomplete"] = True
                 else:
                     context["warm_predecessor_id"] = pred.workload_id
+            if not context.get("incomplete"):
+                if phases and wl.effect not in phases:
+                    raise ValueError(f"{wl.effect}: missing coverage phase schedule")
+                context["required_frames"] = cov.required_frames(
+                    timings, phases.get(wl.effect, ()), config.coverage_bins, failures.get(wl.effect, ()),
+                )
             context.update({"timings": timings, "certified": active,
                             "slot": spec.slot_index, "predecessor": wl.predecessor})
             if not context.get("incomplete") and any(
@@ -1949,9 +1988,11 @@ def _advance_coverage(
     state["round_limit"] = config.coverage_rounds
     if state["status"] == "expand":
         state["elites"] = recipes
+        # The Teensy hash probe accepts at most 32 targets per slot.
+        batch_size = min(config.coverage_frames, 32)
         for wid, wanted in requests.items():
-            contexts[wid]["deferred"] = list(wanted)[config.coverage_frames:]
-            for frame, reason in list(wanted.items())[:config.coverage_frames]:
+            contexts[wid]["deferred"] = list(wanted)[batch_size:]
+            for frame, reason in list(wanted.items())[:batch_size]:
                 state["requests"].append({
                     "image": build.image_record.hex_sha256, "workload_id": wid,
                     "predecessor": contexts[wid]["predecessor"], "frame": frame,
@@ -1970,6 +2011,10 @@ def run_pipeline(
     config: PipelineConfig, *, hooks: PipelineHooks | None = None, stream: Any | None = None,
 ) -> PipelineOutcome:
     """Continue through committed coverage revisions until terminal or blocked."""
+    if config.coverage_bins < 0:
+        raise ValueError("coverage bins must be nonnegative")
+    if config.coverage_phases or config.coverage_failures:
+        config = replace(config, adaptive_coverage=True)
     while True:
         result = _run_pipeline_pass(config, hooks=hooks, stream=stream)
         if result.status != "expanding" or config.status_only:
@@ -2611,11 +2656,10 @@ def _run_pipeline_pass(
                     pred_name = obs.get("predecessor", pred_name)
                     anchor_peak_us = max(timings.values())
                     untraced_peak_us = max((v for k, v in timings.items() if int(k) not in traced_set), default=None)
-                st3.setdefault("slots", {})[wl_id] = {
+                st3.setdefault("slots", {})[wl_id] = _coverage_slot(sl_cap) if sl_cap else {
                     "slot": slot_idx, "predecessor": pred_name, "timings": timings,
-                    "observed": bool(sl_cap or obs.get("predecessor")),
-                    "setup_us": sl_cap.setup_us if sl_cap else obs.get("setup_us"),
-                    "incomplete": not sl_cap.complete if sl_cap else not obs.get("complete", False),
+                    "observed": bool(obs.get("predecessor")), "setup_us": obs.get("setup_us"),
+                    "incomplete": not obs.get("complete", False),
                 }
                 collected_workloads.append(
                     ls.SearchWorkload(
@@ -3542,6 +3586,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
     parser.add_argument("--adaptive-coverage", action="store_true", help="Expand certified live peak traces")
+    parser.add_argument(
+        "--coverage-phases", type=Path,
+        help="Enable adaptive guards for each preset and transition in the CSV from layout_coverage.py",
+    )
+    parser.add_argument(
+        "--coverage-failures", type=Path,
+        help="Enable adaptive retracing of measured counterexamples from a matching hardware audit JSON",
+    )
+    parser.add_argument(
+        "--coverage-bins", type=int,
+        help="Enable adaptive coverage and sample each interval's peak (default 8, 0 disables interval sampling)",
+    )
     parser.add_argument("--coverage-rounds", type=int, default=4)
     parser.add_argument("--coverage-frames", type=int, default=8)
     parser.add_argument("--coverage-error-us", type=float, default=0.0)
@@ -3602,7 +3658,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         repo_root=args.repo_root.resolve(),
         state_dir=args.state_dir,
         model_path=args.model,
-        adaptive_coverage=args.adaptive_coverage,
+        adaptive_coverage=args.adaptive_coverage or args.coverage_bins is not None,
+        coverage_phases=args.coverage_phases,
+        coverage_failures=args.coverage_failures,
+        coverage_bins=8 if args.coverage_bins is None else args.coverage_bins,
         coverage_rounds=args.coverage_rounds,
         coverage_frames=args.coverage_frames,
         coverage_error_us=args.coverage_error_us,

@@ -4,15 +4,102 @@
 
 from __future__ import annotations
 
+import argparse
+import csv
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
+import json
 import math
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
 from typing import Any
 
 import armv7m_trace as at
 import layout_model as lm
 import layout_records as lr
 import layout_search as ls
+
+
+@dataclass(frozen=True)
+class Phase:
+    """Inclusive live-frame interval in the benchmark slot."""
+
+    preset_index: int | None
+    phase: str
+    first: int
+    last: int
+
+
+def read_phases(path: Path, baseline_hex: str) -> dict[str, list[Phase]]:
+    """Read authored or measured preset boundaries, ignoring any candidate timings."""
+    phases: dict[str, list[Phase]] = {}
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = csv.DictReader(stream)
+        if not {"effect", "preset_index", "phase", "first", "last"} <= set(rows.fieldnames or ()):
+            raise ValueError("expected effect,preset_index,phase,first,last coverage columns")
+        for row in rows:
+            if row.get("baseline_hex", baseline_hex) != baseline_hex:
+                raise ValueError("phase schedule does not match the baseline image")
+            name = row["effect"]
+            preset = int(row["preset_index"]) if row["preset_index"] else None
+            phase = Phase(preset, row["phase"], int(row["first"]), int(row["last"]))
+            previous = phases.setdefault(name, [])
+            expected = previous[-1].last + 1 if previous else 2
+            if (not name or not phase.phase or (preset is not None and preset < 0)
+                    or phase.first != expected or phase.last < phase.first):
+                raise ValueError(f"{name}: invalid or noncontiguous coverage phase at frame {phase.first}")
+            previous.append(phase)
+    if not phases:
+        raise ValueError("empty coverage phase file")
+    return phases
+
+
+def read_failures(path: Path, baseline_hex: str) -> dict[str, list[int]]:
+    """Read measured counterexamples for this benchmark image."""
+    report = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(report, dict):
+        raise ValueError("expected a hardware audit report")
+    digest = report.pop("report_sha256", None)
+    if digest != lr.record_digest(report) or report.get("baseline_hex") != baseline_hex:
+        raise ValueError("coverage failures require an intact report matching the baseline image")
+    requests = report.get("retrace_frames")
+    if not isinstance(requests, dict) or any(
+        not isinstance(frames, list) or any(type(f) is not int or f < 2 for f in frames)
+        for frames in requests.values()
+    ):
+        raise ValueError("expected retrace_frames with live frame IDs per effect")
+    return requests
+
+
+def phase_peaks(
+    times: Mapping[int, float], phases: Sequence[Phase], bins: int,
+) -> dict[int, str]:
+    """Select each preset and transition peak plus local maxima across the slot."""
+    if bins < 0:
+        raise ValueError("coverage bins must be nonnegative")
+    frames = sorted(times)
+    if not frames:
+        return {}
+    if phases and (frames != list(range(2, len(frames) + 2)) or phases[-1].last != frames[-1]):
+        raise ValueError("coverage phases and benchmark live timeline differ")
+
+    def peak(group: Sequence[int]) -> int:
+        return max(group, key=times.__getitem__)
+
+    groups: dict[tuple[int | None, str], list[int]] = {}
+    for part in phases:
+        groups.setdefault((part.preset_index, part.phase), []).extend(range(part.first, part.last + 1))
+    chosen = {
+        peak(group): f"{phase}:{index}" if index is not None else phase
+        for (index, phase), group in groups.items()
+    }
+    count = min(bins, len(frames))
+    for i in range(count):
+        group = frames[i * len(frames) // count:(i + 1) * len(frames) // count]
+        chosen.setdefault(peak(group), "interval_peak")
+    return chosen
 
 
 def read_trace(workload: ls.SearchWorkload) -> lr.TraceRecord:
@@ -69,6 +156,26 @@ def untraced_peak(context: Mapping[str, Any]) -> float | None:
     )
 
 
+def required_frames(
+    timings: Mapping[str, float], phases: Sequence[Phase], bins: int, failures: Sequence[int],
+) -> list[tuple[int, str]]:
+    """Prioritize the target, predecessor and observed counterexamples before temporal guards."""
+    times = {int(f): t for f, t in timings.items()}
+    if not times:
+        return []
+    if not set(failures).issubset(times):
+        raise ValueError("coverage failure frame is outside the live timeline")
+    target = max(sorted(times), key=times.__getitem__)
+    wanted = {target: "target"}
+    if target - 1 in times:
+        wanted[target - 1] = "target_predecessor"
+    for frame in failures:
+        wanted.setdefault(frame, "measured_regression")
+    for frame, trigger in phase_peaks(times, phases, bins).items():
+        wanted.setdefault(frame, trigger)
+    return list(wanted.items())
+
+
 def plan(
     contexts: Mapping[str, Any],
     workloads: Sequence[ls.SearchWorkload],
@@ -107,12 +214,16 @@ def plan(
             -abs(context.get("observed_trial_peak_us", values[-1]) - values[-1]),
             wid,
         )
+        for frame, trigger in context.get("required_frames", []):
+            if frame not in certified:
+                requests.setdefault(wid, {})[frame] = trigger
         anchor = untraced_peak(context)
         if anchor is not None and anchor >= min(values) - max(error_us, *(b for _, b in limits)):
             ties = sorted(f for f, t in times.items() if f not in certified and t == anchor)
             reason = "binding" if anchor >= min(values) else "within_band"
             wanted = requests.setdefault(wid, {})
-            wanted.update(dict.fromkeys(ties, reason))
+            for frame in ties:
+                wanted.setdefault(frame, reason)
             original = sorted(f for f, t in times.items() if t == values[0]) if reason == "binding" else []
             for frame in (*original, *ties):
                 for neighbor in (frame - 1, frame + 1):
@@ -197,3 +308,135 @@ def replay_peaks(
                 untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
             ).predicted_peak_u_us
     return out
+
+
+_SCHEDULE_CPP = r"""
+#include "targets/Phantasm/phantasm_target.h"
+#include "targets/Phantasm/phantasm_playlist.h"
+
+template <typename E> consteval auto timings() {
+  if constexpr (requires { E::authored_preset_count(); E::preset_dwell(0); E::preset_departure(0); }) {
+    constexpr size_t N = E::authored_preset_count();
+    std::array<uint32_t, 2 * N + 1> result{N};
+    for (size_t i = 0; i < N; ++i) {
+      result[2 * i + 1] = E::preset_dwell(i);
+      result[2 * i + 2] = Segue::Preset::frames(E::preset_departure(i));
+    }
+    if constexpr (requires { E::INITIAL_DWELL_FRAMES; })
+      result[1] = E::INITIAL_DWELL_FRAMES;
+    return result;
+  } else {
+    return std::array<uint32_t, 1>{0};
+  }
+}
+
+#define HS_PHANTASM_ROW(name, duration_seconds) \
+  __attribute__((used, section(".timing." #name))) \
+  constexpr auto times_##name = timings<name<CANVAS_W, CANVAS_H>>();
+#include "targets/Phantasm/phantasm_playlist_rows.h"
+"""
+
+
+def authored_timings(root: Path, roster: Sequence[str]) -> dict[str, list[tuple[int, int]]]:
+    """Read constexpr dwell and departure lengths using the Phantasm compiler flags."""
+    from elftools.elf.elffile import ELFFile
+
+    with tempfile.TemporaryDirectory() as temp:
+        metadata = Path(temp) / "metadata.json"
+        obj = Path(temp) / "schedule.o"
+        subprocess.run(
+            ["pio", "project", "metadata", "-e", "phantasm", "--json-output-path", str(metadata)],
+            cwd=root, check=True,
+        )
+        config = json.loads(metadata.read_text(encoding="utf-8"))["phantasm"]
+        subprocess.run(
+            [config["cxx_path"], *config["cxx_flags"], *("-D" + d for d in config["defines"]),
+             *("-I" + d for d in config["includes"]["build"]), "-x", "c++", "-c", "-", "-o", str(obj)],
+            cwd=root, input=_SCHEDULE_CPP, text=True, check=True,
+        )
+        timings = {}
+        with obj.open("rb") as f:
+            elf = ELFFile(f)
+            for effect in roster:
+                data = elf.get_section_by_name(".timing." + effect).data()
+                n, = struct.unpack_from("<I", data)
+                if len(data) != 4 + 8 * n:
+                    raise ValueError(f"{effect}: invalid timing table")
+                timings[effect] = list(struct.iter_unpack("<II", data[4:]))
+        return timings
+
+
+def estimate_phases(
+    effect: str, last: int, timings: Sequence[tuple[int, int]], spawns: Sequence[int] = (),
+) -> list[Phase]:
+    """Estimate inclusive live holds and transitions, assigning arrivals to their destination."""
+    n = len(timings)
+    if n < 2:
+        return [Phase(0 if n else None, "dwell" if n else "slot", 2, last)]
+    if effect == "IslamicStars":
+        if len(spawns) != n:
+            raise ValueError("expected an IslamicStars spawn marker per preset")
+        return [Phase(i, "shape", f, spawns[i + 1] - 1 if i + 1 < n else last)
+                for i, f in enumerate(spawns)]
+    phases = []
+    first = 1
+    entered = effect != "DreamBalls"
+    index = 0
+    while first <= last:
+        dwell, departure = timings[index]
+        if dwell < 1:
+            raise ValueError(f"{effect}: empty preset dwell")
+        # The setup draw and a timed transition's final draw consume a dwell step.
+        change = first + dwell - int(entered)
+        if change > max(2, first):
+            phases.append(Phase(index, "dwell", max(2, first), min(last, change - 1)))
+        index = (index + 1) % n
+        end = min(last, change + departure - 1)
+        if departure and max(change, 2) <= end:
+            phases.append(Phase(index, "transition", max(change, 2), end))
+        first = change + departure
+        entered = bool(departure)
+    return phases
+
+
+def main() -> None:
+    """Export phase boundaries from paired baseline captures and the matching checkout."""
+    import hot_layout
+    import qualify_phantasm as qp
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("--profile", type=Path, required=True, help="Paired full-sweep directory")
+    parser.add_argument("--output", type=Path, required=True, help="New CSV for --coverage-phases")
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    roster = hot_layout.phantasm_playlist(str(root))
+    logs = sorted(p for p in args.profile.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+    if len(logs) != 2:
+        parser.error("expected two full-sweep logs")
+    image = logs[0].with_name(logs[0].stem + "_image")
+    build = {ext + "_sha256": qp.digest(image / f"firmware.{ext}") for ext in qp.ARTIFACTS}
+    certificate = qp.certificate(args.profile, roster, dict(build, commit=""), "")
+    timings = authored_timings(root, roster)
+    rows = []
+    for board, log in zip(certificate["boards"], logs, strict=True):
+        blocks = log.read_text(encoding="utf-8").split("build idx=")[1:-1]
+        for slot, block in zip(board["slots"], blocks, strict=True):
+            effect = slot["effect"]
+            spawns = [2]
+            if effect == "IslamicStars":
+                frame = 2
+                for line in block.splitlines():
+                    if line.startswith("ft "):
+                        frame = int(line.split()[2]) + 1
+                    elif line.startswith("Spawning Shape:"):
+                        spawns.append(frame)
+            for p in estimate_phases(effect, slot["frames"] + 1, timings[effect], spawns):
+                rows.append((effect, p.preset_index, p.phase, p.first, p.last, build["hex_sha256"]))
+    with args.output.open("x", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(("effect", "preset_index", "phase", "first", "last", "baseline_hex"))
+        writer.writerows(rows)
+
+
+if __name__ == "__main__":
+    main()
