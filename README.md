@@ -1487,6 +1487,16 @@ Use `--audit-hex` with an imported trial to repeat replay on expanded evidence.
 `audits.json` lists affected effects without matching measurements. Signed
 hardware deltas are trial minus control. Positive model gains mean faster.
 
+To reproduce a joint trial, repeat `--combine DIRECTORY` for two or more
+measured layouts from the same parent. Each directory must have the tested
+`firmware.hex`, `recipe.json` and `manifest.json`. Each image must have an
+imported improvement on at least one affected target. Inspect
+`composition.json` for prior failures, coverage and replay across all users.
+Even a layout with a regression elsewhere can contribute an experimental
+move. Only compatible exchanges with a positive replay score and passing
+stress checks produce `combined.json`. The resulting image needs a fresh
+paired sweep.
+
 Every shortlisted recipe needs a real relink and measurement. Inspect
 `portfolio.json` for the matched peak gains, collateral effects, stressed
 maxima and joint proposals. Use full continuous sweeps for qualification.

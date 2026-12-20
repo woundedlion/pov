@@ -118,6 +118,30 @@ class CampaignTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             portfolio.audit_capture("unverified", [], controls, {}, {}, cache)
 
+    def test_composition_requires_verified_improved_targets_and_exact_placement(self):
+        controls = dict(E=self.before)
+        image = dict(inputs=self.after["placement"])
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "firmware.hex").write_bytes(b"candidate")
+            digest = portfolio.hashlib.sha256(b"candidate").hexdigest()
+            measured = dict(self.after, hex=digest)
+            with patch.object(portfolio.flash, "_load_json",
+                              side_effect=lambda p: image if p.name == "manifest.json"
+                              else dict(placement_sha256="good")), \
+                 patch.object(portfolio.audit, "placement_digest", return_value="good"), \
+                 patch.object(portfolio.flash, "incumbent_placement", return_value=self.after["placement"]):
+                def component(slot):
+                    return portfolio._component(root, [slot], self.before["placement"], controls, {"A": {"E"}})
+
+                component_row, evidence = component(measured)
+                self.assertEqual(component_row["effects"], ["E"])
+                self.assertEqual(evidence["measurements"][0]["target_delta_us"], -10000)
+                for invalid in (dict(measured, hex="wrong"), dict(measured, placement=self.before["placement"]),
+                                dict(measured, frames={100: 58001}), dict(measured, spills=1)):
+                    with self.assertRaises(ValueError):
+                        component(invalid)
+
     def test_history_only_credits_matching_measured_placements_once(self):
         rows = [dict(effect="E", target=True, placement="measured", actual_gain_us=g, eligible=g > 0)
                 for g in (5, -30)]

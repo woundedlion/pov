@@ -154,7 +154,7 @@ def run(args):
     out.mkdir(parents=True, exist_ok=True)
     spec = flash._load_json(args.input)
     tools = hl.Toolchain.beside(spec["compiler"])
-    if args.limit and (out / "portfolio.json").exists():
+    if (args.limit or args.combine) and any((out / p).exists() for p in ("portfolio.json", "composition.json", "combined.json")):
         raise ValueError("use a fresh output directory to preserve prior portfolios")
     if args.scan or args.records:
         experiments.scan(args.db, args.scan, spec["compiler"], records=args.records)
@@ -194,14 +194,22 @@ def run(args):
     report["validation_seconds"] = time.monotonic() - started
     flash._write_json(out / "validation.json", report)
     print(f'{len(rows)} measured comparisons, {len(current)} missing control effects', flush=True)
-    if args.audit_hex or args.limit:
+    if args.audit_hex or args.limit or args.combine:
         import layout_portfolio
 
     if args.audit_hex:
         audits = [layout_portfolio.audit_capture(h, captures, controls, users, metas, cache) for h in args.audit_hex]
         flash._write_json(out / "audits.json", dict(baseline_hex=baseline, audits=audits))
-    if args.limit:
+    if args.limit or args.combine:
         ref = load_reference(spec, tools, incumbent)
+    if args.combine:
+        recipe, comparison = layout_portfolio.compose_measured(
+            args.combine, ref, spec, captures, controls, users, metas, cache)
+        flash._write_json(out / "composition.json", comparison)
+        if recipe is None:
+            raise ValueError("combined trial failed replay, see composition.json")
+        flash._write_json(out / "combined.json", recipe)
+    if args.limit:
         result = layout_portfolio.run(args, ref, spec, controls, metas, users, cache, rows, validation)
         result["search_seconds"] = time.monotonic() - started - report["validation_seconds"]
         flash._write_json(out / "portfolio.json", result)
@@ -220,6 +228,7 @@ def main():
         parser.add_argument("--" + option, type=int, default=default)
     parser.add_argument("--effect", action="append")
     parser.add_argument("--audit-hex", action="append")
+    parser.add_argument("--combine", type=Path, action="append", help="A measured sibling recipe directory")
     parser.add_argument("--allocation", choices=("benchmark", "adaptive", "fixed"), default="benchmark")
     parser.add_argument("--history", type=Path, action="append", default=[])
     args = parser.parse_args()

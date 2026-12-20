@@ -3,6 +3,7 @@
 """Cost-aware move allocation, multi-effect replay and composition for layout_campaign."""
 
 from collections import Counter, defaultdict
+import hashlib
 import math
 import random
 
@@ -248,6 +249,64 @@ def _checked_recipe(ref, spec, incumbent, trial):
                         if plan.placement[s] != incumbent[s]} != trial["moved"]:
         raise ValueError("finalist did not reproduce proposed addresses")
     return recipe
+
+
+def _component(directory, captures, incumbent, controls, users):
+    """Bind an experimental recipe to the exact image whose deltas were measured."""
+    with (directory / "firmware.hex").open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    slots = [r for r in captures if r["hex"] == digest]
+    if not slots:
+        raise ValueError(f"{directory}: missing verified compatible timings")
+    recipe = flash._load_json(directory / "recipe.json")
+    image = flash._load_json(directory / "manifest.json")
+    placement = slots[0]["placement"]
+    if (recipe.get("placement_sha256") != audit.placement_digest(image)
+            or flash.incumbent_placement(image) != placement
+            or placement.keys() != incumbent.keys()):
+        raise ValueError(f"{directory}: placement mismatch")
+    moved = {s: span for s, span in placement.items() if incumbent[s] != span}
+    if not moved or not moved.keys() <= image["inputs"].keys() or any(
+            span[1] != incumbent[key][1] for key, span in moved.items()):
+        raise ValueError(f"{directory}: expected fixed-size input exchanges")
+    affected = sorted(set().union(*(users.get(name, ()) for name in moved)))
+    observations = []
+    for slot in slots:
+        effect = slot["effect"]
+        base = controls[effect]
+        goal = targets(base["frames"])
+        if not goal <= slot["frames"].keys() or any(
+                slot[k] != base[k] for k in ("mode", "segment", "slot_index", "rpm")):
+            continue
+        before = max(base["frames"].values())
+        peak = max(slot["frames"].values())
+        safe = (peak < lm.QUALIFICATION_LIMIT_US and peak <= before + lm.default_allowance_us(before)
+                and not slot["spills"] and not slot["dma_overruns"] and not slot["board_dma_overruns"]
+                and slot["margin_us"] > 0)
+        observations.append(dict(effect=effect, log_sha256=slot["log_sha256"], safe=safe,
+                                 peak_delta_us=peak - before, affected=effect in affected,
+                                 target_delta_us=max(slot["frames"][f] for f in goal) - before))
+    if not any(r["affected"] and r["safe"] and r["target_delta_us"] < 0 for r in observations):
+        raise ValueError(f"{directory}: no verified improvement on an affected target")
+    return (dict(recipe=recipe, moved=moved, effects=affected),
+            dict(hex=digest, effects=affected, measurements=observations))
+
+
+def compose_measured(directories, ref, spec, captures, controls, users, metas, cache):
+    """Compose siblings only for a new device trial. Prior failures remain visible."""
+    incumbent = flash.incumbent_placement(spec["manifest"])
+    members = [_component(d, captures, incumbent, controls, users) for d in directories]
+    if len(members) < 2:
+        raise ValueError("composition requires at least two measured layouts")
+    proposals, evidence = zip(*members, strict=True)
+    combined = moves.compose(ref, spec["incumbent_recipe"], proposals)
+    screen([combined], incumbent, controls, metas, cache, learning.fit([]), False, full=True)
+    recipe = None
+    if combined["eligible"] and combined["score"] > 0:
+        recipe = _checked_recipe(ref, spec, incumbent, combined)
+    combined.pop("recipe")
+    return recipe, dict(baseline_hex=spec["hex_sha256"], components=evidence, requires_hardware=True,
+                        proposed=recipe is not None, **combined)
 
 
 def run(args, ref, spec, controls, metas, users, cache, rows, validation):
