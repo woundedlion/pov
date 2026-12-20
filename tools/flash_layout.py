@@ -718,7 +718,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         else float(spec.get("min_gain_us", 250.0))
     )
 
-    if args.isolate_effect:
+    if args.isolate_effect or args.measured_private:
         import layout_neighborhood
 
         if not incumbent or "zones" in spec or not spec.get("incumbent_recipe"):
@@ -728,6 +728,22 @@ def _cmd_search(args: argparse.Namespace) -> int:
         if set(manifest["playlist"]) != {w.effect for w in workloads}:
             raise ValueError("isolated search requires full playlist trace coverage")
         recipe = spec["incumbent_recipe"]
+        if args.measured_private:
+            import layout_measured
+
+            if not args.baseline_sweep or not args.baseline_hex:
+                raise ValueError("measured search needs --baseline-sweep and --baseline-hex")
+            _, users = layout_neighborhood.private_evidence(workloads, out_dir / "cache" / "compact_traces")
+            selected, report = layout_measured.select(
+                ref_state, spec, tools, users, args.measured_private, args.baseline_sweep, args.baseline_hex,
+                minimum=args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0),
+                margin=args.minimum_margin_us or 0,
+            )
+            _write_json(out_dir / "search_report.json", report)
+            if selected is None:
+                return 1
+            _write_json(args.recipe_out or out_dir / "measured.json", selected)
+            return 0
         trials = layout_neighborhood.isolated_search(
             ref_state, workloads, recipe, incumbent, args.isolate_effect, model,
             out_dir / "cache" / "compact_traces", limit=budgets.max_candidates,
@@ -1174,7 +1190,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--seeds", type=int, nargs="+", default=None)
     p_search.add_argument("--max-candidates", type=int, default=None)
     p_search.add_argument("--min-gain-us", type=float, default=None)
-    p_search.add_argument("--isolate-effect", help="Permute only private sections of one effect")
+    private = p_search.add_mutually_exclusive_group()
+    private.add_argument("--isolate-effect", help="Permute only private sections of one effect")
+    private.add_argument("--measured-private", type=Path, nargs="+", metavar="DIRECTORY",
+                         help="Combine private winners from focused profile.log and recipe.json directories")
+    p_search.add_argument("--baseline-sweep", type=Path, help="Archived paired full sweep for measured search")
+    p_search.add_argument("--baseline-hex", help="Control HEX SHA-256 for measured search")
     p_search.set_defaults(handler=_cmd_search)
 
     p_sched = sub.add_parser("schedule", help="Plan prioritized AB/BA board measurements")

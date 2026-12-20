@@ -135,6 +135,14 @@ class ExactNeighborhoodTests(unittest.TestCase):
         self.limits["A"] = 59005
         self.assertEqual(self.proposals(), [dict(operator="exact-private", colors={"a": 256})])
 
+    def test_private_trial_budget_counts_executed_placements(self):
+        first = {"a": (32, 16)}
+        second = {"a": (48, 16)}
+        trials = [({"cold": (0, 16)}, None), ({**first, "cold": (64, 16)}, 1),
+                  (first, 2), (second, 3)]
+        self.assertEqual(ln._unique_singles(trials, {"a"}, 2), [(first, 2), (second, 3)])
+        self.assertNotEqual(ln._active_signature(first, {"a"}), ln._active_signature(second, {"a"}))
+
     def test_shared_benefit(self):
         self.workload("A", 0, 10, 59000)
         self.workload("B", 0, 50, 58000)

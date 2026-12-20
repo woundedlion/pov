@@ -450,6 +450,23 @@ def _private_scores(wl, meta, layouts, model, workers):
             for i in range(width)]
 
 
+def _active_signature(moved, executed):
+    """Only distinct addresses reached by the traces need separate replay."""
+    return tuple(sorted((name, span) for name, span in moved.items() if name in executed))
+
+
+def _unique_singles(orders, executed, limit):
+    """Prefer smaller physical changes when the executed layout is identical."""
+    choices = {}
+    for moved, block in orders:
+        signature = _active_signature(moved, executed)
+        if signature and (signature not in choices or len(moved) < len(choices[signature][0])):
+            choices[signature] = moved, block
+        if len(choices) >= limit:
+            break
+    return list(choices.values())
+
+
 def _joint_orders(ref, placement, effect, singles, seed, budget):
     """Try disjoint permutations together before scoring either component."""
     gates = {name: group for name, group in ref.gated_by_effect.items()
@@ -477,6 +494,32 @@ def _joint_orders(ref, placement, effect, singles, seed, budget):
         yield moved, [first, second]
 
 
+def private_evidence(workloads, cache):
+    """Index all observed users, including predecessor and warmup selectors."""
+    metas = {}
+    users = defaultdict(set)
+    for other in workloads:
+        if other.trace_path is None:
+            raise ValueError(f"{other.workload_id}: missing trace file")
+        meta = ls._ensure_compact_trace(other.trace_path, cache)
+        valid = (meta.device_validated and meta.has_device_observation
+                 and meta.control_flow_matched and meta.render_output_matched
+                 and not meta.simulator_self_check_only)
+        if not meta.windows or lm.classify_trace_evidence(
+                meta.evidence_level, trace_source=meta.trace_source, validated=valid) != "ordered":
+            raise ValueError(f"{other.workload_id}: ordered hardware-validated trace required")
+        if other.workload_id in metas:
+            raise ValueError(f"duplicate workload {other.workload_id}")
+        metas[other.workload_id] = meta
+        names = set(meta.selectors)
+        names.update(run.selector for run in other.warmup_runs)
+        if other.warmup_path:
+            names.update(ls._ensure_compact_trace(other.warmup_path, cache).selectors)
+        for name in names:
+            users[name].add(other.effect)
+    return metas, users
+
+
 def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
                     limit=64, workers=1, seed=1):
     """Screen private permutations against the measured Schema 1 baseline."""
@@ -492,37 +535,16 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
     if len(targets) != 1:
         raise ValueError("expected one standalone target workload")
     wl = targets[0]
-    shared = set()
-    for other in workloads:
-        if other.trace_path is None:
-            raise ValueError(f"{other.workload_id}: missing trace file")
-        meta = ls._ensure_compact_trace(other.trace_path, cache)
-        valid = (meta.device_validated and meta.has_device_observation
-                 and meta.control_flow_matched and meta.render_output_matched
-                 and not meta.simulator_self_check_only)
-        if not meta.windows or lm.classify_trace_evidence(
-                meta.evidence_level, trace_source=meta.trace_source, validated=valid) != "ordered":
-            raise ValueError(f"{other.workload_id}: ordered hardware-validated trace required")
-        if other is wl:
-            target_meta = meta
-        else:
-            shared.update(meta.selectors)
-            shared.update(run.selector for run in other.warmup_runs)
-            if other.warmup_path:
-                shared.update(ls._ensure_compact_trace(other.warmup_path, cache).selectors)
-    singles = []
-    seen = set()
-    for moved, block in _private_orders(ref, incumbent.zones["hot"], placement, effect,
-                                        set(target_meta.selectors), shared, seed):
-        key = tuple(sorted(moved.items()))
-        if key not in seen:
-            singles.append((moved, block))
-            seen.add(key)
-        if len(singles) >= limit:
-            break
+    metas, users = private_evidence(workloads, cache)
+    target_meta = metas[wl.workload_id]
+    shared = {name for name, owners in users.items() if owners - {effect}}
+    executed = set(target_meta.selectors)
+    proposals = _private_orders(ref, incumbent.zones["hot"], placement, effect, executed, shared, seed)
+    singles = _unique_singles(proposals, executed, limit)
+    seen = {_active_signature(moved, executed) for moved, _ in singles}
     orders = [(moved, [block]) for moved, block in singles[:limit - limit // 4]]
     for moved, blocks in _joint_orders(ref, placement, effect, singles, seed, limit - len(orders)):
-        key = tuple(sorted(moved.items()))
+        key = _active_signature(moved, executed)
         if key not in seen:
             orders.append((moved, blocks))
             seen.add(key)
