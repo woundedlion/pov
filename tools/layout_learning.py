@@ -52,6 +52,18 @@ def _weights(rows):
     return np.array([1.0 / (frames[key[0]] * repeats[key]) for key in keys])
 
 
+_FETCH = ("replay_gain_us", "fetch16_gain_us", "stress64_gain_us")
+
+
+def _fetch_correction(features):
+    # Average demand, half-line (double weight) and two-line replay. Return
+    # the difference from demand since callers add the demand gain back.
+    if not all(key in features for key in _FETCH):
+        return 0.0
+    demand, short, long = (features[key] for key in _FETCH)
+    return 0.5 * (short - demand) + 0.25 * (long - demand)
+
+
 class _Samples:
     """Encode once. Every split removes complete placements, preserving remaining weights."""
 
@@ -59,7 +71,12 @@ class _Samples:
         self.rows = rows
         self.names = sorted({key for row in rows for key in row["features"]})
         self.x = np.array([[row["features"].get(k, 0.0) for k in self.names] for row in rows], dtype=float)
+        self.present = None
+        if any(len(row["features"]) != len(self.names) for row in rows):
+            self.present = np.array([[k in row["features"] for k in self.names] for row in rows])
         self.y = np.array([row["actual_gain_us"] - row["replay_gain_us"] for row in rows], dtype=float)
+        self.fetch = np.array([_fetch_correction(row["features"]) for row in rows])
+        self.has_fetch = np.array([all(k in row["features"] for k in _FETCH) for row in rows])
         self.w = _weights(rows)
         self.images = defaultdict(set)
         placements = {}
@@ -79,14 +96,21 @@ class _Samples:
 
 
 class ResidualModel:
-    """Bayesian ridge with a zero-mean prior and bounded extrapolation."""
+    """Bayesian ridge on the error remaining after a fixed fetch estimate."""
 
     def __init__(self, samples, train=slice(None)):
+        if not isinstance(samples, _Samples):
+            samples = _Samples(list(samples))
         self.names = samples.names
         self.weights = None
         x, y, w = samples.x[train], samples.y[train], samples.w[train]
         if not y.size:
             return
+        # Ignore columns found only in the holdout, including for novelty.
+        self.unseen = None if samples.present is None else ~samples.present[train].any(axis=0)
+        self.use_fetch = samples.has_fetch[train].all()
+        if self.use_fetch:
+            y = y - samples.fetch[train]
         self.center = np.average(x, axis=0, weights=w)
         dev = np.sqrt(np.average((x - self.center) ** 2, axis=0, weights=w))
         self.scale = np.where(dev > 1e-9, dev, 1.0)
@@ -115,15 +139,21 @@ class ResidualModel:
         if self.weights is None:
             return 0.0, 0.0
         x = np.array([features.get(k, 0.0) for k in self.names])
-        correction, sigma = self.predict_batch(x[None, :])
+        correction, sigma = self.predict_batch(x[None, :], _fetch_correction(features))
         return float(correction[0]), float(sigma[0])
 
-    def predict_batch(self, x):
+    def predict_batch(self, x, fetch):
         z = (x - self.center) / self.scale
+        if self.unseen is not None:
+            z[:, self.unseen] = 0
         bounded = np.clip(z, self.low, self.high)
         design = np.column_stack((np.ones(len(x)), bounded))
         correction = np.clip(design @ self.weights, -self.limit, self.limit)
-        novelty = np.minimum(1.0, np.max(abs(z - bounded), axis=1, initial=0))
+        distance = np.max(abs(z - bounded), axis=1, initial=0)
+        novelty = np.minimum(1.0, distance)
+        # Outside the training range, rely increasingly on physical replay.
+        if self.use_fetch:
+            correction = fetch + correction / (1.0 + distance)
         leverage = np.einsum("ij,ij->i", design @ self.covariance, design)
         return correction, self.noise * np.sqrt(1 + leverage + novelty)
 
@@ -137,12 +167,12 @@ def fit(rows):
 
 def _metrics(errors):
     if not errors:
-        return dict(tested_rows=0, replay_mae_us=None, corrected_mae_us=None,
+        return dict(tested_rows=0, replay_mae_us=None, fetch_mae_us=None, corrected_mae_us=None,
                     improvement_pct=None, passes_30pct=False, coverage_1sigma=None, coverage_2sigma=None)
     measurements = [error for _, error in errors]
     weights = _weights([row for row, _ in errors])
-    replay, corrected, within_one, within_two = np.average(measurements, axis=0, weights=weights).tolist()
-    return dict(tested_rows=len(errors), replay_mae_us=replay, corrected_mae_us=corrected,
+    replay, fetch, corrected, within_one, within_two = np.average(measurements, axis=0, weights=weights).tolist()
+    return dict(tested_rows=len(errors), replay_mae_us=replay, fetch_mae_us=fetch, corrected_mae_us=corrected,
                 improvement_pct=100 * (1 - corrected / replay) if replay else None,
                 coverage_1sigma=within_one, coverage_2sigma=within_two,
                 passes_30pct=replay > 0 and corrected <= 0.7 * replay)
@@ -164,10 +194,11 @@ def _validation(samples, key):
         fold = []
         if train.any():
             model = ResidualModel(samples, train)
-            correction, sigma = model.predict_batch(samples.x[test])
+            correction, sigma = model.predict_batch(samples.x[test], samples.fetch[test])
             residual = samples.y[test]
             error = abs(residual - correction)
-            measurements = zip(abs(residual), error, error <= sigma, error <= 2 * sigma, strict=True)
+            fetch_error = abs(residual - samples.fetch[test])
+            measurements = zip(abs(residual), fetch_error, error, error <= sigma, error <= 2 * sigma, strict=True)
             fold = [(rows[i], values) for i, values in zip(test, measurements, strict=True)]
         folds.append(dict(group=name, train_rows=int(train.sum()), rows=len(test), **_metrics(fold)))
         errors.extend(fold)
@@ -222,6 +253,7 @@ def _selection(samples, seed, budget):
                                reward=reward))
         rng.shuffle(scores)  # Shared tie breaking, independent of observed gains.
         report = dict(effect=effect, campaign=campaign, candidates=len(scores), train_rows=int(train.sum()),
+                      best_available_us=max(score["reward"] for score in scores),
                       random_pick_us=_random_best([score["reward"] for score in scores], budget))
         for method in ("replay", "learned"):
             selected = sorted(scores, key=lambda score: score[method], reverse=True)[:budget]
@@ -230,7 +262,7 @@ def _selection(samples, seed, budget):
         details.append(report)
 
     means = {key: math.fsum(row[key] for row in details) / len(details) if details else None
-             for key in ("random_pick_us", "replay_pick_us", "learned_pick_us")}
+             for key in ("random_pick_us", "replay_pick_us", "learned_pick_us", "best_available_us")}
     better = bool(details) and means["learned_pick_us"] > max(means["random_pick_us"], means["replay_pick_us"])
     return dict(pools=len(details), budget=budget, beats_both=better, details=details, **means)
 

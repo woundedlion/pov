@@ -3,6 +3,7 @@
 """Frame joins, cache invalidation, learning gates and portfolio accounting."""
 
 from array import array
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -87,6 +88,27 @@ class CampaignTests(unittest.TestCase):
                 cache.compare(self.meta, layouts)
                 cache.compare(self.meta, list(reversed(layouts)))
                 self.assertEqual(calc.call_count, 3)
+
+    def test_cached_window_checks_file_version_even_with_restored_mtime(self):
+        model = SimpleNamespace(policy_measured=True, replacement_policy="round_robin",
+                                sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)
+        layouts = [self.before["placement"], self.after["placement"], self.after["placement"]]
+        runs = array("I", [0, 0, 16, 3, 1, 0, 8, 1])
+        with TemporaryDirectory() as folder:
+            cache = features.FeatureCache(Path(folder) / "db", model)
+            path = self.meta.runs_bin_path = Path(folder) / "runs.bin"
+            self.meta.windows = [SimpleNamespace(frame=100, n_runs=2, byte_offset=0)]
+            path.write_bytes(runs.tobytes())
+            original = path.stat()
+            first = cache.compare(self.meta, layouts)[100]
+            self.assertIn("fetch16_gain_us", first[0])
+            self.assertEqual(first[0], first[1])
+            with patch.object(features.search, "_load_compact_window_runs", side_effect=AssertionError):
+                self.assertEqual(cache.compare(self.meta, layouts)[100], first)
+            runs[3] = 7
+            path.write_bytes(runs.tobytes())
+            os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns))
+            self.assertEqual(cache.compare(self.meta, layouts)[100][0]["changed_sets"], 7)
 
     def test_budget_is_enforced_before_evaluation(self):
         trials = [dict(operator=arm, effects=["E"]) for arm in ("left", "right") for _ in range(12)]

@@ -48,6 +48,34 @@ class LearningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             learning.fit([row("invalid", math.inf)])
 
+    def test_fetch_prior_and_out_of_range_shrinkage(self):
+        probe = dict(replay_gain_us=20, fetch16_gain_us=60, stress64_gain_us=-20)
+        # The blended gain is 30. Predict only the correction over demand.
+        rows = [row(str(i), i, replay=20, effect=str(i % 2), features=dict(probe, conflicts=i),
+                    actual_gain_us=30) for i in range(16)]
+        model = learning.fit(rows)
+        self.assertAlmostEqual(model.predict(dict(probe, conflicts=1))[0], 10)
+        report = learning.evaluate(rows)
+        for key in ("image", "effect"):
+            self.assertAlmostEqual(report[key]["corrected_mae_us"], 0)
+            self.assertAlmostEqual(report[key]["replay_mae_us"], 10)
+            self.assertAlmostEqual(report[key]["fetch_mae_us"], 0)
+        shifted = learning.fit([dict(r, actual_gain_us=50) for r in rows])
+        self.assertGreater(shifted.predict(dict(probe, conflicts=8))[0], 20)
+        self.assertAlmostEqual(shifted.predict(dict(probe, conflicts=1e12))[0], 10)
+
+    def test_holdout_only_column_cannot_affect_extrapolation(self):
+        rows = examples()
+        for sample in rows:
+            sample["features"].update(replay_gain_us=0, fetch16_gain_us=0, stress64_gain_us=0)
+        before = learning.evaluate(rows)["image"]["folds"]
+        rows[0]["features"]["unseen"] = 1e12
+        after = learning.evaluate(rows)["image"]["folds"]
+        for folds in (before, after):
+            held = next(f for f in folds if f["group"] == rows[0]["hex"])
+            self.assertAlmostEqual(held["corrected_mae_us"], abs(
+                rows[0]["actual_gain_us"] - learning.fit(rows[1:]).predict(rows[0]["features"])[0]))
+
     def test_repeat_frames_do_not_buy_precision(self):
         records = examples()
         feature = {"conflicts": 5}
@@ -98,6 +126,7 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(detail["train_rows"], len(train))
         self.assertEqual(result["replay_pick_us"], 0)
         self.assertEqual(result["learned_pick_us"], 49)
+        self.assertEqual(result["best_available_us"], 49)
         self.assertAlmostEqual(result["random_pick_us"], 49 / 3)
         self.assertTrue(result["beats_both"])
         candidates[-1]["eligible"] = False
