@@ -182,6 +182,10 @@ python-ci:
 profile effect="DisplacementField" timeout="3600":
     bash tools/profile_one.sh {{ effect }} {{ timeout }}
 
+# Compare and refine layouts from verified full and focused captures.
+layout-campaign *args:
+    {{ python_command }} tools/layout_campaign.py {{ args }}
+
 # Run or resume the checkpointed Phantasm flash layout optimization workflow.
 optimize-layout *args:
     {{ python_command }} tools/layout_pipeline.py {{ args }}

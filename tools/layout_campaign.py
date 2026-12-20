@@ -1,0 +1,235 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Run an offline, repeatable learning and search pass on verified hardware captures."""
+
+import argparse
+import math
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+from statistics import mean
+
+import flash_layout as flash
+import hot_layout as hl
+import layout_experiments as experiments
+import layout_features as features
+import layout_learning as learning
+import layout_model as lm
+import layout_neighborhood as neighborhood
+import layout_replay as replay
+import layout_search as search
+
+
+def targets(frames, within_us=0):
+    peak = max(frames.values())
+    return {f for f, us in frames.items() if us >= peak - within_us}
+
+
+def trace_queue(captures, metas, within_us=0):
+    """Union of observed peaks including tied counterexamples on rejected images."""
+    missing = defaultdict(set)
+    for row in captures:
+        if row["segment"] == 0 and row["effect"] in metas:
+            effect = row["effect"]
+            traced = {w.frame for w in metas[effect].windows}
+            missing[effect].update(targets(row["frames"], within_us) - traced)
+    return {e: sorted(frames) for e, frames in sorted(missing.items()) if frames}
+
+
+def healthy(row):
+    return (row["margin_us"] > 0 and not row["dma_overruns"] and not row["board_dma_overruns"]
+            and not row["spills"] and max(row["frames"].values()) < lm.QUALIFICATION_LIMIT_US)
+
+
+def reference_slots(captures, baseline, incumbent, effects):
+    controls = {}
+    for slot in captures:
+        if slot["hex"] != baseline or slot["kind"] != "full":
+            continue
+        if slot["placement"] != incumbent or not healthy(slot):
+            raise ValueError("unhealthy control or mismatched control placement")
+        effect = slot["effect"]
+        if effect in controls and slot["frames"] != controls[effect]["frames"]:
+            raise ValueError("ambiguous control, choose one sweep with --control-dir")
+        controls[effect] = slot
+    if set(controls) != set(effects):
+        raise ValueError("control roster mismatch")
+    return controls
+
+
+def measurements(captures, controls, metas, users, cache):
+    """Join by physical effect layout and frame number. Keep failures as negative evidence."""
+    groups = defaultdict(list)
+    diagnostics = Counter()
+    for slot in captures:
+        control = controls.get(slot["effect"])
+        if control is None or slot["log_sha256"] == control["log_sha256"]:
+            continue
+        if any(control[k] != slot[k] for k in ("compatibility", "slot_index", "segment", "mode", "rpm")):
+            diagnostics["condition_mismatch"] += 1
+            continue
+        groups[slot["effect"]].append(slot)
+
+    rows, stationary = [], []
+    for effect, slots in groups.items():
+        control, meta = controls[effect], metas[effect]
+        incumbent, frames = control["placement"], control["frames"]
+        before = features.projected(meta.selectors, incumbent)
+        by_layout = defaultdict(list)
+        for slot in slots:
+            try:
+                signature = features.projected(meta.selectors, slot["placement"])
+            except ValueError:
+                diagnostics["unresolved_trace"] += 1
+                continue
+            if signature == before:
+                diagnostics["stationary_slots"] += 1
+                stationary.extend(abs(frames[i] - slot["frames"][i]) for i in frames.keys() & slot["frames"].keys())
+            else:
+                by_layout[signature].append(slot)
+        if not by_layout:
+            continue
+        layouts = [incumbent] + [group[0]["placement"] for group in by_layout.values()]
+        results = cache.compare(meta, layouts)
+        peak, goal = max(frames.values()), targets(frames)
+        for index, (signature, group) in enumerate(by_layout.items()):
+            for slot in group:
+                observed = slot["frames"]
+                moved = {s for s in users if incumbent.get(s) != slot["placement"].get(s)}
+                private = all(users[name] <= {effect} for name in moved)
+                eligible = healthy(slot) and max(observed.values()) <= peak and goal <= observed.keys()
+                for frame in results.keys() & frames.keys() & observed.keys():
+                    x = results[frame][index]
+                    rows.append(dict(hex=slot["hex"], effect=effect, frame=frame, placement=signature,
+                                     log_sha256=slot["log_sha256"], features=x, replay_gain_us=x["replay_gain_us"],
+                                     actual_gain_us=frames[frame] - observed[frame], eligible=eligible,
+                                     target=frame in goal, private=private, serial=slot["serial"],
+                                     campaign=f'{slot["kind"]}/{slot["serial"]}/{slot["predecessor"]}'))
+    return rows, dict(diagnostics, stationary_frames=len(stationary),
+                      stationary_mae_us=mean(stationary) if stationary else None,
+                      stationary_max_us=max(stationary, default=None))
+
+
+def load_reference(spec, tools, incumbent):
+    program, symbols = hl.load_program(tools, str(spec["elf"]), str(spec["map"]))
+    alignments = hl.load_alignments(tools, hl.flash_keys(program), str(spec["root"]))
+    return search.build_reference_state(program, symbols, spec["effects"], alignments,
+                                        incumbent_placement=incumbent)
+
+
+def refine(spec, captures, directory):
+    """Start from a measured whole layout only if it beat the previous control."""
+    base = spec["manifest"]
+    image = flash._load_json(directory / "manifest.json")
+    recipe = flash._load_json(directory / "recipe.json")
+    if image["playlist"] != base["playlist"] or image["gates"] != base["gates"]:
+        raise ValueError("different gate or playlist configuration")
+    placement = flash.incumbent_placement(image)
+    candidates = {slot["hex"] for slot in captures
+                  if slot["kind"] == "full" and slot["placement"] == placement}
+    if len(candidates) != 1:
+        raise ValueError("expected one measured image at the refinement placement")
+    candidate, = candidates
+    before = reference_slots(captures, spec["hex_sha256"], flash.incumbent_placement(base), base["playlist"])
+    after = reference_slots(captures, candidate, placement, base["playlist"])
+    score = 0.0
+    for effect in before:
+        if any(before[effect][k] != after[effect][k] for k in ("slot_index", "segment", "mode", "rpm", "serial")):
+            raise ValueError(f"refinement conditions changed on {effect}")
+        a = max(before[effect]["frames"].values())
+        b = max(after[effect]["frames"].values())
+        if b > a + lm.default_allowance_us(a):
+            raise ValueError(f"refinement regression on {effect}")
+        score += math.log((lm.QUALIFICATION_LIMIT_US - b) / (lm.QUALIFICATION_LIMIT_US - a))
+    if score <= 0:
+        raise ValueError("refinement needs measured improvement")
+    if recipe.get("placement_sha256") != flash.layout_audit.placement_digest(image):
+        raise ValueError("refinement recipe placement mismatch")
+    return dict(spec, manifest=image, incumbent_recipe=recipe, hex_sha256=candidate), score
+
+
+def run(args):
+    started = time.monotonic()
+    out = flash._guard_output_path(args.output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    spec = flash._load_json(args.input)
+    tools = hl.Toolchain.beside(spec["compiler"])
+    if args.limit and (out / "portfolio.json").exists():
+        raise ValueError("use a fresh output directory to preserve prior portfolios")
+    if args.scan or args.records:
+        experiments.scan(args.db, args.scan, spec["compiler"], records=args.records)
+    baseline = spec["hex_sha256"]
+    group = experiments.compatibility_for(args.db, baseline)
+    captures = [slot for slot in experiments.captures(args.db) if slot["compatibility"] == group]
+    score = 0.0
+    if args.refine:
+        spec, score = refine(spec, captures, args.refine)
+        baseline = spec["hex_sha256"]
+    incumbent = flash.incumbent_placement(spec["manifest"])
+    chosen = [r for r in captures if not args.control_dir or
+              Path(r["log_path"]).resolve().parent == args.control_dir.resolve()]
+    controls = reference_slots(chosen, baseline, incumbent, spec["manifest"]["playlist"])
+    source = flash._load_json(args.traces)["workloads"] if args.traces else spec["workloads"]
+    workloads = flash._parse_search_workloads(source)
+    if any(w.warmup_lines or w.warmup_runs or w.warmup_path or w.is_transition for w in workloads):
+        raise ValueError("campaign needs standalone cold traces")
+    evidence, users = neighborhood.private_evidence(workloads, args.trace_cache or out / "compact")
+    metas = {w.effect: evidence[w.workload_id] for w in workloads}
+    if set(metas) != set(controls) or len(metas) != len(workloads):
+        raise ValueError("expected one trace per control effect")
+    missing = trace_queue(captures, metas, args.within_us)
+    flash._write_json(out / "trace_queue.json", missing)
+    current = trace_queue(controls.values(), metas)
+    program = None
+    if args.trace_elf:
+        program = replay.BranchProgram.load(args.trace_elf, flash._load_json(args.trace_manifest), tools)
+    model = flash.lr.ModelRecord.from_dict(spec["model"])
+    cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers)
+    rows, diagnostics = measurements(captures, controls, metas, users, cache)
+    validation = learning.evaluate(rows, args.seed, args.batch)
+    report = dict(baseline_hex=baseline, measured_seed_score_gain=score, compatibility=group, slots=len(captures), frames=sum(
+        len(r["frames"]) for r in captures), trace_windows=sum(len(m.windows) for m in metas.values()),
+        missing_control=current, missing_observed=missing, feature_version=cache.version, rows=len(rows),
+        images=len({r["hex"] for r in rows}), diagnostics=diagnostics, validation=validation)
+    report["validation_seconds"] = time.monotonic() - started
+    flash._write_json(out / "validation.json", report)
+    print(f'{len(rows)} measured comparisons, {len(current)} missing control effects', flush=True)
+    if args.audit_hex or args.limit:
+        import layout_portfolio
+
+    if args.audit_hex:
+        audits = [layout_portfolio.audit_capture(h, captures, controls, users, metas, cache) for h in args.audit_hex]
+        flash._write_json(out / "audits.json", dict(baseline_hex=baseline, audits=audits))
+    if args.limit:
+        ref = load_reference(spec, tools, incumbent)
+        result = layout_portfolio.run(args, ref, spec, controls, metas, users, cache, rows, validation)
+        result["search_seconds"] = time.monotonic() - started - report["validation_seconds"]
+        flash._write_json(out / "portfolio.json", result)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for option in ("input", "db", "output-dir"):
+        parser.add_argument("--" + option, type=Path, required=True)
+    for option in ("trace-cache", "cache", "control-dir", "refine", "traces", "trace-elf", "trace-manifest"):
+        parser.add_argument("--" + option, type=Path)
+    for option in ("scan", "records"):
+        parser.add_argument("--" + option, type=Path, action="append", default=[])
+    for option, default in (("seed", 7), ("repeats", 32), ("workers", 3), ("within-us", 0), ("batch", 1),
+                            ("limit", 0), ("budget", 8), ("max-effects", 4), ("finalists", 4)):
+        parser.add_argument("--" + option, type=int, default=default)
+    parser.add_argument("--effect", action="append")
+    parser.add_argument("--audit-hex", action="append")
+    parser.add_argument("--allocation", choices=("benchmark", "adaptive", "fixed"), default="benchmark")
+    parser.add_argument("--history", type=Path, action="append", default=[])
+    args = parser.parse_args()
+    if bool(args.trace_elf) != bool(args.trace_manifest):
+        parser.error("supply both original trace ELF and manifest for branch predictions")
+    if args.limit < 0 or args.within_us < 0 or min(args.workers, args.budget, args.max_effects, args.repeats,
+                                                 args.finalists, args.batch) < 1:
+        parser.error("invalid campaign budget")
+    run(args)
+
+
+if __name__ == "__main__":
+    main()

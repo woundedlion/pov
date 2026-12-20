@@ -1,0 +1,301 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Cost-aware move allocation, multi-effect replay and composition for layout_campaign."""
+
+from collections import Counter, defaultdict
+import math
+import random
+
+import flash_layout as flash
+import layout_audit as audit
+import layout_features as features
+import layout_learning as learning
+import layout_model as lm
+import layout_moves as moves
+import layout_search as search
+
+
+def targets(frames):
+    peak = max(frames.values())
+    return {frame for frame, value in frames.items() if value == peak}
+
+
+def score_window(frames, rows, model, trust):
+    """Credit the measured target in full. All traced frames still have to fit."""
+    peak = max(frames.values())
+    goal = targets(frames)
+    if not goal <= rows.keys():
+        raise ValueError("missing measured peak")
+    limit = min(lm.QUALIFICATION_LIMIT_US, peak + lm.default_allowance_us(peak))
+    demand, estimates, stressed, uncertainty = [], [], [], []
+    worst = 0
+    for frame, x in rows.items():
+        correction, sigma = model.predict(x)
+        gain = x["replay_gain_us"]
+        corrected = gain + correction if trust else gain
+        lower = min(gain, corrected, x["stress32_gain_us"], x["stress64_gain_us"])
+        worst = max(worst, frames[frame] - lower)
+        if frame in goal:
+            demand.append(gain)
+            estimates.append(corrected)
+            stressed.append(lower)
+            uncertainty.append(sigma)
+    mean, sigma = min(estimates), max(uncertainty)
+    margin = lm.QUALIFICATION_LIMIT_US - peak
+    return dict(peak_us=peak, frames=sorted(goal), replay_gain_us=min(demand), gain_us=mean,
+                sigma_us=sigma, stress_gain_us=min(stressed), worst_us=worst, limit_us=limit,
+                eligible=worst <= limit and worst < lm.QUALIFICATION_LIMIT_US,
+                score=math.log1p(max(-0.999999, mean / margin)),
+                acquisition=math.log1p(learning.acquisition(mean, sigma) / margin))
+
+
+def allocate(pool, budget, seed, adaptive=True, history=(), evaluate=None):
+    """Simulate a fixed number of target replays. Reveal a reward only after a pull."""
+    rng = random.Random(seed)
+    buckets, counts, sums = defaultdict(list), Counter(), Counter()
+    for trial in pool:
+        buckets[trial["operator"]].append(trial)
+    arms = sorted(buckets)
+    rng.shuffle(arms)
+    for bucket in buckets.values():
+        rng.shuffle(bucket)
+    selected = []
+
+    def update(arm, gain, cost):
+        counts[arm] += 1
+        sums[arm] += math.tanh(gain / 250) / cost
+
+    for record in history:
+        update(record["operator"], record["gain_us"], record["cost"])
+
+    def priority(arm):
+        if not counts[arm]:
+            return math.inf
+        return sums[arm] / counts[arm] + math.sqrt(math.log(1 + counts.total()) / counts[arm])
+
+    while arms and len(selected) < budget:
+        arm = max(arms, key=priority) if adaptive else arms[0]
+        trial = buckets[arm].pop()
+        selected.append(trial)
+        if evaluate is not None:
+            evaluate([trial])
+        reward = trial["target"]
+        gain = reward["gain_us"] if reward["eligible"] else min(0, reward["stress_gain_us"])
+        update(arm, gain, len(trial["effects"]))
+        arms.remove(arm)
+        if buckets[arm]:
+            arms.append(arm)
+    return selected
+
+
+def compare_allocations(pool, budget, seed, history, repeats=1):
+    """Paired offline replay benchmark. The union is available for the actual search."""
+    result = {}
+    for name in ("fixed", "adaptive"):
+        gains = []
+        for offset in range(repeats):
+            picks = allocate(pool, budget, seed + offset, name == "adaptive", history)
+            gains.append(max([0.0, *(p["target"]["gain_us"] for p in picks if p["target"]["eligible"])]))
+            if offset == 0:
+                result[name] = dict(pulls=len(picks), arms=dict(Counter(p["operator"] for p in picks)),
+                                    best_target_gain_us=gains[0])
+                for p in picks:
+                    p[name] = True
+        result[name].update(repeats=repeats, mean_best_target_gain_us=sum(gains) / repeats)
+    return result
+
+
+def screen(proposals, incumbent, controls, metas, cache, predictor, trust, *, full):
+    """Batch the same physical placement once per effect. Never impute a missing target."""
+    groups = defaultdict(list)
+    for trial in proposals:
+        trial["checks"] = {}
+        trial["missing"] = []
+        for e in trial["effects"]:
+            groups[e].append(trial)
+    for effect, trials in groups.items():
+        meta, frames = metas[effect], controls[effect]["frames"]
+        goal = targets(frames)
+        if not goal <= {w.frame for w in meta.windows}:
+            for trial in trials:
+                trial["missing"].append(effect)
+            continue
+        layouts = [incumbent] + [incumbent | p["moved"] for p in trials]
+        results = cache.compare(meta, layouts, None if full else goal)
+        for i, trial in enumerate(trials):
+            values = {f: samples[i] for f, samples in results.items()}
+            trial["checks"][effect] = score_window(frames, values, predictor, trust)
+    for p in proposals:
+        checks = list(p["checks"].values())
+        p["eligible"] = bool(checks) and not p["missing"] and all(c["eligible"] for c in checks)
+        p["score"] = sum(c["score"] for c in checks)
+        # Independent effects may carry opposite signs. Preserve collateral costs.
+        p["utility"] = p["score"] + (sum(c["acquisition"] - max(0, c["score"]) for c in checks)
+                                     if trust else 0)
+
+
+def diverse(proposals, limit, key):
+    ranked = sorted(proposals, key=key, reverse=True)
+    picked, rest, effects = [], [], set()
+    for p in ranked:
+        name = p["effect"]
+        (rest if name in effects else picked).append(p)
+        effects.add(name)
+    return (picked + rest)[:limit]
+
+
+def audit_capture(digest, slots, controls, users, metas, cache):
+    """Audit recorded addresses on an expanded corpus independently of model training."""
+    captured = [r for r in slots if r["hex"] == digest]
+    if not captured:
+        raise ValueError("unknown or incompatible audit image")
+    placement = captured[0]["placement"]
+    incumbent = next(iter(controls.values()))["placement"]
+    if placement.keys() != incumbent.keys() or any(a[1] != placement[s][1] for s, a in incumbent.items()):
+        raise ValueError("audit image has different section inventory or sizes")
+    moved = {s: span for s, span in placement.items() if span != incumbent[s]}
+    effects = sorted(set().union(*(users.get(s, ()) for s in moved)))
+    trial = dict(hex=digest, moved=moved, effects=effects)
+    screen([trial], incumbent, controls, metas, cache, learning.fit([]), False, full=True)
+    observed = []
+    for slot in captured:
+        effect = slot["effect"]
+        base = controls[effect]
+        peak = max(base["frames"].values())
+        goal = targets(base["frames"])
+        matched = goal <= slot["frames"].keys() and all(
+            base[k] == slot[k] for k in ("segment", "slot_index", "rpm", "mode"))
+        after = max(slot["frames"].values())
+        observed.append(dict(effect=effect, serial=slot["serial"], log_sha256=slot["log_sha256"],
+                             matched=matched, target_delta_us=max(slot["frames"][f] for f in goal) - peak
+                             if matched else None, peak_delta_us=after - peak, observed_peak_us=after,
+                             allowance_us=lm.default_allowance_us(peak),
+                             within_allowance=after - peak <= lm.default_allowance_us(peak),
+                             spills=slot["spills"], dma_overruns=slot["dma_overruns"]))
+    trial.update(observed=observed, unmeasured=sorted(set(effects) - {r["effect"] for r in observed
+                                                                  if r["matched"]}), requires_qualification=True)
+    return trial
+
+
+def _measured_priors(rows, receipts):
+    """Only credit hardware outcomes for exact projected candidates with verified labels."""
+    samples = defaultdict(list)
+    for row in rows:
+        if row["target"]:
+            samples[row["effect"], row["placement"]].append(row)
+    priors = defaultdict(list)
+    seen = set()
+    for item in receipts:
+        key = item["effect"], item["placement"]
+        if key in seen or not samples[key]:
+            continue
+        seen.add(key)
+        worst = min(r["actual_gain_us"] if r["eligible"] else min(0, r["actual_gain_us"])
+                    for r in samples[key])
+        priors[key[0]].append(dict(operator=item["operator"], gain_us=worst, cost=len(item["effects"])))
+    return priors
+
+
+def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, predictor, trust, rows, args):
+    effects = args.effect or sorted(metas)
+    if not set(effects) <= metas.keys():
+        raise ValueError("unknown effect")
+    known = {(r["effect"], r["placement"]) for r in rows if r["target"]}
+    history = []
+    for path in args.history:
+        previous = flash._load_json(path)
+        if previous["baseline_hex"] != next(iter(controls.values()))["hex"]:
+            raise ValueError("prior portfolio has a different baseline")
+        history.extend(previous["shortlist"])
+    priors = _measured_priors(rows, history)
+    coverage, comparisons, candidates = {}, {}, []
+    for effect in effects:
+        meta, frames = metas[effect], controls[effect]["frames"]
+        pool = list(moves.propose(ref, recipe, incumbent, users, effect, args.limit, args.seed,
+                                  resolved=resolved, max_effects=args.max_effects))
+        coverage[effect] = dict(Counter(p["operator"] for p in pool))
+        if not pool or not targets(frames) <= {w.frame for w in meta.windows}:
+            continue
+        for p in pool:
+            p["effect"] = effect
+            p["placement"] = features.projected(meta.selectors, incumbent | p["moved"])
+        pool = [p for p in pool if (effect, p["placement"]) not in known]
+        if not pool:
+            continue
+        def evaluate(batch):
+            layouts = [incumbent] + [incumbent | p["moved"] for p in batch]
+            results = cache.compare(meta, layouts, targets(frames))
+            for i, trial in enumerate(batch):
+                values = {f: v[i] for f, v in results.items()}
+                trial["target"] = score_window(frames, values, predictor, trust)
+
+        if args.allocation == "benchmark":
+            evaluate(pool)
+            comparisons[effect] = compare_allocations(pool, args.budget, args.seed, priors[effect], args.repeats)
+        else:
+            pool = allocate(pool, args.budget, args.seed, args.allocation == "adaptive",
+                            priors[effect], evaluate=evaluate)
+            comparisons[effect] = {args.allocation: dict(pulls=len(pool),
+                                                        arms=dict(Counter(p["operator"] for p in pool)))}
+        candidates.extend(p for p in pool if p["target"]["eligible"] and p["target"]["gain_us"] > 0)
+    return coverage, comparisons, candidates
+
+
+def _checked_recipe(ref, spec, incumbent, trial):
+    recipe = dict(trial["recipe"], placement_sha256=audit.placement_digest(spec["manifest"], trial["moved"]))
+    plan = search.check_incumbent_recipe(ref, recipe).resolved
+    if plan is None or {s: plan.placement[s] for s in ref.key_by_selector
+                        if plan.placement[s] != incumbent[s]} != trial["moved"]:
+        raise ValueError("finalist did not reproduce proposed addresses")
+    return recipe
+
+
+def run(args, ref, spec, controls, metas, users, cache, rows, validation):
+    recipe = spec["incumbent_recipe"]
+    incumbent = flash.incumbent_placement(spec["manifest"])
+    resolved = search.check_incumbent_recipe(ref, recipe).resolved
+    if resolved is None:
+        raise ValueError("incompatible incumbent")
+    predictor = learning.fit(rows)
+    trust = (all((validation[k]["improvement_pct"] or 0) >= 30 for k in ("image", "effect"))
+             and validation["selection"]["beats_both"])
+    coverage, comparisons, candidates = _round(ref, recipe, resolved, incumbent, controls, metas, users,
+                                              cache, predictor, trust, rows, args)
+    print(f'{len(candidates)} passing target screens', flush=True)
+    key = "acquisition" if trust else "score"
+    pool = diverse(candidates, args.finalists * 4, lambda p: p["target"][key])
+    params = incumbent, controls, metas, cache, predictor, trust
+    screen(pool, *params, full=False)
+    survivors = [p for p in pool if p["eligible"] and p["score"] > 0]
+    finalists = diverse(survivors, args.finalists * 2, lambda p: p["utility"])
+    screen(finalists, *params, full=True)
+    singles = sorted((p for p in finalists if p["eligible"] and p["score"] > 0),
+                     key=lambda p: p["utility"], reverse=True)
+    joint = []
+    for i, left in enumerate(singles):
+        for right in singles[i + 1:]:
+            if len(joint) >= args.finalists:
+                break
+            try:
+                combined = moves.compose(ref, recipe, [left, right], resolved=resolved)
+            except ValueError:
+                continue
+            effect = left["effect"]
+            combined.update(effect=effect, placement=features.projected(
+                metas[effect].selectors, incumbent | combined["moved"]))
+            joint.append(combined)
+    screen(joint, *params, full=True)
+    viable = [p for p in singles + joint if p["eligible"] and p["score"] > 0]
+    selected = diverse(viable, args.finalists, lambda p: p["utility"])
+    for i, p in enumerate(selected):
+        checked = _checked_recipe(ref, spec, incumbent, p)
+        p["path"] = f"trial-{i}.json"
+        flash._write_json(args.output_dir / p["path"], checked)
+
+    def summary(p):
+        return {k: v for k, v in p.items() if k != "recipe"}
+
+    return dict(baseline_hex=spec["hex_sha256"], seed=args.seed, requires_hardware=True,
+                validated_learning=trust, allocation=args.allocation, coverage=coverage, comparisons=comparisons,
+                target_passes=len(candidates), screens=[summary(p) for p in pool],
+                joint=[summary(p) for p in joint], shortlist=[summary(p) for p in selected])
