@@ -86,6 +86,11 @@ class ExactNeighborhoodTests(unittest.TestCase):
         self.traces["A"].windows[1] = ls.CompactWindowMeta(101, 59000, 0, 1)
         self.assertEqual(self.proposals(), [])
 
+    def test_shared_focus_repairs_overruns_before_maximizing_target_gain(self):
+        feasible = ln._priority((59900, 59940), 60000)
+        self.assertGreater(ln._priority((57000, 57100), 57050), feasible)
+        self.assertLess(ln._priority((58000, 59999), 60000), feasible)
+
     def test_shared_benefit(self):
         self.workload("A", 0, 10, 59000)
         self.workload("B", 0, 50, 58000)

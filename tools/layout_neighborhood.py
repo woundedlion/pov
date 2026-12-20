@@ -161,6 +161,11 @@ def _choices(cap, colors, names, pressure, rng, probes, width):
     return moves
 
 
+def _priority(pair, limit):
+    """Address control violations first, then the slowest original target."""
+    return max(0, max(pair) - limit), pair[0]
+
+
 def _rank(peaks, limits, objective):
     slack = sum(max(0, max(pair) - limits[wid]) for wid, pair in peaks.items())
     headrooms = [lm.QUALIFICATION_LIMIT_US - pair[0] for pair in peaks.values()]
@@ -300,7 +305,8 @@ def propose(
         cap = _Capacity(ref_state, colors)
         rng = random.Random(f"{random_seed}:shared:{step}")
         moves = []
-        for wid in sorted(ordered, key=lambda w: -states[w][0][0]):
+        focus = sorted(ordered, key=lambda w: _priority(states[w][0], limits[w]), reverse=True)
+        for wid in focus:
             if expired():
                 return
             candidates = [n for n in traces[wid].selectors if n in colors and len(users[n]) > 1]
