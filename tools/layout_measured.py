@@ -125,13 +125,13 @@ def verified_controls(spec, tools, baseline, baseline_hex):
     return controls
 
 
-def select(ref, spec, tools, users, directories, baseline, baseline_hex, *, minimum=0, margin=0):
-    """Read only verified captures. A composed result always needs its own full sweep."""
+def verified_trials(ref, spec, tools, users, directories, controls, *, minimum=0, margin=0,
+                    effect_filter=None, target_frames=None):
+    """Bind focused measurements to private moves and optionally to the replay targets."""
     require(all(math.isfinite(x) and x >= 0 for x in (minimum, margin)), "invalid gain or margin")
     manifest, recipe = spec["manifest"], spec["incumbent_recipe"]
     require(recipe.get("schema") == 1 and recipe.get("departure"), "expected a departure recipe")
     playlist = manifest["playlist"]
-    controls = verified_controls(spec, tools, baseline, baseline_hex)
     group = spec.get("stub_group_bytes", recipe.get("stub_group_bytes", 2_031_616))
     require(type(group) is int and 1 <= group <= 2_031_616, "invalid stub setting")
     expected = lm.placement_from_manifest(manifest)
@@ -145,7 +145,11 @@ def select(ref, spec, tools, users, directories, baseline, baseline_hex, *, mini
                 f"{log}: inconsistent focused capture")
         slot = run.slots[0]
         effect = slot.effect
+        require(effect_filter is None or effect_filter == effect, f"{log}: unexpected effect {effect}")
         row = _measurement(controls[effect], slot, minimum, margin)
+        if target_frames is not None:
+            row["replay_frames"] = sorted(target_frames)
+            row["replay_target_gain_us"] = _matched_gain(controls[effect], slot, target_frames)
         if run.dma_overruns:
             row["eligible"] = False
             row["reasons"].append("DMA overrun")
@@ -161,6 +165,22 @@ def select(ref, spec, tools, users, directories, baseline, baseline_hex, *, mini
                 == trial.get("placement_sha256", reproduced["placement_sha256"]),
                 "focused placement digest mismatch")
         rows.append(row)
+    return rows, group
+
+
+def _matched_gain(before, after, frames):
+    require(frames and all(f in slot.frames_by_number for slot in (before, after) for f in frames),
+            f"{before.effect}: missing replay target frame")
+    return (max(before.frames_by_number[f] for f in frames)
+            - max(after.frames_by_number[f] for f in frames))
+
+
+def select(ref, spec, tools, users, directories, baseline, baseline_hex, *, minimum=0, margin=0):
+    """Read only verified captures. A composed result always needs its own full sweep."""
+    controls = verified_controls(spec, tools, baseline, baseline_hex)
+    rows, group = verified_trials(ref, spec, tools, users, directories, controls,
+                                  minimum=minimum, margin=margin)
+    manifest, recipe = spec["manifest"], spec["incumbent_recipe"]
     winners = _choose(rows)
     result = _combine(ref, recipe, manifest, winners, group) if winners else None
     return result, dict(baseline_hex=baseline_hex, requires_full_sweep=True, trials=rows,

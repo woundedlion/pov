@@ -1392,6 +1392,51 @@ Its margin sweep compares the same pool at 25, 50, 100 and 150 µs.
 `--minimum-margin-us` filters layouts across required cache assumptions.
 Validated calibration can increase this margin.
 
+**Learning from focused hardware runs**
+
+For a Schema 1 departure recipe, use `flash_layout.py search --isolate-effect`
+to try equal-size permutations within a single effect's private hot code.
+The input needs the probe, incumbent recipe, measured manifest, model and
+ordered traces for the entire playlist. Use the same control sweep and input
+for each round. Start without `--feedback-private` when no trials exist.
+
+```sh
+python tools/flash_layout.py search --input problem.json --output-dir round2 \
+  --isolate-effect ForkFest --max-candidates 64 --hill-steps 2 --workers 3 \
+  --baseline-sweep control --baseline-hex "$CONTROL_HEX" \
+  --feedback-private trials/first trials/second
+```
+
+Give each trial its own directory with the exact `recipe.json`, `profile.log`,
+`profile.run.log` and `profile_image/` from a focused board run. Include
+regressions and all repeats in subsequent rounds. The search validates the
+receipts and linked addresses, groups identical executed placements and
+learns the difference between measured and replayed gains at the original
+peak frames. Repeats contribute their worst gain. A changed section retains
+credit only at a measured address. Unseen addresses start at zero correction.
+
+The first batch samples independent orders. Additional rounds try moves around
+the best safe target gain within the same new-candidate budget. The default is
+two additional rounds with feedback and zero without. Replay of supplied
+measurements is separate from this budget. The shortlist ranks corrected gain
+plus `--exploration` times an uncertainty estimate (default 0.25). Use zero for
+greedy ranking. Treat uncertainty as an address novelty score.
+The bonus cannot promote a hill center or bypass replay and margin checks.
+
+Inspect `search_report.json` for the per-round gains and recipe filenames.
+With two or more distinct measurements, `feedback.validation` reports timing
+error with each placement held out. It also hides both alternatives in each
+pair and compares the expected gain from one measurement chosen by replay,
+the corrected mean or uniform random choice. Rejected trials earn zero and
+ties split the reward. With only two trials the pair comparison has no
+remaining training examples. These comparisons cover the supplied pool.
+
+Measure shortlisted layouts before supplying them as new
+feedback. Use `--measured-private` with the control and all focused trials to
+combine measured winners. Qualify the combined HEX with a full sweep.
+
+**Coverage and benchmarking**
+
 Use `--adaptive-coverage` in the pipeline to request untraced peak contenders,
 neighbors and protected predecessor frames. By default it allows four rounds
 of eight additional frames per workload. Inspect `coverage.json` for rejected
@@ -2160,6 +2205,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_model.py         Incremental 512x2 instruction-cache replay, Belady floors and headroom ranker
 │   ├── layout_search.py        Global and local search, finalist relink verifier and shortlist scorer
 │   ├── layout_measured.py      Selection and joint verification of measured section orders
+│   ├── layout_feedback.py      Residual timing estimates for measured private placements
 │   ├── layout_neighborhood.py  Ordered replay of single-section moves around a packed layout
 │   ├── layout_trg.py           Virtual cache lines, temporal reuse graphs and aligned seed colors
 │   ├── layout_cpsat.py         Optional joint CP-SAT coloring and neighborhood search

@@ -6,9 +6,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+import math
 import random
 
 import hot_layout as hl
+import layout_feedback
 import layout_model as lm
 import layout_native
 from layout_polish import _Capacity
@@ -411,16 +413,20 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
             }
 
 
+def private_targets(wl, meta):
+    anchors = [ls._workload_anchor_for_window(wl, w) for w in meta.windows]
+    if not anchors or max(anchors) != wl.anchor_peak_us:
+        raise ValueError(f"{wl.workload_id}: missing original peak")
+    return {w.frame for w, a in zip(meta.windows, anchors, strict=True) if a == wl.anchor_peak_us}
+
+
 def _private_scores(wl, meta, layouts, model, workers, measured_frames=None):
     """Preserve the original scoring target and check all captured contenders."""
     seq = model.sequential_refill_cost_us
     nonseq = model.nonsequential_refill_cost_us
     policy = model.replacement_policy if model.policy_measured else "lru"
+    target_frames = private_targets(wl, meta)
     anchors = [ls._workload_anchor_for_window(wl, w) for w in meta.windows]
-    if not anchors or max(anchors) != wl.anchor_peak_us:
-        raise ValueError(f"{wl.workload_id}: missing original peak")
-    target_frames = {w.frame for w, a in zip(meta.windows, anchors, strict=True)
-                     if a == wl.anchor_peak_us}
     if measured_frames is not None:
         missing = {w.frame for w in meta.windows} - measured_frames.keys()
         if missing:
@@ -528,13 +534,93 @@ def private_evidence(workloads, cache):
     return metas, users
 
 
+def _neighbors(ref, proposals, placement, current, effect, executed, center, seed, count, signature, seen):
+    """Compose moves in execution order and deduplicate against the original control."""
+    parent = center["moved"] if center else {}
+    prefix = center["intervals"] if center else []
+
+    def compose(delta):
+        return {s: span for s, span in (parent | delta).items() if placement[s] != span}
+
+    def unseen():
+        for delta, block in proposals:
+            key = signature(compose(delta))
+            if key and key not in seen:
+                yield delta, block
+
+    singles = _unique_singles(unseen(), executed, count)
+    split = count - count // 4
+
+    def candidates():
+        for delta, block in singles[:split]:
+            yield delta, [block]
+        yield from _joint_orders(ref, current, effect, singles, seed, count - min(split, len(singles)))
+        for delta, block in singles[split:]:
+            yield delta, [block]
+
+    orders = []
+    for delta, blocks in candidates():
+        moved = compose(delta)
+        key = signature(moved)
+        if key and key not in seen:
+            seen.add(key)
+            orders.append((moved, [*prefix, *blocks]))
+            if len(orders) == count:
+                break
+    return orders
+
+
+def _climb(propose, replay, signature, residual, best, limit, hill_steps, ceiling, exploration):
+    """Expand the best safe mean gain. Reserve uncertainty bonuses for hardware selection."""
+    center = best
+    gain = best["replay_target_gain_us"] if best else 0
+    trials = []
+    steps = []
+    rounds = min(limit, hill_steps + 1)
+    for step in range(rounds):
+        count = math.ceil((limit - len(trials)) / (rounds - step))
+        parent = center if step or rounds == 1 else None
+        orders = propose(parent, count, step)
+        if not orders and not parent and center:
+            parent = center
+            orders = propose(parent, count, step)
+        elif len(orders) < count and parent:
+            orders.extend(propose(None, count - len(orders), step))
+        start = gain
+        scores = replay([moved for moved, _ in orders]) if orders else []
+        for (moved, blocks), (gains, peak) in zip(orders, scores, strict=True):
+            correction, uncertainty = residual.predict(signature(moved))
+            mean = gains[0] + correction
+            trial = dict(intervals=blocks, moved=moved, round=step,
+                         target_gain_us=gains[0], stress_gain_us=gains[1:], worst_peak_us=peak,
+                         corrected_gain_us=mean, uncertainty_us=uncertainty,
+                         acquisition_us=mean + exploration * uncertainty,
+                         eligible=min(gains) > 0 and peak < lm.QUALIFICATION_LIMIT_US
+                         and peak <= ceiling and mean > 0)
+            trials.append(trial)
+            if trial["eligible"] and mean > gain:
+                center, gain = trial, mean
+        steps.append(dict(round=step, candidates=len(orders), start_gain_us=start, best_gain_us=gain,
+                          parent_intervals=len(parent["intervals"]) if parent else 0))
+        if not orders:
+            break
+    trials.sort(key=lambda t: (not t["eligible"], -t["acquisition_us"], t["worst_peak_us"],
+                               len(t["moved"])))
+    return trials, steps
+
+
 def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
-                    limit=64, workers=1, seed=1, measured_frames=None):
+                    limit=64, workers=1, seed=1, measured_frames=None, feedback=(),
+                    hill_steps=0, exploration=0.25, diagnostics=None, evidence=None, margin=0):
     """Screen private permutations against the measured Schema 1 baseline."""
     if recipe.get("schema") != 1 or not recipe.get("departure"):
         raise ValueError("isolated search requires a departure recipe")
     if limit < 1 or workers < 1:
         raise ValueError("positive search budget and worker count required")
+    if hill_steps < 0 or not math.isfinite(exploration) or exploration < 0:
+        raise ValueError("invalid hill steps or exploration weight")
+    if not math.isfinite(margin) or margin < 0:
+        raise ValueError("invalid minimum margin")
     incumbent = ls.check_incumbent_recipe(ref, recipe).resolved
     if incumbent is None or any(placement.get(s) != incumbent.placement.get(s)
                                 for s in ref.key_by_selector):
@@ -543,35 +629,54 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
     if len(targets) != 1:
         raise ValueError("expected one standalone target workload")
     wl = targets[0]
-    metas, users = private_evidence(workloads, cache)
+    metas, users = evidence if evidence is not None else private_evidence(workloads, cache)
     target_meta = metas[wl.workload_id]
     shared = {name for name, owners in users.items() if owners - {effect}}
     executed = set(target_meta.selectors)
-    proposals = _private_orders(ref, incumbent.zones["hot"], placement, effect, executed, shared, seed)
-    singles = _unique_singles(proposals, executed, limit)
-    seen = {_active_signature(moved, executed) for moved, _ in singles}
-    orders = [(moved, [block]) for moved, block in singles[:limit - limit // 4]]
-    for moved, blocks in _joint_orders(ref, placement, effect, singles, seed, limit - len(orders)):
-        key = _active_signature(moved, executed)
-        if key not in seen:
-            orders.append((moved, blocks))
-            seen.add(key)
-        if len(orders) >= limit:
-            break
-    start = limit - limit // 4
-    orders.extend((moved, [block]) for moved, block in singles[start:start + limit - len(orders)])
     inputs = {s: placement[s] for s in target_meta.selectors if not s.startswith("itcm:")}
-    layouts = [inputs] + [{**inputs, **moved} for moved, _ in orders]
-    scores = _private_scores(wl, target_meta, layouts, model, workers, measured_frames)
-    ceiling = min(wl.anchor_peak_us, ls._peak_limit(wl, wl.anchor_peak_us, "headroom_value"))
+    ceiling = min(wl.anchor_peak_us, ls._peak_limit(wl, wl.anchor_peak_us, "headroom_value"),
+                  lm.QUALIFICATION_LIMIT_US - margin)
     if measured_frames is not None:
         ceiling = min(ceiling, max(measured_frames.values()))
-    trials = []
-    for (moved, blocks), (gains, peak) in zip(orders, scores[1:], strict=True):
-        trials.append(dict(intervals=blocks, target_gain_us=gains[0],
-                           stress_gain_us=gains[1:], worst_peak_us=peak, moved=moved,
-                           eligible=min(gains) > 0 and peak < lm.QUALIFICATION_LIMIT_US
-                           and peak <= ceiling))
-    trials.sort(key=lambda t: (not t["eligible"], -t["target_gain_us"], t["worst_peak_us"],
-                               len(t["moved"])))
+
+    def replay(moves):
+        layouts = [inputs] + [inputs | moved for moved in moves]
+        return _private_scores(wl, target_meta, layouts, model, workers, measured_frames)[1:]
+
+    def signature(moved):
+        return frozenset(_active_signature(moved, executed))
+
+    groups = layout_feedback.observations(feedback, signature)
+    scores = replay([row["moved"] for _, row, _ in groups]) if groups else []
+    residual, records = layout_feedback.fit(groups, scores)
+    safe = [row for _, row, eligible in groups if eligible and row["replay_target_gain_us"] > 0]
+    best = max(safe, key=lambda row: row["replay_target_gain_us"], default=None)
+    seen = {key for key, _, _ in groups}
+    centers = {}
+
+    def propose(center, count, step):
+        hot = incumbent.zones["hot"]
+        current = placement
+        if center:
+            current = placement | center["moved"]
+            key = signature(center["moved"])
+            if key not in centers:
+                phase = recipe["departure"]
+                blocks = [*phase.get("intervals", ()), *center["intervals"]]
+                candidate = {**recipe, "departure": {**phase, "intervals": blocks}}
+                plan = ls.check_incumbent_recipe(ref, candidate).resolved
+                if plan is None or any(plan.placement[s] != current[s] for s in ref.key_by_selector):
+                    raise ValueError("hill center does not reproduce its placement")
+                centers[key] = plan.zones["hot"]
+            hot = centers[key]
+        proposals = _private_orders(ref, hot, current, effect, executed, shared, seed + step)
+        return _neighbors(ref, proposals, placement, current, effect, executed, center,
+                          seed + step, count, signature, seen)
+
+    trials, steps = _climb(propose, replay, signature, residual, best, limit, hill_steps,
+                           ceiling, exploration)
+    if diagnostics is not None:
+        diagnostics.update(observations=records, validation=residual.validation(records),
+                           rounds=steps, exploration=exploration,
+                           measured_seed=best["hex"] if best else None)
     return trials

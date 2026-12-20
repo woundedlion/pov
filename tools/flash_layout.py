@@ -615,7 +615,7 @@ def flash_bytes(manifest: Mapping[str, Any]) -> int:
     return int(addr) + int(size) - hl.FLASH_START
 
 
-def _write_isolated_trials(args, spec, ref, incumbent, trials):
+def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None):
     """Emit only candidates whose complete recipe reproduces the isolated move."""
     out = args.output_dir
     recipe = spec["incumbent_recipe"]
@@ -627,7 +627,8 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials):
     for trial in trials:
         if len(selected) >= int(spec.get("shortlist_size", 4)):
             break
-        if not trial["eligible"] or trial["target_gain_us"] < minimum:
+        if (not trial["eligible"] or trial["target_gain_us"] < minimum
+                or trial["corrected_gain_us"] < minimum):
             continue
         phase = recipe["departure"]
         candidate = {**recipe, "stub_group_bytes": group_bytes,
@@ -642,6 +643,7 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials):
             continue
         path = out / f"isolated-{len(selected)}.json"
         _write_json(path, candidate)
+        trial["recipe"] = path.name
         if not selected and args.recipe_out:
             _write_json(args.recipe_out, candidate)
         selected.append(path.name)
@@ -649,11 +651,17 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials):
         "effect": args.isolate_effect, "shortlist": selected, "trials": trials,
         "timing_sweep_hex": args.baseline_hex,
         "requires_hardware": True, "stub_group_bytes": group_bytes,
+        "feedback": diagnostics,
     })
     return 0 if selected else 1
 
 
 def _cmd_search(args: argparse.Namespace) -> int:
+    if not args.isolate_effect and (args.feedback_private or args.hill_steps is not None
+                                    or args.exploration is not None):
+        raise ValueError("feedback, hill steps and exploration require --isolate-effect")
+    if args.feedback_private and not (args.baseline_sweep and args.baseline_hex):
+        raise ValueError("private feedback needs --baseline-sweep and --baseline-hex")
     out_dir: Path = args.output_dir
     _guard_output_path(out_dir)
     if args.recipe_out is not None:
@@ -748,6 +756,9 @@ def _cmd_search(args: argparse.Namespace) -> int:
             _write_json(args.recipe_out or out_dir / "measured.json", selected)
             return 0
         measured_frames = None
+        feedback, diagnostics = [], {}
+        cache = out_dir / "cache" / "compact_traces"
+        evidence = layout_neighborhood.private_evidence(workloads, cache)
         if args.baseline_sweep or args.baseline_hex:
             import layout_measured
 
@@ -757,12 +768,28 @@ def _cmd_search(args: argparse.Namespace) -> int:
                 raise ValueError("timing sweep does not match incumbent HEX")
             controls = layout_measured.verified_controls(spec, tools, args.baseline_sweep, args.baseline_hex)
             measured_frames = controls[args.isolate_effect].frames_by_number
+            if args.feedback_private:
+                metas, users = evidence
+                targets = [w for w in workloads if w.effect == args.isolate_effect]
+                if len(targets) != 1:
+                    raise ValueError("expected one standalone target workload")
+                wl = targets[0]
+                feedback, _ = layout_measured.verified_trials(
+                    ref_state, spec, tools, users, args.feedback_private, controls,
+                    effect_filter=args.isolate_effect,
+                    target_frames=layout_neighborhood.private_targets(wl, metas[wl.workload_id]),
+                    margin=args.minimum_margin_us or 0,
+                )
+        steps = args.hill_steps if args.hill_steps is not None else (2 if feedback else 0)
         trials = layout_neighborhood.isolated_search(
             ref_state, workloads, recipe, incumbent, args.isolate_effect, model,
-            out_dir / "cache" / "compact_traces", limit=budgets.max_candidates,
+            cache, limit=budgets.max_candidates, evidence=evidence,
             workers=args.workers, seed=seeds[0], measured_frames=measured_frames,
+            feedback=feedback, hill_steps=steps, diagnostics=diagnostics,
+            exploration=args.exploration if args.exploration is not None else 0.25,
+            margin=args.minimum_margin_us or 0,
         )
-        return _write_isolated_trials(args, spec, ref_state, incumbent, trials)
+        return _write_isolated_trials(args, spec, ref_state, incumbent, trials, diagnostics)
 
     log_path = args.candidate_log or out_dir / "candidates.jsonl"
     _guard_output_path(log_path)
@@ -1211,6 +1238,12 @@ def build_parser() -> argparse.ArgumentParser:
                           help="Verified incumbent sweep. With --isolate-effect, update per-frame "
                                "timings while retaining the original trace peak frames as targets")
     p_search.add_argument("--baseline-hex", help="Control HEX SHA-256 for measured search")
+    p_search.add_argument("--feedback-private", type=Path, nargs="+", metavar="DIRECTORY",
+                          help="Learn from prior verified focused trials for --isolate-effect")
+    p_search.add_argument("--hill-steps", type=int,
+                          help="Additional private search rounds within --max-candidates (two with feedback)")
+    p_search.add_argument("--exploration", type=float,
+                          help="Uncertainty weight for private hardware shortlists (default 0.25)")
     p_search.set_defaults(handler=_cmd_search)
 
     p_sched = sub.add_parser("schedule", help="Plan prioritized AB/BA board measurements")
