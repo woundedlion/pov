@@ -52,24 +52,48 @@ def _weights(rows):
     return np.array([1.0 / (frames[key[0]] * repeats[key]) for key in keys])
 
 
+class _Samples:
+    """Encode once. Every split removes complete placements, preserving remaining weights."""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.names = sorted({key for row in rows for key in row["features"]})
+        self.x = np.array([[row["features"].get(k, 0.0) for k in self.names] for row in rows], dtype=float)
+        self.y = np.array([row["actual_gain_us"] - row["replay_gain_us"] for row in rows], dtype=float)
+        self.w = _weights(rows)
+        self.images = defaultdict(set)
+        placements = {}
+        groups = []
+        for row in rows:
+            index = placements.setdefault(_placement(row), len(placements))
+            self.images[row["hex"]].add(index)
+            groups.append(index)
+        self.placement = np.asarray(groups, dtype=int)
+        self.size = len(placements)
+
+    def excluding(self, images):
+        keep = np.ones(self.size, dtype=bool)
+        for image in images:
+            keep[list(self.images[image])] = False
+        return keep[self.placement]
+
+
 class ResidualModel:
     """Bayesian ridge with a zero-mean prior and bounded extrapolation."""
 
-    def __init__(self, rows):
-        self.names = sorted({key for row in rows for key in row["features"]})
+    def __init__(self, samples, train=slice(None)):
+        self.names = samples.names
         self.weights = None
-        if not rows:
+        x, y, w = samples.x[train], samples.y[train], samples.w[train]
+        if not y.size:
             return
-        x = np.array([[r["features"].get(k, 0.0) for k in self.names] for r in rows], dtype=float)
-        y = np.array([r["actual_gain_us"] - r["replay_gain_us"] for r in rows], dtype=float)
-        w = _weights(rows)
         self.center = np.average(x, axis=0, weights=w)
         dev = np.sqrt(np.average((x - self.center) ** 2, axis=0, weights=w))
         self.scale = np.where(dev > 1e-9, dev, 1.0)
         z = (x - self.center) / self.scale
         self.low = np.maximum(-3, z.min(axis=0))
         self.high = np.minimum(3, z.max(axis=0))
-        design = np.column_stack((np.ones(len(rows)), np.clip(z, self.low, self.high)))
+        design = np.column_stack((np.ones(len(y)), np.clip(z, self.low, self.high)))
 
         # Limit the influence of outlier losses from large global movements.
         order = np.argsort(np.abs(y))
@@ -91,28 +115,24 @@ class ResidualModel:
         if self.weights is None:
             return 0.0, 0.0
         x = np.array([features.get(k, 0.0) for k in self.names])
+        correction, sigma = self.predict_batch(x[None, :])
+        return float(correction[0]), float(sigma[0])
+
+    def predict_batch(self, x):
         z = (x - self.center) / self.scale
         bounded = np.clip(z, self.low, self.high)
-        vector = np.append(1.0, bounded)
-        correction = np.clip(vector @ self.weights, -self.limit, self.limit)
-        # Increase uncertainty outside training support without rewarding
-        # arbitrarily large moves or counting correlated features as trials.
-        novelty = min(1.0, float(np.max(abs(z - bounded), initial=0)))
-        leverage = vector @ self.covariance @ vector
-        return float(correction), self.noise * math.sqrt(1 + leverage + novelty)
+        design = np.column_stack((np.ones(len(x)), bounded))
+        correction = np.clip(design @ self.weights, -self.limit, self.limit)
+        novelty = np.minimum(1.0, np.max(abs(z - bounded), axis=1, initial=0))
+        leverage = np.einsum("ij,ij->i", design @ self.covariance, design)
+        return correction, self.noise * np.sqrt(1 + leverage + novelty)
 
 
 def fit(rows):
     """Include unsafe outcomes so that training retains expensive regressions."""
     rows = list(rows)
     _validate(rows)
-    return ResidualModel(rows)
-
-
-def _without_images(rows, images):
-    # Hold out aliases even if a different HEX contains the same placement.
-    held = {_placement(row) for row in rows if row["hex"] in images}
-    return [row for row in rows if _placement(row) not in held]
+    return ResidualModel(_Samples(rows))
 
 
 def _metrics(errors):
@@ -128,26 +148,28 @@ def _metrics(errors):
                 passes_30pct=replay > 0 and corrected <= 0.7 * replay)
 
 
-def _validation(rows, key):
+def _validation(samples, key):
+    rows = samples.rows
     groups = defaultdict(list)
-    for row in rows:
-        groups[row[key]].append(row)
+    for i, row in enumerate(rows):
+        groups[row[key]].append(i)
     errors = []
     folds = []
     for name, test in sorted(groups.items()):
         if key == "hex":
-            train = _without_images(rows, {name})
+            train = samples.excluding([name])
         else:
-            train = [row for row in rows if row[key] != name]
+            train = np.ones(len(rows), dtype=bool)
+            train[test] = False
         fold = []
-        if train:
-            model = ResidualModel(train)
-            for row in test:
-                correction, sigma = model.predict(row["features"])
-                residual = row["actual_gain_us"] - row["replay_gain_us"]
-                error = abs(residual - correction)
-                fold.append((row, (abs(residual), error, error <= sigma, error <= 2 * sigma)))
-        folds.append(dict(group=name, train_rows=len(train), rows=len(test), **_metrics(fold)))
+        if train.any():
+            model = ResidualModel(samples, train)
+            correction, sigma = model.predict_batch(samples.x[test])
+            residual = samples.y[test]
+            error = abs(residual - correction)
+            measurements = zip(abs(residual), error, error <= sigma, error <= 2 * sigma, strict=True)
+            fold = [(rows[i], values) for i, values in zip(test, measurements, strict=True)]
+        folds.append(dict(group=name, train_rows=int(train.sum()), rows=len(test), **_metrics(fold)))
         errors.extend(fold)
     target = _metrics([(row, error) for row, error in errors if row["target"]])
     return dict(groups=len(groups), rows=len(rows), folds=folds, target=target, **_metrics(errors))
@@ -160,7 +182,8 @@ def _random_best(rewards, budget):
                      for i, value in enumerate(sorted(rewards)))
 
 
-def _selection(rows, seed, budget):
+def _selection(samples, seed, budget):
+    rows = samples.rows
     pools = defaultdict(lambda: defaultdict(list))
     unsafe = set()
     for row in rows:
@@ -180,10 +203,10 @@ def _selection(rows, seed, budget):
             continue
         # Fit once without any rival's outcomes, including non-target frames.
         images = {row["hex"] for group in candidates.values() for row in group}
-        train = _without_images(rows, images)
-        if not train:
+        train = samples.excluding(images)
+        if not train.any():
             continue
-        model = ResidualModel(train)
+        model = ResidualModel(samples, train)
         scores = []
         for placement, group in sorted(candidates.items()):
             targets = [row for row in group if row["frame"] in frames]
@@ -198,7 +221,7 @@ def _selection(rows, seed, budget):
             scores.append(dict(placement=placement[1], replay=replay, learned=min(predictions),
                                reward=reward))
         rng.shuffle(scores)  # Shared tie breaking, independent of observed gains.
-        report = dict(effect=effect, campaign=campaign, candidates=len(scores), train_rows=len(train),
+        report = dict(effect=effect, campaign=campaign, candidates=len(scores), train_rows=int(train.sum()),
                       random_pick_us=_random_best([score["reward"] for score in scores], budget))
         for method in ("replay", "learned"):
             selected = sorted(scores, key=lambda score: score[method], reverse=True)[:budget]
@@ -226,7 +249,8 @@ def evaluate(rows, seed=1, budget=1):
     if any(type(row[key]) is not bool for row in rows for key in ("target", "eligible")):
         raise ValueError("target and eligible must be booleans")
 
-    def report(samples):
+    def report(subset):
+        samples = _Samples(subset)
         return dict(image=_validation(samples, "hex"), effect=_validation(samples, "effect"),
                     selection=_selection(samples, seed, budget))
 
