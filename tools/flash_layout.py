@@ -585,7 +585,7 @@ def add_solver_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--cpsat-time-limit-s", type=float, default=120.0)
     parser.add_argument("--max-episodes-per-window", type=int, default=50_000)
     parser.add_argument("--search-variant", choices=ls.SEARCH_VARIANTS, default="legacy",
-                        help="Schema 2 search path for paired trials")
+                        help="Schema 2 search path. population-exact refines packed elites by ordered replay")
     parser.add_argument("--candidate-log", type=Path,
                         help="Append proposal and replay evidence to this JSONL file")
     parser.add_argument("--elite-recipe", action="append", type=Path, default=[],

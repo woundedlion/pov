@@ -12,7 +12,7 @@ from hot_layout import CACHE_LINE_BYTES, CACHE_SETS
 import layout_polish as lp
 
 VARIANTS = ("seed", "lahc", "global", "global-lahc", "lns-lahc", "legacy", "population",
-            "population-global")
+            "population-global", "population-exact")
 OPERATORS = ("conflict", "shared", "workload", "correlated", "random", "recombine")
 
 

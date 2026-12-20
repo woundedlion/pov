@@ -1321,6 +1321,16 @@ class FlashLayoutCliTests(unittest.TestCase):
         completed = [row["proposal_id"] for row in rows if row["event"] == "complete"]
         self.assertEqual(len(completed), len(set(completed)))
         self.assertEqual(rows[-1]["proposal_ids"], [item.candidate_id for item in result.shortlist])
+        exact_events = self.root / "exact.jsonl"
+        exact = dict(experiment, search_variant="population-exact", candidate_log_path=exact_events,
+                     checkpoint_path=self.root / "exact.json",
+                     elite_recipes=[result.shortlist[0].resolved.recipe])
+        refined = ls.run_seeded_local_search(ref_state, [warm], **exact)
+        self.assertTrue(refined.shortlist)
+        self.assertEqual(refined.ranking, ls.run_seeded_local_search(ref_state, [warm], **exact).ranking)
+        records = [json.loads(line) for line in exact_events.read_text().splitlines()]
+        self.assertTrue(any(r.get("operator") == "exact-start" for r in records))
+        self.assertTrue(any(r["event"] == "exact_private" for r in records))
         experiment["minimum_margin_us"] = 10_000
         blocked = ls.run_seeded_local_search(ref_state, [warm], **experiment)
         self.assertFalse(blocked.shortlist)

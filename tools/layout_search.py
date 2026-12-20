@@ -49,7 +49,7 @@ SEARCH_CODE: tuple[str, ...] = (
     "layout_search.py", "layout_model.py", "layout_records.py", "hot_layout.py",
     "layout_trg.py", "layout_cpsat.py", "layout_pack.py", "layout_polish.py", "layout_replay.py",
     "layout_population.py", "layout_telemetry.py", "layout_calibration.py", "layout_frontier.py",
-    "layout_native.py", "layout_index.py",
+    "layout_native.py", "layout_index.py", "layout_neighborhood.py",
 )
 
 
@@ -3778,7 +3778,7 @@ def run_seeded_local_search(
             return resolve_recipe_against_reference(ref_state, recipe)
 
         random_seed = seeds[0] if seeds else 1
-        adaptive = search_variant in ("population", "population-global")
+        adaptive = search_variant.startswith("population")
         if pending_colors is not None:
             _log("[search] resuming exact replay")
             if not pending_colors or (adaptive and pending_colors.get("finished")):
@@ -3851,7 +3851,7 @@ def run_seeded_local_search(
             remaining = min(remaining, max(0.0, budgets.time_limit_s - (time.monotonic() - t_start)))
         starts = [colors]
         if (pending_colors is None and solver == "cpsat" and not budget_expired()
-                and search_variant not in ("seed", "lahc", "population")):
+                and search_variant not in ("seed", "lahc", "population", "population-exact")):
             starts = layout_cpsat.solve(
                 ref_state, windows, colors, anchors, limits, untraced, set(eligible_workloads),
                 workers=workers, time_limit_s=remaining,
@@ -4022,6 +4022,64 @@ def run_seeded_local_search(
             state["remaining_s"] = (None if budgets.time_limit_s is None
                                     else max(0.0, budgets.time_limit_s - state["elapsed_s"]))
             _save_search_checkpoint()
+
+        if search_variant == "population-exact":
+            import layout_neighborhood
+
+            initial = [t for t in state["trajectories"] if t["origin"] == "elite"]
+            if not initial:
+                initial = [t for t in state["trajectories"] if t["origin"] in ("incumbent", "seed")]
+            while state["attempt"] < len(initial):
+                if expired(carried):
+                    budget_hit = True
+                    save()
+                    return
+                i = state["attempt"]
+                source = initial[i]
+                evaluate(dict(colors=source["colors"], operator="exact-start", origin=source["origin"],
+                              parent="reference", start=i, sampling="leader"), 0, i, 0)
+                state["attempt"] += 1
+                save()
+
+            while state["batch"] < budgets.max_steps_per_seed and state["stale"] < 2:
+                if expired(carried):
+                    budget_hit = True
+                    save()
+                    return
+                packed = {c.candidate_id: c.resolved for c in evaluated_by_canon.values()
+                          if c.resolved.recipe.get("schema") == 2
+                          and all(c.resolved.placement[n][0] % hl.CACHE_LINE_BYTES == 0 for n in ordered)}
+                parent = next((r.candidate_id for r in archive_ranking().ranked
+                               if r.candidate_id in packed), None)
+                if parent is None:
+                    break
+                placement = packed[parent].placement
+                shared = state["batch"] % 2
+                _log(f"[search] exact {'shared' if shared else 'private'} neighbors of {parent}")
+                proposals = layout_neighborhood.propose(
+                    ref_state, placement_colors(placement), placement, traces, wl_by_id,
+                    anchor_replays, limits, model, objective=objective, policy=active_policy,
+                    workers=workers, random_seed=random_seed + state["batch"] // 2,
+                    expired=lambda: expired(carried), rounds=0 if shared else 4,
+                    shared_rounds=shared, telemetry=journal, trace_cache_dir=trace_cache_dir,
+                )
+                proposal = next(proposals, None)
+                if expired(carried):
+                    budget_hit = True
+                    save()
+                    return
+                observation = None
+                if proposal:
+                    state["attempt"] += 1
+                    observation = evaluate(
+                        dict(**proposal, parent=parent, start=0, sampling="leader"),
+                        state["batch"] + 1, state["attempt"], 0)
+                state["batch"] += 1
+                state["stale"] = 0 if observation else state["stale"] + 1
+                save()
+            state["finished"] = True
+            save()
+            return
 
         while state["stale"] < 2 and state["trajectories"]:
             if expired(carried):
