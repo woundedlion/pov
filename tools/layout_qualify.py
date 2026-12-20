@@ -17,7 +17,7 @@ from typing import Any
 
 from hot_layout import FLASH_OUTPUT
 from layout_model import OBJECTIVES, compute_headroom_value
-from parse_phantasm_profile import DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION
+from parse_phantasm_profile import DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture
 import qualify_phantasm
 
 PEAK_LIMIT_EXCLUSIVE_US = qualify_phantasm.LIMIT_US
@@ -185,6 +185,7 @@ def parse_hardware_capture(
     """Parse completed slots, observed predecessors, and receipt digests from one capture."""
     qualify_phantasm.require(len(roster) > 0, "empty roster")
     body = log_path.read_text(encoding="utf-8")
+    require_continuous_capture(body, log_path)
     payload_sha = raw_payload_digest(body)
     log_sha = qualify_phantasm.digest(log_path)
 

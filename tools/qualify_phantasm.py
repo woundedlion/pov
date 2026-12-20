@@ -29,10 +29,8 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def inspect_log(path, roster, expected):
-    (source, image), slots = capture(path, roster)
-    require(image == expected, f"{path}: different HEX, new sweep required")
-    body = path.read_text(encoding="utf-8")
+def verify_upload(path, body, source, image):
+    """Bind the standalone serial transcript to its uploader receipt and staged artifacts."""
     provenance = PROVENANCE.findall(body)
     fields = dict(provenance)
     require(len(fields) == len(provenance), f"{path}: repeated provenance")
@@ -51,7 +49,17 @@ def inspect_log(path, roster, expected):
             f"{path}: incomplete serial transcript")
     archive = path.with_name(path.stem + "_image")
     hashes = {ext: digest(archive / f"firmware.{ext}") for ext in ARTIFACTS}
-    require(hashes["hex"] == expected, f"{path}: captured firmware differs")
+    require(hashes["hex"] == image, f"{path}: captured firmware differs")
+    return dict(source=source, port=port, serial=board[0][1], image=hashes,
+                log_sha256=digest(path), receipt_sha256=digest(log))
+
+
+def inspect_log(path, roster, expected):
+    (source, image), slots = capture(path, roster)
+    require(image == expected, f"{path}: different HEX, new sweep required")
+    body = path.read_text(encoding="utf-8")
+    upload = verify_upload(path, body, source, image)
+    payload = body.partition("profile provenance:")[0]
     builds = []
     draws = 0
     overruns = 0
@@ -81,9 +89,8 @@ def inspect_log(path, roster, expected):
         peak, frame = max(slot.frames)
         results.append(dict(effect=slot.effect, index=index, frames=len(times), peak_us=peak,
                             frame=frame, p99_us=times[(99 * len(times) - 1) // 100], spills=slot.spills,
-                            setup_us=slot.build_us, margin_us=margin, port=port))
-    return dict(source=source, port=port, serial=board[0][1], image=hashes, dma_overruns=overruns,
-                log_sha256=digest(path), receipt_sha256=digest(log), slots=results)
+                            setup_us=slot.build_us, margin_us=margin, port=upload["port"]))
+    return dict(**upload, dma_overruns=overruns, slots=results)
 
 
 def certificate(directory, roster, build, revision, fresh=False):

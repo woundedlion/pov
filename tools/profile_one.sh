@@ -1,21 +1,24 @@
 #!/bin/bash
 # Capture one or more authored slots using the full shipping Phantasm image.
 set -euo pipefail
+started=${EPOCHREALTIME:-}
 
 usage() {
-  echo "usage: $0 [--dry-run|--build-only] [--slots N] [--segment N|--synchronized] Effect [timeout_seconds]" >&2
+  echo "usage: $0 [--dry-run|--build-only] [--slots N] [--segment N|--synchronized] [--screen-through N] Effect [timeout_seconds]" >&2
   exit 2
 }
 
 mode=capture
 slots=1
 segment=0
+through=
 while [[ ${1:-} == --* ]]; do
   case "$1" in
     --dry-run) mode=dry-run; shift ;;
     --build-only) mode=build-only; shift ;;
     --slots) slots=${2:-}; shift 2 ;;
     --segment) segment=${2:-}; shift 2 ;;
+    --screen-through) through=${2:?}; shift 2 ;;
     --synchronized) segment=; shift ;;
     *) usage ;;
   esac
@@ -35,6 +38,9 @@ fi
 [[ $effect =~ ^[A-Za-z][A-Za-z0-9]*$ ]] || usage
 [[ $slots =~ ^[1-9][0-9]*$ && $timeout =~ ^[1-9][0-9]*$ ]] || usage
 [[ -z $segment || $segment =~ ^[0-7]$ ]] || usage
+if [[ -n $through ]]; then
+  [[ $segment == 0 && $slots == 1 && $through =~ ^([2-9]|[1-9][0-9]+)$ ]] || usage
+fi
 if [[ -n ${PLATFORMIO_BUILD_FLAGS:-} || ${HS_PROFILE_PC:-0} != 0 || ${HS_PROFILE_DEEP:-0} != 0 ]]; then
   echo 'Full-image capture uses shipping compile flags and runtime selection.' >&2
   exit 2
@@ -54,6 +60,7 @@ index=$(awk -v effect="$effect" '$1 == effect { print NR - 1; found = 1 } END { 
 }
 if [[ $mode == dry-run ]]; then
   printf 'image=phantasm effect=%s index=%s slots=%s segment=%s\n' "$effect" "$index" "$slots" "${segment:-synchronized}"
+  if [[ -n $through ]]; then printf 'screen-through=%s\n' "$through"; fi
   exit 0
 fi
 
@@ -90,7 +97,9 @@ else
     hs_fw_stage_image "$HS_FW_ENTRY" phantasm "$HS_FW_KEY"
   fi
 fi
-out=${HS_PROFILE_OUT:-build/prof/${effect,,}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_full.log}
+suffix=full
+if [[ -n $through ]]; then suffix=screen_$through; fi
+out=${HS_PROFILE_OUT:-build/prof/${effect,,}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_$suffix.log}
 artifact=${out%.log}_image
 mkdir -p "$artifact"
 for file in firmware.elf firmware.hex firmware.map; do
@@ -107,6 +116,9 @@ args=(--profile-start "$index" --profile-slots "$slots")
 if [[ -n $segment ]]; then
   args+=(--profile-segment "$segment")
 fi
+if [[ -n $through ]]; then
+  args+=(--screen-through "$through")
+fi
 hs_device_acquire "$effect" phantasm "$((timeout + 900))"
 hs_teensy_flash "$HS_FW_IMAGE"
 "$_HS_LOCK_PYTHON" tools/profile_capture.py --port "$HS_TEENSY_PORT" --seconds "$timeout" --out "$out" "${args[@]}"
@@ -116,3 +128,7 @@ hs_teensy_flash "$HS_FW_IMAGE"
   printf 'profile provenance: artifact_phantasm_elf=%s\n' "$(hs_native_path "$artifact/firmware.elf")"
   printf 'profile provenance: port=%s\n' "$HS_TEENSY_PORT"
 } >> "$out"
+if [[ -n $started ]]; then
+  finished=$EPOCHREALTIME
+  printf 'profile_one: elapsed_us=%s\n' "$((${finished/./} - ${started/./}))"
+fi

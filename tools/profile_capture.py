@@ -32,12 +32,14 @@ PLAYLIST_BUILD = re.compile(rb"build idx=(\d+) ")
 class PlaylistSelection:
     """Check the selected row and count completed slots in show order."""
 
-    def __init__(self, effect, segment, slots):
+    def __init__(self, effect, segment, slots, screen_through=None):
         self.effect = effect
         self.segment = segment
         self.slots = slots
         self.roster = None
         self.builds = 0
+        self.screen_through = screen_through
+        self.next_frame = 2
 
     def request(self):
         segment = str(self.segment) if self.segment is not None else "m"
@@ -60,6 +62,15 @@ class PlaylistSelection:
             if int(match[1]) != expected:
                 raise SystemExit(f"Expected playlist row {expected}, got {line!r}")
             self.builds += 1
+            if self.screen_through is not None and self.builds > 1:
+                raise SystemExit(f"Slot ended before screen frame {self.screen_through}")
+        elif self.screen_through is not None and line.startswith(b"ft "):
+            frame = re.fullmatch(rb"ft (\d+) (\d+)", line.rstrip(b"\r"))
+            if (self.builds != 1 or not frame or int(frame[1]) <= 0
+                    or int(frame[2]) != self.next_frame):
+                raise SystemExit(f"Expected live screen frame {self.next_frame}, got {line!r}")
+            self.next_frame += 1
+            return self.next_frame > self.screen_through
         return self.builds > self.slots
 
 
@@ -146,6 +157,7 @@ def main():
     ap.add_argument("--profile-start", type=int, help="First row of the full Phantasm playlist")
     ap.add_argument("--profile-segment", type=int, help="Standalone segment. Omit for synchronized segment 0")
     ap.add_argument("--profile-slots", type=int, default=1, help="Number of complete show slots to capture")
+    ap.add_argument("--screen-through", type=int, help="Stop after this live frame for layout screening only")
     args = ap.parse_args()
 
     for flag, duration in (("--seconds", args.seconds),
@@ -157,7 +169,11 @@ def main():
             args.profile_start not in range(64) or args.profile_slots < 1
             or (args.profile_segment is not None and args.profile_segment not in range(8))):
         ap.error("invalid Phantasm profile selection")
-    selection = (PlaylistSelection(args.profile_start, args.profile_segment, args.profile_slots)
+    if args.screen_through is not None and (
+            args.profile_start is None or args.profile_segment != 0
+            or args.profile_slots != 1 or args.screen_through < 2):
+        ap.error("screening requires one standalone segment 0 slot and a live frame >= 2")
+    selection = (PlaylistSelection(args.profile_start, args.profile_segment, args.profile_slots, args.screen_through)
                  if args.profile_start is not None else None)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -180,6 +196,9 @@ def main():
                     mode="w", encoding="utf-8", newline="\n", dir=out.parent,
                     prefix=f".{out.name}.", suffix=".tmp", delete=False) as handle:
                 pending = Path(handle.name)
+                if args.screen_through is not None:
+                    marker = f"profile screening through={args.screen_through}".encode("ascii")
+                    captured += record(marker, handle, tail)
                 complete = False
                 while not complete and time.monotonic() < end:
                     for line in reader.read():

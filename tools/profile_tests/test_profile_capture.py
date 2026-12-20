@@ -49,6 +49,14 @@ OTHER_VID = 0x0403  # an FTDI adapter — present on a bench, never the target
 
 
 class PlaylistSelectionTests(unittest.TestCase):
+    def test_screen_requires_every_live_frame_before_handoff(self):
+        for line in (b"ft 12000 3", b"ft 0 2", b"ft bad", b"build idx=1 build=100"):
+            selection = pc.PlaylistSelection(0, 0, 1, 3)
+            selection.observe(b"profile selected index=0 segment=0 role=standalone rows=46 rpm=480")
+            selection.observe(b"build idx=0 build=100")
+            with self.subTest(line=line), self.assertRaises(SystemExit):
+                selection.observe(line)
+
     def test_wraps_the_full_roster_and_ends_on_the_next_handoff(self):
         selection = pc.PlaylistSelection(45, 3, 2)
         self.assertEqual(selection.request(), b"P453\n")
@@ -311,6 +319,29 @@ class TestMain(unittest.TestCase):
         self.assertIn("phase 1", printed)
         self.assertIn("phase 2", printed)
         self.assertIn("2 lines", printed)
+
+    def test_screen_stops_inside_usb_burst_and_marks_the_transcript(self):
+        start = (b"profile selected index=0 segment=0 role=standalone rows=46 rpm=480\r\n"
+                 b"build idx=0 build=100\r\nft 8000 2\r\nft 9000 3\r\n")
+        opened = FakeSerial("COM4", [start + b"ft 8000 4\r\nbuild idx=1 build=100\r\n"], self.clock)
+        with mock.patch.object(opened, "write", create=True) as write:
+            printed = self._run(opened, "--profile-start", "0", "--profile-segment", "0",
+                                "--screen-through", "3")
+        write.assert_called_once_with(b"P000\n")
+        body = Path(self.out).read_text(encoding="utf-8")
+        self.assertEqual(body, "profile screening through=3\n" + start.decode().replace("\r", ""))
+        self.assertIn(body, printed)
+        self.assertIn("5 lines", printed)
+        self.assertTrue(opened.closed)
+
+    def test_invalid_screen_selection_rejected_before_serial_open(self):
+        for extra in ([], ["--profile-start", "0"], ["--profile-start", "0", "--profile-segment", "1"],
+                      ["--profile-start", "0", "--profile-segment", "0", "--profile-slots", "2"]):
+            with self.subTest(extra=extra), mock.patch.object(pc, "open_port") as opened, \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit), \
+                    mock.patch.object(sys, "argv", ["capture", "--screen-through", "2", *extra]):
+                pc.main()
+            opened.assert_not_called()
 
     def test_lines_split_across_reads_are_reassembled(self):
         opened = FakeSerial("COM3", [b"pha", b"se 1\r\nphase", b" 2\nfi", b"nal"], self.clock)

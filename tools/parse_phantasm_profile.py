@@ -16,6 +16,13 @@ BUILD = re.compile(r"^build idx=(\d+) build=(\d+) ")
 FRAME = re.compile(r"^ft (\d+) (\d+)$")
 PROVENANCE = re.compile(r"^profile provenance: (\w+)=(.*)$", re.M)
 DISPLAY_WINDOW_US = 62_500
+SCREEN_MARKER = "profile screening "
+
+
+def require_continuous_capture(body, log):
+    """Reject prefix captures even if a later handoff was appended."""
+    if SCREEN_MARKER in body:
+        raise ValueError(f'{log}: screening data cannot qualify a layout')
 
 
 @dataclass
@@ -42,6 +49,7 @@ class Slot:
 def capture(log, roster):
     """Read completed slots from one full-image hardware run."""
     body = log.read_text(encoding='utf-8')
+    require_continuous_capture(body, log)
     provenance = dict(PROVENANCE.findall(body))
     revision = provenance.get('source_sha', '')
     image = provenance.get('phantasm_hex_sha256', '')
