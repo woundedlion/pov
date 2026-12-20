@@ -128,6 +128,8 @@ class Qualification(unittest.TestCase):
         self.assertIsNone(row["prior"])
         self.assertNotIn("serial", row)
         self.assertNotIn("boards", data["current"])
+        self.assertEqual(data["current"]["build_source"], self.build["commit"])
+        self.assertEqual(data["current"]["capture_source"], "c" * 40)
         with self.assertRaisesRegex(ValueError, "separate"):
             report.write_report(self.root, self.root / "qualification.json")
         self.write(0, draw=42000)

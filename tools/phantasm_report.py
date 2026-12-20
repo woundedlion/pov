@@ -173,7 +173,8 @@ def standalone(daydream, payload):
 
 def public_summary(result):
     """Leave hardware serial numbers and upload receipts in the evidence directory."""
-    return dict(ports=[b["port"] for b in result["boards"]], **{
+    return dict(ports=[b["port"] for b in result["boards"]],
+                build_source=result.get("build_source", result["capture_source"]), **{
         key: result[key] for key in ("rpm", "segment", "capture_source", "image", "passed",
                                      "limit_exclusive_us", "frames", "spills", "dma_overruns", "worst")})
 

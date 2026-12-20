@@ -731,7 +731,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 The effect gallery, parameter guides, shader authoring workbench and legacy roster are documented in [`docs/effects.md`](https://github.com/woundedlion/pov/blob/master/docs/effects.md).
 
-The compile-time roster and tests carry 53 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. FourStrokeStars, KaleidoscopeStainedGlass and RingShower are excluded by product curation. PlacedRingField remains available for standalone profiling. See the [full Phantasm timing sweep](https://github.com/woundedlion/pov/blob/master/docs/profiles/phantasm-full-image-2026-12-18.md) for current hardware measurements and the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for earlier captures.
+The compile-time roster and tests carry 53 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. FourStrokeStars, KaleidoscopeStainedGlass and RingShower are excluded by product curation. PlacedRingField remains available for standalone profiling. See the [full Phantasm timing sweep](https://github.com/woundedlion/pov/blob/master/docs/profiles/phantasm-full-image-2026-12-20-112c36ab5.md) for current hardware measurements and the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for earlier captures.
 
 ### 6.7 Fenced Effect Transitions (`control/transition.h`)
 
@@ -2159,6 +2159,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_records.py       Immutable flash layout records, coverage plans and byte-run trace transfer
 │   ├── layout_model.py         Incremental 512x2 instruction-cache replay, Belady floors and headroom ranker
 │   ├── layout_search.py        Global and local search, finalist relink verifier and shortlist scorer
+│   ├── layout_measured.py      Selection and joint verification of measured section orders
+│   ├── layout_neighborhood.py  Ordered replay of single-section moves around a packed layout
 │   ├── layout_trg.py           Virtual cache lines, temporal reuse graphs and aligned seed colors
 │   ├── layout_cpsat.py         Optional joint CP-SAT coloring and neighborhood search
 │   ├── layout_polish.py        Incremental late-acceptance search over cache colors
