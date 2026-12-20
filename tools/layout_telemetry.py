@@ -169,6 +169,10 @@ class CandidateLog:
                   if frame in estimates.get(wid, {})}
             for wid, frames in exact_windows.items()
         }
+        control_peaks = {
+            wid: predictions[wid].predicted_peak_u_us if wid in (predictions or {}) else peak
+            for wid, peak in peaks.items()
+        }
         exact = dict(
             score=score, peaks=peaks, windows=exact_windows,
             refills=dict(scored.total_refills_by_workload),
@@ -183,7 +187,7 @@ class CandidateLog:
             limiting_workload=ranked.limiting_workload if ranked else None,
             reasons=ranked.inadmissible_reasons if ranked else (report.status,),
             held=bool(ranked and ranked.held_for_direct_measurement),
-            slack={wid: limits[wid] - peak for wid, peak in peaks.items() if wid in (limits or {})},
+            slack={wid: limits[wid] - peak for wid, peak in control_peaks.items() if wid in (limits or {})},
         )
         parent = self.results.get(proposal["parent_id"], {}).get("exact", {})
         gain = score - parent["score"] if score is not None and parent.get("score") is not None else None

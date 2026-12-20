@@ -124,7 +124,7 @@ class RankTests(unittest.TestCase):
         self.assertTrue(result.preserve_baseline)
         self.assertFalse(result.shortlist)
 
-    def test_search_replays_tied_packed_layouts_under_a_binding_anchor(self):
+    def test_search_separates_targeted_gains_from_untraced_margin(self):
         names = ("a", "pad", "b", "c")
         ref = ls.build_reference_zones(
             {"hot": ["a", "pad", 16320, "b", 16352, "c"], "warm": [], "cold": []},
@@ -133,6 +133,8 @@ class RankTests(unittest.TestCase):
         )
         runs = tuple(lr.ByteRun(n, 0, 32, 1, ref.reference_placement[n][0]) for n in "abc" * 20)
         trace = _trace(runs)
+        neighbor = lr.FrameTraceWindow(frame=3, runs=runs[:1], anchor_us=59957)
+        trace = replace(trace, windows=(*trace.windows, neighbor))
         model = lr.ModelRecord("round_robin", True, (1, 1), (1, 1), True)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "x.json"
@@ -146,18 +148,24 @@ class RankTests(unittest.TestCase):
                 self.assertTrue(result.shortlist)
                 top = result.ranking.ranked[0]
                 self.assertGreater(top.moved_bytes, 0)
-                self.assertEqual(top.weighted_residual, 0)
-                self.assertEqual(top.min_headroom_us, 40)
-                self.assertEqual(result.ranking.ranked[-1].weighted_residual, 57 / 40)
+                self.assertEqual(top.min_headroom_us, 42 + 57 * 0.75)
+                self.assertEqual(top.worst_margin_us, 40)
                 estimates = result.frontier["opportunities"]
+                self.assertEqual(estimates[top.candidate_id]["x"]["aggregate_gap_refills"], 0)
+                self.assertEqual(estimates[top.candidate_id]["x"]["peak_us"], 59958 - 57 * 0.75)
+                self.assertEqual(estimates[top.candidate_id]["x"]["target_frames"], [2])
+                self.assertEqual(estimates[top.candidate_id]["x"]["target_gain_us"], 57 * 0.75)
+                self.assertEqual(estimates[top.candidate_id]["x"]["traced_peak_us"], 59957)
+                self.assertEqual(estimates[top.candidate_id]["x"]["conservative_peak_us"], 59960)
                 self.assertEqual(estimates["reference"]["x"]["aggregate_gap_refills"], 57)
-                self.assertEqual(estimates["reference"]["x"]["optimistic_peak_opportunity_us"], 0)
+                self.assertEqual(estimates["reference"]["x"]["optimistic_peak_opportunity_us"], 57 * 1.25)
+                self.assertEqual(estimates["reference"]["x"]["conservative_peak_opportunity_us"], 0)
 
     def test_forkfest_nominal_and_peak_opportunities(self):
         model = lr.ModelRecord(nonsequential_refill_cost_us=(0.8952, 0.8952))
 
         def audit(peaks, gaps):
-            ev = replace(_evaluation(max(*peaks, 55174), gaps), frame_predictions_us=peaks)
+            ev = replace(_evaluation(max(peaks), gaps), frame_predictions_us=peaks)
             return lf.opportunity(ev, 55174, model)
 
         original = audit((50995.0, 59619.0), (15627 - 1470, 16442 - 1376))
@@ -166,9 +174,10 @@ class RankTests(unittest.TestCase):
         self.assertEqual(original["aggregate_gap_refills"], 29223)
         self.assertAlmostEqual(0.8952 * original["aggregate_gap_refills"], 26160.4296)
         self.assertAlmostEqual(selected["screening_rate_us"], 1.119)
-        self.assertAlmostEqual(selected["optimistic_peak_opportunity_us"], 1030.0679)
+        self.assertAlmostEqual(selected["conservative_peak_opportunity_us"], 1030.0679)
         self.assertEqual(pilot["aggregate_gap_refills"], 2682)
-        self.assertEqual(pilot["optimistic_peak_opportunity_us"], 0)
+        self.assertEqual(pilot["conservative_peak_opportunity_us"], 0)
+        self.assertAlmostEqual(pilot["optimistic_peak_opportunity_us"], 1320 * 1.119)
         full = replace(_evaluation(600, (0, 0)), frame_predictions_us=(599, 600))
         self.assertEqual(lf.opportunity(full, None, model)["optimistic_peak_opportunity_us"], 0)
         with self.assertRaises(ValueError):

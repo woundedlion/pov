@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections import Counter, OrderedDict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import heapq
 import math
 from typing import Any, NamedTuple
@@ -101,6 +101,7 @@ __all__ = [
     "incremental_replay_two_way",
     "instruction_flash_lines",
     "line_of",
+    "peak_indices",
     "placement_from_manifest",
     "predict_workload_headroom",
     "quarantine_falsified_workloads",
@@ -1811,6 +1812,27 @@ class WorkloadHeadroomPrediction:
     frame_predictions_us: tuple[float, ...]
     provisional: bool
     untraced_frames_unverified: bool
+    target_indices: tuple[int, ...] = ()
+
+    def targeted_frames(self) -> WorkloadHeadroomPrediction:
+        """Score the original peak frames, retaining the measured peak for control checks."""
+        if not self.target_indices:
+            return self
+        peak = max(self.frame_predictions_us[i] for i in self.target_indices)
+        if peak == self.predicted_peak_u_us:
+            return self
+        return replace(
+            self,
+            predicted_peak_u_us=peak,
+            predicted_headroom_us=QUALIFICATION_LIMIT_US - peak,
+            predicted_delta_vs_anchor_us=peak - self.anchor_peak_us,
+        )
+
+
+def peak_indices(anchors: Sequence[float]) -> tuple[int, ...]:
+    """Return all windows tied for the highest measured frame time."""
+    peak = max(anchors, default=None)
+    return tuple(i for i, anchor in enumerate(anchors) if anchor == peak)
 
 
 def _normalize_cost_bounds(
@@ -1859,8 +1881,9 @@ def predict_workload_headroom(
     seq_cost_us: float | tuple[float, float],
     nonseq_cost_us: float | tuple[float, float],
     untraced_anchor_peak_us: float | None = None,
+    targeted: bool = False,
 ) -> WorkloadHeadroomPrediction:
-    """Predict workload peak `U` and headroom in µs from anchor frame timings."""
+    """Predict headroom in µs, retaining the untraced bound unless scoring targeted frames."""
     seq_low, seq_high = _normalize_cost_bounds(seq_cost_us, calibrated=calibrated)
     nonseq_low, nonseq_high = _normalize_cost_bounds(nonseq_cost_us, calibrated=calibrated)
     if untraced_anchor_peak_us is not None and (
@@ -1898,7 +1921,7 @@ def predict_workload_headroom(
 
     anchor_peak = max(anchor_candidates)
     peak_u = max(pred_candidates)
-    return WorkloadHeadroomPrediction(
+    prediction = WorkloadHeadroomPrediction(
         anchor_peak_us=anchor_peak,
         predicted_peak_u_us=peak_u,
         predicted_headroom_us=QUALIFICATION_LIMIT_US - peak_u,
@@ -1906,7 +1929,9 @@ def predict_workload_headroom(
         frame_predictions_us=tuple(frame_preds),
         provisional=not calibrated,
         untraced_frames_unverified=untraced_anchor_peak_us is not None,
+        target_indices=peak_indices(frame_anchors),
     )
+    return prediction.targeted_frames() if targeted else prediction
 
 
 @dataclass(frozen=True)

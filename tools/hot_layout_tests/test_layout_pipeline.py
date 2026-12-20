@@ -864,6 +864,18 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertTrue(all(r["status"] == "rejected" for r in state["requests"]))
         self.assertEqual(cov.untraced_peak(state["contexts"]["w_fork"]), 55900)
 
+    def test_adaptive_binding_peak_requests_original_neighbors_before_contender_neighbors(self):
+        times = {"99": 51000, "100": 56000, "101": 52500, "109": 54000,
+                 "110": 55500, "111": 53000, "120": 56000, "121": 55000}
+        context = {"timings": times, "certified": [100, 120, 121]}
+        requested, missing = cov.plan(
+            {"w_fork": context}, [self.workloads[0]], {"trial": {"w_fork": 55000}}, 0, "headroom_value",
+        )
+        self.assertFalse(missing)
+        self.assertEqual(list(requested["w_fork"]), [110, 99, 101, 109, 111])
+        self.assertEqual(requested["w_fork"][110], "binding")
+        self.assertEqual(requested["w_fork"][101], "neighbor")
+
     def test_adaptive_successive_maxima_neighbors_and_anchor_retention(self) -> None:
         wl = self.workloads[0]
         times = {"2": 56000, "3": 55174, "4": 55000, "5": 55174, "6": 55200}

@@ -25,17 +25,28 @@ def opportunity(
     anchors = [] if untraced_anchor_peak_us is None else [untraced_anchor_peak_us]
     if anchors and (not math.isfinite(anchors[0]) or anchors[0] < 0):
         raise ValueError("invalid untraced peak")
-    peak = max((*peaks, *anchors))
+    deltas = evaluation.window_deltas
+    if deltas and len(deltas) != len(peaks):
+        raise ValueError("each targeted window needs a measured anchor")
+    indices = lm.peak_indices([d.anchor_us for d in deltas]) if deltas else range(len(peaks))
+    peak = max(peaks[i] for i in indices)
+    traced = max(peaks)
+    conservative = max((*peaks, *anchors))
     if peak != evaluation.predicted_peak_u_us:
-        raise ValueError("peak does not match traced windows and untraced anchor")
+        raise ValueError("peak does not match targeted windows")
     estimates = [p - rate * gap for p, gap in zip(peaks, gaps, strict=True)]
     return {
         "peak_us": peak,
+        "target_frames": [deltas[i].frame for i in indices] if deltas else [],
+        "target_gain_us": max(d.anchor_us for d in deltas) - peak if deltas else None,
+        "traced_peak_us": traced,
         "aggregate_gap_refills": sum(gaps),
         "window_gap_refills": list(gaps),
         "screening_rate_us": rate,
         "aggregate_screening_us": rate * sum(gaps),
-        "optimistic_peak_opportunity_us": max(0.0, peak - max((*estimates, *anchors))),
+        "optimistic_peak_opportunity_us": max(0.0, peak - max(estimates[i] for i in indices)),
+        "conservative_peak_us": conservative,
+        "conservative_peak_opportunity_us": max(0.0, conservative - max((*estimates, *anchors))),
         "untraced_anchor_peak_us": untraced_anchor_peak_us,
     }
 

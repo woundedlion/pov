@@ -113,7 +113,8 @@ def plan(
             reason = "binding" if anchor >= min(values) else "within_band"
             wanted = requests.setdefault(wid, {})
             wanted.update(dict.fromkeys(ties, reason))
-            for frame in ties:
+            original = sorted(f for f, t in times.items() if t == values[0]) if reason == "binding" else []
+            for frame in (*original, *ties):
                 for neighbor in (frame - 1, frame + 1):
                     if neighbor in times and neighbor not in certified:
                         wanted.setdefault(neighbor, "neighbor")

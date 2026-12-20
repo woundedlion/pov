@@ -2878,9 +2878,9 @@ def _run_pipeline_pass(
                         "candidate_id": cand.candidate_id,
                         "recipe": cand.resolved.recipe,
                         "peaks": {
-                            wid: ev.predicted_peak_u_us
+                            wid: max(ev.frame_predictions_us)
                             for wid, ev in cand.layout.workload_evaluations.items()
-                            if ev.predicted_peak_u_us is not None
+                            if ev.frame_predictions_us
                         },
                         "predicted_placement": {
                             sel: [int(span[0]), int(span[1])]

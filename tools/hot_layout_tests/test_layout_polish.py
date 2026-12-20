@@ -113,10 +113,19 @@ class PolisherTests(unittest.TestCase):
         self.assertEqual(accepted + stats["rejected"]["late_acceptance"], sum(stats["legal"].values()))
         estimated = lp.estimate([graph], seed, winners[0], anchors, limits, untraced, **options)
         self.assertEqual(estimated["windows"]["loop"]["1"], 58700)
-        self.assertEqual(estimated["peaks"]["loop"], 58900)
+        self.assertEqual(estimated["peaks"]["loop"], 58700)
         self.assertEqual(estimated["slack"]["loop"], 250)
-        self.assertEqual(estimated["score"], 1100)
+        self.assertEqual(estimated["score"], 1300)
         self.assertTrue(estimated["admissible"])
+
+    def test_original_target_and_slower_neighbor_use_different_peaks(self):
+        graphs = [_cycle([("A", 0)], frame=f) for f in (1, 2)]
+        anchors = {("loop", 1): 39000, ("loop", 2): 59200}
+        estimate = lp.estimate(graphs, {"A": 0}, {"A": 0}, anchors, {"loop": 59150}, {},
+                               cost=1, calibrated=True, objective="max_min", target_frames={("loop", 1)})
+        self.assertEqual(estimate["score"], 21000)
+        self.assertEqual(estimate["slack"]["loop"], -50)
+        self.assertFalse(estimate["admissible"])
 
     def test_aligned_wrapped_gate(self):
         """A wrapped line consumes the second gate way, independently of zone depth."""

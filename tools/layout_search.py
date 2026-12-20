@@ -3148,6 +3148,7 @@ def run_seeded_local_search(
                 untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
             )
             primary_predictions[wl.workload_id] = pred
+            pred = pred.targeted_frames()
             w_sels = {
                 s for s, users in dependencies.section_workloads.items() if wl.workload_id in users
             }
@@ -3834,8 +3835,13 @@ def run_seeded_local_search(
             limits[wid] = _peak_limit(wl, peak, objective)
             untraced[wid] = wl.untraced_anchor_peak_us or 0.0
 
+        target_frames = {
+            (wid, traces[wid].windows[i].frame)
+            for wid, prediction in reference_predictions.items()
+            for i in prediction.target_indices
+        }
         parameters = dict(cost=model.nonsequential_refill_cost_us[0], calibrated=model.calibrated,
-                          objective=objective)
+                          objective=objective, target_frames=target_frames)
         options = dict(**parameters, random_seed=random_seed, telemetry=journal)
         ordered = sorted(colors)
         active_digest = lc.digest(ordered)
@@ -4746,6 +4752,7 @@ def verify_relinked_finalist(
     minimum_margin_us = effective_margin(model, minimum_margin_us)
     ref_evals: dict[str, lm.WorkloadEvaluation] = {}
     fin_evals: dict[str, lm.WorkloadEvaluation] = {}
+    qualification_headrooms: dict[str, float] = {}
     alternative_predictions = defaultdict(dict)
     protected = {}
     reference_jobs = {}
@@ -4890,18 +4897,19 @@ def verify_relinked_finalist(
             untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
         )
         ref_evals[wl.workload_id] = lm.WorkloadEvaluation.from_prediction(
-            r_pred,
+            r_pred.targeted_frames(),
             allowances_us=wl.allowances_us,
             control_peaks_us=wl.control_peaks_us,
             trace_source=tr_src,
         )
         fin_evals[wl.workload_id] = lm.WorkloadEvaluation.from_prediction(
-            f_pred,
+            f_pred.targeted_frames(),
             allowances_us=wl.allowances_us,
             control_peaks_us=wl.control_peaks_us,
             trace_source=tr_src,
             affected=wl_affected,
         )
+        qualification_headrooms[wl.workload_id] = f_pred.predicted_headroom_us
         protected[wl.workload_id] = wl
         reference_jobs[wl.workload_id] = (wl, cmeta, ref_placement, trace_cache_dir)
         alternatives, _ = _assumption_worker((
@@ -4986,7 +4994,8 @@ def verify_relinked_finalist(
         )
 
     headrooms_map: dict[str, float | None] = (
-        dict(fin_ranked.workload_headrooms_us) if fin_ranked is not None else {}
+        {wid: qualification_headrooms[wid] for wid in fin_ranked.workload_headrooms_us}
+        if fin_ranked is not None else {}
     )
     for u_id in unknown_required_ids:
         headrooms_map[u_id] = None

@@ -48,14 +48,15 @@ class JournalTests(unittest.TestCase):
             journal = self._open()
             journal.propose("b", "reference", "shift", (2, "b"), estimated={"score": 0})
             journal.complete("b", _scored("b", 58000), windows={"A": [8]}, limits={"A": 59150},
-                             predictions={"A": SimpleNamespace(frame_predictions_us=(58000,))})
+                             predictions={"A": SimpleNamespace(frame_predictions_us=(58000,),
+                                                                predicted_peak_u_us=58900)})
         self.assertTrue(self.path.read_bytes().startswith(prior))
         records = read_events(self.path)
         completed = [r for r in records if r["event"] == "complete"]
         self.assertEqual([r["proposal_id"] for r in completed], ["reference", "b"])
         result = completed[1]
         self.assertEqual(result["exact_gain"], 1000)
-        self.assertEqual(result["exact"]["slack"]["A"], 1150)
+        self.assertEqual(result["exact"]["slack"]["A"], 250)
         self.assertEqual(result["exact"]["refills"]["A"], 50)
         self.assertEqual(result["residuals_us"]["A"]["8"], 500)
         self.assertTrue(result["exact"]["admissible"])

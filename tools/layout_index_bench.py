@@ -103,7 +103,7 @@ def _validate_move(move, placement):
 
 
 def _prediction(windows, workload, model):
-    """Update one workload maximum including its untraced anchor."""
+    """Update the maximum across targeted frames."""
     deltas = []
     for window in windows:
         state = window.index.result[0]
@@ -116,7 +116,7 @@ def _prediction(windows, workload, model):
         deltas, calibrated=model.calibrated,
         seq_cost_us=model.sequential_refill_cost_us,
         nonseq_cost_us=model.nonsequential_refill_cost_us,
-        untraced_anchor_peak_us=workload.untraced_anchor_peak_us,
+        untraced_anchor_peak_us=workload.untraced_anchor_peak_us, targeted=True,
     )
 
 

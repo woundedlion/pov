@@ -57,16 +57,19 @@ class _Window:
 class _Evaluator:
     """Persistent replay state indexed by active section and workload window."""
 
-    def __init__(self, windows, seed, anchors, untraced, cost, calibrated):
+    def __init__(self, windows, seed, anchors, untraced, cost, calibrated, target_frames=None):
         """Anchor conflict deltas to exact seed predictions."""
         self.windows = []
         self.index = defaultdict(list)
         self.untraced = untraced
+        self.fallback = dict(untraced)
         self.cost_high = cost if calibrated else 1.25 * cost
         self.cost_low = cost if calibrated else 0.75 * cost
         for trace in windows:
             state = _Window(trace, seed, anchors[trace.workload_id, trace.frame])
             self.windows.append(state)
+            state.targeted = target_frames is None or (trace.workload_id, trace.frame) in target_frames
+            self.fallback.pop(trace.workload_id, None)
             for name, lines in state.sections.items():
                 self.index[name].append((state, lines))
 
@@ -103,20 +106,24 @@ class _Evaluator:
                 state.masks[s] = mask
                 state.misses[s] = count
 
-    def peaks(self):
-        """Return each workload's maximum across traced and untraced frames."""
-        peaks = dict(self.untraced)
+    def peaks(self, controls=None):
+        """Track the original peak frames separately from the control envelope."""
+        peaks = dict(self.fallback)
         for state in self.windows:
             cost = self.cost_high if state.delta > 0 else self.cost_low
             predicted = state.anchor + state.delta * cost
             name = state.trace.workload_id
-            peaks[name] = max(peaks.get(name, 0), predicted)
+            if state.targeted:
+                peaks[name] = max(peaks.get(name, 0), predicted)
+            if controls is not None:
+                controls[name] = max(controls.get(name, 0), predicted)
         return peaks
 
     def rank(self, limits, objective):
         """Minimize control slack before maximizing the selected headroom objective."""
-        peaks = self.peaks()
-        slack = sum(max(0, peak - limits[name]) for name, peak in peaks.items())
+        controls = dict(self.untraced)
+        peaks = self.peaks(controls)
+        slack = sum(max(0, peak - limits[name]) for name, peak in controls.items())
         headrooms = [QUALIFICATION_LIMIT_US - peak for peak in peaks.values()]
         minimum = min(headrooms, default=QUALIFICATION_LIMIT_US)
         if objective == "headroom_value":
@@ -127,17 +134,21 @@ class _Evaluator:
         """Weight peak-window conflict costs by inverse workload headroom."""
         peaks = self.peaks()
         for state in self.windows:
+            if not state.targeted:
+                continue
             peak = peaks[state.trace.workload_id]
             cost = self.cost_high if state.delta > 0 else self.cost_low
             if state.anchor + cost * state.delta >= peak:
                 yield state, cost / max(1, QUALIFICATION_LIMIT_US - peak)
 
 
-def estimate(windows, seed, colors, anchors, limits, untraced, *, cost, calibrated, objective):
+def estimate(windows, seed, colors, anchors, limits, untraced, *, cost, calibrated, objective,
+             target_frames=None):
     """Return a snapshot of pre-replay surrogate estimates for one coloring."""
-    evaluator = _Evaluator(windows, seed, anchors, untraced, cost, calibrated)
+    evaluator = _Evaluator(windows, seed, anchors, untraced, cost, calibrated, target_frames)
     evaluator.update(seed, colors)
-    peaks = evaluator.peaks()
+    controls = dict(untraced)
+    peaks = evaluator.peaks(controls)
     rank = evaluator.rank(limits, objective)
     predictions = {}
     deltas = {}
@@ -149,13 +160,14 @@ def estimate(windows, seed, colors, anchors, limits, untraced, *, cost, calibrat
     return dict(
         rank=rank, score=rank[1], admissible=rank[0] == 0, peaks=peaks,
         windows=predictions, miss_deltas=deltas,
-        slack={wid: limits[wid] - peak for wid, peak in peaks.items()},
+        slack={wid: limits[wid] - peak for wid, peak in controls.items()},
     )
 
 
-def worst_sets(windows, seed, colors, anchors, untraced, *, cost, calibrated, count=16) -> list[int]:
+def worst_sets(windows, seed, colors, anchors, untraced, *, cost, calibrated, count=16,
+               target_frames=None) -> list[int]:
     """Select a large neighborhood by marginal loss of peak headroom."""
-    evaluator = _Evaluator(windows, seed, anchors, untraced, cost, calibrated)
+    evaluator = _Evaluator(windows, seed, anchors, untraced, cost, calibrated, target_frames)
     evaluator.update(seed, colors)
     losses = [0.0] * CACHE_SETS
     for state, weight in evaluator.pressure():
@@ -319,11 +331,12 @@ def polish(
     moves: int = 8000,
     focus: Sequence[str] = (),
     telemetry=None,
+    target_frames=None,
 ) -> list[dict[str, int]]:
     """Polish feasible starts by late acceptance, using the aligned seed as fallback."""
     if not seed:
         return []
-    evaluator = _Evaluator(windows, seed, anchors, untraced, cost, calibrated)
+    evaluator = _Evaluator(windows, seed, anchors, untraced, cost, calibrated, target_frames)
     rng = random.Random(random_seed)
     names = sorted(seed)
     focused = sorted(set(focus).intersection(seed))

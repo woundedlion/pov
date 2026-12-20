@@ -578,6 +578,37 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         self.assertIn("exceeds allowance 150.00 us", report.failing_assumptions[0])
         self.assertIn("exceeds allowance 30000.00 us", report.failing_assumptions[1])
 
+    def test_targeted_peak_credits_gain_when_a_replayed_neighbor_overtakes_it(self):
+        options = dict(calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
+                       untraced_anchor_peak_us=58900, targeted=True)
+        frames = [lm.FrameRefillDelta(100, 59000, 0, 20000, 0, 0)]
+        pred = lm.predict_workload_headroom(frames, **options)
+        self.assertEqual(pred.predicted_peak_u_us, 39000)
+        self.assertEqual(pred.predicted_delta_vs_anchor_us, -20000)
+        self.assertTrue(pred.untraced_frames_unverified)
+        frames.append(lm.FrameRefillDelta(101, 58900, 0, 10000, 0, 0))
+        expanded = lm.predict_workload_headroom(frames, **{**options, "untraced_anchor_peak_us": 58700})
+        self.assertEqual(expanded.predicted_peak_u_us, 39000)
+        self.assertEqual(expanded.predicted_headroom_us, 21000)
+        self.assertEqual(max(expanded.frame_predictions_us), 48900)
+        frames.append(lm.FrameRefillDelta(102, 59000, 0, 15000, 0, 0))
+        self.assertEqual(lm.predict_workload_headroom(frames, **options).predicted_peak_u_us, 44000)
+        self.assertEqual(lm.predict_workload_headroom([], **options).predicted_peak_u_us, 58900)
+
+    def test_faster_target_cannot_hide_a_neighbor_above_the_live_limit(self):
+        pred = lm.predict_workload_headroom(
+            [lm.FrameRefillDelta(100, 59000, 0, 20000, 0, 0),
+             lm.FrameRefillDelta(101, 58900, 0, 0, 0, 2100)],
+            calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
+        )
+        self.assertEqual(pred.targeted_frames().predicted_peak_u_us, 39000)
+        safety = lm.check_assumption_predictions(
+            {("round_robin", "cold"): {"effect": pred}},
+            {"effect": lm.WorkloadAssumptionSpec()}, objective="headroom_value",
+        )
+        self.assertFalse(safety.holds)
+        self.assertIn("live limit", safety.failing_assumptions[0])
+
     def test_provisional_headroom_applies_upper_to_added_and_lower_to_removed_and_keeps_untraced_peak(
         self,
     ) -> None:

@@ -126,6 +126,15 @@ class CpSatTests(unittest.TestCase):
             self.assertEqual(solver.solve(model), self.cp.OPTIMAL)
             self.assertEqual(solver.objective_value, (1850 - loss) * 10 - lc.SLACK_COST * loss * 10)
 
+    def test_targeted_window_improvement_below_untraced_anchor(self):
+        model = self.cp.CpModel()
+        lc._objective(model, {("A", 1): -20000, ("A", 2): 100},
+                      {("A", 1): 59000, ("A", 2): 58900}, {"A": 59150},
+                      {"A": 58800}, 1.0, True, "max_min", target_frames={("A", 1)})
+        solver = self.cp.CpSolver()
+        self.assertEqual(solver.solve(model), self.cp.OPTIMAL)
+        self.assertEqual(solver.objective_value, 21000 * 10)
+
     def test_neighborhood_deltas(self):
         """Frozen neighborhood changes remain relative to the original seed."""
         ref = _reference(dict.fromkeys("abcd", 32))

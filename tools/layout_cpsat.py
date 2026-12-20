@@ -65,22 +65,29 @@ def _log_envelope(model, headroom):
     return utility
 
 
-def _objective(model, deltas, anchors, limits, untraced, cost, calibrated, objective):
+def _objective(model, deltas, anchors, limits, untraced, cost, calibrated, objective, target_frames=None):
     """Optimize peak headroom with lexicographically dominant repair slack."""
     costs = (round(10 * cost),) if calibrated else (round(7.5 * cost), round(12.5 * cost))
     slack, headrooms = [], []
     by_workload = defaultdict(list)
     for key, delta in deltas.items():
-        by_workload[key[0]].append((round(10 * anchors[key]), delta))
+        by_workload[key[0]].append((key, round(10 * anchors[key]), delta))
     for wid in sorted(by_workload.keys() | untraced.keys()):
-        peak = model.new_int_var(round(10 * (untraced.get(wid) or 0)), MAX_TICKS, "")
-        for anchor, delta in by_workload[wid]:
-            for rate in costs:
-                model.add(peak >= anchor + rate * delta)
+        floor = round(10 * (untraced.get(wid) or 0))
+        peak = model.new_int_var(0 if by_workload[wid] else floor, MAX_TICKS, "")
+        ceiling = None
         if wid in limits and math.isfinite(limits[wid]):
             repair = model.new_int_var(0, MAX_TICKS, "")
-            model.add(peak - repair <= round(10 * limits[wid]))
+            ceiling = round(10 * limits[wid]) + repair
+            model.add(ceiling >= floor)
             slack.append(repair)
+        for key, anchor, delta in by_workload[wid]:
+            for rate in costs:
+                predicted = anchor + rate * delta
+                if target_frames is None or key in target_frames:
+                    model.add(peak >= predicted)
+                if ceiling is not None:
+                    model.add(ceiling >= predicted)
         h = model.new_int_var(10, 600_000, "")
         model.add_max_equality(h, [10, 600_000 - peak])
         headrooms.append(h)
@@ -307,7 +314,7 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
           anchors: dict[tuple[str, int], float], limits: dict[str, float],
           untraced: dict[str, float], targets: set[str], *, cost: float, calibrated: bool,
           objective: str, workers: int, time_limit_s: float, random_seed: int,
-          lns: bool = True, telemetry=None) -> list[Coloring]:
+          lns: bool = True, telemetry=None, target_frames=None) -> list[Coloring]:
     """Search over contested sections, then repair neighborhoods of costly sets."""
     start = perf_counter()
     solutions = []
@@ -361,7 +368,7 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
         except TimeoutError:
             report("construction_timeout")
             return
-        _objective(ring.model, deltas, anchors, limits, untraced, cost, calibrated, objective)
+        _objective(ring.model, deltas, anchors, limits, untraced, cost, calibrated, objective, target_frames)
 
         class Collector(cp.CpSolverSolutionCallback):
             """Capture intermediate solutions before CP-SAT replaces its incumbent."""
@@ -419,7 +426,7 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
             if best != previous:
                 previous = best
                 worst = worst_sets(windows, seed, best, anchors, untraced,
-                                   cost=cost, calibrated=calibrated, count=16)
+                                   cost=cost, calibrated=calibrated, count=16, target_frames=target_frames)
                 moving = []
                 for sel, c in sorted(best.items()):
                     key = ref_state.key_by_selector[sel]

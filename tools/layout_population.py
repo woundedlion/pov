@@ -170,7 +170,8 @@ def propose(state, ref, windows, seed, anchors, limits, untraced, options, journ
         worst = []
         if operator == "conflict":
             worst = lp.worst_sets(windows, seed, colors, anchors, untraced, cost=options["cost"],
-                                  calibrated=options["calibrated"], count=rng.choice((8, 16, 24, 32)))
+                                  calibrated=options["calibrated"], count=rng.choice((8, 16, 24, 32)),
+                                  target_frames=options.get("target_frames"))
         focus = _focus(ref, windows, colors, worst, operator, rng)
         if operator in ("recombine", "random") and state["batch"] > 1:
             donor = None
