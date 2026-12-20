@@ -1503,21 +1503,29 @@ def recipe_inputs(recipe, program, alignments, owners, gated):
             items = [name for group in recipe["intervals"] for name in group[side]]
             if sorted(items) != sorted(recipe["inputs"]):
                 raise LayoutError(f"recipe {side} must contain every input exactly once")
-    labels = recipe["inputs"]
+    allow_gated = recipe["schema"] == 2 or bool(recipe.get("allow_gated", False))
+    return _input_keys(recipe["inputs"], _input_index(program, alignments), program, alignments,
+                       owners, () if allow_gated else gated)
+
+
+def _input_index(program, alignments):
     found = {}
     for s in program.sections:
         if s.output != FLASH_OUTPUT or s.key not in alignments:
             continue
         digest = hashlib.sha256(input_name(s.key).encode()).hexdigest()
         found[digest] = s.key if digest not in found else None
-    allow_gated = recipe["schema"] == 2 or bool(recipe.get("allow_gated", False))
+    return found
+
+
+def _input_keys(labels, found, program, alignments, owners, forbidden):
     keys = {}
     for label, (digest, size, alignment, effects) in labels.items():
         key = found.get(digest)
         if not key:
             raise RecipeDrift(f"{label}: missing or ambiguous input")
         if (program.by_key[key].size != size or alignments[key] != alignment or
-                sorted(owners.get(key, ())) != effects or (not allow_gated and key in gated)):
+                sorted(owners.get(key, ())) != effects or key in forbidden):
             raise RecipeDrift(f"{label}: changed extent, alignment, ownership or gate")
         keys[label] = key
     if len(set(keys.values())) != len(labels):
@@ -1692,6 +1700,67 @@ def phase_intervals(program, groups, order, alignments, start, intervals):
         order[left:left + len(before)] = replacement
 
 
+def phase_relocations(program, owners, gates, hot, warm, alignments, start, relocations, *, indexed=None):
+    """Replay fixed-extent exchanges after all steady and departure expansions."""
+    zones = {"hot": list(hot), "warm": list(warm)}
+    bases = {"hot": start, "warm": planned_end(program, hot, alignments, start)}
+    gated = {key for group in gates.values() for key in group}
+    if indexed is None:
+        indexed = _input_index(program, alignments)
+    for move in relocations:
+        inputs = move["inputs"]
+        slots = move["slots"]
+        if not slots or any(slot["zone"] not in zones for slot in slots):
+            raise LayoutError("expected hot or warm relocation slots")
+        for side in ("before", "after"):
+            names = []
+            for slot in slots:
+                if not slot[side] or not isinstance(slot["before"][0], str):
+                    raise LayoutError("relocation needs an input anchor")
+                for entry in slot[side]:
+                    if isinstance(entry, str):
+                        names.append(entry)
+                    elif type(entry) is not int or entry <= 0:
+                        raise LayoutError("invalid relocation padding")
+            if sorted(names) != sorted(inputs):
+                raise LayoutError("relocation must use every input exactly once")
+        keys = _input_keys(inputs, indexed, program, alignments, owners, ())
+        if move["gates"] != {label: sorted(n for n, g in gates.items() if k in g)
+                             for label, k in keys.items()}:
+            raise RecipeDrift("relocation gate membership changed")
+        changes = []
+        for slot in slots:
+            zone = slot["zone"]
+            order = zones[zone]
+            before, after = ([keys[e] if isinstance(e, str) else e for e in slot[side]]
+                             for side in ("before", "after"))
+            if before[0] not in order:
+                raise RecipeDrift("relocation anchor changed zone")
+            i = order.index(before[0])
+            if order[i:i + len(before)] != before:
+                raise RecipeDrift("relocation neighborhood changed")
+            if any(k in gated and k not in order for k in after):
+                raise RecipeDrift("relocation changes gated zone")
+            at = planned_end(program, order[:i], alignments, bases[zone])
+            if planned_end(program, before, alignments, at) != planned_end(program, after, alignments, at):
+                raise RecipeDrift("relocation extent changed")
+            changes.append((zone, i, len(before), after))
+        for zone, i, count, after in sorted(changes, reverse=True):
+            zones[zone][i:i + count] = after
+    addresses = {}
+    at = start
+    for key in zones["hot"] + zones["warm"]:
+        if isinstance(key, int):
+            at += key
+        else:
+            addresses[key] = _align(at, alignments[key])
+            at = addresses[key] + program.by_key[key].size
+    if not gated.issubset(addresses):
+        raise RecipeDrift("missing gated relocation input")
+    check_gate_lines(gates, addresses, program)
+    return zones["hot"], zones["warm"]
+
+
 def steady_blocks(program, group, alignments, policy, keys):
     """Pack private hot inputs into measured spans without moving adjacent code."""
     spans = {}
@@ -1751,11 +1820,7 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
             for _, key in group.ranked:
                 owners.setdefault(key, set()).add(effect.partition(".")[0])
 
-    indexed = {}
-    for s in program.sections:
-        if s.output == FLASH_OUTPUT and s.key in alignments:
-            fingerprint = hashlib.sha256(input_name(s.key).encode()).hexdigest()
-            indexed[fingerprint] = s.key if fingerprint not in indexed else None
+    indexed = _input_index(program, alignments)
     steady = phase.get("steady", {})
     inputs = steady.get("inputs", {})
     if inputs.keys() & phase["inputs"].keys():
@@ -1836,7 +1901,12 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
         replacements.append((i, len(slots), members))
     for i, count, members in sorted(replacements, reverse=True):
         order[i:i + count] = members
-    return order, warm_order + tail, cold, "applied with separate departure placement"
+    warm_order = warm_order + tail
+    if phase.get("relocations"):
+        order, warm_order = phase_relocations(
+            program, owners, {name: group.gated for name, group in hot_sets.items()},
+            order, warm_order, alignments, start, phase["relocations"], indexed=indexed)
+    return order, warm_order, cold, "applied with separate departure placement"
 
 
 def measured_order(program, hot_sets, warm_sets, warm, alignments, start, *, recipe_path=None):
