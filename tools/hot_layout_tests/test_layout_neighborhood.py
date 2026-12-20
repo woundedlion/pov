@@ -1,0 +1,115 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Ordered-neighborhood search on traces with known set conflicts."""
+
+from array import array
+import os
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_neighborhood as ln
+import layout_replay
+import layout_search as ls
+
+
+class ExactNeighborhoodTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name)
+        self.ref = ls.build_reference_zones({"hot": ["a"]}, {"a": 32}, {"a": 8192})
+        self.colors = {"a": 0}
+        self.placement = {"a": (0x60010000, 32)}
+        self.traces = {}
+        self.workloads = {}
+        self.anchors = {}
+        self.limits = {}
+        self.model = SimpleNamespace(
+            calibrated=True, sequential_refill_cost_us=(1, 1), nonsequential_refill_cost_us=(1, 1),
+        )
+
+    def workload(self, wid, color, count, peak):
+        names = ("a", "b" + wid, "c" + wid)
+        for idx in (1, 2):
+            self.placement[names[idx]] = (0x60010000 + idx * 16384 + color * 32, 32)
+        runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1, 2, 0, 2, 1] * count)
+        path = self.path / wid
+        path.write_bytes(runs.tobytes())
+        window = ls.CompactWindowMeta(100, peak, 0, len(runs) // 4)
+        self.traces[wid] = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
+        self.workloads[wid] = ls.SearchWorkload(wid, wid, untraced_anchor_peak_us=peak - 1)
+        self.anchors[wid, 100] = layout_replay.replay(
+            runs, names, self.placement, policy="round_robin"
+        )[0]
+        self.limits[wid] = 59999
+
+    def proposals(self, **options):
+        return list(ln.propose(
+            self.ref, self.colors, self.placement, self.traces, self.workloads,
+            self.anchors, self.limits, self.model, **options,
+        ))
+
+    def test_private_peak_credit(self):
+        self.workload("A", 0, 10, 59000)
+        workload = ln._WindowReplay(
+            self.traces["A"], self.workloads["A"], self.anchors,
+            self.model, "round_robin", lambda: False, None,
+        )
+        self.assertEqual(workload.inspect(self.placement)[0][0], 59000)
+        move = "a", 256
+        self.assertEqual(workload.score(self.placement, [move])[move][0], 58973)
+        expected = [dict(operator="exact-private", colors={"a": 256})]
+        self.assertEqual(self.proposals(workers=2), expected)
+        with patch.dict(os.environ, HS_LAYOUT_NATIVE=""):
+            self.assertEqual(self.proposals(), expected)
+        self.assertEqual(self.colors, {"a": 0})
+        self.assertEqual(self.placement["a"], (0x60010000, 32))
+
+    def test_overtaking_contender_is_a_risk_but_ties_stay_targets(self):
+        self.workload("A", 0, 10, 59000)
+        self.traces["A"].windows.append(ls.CompactWindowMeta(101, 58999, 0, 1))
+        self.anchors["A", 101] = layout_replay.replay(
+            array("I", [0, 0, 2, 1]), self.traces["A"].selectors, self.placement, policy="round_robin"
+        )[0]
+        workload = ln._WindowReplay(
+            self.traces["A"], self.workloads["A"], self.anchors,
+            self.model, "round_robin", lambda: False, None,
+        )
+        move = "a", 256
+        self.assertEqual(workload.score(self.placement, [move])[move], (58973, 58999))
+        self.assertEqual(self.proposals()[0]["colors"], {"a": 256})
+        self.traces["A"].windows[1] = ls.CompactWindowMeta(101, 59000, 0, 1)
+        self.assertEqual(self.proposals(), [])
+
+    def test_shared_benefit(self):
+        self.workload("A", 0, 10, 59000)
+        self.workload("B", 0, 50, 58000)
+        self.assertEqual(self.proposals(), [dict(operator="exact-shared", colors={"a": 256})])
+
+    def test_shared_cost_outweighs_target(self):
+        self.workload("A", 0, 10, 59000)
+        self.workload("B", 256, 100, 58000)
+        self.assertEqual(self.proposals(), [])
+
+    def test_no_pressure_or_budget(self):
+        self.workload("A", 256, 50, 58000)
+        self.assertEqual(self.proposals(), [])
+        self.workload("B", 0, 100, 59000)
+        self.assertEqual(self.proposals(expired=lambda: True), [])
+
+    def test_partial_shared_replay_is_ineligible(self):
+        move = ("a", 42)
+        before = (59000, 59100)
+        results = {"A": (before, {move: (58000, 58100)}), "B": (before, {})}
+        self.assertIsNone(ln._joint_move(
+            [move], {"a": set(results)}, results, dict.fromkeys(results, 59999), "headroom_value",
+        ))
+
+
+if __name__ == "__main__":
+    unittest.main()

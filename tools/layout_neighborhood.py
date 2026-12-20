@@ -1,0 +1,335 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Ordered replay of single-section recolorings around a packed layout."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+import random
+
+import hot_layout as hl
+import layout_model as lm
+import layout_native
+from layout_polish import _Capacity
+import layout_replay
+import layout_search as ls
+from teensy_memory import MEMORY_MAP
+
+_FLASH = next((lo, hi) for name, lo, hi in MEMORY_MAP if name == "FLASH")
+
+
+def _project(placement, name, color):
+    """Use an isolated flash tag until packing determines sequential boundaries."""
+    size = placement[name][1]
+    start = _FLASH[1] - hl.CACHE_WAY_BYTES + color * hl.CACHE_LINE_BYTES
+    while start + size > _FLASH[1]:
+        start -= hl.CACHE_WAY_BYTES
+    for addr, length in sorted(placement.values(), reverse=True):
+        if addr + length + hl.CACHE_LINE_BYTES <= start:
+            break
+        while start + size + hl.CACHE_LINE_BYTES > addr:
+            start -= hl.CACHE_WAY_BYTES
+    if start >= _FLASH[0]:
+        return {**placement, name: (start, size)}
+    return None
+
+
+def _counts(runs, names, layouts, policy, warm):
+    """Pair nominal and adversarial counts from the same instruction stream."""
+    alt = []
+    options = dict(policy=policy, warmup_lines=warm, compute_locality=False, adversarial_counts=alt)
+    if layout_native.enabled():
+        primary = layout_native.replay_batch(runs, names, layouts, counts_only=True, **options)
+    else:
+        primary = [(state.sequential_refills, state.nonsequential_refills)
+                   for state, _, _ in layout_replay.replay_batch(runs, names, layouts, **options)]
+    return list(zip(primary, alt, strict=True))
+
+
+class _WindowReplay:
+    """Frame anchors and placement-dependent predictions for one workload."""
+
+    def __init__(self, meta, wl, anchors, model, policy, expired, trace_cache_dir, alternates=None):
+        self.wl = wl
+        self.names = meta.selectors
+        self.policy = policy
+        self.expired = expired
+        self.cache = trace_cache_dir
+        calibrated = model.calibrated and wl.calibrated is not False
+        seq, nonseq = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
+        self.costs = dict(calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
+                          nonseq_cost_us=nonseq[0] if calibrated else nonseq)
+        self.windows = []
+        if alternates is None:
+            alternates = {}
+        self.target_us = max(ls._workload_anchor_for_window(wl, win) for win in meta.windows)
+        for win in meta.windows:
+            if expired():
+                self.windows.clear()
+                return
+            anchor = anchors[wl.workload_id, win.frame]
+            arr = ls._load_compact_window_runs(meta, win)
+            if win.frame not in alternates:
+                alternates[win.frame] = _counts(arr, self.names, [anchor.placement], policy, ())[0][1]
+            self.windows.append((arr, win.frame, ls._workload_anchor_for_window(wl, win), (
+                (anchor.sequential_refills, anchor.nonsequential_refills),
+                alternates[win.frame],
+            )))
+
+    def _predict(self, frame, anchor_us, baseline, counts):
+        return tuple(lm.predict_workload_headroom(
+            [lm.FrameRefillDelta(frame, anchor_us, *before, *after)], **self.costs
+        ).predicted_peak_u_us for before, after in zip(baseline, counts, strict=True))
+
+    def inspect(self, layout):
+        """Find cache sets with repeated refills on the original peak frames."""
+        if not self.windows:
+            return None
+        warm = ls._physical_warmup(self.wl, layout, self.cache)
+        peak = adverse = float("-inf")
+        pressure = [0] * lm.CACHE_SETS
+        for runs, frame, anchor, baseline in self.windows:
+            if self.expired():
+                return None
+            alt = []
+            state = layout_replay.replay(
+                runs, self.names, layout, policy=self.policy, warmup_lines=warm,
+                compute_locality=False, adversarial_counts=alt,
+            )[0]
+            counts = (state.sequential_refills, state.nonsequential_refills), alt[0]
+            value, risk = self._predict(frame, anchor, baseline, counts)
+            adverse = max(adverse, value, risk)
+            if anchor == self.target_us and value >= peak:
+                if value > peak:
+                    pressure = [0] * lm.CACHE_SETS
+                peak = value
+                for i, (misses, unique) in enumerate(zip(state.refills_by_set, state.first_touches_by_set)):
+                    pressure[i] += max(0, misses - unique)
+        return (peak, adverse), pressure
+
+    def score(self, layout, moves):
+        """Score complete windows only. A predecessor stream follows every move."""
+        if not self.windows:
+            return {}
+        dependent = self.wl.warmup_path is not None or self.wl.warmup_runs
+        width = 16 if layout_native.enabled() and not dependent else 1
+        results = {}
+        for i in range(0, len(moves), width):
+            if self.expired():
+                break
+            proposals = {move: projected for move in moves[i:i + width]
+                         if (projected := _project(layout, *move)) is not None}
+            if not proposals:
+                continue
+            layouts = list(proposals.values())
+            warm = ls._physical_warmup(self.wl, layouts[0], self.cache)
+            peaks = [(float("-inf"), float("-inf"))] * len(layouts)
+            for runs, frame, anchor, baseline in self.windows:
+                if self.expired():
+                    return results
+                batch = _counts(runs, self.names, layouts, self.policy, warm)
+                for j, counts in enumerate(batch):
+                    nominal, adv = self._predict(frame, anchor, baseline, counts)
+                    target = max(peaks[j][0], nominal) if anchor == self.target_us else peaks[j][0]
+                    peaks[j] = target, max(peaks[j][1], nominal, adv)
+            results.update(zip(proposals, peaks, strict=True))
+        return results
+
+
+def _choices(cap, colors, names, pressure, rng, probes, width):
+    """Sample aligned colors without retaining reservations from probes."""
+    def loss(name):
+        return sum(pressure[(colors[name] + j) % lm.CACHE_SETS] for j in range(cap.length[name]))
+
+    moves = []
+    for name in sorted(names, key=loss, reverse=True)[:width]:
+        if not loss(name):
+            break
+        choices = list(range(0, lm.CACHE_SETS, cap.stride[name]))
+        rng.shuffle(choices)
+        count = 0
+        for color in choices:
+            if color == colors[name] or not cap.try_move(colors, {name: color}):
+                continue
+            cap.adjust({name: color}, 1)
+            cap.adjust({name: colors[name]}, -1)
+            moves.append((name, color))
+            count += 1
+            if count >= probes:
+                break
+    return moves
+
+
+def _rank(peaks, limits, objective):
+    slack = sum(max(0, max(pair) - limits[wid]) for wid, pair in peaks.items())
+    headrooms = [lm.QUALIFICATION_LIMIT_US - pair[0] for pair in peaks.values()]
+    if objective == "headroom_value":
+        return -slack, lm.compute_headroom_value(headrooms), min(headrooms)
+    return -slack, min(headrooms), sum(sorted(headrooms)[:3])
+
+
+def _joint_move(moves, users, results, limits, objective):
+    """Require every affected workload before ranking a shared move."""
+    peaks = {wid: base for wid, (base, _) in results.items()}
+    best = _rank(peaks, limits, objective)
+    winner = None
+    for move in moves:
+        affected = users[move[0]]
+        if any(move not in results[wid][1] for wid in affected):
+            continue
+        candidate = peaks.copy()
+        for wid in affected:
+            candidate[wid] = results[wid][1][move]
+        rank = _rank(candidate, limits, objective)
+        if rank > best:
+            best, winner = rank, move
+    return winner
+
+
+def propose(
+    ref_state, colors, placement, traces, wl_by_id, anchor_replays, limits, model, *,
+    objective="headroom_value", policy="round_robin", workers=1, random_seed=1,
+    expired=lambda: False, rounds=4, shared_rounds=1, telemetry=None,
+    pack=None, trace_cache_dir=None,
+):
+    """Yield private and shared color plans for full packed-layout evaluation."""
+    if expired() or not traces:
+        return
+    users = defaultdict(set)
+    names = {}
+    for wid, meta in traces.items():
+        wl = wl_by_id[wid]
+        active = set(meta.selectors) | {run.selector for run in wl.warmup_runs}
+        if wl.warmup_path:
+            cache = trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
+            active.update(ls._ensure_compact_trace(wl.warmup_path, cache).selectors)
+        names[wid] = sorted(active)
+        for name in active:
+            users[name].add(wid)
+
+    native = layout_native.enabled()
+    probes, width = (12, 6) if native else (3, 2)
+    if not native:
+        rounds = min(rounds, 1)
+        shared_rounds = min(shared_rounds, 1)
+
+    alternates = {wid: {} for wid in traces}
+
+    def replay(wid):
+        return _WindowReplay(traces[wid], wl_by_id[wid], anchor_replays, model, policy,
+                             expired, trace_cache_dir, alternates[wid])
+
+    def subset(wid):
+        return {name: placement[name] for name in names[wid] if name in placement}
+
+    def private(wid):
+        own = [n for n in traces[wid].selectors if n in colors and len(users[n]) == 1]
+        if not own or expired():
+            return [], 0
+        rng = random.Random(f"{random_seed}:{wid}")
+        local = colors.copy()
+        cap = _Capacity(ref_state, local)
+        workload = replay(wid)
+        layout = subset(wid)
+        path = []
+        changed = {}
+        count = 0
+        for _ in range(rounds):
+            state = workload.inspect(layout)
+            if not state:
+                break
+            base, pressure = state
+            if not changed:
+                start = lm.compute_headroom_value([lm.QUALIFICATION_LIMIT_US - base[0]])
+            moves = _choices(cap, local, [n for n in own if n not in changed], pressure,
+                             rng, probes, width)
+            scores = workload.score(layout, moves)
+            count += len(scores)
+            eligible = [(pair, move) for move, pair in scores.items()
+                        if pair[0] < base[0] and pair[1] <= max(base)]
+            if not eligible:
+                break
+            pair, (name, color) = min(eligible)
+            if not cap.try_move(local, {name: color}):
+                break
+            local[name] = changed[name] = color
+            layout = _project(layout, name, color)
+            gain = lm.compute_headroom_value([lm.QUALIFICATION_LIMIT_US - pair[0]]) - start
+            path.append((gain, changed.copy()))
+        return path, count
+
+    def parallel(fn, tasks):
+        with ThreadPoolExecutor(max_workers=min(workers, 4) if native else 1) as pool:
+            return list(pool.map(fn, tasks))
+
+    ordered = sorted(traces)
+    if rounds:
+        batch = parallel(private, ordered)
+        plan = colors.copy()
+        cap = _Capacity(ref_state, plan)
+        paths = [path for path, _ in batch if path]
+        for path in sorted(paths, key=lambda p: -p[-1][0]):
+            for _, changes in reversed(path):
+                if cap.try_move(plan, changes):
+                    plan.update(changes)
+                    break
+        if telemetry:
+            telemetry.event("exact_private", probes=sum(n for _, n in batch),
+                            changed=sum(plan[n] != colors[n] for n in plan))
+        if plan != colors and not expired():
+            yield dict(colors=plan, operator="exact-private")
+            if shared_rounds and pack and not expired():
+                try:
+                    placement = pack(plan).placement
+                    colors = plan
+                except (hl.LayoutError, hl.RecipeDrift):
+                    pass
+
+    def shared(wid):
+        if expired():
+            return None
+        return replay(wid).inspect(subset(wid))
+
+    for step in range(shared_rounds):
+        if expired():
+            break
+        states = dict(zip(ordered, parallel(shared, ordered), strict=True))
+        if expired() or not all(states.values()):
+            break
+        cap = _Capacity(ref_state, colors)
+        rng = random.Random(f"{random_seed}:shared:{step}")
+        moves = []
+        for wid in sorted(ordered, key=lambda w: -states[w][0][0]):
+            if expired():
+                return
+            candidates = [n for n in traces[wid].selectors if n in colors and len(users[n]) > 1]
+            options = _choices(cap, colors, candidates, states[wid][1], rng, probes, width)
+            if options:
+                moves = options[:24 if native else 3]
+                break
+        if not moves:
+            return
+
+        def evaluate(wid):
+            choices = [move for move in moves if wid in users[move[0]]]
+            scores = replay(wid).score(subset(wid), choices) if choices and not expired() else {}
+            return states[wid][0], scores
+
+        results = dict(zip(ordered, parallel(evaluate, ordered), strict=True))
+        if expired():
+            break
+        move = _joint_move(moves, users, results, limits, objective)
+        if telemetry:
+            telemetry.event("exact_shared", probes=sum(len(scores) for _, scores in results.values()),
+                            changed=int(move is not None))
+        if not move:
+            break
+        colors = {**colors, move[0]: move[1]}
+        yield dict(colors=colors, operator="exact-shared")
+        if not pack or expired() or step + 1 == shared_rounds:
+            break
+        try:
+            placement = pack(colors).placement
+        except (hl.LayoutError, hl.RecipeDrift):
+            break

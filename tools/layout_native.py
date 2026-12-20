@@ -112,7 +112,7 @@ def replay_set(events, *, policy, initial_state, set_warmup):
 
 def replay_batch(
     runs_arr, selectors, placements, *, policy="lru", warmup_lines=(), initial_state=None,
-    compute_locality=True, adversarial_counts=None,
+    compute_locality=True, adversarial_counts=None, counts_only=False,
 ):
     """Replay the same compact window on packed placements in input order."""
     lib = _backend()
@@ -142,6 +142,12 @@ def replay_batch(
     if status:
         raise ValueError("invalid compact run or access key overflow")
     try:
+        if adversarial_counts is not None:
+            adversarial_counts.extend(
+                (c.alt_sequential, c.alt_misses - c.alt_sequential) for c in stats
+            )
+        if counts_only:
+            return [(c.sequential, c.misses - c.sequential) for c in stats]
         results = []
         offset = 0
         for counts, placement in zip(stats, placements):
@@ -150,10 +156,6 @@ def replay_batch(
                 line = events[i + 1]
                 buckets[line % lm.CACHE_SETS].append((events[i], line))
             offset += counts.misses * 2
-            if adversarial_counts is not None:
-                adversarial_counts.append((
-                    counts.alt_sequential, counts.alt_misses - counts.alt_sequential
-                ))
             result = lm.TwoWayReplayState(
                 policy=policy, initial_state=state, accesses=counts.accesses,
                 first_touches=sum(counts.touches), refills=counts.misses,
