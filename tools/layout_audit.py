@@ -12,6 +12,17 @@ from elf32 import read_sections
 import hot_layout as hl
 
 
+def placement_digest(image, moved=None):
+    """Hash all linked flash addresses and extents, including linker stubs."""
+    moved = moved or {}
+    if not moved.keys() <= image["inputs"].keys():
+        raise hl.LayoutError("isolated recipe references unknown inputs")
+    spans = [(kind, key, *moved.get(key, (entry["address"], entry["size"])))
+             for kind in ("inputs", "veneers")
+             for key, entry in sorted(image[kind].items())]
+    return hashlib.sha256(json.dumps(spans, separators=(",", ":")).encode()).hexdigest()
+
+
 def _veneer_name(f, islands):
     """Distinguish equal linker symbols reached through separate flash islands."""
     if len(islands) <= 1:

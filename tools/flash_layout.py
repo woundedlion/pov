@@ -614,6 +614,43 @@ def flash_bytes(manifest: Mapping[str, Any]) -> int:
     return int(addr) + int(size) - hl.FLASH_START
 
 
+def _write_isolated_trials(args, spec, ref, incumbent, trials):
+    """Emit only candidates whose complete recipe reproduces the isolated move."""
+    out = args.output_dir
+    recipe = spec["incumbent_recipe"]
+    group_bytes = spec.get("stub_group_bytes", recipe.get("stub_group_bytes", 2_031_616))
+    if type(group_bytes) is not int or not 1 <= group_bytes <= 2_031_616:
+        raise ValueError("invalid stub_group_bytes")
+    selected = []
+    minimum = args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0)
+    for trial in trials:
+        if len(selected) >= int(spec.get("shortlist_size", 4)):
+            break
+        if not trial["eligible"] or trial["target_gain_us"] < minimum:
+            continue
+        phase = recipe["departure"]
+        candidate = {**recipe, "stub_group_bytes": group_bytes,
+                     "placement_sha256": layout_audit.placement_digest(spec["manifest"], trial["moved"]),
+                     "departure": {
+            **phase, "intervals": [*phase.get("intervals", ()), *trial["intervals"]],
+        }}
+        plan = ls.check_incumbent_recipe(ref, candidate).resolved
+        if plan is None or {s: plan.placement[s] for s in ref.key_by_selector
+                            if plan.placement[s] != incumbent[s]} != trial["moved"]:
+            trial["eligible"] = False
+            continue
+        path = out / f"isolated-{len(selected)}.json"
+        _write_json(path, candidate)
+        if not selected and args.recipe_out:
+            _write_json(args.recipe_out, candidate)
+        selected.append(path.name)
+    _write_json(out / "search_report.json", {
+        "effect": args.isolate_effect, "shortlist": selected, "trials": trials,
+        "requires_hardware": True, "stub_group_bytes": group_bytes,
+    })
+    return 0 if selected else 1
+
+
 def _cmd_search(args: argparse.Namespace) -> int:
     out_dir: Path = args.output_dir
     _guard_output_path(out_dir)
@@ -679,6 +716,23 @@ def _cmd_search(args: argparse.Namespace) -> int:
         if args.min_gain_us is not None
         else float(spec.get("min_gain_us", 250.0))
     )
+
+    if args.isolate_effect:
+        import layout_neighborhood
+
+        if not incumbent or "zones" in spec or not spec.get("incumbent_recipe"):
+            raise ValueError("isolated search needs a probe, measured manifest and incumbent recipe")
+        if spec.get("quarantined_workloads"):
+            raise ValueError("resolve quarantined workloads before isolated search")
+        if set(manifest["playlist"]) != {w.effect for w in workloads}:
+            raise ValueError("isolated search requires full playlist trace coverage")
+        recipe = spec["incumbent_recipe"]
+        trials = layout_neighborhood.isolated_search(
+            ref_state, workloads, recipe, incumbent, args.isolate_effect, model,
+            out_dir / "cache" / "compact_traces", limit=budgets.max_candidates,
+            workers=args.workers, seed=seeds[0],
+        )
+        return _write_isolated_trials(args, spec, ref_state, incumbent, trials)
 
     log_path = args.candidate_log or out_dir / "candidates.jsonl"
     _guard_output_path(log_path)
@@ -1119,6 +1173,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--seeds", type=int, nargs="+", default=None)
     p_search.add_argument("--max-candidates", type=int, default=None)
     p_search.add_argument("--min-gain-us", type=float, default=None)
+    p_search.add_argument("--isolate-effect", help="Permute only private sections of one effect")
     p_search.set_defaults(handler=_cmd_search)
 
     p_sched = sub.add_parser("schedule", help="Plan prioritized AB/BA board measurements")

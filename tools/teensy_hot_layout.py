@@ -6,6 +6,7 @@ final link with those fragments, and the hot-layout gate on the final image. The
 probe never reads a previous plan, so one source tree always yields one layout.
 """
 
+import json
 import os
 import re
 import sys
@@ -28,9 +29,17 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
         HS_HOT_LAYOUT_PROBE_FLAGS=["-Wl,-Map," + _PROBE_MAP, "-L" + _PROBE_DIR],
         HS_HOT_LAYOUT_FINAL_FLAGS=["-L" + _FINAL_DIR])
 
+    _expected_placement = None
     if env["PIOENV"] == "phantasm":
+        recipe_path = os.environ.get("HS_HOT_LAYOUT_RECIPE") or os.path.join(
+            _ROOT, "tools", "phantasm_layout.json")
+        with open(recipe_path, encoding="utf-8") as handle:
+            recipe = json.load(handle)
+        _expected_placement = recipe.get("placement_sha256")
         # A negative group size puts the stub island after its callers.
-        group_bytes = 2_031_616
+        group_bytes = recipe.get("stub_group_bytes", 2_031_616)
+        if type(group_bytes) is not int or not 1 <= group_bytes <= 2_031_616:
+            raise hot_layout.LayoutError("invalid stub_group_bytes")
         env.Append(HS_HOT_LAYOUT_FINAL_FLAGS=[f"-Wl,--stub-group-size=-{group_bytes}"])
 
     def _toolchain(env):
@@ -93,6 +102,11 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
             lines, passed = hot_layout.check(
                 _toolchain(env), str(target[0]), _final_map(env),
                 hot_layout.roster(_ROOT), _expected(env, source), env["PIOENV"], **options)
+            if passed and _expected_placement is not None:
+                with open(os.path.join(_DIR, "manifest.json"), encoding="utf-8") as handle:
+                    actual = layout_audit.placement_digest(json.load(handle))
+                if actual != _expected_placement:
+                    raise hot_layout.LayoutError("isolated flash placement drifted on relink")
             with open(os.path.join(_DIR, "report.txt"), "w", encoding="utf-8") as report:
                 report.write("\n".join(lines) + "\n")
         except (hot_layout.LayoutError, OSError) as exc:

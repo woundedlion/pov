@@ -357,3 +357,187 @@ def propose(
             placement = pack(colors).placement
         except (hl.LayoutError, hl.RecipeDrift):
             break
+
+
+def _private_orders(ref, hot, placement, effect, executed, shared, seed):
+    """Enumerate equal-extent swaps and rotations within one owner's hot runs."""
+    runs = []
+    for index, key in enumerate(hot):
+        if (isinstance(key, int) or ref.owners.get(key) != {effect}
+                or ref.selector_by_key[key] in shared):
+            continue
+        if not runs or runs[-1][-1] != index - 1:
+            runs.append([])
+        runs[-1].append(index)
+    spans = [(left, right + 1) for run in runs for left in run
+             for right in run if left < right <= left + 15]
+    random.Random(seed).shuffle(spans)
+    gates = {name: group for name, group in ref.gated_by_effect.items()
+             if name.partition(".")[0] == effect}
+    fixed = {key: placement[ref.selector_by_key[key]][0]
+             for group in gates.values() for key in group}
+    for left, stop in spans:
+        before = hot[left:stop]
+        at = hl.planned_end(ref.program, hot[:left], ref.alignments, ref.start)
+        end = hl.planned_end(ref.program, before, ref.alignments, at)
+        choices = [[before[-1], *before[1:-1], before[0]]]
+        if len(before) > 2:
+            choices.extend([before[1:] + before[:1], before[-1:] + before[:-1]])
+        for after in choices:
+            addresses = {}
+            cursor = at
+            for key in after:
+                address = ls._align_up(cursor, ref.alignments[key])
+                addresses[key] = address
+                cursor = address + ref.program.by_key[key].size
+            if cursor != end:
+                continue
+            moved = {ref.selector_by_key[k]: (addr, ref.program.by_key[k].size)
+                     for k, addr in addresses.items() if placement[ref.selector_by_key[k]][0] != addr}
+            if executed.isdisjoint(moved):
+                continue
+            try:
+                hl.check_gate_lines(gates, {**fixed, **addresses}, ref.program)
+            except hl.RecipeDrift:
+                continue
+            labels = ref.label_by_key
+            yield moved, {
+                "effect": effect,
+                "roles": {labels[k]: [ref.digest_by_key[k], ref.program.by_key[k].size,
+                                      sorted(name for name, group in gates.items() if k in group)]
+                          for k in before},
+                "before": [labels[k] for k in before],
+                "after": [labels[k] for k in after],
+            }
+
+
+def _private_scores(wl, meta, layouts, model, workers):
+    """Preserve the original scoring target and check all captured contenders."""
+    seq = model.sequential_refill_cost_us
+    nonseq = model.nonsequential_refill_cost_us
+    policy = model.replacement_policy if model.policy_measured else "lru"
+    anchors = [ls._workload_anchor_for_window(wl, w) for w in meta.windows]
+    if not anchors or max(anchors) != wl.anchor_peak_us:
+        raise ValueError(f"{wl.workload_id}: missing original peak")
+    if wl.warmup_runs or wl.warmup_path or wl.is_transition:
+        raise ValueError("isolated search requires standalone traces")
+    if wl.warmup_lines:
+        raise ValueError("isolated search requires cold frame anchors")
+    width = len(layouts)
+    scenarios = (0, hl.CACHE_LINE_BYTES, 2 * hl.CACHE_LINE_BYTES)
+    peaks = [[0.0] * width for _ in scenarios]
+    targets = [[0.0] * width for _ in scenarios]
+
+    def predict(length):
+        counts = layout_replay.fetch_footprint_counts(
+            runs, meta.selectors, layouts, policy=policy, extra_bytes=length,
+            warmup_lines=wl.warmup_lines,
+        )
+        return [lm.predict_workload_headroom(
+            [lm.FrameRefillDelta(window.frame, anchor, *counts[0], *count)],
+            calibrated=False, seq_cost_us=seq, nonseq_cost_us=nonseq,
+        ).predicted_peak_u_us for count in counts]
+
+    with ThreadPoolExecutor(max_workers=min(workers, len(scenarios))) as pool:
+        for window, anchor in zip(meta.windows, anchors, strict=True):
+            runs = ls._load_compact_window_runs(meta, window)
+            for j, values in enumerate(pool.map(predict, scenarios)):
+                for i, value in enumerate(values):
+                    peaks[j][i] = max(peaks[j][i], value)
+                    if anchor == wl.anchor_peak_us:
+                        targets[j][i] = max(targets[j][i], value)
+    return [([wl.anchor_peak_us - ts[i] for ts in targets], max(ps[i] for ps in peaks))
+            for i in range(width)]
+
+
+def _joint_orders(ref, placement, effect, singles, seed, budget):
+    """Try disjoint permutations together before scoring either component."""
+    gates = {name: group for name, group in ref.gated_by_effect.items()
+             if name.partition(".")[0] == effect}
+    rng = random.Random(seed)
+    seen = set()
+    for _ in range(budget * 8):
+        if len(singles) < 2:
+            break
+        pair = tuple(sorted(rng.sample(range(len(singles)), 2)))
+        if pair in seen:
+            continue
+        seen.add(pair)
+        (left, first), (right, second) = (singles[i] for i in pair)
+        if not set(first["roles"]).isdisjoint(second["roles"]):
+            continue
+        moved = {**left, **right}
+        addresses = {key: moved.get(sel, placement[sel])[0]
+                     for gate in gates.values() for key in gate
+                     for sel in [ref.selector_by_key[key]]}
+        try:
+            hl.check_gate_lines(gates, addresses, ref.program)
+        except hl.RecipeDrift:
+            continue
+        yield moved, [first, second]
+
+
+def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
+                    limit=64, workers=1, seed=1):
+    """Screen private permutations against the measured Schema 1 baseline."""
+    if recipe.get("schema") != 1 or not recipe.get("departure"):
+        raise ValueError("isolated search requires a departure recipe")
+    if limit < 1 or workers < 1:
+        raise ValueError("positive search budget and worker count required")
+    incumbent = ls.check_incumbent_recipe(ref, recipe).resolved
+    if incumbent is None or any(placement.get(s) != incumbent.placement.get(s)
+                                for s in ref.key_by_selector):
+        raise ValueError("recipe does not reproduce the measured inputs")
+    targets = [w for w in workloads if w.effect == effect]
+    if len(targets) != 1:
+        raise ValueError("expected one standalone target workload")
+    wl = targets[0]
+    shared = set()
+    for other in workloads:
+        if other.trace_path is None:
+            raise ValueError(f"{other.workload_id}: missing trace file")
+        meta = ls._ensure_compact_trace(other.trace_path, cache)
+        valid = (meta.device_validated and meta.has_device_observation
+                 and meta.control_flow_matched and meta.render_output_matched
+                 and not meta.simulator_self_check_only)
+        if not meta.windows or lm.classify_trace_evidence(
+                meta.evidence_level, trace_source=meta.trace_source, validated=valid) != "ordered":
+            raise ValueError(f"{other.workload_id}: ordered hardware-validated trace required")
+        if other is wl:
+            target_meta = meta
+        else:
+            shared.update(meta.selectors)
+            shared.update(run.selector for run in other.warmup_runs)
+    singles = []
+    seen = set()
+    for moved, block in _private_orders(ref, incumbent.zones["hot"], placement, effect,
+                                        set(target_meta.selectors), shared, seed):
+        key = tuple(sorted(moved.items()))
+        if key not in seen:
+            singles.append((moved, block))
+            seen.add(key)
+        if len(singles) >= limit:
+            break
+    orders = [(moved, [block]) for moved, block in singles[:limit - limit // 4]]
+    for moved, blocks in _joint_orders(ref, placement, effect, singles, seed, limit - len(orders)):
+        key = tuple(sorted(moved.items()))
+        if key not in seen:
+            orders.append((moved, blocks))
+            seen.add(key)
+        if len(orders) >= limit:
+            break
+    start = limit - limit // 4
+    orders.extend((moved, [block]) for moved, block in singles[start:start + limit - len(orders)])
+    inputs = {s: placement[s] for s in target_meta.selectors if not s.startswith("itcm:")}
+    layouts = [inputs] + [{**inputs, **moved} for moved, _ in orders]
+    scores = _private_scores(wl, target_meta, layouts, model, workers)
+    ceiling = min(wl.anchor_peak_us, ls._peak_limit(wl, wl.anchor_peak_us, "headroom_value"))
+    trials = []
+    for (moved, blocks), (gains, peak) in zip(orders, scores[1:], strict=True):
+        trials.append(dict(intervals=blocks, target_gain_us=gains[0],
+                           stress_gain_us=gains[1:], worst_peak_us=peak, moved=moved,
+                           eligible=min(gains) > 0 and peak < lm.QUALIFICATION_LIMIT_US
+                           and peak <= ceiling))
+    trials.sort(key=lambda t: (not t["eligible"], -t["target_gain_us"], t["worst_peak_us"],
+                               len(t["moved"])))
+    return trials

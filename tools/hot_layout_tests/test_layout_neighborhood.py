@@ -48,6 +48,35 @@ class ExactNeighborhoodTests(unittest.TestCase):
         )[0]
         self.limits[wid] = 59999
 
+    def test_private_rotations_preserve_shared_addresses_and_extent(self):
+        names = list("abcde")
+        ref = ls.build_reference_zones(
+            {"hot": names}, dict.fromkeys(names, 32), dict.fromkeys(names, 4),
+            owners={name: ["fx"] for name in names},
+        )
+        singles = list(ln._private_orders(
+            ref, ref.zones["hot"], ref.reference_placement, "fx", set(names), {"c"}, 1,
+        ))
+        self.assertEqual({tuple(sorted(move)) for move, _ in singles}, {("a", "b"), ("d", "e")})
+        pairs = list(ln._joint_orders(ref, ref.reference_placement, "fx", singles, 1, 2))
+        self.assertEqual(len(pairs), 1)
+        moved, blocks = pairs[0]
+        self.assertEqual(len(blocks), 2)
+        self.assertEqual(set(moved), set("abde"))
+        self.assertEqual(sorted(moved.values()), sorted(ref.reference_placement[k] for k in moved))
+
+    def test_private_permutation_cannot_create_a_three_way_collision(self):
+        sizes = dict(a=32, b=32, pad1=16352, c=32, pad2=16352, d=32)
+        ref = ls.build_reference_zones(
+            {"hot": list(sizes)}, sizes, dict.fromkeys(sizes, 4),
+            owners={name: ["fx"] for name in sizes},
+            gated=["a", "c", "d"], gated_by_effect={"fx": ["a", "c", "d"]},
+        )
+        self.assertFalse(list(ln._private_orders(
+            ref, ref.zones["hot"], ref.reference_placement, "fx",
+            {"a"}, {"pad1", "pad2", "c", "d"}, 1,
+        )))
+
     def proposals(self, **options):
         return list(ln.propose(
             self.ref, self.colors, self.placement, self.traces, self.workloads,

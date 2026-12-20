@@ -521,6 +521,14 @@ class TestHotLayoutLink(unittest.TestCase):
         self.assertEqual(env["HS_HOT_LAYOUT_FINAL_FLAGS"],
                          [f"-L{final}", "-Wl,--stub-group-size=-2031616"])
 
+    def test_override_pins_the_measured_stub_group(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "recipe.json"
+            path.write_text('{"stub_group_bytes":1164008}', encoding="utf-8")
+            with mock.patch.dict(os.environ, HS_HOT_LAYOUT_RECIPE=str(path)):
+                _, env = _hot_layout_hook()
+                self.assertIn("-Wl,--stub-group-size=-1164008", env["HS_HOT_LAYOUT_FINAL_FLAGS"])
+
     def test_force_probe_rebuilds_the_link(self):
         with mock.patch.dict(os.environ, HS_HOT_LAYOUT_FORCE_PROBE="1"), \
                 mock.patch.object(FakeEnv, "AlwaysBuild", create=True) as force:

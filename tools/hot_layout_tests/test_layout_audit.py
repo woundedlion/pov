@@ -7,7 +7,22 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
-from layout_audit import _veneer_name, compare
+from layout_audit import _veneer_name, compare, placement_digest
+
+
+class PlacementLock(unittest.TestCase):
+    def test_address_lock_includes_all_stubs(self):
+        original = {"inputs": {"a": {"address": 4, "size": 8}},
+                    "veneers": {"b": {"address": 32, "size": 8}}}
+        expected = placement_digest(original, {"a": (16, 8)})
+        self.assertNotEqual(expected, placement_digest(original))
+        linked = copy.deepcopy(original)
+        linked["inputs"]["a"]["address"] = 16
+        self.assertEqual(expected, placement_digest(linked))
+        linked["veneers"]["b"]["address"] += 8
+        self.assertNotEqual(expected, placement_digest(linked))
+        with self.assertRaises(hl.LayoutError):
+            placement_digest(original, {"z": (8, 8)})
 
 
 class FlashIslands(unittest.TestCase):
