@@ -13,6 +13,7 @@ import layout_features as features
 import layout_learning as learning
 import layout_model as lm
 import layout_moves as moves
+import layout_replay as replay
 import layout_search as search
 
 
@@ -197,6 +198,102 @@ def _measured_priors(rows, receipts):
     return priors
 
 
+def _sample_gains(meta, goal, incumbent, pool, model):
+    """Rank a broad neighborhood cheaply. Each contiguous sample starts cold.
+
+    No sample can authorize a move. Every selected candidate goes through
+    full-length target replay and the independent collateral screens.
+    """
+    selectors = meta.selectors
+    policy = model.replacement_policy if model.policy_measured else "lru"
+    control = replay._trace_placement(selectors, incumbent)
+    layouts = [control, *(control | p["moved"] for p in pool)]
+    gains = [math.inf] * len(pool)
+    for window in meta.windows:
+        if window.frame not in goal:
+            continue
+        runs = search._load_compact_window_runs(meta, window)
+        count = len(runs) // 4
+        if not count:
+            raise ValueError("empty target trace")
+        width = 4096
+        parts = 1 if count <= 4 * width else 4
+        width = count if parts == 1 else width
+        totals = [[0, 0] for _ in layouts]
+        for i in range(parts):
+            start = ((2 * i + 1) * count // parts - width) // 2
+            sample = runs[4 * start:4 * (start + width)]
+            counts = replay.fetch_footprint_counts(
+                sample, selectors, layouts, policy=policy, extra_bytes=0)
+            for total, (seq, other) in zip(totals, counts, strict=True):
+                total[0] += seq
+                total[1] += other
+        for i, candidate in enumerate(totals[1:]):
+            result = lm.predict_workload_headroom(
+                [lm.FrameRefillDelta(0, 0, *totals[0], *candidate)], calibrated=False,
+                seq_cost_us=model.sequential_refill_cost_us,
+                nonseq_cost_us=model.nonsequential_refill_cost_us)
+            gains[i] = min(gains[i], -result.predicted_peak_u_us * count / (parts * width))
+    if not all(map(math.isfinite, gains)):
+        raise ValueError("missing target trace")
+    for trial, gain in zip(pool, gains, strict=True):
+        trial["sample_gain_us"] = gain
+
+
+def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, known):
+    """Include compound moves even when neither single passes on its own."""
+    _sample_gains(meta, goal, incumbent, pool, model)
+    ranked = sorted(pool, key=lambda p: p["sample_gain_us"], reverse=True)
+    # Interleave high-ranked and original (seeded, operator-balanced) moves.
+    # Include neutral partners to cross plateaus without quadratic replay.
+    width = min(len(pool), max(4, math.isqrt(2 * args.scout)))
+    parents = ranked[:width]
+    seen = {p["placement"] for p in pool} | known
+    pairs = []
+    for offset in range(1, len(pool)):
+        for i, left in enumerate(parents):
+            right = (ranked if offset % 2 else pool)[(i + offset) % len(pool)]
+            if left["moved"].keys() & right["moved"].keys():
+                continue
+            effects = sorted(set(left["effects"]) | set(right["effects"]))
+            if len(effects) > args.max_effects:
+                continue
+            moved = left["moved"] | right["moved"]
+            placement = features.projected(meta.selectors, incumbent | moved)
+            if placement in seen:
+                continue
+            seen.add(placement)
+            pairs.append(dict(moved=moved, placement=placement, effects=effects, parents=(left, right)))
+            if len(pairs) == args.scout:
+                break
+        if len(pairs) == args.scout:
+            break
+    if pairs:
+        _sample_gains(meta, goal, incumbent, pairs, model)
+    pairs.sort(key=lambda p: p["sample_gain_us"], reverse=True)
+    # Keep some unsampled-order exploration in case short intervals misrank.
+    keep = max(1, args.limit // 4)
+    selected = pool[:keep]
+    used = {p["placement"] for p in selected}
+    for trial in sorted(ranked + pairs, key=lambda p: p["sample_gain_us"], reverse=True):
+        if len(selected) >= args.limit:
+            break
+        if trial["placement"] in used:
+            continue
+        if "parents" in trial:
+            try:
+                child = moves.compose(ref, recipe, trial["parents"], resolved=resolved)
+            except ValueError:
+                continue
+            child.update(effect=pool[0]["effect"], placement=trial["placement"],
+                         sample_gain_us=trial["sample_gain_us"], operator="paired")
+            trial = child
+        selected.append(trial)
+        used.add(trial["placement"])
+    return selected, dict(singles=len(pool), pairs=len(pairs), selected=len(selected),
+                          paired=sum(p["operator"] == "paired" for p in selected))
+
+
 def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, predictor, trust, rows, args):
     effects = args.effect or sorted(metas)
     if not set(effects) <= metas.keys():
@@ -212,7 +309,7 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
     coverage, comparisons, candidates = {}, {}, []
     for effect in effects:
         meta, frames = metas[effect], controls[effect]["frames"]
-        pool = list(moves.propose(ref, recipe, incumbent, users, effect, args.limit, args.seed,
+        pool = list(moves.propose(ref, recipe, incumbent, users, effect, args.scout or args.limit, args.seed,
                                   resolved=resolved, max_effects=args.max_effects))
         coverage[effect] = dict(Counter(p["operator"] for p in pool))
         if not pool or not targets(frames) <= {w.frame for w in meta.windows}:
@@ -223,6 +320,11 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
         pool = [p for p in pool if (effect, p["placement"]) not in known]
         if not pool:
             continue
+        sampled = None
+        if args.scout:
+            pool, sampled = _scout(ref, recipe, resolved, incumbent, pool, meta, targets(frames), cache.model,
+                                   args, {placement for name, placement in known if name == effect})
+
         def evaluate(batch):
             layouts = [incumbent] + [incumbent | p["moved"] for p in batch]
             results = cache.compare(meta, layouts, targets(frames))
@@ -238,6 +340,8 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
                             priors[effect], evaluate=evaluate)
             comparisons[effect] = {args.allocation: dict(pulls=len(pool),
                                                         arms=dict(Counter(p["operator"] for p in pool)))}
+        if sampled:
+            comparisons[effect]["scout"] = sampled
         candidates.extend(p for p in pool if p["target"]["eligible"] and p["target"]["gain_us"] > 0)
     return coverage, comparisons, candidates
 
@@ -309,6 +413,26 @@ def compose_measured(directories, ref, spec, captures, controls, users, metas, c
                         proposed=recipe is not None, **combined)
 
 
+def _bundles(singles, limit, width=64):
+    """Bounded beam over noninteracting moves with additive log headroom.
+
+    A candidate cannot reuse an effect or any moved section. Actual recipe
+    composition still has to reproduce all addresses and pass replay.
+    """
+    states = [(0.0, frozenset(), frozenset(), ())]
+    for move in singles:
+        additions = []
+        for score, effects, moved, path in states:
+            if (len(path) < limit and effects.isdisjoint(move["effects"])
+                    and moved.isdisjoint(move["moved"])):
+                additions.append((score + move["utility"], effects.union(move["effects"]),
+                                  moved.union(move["moved"]), path + (move,)))
+        states = sorted(states + additions, key=lambda state: state[0], reverse=True)[:width]
+    for _, _, _, path in states:
+        if len(path) > 2:
+            yield path
+
+
 def run(args, ref, spec, controls, metas, users, cache, rows, validation):
     recipe = spec["incumbent_recipe"]
     incumbent = flash.incumbent_placement(spec["manifest"])
@@ -343,6 +467,17 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation):
             combined.update(effect=effect, placement=features.projected(
                 metas[effect].selectors, incumbent | combined["moved"]))
             joint.append(combined)
+    if args.bundle:
+        for group in _bundles(singles, args.bundle):
+            try:
+                combined = moves.compose(ref, recipe, group, resolved=resolved)
+            except ValueError:
+                continue
+            effect = group[0]["effect"]
+            combined.update(operator="bundle", effect=effect, members=len(group), placement=features.projected(
+                metas[effect].selectors, incumbent | combined["moved"]))
+            joint.append(combined)
+            break
     screen(joint, *params, full=True)
     viable = [p for p in singles + joint if p["eligible"] and p["score"] > 0]
     selected = diverse(viable, args.finalists, lambda p: p["utility"])

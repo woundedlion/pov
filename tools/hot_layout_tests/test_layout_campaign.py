@@ -110,6 +110,62 @@ class CampaignTests(unittest.TestCase):
             os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns))
             self.assertEqual(cache.compare(self.meta, layouts)[100][0]["changed_sets"], 7)
 
+    def test_sampling_never_splices_spans_and_uses_worst_tied_target(self):
+        self.meta.windows = [SimpleNamespace(frame=i) for i in (100, 101, 102)]
+        runs = array("I", (x for i in range(20000) for x in (0, i, 2, 1)))
+        model = SimpleNamespace(policy_measured=True, replacement_policy="round_robin",
+                                sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)
+        starts = []
+
+        def counts(values, names, layouts, **options):
+            self.assertEqual(options, dict(policy="round_robin", extra_bytes=0))
+            self.assertEqual(len(values), 4 * 4096)
+            self.assertEqual(values[-3] - values[1], 4095)
+            starts.append(values[1])
+            return [(0, 10), (0, 1 if len(starts) <= 4 else 12)]
+
+        pool = [dict(moved=self.after["placement"])]
+        with patch.object(portfolio.search, "_load_compact_window_runs", return_value=runs), \
+                patch.object(portfolio.replay, "fetch_footprint_counts", side_effect=counts):
+            portfolio._sample_gains(self.meta, {100, 101}, self.before["placement"], pool, model)
+        self.assertEqual(starts, [452, 5452, 10452, 15452] * 2)
+        self.assertLess(pool[0]["sample_gain_us"], 0)
+
+    def test_scout_can_cross_neutral_pair_and_rechecks_composition(self):
+        pool = [dict(moved={key: (100, 10)}, placement=key, effect="E", effects=["E"], operator="private")
+                for key in ("A", "B")]
+        args = SimpleNamespace(limit=2, scout=4, max_effects=1)
+
+        def sample_gain(meta, goal, base, trials, model):
+            for p in trials:
+                p["sample_gain_us"] = 20 if len(p["moved"]) > 1 else 0
+
+        def scout():
+            return portfolio._scout(None, None, None, self.before["placement"], pool,
+                                    self.meta, {100}, None, args, set())
+
+        with patch.object(portfolio, "_sample_gains", side_effect=sample_gain), \
+                patch.object(portfolio.moves, "compose", return_value={"recipe": {}}) as compose:
+            chosen, counts = scout()
+            self.assertEqual(counts["paired"], 1)
+            self.assertEqual(chosen[1]["operator"], "paired")
+            compose.side_effect = ValueError("overlap")
+            self.assertEqual(scout()[0], pool)
+        args.max_effects = 1
+        pool[1]["effects"].append("F")
+        with patch.object(portfolio, "_sample_gains", side_effect=sample_gain):
+            self.assertEqual(scout()[1]["pairs"], 0)
+
+    def test_bundles_avoid_double_credit_and_overlapping_sections(self):
+        def move(score, effects, keys):
+            return dict(utility=score, effects=list(effects), moved=dict.fromkeys(keys))
+
+        moves = [move(8, "AB", "XY"), move(6, "A", "X"), move(5, "B", "Y"),
+                 move(4, "C", "Z"), move(3, "D", "Z")]
+        best = next(portfolio._bundles(moves, 3))
+        self.assertEqual(list(best), moves[1:4])
+        self.assertFalse(list(portfolio._bundles(moves[:3], 3)))
+
     def test_budget_is_enforced_before_evaluation(self):
         trials = [dict(operator=arm, effects=["E"]) for arm in ("left", "right") for _ in range(12)]
         calls = []

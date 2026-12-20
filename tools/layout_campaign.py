@@ -227,6 +227,10 @@ def main():
                             ("limit", 0), ("budget", 8), ("max-effects", 4), ("finalists", 4)):
         parser.add_argument("--" + option, type=int, default=default)
     parser.add_argument("--effect", action="append")
+    parser.add_argument("--bundle", type=int, default=0,
+                        help="Combine up to N disjoint finalists, in addition to pair trials")
+    parser.add_argument("--scout", type=int, default=0,
+                        help="Sample up to N single moves and N pairs before the exact --limit screen")
     parser.add_argument("--audit-hex", action="append")
     parser.add_argument("--combine", type=Path, action="append", help="A measured sibling recipe directory")
     parser.add_argument("--allocation", choices=("benchmark", "adaptive", "fixed"), default="benchmark")
@@ -234,6 +238,10 @@ def main():
     args = parser.parse_args()
     if bool(args.trace_elf) != bool(args.trace_manifest):
         parser.error("supply both original trace ELF and manifest for branch predictions")
+    if args.bundle and (not args.limit or args.bundle < 3):
+        parser.error("--bundle requires --limit and at least three moves")
+    if args.scout and not 0 < args.limit <= args.scout:
+        parser.error("--scout requires 0 < --limit <= --scout")
     if args.limit < 0 or args.within_us < 0 or min(args.workers, args.budget, args.max_effects, args.repeats,
                                                  args.finalists, args.batch) < 1:
         parser.error("invalid campaign budget")
