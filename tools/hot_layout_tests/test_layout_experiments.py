@@ -1,0 +1,133 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Hardware evidence import, replay isolation and cache invalidation."""
+
+import json
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_experiments as experiments
+
+
+class Experiments(unittest.TestCase):
+    def setUp(self):
+        fixture = TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        self.root = Path(fixture.name)
+        self.db = self.root / "archive.sqlite"
+        self.playlist = ["A", "B"]
+        self.spans = {"section": (10, 8), "veneer:target": (20, 8), "itcm:.text.itcm": (0, 42)}
+        for name in ("roster", "phantasm_playlist"):
+            mock = patch.object(experiments.hl, name, return_value=self.playlist)
+            mock.start()
+            self.addCleanup(mock.stop)
+        mock = patch.object(experiments, "_placement", return_value=self.spans)
+        self.audit = mock.start()
+        self.addCleanup(mock.stop)
+
+    def write(self, group, index, *, focused=False, source="a", firmware="one", frame=3):
+        port = f"COM{index + 3}"
+        log = self.root / group / ("profile.log" if focused else f"full-sweep-{port}.log")
+        folder = log.with_name(log.stem + "_image")
+        folder.mkdir(parents=True, exist_ok=True)
+        for ext in experiments.qp.ARTIFACTS:
+            (folder / f"firmware.{ext}").write_bytes((firmware + ext).encode())
+        image = experiments.qp.digest(folder / "firmware.hex")
+        code = source * 40
+        payload = (f"profile selected index={index} segment=0 role=standalone rows=2 rpm=480\n"
+                   f"build idx={index} build=50 window=60 budget=100 margin=40 us\n"
+                   f"ft 50000 2\nft 62501 {frame}\n"
+                   f"build idx={1-index} build=30 window=40 budget=100 margin=60 us\n")
+        log.write_text(payload + f"profile provenance: source_sha={code}\n"
+                       f"profile provenance: phantasm_hex_sha256={image}\n"
+                       f"profile provenance: port={port}\n", encoding="utf-8")
+        log.with_suffix(".run.log").write_text(
+            f"Phantasm firmware {image} from {code}\n"
+            f"device: {port} serial={index+1} location=usb\n"
+            f"firmware: firmware.hex sha256={image}\n{payload}"
+            f"profile_capture: wrote {log.name} ({len(payload.splitlines())} lines)\n", encoding="utf-8")
+        return image
+
+    def scan(self, *records):
+        return experiments.scan(self.db, [self.root], "gcc", records)
+
+    def test_preserve_failed_sweeps_and_deduplicate_copies(self):
+        for index in range(2):
+            self.write("base", index)
+        shutil.copytree(self.root / "base", self.root / "copy")
+        summary = self.scan()
+        self.assertEqual(summary["totals"], dict(image=1, capture=2, slot=2, frame=4))
+        self.assertEqual(summary["reused"], 2)
+        self.assertEqual(self.scan()["reused"], 4)
+        self.audit.assert_called_once()
+        a, b = experiments.captures(self.db)
+        self.assertEqual([a["effect"], b["effect"]], self.playlist)
+        self.assertEqual(a["placement"], self.spans)
+        self.assertEqual(a["frames"], {2: 50000, 3: 62501})
+        self.assertEqual((a["spills"], a["setup_us"], a["margin_us"]), (1, 50, 40))
+        self.assertEqual((b["port"], b["serial"], b["kind"]), ("COM4", "2", "full"))
+
+    def test_same_objects_across_source_revisions_only_when_trusted(self):
+        images = [self.write(name, 0, focused=True, firmware=name, source=source)
+                  for name, source in (("one", "a"), ("two", "b"), ("three", "a"))]
+        self.scan()
+        rows = list(experiments.captures(self.db))
+        self.assertTrue(all(row["kind"] == "focused" for row in rows))
+        self.assertEqual({r["compatibility"] for r in rows}, set(images))
+        path = self.root / "records.json"
+        def records(digest):
+            path.write_text(json.dumps([dict(hex_sha256=hex_sha, playlist=self.playlist,
+                                             object_digests={"obj.o": digest}) for hex_sha in images[:2]]))
+        records("c" * 64)
+        self.assertEqual(self.scan(path)["imported"], 0)
+        self.scan()
+        a, b, c = (experiments.compatibility_for(self.db, image) for image in images)
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+        records("d" * 64)
+        with self.assertRaisesRegex(ValueError, "conflicting"):
+            self.scan(path)
+        records("4")
+        with self.assertRaisesRegex(ValueError, "pre-link"):
+            self.scan(path)
+
+    def test_incomplete_pair_and_mixed_capture_fail(self):
+        self.write("pair", 0)
+        with self.assertRaisesRegex(ValueError, "paired sweeps"):
+            self.scan()
+        self.write("pair", 1, source="b")
+        with self.assertRaisesRegex(ValueError, "mixed capture"):
+            self.scan()
+        self.assertFalse(list(experiments.captures(self.db)))
+
+    def test_changed_receipt_is_revalidated(self):
+        self.write("run", 0, focused=True)
+        self.scan()
+        (self.root / "run/profile.run.log").write_text("invalid receipt")
+        with self.assertRaisesRegex(ValueError, "receipt"):
+            self.scan()
+
+    def test_missing_frame_rolls_back_import(self):
+        self.write("a", 0, focused=True)
+        self.write("b", 0, focused=True, frame=4)
+        with self.assertRaisesRegex(ValueError, "frame"):
+            self.scan()
+        self.assertFalse(list(experiments.captures(self.db)))
+
+    def test_changed_elf_invalidates_cached_placement(self):
+        self.write("run", 0, focused=True)
+        self.scan()
+        (self.root / "run/profile_image/firmware.elf").write_bytes(b"other")
+        self.audit.side_effect = ValueError("wrong ELF")
+        with self.assertRaisesRegex(ValueError, "wrong ELF"):
+            self.scan()
+        self.assertEqual(self.audit.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

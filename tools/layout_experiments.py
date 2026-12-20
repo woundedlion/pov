@@ -1,0 +1,241 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Import receipt-verified Phantasm hardware experiments into an append-only SQLite archive."""
+
+from __future__ import annotations
+
+import argparse
+from contextlib import closing
+import hashlib
+import json
+from pathlib import Path
+import re
+import sqlite3
+import subprocess
+from tempfile import TemporaryDirectory
+
+import flash_layout
+import hot_layout as hl
+import layout_measured
+import layout_qualify
+import qualify_phantasm as qp
+from qualify_phantasm import require
+
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS image (
+    hex TEXT PRIMARY KEY, compatibility TEXT NOT NULL, placement TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS capture (
+    log_sha256 TEXT PRIMARY KEY, receipt_sha256 TEXT NOT NULL, evidence TEXT NOT NULL,
+    hex TEXT NOT NULL REFERENCES image, elf_sha256 TEXT NOT NULL, map_sha256 TEXT NOT NULL,
+    log_path TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
+    port TEXT NOT NULL, serial TEXT NOT NULL, board_dma_overruns INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS slot (
+    id INTEGER PRIMARY KEY, log_sha256 TEXT NOT NULL REFERENCES capture,
+    effect TEXT NOT NULL, slot_index INTEGER NOT NULL, predecessor TEXT NOT NULL,
+    segment INTEGER NOT NULL, rpm INTEGER NOT NULL, mode TEXT NOT NULL,
+    setup_us INTEGER NOT NULL, margin_us INTEGER NOT NULL, window_us INTEGER NOT NULL,
+    budget_us INTEGER NOT NULL, spills INTEGER NOT NULL, dma_overruns INTEGER NOT NULL,
+    UNIQUE(log_sha256, slot_index)
+);
+CREATE TABLE IF NOT EXISTS frame (
+    slot_id INTEGER NOT NULL REFERENCES slot, number INTEGER NOT NULL,
+    us INTEGER NOT NULL, PRIMARY KEY (slot_id, number)
+) WITHOUT ROWID;
+PRAGMA user_version = 1;
+"""
+
+
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _sha256(value):
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
+
+
+def compatibility_key(object_digests, playlist):
+    """Only match full pre-link object hashes. Size-only fallback records cannot establish identity."""
+    require(isinstance(object_digests, dict) and object_digests
+            and all(k.endswith(".o") and _sha256(v) for k, v in object_digests.items()),
+            "expected pre-link .o digests")
+    return _digest(dict(object_digests=object_digests, playlist=playlist))
+
+
+def _records(paths, playlist):
+    groups = {}
+    for path in paths:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+        for record in value if isinstance(value, list) else [value]:
+            image = record.get("hex_sha256")
+            require(_sha256(image) and record.get("playlist") == playlist,
+                    f"{path}: invalid image identity or different playlist")
+            group = compatibility_key(record.get("object_digests"), playlist)
+            require(groups.setdefault(image, group) == group, f"{image}: conflicting object records")
+    return groups
+
+
+def _groups(roots):
+    profiles, sweeps = set(), set()
+    for root in roots:
+        root = Path(root).resolve()
+        require(root.is_dir(), f"{root}: missing experiment directory")
+        for pattern in ("*_image", "*.run.log"):
+            for path in root.rglob(pattern):
+                if path.name in ("profile_image", "profile.run.log"):
+                    profiles.add(path.parent)
+                elif path.name.startswith("full-sweep-"):
+                    sweeps.add(path.parent)
+    for directory in sorted(profiles | sweeps):
+        if directory in profiles:
+            yield [directory / "profile.log"]
+        if directory in sweeps:
+            logs = sorted(p for p in directory.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+            require(len(logs) == 2, f"{directory}: expected paired sweeps")
+            yield logs
+
+
+def _archive(log):
+    return log.with_name(log.stem + "_image")
+
+
+def _hashes(log):
+    return dict(log_sha256=qp.digest(log), receipt_sha256=qp.digest(log.with_suffix(".run.log")),
+                image={ext: qp.digest(_archive(log) / f"firmware.{ext}") for ext in qp.ARTIFACTS})
+
+
+def _placement(directory, compiler, effects, playlist, expected):
+    """Check the archived ELF produces the uploaded bytes and reconstruct spans from its map."""
+    with TemporaryDirectory() as tmp:
+        output = Path(tmp) / "firmware.hex"
+        subprocess.run([hl.sibling_tool(compiler, "objcopy"), "-O", "ihex", "-R", ".eeprom",
+                        str(directory / "firmware.elf"), str(output)], check=True)
+        require(qp.digest(output) == expected, f"{directory}: ELF does not reproduce captured HEX")
+    manifest = layout_measured._linked_manifest(directory, hl.Toolchain.beside(compiler), effects, playlist)
+    return flash_layout.incumbent_placement(manifest)
+
+
+def _verify(logs, playlist, expected):
+    if len(logs) == 2:
+        cert, slots = layout_qualify.verified_sweep(logs[0].parent, playlist, expected)
+        for board in cert["boards"]:
+            yield board, [slots[row["effect"]] for row in board["slots"]]
+    else:
+        log, = logs
+        run = layout_qualify.parse_hardware_capture(log, playlist)
+        board = qp.inspect_log(log, playlist, expected)
+        require(run.complete and len(run.slots) == len(board["slots"]) == 1
+                and run.log_sha256 == board["log_sha256"] and run.receipt_sha256 == board["receipt_sha256"],
+                f"{log}: inconsistent focused profile")
+        yield board, run.slots
+
+
+def _insert(db, log, kind, evidence, board, slots):
+    image = board["image"]
+    db.execute("INSERT INTO capture VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+               (board["log_sha256"], board["receipt_sha256"], evidence, image["hex"],
+                image["elf"], image["map"], str(log), kind, board["source"], board["port"],
+                board["serial"], board["dma_overruns"]))
+    for slot in slots:
+        require(slot.has_contiguous_live_frames(), f"{log}: incomplete live frames")
+        row = db.execute("INSERT INTO slot VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                         (board["log_sha256"], slot.effect, slot.slot_index, slot.observed_predecessor,
+                          slot.segment, slot.rpm, slot.mode, slot.setup_us, slot.margin_us, slot.window_us,
+                          slot.budget_us, slot.spills, slot.dma_overruns))
+        db.executemany("INSERT INTO frame VALUES (?,?,?)",
+                       ((row.lastrowid, frame, us) for frame, us in slot.frames_by_number.items()))
+
+
+def _import(db, logs, compiler, effects, playlist, groups):
+    hashes = [_hashes(log) for log in logs]
+    image = hashes[0]["image"]["hex"]
+    evidence = _digest([effects, playlist, hashes])
+    previous = db.execute("SELECT count(*) FROM capture WHERE evidence=?", (evidence,)).fetchone()[0]
+    if previous:
+        require(previous == len(logs), f"{logs}: incomplete cached group")
+        return False
+
+    verified = list(_verify(logs, playlist, image))
+    for (board, _), proof in zip(verified, hashes, strict=True):
+        require(all(board[k] == v for k, v in proof.items()), f"{logs}: changed during verification")
+    placement = _placement(_archive(logs[0]), compiler, effects, playlist, image)
+    require(hashes == [_hashes(log) for log in logs], f"{logs}: changed during audit")
+    encoded = json.dumps(placement, sort_keys=True)
+    db.execute("INSERT INTO image VALUES (?,?,?) ON CONFLICT(hex) DO NOTHING",
+               (image, groups.get(image, image), encoded))
+    stored = db.execute("SELECT placement FROM image WHERE hex=?", (image,)).fetchone()[0]
+    require(encoded == stored, f"{image}: inconsistent placement")
+    kind = "full" if len(logs) == 2 else "focused"
+    for log, (board, slots) in zip(logs, verified):
+        _insert(db, log, kind, evidence, board, slots)
+    return True
+
+
+def scan(db_path, roots, compiler, records=()):
+    """Verify new experiments. Trusted build records can join isolated HEXes to an object cohort."""
+    effects, playlist = hl.roster(qp.ROOT), hl.phantasm_playlist(qp.ROOT)
+    groups = _records(records, playlist)
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    added = reused = 0
+    with closing(sqlite3.connect(db_path)) as db, db:
+        require(db.execute("PRAGMA user_version").fetchone()[0] in (0, 1), "unknown experiment schema")
+        db.execute("PRAGMA foreign_keys = ON")
+        db.executescript(_SCHEMA)
+        for image, key in groups.items():
+            old = db.execute("SELECT compatibility FROM image WHERE hex=?", (image,)).fetchone()
+            require(not old or old[0] in (image, key), f"{image}: conflicting object records")
+            if old and old[0] == image:
+                db.execute("UPDATE image SET compatibility=? WHERE hex=?", (key, image))
+        for logs in _groups(roots):
+            if _import(db, logs, str(compiler), effects, playlist, groups):
+                added += len(logs)
+            else:
+                reused += len(logs)
+        counts = {table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                  for table in ("image", "capture", "slot", "frame")}
+        cohorts = dict(db.execute("SELECT compatibility, count(*) FROM image GROUP BY compatibility"))
+        return dict(imported=added, reused=reused, totals=counts, images_per_cohort=cohorts)
+
+
+def _reader(db_path):
+    db = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def compatibility_for(db_path, hex_sha256):
+    with closing(_reader(db_path)) as db:
+        row = db.execute("SELECT compatibility FROM image WHERE hex=?", (hex_sha256,)).fetchone()
+        require(row, f"{hex_sha256}: unknown experiment image")
+        return row[0]
+
+
+def captures(db_path):
+    """Yield slots in acquisition order within each log. Repeated measurements stay independent."""
+    with closing(_reader(db_path)) as db:
+        last = None
+        for row in db.execute("SELECT * FROM slot JOIN capture USING(log_sha256) ORDER BY slot.id"):
+            entry = dict(row)
+            if entry["hex"] != last:
+                last = entry["hex"]
+                key, spans = db.execute("SELECT compatibility,placement FROM image WHERE hex=?", (last,)).fetchone()
+                placement = {name: tuple(span) for name, span in json.loads(spans).items()}
+            frames = dict(db.execute("SELECT number, us FROM frame WHERE slot_id=? ORDER BY number", (row["id"],)))
+            yield dict(entry, compatibility=key, placement=placement.copy(), frames=frames)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", type=Path, required=True)
+    parser.add_argument("--compiler", default="arm-none-eabi-gcc")
+    parser.add_argument("--scan", type=Path, nargs="+", required=True)
+    parser.add_argument("--records", type=Path, nargs="+", default=(),
+                        help="Trusted image record JSON files (one record or a list per file)")
+    args = parser.parse_args()
+    print(json.dumps(scan(args.db, args.scan, args.compiler, args.records), indent=2))
+
+
+if __name__ == "__main__":
+    main()
