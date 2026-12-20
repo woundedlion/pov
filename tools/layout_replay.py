@@ -26,6 +26,74 @@ def replay_batch(runs_arr, selectors, placements, **options):
     return [replay_python(runs_arr, selectors, placement, **options) for placement in placements]
 
 
+def _trace_placement(
+    selectors: Sequence[str], placement: Mapping[str, tuple[int, int]],
+) -> lm.Placement:
+    """Resolve a linker island label only when the target has a unique stub."""
+    resolved = {}
+    stubs: dict[str, list[tuple[int, int]]] | None = None
+    for name in selectors:
+        if name.startswith("itcm:"):
+            continue
+        if name in placement:
+            resolved[name] = placement[name]
+            continue
+        if not name.startswith("veneer:"):
+            raise ValueError(f"missing trace selector {name!r}")
+        target = name.removeprefix("veneer:").rsplit("|", 1)[-1]
+        if stubs is None:
+            stubs = {}
+            for key, value in placement.items():
+                if key.startswith("veneer:"):
+                    symbol = key.removeprefix("veneer:").rsplit("|", 1)[-1]
+                    stubs.setdefault(symbol, []).append(value)
+        matches = stubs.get(target, [])
+        if not target or len(matches) != 1:
+            raise ValueError(f"expected a unique relinked veneer for {name!r}")
+        resolved[name] = matches[0]
+    return resolved
+
+
+def fetch_footprint_counts(
+    runs_arr: array,
+    selectors: Sequence[str],
+    placements: Sequence[Mapping[str, tuple[int, int]]],
+    *,
+    policy: str = "round_robin",
+    extra_bytes: int = lm.CACHE_LINE_BYTES,
+    warmup_lines: Sequence[int] = (),
+    initial_state: str | None = None,
+) -> list[tuple[int, int]]:
+    """Stress each flash run with trailing fetches, returning sequential and other misses.
+
+    The extension may cross a section boundary. Apply the same extension to
+    both images. Zero bytes reproduces demand replay at the supplied addresses.
+    """
+    if not isinstance(extra_bytes, int) or isinstance(extra_bytes, bool) or extra_bytes < 0:
+        raise ValueError("extra_bytes must be a non-negative integer")
+    if len(runs_arr) % 4:
+        raise ValueError("incomplete compact run")
+    resolved = [_trace_placement(selectors, p) for p in placements]
+    for candidate in resolved[1:]:
+        for name, (_, size) in candidate.items():
+            if size != resolved[0][name][1]:
+                raise ValueError(f"trace selector {name!r} changed size")
+    runs = runs_arr
+    if extra_bytes:
+        runs = array("I", runs_arr)
+        lengths = runs[2::4]
+        if lengths and (not min(lengths) or max(lengths) + extra_bytes > 0xFFFFFFFF):
+            raise ValueError("invalid compact run length")
+        runs[2::4] = array("I", (size + extra_bytes for size in lengths))
+    options = dict(policy=policy, initial_state=initial_state, warmup_lines=warmup_lines, compute_locality=False)
+    if layout_native.enabled():
+        return layout_native.replay_batch(runs, selectors, resolved, counts_only=True, **options)
+    return [
+        (state.sequential_refills, state.nonsequential_refills)
+        for state, _, _ in replay_batch(runs, selectors, resolved, **options)
+    ]
+
+
 def replay_python(
     runs_arr: array,
     selectors: Sequence[str],

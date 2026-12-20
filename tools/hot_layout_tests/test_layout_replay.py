@@ -76,6 +76,59 @@ class CompactReplayTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 layout_replay.replay(array("I", runs), ("a",), {"a": (0x60010000, 2)})
 
+    def test_fetch_footprint_counts(self) -> None:
+        """Stress crosses the section boundary and uses the linked veneer address."""
+        start = 0x60010000
+        old = "veneer:.fini.__stub|call"
+        selectors = ("main", old, "itcm:text", "ram")
+        common = {"main": (start, 32), "ram": (0x20000000, 32)}
+        placements = [
+            {**common, old: (start + 32, 8)},
+            {**common, "veneer:call": (start + 512 * 32, 8)},
+        ]
+        runs = array("I", (0, 28, 4, 2, 2, 0, 4, 1, 3, 0, 4, 1, 1, 0, 8, 1))
+        original = runs[:]
+        self.assertEqual(layout_replay.fetch_footprint_counts(
+            runs, selectors, placements, extra_bytes=0
+        ), [(1, 1), (0, 2)])
+        self.assertEqual(layout_replay.fetch_footprint_counts(
+            runs, selectors, placements
+        ), [(2, 1), (2, 2)])
+        self.assertEqual(layout_replay.fetch_footprint_counts(
+            runs, selectors, placements, extra_bytes=64, policy="lru",
+            warmup_lines=(start >> 5,), initial_state="warmup",
+        ), [(2, 1), (3, 2)])
+        self.assertEqual(runs, original)
+
+    def test_fetch_footprint_unknown_target(self) -> None:
+        """Ambiguous veneer symbols and unmatched non-veneer names cannot be substituted."""
+        start = 0x60010000
+        runs = array("I", (0, 0, 4, 1))
+        stubs = {"veneer:x|call": (start, 8), "veneer:y|call": (start + 32, 8)}
+        for name in ("veneer:call", "veneer:a|call", "veneer:missing", "main|call"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                layout_replay.fetch_footprint_counts(runs, (name,), [stubs])
+        self.assertEqual(layout_replay.fetch_footprint_counts(
+            runs, ("veneer:x|call",), [stubs]
+        ), [(1, 1)])
+
+    def test_fetch_footprint_veneer_size_drift(self) -> None:
+        """The relocated trace must fit an identical stub."""
+        placements = [{"veneer:a|call": (0x60010000, 8)}, {"veneer:call": (0x60020000, 4)}]
+        with self.assertRaisesRegex(ValueError, "changed size"):
+            layout_replay.fetch_footprint_counts(
+                array("I", (0, 0, 8, 1)), ("veneer:a|call",), placements,
+            )
+
+    def test_fetch_footprint_invalid_length(self) -> None:
+        """Padding cannot hide invalid spans."""
+        placement = {"a": (0x60010000, 32)}
+        for length, extension in ((0, 32), (4, -1), (4, True), (4, 0.5), (0xFFFFFFFF, 32)):
+            with self.subTest(length=length, extension=extension), self.assertRaises(ValueError):
+                layout_replay.fetch_footprint_counts(
+                    array("I", (0, 0, length, 1)), ("a",), [placement], extra_bytes=extension,
+                )
+
     def test_non_flash_exclusion(self) -> None:
         """ITCM and non-flash addresses advance event keys without accessing the flash cache."""
         placement = {"dtcm": (0x20000000, 16), "flash": (0x60010000, 32)}
