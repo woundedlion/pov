@@ -137,7 +137,92 @@
         },
         "before": ["frame", "column", "walk", "chain", "branch", "storage", "edge"],
         "after": ["walk", "edge", "frame", "column", "branch", "storage", "chain"]
+      },
+      {
+        "effect": "ForkFest",
+        "roles": {
+          "payload": ["787299ae1aefc2d0da0263cd04a3191f99caa09b865ec6860fce457bc2ad4135", 96, []],
+          "ldexpf": ["2e42469c761142069a4c83f35a7b98925ea2717c7286004d42691b333dd0695b", 88, []],
+          "tangent": ["50ef9d273fb3bbeb240cfe91d51a163e86b41305f6047f9a6383f17cb4199732", 252, []],
+          "scalar_noise": ["2ed2c93f11f938bd13d8ce46e588871e737bc2c16bde3137d23eab958fddfb01", 1072, []],
+          "axis": ["01c530bc8655a8c46b1776d18174e8747db28c8745ae975b4a8e15eaadec8df7", 152, []],
+          "slerp": ["11950d958febd650a7c9ff31ce89c1e5d37d40638fb8d72bee38ffd201cee57f", 504, []],
+          "tangent_noise": ["37cbdc0feda8eebabdc4e37ca6b2813b8a239d4d2eb568b2a9b6d25f2c7664e2", 1940, []],
+          "llround": ["cb041be194665773b95fecc66232b9815ce64e272e3dea764ead01946f24cef7", 216, []],
+          "fixdfdi": ["ef5349a1b5071b93536290f3a9def910c585c65ada7798254d11bd38dbf4a172", 36, []],
+          "fixunsdfdi": ["4d070fe911e549b2eb6fad740aa8dc9715427d10b54b8b1247cb40be3637f848", 64, []],
+          "block": ["ea3d8af4a1721e4349c96443a2bfd4de30c494cadfdce706c7a0177a467feb6c", 62, []],
+          "plot_node": ["c1650d1805d269ca50ccf4b9cfc8bfc8397288a8d1022116183c119659694e02", 112, []]
+        },
+        "before": ["payload", "ldexpf", "tangent", "scalar_noise", "axis", "slerp", "tangent_noise", "llround", "fixdfdi", "fixunsdfdi", "block", "plot_node"],
+        "after": ["plot_node", "ldexpf", "tangent", "scalar_noise", "axis", "slerp", "tangent_noise", "llround", "fixdfdi", "fixunsdfdi", "block", "payload"]
+      },
+      {
+        "effect": "AshCloud",
+        "roles": {
+          "face_classifier": ["eaf8de95b606dc9b07e9e30ff75653e0c1a82d3b0d82dac0560014bebff01bb6", 64, []],
+          "shared_hue": ["e6927a899374c500e24992b1251ce9910952dfee0e1dedeacbbad404495d135d", 744, ["AshCloud"]],
+          "modulate_large": ["0b3cb4e474c05ae4e4843e06cf3bf3b7dc0b6e4f5f11be2cc77422c21e8304c0", 728, ["AshCloud"]],
+          "modulate_small": ["b0a0debcda9d6bae1b06bf7b85e408c72608c9f9ddfd84a6064fbc9348de3882", 228, ["AshCloud"]],
+          "shade_shared": ["4872a3e80c2cc1284228447ca02783da0429e3abdb42d367608f2fb7d08a0fed", 6236, ["AshCloud"]]
+        },
+        "before": ["face_classifier", "shared_hue", "modulate_large", "modulate_small", "shade_shared"],
+        "after": ["shared_hue", "modulate_large", "modulate_small", "shade_shared", "face_classifier"]
+      },
+      {
+        "effect": "HyperLattice",
+        "roles": {
+          "shade_shells": ["3d1ecb5323913c9c86cc6b6ba47b2d67f0c09acc8831d3eb3111c309797a5ff6", 5560, []],
+          "traced_ray": ["6d4eb46ddf0d3bd3dfa699ac08466471973e15d16f8e8d8b82786cac853726f8", 36, ["HyperLattice"]],
+          "shade": ["500b4ed211801065c5f3a145d7ad6ff7d3a5798e50ce585f892fcae7427d91ef", 72, []],
+          "shade_octet": ["3fad14740cf019d86d7dda6f362323b868fedf1e8fb3cdd1d27abe049a7ced5a", 8160, []]
+        },
+        "before": ["shade_shells", "traced_ray", "shade", "shade_octet"],
+        "after": ["traced_ray", "shade", "shade_octet", "shade_shells"]
+      },
+      {
+        "effect": "Knotwork",
+        "roles": {
+          "cross_edge_join": ["e626e88424076c5150c0921e78b1415dc573cbdb33f31bbb772ecde7f20deccf", 920, ["Knotwork.columns"]],
+          "palette": ["d6ec1b74489b1d396dcc590d93e07c36f695ddec6254e4dd022032411c69d808", 2200, ["Knotwork", "Knotwork.columns"]],
+          "map_layer": ["dad64007135f0fe94601bf733d8bd39442790b8acbeaeb15fef2a19f844aef27", 752, ["Knotwork.columns"]]
+        },
+        "before": ["cross_edge_join", "palette", "map_layer"],
+        "after": ["palette", "map_layer", "cross_edge_join"]
+      },
+      {
+        "effect": "MindSplatter",
+        "roles": {
+          "trail_step": ["310a667d084f77830e4a50020b6aa3eed4fa1520952bb68739c1d031c0bf8237", 224, ["MindSplatter"]],
+          "column_edges": ["3843f0088628a63d3ded5b6e0c61bfc08652851069bf6ddc5e4be476f8953173", 280, ["MindSplatter"]]
+        },
+        "before": ["trail_step", "column_edges"],
+        "after": ["column_edges", "trail_step"]
+      },
+      {
+        "effect": "MindSplatter",
+        "roles": {
+          "transition": ["0f859deac44559e9fbf23dd9877bde996db36175b50af32f935ed21d29662264", 44, ["MindSplatter"]],
+          "configure_geometry": ["098a519e46c63e6a04d4d8b9e9541efd8d0073f57a94889ec04d7c070bdbae89", 504, ["MindSplatter"]],
+          "advance": ["55e72dc532b011436d9da28116820d03a478cdb546a036870c7a3c0d0e3dd4b4", 130, ["MindSplatter"]],
+          "choreography": ["8bd91a7ca933593b014ef7aba2e5f6571654682be9d891a1152fe979b042a147", 52, ["MindSplatter"]],
+          "column_trails": ["b17a0b1833fe25071ae190315ff6351822dcd8d5ffaa9f6e73cdc840a0387c11", 6188, ["MindSplatter"]],
+          "mobius_params": ["9d76e402f7e29d58745244d33f75bbc9816395c2651162c08ba11e666681842d", 56, ["MindSplatter"]],
+          "arc_sample": ["649cc88d62d605b6ae217d830805efb4fcd68c7ae4dbca46e5b781ba2f1a7e87", 704, []]
+        },
+        "before": ["transition", "configure_geometry", "advance", "choreography", "column_trails", "mobius_params", "arc_sample"],
+        "after": ["arc_sample", "configure_geometry", "advance", "choreography", "column_trails", "mobius_params", "transition"]
+      },
+      {
+        "effect": "HopfFibration",
+        "roles": {
+          "point_route": ["0500eac81e08a28beb608ec3002c40bf4a51403690de3c367e89675941985311", 2920, ["HopfFibration"]],
+          "point_sample": ["6fe2cf7f5bb62f201489cdbdac70957aee25233729c84095c3ac1e932e532445", 460, ["HopfFibration"]]
+        },
+        "before": ["point_route", "point_sample"],
+        "after": ["point_sample", "point_route"]
       }
     ]
-  }
+  },
+  "stub_group_bytes": 1164008
 }
