@@ -2412,10 +2412,16 @@ def _optimal_counts(args):
     return counts
 
 
+_FETCH_EXTENSIONS = (hl.CACHE_LINE_BYTES, 2 * hl.CACHE_LINE_BYTES)
+
+
 def _required_assumptions(model: lr.ModelRecord) -> tuple[str, ...]:
     """Enumerate every protected policy and incoming cache state."""
     policies = (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
-    return tuple(f"{p}/{s}" for p in policies for s in lm.INITIAL_CACHE_STATES)
+    states = tuple(f"{p}/{s}" for p in policies for s in lm.INITIAL_CACHE_STATES)
+    if model.policy_measured:
+        states += tuple(f"{model.replacement_policy}/fetch+{n}" for n in _FETCH_EXTENSIONS)
+    return states
 
 
 def _verify_window_counts(args) -> int:
@@ -2503,14 +2509,39 @@ def _assumption_worker(args):
                     candidate_seq_refills=b[0],
                     candidate_nonseq_refills=b[1],
                 ))
+        if model.policy_measured:
+            if meta:
+                names = meta.selectors
+                packed = runs if runs is not None else _load_compact_window_runs(meta, win)
+            else:
+                indices = {}
+                packed = array("I")
+                for r in win.runs:
+                    packed.extend((indices.setdefault(r.selector, len(indices)), r.offset, r.length, r.repeat))
+                names = tuple(indices)
+            policy = model.replacement_policy
+            for length in _FETCH_EXTENSIONS:
+                state = f"fetch+{length}"
+                key = policy, state, win.frame
+                if key not in cached:
+                    cached[key] = layout_replay.fetch_footprint_counts(
+                        packed, names, [anchor], policy=policy, extra_bytes=length,
+                    )[0]
+                current = layout_replay.fetch_footprint_counts(
+                    packed, names, [candidate], policy=policy, extra_bytes=length,
+                )[0]
+                deltas[policy, state].append(lm.FrameRefillDelta(
+                    win.frame, _workload_anchor_for_window(wl, win), *cached[key], *current,
+                ))
     seq = model.sequential_refill_cost_us
     nonseq = model.nonsequential_refill_cost_us
     return predictions | {
         key: lm.predict_workload_headroom(
-            frames, calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
-            nonseq_cost_us=nonseq[0] if calibrated else nonseq,
+            frames, calibrated=use_fit, seq_cost_us=seq[0] if use_fit else seq,
+            nonseq_cost_us=nonseq[0] if use_fit else nonseq,
             untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
         ) for key, frames in deltas.items()
+        for use_fit in [calibrated and not key[1].startswith("fetch+")]
     }, cached
 
 

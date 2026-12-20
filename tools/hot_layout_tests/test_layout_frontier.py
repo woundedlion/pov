@@ -39,6 +39,24 @@ def _trace(runs):
 
 
 class RankTests(unittest.TestCase):
+    def test_forward_fetch_exposes_conflict_without_changing_demand_replay(self):
+        runs = tuple(lr.ByteRun(s, 0, 4, 1, 0x60010000) for s in "abc" * 50)
+        workload = ls.SearchWorkload("x", "x", trace=_trace(runs))
+        model = lr.ModelRecord(replacement_policy="round_robin", policy_measured=True,
+                               sequential_refill_cost_us=(1, 1), nonsequential_refill_cost_us=(1, 1))
+        anchor = {"a": (0x60010000, 4), "b": (0x60014020, 4), "c": (0x60018080, 4)}
+        candidate = {**anchor, "c": (0x60018020, 4)}
+        predictions, _ = ls._assumption_worker((
+            workload, None, anchor, candidate, model, None, {}, {},
+        ))
+        self.assertEqual(predictions["round_robin", "cold"].predicted_peak_u_us, 59958)
+        self.assertGreater(predictions["round_robin", "fetch+32"].predicted_peak_u_us, 60000)
+        checked = lm.check_assumption_predictions(
+            {k: {"x": v} for k, v in predictions.items()}, {"x": workload}, objective="headroom_value",
+        )
+        self.assertFalse(checked.holds)
+        self.assertIn("round_robin/fetch+64", ls._required_assumptions(model))
+
     def test_ties_use_frozen_means_across_schemas_and_objectives(self):
         reference = lm.CandidateLayout("reference", {
             "x": _evaluation(59958, (1, 1)), "y": _evaluation(50000, (0,), anchor=50000),
