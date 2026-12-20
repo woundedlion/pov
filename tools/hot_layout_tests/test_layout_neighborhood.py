@@ -91,6 +91,21 @@ class ExactNeighborhoodTests(unittest.TestCase):
         self.assertGreater(ln._priority((57000, 57100), 57050), feasible)
         self.assertLess(ln._priority((58000, 59999), 60000), feasible)
 
+    def test_repair_uses_a_conflicting_contender_without_target_pressure(self):
+        self.workload("A", 0, 10, 59000)
+        meta = self.traces["A"]
+        runs = ls._load_compact_window_runs(meta, meta.windows[0])
+        meta.windows[:] = [ls.CompactWindowMeta(100, 59000, 0, 1),
+                           ls.CompactWindowMeta(101, 58999, 0, len(runs) // 4)]
+        anchor = {**self.placement, "a": (0x60012000, 32)}
+        for win in meta.windows:
+            self.anchors["A", win.frame] = layout_replay.replay(
+                ls._load_compact_window_runs(meta, win), meta.selectors, anchor, policy="round_robin",
+            )[0]
+        self.assertEqual(self.proposals(), [])
+        self.limits["A"] = 59005
+        self.assertEqual(self.proposals(), [dict(operator="exact-private", colors={"a": 256})])
+
     def test_shared_benefit(self):
         self.workload("A", 0, 10, 59000)
         self.workload("B", 0, 50, 58000)

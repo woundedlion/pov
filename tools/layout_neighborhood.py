@@ -82,12 +82,12 @@ class _WindowReplay:
             [lm.FrameRefillDelta(frame, anchor_us, *before, *after)], **self.costs
         ).predicted_peak_u_us for before, after in zip(baseline, counts, strict=True))
 
-    def inspect(self, layout):
-        """Find cache sets with repeated refills on the original peak frames."""
+    def inspect(self, layout, limit=float("inf")):
+        """Locate repeated refills on the worst violation or the original target."""
         if not self.windows:
             return None
         warm = ls._physical_warmup(self.wl, layout, self.cache)
-        peak = adverse = float("-inf")
+        peak = adverse = focus = float("-inf")
         pressure = [0] * lm.CACHE_SETS
         for runs, frame, anchor, baseline in self.windows:
             if self.expired():
@@ -100,12 +100,27 @@ class _WindowReplay:
             counts = (state.sequential_refills, state.nonsequential_refills), alt[0]
             value, risk = self._predict(frame, anchor, baseline, counts)
             adverse = max(adverse, value, risk)
-            if anchor == self.target_us and value >= peak:
-                if value > peak:
-                    pressure = [0] * lm.CACHE_SETS
-                peak = value
-                for i, (misses, unique) in enumerate(zip(state.refills_by_set, state.first_touches_by_set)):
-                    pressure[i] += max(0, misses - unique)
+            if anchor == self.target_us:
+                peak = max(peak, value)
+            worst = max(value, risk)
+            if worst > limit:
+                priority = worst
+            elif anchor == self.target_us:
+                priority = value
+            else:
+                continue
+            if priority < focus:
+                continue
+            if priority > focus:
+                pressure = [0] * lm.CACHE_SETS
+                focus = priority
+            if worst > limit and risk > value:
+                state = layout_replay.replay(
+                    runs, self.names, layout, policy=self.policy,
+                    initial_state="adversarial", compute_locality=False,
+                )[0]
+            for i, (misses, unique) in enumerate(zip(state.refills_by_set, state.first_touches_by_set)):
+                pressure[i] += max(0, misses - unique)
         return (peak, adverse), pressure
 
     def score(self, layout, moves):
@@ -241,27 +256,30 @@ def propose(
         changed = {}
         count = 0
         for _ in range(rounds):
-            state = workload.inspect(layout)
+            state = workload.inspect(layout, limits[wid])
             if not state:
                 break
             base, pressure = state
             if not changed:
                 start = lm.compute_headroom_value([lm.QUALIFICATION_LIMIT_US - base[0]])
+                violation = _priority(base, limits[wid])[0]
             moves = _choices(cap, local, [n for n in own if n not in changed], pressure,
                              rng, probes, width)
             scores = workload.score(layout, moves)
             count += len(scores)
-            eligible = [(pair, move) for move, pair in scores.items()
-                        if pair[0] < base[0] and pair[1] <= max(base)]
+            limit = limits[wid]
+            eligible = [(_priority(pair, limit), move, pair) for move, pair in scores.items()
+                        if pair[1] <= base[1] and _priority(pair, limit) < _priority(base, limit)]
             if not eligible:
                 break
-            pair, (name, color) = min(eligible)
+            _, (name, color), pair = min(eligible)
             if not cap.try_move(local, {name: color}):
                 break
             local[name] = changed[name] = color
             layout = _project(layout, name, color)
             gain = lm.compute_headroom_value([lm.QUALIFICATION_LIMIT_US - pair[0]]) - start
-            path.append((gain, changed.copy()))
+            repair = violation - _priority(pair, limit)[0]
+            path.append(((repair, gain), changed.copy()))
         return path, count
 
     def parallel(fn, tasks):
@@ -274,7 +292,7 @@ def propose(
         plan = colors.copy()
         cap = _Capacity(ref_state, plan)
         paths = [path for path, _ in batch if path]
-        for path in sorted(paths, key=lambda p: -p[-1][0]):
+        for path in sorted(paths, key=lambda p: p[-1][0], reverse=True):
             for _, changes in reversed(path):
                 if cap.try_move(plan, changes):
                     plan.update(changes)
@@ -294,7 +312,7 @@ def propose(
     def shared(wid):
         if expired():
             return None
-        return replay(wid).inspect(subset(wid))
+        return replay(wid).inspect(subset(wid), limits[wid])
 
     for step in range(shared_rounds):
         if expired():
