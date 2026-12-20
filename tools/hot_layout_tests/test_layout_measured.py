@@ -55,6 +55,13 @@ class MeasuredTests(unittest.TestCase):
         rejected = dict(first, hex="d", target_gain_us=12000, eligible=False)
         self.assertEqual(measured._choose([rejected, second, other, first]), [first, other])
 
+    def test_no_cherry_picking_repeat_measurements(self):
+        first = dict(measured._measurement(self.base, self.trial, 0, 0), hex="a")
+        other = dict(first, hex="b", target_gain_us=9900)
+        for repeat in (dict(first, eligible=False), dict(first, target_gain_us=9000)):
+            self.assertEqual(measured._choose([first, other, repeat]), [other])
+            self.assertEqual(measured._choose([repeat, other, first]), [other])
+
     def test_verified_addresses(self):
         def verify(actual, users):
             return measured._verify_move(self.ref, self.ctrl, self.recipe, "A", self.expected, actual, users)

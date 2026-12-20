@@ -63,6 +63,7 @@ def _verify_move(ref, base, candidate, effect, expected, actual, users):
     require(blocks[:len(fixed)] == fixed and len(blocks) > len(fixed), "wrong departure prefix")
     added = blocks[len(fixed):]
     require(all(block["effect"] == effect for block in added), "wrong interval owner")
+
     def without_pins(document):
         return {k: v for k, v in document.items() if k not in ("stub_group_bytes", "placement_sha256")}
 
@@ -80,12 +81,18 @@ def _verify_move(ref, base, candidate, effect, expected, actual, users):
 
 
 def _choose(rows):
-    """Break target-gain ties by slot peak and then by image digest."""
+    """Rank each image by its worst target gain, breaking ties by worst observed peak."""
+    groups = {}
+    for row in rows:
+        groups.setdefault((row["effect"], row["hex"]), []).append(row)
     winners = {}
-    for row in sorted(rows, key=lambda r: (-r["target_gain_us"], r["peak_us"], r["hex"])):
-        if row["eligible"]:
-            winners.setdefault(row["effect"], row)
-    return [winners[e] for e in sorted(winners)]
+    for (effect, digest), samples in groups.items():
+        if not all(r["eligible"] for r in samples):
+            continue
+        rank = (-min(r["target_gain_us"] for r in samples), max(r["peak_us"] for r in samples), digest)
+        if effect not in winners or rank < winners[effect][0]:
+            winners[effect] = rank, samples[0]
+    return [winners[e][1] for e in sorted(winners)]
 
 
 def _combine(ref, recipe, manifest, winners, group):
@@ -114,7 +121,8 @@ def select(ref, spec, tools, users, directories, baseline, baseline_hex, *, mini
     playlist = manifest["playlist"]
     cert, controls = lq.verified_sweep(baseline, playlist, baseline_hex)
     require(cert["passed"], "control sweep failed")
-    folder = baseline / ("full-sweep-" + cert["boards"][0]["port"].lower() + "_image")
+    first = min(p for p in baseline.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+    folder = first.with_name(first.stem + "_image")
     linked = _linked_manifest(folder, tools, spec["effects"], playlist)
     require(linked == manifest, "baseline manifest mismatch")
     group = spec.get("stub_group_bytes", recipe.get("stub_group_bytes", 2_031_616))
