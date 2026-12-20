@@ -68,6 +68,16 @@ class ReplayParity(unittest.TestCase):
                     ]
                     self.assertEqual(batch, expected)
                     self.assertEqual(alt, expected_alt)
+                    totals = [(s.sequential_refills, s.nonsequential_refills) for s, _, _ in expected]
+                    compared = []
+                    self.assertEqual(native.replay_batch(
+                        runs, selectors, placements, counts_only=True,
+                        compute_locality=False, adversarial_counts=compared, **options
+                    ), totals)
+                    self.assertEqual(compared, expected_alt)
+                    self.assertEqual(native.replay_batch(
+                        runs, selectors, placements, counts_only=True, **options
+                    ), totals)
                     self.assertEqual(replay.replay(runs, selectors, placements[0], **options), batch[0])
         self.assertEqual(len(native.build_digest()), 64)
 
@@ -100,9 +110,12 @@ class ReplayParity(unittest.TestCase):
         empty = array("I")
         self.assertEqual(native.replay(empty, [], {}), replay.replay_python(empty, [], {}))
         self.assertEqual(native.replay_batch(empty, [], []), [])
+        self.assertEqual(native.replay_batch(empty, [], [{}], counts_only=True), [(0, 0)])
         for runs in ([1, 0, 4, 1], [0, 0], [0, 0, 0, 1], [0, 0, 1, 0]):
             with self.assertRaises(ValueError):
                 native.replay(array("I", runs), ["x"], {"x": (0x60000000, 32)})
+            with self.assertRaises(ValueError):
+                native.replay_batch(array("I", runs), ["x"], [{"x": (0x60000000, 32)}], counts_only=True)
 
 
 if __name__ == "__main__":

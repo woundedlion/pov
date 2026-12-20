@@ -124,6 +124,7 @@ def replay_batch(
     state, flags, warm = _options(policy, initial_state, full_warm)
     flags |= 4 if compute_locality else 0
     flags |= 8 if adversarial_counts is not None else 0
+    flags |= 16 if counts_only else 0
     placements = tuple(placements)
     bases = _words(
         placement[sel][0]

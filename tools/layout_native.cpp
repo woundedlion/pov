@@ -13,6 +13,7 @@
 #include <iterator>
 #include <memory>
 #include <set>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -34,6 +35,7 @@ constexpr unsigned PROMOTE = 1;         ///< Refresh victim order on hits.
 constexpr unsigned ADVERSE = 2;         ///< Seed adversarial tags.
 constexpr unsigned LOCALITY = 4;        ///< Measure span crossings and jumps.
 constexpr unsigned COMPARE = 8;         ///< Also count adversarial misses.
+constexpr unsigned COUNTS_ONLY = 16;    ///< Collect refill counts only.
 
 /// Two tags in eviction order, with reserved tags outside the physical line range.
 struct Bucket {
@@ -81,6 +83,7 @@ struct Counts {
 using Output = std::vector<uint64_t>;
 
 /// Simulate one packed placement over a compact byte stream.
+/// @tparam Record Collect first touches, locality and ordered refills.
 /// @param runs Selector, offset, length and repeat tuples.
 /// @param count Number of tuples.
 /// @param bases Selector addresses.
@@ -89,15 +92,17 @@ using Output = std::vector<uint64_t>;
 /// @param warm Incoming physical cache lines.
 /// @param n_warm Warmup length.
 /// @param[out] stats Placement counters.
-/// @param[in,out] output Batch refill log.
+/// @param[in,out] output Batch refill log, null in counts-only mode.
 /// @return False for invalid runs or an unrepresentable access key.
+template <bool Record>
 bool replay(const uint32_t *runs, size_t count, const uint32_t *bases,
             size_t selectors, unsigned flags, const uint32_t *warm,
-            size_t n_warm, Counts &stats, Output &output) {
+            size_t n_warm, Counts &stats, Output *output) {
   std::array<Bucket, SETS> cache, alternate;
   for (size_t i = 0; i < n_warm; ++i)
     cache[warm[i] % SETS].miss(warm[i], flags);
-  std::unordered_set<uint64_t> seen;
+  std::conditional_t<Record, std::unordered_set<uint64_t>, std::nullptr_t>
+      seen{};
   uint64_t step = 0;
   uint64_t previous = EMPTY;
   uint64_t next_line = EMPTY;
@@ -115,8 +120,9 @@ bool replay(const uint32_t *runs, size_t count, const uint32_t *bases,
       uint64_t span = last - first;
       if (span >= 65536)
         return false;
-      stats.accesses += (span + 1) * repeat;
-      if (flags & LOCALITY) {
+      if constexpr (Record)
+        stats.accesses += (span + 1) * repeat;
+      if (Record && (flags & LOCALITY)) {
         stats.crossings += span * repeat;
         stats.distance += span * (repeat - 1);
         if (previous != EMPTY)
@@ -129,14 +135,18 @@ bool replay(const uint32_t *runs, size_t count, const uint32_t *bases,
       for (uint64_t r = 0; r < passes; ++r) {
         for (uint64_t line = first; line <= last; ++line) {
           size_t s = line % SETS;
-          if (r == 0 && seen.insert(line).second)
-            ++stats.touches[s];
+          if constexpr (Record) {
+            if (r == 0 && seen.insert(line).second)
+              ++stats.touches[s];
+          }
           if (cache[s].miss(line, flags)) {
             ++stats.misses;
             stats.sequential += line == next_line;
             next_line = line + 1;
-            output.push_back(((step + r) << 16) + (line - first));
-            output.push_back(line);
+            if constexpr (Record) {
+              output->push_back(((step + r) << 16) + (line - first));
+              output->push_back(line);
+            }
           }
           if ((flags & COMPARE) && alternate[s].miss(line, flags | ADVERSE)) {
             ++stats.alt_misses;
@@ -166,8 +176,8 @@ LAYOUT_API unsigned layout_abi() { return 1; }
 /// @param warm Incoming physical cache lines.
 /// @param n_warm Warmup length.
 /// @param[out] stats Zero-initialized counters per placement.
-/// @param[out] events Alternating access keys and lines in placement order.
-/// @param[out] owner Allocation handle.
+/// @param[out] events Alternating access keys and lines, null for counts only.
+/// @param[out] owner Allocation handle, null for counts only.
 /// @return Zero on success, positive for invalid input or negative on allocation failure.
 LAYOUT_API int layout_batch(const uint32_t *runs, size_t count,
                             const uint32_t *bases, size_t selectors,
@@ -175,12 +185,13 @@ LAYOUT_API int layout_batch(const uint32_t *runs, size_t count,
                             size_t n_warm, Counts *stats,
                             const uint64_t **events, void **owner) noexcept {
   try {
-    auto output = std::make_unique<Output>();
+    auto output = flags & COUNTS_ONLY ? nullptr : std::make_unique<Output>();
+    auto simulate = output ? replay<true> : replay<false>;
     for (size_t b = 0; b < batch; ++b)
-      if (!replay(runs, count, bases + b * selectors, selectors, flags, warm,
-                  n_warm, stats[b], *output))
+      if (!simulate(runs, count, bases + b * selectors, selectors, flags, warm,
+                    n_warm, stats[b], output.get()))
         return 1;
-    *events = output->data();
+    *events = output ? output->data() : nullptr;
     *owner = output.release();
     return 0;
   } catch (...) {
