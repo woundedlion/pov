@@ -69,6 +69,18 @@ class CpSatTests(unittest.TestCase):
         from ortools.sat.python import cp_model
         cls.cp = cp_model
 
+    def test_joint_distance(self):
+        """Pinned rows cannot count toward the required change or make small domains infeasible."""
+        seed = dict.fromkeys(("a", "b", "c"), 0)
+        ref = _reference(dict.fromkeys(seed, 32))
+        ring = lc._Ring(self.cp, ref, seed, seed, {"a": [0, 2], "b": [0, 4], "c": [0]})
+        self.assertEqual(ring.require_distance(16), 2)
+        solver = self.cp.CpSolver()
+        self.assertEqual(solver.solve(ring.model), self.cp.OPTIMAL)
+        self.assertTrue(solver.value(ring.x["a"][2]))
+        self.assertTrue(solver.value(ring.x["b"][4]))
+        self.assertTrue(solver.value(ring.x["c"][0]))
+
     def test_gate_wrap_and_alignment(self):
         """A 513-line section hits its base twice and cannot start at an odd set."""
         ref = _reference({"a": 16_385, "b": 2}, gates={"Knotwork.columns": {"a", "b"}})

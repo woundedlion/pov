@@ -121,6 +121,25 @@ class PopulationTests(unittest.TestCase):
         self.assertEqual(repeated.evaluated_candidates[0].resolved.canonical_key,
                          winner.canonical_key)
 
+    def test_joint_start_gets_replayed(self):
+        """The global pass must reach ordered replay even with competing starting layouts."""
+        import layout_cpsat
+
+        def solve(ref, windows, colors, *args, **kw):
+            changed = colors.copy()
+            changed["s0"] = (changed["s0"] + 1) % 512
+            return [changed, colors]
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(layout_cpsat, "solve", solve):
+            journal = Path(directory) / "events.jsonl"
+            run = _fixture() | dict(solver="cpsat", search_variant="population-global-exact")
+            ls.run_seeded_local_search(**run, candidate_log_path=journal,
+                                       budgets=ls.SearchBudgets(max_candidates=5, max_steps_per_seed=1))
+            events = [json.loads(row) for row in journal.read_text().splitlines()]
+            starts = [row for row in events if row.get("operator") == "exact-start"]
+            self.assertEqual(starts[0]["origin"], "cpsat")
+            self.assertTrue(any(row["origin"] == "seed" for row in starts))
+
     def test_solver_ablation(self):
         """Each solver phase can be isolated without a global pass in population mode."""
         import layout_cpsat
@@ -128,8 +147,11 @@ class PopulationTests(unittest.TestCase):
             with self.subTest(variant=variant), patch.object(
                     layout_cpsat, "solve", side_effect=lambda *a, **kw: [a[2]]) as solve:
                 run = _fixture() | dict(solver="cpsat", search_variant=variant)
-                ls.run_seeded_local_search(**run, budgets=ls.SearchBudgets(max_candidates=1))
+                result = ls.run_seeded_local_search(**run, budgets=ls.SearchBudgets(max_candidates=1))
+                self.assertEqual(result.trial_record.static_checks["cp_sat_enabled"], solve.called)
                 self.assertEqual(solve.called, variant not in ("seed", "lahc", "population", "population-exact"))
                 if solve.called:
+                    self.assertEqual(solve.call_args.kwargs["diversify"],
+                                     variant == "population-global-exact")
                     self.assertEqual(solve.call_args.kwargs["lns"],
                                      variant not in ("global", "global-lahc"))

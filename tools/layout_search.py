@@ -2535,14 +2535,16 @@ def _assumption_worker(args):
                 ))
     seq = model.sequential_refill_cost_us
     nonseq = model.nonsequential_refill_cost_us
-    return predictions | {
-        key: lm.predict_workload_headroom(
+    result = dict(predictions)
+    for key, frames in deltas.items():
+        # The wider fetch scenarios are sensitivity checks, never calibrated timings.
+        use_fit = calibrated and not key[1].startswith("fetch+")
+        result[key] = lm.predict_workload_headroom(
             frames, calibrated=use_fit, seq_cost_us=seq[0] if use_fit else seq,
             nonseq_cost_us=nonseq[0] if use_fit else nonseq,
             untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
-        ) for key, frames in deltas.items()
-        for use_fit in [calibrated and not key[1].startswith("fetch+")]
-    }, cached
+        )
+    return result, cached
 
 
 def _compact_raw(wl: SearchWorkload, directory: Path) -> CompactTraceMeta:
@@ -2652,6 +2654,9 @@ def run_seeded_local_search(
             or not math.isfinite(cpsat_time_limit_s) or cpsat_time_limit_s < 0):
         raise ValueError("invalid global solver budget")
     version = SOLVER_VERSION if solver == "local" else "trg-cpsat-2.0"
+    cp_enabled = solver == "cpsat" and search_variant not in (
+        "seed", "lahc", "population", "population-exact",
+    )
     t_start = time.monotonic()
 
     def _log(msg: str) -> None:
@@ -3881,12 +3886,12 @@ def run_seeded_local_search(
         if budgets.time_limit_s is not None:
             remaining = min(remaining, max(0.0, budgets.time_limit_s - (time.monotonic() - t_start)))
         starts = [colors]
-        if (pending_colors is None and solver == "cpsat" and not budget_expired()
-                and search_variant not in ("seed", "lahc", "population", "population-exact")):
+        if pending_colors is None and cp_enabled and not budget_expired():
             starts = layout_cpsat.solve(
                 ref_state, windows, colors, anchors, limits, untraced, set(eligible_workloads),
                 workers=workers, time_limit_s=remaining,
-                lns=search_variant not in ("global", "global-lahc"), **options,
+                lns=search_variant not in ("global", "global-lahc"),
+                diversify=search_variant == "population-global-exact", **options,
             )
         if budget_expired():
             budget_hit = True
@@ -4038,7 +4043,10 @@ def run_seeded_local_search(
                     journal.event("elite_rejected", reason=str(exc))
             sources.append(("incumbent", placement_colors(anchor_placement)))
             sources.extend(("cpsat", c) for c in starts if c != colors)
-            trajectories = population.starts(ref_state, colors, sources, random_seed)
+            trajectories = population.starts(
+                ref_state, colors, sources, random_seed,
+                prioritize_solver=search_variant == "population-global-exact",
+            )
             pending_colors = population.make_state(
                 trajectories, random_seed, population.result_values(archive_ranking(), objective))
         state = pending_colors
@@ -4054,12 +4062,17 @@ def run_seeded_local_search(
                                     else max(0.0, budgets.time_limit_s - state["elapsed_s"]))
             _save_search_checkpoint()
 
-        if search_variant == "population-exact":
+        if search_variant in ("population-exact", "population-global-exact"):
             import layout_neighborhood
 
             initial = [t for t in state["trajectories"] if t["origin"] == "elite"]
             if not initial:
                 initial = [t for t in state["trajectories"] if t["origin"] in ("incumbent", "seed")]
+            if search_variant == "population-global-exact":
+                solved = [t for t in state["trajectories"] if t["origin"] == "cpsat"]
+                initial = solved + initial
+                _log(f"[search] exact starts: {len(solved)} distinct CP-SAT, "
+                     f"{len(initial) - len(solved)} comparison")
             while state["attempt"] < len(initial):
                 if expired(carried):
                     budget_hit = True
@@ -4539,6 +4552,7 @@ def run_seeded_local_search(
             "frontier": frontier,
             "checked_candidates": len(all_evaluated),
             "search_variant": search_variant,
+            "cp_sat_enabled": cp_enabled,
             "indexed_replay": indexed_replay,
             "verified_windows": verified_windows,
             "minimum_margin_us": minimum_margin_us,

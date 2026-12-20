@@ -12,7 +12,7 @@ from hot_layout import CACHE_LINE_BYTES, CACHE_SETS
 import layout_polish as lp
 
 VARIANTS = ("seed", "lahc", "global", "global-lahc", "lns-lahc", "legacy", "population",
-            "population-global", "population-exact")
+            "population-global", "population-exact", "population-global-exact")
 OPERATORS = ("conflict", "shared", "workload", "correlated", "random", "recombine")
 
 
@@ -43,13 +43,18 @@ def _perturb(ref, seed, rng, names, donor=None):
     return colors
 
 
-def starts(ref, seed, sources, random_seed):
+def starts(ref, seed, sources, random_seed, *, prioritize_solver=False):
     """Construct independent feasible trajectories with a bounded retry count."""
     rng = random.Random(random_seed)
     result = []
     pending = [item for item in sources if item[0] == "elite"][:4]
     pending.append(("seed", seed))
     pending.extend(item for item in sources if item[0] != "elite")
+    if prioritize_solver:
+        # Reserve room before the six-start cap, including when four elites were supplied.
+        solved = [s for s in pending if s[0] == "cpsat"]
+        others = [s for s in pending if s[0] != "cpsat"]
+        pending = solved[:2] + others + solved[2:]
     for _ in range(32):
         if pending:
             origin, colors = pending.pop(0)

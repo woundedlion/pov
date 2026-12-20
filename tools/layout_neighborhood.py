@@ -508,6 +508,8 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
         else:
             shared.update(meta.selectors)
             shared.update(run.selector for run in other.warmup_runs)
+            if other.warmup_path:
+                shared.update(ls._ensure_compact_trace(other.warmup_path, cache).selectors)
     singles = []
     seen = set()
     for moved, block in _private_orders(ref, incumbent.zones["hot"], placement, effect,

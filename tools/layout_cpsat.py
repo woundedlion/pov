@@ -136,6 +136,14 @@ class _Ring:
                       if not isinstance(k, int) and ref_state.selector_by_key[k] in colors]
             self._cap(active, math.ceil(sum(self.lengths[s] for s in active) / CACHE_SETS) + 1)
 
+    def require_distance(self, requested):
+        """Require a joint change among rows with a legal alternative to the hint."""
+        unchanged = [row[self.colors[sel]] for sel, row in self.x.items() if len(row) > 1]
+        count = min(requested, len(unchanged))
+        if count:
+            self.model.add(self.expr.sum(unchanged) <= len(unchanged) - count)
+        return count
+
     def _cap(self, group, capacity):
         """Constrain circular line depth via starts and ends, including full wraps."""
         total = sum(self.lengths[s] for s in group)
@@ -297,10 +305,10 @@ class _Ring:
         return result
 
 
-def _retain(solutions, score, candidate):
-    """Keep at most eight best solutions separated by sixteen active colors."""
+def _retain(solutions, score, candidate, separation=16):
+    """Keep at most eight high-scoring assignments separated by active colors."""
     close = [(v, c) for v, c in solutions
-             if sum(c[s] != x for s, x in candidate.items()) < 16]
+             if sum(c[s] != x for s, x in candidate.items()) < separation]
     if any(v >= score for v, _ in close):
         return
     for other in close:
@@ -314,7 +322,7 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
           anchors: dict[tuple[str, int], float], limits: dict[str, float],
           untraced: dict[str, float], targets: set[str], *, cost: float, calibrated: bool,
           objective: str, workers: int, time_limit_s: float, random_seed: int,
-          lns: bool = True, telemetry=None, target_frames=None) -> list[Coloring]:
+          lns: bool = True, telemetry=None, target_frames=None, diversify=False) -> list[Coloring]:
     """Search over contested sections, then repair neighborhoods of costly sets."""
     start = perf_counter()
     solutions = []
@@ -343,13 +351,14 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
 
     deadline = start + time_limit_s
 
-    def run(colors, stop, domains=None):
+    def run(colors, stop, domains=None, distance=0):
         """Build a bounded coloring model and retain its best diverse assignments."""
         begin = perf_counter()
         moving = _contested(ref_state, windows, targets) if domains is None else domains
         ring = _Ring(cp, ref_state, colors, moving, domains)
         stats = dict(solution_count=0, first_feasible_s=None, objective_value=None,
-                     best_bound=None, solve_s=0.0, moving=len(moving))
+                     best_bound=None, solve_s=0.0, moving=len(moving),
+                     minimum_changes=ring.require_distance(distance) if distance else 0)
 
         def report(status):
             """Record construction failures as well as completed solver calls."""
@@ -381,7 +390,8 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
                 candidate = colors.copy()
                 for sel, row in ring.x.items():
                     candidate[sel] = next(c for c, x in row.items() if self.value(x))
-                _retain(solutions, self.objective_value, candidate)
+                _retain(solutions, self.objective_value, candidate,
+                        separation=min(16, stats["minimum_changes"] or 16))
 
         solver = cp.CpSolver()
         solver.parameters.random_seed = random_seed % 2_147_483_647
@@ -421,6 +431,7 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
 
         rng = random.Random(random_seed)
         previous = None
+        attempt = 0
         while deadline - perf_counter() >= 1:
             best = solutions[0][1] if solutions else seed
             if best != previous:
@@ -442,5 +453,8 @@ def solve(ref_state: ReferenceState, windows: list[TrgWindow], seed: Coloring,
                 alternatives = {rng.randrange(0, CACHE_SETS, stride) for _ in range(8)}
                 alternatives.update(best[rng.choice(moving)] for _ in range(4))
                 domains[sel] = sorted({best[sel], seed[sel]} | alternatives)
-            run(best, deadline, domains)
+            # Keep ordinary repair interleaved with excursions beyond the retention radius.
+            distances = (16, 0, 32, 0, 64, 0)
+            run(best, deadline, domains, distances[attempt % len(distances)] if diversify else 0)
+            attempt += 1
     return finish()
