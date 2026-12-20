@@ -262,3 +262,79 @@ LAYOUT_API int layout_belady(const uint32_t *lines, size_t count, size_t prefix,
     return -1;
   }
 }
+
+/// @brief Replay a cold tagged predictor with two-bit direction counters.
+/// @param events Triples of source PC, destination (zero for fall-through), and kind.
+/// @param count Number of dynamic branches.
+/// @param sets Power-of-two set count.
+/// @param ways Entries per set, in most-recent-first order.
+/// @param shift Low source bits omitted from the index.
+/// @param fold Optional high PC shift for XOR indexing, zero disables folding.
+/// @param kinds Bit mask of branch classes to include.
+/// @param reach Exclusive distance limit between fetch groups in bytes, or zero for unlimited.
+/// @param[out] out Branches, taken, cold/conflict misses, evictions, direction errors, target errors, long taken.
+/// @return Zero on success, positive for invalid parameters, negative on allocation failure.
+LAYOUT_API int layout_predict_v1(const uint32_t *events, size_t count,
+                                 unsigned sets, unsigned ways, unsigned shift,
+                                 unsigned fold, unsigned kinds, unsigned reach,
+                                 uint64_t *out) noexcept {
+  if (!sets || sets > 65536 || (sets & (sets - 1)) || !ways || ways > 16 ||
+      shift >= 32 || fold >= 32 || !kinds || kinds > 15)
+    return 1;
+  struct Entry {
+    uint32_t pc = 0;
+    uint32_t target = 0;
+    unsigned counter = 0;
+  };
+  try {
+    std::vector<Entry> table(sets * ways);
+    std::fill_n(out, 7, 0);
+    for (size_t i = 0; i < count; ++i, events += 3) {
+      const auto pc = events[0], target = events[1], kind = events[2];
+      if (!pc || kind > 3)
+        return 1;
+      if (!(kinds & (1u << kind)))
+        continue;
+      ++out[0];
+      out[1] += target != 0;
+      const auto from = pc & ~7u;
+      const auto to = target & ~7u;
+      if (target && reach && (from > to ? from - to : to - from) >= reach) {
+        ++out[6];
+        continue;
+      }
+      const auto index = ((pc >> shift) ^ (fold ? pc >> fold : 0)) & (sets - 1);
+      auto *set = table.data() + index * ways;
+      unsigned slot = 0;
+      while (slot < ways && set[slot].pc != pc)
+        ++slot;
+      Entry entry;
+      if (slot == ways) {
+        if (!target)
+          continue;
+        ++out[2];
+        slot = ways - 1;
+        out[3] += set[slot].pc != 0;
+        entry = {pc, target, 2};
+      } else {
+        entry = set[slot];
+        const bool predict = entry.counter >= 2;
+        out[4] += predict != (target != 0);
+        out[5] += predict && target && target != entry.target;
+        if (target) {
+          entry.target = target;
+          if (entry.counter < 3)
+            ++entry.counter;
+        } else if (entry.counter) {
+          --entry.counter;
+        }
+      }
+      for (; slot; --slot)
+        set[slot] = set[slot - 1];
+      set[0] = entry;
+    }
+    return 0;
+  } catch (...) {
+    return -1;
+  }
+}

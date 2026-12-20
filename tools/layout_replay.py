@@ -1,12 +1,19 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Single-pass two-way flash replay over compact trace windows."""
+"""Flash cache replay and optional branch reconstruction from compact trace windows."""
 
 from __future__ import annotations
 
 from array import array
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
+import hashlib
+import re
 import struct
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import numpy as np
 
 import layout_model as lm
 import layout_native
@@ -219,3 +226,160 @@ def replay_python(
         warmup_lines=warm,
     )
     return result, crossings, distance
+
+
+CONDITIONAL, JUMP, CALL, INDIRECT = range(4)
+_MAX_BRANCH_EVENTS = 10_000_000
+_INSTRUCTION = re.compile(r"^\s*([0-9a-f]+):\s+([0-9a-f]{4})( [0-9a-f]{4})?\s+([\w.]+)\s+(.*)$")
+_CONDITIONAL = re.compile(r"b(eq|ne|cs|cc|hs|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|cbn?z")
+
+
+def _branch_sites(text):
+    """Decode the supported Thumb control transfers in GNU objdump output."""
+    for line in text.splitlines():
+        match = _INSTRUCTION.match(line)
+        if not match:
+            continue
+        address, _, wide, opcode, operands = match.groups()
+        op = opcode.split(".")[0]
+        if _CONDITIONAL.fullmatch(op):
+            kind = CONDITIONAL
+        elif op == "b":
+            kind = JUMP
+        elif op == "bl":
+            kind = CALL
+        elif (op in ("bx", "blx", "tbh", "tbb")
+              or (op in ("pop", "ldm", "ldmia", "ldmdb") and re.search(r"\bpc\b", operands))
+              or (op in ("ldr", "mov") and operands.startswith("pc,"))):
+            kind = INDIRECT
+        else:
+            continue
+        target = 0
+        if kind != INDIRECT:
+            target = int(operands.split("<")[0].split(",")[-1].split()[0], 16)
+        yield int(address, 16), 4 if wide else 2, kind, target
+
+
+@dataclass
+class BranchWindow:
+    """Selector-relative executed edges and counts of excluded transfers."""
+
+    selectors: tuple[str, ...]
+    sizes: np.ndarray
+    source: np.ndarray
+    offset: np.ndarray
+    dest: np.ndarray
+    dest_offset: np.ndarray
+    taken: np.ndarray
+    kind: np.ndarray
+    excluded: int
+
+    def events(self, placement):
+        """Remap both endpoints without changing branch order or outcomes."""
+        import numpy as np
+
+        spans = [placement[s] for s in self.selectors]
+        if any(size != expected or addr % 2 or region_for_address(addr) != "FLASH"
+               or region_for_address(addr + size - 1) != "FLASH"
+               for (addr, size), expected in zip(spans, self.sizes, strict=True)):
+            raise ValueError("invalid relocated span")
+        bases = np.asarray([a for a, _ in spans], dtype=np.uint32)
+        rows = np.empty((len(self.kind), 3), dtype=np.uint32)
+        rows[:, 0] = bases[self.source] + self.offset
+        rows[:, 1] = np.where(self.taken, bases[self.dest] + self.dest_offset, 0)
+        rows[:, 2] = self.kind
+        return rows
+
+
+class BranchProgram:
+    """Index statically decoded branch sites by shipping PC."""
+
+    def __init__(self, placement, sites):
+        import numpy as np
+
+        self.placement = placement
+        table = np.asarray(list(sites), dtype=np.uint32)
+        if not table.size:
+            raise ValueError("no branch sites decoded")
+        self.pc, self.width, self.kind, self.target = table.T.copy()
+        if np.any(self.pc[1:] <= self.pc[:-1]):
+            raise ValueError("branch sites must be in increasing PC order")
+
+    @classmethod
+    def load(cls, elf, manifest, tools):
+        """Require the original ELF bytes for all flash spans in the manifest."""
+        import armv7m_trace as at
+        import hot_layout as hl
+
+        (base, data), = [(a, data) for name, a, data in at._read_alloc_progbits(elf.read_bytes())
+                         if name == hl.FLASH_OUTPUT]
+        placement = {}
+        for span in at.SelectorAddressMap.from_manifest(manifest).ranges:
+            if span.selector.startswith("itcm:"):
+                continue
+            blob = data[span.start - base:span.end - base]
+            if span.start < base or span.end > base + len(data) or hashlib.sha256(blob).hexdigest() != span.sha256:
+                raise ValueError(f"ELF mismatch for {span.selector}")
+            placement[span.selector] = span.start, span.end - span.start
+        text = tools.run([tools.objdump, "-d", "-j", hl.FLASH_OUTPUT, str(elf)])
+        return cls(placement, _branch_sites(text))
+
+    def window(self, selectors, runs):
+        """Recover outcomes inside merged runs and at repeated block boundaries."""
+        import numpy as np
+
+        if not len(runs) or len(runs) % 4:
+            raise ValueError("invalid compact runs")
+        raw = np.asarray(runs, dtype=np.uint32).reshape(-1, 4)
+        sid, off, length, repeat = raw.T
+        if any(s not in self.placement for s in selectors):
+            raise ValueError("expected flash-only selectors from the source image")
+        spans = [self.placement[s] for s in selectors]
+        if not spans:
+            raise ValueError("missing trace selectors")
+        bases, sizes = np.asarray(spans, dtype=np.uint32).T
+        if (sid.max() >= len(bases) or not length.all() or not repeat.all()
+                or ((off | length) & 1).any() or np.any(off.astype(np.uint64) + length > sizes[sid])):
+            raise ValueError("invalid compact span")
+        start = bases[sid] + off
+        end = start + length
+        first = np.searchsorted(self.pc, start)
+        count = np.searchsorted(self.pc, end) - first
+        # A repeat's successor is the same run until its last iteration.
+        total = count * repeat
+        if np.any(total > _MAX_BRANCH_EVENTS) or total.sum() > _MAX_BRANCH_EVENTS:
+            raise ValueError("branch window exceeds the event limit")
+        run = np.repeat(np.arange(len(raw)), total)
+        pos = np.arange(len(run)) - (np.cumsum(total) - total)[run]
+        site = first[run] + pos % count[run]
+        successor = run + (pos == total[run] - 1)
+        end_pc = self.pc[site] + self.width[site]
+        if np.any(end_pc > end[run]):
+            raise ValueError("trace cuts a branch instruction")
+        boundary = end_pc == end[run]
+        valid = successor < len(raw)
+        successor = np.minimum(successor, len(raw) - 1)
+        kind = self.kind[site]
+        target = self.target[site]
+        taken = boundary & valid & (start[successor] != end_pc)
+        # Direct targets can be checked against the ELF. Indirect targets
+        # are inferred from the next flash block and can omit ITCM detours.
+        known = np.where(taken, (kind == INDIRECT) | (target == start[successor]),
+                         (kind == CONDITIONAL) & (target != end_pc) & (~boundary | valid))
+        src = sid[run[known]]
+        dst = successor[known]
+        return BranchWindow(tuple(selectors), sizes, src, self.pc[site[known]] - bases[src],
+                            sid[dst], off[dst], taken[known], kind[known], int((~known).sum()))
+
+
+def compare_branches(window, placements, configs):
+    """Evaluate independent placements against the first placement in each model."""
+    results = []
+    for index, placement in enumerate(placements):
+        events = window.events(_trace_placement(window.selectors, placement))
+        stats = [layout_native.predict_branches(events, config) for config in configs]
+        if not index:
+            baseline = stats
+        results.append([dict(**asdict(stat), errors=stat.errors, delta_errors=stat.errors - ref.errors)
+                        for stat, ref in zip(stats, baseline, strict=True)])
+    return results

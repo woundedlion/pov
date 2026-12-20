@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 from array import array
 import ctypes as ct
+from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
 import logging
@@ -202,6 +203,66 @@ def belady_hits(lines, warmup_lines=(), capacity=lm.FULL_CACHE_LINES):
 def belady(lines, warmup_lines=(), capacity=lm.FULL_CACHE_LINES):
     """Return the measured fully associative optimal refill count."""
     return _optimal(lines, warmup_lines, capacity).count(0)
+
+
+@dataclass(frozen=True)
+class Predictor:
+    """Experimental PC indexing, associativity and branch class mask.
+
+    The default approximates the short taken conditional chains on a Teensy
+    4.0. Fully associative LRU and two-bit counters are hypotheses. Mask bits
+    are conditional, jump, call and indirect in increasing order. Reach is the
+    exclusive distance between aligned 8-byte fetch groups, zero for unlimited.
+    """
+
+    sets: int = 1
+    ways: int = 16
+    shift: int = 1
+    fold: int = 0
+    kinds: int = 1
+    reach: int = 4096
+
+
+@dataclass(frozen=True)
+class BranchStats:
+    """Counts for a cold frame. Evictions are included in misses."""
+
+    branches: int
+    taken: int
+    misses: int
+    evictions: int
+    direction_errors: int
+    target_errors: int
+    long_taken: int
+
+    @property
+    def errors(self):
+        """Count failed dynamic predictions including out-of-range transfers."""
+        return self.misses + self.direction_errors + self.target_errors + self.long_taken
+
+
+def predict_branches(events, config=Predictor()):
+    """Run a cold predictor over (source, taken destination or zero, kind) rows."""
+    import numpy as np
+
+    if (events.dtype != np.uint32 or events.ndim != 2 or events.shape[1] != 3
+            or not events.flags.c_contiguous or not events.flags.aligned):
+        raise ValueError("expected contiguous triples of uint32")
+    args = (config.sets, config.ways, config.shift, config.fold, config.kinds, config.reach)
+    if any(type(v) is not int or not 0 <= v < 2**32 for v in args):
+        raise ValueError("invalid predictor parameter")
+    try:
+        fn = _backend().layout_predict_v1
+    except AttributeError as exc:
+        raise RuntimeError("rebuild HS_LAYOUT_NATIVE with branch support") from exc
+    fn.argtypes = [ct.c_void_p, ct.c_size_t, *([_U32] * 6), ct.POINTER(_U64)]
+    counts = (_U64 * 7)()
+    status = fn(events.ctypes.data, len(events), *args, counts)
+    if status < 0:
+        raise MemoryError("predictor allocation failed")
+    if status:
+        raise ValueError("invalid branch stream or geometry")
+    return BranchStats(*counts)
 
 
 def build(output: Path) -> None:

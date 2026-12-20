@@ -6,20 +6,30 @@ The moves JSON is an array of independent proposals relative to the incumbent.
 Each object has kind (single, swap or cascade), changes mapping moved selectors
 to [address, size], nonnegative packing_ms and certified=true from the packer.
 A sampled full-replay audit leaves exact parity unverified for the skipped moves.
+
+The separate branches command compares candidate manifests using NumPy and
+HS_LAYOUT_NATIVE. Results are indexed by placement (shipping first), then
+predictor. The simulations assume an unchanged path in relocated code.
 """
 
 from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
+import gzip
 import hashlib
 import json
 import math
 from pathlib import Path
+import re
+import sys
 from statistics import median
 from time import perf_counter
 
+import armv7m_trace as at
+import hot_layout as hl
+import layout_native
 import layout_index as li
 import layout_model as lm
 import layout_pipeline as lp
@@ -270,9 +280,104 @@ def benchmark(live, moves, *, crossover=512, audit_stride=1):
     }
 
 
+def _trace_image(path):
+    """Read the standard trace header without decoding millions of spans."""
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rb") as file:
+        header = file.read(256)
+    match = re.match(rb'^\{"schema":1,"diagnostic_image_sha256":"([a-f0-9]{64})",', header)
+    return match[1].decode() if match else at.read_trace_json(path)["diagnostic_image_sha256"]
+
+
+def _branch_windows(workloads, cache, image, targets_only):
+    """Read certified ordered windows from the corresponding trace image."""
+    for work in workloads:
+        if not work.trace_path or _trace_image(work.trace_path) != image:
+            raise ValueError(f"{work.workload_id}: trace image mismatch")
+        meta = ls._ensure_compact_trace(work.trace_path, cache)
+        if (meta.workload_id != work.workload_id or meta.trace_source != "armv7em_emulator"
+                or meta.evidence_level != "ordered" or not meta.device_validated
+                or not meta.control_flow_matched or not meta.render_output_matched
+                or meta.unknowns or meta.simulator_self_check_only):
+            raise ValueError(f"{work.workload_id}: expected certified ordered emulator trace")
+        if work.warmup_lines or work.warmup_runs or work.warmup_path:
+            raise ValueError("branch replay supports cold windows only")
+        if len({w.frame for w in meta.windows}) != len(meta.windows):
+            raise ValueError("duplicate branch window")
+        if not meta.windows or any(w.anchor_us is None for w in meta.windows):
+            raise ValueError(f"{work.workload_id}: missing frame anchors")
+        if max(w.anchor_us for w in meta.windows) != work.anchor_peak_us:
+            raise ValueError(f"{work.workload_id}: missing peak")
+        for window in meta.windows:
+            target = window.anchor_us == work.anchor_peak_us
+            if target or not targets_only:
+                yield work, meta, window, target
+
+
+def benchmark_branches(elf, manifest, candidates, tools, trace_index, cache, configs, *, effects=(), targets_only=False):
+    """Measure address-sensitive predictor changes without modifying search scores."""
+    image = hashlib.sha256(elf.read_bytes()).hexdigest()
+    program = layout_replay.BranchProgram.load(elf, at.read_trace_json(manifest), tools)
+    paths = [manifest, *candidates]
+    placements = [program.placement]
+    for path in candidates:
+        candidate = at.read_trace_json(path)
+        at.SelectorAddressMap.from_manifest(candidate)
+        placements.append(lm.placement_from_manifest(candidate))
+    workloads = lp._load_workloads_from_path(trace_index)
+    if effects:
+        workloads = [w for w in workloads if w.effect in effects]
+        if set(effects) != {w.effect for w in workloads}:
+            raise ValueError("unknown effect")
+    if not workloads or not configs:
+        raise ValueError("expected workloads and predictors")
+    frames = []
+    for work, meta, frame, target in _branch_windows(workloads, cache, image, targets_only):
+        runs = ls._load_compact_window_runs(meta, frame)
+        window = program.window(meta.selectors, runs)
+        frames.append(dict(workload=work.workload_id, effect=work.effect, frame=frame.frame,
+                           original_target=target, anchor_us=frame.anchor_us,
+                           decoded=len(window.kind), excluded=window.excluded,
+                           results=layout_replay.compare_branches(window, placements, configs)))
+    return dict(schema=1, diagnostic_only=True, elf_sha256=image, native_sha256=layout_native.build_digest(),
+                trace_index_sha256=hashlib.sha256(trace_index.read_bytes()).hexdigest(),
+                placements=[dict(path=str(p), sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for p in paths],
+                predictors=[asdict(c) for c in configs], frames=frames)
+
+
+def _branch_main(argv):
+    """Compare a shipping ELF and candidate placements with NumPy and HS_LAYOUT_NATIVE.
+
+    Report experimental counts per frame, placement and predictor. Each JSON
+    predictor may specify sets, ways, shift, fold, kinds and reach. Defaults
+    test short conditional branches. No cycle conversion or acceptance gate.
+    """
+    parser = argparse.ArgumentParser(prog="layout_index_bench.py branches", description=_branch_main.__doc__)
+    parser.add_argument("--elf", required=True, type=Path)
+    parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--candidate", required=True, action="append", type=Path)
+    parser.add_argument("--compiler", required=True)
+    parser.add_argument("--trace-index", required=True, type=Path)
+    parser.add_argument("--cache", required=True, type=Path)
+    parser.add_argument("--predictors", type=Path, help="JSON array of Predictor options")
+    parser.add_argument("--targets-only", action="store_true")
+    parser.add_argument("--effect", action="append")
+    parser.add_argument("--report", required=True, type=Path)
+    args = parser.parse_args(argv)
+    configs = ([layout_native.Predictor(**c) for c in json.loads(args.predictors.read_text(encoding="utf-8-sig"))]
+               if args.predictors else [layout_native.Predictor()])
+    report = benchmark_branches(
+        args.elf, args.manifest, args.candidate, hl.Toolchain.beside(args.compiler),
+        args.trace_index, args.cache, configs, effects=args.effect, targets_only=args.targets_only,
+    )
+    ls._atomic_write_json_search(args.report, report)
+
+
 def main():
     """Write a reproducible indexed replay timing and parity report."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] == ["branches"]:
+        return _branch_main(sys.argv[2:])
+    parser = argparse.ArgumentParser(description=__doc__, epilog="See branches --help for branch replay.")
     parser.add_argument("--live-run", type=Path, required=True)
     parser.add_argument("--moves", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
