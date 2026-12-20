@@ -129,7 +129,7 @@ class PopulationTests(unittest.TestCase):
                     layout_cpsat, "solve", side_effect=lambda *a, **kw: [a[2]]) as solve:
                 run = _fixture() | dict(solver="cpsat", search_variant=variant)
                 ls.run_seeded_local_search(**run, budgets=ls.SearchBudgets(max_candidates=1))
-                self.assertEqual(solve.called, variant not in ("seed", "lahc", "population"))
+                self.assertEqual(solve.called, variant not in ("seed", "lahc", "population", "population-exact"))
                 if solve.called:
                     self.assertEqual(solve.call_args.kwargs["lns"],
                                      variant not in ("global", "global-lahc"))
