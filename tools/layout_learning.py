@@ -1,0 +1,236 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Learn hardware minus replay gain from pre-flash features, in microseconds.
+
+Rows compare matching frames against one control. An optional placement key
+identifies the code executed by an effect even when other parts of a HEX vary.
+Eligibility and measured gain must stay outside the feature dictionary.
+"""
+
+from collections import Counter, defaultdict
+import math
+import random
+
+import numpy as np
+
+
+def acquisition(gain_us, uncertainty_us, best_us=0):
+    """Gaussian expected improvement of corrected gain over the incumbent."""
+    if not all(map(math.isfinite, (gain_us, uncertainty_us, best_us))) or uncertainty_us < 0:
+        raise ValueError("invalid acquisition inputs")
+    delta = gain_us - best_us
+    if uncertainty_us == 0:
+        return max(0.0, delta)
+    z = delta / uncertainty_us
+    cdf = 0.5 * math.erfc(-z / math.sqrt(2))
+    density = math.exp(-0.5 * z * z) / math.sqrt(2 * math.pi)
+    return max(0.0, delta * cdf + uncertainty_us * density)
+
+
+def _placement(row):
+    return row["effect"], row.get("placement") or row["hex"]
+
+
+def _validate(rows):
+    placements = {}
+    for row in rows:
+        key = row["hex"], row["effect"]
+        if not all(key) or placements.setdefault(key, _placement(row)) != _placement(row):
+            raise ValueError("expected one placement per image and effect")
+        if {"actual_gain_us", "eligible", "measured_gain_us"}.intersection(row["features"]):
+            raise ValueError("measurement used as a prediction feature")
+        if not all(map(math.isfinite, (row["actual_gain_us"], row["replay_gain_us"],
+                                       *row["features"].values()))):
+            raise ValueError("nonfinite training data")
+
+
+def _weights(rows):
+    # One unit per executed placement, split between frames then repeats.
+    keys = [(_placement(row), row["frame"]) for row in rows]
+    repeats = Counter(keys)
+    frames = Counter(placement for placement, _ in repeats)
+    return np.array([1.0 / (frames[key[0]] * repeats[key]) for key in keys])
+
+
+class ResidualModel:
+    """Bayesian ridge with a zero-mean prior and bounded extrapolation."""
+
+    def __init__(self, rows):
+        self.names = sorted({key for row in rows for key in row["features"]})
+        self.weights = None
+        if not rows:
+            return
+        x = np.array([[r["features"].get(k, 0.0) for k in self.names] for r in rows], dtype=float)
+        y = np.array([r["actual_gain_us"] - r["replay_gain_us"] for r in rows], dtype=float)
+        w = _weights(rows)
+        self.center = np.average(x, axis=0, weights=w)
+        dev = np.sqrt(np.average((x - self.center) ** 2, axis=0, weights=w))
+        self.scale = np.where(dev > 1e-9, dev, 1.0)
+        z = (x - self.center) / self.scale
+        self.low = np.maximum(-3, z.min(axis=0))
+        self.high = np.minimum(3, z.max(axis=0))
+        design = np.column_stack((np.ones(len(rows)), np.clip(z, self.low, self.high)))
+
+        # Limit the influence of outlier losses from large global movements.
+        order = np.argsort(np.abs(y))
+        median = abs(y[order[np.searchsorted(np.cumsum(w[order]), w.sum() / 2)]])
+        self.limit = max(1.0, 5 * median)
+        y = np.clip(y, -self.limit, self.limit)
+        weighted = design.T * w
+        gram = weighted @ design
+        self.covariance = np.linalg.inv(gram + 6 * np.eye(len(gram)))
+        self.weights = self.covariance @ (weighted @ y)
+        effective = np.trace(gram @ self.covariance)
+        error = np.dot(w, (design @ self.weights - y) ** 2)
+        self.noise = math.sqrt(max(1.0, error / max(1, w.sum() - effective)))
+
+    def predict(self, features):
+        """Return gain correction and posterior predictive standard deviation."""
+        if not all(map(math.isfinite, features.values())):
+            raise ValueError("nonfinite prediction features")
+        if self.weights is None:
+            return 0.0, 0.0
+        x = np.array([features.get(k, 0.0) for k in self.names])
+        z = (x - self.center) / self.scale
+        bounded = np.clip(z, self.low, self.high)
+        vector = np.append(1.0, bounded)
+        correction = np.clip(vector @ self.weights, -self.limit, self.limit)
+        # Increase uncertainty outside training support without rewarding
+        # arbitrarily large moves or counting correlated features as trials.
+        novelty = min(1.0, float(np.max(abs(z - bounded), initial=0)))
+        leverage = vector @ self.covariance @ vector
+        return float(correction), self.noise * math.sqrt(1 + leverage + novelty)
+
+
+def fit(rows):
+    """Include unsafe outcomes so that training retains expensive regressions."""
+    rows = list(rows)
+    _validate(rows)
+    return ResidualModel(rows)
+
+
+def _without_images(rows, images):
+    # Hold out aliases even if a different HEX contains the same placement.
+    held = {_placement(row) for row in rows if row["hex"] in images}
+    return [row for row in rows if _placement(row) not in held]
+
+
+def _metrics(errors):
+    if not errors:
+        return dict(tested_rows=0, replay_mae_us=None, corrected_mae_us=None,
+                    improvement_pct=None, passes_30pct=False, coverage_1sigma=None, coverage_2sigma=None)
+    measurements = [error for _, error in errors]
+    weights = _weights([row for row, _ in errors])
+    replay, corrected, within_one, within_two = np.average(measurements, axis=0, weights=weights).tolist()
+    return dict(tested_rows=len(errors), replay_mae_us=replay, corrected_mae_us=corrected,
+                improvement_pct=100 * (1 - corrected / replay) if replay else None,
+                coverage_1sigma=within_one, coverage_2sigma=within_two,
+                passes_30pct=replay > 0 and corrected <= 0.7 * replay)
+
+
+def _validation(rows, key):
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row[key]].append(row)
+    errors = []
+    folds = []
+    for name, test in sorted(groups.items()):
+        if key == "hex":
+            train = _without_images(rows, {name})
+        else:
+            train = [row for row in rows if row[key] != name]
+        fold = []
+        if train:
+            model = ResidualModel(train)
+            for row in test:
+                correction, sigma = model.predict(row["features"])
+                residual = row["actual_gain_us"] - row["replay_gain_us"]
+                error = abs(residual - correction)
+                fold.append((row, (abs(residual), error, error <= sigma, error <= 2 * sigma)))
+        folds.append(dict(group=name, train_rows=len(train), rows=len(test), **_metrics(fold)))
+        errors.extend(fold)
+    target = _metrics([(row, error) for row, error in errors if row["target"]])
+    return dict(groups=len(groups), rows=len(rows), folds=folds, target=target, **_metrics(errors))
+
+
+def _random_best(rewards, budget):
+    # Probability that sorted item i is the maximum of a sample without replacement.
+    count = math.comb(len(rewards), budget)
+    return math.fsum(value * (math.comb(i, budget - 1) / count)
+                     for i, value in enumerate(sorted(rewards)))
+
+
+def _selection(rows, seed, budget):
+    pools = defaultdict(lambda: defaultdict(list))
+    unsafe = set()
+    for row in rows:
+        pool = row["effect"], row.get("campaign", "")
+        if not row["eligible"]:
+            unsafe.add((pool, _placement(row)))
+        if row["target"]:
+            pools[pool][_placement(row)].append(row)
+
+    rng = random.Random(seed)
+    details = []
+    for (effect, campaign), candidates in sorted(pools.items()):
+        if len(candidates) <= budget:
+            continue
+        frames = set.intersection(*({row["frame"] for row in group} for group in candidates.values()))
+        if not frames:
+            continue
+        # Fit once without any rival's outcomes, including non-target frames.
+        images = {row["hex"] for group in candidates.values() for row in group}
+        train = _without_images(rows, images)
+        if not train:
+            continue
+        model = ResidualModel(train)
+        scores = []
+        for placement, group in sorted(candidates.items()):
+            targets = [row for row in group if row["frame"] in frames]
+            predictions = []
+            for row in targets:
+                correction, sigma = model.predict(row["features"])
+                predictions.append(acquisition(row["replay_gain_us"] + correction, sigma))
+            replay = min(row["replay_gain_us"] for row in targets)
+            reward = max(0.0, min(row["actual_gain_us"] for row in targets))
+            if ((effect, campaign), placement) in unsafe:
+                reward = 0.0
+            scores.append(dict(placement=placement[1], replay=replay, learned=min(predictions),
+                               reward=reward))
+        rng.shuffle(scores)  # Shared tie breaking, independent of observed gains.
+        report = dict(effect=effect, campaign=campaign, candidates=len(scores), train_rows=len(train),
+                      random_pick_us=_random_best([score["reward"] for score in scores], budget))
+        for method in ("replay", "learned"):
+            selected = sorted(scores, key=lambda score: score[method], reverse=True)[:budget]
+            report[method + "_placements"] = [score["placement"] for score in selected]
+            report[method + "_pick_us"] = max(score["reward"] for score in selected)
+        details.append(report)
+
+    means = {key: math.fsum(row[key] for row in details) / len(details) if details else None
+             for key in ("random_pick_us", "replay_pick_us", "learned_pick_us")}
+    better = bool(details) and means["learned_pick_us"] > max(means["random_pick_us"], means["replay_pick_us"])
+    return dict(pools=len(details), budget=budget, beats_both=better, details=details, **means)
+
+
+def evaluate(rows, seed=1, budget=1):
+    """Compare placement-weighted errors and equal-budget blind batches.
+
+    Each selection trial uses one effect and campaign, one purchase per unique
+    placement, and the worst gain over common target frames and repeats.
+    Unsafe choices consume budget but earn zero. Random reports its exact mean.
+    """
+    if type(budget) is not int or budget < 1:
+        raise ValueError("budget must be a positive integer")
+    rows = list(rows)
+    _validate(rows)
+    if any(type(row[key]) is not bool for row in rows for key in ("target", "eligible")):
+        raise ValueError("target and eligible must be booleans")
+
+    def report(samples):
+        return dict(image=_validation(samples, "hex"), effect=_validation(samples, "effect"),
+                    selection=_selection(samples, seed, budget))
+
+    result = report(rows)
+    private = [row for row in rows if row.get("private")]
+    result["private"] = report(private) if len(private) < len(rows) else result.copy()
+    return result
