@@ -647,6 +647,7 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials):
         selected.append(path.name)
     _write_json(out / "search_report.json", {
         "effect": args.isolate_effect, "shortlist": selected, "trials": trials,
+        "timing_sweep_hex": args.baseline_hex,
         "requires_hardware": True, "stub_group_bytes": group_bytes,
     })
     return 0 if selected else 1
@@ -727,6 +728,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
             raise ValueError("resolve quarantined workloads before isolated search")
         if set(manifest["playlist"]) != {w.effect for w in workloads}:
             raise ValueError("isolated search requires full playlist trace coverage")
+        if args.isolate_effect and args.isolate_effect not in manifest["playlist"]:
+            raise ValueError("isolated effect missing from playlist")
         recipe = spec["incumbent_recipe"]
         if args.measured_private:
             import layout_measured
@@ -744,10 +747,20 @@ def _cmd_search(args: argparse.Namespace) -> int:
                 return 1
             _write_json(args.recipe_out or out_dir / "measured.json", selected)
             return 0
+        measured_frames = None
+        if args.baseline_sweep or args.baseline_hex:
+            import layout_measured
+
+            if not args.baseline_sweep or not args.baseline_hex:
+                raise ValueError("isolated timing anchors need --baseline-sweep and --baseline-hex")
+            if spec.get("hex_sha256") and spec["hex_sha256"] != args.baseline_hex:
+                raise ValueError("timing sweep does not match incumbent HEX")
+            controls = layout_measured.verified_controls(spec, tools, args.baseline_sweep, args.baseline_hex)
+            measured_frames = controls[args.isolate_effect].frames_by_number
         trials = layout_neighborhood.isolated_search(
             ref_state, workloads, recipe, incumbent, args.isolate_effect, model,
             out_dir / "cache" / "compact_traces", limit=budgets.max_candidates,
-            workers=args.workers, seed=seeds[0],
+            workers=args.workers, seed=seeds[0], measured_frames=measured_frames,
         )
         return _write_isolated_trials(args, spec, ref_state, incumbent, trials)
 
@@ -1194,7 +1207,9 @@ def build_parser() -> argparse.ArgumentParser:
     private.add_argument("--isolate-effect", help="Permute only private sections of one effect")
     private.add_argument("--measured-private", type=Path, nargs="+", metavar="DIRECTORY",
                          help="Combine private winners from focused profile.log and recipe.json directories")
-    p_search.add_argument("--baseline-sweep", type=Path, help="Archived paired full sweep for measured search")
+    p_search.add_argument("--baseline-sweep", type=Path,
+                          help="Verified incumbent sweep. With --isolate-effect, update per-frame "
+                               "timings while retaining the original trace peak frames as targets")
     p_search.add_argument("--baseline-hex", help="Control HEX SHA-256 for measured search")
     p_search.set_defaults(handler=_cmd_search)
 

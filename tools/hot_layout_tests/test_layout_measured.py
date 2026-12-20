@@ -5,12 +5,15 @@
 from dataclasses import replace
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_measured as measured
+import layout_neighborhood as neighborhood
+from layout_records import ModelRecord
 from layout_qualify import SlotCapture
 
 
@@ -24,6 +27,47 @@ class MeasuredTests(unittest.TestCase):
         self.recipe = {"schema": 1, "departure": {"intervals": [{"effect": "A"}]}}
         self.expected = {"a": (100, 4), "b": (104, 4), "veneer:c": (108, 8)}
         self.actual = {**self.expected, "a": (104, 4), "b": (100, 4)}
+
+    def test_verified_control_requires_passing_sweep_and_matching_image(self):
+        spec = {"manifest": {"playlist": ["A"]}, "effects": ["A"]}
+        with TemporaryDirectory() as d, patch.object(measured.lq, "verified_sweep") as sweep, \
+                patch.object(measured, "_linked_manifest") as linked:
+            path = Path(d)
+            (path / "full-sweep-com3.log").touch()
+            sweep.return_value = ({"passed": False}, {"A": self.base})
+            with self.assertRaisesRegex(ValueError, "control sweep failed"):
+                measured.verified_controls(spec, None, path, "digest")
+            sweep.return_value = ({"passed": True}, {"A": self.base})
+            linked.return_value = {"playlist": ["B"]}
+            with self.assertRaisesRegex(ValueError, "manifest mismatch"):
+                measured.verified_controls(spec, None, path, "digest")
+            linked.return_value = spec["manifest"]
+            controls = measured.verified_controls(spec, None, path, "digest")
+            self.assertEqual(controls, {"A": self.base})
+            sweep.assert_called_with(path, ["A"], "digest")
+
+    def test_isolated_replay_keeps_original_targets_with_new_timings(self):
+        wl = measured.ls.SearchWorkload("A:s0", "A", anchor_peak_us=59000)
+        windows = [SimpleNamespace(frame=i, anchor_us=v)
+                   for i, v in [(2, 59000), (3, 58900), (4, 59000)]]
+        meta = SimpleNamespace(windows=windows, selectors=())
+        model = ModelRecord("round_robin", True, (1, 1), (1, 1), True)
+        timings = {2: 49000, 3: 58700, 4: 50000}
+
+        def counts(frame, *args, **kwargs):
+            return [(100, 0), (100 if frame == 3 else 0, 0)]
+
+        def score(frames):
+            return neighborhood._private_scores(wl, meta, [{}, {}], model, 1, frames)
+
+        with patch.object(measured.ls, "_load_compact_window_runs", side_effect=lambda m, w: w.frame), \
+                patch.object(neighborhood.layout_replay, "fetch_footprint_counts", side_effect=counts):
+            control, candidate = score(timings)
+            self.assertEqual(control, ([0, 0, 0], 58700))
+            self.assertEqual(candidate, ([75, 75, 75], 58700))
+            self.assertEqual(score(None)[1], ([75, 75, 75], 58925))
+            with self.assertRaisesRegex(ValueError, "missing measured frames"):
+                score({2: 49000, 4: 50000})
 
     def test_target_is_not_clipped_by_runner_up(self):
         row = measured._measurement(self.base, self.trial, 500, 0)

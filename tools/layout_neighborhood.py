@@ -411,7 +411,7 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
             }
 
 
-def _private_scores(wl, meta, layouts, model, workers):
+def _private_scores(wl, meta, layouts, model, workers, measured_frames=None):
     """Preserve the original scoring target and check all captured contenders."""
     seq = model.sequential_refill_cost_us
     nonseq = model.nonsequential_refill_cost_us
@@ -419,6 +419,14 @@ def _private_scores(wl, meta, layouts, model, workers):
     anchors = [ls._workload_anchor_for_window(wl, w) for w in meta.windows]
     if not anchors or max(anchors) != wl.anchor_peak_us:
         raise ValueError(f"{wl.workload_id}: missing original peak")
+    target_frames = {w.frame for w, a in zip(meta.windows, anchors, strict=True)
+                     if a == wl.anchor_peak_us}
+    if measured_frames is not None:
+        missing = {w.frame for w in meta.windows} - measured_frames.keys()
+        if missing:
+            raise ValueError(f"{wl.workload_id}: missing measured frames {sorted(missing)}")
+        anchors = [measured_frames[w.frame] for w in meta.windows]
+    target_us = max(a for w, a in zip(meta.windows, anchors, strict=True) if w.frame in target_frames)
     if wl.warmup_runs or wl.warmup_path or wl.is_transition:
         raise ValueError("isolated search requires standalone traces")
     if wl.warmup_lines:
@@ -444,9 +452,9 @@ def _private_scores(wl, meta, layouts, model, workers):
             for j, values in enumerate(pool.map(predict, scenarios)):
                 for i, value in enumerate(values):
                     peaks[j][i] = max(peaks[j][i], value)
-                    if anchor == wl.anchor_peak_us:
+                    if window.frame in target_frames:
                         targets[j][i] = max(targets[j][i], value)
-    return [([wl.anchor_peak_us - ts[i] for ts in targets], max(ps[i] for ps in peaks))
+    return [([target_us - ts[i] for ts in targets], max(ps[i] for ps in peaks))
             for i in range(width)]
 
 
@@ -521,7 +529,7 @@ def private_evidence(workloads, cache):
 
 
 def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
-                    limit=64, workers=1, seed=1):
+                    limit=64, workers=1, seed=1, measured_frames=None):
     """Screen private permutations against the measured Schema 1 baseline."""
     if recipe.get("schema") != 1 or not recipe.get("departure"):
         raise ValueError("isolated search requires a departure recipe")
@@ -554,8 +562,10 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
     orders.extend((moved, [block]) for moved, block in singles[start:start + limit - len(orders)])
     inputs = {s: placement[s] for s in target_meta.selectors if not s.startswith("itcm:")}
     layouts = [inputs] + [{**inputs, **moved} for moved, _ in orders]
-    scores = _private_scores(wl, target_meta, layouts, model, workers)
+    scores = _private_scores(wl, target_meta, layouts, model, workers, measured_frames)
     ceiling = min(wl.anchor_peak_us, ls._peak_limit(wl, wl.anchor_peak_us, "headroom_value"))
+    if measured_frames is not None:
+        ceiling = min(ceiling, max(measured_frames.values()))
     trials = []
     for (moved, blocks), (gains, peak) in zip(orders, scores[1:], strict=True):
         trials.append(dict(intervals=blocks, target_gain_us=gains[0],

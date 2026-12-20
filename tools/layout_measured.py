@@ -113,18 +113,25 @@ def _combine(ref, recipe, manifest, winners, group):
     return result
 
 
+def verified_controls(spec, tools, baseline, baseline_hex):
+    """Bind board timings to the incumbent ELF, map and playlist."""
+    manifest = spec["manifest"]
+    cert, controls = lq.verified_sweep(baseline, manifest["playlist"], baseline_hex)
+    require(cert["passed"], "control sweep failed")
+    first = min(p for p in baseline.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
+    folder = first.with_name(first.stem + "_image")
+    linked = _linked_manifest(folder, tools, spec["effects"], manifest["playlist"])
+    require(linked == manifest, "baseline manifest mismatch")
+    return controls
+
+
 def select(ref, spec, tools, users, directories, baseline, baseline_hex, *, minimum=0, margin=0):
     """Read only verified captures. A composed result always needs its own full sweep."""
     require(all(math.isfinite(x) and x >= 0 for x in (minimum, margin)), "invalid gain or margin")
     manifest, recipe = spec["manifest"], spec["incumbent_recipe"]
     require(recipe.get("schema") == 1 and recipe.get("departure"), "expected a departure recipe")
     playlist = manifest["playlist"]
-    cert, controls = lq.verified_sweep(baseline, playlist, baseline_hex)
-    require(cert["passed"], "control sweep failed")
-    first = min(p for p in baseline.glob("full-sweep-*.log") if not p.name.endswith(".run.log"))
-    folder = first.with_name(first.stem + "_image")
-    linked = _linked_manifest(folder, tools, spec["effects"], playlist)
-    require(linked == manifest, "baseline manifest mismatch")
+    controls = verified_controls(spec, tools, baseline, baseline_hex)
     group = spec.get("stub_group_bytes", recipe.get("stub_group_bytes", 2_031_616))
     require(type(group) is int and 1 <= group <= 2_031_616, "invalid stub setting")
     expected = lm.placement_from_manifest(manifest)
