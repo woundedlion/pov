@@ -48,13 +48,13 @@ def physical(runs, selectors, layouts):
     """Only continuous spans are sampled so synthetic edges never join distant runs."""
     raw = np.frombuffer(runs, dtype=np.uint32).reshape(-1, 4)
     spans = np.array_split(raw, min(8, len(raw)))
+    bases = [np.array([layout[name][0] for name in selectors], dtype=np.int64) for layout in layouts]
     result = [dict() for _ in layouts]
     for span in spans:
         start = max(0, (len(span) - 1024) // 2)
         sid, off, lengths, weights = span[start:start + 1024].astype(np.int64).T
-        for i, layout in enumerate(layouts):
-            bases = np.array([layout[name][0] for name in selectors], dtype=np.int64)
-            pc = bases[sid] + off
+        for i, base in enumerate(bases):
+            pc = base[sid] + off
             geometry = _geometry(pc, lengths, weights)
             if i == 0:
                 original, before = pc, geometry
@@ -69,10 +69,10 @@ def physical(runs, selectors, layouts):
 
 
 def extract(runs, selectors, layouts, model, program=None):
-    """Exact ordered replay on the full frame, including both fetch stresses."""
+    """Ordered replay with a half-line learning probe and two fetch stresses."""
     features = physical(runs, selectors, layouts)
     policy = model.replacement_policy if model.policy_measured else "lru"
-    for extra in (0, 32, 64):
+    for extra in (0, 16, 32, 64):
         counts = replay.fetch_footprint_counts(runs, selectors, layouts, policy=policy, extra_bytes=extra)
         for row, count in zip(features, counts, strict=True):
             gain = -lm.predict_workload_headroom(
@@ -80,7 +80,7 @@ def extract(runs, selectors, layouts, model, program=None):
                 seq_cost_us=model.sequential_refill_cost_us, nonseq_cost_us=model.nonsequential_refill_cost_us,
             ).predicted_peak_u_us
             if extra:
-                row[f"stress{extra}_gain_us"] = gain
+                row["fetch16_gain_us" if extra == 16 else f"stress{extra}_gain_us"] = gain
             else:
                 row.update(replay_gain_us=gain, seq_saved=counts[0][0] - count[0],
                            other_saved=counts[0][1] - count[1])
@@ -116,33 +116,70 @@ class FeatureCache:
         with closing(sqlite3.connect(path)) as db, db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("CREATE TABLE IF NOT EXISTS features(key TEXT PRIMARY KEY, data TEXT NOT NULL)")
-
-    def frame(self, meta, window, layouts):
-        runs = search._load_compact_window_runs(meta, window)
-        names = meta.selectors
-        views = [replay._trace_placement(names, p) for p in layouts]
-        if any(name.startswith("itcm:") for name in names):
-            raise ValueError("physical replay needs flash-only runs")
-        context = digest((self.version, hashlib.sha256(runs).hexdigest(), names, views[0]))
-        keys = [digest((context, v)) for v in views]
-        values, missing = {}, {}
-        with closing(sqlite3.connect(self.path, timeout=60)) as db, db:
-            for key, view in zip(keys[1:], views[1:], strict=True):
-                cached = db.execute("SELECT data FROM features WHERE key=?", (key,)).fetchone()
-                if cached:
-                    values[key] = json.loads(cached[0])
-                else:
-                    missing[key] = view
-            if missing:
-                computed = extract(runs, names, [views[0], *missing.values()], self.model, self.program)
-                values.update(zip(missing, computed[1:], strict=True))
-                db.executemany("INSERT OR IGNORE INTO features VALUES (?,?)",
-                               ((k, json.dumps(values[k], allow_nan=False)) for k in missing))
-        return [values[k] for k in keys[1:]]
+            db.execute("CREATE TABLE IF NOT EXISTS windows(key TEXT PRIMARY KEY, sha TEXT NOT NULL)")
 
     def compare(self, meta, layouts, frames=None):
         """Return frame -> rows aligned with layouts[1:]. The control is layouts[0]."""
+        from layout_trace_expand import _version
+
+        names = meta.selectors
+        if any(name.startswith("itcm:") for name in names):
+            raise ValueError("physical replay needs flash-only runs")
         windows = [w for w in meta.windows if frames is None or w.frame in frames]
-        with ThreadPoolExecutor(max_workers=self.workers) as pool:
-            results = pool.map(lambda w: self.frame(meta, w, layouts), windows)
-            return dict(zip((w.frame for w in windows), results, strict=True))
+        control = replay._trace_placement(names, layouts[0])
+        views, order = {}, []
+        for layout in layouts[1:]:
+            view = replay._trace_placement(names, layout)
+            key = digest(view)
+            views[key] = view
+            order.append(key)
+        context = digest((self.version, names, control))
+        path = getattr(meta, "runs_bin_path", None)
+        stamp = _version(path) if path else None
+        result, pending, inserts = {}, [], []
+
+        def calculate(job):
+            window, token, runs, missing = job
+            if runs is None:
+                runs = search._load_compact_window_runs(meta, window)
+            batch = [control, *(views[key] for key in missing)]
+            computed = extract(runs, names, batch, self.model, self.program)
+            return token, missing, computed[1:]
+
+        with closing(sqlite3.connect(self.path, timeout=60)) as db, db:
+            stamps = []
+            for window in windows:
+                ref = digest((str(path), stamp, window.byte_offset, window.n_runs)) if stamp else None
+                saved = db.execute("SELECT sha FROM windows WHERE key=?", (ref,)).fetchone() if ref else None
+                runs = None
+                if saved:
+                    content = saved[0]
+                else:
+                    runs = search._load_compact_window_runs(meta, window)
+                    content = hashlib.sha256(runs).hexdigest()
+                    if ref:
+                        stamps.append((ref, content))
+                token = digest((context, content))
+                values, missing = {}, []
+                for key in views:
+                    record = db.execute("SELECT data FROM features WHERE key=?", (token + key,)).fetchone()
+                    if record:
+                        values[key] = json.loads(record[0])
+                    else:
+                        missing.append(key)
+                result[window.frame] = values
+                if missing:
+                    pending.append((window, token, runs, missing))
+            if pending:
+                with ThreadPoolExecutor(max_workers=self.workers) as pool:
+                    for job, (token, missing, computed) in zip(pending, pool.map(calculate, pending), strict=True):
+                        for key, value in zip(missing, computed, strict=True):
+                            result[job[0].frame][key] = value
+                            inserts.append((token + key, json.dumps(value, allow_nan=False)))
+            if path and _version(path) != stamp:
+                raise ValueError(f"trace changed during replay: {path}")
+            if stamps:
+                db.executemany("INSERT OR IGNORE INTO windows VALUES (?,?)", stamps)
+            if inserts:
+                db.executemany("INSERT OR IGNORE INTO features VALUES (?,?)", inserts)
+        return {f: [values[key] for key in order] for f, values in result.items()}

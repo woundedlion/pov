@@ -88,10 +88,19 @@ def fetch_footprint_counts(
     runs = runs_arr
     if extra_bytes:
         runs = array("I", runs_arr)
-        lengths = runs[2::4]
-        if lengths and (not min(lengths) or max(lengths) + extra_bytes > 0xFFFFFFFF):
-            raise ValueError("invalid compact run length")
-        runs[2::4] = array("I", (size + extra_bytes for size in lengths))
+        try:
+            import numpy as np
+        except ImportError:
+            lengths = runs[2::4]
+            if lengths and (not min(lengths) or max(lengths) + extra_bytes > 0xFFFFFFFF):
+                raise ValueError("invalid compact run length")
+            runs[2::4] = array("I", (size + extra_bytes for size in lengths))
+        else:
+            lengths = np.frombuffer(runs, dtype=np.uint32)[2::4]
+            if lengths.size:
+                if not lengths.min() or int(lengths.max()) + extra_bytes > 0xFFFFFFFF:
+                    raise ValueError("invalid compact run length")
+                lengths += extra_bytes
     options = dict(policy=policy, initial_state=initial_state, warmup_lines=warmup_lines, compute_locality=False)
     if layout_native.enabled():
         return layout_native.replay_batch(runs, selectors, resolved, counts_only=True, **options)
