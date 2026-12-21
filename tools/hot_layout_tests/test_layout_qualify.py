@@ -654,6 +654,18 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertIn(("w_target", "reference"), non_alternating_report.order_violations)
         self.assertFalse(non_alternating_report.recommend)
 
+        for orders in ((1, 2), (0, 0)):
+            with self.subTest(orders=orders):
+                ambiguous = lq.evaluate_candidate_against_controls(
+                    policy,
+                    [pair_run(53_500, 50_050, "2", 1), pair_run(53_600, 50_050, "2", 2)],
+                    ledger.as_control_runs(
+                        reference_runs=[pair_run(55_000, 50_000, "1", order) for order in orders]
+                    ),
+                )
+                self.assertIn(("w_target", "reference"), ambiguous.order_violations)
+                self.assertFalse(ambiguous.recommend)
+
         alternating_report = lq.evaluate_candidate_against_controls(
             policy,
             [pair_run(53_500, 50_050, "2", 1), pair_run(53_600, 50_050, "2", 4)],

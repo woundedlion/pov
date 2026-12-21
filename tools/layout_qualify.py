@@ -1424,7 +1424,12 @@ def evaluate_candidate_against_controls(
                     order_alternated = all(
                         cand_first[idx] != cand_first[idx - 1] for idx in range(1, len(cand_first))
                     )
-                    if is_required and policy.repeat_count >= 2 and not order_alternated:
+                if is_required and policy.repeat_count >= 2 and not order_alternated:
+                    ledger_only = all(
+                        ctrl.run_order == 0 and ctrl.scoped_workload_ids
+                        for _, _, ctrl, _ in raw_pairs
+                    )
+                    if not ledger_only:
                         order_violations.append((workload.workload_id, control_name))
             elif len(pairs) == 1:
                 if pairs[0].candidate_run_order != pairs[0].control_run_order:
