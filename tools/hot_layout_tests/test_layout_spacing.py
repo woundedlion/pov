@@ -71,6 +71,36 @@ class GeometryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             spacing.Geometry([], runs())
 
+    def test_cluster_splits_do_not_cancel_across_groups(self):
+        graph = spacing.Geometry("ABCD", array("I", [0, 0, 8, 3, 1, 0, 4, 1,
+                                                    2, 0, 8, 3, 3, 0, 4, 1]))
+        base = dict(A=(0, 8), B=(64, 4), C=(124, 8), D=(192, 4))
+        moved = dict(base, A=(28, 8), C=(96, 8))
+        self.assertEqual(graph.count, 2)
+        self.assertEqual(graph.evaluate(base)["cross_32"], graph.evaluate(moved)["cross_32"])
+        delta = spacing.alignment.changes(graph.aligned(base), graph.aligned(moved))
+        for k in ("entry_8", "entry_32", "split_8", "split_32"):
+            self.assertEqual(delta[k + "_loss"], 3 / 8)
+            self.assertEqual(delta[k + "_gain"], 3 / 8)
+
+    def test_distinct_lines_within_a_cluster_include_run_interiors(self):
+        ring = spacing.RING
+        graph = spacing.Geometry("ABC", array("I", [0, 0, 96, 1, 1, 0, 4, 2, 2, 0, 4, 4]))
+        layout = dict(A=(0, 96), B=(ring + 32, 4), C=(2 * ring + 32, 4))
+        self.assertEqual(graph.count, 1)
+        self.assertAlmostEqual(graph.aligned(layout)["internal_excess"], 1 / 9)
+        self.assertEqual(graph.aligned(dict(layout, C=(ring + 40, 4)))["internal_excess"], 0)
+
+    def test_adjacent_communities_merge_shared_lines_before_pressure(self):
+        ring = spacing.RING
+        graph = spacing.Geometry("ABCD", runs(*([0, 1] * 8 + [2, 3] * 8)))
+        layout = dict(A=(0, 4), B=(ring, 4), C=(4, 4), D=(32, 4))
+        self.assertEqual(graph.count, 2)
+        self.assertEqual(graph.aligned(layout)["joint_excess"], 0)
+        pressure = graph.aligned(dict(layout, C=(2 * ring + 4, 4)))
+        self.assertEqual(pressure["internal_excess"], 0)
+        self.assertAlmostEqual(pressure["joint_excess"], .25)
+
 
 class SpacingStudy(unittest.TestCase):
     def setUp(self):
@@ -106,6 +136,27 @@ class SpacingStudy(unittest.TestCase):
     def test_missing_label_stays_visible(self):
         self.rows.pop()
         self.assertEqual(self.evaluate()["missing_labels"], ["6"])
+
+    def test_predictions_need_no_outcomes_and_ignore_same_effect_training(self):
+        results = self.evaluate()["records"]
+        offered = [dict(features=r["features"]) for r in results["followup"]]
+        scores = spacing.predict("E", offered, results["discovery"])
+        np.testing.assert_array_equal(scores["mixed+alignment"], scores["mixed"])
+
+    def test_forecast_features_reproduce_measured_features(self):
+        result = self.evaluate()["records"]
+        trials = [dict(effect="E", path=s["hex"], placement=s["hex"], moved={"B": s["placement"]["B"]},
+                       target=dict(frames=[5]), predictions=dict(mixed=int(s["hex"]))) for s in self.slots[3:]]
+        with patch.object(spacing.search, "_load_compact_window_runs", return_value=runs(0, 1, 0)):
+            predictions = spacing.forecasts(trials, self.controls, self.metas, result["discovery"])
+            self.assertEqual([r["features"] for r in predictions["E"]],
+                             [r["features"] for r in result["followup"]])
+            trials[0]["target"]["frames"] = [4]
+            with self.assertRaisesRegex(ValueError, "forecast targets"):
+                spacing.forecasts(trials, self.controls, self.metas, result["discovery"])
+            self.metas["E"].windows.append(SimpleNamespace(frame=5))
+            with self.assertRaisesRegex(ValueError, "duplicate target"):
+                spacing.forecasts(trials, self.controls, self.metas, result["discovery"])
 
 
 if __name__ == "__main__":

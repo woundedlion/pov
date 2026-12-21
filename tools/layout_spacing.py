@@ -7,6 +7,7 @@ from statistics import mean, median
 
 import numpy as np
 
+import layout_alignment as alignment
 import layout_model as lm
 import layout_rank as rank
 import layout_search as search
@@ -97,6 +98,7 @@ class Geometry:
                             minlength=self.count**2).reshape(self.count, self.count)
         self.left, self.right = np.nonzero(inter)
         self.between = inter[self.left, self.right]
+        self.alignment = alignment.ClusterAlignment(raw, ids, self.group, inter)
 
         # One record per distinct run entry, including every repetition.
         entry, index = np.unique((ids << 32) | raw[:, 1].astype(np.int64), return_inverse=True)
@@ -121,6 +123,9 @@ class Geometry:
         similar = plain * similarity**2
         self.weights = dict(plain=plain, similar=similar, distinct=plain * (1 - similarity)**2,
                             indirect=similar * (edges[self.u, self.v] == 0))
+
+    def aligned(self, placement):
+        return self.alignment.evaluate(np.array([placement[k][0] for k in self.keys], dtype=np.int64))
 
     def evaluate(self, placement):
         pc = np.array([placement[k][0] for k in self.keys], dtype=np.int64)
@@ -201,7 +206,9 @@ def _design(rows):
     sets = block(["set_alias", "set_gap", "third", "adjacent_overlap"])
     fetch = np.column_stack([phases["mod8"], phases["mod32"]])
     coupled = np.column_stack([fetch, phases["mod8"] * phases["mod32"], sets, sets * phases["mod8"]])
-    return dict(anchor=anchor, transfer=transfer, pressure=pressure, cluster=clusters,
+    splits, occupancy = block(alignment.SPLITS), block(alignment.PRESSURE)
+    return dict(splits=splits, occupancy=occupancy, alignment=np.column_stack([splits, occupancy]),
+                anchor=anchor, transfer=transfer, pressure=pressure, cluster=clusters,
                 plain=plain, embedding=vectors, interactions=interactions, mixed=mixed, sets=sets,
                 phases=np.column_stack(list(phases.values())), fetch=fetch, coupled=coupled, **phases)
 
@@ -215,17 +222,8 @@ def _group(effect, rows):
     return effect, _design(rows), reward, i, j, np.sign(gain[i] - gain[j])
 
 
-def _measure(test, training):
-    effect, design, reward, i, j, direction = test
-    rows = {}
-
-    def score(name, prediction):
-        choices = prediction == prediction.max()
-        accuracy = np.sign(prediction[i] - prediction[j]) * direction
-        rows[name] = dict(accuracy=float((accuracy + 1).mean() / 2),
-                          regret_us=float(reward.max() - reward[choices].mean()))
-
-    score("mixed", design["mixed"].ravel())
+def _predictions(effect, design, training):
+    predictions = {"mixed": design["mixed"].ravel()}
     for key, values in design.items():
         if key == "mixed":
             continue
@@ -238,8 +236,24 @@ def _measure(test, training):
                 gram += (delta.T @ delta) / len(a)
                 rhs += (delta.T @ labels) / len(a)
         prediction = values @ np.linalg.solve(gram, rhs)
-        score(key, prediction)
-        score("mixed+" + key, prediction + design["mixed"].ravel())
+        predictions[key] = prediction
+        predictions["mixed+" + key] = prediction + predictions["mixed"]
+    return predictions
+
+
+def predict(effect, candidates, discovery):
+    """Score an offered set before hardware timings exist. Candidates need only features."""
+    return _predictions(effect, _design(candidates), _cohort(discovery))
+
+
+def _measure(test, training):
+    effect, design, reward, i, j, direction = test
+    rows = {}
+    for name, prediction in _predictions(effect, design, training).items():
+        choices = prediction == prediction.max()
+        accuracy = np.sign(prediction[i] - prediction[j]) * direction
+        rows[name] = dict(accuracy=float((accuracy + 1).mean() / 2),
+                          regret_us=float(reward.max() - reward[choices].mean()))
     return dict(effect=effect, placements=len(reward), pairs=len(i), methods=rows)
 
 
@@ -271,6 +285,52 @@ def compare(discovery, followup, *, unseen=False):
                 pairs=sum(row["pairs"] for row in details), summary=summary, details=details)
 
 
+class TargetGeometry:
+    """Use the same reference, including tied peak frames, before and after capture."""
+
+    def __init__(self, effect, control, meta):
+        peak = max(control["frames"].values())
+        self.goals = {i for i, v in control["frames"].items() if v == peak}
+        windows = [w for w in meta.windows if w.frame in self.goals]
+        if len(windows) != len(self.goals) or {w.frame for w in windows} != self.goals:
+            raise ValueError(f"missing or duplicate target trace for {effect}")
+        self.reference = []
+        for window in windows:
+            graph = Geometry(meta.selectors, search._load_compact_window_runs(meta, window))
+            self.reference.append((graph, graph.evaluate(control["placement"]), graph.aligned(control["placement"])))
+
+    def features(self, candidate, mixed):
+        deltas = []
+        for graph, before, reference in self.reference:
+            delta = {k: v - before[k] for k, v in graph.evaluate(candidate).items()}
+            delta.update(alignment.changes(reference, graph.aligned(candidate)))
+            deltas.append(delta)
+        values = {k: round(mean(delta[k] for delta in deltas), 10) for k in deltas[0]}
+        return dict(values, mixed=mixed)
+
+
+def forecasts(experiments, controls, metas, discovery):
+    """Freeze diagnostic preferences without affecting the selected hardware schedule."""
+    groups = defaultdict(list)
+    for trial in experiments:
+        groups[trial["effect"]].append(trial)
+    result = {}
+    for effect, trials in sorted(groups.items()):
+        geometry = TargetGeometry(effect, controls[effect], metas[effect])
+        offered = []
+        for trial in trials:
+            if set(trial["target"]["frames"]) != geometry.goals:
+                raise ValueError("forecast targets disagree with control")
+            candidate = controls[effect]["placement"] | trial["moved"]
+            values = geometry.features(candidate, trial["predictions"]["mixed"])
+            offered.append(dict(recipe=trial["path"], placement=trial["placement"], features=values))
+        scores = predict(effect, offered, discovery)
+        for i, row in enumerate(offered):
+            row["scores"] = {k: float(v[i]) for k, v in scores.items()}
+        result[effect] = offered
+    return result
+
+
 def _measurements(rows, slots, controls, metas, study):
     sets = {name: set(study[name]) for name in ("discovery", "followup")}
     if not sets["discovery"] or sets["discovery"] & sets["followup"]:
@@ -288,14 +348,7 @@ def _measurements(rows, slots, controls, metas, study):
             grouped[effect][row["placement"]].append(row)
     records = defaultdict(list)
     for effect, rivals in sorted(grouped.items()):
-        control, meta = controls[effect], metas[effect]
-        peak = max(control["frames"].values())
-        goals = {i for i, v in control["frames"].items() if v == peak}
-        graphs = [Geometry(meta.selectors, search._load_compact_window_runs(meta, window))
-                  for window in meta.windows if window.frame in goals]
-        if len(graphs) != len(goals):
-            raise ValueError(f"missing target trace for {effect}")
-        before = [graph.evaluate(control["placement"]) for graph in graphs]
+        geometry = TargetGeometry(effect, controls[effect], metas[effect])
         for placement, observations in sorted(rivals.items()):
             hashes = {r["hex"] for r in observations}
             cohort = "discovery" if hashes <= sets["discovery"] else "followup"
@@ -304,13 +357,10 @@ def _measurements(rows, slots, controls, metas, study):
             repeats = defaultdict(dict)
             for r in observations:
                 repeats[r["log_sha256"]][r["frame"]] = r
-            if any(group.keys() != goals for group in repeats.values()):
+            if any(group.keys() != geometry.goals for group in repeats.values()):
                 raise ValueError("incomplete tied targets")
             candidate = images[observations[0]["hex"]]
-            after = [graph.evaluate(candidate) for graph in graphs]
-            inputs = {k: round(mean(a[k] - b[k] for a, b in zip(after, before, strict=True)), 10)
-                      for k in before[0]}
-            inputs["mixed"] = min(rank.mixed_gain(r["features"]) for r in observations)
+            inputs = geometry.features(candidate, min(rank.mixed_gain(r["features"]) for r in observations))
             gain = median(min(v["actual_gain_us"] for v in group.values()) for group in repeats.values())
             eligible = all(r["eligible"] for r in observations)
             records[cohort].append(dict(effect=effect, images=sorted(hashes), placement=placement,

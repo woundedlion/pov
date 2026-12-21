@@ -239,7 +239,14 @@ def run(args):
             trial["stationary_rechecks"] = peaks.rechecks(risk["forecasts"], trial["effects"])
         result["search_seconds"] = time.monotonic() - started - report["validation_seconds"]
         if args.active:
-            flash._write_json(out / "hardware.json", active.plan(result, controls, args.seed))
+            plan = active.plan(result, controls, args.seed)
+            flash._write_json(out / "hardware.json", plan)
+            if args.spacing_study:
+                forecasts = layout_spacing.forecasts(result["experiments"], controls, metas,
+                                                     study["records"]["discovery"])
+                flash._write_json(out / "spacing_forecasts.json",
+                                  dict(baseline_hex=baseline, schedule_sha256=plan["schedule_sha256"],
+                                       diagnostic_only=True, discovery=protocol["discovery"], forecasts=forecasts))
         flash._write_json(out / "portfolio.json", result)
 
 
