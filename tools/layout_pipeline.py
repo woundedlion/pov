@@ -22,6 +22,7 @@ from typing import Any
 import armv7m_trace as at
 from device_lock_guard import guard
 import flash_layout as fl
+from flash_layout import SHIPPING_BASELINE_RECIPE, _guard_output_path, _load_json
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
@@ -46,7 +47,6 @@ PIPELINE_STAGES: tuple[str, ...] = (
     "qualify_and_recommend",
 )
 
-SHIPPING_BASELINE_RECIPE = TOOLS_DIR / "phantasm_layout.json"
 DEFAULT_MODEL_PATH = TOOLS_DIR / "phantasm_icache_model.json"
 DEFAULT_PORTS: tuple[str, str] = ("COM3", "COM4")
 
@@ -65,15 +65,6 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
 EXIT_BLOCKED = 3
-
-
-def _guard_output_path(path: Path) -> Path:
-    resolved = path.resolve()
-    if resolved == SHIPPING_BASELINE_RECIPE or (
-        resolved.name == "phantasm_layout.json" and resolved.parent.name == "tools"
-    ):
-        raise ValueError(f"refusing to overwrite shipping baseline recipe: {resolved}")
-    return path
 
 
 def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
@@ -95,13 +86,6 @@ def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
             except OSError:
                 pass
         raise
-
-
-def _load_json(path: Path) -> dict[str, Any]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError(f"{path}: expected top-level JSON object")
-    return data
 
 
 def _file_sha256(path: Path) -> str:

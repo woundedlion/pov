@@ -5,8 +5,8 @@
 from collections import defaultdict
 import random
 
-import layout_features as features
 import layout_rank as rank
+from layout_records import json_digest
 
 
 def predictions(windows, predictor, ranker):
@@ -88,10 +88,10 @@ def plan(result, controls, seed):
         jobs[control["serial"]].append(dict(
             effect=effect, port=control["port"], serial=control["serial"], slot=control["slot_index"],
             segment=0, rpm=control["rpm"], kind="focused", predecessor="boot",
-            recipe=trial["path"], placement=trial["placement"], moves_sha256=features.digest(trial["moved"]),
+            recipe=trial["path"], placement=trial["placement"], moves_sha256=json_digest(trial["moved"]),
             policy=trial["policy"], predictions=trial["predictions"], targets=trial["target"]["frames"],
             other_effects=sorted(set(trial["effects"]) - {effect})))
     for serial, batch in jobs.items():
         random.Random(f"{seed}/{serial}").shuffle(batch)
     return dict(baseline_hex=result["baseline_hex"], seed=seed, requires_qualification=True,
-                count=len(seen), jobs=dict(jobs), schedule_sha256=features.digest(jobs))
+                count=len(seen), jobs=dict(jobs), schedule_sha256=json_digest(jobs))

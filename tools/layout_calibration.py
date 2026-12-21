@@ -45,18 +45,13 @@ from layout_model import (
     OBJECTIVES, QUALIFICATION_LIMIT_US, default_allowance_us, identify_replacement_policy_abac,
 )
 from layout_qualify import parse_hardware_capture, slice_interval, verified_sweep
-from layout_records import ModelRecord, record_digest
+from layout_records import ModelRecord, is_sha256, record_digest
 from qualify_phantasm import ROOT, phantasm_playlist, require
 
 FIT_VERSION = 2
 DEFAULT_MODEL = Path(__file__).with_name("phantasm_icache_model.json")
 EMPTY_DIGEST = hashlib.sha256(b"").hexdigest()
 HASHES = ("control_flow_sha256", "output_sha256")
-
-
-def is_sha256(value):
-    """Check canonical SHA-256 spelling."""
-    return isinstance(value, str) and bool(re.fullmatch("[0-9a-f]{64}", value))
 
 
 def finite(value):

@@ -18,12 +18,8 @@ import layout_replay as replay
 import layout_search as search
 
 
-def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-
-
 def projected(selectors, placement):
-    return digest(replay._trace_placement(selectors, placement))
+    return records.json_digest(replay._trace_placement(selectors, placement))
 
 
 def _geometry(starts, lengths, weights):
@@ -121,8 +117,8 @@ class FeatureCache:
         if program is not None:
             for data in (program.pc, program.width, program.kind, program.target):
                 sha.update(data.tobytes())
-            sha.update(digest(program.placement).encode())
-        self.version = digest((sha.hexdigest(), repr(model)))
+            sha.update(records.json_digest(program.placement).encode())
+        self.version = records.json_digest((sha.hexdigest(), repr(model)))
         with closing(sqlite3.connect(path)) as db, db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("CREATE TABLE IF NOT EXISTS features(key TEXT PRIMARY KEY, data TEXT NOT NULL)")
@@ -140,10 +136,10 @@ class FeatureCache:
         views, order = {}, []
         for layout in layouts[1:]:
             view = replay._trace_placement(names, layout)
-            key = digest(view)
+            key = records.json_digest(view)
             views[key] = view
             order.append(key)
-        context = digest((self.version, names, control))
+        context = records.json_digest((self.version, names, control))
         path = getattr(meta, "runs_bin_path", None)
         stamp = _version(path) if path else None
         result, pending, inserts = {}, [], []
@@ -163,7 +159,7 @@ class FeatureCache:
         with closing(sqlite3.connect(self.path, timeout=60)) as db, db:
             stamps = []
             for window in windows:
-                ref = digest((str(path), stamp, window.byte_offset, window.n_runs)) if stamp else None
+                ref = records.json_digest((str(path), stamp, window.byte_offset, window.n_runs)) if stamp else None
                 saved = db.execute("SELECT sha FROM windows WHERE key=?", (ref,)).fetchone() if ref else None
                 runs = None
                 if saved:
@@ -173,7 +169,7 @@ class FeatureCache:
                     content = hashlib.sha256(runs).hexdigest()
                     if ref:
                         stamps.append((ref, content))
-                token = digest((context, content))
+                token = records.json_digest((context, content))
                 values, missing = {}, []
                 for key in views:
                     record = db.execute("SELECT data FROM features WHERE key=?", (token + key,)).fetchone()

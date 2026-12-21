@@ -6,10 +6,8 @@ from __future__ import annotations
 
 import argparse
 from contextlib import closing
-import hashlib
 import json
 from pathlib import Path
-import re
 import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
@@ -18,6 +16,7 @@ import flash_layout
 import hot_layout as hl
 import layout_measured
 import layout_qualify
+from layout_records import is_sha256, json_digest
 import qualify_phantasm as qp
 from qualify_phantasm import require
 
@@ -48,20 +47,12 @@ PRAGMA user_version = 1;
 """
 
 
-def _digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-
-
-def _sha256(value):
-    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value)
-
-
 def compatibility_key(object_digests, playlist):
     """Only match full pre-link object hashes. Size-only fallback records cannot establish identity."""
     require(isinstance(object_digests, dict) and object_digests
-            and all(k.endswith(".o") and _sha256(v) for k, v in object_digests.items()),
+            and all(k.endswith(".o") and is_sha256(v) for k, v in object_digests.items()),
             "expected pre-link .o digests")
-    return _digest(dict(object_digests=object_digests, playlist=playlist))
+    return json_digest(dict(object_digests=object_digests, playlist=playlist))
 
 
 def _records(paths, playlist):
@@ -70,7 +61,7 @@ def _records(paths, playlist):
         value = json.loads(Path(path).read_text(encoding="utf-8"))
         for record in value if isinstance(value, list) else [value]:
             image = record.get("hex_sha256")
-            require(_sha256(image) and record.get("playlist") == playlist,
+            require(is_sha256(image) and record.get("playlist") == playlist,
                     f"{path}: invalid image identity or different playlist")
             group = compatibility_key(record.get("object_digests"), playlist)
             require(groups.setdefault(image, group) == group, f"{image}: conflicting object records")
@@ -158,7 +149,7 @@ def _insert(db, log, kind, evidence, board, slots):
 def _import(db, logs, compiler, effects, playlist, groups):
     hashes = [_hashes(log) for log in logs]
     image = hashes[0]["image"]["hex"]
-    evidence = _digest([effects, playlist, hashes])
+    evidence = json_digest([effects, playlist, hashes])
     previous = db.execute("SELECT count(*) FROM capture WHERE evidence=?", (evidence,)).fetchone()[0]
     if previous:
         require(previous == len(logs), f"{logs}: incomplete cached group")

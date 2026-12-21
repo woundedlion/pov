@@ -281,11 +281,7 @@ def build_reference_state(
     hl.group_sampling_callbacks(program, hot_sets, order, align_dict, start)
     hl.group_shared_shaders(program, hot_sets, order, align_dict, start)
 
-    owners: dict[SectionKey, set[str]] = {}
-    for groups in (hot_sets, warm_sets):
-        for effect, group in groups.items():
-            for _, key in group.ranked:
-                owners.setdefault(key, set()).add(effect.partition(".")[0])
+    owners = hl.section_owners(hot_sets, warm_sets)
     gated = frozenset(key for group in hot_sets.values() for key in group.gated)
     used = {entry for entry in order if not isinstance(entry, int)} | {
         entry for entry in warm_order if not isinstance(entry, int)
@@ -985,16 +981,6 @@ def _load_compact_window_runs(meta: CompactTraceMeta, win: CompactWindowMeta) ->
         handle.seek(win.byte_offset)
         arr.fromfile(handle, win.n_runs * 4)
     return arr
-
-
-def _compact_runs_to_spans(
-    runs_arr: array,
-    selectors: Sequence[str],
-) -> list[lm.ByteRunSpan]:
-    return [
-        lm.ByteRunSpan(selectors[runs_arr[i]], runs_arr[i + 1], runs_arr[i + 2], runs_arr[i + 3])
-        for i in range(0, len(runs_arr), 4)
-    ]
 
 
 def _bucket_compact_runs(
@@ -2522,7 +2508,7 @@ def _compact_raw(wl: SearchWorkload, directory: Path) -> CompactTraceMeta:
 def _peak_limit(wl: SearchWorkload, anchor: float, objective: str) -> float:
     """Strictest control ceiling in microseconds, including the live limit."""
     controls = {"reference": anchor, **wl.control_peaks_us}
-    limits = [59999.9] if anchor < lm.QUALIFICATION_LIMIT_US else []
+    limits = [lm.QUALIFICATION_LIMIT_US - 0.1] if anchor < lm.QUALIFICATION_LIMIT_US else []
     for name, peak in controls.items():
         allowance = wl.allowances_us
         if isinstance(allowance, Mapping):

@@ -15,7 +15,7 @@ from git_test_env import git_run, isolated_env
 
 REPO = Path(__file__).resolve().parents[2]
 FW_CACHE = REPO / "tools" / "fw_cache.sh"
-PROFILE_ONE = REPO / "tools" / "profile_standalone_legacy.sh"
+STANDALONE = REPO / "tools" / "profile_standalone_legacy.sh"
 
 FAKE_PIO = r"""#!/bin/bash
 if [ "$1" = --version ]; then echo "PlatformIO Core, version ${FAKE_PIO_VERSION:-6.1.19}"; exit 0; fi
@@ -449,7 +449,7 @@ class ProfileOneCache(FirmwareCacheFixture):
 
     def test_build_from_parent_with_relative_tree(self):
         result = subprocess.run(
-            ["bash", PROFILE_ONE.as_posix(), "--build-only", "fx", "profile", "20", "16"],
+            ["bash", STANDALONE.as_posix(), "--build-only", "fx", "profile", "20", "16"],
             cwd=self.repo.parent, env=dict(self.env, HS_PROFILE_TREE=self.repo.name),
             capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -457,7 +457,7 @@ class ProfileOneCache(FirmwareCacheFixture):
 
     def profile(self, *options, seconds="20", window="16"):
         return subprocess.run(
-            ["bash", PROFILE_ONE.as_posix(), *options, "fx", "profile", seconds, window],
+            ["bash", STANDALONE.as_posix(), *options, "fx", "profile", seconds, window],
             cwd=self.repo, env=dict(self.env, HS_PROFILE_TREE=self.repo.as_posix()),
             capture_output=True, text=True, encoding="utf-8")
 

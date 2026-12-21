@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from git_test_env import isolated_env
 
 REPO = Path(__file__).resolve().parents[2]
-PROFILE_ONE = REPO / "tools" / "profile_standalone_legacy.sh"
+STANDALONE = REPO / "tools" / "profile_standalone_legacy.sh"
 
 
 class ProfileArguments(unittest.TestCase):
@@ -24,7 +24,7 @@ class ProfileArguments(unittest.TestCase):
         for keep in ("0", "abc", "18446744073709551617"):
             with self.subTest(keep=keep):
                 result = subprocess.run(
-                    ["bash", PROFILE_ONE.as_posix(), "--dry-run", "HankinSolids",
+                    ["bash", STANDALONE.as_posix(), "--dry-run", "HankinSolids",
                      "profile", "30", "16"],
                     cwd=REPO, capture_output=True, text=True,
                     env={**isolated_env(), "HS_PROFILE_ARTIFACTS_KEEP": keep},
@@ -37,7 +37,7 @@ class ProfileArguments(unittest.TestCase):
         for window in ("0", "000"):
             with self.subTest(window=window):
                 result = subprocess.run(
-                    ["bash", PROFILE_ONE.as_posix(), "--dry-run", "HankinSolids",
+                    ["bash", STANDALONE.as_posix(), "--dry-run", "HankinSolids",
                      "profile", "30", window],
                     cwd=REPO, capture_output=True, text=True, env=isolated_env(),
                     timeout=20)
@@ -146,7 +146,7 @@ class ProfileSweepTests(unittest.TestCase):
                 self.assertNotIn("effect(s) match", result.stdout)
 
 
-def shell_function(name, path=PROFILE_ONE):
+def shell_function(name, path=STANDALONE):
     source = path.read_text(encoding="utf-8")
     match = re.search(rf"(?ms)^{re.escape(name)}\(\) \{{\n.*?^\}}\n", source)
     if not match:
@@ -287,7 +287,7 @@ MSYS_CYGPATH = ('cygpath() { [ "$1" = -m ] && [ "$2" = -- ] || return 9; '
 
 def derived_paths(profile_out=None, prelude=""):
     """Evaluate profile_standalone_legacy.sh's artifact-path block for one HS_PROFILE_OUT."""
-    source = PROFILE_ONE.read_text(encoding="utf-8")
+    source = STANDALONE.read_text(encoding="utf-8")
     block = re.search(r"(?ms)^OUT=.*?^ATTEST_DIR=.*?$", source)
     if not block:
         raise AssertionError("missing artifact-path block")
@@ -311,7 +311,7 @@ def derived_paths(profile_out=None, prelude=""):
 
 def pc_flags(seconds, pc=None):
     """Evaluate profile_standalone_legacy.sh's HS_PROFILE_PC block for one capture length."""
-    source = PROFILE_ONE.read_text(encoding="utf-8")
+    source = STANDALONE.read_text(encoding="utf-8")
     block = re.search(r"(?ms)^PC_DUMP_MARGIN_S=.*?^fi\n", source)
     if not block:
         raise AssertionError("missing HS_PROFILE_PC block")

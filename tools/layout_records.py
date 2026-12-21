@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 import hashlib
 import json
 import math
+import re
 from typing import Any
 
 SCHEMA_VERSION = 1
@@ -88,6 +89,17 @@ def _normalize_cost_interval(interval: object, field_name: str) -> tuple[float, 
     return (low, high)
 
 
+def json_digest(value: object) -> str:
+    """Canonical JSON SHA-256 of a serializable value."""
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def is_sha256(value: object) -> bool:
+    """Check canonical SHA-256 spelling."""
+    return isinstance(value, str) and bool(re.fullmatch("[0-9a-f]{64}", value))
+
+
 def record_digest(record_or_dict: object) -> str:
     """Canonical JSON SHA-256 of a record or serialized mapping."""
     if hasattr(record_or_dict, "to_dict"):
@@ -96,8 +108,7 @@ def record_digest(record_or_dict: object) -> str:
         payload = dict(record_or_dict)
     else:
         raise TypeError("record_digest expects a record with to_dict() or a mapping")
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(canonical).hexdigest()
+    return json_digest(payload)
 
 
 @dataclass(frozen=True)

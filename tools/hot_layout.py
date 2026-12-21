@@ -1257,6 +1257,29 @@ def load_alignments(tools: Toolchain, keys: set[tuple[Origin, str]],
     return alignments
 
 
+def section_owners(*groups):
+    """Effects sharing each ranked section, including their column checks."""
+    owners = {}
+    for sets in groups:
+        for effect, group in sets.items():
+            for _, key in group.ranked:
+                owners.setdefault(key, set()).add(effect.partition(".")[0])
+    return owners
+
+
+def section_addresses(program, order, alignments, start):
+    """Section starts after explicit padding and input alignment."""
+    addresses = {}
+    at = start
+    for key in order:
+        if isinstance(key, int):
+            at += key
+        else:
+            addresses[key] = _align(at, alignments[key])
+            at = addresses[key] + program.by_key[key].size
+    return addresses
+
+
 def group_sampling_callbacks(program: Program, hot_sets: dict[str, EffectHotSet],
                              order: list[tuple[Origin, str] | int],
                              alignments: dict[tuple[Origin, str], int], start: int,
@@ -1269,10 +1292,7 @@ def group_sampling_callbacks(program: Program, hot_sets: dict[str, EffectHotSet]
     Preserve common callback order, gate membership and total occupied span.
     Leave shared groups or ambiguous optional paths in the original order.
     """
-    owners = {}
-    for name, hot in hot_sets.items():
-        for _, key in hot.ranked:
-            owners.setdefault(key, set()).add(name.partition(".")[0])
+    owners = section_owners(hot_sets)
     for effect, hot in hot_sets.items():
         if effect.endswith(".columns"):
             continue
@@ -1343,10 +1363,8 @@ def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
     no gated section outside the effect moves. Recheck the original bound.
     """
     gates = {}
-    owners = {}
+    owners = section_owners(hot_sets)
     for name, hot in hot_sets.items():
-        for _, k in hot.ranked:
-            owners.setdefault(k, set()).add(name.partition(".")[0])
         for k in hot.gated:
             gates.setdefault(k, set()).add(name)
     for effect, hot in hot_sets.items():
@@ -1390,19 +1408,12 @@ def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
         if effect != measured and conflicts(candidate) >= conflicts(order[gap:right]):
             continue
         trial = order[:gap] + candidate + order[right:]
-        cursor = start
-        seen = {}
-        for k in trial:
-            if isinstance(k, int):
-                cursor += k
-                continue
-            cursor = _align(cursor, alignments[k])
-            if k in hot.gated:
-                for line in lines_of(cursor, program.by_key[k].size):
-                    seen.setdefault(line % CACHE_SETS, set()).add(line)
-            cursor += program.by_key[k].size
-        if all(len(v) <= MAX_LINES_PER_SET for v in seen.values()):
-            order[gap:right] = candidate
+        addresses = section_addresses(program, trial, alignments, start)
+        try:
+            check_gate_lines({effect: hot.gated}, addresses, program)
+        except RecipeDrift:
+            continue
+        order[gap:right] = candidate
 
 
 class RecipeDrift(Exception):
@@ -1580,14 +1591,7 @@ def complete_order(recipe, keys, program, alignments, reference, start, gated_by
                 or warm_end % CACHE_WAY_BYTES != locks["warm_end_mod_16k"]
                 or cold_end % CACHE_WAY_BYTES != locks["cold_end_mod_16k"]):
             raise RecipeDrift("cache phase changed")
-    addresses = {}
-    at = start
-    for key in zones["hot"]:
-        if isinstance(key, int):
-            at += key
-        else:
-            addresses[key] = _align(at, alignments[key])
-            at = addresses[key] + program.by_key[key].size
+    addresses = section_addresses(program, zones["hot"], alignments, start)
     check_gate_lines(gated_by_effect, addresses, program)
     return zones
 
@@ -1644,11 +1648,7 @@ def apply_recipe(program, hot_sets, warm_sets, order, warm_order, alignments, st
                  recipe_path: str | Path | None = None, *, recipe=None):
     if not any(_basename(s.origin.path) == "Phantasm.ino.cpp.o" for s in program.sections):
         return order, warm_order, [], "not applicable"
-    owners = {}
-    for groups in (hot_sets, warm_sets):
-        for effect, group in groups.items():
-            for _, key in group.ranked:
-                owners.setdefault(key, set()).add(effect.partition(".")[0])
+    owners = section_owners(hot_sets, warm_sets)
     gated = {key for group in hot_sets.values() for key in group.gated}
     used = set(order) | set(warm_order)
     cold = cold_sections(program, used)
@@ -1760,14 +1760,7 @@ def phase_relocations(program, owners, gates, hot, warm, alignments, start, relo
             changes.append((zone, i, len(before), after))
         for zone, i, count, after in sorted(changes, reverse=True):
             zones[zone][i:i + count] = after
-    addresses = {}
-    at = start
-    for key in zones["hot"] + zones["warm"]:
-        if isinstance(key, int):
-            at += key
-        else:
-            addresses[key] = _align(at, alignments[key])
-            at = addresses[key] + program.by_key[key].size
+    addresses = section_addresses(program, zones["hot"] + zones["warm"], alignments, start)
     if not gated.issubset(addresses):
         raise RecipeDrift("missing gated relocation input")
     check_gate_lines(gates, addresses, program)
@@ -1827,11 +1820,7 @@ def order_steady_peers(group, policy, keys):
 
 def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *, recipe_path=None, recipe=None):
     """Plan a steady path first and pack measured departure blocks separately."""
-    owners = {}
-    for groups in (hot_sets, warm_sets):
-        for effect, group in groups.items():
-            for _, key in group.ranked:
-                owners.setdefault(key, set()).add(effect.partition(".")[0])
+    owners = section_owners(hot_sets, warm_sets)
 
     indexed = _input_index(program, alignments)
     steady = phase.get("steady", {})
