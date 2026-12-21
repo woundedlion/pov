@@ -298,6 +298,26 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         with self.assertRaises(at.TraceValidationError):
             at.validate_ordered_trace_against_device(capture, dev_obs, strict=True)
 
+    def test_wide_push_and_pop_preserve_the_callers_stack(self) -> None:
+        base = 0x60010000
+        sp = 0x2007F000
+        code = (
+            _pack_thumb16(0xB510, 0x242A)  # push {r4, lr}; movs r4, #42
+            + _encode_bl(base + 4, base + 12)
+            + _pack_thumb16(0x4620, 0xBD10)  # mov r0, r4; pop {r4, pc}
+            + _pack_thumb16(0xE92D, 0x4F10)  # push.w {r4, r8-r11, lr}
+            + _pack_thumb16(0x2402)  # movs r4, #2
+            + _pack_thumb16(0xE8BD, 0x8F10)  # pop.w {r4, r8-r11, pc}
+        )
+        memory = at.MemoryHarness({base: code})
+        address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "caller"),))
+        emu = at.Armv7mEmulator(memory, address_map)
+        emu.regs[4] = 17
+        result = emu.run_function(base, sp=sp)
+        self.assertEqual(result.return_value, 42)
+        self.assertEqual(emu.regs[4], 17)
+        self.assertEqual(emu.regs[13], sp)
+
     def test_device_validation_excludes_windows_without_checks(self) -> None:
         trace = _make_validated_trace("ForkFest", (lr.ByteRun("section", 0, 2),))
         trace = replace(

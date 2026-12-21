@@ -1197,14 +1197,14 @@ class Armv7mEmulator:
 
         # Load/store multiple: LDMIA.W, STMIA.W, LDMDB.W, STMDB.W (PUSH.W / POP.W)
         if (hw1 & 0xFE40) == 0xE800:
-            is_before = bool((hw1 >> 8) & 1)  # 0 => DB, 1 => IA
+            increment_after = not (hw1 & 0x0100)
             wback = bool((hw1 >> 5) & 1)
             is_load = bool((hw1 >> 4) & 1)
             rn = hw1 & 0xF
             regs = [r for r in range(16) if (hw2 >> r) & 1]
             base = self.regs[rn] & MASK32
-            start_addr = base if is_before else (base - 4 * len(regs)) & MASK32
-            end_addr = (base + 4 * len(regs)) & MASK32 if is_before else start_addr
+            start_addr = base if increment_after else (base - 4 * len(regs)) & MASK32
+            end_addr = (base + 4 * len(regs)) & MASK32 if increment_after else start_addr
             branched = False
             target_pc = next_pc
             for idx, r in enumerate(regs):
