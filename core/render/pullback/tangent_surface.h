@@ -462,6 +462,49 @@ rossby_haurwitz_field(float omega, float wave, uint8_t order, float phase) {
   return PotentialField(terms, phase);
 }
 
+/** @brief The two toroidal harmonics of a Rossby-Haurwitz field. */
+class RossbyVelocity {
+public:
+  /** @param field Prepared zonal and travelling-wave harmonics. */
+  explicit RossbyVelocity(const math::tangent_field::PotentialField &field)
+      : zonal_scale(field.term(0).scale), wave(field.term(1)),
+        bound(field.speed_bound()), derivative_bound(field.lipschitz_bound()) {}
+
+  /** @param p Local sphere direction.
+   * @return Tangent velocity. */
+  HS_O3_FN HS_HOT_FLASH_MEMBER math::Vector
+  velocity(const math::Vector &p) const {
+    math::Vector result = math::cross(p, math::Vector{0.0f, zonal_scale, 0.0f});
+    if (wave.scale == 0.0f)
+      return result;
+    const int order = wave.term.m;
+    const math::Complex w(p.x, p.z);
+    math::Complex power(1.0f, 0.0f);
+    for (int i = 1; i < order; ++i)
+      power = power * w;
+    const math::Complex derivative =
+        wave.phase * power * math::Complex(static_cast<float>(order), 0.0f);
+    const float azimuth = (wave.phase * (power * w)).re;
+    const float slope = 2.0f * order + 1.0f;
+    const float scale = wave.scale * (slope * p.y);
+    const math::Vector gradient{scale * derivative.re,
+                                wave.scale * slope * azimuth,
+                                -scale * derivative.im};
+    return result + math::cross(p, gradient);
+  }
+
+  /** @return Sum of the amplitudes' absolute values. */
+  float speed_bound() const { return bound; }
+  /** @return Covariant derivative bound for the prepared field. */
+  float lipschitz_bound() const { return derivative_bound; }
+
+private:
+  float zonal_scale;
+  math::tangent_field::PreparedTerm wave;
+  float bound;
+  float derivative_bound;
+};
+
 /** @brief Harmonic orders for non-polyhedral symmetries. */
 inline constexpr auto SYMMETRIC_ORDERS = [] {
   using Symmetry = Lens::KaleidoscopeSymmetry;
@@ -549,10 +592,10 @@ tangent_field(const SymmetricParams &params, float phase) {
  * @param integrator Integration scheme index.
  * @param track_path Whether to accumulate angular travel.
  * @return Displaced direction and angular travel. */
+template <math::tangent_field::TangentField F>
 HS_HOT_FLASH_MEMBER inline SurfaceResult
-step_tangent_field(const math::Vector &input,
-                   const math::tangent_field::PotentialField &field,
-                   float strength, uint8_t integrator, bool track_path) {
+step_tangent_field(const math::Vector &input, const F &field, float strength,
+                   uint8_t integrator, bool track_path) {
   return step_integrated(input, field, strength,
                          static_cast<Integrator>(integrator), track_path);
 }
@@ -569,9 +612,11 @@ enum class TangentFieldKind : uint8_t {
  * @tparam KindV Field kind: Rossby-Haurwitz, symmetric or arbitrary potential. */
 template <typename State, TangentFieldKind KindV>
 struct TangentField : ApproximationDefaults {
-  using Binding = typename State::Binding;              ///< Pipeline binding.
-  using FrameState = typename State::FrameState;        ///< Bound frame.
-  using Prepared = math::tangent_field::PotentialField; ///< Velocity field.
+  using Binding = typename State::Binding;       ///< Pipeline binding.
+  using FrameState = typename State::FrameState; ///< Bound frame.
+  using Prepared =
+      std::conditional_t<KindV == TangentFieldKind::ROSSBY_HAURWITZ,
+                         RossbyVelocity, math::tangent_field::PotentialField>;
   /// Controls admitted by this field policy.
   using Params = std::conditional_t<
       KindV == TangentFieldKind::SYMMETRIC, SymmetricParams,
@@ -596,7 +641,10 @@ struct TangentField : ApproximationDefaults {
     const Params &params = State::params(frame);
     HS_CHECK(params.integrator < std::size(AUTHORED_INTEGRATOR_IDS),
              "invalid tangent field integrator");
-    return tangent_field(params, State::phase(frame));
+    if constexpr (KindV == TangentFieldKind::ROSSBY_HAURWITZ)
+      return RossbyVelocity(tangent_field(params, State::phase(frame)));
+    else
+      return tangent_field(params, State::phase(frame));
   }
   /** @brief Applies the authored integrator to a direction.
    * @param input Unit direction.

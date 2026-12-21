@@ -19,13 +19,12 @@
 struct ElementalCircleSpec : Pullback::Spec {
   /// Uses the authored node identities.
   static constexpr bool AUTHORED_TOPOLOGY = true;
-  /// Reads the gamut table from flash.
-  static constexpr bool CACHE_FULL_GAMUT_LUT = false;
   /// Factors the leading rotation into the column basis.
   static constexpr bool FACTORED_SPHERE_COLUMNS = true;
   /// Keeps the outgoing noise and palette live during the reveal.
   static constexpr bool CIRCLE_DEPARTURES = true;
-  static constexpr auto TEMPORAL = Pullback::TemporalPolicy::phase();
+  static constexpr auto TEMPORAL =
+      Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB);
 
   /** @brief Rotates and displaces the sphere before sampling noise and color.
    * @tparam B Resource binding for the effect. */
