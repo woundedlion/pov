@@ -932,6 +932,18 @@ class LayoutPipelineTests(unittest.TestCase):
         lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(len(calls), 4)
 
+    def test_adaptive_passes_share_fresh_baseline(self) -> None:
+        cfg, hooks, calls = self._adaptive_fixture()
+        cfg = replace(cfg, dry_run=False, no_cache=True)
+        build = hooks.build_and_audit_fn(cfg, cfg.state_dir)
+        controls = hooks.control_runs_fn(build, None)
+        hooks.control_runs_fn = None
+        with mock.patch.object(lp, "_default_baseline_runs", return_value=controls["reference"]) as capture:
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        capture.assert_called_once()
+        self.assertTrue(capture.call_args.kwargs["force_fresh"])
+        self.assertEqual(len(calls), 4)
+
     def test_adaptive_cap_reports_open_peaks_before_device_selection(self) -> None:
         cfg, hooks, calls = self._adaptive_fixture()
         outcome = lp.run_pipeline(replace(cfg, coverage_rounds=0), hooks=hooks, stream=io.StringIO())

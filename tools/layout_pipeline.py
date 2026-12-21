@@ -1983,8 +1983,9 @@ def run_pipeline(
             if config.from_stage is None or PIPELINE_STAGES.index(stage) < PIPELINE_STAGES.index(config.from_stage):
                 config = replace(config, from_stage=stage)
             break
+    baseline_memo: dict[Path, list[lq.HardwareRun]] = {}
     while True:
-        result = _run_pipeline_pass(config, hooks=hooks, stream=stream)
+        result = _run_pipeline_pass(config, baseline_memo=baseline_memo, hooks=hooks, stream=stream)
         if result.status != "expanding" or config.status_only:
             return result
         config = replace(config, from_stage=None, reset=False)
@@ -2433,6 +2434,7 @@ def _auto_trace_workloads(
 def _run_pipeline_pass(
     config: PipelineConfig,
     *,
+    baseline_memo: dict[Path, list[lq.HardwareRun]],
     hooks: PipelineHooks | None = None,
     stream: Any | None = None,
 ) -> PipelineOutcome:
@@ -2632,22 +2634,19 @@ def _run_pipeline_pass(
     baseline_root = cache.entry_dir(
         "baseline", cache.key("baseline", {"hex": base_rec.hex_sha256, "code": capture_code})
     )
-    baseline_memo: list[list[lq.HardwareRun]] = []
 
     def shipping_baseline_runs() -> list[lq.HardwareRun]:
-        if not baseline_memo:
-            baseline_memo.append(
-                _default_baseline_runs(
-                    build_audit,
-                    baseline_root,
-                    config.ports,
-                    roster,
-                    profile_path=config.profile_path,
-                    force_fresh="baseline" in cache.bypass,
-                    max_age_s=cache.max_capture_age_s,
-                )
+        if baseline_root not in baseline_memo:
+            baseline_memo[baseline_root] = _default_baseline_runs(
+                build_audit,
+                baseline_root,
+                config.ports,
+                roster,
+                profile_path=config.profile_path,
+                force_fresh="baseline" in cache.bypass,
+                max_age_s=cache.max_capture_age_s,
             )
-        return baseline_memo[0]
+        return baseline_memo[baseline_root]
 
     # Load workloads for Stage 3+
     if active_hooks.workloads_override is not None:
