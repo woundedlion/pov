@@ -1413,9 +1413,14 @@ def transfer_trace(
         if diag_kind != targ_kind or diag_key != targ_key:
             raise TraceTransferError(f"selector kind changed for {selector!r}")
         if diag_kind == "itcm":
-            if ITCM_REGION in diag_regions or ITCM_REGION in targ_regions:
-                if diag_regions.get(ITCM_REGION) != targ_regions.get(ITCM_REGION):
-                    raise TraceTransferError("ITCM region changed between diagnostic and target images")
+            before = diag_regions.get(ITCM_REGION)
+            after = targ_regions.get(ITCM_REGION)
+            # A flash relink can update address literals in ITCM.
+            if before != after and not (
+                relinked_finalist and before and after and len(before) == len(after) == 3
+                and before[:2] == after[:2] and before[2] and after[2]
+            ):
+                raise TraceTransferError("ITCM region changed between diagnostic and target images")
         elif diag_kind == "veneer" and relinked_finalist:
             assert diag_entry is not None and targ_entry is not None
             targ_size = targ_entry.get("size")

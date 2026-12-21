@@ -655,6 +655,13 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         itcm_drifted["regions"][".text.itcm"][2] = "itcm_changed"
         with self.assertRaises(lr.TraceTransferError):
             lr.transfer_trace(itcm_trace, diag, itcm_drifted)
+        transfer = lr.transfer_trace(itcm_trace, diag, itcm_drifted, relinked_finalist=True)
+        self.assertEqual(transfer.shipping_addresses[("itcm:fast_fn", 0)], 0x10)
+        for field in (0, 1):
+            moved = copy.deepcopy(itcm_drifted)
+            moved["regions"][".text.itcm"][field] += 4
+            with self.assertRaisesRegex(lr.TraceTransferError, "ITCM region changed"):
+                lr.transfer_trace(itcm_trace, diag, moved, relinked_finalist=True)
 
     def test_host_or_instrumented_trace_offered_as_ordered_downgrades_to_sampled(self):
         for source in ("host", "host_build", "instrumented", "instrumented_build", "pc_sampler"):
