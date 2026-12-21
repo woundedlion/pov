@@ -1009,6 +1009,17 @@ class LayoutPipelineTests(unittest.TestCase):
             context["certified"].extend(ties)
         self.assertIsNone(cov.untraced_peak(context))
 
+    def test_rebuilt_image_invalidates_build_checkpoint(self) -> None:
+        image = self.tmp / "image"
+        image.mkdir()
+        firmware = image / "firmware.hex"
+        cfg = self._full_config(self.tmp / "opt" / "rebuilt", image_dir=image, dry_run=True)
+        hooks, counts = self._build_hooks()
+        for data, builds in [(b"baseline-hex", 1), (b"baseline-hex", 1), (b"new-hex", 2)]:
+            firmware.write_bytes(data)
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+            self.assertEqual(counts["build"], builds)
+
     def test_new_tree_archives_checkpoint_and_reuses_cached_stage_results(self) -> None:
         state_dir = self.tmp / "opt" / "superseded"
         hooks, counts = self._build_hooks()
