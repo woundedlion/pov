@@ -31,6 +31,7 @@ class Slot:
     effect: str
     build_us: int
     frames: list[tuple[int, int]] = field(default_factory=list)
+    source_dirty: bool = False
 
     def add(self, render, frame):
         if self.frames and frame <= self.frames[-1][1]:
@@ -57,6 +58,7 @@ def capture(log, roster):
     provenance = dict(PROVENANCE.findall(body))
     revision = provenance.get('source_sha', '')
     image = provenance.get('phantasm_hex_sha256', '')
+    source_dirty = provenance.get('source_dirty') == '1'
     if not re.fullmatch('[0-9a-f]{40}', revision) or not re.fullmatch('[0-9a-f]{64}', image):
         raise ValueError(f'{log}: missing exact firmware provenance')
     current = None
@@ -77,7 +79,7 @@ def capture(log, roster):
                 if not current.frames:
                     raise ValueError(f'{log}: {current.effect} has no live draw records')
                 completed.append(current)
-            current = Slot(roster[index], build_us)
+            current = Slot(roster[index], build_us, source_dirty=source_dirty)
             index = (index + 1) % len(roster)
         elif found := FRAME.fullmatch(line):
             if current is None:
@@ -121,9 +123,10 @@ def main():
     (source, image), slots = compare(roster, args.logs, previous)
     fields = ('Effect', 'New peak ms', 'Delta ms', 'Previous peak ms', 'New spills/live',
               'Previous spills/live', 'Build ms')
+    source_state = ' (with uncommitted changes)' if any(slot.source_dirty for slot in slots) else ''
     lines = [
         '# Full Phantasm sweep', '',
-        f'Source `{source}` and full firmware SHA-256 `{image}`.', '',
+        f'Source `{source}`{source_state} and full firmware SHA-256 `{image}`.', '',
         'Rows are ordered by new peak render time.', '',
     ]
     for slot in slots:

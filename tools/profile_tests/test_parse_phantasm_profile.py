@@ -19,7 +19,7 @@ class FullPlaylistReportTests(unittest.TestCase):
         self.addCleanup(fixture.cleanup)
         self.directory = Path(fixture.name)
 
-    def make_log(self, index, following, render, image='b', frame=2):
+    def make_log(self, index, following, render, image='b', frame=2, dirty=False):
         path = self.directory / f'capture-{index}.log'
         path.write_text(
             f'profile selected index={index} segment=0 role=standalone rows=2 rpm=480\n'
@@ -27,7 +27,8 @@ class FullPlaylistReportTests(unittest.TestCase):
             f'ft {render} {frame}\n'
             f'build idx={following} build=5000 window=8000 budget=250000\n'
             f'profile provenance: source_sha={"a" * 40}\n'
-            f'profile provenance: phantasm_hex_sha256={image * 64}\n',
+            f'profile provenance: phantasm_hex_sha256={image * 64}\n'
+            + ('profile provenance: source_dirty=1\n' if dirty else ''),
             encoding='utf-8',
         )
         return path
@@ -54,6 +55,9 @@ class FullPlaylistReportTests(unittest.TestCase):
             'Effect,Current peak ms,Current spills,Current live draws\nA,48.5,0,1\nB,65.1,1,2\n',
             encoding='utf-8')
         first = self.directory / 'first.csv'
+        self.run_report(previous, first, self.make_log(0, 1, 50000, dirty=True),
+                        self.make_log(1, 0, 63500, dirty=True))
+        self.assertIn('with uncommitted changes', first.with_suffix('.md').read_text(encoding='utf-8'))
         second = self.directory / 'second.csv'
         logs = (self.make_log(0, 1, 50000), self.make_log(1, 0, 63500, frame=4))
         self.run_report(previous, first, *logs)

@@ -70,10 +70,12 @@ cleanup() {
   hs_tree_release
 }
 hs_exit_traps cleanup
+source_dirty=0
 if [[ -n ${HS_PROFILE_PINNED_IMAGE:-} ]]; then
   # Paired sweeps stage independently from a verified cache without writing build outputs.
   hs_fw_stage_image "$HS_PROFILE_PINNED_IMAGE" phantasm "${HS_PROFILE_PINNED_KEY:?}"
-  [[ $(git rev-parse HEAD) == "${HS_PROFILE_PINNED_SOURCE:?}" ]] || {
+  source_sha=$(git rev-parse HEAD)
+  [[ $source_sha == "${HS_PROFILE_PINNED_SOURCE:?}" ]] || {
     echo "Pinned source changed before the sweep." >&2
     exit 2
   }
@@ -92,6 +94,9 @@ if [[ -n ${HS_PROFILE_PINNED_IMAGE:-} ]]; then
 else
   [[ ${HS_PROFILE_VALIDATE_ONLY:-0} != 1 ]] || exit 2
   acquire_tree_lock "$((timeout + 900))"
+  source_sha=$(git rev-parse HEAD)
+  source_status=$(git status --porcelain --untracked-files=normal)
+  if [[ -n $source_status ]]; then source_dirty=1; fi
   hs_fw_cache_build phantasm
   if [[ -n $HS_FW_ENTRY ]]; then
     hs_fw_stage_image "$HS_FW_ENTRY" phantasm "$HS_FW_KEY"
@@ -105,7 +110,6 @@ mkdir -p "$artifact"
 for file in firmware.elf firmware.hex firmware.map; do
   cp "$HS_FW_IMAGE/$file" "$artifact/$file"
 done
-source_sha=$(git rev-parse HEAD)
 image_hash=$(sha256sum "$artifact/firmware.hex" | cut -d ' ' -f1)
 echo "Phantasm firmware $image_hash from $source_sha"
 if [[ $mode == build-only ]]; then
@@ -124,6 +128,7 @@ hs_teensy_flash "$HS_FW_IMAGE"
 "$_HS_LOCK_PYTHON" tools/profile_capture.py --port "$HS_TEENSY_PORT" --seconds "$timeout" --out "$out" "${args[@]}"
 {
   printf 'profile provenance: source_sha=%s\n' "$source_sha"
+  if [[ $source_dirty == 1 ]]; then printf 'profile provenance: source_dirty=1\n'; fi
   printf 'profile provenance: phantasm_hex_sha256=%s\n' "$image_hash"
   printf 'profile provenance: artifact_phantasm_elf=%s\n' "$(hs_native_path "$artifact/firmware.elf")"
   printf 'profile provenance: port=%s\n' "$HS_TEENSY_PORT"
