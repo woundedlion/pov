@@ -8,7 +8,7 @@ import bisect
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 import csv
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import gzip
 import hashlib
 import json
@@ -1613,25 +1613,11 @@ def validate_ordered_trace_against_device(
 
     # Non-shipping traces offered as ordered are already downgraded to sampled by TraceRecord.
     if trace.evidence_level != "ordered" or trace.trace_source not in lr.SHIPPING_ORDERED_SOURCES:
-        downgraded = lr.TraceRecord(
-            diagnostic_image_sha256=trace.diagnostic_image_sha256,
-            workload_id=trace.workload_id,
-            evidence_level=trace.evidence_level,
-            offered_evidence_level=trace.offered_evidence_level,
-            sampling_method=trace.sampling_method,
-            rate_hz=trace.rate_hz,
-            lost_events=trace.lost_events,
-            symbols=trace.symbols,
-            spans=trace.spans,
-            sampled_paths=trace.sampled_paths,
+        downgraded = replace(
+            trace,
             device_validated=False,
             has_device_observation=bool(device_observation is not None),
             simulator_self_check_only=False,
-            control_flow_matched=trace.control_flow_matched,
-            render_output_matched=trace.render_output_matched,
-            unknowns=trace.unknowns,
-            windows=trace.windows,
-            trace_source=trace.trace_source,
         )
         return TraceValidationResult(
             trace=downgraded,
@@ -1643,24 +1629,14 @@ def validate_ordered_trace_against_device(
 
     if device_observation is None:
         base_unknowns = tuple(dict.fromkeys((*trace.unknowns, "hypothetical_stream")))
-        hypo = lr.TraceRecord(
-            diagnostic_image_sha256=trace.diagnostic_image_sha256,
-            workload_id=trace.workload_id,
-            evidence_level="ordered",
-            sampling_method=trace.sampling_method,
-            rate_hz=trace.rate_hz,
-            lost_events=trace.lost_events,
-            symbols=trace.symbols,
-            spans=trace.spans,
-            sampled_paths=trace.sampled_paths,
+        hypo = replace(
+            trace,
             device_validated=False,
             has_device_observation=False,
             simulator_self_check_only=False,
             control_flow_matched=True,
             render_output_matched=True,
             unknowns=base_unknowns,
-            windows=trace.windows,
-            trace_source=trace.trace_source,
         )
         return TraceValidationResult(
             trace=hypo,
@@ -1691,24 +1667,14 @@ def validate_ordered_trace_against_device(
         base_unknowns = tuple(
             dict.fromkeys((*trace.unknowns, "hypothetical_stream", "simulator_self_check_only"))
         )
-        self_checked = lr.TraceRecord(
-            diagnostic_image_sha256=trace.diagnostic_image_sha256,
-            workload_id=trace.workload_id,
-            evidence_level="ordered",
-            sampling_method=trace.sampling_method,
-            rate_hz=trace.rate_hz,
-            lost_events=trace.lost_events,
-            symbols=trace.symbols,
-            spans=trace.spans,
-            sampled_paths=trace.sampled_paths,
+        self_checked = replace(
+            trace,
             device_validated=False,
             has_device_observation=False,
             simulator_self_check_only=True,
             control_flow_matched=True,
             render_output_matched=True,
             unknowns=base_unknowns,
-            windows=trace.windows,
-            trace_source=trace.trace_source,
         )
         return TraceValidationResult(
             trace=self_checked,
@@ -1829,16 +1795,8 @@ def validate_ordered_trace_against_device(
         timing_unknowns = tuple(
             dict.fromkeys((*trace.unknowns, "hypothetical_stream", "missing_control_flow_or_render_check"))
         )
-        anchored_hypo = lr.TraceRecord(
-            diagnostic_image_sha256=trace.diagnostic_image_sha256,
-            workload_id=trace.workload_id,
-            evidence_level="ordered",
-            sampling_method=trace.sampling_method,
-            rate_hz=trace.rate_hz,
-            lost_events=trace.lost_events,
-            symbols=trace.symbols,
-            spans=trace.spans,
-            sampled_paths=trace.sampled_paths,
+        anchored_hypo = replace(
+            trace,
             device_validated=False,
             has_device_observation=True,
             simulator_self_check_only=False,
@@ -1846,7 +1804,6 @@ def validate_ordered_trace_against_device(
             render_output_matched=False,
             unknowns=timing_unknowns,
             windows=tuple(kept),
-            trace_source=trace.trace_source,
         )
         return TraceValidationResult(
             trace=anchored_hypo,
@@ -1864,16 +1821,8 @@ def validate_ordered_trace_against_device(
         cleaned_unknowns.append(f"discarded_divergent_window:{f_num}")
 
     if not kept or not cf_ok_global or not render_ok_global:
-        failed_trace = lr.TraceRecord(
-            diagnostic_image_sha256=trace.diagnostic_image_sha256,
-            workload_id=trace.workload_id,
-            evidence_level="ordered",
-            sampling_method=trace.sampling_method,
-            rate_hz=trace.rate_hz,
-            lost_events=trace.lost_events,
-            symbols=trace.symbols,
-            spans=trace.spans,
-            sampled_paths=trace.sampled_paths,
+        failed_trace = replace(
+            trace,
             device_validated=False,
             has_device_observation=True,
             simulator_self_check_only=False,
@@ -1881,7 +1830,6 @@ def validate_ordered_trace_against_device(
             render_output_matched=render_ok_global and not divergent_sorted,
             unknowns=tuple(dict.fromkeys((*cleaned_unknowns, "divergent_stream"))),
             windows=tuple(kept),
-            trace_source=trace.trace_source,
         )
         return TraceValidationResult(
             trace=failed_trace,
@@ -1891,16 +1839,8 @@ def validate_ordered_trace_against_device(
             reasons=tuple(reasons),
         )
 
-    validated_trace = lr.TraceRecord(
-        diagnostic_image_sha256=trace.diagnostic_image_sha256,
-        workload_id=trace.workload_id,
-        evidence_level="ordered",
-        sampling_method=trace.sampling_method,
-        rate_hz=trace.rate_hz,
-        lost_events=trace.lost_events,
-        symbols=trace.symbols,
-        spans=trace.spans,
-        sampled_paths=trace.sampled_paths,
+    validated_trace = replace(
+        trace,
         device_validated=True,
         has_device_observation=True,
         simulator_self_check_only=False,
@@ -1908,7 +1848,6 @@ def validate_ordered_trace_against_device(
         render_output_matched=True,
         unknowns=tuple(dict.fromkeys(cleaned_unknowns)),
         windows=tuple(kept),
-        trace_source=trace.trace_source,
     )
     return TraceValidationResult(
         trace=validated_trace,
@@ -2580,17 +2519,7 @@ class UnicornPhantasmTracer:
         if 1 in target_set:
             cur_ptr = _run_traced_call(self._sym_build_lambda, closure_addr, 1)
             rhash = self._hash_active_framebuffer(cur_ptr)
-            rec = frame_records[-1]
-            frame_records[-1] = FrameExecutionResult(
-                frame=rec.frame,
-                window=rec.window,
-                step_count=rec.step_count,
-                return_value=rec.return_value,
-                branch_counts=rec.branch_counts,
-                block_counts=rec.block_counts,
-                data_accesses=rec.data_accesses,
-                render_hash=rhash,
-            )
+            frame_records[-1] = replace(frame_records[-1], render_hash=rhash)
         else:
             cur_ptr = self._call(self._sym_build_lambda, r0=closure_addr)
             warmup_count += 1
@@ -2617,17 +2546,7 @@ class UnicornPhantasmTracer:
             if frame_num in target_set:
                 _run_traced_call(draw_frame_fn, cur_ptr, frame_num)
                 rhash = self._hash_active_framebuffer(cur_ptr)
-                rec = frame_records[-1]
-                frame_records[-1] = FrameExecutionResult(
-                    frame=rec.frame,
-                    window=rec.window,
-                    step_count=rec.step_count,
-                    return_value=rec.return_value,
-                    branch_counts=rec.branch_counts,
-                    block_counts=rec.block_counts,
-                    data_accesses=rec.data_accesses,
-                    render_hash=rhash,
-                )
+                frame_records[-1] = replace(frame_records[-1], render_hash=rhash)
             else:
                 self._call(draw_frame_fn, r0=cur_ptr)
                 warmup_count += 1
