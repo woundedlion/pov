@@ -731,10 +731,10 @@ inline void test_untracked_dynamic_modulation_refuses_displacement() {
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(effect.updateParameter("modulation-source", 1),
                ParamSetResult::APPLIED);
-  HS_EXPECT_EQ(effect.updateParameter("modulation-source", 4),
-               ParamSetResult::INADMISSIBLE);
-  HS_EXPECT_EQ(effect.configuration().source,
-               Pattern::SourceKind::DIRECTIONAL_SINE);
+  const auto *source = effect.getParameters().find("modulation-source");
+  HS_EXPECT_TRUE(source != nullptr);
+  if (source)
+    HS_EXPECT_EQ(source->option_count, 4);
   HS_EXPECT_EQ(effect.edit_document_modulation(
                    "modulation",
                    [](auto &candidate) {
@@ -742,7 +742,8 @@ inline void test_untracked_dynamic_modulation_refuses_displacement() {
                      return ParamSetResult::APPLIED;
                    }),
                ParamSetResult::INADMISSIBLE);
-  HS_EXPECT_TRUE(effect.parameter_warning("modulation-source") != nullptr);
+  HS_EXPECT_EQ(effect.configuration().source,
+               Pattern::SourceKind::DIRECTIONAL_SINE);
   HS_EXPECT_EQ(effect.edit_document_modulation(
                    "modulation",
                    [](auto &candidate) {

@@ -244,11 +244,16 @@ protected:
                                                         void *address,
                                                         ParameterStage stage) {
     const char *name = resource_parameter_name<Resource>(field.id);
-    if (field.enum_count)
-      effect().register_animated_enum8_param(name,
-                                             static_cast<uint8_t *>(address),
-                                             field.enum_ids, field.enum_count);
-    else
+    if (field.enum_count) {
+      auto count = field.enum_count;
+      if constexpr (Resource::KIND == ResourceKind::MODULATION &&
+                    !Effect::modulation_source_available(
+                        Pattern::SourceKind::DISPLACEMENT))
+        if (field.enum_ids == Modulation::Controls::SOURCE_IDS)
+          --count;
+      effect().register_animated_enum8_param(
+          name, static_cast<uint8_t *>(address), field.enum_ids, count);
+    } else
       effect().register_animated_param(name, static_cast<float *>(address),
                                        field.min, field.max);
     set_parameter_stage(stage);

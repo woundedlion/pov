@@ -659,12 +659,26 @@ inline void check_resource_slider_registration(const FX &effect) {
              ++index) {
           const auto &field =
               Pullback::Modulation::Controls::EXTRA_SCHEMA[index];
-          require_target(
-              Pullback::Modulation::Controls::address(live, index),
-              field.enum_count ? 0.0f : field.min,
-              field.enum_count ? float(field.enum_count - 1) : field.max,
-              field.enum_count != 0,
+          const auto *target =
+              Pullback::Modulation::Controls::address(live, index);
+          int count = field.enum_count;
+          if (target == &config.source) {
+            count = 0;
+            for (int i = 0; i < field.enum_count; ++i)
+              if (FX::modulation_source_available(
+                      static_cast<Pattern::SourceKind>(i)))
+                ++count;
+          }
+          const auto *found = require_target(
+              target, count ? 0.0f : field.min,
+              count ? float(count - 1) : field.max, count != 0,
               !Pullback::Modulation::Controls::active(config, index));
+          if (found && target == &config.source) {
+            HS_EXPECT_EQ(found->option_count, count);
+            for (int i = 0; i < found->option_count; ++i)
+              HS_EXPECT_TRUE(FX::modulation_source_available(
+                  static_cast<Pattern::SourceKind>(i)));
+          }
         }
         return;
       }
