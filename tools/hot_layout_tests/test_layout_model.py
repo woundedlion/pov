@@ -50,20 +50,6 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
         self.assertEqual(static.sets_over_two, 0)
         self.assertEqual(static.excess_lines, 0)
 
-        sampled = lm.score_sampled_workload(
-            [
-                lm.SampledPath(
-                    name="hot_loop",
-                    weight=10.0,
-                    provenance="pc_2khz",
-                    spans=(("sec_a", 0, 16), ("sec_b", 0, 16), ("sec_comp", 0, 16)),
-                )
-            ],
-            placement,
-        )
-        self.assertEqual(sampled.weighted_set_excess, 0.0)
-        self.assertEqual(sampled.path_reports[0].distinct_lines, 2)
-
         runs = [
             lm.ByteRunSpan("sec_comp", 0, 4),
             lm.ByteRunSpan("sec_a", 0, 4),
@@ -169,7 +155,7 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
             lm.resolve_run_lines([("sec", -2, 4)], placement)
 
 
-class StaticAndSampledDiagnosticTests(unittest.TestCase):
+class StaticDiagnosticTests(unittest.TestCase):
     def test_setup_and_mutually_exclusive_scenarios_are_not_co_resident(self) -> None:
         placement = {
             "shared": (FLASH_BASE, 32),
@@ -211,61 +197,6 @@ class StaticAndSampledDiagnosticTests(unittest.TestCase):
         score = lm.score_static_workload([scenario], placement)
         self.assertEqual(score.line_crossings, 3)
         self.assertEqual(score.jump_distance, 5 * ((FLASH_BASE + 256) - (FLASH_BASE + 28)))
-
-    def test_split_pc_windows_and_sampled_diagnostics_and_refill_rise_check(self) -> None:
-        windows = lm.split_pc_windows(
-            [0x10, 0x20, 0x30, 0x40, 0x50],
-            lost_tick_indices=[0, 2, 2, 5],
-            truncated=True,
-        )
-        self.assertEqual(len(windows), 2)
-        self.assertTrue(windows.truncated)
-        self.assertEqual(windows[0].samples, (0x10, 0x20))
-        self.assertFalse(windows[0].truncated)
-        self.assertEqual(windows[1].samples, (0x30, 0x40, 0x50))
-        self.assertTrue(windows[1].truncated)
-
-        placement = {
-            "s0": (FLASH_BASE, 32),
-            "s1": (FLASH_BASE + lm.CACHE_WAY_BYTES, 32),
-            "s2": (FLASH_BASE + 2 * lm.CACHE_WAY_BYTES, 32),
-            "s_tail": (FLASH_BASE + 64, 32),
-        }
-        score = lm.score_sampled_workload(
-            [
-                lm.SampledPath(
-                    name="main_column",
-                    weight=0.75,
-                    provenance="pc_2khz:slot_12",
-                    spans=(("s0", 0, 16), ("s1", 0, 16), ("s2", 0, 16)),
-                )
-            ],
-            placement,
-            reachable_selectors=("s0", "s1", "s2", "s_tail"),
-            sampled_selectors=("s0", "s1", "s2"),
-            lost_events=windows,
-        )
-        self.assertAlmostEqual(score.weighted_set_excess, 0.75)
-        self.assertEqual(score.unsampled_selectors, ("s_tail",))
-        self.assertTrue(score.truncated_tail)
-        self.assertIn("truncated_tail", score.unknowns)
-
-        consistent_check = lm.compare_sampled_refill_rise(
-            {"shade_column": 14.0, "idle_helper": 0.2},
-            {"shade_column": 420},
-            min_sample_rise=2.0,
-        )
-        self.assertTrue(consistent_check.consistent)
-        self.assertEqual(consistent_check.matched_refill_rises, ("shade_column",))
-
-        mismatch_check = lm.compare_sampled_refill_rise(
-            {"shade_column": 14.0, "sample_grid": 8.0},
-            {"shade_column": 420, "sample_grid": -50},
-            min_sample_rise=2.0,
-        )
-        self.assertFalse(mismatch_check.consistent)
-        self.assertEqual(mismatch_check.unexplained_sample_rises, ("sample_grid",))
-        self.assertEqual(mismatch_check.contradicted_functions, ("sample_grid",))
 
 
 class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):

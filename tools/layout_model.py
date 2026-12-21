@@ -60,7 +60,6 @@ __all__ = [
     "HyperedgeSummary",
     "INITIAL_CACHE_STATES",
     "InstructionSpan",
-    "LostSampleEvents",
     "OBJECTIVES",
     "OrderedScore",
     "PER_SET_POLICIES",
@@ -70,12 +69,6 @@ __all__ = [
     "RankedCandidate",
     "RankingReport",
     "SHIPPING_ORDERED_TRACE_SOURCES",
-    "SampleWindow",
-    "SampleWindowSequence",
-    "SampledPath",
-    "SampledPathReport",
-    "SampledRefillCheck",
-    "SampledScore",
     "ScenarioStaticReport",
     "StaticScenario",
     "StaticScore",
@@ -89,7 +82,6 @@ __all__ = [
     "candidate_holds_across_assumptions",
     "check_assumption_predictions",
     "classify_trace_evidence",
-    "compare_sampled_refill_rise",
     "compute_headroom_value",
     "compute_workload_floor",
     "default_allowance_us",
@@ -111,10 +103,8 @@ __all__ = [
     "resolve_run_lines",
     "resolve_span_lines",
     "score_ordered_workload",
-    "score_sampled_workload",
     "score_static_workload",
     "set_of_line",
-    "split_pc_windows",
     "update_veneer_placement",
 ]
 
@@ -566,294 +556,6 @@ def score_static_workload(
         jump_distance=live_jumps,
         worst_live_scenario=worst_live.name,
         scenarios=tuple(reports),
-    )
-
-
-# ---------------------------------------------------------------------------
-# Level 2: Sampled windowing and replay diagnostics (never used for ranking)
-# ---------------------------------------------------------------------------
-@dataclass(frozen=True)
-class LostSampleEvents:
-    """Deferred, missed, dropped, and truncation telemetry for one PC capture."""
-
-    deferred: int = 0
-    missed: int = 0
-    dropped: int = 0
-    truncated: bool = False
-
-    def __post_init__(self) -> None:
-        if self.deferred < 0 or self.missed < 0 or self.dropped < 0:
-            raise ValueError("lost sample counts must be non-negative")
-
-    @property
-    def total_lost(self) -> int:
-        """Total deferred, missed, and dropped ticks."""
-        return self.deferred + self.missed + self.dropped
-
-
-@dataclass(frozen=True)
-class SampleWindow:
-    """Contiguous PC sample slice with no intervening lost ticks."""
-
-    samples: tuple[Any, ...]
-    start_index: int
-    preceded_by_loss: bool = False
-    followed_by_loss: bool = False
-    truncated: bool = False
-
-
-class SampleWindowSequence(tuple[SampleWindow, ...]):
-    """Tuple of `SampleWindow` slices preserving capture-level truncation state."""
-
-    truncated: bool
-    lost_tick_indices: tuple[int, ...]
-
-    def __new__(
-        cls,
-        windows: Iterable[SampleWindow],
-        *,
-        truncated: bool = False,
-        lost_tick_indices: Iterable[int] = (),
-    ) -> SampleWindowSequence:
-        instance = super().__new__(cls, windows)
-        instance.truncated = bool(truncated)
-        instance.lost_tick_indices = tuple(lost_tick_indices)
-        return instance
-
-
-@dataclass(frozen=True)
-class SampledPath:
-    """Inferred candidate path weighted by staggered PC sampling for window selection."""
-
-    name: str
-    weight: float
-    provenance: str
-    spans: tuple[object, ...]
-
-
-@dataclass(frozen=True)
-class SampledPathReport:
-    """Per-path diagnostic occupancy and locality report under a placement."""
-
-    name: str
-    weight: float
-    provenance: str
-    distinct_lines: int
-    sets_over_two: int
-    set_excess: int
-    line_crossings: int
-    jump_distance: int
-
-
-@dataclass(frozen=True)
-class SampledScore:
-    """Diagnostic sampled summary and explicit unknowns; never ranks candidates."""
-
-    weighted_set_excess: float
-    line_crossings: int | float
-    jump_distance: int | float
-    path_reports: tuple[SampledPathReport, ...]
-    unsampled_selectors: tuple[str, ...]
-    truncated_tail: bool
-    unknowns: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class SampledRefillCheck:
-    """Comparison of rising PC samples at unchanged work against replayed refills."""
-
-    rising_sample_functions: tuple[str, ...]
-    matched_refill_rises: tuple[str, ...]
-    unexplained_sample_rises: tuple[str, ...]
-    contradicted_functions: tuple[str, ...]
-    consistent: bool
-
-
-def split_pc_windows(
-    samples: Sequence[Any],
-    lost_tick_indices: Iterable[int] = (),
-    *,
-    truncated: bool = False,
-) -> SampleWindowSequence:
-    """Split `samples` at deferred, missed, or dropped tick indices."""
-    total = len(samples)
-    raw_indices = tuple(int(idx) for idx in lost_tick_indices)
-    for idx in raw_indices:
-        if idx < 0 or idx > total:
-            raise ValueError(f"lost tick index {idx} outside [0, {total}]")
-    cuts = sorted(set(raw_indices))
-    if total == 0:
-        return SampleWindowSequence((), truncated=truncated, lost_tick_indices=tuple(cuts))
-
-    cut_set = set(cuts)
-    boundaries = sorted({0, total, *cuts})
-    raw_slices: list[tuple[int, int]] = []
-    for start, end in zip(boundaries, boundaries[1:]):
-        if start < end:
-            raw_slices.append((start, end))
-
-    windows: list[SampleWindow] = []
-    for pos, (start, end) in enumerate(raw_slices):
-        is_last = pos == len(raw_slices) - 1
-        windows.append(
-            SampleWindow(
-                samples=tuple(samples[start:end]),
-                start_index=start,
-                preceded_by_loss=start in cut_set,
-                followed_by_loss=end in cut_set,
-                truncated=bool(truncated and is_last),
-            )
-        )
-    return SampleWindowSequence(windows, truncated=truncated, lost_tick_indices=tuple(cuts))
-
-
-def _lost_events_flags(lost_events: object) -> tuple[bool, bool]:
-    if lost_events is None:
-        return False, False
-    if isinstance(lost_events, Mapping):
-        truncated = bool(lost_events.get("truncated", False))
-        lost = any(
-            int(lost_events.get(key, 0)) > 0
-            for key in ("deferred", "missed", "dropped", "lost_ticks")
-        )
-        return truncated, lost
-    truncated = bool(getattr(lost_events, "truncated", False))
-    if isinstance(lost_events, SampleWindowSequence):
-        return truncated, bool(lost_events.lost_tick_indices)
-    total_lost = getattr(lost_events, "total_lost", None)
-    if total_lost is not None:
-        return truncated, int(total_lost) > 0
-    lost = any(
-        int(getattr(lost_events, key, 0)) > 0
-        for key in ("deferred", "missed", "dropped", "lost_ticks")
-    )
-    if not lost and hasattr(lost_events, "lost_tick_indices"):
-        lost = bool(getattr(lost_events, "lost_tick_indices"))
-    return truncated, lost
-
-
-def score_sampled_workload(
-    paths: Sequence[object],
-    placement: Mapping[str, tuple[int, int]],
-    *,
-    reachable_selectors: Iterable[str] = (),
-    sampled_selectors: Iterable[str] = (),
-    lost_events: object = None,
-) -> SampledScore:
-    """Compute diagnostic sampled set excess and unknowns for target prioritization."""
-    unsampled = tuple(
-        sorted(set(str(s) for s in reachable_selectors) - set(str(s) for s in sampled_selectors))
-    )
-    truncated_tail, had_lost_ticks = _lost_events_flags(lost_events)
-
-    weighted_excess = 0.0
-    total_crossings: int | float = 0
-    total_jumps: int | float = 0
-    reports: list[SampledPathReport] = []
-
-    for path in paths:
-        name = str(getattr(path, "name"))
-        weight = getattr(path, "weight")
-        if weight < 0 or not math.isfinite(weight):
-            raise ValueError(f"sampled path {name!r} has invalid weight {weight!r}")
-        provenance = str(getattr(path, "provenance"))
-        path_spans = getattr(path, "spans")
-
-        distinct: set[int] = set()
-        crossings = 0
-        jumps = 0
-        prev_end_addr: int | None = None
-        prev_end_line: int | None = None
-
-        for item in _iter_span_items(path_spans):
-            selector, offset, size, _ = _unpack_span(item)
-            mapped = _resolve_single_span(selector, offset, size, placement)
-            if mapped is None:
-                prev_end_addr = None
-                prev_end_line = None
-                continue
-            address, lines = mapped
-            distinct.update(lines)
-            if len(lines) > 1:
-                crossings += len(lines) - 1
-            if prev_end_line is not None and prev_end_line != lines[0]:
-                crossings += 1
-            if prev_end_addr is not None and address != prev_end_addr:
-                jumps += abs(address - prev_end_addr)
-            prev_end_addr = address + size
-            prev_end_line = lines[-1]
-
-        distinct_count, sets_over_two, set_excess = _occupancy_metrics(distinct)
-        weighted_excess += float(weight) * set_excess
-        total_crossings += weight * crossings
-        total_jumps += weight * jumps
-        reports.append(
-            SampledPathReport(
-                name=name,
-                weight=weight,
-                provenance=provenance,
-                distinct_lines=distinct_count,
-                sets_over_two=sets_over_two,
-                set_excess=set_excess,
-                line_crossings=crossings,
-                jump_distance=jumps,
-            )
-        )
-
-    unknowns: list[str] = [f"unsampled:{sel}" for sel in unsampled]
-    if had_lost_ticks:
-        unknowns.append("lost_ticks")
-    if truncated_tail:
-        unknowns.append("truncated_tail")
-    if not reports:
-        unknowns.append("no_sampled_paths")
-
-    return SampledScore(
-        weighted_set_excess=weighted_excess,
-        line_crossings=total_crossings,
-        jump_distance=total_jumps,
-        path_reports=tuple(reports),
-        unsampled_selectors=unsampled,
-        truncated_tail=truncated_tail,
-        unknowns=tuple(unknowns),
-    )
-
-
-def compare_sampled_refill_rise(
-    unchanged_function_sample_deltas: Mapping[str, float | int],
-    replayed_refill_deltas: Mapping[str, int],
-    *,
-    min_sample_rise: float = 1.0,
-) -> SampledRefillCheck:
-    """Check rising PC sample counts at unchanged work against replayed refill deltas."""
-    if not math.isfinite(min_sample_rise) or min_sample_rise <= 0:
-        raise ValueError("min_sample_rise must be finite and positive")
-    rising: list[str] = []
-    matched: list[str] = []
-    unexplained: list[str] = []
-    contradicted: list[str] = []
-
-    for fn in sorted(unchanged_function_sample_deltas):
-        sample_delta = float(unchanged_function_sample_deltas[fn])
-        if not math.isfinite(sample_delta):
-            raise ValueError(f"non-finite sample delta for {fn!r}")
-        if sample_delta < min_sample_rise:
-            continue
-        rising.append(fn)
-        refill_delta = int(replayed_refill_deltas.get(fn, 0))
-        if refill_delta > 0:
-            matched.append(fn)
-        else:
-            unexplained.append(fn)
-            if refill_delta < 0:
-                contradicted.append(fn)
-
-    return SampledRefillCheck(
-        rising_sample_functions=tuple(rising),
-        matched_refill_rises=tuple(matched),
-        unexplained_sample_rises=tuple(unexplained),
-        contradicted_functions=tuple(contradicted),
-        consistent=not unexplained,
     )
 
 
