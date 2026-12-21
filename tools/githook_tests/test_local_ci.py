@@ -232,6 +232,8 @@ class CommitJobs(unittest.TestCase):
             ("tools/hot_layout.py", {"teensy-phantasm"}),
             ("tools/cpp_roster.py", {"teensy-phantasm"}),
             ("tools/elf32.py", {"teensy-phantasm"}),
+            ("tools/layout_audit.py", {"teensy-phantasm"}),
+            ("tools/phantasm_layout.json", {"teensy-phantasm"}),
             ("core/render/scan/plot.h", platform_jobs),
             ("core/color/pixel.h", platform_jobs),
             ("core/animation/orientation.h", platform_jobs),
