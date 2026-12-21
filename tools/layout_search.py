@@ -228,9 +228,14 @@ def _placement_digest(
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _reference_extras(program, incumbent, movable, alignments, start, probe_inter, warm_end, cold_end):
+def _reference_extras(program, incumbent, movable, alignments, start, probe_inter, warm_end, cold_end,
+                      *, reference=None):
     """Rebase the incumbent's fixed blocks to un-reciped boundaries, honoring input alignment."""
     extras = {sel: span for sel, span in incumbent.items() if sel not in movable}
+    # The linker can split stubs across islands. Keep the measured locations when
+    # the entire ordered input placement already matches the linked image.
+    if reference and all(incumbent.get(sel) == span for sel, span in reference.items()):
+        return extras
     inter = set(probe_inter)
     middle, tail = warm_end, cold_end
     for sec in sorted(program.sections, key=lambda section: section.address):
@@ -308,10 +313,6 @@ def build_reference_state(
     label_by_key = _assign_unique_labels(all_keys, selector_by_key)
     warm_end, cold_start, cold_end = hl.layout_bounds(program, zones, align_dict, start, probe_inter)
     cold_offset = cold_start - warm_end
-    if incumbent_placement is not None:
-        extra_placement = _reference_extras(
-            program, incumbent_placement, key_by_selector, align_dict, start, probe_inter, warm_end, cold_end,
-        )
     placement, _ = compute_zones_placement(
         program,
         zones,
@@ -319,8 +320,14 @@ def build_reference_state(
         start,
         selector_by_key=selector_by_key,
         cold_offset=cold_offset,
-        extra_placement=extra_placement,
+        extra_placement=extra_placement if incumbent_placement is None else None,
     )
+    if incumbent_placement is not None:
+        extra_placement = _reference_extras(
+            program, incumbent_placement, key_by_selector, align_dict, start, probe_inter, warm_end, cold_end,
+            reference=placement,
+        )
+        placement.update(extra_placement)
     digest = _placement_digest(zones, placement, selector_by_key)
     return ReferenceState(
         program=program,
@@ -3608,8 +3615,13 @@ def run_seeded_local_search(
         )
 
     used_cand_ids: set[str] = {"reference", *(c.candidate_id for c in evaluated_by_canon.values())}
-    if solver == "local":
-        used_cand_ids.update(journal.proposals)
+    used_cand_ids.update(journal.proposals)
+
+    def preserve_stub_group(recipe):
+        """Relink proposals with the same stub grouping used for replay."""
+        if incumbent_recipe and "stub_group_bytes" in incumbent_recipe:
+            recipe["stub_group_bytes"] = hl.stub_group_bytes(incumbent_recipe)
+        return recipe
 
     def _next_cand_id(seed_val: int) -> str:
         seq = len(evaluated_by_canon) + 1
@@ -3732,7 +3744,7 @@ def run_seeded_local_search(
                 ref_state, coloring, max_added_padding_bytes=max_added_padding_bytes,
                 flash_bytes=flash_bytes, edges=edges,
             )
-            return resolve_recipe_against_reference(ref_state, recipe)
+            return resolve_recipe_against_reference(ref_state, preserve_stub_group(recipe))
 
         random_seed = seeds[0] if seeds else 1
         adaptive = search_variant.startswith("population")
@@ -4085,7 +4097,15 @@ def run_seeded_local_search(
         if solver != "local" and eligible_workloads and not budget_expired():
             with tempfile.TemporaryDirectory() as temp:
                 global_search(Path(temp))
-        for seed_idx, seed in enumerate(seeds if solver == "local" else ()):
+        use_local = solver == "local"
+        if (solver == "cpsat" and search_variant == "legacy" and eligible_workloads
+                and not budget_expired() and not any(
+                    c.resolved.recipe.get("schema") == 2 and c.candidate_id != "incumbent"
+                    for c in evaluated_by_canon.values()
+                )):
+            _log("[search] no global candidate reached replay, trying local interval moves")
+            use_local = True
+        for seed_idx, seed in enumerate(seeds if use_local else ()):
             if budget_expired():
                 budget_hit = True
                 break
@@ -4146,7 +4166,7 @@ def run_seeded_local_search(
                     if not recipe["intervals"]:
                         continue
                     try:
-                        resolved = resolve_recipe_against_reference(ref_state, recipe)
+                        resolved = resolve_recipe_against_reference(ref_state, preserve_stub_group(recipe))
                     except (hl.RecipeDrift, hl.LayoutError):
                         continue
                     if resolved.canonical_key in seen_batch_keys:

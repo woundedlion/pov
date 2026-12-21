@@ -1377,8 +1377,10 @@ Stage 4 defaults to `--solver cpsat`. Install `ortools` in the Python
 environment running the optimizer to enable CP-SAT. Without it, the optimizer
 logs a warning and polishes the aligned seed with the standard library.
 Both paths pack Schema 2 layouts on a 16 KiB cache ring and replay the
-ordered windows against the measured incumbent. Use `--solver local` for
-Schema 1 interval exchanges. Both search commands accept
+ordered windows against the measured incumbent. If the default search cannot
+produce a global candidate for replay, it spends the remaining search budget
+on Schema 1 interval exchanges. Use `--solver local` to start with those
+exchanges. Both search commands accept
 `--max-added-padding-bytes` (65536), `--cpsat-time-limit-s` (120) and
 `--max-episodes-per-window` (50000). The time limit covers CP-SAT and its
 neighborhood searches. Exact replay runs separately.

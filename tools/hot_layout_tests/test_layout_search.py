@@ -435,6 +435,44 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
 
 
 class AlignmentHoleFillAndSearchTests(unittest.TestCase):
+    def test_matching_order_keeps_the_linkers_split_stub_islands(self):
+        ref = ls.build_reference_zones({"hot": ["a"]}, {"a": 32}, {"a": 32})
+        incumbent = {**ref.reference_placement, "crt||.fini": (0x60004000, 4),
+                     "veneer:a": (0x60001000, 8)}
+        # A trailing .fini in the probe cannot predict the two linked islands.
+        fini = hl.Section(hl.FLASH_OUTPUT, ".fini", hl.Origin("crt", ""), 0x60002000, 4)
+        program = hl.Program([], [fini], [])
+
+        def extras():
+            return ls._reference_extras(
+                program, incumbent, ref.key_by_selector, {fini.key: 4}, 0x60000000, (),
+                0x60000020, 0x60002000, reference=ref.reference_placement,
+            )
+
+        self.assertEqual(extras(), {"crt||.fini": (0x60004000, 4), "veneer:a": (0x60001000, 8)})
+        incumbent["a"] = (0x60003000, 32)
+        self.assertEqual(extras()["crt||.fini"], (0x60002000, 4))
+
+    def test_empty_global_search_replays_local_moves_with_measured_stub_group(self):
+        ref = ls.build_reference_zones(
+            {"hot": ["a", "pad", 16320, "b", 16352, "c"]},
+            dict.fromkeys(("a", "pad", "b", "c"), 32),
+            dict.fromkeys(("a", "pad", "b", "c"), 32),
+        )
+        runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
+                     for name in "abc" * 20)
+        trace = _make_validated_trace("k", runs, anchor_us=59000)
+        with patch("layout_trg.build_trg", return_value=([], {})):
+            result = ls.run_seeded_local_search(
+                ref, [ls.SearchWorkload("k", "Knotwork", trace=trace)],
+                model=lr.ModelRecord("round_robin", True, (10, 10), (10, 10), True),
+                solver="cpsat", incumbent_recipe={"schema": 1, "inputs": {}, "intervals": [],
+                                                 "stub_group_bytes": 1164008},
+                budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
+            )
+        self.assertTrue(result.shortlist)
+        self.assertEqual(result.shortlist[0].resolved.recipe["stub_group_bytes"], 1164008)
+
     def test_wildcard_and_named_controls_share_solver_and_ranking_limits(self) -> None:
         controls = {"fixed": 56_000}
         for overrides, limit in (({"*": 200}, 56_200), ({"*": 200, "fixed": 0}, 56_000)):
