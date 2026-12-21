@@ -29,14 +29,14 @@ struct ScanMetrics {
       0; /**< Count of evaluations on the concave sector walk (subset of exact_hits). */
   uint32_t lut_hits = 0; /**< Count of class-LUT bilinear serves. */
   uint32_t plot_backstop_hits =
-      0; /**< Count of plot() steps_cache capacity-backstop trips. */
+      0; /**< Plot step-budget trips in cached, single-pass and column walks. */
   uint32_t shade_candidates =
       0; /**< Count of pixels passing the scan's d < pixel_width test (shading + alpha-rejected). */
   /** @brief Zeroes every counter. */
   void reset() { *this = {}; }
 };
-/** @brief Global scanline profiling counters (HS_SCAN_METRICS builds only). */
 #ifdef HS_SCAN_METRICS
+/** @brief Global scanline profiling counters. */
 inline ScanMetrics g_scan_metrics;
 #endif
 
@@ -68,8 +68,8 @@ struct ProbeBreakdown {
   /** @brief Zeroes every bucket and count. */
   void reset() { *this = {}; }
 };
-/** @brief Global per-probe cycle buckets (HS_PROBE_BREAKDOWN builds only). */
 #ifdef HS_PROBE_BREAKDOWN
+/** @brief Global per-probe cycle buckets. */
 inline ProbeBreakdown g_probe_breakdown;
 #endif
 

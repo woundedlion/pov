@@ -46,7 +46,7 @@ sanitizers|skip: ASan and UBSan runtimes are Linux-only here
 test-header-contracts|skip: sanitized header contracts run on GitHub
 thread-sanitizer|job_thread_sanitizer
 code-coverage|job_code_coverage
-render-hash-report|skip: report only; render_diff.sh --report compares a commit with its parent
+render-hash-report|skip: run render_diff.sh --report <base> to compare the working tree with a base commit
 '
 
 # Table jobs with no ci.yml job.

@@ -233,9 +233,7 @@ inline void case_reaction_graph_bad_run_index() {
 
 /**
  * @brief Death case: a Flywheel period of zero must trap at construction.
- * @details The position() function divides the int32 elapsed window by the
- *          period, so a zero divides by zero and an over-large one voids the
- *          signed-safe coast window.
+ * @details The period is the divisor when computing the cached reciprocal.
  */
 inline void case_flywheel_period_zero() {
   pov::sync::Config cfg;

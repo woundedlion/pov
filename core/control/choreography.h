@@ -28,8 +28,9 @@
  *        through a list of presets.
  * @details Each preset holds for its authored dwell, then moves to the next
  * by its departure policy: Snap switches at once, Lerp interpolates the
- * parameters, Fade and Collapse switch at eased progress 0.5, and Crumble
- * and Melt drain the source before fading the target in.
+ * parameters, Fade and Collapse switch at eased progress 0.5, Crumble and
+ * Melt drain the source before fading the target in, and Circle adopts the
+ * target on its first step.
  * Manual preset selection always snaps. The live parameters can be saved and
  * restored as snapshots tagged with `PARAMETER_SCHEMA_VERSION`.
  *
@@ -44,8 +45,9 @@
  *   `PRESET_ROW` hook binding with `PRESET_IDS` naming its rows. `PRESETS` may
  *   also supply `PRESET_IDS`. With none of these the effect has a single preset.
  * - Polar departures require `PRESET_IDS` and a `PRESET_OPACITY` binding.
- *   Polar and frozen departures require `supports_departure()` and
+ *   Polar, frozen and Circle departures require `supports_departure()` and
  *   `release_departure()`. Frozen Lerps also require `capture_frozen_lerp()`.
+ *   Timed Circles require `capture_circle_source()`.
  *
  * `Derived` calls `begin_choreography()` once from init(), then either calls
  * `step_choreography()` every frame or `advance_preset()` on its own schedule.
@@ -62,8 +64,9 @@
  * - `TRANSITION_ADMITTED`: static `bool(const Params &from, const Params &to)`
  *   returns false to refuse an automatic timed departure.
  * - `TRANSITION_ARMED`: `void(const Params &)` observes a Lerp's target.
- * - `FINISH_BLEND`: `void(const Params &)` commits the end of a Lerp or the
- *   midpoint of a Fade or Collapse, or adopts at the Crumble or Melt clear step.
+ * - `FINISH_BLEND`: `void(const Params &)` adopts the target at the end of a
+ *   Lerp, the midpoint of a Fade or Collapse, the clear step of a Crumble or
+ *   Melt, or the first step of a Circle.
  * - `PRESET_PARAMS`: `Params(size_t)` computes a preset's parameters.
  * - `INITIAL_PARAMS`: `Params()` supplies startup parameters.
  * - `AFTER_PROFILE_PRESET`: `void()` runs after selecting a profiling preset.
@@ -427,9 +430,10 @@ protected:
   /**
    * @brief Switches to the preset @p change names.
    * @details A manual or synchronized change snaps. An automatic change follows
-   * the departing preset's policy. An automatic timed departure is refused if
-   * a transition is active, `TRANSITION_ADMITTED` rejects the endpoints,
-   * or the timeline is full. A full timeline restarts the dwell.
+   * the departing preset's policy and is refused while a transition is active.
+   * An automatic timed departure is also refused if `TRANSITION_ADMITTED`
+   * rejects the endpoints or the timeline is full. A full timeline restarts
+   * the dwell.
    * @param change The requested preset change.
    * @return False if the change was refused.
    */
@@ -450,7 +454,7 @@ protected:
         "or parameter fields for Lerp, a PRESET_OPACITY binding for "
         "Fade, a PRESET_HEIGHT binding for Collapse, PRESET_OPACITY and "
         "PRESET_IDS for polar departures, and renderer support for "
-        "frozen or polar departures)");
+        "frozen, polar or Circle departures)");
     if (change.origin == PresetChangeOrigin::AUTOMATIC && transition.active)
       return false;
     const Params target = preset_target(change.to);

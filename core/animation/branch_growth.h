@@ -2075,7 +2075,7 @@ private:
         const math::Vector fend =
             branch_decode_octahedral(qf.oct_qx, qf.oct_qy);
 
-        // Fork start uses parent node's decoded birth (approx exact in build).
+        // Forks start at the parent node's exact build-time birth.
         const uint32_t fork_start_q8 = scratch->node_birth_q8[p_abs_node];
         const uint32_t fork_life_q8 = compute_gen_life_q8(qf.tree_depth);
 

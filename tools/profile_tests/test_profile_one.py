@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host tests for profile_one.sh verification, sweep rosters, and tree locks."""
+"""Host tests for profile_standalone_legacy.sh verification, sweep rosters, and tree locks."""
 
 import hashlib
 import os
@@ -286,7 +286,7 @@ MSYS_CYGPATH = ('cygpath() { [ "$1" = -m ] && [ "$2" = -- ] || return 9; '
 
 
 def derived_paths(profile_out=None, prelude=""):
-    """Evaluate profile_one.sh's artifact-path block for one HS_PROFILE_OUT."""
+    """Evaluate profile_standalone_legacy.sh's artifact-path block for one HS_PROFILE_OUT."""
     source = PROFILE_ONE.read_text(encoding="utf-8")
     block = re.search(r"(?ms)^OUT=.*?^ATTEST_DIR=.*?$", source)
     if not block:
@@ -310,7 +310,7 @@ def derived_paths(profile_out=None, prelude=""):
 
 
 def pc_flags(seconds, pc=None):
-    """Evaluate profile_one.sh's HS_PROFILE_PC block for one capture length."""
+    """Evaluate profile_standalone_legacy.sh's HS_PROFILE_PC block for one capture length."""
     source = PROFILE_ONE.read_text(encoding="utf-8")
     block = re.search(r"(?ms)^PC_DUMP_MARGIN_S=.*?^fi\n", source)
     if not block:

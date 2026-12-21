@@ -731,7 +731,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 The effect gallery, parameter guides, shader authoring workbench and legacy roster are documented in [`docs/effects.md`](https://github.com/woundedlion/pov/blob/master/docs/effects.md).
 
-The compile-time roster and tests carry 54 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. FourStrokeStars, KaleidoscopeStainedGlass and RingShower are excluded by product curation. PlacedRingField remains available for standalone profiling. See the [full Phantasm timing sweep](https://github.com/woundedlion/pov/blob/master/docs/profiles/phantasm-full-image-2026-12-20-cbe3214fd.md) for current hardware measurements and the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for earlier captures.
+The compile-time roster and tests carry 54 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. The playlist also excludes Elemental, FourStrokeStars, KaleidoscopeStainedGlass and RingShower. PlacedRingField remains available for standalone profiling. See the [full Phantasm timing sweep](https://github.com/woundedlion/pov/blob/master/docs/profiles/phantasm-full-image-2026-12-20-cbe3214fd.md) for current hardware measurements and the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for earlier captures.
 
 ### 6.7 Fenced Effect Transitions (`control/transition.h`)
 
@@ -812,7 +812,7 @@ writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 | `ShaderChainBindings.setShaderChain(entries)` → `{status, code, entryIndex}` | Program the loaded `ShaderChain` effect with an ordered `[{instance, operator}]` array — the chain's shape and nothing else, no values and no family tags. The result is a plain JS object whose primary `status` is a `Module.ChainStatus` enum member (`OK` on commit). `code` is its compatibility string (`"APPLIED"` on commit, otherwise the refusal name), with `entryIndex` naming the offending entry and `-1` a whole-chain refusal. `APPLIED` has already rebuilt the parameter definitions (named `instance.field-id`) and bumped `getParamGeneration()` by the time it returns, so the caller applies preset values by name straight after. A refusal commits no program, definition, generation, or instance-state changes; side effects of caller accessors during payload cloning are not rolled back |
 | `ShaderChainBindings.setShaderChainParameters(entries)` → `ParamSetResult` | Atomically apply `[{name, value}]` after final-state validation. Returns `APPLIED`, or `MALFORMED_PAYLOAD`, `TOO_LONG`, `NO_EFFECT`, `UNKNOWN_PARAM`, `READONLY`, `NON_FINITE`, or `INADMISSIBLE`; a refusal commits no values |
 | `ShaderChainBindings.clearShaderChainHistory()` | Discard the previous endpoint after a preview seek so the next draw samples the current frame in every column. A stale handle has no effect. |
-| `ShaderChainBindings.setShaderChainDepartureParameters(entries, edge, morph, modulations, palette)` → `ParamSetResult` | Apply one [timed departure](https://github.com/woundedlion/pov/blob/master/docs/specs/polar_preset_departures.md) with its edge IDs, outgoing motion, evaluation and optional morphs. Evaluation zero primes a frozen, polar or Circle source. For workbench-only CIRCLE, send incoming values from evaluation one. The radius grows from +Z to the opposite pole with the selected easing. |
+| `ShaderChainBindings.setShaderChainDepartureParameters(entries, edge, morph, modulations, palette)` → `ParamSetResult` | Apply one [timed departure](https://github.com/woundedlion/pov/blob/master/docs/specs/polar_preset_departures.md) with its edge IDs, outgoing motion, evaluation and optional morphs. Evaluation zero primes a frozen, polar or Circle source. For CIRCLE, send incoming values from evaluation one. The radius grows from +Z to the opposite pole with the selected easing. |
 | `ShaderChainBindings.setShaderChainSegueParameters(entries, opacity, heightScale)` → `ParamSetResult` | Apply endpoint values and preview a fade or equatorial collapse. Both scales range from zero to one. |
 | `ShaderChainBindings.setShaderChainTransitionParameters(entries)` → `ParamSetResult` | Apply named preview writes with numeric values or explicit blends. |
 | `ShaderChainBindings.setShaderChainSourceMorphParameters(entries, morph)` → `ParamSetResult` | Apply named preview writes with an authored planar source morph frame. |
@@ -1352,10 +1352,11 @@ per-effect measurements. Invalid or incomplete evidence returns 2.
 Stage results are also cached in `build/layout_opt/cache/` under a digest of
 each stage's inputs and the tool sources it runs, so a new commit reuses
 everything its inputs leave unchanged. Unicorn traces are keyed by the shipping
-ELF, manifest, effect and frames; render hashes and baseline sweeps by the HEX;
-search by the reference state, traces, model and search options; relinks by the
-base image and recipe. A Stage 6 selection capture is reused when the finalist
-HEX, workload, baseline controls and board match and the capture is younger
+HEX, manifest, effect, slot, frames, tracer and tracer code. Render hashes and
+baseline sweeps depend on the HEX. Search depends on the reference state, traces,
+model and search options. Relinks depend on the base image and recipe.
+A Stage 6 selection capture is reused when the finalist HEX, workload,
+baseline controls and board match and the capture is younger
 than `--capture-max-age-days` (7 by default; 0 disables reuse). Stage 7
 acceptance always captures fresh. A resumed checkpoint reruns any stage whose
 inputs changed, and a checkpoint from another tree is archived beside the new
@@ -1561,11 +1562,12 @@ against device observations. `replay` and `search` run incremental 512-set,
 two-way cache replay and unrestricted Belady floors (`tools/layout_records.py`,
 `tools/layout_model.py`, `tools/layout_search.py`), scoring each
 workload by its peak predicted live time. `schedule`,
-`select`, `compare`, `recommend` and `falsify` (`tools/layout_qualify.py`)
+`select`, `compare` and `recommend` (`tools/layout_qualify.py`)
 plan alternating AB/BA board runs, screen finalist shortlists on affected
 workloads, enforce three-control interval allowances (`reference`,
 `last_qualified`, `fixed_baseline`) and verify fresh acceptance captures
-distinct from tuning logs.
+distinct from tuning logs. `falsify` compares ranking strategies on held-out
+cases (`tools/layout_model.py`).
 
 The `bench` environment runs the stationary colour diagnostic. `just bench` builds
 and uploads it under the per-board device lock; set `HS_TEENSY_PORT=COMn` to
@@ -2309,7 +2311,6 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_benchmark.py     Paired solver comparisons and pilot rediscovery checks
 │   ├── layout_rank.py          Learn placement preferences from matched timings
 │   ├── layout_rank_audit.py    Frozen counter reproduction and blind ranking audits
-│   ├── layout_rank.py          Learn placement preferences from matched timings
 │   ├── layout_coverage.py      Adaptive peak trace selection and convergence checks
 │   ├── layout_frontier.py      Per-effect Belady gaps and worst-margin trade-offs
 │   ├── layout_calibration.py   Paired timing experiments and held-out model checks
@@ -2376,7 +2377,6 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── phantasm_circuit.svg           Phantasm circuit diagram
 │   ├── profiles/                      On-device timing reports and indices
 │   ├── remote_builds.md              BABUINO setup, worktree pairing and recovery
-│   ├── layout_campaign.md            Phantasm layout learning campaign guide
 │   ├── screenshots/                   Effect gallery
 │   ├── specs/                         Design contracts and qualification records
 │   │   ├── README.md                                 Design specification index
@@ -2444,12 +2444,12 @@ and per-preset source controls.
 │   │   ├── app_controls.js     Global shortcuts, automated effect cycling, and app controls
 │   │   ├── app_effects.js      Effect selector, switch pipeline, panel, and parameter export
 │   │   ├── app_engine_controls.js Engine parameter writes, animation pause, and segment mirroring
-│   │   ├── app_frame_loop.js   Frame-loop startup and simulation capture callbacks
+│   │   ├── app_frame_loop.js   Guarded frame-loop startup, per-frame rendering, and recording readout
 │   │   ├── app_instances.js    Driver, engine host, and live display bindings
 │   │   ├── app_route_state.js  Route defaults, URL synchronization, and startup write holds
 │   │   ├── app_segments.js     Segment controller, alias guard, and statistics view
 │   │   ├── app_shader_documents.js Shader document controller and simulator integration
-│   │   ├── app_shell.js        View panel, sidebar, effect button, and resolution selector
+│   │   ├── app_shell.js        View panel, sidebar, and resolution selector
 │   │   ├── app_teardown.js     Page-exit cleanup for listeners, panels, workers, and rendering
 │   │   ├── bootstrap.js        Boot sequence, stale-module and offline-CDN remedies, and the boot-failure banner
 │   │   ├── daydream.js         Simulator composition root and startup entry point
@@ -2536,7 +2536,7 @@ and per-preset source controls.
 │   │   ├── engine_halt.js      Halted-engine predicate from HS_MODULE_DEAD and trap errors
 │   │   ├── export_params.js    Formats live parameters as a C++ PRESETS brace-init list
 │   │   ├── flyout.js           Button-controlled flyout with outside-click and Escape dismissal
-│   │   ├── kb_format.js        Byte count to kilobyte string
+│   │   ├── kb_format.js        Byte count to KiB string
 │   │   ├── labels.js           Kebab-case to title case
 │   │   ├── layout.js           Mobile layout breakpoint shared with styles/index.css
 │   │   ├── module_load_guard.js Reports module-load syntax errors through the loading overlay
@@ -2601,7 +2601,7 @@ and per-preset source controls.
 │       │   ├── chain_strip_commands.js Chain-strip editing and operator gestures
 │       │   ├── chain_strip_context.js Chain-strip view state and bypass labels
 │       │   ├── chain_strip_history.js Undo and redo toolbar state
-│       │   ├── chain_viewport.js Shader strip scrolling and focus visibility
+│       │   ├── chain_viewport.js Shader strip scroll buttons, wheel and arrow-key scrolling
 │       │   ├── shader_deeplink.js Encodes and decodes the #shader= URL hash state
 │       │   ├── shader_document_edits.js Live parameter and preset edits mapped to document fields
 │       │   ├── shader_document_loader.js Document loading, compilation, and preview setup

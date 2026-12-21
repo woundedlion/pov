@@ -211,9 +211,8 @@ private:
   HS_O3_BEGIN
 
 private:
-  /** @brief The lattice rings carrying 3D targets: rings [0, north_rings) and
-   *  [south_ring, field_rows), with the sample index where each run ends or
-   *  starts. */
+  /** @brief Lattice rings carrying cap-plane offsets in [0, north_rings) and
+   *  [south_ring, field_rows), with each run's sample boundary. */
   struct PolarRings {
     int north_rings;
     int north_samples;
@@ -981,8 +980,8 @@ private:
    *         spherical longitude footprint.
    *  @param grid Coarse layout of the frame.
    *  @param y Row.
-   *  @return True for a row between a pole and the first lattice ring whose
-   *          longitude filter spans more than one column. */
+   *  @return True for an infill ring whose longitude filter spans more
+   *          than one column. */
   static __attribute__((always_inline)) bool
   filtered_infill(const CoarseGrid &grid, int y);
 
@@ -1327,7 +1326,8 @@ private:
     return g.infill ? std::min(2 * g.reach + 1, HALF) : g.pairs ? 2 : 0;
   }
 
-  /** @brief Tests whether a display row lies between a pole and its lattice.
+  /** @brief Tests the first and last @p downsample rows, excluding pole rows.
+   * @details Each infill row has its own full-resolution longitude ring.
    * @param y Display row.
    * @param downsample Lattice spacing in rows.
    * @return Whether the row belongs to the infill band. */

@@ -1,10 +1,13 @@
-"""Capture the profile image's USB-serial readout from an attached Teensy.
+"""Capture a Teensy's USB-serial profile output to stdout and --out.
 
-After a `profile` env flash, opens the Teensy's serial port (retrying through
-re-enumeration), tees every non-empty serial line (counter dumps, frame rows,
-preset markers) to stdout and --out, and exits after --seconds. The port is
-drained in bulk: the Teensy discards output the host leaves unread past its
-transmit timeout.
+For a standalone profile image, --seconds sets the capture duration.
+For the full Phantasm image, --profile-start selects the first playlist row.
+Capture ends when the row after the requested slots starts building, or at
+the live frame selected by --screen-through. In this mode, reaching the
+--seconds timeout before completion fails the capture.
+
+The port is drained in bulk because the Teensy discards output the host
+leaves unread past its transmit timeout.
 Needs pyserial (`python -m pip install pyserial`).
 """
 
@@ -144,7 +147,7 @@ def main():
         sys.stdout.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seconds", type=float, default=150.0,
-                    help="capture duration in seconds (default 150)")
+                    help="capture duration or Phantasm timeout in seconds (default 150)")
     ap.add_argument("--out", default="build/profile_capture.log",
                     help="file the captured lines are written to")
     ap.add_argument("--connect-timeout", type=float, default=30.0,

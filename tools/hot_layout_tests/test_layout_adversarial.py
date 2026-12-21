@@ -1,6 +1,6 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""End-to-end adversarial acceptance suite covering all 17 section 8 safeguards."""
+"""Adversarial acceptance tests for flash layout optimization."""
 
 from __future__ import annotations
 

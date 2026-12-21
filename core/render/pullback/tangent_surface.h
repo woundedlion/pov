@@ -613,6 +613,7 @@ template <typename State, TangentFieldKind KindV>
 struct TangentField : ApproximationDefaults {
   using Binding = typename State::Binding;       ///< Pipeline binding.
   using FrameState = typename State::FrameState; ///< Bound frame.
+  /// Velocity or potential field prepared for sampling.
   using Prepared =
       std::conditional_t<KindV == TangentFieldKind::ROSSBY_HAURWITZ,
                          RossbyVelocity, math::tangent_field::PotentialField>;

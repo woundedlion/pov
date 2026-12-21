@@ -195,7 +195,8 @@ inline int expect_cull_covers_painted(const Shape &shape, const char *label,
  * @param label Caller-identifying label reported with each failing pixel.
  * @param require_cull Require fewer visits than a full canvas.
  * @return Count of visited pixels.
- * @details Every pixel under pixel_width carries non-zero coverage.
+ * @details The solid AA band extends one pixel beyond the surface.
+ *          For strokes this includes pixels beyond the painted edge.
  */
 template <int W, int H, typename Shape>
 inline int expect_cull_covers_fringe(const Shape &shape, const char *label,

@@ -59,7 +59,7 @@ template <int W, int H> struct ColumnPipelineScene {
    * @param pipeline Destination pipeline.
    * @param canvas Destination canvas.
    * @param poses Per-column poses, or null.
-   * @param sweep Sweep phase. */
+   * @param sweep Bound on the rotation of @p poses over the frame, radians. */
   template <typename PipelineT>
   void draw_mesh_edges(PipelineT &pipeline, Canvas &canvas,
                        const Spacetime::PoseTable *poses, float sweep) const {
@@ -76,7 +76,7 @@ template <int W, int H> struct ColumnPipelineScene {
    * @param pipeline Destination pipeline.
    * @param canvas Destination canvas.
    * @param poses Per-column poses, or null.
-   * @param spin Ring spin. */
+   * @param spin Bound on the rotation of @p poses over the frame, radians. */
   template <typename PipelineT>
   void draw_ring(PipelineT &pipeline, Canvas &canvas,
                  const Spacetime::PoseTable *poses = nullptr,

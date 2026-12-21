@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host tests for the firmware image cache and profile_one.sh's use of it."""
+"""Host tests for the firmware image cache and profile_standalone_legacy.sh's use of it."""
 
 import hashlib
 import os

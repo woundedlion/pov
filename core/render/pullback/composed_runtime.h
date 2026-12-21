@@ -79,15 +79,19 @@ add_composed_walk(Timeline &timeline, math::Orientation<> &orientation,
  * Optional hook bindings:
  * `INITIAL_PARAMS` and `AFTER_COMPOSED_INIT`. Optional members:
  * `CAMERA_SPIN_RATE`, and `WARP_NOISE_SEED` /
- * `SOURCE_NOISE_SEED` / `SURFACE_NOISE_SEED` shadows. A shade() shadow supplies
- * the per-pixel body. An optional `prepare_column_shader(frame, x)` factory
- * returns a column shader accepting latitude sine and cosine. An optional
- * `draw_composed(canvas, interval)` member replaces the shading draw:
- * `interval` samples this draw's frame context at a frame fraction through
- * `at` and `at_into`, and holds the frame end on a flat surface. An optional
- * `advance_composed()` member runs once per logical frame after the runtime
- * advances its controls and before any draw, including frames that draw
- * nothing.
+ * `SOURCE_NOISE_SEED` / `SURFACE_NOISE_SEED` shadows.
+ * `authored_instance(std::string_view)` maps resource keys to node labels.
+ * `ScreenRows(params)` supplies polar samples, with `ScreenRows(params, &from)`
+ * for Circle departures. `prepare_interval_column(cache, interval, fraction)`
+ * updates a cached frame at column time. A `shade()` shadow supplies the
+ * per-pixel body. `prepare_column_shader(frame, x)` returns a column shader
+ * accepting latitude sine and cosine. `draw_composed(canvas, interval)`
+ * replaces the shading draw. The interval samples this draw's frame context
+ * at a frame fraction through `at` and `at_into`, and holds the frame end on
+ * a flat surface. `FROZEN_REDRAW` enables frozen departures for custom draws.
+ * `advance_composed()` runs once per simulation advance after control updates
+ * and before drawing, including a Fade's dark frame. Held departures and
+ * polar-clear frames skip it.
  * `DESCRIPTOR_DIGEST` pins the pattern document for tooling. The registry
  * exposes `PRESET_BANK_DIGEST` to the simulator.
  * @tparam W Canvas width in pixels.
@@ -428,7 +432,8 @@ public:
     return RenderPipeline::shade(view, frame);
   }
 
-  /** @brief Whether Derived advances its own state every logical frame.
+  /** @brief Whether Derived advances its state on simulation steps, including
+   *         a Fade's dark frame. Held departures and polar-clear frames skip it.
    * @return True when Derived declares advance_composed(). */
   static constexpr bool advances_frames() {
     return requires(Derived &effect) { effect.advance_composed(); };
@@ -1632,6 +1637,7 @@ private:
   }
 
   State *state = nullptr;
+  /// Empty storage for effects without Circle departures.
   struct NoCircleSource {};
 #if defined(_MSC_VER)
   [[msvc::no_unique_address]]

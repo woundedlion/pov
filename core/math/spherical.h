@@ -150,8 +150,7 @@ inline Basis make_basis(const Quaternion &orientation, const Vector &normal) {
 /**
  * @brief First tangent-basis vector at a unit vertex.
  * @details The frame's second vector is cross(normal, u). Crosses against
- *          +Y, swapping to +X within POLE_REFERENCE_COS of a pole where the +Y
- *          cross collapses.
+ *          +Y, swapping to +X when |normal.y| exceeds POLE_REFERENCE_COS.
  * @param normal Unit vertex normal.
  * @return A unit tangent at @p normal.
  */
@@ -172,8 +171,8 @@ inline constexpr float MIN_TRANSPORT_CROSS_SQ = 1e-4f;
  * @param to Unit vector the tangent is carried to.
  * @param tangent Tangent at @p from.
  * @return The tangent at @p to.
- * @details Traps within MIN_TRANSPORT_CROSS_SQ of antipodal, where any
- *   non-tangent component of @p tangent is amplified by 2/|cross(from, to)|.
+ * @details Traps near antipodal endpoints when dot(from, to) is nonpositive
+ *   and |cross(from, to)|^2 is at most MIN_TRANSPORT_CROSS_SQ.
  */
 inline Vector parallel_transport(const Vector &from, const Vector &to,
                                  const Vector &tangent) {

@@ -987,7 +987,7 @@ inline void test_feedback_cached_north_cap_clips_share_control_rows() {
  * @details Encodes each pixel's own direction into the previous frame, flushes
  * once through the identity colour path, and decodes where each output pixel
  * sampled from. A strong static twist near the poles moves targets far in
- * longitude between lattice rings; the 3D target reconstruction must stay
+ * longitude between lattice rings. The cap-plane reconstruction must stay
  * within a fraction of the row pitch. Column time is off.
  */
 inline void test_feedback_polar_rows_hit_their_targets() {

@@ -64,8 +64,9 @@ public:
   }
 
 #if HS_ENABLE_PARAM_GUI_BRIDGE
-  /** @brief Reapplies recorded writes in order without per-write checks, then
-      fails fatally if the final values are not admissible.
+  /** @brief Reapplies recorded writes in order without normalizing or
+   *         admitting each one.
+   * @details Traps on an unknown or read-only name or inadmissible final values.
    * @param values Ordered (name, value) pairs.
    */
   template <typename Values>

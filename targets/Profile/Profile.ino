@@ -441,7 +441,8 @@ private:
     uint64_t sector = 0; /**< Full evaluations on the concave sector walk. */
     uint64_t lut = 0;    /**< Probes served by the class-LUT bilinear fetch. */
     uint64_t cand = 0;   /**< Pixels passing the scan's d < pixel_width test. */
-    uint64_t backstop = 0; /**< plot() steps_cache capacity-backstop trips. */
+    /** Plot step-budget trips in cached, single-pass and column walks. */
+    uint64_t backstop = 0;
     void reset() {
       tested = culled = exact = convex = sector = lut = cand = backstop = 0;
     }

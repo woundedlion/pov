@@ -447,10 +447,9 @@ private:
     OKLab lab;
     /** Zero unless the evaluation was asked for diagnostics. */
     float q;
-    float h_path;
-    float h_final;
-    /** Zero unless the evaluation was asked for diagnostics, or the color path
-     *  needed the envelope to realize its chroma. */
+    float h_path;  ///< Zero for COLOR_ONLY Cartesian interpolation.
+    float h_final; ///< Zero for COLOR_ONLY Cartesian interpolation.
+    /** Zero without diagnostics except on an OKLCH_ARC path under LOCAL_GAMUT. */
     float C_max;
   };
 

@@ -38,6 +38,7 @@ The screenshots come from the [live WebAssembly simulator](https://woundedlion.g
   - [JewelMelt](#jewelmelt)
   - [ChromaticLichen](#chromaticlichen)
   - [CurlFlow](#curlflow)
+  - [Elemental](#elemental)
   - [AshCloud](#ashcloud)
   - [KaleidoscopeHexOil](#kaleidoscopehexoil)
   - [KaleidoscopeStainedGlass](#kaleidoscopestainedglass)
@@ -434,6 +435,18 @@ A glitch-folded gnomonic grid displaced by sphere-space curl noise. Separate noi
 Curl noise bends a fine grid across a folded gnomonic projection. Two independent noise fields shift the hue and brighten the bands as the camera wanders.
 
 **Parameters** include Pattern Freq, Speed, Complexity, Pattern Mix, Singularity Fade, Projection Spin Speed, Projection Wander, Camera Wander, Surface Noise Scale, Surface Noise Strength, Surface Noise Speed, Palette Chroma, Palette Cycle Speed, Palette Mapping, Mapping Frequency, Mapping Phase, Mapping Gap, Mapping Gap Mode, Mapping Gap Profile, Phase Oscillation Depth, Phase Oscillation Speed, Opacity at Value 0, Opacity at Value 1, and Modulation Amount, Pattern Scale and Pattern Speed for each of the two noise layers.
+
+</td></tr></table>
+
+<table border="0"><tr>
+<td width="300"><a href="https://woundedlion.github.io/daydream/?effect=Elemental" target="_blank"><img src="screenshots/Elemental.png" alt="Elemental" width="280"></a></td>
+<td valign="top">
+
+### Elemental
+
+Waves warp a field of spherical noise. Three color modulation layers can shift hue, lift lightness or vary opacity across the surface. Each of the four presets gives way to the next in a Circle reveal that spreads from the north pole.
+
+**Parameters** include Ripple Strength, Palette Chroma, Mapping Frequency, Mapping Phase, and Modulation Amount, Pattern Scale and Pattern Speed for each noise layer.
 
 </td></tr></table>
 
@@ -835,7 +848,7 @@ These 27 effects form the product-only `shader-collection` group. Phantasm
 assigns some entries fixed show windows and derives other entries from their
 authored preset cycle. Frame budgets convert
 to show seconds at the nominal 16 fps. A slower render cadence can leave a
-cycle unfinished when its window ends. The playlist omits
+cycle unfinished when its window ends. The playlist omits Elemental and
 KaleidoscopeStainedGlass.
 
 The [device profile archive](profiles/README.md) and its indexes contain shipping captures, global-O3 references and supplemental variant reports. The shipping sweep reports steady render telemetry (`frame` minus buffer wait) from frame 2 through the last complete counter window under the shipping segment clip; setup frame 1 is separate, and subsequent transitions remain included. The reports identify source, frame scope, trailing exclusions and validator diagnostics. Measurements apply to the revisions and configurations recorded in those reports. The composed effects let the compiler inline the exact typed pipeline and discard every unused stage. The shared runtime and `GenerativePalette` color stage keep common lifecycle and palette machinery from being duplicated without introducing type erasure in the per-pixel call. No paired capture isolates specialization from the other structural differences, so the archive does not claim a dispatch-only speedup.

@@ -49,6 +49,7 @@ legacy declarations before validation:
 - Knotwork and Truchet LOG_POSITIVE `*.line-softness` domains of 1/1024–0.25 or 1/1024–1.
   The compiler uses the catalog's linear domain with a minimum of 0, divides
   each value by its matching line thickness, and caps the result at 1.
+- `CIRCLE` edge `dither` controls. The compiler removes them.
 
 The optional boolean `source_morph` is honoured on `sample.tessellation.v3`
 and `sample.spherical-tiling.v1` entries, where it contributes to the
@@ -155,5 +156,6 @@ growing, fading trail.
 `example.shader.json` stays local as the CLI sample. Both studies have a
 null `effect_id` and stay outside the promoted catalog.
 
-Each promoted document maps its `effect_id` to the effect's `EFFECT_ID`.
-The corresponding `effects/<ClassName>.h` uses the document name in PascalCase.
+For each promoted document, `core/platform/effect_identity.h` maps the
+`effect_id` to a class in `effects/<ClassName>.h`. For example,
+`elemental-circle` maps to `Elemental` in `effects/Elemental.h`.

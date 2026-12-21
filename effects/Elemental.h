@@ -440,9 +440,10 @@ public:
       return s > limit ? 1 : s > limit * .5f ? 2 : s > limit * .25f ? 4 : 8;
     }
   };
+  /// Composed effect runtime.
   using Base = Pullback::ComposedEffect<W, H, Elemental<W, H>, ElementalSpec>;
-  using Pipe = typename Base::RenderPipeline;
-  using Frame = typename Base::Frame;
+  using Pipe = typename Base::RenderPipeline; ///< Ordered render pipeline.
+  using Frame = typename Base::Frame;         ///< Prepared column frame.
 
 private:
   using Mechanic = ColorModulation::Mechanic;

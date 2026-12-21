@@ -1144,8 +1144,7 @@ class LayoutPipelineTests(unittest.TestCase):
         first = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(first.exit_code, lp.EXIT_OK)
 
-        # Copy the pre-reset selection capture to a separate directory and register it in the ledger,
-        # then change the post-reset selection draw timing so only the pre-reset ledger entry can catch it.
+        # Distinct timings isolate reuse of this capture from every selection run.
         pre_reset_dir = self.tmp / "pre_reset_capture"
         winner_cid = next(iter(counts["relink"]))
         hex_blob = f"winner-{winner_cid}".encode("utf-8")

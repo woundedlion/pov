@@ -142,7 +142,7 @@ inline void mark_hue_gamut_node(HueRotationGamutBuilder &builder, int value,
 }
 
 /** @brief Gamut-mapped hue node and its unmapped linear RGB.
- * @param lab Baked interval base.
+ * @param lab Unrotated perceptual color.
  * @param cosine Hue cosine.
  * @param sine Hue sine.
  * @param raw Receives rotated linear RGB before gamut mapping.

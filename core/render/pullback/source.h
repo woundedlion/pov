@@ -495,7 +495,7 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           FieldCurve::LERP, FieldGate::ALWAYS, RIBBON_GATE},
   };
   /** @brief Holds geometry controls at the current frame during column sampling.
-   * @param value Interpreted column controls.
+   * @param value Interpolated column controls.
    * @param to Current frame controls. */
   static void sample_extra(SphericalKnotworkSourceParams &value,
                            const SphericalKnotworkSourceParams &,

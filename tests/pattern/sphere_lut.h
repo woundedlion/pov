@@ -374,9 +374,9 @@ inline void test_sphere_noise_bake_qualification() {
             total += fabsf(direct - baked);
           }
         }
-      // Quantization dominates at low scale.
       const double mean = total / (9 * SAMPLE_COUNT);
       HS_EXPECT_LE(mean, MEAN_BUDGET);
+      // Quantization dominates at low scale.
       if (scale <= 0.125f)
         HS_EXPECT_LE(mean, QUANTIZATION_BOUND);
       HS_EXPECT_LE(max_quantization, QUANTIZATION_BOUND);

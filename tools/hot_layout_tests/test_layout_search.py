@@ -627,9 +627,9 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(ordered, ["cb_common_1", "cb_common_2", "cb_ornament"])
 
     def test_floor_skip_diverse_shortlist_and_wider_moves_diagnostic(self) -> None:
-        # `w_saturated` has two lines in set 0 and no refills above the Belady floor.
-        # `w_pinned_triple` has three gated lines in set 1 and needs wider moves.
-        # `w_movable` has 2 distinct interval fixes so diverse shortlist picks both intervals.
+        # `w_sat` reaches the Belady floor with two lines in set 0.
+        # `w_triple` pins three gated lines in set 2 and needs wider moves.
+        # `w_mov` admits fixes in two distinct intervals.
         ref = ls.build_reference_zones(
             zones={
                 "hot": [
@@ -1501,9 +1501,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(proposals[1][("cold", 0, 1)][0], (focus,))
 
     def test_allow_gated_unlocks_gated_moves_while_enforcing_two_lines_per_set(self) -> None:
-        # g1, g2, g3 are all gated for EffectA; s_free is an unowned/non-gated slot.
-        # g1 sits at set 0, g2 at set 0 (16 KiB later), g3 at set 1 (32 B after g2), s_free at set 0 (32 KiB after g1).
-        # Moving g3 into set 0 would put three EffectA gated lines in one set.
+        # g3 can move to s_ok in set 2. At s_bad in set 0 it would join g1 and g2.
         ref_state = ls.build_reference_zones(
             zones={
                 "hot": ["g1", 16_384 - 32, "g2", "g3", "s_ok", 16_384 - 96, "s_bad"],

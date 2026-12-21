@@ -885,7 +885,7 @@ template <size_t MAX_LINES> struct PolylineSweptProxy {
  */
 template <size_t MAX_LINES> struct Polyline {
   static_assert(MAX_LINES <= UINT8_MAX);
-  static constexpr bool is_solid = false;       ///< Surface coverage.
+  static constexpr bool is_solid = false;       ///< Stroke coverage.
   static constexpr size_t CAPACITY = MAX_LINES; ///< Member arc capacity.
 
   const PolylineMember *members = nullptr;   ///< Non-owning member slice.

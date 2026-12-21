@@ -90,10 +90,10 @@ struct HueControls {
   /// (accented) analogous harmonies, the first key otherwise; unused in CUSTOM.
   float base_turns = 0.0f;
   float spread_turns = 0.07f; ///< Harmony spread, turns in [0, 0.25].
-  /// SWEEP-mode hue travel across the run, turns; whole turns under LOOP.
+  /// SWEEP-mode hue travel in [-16, 16] turns. LOOP requires whole turns.
   float sweep_turns = 1.0f;
-  /** CUSTOM uses exactly the first three keys; the fourth is canonicalized
-   * to zero. */
+  /** CUSTOM uses the first three keys, each in [-4096, 4096] turns with
+   * adjacent keys at most 16 turns apart. The fourth is canonicalized to zero. */
   std::array<float, PALETTE_MAX_KEYS> custom_turns{};
 };
 
@@ -142,7 +142,7 @@ struct PaletteRecipe {
   AxisControls lightness{
       .center = PALETTE_DEFAULT_LIGHTNESS}; ///< Key lightness profile.
   ChromaControls chroma;                    ///< Key chroma profile.
-  /// Hue offset per unit of lightness away from 0.5, radians.
+  /// Hue offset per unit of lightness away from 0.5, in [-4*pi, 4*pi] radians.
   float hue_torsion = 0.0f;
   /// FALLOFF-domain coordinate where visibility reaches 0, in (2/3, 1).
   float falloff_start = 0.90f;
@@ -158,7 +158,7 @@ enum class PaletteCompileCode : uint8_t {
   INVALID_SCHEMA,
   NON_FINITE,
   INVALID_ENUM,
-  HUE_LIMIT,
+  HUE_LIMIT, ///< Sweep, custom hue or torsion outside its allowed bounds.
   NON_INTEGER_LOOP_SWEEP,
   INVALID_FALLOFF_START,
   INCOMPATIBLE_OPTIONS,

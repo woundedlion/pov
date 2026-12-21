@@ -32,7 +32,8 @@ namespace Render {
 
 /** @brief Angular bound on a frame orientation path.
  * @param orientation Frame orientation history.
- * @return Sum of sub-frame angles, radians; zero on a flat surface. */
+ * @return Upper bound on the sum of sub-frame rotation angles in radians,
+ *         zero on a flat surface. */
 HS_HOT_FLASH_MEMBER inline float
 orientation_sweep_arc(const math::Orientation<> &orientation) {
   if (Spacetime::flat_surface())
@@ -193,7 +194,8 @@ public:
   const math::Quaternion &endpoint() const { return orientation.get(); }
 
   /** @brief Angular bound on the frame's pose path.
-   * @return Sum of sub-frame rotation angles, radians. */
+   * @return Upper bound on the sum of sub-frame rotation angles in radians,
+   *         zero on a flat surface. */
   HS_HOT_FLASH_MEMBER float sweep_arc() const {
     return orientation_sweep_arc(orientation);
   }

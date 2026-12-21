@@ -424,7 +424,7 @@ inline void test_shader_chain_palette_gap_modes() {
       PB::LayeredFieldSample(0.75f, 1.0f, math::X_AXIS, 0.0f));
   HS_EXPECT_EQ(gap.alpha, 0.0f);
 
-  // Mask mode keeps uncompressed palette coordinates; comet/pulse shape fades.
+  // MASK preserves palette coordinates while COMET shapes the fade.
   const ShaderChainParameterWrite mask_comet[] = {
       {"colorize.mapping-gap-mode",
        static_cast<float>(PB::Color::PaletteGapMode::MASK)},

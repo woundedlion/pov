@@ -548,14 +548,16 @@ struct BranchGrowthStats {
   uint32_t live_nodes = 0;       ///< Nodes in live runs.
   uint32_t pool_bytes = 0;       ///< Bytes currently used at pool tail.
   uint32_t peak_pool_bytes = 0;  ///< High-water mark of pool bytes.
-  uint32_t dropped_spawns = 0;   ///< Spawns dropped due to full tables/pool.
-  uint32_t dropped_forks = 0;    ///< Forks dropped due to capacity limits.
-  uint32_t dropped_events = 0;   ///< Event pushes rejected by the heap.
-  uint32_t compactions = 0;      ///< Number of pool compactions run.
-  uint32_t noise_evals = 0;      ///< Cumulative scalar noise evaluations.
-  uint32_t max_generation = 0;   ///< Highest generation reached since regrow.
-  float sim_time_sec = 0.0f;     ///< Elapsed simulation seconds (non-wrapped).
-  float noise_phase = 0.0f;      ///< Wrapped noise loop phase in [0, 1).
+  /// Spawns lost to the active-tip limit, a full table, event heap or pool,
+  /// or a block with no initial edge.
+  uint32_t dropped_spawns = 0;
+  uint32_t dropped_forks = 0;  ///< Forks dropped due to capacity limits.
+  uint32_t dropped_events = 0; ///< Event pushes rejected by the heap.
+  uint32_t compactions = 0;    ///< Number of pool compactions run.
+  uint32_t noise_evals = 0;    ///< Cumulative scalar noise evaluations.
+  uint32_t max_generation = 0; ///< Highest generation reached since regrow.
+  float sim_time_sec = 0.0f;   ///< Elapsed simulation seconds (non-wrapped).
+  float noise_phase = 0.0f;    ///< Wrapped noise loop phase in [0, 1).
 };
 
 /**

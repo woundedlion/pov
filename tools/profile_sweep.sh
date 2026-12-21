@@ -1,9 +1,9 @@
 #!/bin/bash
 # profile_sweep.sh <full-1|full-2|g1_ship..g6_ship|check>
-# Phantasm-playlist profiling sweep: one group of sequential profile_one.sh
-# calls per invocation. A failed capture is recorded, the group carries on, and
-# the run exits non-zero listing the failures. The groups' union is checked
-# against the playlist's show rows first; `check` runs only that (no board).
+# full-1 and full-2 each capture one part of the playlist in a single run.
+# Each g*_ship invocation checks the combined group roster against the playlist,
+# then captures its effects sequentially and reports failures at the end.
+# check runs the roster check alone (no board).
 set -uo pipefail
 # shellcheck source=tools/find_python.sh
 . "$(dirname "$0")/find_python.sh"
@@ -107,7 +107,6 @@ run() {
   fi
 }
 
-# Before any capture, so a roster divergence fails fast.
 if [ "${HS_PROFILE_ROSTER_DUMP:-0}" != 1 ]; then
   check_roster || exit 1
 fi
