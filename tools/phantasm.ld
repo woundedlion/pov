@@ -102,10 +102,11 @@ SECTIONS
 		*(.text._ZN9Animation*D2Ev*)
 		*(.text._ZN*ILi288ELi144E*ED[012]Ev*)
 		/* Preset/geometry builders: sort instantiations from
-		 * classify_faces_impl and compile_hankin inner lambdas (stored draw
-		 * callbacks must not be defined inside them), CompiledHankin, and
-		 * timeline event construction. */
+		 * classify_faces_impl, hash_face_geometry and compile_hankin inner
+		 * lambdas (stored draw callbacks must not be defined inside them),
+		 * CompiledHankin and timeline event construction. */
 		*(.text.*classify_faces_impl*)
+		*(.text.*hash_face_geometry*)
 		*(.text.*compile_hankin*)
 		*(.text._ZN14CompiledHankin*)
 		*(.text._ZN8Timeline7add_getI*)
