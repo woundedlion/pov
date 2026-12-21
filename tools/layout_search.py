@@ -1701,7 +1701,13 @@ def propose_neighbor_moves(
         """Score how well placing `moving_keys` at `dest_slot` avoids `conflicting_sets`."""
         if not conflicting_sets and not free_sets:
             return 0
-        cursor = _zone_cursor_at(ref_state, dest_slot[0], dest_slot[1])
+        zone, index, _ = dest_slot
+        if zone == "cold":
+            entry = ref_state.zones[zone][index]
+            assert not isinstance(entry, int)
+            cursor = ref_state.reference_placement[ref_state.selector_by_key[entry]][0]
+        else:
+            cursor = _zone_cursor_at(ref_state, zone, index)
         score = 0
         for key in moving_keys:
             addr = _align_up(cursor, aligns[key])

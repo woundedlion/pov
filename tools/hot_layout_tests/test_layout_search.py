@@ -1503,6 +1503,23 @@ class FlashLayoutCliTests(unittest.TestCase):
         )
         self.assertTrue(has_cross_zone, "expected Move 2 distant cross-zone swap under quotas")
 
+    def test_cold_swap_prefers_a_free_cache_set(self) -> None:
+        names = ("hot_section", "cold_conflict", "cold_free")
+        ref = ls.build_reference_zones(
+            {"hot": names[:1], "cold": names[1:]},
+            sizes=dict.fromkeys(names, 32),
+            alignments=dict.fromkeys(names, 32),
+        )
+        focus = ref.key_by_selector["hot_section"]
+        conflict = (ref.reference_placement["cold_conflict"][0] >> 5) % lm.CACHE_SETS
+        free = (ref.reference_placement["cold_free"][0] >> 5) % lm.CACHE_SETS
+        proposals = ls.propose_neighbor_moves(
+            ref, {}, focus_keys=frozenset({focus}), rng=random.Random(1),
+            conflicting_sets=frozenset({conflict}), free_sets=frozenset({free}),
+        )
+        self.assertEqual(proposals[0][("cold", 1, 2)][0], (focus,))
+        self.assertEqual(proposals[1][("cold", 0, 1)][0], (focus,))
+
     def test_allow_gated_unlocks_gated_moves_while_enforcing_two_lines_per_set(self) -> None:
         # g1, g2, g3 are all gated for EffectA; s_free is an unowned/non-gated slot.
         # g1 sits at set 0, g2 at set 0 (16 KiB later), g3 at set 1 (32 B after g2), s_free at set 0 (32 KiB after g1).
