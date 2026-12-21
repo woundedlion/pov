@@ -226,7 +226,7 @@ def _group(effect, rows):
     return effect, _design(rows), reward, i, j, np.sign(gain[i] - gain[j])
 
 
-def _predictions(effect, design, training):
+def _predictions(effect, design, training, *, alignment_terms=None):
     predictions = {"mixed": design["mixed"].ravel()}
     for key, values in design.items():
         if key == "mixed":
@@ -239,7 +239,13 @@ def _predictions(effect, design, training):
                 delta = train[key][a] - train[key][b]
                 gram += (delta.T @ delta) / len(a)
                 rhs += (delta.T @ labels) / len(a)
-        prediction = values @ np.linalg.solve(gram, rhs)
+        weights = np.linalg.solve(gram, rhs)
+        prediction = values @ weights
+        if key == "alignment" and alignment_terms is not None:
+            names = alignment.SPLITS + alignment.PRESSURE
+            for base, row in zip(predictions["mixed"], values * weights, strict=True):
+                terms = {k: float(v) for k, v in zip(names, row, strict=True)}
+                alignment_terms.append(dict(mixed=float(base), **terms))
         predictions[key] = prediction
         predictions["mixed+" + key] = prediction + predictions["mixed"]
     return predictions
@@ -328,9 +334,11 @@ def forecasts(experiments, controls, metas, discovery):
             candidate = controls[effect]["placement"] | trial["moved"]
             values = geometry.features(candidate, trial["predictions"]["mixed"])
             offered.append(dict(recipe=trial["path"], placement=trial["placement"], features=values))
-        scores = predict(effect, offered, discovery)
-        for i, row in enumerate(offered):
+        contributions = []
+        scores = _predictions(effect, _design(offered), _cohort(discovery), alignment_terms=contributions)
+        for i, (row, terms) in enumerate(zip(offered, contributions, strict=True)):
             row["scores"] = {k: float(v[i]) for k, v in scores.items()}
+            row["alignment_terms"] = terms
         result[effect] = offered
     return result
 

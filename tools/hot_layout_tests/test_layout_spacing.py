@@ -185,6 +185,14 @@ class SpacingStudy(unittest.TestCase):
             predictions = spacing.forecasts(trials, self.controls, self.metas, result["discovery"])
             self.assertEqual([r["features"] for r in predictions["E"]],
                              [r["features"] for r in result["followup"]])
+            training = [dict(r, effect="Other", features=dict(r["features"], entry_8_loss=i / 10))
+                        for i, r in enumerate(result["discovery"])]
+            trials[-1]["moved"] = {"B": (36, 4)}
+            offered = spacing.forecasts(trials, self.controls, self.metas, training)["E"]
+            self.assertNotEqual(offered[-1]["alignment_terms"]["entry_8_loss"], 0)
+            for row in offered:
+                self.assertAlmostEqual(sum(row["alignment_terms"].values()), row["scores"]["mixed+alignment"])
+                self.assertEqual(row["alignment_terms"]["mixed"], row["scores"]["mixed"])
             trials[0]["target"]["frames"] = [4]
             with self.assertRaisesRegex(ValueError, "forecast targets"):
                 spacing.forecasts(trials, self.controls, self.metas, result["discovery"])
