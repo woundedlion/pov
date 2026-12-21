@@ -1804,100 +1804,55 @@ def verify_acceptance_challenge(
 ) -> AcceptanceDecision:
     """Verify fresh acceptance evidence, extra segments, and three-control regression gates."""
     build_source = build_meta.get("commit")
-    if job_interrupted and not job_reconciled:
+
+    def retain(
+        reason: str,
+        *,
+        status: str = "retain_incumbent",
+        cert: Mapping[str, Any] | None = None,
+        rejected_reuse: bool = False,
+        verified_segments: Sequence[int] = (),
+    ) -> AcceptanceDecision:
         return AcceptanceDecision(
-            status="pending",
+            status=status,
             recommend=False,
             preserve_baseline=True,
-            reason="interrupted job pending artifact reconciliation",
+            reason=reason,
             winner_hex_sha256=challenge.winner_hex_sha256 if challenge else None,
-            qualification_source=current_source_commit,
-            build_source=build_source,
-            capture_source=None,
+            qualification_source=cert["qualification_source"] if cert is not None else current_source_commit,
+            build_source=cert["build_source"] if cert is not None else build_source,
+            capture_source=cert["capture_source"] if cert is not None else None,
             policy_sha256=challenge.policy_sha256 if challenge else None,
             winner_recipe=challenge.winner_recipe if challenge else None,
+            certificate=cert,
             regression_report=regression_report,
+            rejected_reuse=rejected_reuse,
+            verified_segments=tuple(verified_segments),
         )
 
+    if job_interrupted and not job_reconciled:
+        return retain("interrupted job pending artifact reconciliation", status="pending")
+
     if challenge is None:
-        return AcceptanceDecision(
-            status="retain_incumbent",
-            recommend=False,
-            preserve_baseline=True,
-            reason="solver timed out without a checked candidate",
-            winner_hex_sha256=None,
-            qualification_source=current_source_commit,
-            build_source=build_source,
-            capture_source=None,
-            policy_sha256=None,
-            regression_report=regression_report,
-        )
+        return retain("solver timed out without a checked candidate")
 
     if (
         current_source_tree != challenge.source_tree
         or current_source_commit != challenge.source_commit
         or current_baseline_hex_sha256 != challenge.baseline_hex_sha256
     ):
-        return AcceptanceDecision(
-            status="superseded",
-            recommend=False,
-            preserve_baseline=True,
-            reason="newer source or baseline supersedes winner",
-            winner_hex_sha256=challenge.winner_hex_sha256,
-            qualification_source=current_source_commit,
-            build_source=build_source,
-            capture_source=None,
-            policy_sha256=challenge.policy_sha256,
-            winner_recipe=challenge.winner_recipe,
-            regression_report=regression_report,
-        )
+        return retain("newer source or baseline supersedes winner", status="superseded")
 
     if build_meta.get("hex_sha256") != challenge.winner_hex_sha256:
-        return AcceptanceDecision(
-            status="retain_incumbent",
-            recommend=False,
-            preserve_baseline=True,
-            reason="changed HEX invalidates timing reuse",
-            winner_hex_sha256=challenge.winner_hex_sha256,
-            qualification_source=current_source_commit,
-            build_source=build_source,
-            capture_source=None,
-            policy_sha256=challenge.policy_sha256,
-            winner_recipe=challenge.winner_recipe,
-            regression_report=regression_report,
-        )
+        return retain("changed HEX invalidates timing reuse")
 
     if not evidence_dir.is_dir():
-        return AcceptanceDecision(
-            status="retain_incumbent",
-            recommend=False,
-            preserve_baseline=True,
-            reason="missing acceptance evidence directory",
-            winner_hex_sha256=challenge.winner_hex_sha256,
-            qualification_source=current_source_commit,
-            build_source=build_source,
-            capture_source=None,
-            policy_sha256=challenge.policy_sha256,
-            winner_recipe=challenge.winner_recipe,
-            regression_report=regression_report,
-        )
+        return retain("missing acceptance evidence directory")
 
     files = sorted(evidence_dir.glob("full-sweep-*.log"))
     logs = [path for path in files if not path.name.endswith(".run.log")]
     if not logs:
-        return AcceptanceDecision(
-            status="retain_incumbent",
-            recommend=False,
-            preserve_baseline=True,
-            reason="missing acceptance sweep logs",
-            winner_hex_sha256=challenge.winner_hex_sha256,
-            qualification_source=current_source_commit,
-            build_source=build_source,
-            capture_source=None,
-            policy_sha256=challenge.policy_sha256,
-            winner_recipe=challenge.winner_recipe,
-            regression_report=regression_report,
-        )
+        return retain("missing acceptance sweep logs")
 
     extra_logs: list[Path] = []
     if segment_captures is not None:
@@ -1922,20 +1877,7 @@ def verify_acceptance_challenge(
             [*logs, *extra_logs], calibration_digests=calibration_digests,
         )
     except (OSError, ValueError, KeyError, StopIteration) as exc:
-        return AcceptanceDecision(
-            status="retain_incumbent",
-            recommend=False,
-            preserve_baseline=True,
-            reason=str(exc),
-            winner_hex_sha256=challenge.winner_hex_sha256,
-            qualification_source=current_source_commit,
-            build_source=build_source,
-            capture_source=None,
-            policy_sha256=challenge.policy_sha256,
-            winner_recipe=challenge.winner_recipe,
-            regression_report=regression_report,
-            rejected_reuse=isinstance(exc, ReusedCaptureError),
-        )
+        return retain(str(exc), rejected_reuse=isinstance(exc, ReusedCaptureError))
 
     try:
         cert = qualify_phantasm.certificate(
@@ -1956,35 +1898,10 @@ def verify_acceptance_challenge(
                 "fresh sweep below frozen minimum margin",
             )
     except (OSError, ValueError, KeyError, StopIteration) as exc:
-        return AcceptanceDecision(
-            status="retain_incumbent",
-            recommend=False,
-            preserve_baseline=True,
-            reason=f"acceptance certificate failed: {exc}",
-            winner_hex_sha256=challenge.winner_hex_sha256,
-            qualification_source=current_source_commit,
-            build_source=build_source,
-            capture_source=None,
-            policy_sha256=challenge.policy_sha256,
-            winner_recipe=challenge.winner_recipe,
-            regression_report=regression_report,
-        )
+        return retain(f"acceptance certificate failed: {exc}")
 
     if cert["image"]["hex"] != challenge.winner_hex_sha256 or cert["passed"] is not True:
-        return AcceptanceDecision(
-            status="retain_incumbent",
-            recommend=False,
-            preserve_baseline=True,
-            reason="acceptance sweep failed whole-image absolute limits",
-            winner_hex_sha256=challenge.winner_hex_sha256,
-            qualification_source=cert["qualification_source"],
-            build_source=cert["build_source"],
-            capture_source=cert["capture_source"],
-            policy_sha256=challenge.policy_sha256,
-            winner_recipe=challenge.winner_recipe,
-            certificate=cert,
-            regression_report=regression_report,
-        )
+        return retain("acceptance sweep failed whole-image absolute limits", cert=cert)
 
     verified_segments = [0]
     for seg in challenge.required_segments:
@@ -1992,20 +1909,10 @@ def verify_acceptance_challenge(
             continue
         runs = () if segment_captures is None else tuple(segment_captures.get(seg, ()))
         if not runs:
-            return AcceptanceDecision(
-                status="retain_incumbent",
-                recommend=False,
-                preserve_baseline=True,
-                reason=f"missing acceptance evidence for segment {seg}",
-                winner_hex_sha256=challenge.winner_hex_sha256,
-                qualification_source=cert["qualification_source"],
-                build_source=cert["build_source"],
-                capture_source=cert["capture_source"],
-                policy_sha256=challenge.policy_sha256,
-                winner_recipe=challenge.winner_recipe,
-                certificate=cert,
-                regression_report=regression_report,
-                verified_segments=tuple(verified_segments),
+            return retain(
+                f"missing acceptance evidence for segment {seg}",
+                cert=cert,
+                verified_segments=verified_segments,
             )
         for run in runs:
             seg_ok = (
@@ -2031,71 +1938,32 @@ def verify_acceptance_challenge(
                         seg_ok = False
                         break
             if not seg_ok:
-                return AcceptanceDecision(
-                    status="retain_incumbent",
-                    recommend=False,
-                    preserve_baseline=True,
-                    reason=f"segment {seg} acceptance evidence failed limits or identity",
-                    winner_hex_sha256=challenge.winner_hex_sha256,
-                    qualification_source=cert["qualification_source"],
-                    build_source=cert["build_source"],
-                    capture_source=cert["capture_source"],
-                    policy_sha256=challenge.policy_sha256,
-                    winner_recipe=challenge.winner_recipe,
-                    certificate=cert,
-                    regression_report=regression_report,
-                    verified_segments=tuple(verified_segments),
+                return retain(
+                    f"segment {seg} acceptance evidence failed limits or identity",
+                    cert=cert,
+                    verified_segments=verified_segments,
                 )
         verified_segments.append(seg)
 
     if regression_report is None:
-        return AcceptanceDecision(
-            status="retain_incumbent",
-            recommend=False,
-            preserve_baseline=True,
-            reason="missing three-control regression report",
-            winner_hex_sha256=challenge.winner_hex_sha256,
-            qualification_source=cert["qualification_source"],
-            build_source=cert["build_source"],
-            capture_source=cert["capture_source"],
-            policy_sha256=challenge.policy_sha256,
-            winner_recipe=challenge.winner_recipe,
-            certificate=cert,
-            verified_segments=tuple(verified_segments),
+        return retain(
+            "missing three-control regression report",
+            cert=cert,
+            verified_segments=verified_segments,
         )
 
     if regression_report.policy_sha256 != challenge.policy_sha256:
-        return AcceptanceDecision(
-            status="retain_incumbent",
-            recommend=False,
-            preserve_baseline=True,
-            reason="regression report policy digest differs from frozen challenge",
-            winner_hex_sha256=challenge.winner_hex_sha256,
-            qualification_source=cert["qualification_source"],
-            build_source=cert["build_source"],
-            capture_source=cert["capture_source"],
-            policy_sha256=challenge.policy_sha256,
-            winner_recipe=challenge.winner_recipe,
-            certificate=cert,
-            regression_report=regression_report,
-            verified_segments=tuple(verified_segments),
+        return retain(
+            "regression report policy digest differs from frozen challenge",
+            cert=cert,
+            verified_segments=verified_segments,
         )
 
     if regression_report.candidate_hex_sha256 != challenge.winner_hex_sha256 or not regression_report.recommend:
-        return AcceptanceDecision(
-            status="retain_incumbent",
-            recommend=False,
-            preserve_baseline=True,
-            reason="three-control regression or target-gain comparison failed",
-            winner_hex_sha256=challenge.winner_hex_sha256,
-            qualification_source=cert["qualification_source"],
-            build_source=cert["build_source"],
-            capture_source=cert["capture_source"],
-            policy_sha256=challenge.policy_sha256,
-            winner_recipe=challenge.winner_recipe,
-            certificate=cert,
-            regression_report=regression_report,
-            verified_segments=tuple(verified_segments),
+        return retain(
+            "three-control regression or target-gain comparison failed",
+            cert=cert,
+            verified_segments=verified_segments,
         )
 
     return AcceptanceDecision(
