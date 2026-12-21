@@ -3054,42 +3054,30 @@ private:
     size_t write_off = sizeof(BranchBlockHeader) +
                        static_cast<size_t>(num_runs) * sizeof(BranchRunHeader);
     if (is_scan) {
-      // Pre-initialize all reserved continuation group records so run_payload_offset
-      // always observes the exact joined_cap layout across every run.
-      const float lat = asinf(hs::clamp(start_p.y, -1.0f, 1.0f));
-      const uint8_t max_arc_code =
-          detail::choose_arc_unit_code(BRANCH_SCAN_SIMPLIFY_MAX_ARC);
       size_t grp_off = write_off;
       for (uint8_t r = 0u; r < num_runs; ++r) {
         const uint8_t jcap = run_join_res(r);
-        if (r == 0u) {
-          auto *grp =
-              reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
+        auto *grp =
+            reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + grp_off);
+        if (r == 0u)
           detail::seed_scan_group(*grp, start_p);
-          grp->joined_cap = jcap;
-          auto *jents = reinterpret_cast<BranchJoinedEntry *>(
-              blk_ptr + write_off + sizeof(BranchScanGroupRecord));
-          for (uint8_t j = 0u; j < jcap; ++j)
-            jents[j].raw = 0xFFFFu;
-          write_off += detail::scan_group_bytes(jcap);
+        grp->joined_cap = jcap;
+        auto *jents = reinterpret_cast<BranchJoinedEntry *>(
+            blk_ptr + grp_off + sizeof(BranchScanGroupRecord));
+        for (uint8_t j = 0u; j < jcap; ++j)
+          jents[j].raw = 0xFFFFu;
+        const size_t node_off = grp_off + detail::scan_group_bytes(jcap);
+        if (r == 0u) {
           BranchScanNode sn{};
           branch_encode_octahedral(start_p, sn.base.oct_x, sn.base.oct_y);
           sn.base.hop_units = 0u;
           sn.base.noise_and_end = static_cast<uint8_t>(n0_u7 | 0x80u);
-          sn.lat_i16 = detail::encode_lat_i16(lat);
-          std::memcpy(blk_ptr + write_off, &sn, sizeof(BranchScanNode));
-        } else {
-          auto *grp =
-              reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + grp_off);
-          grp->arc_unit_code = max_arc_code;
-          grp->joined_cap = jcap;
-          auto *jents = reinterpret_cast<BranchJoinedEntry *>(
-              blk_ptr + grp_off + sizeof(BranchScanGroupRecord));
-          for (uint8_t j = 0u; j < jcap; ++j)
-            jents[j].raw = 0xFFFFu;
+          sn.lat_i16 =
+              detail::encode_lat_i16(asinf(hs::clamp(start_p.y, -1.0f, 1.0f)));
+          std::memcpy(blk_ptr + node_off, &sn, sizeof(BranchScanNode));
         }
-        grp_off += detail::scan_group_bytes(jcap) +
-                   static_cast<size_t>(run_cap) * sizeof(BranchScanNode);
+        grp_off =
+            node_off + static_cast<size_t>(run_cap) * sizeof(BranchScanNode);
       }
     } else {
       BranchPlotNode pn{};
