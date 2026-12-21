@@ -16,6 +16,7 @@ import layout_features as features
 import layout_learning as learning
 import layout_model as lm
 import layout_neighborhood as neighborhood
+import layout_peaks as peaks
 import layout_replay as replay
 import layout_search as search
 
@@ -186,11 +187,14 @@ def run(args):
     model = flash.lr.ModelRecord.from_dict(spec["model"])
     cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers)
     rows, diagnostics = measurements(captures, controls, metas, users, cache)
+    risk = peaks.estimate(captures, controls, metas, args.audit_hex or ())
+    flash._write_json(out / "peak_risk.json", risk)
     validation = learning.evaluate(rows, args.seed, args.batch)
     report = dict(baseline_hex=baseline, measured_seed_score_gain=score, compatibility=group, slots=len(captures), frames=sum(
         len(r["frames"]) for r in captures), trace_windows=sum(len(m.windows) for m in metas.values()),
         missing_control=current, missing_observed=missing, feature_version=cache.version, rows=len(rows),
-        images=len({r["hex"] for r in rows}), diagnostics=diagnostics, validation=validation)
+        images=len({r["hex"] for r in rows}), diagnostics=diagnostics, validation=validation,
+        stationary_peaks=risk["leave_one_image_out"])
     report["validation_seconds"] = time.monotonic() - started
     flash._write_json(out / "validation.json", report)
     print(f'{len(rows)} measured comparisons, {len(current)} missing control effects', flush=True)
@@ -212,6 +216,8 @@ def run(args):
         flash._write_json(out / "combined.json", recipe)
     if args.limit:
         result = layout_portfolio.run(args, ref, spec, controls, metas, users, cache, rows, validation)
+        for trial in result["shortlist"]:
+            trial["stationary_rechecks"] = peaks.rechecks(risk["forecasts"], trial["effects"])
         result["search_seconds"] = time.monotonic() - started - report["validation_seconds"]
         flash._write_json(out / "portfolio.json", result)
 
