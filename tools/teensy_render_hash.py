@@ -82,17 +82,16 @@ def build_render_hash_probe(
     probe_build_dir = probe_build_dir.resolve()
     probe_build_dir.mkdir(parents=True, exist_ok=True)
 
-    # Ensure offline FastLED dependency is present in worktrees when needed.
     libdeps_dst = repo_root / ".pio" / "libdeps" / "phantasm" / "FastLED"
     if not libdeps_dst.is_dir():
-        for candidate in (
-            Path("C:/work/Holosphere/.pio/libdeps/phantasm/FastLED"),
-            repo_root.parent / "Holosphere" / ".pio" / "libdeps" / "phantasm" / "FastLED",
-        ):
-            if candidate.is_dir():
-                libdeps_dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(candidate, libdeps_dst)
-                break
+        git_dir = subprocess.check_output(
+            ["git", "-C", str(repo_root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            text=True,
+        ).strip()
+        candidate = Path(git_dir).parent / libdeps_dst.relative_to(repo_root)
+        if candidate.is_dir():
+            libdeps_dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(candidate, libdeps_dst)
 
     env = os.environ.copy()
     env["PLATFORMIO_BUILD_DIR"] = str(probe_build_dir)

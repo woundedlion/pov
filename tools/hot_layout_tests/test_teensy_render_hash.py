@@ -44,6 +44,33 @@ class FakeSerial:
         self.closed = True
 
 
+class ProbeBuildTests(unittest.TestCase):
+    def test_worktree_copies_cached_fastled_from_its_own_primary_checkout(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            primary = root / "primary checkout"
+            worktree = root / "linked checkout"
+            libdeps = Path(".pio/libdeps/phantasm/FastLED")
+            source = primary / libdeps / "FastLED.h"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"cached-lib")
+            build = root / "probe build"
+            output = build / "phantasm"
+            output.mkdir(parents=True)
+            (output / "firmware.hex").touch()
+
+            with patch.object(trh.subprocess, "check_output", return_value=f"{primary / '.git'}\n") as git:
+                with patch.object(trh.subprocess, "run") as pio:
+                    self.assertEqual(trh.build_render_hash_probe(worktree, build), output)
+            self.assertEqual((worktree / libdeps / source.name).read_bytes(), b"cached-lib")
+            git.assert_called_once_with(
+                ["git", "-C", str(worktree), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                text=True,
+            )
+            self.assertEqual(pio.call_args.args[0],
+                             ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"])
+
+
 class RenderHashCaptureTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
