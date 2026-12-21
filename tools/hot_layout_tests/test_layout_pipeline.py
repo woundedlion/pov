@@ -578,6 +578,8 @@ class LayoutPipelineTests(unittest.TestCase):
         with mock.patch.object(lp.subprocess, "run") as run:
             with self.assertRaisesRegex(lp.hl.LayoutError, "missing hot-layout probe"):
                 lp._ensure_probe(cfg, digest)
+            self.assertEqual(run.call_args.args[0],
+                             ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"])
             self.assertEqual(run.call_args.kwargs["env"]["HS_HOT_LAYOUT_FORCE_PROBE"], "1")
             for ext in ("elf", "map"):
                 (probe / f"probe.{ext}").touch()
@@ -1472,6 +1474,7 @@ class LayoutPipelineTests(unittest.TestCase):
         seen_env: dict[str, str] = {}
 
         def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            self.assertEqual(cmd, ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"])
             seen_env.update(kwargs.get("env", {}))
             iso_dir = Path(seen_env["PLATFORMIO_BUILD_DIR"])
             (iso_dir / "hot_layout" / "final").mkdir(parents=True, exist_ok=True)

@@ -101,7 +101,7 @@ def build_render_hash_probe(
         f"{existing_flags} -D HS_RENDER_HASH_PROBE".strip()
     )
     subprocess.run(
-        ["pio", "run", "-e", "phantasm"],
+        ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"],
         cwd=str(repo_root),
         env=env,
         check=True,
