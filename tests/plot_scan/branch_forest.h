@@ -1110,6 +1110,87 @@ inline void test_scan_branch_forest_owns_joined_members() {
   HS_EXPECT_TRUE(saw_multiple_growing);
 }
 
+/** @brief A forked child shares its settled first member with the parent group. */
+inline void test_scan_branch_forest_joins_forked_child() {
+  constexpr int W = 96, H = 48;
+  using Forest = ForkFest<W, H>::Forest;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope storage(persistent_arena);
+  auto *forest = persistent_arena.make<Forest>();
+  forest->init(persistent_arena, 16.0f);
+  auto params = branch_configs::RELAY_PARAMS;
+  params.stroke = Animation::BranchStroke::SCAN;
+  params.termination_chance = 0.0f;
+  params.growth_speed = 4.0f;
+  forest->regrow(params);
+
+  const Scan::BranchScanStyle style{params.line_width, params.width_taper,
+                                    params.glow_intensity};
+  const auto draw = [&](auto &sink) {
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    return branch_forest_detail::draw_scan_color<W, H>(
+        *forest, sink, canvas, style, Pixel(60000, 40000, 20000));
+  };
+  for (int frame = 0; frame < 144; ++frame) {
+    forest->advance(1.0f);
+    const auto start = forest->frame_start_q8();
+    HS_CONTEXT("frame", frame);
+    for (const auto *child = forest->first_block(); child;
+         child = forest->next_block(child)) {
+      const Animation::BranchBlockHeader *parent = nullptr;
+      if (!child->is_live() || !child->is_scan() ||
+          child->retired_count == 0u ||
+          !forest->resolve_block_parent(*child, parent) || !parent->is_scan())
+        continue;
+      const auto &parent_run = forest->run_header(*parent, child->parent_run);
+      if (parent_run.is_dead() || child->parent_node >= parent_run.node_count)
+        continue;
+      const auto &group = forest->scan_group_record(*parent, child->parent_run);
+      const auto *entries =
+          forest->scan_joined_entries(*parent, child->parent_run);
+      const auto *joins_end = entries + group.joined_cap;
+      const auto *entry =
+          std::find_if(entries, joins_end, [&](const auto &join) {
+            return join.is_block_slot() && join.index() == child->slot;
+          });
+      if (entry == joins_end)
+        continue;
+      for (uint8_t r = child->retired_count; r < child->run_count; ++r) {
+        const auto &root = forest->run_header(*child, r);
+        if (root.is_dead() || root.parent_run != 0xFFu || !root.owns_first() ||
+            root.node_count < 2u)
+          continue;
+        std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+        forest->decode_run_births(*child, r, births.data());
+        uint8_t first_end = 1u;
+        while (first_end + 1u < root.node_count &&
+               !forest->read_scan_node(*child, r, first_end).base.member_end())
+          ++first_end;
+        const auto life = forest->run_life_q8(*child, root.generation());
+        if (births[first_end] > start || start - births[first_end] >= life)
+          continue;
+
+        branch_forest_detail::HitRecorder<W, H> joined, separate;
+        const auto joined_stats = draw(joined);
+        auto &mutable_entry =
+            const_cast<Animation::BranchJoinedEntry &>(*entry);
+        const auto saved = mutable_entry;
+        mutable_entry.raw = 0xFFFFu;
+        const auto separate_stats = draw(separate);
+        mutable_entry = saved;
+        HS_EXPECT_EQ(joined_stats.stale_joins_skipped,
+                     separate_stats.stale_joins_skipped);
+        HS_EXPECT_EQ(joined_stats.expanded_members,
+                     separate_stats.expanded_members);
+        HS_EXPECT_TRUE(joined.counts != separate.counts);
+        return;
+      }
+    }
+  }
+  HS_EXPECT_TRUE(false);
+}
+
 /** @brief Scan::BranchForest: zero double-shading per group, clip cull skips outside groups, stale joins ignored, and both strokes visible during a transition. */
 inline void test_scan_branch_forest_group_invariants() {
   constexpr int W = 96, H = 48;

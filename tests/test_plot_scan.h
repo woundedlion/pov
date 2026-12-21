@@ -312,6 +312,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_scan_branch_forest_gates_second_member_birth);
   HS_RUN(test_scan_branch_forest_batched_growth_matches_single_members);
   HS_RUN(test_scan_branch_forest_owns_joined_members);
+  HS_RUN(test_scan_branch_forest_joins_forked_child);
   HS_RUN(test_scan_branch_forest_flat_surface_ages_column_invariant);
 
   return fixture.result();

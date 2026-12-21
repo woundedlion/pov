@@ -426,7 +426,7 @@ struct BranchForest {
         pnode_idx = crh.parent_node;
         in_same_block = true;
       } else {
-        if (crun_idx != 0u || !forest.resolve_block_parent(cblk, pblk))
+        if (!forest.resolve_block_parent(cblk, pblk))
           return false;
         prun_idx = cblk.parent_run;
         pnode_idx = cblk.parent_node;
@@ -889,16 +889,19 @@ struct BranchForest {
               } else {
                 const uint8_t cgen = forest.handle(cslot).generation;
                 const auto *cand = forest.block_by_slot(cslot, cgen);
-                if (!cand || !cand->is_scan() || cand->retired_count > 0u ||
-                    cand->run_count == 0u || cand->parent_slot != b->slot ||
-                    cand->parent_gen != this_slot_gen ||
-                    cand->parent_run != r ||
-                    cand->parent_node >= rh.node_count ||
-                    forest.run_header(*cand, 0u).parent_run != 0xFFu) {
-                  stale = true;
-                } else {
-                  cblk = cand;
-                  crun_idx = 0u;
+                if (cand && cand->is_scan() && cand->parent_slot == b->slot &&
+                    cand->parent_gen == this_slot_gen &&
+                    cand->parent_run == r &&
+                    cand->parent_node < rh.node_count) {
+                  for (crun_idx = cand->retired_count;
+                       crun_idx < cand->run_count; ++crun_idx) {
+                    const auto &crh = forest.run_header(*cand, crun_idx);
+                    if (crh.parent_run == 0xFFu && !crh.is_dead() &&
+                        !crh.is_continuation()) {
+                      cblk = cand;
+                      break;
+                    }
+                  }
                 }
               }
             }
