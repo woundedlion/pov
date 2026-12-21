@@ -25,6 +25,12 @@ struct MobiusGridSpec : Pullback::Spec {
   /// Samples animation continuously across each two-arm half-turn.
   static constexpr auto TEMPORAL =
       Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB);
+  /** @brief Folder title for a pipeline group.
+   * @param group Stable group name.
+   * @return Displayed title, or nullptr for the default title. */
+  static constexpr const char *parameter_group_title(std::string_view group) {
+    return group == "Planar Warp 2" ? "Mirror" : nullptr;
+  }
   /**
    * @brief Stage chain: camera rotation, Mobius lens, stereographic
    * projection, mirror warp, twin-wave source, generated palette,

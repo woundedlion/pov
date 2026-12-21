@@ -24,6 +24,12 @@ struct KaleidoscopeHexBrightSpec : Pullback::Spec {
   static constexpr PaletteHarmony HARMONY = PaletteHarmony::ANALOGOUS;
   static constexpr auto PROJECTION_MOTION =
       Pullback::ProjectionMotion::ANIMATED;
+  /** @brief Folder title for a pipeline group.
+   * @param group Stable group name.
+   * @return Displayed title, or nullptr for the default title. */
+  static constexpr const char *parameter_group_title(std::string_view group) {
+    return group == "Planar Warp 2" ? "Mirror" : nullptr;
+  }
   /**
    * @brief Stage chain: camera rotation, hexagonal-prism kaleidoscope lens, stereographic projection, mirror warp, twin-wave source, generated palette,
    *  noise hue modulation.

@@ -24,6 +24,12 @@ struct KaleidoscopeFlowersSpec : Pullback::Spec {
   static constexpr PaletteHarmony HARMONY = PaletteHarmony::ANALOGOUS;
   static constexpr auto PROJECTION_MOTION =
       Pullback::ProjectionMotion::ANIMATED_TILTED;
+  /** @brief Folder title for a pipeline group.
+   * @param group Stable group name.
+   * @return Displayed title, or nullptr for the default title. */
+  static constexpr const char *parameter_group_title(std::string_view group) {
+    return group == "Planar Warp 2" ? "Mirror + Affine" : nullptr;
+  }
   /**
    * @brief Stage chain: camera rotation, dodecahedral kaleidoscope lens,
    *  projection, mirror warp, affine warp, grid source, generated palette,
