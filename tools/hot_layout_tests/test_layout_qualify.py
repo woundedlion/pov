@@ -1414,6 +1414,21 @@ class DeviceShortlistSelectionTests(unittest.TestCase):
             )
             self.assertEqual(result.winner_id, winner)
 
+    def test_shortlist_budget_uses_a_control_slot_in_the_workload_segment(self) -> None:
+        finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight",))
+        wrong_segment = make_slot(end_frame=1933, segment=1)
+        reference = self.controls["reference"][0]
+        controls = dict(self.controls, reference=[replace(reference, slots=(wrong_segment, *reference.slots))])
+        candidate = make_run([make_slot(end_frame=967, default_us=57_000)], hex_char="a")
+
+        result = lq.evaluate_device_shortlist(
+            self.policy, [finalist], control_runs=controls, capture_ledger=lq.CaptureLedger(),
+            measurement_provider=lambda finalist, workload: [candidate], device_budget_minutes=1.5,
+        )
+
+        self.assertFalse(result.budget_exhausted)
+        self.assertEqual(result.winner_id, "a")
+
     def test_shortlist_holds_unknown_owner_candidate_until_measured_and_enforces_budget(self) -> None:
         finalist = lq.ShortlistFinalist(
             candidate_id="cand-unknown",

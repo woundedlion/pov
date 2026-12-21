@@ -81,6 +81,17 @@ class ProtectedWorkload:
         if end_frame is not None:
             qualify_phantasm.require(end_frame >= start_frame, "frame_range end precedes start")
 
+    def matches_slot(self, slot: SlotCapture, *, check_predecessor: bool = True) -> bool:
+        """Whether a slot has the required effect, index, and playback context."""
+        return (
+            slot.slot_index == self.slot_index
+            and slot.effect == self.effect
+            and slot.segment == self.segment
+            and slot.mode == self.mode
+            and slot.rpm == self.rpm
+            and (not check_predecessor or self.matches_predecessor(slot.observed_predecessor))
+        )
+
     def matches_predecessor(self, observed_predecessor: str) -> bool:
         """Whether `observed_predecessor` satisfies the configured predecessor rule."""
         if self.required_predecessor == "any":
@@ -595,16 +606,7 @@ class BaselineEntry:
         """Build an immutable `BaselineEntry` scoped to `workload` from `runs`."""
         matched_runs: list[HardwareRun] = []
         for run in runs:
-            slots = [
-                slot
-                for slot in run.slots
-                if slot.slot_index == workload.slot_index
-                and slot.effect == workload.effect
-                and slot.segment == workload.segment
-                and slot.mode == workload.mode
-                and slot.rpm == workload.rpm
-                and workload.matches_predecessor(slot.observed_predecessor)
-            ]
+            slots = [slot for slot in run.slots if workload.matches_slot(slot)]
             if slots and (workload.seed is None or run.seed == workload.seed):
                 matched_runs.append(
                     replace(
@@ -1253,13 +1255,7 @@ def evaluate_candidate_against_controls(
             if not run.complete:
                 continue
             for slot in run.slots:
-                if (
-                    slot.slot_index != workload.slot_index
-                    or slot.effect != workload.effect
-                    or slot.segment != workload.segment
-                    or slot.mode != workload.mode
-                    or slot.rpm != workload.rpm
-                ):
+                if not workload.matches_slot(slot, check_predecessor=False):
                     continue
                 if not workload.matches_predecessor(slot.observed_predecessor):
                     wrong_predecessors.add(slot.observed_predecessor)
@@ -2153,14 +2149,7 @@ def evaluate_device_shortlist(
                 if not ctrl_run.complete:
                     continue
                 for slot in ctrl_run.slots:
-                    if (
-                        slot.slot_index == workload.slot_index
-                        and slot.effect == workload.effect
-                        and slot.segment == workload.segment
-                        and slot.mode == workload.mode
-                        and slot.rpm == workload.rpm
-                        and workload.matches_predecessor(slot.observed_predecessor)
-                    ):
+                    if workload.matches_slot(slot):
                         obs = slice_interval(slot, workload.frame_range, strict=False)
                         if obs.complete:
                             peaks.append(obs.peak_us)
@@ -2182,7 +2171,7 @@ def evaluate_device_shortlist(
         for ctrl_name in ("reference", "last_qualified", "fixed_baseline"):
             for ctrl_run in control_runs.get(ctrl_name, ()):
                 for slot in ctrl_run.slots:
-                    if slot.slot_index == workload.slot_index and slot.effect == workload.effect:
+                    if workload.matches_slot(slot):
                         return estimate_board_minutes(
                             len(slot.frames_by_number) * policy.repeat_count,
                             rpm=workload.rpm,
