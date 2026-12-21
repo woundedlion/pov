@@ -484,6 +484,17 @@ class ReleaseTests(unittest.TestCase):
         release.F(release.F(hole, "pad")[0], "at")[0][1:] = [0, 0.4]
         release.validate_fixed_placements(board)
 
+    def test_rev_1_2_rejects_resized_outline(self):
+        board = fab.read_board(self.fabrication_board())
+        outline = next(rect for rect in release.F(board, "gr_rect")
+                       if release.sexp.val(rect, "layer") == ["Edge.Cuts"])
+        end = release.F(outline, "end")[0]
+        end[1] = "58.29"
+        release.validate_fixed_placements(board)
+        end[1] = "59.2"
+        with self.assertRaisesRegex(ValueError, "Edge.Cuts bounds"):
+            release.validate_fixed_placements(board)
+
     def test_rev_1_2_preflight_rejects_displaced_sync_filter(self):
         project = self.root / "moved-filter"
         release.snapshot(committed_project("1.2"), project)

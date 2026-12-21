@@ -118,6 +118,14 @@ def validate_fixed_placements(board):
             footprints[ref].append(footprint)
 
     failures = []
+    outline = board_metadata.outline_limits(board)
+    expected_ends = (pcb_model.QUILTER_LENGTH, pcb_model.PCB_W)
+    tolerance = Decimal("0.01")
+    for axis, (lo, hi), expected_end in zip("xy", outline, expected_ends, strict=True):
+        if abs(lo) > tolerance or abs(hi - Decimal(str(expected_end))) > tolerance:
+            failures.append(f"Edge.Cuts bounds on {axis} are [{lo:g}, {hi:g}] mm; "
+                            f"expected [0, {expected_end:g}] mm")
+
     for ref, (want_x, want_y, want_angle) in expected.items():
         if len(footprints[ref]) != 1:
             failures.append(f"{ref}: expected one footprint, found {len(footprints[ref])}")
