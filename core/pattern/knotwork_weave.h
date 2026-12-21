@@ -700,6 +700,27 @@ HS_HOT_INLINE inline float dist_segment_squared(FacePoint2D q, FacePoint2D a,
   return dx * dx + dy * dy;
 }
 
+/** @param a Start point.
+ * @param z End point.
+ * @param t Interpolation fraction.
+ * @return Point along the segment from a to z. */
+HS_HOT_INLINE inline FacePoint2D lerp_point(FacePoint2D a, FacePoint2D z,
+                                            float t) {
+  return {a.x + (z.x - a.x) * t, a.y + (z.y - a.y) * t};
+}
+
+/** @param a Start point.
+ * @param c Control point.
+ * @param z End point.
+ * @param t Interpolation fraction.
+ * @return Point along the quadratic Bézier curve. */
+HS_HOT_INLINE inline FacePoint2D quadratic_point(FacePoint2D a, FacePoint2D c,
+                                                 FacePoint2D z, float t) {
+  const float u = 1.0f - t;
+  return {u * u * a.x + 2.0f * u * t * c.x + t * t * z.x,
+          u * u * a.y + 2.0f * u * t * c.y + t * t * z.y};
+}
+
 /** @brief Interpolates the position of one port on a polygon edge.
  * @param polygon Cached regular face geometry.
  * @param edge Polygon edge index.
@@ -712,7 +733,7 @@ HS_HOT_INLINE inline FacePoint2D polygon_port(const PolygonGeometry &polygon,
   const auto &b = polygon.vertices[edge + 1];
   const float frac =
       static_cast<float>(slot + 1) / static_cast<float>(ports + 1);
-  return {a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac};
+  return lerp_point(a, b, frac);
 }
 
 inline constexpr int MAX_STRAND_SEGMENTS = 12; ///< Largest segment count.
@@ -1096,18 +1117,11 @@ struct RibbonShape {
       const FacePoint2D p2{z.x + n_z.x * miter - dy * bow * 0.6f,
                            z.y + n_z.y * miter + dx * bow * 0.6f};
       line.points[0] = a;
-      for (int i = 1; i <= 4; ++i) {
-        const float u = static_cast<float>(i) * 0.25f;
-        line.points[i] = {a.x + (p1.x - a.x) * u, a.y + (p1.y - a.y) * u};
-      }
-      for (int i = 1; i <= 4; ++i) {
-        const float u = static_cast<float>(i) * 0.25f;
-        line.points[4 + i] = {p1.x + (p2.x - p1.x) * u,
-                              p1.y + (p2.y - p1.y) * u};
-      }
-      for (int i = 1; i < 4; ++i) {
-        const float u = static_cast<float>(i) * 0.25f;
-        line.points[8 + i] = {p2.x + (z.x - p2.x) * u, p2.y + (z.y - p2.y) * u};
+      const std::array<FacePoint2D, 4> corners{a, p1, p2, z};
+      for (int i = 1; i < MAX_STRAND_SEGMENTS; ++i) {
+        const int leg = (i - 1) / 4;
+        const float t = static_cast<float>(i - 4 * leg) * 0.25f;
+        line.points[i] = lerp_point(corners[leg], corners[leg + 1], t);
       }
       line.points[MAX_STRAND_SEGMENTS] = z;
     } else if (curve == KnotworkCurve::OGEE) {
@@ -1149,17 +1163,12 @@ struct RibbonShape {
       line.points[0] = a;
       for (int i = 1; i <= 5; ++i) {
         const float t = static_cast<float>(i) * (1.0f / 6.0f);
-        const float u = 1.0f - t;
-        line.points[i] = {u * u * a.x + 2.0f * u * t * m0.x + t * t * cusp.x,
-                          u * u * a.y + 2.0f * u * t * m0.y + t * t * cusp.y};
+        line.points[i] = quadratic_point(a, m0, cusp, t);
       }
       line.points[6] = cusp;
       for (int i = 1; i <= 5; ++i) {
         const float t = static_cast<float>(i) * (1.0f / 6.0f);
-        const float u = 1.0f - t;
-        line.points[6 + i] = {
-            u * u * cusp.x + 2.0f * u * t * m1.x + t * t * z.x,
-            u * u * cusp.y + 2.0f * u * t * m1.y + t * t * z.y};
+        line.points[6 + i] = quadratic_point(cusp, m1, z, t);
       }
       line.points[MAX_STRAND_SEGMENTS] = z;
     } else {
@@ -1181,9 +1190,7 @@ struct RibbonShape {
       for (int i = 1; i < MAX_STRAND_SEGMENTS; ++i) {
         const float t = static_cast<float>(i) *
                         (1.0f / static_cast<float>(MAX_STRAND_SEGMENTS));
-        const float u = 1.0f - t;
-        line.points[i] = {u * u * a.x + 2.0f * u * t * pc.x + t * t * z.x,
-                          u * u * a.y + 2.0f * u * t * pc.y + t * t * z.y};
+        line.points[i] = quadratic_point(a, pc, z, t);
       }
       line.points[MAX_STRAND_SEGMENTS] = z;
     }
