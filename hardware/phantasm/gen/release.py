@@ -75,7 +75,7 @@ def check_candidate(project):
 
 
 def fabrication_context(project, output, revision):
-    """Build independent paths and parity allowances for a release workspace."""
+    """Build independent paths and parity warning counts for a release workspace."""
     context = fab.default_context()
     return replace(context, out=str(output), jlc=str(output / "jlc"),
                    pcb=str(project / f"{PROJECT}.kicad_pcb"),

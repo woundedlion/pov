@@ -509,9 +509,6 @@ KNOWN_PARITY_WARNING_COUNTS = {
     for ref in ("R_D1", "R2", "R_D2", "U1", "R_PD", "U_MCU", "C_DEC2",
                 "D_BUS", "R_S", "J4", "R1")
 }
-#: Parity warnings that may appear up to the given count.
-OPTIONAL_PARITY_WARNING_MAX = {}
-
 # JLCPCB part assignments (LCSC #) keyed by reference. R_D1/R_D2 use an 0805
 # 33R (C17634) to match their 0805 land pattern.
 LCSC_BY_REF = {
@@ -751,15 +748,9 @@ def require_schematic_parity(report_path, context=None):
     for kind, ref in sorted(set(warning_counts) |
                             set(context.known_parity_warning_counts)):
         actual = warning_counts.get((kind, ref), 0)
-        optional = context.optional_parity_warning_max.get((kind, ref))
-        if optional is not None:
-            if actual <= optional:
-                continue
-            expected = f"at most {optional}"
-        else:
-            expected = context.known_parity_warning_counts.get((kind, ref), 0)
-            if actual == expected:
-                continue
+        expected = context.known_parity_warning_counts.get((kind, ref), 0)
+        if actual == expected:
+            continue
         target = (land_diagnostics if kind == "lib_footprint_mismatch"
                   else drc_diagnostics)
         target.append(
@@ -1146,7 +1137,7 @@ def output_lock(directory):
 
 @dataclass(frozen=True)
 class FabricationContext:
-    """Project paths and parity allowances for one export operation."""
+    """Project paths and expected parity warning counts for one export."""
 
     pcb: str
     sch: str
@@ -1154,14 +1145,12 @@ class FabricationContext:
     out: str
     jlc: str
     known_parity_warning_counts: Mapping[tuple[str, str], int]
-    optional_parity_warning_max: Mapping[tuple[str, str], int]
 
 
 def default_context():
-    """Snapshot the CLI's default project and current parity allowances."""
+    """Snapshot the CLI's default project and parity warning counts."""
     return FabricationContext(PCB, SCH, PRO, OUT, JLC,
-                              KNOWN_PARITY_WARNING_COUNTS.copy(),
-                              OPTIONAL_PARITY_WARNING_MAX.copy())
+                              KNOWN_PARITY_WARNING_COUNTS.copy())
 
 
 def main(revision=ROUTED_REVISION, context=None):

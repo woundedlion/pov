@@ -198,14 +198,11 @@ class ReleaseTests(unittest.TestCase):
 
     def test_revision_context_does_not_leak_historical_allowances(self):
         original = fab.KNOWN_PARITY_WARNING_COUNTS
-        original_optional = fab.OPTIONAL_PARITY_WARNING_MAX
         context = release.fabrication_context(self.project, self.root, "1.2")
         self.assertEqual(context.pro, str(self.project / "phantasm.kicad_pro"))
         self.assertEqual(context.known_parity_warning_counts,
                          {("lib_footprint_mismatch", "D_BUS"): 1})
-        self.assertEqual(context.optional_parity_warning_max, {})
         self.assertIs(fab.KNOWN_PARITY_WARNING_COUNTS, original)
-        self.assertIs(fab.OPTIONAL_PARITY_WARNING_MAX, original_optional)
 
     def test_export_contexts_are_independent_when_interleaved(self):
         first = release.fabrication_context(self.project, self.root / "first", "1.2")

@@ -474,7 +474,6 @@ class RevisionGenerationTests(unittest.TestCase):
                 pcb=str(board_path),
                 sch=str(project / "phantasm.kicad_sch"),
                 known_parity_warning_counts=self.PARITY_WARNINGS,
-                optional_parity_warning_max={},
             )
             self.assertEqual(fab.run_parity(str(project / "parity.json"), context=context),
                              len(fab.KNOWN_PARITY_ITEMS))
