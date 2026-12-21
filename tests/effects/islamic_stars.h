@@ -71,6 +71,7 @@ struct IslamicBuildProbe {
   static void invalid_bridge_continuation(IS &e) {
     e.schedule_dual_bridge(IS::BuildContinuation::DUAL_DONE);
   }
+  static void schedule_dual_untruncate(IS &e) { e.schedule_dual_untruncate(); }
   static Animation::OpLeg::PaletteHandoff
   landing_handoff(IS &e, const Animation::OpLeg::Landing &landing, size_t faces,
                   Arena &scratch) {

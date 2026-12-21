@@ -333,6 +333,13 @@ inline void case_islamicstars_bridge_continuation() {
   effects_tests::IslamicBuildProbe::invalid_bridge_continuation(effect);
 }
 
+/** @brief The closing dual bridge leg requires a medial landing. */
+inline void case_islamicstars_dual_closing_missing_landing() {
+  using WB = effects_tests::IslamicBuildProbe;
+  WB::IS effect;
+  WB::schedule_dual_untruncate(effect);
+}
+
 /** @brief A landing must cover every face in the departed mesh. */
 inline void case_islamicstars_landing_handoff_short() {
   using WB = effects_tests::IslamicBuildProbe;

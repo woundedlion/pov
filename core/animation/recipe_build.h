@@ -76,8 +76,6 @@ protected:
   Animation::OpLeg::BridgePreparation
       bridge_preparation;    /**< Next opening bridge classes and hosts. */
   int preparation_delay = 0; /**< Frames until immutable bridge preparation. */
-  size_t dual_bridge_ambo_faces =
-      0; /**< ambo(P) face count for leg 3's palette handoff. */
   /** Device persistent budget of the current shape's split; the host arena is
    * over-provisioned, so gates check the resident persistent high-water against
    * this. */
@@ -648,8 +646,6 @@ protected:
     std::copy_n(build_landing->topology, medial_faces, medial_topology);
     build_landing = nullptr;
 
-    dual_bridge_ambo_faces = medial_faces;
-
     // Compact: keep only the seed P (leg 2 rebuilds its medial from it, leg 3 its
     // dual), drop leg 1.
     {
@@ -674,7 +670,9 @@ protected:
    */
   HS_FLASH_MEMBER void schedule_dual_untruncate() {
     ScratchScope a_guard(scratch_arena_a);
-    const size_t nf = dual_bridge_ambo_faces;
+    HS_CHECK(build_landing,
+             "RecipeBuild: dual closing leg has no prior landing");
+    const size_t nf = build_landing->faces;
     Animation::OpLeg::PaletteHandoff handoff =
         landing_handoff(nf, scratch_arena_a,
                         Animation::OpLeg::FaceCorrespondence::DUAL_CLOSING);

@@ -977,6 +977,10 @@ inline const Case *all_cases(int &n) {
                "done == BuildContinuation::DTD_AFTER_BRIDGE1 || "
                "done == BuildContinuation::DTD_AFTER_BRIDGE2) "
                "RecipeBuild: invalid dual bridge continuation"},
+              {"islamicstars_dual_closing_missing_landing",
+               case_islamicstars_dual_closing_missing_landing,
+               "core/animation/recipe_build.h",
+               "(build_landing) RecipeBuild: dual closing leg has no prior landing"},
               {"islamicstars_landing_handoff_short",
                case_islamicstars_landing_handoff_short,
                "core/animation/recipe_build.h",
