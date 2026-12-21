@@ -15,6 +15,7 @@ import layout_features as features
 import layout_learning as learning
 import layout_model as lm
 import layout_moves as moves
+import layout_peaks as peaks
 import layout_rank as rank
 import layout_replay as replay
 import layout_search as search
@@ -515,9 +516,7 @@ def _component(directory, captures, incumbent, controls, users, *, require_gain=
             continue
         before = max(base["frames"].values())
         peak = max(slot["frames"].values())
-        safe = (peak < lm.QUALIFICATION_LIMIT_US and peak <= before + lm.default_allowance_us(before)
-                and not slot["spills"] and not slot["dma_overruns"] and not slot["board_dma_overruns"]
-                and slot["margin_us"] > 0)
+        safe = peaks.healthy(slot) and peak <= before + lm.default_allowance_us(before)
         observations.append(dict(effect=effect, log_sha256=slot["log_sha256"], safe=safe,
                                  peak_delta_us=peak - before, affected=effect in affected,
                                  target_delta_us=max(slot["frames"][f] for f in goal) - before))

@@ -210,7 +210,7 @@ def plan(
                 allowance = lm.default_allowance_us(anchor, objective=objective)
             limits.append((anchor, allowance))
         risk[wid] = (
-            min(60000, *(a + b for a, b in limits)) - max(values),
+            min(lm.QUALIFICATION_LIMIT_US, *(a + b for a, b in limits)) - max(values),
             -abs(context.get("observed_trial_peak_us", values[-1]) - values[-1]),
             wid,
         )

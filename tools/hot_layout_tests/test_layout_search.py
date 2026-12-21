@@ -1584,8 +1584,6 @@ class FlashLayoutCliTests(unittest.TestCase):
     def test_warm_start_from_pruned_checkpoint_reconstructs_intervals_and_avoids_id_collision(
         self,
     ) -> None:
-        import io
-
         ref_state = ls.build_reference_zones(
             zones={
                 "hot": ["s1", "s2", "s3", 16_384 - 96, "g1", 16_384 - 32, "g2"],

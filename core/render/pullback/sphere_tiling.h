@@ -1131,9 +1131,11 @@ private:
     ScratchScope transient(work);
     const size_t words =
         (work.get_capacity() - work.get_offset()) / sizeof(uint16_t);
+    constexpr size_t ALIGN_SLACK_WORDS = 2;
+    static_assert(alignof(CellRange) <= ALIGN_SLACK_WORDS * sizeof(uint16_t));
     // no death case: the budget test builds every admitted solid.
-    HS_CHECK(words > alignof(uint16_t), "sphere tiling: no sweep scratch");
-    const size_t bytes = (words - alignof(uint16_t)) * sizeof(uint16_t);
+    HS_CHECK(words > ALIGN_SLACK_WORDS, "sphere tiling: no sweep scratch");
+    const size_t bytes = (words - ALIGN_SLACK_WORDS) * sizeof(uint16_t);
     auto *storage =
         static_cast<uint8_t *>(work.allocate(bytes, alignof(CellRange)));
     std::array<uint32_t, SphereTilingNarrowIndex::STEPS + 1> begin;

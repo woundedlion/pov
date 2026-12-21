@@ -10,8 +10,7 @@ import sys
 
 import sexp
 import connectivity
-from constraints import ROUTED_REVISION
-from constraints import MAX_BOARD_WIDTH_MM
+from constraints import (ROUTED_REVISION, MAX_BOARD_WIDTH_MM)
 from kicad_common import F, arc_points, atomic_write_text, is_copper_pour
 
 

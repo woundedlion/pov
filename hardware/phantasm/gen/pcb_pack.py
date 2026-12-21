@@ -1,11 +1,7 @@
 """Pure placement packing and board reservation geometry."""
 import math
-from pcb_model import FAR_CONNS
-from pcb_model import HUB_CONNS
-from pcb_model import MOUNTING_HOLE_INSET
-from pcb_model import MOUNTING_KEEPOUT_HALF_SIDE
-from pcb_model import MOUNTING_RESERVE_HALF_SIDE
-from pcb_model import PCB_W
+from pcb_model import (FAR_CONNS, HUB_CONNS, MOUNTING_HOLE_INSET,
+                       MOUNTING_KEEPOUT_HALF_SIDE, MOUNTING_RESERVE_HALF_SIDE, PCB_W)
 
 
 def mounting_holes(L):

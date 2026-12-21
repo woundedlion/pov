@@ -132,7 +132,6 @@ def _prediction(windows, workload, model):
 
 def _audit(windows, changes, native):
     """Compare every window on the same packed placement, including all ordered events."""
-    python = getattr(layout_replay, "replay_python", layout_replay.replay)
     durations = {"python_ms": 0.0}
     if native:
         durations["native_ms"] = 0.0
@@ -146,7 +145,7 @@ def _audit(windows, changes, native):
                 policy=state.policy, warmup_lines=state.warmup_lines, initial_state=state.initial_state
             )
             start = perf_counter()
-            reference = python(index._runs, index._selectors, candidate, **kwargs)
+            reference = layout_replay.replay_python(index._runs, index._selectors, candidate, **kwargs)
             durations["python_ms"] += (perf_counter() - start) * 1000
             normalized = replace(
                 state, replayed_sets=reference[0].replayed_sets, reused_set_count=0,
@@ -155,7 +154,7 @@ def _audit(windows, changes, native):
                 raise ValueError(f"indexed replay mismatch at {wid}/{window.frame}")
             if native:
                 start = perf_counter()
-                actual = li.layout_native.replay(index._runs, index._selectors, candidate, **kwargs)
+                actual = layout_native.replay(index._runs, index._selectors, candidate, **kwargs)
                 durations["native_ms"] += (perf_counter() - start) * 1000
                 if actual != reference:
                     raise ValueError(f"native replay mismatch at {wid}/{window.frame}")
@@ -258,7 +257,7 @@ def benchmark(live, moves, *, crossover=512, audit_stride=1):
     if not specs:
         raise ValueError("no workloads found")
     complete_corpus = {workload.effect for workload in specs.values()} == set(manifest.get("playlist", ()))
-    native = li.layout_native is not None and li.layout_native.enabled()
+    native = layout_native.enabled()
     windows, digest = _load_windows(live, specs, placement, policy, crossover)
     baseline = {wid: _prediction(frames, specs[wid], model) for wid, frames in windows.items()}
     rows = []
@@ -275,7 +274,7 @@ def benchmark(live, moves, *, crossover=512, audit_stride=1):
             name: hashlib.sha256((live / name).read_bytes()).hexdigest()
             for name in ("manifest.json", "model.json", "traces_index.json") if (live / name).is_file()
         },
-        "backend": li.layout_native.build_digest() if native else "python",
+        "backend": layout_native.build_digest() if native else "python",
         "trace_digest": digest, "workloads": len(specs), "windows": count,
         "audit_stride": audit_stride, "crossover": crossover,
         "summary": _summary(rows, complete_corpus), "trials": rows,

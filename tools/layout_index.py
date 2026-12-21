@@ -13,16 +13,9 @@ import heapq
 import struct
 
 import layout_model as lm
+import layout_native
 import layout_replay
 from teensy_memory import region_for_address
-
-try:
-    import layout_native
-except ModuleNotFoundError as exc:
-    if exc.name != "layout_native":
-        raise
-    layout_native = None
-
 
 INDEX_VERSION = 1
 _ACCESS = struct.Struct("=QI")
@@ -299,7 +292,7 @@ class ReplayIndex:
         removed: set[_Event] = set()
         inserted: set[_Event] = set()
         replay = (
-            layout_native.replay_set if layout_native is not None and layout_native.enabled()
+            layout_native.replay_set if layout_native.enabled()
             else lm._replay_single_two_way_set
         )
         for s in dirty:

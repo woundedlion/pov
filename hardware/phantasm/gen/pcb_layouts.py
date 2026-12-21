@@ -2,11 +2,8 @@
 import connectivity
 import sexp
 from kicad_common import (uid, fmt, F, rotate_point, footprint_pose)
-from pcb_model import GROUND_NET
-from pcb_model import TERMINAL_LIBIDS
-from pcb_model import GenerationContext
+from pcb_model import (GROUND_NET, TERMINAL_LIBIDS, GenerationContext, silk_revision)
 from revision_policy import DEFAULT_REVISION, RevisionLayout, revision_paths
-from pcb_model import silk_revision
 
 
 TERMINAL_EDGE_PLACEMENTS = {

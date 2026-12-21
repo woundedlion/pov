@@ -12,7 +12,7 @@ import math
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAY_BYTES, CACHE_WAYS
-from layout_records import refill_cost_bounds
+from layout_records import SHIPPING_ORDERED_SOURCES, refill_cost_bounds
 from teensy_memory import MEMORY_MAP, region_for_address
 
 if TYPE_CHECKING:
@@ -26,13 +26,6 @@ EVIDENCE_LEVELS = ("ordered", "sampled", "static", "missing")
 CACHE_POLICIES = ("lru", "round_robin", "fifo", "plru", "optimal")
 PER_SET_POLICIES = ("lru", "round_robin", "fifo", "plru")
 INITIAL_CACHE_STATES = ("cold", "warmup", "adversarial")
-SHIPPING_ORDERED_TRACE_SOURCES = ("armv7em_emulator", "debug_monitor", "debug_monitor_step")
-DOWNGRADED_SAMPLED_TRACE_SOURCES = (
-    "host",
-    "host_build",
-    "instrumented",
-    "instrumented_build",
-)
 FALSIFICATION_STRATEGIES = ("temporal", "planner", "locality", "static_occupancy")
 
 _ITCM_WINDOW_BYTES = next(hi - lo for name, lo, hi in MEMORY_MAP if name == "ITCM")
@@ -50,7 +43,6 @@ __all__ = [
     "CACHE_WAY_BYTES",
     "CacheReplayComparison",
     "CandidateLayout",
-    "DOWNGRADED_SAMPLED_TRACE_SOURCES",
     "DataAccessSummary",
     "EVIDENCE_LEVELS",
     "ExploratoryCandidate",
@@ -72,7 +64,6 @@ __all__ = [
     "QUALIFICATION_LIMIT_US",
     "RankedCandidate",
     "RankingReport",
-    "SHIPPING_ORDERED_TRACE_SOURCES",
     "ScenarioStaticReport",
     "StaticScenario",
     "StaticScore",
@@ -1815,10 +1806,7 @@ def classify_trace_evidence(
     if evidence_level == "missing":
         return "missing"
     if evidence_level == "ordered":
-        if (
-            trace_source in DOWNGRADED_SAMPLED_TRACE_SOURCES
-            or trace_source not in SHIPPING_ORDERED_TRACE_SOURCES
-        ):
+        if trace_source not in SHIPPING_ORDERED_SOURCES:
             return "sampled"
         if prediction_falsified:
             return "falsified_ordered"

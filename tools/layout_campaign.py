@@ -187,9 +187,9 @@ def run(args):
     if args.trace_elf:
         program = replay.BranchProgram.load(args.trace_elf, flash._load_json(args.trace_manifest), tools)
     model = flash.lr.ModelRecord.from_dict(spec["model"])
-    fetch_stalls = getattr(args, "fetch_stalls", False)
+    fetch_stalls = args.fetch_stalls
     cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers,
-                                  fetch_stalls=fetch_stalls, prefetch_bytes=getattr(args, "prefetch_bytes", 1024))
+                                  fetch_stalls=fetch_stalls, prefetch_bytes=args.prefetch_bytes)
     rows, diagnostics = measurements(captures, controls, metas, users, cache)
     if args.spacing_study:
         import layout_spacing
