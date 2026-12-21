@@ -8,6 +8,7 @@ import random
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -107,6 +108,21 @@ class TrgTests(unittest.TestCase):
         short, long = [lt.extract_window(meta, win, [("a", 0)], 2000) for win in meta.windows]
         self.assertEqual(short.lru_refills({"a": 0}), 512)
         self.assertEqual(long.lru_refills({"a": 0}), 1025 + 3 * 16)
+
+    def test_extractor_edits_invalidate_cached_graphs(self):
+        """Changes to either extractor input invalidate a cached graph."""
+        ref = ls.build_reference_zones({"hot": ["a"]}, {"a": 4}, {"a": 4})
+        traces = {"A:s0": self.trace("a", [[(0, 0, 4, 1)]])}
+        cache = lc.StageCache(self.path.parent / "cache")
+        files = [self.path.parent / name for name in ("hot_layout.py", "layout_trg.py")]
+        for path in files:
+            path.write_text("original", encoding="utf-8")
+        with patch.object(lc, "TOOLS_DIR", self.path.parent):
+            lt.build_trg(ref, traces, workers=1, cache=cache)
+            for path in files:
+                path.write_text("edited", encoding="utf-8")
+                lt.build_trg(ref, traces, workers=1, cache=cache)
+        self.assertEqual(cache.summary(), "cache: trg=0hit/3miss")
 
     def test_late_reuses_survive_top_m_and_cache_identity(self):
         """Frequent late reuses survive truncation, and changed runs or budgets miss the cache."""

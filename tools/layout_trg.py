@@ -342,6 +342,7 @@ def build_trg(
             ]),
             "max_episodes_per_window": max_episodes_per_window,
             "version": TRG_SCHEMA_VERSION,
+            "code": lc.code_digest(("hot_layout.py", "layout_trg.py")),
         })
         if cache.get("trg", key) is not None:
             windows = _load_windows(cache.entry_dir("trg", key) / "windows.jsonl")
