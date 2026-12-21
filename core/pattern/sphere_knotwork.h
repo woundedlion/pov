@@ -2945,6 +2945,16 @@ private:
             order_len = count;
           }
         }
+        const auto layer_trans = [&](int ti, uint16_t m) HS_HOT_INLINE {
+          float t = 1.0f;
+          while (m != 0u) {
+            const int ci = __builtin_ctz(m);
+            m = static_cast<uint16_t>(m & (m - 1u));
+            if (near[ci].z > near[ti].z)
+              t *= pair_transmission(ti, ci);
+          }
+          return t;
+        };
         int rep[3]{};
         float val[3]{};
         float cov[3]{};
@@ -2962,7 +2972,8 @@ private:
             }
           }
           if (match >= 0) {
-            cov[match] = cov[match] + a * (1.0f - cov[match]);
+            const float transmitted = a * layer_trans(i, mask[match]);
+            cov[match] += transmitted * (1.0f - cov[match]);
             mask[match] = static_cast<uint16_t>(mask[match] | (1u << i));
           } else if (n < 3) {
             rep[n] = i;
@@ -2974,20 +2985,7 @@ private:
         }
         if (n == 1)
           return {val[0], cov[0]};
-        const auto layer_trans = [&](int target,
-                                     int caster_layer) HS_HOT_INLINE {
-          float t = 1.0f;
-          uint16_t m = mask[caster_layer];
-          const int ti = rep[target];
-          while (m != 0u) {
-            const int ci = __builtin_ctz(m);
-            m = static_cast<uint16_t>(m & (m - 1u));
-            if (near[ci].z > near[ti].z)
-              t *= pair_transmission(ti, ci);
-          }
-          return t;
-        };
-        const float t01 = layer_trans(1, 0);
+        const float t01 = layer_trans(rep[1], mask[0]);
         if (n == 2) {
           const float dz = fabsf(near[rep[0]].z - near[rep[1]].z);
           return ribbon::compose(val[0], cov[0], val[1], cov[1], dz, t01);
@@ -3001,8 +2999,8 @@ private:
                 t01,
                 val[2],
                 cov[2],
-                layer_trans(2, 0),
-                layer_trans(2, 1),
+                layer_trans(rep[2], mask[0]),
+                layer_trans(rep[2], mask[1]),
                 z_blend};
       }
 

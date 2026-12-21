@@ -2435,6 +2435,39 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
                  0.05f);
 }
 
+/** @brief Adding a third hollow strand preserves an equal-valued crossing shadow. */
+inline void test_shader_chain_knotwork_equal_value_crossing_shadow() {
+  using namespace Pattern;
+  SphereKnotwork::Params params{};
+  params.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
+  params.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
+  params.center = static_cast<uint8_t>(KnotworkCenter::RING);
+  params.profile = static_cast<uint8_t>(KnotworkProfile::HOLLOW);
+  params.weave = 0.48f;
+  params.line_thickness = 0.11f;
+  auto prepared = SphereKnotwork::prepare(params);
+  const auto ray = knotwork_face_ray(prepared.table->faces[0], {-0.11f, 0.03f});
+  const auto sample_at_width = [&](float outer) {
+    prepared.outer = outer;
+    prepared.inv_outer = 1.0f / outer;
+    return SphereKnotwork::sample(ray, prepared);
+  };
+
+  const auto two = sample_at_width(0.04635f);
+  const auto three = sample_at_width(0.04640f);
+  HS_EXPECT_EQ(two.value, 1.0f);
+  HS_EXPECT_EQ(two.under_value, two.value);
+  HS_EXPECT_GT(two.under_coverage, 0.0f);
+  HS_EXPECT_LT(two.under_transmission, 0.8f);
+  HS_EXPECT_EQ(three.value, two.value);
+  HS_EXPECT_EQ(three.under_coverage, 0.0f);
+  const float shadowed = two.coverage + two.under_coverage *
+                                            two.under_transmission *
+                                            (1.0f - two.coverage);
+  HS_EXPECT_NEAR(three.coverage, shadowed, 0.01f);
+}
+
 /**
  * @brief Bisects the half-coverage crossing along a bracketed interval.
  * @tparam Coverage Callable returning coverage at a coordinate.
