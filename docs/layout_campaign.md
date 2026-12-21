@@ -16,6 +16,25 @@ campaign=(python tools/layout_campaign.py --input "$INPUT" --db "$DB"
 
 Check `validation.json` for missing control targets. Use `trace_queue.json` with `layout_trace_expand.py` to add missing observed peaks. The search skips untraced targets and rejects proposals whose affected effects lack target coverage. Keep the library fixed when comparing predictions within a round.
 
+## Experimental prediction and flash replay
+
+Set `HS_LAYOUT_NATIVE` to a library built from this checkout and supply the trace ELF and manifest as in the baseline command. The following command ranks proposals for a hypothetical 128-byte forward read. It has no effect on controller registers or shipping firmware.
+
+```bash
+python tools/layout_native.py --build "$RUN/fetch.so"
+export HS_LAYOUT_NATIVE="$RUN/fetch.so"
+"${campaign[@]}" --fetch-stalls --prefetch-bytes 128 --effect Involution \
+  --scout 32 --limit 8 --active 1 --output-dir "$RUN/fetch128"
+```
+
+Use a DLL on Windows. The prefetch choices are 1024 (default with `--fetch-stalls`), 256, 128 and 0 (disabled). Use separate output directories. The feature cache includes the configuration and native binary. Keep the same measured control for offline comparisons. Labels measured at one prefetch setting cannot validate the effect of changing the hardware setting.
+
+The native model walks compact flash runs in order, including repeats and conditional transfers inside merged spans. It relocates branch PCs and direct destinations in the window's selector map. Direct taken transfers to unknown destinations and the final unknown successor are excluded from prediction. Indirect destinations use the next recorded flash PC and can omit ITCM detours. Static prediction uses a backward-taken approximation. Dynamic prediction adds a tagged table with two-bit direction counters. These are experimental assumptions.
+
+Demand and predicted instruction lines share a cold two-way round-robin cache. The simulator permits one outstanding speculative fill and a single forward receive buffer. A required line can be resident, still in flight, or require aborting the tail of an unrelated transfer. It charges exposed waits and branch recovery, and records flash activity separately. The [RT1060 manual, Figure 27-17](https://www.pjrc.com/teensy/IMXRT1060RM_rev3_annotations.pdf#page=1635) describes the hardware read path. The timing model omits data traffic, bus arbitration and instruction-specific latency. The branch table geometry and timing parameters in `layout_native.FetchConfig` are hypotheses. Use predictions for comparisons. Absolute times have not been calibrated.
+
+The flash policy uses the smallest predicted stall saving across tied target frames. Positive savings favor a candidate. Sampled scouting uses the same configuration as full-window replay. The first active experiment slot prioritizes this policy. The existing screening, relink and hardware checks still apply. Compare `flash` with `demand` and `mixed` in `ranking.json`. Check missed gain, failure rate and pair accuracy on unseen hardware outcomes before promoting any policy. The learned policy's gate does not certify the flash policy.
+
 ## Search and select challengers
 
 ```bash

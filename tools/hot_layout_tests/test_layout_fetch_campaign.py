@@ -44,6 +44,10 @@ class FetchCampaignTests(unittest.TestCase):
                                                    "--trace-manifest", "manifest"]):
                 campaign.main()
                 self.assertTrue(run.call_args.args[0].fetch_stalls)
+                self.assertEqual(run.call_args.args[0].prefetch_bytes, 1024)
+            with patch.object(sys, "argv", argv + ["--prefetch-bytes", "128"]), redirect_stderr(StringIO()), \
+                    self.assertRaises(SystemExit):
+                campaign.main()
 
     def test_cache_separates_policies_and_preserves_projection_order(self):
         base = {"A": (0x60001000, 32)}
@@ -62,13 +66,15 @@ class FetchCampaignTests(unittest.TestCase):
                 features.FeatureCache(path, None, fetch_stalls=True)
             simple = features.FeatureCache(path, None, program)
             experimental = features.FeatureCache(path, None, program, fetch_stalls=True)
+            short = features.FeatureCache(path, None, program, fetch_stalls=True, prefetch_bytes=128)
+            self.assertNotEqual(experimental.version, short.version)
             self.assertNotEqual(simple.version, experimental.version)
             self.assertEqual(simple.compare(meta, [base, moved])[10], [dict(replay_gain_us=-1)])
             enriched = experimental.compare(meta, [base, moved, moved])[10]
             self.assertEqual(enriched, [dict(replay_gain_us=-1, flash_stall_us_saved=42)] * 2)
             self.assertEqual(experimental.compare(meta, [base, moved])[10], enriched[:1])
             module.fetch_window.assert_called_once_with(program, meta.selectors, runs)
-            stream.features.assert_called_once_with(base, moved)
+            stream.features.assert_called_once_with(base, moved, experimental.fetch_config)
 
     def test_holdout_and_active_policy_choose_worst_tied_stall_gain(self):
         rows = [measured("a", -300, 40, 500), measured("b", 200, -10, 100),
@@ -96,7 +102,7 @@ class FetchCampaignTests(unittest.TestCase):
 
         def window(program, selectors, sample):
             samples.append(len(sample) // 4)
-            return SimpleNamespace(features=lambda a, b: dict(flash_stall_us_saved=b["A"][0] * len(sample) / 4))
+            return SimpleNamespace(features=lambda a, b, config: dict(flash_stall_us_saved=b["A"][0] * len(sample) / 4))
 
         stats = Counter()
         with patch.dict(sys.modules, layout_fetch=SimpleNamespace(fetch_window=window)), \

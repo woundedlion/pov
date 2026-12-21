@@ -189,7 +189,7 @@ def run(args):
     model = flash.lr.ModelRecord.from_dict(spec["model"])
     fetch_stalls = getattr(args, "fetch_stalls", False)
     cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers,
-                                  fetch_stalls=fetch_stalls)
+                                  fetch_stalls=fetch_stalls, prefetch_bytes=getattr(args, "prefetch_bytes", 1024))
     rows, diagnostics = measurements(captures, controls, metas, users, cache)
     if args.spacing_study:
         import layout_spacing
@@ -202,6 +202,8 @@ def run(args):
     validation = learning.evaluate(rows, args.seed, args.batch)
     if args.active or args.audit_hex or fetch_stalls:
         ranking = rank.evaluate(rows, seed=args.seed, budget=args.batch, holdout=args.audit_hex or ())
+        if fetch_stalls:
+            ranking["prefetch_bytes"] = cache.fetch_config.prefetch_bytes
         ranking["coverage"] = active.coverage(rows, captures, incumbent)
         flash._write_json(out / "ranking.json", ranking)
     report = dict(baseline_hex=baseline, measured_seed_score_gain=score, compatibility=group, slots=len(captures), frames=sum(
@@ -212,6 +214,7 @@ def run(args):
     report["validation_seconds"] = time.monotonic() - started
     if fetch_stalls:
         report["experimental_fetch_stalls"] = True
+        report["prefetch_bytes"] = cache.fetch_config.prefetch_bytes
     flash._write_json(out / "validation.json", report)
     print(f'{len(rows)} measured comparisons, {len(current)} missing control effects', flush=True)
     if args.audit_hex or args.limit or args.combine:
@@ -272,6 +275,8 @@ def main():
                         help="Sample up to N single moves and N pairs before the exact --limit screen")
     parser.add_argument("--active", type=int, default=0, metavar="N",
                         help="Export up to N replay-screened hardware challengers per effect")
+    parser.add_argument("--prefetch-bytes", type=int, choices=(0, 128, 256, 1024),
+                        help="Simulated FlexSPI forward read size in bytes (default 1024, 0 disables prefetch)")
     parser.add_argument("--fetch-stalls", action="store_true",
                         help="Compare experimental flash stalls and prioritize them in --scout and --active")
     parser.add_argument("--adaptive-scout", action="store_true",
@@ -298,6 +303,10 @@ def main():
     args = parser.parse_args()
     if bool(args.trace_elf) != bool(args.trace_manifest):
         parser.error("supply both original trace ELF and manifest for branch predictions")
+    if args.prefetch_bytes is not None and not args.fetch_stalls:
+        parser.error("--prefetch-bytes requires --fetch-stalls")
+    if args.prefetch_bytes is None:
+        args.prefetch_bytes = 1024
     if args.fetch_stalls and not args.trace_elf:
         parser.error("--fetch-stalls requires --trace-elf and --trace-manifest")
     if args.adaptive_scout and not args.scout:
