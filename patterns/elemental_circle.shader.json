@@ -2907,16 +2907,16 @@
     },
     "choreography": {
       "dwell": {
-        "catalog-defaults": 160,
-        "catalog-defaults-copy": 160,
-        "catalog-defaults-copy-copy": 160,
-        "catalog-defaults-copy-copy-copy": 160
+        "elemental": 160,
+        "elemental-2": 160,
+        "elemental-3": 160,
+        "elemental-4": 160
       },
       "generated_order": [
-        "catalog-defaults",
-        "catalog-defaults-copy",
-        "catalog-defaults-copy-copy",
-        "catalog-defaults-copy-copy-copy"
+        "elemental",
+        "elemental-2",
+        "elemental-3",
+        "elemental-4"
       ]
     },
     "edges": [
@@ -2925,45 +2925,45 @@
         "duration": 128,
         "easing": "LINEAR",
         "freeze_outgoing": false,
-        "from": "catalog-defaults-copy-copy-copy",
+        "from": "elemental-2",
         "path_policy": "parallel",
         "segue": "CIRCLE",
-        "to": "catalog-defaults"
+        "to": "elemental-3"
       },
       {
         "antialias": 8,
         "duration": 128,
         "easing": "LINEAR",
         "freeze_outgoing": false,
-        "from": "catalog-defaults-copy-copy",
+        "from": "elemental-3",
         "path_policy": "parallel",
         "segue": "CIRCLE",
-        "to": "catalog-defaults-copy-copy-copy"
+        "to": "elemental-4"
       },
       {
         "antialias": 8,
         "duration": 128,
         "easing": "LINEAR",
         "freeze_outgoing": false,
-        "from": "catalog-defaults-copy",
+        "from": "elemental-4",
         "path_policy": "parallel",
         "segue": "CIRCLE",
-        "to": "catalog-defaults-copy-copy"
+        "to": "elemental"
       },
       {
         "antialias": 8,
         "duration": 42,
         "easing": "LINEAR",
         "freeze_outgoing": false,
-        "from": "catalog-defaults",
+        "from": "elemental",
         "path_policy": "parallel",
         "segue": "CIRCLE",
-        "to": "catalog-defaults-copy"
+        "to": "elemental-2"
       }
     ],
     "presets": [
       {
-        "preset_id": "catalog-defaults",
+        "preset_id": "elemental",
         "values": {
           "colorize.brightness-bottom": 0,
           "colorize.brightness-envelope": "none",
@@ -3146,7 +3146,7 @@
         }
       },
       {
-        "preset_id": "catalog-defaults-copy",
+        "preset_id": "elemental-2",
         "values": {
           "colorize.brightness-bottom": 0.15981735289096832,
           "colorize.brightness-envelope": "bell",
@@ -3329,7 +3329,7 @@
         }
       },
       {
-        "preset_id": "catalog-defaults-copy-copy",
+        "preset_id": "elemental-3",
         "values": {
           "colorize.brightness-bottom": 0.15981735289096832,
           "colorize.brightness-envelope": "bell",
@@ -3512,7 +3512,7 @@
         }
       },
       {
-        "preset_id": "catalog-defaults-copy-copy-copy",
+        "preset_id": "elemental-4",
         "values": {
           "colorize.brightness-bottom": 0.15981735289096832,
           "colorize.brightness-envelope": "bell",

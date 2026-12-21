@@ -79,13 +79,13 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "5e9114750160830e67f05feca5b427b94a795bfd0c44beaa19a83c79c53a8b49";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "45d29dd3753f1944bb6281b9dcdafef2a3f706b20994e217defb208de610d778";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "e0b97bac30e00a1c446ccc8f9b11dbad405777dfecbe120cd5bcb56d427a2aeb";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 4> PRESET_IDS{
-      "catalog-defaults",
-      "catalog-defaults-copy",
-      "catalog-defaults-copy-copy",
-      "catalog-defaults-copy-copy-copy"
+      "elemental",
+      "elemental-2",
+      "elemental-3",
+      "elemental-4"
   };
   /// Frames each preset holds before advancing.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 160;
