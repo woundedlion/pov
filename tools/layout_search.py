@@ -4203,10 +4203,7 @@ def run_seeded_local_search(
                     )
                     to_score = [(pa, res) for _, pa, res in improving[:3]]
 
-                best_step_cand: EvaluatedSearchCandidate | None = None
-                best_step_active: ActiveIntervals | None = None
-                best_step_rank_idx: int | None = None
-
+                trials: dict[str, tuple[EvaluatedSearchCandidate, ActiveIntervals]] = {}
                 for prop_active, resolved in to_score:
                     if budget_expired():
                         budget_hit = True
@@ -4245,35 +4242,24 @@ def run_seeded_local_search(
                                 f"min_h={c_item.min_headroom_us:.1f}us adm={c_item.admissible}"
                             )
 
-                    pool = (
-                        [ref_eval.layout, trial_eval.layout]
-                        if current_eval.candidate_id == "reference"
-                        else [ref_eval.layout, current_eval.layout, trial_eval.layout]
-                    )
-                    step_rank = rank_pool(pool)
-                    order_ids = [item.candidate_id for item in step_rank.ranked]
-                    trial_pos = order_ids.index(trial_eval.candidate_id)
-                    if best_step_rank_idx is None or trial_pos < best_step_rank_idx:
-                        best_step_cand = trial_eval
-                        best_step_active = prop_active
-                        best_step_rank_idx = trial_pos
+                    if trial_eval.candidate_id != current_eval.candidate_id:
+                        trials[trial_eval.candidate_id] = (trial_eval, prop_active)
 
-                if best_step_cand is None or best_step_active is None:
+                if not trials:
                     continue
 
-                cmp_pool = (
-                    [ref_eval.layout, best_step_cand.layout]
-                    if current_eval.candidate_id == "reference"
-                    else [ref_eval.layout, current_eval.layout, best_step_cand.layout]
-                )
-                cmp_rank = rank_pool(cmp_pool)
-                ranked_by_id = {item.candidate_id: item for item in cmp_rank.ranked}
+                pool = {ref_eval.candidate_id: ref_eval.layout, current_eval.candidate_id: current_eval.layout}
+                pool.update((cid, trial.layout) for cid, (trial, _) in trials.items())
+                step_rank = rank_pool(list(pool.values()))
+                ranked_by_id = {item.candidate_id: item for item in step_rank.ranked}
+                order_ids = list(ranked_by_id)
+                best_id = next(cid for cid in order_ids if cid in trials)
+                best_step_cand, best_step_active = trials[best_id]
                 cur_r = ranked_by_id[current_eval.candidate_id]
-                nxt_r = ranked_by_id[best_step_cand.candidate_id]
-                order_ids = [item.candidate_id for item in cmp_rank.ranked]
+                nxt_r = ranked_by_id[best_id]
 
                 accept = False
-                if order_ids.index(best_step_cand.candidate_id) < order_ids.index(current_eval.candidate_id):
+                if order_ids.index(best_id) < order_ids.index(current_eval.candidate_id):
                     accept = True
                 elif nxt_r.admissible and not nxt_r.held_for_direct_measurement and temperature_us > 0:
                     if objective == "headroom_value":

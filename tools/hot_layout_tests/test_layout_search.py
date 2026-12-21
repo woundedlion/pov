@@ -15,6 +15,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -540,6 +541,28 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 self.assertEqual(peaks, {"reference": 59712.5, "incumbent": 59000.0})
                 self.assertEqual(result.workload_floors["k"].two_way_refills, 3)
                 self.assertFalse(result.shortlist)
+
+    def test_local_search_continues_from_the_best_improving_proposal(self):
+        ref = ls.build_reference_zones(
+            {"hot": ["a", "d", "p", 16384 - 96, "b", "e", 16384 - 64, "c", "f"],
+             "warm": [], "cold": []},
+            dict.fromkeys("abcdefp", 32), dict.fromkeys("abcdefp", 32),
+        )
+        runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
+                     for name in "abc" * 10 + "def" * 20)
+        trace = _make_validated_trace("w", runs, anchor_us=59000)
+        model = lr.ModelRecord("lru", True, (10, 10), (10, 10), False)
+        # Swap the unused line into one of two thrashing sets.
+        trials = [
+            {("hot", 0, 3): (tuple(ref.key_by_selector[k] for k in order), "previous_end")}
+            for order in ("pda", "apd")
+        ]
+        with patch.object(ls, "propose_neighbor_moves", side_effect=[trials, []]) as propose:
+            ls.run_seeded_local_search(
+                ref, [ls.SearchWorkload("w", "W", trace=trace)], model=model,
+                min_gain_us=1, budgets=ls.SearchBudgets(max_steps_per_seed=2),
+            )
+        self.assertEqual(propose.call_args_list[1].args[1], trials[1])
 
     def test_historical_forkfest_ashcloud_knotwork_and_provisional_costs(self) -> None:
         # ForkFest's `write_block`, `midpoint` and `powf` share set 0 at offsets 0, 16 and 32 KiB.
