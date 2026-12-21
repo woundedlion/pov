@@ -235,7 +235,7 @@ def compose(ref, recipe, proposals, resolved=None):
         else:
             hot, warm = hl.phase_relocations(
                 ref.program, ref.owners, ref.gated_by_effect, base.zones["hot"],
-                base.zones["warm"], ref.alignments, ref.start, moves)
+                base.zones["warm"], ref.alignments, ref.start, moves, indexed=ref.relocation_index)
             placement, _ = ls.compute_zones_placement(
                 ref.program, dict(hot=hot, warm=warm), ref.alignments, ref.start,
                 selector_by_key=ref.selector_by_key)

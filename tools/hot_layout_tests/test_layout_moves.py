@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
@@ -111,6 +112,23 @@ class MoveTests(unittest.TestCase):
         modified["recipe"]["departure"]["effect"] = "different"
         with self.assertRaisesRegex(ValueError, "parent"):
             portfolio._checked_recipe(self.ref, spec, original, modified, self.base)
+
+    def test_composition_reuses_index_only_within_one_reference(self):
+        row = self.generate()[0]
+        with patch.object(hl, "_input_index", wraps=hl._input_index) as index:
+            moves.compose(self.ref, self.recipe, [row], self.base)
+            stale = deepcopy(row)
+            inputs = stale["recipe"]["departure"]["relocations"][-1]["inputs"]
+            next(iter(inputs.values()))[1] += 4
+            with self.assertRaisesRegex(ValueError, "changed extent"):
+                moves.compose(self.ref, self.recipe, [stale], self.base)
+            index.assert_called_once()
+
+            self.configure({"hot": ["d", "b", "x", "a"], "warm": ["y"], "cold": ["z"]}, {"A": ["a"]})
+            other = self.generate()[0]
+            merged = moves.compose(self.ref, self.recipe, [other], self.base)
+            self.assertEqual(merged["moved"], other["moved"])
+            self.assertEqual(index.call_count, 2)
 
     def test_joint_requires_disjoint_exact_changes(self):
         self.recipe["placement_sha256"] = "parent"

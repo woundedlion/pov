@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 import copy
 from dataclasses import dataclass, field, replace
-from functools import lru_cache
+from functools import cached_property, lru_cache
 import gc
 import hashlib
 from importlib import metadata
@@ -112,6 +112,10 @@ class ReferenceState:
     hot_sets: dict[str, hl.EffectHotSet] | None = None
     warm: list[SectionKey] | None = None
     warm_sets: dict[str, hl.EffectHotSet] | None = None
+
+    @cached_property
+    def relocation_index(self) -> dict[str, SectionKey | None]:
+        return hl._input_index(self.program, self.alignments)
 
 
 def _assign_unique_labels(
