@@ -142,8 +142,6 @@ public:
     // Clear pending events so old scheduled forks/spawns never fire.
     events.clear();
 
-    burst_pending = false;
-
     set_params(new_params);
     spawn_wave_event(now_q8, next_serial++);
     run_until(now_q8);
@@ -691,8 +689,6 @@ private:
     next_serial = 1u;
     spawn_counter = 0u;
 
-    burst_pending = false;
-
     for (int i = 0; i < BLOCK_CAP; ++i) {
       handles[i].offset_words = static_cast<uint16_t>(i + 1);
       handles[i].generation = 0u;
@@ -991,19 +987,15 @@ private:
         push_event({frame_start, next_serial++, 0xFFFFu,
                     static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 1u});
       }
-    } else if (!has_live_chains() && !burst_pending) {
-      if (!events.contains(BranchEventKind::BURST_RESPAWN)) {
-        if (params.growth_mode == BranchGrowthMode::RELAY) {
-          push_event({frame_start, next_serial++, 0xFFFFu,
-                      static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN),
-                      0u});
-        } else {
-          const uint32_t wait_q8 = seconds_to_q8(0.92f * params.fade_seconds);
-          burst_pending = push_event(
-              {frame_start + wait_q8, next_serial++, 0xFFFFu,
-               static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN), 0u});
-        }
-      }
+    } else if (active_tip_count == 0u &&
+               !events.contains(BranchEventKind::FORK_START,
+                                BranchEventKind::FORK_END,
+                                BranchEventKind::BURST_RESPAWN)) {
+      const uint32_t wait_q8 = params.growth_mode == BranchGrowthMode::RELAY
+                                   ? 0u
+                                   : seconds_to_q8(0.92f * params.fade_seconds);
+      push_event({frame_start + wait_q8, next_serial++, 0xFFFFu,
+                  static_cast<uint8_t>(BranchEventKind::BURST_RESPAWN), 0u});
     }
   }
 
@@ -2476,7 +2468,6 @@ private:
       break;
     }
     case BranchEventKind::BURST_RESPAWN: {
-      burst_pending = false;
       const uint8_t n = root_count_for(params.seeds);
       const uint8_t max_relay =
           params.root_layout == BranchRootLayout::CAGE ? 4u : n;
@@ -3532,8 +3523,6 @@ private:
   uint32_t spawn_counter = 0u;
   uint32_t growing_chain_count = 0u;
   uint32_t active_tip_count = 0u;
-
-  bool burst_pending = false;
 
   uint32_t phase_base_q8 = 0u;
   float phase_at_base = 0.0f;
