@@ -2,6 +2,8 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Host behavior for the Teensy render-hash capture."""
 
+from collections import deque
+from contextlib import nullcontext
 import io
 from pathlib import Path
 import shutil
@@ -12,6 +14,34 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import teensy_render_hash as trh
+
+
+class FakeSerial:
+    def __init__(self, dropped_frame=None):
+        self.dropped_frame = dropped_frame
+        self.commands = []
+        self.replies = deque()
+        self.closed = False
+
+    def write(self, command):
+        if command == b"Q\n":
+            self.replies.append(b"RHASH_READY\n")
+            return
+        self.commands.append(command)
+        _, slot, frames = command.rstrip(b"\n")[:255].decode("ascii").split()
+        for token in frames.split(",")[:32]:
+            if token and int(token) != self.dropped_frame:
+                self.replies.append(f"RHASH {slot} {token} {'a' * 64}\n".encode("ascii"))
+        self.replies.append(f"RDONE {slot}\n".encode("ascii"))
+
+    def readline(self):
+        return self.replies.popleft()
+
+    def flush(self):
+        pass
+
+    def close(self):
+        self.closed = True
 
 
 class RenderHashCaptureTests(unittest.TestCase):
@@ -40,6 +70,28 @@ class RenderHashCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, "firmware.hex"):
             self.capture()
         self.build.assert_not_called()
+
+    def test_batches_commands_at_firmware_target_and_line_limits(self):
+        for frames in (range(2, 35), range(10_000_000, 10_000_032)):
+            with self.subTest(frames=frames):
+                serial = FakeSerial()
+                with patch.object(trh, "_open_serial", return_value=serial), patch.object(
+                    trh, "_flashed_probe", return_value=nullcontext()
+                ):
+                    observations = self.capture([(0, "Test", frames)])
+                self.assertEqual(set(observations["Test"]["frames"]), {str(f) for f in frames})
+                self.assertEqual(len(serial.commands), 2)
+                self.assertTrue(all(len(cmd) <= 256 for cmd in serial.commands))
+                self.assertTrue(serial.closed)
+
+    def test_rejects_capture_when_probe_omits_requested_digest(self):
+        serial = FakeSerial(dropped_frame=34)
+        with patch.object(trh, "_open_serial", return_value=serial), patch.object(
+            trh, "_flashed_probe", return_value=nullcontext()
+        ):
+            with self.assertRaisesRegex(RuntimeError, r"no digests for Test frames \[34\]"):
+                self.capture([(0, "Test", range(2, 35))])
+        self.assertTrue(serial.closed)
 
     def write_flash_stubs(self):
         tools = self.root / "tools"

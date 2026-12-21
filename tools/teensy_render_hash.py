@@ -20,6 +20,8 @@ from typing import Any
 
 _RHASH_RE = re.compile(r"^RHASH\s+(\d+)\s+(\d+)\s+([0-9a-f]{64})$")
 _RDONE_RE = re.compile(r"^RDONE\s+(\d+)$")
+_MAX_COMMAND_BYTES = 255
+_MAX_COMMAND_FRAMES = 32
 
 
 @contextmanager
@@ -126,6 +128,47 @@ def _open_serial(port: str, timeout_s: float = 20.0) -> Any:
     raise RuntimeError(f"failed to open Teensy serial port {port}: {last_err}")
 
 
+def _frame_commands(slot_idx: int, frames: Sequence[int]) -> Iterator[bytes]:
+    prefix = f"H {slot_idx} "
+    frame_tokens: list[str] = []
+    line_size = len(prefix)
+    for frame in frames:
+        token = str(frame)
+        if len(prefix) + len(token) > _MAX_COMMAND_BYTES:
+            raise ValueError(f"Render-hash frame {frame} cannot fit in a probe command")
+        if len(frame_tokens) == _MAX_COMMAND_FRAMES or line_size + len(token) + bool(frame_tokens) > _MAX_COMMAND_BYTES:
+            yield (prefix + ",".join(frame_tokens) + "\n").encode("ascii")
+            frame_tokens = []
+            line_size = len(prefix)
+        line_size += len(token) + bool(frame_tokens)
+        frame_tokens.append(token)
+    if frame_tokens:
+        yield (prefix + ",".join(frame_tokens) + "\n").encode("ascii")
+
+
+def _capture_frame_command(
+    ser: Any, command: bytes, slot_idx: int, effect_name: str, timeout_s: float
+) -> dict[str, dict[str, str]]:
+    ser.write(command)
+    ser.flush()
+    frame_obs: dict[str, dict[str, str]] = {}
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        line = ser.readline().decode("utf-8", errors="replace").strip()
+        m_hash = _RHASH_RE.match(line)
+        if m_hash and int(m_hash.group(1)) == slot_idx:
+            frame_obs[str(int(m_hash.group(2)))] = {"render_hash": m_hash.group(3)}
+            continue
+        m_done = _RDONE_RE.match(line)
+        if m_done and int(m_done.group(1)) == slot_idx:
+            return frame_obs
+        if line.startswith("RERR "):
+            raise RuntimeError(f"Teensy render_hash probe error for {effect_name}: {line}")
+    raise RuntimeError(
+        f"Timed out waiting for RDONE on {effect_name} (slot {slot_idx}) after {timeout_s}s"
+    )
+
+
 def capture_device_render_hashes(
     repo_root: Path,
     *,
@@ -166,33 +209,13 @@ def capture_device_render_hashes(
                 live_frames = sorted({int(f) for f in frames if int(f) >= 2})
                 if not live_frames:
                     continue
-                cmd = f"H {slot_idx} {','.join(str(f) for f in live_frames)}\n"
-                ser.write(cmd.encode("ascii"))
-                ser.flush()
-
-                frame_obs: dict[str, dict[str, Any]] = {}
+                frame_obs: dict[str, dict[str, str]] = {}
                 t0 = time.perf_counter()
-                eff_deadline = time.monotonic() + per_effect_timeout_s
-                done = False
-                while time.monotonic() < eff_deadline:
-                    line = ser.readline().decode("utf-8", errors="replace").strip()
-                    if not line:
-                        continue
-                    m_hash = _RHASH_RE.match(line)
-                    if m_hash and int(m_hash.group(1)) == slot_idx:
-                        f_num = int(m_hash.group(2))
-                        frame_obs[str(f_num)] = {"render_hash": m_hash.group(3)}
-                        continue
-                    m_done = _RDONE_RE.match(line)
-                    if m_done and int(m_done.group(1)) == slot_idx:
-                        done = True
-                        break
-                    if line.startswith("RERR "):
-                        raise RuntimeError(f"Teensy render_hash probe error for {effect_name}: {line}")
-                if not done:
-                    raise RuntimeError(
-                        f"Timed out waiting for RDONE on {effect_name} (slot {slot_idx}) after {per_effect_timeout_s}s"
-                    )
+                for command in _frame_commands(slot_idx, live_frames):
+                    frame_obs.update(_capture_frame_command(ser, command, slot_idx, effect_name, per_effect_timeout_s))
+                missing = [f for f in live_frames if str(f) not in frame_obs]
+                if missing:
+                    raise RuntimeError(f"Teensy render_hash probe returned no digests for {effect_name} frames {missing}")
                 entry = {
                     "source": "teensy40_hardware",
                     "frames": frame_obs,
