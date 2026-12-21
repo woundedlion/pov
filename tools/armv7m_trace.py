@@ -2243,9 +2243,11 @@ class UnicornPhantasmTracer:
         self._sym_segment_id, _ = self._must_find(
             "segment_id", contains=("POVSegmented", "segment_id")
         )
-        self._sym_handoff, _ = self._must_find(
+        self._sym_handoff, handoff_size = self._must_find(
             "handoff", contains=("POVSegmented", "handoff")
         )
+        if handoff_size != 28:
+            raise TraceCaptureError(f"unexpected POVSegmented handoff size: {handoff_size} bytes")
         self._sym_factories, self._factories_size = self._must_find(
             "EFFECT_FACTORIES", contains=("EFFECT_FACTORIES",)
         )
@@ -2598,6 +2600,11 @@ class UnicornPhantasmTracer:
 
         vtable_ptr = self._read_u32(cur_ptr)
         draw_frame_fn = self._read_u32(vtable_ptr + 28)
+        if not any(
+            "10draw_frameEv" in name and (address & ~1) == (draw_frame_fn & ~1)
+            for name, (address, _) in self.symbols.items()
+        ):
+            raise TraceCaptureError(f"vtable draw_frame slot points to 0x{draw_frame_fn:08x}")
 
         for frame_num in range(2, max_frame + 1):
             next_idx = self._read_u32(cur_ptr + self._next_off)
