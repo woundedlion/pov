@@ -8,6 +8,7 @@ probe never reads a previous plan, so one source tree always yields one layout.
 
 import json
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -20,6 +21,7 @@ import layout_audit  # noqa: E402
 
 if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     _DIR = os.path.join(env.subst("$BUILD_DIR"), "hot_layout")
+    _REPORT = Path(_DIR, "report.txt")
     _PROBE_DIR = os.path.join(_DIR, "probe")
     _FINAL_DIR = os.path.join(_DIR, "final")
     _PROBE_ELF = os.path.join(_PROBE_DIR, "probe.elf")
@@ -73,6 +75,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
         raise hot_layout.LayoutError(f"no expected effects for sketch '{sketch}'")
 
     def _write_probe_fragment(target, source, env):
+        _REPORT.unlink(missing_ok=True)
         for directory in (_PROBE_DIR, _FINAL_DIR):
             os.makedirs(directory, exist_ok=True)
         for name in (hot_layout.FRAGMENT_NAME, hot_layout.WARM_FRAGMENT_NAME, hot_layout.COLD_FRAGMENT_NAME):
@@ -100,17 +103,17 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
             lines, passed = hot_layout.check(
                 _toolchain(env), str(target[0]), _final_map(env),
                 hot_layout.roster(_ROOT), _expected(env, source), env["PIOENV"], **options)
+            report = "\n".join(lines)
+            _REPORT.write_text(report + "\n", encoding="utf-8")
+            print(report)
             if passed and _expected_placement is not None:
                 with open(os.path.join(_DIR, "manifest.json"), encoding="utf-8") as handle:
                     actual = layout_audit.placement_digest(json.load(handle))
                 if actual != _expected_placement:
                     raise hot_layout.LayoutError("isolated flash placement drifted on relink")
-            with open(os.path.join(_DIR, "report.txt"), "w", encoding="utf-8") as report:
-                report.write("\n".join(lines) + "\n")
         except (hot_layout.LayoutError, OSError) as exc:
             print(f"::error::hot-layout: {exc}")
             return 2
-        print("\n".join(lines))
         if not passed:
             print(f"::error::hot-layout: {env['PIOENV']} failed the hot-layout gate; "
                   f"see {_DIR}/report.txt")

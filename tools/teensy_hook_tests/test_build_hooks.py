@@ -561,6 +561,35 @@ class TestHotLayoutLink(unittest.TestCase):
             self.assertNotIn("*(", fragment.with_name("phantasm_cold_layout.ld").read_text(encoding="utf-8"))
             self.assertTrue(Path(tmp, "hot_layout", "final").is_dir())
 
+    def test_gate_error_leaves_no_stale_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            hook, env = _hot_layout_hook(BUILD_DIR=directory, HS_FIRMWARE_MAP_PATH="firmware.map")
+            report = Path(directory, "hot_layout", "report.txt")
+            report.parent.mkdir()
+            report.write_text("previous pass", encoding="utf-8")
+            hook._write_probe_fragment([], [], env)
+            self.assertFalse(report.exists())
+            with mock.patch.object(hook, "_toolchain", return_value=None), \
+                    mock.patch.object(hook.hot_layout, "check", side_effect=hook.hot_layout.LayoutError("bad map")), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(hook._gate(["firmware.elf"], ["Bench.ino.cpp.o"], env), 2)
+            self.assertIn("bad map", output.getvalue())
+            self.assertFalse(report.exists())
+
+    def test_placement_drift_retains_the_current_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            hook, env = _hot_layout_hook(BUILD_DIR=directory, HS_FIRMWARE_MAP_PATH="firmware.map")
+            hook._write_probe_fragment([], [], env)
+            root = Path(directory, "hot_layout")
+            (root / "manifest.json").write_text('{"inputs": {}, "veneers": {}}', encoding="utf-8")
+            with mock.patch.object(hook, "_toolchain", return_value=None), \
+                    mock.patch.object(hook, "_expected_placement", "other"), \
+                    mock.patch.object(hook.hot_layout, "check", return_value=(["current"], True)), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(hook._gate(["firmware.elf"], ["Phantasm.ino.cpp.o"], env), 2)
+            self.assertIn("placement drifted", output.getvalue())
+            self.assertEqual((root / "report.txt").read_text(), "current\n")
+
     def test_failing_gate_writes_a_report_and_returns_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             hook, env = _hot_layout_hook(BUILD_DIR=directory, HS_FIRMWARE_MAP_PATH="firmware.map")
