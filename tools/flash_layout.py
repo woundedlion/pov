@@ -259,6 +259,15 @@ def _build_memory_from_spec(spec: Mapping[str, Any]) -> at.MemoryHarness:
     return at.MemoryHarness(segments)
 
 
+def _parse_itcm_ranges(spec: Mapping[str, Any]) -> dict[str, tuple[int, int]] | None:
+    if not spec.get("itcm_ranges"):
+        return None
+    return {
+        str(name): (int(span[0], 0) if isinstance(span[0], str) else int(span[0]), int(span[1]))
+        for name, span in dict(spec["itcm_ranges"]).items()
+    }
+
+
 def _cmd_trace(args: argparse.Namespace) -> int:
     _guard_output_path(args.output)
     spec = _load_json(args.input)
@@ -267,13 +276,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
     if mode == "emulator":
         memory = _build_memory_from_spec(spec)
         manifest = dict(spec["manifest"])
-        itcm_ranges = (
-            {str(k): (int(v[0], 0) if isinstance(v[0], str) else int(v[0]), int(v[1]))
-             for k, v in dict(spec["itcm_ranges"]).items()}
-            if spec.get("itcm_ranges")
-            else None
-        )
-        sel_map = at.SelectorAddressMap.from_manifest(manifest, itcm_ranges=itcm_ranges)
+        sel_map = at.SelectorAddressMap.from_manifest(manifest, itcm_ranges=_parse_itcm_ranges(spec))
         emu = at.Armv7mEmulator(
             memory,
             sel_map,
@@ -354,6 +357,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             workload_id=str(spec["workload_id"]),
             symbols=tuple(spec.get("symbols", ())),
             trace_source=str(spec.get("trace_source", "debug_monitor")),
+            itcm_ranges=_parse_itcm_ranges(spec),
         )
         validated = at.validate_ordered_trace_against_device(
             trace,

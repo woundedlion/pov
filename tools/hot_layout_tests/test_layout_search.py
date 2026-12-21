@@ -371,6 +371,25 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 with self.assertRaisesRegex(at.TraceValidationError, "frame 3: no device check"):
                     at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
 
+    def test_debug_monitor_cli_uses_named_itcm_ranges(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            spec_path = Path(tmp) / "trace-spec.json"
+            output_path = Path(tmp) / "trace.json"
+            spec_path.write_text(json.dumps({
+                "mode": "debug_monitor",
+                "manifest": {},
+                "segments": {"0x100": "7047"},
+                "itcm_ranges": {"helper": ["0x100", 2]},
+                "frames": [{"frame": 2, "pcs": [0x100]}],
+                "diagnostic_image_sha256": "2" * 64,
+                "workload_id": "ForkFest",
+            }), encoding="utf-8")
+            self.assertEqual(fl_cli.main([
+                "trace", "--input", str(spec_path), "--output", str(output_path)
+            ]), 0)
+            trace = lr.TraceRecord.from_dict(at.read_trace_json(output_path))
+            self.assertEqual(trace.windows[0].runs[0].selector, "itcm:helper")
+
     def test_debug_monitor_importer_decodes_shipping_pcs_and_checks_sha256(self) -> None:
         elf_blob, manifest = self._build_shipping_fixture()
         trace = at.ingest_debug_monitor_trace(
