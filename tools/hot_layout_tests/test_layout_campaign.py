@@ -156,6 +156,15 @@ class CampaignTests(unittest.TestCase):
         with patch.object(portfolio, "_sample_gains", side_effect=sample_gain):
             self.assertEqual(scout()[1]["pairs"], 0)
 
+    def test_shortlist_retains_independent_destinations_before_variants(self):
+        def trial(effect, score, **moved):
+            return dict(effect=effect, score=score, moved={k: (v, 10) for k, v in moved.items()})
+
+        trials = [trial("E", 8, a=1, b=2), trial("E", 7, a=1, c=3), trial("E", 6, c=3),
+                  trial("F", 5, a=1), trial("E", 4, a=4)]
+        selected = portfolio.diverse(trials, 4, lambda p: p["score"])
+        self.assertEqual([p["score"] for p in selected], [8, 5, 6, 7])
+
     def test_bundles_avoid_double_credit_and_overlapping_sections(self):
         def move(score, effects, keys):
             return dict(utility=score, effects=list(effects), moved=dict.fromkeys(keys))
@@ -219,6 +228,29 @@ class CampaignTests(unittest.TestCase):
                                 dict(measured, frames={100: 58001}), dict(measured, spills=1)):
                     with self.assertRaises(ValueError):
                         component(invalid)
+
+    def test_measured_choices_keep_all_moves_for_one_effect_and_exclude_losses(self):
+        ref = SimpleNamespace(key_by_selector=dict(a=1, b=2, c=3), label_by_key={1: "A", 2: "B", 3: "C"})
+        edits = [dict(inputs={name: []}) for name in "ABC"]
+        base = dict(departure=dict(relocations=[{}]))
+        proposal = dict(recipe=dict(departure=dict(relocations=[{}, *edits])), effects=["E", "F"],
+                        moved=dict(a=(10, 1), b=(20, 1), c=(30, 1)))
+        win = dict(effect="E", safe=True, target_delta_us=-70, peak_delta_us=-10)
+        evidence = dict(hex="h", measurements=[win, dict(win, effect="F", peak_delta_us=1)])
+        users = dict(a={"E"}, b={"E"}, c={"F"})
+
+        def select():
+            return portfolio._measured_choices([(proposal, evidence)], ref, base, {"E": self.before}, users)
+
+        result, = select()
+        self.assertEqual(result["recipe"]["departure"]["relocations"], [{}, *edits[:2]])
+        self.assertEqual(set(result["moved"]), {"a", "b"})
+        self.assertEqual((result["target_gain_us"], result["peak_gain_us"]), (70, 10))
+        users["b"].add("F")
+        self.assertFalse(select())
+        users["b"].remove("F")
+        evidence["measurements"].append(dict(win, safe=False))
+        self.assertFalse(select())
 
     def test_history_only_credits_matching_measured_placements_once(self):
         rows = [dict(effect="E", target=True, placement="measured", actual_gain_us=g, eligible=g > 0)

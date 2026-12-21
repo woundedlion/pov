@@ -199,12 +199,13 @@ def run(args):
 
     if args.audit_hex:
         audits = [layout_portfolio.audit_capture(h, captures, controls, users, metas, cache) for h in args.audit_hex]
-        flash._write_json(out / "audits.json", dict(baseline_hex=baseline, audits=audits))
+        batch = learning.evaluate_batch(rows, args.audit_hex)
+        flash._write_json(out / "audits.json", dict(baseline_hex=baseline, audits=audits, held_out=batch))
     if args.limit or args.combine:
         ref = load_reference(spec, tools, incumbent)
     if args.combine:
         recipe, comparison = layout_portfolio.compose_measured(
-            args.combine, ref, spec, captures, controls, users, metas, cache)
+            args.combine, ref, spec, captures, controls, users, metas, cache, best_per_effect=args.best_per_effect)
         flash._write_json(out / "composition.json", comparison)
         if recipe is None:
             raise ValueError("combined trial failed replay, see composition.json")
@@ -231,13 +232,19 @@ def main():
                         help="Combine up to N disjoint finalists, in addition to pair trials")
     parser.add_argument("--scout", type=int, default=0,
                         help="Sample up to N single moves and N pairs before the exact --limit screen")
-    parser.add_argument("--audit-hex", action="append")
-    parser.add_argument("--combine", type=Path, action="append", help="A measured sibling recipe directory")
+    parser.add_argument("--audit-hex", action="append",
+                        help="Replay an imported image and hold out all audited images together for validation")
+    parser.add_argument("--best-per-effect", action="store_true",
+                        help="Recombine disjoint improvements from the supplied measured siblings")
+    parser.add_argument("--combine", type=Path, action="append",
+                        help="Measured sibling recipe directory with a linked HEX and manifest")
     parser.add_argument("--allocation", choices=("benchmark", "adaptive", "fixed"), default="benchmark")
     parser.add_argument("--history", type=Path, action="append", default=[])
     args = parser.parse_args()
     if bool(args.trace_elf) != bool(args.trace_manifest):
         parser.error("supply both original trace ELF and manifest for branch predictions")
+    if args.best_per_effect and not args.combine:
+        parser.error("--best-per-effect requires --combine")
     if args.bundle and (not args.limit or args.bundle < 3):
         parser.error("--bundle requires --limit and at least three moves")
     if args.scout and not 0 < args.limit <= args.scout:

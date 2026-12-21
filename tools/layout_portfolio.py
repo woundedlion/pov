@@ -138,12 +138,22 @@ def screen(proposals, incumbent, controls, metas, cache, predictor, trust, *, fu
 
 def diverse(proposals, limit, key):
     ranked = sorted(proposals, key=key, reverse=True)
-    picked, rest, effects = [], [], set()
+    # Reserve one independent alternative per effect. Otherwise a single
+    # attractive destination can monopolize an entire hardware shortlist.
+    picked, independent, rest = [], [], []
+    destinations, alternatives = {}, set()
     for p in ranked:
         name = p["effect"]
-        (rest if name in effects else picked).append(p)
-        effects.add(name)
-    return (picked + rest)[:limit]
+        moveset = {(section, span[0]) for section, span in p["moved"].items()}
+        if name not in destinations:
+            destinations[name] = moveset
+            picked.append(p)
+        elif name not in alternatives and destinations[name].isdisjoint(moveset):
+            independent.append(p)
+            alternatives.add(name)
+        else:
+            rest.append(p)
+    return (picked + independent + rest)[:limit]
 
 
 def audit_capture(digest, slots, controls, users, metas, cache):
@@ -244,7 +254,7 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
     """Include compound moves even when neither single passes on its own."""
     _sample_gains(meta, goal, incumbent, pool, model)
     ranked = sorted(pool, key=lambda p: p["sample_gain_us"], reverse=True)
-    # Interleave high-ranked and original (seeded, operator-balanced) moves.
+    # Interleave high-ranked moves with moves from the seeded operator mix.
     # Include neutral partners to cross plateaus without quadratic replay.
     width = min(len(pool), max(4, math.isqrt(2 * args.scout)))
     parents = ranked[:width]
@@ -271,11 +281,21 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
     if pairs:
         _sample_gains(meta, goal, incumbent, pairs, model)
     pairs.sort(key=lambda p: p["sample_gain_us"], reverse=True)
-    # Keep some unsampled-order exploration in case short intervals misrank.
+    # Preserve some of the original order in case short intervals misrank.
     keep = max(1, args.limit // 4)
     selected = pool[:keep]
     used = {p["placement"] for p in selected}
-    for trial in sorted(ranked + pairs, key=lambda p: p["sample_gain_us"], reverse=True):
+    # A strong move plus many neutral partners can fill the entire budget.
+    # Reserve room for the best standalone changes and distinct pair scores.
+    fresh_pairs = []
+    distinct = set()
+    for trial in pairs:
+        gain = round(trial["sample_gain_us"])
+        if gain not in distinct:
+            fresh_pairs.append(trial)
+            distinct.add(gain)
+    priority = ranked[:args.limit // 4] + fresh_pairs[:args.limit // 4]
+    for trial in priority + sorted(ranked + pairs, key=lambda p: p["sample_gain_us"], reverse=True):
         if len(selected) >= args.limit:
             break
         if trial["placement"] in used:
@@ -341,13 +361,23 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
             comparisons[effect] = {args.allocation: dict(pulls=len(pool),
                                                         arms=dict(Counter(p["operator"] for p in pool)))}
         if sampled:
+            passing = [p for p in pool if p["target"]["eligible"] and p["target"]["gain_us"] > 0]
+            sampled.update(replayed=len(pool), passed=len(passing),
+                           best_gain_us=max((p["target"]["gain_us"] for p in passing), default=0.0))
             comparisons[effect]["scout"] = sampled
         candidates.extend(p for p in pool if p["target"]["eligible"] and p["target"]["gain_us"] > 0)
     return coverage, comparisons, candidates
 
 
-def _checked_recipe(ref, spec, incumbent, trial):
+def _checked_recipe(ref, spec, incumbent, trial, resolved=None):
     recipe = dict(trial["recipe"], placement_sha256=audit.placement_digest(spec["manifest"], trial["moved"]))
+    if resolved is not None:
+        # Campaign siblings share an already resolved base. Reapply their
+        # suffix and check the complete address delta, extent and hot gates.
+        child = moves.compose(ref, spec["incumbent_recipe"], [trial], resolved=resolved)
+        if child["recipe"] != trial["recipe"]:
+            raise ValueError("finalist did not reproduce its relocation recipe")
+        return recipe
     plan = search.check_incumbent_recipe(ref, recipe).resolved
     if plan is None or {s: plan.placement[s] for s in ref.key_by_selector
                         if plan.placement[s] != incumbent[s]} != trial["moved"]:
@@ -355,7 +385,7 @@ def _checked_recipe(ref, spec, incumbent, trial):
     return recipe
 
 
-def _component(directory, captures, incumbent, controls, users):
+def _component(directory, captures, incumbent, controls, users, *, require_gain=True):
     """Bind an experimental recipe to the exact image whose deltas were measured."""
     with (directory / "firmware.hex").open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -390,30 +420,87 @@ def _component(directory, captures, incumbent, controls, users):
         observations.append(dict(effect=effect, log_sha256=slot["log_sha256"], safe=safe,
                                  peak_delta_us=peak - before, affected=effect in affected,
                                  target_delta_us=max(slot["frames"][f] for f in goal) - before))
-    if not any(r["affected"] and r["safe"] and r["target_delta_us"] < 0 for r in observations):
+    if require_gain and not any(r["affected"] and r["safe"] and r["target_delta_us"] < 0 for r in observations):
         raise ValueError(f"{directory}: no verified improvement on an affected target")
     return (dict(recipe=recipe, moved=moved, effects=affected),
             dict(hex=digest, effects=affected, measurements=observations))
 
 
-def compose_measured(directories, ref, spec, captures, controls, users, metas, cache):
+def _measured_choices(members, ref, recipe, controls, users):
+    """Recover independently measured placements from sibling multi-effect trials.
+
+    A label belongs to an effect's entire projected placement, never to one
+    arbitrary move inside it. Reject shared or incomplete projections and
+    require every matched repeat to improve the target and the live peak.
+    """
+    choices = []
+    labels = {s: ref.label_by_key[k] for s, k in ref.key_by_selector.items()}
+    prefix = recipe["departure"].get("relocations", [])
+    for proposal, evidence in members:
+        moveset = proposal["recipe"]["departure"].get("relocations", [])
+        if moveset[:len(prefix)] != prefix:
+            raise ValueError("different measured relocation parent")
+        for effect in proposal["effects"]:
+            observed = [m for m in evidence["measurements"] if m["effect"] == effect]
+            if not observed or not all(m["safe"] and m["peak_delta_us"] < 0 and m["target_delta_us"] < 0
+                                       for m in observed):
+                continue
+            active = {s for s in proposal["moved"] if effect in users.get(s, ())}
+            wanted = {labels[s] for s in active}
+            edits = [item for item in moveset[len(prefix):] if wanted.intersection(item["inputs"])]
+            included = {name for item in edits for name in item["inputs"]}
+            moved = {s: pos for s, pos in proposal["moved"].items() if labels[s] in included}
+            if not edits or not active <= moved.keys() or any(users.get(s, set()) - {effect} for s in moved):
+                continue
+            phase = dict(recipe["departure"], relocations=prefix + edits)
+            reduced = dict(recipe, departure=phase)
+            reduced.pop("placement_sha256", None)
+            gain = -max(m["target_delta_us"] for m in observed)
+            margin = lm.QUALIFICATION_LIMIT_US - max(controls[effect]["frames"].values())
+            choices.append(dict(recipe=reduced, moved=moved, effects=[effect], effect=effect,
+                                utility=math.log1p(gain / margin), source=evidence["hex"],
+                                target_gain_us=gain, peak_gain_us=-max(m["peak_delta_us"] for m in observed)))
+    return sorted(choices, key=lambda p: p["utility"], reverse=True)
+
+
+def compose_measured(directories, ref, spec, captures, controls, users, metas, cache, *, best_per_effect=False):
     """Compose siblings only for a new device trial. Prior failures remain visible."""
     incumbent = flash.incumbent_placement(spec["manifest"])
-    members = [_component(d, captures, incumbent, controls, users) for d in directories]
-    if len(members) < 2:
+    members = [_component(d, captures, incumbent, controls, users, require_gain=not best_per_effect)
+               for d in directories]
+    if not members or (len(members) < 2 and not best_per_effect):
         raise ValueError("composition requires at least two measured layouts")
     proposals, evidence = zip(*members, strict=True)
-    combined = moves.compose(ref, spec["incumbent_recipe"], proposals)
+    parent = spec["incumbent_recipe"]
+    selected = []
+    if best_per_effect:
+        base = search.check_incumbent_recipe(ref, parent).resolved
+        if base is None:
+            raise ValueError("incompatible incumbent")
+        for proposal in proposals:
+            moves.compose(ref, parent, [proposal], resolved=base)
+        choices = _measured_choices(members, ref, parent, controls, users)
+        for group in _bundles(choices, len(choices), minimum=2):
+            try:
+                combined = moves.compose(ref, parent, group, resolved=base)
+            except ValueError:
+                continue
+            selected = [{k: p[k] for k in ("effect", "source", "target_gain_us", "peak_gain_us")} for p in group]
+            break
+        else:
+            raise ValueError("no compatible independently measured improvements")
+    else:
+        combined = moves.compose(ref, parent, proposals)
     screen([combined], incumbent, controls, metas, cache, learning.fit([]), False, full=True)
     recipe = None
     if combined["eligible"] and combined["score"] > 0:
         recipe = _checked_recipe(ref, spec, incumbent, combined)
     combined.pop("recipe")
-    return recipe, dict(baseline_hex=spec["hex_sha256"], components=evidence, requires_hardware=True,
+    return recipe, dict(baseline_hex=spec["hex_sha256"], components=evidence, selected=selected, requires_hardware=True,
                         proposed=recipe is not None, **combined)
 
 
-def _bundles(singles, limit, width=64):
+def _bundles(singles, limit, width=64, minimum=3):
     """Bounded beam over noninteracting moves with additive log headroom.
 
     A candidate cannot reuse an effect or any moved section. Actual recipe
@@ -429,7 +516,7 @@ def _bundles(singles, limit, width=64):
                                   moved.union(move["moved"]), path + (move,)))
         states = sorted(states + additions, key=lambda state: state[0], reverse=True)[:width]
     for _, _, _, path in states:
-        if len(path) > 2:
+        if len(path) >= minimum:
             yield path
 
 
@@ -482,7 +569,7 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation):
     viable = [p for p in singles + joint if p["eligible"] and p["score"] > 0]
     selected = diverse(viable, args.finalists, lambda p: p["utility"])
     for i, p in enumerate(selected):
-        checked = _checked_recipe(ref, spec, incumbent, p)
+        checked = _checked_recipe(ref, spec, incumbent, p, resolved)
         p["path"] = f"trial-{i}.json"
         flash._write_json(args.output_dir / p["path"], checked)
 

@@ -112,6 +112,24 @@ class LearningTests(unittest.TestCase):
         self.assertIsNone(result["private"]["effect"]["replay_mae_us"])
         self.assertFalse(result["private"]["image"]["passes_30pct"])
 
+    def test_whole_round_excludes_sibling_labels_and_old_aliases(self):
+        rows = examples() + [row("old", 99, placement="same", frame=2),
+                             row("one", 4, placement="same", eligible=False), row("two", 3)]
+        report = learning.evaluate_batch(rows, ["one", "two"])
+        self.assertEqual(report["train_rows"], len(examples()))
+        self.assertEqual(report["aliases_removed"], 1)
+        self.assertEqual(report["target"]["tested_rows"], 2)
+        self.assertFalse(report["details"][0]["eligible"])
+        self.assertAlmostEqual(report["details"][0]["corrected_gain_us"],
+                               learning.fit(examples()).predict({"conflicts": 4})[0])
+        rows[-1]["actual_gain_us"] = 100000
+        updated = learning.evaluate_batch(rows, ["two", "one"])
+        self.assertEqual(report["details"][0], updated["details"][0])
+        empty = learning.evaluate_batch(rows[-2:], ["one", "two"])
+        self.assertEqual(empty["tested_rows"], 0)
+        self.assertIsNone(empty["corrected_mae_us"])
+        json.dumps(learning.evaluate_batch([], ["unknown"]), allow_nan=False)
+
     def test_blind_alternatives_and_unsafe_outcomes(self):
         train = [dict(sample, target=False) for sample in examples()]
         candidates = [row("a", 3, replay=10), row("b", -5, replay=2, placement="p"),

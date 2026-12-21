@@ -81,6 +81,13 @@ def _groups(roots):
     profiles, sweeps = set(), set()
     for root in roots:
         root = Path(root).resolve()
+        # Focused captures may have per-effect names. Keep the original
+        # basename because it is part of the signed-off serial transcript.
+        if root.is_file():
+            require(root.suffix == ".log" and not root.name.endswith(".run.log")
+                    and not root.name.startswith("full-sweep-"), f"{root}: expected a focused log")
+            yield [root]
+            continue
         require(root.is_dir(), f"{root}: missing experiment directory")
         for pattern in ("*_image", "*.run.log"):
             for path in root.rglob(pattern):

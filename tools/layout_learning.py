@@ -178,6 +178,38 @@ def _metrics(errors):
                 passes_30pct=replay > 0 and corrected <= 0.7 * replay)
 
 
+def _fold(samples, train, test):
+    if not train.any() or not test:
+        return [], []
+    model = ResidualModel(samples, train)
+    correction, sigma = model.predict_batch(samples.x[test], samples.fetch[test])
+    residual = samples.y[test]
+    error = abs(residual - correction)
+    fetch_error = abs(residual - samples.fetch[test])
+    measurements = zip(abs(residual), fetch_error, error, error <= sigma, error <= 2 * sigma, strict=True)
+    return [(samples.rows[i], values) for i, values in zip(test, measurements, strict=True)], correction
+
+
+def evaluate_batch(rows, images):
+    """Withhold the entire hardware round, including all aliases on older images."""
+    rows, images = list(rows), set(images)
+    _validate(rows)
+    samples = _Samples(rows)
+    train = samples.excluding(images)
+    test = [i for i, row in enumerate(rows) if row["hex"] in images]
+    errors, correction = _fold(samples, train, test)
+    details = []
+    for (row, _), delta in zip(errors, correction, strict=True):
+        if row["target"]:
+            details.append(dict(hex=row["hex"], effect=row["effect"], frame=row["frame"],
+                                placement=_placement(row)[1], eligible=row["eligible"],
+                                replay_gain_us=row["replay_gain_us"], actual_gain_us=row["actual_gain_us"],
+                                corrected_gain_us=row["replay_gain_us"] + float(delta)))
+    return dict(images=sorted(images), train_rows=int(train.sum()), rows=len(test),
+                aliases_removed=len(rows) - int(train.sum()) - len(test), details=details,
+                target=_metrics([(row, error) for row, error in errors if row["target"]]), **_metrics(errors))
+
+
 def _validation(samples, key):
     rows = samples.rows
     groups = defaultdict(list)
@@ -191,15 +223,7 @@ def _validation(samples, key):
         else:
             train = np.ones(len(rows), dtype=bool)
             train[test] = False
-        fold = []
-        if train.any():
-            model = ResidualModel(samples, train)
-            correction, sigma = model.predict_batch(samples.x[test], samples.fetch[test])
-            residual = samples.y[test]
-            error = abs(residual - correction)
-            fetch_error = abs(residual - samples.fetch[test])
-            measurements = zip(abs(residual), fetch_error, error, error <= sigma, error <= 2 * sigma, strict=True)
-            fold = [(rows[i], values) for i, values in zip(test, measurements, strict=True)]
+        fold, _ = _fold(samples, train, test)
         folds.append(dict(group=name, train_rows=int(train.sum()), rows=len(test), **_metrics(fold)))
         errors.extend(fold)
     target = _metrics([(row, error) for row, error in errors if row["target"]])

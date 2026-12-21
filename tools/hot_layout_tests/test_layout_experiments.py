@@ -56,6 +56,21 @@ class Experiments(unittest.TestCase):
     def scan(self, *records):
         return experiments.scan(self.db, [self.root], "gcc", records)
 
+    def test_named_focused_capture_preserves_receipt_binding(self):
+        self.write("trial", 0, focused=True)
+        path = self.root / "trial"
+        for suffix in (".log", ".run.log", "_image"):
+            (path / ("profile" + suffix)).rename(path / ("A" + suffix))
+        log = path / "A.log"
+        with self.assertRaisesRegex(ValueError, "incomplete serial transcript"):
+            experiments.scan(self.db, [log], "gcc")
+        receipt = path / "A.run.log"
+        receipt.write_text(receipt.read_text().replace("profile.log", "A.log"))
+        self.assertEqual(experiments.scan(self.db, [log], "gcc")["imported"], 1)
+        self.assertEqual(list(experiments.captures(self.db))[0]["log_path"], str(log))
+        with self.assertRaisesRegex(ValueError, "expected a focused log"):
+            experiments.scan(self.db, [receipt], "gcc")
+
     def test_preserve_failed_sweeps_and_deduplicate_copies(self):
         for index in range(2):
             self.write("base", index)

@@ -12,6 +12,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
 import layout_moves as moves
+import layout_portfolio as portfolio
 import layout_search as ls
 
 
@@ -93,6 +94,23 @@ class MoveTests(unittest.TestCase):
         record = moves._record(self.ref, [(slot, slot.before[::-1])])
         with self.assertRaisesRegex(hl.RecipeDrift, "gated set limit exceeded for B"):
             self.replay([record])
+
+    def test_suffix_verification_rejects_incorrect_delta_or_parent(self):
+        row = self.generate()[0]
+        original = self.base.placement
+        inputs = {k: dict(address=a, size=b) for k, (a, b) in original.items()}
+        spec = dict(incumbent_recipe=self.recipe, manifest=dict(inputs=inputs, veneers={}))
+        checked = portfolio._checked_recipe(self.ref, spec, original, row, self.base)
+        self.assertEqual(checked["departure"], row["recipe"]["departure"])
+        self.assertIn("placement_sha256", checked)
+        modified = deepcopy(row)
+        modified["moved"][next(iter(row["moved"]))] = (0, 1)
+        with self.assertRaisesRegex(ValueError, "differs"):
+            portfolio._checked_recipe(self.ref, spec, original, modified, self.base)
+        modified = deepcopy(row)
+        modified["recipe"]["departure"]["effect"] = "different"
+        with self.assertRaisesRegex(ValueError, "parent"):
+            portfolio._checked_recipe(self.ref, spec, original, modified, self.base)
 
     def test_joint_requires_disjoint_exact_changes(self):
         self.recipe["placement_sha256"] = "parent"
