@@ -801,6 +801,7 @@ def _find_matching_sweep_logs(
     roster: Sequence[str],
     *,
     max_age_s: float | None = None,
+    strict: bool = False,
 ) -> list[lq.HardwareRun]:
     if not directory.is_dir():
         return []
@@ -813,10 +814,14 @@ def _find_matching_sweep_logs(
             continue
         try:
             run = lq.parse_hardware_capture(log_path, roster, run_order=len(runs) + 1)
-        except Exception:
+        except Exception as exc:
+            if strict:
+                raise RuntimeError(f"invalid baseline sweep {log_path}: {exc}") from exc
             continue
         if run.hex_sha256 == expected_hex_sha256:
             runs.append(run)
+        elif strict:
+            raise RuntimeError(f"baseline sweep {log_path} has the wrong HEX digest")
     return runs
 
 
@@ -912,7 +917,10 @@ def _default_baseline_runs(
         build_audit.image_record.source_commit,
         dry_run=False,
     )
-    return _find_matching_sweep_logs(attempt_dir, expected_hex, roster)
+    runs = _find_matching_sweep_logs(attempt_dir, expected_hex, roster, strict=True)
+    if not _covers_full_roster(runs, roster):
+        raise RuntimeError(f"incomplete baseline sweep in {attempt_dir}")
+    return runs
 
 
 def _default_relink_finalist(

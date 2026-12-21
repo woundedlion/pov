@@ -1153,6 +1153,26 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("search=0hit/1miss", buf.getvalue())
         self.assertEqual(cp1["stages"]["traces_and_floors"]["key"], cp2["stages"]["traces_and_floors"]["key"])
 
+    def test_fresh_baseline_reports_invalid_or_incomplete_attempt(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "baseline")
+        hooks, _ = self._build_hooks()
+        build = hooks.build_and_audit_fn(cfg, cfg.state_dir)
+        roster = build.image_record.playlist
+
+        def broken_pair(attempt, *args, **kwargs):
+            attempt.mkdir()
+            (attempt / "full-sweep-com3.log").touch()
+
+        with (
+            mock.patch.object(qp, "run_pair", side_effect=broken_pair) as sweep,
+            mock.patch.object(lq, "parse_hardware_capture", side_effect=ValueError("bad receipt")),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "attempt_01.*bad receipt"):
+                lp._default_baseline_runs(build, cfg.state_dir, cfg.ports, roster)
+            sweep.side_effect = None
+            with self.assertRaisesRegex(RuntimeError, "incomplete.*attempt_02"):
+                lp._default_baseline_runs(build, cfg.state_dir, cfg.ports, roster)
+
     def test_capture_reuse_requires_matching_controls_and_age(self) -> None:
         state_dir = self.tmp / "opt" / "capture_reuse"
         hooks, counts = self._build_hooks()
