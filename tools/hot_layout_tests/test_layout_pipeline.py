@@ -1080,6 +1080,29 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(recommendation["status"], "superseded")
         self.assertFalse(recommendation["recommend"])
 
+    def test_real_run_restores_peaks_deferred_by_dry_run(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "dry_then_live", workers=1, trace_frames=(2,))
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        build = hooks.build_and_audit_fn(cfg, cfg.state_dir)
+        build.image_dir.mkdir()
+        (build.image_dir / "firmware.elf").touch()
+        (build.image_dir / "firmware.hex").touch()
+        controls = hooks.control_runs_fn(build, None)
+        with (
+            mock.patch.object(at, "unicorn_available", return_value=True),
+            mock.patch.object(at, "UnicornPhantasmTracer") as tracer,
+            mock.patch.object(lp, "_default_baseline_runs", return_value=controls["reference"]) as capture,
+        ):
+            tracer.return_value.trace_effect.side_effect = [wl.trace for wl in self.workloads]
+            lp.run_pipeline(replace(cfg, dry_run=True), hooks=hooks, stream=io.StringIO())
+            capture.assert_not_called()
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+            capture.assert_called_once()
+        index = json.loads((cfg.state_dir / "traces_index.json").read_bytes())
+        for workload in index["workloads"]:
+            self.assertGreater(workload["untraced_anchor_peak_us"], 0)
+            self.assertEqual(workload["control_peaks_us"]["reference"], workload["anchor_peak_us"])
+
     def test_dry_run_preserves_completed_hardware_stages_and_recommendation(self) -> None:
         state_dir = self.tmp / "opt" / "dry_after_done"
         hooks, counts = self._build_hooks()

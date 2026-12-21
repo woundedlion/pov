@@ -2030,12 +2030,11 @@ def _auto_trace_workloads(
         device_obs_map = _merge_device_observations(
             device_obs_map, _load_json(config.device_observations_path)
         )
-    elif (
-        not config.dry_run
-        and hooks.trace_effect_fn is None
-        and (build_audit.image_dir / "firmware.hex").is_file()
-    ):
-        baseline_runs_s3 = shipping_baseline_runs()
+    elif hooks.trace_effect_fn is None and (build_audit.image_dir / "firmware.hex").is_file():
+        if config.dry_run:
+            stage["baseline_deferred"] = True
+        else:
+            baseline_runs_s3 = shipping_baseline_runs()
         if baseline_runs_s3:
             s3_ledger = _load_capture_ledger(ledger_path)
             for run in baseline_runs_s3:
@@ -2656,6 +2655,8 @@ def _run_pipeline_pass(
         workloads = _load_workloads_from_path(trace_source)
 
     # Stage 3: traces_and_floors (checkpointed per effect, traces cached by image and frames)
+    if not config.dry_run and checkpoint["stages"]["traces_and_floors"].get("baseline_deferred"):
+        checkpoint["stages"]["traces_and_floors"] = {"status": "pending"}
     stage_inputs_unchanged(
         "traces_and_floors",
         lc.digest(
