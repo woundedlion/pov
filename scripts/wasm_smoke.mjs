@@ -260,8 +260,7 @@ async function main(probe) {
 
   {
     const temporalEffects = [
-      ...SHADER_DOCUMENT_EFFECTS.map((id) => id.split('-')
-        .map((word) => word[0].toUpperCase() + word.slice(1)).join('')),
+      ...SHADER_DOCUMENT_EFFECTS,
       'SphericalHarmonics',
     ];
     const renderSamplingProbe = async (enabled, replace = false) => {
