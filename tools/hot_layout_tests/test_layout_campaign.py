@@ -132,6 +132,24 @@ class CampaignTests(unittest.TestCase):
                 cache.compare(self.meta, list(reversed(layouts)))
                 self.assertEqual(calc.call_count, 3)
 
+    def test_feature_cache_versions_refill_bounds_and_handles_missing_native_backend(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            records = root / "layout_records.py"
+            records.write_bytes(Path(features.records.__file__).read_bytes())
+            path = root / "db"
+            with patch.object(features.records, "__file__", str(records)):
+                with patch.dict(os.environ, {"HS_LAYOUT_NATIVE": ""}):
+                    initial = features.FeatureCache(path, None).version
+                with (
+                    patch.dict(os.environ, {"HS_LAYOUT_NATIVE": str(root / "missing.dll")}),
+                    self.assertLogs("layout_native", level="WARNING"),
+                ):
+                    self.assertEqual(features.FeatureCache(path, None).version, initial)
+                records.write_bytes(records.read_bytes() + b"\n")
+                with patch.dict(os.environ, {"HS_LAYOUT_NATIVE": ""}):
+                    self.assertNotEqual(features.FeatureCache(path, None).version, initial)
+
     def test_cached_window_checks_file_version_even_with_restored_mtime(self):
         model = SimpleNamespace(policy_measured=True, replacement_policy="round_robin",
                                 sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)

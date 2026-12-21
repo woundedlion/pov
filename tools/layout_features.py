@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import hashlib
 import json
-import os
 from pathlib import Path
 import sqlite3
 
@@ -14,6 +13,7 @@ import numpy as np
 
 import layout_model as lm
 import layout_native as native
+import layout_records as records
 import layout_replay as replay
 import layout_search as search
 
@@ -105,7 +105,6 @@ class FeatureCache:
         self.path, self.model, self.program, self.workers = path, model, program, workers
         self.fetch_stalls = fetch_stalls
         self.fetch_config = None
-        kernel = os.environ.get("HS_LAYOUT_NATIVE")
         sha = hashlib.sha256()
         if fetch_stalls:
             if program is None:
@@ -116,9 +115,9 @@ class FeatureCache:
             self.fetch_window = layout_fetch.fetch_window
             self.fetch_config = native.FetchConfig(prefetch_bytes=prefetch_bytes)
             sha.update(repr(self.fetch_config).encode())
-        for filename in (__file__, native.__file__, replay.__file__, lm.__file__, kernel):
-            if filename:
-                sha.update(Path(filename).read_bytes())
+        for filename in (__file__, native.__file__, replay.__file__, lm.__file__, records.__file__):
+            sha.update(Path(filename).read_bytes())
+        sha.update(native.build_digest().encode())
         if program is not None:
             for data in (program.pc, program.width, program.kind, program.target):
                 sha.update(data.tobytes())
