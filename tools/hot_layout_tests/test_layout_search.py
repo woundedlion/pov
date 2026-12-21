@@ -1428,10 +1428,19 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertIn("resuming exact replay", log.getvalue())
         self.assertEqual(first.ranking, resumed.ranking)
         events = self.root / "candidates.jsonl"
-        warm = replace(wl_lazy, warmup_runs=(runs[0],), is_transition=True)
+        predecessor = replace(trace, windows=(
+            replace(trace.windows[0], runs=(runs[0],)),
+        ))
+        predecessor_path = self.root / "predecessor.json.gz"
+        at.write_trace_json(predecessor_path, predecessor.to_dict())
+        warm = replace(
+            wl_lazy, warmup_path=predecessor_path, warmup_frame=predecessor.windows[0].frame,
+            is_transition=True,
+        )
         experiment = dict(global_options, candidate_log_path=events, indexed_replay=True,
                           search_variant="population", coverage_revision="warm", minimum_margin_us=25)
         result = ls.run_seeded_local_search(ref_state, [warm], **experiment)
+        self.assertFalse((predecessor_path.parent / ".compact_traces").exists())
         trial = lr.TrialRecord.from_dict(result.trial_record.to_dict())
         self.assertEqual(trial.coverage_revision, "warm")
         self.assertEqual(trial.candidate_log, str(events))

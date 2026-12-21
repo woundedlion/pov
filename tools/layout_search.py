@@ -2460,9 +2460,9 @@ def _verify_window_counts(args) -> int:
 
 def _baseline_worker(args):
     """Replay the unmodified probe plan and the measured image over the same windows."""
-    meta, wl, policy, reference, incumbent = args
-    warmup = _physical_warmup(wl, reference)
-    incoming = warmup if reference == incumbent else _physical_warmup(wl, incumbent)
+    meta, wl, policy, reference, incumbent, trace_cache_dir = args
+    warmup = _physical_warmup(wl, reference, trace_cache_dir)
+    incoming = warmup if reference == incumbent else _physical_warmup(wl, incumbent, trace_cache_dir)
     results = []
     ref = {s: reference[s] for s in meta.selectors if s in reference}
     inc = {s: incumbent[s] for s in meta.selectors if s in incumbent}
@@ -2780,7 +2780,7 @@ def run_seeded_local_search(
     anchor_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
     worker_pool = ProcessPoolExecutor(max_workers=workers) if compact_mode and workers > 1 else None
     baseline_jobs = [
-        (meta, wl, active_policy, ref_state.reference_placement, anchor_placement)
+        (meta, wl, active_policy, ref_state.reference_placement, anchor_placement, trace_cache_dir)
         for wl in modeled_wls if (meta := compact_meta_by_id.get(wl.workload_id))
     ]
     baselines = iter(
@@ -3859,7 +3859,7 @@ def run_seeded_local_search(
         except (hl.LayoutError, hl.RecipeDrift) as exc:
             _log(f"[search] cannot place aligned seed: {exc}")
             return
-        jobs = [(meta, wl_by_id[wid], active_policy, seed_placement, seed_placement)
+        jobs = [(meta, wl_by_id[wid], active_policy, seed_placement, seed_placement, trace_cache_dir)
                 for wid, meta in traces.items()]
         results = worker_pool.map(_baseline_worker, jobs) if worker_pool else map(_baseline_worker, jobs)
         anchors = {}

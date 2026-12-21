@@ -1697,6 +1697,8 @@ def _start_coverage(
     build: BuildAuditResult,
     model: lr.ModelRecord,
     state_dir: Path,
+    *,
+    trace_cache_dir: Path | None = None,
 ) -> tuple[dict[str, Any], list[ls.SearchWorkload]]:
     """Freeze live timing context and reopen the last committed expansion."""
     if config.coverage_rounds < 0 or config.coverage_frames < 1:
@@ -1847,7 +1849,7 @@ def _start_coverage(
                 context["warm_floor"] = _trace_floor(
                     cov.read_trace(wl), placement,
                     model.replacement_policy if model.policy_measured else "lru", model.upper_refill_cost_us(),
-                    warmup_lines=ls._physical_warmup(updated[index], placement),
+                    warmup_lines=ls._physical_warmup(updated[index], placement, trace_cache_dir),
                 )
                 context["warm_revision"] = state["revision"]
             floors[wl.workload_id] = context["warm_floor"]
@@ -2792,7 +2794,10 @@ def _run_pipeline_pass(
 
     policy = _load_or_build_policy(config, roster, workloads)
     if config.adaptive_coverage:
-        coverage, workloads = _start_coverage(config, st3, policy, workloads, build_audit, model, state_dir)
+        coverage, workloads = _start_coverage(
+            config, st3, policy, workloads, build_audit, model, state_dir,
+            trace_cache_dir=cache.root / "compact_traces",
+        )
         if coverage["status"] == "incomplete" and config.coverage_rounds > coverage["round_limit"]:
             coverage["status"] = "new"
         if coverage["status"] == "expand":
