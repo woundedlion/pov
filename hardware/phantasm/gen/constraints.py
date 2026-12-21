@@ -64,7 +64,7 @@ ERROR_IF_PRESENT = (
     "annular_width", "clearance", "copper_edge_clearance", "hole_clearance",
     "shorting_items", "track_width", "tracks_crossing", "zones_intersect",
     "unconnected_items", "starved_thermal", "drill_out_of_range", "solder_mask_bridge",
-    "courtyards_overlap", "items_not_allowed", "pth_inside_courtyard",
+    "courtyards_overlap", "malformed_courtyard", "items_not_allowed", "pth_inside_courtyard",
     "npth_inside_courtyard", "invalid_outline", "through_hole_pad_without_hole",
 )
 
