@@ -183,8 +183,9 @@ const INTERPOLATION_KINDS = new Set([
   'NORMALIZED_LINEAR',
   'MIXED_ENUM',
 ]);
-const SEGUE_KINDS = new Set(['SNAP', 'LERP', 'FADE', 'COLLAPSE', 'CRUMBLE', 'MELT', 'CIRCLE']);
-const polarSegue = segue => segue === 'CRUMBLE' || segue === 'MELT';
+export const SEGUE_KINDS = Object.freeze(['LERP', 'FADE', 'COLLAPSE', 'CRUMBLE', 'MELT', 'CIRCLE', 'SNAP']);
+const segueKinds = new Set(SEGUE_KINDS);
+export const polarSegue = segue => segue === 'CRUMBLE' || segue === 'MELT';
 const easingCurves = {
   LINEAR: t => t,
   EASE_IN_SIN: t => 1 - Math.cos(Math.PI * t / 2),
@@ -871,7 +872,7 @@ const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
       if (edgeKeys.has(edgeKey))
         fail('semantic', 'DUPLICATE_TRANSITION_EDGE', path, `Duplicate transition edge "${edgeKey}".`);
       edgeKeys.add(edgeKey);
-      if (Object.hasOwn(edge, 'segue') && !SEGUE_KINDS.has(edge.segue))
+      if (Object.hasOwn(edge, 'segue') && !segueKinds.has(edge.segue))
         fail('semantic', 'UNKNOWN_SEGUE', `${path}.segue`, 'The transition segue is unknown.');
       if (!pathPolicies.has(edge.path_policy))
         fail('semantic', 'UNKNOWN_EDGE_PATH', `${path}.path_policy`, 'The transition edge names an unknown path policy.');
@@ -1678,7 +1679,7 @@ function transitionPaletteMorph(descriptor, operatorById, from, to, progressFor)
 /** Resolves an edge's explicit segue or its legacy compiled default. */
 export function presetSegue(descriptor, edge) {
   if (Object.hasOwn(edge, 'segue')) {
-    if (!SEGUE_KINDS.has(edge.segue))
+    if (!segueKinds.has(edge.segue))
       fail('transition', 'UNKNOWN_SEGUE', '$.segue', `Unknown segue "${edge.segue}".`);
     return edge.segue;
   }
