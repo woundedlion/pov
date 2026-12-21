@@ -12,7 +12,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from git_test_env import git_run, isolated_env
-from test_profile_one import shell_function
 
 REPO = Path(__file__).resolve().parents[2]
 FW_CACHE = REPO / "tools" / "fw_cache.sh"
@@ -71,7 +70,7 @@ class FirmwareCacheFixture(unittest.TestCase):
         self.env = isolated_env()
         self.env = {key: value for key, value in self.env.items()
                     if not key.startswith(("PLATFORMIO_", "HS_FW_", "HS_DEVICE_",
-                                           "HS_TEENSY_", "HS_PROFILE_"))}
+                                           "HS_TEENSY_", "HS_PROFILE_", "HS_HOT_LAYOUT_"))}
         self.env.update(PATH=str(bin_dir) + os.pathsep + self.env["PATH"],
                         PLATFORMIO_CORE_DIR=self.core.as_posix(),
                         HS_FW_CACHE_DIR=self.cache.as_posix(),
@@ -398,36 +397,38 @@ class CacheStore(FirmwareCacheFixture):
         self.assertEqual(len(self.entries()), 1)
 
 
-class ProfileOneCache(FirmwareCacheFixture):
-    def test_retry_replaces_the_cached_firmware_image(self):
-        functions = "\n".join(
-            shell_function(name) for name in ("build_image", "envdump", "obtain_image"))
-        script = (
-            f'. "{(REPO / "tools" / "device_lock.sh").as_posix()}"\n'
-            + functions
-            + '\nset -euo pipefail; _hs_resolve_python\n'
-            'ENV=profile; FW_REBUILD=; export PLATFORMIO_BUILD_FLAGS="-D HS_PROFILE_TARGET=Fx"\n'
-            'mkdir -p build; obtain_image profile build/envdump.txt build/build.log\n'
-            'cp "$IMAGE_DIR/firmware.elf" build/before.elf\n'
-            'export FAKE_PIO_TOKEN=new-build; FW_REBUILD=1\n'
-            'obtain_image profile build/envdump.txt build/build.log\n'
-            'cp "$IMAGE_DIR/firmware.elf" build/after.elf\n'
-            'printf "SOURCE=%s\\n" "$IMAGE_SOURCE"\n')
-        result = self.fw(script)
+    def test_replace_updates_the_cached_firmware_image(self):
+        result = self.fw(
+            'set -e\n'
+            'mkdir -p build; hs_fw_cache_key profile\n'
+            'hs_fw_pio profile > build/build.log\n'
+            'dir=$(hs_fw_build_dir)/profile\n'
+            'hs_fw_cache_store profile "$dir" build/build.log\n'
+            'cp "$HS_FW_ENTRY/firmware.elf" build/before.elf\n'
+            'export FAKE_PIO_TOKEN=new-build\n'
+            'hs_fw_pio profile > build/build.log\n'
+            'hs_fw_cache_store profile "$dir" build/build.log "" 1\n'
+            'cp "$HS_FW_ENTRY/firmware.elf" build/after.elf\n'
+            'hs_fw_cache_check_entry "$HS_FW_ENTRY" "$HS_FW_KEY" profile\n')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         before = (self.repo / "build" / "before.elf").read_bytes()
         after = (self.repo / "build" / "after.elf").read_bytes()
         self.assertNotEqual(after, before)
-        self.assertIn(b"retry new-build", after)
+        self.assertIn(b"new-build", after)
         self.assertEqual(len(self.entries()), 1)
-        self.assertIn(f"SOURCE=built:{self.entries()[0]}", result.stdout)
-        self.assertEqual((self.cache / self.entries()[0] / "firmware.elf").read_bytes(),
-                         after)
 
-    def test_zero_capture_ends_before_bench_or_build_setup(self):
+
+class ProfileOneCache(FirmwareCacheFixture):
+    def test_requires_build_or_dry_run(self):
+        result = self.profile()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Choose --build-only or --dry-run.", result.stderr)
+        self.assertFalse(self.calls.exists())
+
+    def test_zero_duration_is_rejected_before_build_setup(self):
         for duration in ("0", "000"):
             with self.subTest(duration=duration):
-                result = self.profile(seconds=duration)
+                result = self.profile("--build-only", seconds=duration)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn("capture duration must be positive", result.stderr)
                 self.assertFalse((self.repo / "build/prof").exists())

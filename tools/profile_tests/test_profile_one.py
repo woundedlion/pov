@@ -10,17 +10,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 from pathlib import Path
-
-from test_device_lock import clean_device_env
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from git_test_env import isolated_env
 
 REPO = Path(__file__).resolve().parents[2]
 PROFILE_ONE = REPO / "tools" / "profile_standalone_legacy.sh"
-EFFECTS = REPO / "effects"
 
 
 class ProfileArguments(unittest.TestCase):
@@ -183,51 +179,6 @@ class ProfileEffectIdentity(unittest.TestCase):
         self.assertEqual(result.stdout, "")
 
 
-def verify_log(text, expected="o3", provenance=True, marker="", *,
-               preset="", expected_shape="", msp_marker="", pc_marker="",
-               artifact_present=True, digest_override=None, stale_frame=608):
-    with tempfile.TemporaryDirectory() as directory:
-        artifact = Path(directory) / "firmware.elf"
-        artifact.write_bytes(b"profile firmware")
-        digest = (hashlib.sha256(artifact.read_bytes()).hexdigest()
-                  if digest_override is None else digest_override)
-        if not artifact_present:
-            artifact.unlink()
-        if provenance:
-            text += (
-                "profile provenance: version=1\n"
-                f"profile provenance: profile_elf_sha256={digest}\n"
-                f"profile provenance: artifact_profile_elf={artifact.as_posix()}\n"
-            )
-        log = Path(directory) / "capture.log"
-        log.write_text(text, encoding="utf-8")
-        script = (
-            "set -euo pipefail\n"
-            f"{shell_function('verify')}\n"
-            f"{shell_function('file_sha256')}\n"
-            'OUT=$1; EFFECT=Fx; TAG=$2; MARKER=$3\n'
-            'PROFILE_PRESET=$4; MSP_MARKER=$5; HS_PROFILE_EXPECT_SHAPE=$6\n'
-            'PC_MARKER=$7; STALE_FRAME=$8\n'
-            "verify\n"
-        )
-        return subprocess.run(
-            ["bash", "-c", script, "profile-test", str(log), expected, marker,
-             preset, msp_marker, expected_shape, pc_marker, str(stale_frame)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-        )
-
-
-def capture_log(config):
-    return (
-        f"profile harness: effect=Fx config={config} segments=4 rpm=480 "
-        "f_cpu=600000000\n"
-        "f 1 w=100 r=90\n"
-        "=== profile Fx [288x144] frames 1-1 window=100 us ===\n"
-    )
-
-
 def attest_toolchains(profile_compiler, phantasm_compiler,
                       profile_abi="Tag_CPU_name: 7E-M", phantasm_abi="Tag_CPU_name: 7E-M",
                       profile_packages="toolchain 15.2.1", phantasm_packages="toolchain 15.2.1"):
@@ -273,21 +224,6 @@ class ProfileTreeLock(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse(lock.exists())
-
-    def test_cleanup_continues_after_a_replaced_tree_claim(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            cache = root / 'cache'
-            cache.mkdir()
-            (cache / 'large-build').write_text('artifact')
-            script = ('. "$2"\nset -e\n' + shell_function('cleanup')
-                      + 'hs_device_release() { :; }; hs_fw_stage_cleanup() { :; }; _hs_break_lock() { return 1; }\n'
-                      + 'TREE_LOCK=unused; TREE_TOKEN=old; RETRY_CACHE=$1; cleanup\n')
-            result = subprocess.run(['bash', '-c', script, 'cleanup-test', cache.as_posix(),
-                                     (REPO / 'tools/device_lock.sh').as_posix()],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertFalse(cache.exists())
 
     def test_stale_owner_is_reaped_and_live_owner_is_retained(self):
         for stale in (True, False):
@@ -384,48 +320,29 @@ def pc_flags(seconds, pc=None):
         env["HS_PROFILE_PC"] = pc
     return subprocess.run(
         ["bash", "-c", "set -euo pipefail\nSECONDS_ARG=$1\n" + block.group(0)
-         + 'printf "%s|%s|%s" "$PC_FLAGS" "$PC_SUFFIX" "$PC_MARKER"',
+         + 'printf "%s|%s" "$PC_FLAGS" "$PC_SUFFIX"',
          "pc-test", str(seconds)],
         capture_output=True, text=True, encoding="utf-8", env=env)
 
 
 class PcSamplerFlags(unittest.TestCase):
-    def test_enabled_capture_dumps_before_the_capture_ends(self):
+    def test_enabled_sampler_build_sets_the_dump_timer(self):
         result = pc_flags(40, "1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "-D HS_PROFILE_PC -D HS_PROFILE_PC_MS=32000"
-                         "|_pc|pc profile end")
+                         "|_pc")
 
     def test_unset_or_zero_leaves_the_image_alone(self):
         for pc in (None, "0"):
             with self.subTest(pc=pc):
                 result = pc_flags(40, pc)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout, "||")
+                self.assertEqual(result.stdout, "|")
 
-    def test_a_capture_too_short_for_the_dump_margin_is_rejected(self):
+    def test_sampler_rejects_a_duration_shorter_than_the_dump_margin(self):
         result = pc_flags(10, "1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("HS_PROFILE_PC needs more than 10 seconds", result.stderr)
-
-
-class CaptureMarkers(unittest.TestCase):
-    def test_pc_capture_uses_dump_marker_without_a_preset_advance(self):
-        source = PROFILE_ONE.read_text(encoding="utf-8")
-        block = source[source.index('CYCLERS='):source.index('\n\nbuild_image()')]
-        for pc, preset, expected in (
-                ("", "", "Preset:"),
-                ("pc profile end", "", ""),
-                ("pc profile end", "3", "Profile preset:")):
-            with self.subTest(pc=pc, preset=preset):
-                result = subprocess.run(
-                    ["bash", "-c", 'set -eu\nEFFECT=DisplacementField\n'
-                     + 'PC_MARKER=$1; PROFILE_PRESET=$2\n'
-                     + block + '\nprintf "%s" "$MARKER"',
-                     "marker-test", pc, preset],
-                    capture_output=True, text=True, encoding="utf-8")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout, expected)
 
 
 class ArtifactPaths(unittest.TestCase):
@@ -494,32 +411,6 @@ class NativePath(unittest.TestCase):
         self.assertEqual(result.stdout, "/c/work/prof/fx.log\n")
 
 
-def capture_connect_budget(**lock_env):
-    """Capture's serial connect timeout and first-frame limit."""
-    constants = "\n".join(re.findall(
-        r"(?m)^(?:CAPTURE_CONNECT_S|STALE_FRAME_MARGIN_S|SHOW_FRAMES_PER_S)=\d+$",
-        PROFILE_ONE.read_text(encoding="utf-8")))
-    script = (
-        "set -euo pipefail\n"
-        f'. "{(REPO / "tools" / "device_lock.sh").as_posix()}"\n'
-        f"{constants}\n"
-        f"{shell_function('capture')}\n"
-        "hs_teensy_flash() { :; }\n"
-        'capture_py() { shift; printf "%s\\n" "$@" >&2; }\n'
-        "_HS_LOCK_PYTHON=capture_py; EFFECT=Fx; ENV=profile; WINDOW=1\n"
-        "SECONDS_ARG=20; DEEP=; EXTRA=; OUT=/dev/null; PROVENANCE_OUT=/dev/null\n"
-        "PROFILE_DIR=.pio/build/profile\n"
-        'capture >/dev/null\nprintf "%s\\n" "$STALE_FRAME"\n'
-    )
-    env = {**clean_device_env(), **lock_env}
-    result = subprocess.run(["bash", "-c", script], capture_output=True,
-                            text=True, encoding="utf-8", env=env)
-    if result.returncode != 0:
-        raise AssertionError(result.stdout + result.stderr)
-    args = result.stderr.split("\n")
-    return int(args[args.index("--connect-timeout") + 1]), int(result.stdout)
-
-
 class ArtifactRetention(unittest.TestCase):
     def test_default_override_and_invalid_limits(self):
         for keep, expected in ((None, 100), ("2", 2), ("0", None)):
@@ -563,27 +454,17 @@ class ArtifactRetention(unittest.TestCase):
 
 
 class BuildBeforeDeviceClaim(unittest.TestCase):
-    def run_flow(self, *, upload=False, fail_build=False):
-        if upload:
-            source = (REPO / "tools" / "upload_one.sh").read_text(encoding="utf-8")
-            flow = source[source.index("acquire_tree_lock ||"):]
-        else:
-            source = PROFILE_ONE.read_text(encoding="utf-8")
-            flow = source[source.index('if [ "$MODE" = build-only ]; then\n'):]
-            flow = flow.split("NWIN=", 1)[0]
+    def run_flow(self, *, fail_build=False):
+        source = (REPO / "tools" / "upload_one.sh").read_text(encoding="utf-8")
+        flow = source[source.index("acquire_tree_lock ||"):]
         script = (
             "set -euo pipefail\n"
-            "MODE=capture; EFFECT=Fx; ENV=profile; SECONDS_ARG=20; OUT=/dev/null\n"
-            "HS_FW_IMAGE=unused; HS_FW_ENTRY=; PREBUILT=; attempts=0\n"
-            "build_and_attest() { echo event:build; "
+            "ENV=profile; HS_FW_IMAGE=unused; HS_FW_ENTRY=\n"
+            "hs_fw_cache_build() { echo event:build; "
             + ("return 7;" if fail_build else ":;") + " }\n"
-            "hs_fw_cache_build() { build_and_attest; }\n"
             "acquire_tree_lock() { :; }\n"
             "hs_device_acquire() { echo event:claim; }\n"
-            "capture() { echo event:capture; }\n"
-            "hs_teensy_flash() { capture; }\n"
-            "prepare_retry() { echo event:retry; }\n"
-            'verify() { attempts=$((attempts + 1)); [ "$attempts" -gt 1 ]; }\n'
+            "hs_teensy_flash() { echo event:upload; }\n"
             + flow
         )
         return subprocess.run(["bash", "-c", script], capture_output=True,
@@ -617,182 +498,19 @@ class BuildBeforeDeviceClaim(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, "hex")
 
-    def test_build_precedes_claim_and_retry_rebuilds(self):
-        for upload in (False, True):
-            with self.subTest(upload=upload):
-                result = self.run_flow(upload=upload)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                events = [line for line in result.stdout.splitlines()
-                          if line.startswith("event:")]
-                expected = ["event:build", "event:claim", "event:capture"]
-                if not upload:
-                    expected += ["event:retry", "event:build", "event:capture"]
-                self.assertEqual(events, expected)
+    def test_build_precedes_claim_and_upload(self):
+        result = self.run_flow()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        events = [line for line in result.stdout.splitlines() if line.startswith("event:")]
+        self.assertEqual(events, ["event:build", "event:claim", "event:upload"])
 
     def test_failed_build_never_claims_a_board(self):
-        for upload in (False, True):
-            with self.subTest(upload=upload):
-                result = self.run_flow(upload=upload, fail_build=True)
-                self.assertEqual(result.returncode, 7, result.stderr)
-                self.assertEqual(result.stdout, "event:build\n")
+        result = self.run_flow(fail_build=True)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(result.stdout, "event:build\n")
 
 
-class CaptureConnectWindow(unittest.TestCase):
-    def test_no_wait_keeps_the_default_connect_window(self):
-        self.assertEqual(capture_connect_budget(), (30, 608))
-
-    def test_a_wait_lets_the_port_reappear_for_the_absent_grace(self):
-        self.assertEqual(capture_connect_budget(HS_DEVICE_WAIT="3600"), (120, 2048))
-        self.assertEqual(capture_connect_budget(HS_DEVICE_WAIT="3600",
-                                                HS_DEVICE_ABSENT_GRACE="90"), (90, 1568))
-
-    def test_a_short_wait_never_shortens_the_connect_window(self):
-        self.assertEqual(capture_connect_budget(HS_DEVICE_WAIT="10"), (30, 608))
-
-
-class ProfileConfigVerification(unittest.TestCase):
-    def test_retry_uses_an_isolated_cache(self):
-        with tempfile.TemporaryDirectory(prefix="profile retry ") as directory:
-            root = Path(directory)
-            shared = root / ".pio" / "build_cache"
-            env_build = root / ".pio" / "build" / "profile"
-            shared.mkdir(parents=True)
-            env_build.mkdir(parents=True)
-            (shared / "sentinel").write_text("shared\n", encoding="utf-8")
-            (env_build / "stale").write_text("stale\n", encoding="utf-8")
-            script = (
-                "set -e\n"
-                f"{shell_function('prepare_retry')}\n"
-                "hs_fw_build_dir() { echo .pio/build; }\n"
-                "ENV=profile\n"
-                f"TMPDIR={shlex.quote(root.as_posix())}\n"
-                f"cd {shlex.quote(root.as_posix())}\n"
-                "prepare_retry\n"
-                'test ! -e .pio/build/profile/stale\n'
-                'test -e .pio/build_cache/sentinel\n'
-                'test "$PLATFORMIO_BUILD_CACHE_DIR" != .pio/build_cache\n'
-                'test -d "$PLATFORMIO_BUILD_CACHE_DIR"\n'
-                'test "$CCACHE_DISABLE" = 1\n'
-                f"{shlex.quote(sys.executable)} -c "
-                "'import os,sys; sys.exit(os.path.samefile(sys.argv[1], sys.argv[2]))' "
-                '"$PLATFORMIO_BUILD_CACHE_DIR" .pio/build_cache\n'
-                'rm -rf "$PLATFORMIO_BUILD_CACHE_DIR"\n'
-            )
-            result = subprocess.run(["bash", "-c", script], capture_output=True,
-                                    text=True, encoding="utf-8")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_matching_config_passes(self):
-        self.assertEqual(verify_log(capture_log("o3")).returncode, 0)
-
-    def test_wrong_config_fails(self):
-        result = verify_log(capture_log("ship"))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("CONFIG TAG MISMATCH", result.stdout)
-
-    def test_missing_config_fails(self):
-        result = verify_log(
-            "f 1 w=100 r=90\n"
-            "=== profile Fx [288x144] frames 1-1 window=100 us ===\n"
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("NO CONFIG TAG", result.stdout)
-
-    def test_missing_provenance_fails(self):
-        result = verify_log(capture_log("o3"), provenance=False)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("NO/INVALID PROFILE PROVENANCE", result.stdout)
-
-    def test_artifact_hash_mismatch_fails(self):
-        result = verify_log(capture_log("o3"), digest_override="0" * 64)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("PROFILE ARTIFACT HASH MISMATCH", result.stdout)
-
-    def test_fixed_preset_requires_the_matching_capture_marker(self):
-        result = verify_log("Profile preset: 3/6\n" + capture_log("o3"), preset="3")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        for line in ("", "Profile preset: 4/6\n"):
-            with self.subTest(line=line):
-                result = verify_log(line + capture_log("o3"), preset="3")
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("PROFILE PRESET MISMATCH (expected 3)", result.stdout)
-
-    def test_expected_shape_requires_the_matching_spawn_marker(self):
-        result = verify_log("Spawning Shape: Cube (V=8, E=12, F=6, I=24)\n" +
-                            capture_log("o3"), expected_shape="Cube")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        for line in ("", "Spawning Shape: Sphere\n", "Spawning Shape: CubeLonger\n",
-                     "prefix Spawning Shape: Cube\n"):
-            with self.subTest(line=line):
-                result = verify_log(line + capture_log("o3"), expected_shape="Cube")
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("PROFILE SHAPE MISMATCH (expected Cube)", result.stdout)
-
-    def test_mindsplatter_requires_the_selected_instrumentation(self):
-        for marker in ("plot render counts particles:", "plot stall: stage=history_vertex"):
-            with self.subTest(marker=marker):
-                result = verify_log(marker + " 1\n" + capture_log("o3"), msp_marker=marker)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                result = verify_log(capture_log("o3"), msp_marker=marker)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(f"NO '{marker}' INSTRUMENTATION", result.stdout)
-
-    def test_pc_capture_requires_the_complete_dump(self):
-        marker = "pc profile end"
-        result = verify_log(capture_log("o3") + marker + "\n", pc_marker=marker)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        for tail in ("", "pc profile en\n", "pc profile end trailing\n"):
-            with self.subTest(tail=tail):
-                result = verify_log(capture_log("o3") + tail, pc_marker=marker)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(f"NO '{marker}' LINE", result.stdout)
-
-    def test_missing_artifact_is_rejected_with_valid_provenance(self):
-        result = verify_log(capture_log("o3"))
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        result = verify_log(capture_log("o3"), artifact_present=False)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("MISSING PROFILE ARTIFACT", result.stdout)
-
-    def test_a_foreign_window_name_is_reported(self):
-        # A peer flashing mid-capture splices its board's serial into ours;
-        # the log then carries windows the effect under test never rendered.
-        text = capture_log("o3") + (
-            "=== profile Other [288x144] frames 2-2 window=100 us ===\n")
-        result = verify_log(text)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("WINDOW NAME MISMATCH (1/2)", result.stdout)
-        self.assertIn("— contention?", result.stdout)
-
-    def test_a_cut_final_header_is_ignored(self):
-        result = verify_log(capture_log("o3") + "=== profile MindSpl\n")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_a_missing_cycler_marker_is_reported(self):
-        # A stale image runs the previous build; a cycler that emits no
-        # advance marker is the tell that the upload did not take.
-        result = verify_log(capture_log("o3"), marker="Preset:")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("NO 'Preset:' MARKER", result.stdout)
-
-    def test_a_present_cycler_marker_passes(self):
-        result = verify_log("Preset: 0/3\n" + capture_log("o3"),
-                            marker="Preset:")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_a_first_frame_past_the_connect_window_is_reported(self):
-        # A freshly flashed board starts at frame 1 and the capture attaches
-        # within the connect window, so a high first frame means no reboot.
-        text = capture_log("o3").replace("f 1 w=100 r=90", "f 608 w=100 r=90")
-        result = verify_log(text)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("STALE IMAGE: first frame 608", result.stdout)
-
-    def test_delayed_enumeration_accepts_a_frame_within_the_connect_budget(self):
-        text = capture_log("o3").replace("f 1 w=100 r=90", "f 900 w=100 r=90")
-        result = verify_log(text, stale_frame=2048)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
+class ProfileBuild(unittest.TestCase):
     def test_platformio_status_propagates_from_build(self):
         for status, expected in ((0, 0), (23, 1)):
             script = (
@@ -826,7 +544,7 @@ def build_and_attest_calls():
             "hs_fw_cache_lookup() { return 1; }; hs_fw_cache_store() { return 1; }\n"
             'hs_fw_pio() { local env=$1; shift; pio run -e "$env" "$@"; }\n'
             "hs_fw_build_dir() { echo .pio/build; }\n"
-            "FW_REBUILD=; PREBUILT=\n"
+            "PREBUILT=\n"
             f'pio() {{ echo "pio $*" >> {shlex.quote(calls.as_posix())}; }}\n'
             f'build_image() {{ echo "build $1" >> {shlex.quote(calls.as_posix())}; }}\n'
             "assert_matching_toolchains() { :; }\n"
@@ -892,96 +610,6 @@ class ToolchainAttestation(unittest.TestCase):
                 result = attest_toolchains("GCC 15.2.1", "GCC 15.2.1", **values)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(message, result.stdout)
-
-
-def multi_preset_effects():
-    """Effects with more than one declared preset."""
-    found = set()
-    for header in EFFECTS.glob("*.h"):
-        text = header.read_text(encoding="utf-8")
-        matched = False
-        for count in re.findall(
-                r"std::array<PresetEntry<[^>]*>,\s*(\w+)>\s+PRESETS\b", text):
-            matched = True
-            if not count.isdecimal():
-                value = re.search(r"\b" + re.escape(count) + r"\s*=\s*(\d+)\s*;", text)
-                if value is None:
-                    raise AssertionError(f"{header.name}: unresolved preset count {count}")
-                count = value.group(1)
-            if int(count) > 1:
-                found.add(header.stem)
-        for count in re.findall(
-                r"std::array<std::string_view,\s*(\d+)>\s+PRESET_IDS\b", text):
-            matched = True
-            if int(count) > 1:
-                found.add(header.stem)
-        for entries in re.findall(
-                r"PRESET_IDS\s*=\s*std::to_array<std::string_view>\s*\(\s*\{(.*?)\}\s*\)",
-                text, re.DOTALL):
-            matched = True
-            if len(re.findall(r'"[^"\n]*"', entries)) > 1:
-                found.add(header.stem)
-        for body in re.findall(
-                r"\bPRESETS\s*=\s*\[\]\s*\{(.*?)\}\s*\(\s*\)", text, re.DOTALL):
-            matched = True
-            registry = re.search(
-                r"std::array<PresetEntry<.*?>,\s*std::size\((Solids|IslamicStarsDetail)::(\w+)\)\s*>",
-                body, re.DOTALL)
-            if registry is None:
-                raise AssertionError(f"{header.name}: unresolved lambda preset count")
-            declarations = ((REPO / "core/mesh/solids.h").read_text(encoding="utf-8")
-                            if registry.group(1) == "Solids" else text)
-            entries = re.search(
-                r"\b" + re.escape(registry.group(2)) + r"\s*\[\s*\]\s*=\s*\{(.*?)\};",
-                declarations, re.DOTALL)
-            if entries is None:
-                raise AssertionError(f"{header.name}: unresolved preset registry {registry.group(2)}")
-            if len(re.findall(r'"[^"\n]*"', entries.group(1))) > 1:
-                found.add(header.stem)
-        if not matched and re.search(r"\b(?:PRESETS|PRESET_IDS)\b", text):
-            raise AssertionError(f"{header.name}: unrecognised preset declaration")
-    return found
-
-
-def cyclers():
-    source = PROFILE_ONE.read_text(encoding="utf-8")
-    match = re.search(r'(?m)^CYCLERS="([^"]*)"$', source)
-    if not match:
-        raise AssertionError("missing CYCLERS list")
-    return set(match.group(1).split())
-
-
-class CyclerRoster(unittest.TestCase):
-    """The profiling roster matches the effects that emit cycling markers."""
-
-    def test_unrecognised_preset_declarations_fail(self):
-        declarations = (
-            "std::to_array<PresetEntry<Spec>> PRESETS;",
-            "std::array<PresetEntry<Spec<T>>, 2> PRESETS;",
-            "std::array<std::string_view, COUNT> PRESET_IDS;",
-        )
-        with tempfile.TemporaryDirectory() as directory:
-            header = Path(directory) / "Fixture.h"
-            with mock.patch.dict(multi_preset_effects.__globals__, EFFECTS=Path(directory)):
-                header.write_text("std::array<PresetEntry<Spec>, 2> PRESETS;")
-                self.assertEqual(multi_preset_effects(), {"Fixture"})
-                header.write_text("std::array<PresetEntry<Spec>, 1> PRESETS;")
-                self.assertEqual(multi_preset_effects(), set())
-                for declaration in declarations:
-                    with self.subTest(declaration=declaration):
-                        header.write_text(declaration)
-                        with self.assertRaisesRegex(
-                                AssertionError, "Fixture.h: unrecognised preset declaration"):
-                            multi_preset_effects()
-
-    def test_cyclers_match_marker_emitters(self):
-        presets = multi_preset_effects()
-        self.assertTrue(presets, "no multi-preset effect parsed from effects/")
-        self.assertIn("HyperLattice", presets)
-        self.assertTrue({"Comets", "DreamBalls", "MeshFeedback", "MindSplatter",
-                         "ShapeShifter", "IslamicStars"}.issubset(presets))
-        # HankinSolids cycles shapes under its own marker.
-        self.assertEqual(cyclers(), presets | {"HankinSolids"})
 
 
 if __name__ == "__main__":

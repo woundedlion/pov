@@ -41,8 +41,6 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=device_lock.sh
 . "$(dirname "$0")/device_lock.sh"
-# shellcheck source-path=SCRIPTDIR source=teensy_flash.sh
-. "$(dirname "$0")/teensy_flash.sh"
 # shellcheck source-path=SCRIPTDIR source=fw_cache.sh
 . "$(dirname "$0")/fw_cache.sh"
 usage() {
@@ -63,7 +61,7 @@ artifacts_keep() {
   printf '%s\n' "$keep"
 }
 
-MODE=capture
+MODE=""
 PREBUILT=""
 while [ $# -gt 0 ]; do
   case $1 in
@@ -77,6 +75,10 @@ while [ $# -gt 0 ]; do
     *) break;;
   esac
 done
+if [ -z "$MODE" ]; then
+  echo 'Choose --build-only or --dry-run. Use profile_one.sh for full Phantasm profiling.' >&2
+  exit 2
+fi
 # Under set -e, `shift 4` on a short list would abort with no message.
 [ $# -ge 4 ] || usage
 EFFECT=$1; ENV=$2; SECONDS_ARG=$3; WINDOW=$4; shift 4
@@ -121,13 +123,8 @@ WINDOW=${WINDOW#"${WINDOW%%[!0]*}"}
 EXTRA="$*"
 # Seconds the PC dump leaves between itself and the end of the capture.
 PC_DUMP_MARGIN_S=8
-# Least seconds the capture waits for the flashed board's serial port.
-CAPTURE_CONNECT_S=30
-STALE_FRAME_MARGIN_S=8
-SHOW_FRAMES_PER_S=16
 PC_FLAGS=""
 PC_SUFFIX=""
-PC_MARKER=""
 if [ -n "${HS_PROFILE_PC:-}" ] && [ "${HS_PROFILE_PC:-}" != "0" ]; then
   [ "$SECONDS_ARG" -gt $((PC_DUMP_MARGIN_S + 2)) ] || {
     echo "HS_PROFILE_PC needs more than $((PC_DUMP_MARGIN_S + 2)) seconds" >&2
@@ -135,10 +132,7 @@ if [ -n "${HS_PROFILE_PC:-}" ] && [ "${HS_PROFILE_PC:-}" != "0" ]; then
   }
   PC_FLAGS="-D HS_PROFILE_PC -D HS_PROFILE_PC_MS=$(((SECONDS_ARG - PC_DUMP_MARGIN_S) * 1000))"
   PC_SUFFIX="_pc"
-  PC_MARKER="pc profile end"
 fi
-PROFILE_PRESET=$(printf '%s\n' "$EXTRA" |
-  sed -nE 's/.*-D[[:space:]]*HS_PROFILE_PRESET=([0-9]+).*/\1/p')
 case "$ENV" in
   profile) TAG=ship;;
   profile_o3) TAG=o3;;
@@ -153,7 +147,6 @@ if [ -n "${HS_PROFILE_DEEP:-}" ] && [ "${HS_PROFILE_DEEP:-}" != "0" ]; then
 fi
 MSP_FLAGS=""
 MSP_SUFFIX=""
-MSP_MARKER=""
 case "${HS_PROFILE_MINDSPLATTER:-}" in
   "") ;;
   counts)
@@ -162,7 +155,6 @@ case "${HS_PROFILE_MINDSPLATTER:-}" in
     }
     MSP_FLAGS="-D HS_PROFILE_PLOT_RENDER_COUNTS -D HS_PLOT_COUNTS"
     MSP_SUFFIX="_msp_counts"
-    MSP_MARKER="plot render counts particles:"
     ;;
   stalls)
     [ "$EFFECT" = MindSplatter ] || {
@@ -170,7 +162,6 @@ case "${HS_PROFILE_MINDSPLATTER:-}" in
     }
     MSP_FLAGS="-D HS_PROFILE_PLOT_STALLS"
     MSP_SUFFIX="_msp_stalls"
-    MSP_MARKER="plot stall: stage=history_vertex"
     ;;
   *)
     echo "HS_PROFILE_MINDSPLATTER must be counts or stalls" >&2
@@ -204,25 +195,6 @@ ATTESTED_COMPILER=
 
 mkdir -p "$(dirname "$OUT")"
 export PLATFORMIO_BUILD_FLAGS="-D HS_PROFILE_TARGET=$EFFECT -D HS_PROFILE_WINDOW=$WINDOW $DEEP $MSP_FLAGS $PC_FLAGS $EXTRA"
-
-# Cyclers emit a per-advance marker; a capture of one must contain it.
-CYCLERS="AlienBrain KaleidoscopeSmooth KaleidoscopeFlowers KaleidoscopeHexOil KaleidoscopeHexBright HyperLattice MobiusGrid RiverStones Filigree Knotwork ShapeShifter MindSplatter NeuralStorm DreamBalls Comets MeshFeedback HankinSolids SphericalHarmonics IslamicStars DisplacementField"
-MARKER=""
-case " $CYCLERS " in *" $EFFECT "*)
-  case "$EFFECT" in
-    SphericalHarmonics) MARKER="Mode:";;
-    IslamicStars) MARKER="Spawning Shape:";;
-    HankinSolids) MARKER="Loading shape:";;
-    *) MARKER="Preset:";;
-  esac ;;
-esac
-if [ -n "$PC_MARKER" ]; then
-  MARKER=""
-fi
-if [ -n "$PROFILE_PRESET" ]; then
-  MARKER="Profile preset:"
-fi
-
 
 build_image() {
   local env=$1 log=$2
@@ -305,9 +277,7 @@ envdump() {
 # and caches it; sets IMAGE_DIR and IMAGE_SOURCE.
 obtain_image() {
   local env=$1 dump=$2 log=$3 rc=0
-  if [ "$env" = "$ENV" ] && [ -n "$FW_REBUILD" ]; then
-    hs_fw_cache_key "$env" || rc=$?
-  elif hs_fw_cache_lookup "$env"; then
+  if hs_fw_cache_lookup "$env"; then
     hs_fw_stage_image "$HS_FW_ENTRY" "$env" "$HS_FW_KEY"
     cp "$HS_FW_IMAGE/build.log" "$log"
     if [ -f "$HS_FW_IMAGE/envdump.txt" ]; then
@@ -327,7 +297,7 @@ obtain_image() {
   build_image "$env" "$log"
   IMAGE_DIR=$(hs_fw_build_dir)/$env
   IMAGE_SOURCE=built
-  if [ "$rc" != 3 ] && hs_fw_cache_store "$env" "$IMAGE_DIR" "$log" "$dump" "$FW_REBUILD"; then
+  if [ "$rc" != 3 ] && hs_fw_cache_store "$env" "$IMAGE_DIR" "$log" "$dump"; then
     IMAGE_SOURCE=built:$HS_FW_KEY
   fi
 }
@@ -396,9 +366,8 @@ build_and_attest() {
   else
     obtain_image "$ENV" "$PROFILE_ENVDUMP" "$PROFILE_BUILD_LOG"
   fi
-  PROFILE_DIR=$IMAGE_DIR
-  PROFILE_ELF=$PROFILE_DIR/firmware.elf
-  PROFILE_MAP=$PROFILE_DIR/firmware.map
+  PROFILE_ELF=$IMAGE_DIR/firmware.elf
+  PROFILE_MAP=$IMAGE_DIR/firmware.map
   assert_matching_toolchains
 
   local source_sha profile_sha phantasm_sha artifact_dir
@@ -434,97 +403,9 @@ build_and_attest() {
   prune_artifacts "$artifact_dir"
 }
 
-
-capture() {
-  echo "=== $EFFECT [$ENV] board=${HS_TEENSY_PORT:-auto} window=$WINDOW seconds=$SECONDS_ARG deep=${DEEP:-off} extra='$EXTRA'"
-  hs_teensy_flash "$PROFILE_DIR"
-  local connect
-  connect=$(hs_device_absent_budget)
-  [ "$connect" -ge "$CAPTURE_CONNECT_S" ] || connect=$CAPTURE_CONNECT_S
-  STALE_FRAME=$(((connect + STALE_FRAME_MARGIN_S) * SHOW_FRAMES_PER_S))
-  # stderr passes through: a device trap and a peer-held port share an exit code.
-  if ! "$_HS_LOCK_PYTHON" "$_HS_TOOLS_DIR/profile_capture.py" --seconds "$SECONDS_ARG" \
-      --connect-timeout "$connect" --out "$OUT" >/dev/null; then
-    echo "CAPTURE FAILED (device trap, or port held by a peer?): $OUT" >&2
-    return 1
-  fi
-  cat "$PROVENANCE_OUT" >>"$OUT"
-}
-
-RETRY_CACHE=""
-FW_REBUILD=""
-
-# A --elf image is reflashed as is; otherwise the profile image is rebuilt
-# clean and replaces its cache entry.
-prepare_retry() {
-  rm -rf "$(hs_fw_build_dir)/${ENV:?}"
-  RETRY_CACHE=$(mktemp -d "${TMPDIR:-/tmp}/hs-profile-cache.XXXXXX")
-  export CCACHE_DISABLE=1
-  export PLATFORMIO_BUILD_CACHE_DIR="$RETRY_CACHE"
-  FW_REBUILD=1
-}
-
 cleanup() {
-  hs_device_release
   hs_fw_stage_cleanup
   hs_tree_release
-  [ -z "$RETRY_CACHE" ] || rm -rf "$RETRY_CACHE"
-}
-
-verify() {
-  grep -q "=== profile $EFFECT .* ===$" "$OUT" || { echo "BAD/NO HEADER in $OUT"; return 1; }
-  local windows ok configs matching_configs
-  windows=$(grep -c "=== profile .* ===$" "$OUT" || true)
-  ok=$(grep -c "=== profile $EFFECT .* ===$" "$OUT" || true)
-  [ "$windows" = "$ok" ] || { echo "WINDOW NAME MISMATCH ($ok/$windows) — contention?"; return 1; }
-  configs=$(grep -c "^profile harness:" "$OUT" || true)
-  matching_configs=$(grep -c "^profile harness: effect=$EFFECT config=$TAG " "$OUT" || true)
-  [ "$configs" -gt 0 ] || { echo "NO CONFIG TAG in $OUT"; return 1; }
-  [ "$configs" = "$matching_configs" ] || {
-    echo "CONFIG TAG MISMATCH ($matching_configs/$configs expected $TAG)"; return 1;
-  }
-  local provenance profile_sha artifact_profile_elf actual_profile_sha
-  provenance=$(grep -c "^profile provenance: version=1$" "$OUT" || true)
-  [ "$provenance" = 1 ] ||
-    { echo "NO/INVALID PROFILE PROVENANCE ($provenance)"; return 1; }
-  profile_sha=$(sed -n 's/^profile provenance: profile_elf_sha256=//p' "$OUT")
-  artifact_profile_elf=$(sed -n 's/^profile provenance: artifact_profile_elf=//p' "$OUT")
-  [ -n "$profile_sha" ] && [ -f "$artifact_profile_elf" ] ||
-    { echo "MISSING PROFILE ARTIFACT"; return 1; }
-  actual_profile_sha=$(file_sha256 "$artifact_profile_elf")
-  [ "$profile_sha" = "$actual_profile_sha" ] ||
-    { echo "PROFILE ARTIFACT HASH MISMATCH"; return 1; }
-  if [ -n "$PROFILE_PRESET" ]; then
-    grep -q "^Profile preset: $PROFILE_PRESET/" "$OUT" || {
-      echo "PROFILE PRESET MISMATCH (expected $PROFILE_PRESET)"; return 1;
-    }
-  fi
-  if [ -n "$MARKER" ]; then
-    grep -q "$MARKER" "$OUT" || { echo "NO '$MARKER' MARKER — stale build?"; return 1; }
-  fi
-  if [ -n "${HS_PROFILE_EXPECT_SHAPE:-}" ]; then
-    sed -n 's/^Spawning Shape: \([^[:space:]]\{1,\}\).*/\1/p' "$OUT" |
-      grep -Fx -- "$HS_PROFILE_EXPECT_SHAPE" >/dev/null || {
-      echo "PROFILE SHAPE MISMATCH (expected $HS_PROFILE_EXPECT_SHAPE)"; return 1;
-    }
-  fi
-  if [ -n "$MSP_MARKER" ]; then
-    grep -q "$MSP_MARKER" "$OUT" || {
-      echo "NO '$MSP_MARKER' INSTRUMENTATION; stale build?"; return 1;
-    }
-  fi
-  if [ -n "${PC_MARKER:-}" ]; then
-    grep -qx "$PC_MARKER" "$OUT" || {
-      echo "NO '$PC_MARKER' LINE; PC dump missing or cut short"; return 1;
-    }
-  fi
-  # A flash that did not take leaves the previous image running; a freshly
-  # flashed board starts at frame 1.
-  local first
-  first=$(grep -m1 -oE "^f [0-9]+" "$OUT" | awk '{print $2}')
-  [ -n "$first" ] || { echo "NO FRAME LINES in $OUT"; return 1; }
-  [ "$first" -lt "${STALE_FRAME:?}" ] || { echo "STALE IMAGE: first frame $first — the upload did not take"; return 1; }
-  return 0
 }
 
 # Each image's key and cache state; touches no lock, build or board.
@@ -559,48 +440,7 @@ if [ "$MODE" = dry-run ]; then
   dry_run
   exit
 fi
-if [ "$MODE" = capture ]; then
-  echo 'Standalone captures are historical. Use profile_one.sh for full Phantasm profiling.' >&2
-  exit 2
-fi
-
-# Armed before the claim (release is a no-op without a token); INT/TERM exit
-# and leave the release to the EXIT trap.
 hs_exit_traps cleanup
-
-# ETA covers a clean rebuild, capture, and one retry.
 acquire_tree_lock "$((SECONDS_ARG * 2 + 900))" || exit $?
-
-if [ "$MODE" = build-only ]; then
-  build_and_attest
-  sed -n 's/^profile provenance: \(artifact_profile_elf\|profile_image\)=/\1 /p' "$PROVENANCE_OUT"
-  exit 0
-fi
-
 build_and_attest
-hs_device_acquire "$EFFECT" "$ENV" $((SECONDS_ARG * 2 + 900)) || exit $?
-
-capture
-if ! verify; then
-  echo ">>> verify failed; retrying capture"
-  if [ -z "$PREBUILT" ]; then
-    prepare_retry
-    build_and_attest
-  fi
-  capture
-  verify || { echo "FAILED after retry: $OUT"; exit 1; }
-fi
-NWIN=$(grep -c "=== profile $EFFECT " "$OUT")
-# grep -c prints 0 and exits 1 on no match; a `||` fallback would append.
-NMARK="n/a"
-if [ -n "$MARKER" ]; then
-  NMARK=$(grep -c "$MARKER" "$OUT" || true)
-fi
-echo "OK $OUT: $NWIN windows, markers($MARKER)=$NMARK"
-if [ -n "$PC_SUFFIX" ]; then
-  PC_REPORT=${STEM}_report.txt
-  "$_HS_LOCK_PYTHON" "$_HS_TOOLS_DIR/pc_profile.py" "$OUT" >"$PC_REPORT" ||
-    { echo "PC REPORT FAILED: $PC_REPORT"; exit 1; }
-  echo "PC report: $PC_REPORT"
-  sed -n '3,30p' "$PC_REPORT"
-fi
+sed -n 's/^profile provenance: \(artifact_profile_elf\|profile_image\)=/\1 /p' "$PROVENANCE_OUT"
