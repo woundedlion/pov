@@ -1,0 +1,59 @@
+# Phantasm layout learning campaigns
+
+Use `tools/layout_campaign.py` from a checkout whose linker inputs and playlist match the measured full-image control. All search commands below are offline. The hardware stage uses the locked shipping profiler. Each search writes to a fresh output directory.
+
+## Freeze the control and trace library
+
+Set `$INPUT` to the shipping search input with its measured HEX, manifest, recipe, model and frozen toolchain paths. Set `$DB` to the verified experiment database, `$LIB` to a published trace library and `$CACHE` to a writable feature cache. The control must include a healthy full sweep for every effect. Supply `--control-dir` when several full sweeps share the same HEX.
+
+```bash
+campaign=(python tools/layout_campaign.py --input "$INPUT" --db "$DB"
+  --traces "$LIB/traces_index.json" --trace-cache "$LIB/compact"
+  --trace-elf "$LIB/inputs/firmware.elf" --trace-manifest "$LIB/inputs/manifest.json"
+  --cache "$CACHE" --workers 3)
+"${campaign[@]}" --output-dir "$RUN/baseline"
+```
+
+Check `validation.json` for missing control targets. Use `trace_queue.json` with `layout_trace_expand.py` to add missing observed peaks. The search skips untraced targets and rejects proposals whose affected effects lack target coverage. Keep the library fixed when comparing predictions within a round.
+
+## Search and select challengers
+
+```bash
+"${campaign[@]}" --output-dir "$RUN/round1" --seed 379 --max-effects 1 \
+  --scout 192 --adaptive-scout --limit 24 --active 6 --finalists 9 --population 24
+```
+
+- Repeat `--effect NAME` to restrict the target set. With `--max-effects 1`, each initial move affects one traced effect. Joint search can still combine these moves.
+- `--scout-parts 2` uses two long samples. `--adaptive-scout` overrides the partition count. It splits the same run budget between an initial pass and a central sample for promising or disputed candidates. Small pools and short windows use fixed sampling. The limit counts exact target replays per effect.
+- `--active N` exports up to N distinct placements per effect after all-window checks. The first five choices use demand, mixed fetch, corrected gain, prediction disagreement and random exploration. The sixth uses the pairwise model. Each policy picks from the remaining candidates. Experiment recipes may have nonpositive predicted gains. Keep them separate from the positive-gain shortlist.
+- `--population N` budgets additional distinct joint trials across generations. The solver recombines parents, mutates groups, keeps feasible intermediate steps and reserves every fifth proposal for a random restart when available. Every child receives ordered replay before selection. Inspect the `joint` entries in `portfolio.json` for rejections and source images.
+
+Freeze `hardware.json`, the portfolio, inputs and recipes before linking. The hardware schedule records predictions, physical projections, target frames and board assignments. A measured peak and its target may move in opposite directions. Credit the full gain on the original target, use the worst gain among ties and evaluate the effect's new peak independently.
+
+## Measure and update
+
+Relink each experiment recipe against the same object set. Check the manifest against the recipe placement digest and run the static layout gates. Keep a trusted record of the HEX, playlist and pre-link object digests for each image. Archive its ELF, map, recipe and manifest. Pin the resulting image and expected artifact hashes through the shipping profiler. Use one checkout per board at the same revision. Follow each serial's job order, matching its physical port at capture time. For example, with the pinned profile environment set for one job, run
+
+```bash
+HS_PROFILE_TREE="$TREE" HS_TEENSY_PORT="$PORT" HS_PROFILE_OUT="$TRIAL/$EFFECT.log" \
+  bash tools/profile_one.sh --segment 0 "$EFFECT" 430 > "$TRIAL/$EFFECT.run.log" 2>&1
+```
+
+Check both the board serial and the captured HEX. Keep every complete result including regressions. Import the focused logs with their original filenames and receipts. Repeat the scan, records and audit options for all members of one frozen batch.
+
+```bash
+"${campaign[@]}" --output-dir "$RUN/audit1" --scan "$A/$EA.log" --records "$A/record.json" \
+  --scan "$B/$EB.log" --records "$B/record.json" --audit-hex "$HA" --audit-hex "$HB"
+"${campaign[@]}" --output-dir "$RUN/round2" --seed 409 --scout 192 --adaptive-scout \
+  --limit 24 --active 6 --population 24 --parent "$A" --parent "$B"
+```
+
+The next search refits from the verified database and excludes previously measured target placements. Each parent directory must contain the measured sibling's `recipe.json`, `firmware.hex` and `manifest.json`. Evolution can reuse independent edits only when the measured peak and target improved safely on every matched observation. Combined images require fresh hardware evaluation.
+
+## Read the evidence
+
+`ranking.json` counts unique local target placements by effect. The campaign goal is 200 across at least 20 effects. Local means at most 5% of section spans changed. The preference model compares the same effect and frame on the same board with matching mode and predecessor. Repeats share a placement and each effect has equal weight. Scores are ordinal. The ranking test holds out the audited images together and excludes aliases of their physical placements. With no explicit holdout the comparison is diagnostic.
+
+Set `--batch` to the number of placements a selector can buy per comparison group. Regret is the best eligible target gain available minus the best eligible gain selected, with zero credit for failures. Compare selectors on the same slots and record elapsed board time separately. The gate assumes equal slot cost. It requires 20 winning groups across 10 effects, 20% lower mean regret than the best simple selector, a positive lower bootstrap bound across effects and no increase in allowance failures. This gate does not enable automatic timing correction.
+
+`repeats.json` lists borderline trials and alternating control and candidate capture orders. Preserve the exact board, lead-in, capture type, segment and frame set. Group jobs for the same full sweep together. Re-import fresh matched logs and pass `--repeat-pairs pairs.json` during audit. The JSON object maps each candidate HEX to a list of `[control_log_sha256, trial_log_sha256]` pairs, even when the trial ran first. The default is three pairs. Median intervals need at least six independent pairs. Original violations remain visible and require review. Focused results cannot qualify a layout. Use the complete paired shipping sweep for acceptance.
