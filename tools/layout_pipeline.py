@@ -1161,7 +1161,7 @@ def _default_measure_workload(
     roster: Sequence[str],
     run_order: int = 2,
 ) -> tuple[lq.HardwareRun, ...]:
-    """Capture one pinned-image workload slot on a real Teensy via `profile_one.sh`."""
+    """Capture a pinned-image workload and its required entry slot via `profile_one.sh`."""
     image_dir = state_dir / "relinks" / finalist.candidate_id / "image"
     if not (image_dir / "firmware.hex").is_file():
         raise RuntimeError(f"missing relinked image for {finalist.candidate_id} at {image_dir}")
@@ -1184,14 +1184,15 @@ def _default_measure_workload(
         HS_PROFILE_EXPECTED_ELF=_file_sha256(image_dir / "firmware.elf"),
         HS_PROFILE_EXPECTED_MAP=_file_sha256(image_dir / "firmware.map"),
     )
+    entry_slot = lq.entry_slot_for_workload(workload, roster)
     cmd = [
         "bash",
         "tools/profile_one.sh",
         "--slots",
-        "1",
+        "1" if entry_slot == workload.slot_index else "2",
         "--segment",
         str(workload.segment),
-        workload.effect,
+        roster[entry_slot],
     ]
     with run_log.open("wb") as receipt:
         subprocess.run(cmd, cwd=str(repo_root), env=env, stdout=receipt, stderr=subprocess.STDOUT, check=True)
@@ -3097,6 +3098,7 @@ def _run_pipeline_pass(
         verified_finalists.clear()
 
     # Stage 6: device_select (checkpointed per finalist/workload capture + persistent ledger)
+    measurer_id = "hook" if active_hooks.measure_workload_fn is not None else "profile_one_with_predecessor"
     stage_inputs_unchanged(
         "device_select",
         lc.digest(
@@ -3109,6 +3111,7 @@ def _run_pipeline_pass(
                 "image": image_digest,
                 "ports": list(config.ports),
                 "budget_minutes": config.device_budget_minutes,
+                "measurer": measurer_id,
             }
         ),
     )
@@ -3170,7 +3173,6 @@ def _run_pipeline_pass(
 
         measure_seq = 0
         control_ids = _control_identity(control_runs)
-        measurer_id = "hook" if active_hooks.measure_workload_fn is not None else "profile_one"
 
         def checkpointed_provider(
             finalist: lq.ShortlistFinalist,

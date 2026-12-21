@@ -1554,6 +1554,7 @@ class LayoutPipelineTests(unittest.TestCase):
             required_predecessor="boot",
         )
         seen_env: dict[str, str] = {}
+        seen_commands: list[list[str]] = []
         fake_hw_run = lq.HardwareRun(
             source_sha=self.ref_image.source_commit,
             hex_sha256=finalist.hex_sha256,
@@ -1564,6 +1565,7 @@ class LayoutPipelineTests(unittest.TestCase):
 
         def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
             seen_env.update(kwargs.get("env", {}))
+            seen_commands.append(cmd)
             return subprocess.CompletedProcess(cmd, 0)
 
         with (
@@ -1579,11 +1581,25 @@ class LayoutPipelineTests(unittest.TestCase):
                 repo_root=TOOLS.parent,
                 roster=("ForkFest", "AshCloud"),
             )
+            lp._default_measure_workload(
+                finalist,
+                replace(workload, workload_id="AshCloud:s1", effect="AshCloud", slot_index=1,
+                        required_predecessor="ForkFest"),
+                ba,
+                state_dir,
+                port="COM3",
+                repo_root=TOOLS.parent,
+                roster=("ForkFest", "AshCloud"),
+            )
 
         self.assertEqual(len(runs), 1)
         self.assertEqual(seen_env["HS_TEENSY_PORT"], "COM3")
         self.assertEqual(seen_env["HS_PROFILE_EXPECTED_HEX"], finalist.hex_sha256)
         self.assertIn("cand-01", seen_env["HS_PROFILE_PINNED_IMAGE"])
+        self.assertEqual([cmd[2:] for cmd in seen_commands], [
+            ["--slots", "1", "--segment", "0", "ForkFest"],
+            ["--slots", "2", "--segment", "0", "ForkFest"],
+        ])
 
     def _unvalidated_trace_hooks(self, calls: dict[str, int]) -> tuple[Any, Any]:
         """Return a Unicorn-like trace hook and a render-hash probe hook that count their calls."""
