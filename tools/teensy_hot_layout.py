@@ -37,9 +37,7 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
             recipe = json.load(handle)
         _expected_placement = recipe.get("placement_sha256")
         # A negative group size puts the stub island after its callers.
-        group_bytes = recipe.get("stub_group_bytes", 2_031_616)
-        if type(group_bytes) is not int or not 1 <= group_bytes <= 2_031_616:
-            raise hot_layout.LayoutError("invalid stub_group_bytes")
+        group_bytes = hot_layout.stub_group_bytes(recipe)
         env.Append(HS_HOT_LAYOUT_FINAL_FLAGS=[f"-Wl,--stub-group-size=-{group_bytes}"])
 
     def _toolchain(env):

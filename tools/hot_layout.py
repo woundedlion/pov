@@ -104,6 +104,9 @@ COLUMN_CALLEES = {
 #: Most planning passes before the plan with fewest lines over the bound wins.
 PLAN_ROUNDS = 32
 
+#: Default and maximum linker stub group size in bytes.
+STUB_GROUP_BYTES = 2_031_616
+
 #: File name of the generated hot fragment that tools/phantasm.ld INCLUDEs.
 FRAGMENT_NAME = "phantasm_hot_layout.ld"
 #: File name of the generated warm fragment, written beside the hot fragment.
@@ -1461,6 +1464,16 @@ def layout_bounds(program, zones, alignments, start, probe_inter, cold_offset=No
                   if cold_offset is None else warm_end + cold_offset)
     cold_end = planned_end(program, zones["cold"], alignments, cold_start)
     return warm_end, cold_start, cold_end
+
+
+def stub_group_bytes(recipe, spec=None) -> int:
+    """Resolve the linker stub group size, including any search override."""
+    group = recipe.get("stub_group_bytes", STUB_GROUP_BYTES)
+    if spec is not None:
+        group = spec.get("stub_group_bytes", group)
+    if type(group) is not int or not 1 <= group <= STUB_GROUP_BYTES:
+        raise LayoutError("invalid stub_group_bytes")
+    return group
 
 
 def _validate_complete_recipe(recipe):

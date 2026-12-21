@@ -56,6 +56,23 @@ Linker script and memory map
 """
 
 
+class StubGroup(unittest.TestCase):
+    def test_search_overrides_the_recipe_default(self):
+        recipe = {"stub_group_bytes": 1}
+        self.assertEqual(hl.stub_group_bytes({}), hl.STUB_GROUP_BYTES)
+        self.assertEqual(hl.stub_group_bytes(recipe, {}), 1)
+        self.assertEqual(hl.stub_group_bytes(recipe, {"stub_group_bytes": 32}), 32)
+
+    def test_recipe_and_override_require_a_bounded_integer(self):
+        for value in (None, True, 1.0, 0, hl.STUB_GROUP_BYTES + 1):
+            setting = {"stub_group_bytes": value}
+            with self.subTest(value=value):
+                with self.assertRaises(hl.LayoutError):
+                    hl.stub_group_bytes(setting)
+                with self.assertRaises(hl.LayoutError):
+                    hl.stub_group_bytes({}, setting)
+
+
 class ParseMap(unittest.TestCase):
     def setUp(self):
         self.sections, self.symbols = hl.parse_map(MAP_TEXT)

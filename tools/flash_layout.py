@@ -621,9 +621,7 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
     """Emit only candidates whose complete recipe reproduces the isolated move."""
     out = args.output_dir
     recipe = spec["incumbent_recipe"]
-    group_bytes = spec.get("stub_group_bytes", recipe.get("stub_group_bytes", 2_031_616))
-    if type(group_bytes) is not int or not 1 <= group_bytes <= 2_031_616:
-        raise ValueError("invalid stub_group_bytes")
+    group_bytes = hl.stub_group_bytes(recipe, spec)
     selected = []
     minimum = args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0)
     for trial in trials:

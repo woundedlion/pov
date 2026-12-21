@@ -132,8 +132,7 @@ def verified_trials(ref, spec, tools, users, directories, controls, *, minimum=0
     manifest, recipe = spec["manifest"], spec["incumbent_recipe"]
     require(recipe.get("schema") == 1 and recipe.get("departure"), "expected a departure recipe")
     playlist = manifest["playlist"]
-    group = spec.get("stub_group_bytes", recipe.get("stub_group_bytes", 2_031_616))
-    require(type(group) is int and 1 <= group <= 2_031_616, "invalid stub setting")
+    group = hl.stub_group_bytes(recipe, spec)
     expected = lm.placement_from_manifest(manifest)
     rows = []
     for directory in directories:
