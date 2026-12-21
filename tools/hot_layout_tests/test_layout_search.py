@@ -303,6 +303,16 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         with self.assertRaises(at.TraceValidationError):
             at.validate_ordered_trace_against_device(capture, dev_obs, strict=True)
 
+    def test_trace_gzip_is_byte_identical_for_equal_payloads(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "first.json.gz"
+            second = Path(tmp) / "second.json.gz"
+            payload = {"frame": 2}
+            at.write_trace_json(first, payload)
+            at.write_trace_json(second, dict(payload))
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            self.assertEqual(at.read_trace_json(second), payload)
+
     def test_memory_harness_ignores_non_allocated_elf_sections(self) -> None:
         itcm = _pack_thumb16(0x4770, 0xBF00)
         elf = _build_minimal_elf32(

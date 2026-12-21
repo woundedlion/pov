@@ -1949,8 +1949,10 @@ def write_trace_json(path: Path, payload: Mapping[str, Any]) -> None:
     raw = (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
     try:
         if path.suffix.lower() == ".gz":
-            with gzip.open(tmp_path, "wb", compresslevel=5) as handle:
-                handle.write(raw)
+            with tmp_path.open("wb") as handle, gzip.GzipFile(
+                filename="", mode="wb", fileobj=handle, compresslevel=5, mtime=0
+            ) as stream:
+                stream.write(raw)
         else:
             tmp_path.write_bytes(raw)
         tmp_path.replace(path)
