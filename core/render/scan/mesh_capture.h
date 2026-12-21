@@ -688,24 +688,23 @@ HS_HOT_INLINE inline uint16_t vertex_column(const math::Vector &p,
 #if HS_ENABLE_TEST_HOOKS
 /** @brief Host work counts for moving mesh capture. */
 struct MeshCaptureCounters {
-  size_t deformations = 0;   ///< Deformation scans that classified faces.
-  size_t vertices = 0;       ///< Moving vertices admitted by the segment clip.
-  size_t evaluations = 0;    ///< Vertex callback evaluations.
-  size_t captures = 0;       ///< Vertex capture solves.
-  size_t shared_faces = 0;   ///< Moving faces scanned once in the shared pass.
-  size_t seam_faces = 0;     ///< Seam-face copies in the arms' shared passes.
-  size_t cross_faces = 0;    ///< Faces drawn in copies of their own per arm.
-  size_t polar_faces = 0;    ///< Faces reaching a pole.
-  size_t swept_faces = 0;    ///< Polar faces swept column pair by column pair.
-  size_t sweep_columns = 0;  ///< Column pairs those sweeps scanned.
-  size_t sweep_rows = 0;     ///< Rows those column pairs scanned, per arm.
-  size_t sweep_tests = 0;    ///< Column pairs the sweeps tested.
-  size_t sweep_pixels = 0;   ///< Probes of those rows within a pixel of a face.
-  size_t sweep_probes = 0;   ///< Probes those sweeps made.
-  size_t face_copies = 0;    ///< Faces scanned alone.
-  size_t split_vertices = 0; ///< Vertices a face copy draws twice.
-  size_t scans = 0;          ///< Mesh scan invocations.
-  size_t face_setups = 0;    ///< Faces those scans constructed.
+  size_t deformations = 0;  ///< Deformation scans that classified faces.
+  size_t vertices = 0;      ///< Moving vertices admitted by the segment clip.
+  size_t evaluations = 0;   ///< Vertex callback evaluations.
+  size_t captures = 0;      ///< Vertex capture solves.
+  size_t shared_faces = 0;  ///< Moving faces scanned once in the shared pass.
+  size_t seam_faces = 0;    ///< Seam-face copies in the arms' shared passes.
+  size_t cross_faces = 0;   ///< Faces drawn in copies of their own per arm.
+  size_t polar_faces = 0;   ///< Faces reaching a pole.
+  size_t swept_faces = 0;   ///< Polar faces swept column pair by column pair.
+  size_t sweep_columns = 0; ///< Column pairs those sweeps scanned.
+  size_t sweep_rows = 0;    ///< Rows those column pairs scanned, per arm.
+  size_t sweep_tests = 0;   ///< Column pairs the sweeps tested.
+  size_t sweep_pixels = 0;  ///< Probes of those rows within a pixel of a face.
+  size_t sweep_probes = 0;  ///< Probes those sweeps made.
+  size_t face_copies = 0;   ///< Faces scanned alone.
+  size_t scans = 0;         ///< Mesh scan invocations.
+  size_t face_setups = 0;   ///< Faces those scans constructed.
 };
 /** @brief Instrumentation for the current mesh measurement. */
 inline MeshCaptureCounters mesh_capture_counters;

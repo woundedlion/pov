@@ -49,7 +49,6 @@ inline void measure_mesh_capture_work() {
       add(total.polar_faces, peak.polar_faces, work.polar_faces);
       add(total.swept_faces, peak.swept_faces, work.swept_faces);
       add(total.face_copies, peak.face_copies, work.face_copies);
-      add(total.split_vertices, peak.split_vertices, work.split_vertices);
       add(total.scans, peak.scans, work.scans);
       add(total.face_setups, peak.face_setups, work.face_setups);
       HS_SCAN_METRIC(add(pixels, pixel_peak, hs::g_scan_metrics.pixels_tested));
@@ -59,8 +58,7 @@ inline void measure_mesh_capture_work() {
         "  [capture work %s] frames=%d, total/peak per frame:\n"
         "    moving vertices %zu/%zu evaluations %zu/%zu captures %zu/%zu\n"
         "    shared faces %zu/%zu seam copies %zu/%zu cross %zu/%zu polar "
-        "%zu/%zu (swept %zu/%zu) face copies %zu/%zu split vertices "
-        "%zu/%zu\n"
+        "%zu/%zu (swept %zu/%zu) face copies %zu/%zu\n"
         "    scans %zu/%zu face setups %zu/%zu pixels tested %zu/%zu "
         "shaded %zu\n",
         name, measured, total.vertices, peak.vertices, total.evaluations,
@@ -68,9 +66,8 @@ inline void measure_mesh_capture_work() {
         peak.shared_faces, total.seam_faces, peak.seam_faces, total.cross_faces,
         peak.cross_faces, total.polar_faces, peak.polar_faces,
         total.swept_faces, peak.swept_faces, total.face_copies,
-        peak.face_copies, total.split_vertices, peak.split_vertices,
-        total.scans, peak.scans, total.face_setups, peak.face_setups, pixels,
-        pixel_peak, shaded);
+        peak.face_copies, total.scans, peak.scans, total.face_setups,
+        peak.face_setups, pixels, pixel_peak, shaded);
   };
   for (const uint8_t node :
        {ConwayGraph::TRUNCATED_ICOSIDODECAHEDRON,

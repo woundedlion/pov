@@ -436,13 +436,9 @@ HS_HOT_FLASH_MEMBER void scan_copy(const SweptMesh &d,
  * @param tables Scan tables.
  * @param face Face index.
  * @param arm The arm, 0 or 1.
- * @details The face's vertices on the arm stand at their own times. Each
- * run of vertices on the other arm continues the times of the edges that
- * cross into it: its first half from the vertex before the run, its second
- * from the vertex after, so the two meet at an edge on the other arm, which
- * the copy's window leaves out. A one-vertex run whose two continuations
- * part draws twice, once for each edge. A face with no vertex on the arm
- * continues its times across the boundary nearer its middle.
+ * @details A cross face spans less than one arm, so all vertex times can
+ * unwrap from any vertex on the target arm. A face without such a vertex
+ * continues across the boundary nearer its middle.
  */
 HS_HOT_FLASH_MEMBER void draw_arm_copy(const SweptMesh &d,
                                        const FaceTables &tables, size_t face,
@@ -452,10 +448,9 @@ HS_HOT_FLASH_MEMBER void draw_arm_copy(const SweptMesh &d,
   const uint16_t *indices =
       mesh.get_faces_data() + mesh.get_face_offsets_data()[face];
   ScratchScope scope(d.scratch);
-  // A vertex draws at most twice, once for each of its edges.
-  math::Vector *vertices = d.scratch.allocate_n<math::Vector>(2 * count);
-  uint16_t *order = d.scratch.allocate_n<uint16_t>(2 * count);
-  float *times = d.scratch.allocate_n<float>(2 * count);
+  math::Vector *vertices = d.scratch.allocate_n<math::Vector>(count);
+  uint16_t *order = d.scratch.allocate_n<uint16_t>(count);
+  float *times = d.scratch.allocate_n<float>(count);
   const auto on_arm = [&](size_t k) HS_HOT_INLINE {
     return tables.state[indices[k]].arm1() == (arm == 1);
   };
@@ -466,82 +461,38 @@ HS_HOT_FLASH_MEMBER void draw_arm_copy(const SweptMesh &d,
     const float t = turns(k);
     return t - floorf(t);
   };
-  // Time at vertex k continued from vertex j across their edge.
-  const auto continued = [&](size_t j, float time, size_t k) HS_HOT_INLINE {
-    const float delta = turns(k) - turns(j);
-    return time + delta - 2.0f * roundf(delta * 0.5f);
-  };
-  size_t first = count;
-  for (size_t k = 0; k < count && first == count; ++k)
-    if (on_arm(k))
-      first = k;
-  size_t n = 0;
-  const auto emit = [&](size_t k, float time) HS_HOT_INLINE {
-    order[n] = static_cast<uint16_t>(k);
-    times[n++] = time;
-  };
+  size_t first = 0;
+  while (first < count && !on_arm(first))
+    ++first;
+
   if (first == count) {
     float middle = 0.0f;
     for (size_t k = 0; k < count; ++k)
       middle += own(k);
     const float shift = middle < 0.5f * count ? 1.0f : -1.0f;
-    for (size_t k = 0; k < count; ++k)
-      emit(k, own(k) + shift);
+    for (size_t k = 0; k < count; ++k) {
+      order[k] = indices[k];
+      times[k] = own(k) + shift;
+    }
+  } else {
+    const float anchor_turns = turns(first);
+    const float anchor_time = own(first);
+    for (size_t step = 0; step < count; ++step) {
+      const size_t k = (first + step) % count;
+      const float delta = turns(k) - anchor_turns;
+      order[step] = indices[k];
+      times[step] = anchor_time + delta - 2.0f * roundf(delta * 0.5f);
+    }
   }
-  for (size_t step = 0; first < count && step < count;) {
-    const size_t k = (first + step) % count;
-    if (on_arm(k)) {
-      emit(k, own(k));
-      ++step;
-      continue;
-    }
-    size_t length = 0;
-    while (!on_arm((k + length) % count))
-      ++length;
-    const auto run = [&](size_t r) HS_HOT_INLINE { return (k + r) % count; };
-    const size_t before = (k + count - 1) % count;
-    const size_t after = run(length);
-    const size_t forward_count = (length + 1) / 2;
-    const size_t backward_count = length - forward_count;
-    float time = own(before);
-    size_t previous = before;
-    for (size_t r = 0; r < forward_count; ++r) {
-      time = continued(previous, time, run(r));
-      emit(run(r), time);
-      previous = run(r);
-    }
-    const size_t start = n;
-    n += backward_count;
-    float back = own(after);
-    size_t next = after;
-    for (size_t r = length; r-- > length - backward_count;) {
-      back = continued(next, back, run(r));
-      order[start + r - (length - backward_count)] =
-          static_cast<uint16_t>(run(r));
-      times[start + r - (length - backward_count)] = back;
-      next = run(r);
-    }
-    if (length == 1) {
-      back = continued(after, own(after), k);
-      if (fabsf(back - time) > 0.5f) {
-        emit(k, back);
-#if HS_ENABLE_TEST_HOOKS
-        ++mesh_capture_counters.split_vertices;
-#endif
-      }
-    }
-    step += length;
-  }
-  uint16_t *identity = d.scratch.allocate_n<uint16_t>(n);
+  uint16_t *identity = d.scratch.allocate_n<uint16_t>(count);
   {
     HS_PROFILE(mesh_copy_capture);
-    for (size_t m = 0; m < n; ++m) {
-      order[m] = indices[order[m]];
-      vertices[m] = vertex_at(d, tables, order[m], times[m]);
-      identity[m] = static_cast<uint16_t>(m);
+    for (size_t k = 0; k < count; ++k) {
+      vertices[k] = vertex_at(d, tables, order[k], times[k]);
+      identity[k] = static_cast<uint16_t>(k);
     }
   }
-  const Scan::FaceArmCopy copy{face, vertices, identity, order, n};
+  const Scan::FaceArmCopy copy{face, vertices, identity, order, count};
   scan_copy(d, copy, arm);
 }
 
