@@ -298,6 +298,24 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         with self.assertRaises(at.TraceValidationError):
             at.validate_ordered_trace_against_device(capture, dev_obs, strict=True)
 
+    def test_device_validation_excludes_windows_without_checks(self) -> None:
+        trace = _make_validated_trace("ForkFest", (lr.ByteRun("section", 0, 2),))
+        trace = replace(
+            trace, windows=(*trace.windows, replace(trace.windows[0], frame=3))
+        )
+        for frames in ({2: {"render_hash": "a" * 64}},
+                       {2: {"render_hash": "a" * 64}, 3: {"anchor_us": 12_000.0}}):
+            with self.subTest(frames=frames):
+                obs = {"frames": frames}
+                kwargs = {"recorded_render_hashes": {2: "a" * 64}}
+                result = at.validate_ordered_trace_against_device(trace, obs, **kwargs)
+                self.assertTrue(result.trace.device_validated)
+                self.assertEqual(tuple(win.frame for win in result.trace.windows), (2,))
+                self.assertEqual(result.divergent_windows, (3,))
+                self.assertEqual(result.reasons, ("frame 3: no device check",))
+                with self.assertRaisesRegex(at.TraceValidationError, "frame 3: no device check"):
+                    at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
+
     def test_debug_monitor_importer_decodes_shipping_pcs_and_checks_sha256(self) -> None:
         elf_blob, manifest = self._build_shipping_fixture()
         trace = at.ingest_debug_monitor_trace(

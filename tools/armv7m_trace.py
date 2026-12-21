@@ -1722,21 +1722,20 @@ def validate_ordered_trace_against_device(
     divergent_frames: set[int] = set()
     cf_ok_global = True
     render_ok_global = True
-    has_cf_check = False
-    has_render_check = False
+    has_workload_check = any(
+        value is not None for value in (obs.branch_counts, obs.block_counts, obs.render_hash)
+    )
+    unchecked: set[int] = set()
 
     if obs.branch_counts is not None:
-        has_cf_check = True
         if dict(obs.branch_counts) != rec_branches:
             cf_ok_global = False
             reasons.append("workload branch_counts diverged from device")
     if obs.block_counts is not None:
-        has_cf_check = True
         if dict(obs.block_counts) != rec_blocks:
             cf_ok_global = False
             reasons.append("workload block_counts diverged from device")
     if obs.render_hash is not None:
-        has_render_check = True
         candidate_hash = workload_render
         if candidate_hash is None and len(rec_renders) == 1:
             candidate_hash = next(iter(rec_renders.values()))
@@ -1750,9 +1749,10 @@ def validate_ordered_trace_against_device(
         win_cf_ok = cf_ok_global
         win_render_ok = render_ok_global
         anchor_us = win.anchor_us
+        has_frame_check = False
 
         if obs.frame_draw_counts is not None and f_num in obs.frame_draw_counts:
-            has_cf_check = True
+            has_frame_check = True
             if rec_draws.get(f_num) != int(obs.frame_draw_counts[f_num]):
                 win_cf_ok = False
                 reasons.append(f"frame {f_num}: draw/step count diverged from device")
@@ -1763,25 +1763,25 @@ def validate_ordered_trace_against_device(
                 anchor_us = float(f_obs.anchor_us)
             f_rec = frame_by_num.get(f_num)
             if f_obs.branch_counts is not None:
-                has_cf_check = True
+                has_frame_check = True
                 cmp_branches = f_rec.branch_counts if f_rec is not None else rec_branches
                 if dict(f_obs.branch_counts) != dict(cmp_branches):
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: branch_counts diverged from device")
             if f_obs.block_counts is not None:
-                has_cf_check = True
+                has_frame_check = True
                 cmp_blocks = f_rec.block_counts if f_rec is not None else rec_blocks
                 if dict(f_obs.block_counts) != dict(cmp_blocks):
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: block_counts diverged from device")
             if f_obs.step_count is not None:
-                has_cf_check = True
+                has_frame_check = True
                 cmp_steps = f_rec.step_count if f_rec is not None else rec_draws.get(f_num)
                 if cmp_steps != f_obs.step_count:
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: step_count diverged from device")
             if f_obs.render_hash is not None:
-                has_render_check = True
+                has_frame_check = True
                 cmp_hash = (
                     f_rec.render_hash
                     if (f_rec is not None and f_rec.render_hash is not None)
@@ -1791,6 +1791,8 @@ def validate_ordered_trace_against_device(
                     win_render_ok = False
                     reasons.append(f"frame {f_num}: render_hash diverged from device")
 
+        if not (has_workload_check or has_frame_check):
+            unchecked.add(f_num)
         if not (win_cf_ok and win_render_ok):
             divergent_frames.add(f_num)
         else:
@@ -1803,6 +1805,12 @@ def validate_ordered_trace_against_device(
                 )
             )
 
+    has_device_check = has_workload_check or any(win.frame not in unchecked for win in trace.windows)
+    if has_device_check and unchecked:
+        divergent_frames.update(unchecked)
+        reasons.extend(f"frame {frame}: no device check" for frame in sorted(unchecked))
+        kept = [win for win in kept if win.frame not in unchecked]
+
     divergent_sorted = tuple(sorted(divergent_frames))
     if strict and (divergent_sorted or not cf_ok_global or not render_ok_global):
         raise TraceValidationError(
@@ -1812,7 +1820,7 @@ def validate_ordered_trace_against_device(
 
     # Timing-only observations (anchor_us without control-flow or render checks)
     # cannot claim §4 device validation; attach anchors but keep hypothetical.
-    if not (has_cf_check or has_render_check):
+    if not has_device_check:
         if strict:
             raise TraceValidationError(
                 "device observation contains neither control-flow counts nor render_hash",
