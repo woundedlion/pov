@@ -1290,6 +1290,14 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(rec3["status"], "retain_incumbent")
         self.assertTrue(rec3["rejected_reuse"])
 
+    def test_cli_reports_missing_or_malformed_elite_recipe(self) -> None:
+        recipe = self.tmp / "elite.json"
+        for expected in (lp.EXIT_FAILED, lp.EXIT_USAGE):
+            with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
+                self.assertEqual(lp.main(["--elite-recipe", str(recipe)]), expected)
+            self.assertEqual(len(stderr.getvalue().splitlines()), 1)
+            recipe.write_text("{", encoding="utf-8")
+
     def test_cli_status_and_dry_run_modes(self) -> None:
         state_dir = self.tmp / "opt" / "dryrun"
         hooks, counts = self._build_hooks()

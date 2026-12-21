@@ -3685,10 +3685,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    config = PipelineConfig(
+def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
+    return PipelineConfig(
         repo_root=args.repo_root.resolve(),
         state_dir=args.state_dir,
         model_path=args.model,
@@ -3736,7 +3734,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         rebuild=tuple(args.rebuild),
         max_capture_age_days=float(args.capture_max_age_days),
     )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
     try:
+        config = _pipeline_config(args)
         outcome = run_pipeline(config)
         return outcome.exit_code
     except (ValueError, TypeError, KeyError, at.TraceValidationError) as exc:
