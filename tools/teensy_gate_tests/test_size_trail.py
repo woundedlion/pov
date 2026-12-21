@@ -494,7 +494,7 @@ class Backfill(unittest.TestCase):
         self.assertEqual([row.sha for row in rows], [SHA])
 
     def test_backfill_clears_inherited_build_overrides(self):
-        overrides = {key: "override" for key in tst.PLATFORMIO_BUILD_OVERRIDES}
+        overrides = {key: "override" for key in tst.BUILD_OVERRIDES}
 
         def check_env(env):
             self.assertTrue(overrides.keys().isdisjoint(env))
@@ -658,6 +658,7 @@ class RecordInputs(unittest.TestCase):
             self.assertIsNotNone(match, name)
             overrides.update(match.group(1).split())
         self.assertEqual(overrides, set(tst.PLATFORMIO_BUILD_OVERRIDES))
+        self.assertEqual(overrides | {"HS_HOT_LAYOUT_RECIPE"}, set(tst.BUILD_OVERRIDES))
 
     def test_roster_parser_edit_changes_build_input_tree(self):
         with tempfile.TemporaryDirectory() as directory, \

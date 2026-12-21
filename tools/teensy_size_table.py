@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         cmd += ["-e", env]
     build_tree = None
     if record_trail:
-        override = next((key for key in teensy_size_trail.PLATFORMIO_BUILD_OVERRIDES
+        override = next((key for key in teensy_size_trail.BUILD_OVERRIDES
                          if os.environ.get(key)), None)
         if override:
             print(f"[size-trail] {override} overrides build inputs; recording skipped.",

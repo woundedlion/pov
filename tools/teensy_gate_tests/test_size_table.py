@@ -147,7 +147,7 @@ class Main(unittest.TestCase):
                 self.assertEqual(events, expected)
 
     def test_build_overrides_build_without_recording(self):
-        for variable in tst.teensy_size_trail.PLATFORMIO_BUILD_OVERRIDES:
+        for variable in tst.teensy_size_trail.BUILD_OVERRIDES:
             with self.subTest(variable=variable):
                 errors = io.StringIO()
                 with mock.patch.dict(tst.os.environ, {variable: "override"}, clear=True), \

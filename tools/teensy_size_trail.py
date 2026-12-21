@@ -81,6 +81,7 @@ PLATFORMIO_BUILD_OVERRIDES = (
     "PLATFORMIO_LIB_DIR",
     "PLATFORMIO_BOARDS_DIR",
 )
+BUILD_OVERRIDES = PLATFORMIO_BUILD_OVERRIDES + ("HS_HOT_LAYOUT_RECIPE",)
 
 ELF_NAME = "firmware.elf"
 BUILD_INPUTS = (
@@ -583,7 +584,7 @@ def cmd_backfill(args) -> int:
     envs = tuple(args.env) if args.env else default_environments()
     build_dir = (Path(args.build_dir) if args.build_dir else worktree / ".pio" / "build").resolve()
     build_env = dict(os.environ, PLATFORMIO_BUILD_DIR=str(build_dir))
-    for variable in PLATFORMIO_BUILD_OVERRIDES:
+    for variable in BUILD_OVERRIDES:
         build_env.pop(variable, None)
 
     try:
