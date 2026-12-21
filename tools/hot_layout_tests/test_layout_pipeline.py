@@ -1060,6 +1060,27 @@ class LayoutPipelineTests(unittest.TestCase):
         rec = json.loads(second.recommendation_path.read_text(encoding="utf-8"))
         self.assertEqual(rec["qualification_source"], self.commit_sha)
 
+    def test_dry_run_preserves_completed_hardware_stages_and_recommendation(self) -> None:
+        state_dir = self.tmp / "opt" / "dry_after_done"
+        hooks, counts = self._build_hooks()
+        cfg = self._full_config(state_dir)
+        completed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(completed.status, "done")
+        recommendation = completed.recommendation_path.read_bytes()
+        checkpoint = json.loads(completed.checkpoint_path.read_bytes())
+        completed_counts = dict(counts)
+
+        dry = lp.run_pipeline(replace(cfg, dry_run=True), hooks=hooks, stream=io.StringIO())
+        self.assertEqual(dry.status, "dry_run_ready")
+        self.assertTrue((state_dir / "schedule.json").is_file())
+        self.assertEqual(dry.recommendation_path.read_bytes(), recommendation)
+        after = json.loads(dry.checkpoint_path.read_bytes())
+        self.assertEqual(after["status"], "done")
+        for stage in ("device_select", "qualify_and_recommend"):
+            self.assertEqual(after["stages"][stage], checkpoint["stages"][stage])
+        self.assertEqual(lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO()).status, "done")
+        self.assertEqual(counts, completed_counts)
+
     def test_changed_search_parameters_rerun_search_and_later_stages_on_resume(self) -> None:
         state_dir = self.tmp / "opt" / "params"
         hooks, _ = self._build_hooks()

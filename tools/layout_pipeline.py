@@ -3114,22 +3114,23 @@ def _run_pipeline_pass(
 
     # Stage 6: device_select (checkpointed per finalist/workload capture + persistent ledger)
     measurer_id = "hook" if active_hooks.measure_workload_fn is not None else "profile_one_with_predecessor"
-    stage_inputs_unchanged(
-        "device_select",
-        lc.digest(
-            {
-                "finalists": [_serialize_finalist(f) for f in verified_finalists],
-                "model": model_digest,
-                "minimum_margin_us": margin,
-                "policy": policy.policy_digest(),
-                "controls": _control_identity(control_runs),
-                "image": image_digest,
-                "ports": list(config.ports),
-                "budget_minutes": config.device_budget_minutes,
-                "measurer": measurer_id,
-            }
-        ),
-    )
+    if not config.dry_run:
+        stage_inputs_unchanged(
+            "device_select",
+            lc.digest(
+                {
+                    "finalists": [_serialize_finalist(f) for f in verified_finalists],
+                    "model": model_digest,
+                    "minimum_margin_us": margin,
+                    "policy": policy.policy_digest(),
+                    "controls": _control_identity(control_runs),
+                    "image": image_digest,
+                    "ports": list(config.ports),
+                    "budget_minutes": config.device_budget_minutes,
+                    "measurer": measurer_id,
+                }
+            ),
+        )
     st6 = checkpoint["stages"]["device_select"]
     if config.dry_run:
         schedule = lq.plan_measurements(
@@ -3160,14 +3161,15 @@ def _run_pipeline_pass(
                 ],
             },
         )
-        st6.update(
-            {
-                "status": "dry_run_ready",
-                "schedule_path": str(schedule_path),
-                "scheduled_count": len(schedule),
-            }
-        )
-        save_cp()
+        if st6.get("status") not in ("in_progress", "done"):
+            st6.update(
+                {
+                    "status": "dry_run_ready",
+                    "schedule_path": str(schedule_path),
+                    "scheduled_count": len(schedule),
+                }
+            )
+            save_cp()
     elif st6.get("status") != "done":
         st6["status"] = "in_progress"
         saved_captures: dict[str, dict[str, Any]] = dict(st6.get("captures", {}))
@@ -3364,20 +3366,21 @@ def _run_pipeline_pass(
     winner_recipe_path: Path | None = None
 
     if config.dry_run:
-        _atomic_write_json(
-            recommendation_path,
-            {
-                "status": "dry_run_ready",
-                "recommend": False,
-                "preserve_baseline": True,
-                "reason": "dry-run staging complete; no boards touched",
-                "verified_finalists": [f.candidate_id for f in verified_finalists],
-                "ports": list(config.ports),
-            },
-        )
-        st7.update({"status": "dry_run_ready", "decision_status": "dry_run_ready"})
-        checkpoint["status"] = "dry_run_ready"
-        save_cp()
+        if st7.get("status") not in ("in_progress", "done"):
+            _atomic_write_json(
+                recommendation_path,
+                {
+                    "status": "dry_run_ready",
+                    "recommend": False,
+                    "preserve_baseline": True,
+                    "reason": "dry-run staging complete; no boards touched",
+                    "verified_finalists": [f.candidate_id for f in verified_finalists],
+                    "ports": list(config.ports),
+                },
+            )
+            st7.update({"status": "dry_run_ready", "decision_status": "dry_run_ready"})
+            checkpoint["status"] = "dry_run_ready"
+            save_cp()
         print(cache.summary(), file=out)
         return PipelineOutcome(
             exit_code=EXIT_OK,
