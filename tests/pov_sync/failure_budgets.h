@@ -205,7 +205,8 @@ inline void test_acquire_ignores_beacon_head() {
       Sim sim(cfg, 4, PPM);
       const int previous =
           (effect_index + cfg.effect_count - 1) % cfg.effect_count;
-      SyncBoardTestAccess::select_boot_effect(sim.boards[0].board, previous);
+      auto &master = sim.boards[0];
+      master.board.seed(Sim::local_now(master, sim.g), true, previous);
       HS_EXPECT_TRUE(boot_join(sim, cfg));
       HS_EXPECT_TRUE(sim.run_until(all_boards_on(effect_index),
                                    double(cfg.revs_per_effect) + 8));

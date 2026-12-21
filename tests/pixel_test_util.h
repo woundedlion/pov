@@ -72,6 +72,16 @@ inline uint16_t max_channel_gap(const Pixel &a, const Pixel &b) {
       {channel_gap(a.r, b.r), channel_gap(a.g, b.g), channel_gap(a.b, b.b)});
 }
 
+/**
+ * @brief Sum of the absolute differences between RGB16 channels.
+ * @param a First pixel.
+ * @param b Second pixel.
+ * @return Sum of the three channel gaps.
+ */
+inline int channel_gap_sum(const Pixel &a, const Pixel &b) {
+  return channel_gap(a.r, b.r) + channel_gap(a.g, b.g) + channel_gap(a.b, b.b);
+}
+
 /** @brief Largest sRGB8 channel gap between two linear RGB16 pixels.
  * @param a First pixel.
  * @param b Second pixel.
@@ -702,14 +712,10 @@ expect_seam_resolved(const char *label, const std::vector<Pixel> &drawn,
     for (int y = 0; y < H; ++y)
       for (int x : {column, column + W / 2}) {
         const size_t i = static_cast<size_t>(y) * W + x;
-        const auto error = [&](const Pixel &a) {
-          return std::abs(int(a.r) - expected[i].r) +
-                 std::abs(int(a.g) - expected[i].g) +
-                 std::abs(int(a.b) - expected[i].b);
-        };
-        drawn_error += error(drawn[i]);
-        held_error += error(held[i]);
-        held_peak = std::max(held_peak, error(held[i]));
+        const int held_gap = channel_gap_sum(held[i], expected[i]);
+        drawn_error += channel_gap_sum(drawn[i], expected[i]);
+        held_error += held_gap;
+        held_peak = std::max(held_peak, held_gap);
       }
   }
   const double ratio = held_error > 0.0 ? drawn_error / held_error : 1.0;

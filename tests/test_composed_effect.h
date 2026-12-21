@@ -146,7 +146,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_palette_rgb_cache_shared_base_endpoints);
   HS_RUN(test_palette_rgb_cache_midpoint_reuse);
   HS_RUN(test_palette_rgb_cache_any_chroma);
-  HS_RUN(test_palette_rgb_cache_q16_compatibility);
+  HS_RUN(test_palette_rgb_cache_blends_hue_tables);
   HS_RUN(test_palette_rgb_midpoint_only_storage);
   HS_RUN(test_palette_rgb_midpoint_only_fallback);
   HS_RUN(test_palette_lab_cache_color_padding);

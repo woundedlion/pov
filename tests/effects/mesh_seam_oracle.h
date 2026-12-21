@@ -40,8 +40,7 @@ struct MeshSeamSteps {
       for (int y = 0; y < height; ++y) {
         const Pixel &p = a[size_t(y) * width + (x + width) % width];
         const Pixel &q = b[size_t(y) * width + (z + width) % width];
-        sum += std::abs(int(p.r) - q.r) + std::abs(int(p.g) - q.g) +
-               std::abs(int(p.b) - q.b);
+        sum += channel_gap_sum(p, q);
       }
       return sum;
     };

@@ -216,6 +216,8 @@ class CommitJobs(unittest.TestCase):
         for relative, expected in (
             ("docs/guide.md", set()),
             ("scripts/engine_catalog.json", set()),
+            ("tests/CMakeLists.txt", {"windows-smoke", "thread-sanitizer"}),
+            ("tests/test_targets.cmake", {"windows-smoke", "thread-sanitizer"}),
             ("tests/test_plot_scan.h", {"windows-smoke", "thread-sanitizer"}),
             ("tests/temporal_oracle.h", {"windows-smoke", "thread-sanitizer"}),
             ("tests/branch_configs.h", {"windows-smoke", "thread-sanitizer"}),

@@ -811,7 +811,10 @@ jobs:
       - *checkout_readonly
       - *setup_python
       - name: Install Python test dependencies
-        run: pip install --require-hashes -r requirements/numpy.txt -r requirements/ruff.txt -r requirements/shellcheck.txt
+        run: >-
+          pip install --require-hashes
+          -r requirements/numpy.txt -r requirements/ortools.txt
+          -r requirements/ruff.txt -r requirements/shellcheck.txt
       - *install_pinned_cmake
       - name: Load build pins
         id: pins
@@ -821,6 +824,14 @@ jobs:
           node-version: ${{ steps.pins.outputs.node }}
       - name: Run all Python suites; check routed candidates and PCB metadata
         run: bash tools/ci/python_tests.sh
+      - name: Build and test the native layout backend
+        shell: bash
+        run: |
+          export HS_LAYOUT_NATIVE="$RUNNER_TEMP/layout_native.so"
+          python tools/layout_native.py --build "$HS_LAYOUT_NATIVE"
+          for file in test_layout_native.py test_layout_fetch_native.py test_layout_fetch.py test_layout_branches.py test_layout_neighborhood.py; do
+            python tools/run_python_tests.py --suite tools/hot_layout_tests --only "$file"
+          done
 
   teensy-size:
     name: Teensy 4 firmware (build + size + layout)

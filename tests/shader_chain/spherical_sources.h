@@ -1519,26 +1519,58 @@ inline void test_shader_chain_spherical_truchet_policy() {
   params.solid = static_cast<uint8_t>(Pattern::QuadGridSolid::CUBE);
   params.symmetry =
       static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC);
-  params.weave = 0.5f;
-  params.density = 4.0f;
+  constexpr int DENSITY = 4;
+  constexpr float TOLERANCE = 1.0e-4f;
+  params.density = DENSITY;
+  params.line_softness = 1.0f;
   for (uint8_t style = 0; style < std::size(Model::Params::STYLE_IDS);
        ++style) {
     HS_CONTEXT("truchet_style", static_cast<int>(style));
     params.style = style;
-    const auto sym_prep = Model::prepare({}, params, {});
-    const auto pos_x =
-        Model::run({math::Vector(1.0f, 0.3f, 0.2f).normalized(), 0.0f}, {},
-                   params, sym_prep);
-    const auto rot_x =
-        Model::run({math::Vector(1.0f, -0.2f, 0.3f).normalized(), 0.0f}, {},
-                   params, sym_prep);
-    const auto neg_x =
-        Model::run({math::Vector(-1.0f, 0.3f, -0.2f).normalized(), 0.0f}, {},
-                   params, sym_prep);
-    HS_EXPECT_NEAR(pos_x.coverage, rot_x.coverage, 1.0e-5f);
-    HS_EXPECT_NEAR(pos_x.coverage, neg_x.coverage, 1.0e-5f);
+    bool saw_arc = false, saw_crossing = false;
+    for (const float weave : {0.25f, 0.5f, 0.75f}) {
+      HS_CONTEXT("weave percent", static_cast<int>(100.0f * weave));
+      params.weave = weave;
+      const auto sym_prep = Model::prepare({}, params, {});
+      const auto sample = [&](float x, float y, float z) {
+        return Model::run({math::Vector(x, y, z).normalized(), 0.0f}, {},
+                          params, sym_prep);
+      };
+      const auto face_ratio = [](float cell) {
+        return tanf((cell / DENSITY - 0.5f) * (math::PI_F * 0.5f));
+      };
+      for (int row = 0; row < DENSITY; ++row) {
+        for (int column = 0; column < DENSITY; ++column) {
+          HS_CONTEXT("cell", column, row);
+          for (const float v : {0.25f, 0.5f, 0.75f}) {
+            for (const float u : {0.25f, 0.5f, 0.75f}) {
+              const float y = face_ratio(row + v);
+              const float z = face_ratio(column + u);
+              const auto first = sample(1.0f, y, z);
+              if (u == 0.5f && v == 0.5f) {
+                saw_arc |= first.coverage == 0.0f;
+                saw_crossing |= first.coverage > 0.9f;
+              }
+              for (const auto &other :
+                   {sample(1.0f, -z, y), sample(1.0f, -y, -z),
+                    sample(1.0f, z, -y), sample(-1.0f, y, -z)}) {
+                HS_EXPECT_NEAR(first.coverage, other.coverage, TOLERANCE);
+                HS_EXPECT_NEAR(first.value, other.value, TOLERANCE);
+                HS_EXPECT_NEAR(first.under_coverage(), other.under_coverage(),
+                               TOLERANCE);
+                HS_EXPECT_NEAR(first.under_value(), other.under_value(),
+                               TOLERANCE);
+              }
+            }
+          }
+        }
+      }
+    }
+    HS_EXPECT_TRUE(saw_arc);
+    HS_EXPECT_TRUE(saw_crossing);
   }
 
+  params.line_softness = 0.04f;
   params.density = 3.0f;
   params.weave = 0.0f;
   for (int seed = 0; seed < 16; ++seed) {

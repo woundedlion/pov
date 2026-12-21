@@ -1034,6 +1034,7 @@ inline void test_sim_emi() {
   HS_EXPECT_LE(sim.max_phase_err(), RECOVERY_PHASE_ERROR);
   for (int i = 1; i < 4; ++i) {
     HS_EXPECT_EQ(lock(sim.boards[i].board), LockState::LOCKED);
+    HS_EXPECT_EQ(sim.boards[i].board.telemetry_snapshot().lock_transitions, 1u);
     HS_EXPECT_EQ(sim.boards[i].live_index, sim.boards[0].live_index);
     HS_EXPECT_EQ(sim.boards[i].t, sim.boards[0].t);
   }
@@ -1136,7 +1137,8 @@ inline void test_sim_reboot_shifted_beacon() {
   const Config cfg = shipping_config(18);
   const int32_t PPM[2] = {0, 0};
   Sim sim(cfg, 2, PPM);
-  SyncBoardTestAccess::select_boot_effect(sim.boards[0].board, 17);
+  auto &master = sim.boards[0];
+  master.board.seed(Sim::local_now(master, sim.g), true, 17);
   sim.run_revs(12.0);
   auto &peer = sim.boards[1];
   peer.reboot(Sim::local_now(peer, sim.g));

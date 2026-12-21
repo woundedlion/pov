@@ -84,6 +84,7 @@ INLINE_PINS = {
         "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
     "python": "3.12",
     "numpy": requirement_pin("numpy"),
+    "ortools": requirement_pin("ortools"),
     "clang": "22",
     "clang-format": requirement_pin("clang-format"),
     "cmake": requirement_pin("cmake"),
@@ -169,7 +170,7 @@ INLINE_SCAN = (
     # pin, the pip-compile'd .txt repeats it above the hashes.
     *(ROOT / "requirements" / f"{stem}{suffix}"
       for stem in ("actionlint", "clang-format", "cmake", "just", "numpy",
-                   "platformio", "ruff", "shellcheck")
+                   "ortools", "platformio", "ruff", "shellcheck")
       for suffix in (".in", ".txt")),
 )
 
@@ -183,6 +184,7 @@ INLINE_USES = (
     # quotes, which a single-quoted pattern reads as absent.
     (r"""python-version:\s*['"]?([^'"\s]+)['"]?""", "python", lambda v: v),
     (r"\bnumpy==([\w.]+)", "numpy", lambda v: v),
+    (r"\bortools==([\w.]+)", "ortools", lambda v: v),
     (r"\b(?:clang\+\+|clang|llvm)-(\d+)\b", "clang", lambda v: v),
     (r"\bllvm-[\w-]+?-(\d+)\b", "clang", lambda v: v),
     (r"\bclang-format==([\w.]+)", "clang-format", lambda v: v),
@@ -377,6 +379,10 @@ INLINE_AUTHORITIES = {
     'numpy': (
         'requirements/numpy.in',
         'requirements/numpy.txt',
+    ),
+    'ortools': (
+        'requirements/ortools.in',
+        'requirements/ortools.txt',
     ),
     'platformio': (
         'requirements/platformio.in',

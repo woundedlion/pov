@@ -117,40 +117,35 @@ inline bool arm_sample_op_chain(In::ChainProgram &program, const char *op_id,
                                                              frames, set);
 }
 
-inline SampleMirrorFrame sample_mirror(In::ChainProgram &program,
-                                       size_t source_index = 2) {
+inline SampleMirrorFrame sample_mirror(In::ChainProgram &program) {
   SampleMirrorFrame mirror;
-  const In::OperatorDescriptor &op = *program.ops()[source_index].op;
+  const In::OperatorDescriptor &op = *program.ops()[2].op;
   const std::string_view id{op.operator_id};
   if (id == In::Op::SampleProjectedNoise::ID) {
-    const auto &state =
-        state_as<In::Op::NoisePhaseState>(program, source_index);
+    const auto &state = state_as<In::Op::NoisePhaseState>(program, 2);
     mirror.noise = &state.noise;
     mirror.noise_time = state.phase;
-    mirror.projected =
-        param_as<In::Op::ProjectedNoiseSampleParams>(program, source_index);
+    mirror.projected = param_as<In::Op::ProjectedNoiseSampleParams>(program, 2);
     mirror.edge_width = mirror.projected.edge_width;
   } else if (id == In::Op::SampleTessellation::ID) {
     mirror.tessellation =
-        param_as<In::Op::TessellationSampleParams>(program, source_index);
+        param_as<In::Op::TessellationSampleParams>(program, 2);
     mirror.edge_width = mirror.tessellation.edge_width;
   } else if (id == In::Op::SampleBands::ID) {
-    mirror.bands = param_as<In::Op::BandsSampleParams>(program, source_index);
+    mirror.bands = param_as<In::Op::BandsSampleParams>(program, 2);
     mirror.edge_width = mirror.bands.edge_width;
   } else if (id == In::Op::SampleSpiralV3::ID) {
-    mirror.spiral = param_as<In::Op::SpiralSampleParams>(program, source_index);
+    mirror.spiral = param_as<In::Op::SpiralSampleParams>(program, 2);
     mirror.edge_width = mirror.spiral.edge_width;
-  } else {
-    const auto &state =
-        state_as<In::Op::SourceClockState>(program, source_index);
+  } else if (id == In::Op::SampleTwinWaveV3::ID) {
+    const auto &state = state_as<In::Op::SourceClockState>(program, 2);
     mirror.primary = state.primary;
     mirror.secondary = state.secondary;
     mirror.angle = state.angle;
-    if (id == In::Op::SampleTwinWaveV3::ID) {
-      mirror.twin_wave =
-          param_as<In::Op::TwinWaveSampleParams>(program, source_index);
-      mirror.edge_width = mirror.twin_wave.edge_width;
-    }
+    mirror.twin_wave = param_as<In::Op::TwinWaveSampleParams>(program, 2);
+    mirror.edge_width = mirror.twin_wave.edge_width;
+  } else {
+    HS_CHECK(false, "no sample mirror for operator %s", op.operator_id);
   }
   return mirror;
 }

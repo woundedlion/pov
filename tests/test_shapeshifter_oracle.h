@@ -9,6 +9,8 @@
 
 #include "tests/test_shapeshifter_surface.h"
 #include "tests/shapeshifter_oracle/base_cases.h"
+#include "tests/test_radial_surface.h"
+#include "tests/test_radial_surface_mask.h"
 
 namespace hs_test::shapeshifter_oracle_tests {
 

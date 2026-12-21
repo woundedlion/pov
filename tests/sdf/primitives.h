@@ -626,7 +626,7 @@ inline void test_distorted_ring_frame_distance_matches_distance() {
   for (int lut_n : {16, 97, 288}) {
     std::vector<float> knots(lut_n);
     for (int k = 0; k < lut_n; ++k) {
-      const float t = static_cast<float>(k % lut_n) / lut_n;
+      const float t = static_cast<float>(k) / lut_n;
       knots[k] = 0.08f * sinf(2.0f * math::PI_F * 3.0f * t) +
                  0.03f * cosf(2.0f * math::PI_F * 7.0f * t);
     }

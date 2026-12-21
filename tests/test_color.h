@@ -189,7 +189,7 @@ inline int run_color_tests() {
   HS_RUN(test_gamut_clip_preserves_hue);
   HS_RUN(test_gamut_bracket_refine_out_of_gamut_lower_bound);
   HS_RUN(test_gamut_direction_lookup_matches_angle);
-  HS_RUN(test_gamut_refine_matrices_match_the_conversions);
+  HS_RUN(test_oklab_conversion_matrix_coefficients);
   HS_RUN(test_gamut_master_clip_lands_on_first_exit);
   HS_RUN(test_gamut_continuous_chroma_is_smooth_and_in_gamut);
   HS_RUN(test_gamut_lut_clip_lands_on_first_exit);

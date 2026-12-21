@@ -431,8 +431,8 @@ inline void test_palette_rgb_cache_any_chroma() {
   HS_EXPECT_TRUE(current.palette_lab_lut->rgb_nodes != nullptr);
 }
 
-/** @brief Linear table interpolation stays within one RGB16 code of Q16 interpolation. */
-inline void test_palette_rgb_cache_q16_compatibility() {
+/** @brief Cached RGB sampling blends the bracketing hue tables by the time weight. */
+inline void test_palette_rgb_cache_blends_hue_tables() {
   uint32_t random = 0x728f1ab5;
   const auto next = [&]() {
     xorshift32(random);

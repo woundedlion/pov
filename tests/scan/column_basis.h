@@ -1599,34 +1599,37 @@ inline void test_cap_may_touch_window_covers_window_pixels() {
 template <int W, int H> inline void test_volume_read_columns_cover_hits() {
   HS_CONTEXT("grid", W, H);
   const SDF::Torus TORUS{0.25f, 0.08f};
-  const math::Vector anchor = math::Vector(0.3f, 0.4f, 0.85f).normalized();
-  const auto rotation = math::make_rotation(math::Y_AXIS, 0.6f);
+  const auto rotation = math::make_rotation(math::Y_AXIS, 0.2f);
   constexpr float BOUNDS = 0.36f;
   auto columns = std::make_unique<Scan::VolumeColumns<W>>();
-  for (int c = 0; c < W / 2; ++c) {
-    const auto q = math::slerp(math::Quaternion(), rotation,
-                               Spacetime::SamplingSurface<W>::time(c))
-                       .normalized();
-    columns->set(c, math::rotate(anchor, q), q);
+  for (const auto &anchor : {math::Z_AXIS, -math::Z_AXIS}) {
+    HS_CONTEXT("anchor z", static_cast<int>(anchor.z));
+    for (int c = 0; c < W / 2; ++c) {
+      const auto q = math::slerp(math::Quaternion(), rotation,
+                                 Spacetime::SamplingSurface<W>::time(c))
+                         .normalized();
+      columns->set(c, math::rotate(anchor, q), q);
+    }
+    const auto centre = math::rotate(anchor, rotation);
+    const auto [first, last] = columns->read_columns(centre, BOUNDS);
+    HS_EXPECT_LT(last - first + 1, W / 2);
+    int hits = 0;
+    render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
+      Scan::TransformedVolume volume(TORUS, centre, rotation);
+      Scan::Volume::draw<W, H>(
+          pipeline, canvas, centre, BOUNDS, volume,
+          [&](const math::Vector &, Fragment &f, float time) {
+            const int column = Spacetime::SamplingSurface<W>::index(
+                Spacetime::SamplingSurface<W>::first_column_at(time));
+            HS_EXPECT_GE(column, first);
+            HS_EXPECT_LE(column, last);
+            ++hits;
+            f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
+          },
+          24, 0.02f, *columns);
+    });
+    HS_EXPECT_GT(hits, 0);
   }
-  const auto centre = math::rotate(anchor, rotation);
-  const auto [first, last] = columns->read_columns(centre, BOUNDS);
-  int hits = 0;
-  render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
-    Scan::TransformedVolume volume(TORUS, centre, rotation);
-    Scan::Volume::draw<W, H>(
-        pipeline, canvas, centre, BOUNDS, volume,
-        [&](const math::Vector &, Fragment &f, float time) {
-          const int column = Spacetime::SamplingSurface<W>::index(
-              Spacetime::SamplingSurface<W>::first_column_at(time));
-          HS_EXPECT_GE(column, first);
-          HS_EXPECT_LE(column, last);
-          ++hits;
-          f.color = Color4(Pixel(41000, 23000, 7000), 1.0f);
-        },
-        24, 0.02f, *columns);
-  });
-  HS_EXPECT_GT(hits, 0);
 }
 
 } // namespace hs_test::scan_tests

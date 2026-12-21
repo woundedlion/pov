@@ -23,8 +23,6 @@
 
 #include "effects/ShapeShifter.h"
 #include "tests/pixel_test_util.h"
-#include "tests/test_radial_surface.h"
-#include "tests/test_radial_surface_mask.h"
 #include "tests/temporal_oracle.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"

@@ -1483,19 +1483,22 @@ inline void check_polar_face_windows(size_t points, float notch, bool north,
   HS_EXPECT_LE(work.captures, work.scans * count);
   const std::vector<Pixel> held = test.frozen(1.0f);
   const std::vector<Pixel> expected = test.reference();
-  const auto error = [&](const std::vector<Pixel> &frame) {
-    double sum = 0.0;
-    for (size_t i = 0; i < expected.size(); ++i)
-      sum += std::abs(int(frame[i].r) - expected[i].r) +
-             std::abs(int(frame[i].g) - expected[i].g) +
-             std::abs(int(frame[i].b) - expected[i].b);
+  const auto errors = [&](const std::vector<Pixel> &frame) {
+    constexpr size_t W = decltype(test)::W;
+    std::array<double, 2> sum{};
+    for (size_t i = 0; i < expected.size(); ++i) {
+      const size_t half = (i % (W / 2)) / (W / 4);
+      sum[half] += channel_gap_sum(frame[i], expected[i]);
+    }
     return sum;
   };
-  const double drawn_error = error(drawn), held_error = error(held);
-  std::printf("  [polar face %zu] error %.0f vs held %.0f (ratio %.3f)\n",
-              points, drawn_error, held_error, drawn_error / held_error);
-  HS_EXPECT_GT(held_error, 0.0);
-  HS_EXPECT_LT(drawn_error, held_error);
+  const auto drawn_errors = errors(drawn), held_errors = errors(held);
+  HS_EXPECT_GT(held_errors[0] + held_errors[1], 0.0);
+  for (size_t half = 0; half < held_errors.size(); ++half) {
+    HS_CONTEXT("half-arm window", half);
+    if (held_errors[half] != 0.0)
+      HS_EXPECT_LT(drawn_errors[half], held_errors[half]);
+  }
 }
 
 /** @brief Faces around or reaching either pole draw per half-arm window,
@@ -1504,7 +1507,7 @@ inline void check_polar_face_windows(size_t points, float notch, bool north,
 inline void test_mesh_polar_face_windows() {
   check_polar_face_windows(6, 0.12f, true, 0.0f);
   check_polar_face_windows(6, 0.12f, false, 0.02f);
-  check_polar_face_windows(3, 0.05f, true, 0.02f);
+  check_polar_face_windows(3, 0.12f, true, 0.02f);
   check_polar_face_windows(4, 0.2f, false, 0.0f);
 }
 

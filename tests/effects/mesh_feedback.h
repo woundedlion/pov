@@ -371,10 +371,6 @@ inline MeshFeedbackCutSteps meshfeedback_cut_steps(size_t preset,
     band.assign(W, 0.0);
   std::vector<double> row_steps(H, 0.0);
   std::vector<Pixel> previous(W * H), current(W * H);
-  auto distance = [](const Pixel &a, const Pixel &b) {
-    return std::abs(int(a.r) - int(b.r)) + std::abs(int(a.g) - int(b.g)) +
-           std::abs(int(a.b) - int(b.b));
-  };
   for (int f = 0; f <= WARM_FRAMES + FRAMES; ++f) {
     draw_pinned_frame(fx, f);
     capture_frame<W, H>(fx, current);
@@ -387,8 +383,8 @@ inline MeshFeedbackCutSteps meshfeedback_cut_steps(size_t preset,
           const Pixel a = current[y * W + x];
           const Pixel b = x % (W / 2) == 0 ? previous[y * W + (x + W - 1) % W]
                                            : current[y * W + x - 1];
-          steps[band][x] += distance(a, b);
-          row_steps[y] += distance(a, current[(y - 1) * W + x]);
+          steps[band][x] += channel_gap_sum(a, b);
+          row_steps[y] += channel_gap_sum(a, current[(y - 1) * W + x]);
         }
       }
     std::swap(previous, current);

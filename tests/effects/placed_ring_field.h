@@ -500,6 +500,7 @@ public:
           ParamSetResult::APPLIED);
       HS_EXPECT_EQ(effect.prepared_solid, static_cast<Solids::BaseMesh>(index));
       draw_pinned_frame(effect, static_cast<int>(index));
+      HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
       HS_EXPECT_EQ(effect.prepared_solid, static_cast<Solids::BaseMesh>(index));
       expect_face_winding(effect, index);
     }

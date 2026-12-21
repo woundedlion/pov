@@ -2431,8 +2431,20 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
       knotwork_face_ray(face, {-0.173f, 0.001f}), prepared, data);
   const float ring_val =
       data.identity[data.centers[0]] * SphereKnotwork::Metrics::IDENTITY_SCALE;
-  HS_EXPECT_NEAR(weight_for(s_neg, ring_val), weight_for(s_pos, ring_val),
-                 0.05f);
+  const auto ring_present = [ring_val](const SphereKnotwork::Sample &s) {
+    return (s.coverage > 0.0f && fabsf(s.value - ring_val) < 0.05f) ||
+           (s.under_coverage > 0.0f &&
+            fabsf(s.under_value - ring_val) < 0.05f) ||
+           (s.under2_coverage > 0.0f &&
+            fabsf(s.under2_value - ring_val) < 0.05f);
+  };
+  HS_EXPECT_TRUE(ring_present(s_neg));
+  HS_EXPECT_TRUE(ring_present(s_pos));
+  const float weight_neg = weight_for(s_neg, ring_val);
+  const float weight_pos = weight_for(s_pos, ring_val);
+  HS_EXPECT_GT(weight_neg, 0.0f);
+  HS_EXPECT_GT(weight_pos, 0.0f);
+  HS_EXPECT_NEAR(weight_neg, weight_pos, 0.05f);
 }
 
 /** @brief Adding a third hollow strand preserves an equal-valued crossing shadow. */

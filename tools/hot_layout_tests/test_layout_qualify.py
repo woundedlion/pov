@@ -93,6 +93,66 @@ def make_run(
     )
 
 
+def write_sweep_dir(
+    directory: Path,
+    build_meta: dict[str, str],
+    draws: tuple[int, int],
+    artifacts: dict[str, bytes],
+    *,
+    source_sha: str | None = None,
+    later_draws_a: tuple[int, ...] = (),
+    tag: str | None = None,
+    serial_prefix: str = "SER-",
+    first_build_us: int = 50,
+    next_build_us: int = 30,
+) -> list[Path]:
+    """Write paired serial logs, receipts and firmware images."""
+    directory.mkdir(parents=True, exist_ok=True)
+    code = source_sha or build_meta["commit"]
+    logs = []
+    for index, draw in enumerate(draws):
+        port = f"COM{index + 3}"
+        log_path = directory / f"full-sweep-{port}.log"
+        image_dir = directory / f"{log_path.stem}_image"
+        image_dir.mkdir(exist_ok=True)
+        for ext, data in artifacts.items():
+            target = image_dir / f"firmware.{ext}"
+            target.write_bytes(data)
+            build_meta[f"{ext}_sha256"] = qp.digest(target)
+        hex_sha = build_meta["hex_sha256"]
+        later = "".join(f"ft {us} {f}\n" for f, us in enumerate(later_draws_a, 3)) if index == 0 else ""
+        next_window_us = next_build_us + 10
+        payload = (
+            f"profile selected index={index} segment=0 role=standalone rows=2 rpm=480\n"
+            f"build idx={index} build={first_build_us} window={first_build_us} "
+            f"budget=100 margin={100 - first_build_us} us\n"
+            f"ft {draw} 2\n{later}"
+            f"build idx={1 - index} build={next_build_us} window={next_window_us} "
+            f"budget=100 margin={100 - next_window_us} us\n"
+        )
+        capture_id = "" if tag is None else f"profile provenance: capture_id={tag}-{port}\n"
+        log_path.write_text(
+            payload
+            + f"profile provenance: source_sha={code}\n"
+            + f"profile provenance: phantasm_hex_sha256={hex_sha}\n"
+            + f"profile provenance: port={port}\n"
+            + capture_id,
+            encoding="utf-8",
+            newline="\n",
+        )
+        log_path.with_suffix(".run.log").write_text(
+            f"Phantasm firmware {hex_sha} from {code}\n"
+            f"device: {port} serial={serial_prefix}{index + 1} location=usb\n"
+            f"firmware: firmware.hex sha256={hex_sha}\n"
+            f"{payload}"
+            f"profile_capture: wrote {log_path.name} ({len(payload.splitlines())} lines)\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        logs.append(log_path)
+    return logs
+
+
 class CaptureParsingAndIntervalTests(unittest.TestCase):
     def setUp(self) -> None:
         fixture = tempfile.TemporaryDirectory()
@@ -767,41 +827,14 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         source_sha: str | None = None,
     ) -> Path:
         directory = self.root / subdir
-        directory.mkdir(parents=True, exist_ok=True)
-        code = source_sha or self.commit_sha
-        artifacts = {"hex": hex_content, "elf": b"winner-elf", "map": b"winner-map"}
-        for index, draw in enumerate((draw_a, draw_b)):
-            port = f"COM{index + 3}"
-            log_path = directory / f"full-sweep-{port}.log"
-            image_dir = directory / f"{log_path.stem}_image"
-            image_dir.mkdir(exist_ok=True)
-            for ext, data in artifacts.items():
-                target = image_dir / f"firmware.{ext}"
-                target.write_bytes(data)
-                self.build_meta[f"{ext}_sha256"] = qp.digest(target)
-            hex_sha = self.build_meta["hex_sha256"]
-            later = "".join(f"ft {us} {f}\n" for f, us in enumerate(later_draws_a, 3)) if index == 0 else ""
-            payload = (
-                f"profile selected index={index} segment=0 role=standalone rows=2 rpm=480\n"
-                f"build idx={index} build=50 window=50 budget=100 margin=50 us\n"
-                f"ft {draw} 2\n{later}"
-                f"build idx={1 - index} build=30 window=40 budget=100 margin=60 us\n"
-            )
-            log_path.write_text(
-                payload
-                + f"profile provenance: source_sha={code}\n"
-                + f"profile provenance: phantasm_hex_sha256={hex_sha}\n"
-                + f"profile provenance: port={port}\n",
-                encoding="utf-8",
-            )
-            log_path.with_suffix(".run.log").write_text(
-                f"Phantasm firmware {hex_sha} from {code}\n"
-                f"device: {port} serial=SER-{index + 1} location=usb\n"
-                f"firmware: firmware.hex sha256={hex_sha}\n"
-                f"{payload}"
-                f"profile_capture: wrote {log_path.name} ({len(payload.splitlines())} lines)\n",
-                encoding="utf-8",
-            )
+        write_sweep_dir(
+            directory,
+            self.build_meta,
+            (draw_a, draw_b),
+            {"hex": hex_content, "elf": b"winner-elf", "map": b"winner-map"},
+            later_draws_a=later_draws_a,
+            source_sha=source_sha,
+        )
         return directory
 
     def test_prediction_audit_separates_trace_error_from_coverage(self):
@@ -1497,41 +1530,13 @@ class DeviceShortlistSelectionTests(unittest.TestCase):
         build_meta: dict[str, str] = {"commit": commit_sha, "key": "winner"}
 
         selection_dir = self.root / "selection_sweeps"
-        selection_dir.mkdir()
-        artifacts = {"hex": b"sel-hex", "elf": b"sel-elf", "map": b"sel-map"}
-        parsed_selection_runs: list[lq.HardwareRun] = []
-        for idx, draw in enumerate((53_000, 52_000)):
-            port = f"COM{idx + 3}"
-            log_path = selection_dir / f"full-sweep-{port}.log"
-            img_dir = selection_dir / f"{log_path.stem}_image"
-            img_dir.mkdir()
-            for ext, blob in artifacts.items():
-                target = img_dir / f"firmware.{ext}"
-                target.write_bytes(blob)
-                build_meta[f"{ext}_sha256"] = qp.digest(target)
-            hex_sha = build_meta["hex_sha256"]
-            payload = (
-                f"profile selected index={idx} segment=0 role=standalone rows=2 rpm=480\n"
-                f"build idx={idx} build=50 window=50 budget=100 margin=50 us\n"
-                f"ft {draw} 2\n"
-                f"build idx={1 - idx} build=30 window=40 budget=100 margin=60 us\n"
-            )
-            log_path.write_text(
-                payload
-                + f"profile provenance: source_sha={commit_sha}\n"
-                + f"profile provenance: phantasm_hex_sha256={hex_sha}\n"
-                + f"profile provenance: port={port}\n",
-                encoding="utf-8",
-            )
-            log_path.with_suffix(".run.log").write_text(
-                f"Phantasm firmware {hex_sha} from {commit_sha}\n"
-                f"device: {port} serial=SER-{idx + 1} location=usb\n"
-                f"firmware: firmware.hex sha256={hex_sha}\n"
-                f"{payload}"
-                f"profile_capture: wrote {log_path.name} ({len(payload.splitlines())} lines)\n",
-                encoding="utf-8",
-            )
-            parsed_selection_runs.append(lq.parse_hardware_capture(log_path, roster))
+        logs = write_sweep_dir(
+            selection_dir,
+            build_meta,
+            (53_000, 52_000),
+            {"hex": b"sel-hex", "elf": b"sel-elf", "map": b"sel-map"},
+        )
+        parsed_selection_runs = [lq.parse_hardware_capture(log, roster) for log in logs]
 
         ctrl_a = replace(
             make_run([make_slot("ForkFest", 0, "boot", end_frame=2, default_us=54_500)], board_serial="SER-1"),

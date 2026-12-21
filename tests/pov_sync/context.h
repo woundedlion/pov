@@ -52,13 +52,6 @@ struct SyncBoardTestAccess {
   /** @param b Board under test.
    * @return Outgoing pulse scheduler. */
   static SymbolEmitter &emitter(SyncBoard &b) { return b.emitter; }
-  /** @brief Publishes the initial build for a chosen effect.
-   * @param b Board under test.
-   * @param effect_index Playlist index at boot. */
-  static void select_boot_effect(SyncBoard &b, int effect_index) {
-    b.content_tracker.effect_index = effect_index;
-    b.publish_build(effect_index);
-  }
   /** @brief Schedules a due beacon outside the tick loop.
    * @param b Board under test.
    * @param now Board-local cycle count. */

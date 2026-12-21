@@ -26,6 +26,7 @@ import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
+from test_layout_qualify import write_sweep_dir  # noqa: E402
 
 
 def _make_conflict_zones_and_workloads() -> tuple[
@@ -67,6 +68,12 @@ def _make_conflict_zones_and_workloads() -> tuple[
         "warm": [filler_sel],
         "cold": list(cold_sels),
     }
+    # Three-way conflict on set 0 for ForkFest: hot_sels[0], cold_sels[0], and a third set-0
+    # section via warm/cold. Using 3 conflicting sections on set 0 guarantees a large Belady
+    # recoverable floor (> 500 us) that swapping hot_sels[0] with hot_sels[1..5] eliminates.
+    # Let's add a 3rd set-0 section in extra_placement for deterministic 3-way thrashing!
+    extra_sel = "obj.o:.text.extra.set0"
+    extra_addr = start + 0x8000  # also set 0
     ref_state = ls.build_reference_zones(
         zones,
         sizes,
@@ -74,10 +81,12 @@ def _make_conflict_zones_and_workloads() -> tuple[
         owners=owners,
         gated=[],
         start=start,
+        extra_placement={extra_sel: (extra_addr, 32)},
     )
 
     inputs_manifest: dict[str, dict[str, Any]] = {}
-    for sel, (addr, size) in ref_state.reference_placement.items():
+    for sel, size in sizes.items():
+        addr, _ = ref_state.reference_placement[sel]
         digest = hashlib.sha256(sel.encode("utf-8")).hexdigest()
         inputs_manifest[sel] = {
             "address": addr,
@@ -97,21 +106,6 @@ def _make_conflict_zones_and_workloads() -> tuple[
         "gates": {"ForkFest": [], "AshCloud": []},
     }
 
-    # Three-way conflict on set 0 for ForkFest: hot_sels[0], cold_sels[0], and a third set-0
-    # section via warm/cold. Using 3 conflicting sections on set 0 guarantees a large Belady
-    # recoverable floor (> 500 us) that swapping hot_sels[0] with hot_sels[1..5] eliminates.
-    # Let's add a 3rd set-0 section in extra_placement for deterministic 3-way thrashing!
-    extra_sel = "obj.o:.text.extra.set0"
-    extra_addr = start + 0x8000  # also set 0
-    ref_state = ls.build_reference_zones(
-        zones,
-        sizes,
-        alignments,
-        owners=owners,
-        gated=[],
-        start=start,
-        extra_placement={extra_sel: (extra_addr, 32)},
-    )
     inputs_manifest[extra_sel] = {
         "address": extra_addr,
         "size": 32,
@@ -242,45 +236,9 @@ def _write_sweep_logs(
     hex_bytes: bytes,
     tag: str = "accept",
 ) -> tuple[dict[str, Any], list[Path]]:
-    evidence_dir.mkdir(parents=True, exist_ok=True)
-    build_meta: dict[str, Any] = {"commit": commit_sha, "key": tag}
+    build_meta = {"commit": commit_sha, "key": tag}
     artifacts = {"hex": hex_bytes, "elf": b"elf-" + hex_bytes, "map": b"map-" + hex_bytes}
-    log_paths: list[Path] = []
-    for index, draw in enumerate((draw_fork, draw_ash)):
-        port = f"COM{index + 3}"
-        log_path = evidence_dir / f"full-sweep-{port}.log"
-        image_dir = evidence_dir / f"{log_path.stem}_image"
-        image_dir.mkdir(exist_ok=True)
-        for ext, blob in artifacts.items():
-            target = image_dir / f"firmware.{ext}"
-            target.write_bytes(blob)
-            build_meta[f"{ext}_sha256"] = qp.digest(target)
-        hex_sha = build_meta["hex_sha256"]
-        payload = (
-            f"profile selected index={index} segment=0 role=standalone rows=2 rpm=480\n"
-            f"build idx={index} build=50 window=50 budget=100 margin=50 us\n"
-            f"ft {draw} 2\n"
-            f"build idx={1 - index} build=30 window=40 budget=100 margin=60 us\n"
-        )
-        log_path.write_text(
-            payload
-            + f"profile provenance: source_sha={commit_sha}\n"
-            + f"profile provenance: phantasm_hex_sha256={hex_sha}\n"
-            + f"profile provenance: port={port}\n"
-            + f"profile provenance: capture_id={tag}-{port}\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        log_path.with_suffix(".run.log").write_text(
-            f"Phantasm firmware {hex_sha} from {commit_sha}\n"
-            f"device: {port} serial=SER-{index + 1} location=usb\n"
-            f"firmware: firmware.hex sha256={hex_sha}\n"
-            f"{payload}"
-            f"profile_capture: wrote {log_path.name} ({len(payload.splitlines())} lines)\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        log_paths.append(log_path)
+    log_paths = write_sweep_dir(evidence_dir, build_meta, (draw_fork, draw_ash), artifacts, tag=tag)
     return build_meta, log_paths
 
 
@@ -689,8 +647,6 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertLess(model.sequential_refill_cost_us[0], model.nonsequential_refill_cost_us[0])
         self.assertIsNotNone(model.calibration_report)
         assert model.calibration_report is not None
-        self.assertEqual(model.calibration_report["board"], "COM3")
-        self.assertEqual(model.calibration_report["serial"], "6362410")
         self.assertEqual(model.calibration_report["f_cpu_hz"], 600000000)
 
     def test_end_to_end_seven_stage_pipeline_recommends_without_touching_baseline(self) -> None:

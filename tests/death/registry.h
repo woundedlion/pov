@@ -2877,6 +2877,12 @@ inline const Case *all_cases(int &n) {
                "Color::PaletteMapping::REVERSE)) "
                "invalid palette mapping",
                false, ADMITTED_MARKER},
+              {"pullback_operator_missing_palette_endpoint",
+               case_pullback_operator_missing_palette_endpoint,
+               "core/render/pullback/operators.h",
+               "(ctx.palettes[params.palette_mode] != nullptr) "
+               "missing palette endpoint",
+               false, ADMITTED_MARKER},
               {"pullback_operator_invalid_brightness_envelope",
                case_pullback_operator_invalid_brightness_envelope,
                "core/render/pullback/operators.h",

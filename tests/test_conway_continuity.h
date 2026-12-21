@@ -1861,17 +1861,14 @@ inline void test_star_midpoint_dissolve() {
                    {.star_close = star_blend});
   capture_at_angle(fx, star_angle, cf, sliver_target, {.star_close = 0.0f});
 
-  const auto distance = [](const Pixel &a, const Pixel &b) {
-    return std::abs(int(a.r) - b.r) + std::abs(int(a.g) - b.g) +
-           std::abs(int(a.b) - b.b);
-  };
   long long e_plain = 0, e_shaped = 0;
   size_t star_px = 0;
   for (size_t i = 0; i < sliver_plain.size(); ++i) {
-    const int plain_error = distance(sliver_plain[i], sliver_target[i]);
+    const int plain_error = channel_gap_sum(sliver_plain[i], sliver_target[i]);
     if (plain_error <= 16)
       continue;
-    const int shaped_error = distance(sliver_shaped[i], sliver_target[i]);
+    const int shaped_error =
+        channel_gap_sum(sliver_shaped[i], sliver_target[i]);
     HS_CONTEXT("pixel", i % W, i / W);
     HS_EXPECT_LT(shaped_error, plain_error);
     ++star_px;

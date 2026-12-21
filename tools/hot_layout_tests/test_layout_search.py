@@ -26,7 +26,7 @@ import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
 import layout_telemetry as telemetry  # noqa: E402
-import qualify_phantasm as qp  # noqa: E402
+from test_layout_qualify import write_sweep_dir  # noqa: E402
 
 
 def _pack_thumb16(*halfwords: int) -> bytes:
@@ -1202,40 +1202,16 @@ class FlashLayoutCliTests(unittest.TestCase):
 
         # 7. `recommend` with fresh paired sweep logs (distinct from selection logs in ledger!)
         ev_dir = self.root / "fresh_sweep"
-        ev_dir.mkdir()
         build_meta = {"commit": "a" * 40, "key": "win"}
-        artifacts = {"hex": b"win-hex-bytes", "elf": b"win-elf", "map": b"win-map"}
-        for idx, draw in enumerate((53_500, 51_800)):
-            port = f"COM{idx + 3}"
-            lp = ev_dir / f"full-sweep-{port}.log"
-            img_d = ev_dir / f"{lp.stem}_image"
-            img_d.mkdir()
-            for ext, data in artifacts.items():
-                p = img_d / f"firmware.{ext}"
-                p.write_bytes(data)
-                build_meta[f"{ext}_sha256"] = qp.digest(p)
-            w_hex = build_meta["hex_sha256"]
-            body = (
-                f"profile selected index={idx} segment=0 role=standalone rows=2 rpm=480\n"
-                f"build idx={idx} build=55 window=55 budget=100 margin=45 us\n"
-                f"ft {draw} 2\n"
-                f"build idx={1 - idx} build=35 window=45 budget=100 margin=55 us\n"
-            )
-            lp.write_text(
-                body
-                + f"profile provenance: source_sha={'a' * 40}\n"
-                + f"profile provenance: phantasm_hex_sha256={w_hex}\n"
-                + f"profile provenance: port={port}\n",
-                encoding="utf-8",
-            )
-            lp.with_suffix(".run.log").write_text(
-                f"Phantasm firmware {w_hex} from {'a' * 40}\n"
-                f"device: {port} serial=SER-A{idx + 1} location=usb\n"
-                f"firmware: firmware.hex sha256={w_hex}\n"
-                f"{body}"
-                f"profile_capture: wrote {lp.name} ({len(body.splitlines())} lines)\n",
-                encoding="utf-8",
-            )
+        write_sweep_dir(
+            ev_dir,
+            build_meta,
+            (53_500, 51_800),
+            {"hex": b"win-hex-bytes", "elf": b"win-elf", "map": b"win-map"},
+            serial_prefix="SER-A",
+            first_build_us=55,
+            next_build_us=35,
+        )
         fresh_cand_log = self._write_log("fresh_cand.log", build_meta["hex_sha256"], 53_500, 51_800)
         pol_obj = fl_cli._parse_policy(policy_dict)
         rec_spec = self.root / "rec_spec.json"

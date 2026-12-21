@@ -530,6 +530,20 @@ inline void case_pullback_operator_invalid_palette_mapping() {
       &Pullback::Interp::Op::GeneratedPaletteParams::mapping_mode>();
 }
 
+/** @brief The generated-palette operator rejects a missing palette endpoint. */
+inline void case_pullback_operator_missing_palette_endpoint() {
+  using Op = Pullback::Interp::Op::ColorizeGeneratedPaletteV4;
+  Op::Params params;
+  Op::State state;
+  BakedPalette palette;
+  Pullback::Interp::FrameContext context;
+  context.palettes.fill(&palette);
+  (void)Op::prepare(context, params, state);
+  death_admitted();
+  context.palettes[params.palette_mode] = nullptr;
+  (void)Op::prepare(context, params, state);
+}
+
 /** @brief A field transfer must preserve the normalized value domain. */
 inline void case_field_transfer_outside_range() {
   Pullback::Kernel::transfer(Pullback::FieldSample{},

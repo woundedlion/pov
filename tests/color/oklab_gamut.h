@@ -308,7 +308,7 @@ inline void test_gamut_clip_preserves_hue() {
 /**
  * @brief Pins the shared OKLab matrices and their conversion column order.
  */
-inline void test_gamut_refine_matrices_match_the_conversions() {
+inline void test_oklab_conversion_matrix_coefficients() {
   HS_CONTEXT("shared OKLab conversion matrices");
   float l, m, s;
 
@@ -343,8 +343,7 @@ inline void test_gamut_refine_matrices_match_the_conversions() {
   HS_EXPECT_EQ(g, -0.3413193965f);
   HS_EXPECT_EQ(b, 1.7076147010f);
 
-  // The cubic's constant term is L^3 in every channel, which holds only while
-  // each RGB row sums to one.
+  // Each RGB row sums to one, so a neutral color maps to L^3 in every channel.
   const float L = 0.61f;
   lms_cbrt_to_linear_rgb(L, L, L, r, g, b);
   HS_EXPECT_NEAR(r, L * L * L, 1e-7f);

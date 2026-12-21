@@ -150,6 +150,7 @@ constexpr const IdentityGolden *identity_golden(std::string_view name) {
 inline void test_identity_contract() {
 #define HS_VERIFY_EFFECT_IDENTITY(Name, Id, Seed)                              \
   do {                                                                         \
+    HS_CONTEXT(#Name);                                                         \
     using E = Name<96, 20>;                                                    \
     static_assert(                                                             \
         std::is_same_v<decltype(E::EFFECT_ID), const std::string_view>);       \
@@ -253,6 +254,7 @@ template <int W, int H> inline void verify_factory_lookup() {
 template <int W, int H> inline void drive_factory_lifecycle() {
   std::printf("  -- factory create/render/destroy @ %dx%d --\n", W, H);
   for (const FactoryEntry &entry : hs_wasm::get_factory<W, H>()) {
+    HS_CONTEXT(entry.identity.display_name.data());
     hs_test::reset_globals();
 
     pin_frame_clock(0);
@@ -405,6 +407,7 @@ inline void test_phantasm_seed_identity() {
   size_t index = 0;
 #define HS_PHANTASM_ROW(name, duration_seconds)                                \
   do {                                                                         \
+    HS_CONTEXT(#name);                                                         \
     const FactoryEntry *entry = hs_wasm::find_factory_entry<288, 144>(#name);  \
     HS_EXPECT_TRUE(entry != nullptr);                                          \
     const auto *golden = identity_golden(#name);                               \
@@ -420,6 +423,7 @@ inline void test_phantasm_seed_identity() {
 inline void test_effect_stream_restarts() {
 #define HS_VERIFY_EFFECT_STREAM(name)                                          \
   do {                                                                         \
+    HS_CONTEXT(#name);                                                         \
     using E = name<96, 20>;                                                    \
     const auto *golden = identity_golden(#name);                               \
     HS_EXPECT_TRUE(golden != nullptr);                                         \

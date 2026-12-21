@@ -63,8 +63,8 @@ inline int run_death_tests() {
   int fields[2]{};
   HS_EXPECT_TRUE(parse_record_row("0\t12\r\n", fields, 2));
   HS_EXPECT_EQ(fields[1], 12);
-  HS_EXPECT_FALSE(parse_record_row("0+12", fields, 2));
-  HS_EXPECT_FALSE(parse_record_row("4294967296 12", fields, 2));
+  HS_EXPECT_FALSE(parse_record_row("0+12\n", fields, 2));
+  HS_EXPECT_FALSE(parse_record_row("4294967296 12\n", fields, 2));
 
   // Control: a child given an unknown case must exit cleanly.
   int control = spawn_child("__spawn_check__");
@@ -97,14 +97,14 @@ inline int run_death_tests() {
       "HS_CHECK failed: core/render/sdf/shapes.h:999999999999: (false) probe\n",
       "core/render/sdf/shapes.h", "(false) probe"));
   HS_EXPECT_FALSE(breadcrumb_names_guard(
-      "HS_CHECK failed: core/other/shapes.h:12: (false) probe\n",
+      "HS_CHECK failed: core/render/csg/shapes.h:12: (false) probe\n",
       "core/render/sdf/shapes.h", "(false) probe"));
   HS_EXPECT_FALSE(breadcrumb_names_guard(
       "HS_CHECK failed: notcore/render/sdf/shapes.h:12: (false) probe\n",
       "core/render/sdf/shapes.h", "(false) probe"));
 
   HS_EXPECT_FALSE(breadcrumb_names_guard(
-      "HS_CHECK failed: core/render/sdf/shapes.h:12: (true) other\n",
+      "HS_CHECK failed: core/render/sdf/shapes.h:12: (false) other\n",
       "core/render/sdf/shapes.h", "(false) probe"));
   HS_EXPECT_FALSE(breadcrumb_names_guard(
       "HS_CHECK failed: core/render/sdf/shapes.h:12: (false) pro\n",

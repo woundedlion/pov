@@ -750,8 +750,7 @@ inline void test_distorted_ring_cull_covers_interior_high_freq() {
   constexpr int ASYM_LUT_N = 64;
   float asymmetric[ASYM_LUT_N];
   for (int k = 0; k < ASYM_LUT_N; ++k)
-    asymmetric[k] =
-        0.075f + 0.1f * sinf(6.0f * math::PI_F * (k % ASYM_LUT_N) / ASYM_LUT_N);
+    asymmetric[k] = 0.075f + 0.1f * sinf(6.0f * math::PI_F * k / ASYM_LUT_N);
   math::Basis basis =
       math::make_basis(math::Quaternion(), math::Vector(0.3f, 1.0f, 0.2f));
   SDF::KnotPrefilter asymmetric_pf;
