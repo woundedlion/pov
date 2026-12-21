@@ -120,7 +120,7 @@ class NewProjectMarginsTests(unittest.TestCase):
     def test_regeneration_updates_floors_and_preserves_other_settings(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "phantasm.kicad_pro"
-            board.write_project(path, "root")
+            board.atomic_write_text(path, board.project_text(path, "root", None))
             project = json.loads(path.read_text(encoding="utf-8"))
             settings = project["board"]["design_settings"]
             self.assertEqual(settings["rule_severities"]["silk_over_copper"], "error")
@@ -129,7 +129,7 @@ class NewProjectMarginsTests(unittest.TestCase):
             settings["rule_severities"]["silk_over_copper"] = "ignore"
             project["text_variables"] = {"CUSTOM": "preserved", "PHANTASM_LAYOUT": "unplaced"}
             path.write_text(json.dumps(project), encoding="utf-8")
-            board.write_project(path, "new-root")
+            board.atomic_write_text(path, board.project_text(path, "new-root", None))
             updated = json.loads(path.read_text(encoding="utf-8"))
             rules = updated["board"]["design_settings"]["rules"]
             self.assertEqual(rules["min_silk_clearance"], 0.15)

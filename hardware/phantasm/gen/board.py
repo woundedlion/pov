@@ -86,10 +86,6 @@ def project_text(path, root_uuid="", unplaced=None):
     return json.dumps(project, indent=2) + "\n"
 
 
-def write_project(path, root_uuid="", unplaced=None):
-    atomic_write_text(path, project_text(path, root_uuid, unplaced))
-
-
 def revision_paths(revision, output_dir=None):
     """Return the output directory and schematic path for a generation revision."""
     return resolve_revision_paths(revision, output_dir, default_out=OUT, default_sch=SCH)
