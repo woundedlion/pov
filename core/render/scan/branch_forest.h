@@ -338,7 +338,8 @@ struct BranchForest {
       const auto &crh = forest.run_header(cblk, crun_idx);
       if (crh.is_dead() || crh.node_count == 0u)
         return false;
-      const auto &grp = forest.scan_group_record(cblk, crun_idx);
+      const auto run = forest.scan_run(cblk, crun_idx);
+      const auto &grp = run.group;
       out.arc_unit = Animation::detail::decode_arc_unit(grp.arc_unit_code);
       const uint32_t start_q8 = forest.run_start_q8(cblk, crh);
       const uint32_t unit_q8 = crh.time_unit_q8();
@@ -348,7 +349,7 @@ struct BranchForest {
       if (crh.owns_first()) {
         if (crh.node_count < 2u)
           return false;
-        const auto sn0 = forest.read_scan_node(cblk, crun_idx, 0u);
+        const auto sn0 = run.node(0u);
         cur_birth += static_cast<uint32_t>(sn0.base.hop_units) * unit_q8;
         out.local_a = sn0.base.pos();
         out.birth_a = cur_birth;
@@ -361,7 +362,7 @@ struct BranchForest {
         out.lat_a_rad = asinf(hs::clamp(out.local_a.y, -1.0f, 1.0f));
       }
       for (uint8_t k = first_end_candidate; k < crh.node_count; ++k) {
-        const auto snk = forest.read_scan_node(cblk, crun_idx, k);
+        const auto snk = run.node(k);
         cur_birth += static_cast<uint32_t>(snk.base.hop_units) * unit_q8;
         if (snk.base.member_end() || k + 1u == crh.node_count) {
           out.end_sn = snk;
@@ -375,7 +376,7 @@ struct BranchForest {
       out.has_next = false;
       for (uint8_t k = static_cast<uint8_t>(out.end_node_idx + 1u);
            k < crh.node_count; ++k) {
-        const auto snk = forest.read_scan_node(cblk, crun_idx, k);
+        const auto snk = run.node(k);
         if (snk.base.member_end() || k + 1u == crh.node_count) {
           out.local_next_end = snk.base.pos();
           out.has_next = true;
@@ -439,8 +440,9 @@ struct BranchForest {
           forest.run_start_q8(*pblk, prh) >= frame_end_q8)
         return false;
 
-      const auto &pgrp = forest.scan_group_record(*pblk, prun_idx);
-      const auto *jents = forest.scan_joined_entries(*pblk, prun_idx);
+      const auto parent = forest.scan_run(*pblk, prun_idx);
+      const auto &pgrp = parent.group;
+      const auto *jents = parent.joined;
       bool found = false;
       for (uint8_t j = 0u; j < pgrp.joined_cap; ++j) {
         if (jents[j].is_empty())
@@ -564,7 +566,8 @@ struct BranchForest {
 
         const uint8_t gen = rh.generation();
         const float gen_glow = glow_radius[gen];
-        const auto &grp = forest.scan_group_record(*b, r);
+        const auto run = forest.scan_run(*b, r);
+        const auto &grp = run.group;
         require_capacity(rh.node_count - static_cast<size_t>(rh.owns_first()),
                          grp.joined_cap);
 
@@ -643,7 +646,7 @@ struct BranchForest {
         math::Vector prev_draw_anchor_p{};
 
         if (rh.owns_first()) {
-          const auto sn0 = forest.read_scan_node(*b, r, 0u);
+          const auto sn0 = run.node(0u);
           run_cum_units += sn0.base.hop_units;
           prev_local_p = sn0.base.pos();
           prev_birth_q8 = r_start_q8 + run_cum_units * unit_q8;
@@ -663,10 +666,10 @@ struct BranchForest {
           const auto &prh = forest.run_header(*b, rh.parent_run);
           const uint8_t min_nodes = prh.owns_first() ? 2u : 1u;
           if (!prh.is_dead() && prh.node_count >= min_nodes) {
+            const auto parent = forest.scan_run(*b, rh.parent_run);
             bool found_prev = false;
             for (int k = static_cast<int>(prh.node_count) - 2; k >= 0; --k) {
-              const auto psn = forest.read_scan_node(*b, rh.parent_run,
-                                                     static_cast<uint8_t>(k));
+              const auto psn = parent.node(static_cast<uint8_t>(k));
               if (psn.base.member_end() || (prh.owns_first() && k == 0)) {
                 prev_draw_before_p = xform(psn.base.pos());
                 found_prev = true;
@@ -705,7 +708,7 @@ struct BranchForest {
 
         for (uint8_t k = node_start;
              k < rh.node_count && prev_birth_q8 < frame_end_q8; ++k) {
-          const auto sn = forest.read_scan_node(*b, r, k);
+          const auto sn = run.node(k);
           run_cum_units += sn.base.hop_units;
           const uint32_t cur_birth_q8 = r_start_q8 + run_cum_units * unit_q8;
           const bool is_end = sn.base.member_end() || (k + 1u == rh.node_count);
@@ -861,7 +864,7 @@ struct BranchForest {
         // Attach first member of each active joined child into this group.
         uint8_t joined_added = 0u;
         if (grp.joined_cap > 0u) {
-          const auto *jents = forest.scan_joined_entries(*b, r);
+          const auto *jents = run.joined;
           const uint16_t this_slot_gen = forest.handle(b->slot).generation;
           for (uint8_t j = 0u; j < grp.joined_cap; ++j) {
             if (jents[j].is_empty())

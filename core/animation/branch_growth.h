@@ -478,6 +478,45 @@ public:
     return off;
   }
 
+  /** @brief Borrowed Scan payload, valid until the next forest mutation. */
+  struct ScanRun {
+    const BranchScanGroupRecord &group; ///< Group bounds and join capacity.
+    const BranchJoinedEntry *joined;    ///< Reserved child slots.
+    const uint8_t *nodes;               ///< Start of the packed node data.
+    uint8_t node_count;                 ///< Stored nodes.
+
+    /**
+     * @param node_idx Zero-based node index within the run.
+     * @return Copy of the stored Scan node.
+     */
+    HS_HOT_INLINE BranchScanNode node(uint8_t node_idx) const {
+      HS_CHECK(node_idx < node_count, "ScanRun::node index out of range");
+      BranchScanNode sn{};
+      std::memcpy(&sn, nodes + static_cast<size_t>(node_idx) * sizeof(sn),
+                  sizeof(sn));
+      return sn;
+    }
+  };
+
+  /**
+   * @param block Owning Scan block.
+   * @param run_idx Absolute run index.
+   * @return Read-only view of the run's payload.
+   */
+  HS_FLASH_MEMBER ScanRun scan_run(const BranchBlockHeader &block,
+                                   uint8_t run_idx) const {
+    HS_CHECK(block.is_scan(), "scan_run requires Scan block");
+    const auto &rh = run_header(block, run_idx);
+    const auto *payload = reinterpret_cast<const uint8_t *>(&block) +
+                          run_payload_offset(block, run_idx);
+    const auto *group =
+        reinterpret_cast<const BranchScanGroupRecord *>(payload);
+    return {
+        *group,
+        reinterpret_cast<const BranchJoinedEntry *>(payload + sizeof(*group)),
+        payload + detail::scan_group_bytes(group->joined_cap), rh.node_count};
+  }
+
   /**
    * @param block Owning Scan block.
    * @param run_idx Absolute run index.
@@ -486,9 +525,7 @@ public:
   const BranchScanGroupRecord &scan_group_record(const BranchBlockHeader &block,
                                                  uint8_t run_idx) const {
     HS_CHECK(block.is_scan(), "scan_group_record requires Scan block");
-    const size_t off = run_payload_offset(block, run_idx);
-    return *reinterpret_cast<const BranchScanGroupRecord *>(
-        reinterpret_cast<const uint8_t *>(&block) + off);
+    return scan_run(block, run_idx).group;
   }
 
   /**
@@ -499,10 +536,7 @@ public:
   const BranchJoinedEntry *scan_joined_entries(const BranchBlockHeader &block,
                                                uint8_t run_idx) const {
     HS_CHECK(block.is_scan(), "scan_joined_entries requires Scan block");
-    const size_t off = run_payload_offset(block, run_idx);
-    return reinterpret_cast<const BranchJoinedEntry *>(
-        reinterpret_cast<const uint8_t *>(&block) + off +
-        sizeof(BranchScanGroupRecord));
+    return scan_run(block, run_idx).joined;
   }
 
   /**
@@ -542,14 +576,7 @@ public:
    */
   BranchScanNode read_scan_node(const BranchBlockHeader &block, uint8_t run_idx,
                                 uint8_t node_idx) const {
-    HS_CHECK(block.is_scan(), "read_scan_node requires Scan block");
-    const BranchRunHeader &rh = run_header(block, run_idx);
-    HS_CHECK(node_idx < rh.node_count, "read_scan_node index out of range");
-    const RunNodes nodes = run_nodes(block, run_payload_offset(block, run_idx));
-    BranchScanNode sn{};
-    std::memcpy(&sn, nodes.base + static_cast<size_t>(node_idx) * nodes.stride,
-                sizeof(BranchScanNode));
-    return sn;
+    return scan_run(block, run_idx).node(node_idx);
   }
 
   /**
