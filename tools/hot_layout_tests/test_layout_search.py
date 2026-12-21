@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr
 from dataclasses import replace
 import hashlib
 import io
@@ -943,6 +944,26 @@ class FlashLayoutCliTests(unittest.TestCase):
             encoding="utf-8",
         )
         return path
+
+    def test_replay_rejects_unsupported_trace_and_warmup_inputs(self) -> None:
+        replay_in = self.root / "replay.json"
+        replay_out = self.root / "report.json"
+        for field, value in (
+            ("trace_path", "capture.json.gz"),
+            ("warmup_runs", [lr.ByteRun("predecessor", 0, 2).to_dict()]),
+            ("warmup_path", "predecessor.json.gz"),
+            ("is_transition", True),
+        ):
+            with self.subTest(field=field), redirect_stderr(io.StringIO()) as stderr:
+                replay_in.write_text(json.dumps({
+                    "reference": {},
+                    "workloads": [{"workload_id": "ForkFest", field: value}],
+                }), encoding="utf-8")
+                self.assertEqual(fl_cli.main([
+                    "replay", "--input", str(replay_in), "--output", str(replay_out)
+                ]), 2)
+                self.assertIn("ForkFest: replay does not support", stderr.getvalue())
+                self.assertFalse(replay_out.exists())
 
     def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
         shipping = TOOLS / "phantasm_layout.json"

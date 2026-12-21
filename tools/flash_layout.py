@@ -409,6 +409,9 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     ref_is_manifest = "inputs" in ref_raw
     ref_placement = _extract_placement(ref_raw)
     workloads = _parse_search_workloads(spec.get("workloads", ()))
+    for wl in workloads:
+        if wl.trace_path is not None or wl.warmup_runs or wl.warmup_path is not None or wl.is_transition:
+            raise ValueError(f"{wl.workload_id}: replay does not support trace_path, warmup_runs, warmup_path, or transitions")
     quarantined = {str(w) for w in spec.get("quarantined_workloads", ())}
 
     raw_candidates: dict[str, Mapping[str, Any]] = {"reference": ref_raw}
