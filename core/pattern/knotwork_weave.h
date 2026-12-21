@@ -2128,6 +2128,20 @@ private:
            polygon.inradius;
   }
 
+  HS_FLASH_INLINE FacePoint2D clamp_inside(const PolygonGeometry &polygon,
+                                           FacePoint2D p, float limit) const {
+    for (int e = 0; e < shape.sides; ++e) {
+      const auto &n = polygon.normals[e];
+      const float d = p.x * n.x + p.y * n.y;
+      if (d < limit) {
+        const float corr = limit - d;
+        p.x += corr * n.x;
+        p.y += corr * n.y;
+      }
+    }
+    return p;
+  }
+
   /** @brief Joins routed ports with a common tangent and smooths curvature.
    * @param polygon Regular face containing the centerlines.
    * @param clearance Room for a ribbon along unrelated edges.
@@ -2148,18 +2162,6 @@ private:
                              FacePoint2D n) HS_FLASH_INLINE {
       return FacePoint2D{p0.x + loc.x * n.x + loc.y * n.y,
                          p0.y + loc.x * n.y - loc.y * n.x};
-    };
-    const auto clamp_inside = [&](FacePoint2D p, float limit) HS_FLASH_INLINE {
-      for (int e = 0; e < shape.sides; ++e) {
-        const auto &n = polygon.normals[e];
-        const float d = p.x * n.x + p.y * n.y;
-        if (d < limit) {
-          const float corr = limit - d;
-          p.x += corr * n.x;
-          p.y += corr * n.y;
-        }
-      }
-      return p;
     };
     const auto clamp_port = [&](int b, int incoming,
                                 FacePoint2D loc) HS_FLASH_INLINE {
@@ -2259,7 +2261,7 @@ private:
           if (std::min(i, nseg - i) <= reach &&
               !(canonical[b].corners & (1u << i)))
             canonical[b].points[i] =
-                clamp_inside(canonical[b].points[i], edge_limit);
+                clamp_inside(polygon, canonical[b].points[i], edge_limit);
       }
     }
     for (int b = 0; b < shape.bands; ++b)
@@ -2437,16 +2439,7 @@ public:
             nx = orig[b].points[i].x + ox * inv;
             ny = orig[b].points[i].y + oy * inv;
           }
-          for (int e = 0; e < shape.sides; ++e) {
-            const auto &n = polygon.normals[e];
-            const float d = nx * n.x + ny * n.y;
-            if (d < edge_limit) {
-              const float corr = edge_limit - d;
-              nx += corr * n.x;
-              ny += corr * n.y;
-            }
-          }
-          next_canon[b].points[i] = {nx, ny};
+          next_canon[b].points[i] = clamp_inside(polygon, {nx, ny}, edge_limit);
         }
         next_canon[b].compute_bounds();
       }
