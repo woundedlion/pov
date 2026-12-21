@@ -1023,9 +1023,19 @@ class PartCatalogTests(unittest.TestCase):
                     with self.assertRaisesRegex(fab.PartCatalogError, f"{ref}.*{lcsc}"):
                         fab.validate_part_catalog(metadata, {ref: {"value": wrong}})
 
+    def test_fuse_and_bead_values_must_match_the_ordered_part(self):
+        for ref, lcsc, value in (("F1", "C73732", "0.5A hold"),
+                                 ("FB", "C261952", "600R@100MHz"),
+                                 ("F1", "C261952", "1A hold")):
+            metadata = {ref: {"lcsc": lcsc}}
+            component = {"value": value, "footprint": "Chip_1206"}
+            with self.subTest(ref=ref, lcsc=lcsc, value=value):
+                with self.assertRaisesRegex(fab.PartCatalogError, f"{ref}.*{lcsc}"):
+                    fab.validate_part_catalog(metadata, {ref: component})
+
     def test_requires_catalog_footprint_size(self):
-        for ref, value, expected in (("R_D1", "33R", "0805"), ("F1", "500mA", "1206"),
-                                     ("FB", "600ohm", "1206")):
+        for ref, value, expected in (("R_D1", "33R", "0805"), ("F1", "0.5A hold", "1206"),
+                                     ("FB", "600R@100MHz", "1206")):
             metadata = {ref: {"lcsc": fab.LCSC_BY_REF[ref]}}
             fab.validate_part_catalog(metadata, {ref: {"value": value, "footprint": f"Chip_{expected}"}})
             for footprint in ("Chip_0603_1608Metric", ""):

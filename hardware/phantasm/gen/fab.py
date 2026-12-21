@@ -551,11 +551,13 @@ PART_BY_LCSC = {
         "manufacturer": "TLC",
         "mpn": "TLC-NSMD050",
         "description": "13.2V 500mA hold 1A trip 1206 resettable PPTC fuse",
+        "schematic_value": "0.5A hold",
     },
     "C73732": {
         "manufacturer": "FH (Guangdong Fenghua Advanced Tech)",
         "mpn": "CBW321609U601T",
         "description": "600ohm @ 100MHz +/-25% 2A 1206 ferrite bead",
+        "schematic_value": "600R@100MHz",
     },
     "C15127": {
         "manufacturer": "Alpha & Omega Semiconductor",
@@ -978,16 +980,17 @@ def validate_part_catalog(assembly_metadata, comps=None):
                     f"{ref}: LCSC {lcsc} catalog {field} is blank")
         if comps is None:
             continue
+        value = comps[ref]["value"]
+        if "schematic_value" in part and value != part["schematic_value"]:
+            diagnostics.append(f"{ref}: {value!r} does not match LCSC {lcsc} {part['schematic_value']!r}")
         description = part.get("description")
         if ref.startswith(("R", "C")):
-            value = comps[ref]["value"]
             try:
                 if passive_value(value) != passive_value(description):
                     diagnostics.append(f"{ref}: {value!r} does not match LCSC {lcsc} {description!r}")
             except PartCatalogError as exc:
                 diagnostics.append(f"{ref}: LCSC {lcsc}: {exc}")
         elif ref.startswith(("D", "Q", "U")):
-            value = comps[ref]["value"]
             mpn = part.get("mpn") or ""
             if not value or value not in mpn:
                 diagnostics.append(f"{ref}: {value!r} does not match LCSC {lcsc} MPN {mpn!r}")
