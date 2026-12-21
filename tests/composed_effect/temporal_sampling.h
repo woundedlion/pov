@@ -474,6 +474,50 @@ inline void test_elemental_circle_columns() {
   }
 }
 
+/// Moving hue noise yields the same column before and after a full cube bake.
+inline void test_elemental_lazy_hue_column() {
+  namespace M = Pullback::Modulation;
+  using FX = Elemental<SMALL_W, SMALL_H>;
+  using Lut = math::TrigLUT<SMALL_W, SMALL_H>;
+  reset_globals();
+  const ScopedTemporalSampling sampling(true);
+  FX effect;
+  effect.init();
+  auto params = FX::preset(0).params;
+  auto &config = params.get<"modulate">().modulation;
+  config.noise.speed = 0.0005f;
+  config.mechanic.amount = 0.3f;
+  ComposedFrameWhiteBox::set_params(effect, params);
+  ComposedHistory<FX> history;
+  history.capture(effect.frame_for_test(), persistent_arena);
+  ComposedFrameWhiteBox::advance(effect);
+  const auto current = effect.frame_for_test();
+  const Pullback::FrameInterval interval(history.previous, current);
+  const FX::Frame frame(interval, 0.5f);
+  const auto &layer = std::get<6>(frame.prepared);
+  const auto shade = [&] {
+    const auto shader = FX::prepare_column_shader(frame, SMALL_W / 4);
+    std::array<Pixel, SMALL_H> result;
+    for (int y = 0; y < SMALL_H; ++y) {
+      const auto value = shader(Lut::sin_phi[y], Lut::cos_phi[y]);
+      result[y] = value.color * value.alpha;
+    }
+    return result;
+  };
+  const auto lazy = shade();
+  for (const auto *source : {layer.previous, layer.current}) {
+    HS_EXPECT_TRUE(source && source->evaluate == M::sample_partial_noise);
+    if (!source || source->evaluate != M::sample_partial_noise)
+      return;
+    constexpr int N = Pattern::SphereLutView::FACE_STEPS;
+    for (int face = 0; face < Pattern::SphereLutView::FACE_COUNT; ++face)
+      for (int y = 0; y < N; y += 2)
+        for (int x = 0; x < N; x += 2)
+          M::fill_noise_tap(*source, (face * N + y) * N + x);
+  }
+  HS_EXPECT_TRUE(lazy == shade());
+}
+
 /// Circle blends two live presets at the authored rim and adopts the target.
 inline void test_elemental_circle_live_endpoints() {
   using FX = Elemental<SMALL_W, SMALL_H>;

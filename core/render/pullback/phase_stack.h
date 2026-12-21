@@ -48,6 +48,8 @@ inline bool column_phase_layer_admitted(const PhaseModulationState &state) {
   case Pattern::SourceKind::NOISE:
     if (b.evaluation == Pattern::Evaluation::BAKED_CUBE)
       return state.previous->cube.active && state.current->cube.active &&
+             state.previous->evaluate == Modulation::sample_cube &&
+             state.current->evaluate == Modulation::sample_cube &&
              Modulation::phase_compatible(a, b);
     return Modulation::noise_pair_compatible(a, b) &&
            (Pairs || Modulation::phase_compatible(a, b));
