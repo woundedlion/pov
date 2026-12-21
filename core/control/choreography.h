@@ -43,6 +43,9 @@
  * - Its presets as `PresetEntry` rows in a `PRESETS` array, or through the
  *   `PRESET_ROW` hook binding with `PRESET_IDS` naming its rows. `PRESETS` may
  *   also supply `PRESET_IDS`. With none of these the effect has a single preset.
+ * - Polar departures require `PRESET_IDS` and a `PRESET_OPACITY` binding.
+ *   Polar and frozen departures require `supports_departure()` and
+ *   `release_departure()`. Frozen Lerps also require `capture_frozen_lerp()`.
  *
  * `Derived` calls `begin_choreography()` once from init(), then either calls
  * `step_choreography()` every frame or `advance_preset()` on its own schedule.
@@ -53,14 +56,14 @@
  * Optional bindings in `Control::ChoreographyHook`:
  * - `BLEND_PARAMS`: `void(float)` applies interpolated parameters.
  * - `PRESET_HEIGHT`: `void(float)` applies the latitude scale of a Collapse.
- * - `PRESET_OPACITY`: `void(float)` applies the opacity of a Fade.
+ * - `PRESET_OPACITY`: `void(float)` applies the opacity of a Fade, Crumble, or Melt.
  * - `ADOPT_PARAMS`: `void(const Params &)` installs snap and restore targets
  *   and handles timed transitions when `FINISH_BLEND` is unbound.
  * - `TRANSITION_ADMITTED`: static `bool(const Params &from, const Params &to)`
  *   returns false to refuse an automatic timed departure.
  * - `TRANSITION_ARMED`: `void(const Params &)` observes a Lerp's target.
  * - `FINISH_BLEND`: `void(const Params &)` commits the end of a Lerp or the
- *   midpoint of a Fade or Collapse.
+ *   midpoint of a Fade or Collapse, or adopts at the Crumble or Melt clear step.
  * - `PRESET_PARAMS`: `Params(size_t)` computes a preset's parameters.
  * - `INITIAL_PARAMS`: `Params()` supplies startup parameters.
  * - `AFTER_PROFILE_PRESET`: `void()` runs after selecting a profiling preset.
@@ -442,7 +445,8 @@ protected:
         "or duration is invalid, a timed departure has null easing, or its "
         "effect lacks the departure's hook (a BLEND_PARAMS binding "
         "or parameter fields for Lerp, a PRESET_OPACITY binding for "
-        "Fade or PRESET_HEIGHT for Collapse, and renderer support for "
+        "Fade, a PRESET_HEIGHT binding for Collapse, PRESET_OPACITY and "
+        "PRESET_IDS for polar departures, and renderer support for "
         "frozen or polar departures)");
     if (change.origin == PresetChangeOrigin::AUTOMATIC && transition.active)
       return false;
