@@ -504,9 +504,6 @@ def build_reference_zones(
     )
 
 
-ReferenceZones = build_reference_zones
-
-
 @dataclass(frozen=True)
 class ResolvedRecipe:
     """Validated recipe, resolved placement and changes from the reference."""
@@ -781,17 +778,11 @@ class MovableSpan:
 
 @dataclass(frozen=True)
 class LayoutDependencies:
-    """Section-to-workload ownership, shared physical boundary lines and movable spans."""
+    """Section ownership and neighbors sharing a physical flash line."""
 
     section_workloads: dict[str, frozenset[str]]
     unowned_selectors: frozenset[str]
-    line_occupants: dict[int, tuple[str, ...]]
-    shared_boundary_lines: dict[int, tuple[str, ...]]
     shared_line_neighbors: dict[str, frozenset[str]]
-    veneer_workloads: dict[str, frozenset[str]]
-    movable_spans: tuple[MovableSpan, ...]
-    overlapping_workload_groups: tuple[frozenset[str], ...]
-    mutually_exclusive_pairs: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -1252,7 +1243,7 @@ def build_dependencies(
     manifest: Mapping[str, Any] | None = None,
     compact_meta_by_id: Mapping[str, CompactTraceMeta] | None = None,
 ) -> LayoutDependencies:
-    """Map sections, veneers and shared 32-byte physical boundary lines to consumer workloads."""
+    """Map sections to consumer workloads and track their shared flash lines."""
     workloads_by_effect: dict[str, set[str]] = defaultdict(set)
     for wl in workloads:
         workloads_by_effect[wl.effect].add(wl.workload_id)
@@ -1272,16 +1263,6 @@ def build_dependencies(
             else:
                 sec_users[sel].add(eff)
 
-    veneer_users: dict[str, set[str]] = defaultdict(set)
-    if manifest:
-        for name, entry in manifest.get("veneers", {}).items():
-            sel = name if name.startswith("veneer:") else f"veneer:{name}"
-            for eff in entry.get("owners", ()):
-                if eff in workloads_by_effect:
-                    veneer_users[sel].update(workloads_by_effect[eff])
-                else:
-                    veneer_users[sel].add(eff)
-
     for wl in workloads:
         touched_sels: set[str] = set()
         if wl.trace is not None:
@@ -1295,9 +1276,7 @@ def build_dependencies(
         if not touched_sels:
             continue
         for sel in touched_sels:
-            if sel.startswith("veneer:"):
-                veneer_users[sel].add(wl.workload_id)
-            elif not sel.startswith("itcm:"):
+            if not sel.startswith(("veneer:", "itcm:")):
                 sec_users[sel].add(wl.workload_id)
                 unowned.discard(sel)
 
@@ -1313,59 +1292,19 @@ def build_dependencies(
             if sel not in line_map[line]:
                 line_map[line].append(sel)
 
-    line_occupants = {line: tuple(sels) for line, sels in line_map.items()}
-    shared_lines = {line: sels for line, sels in line_occupants.items() if len(sels) > 1}
     neighbors: dict[str, set[str]] = defaultdict(set)
-    for sels in shared_lines.values():
+    for sels in line_map.values():
+        if len(sels) < 2:
+            continue
         for s1 in sels:
             for s2 in sels:
                 if s1 != s2:
                     neighbors[s1].add(s2)
 
-    spans: list[MovableSpan] = []
-    for zone_name in ZONE_NAMES:
-        entries = ref_state.zones[zone_name]
-        run_start: int | None = None
-        run_keys: list[SectionKey] = []
-        for idx, entry in enumerate(entries):
-            is_movable = not isinstance(entry, int) and entry not in ref_state.gated
-            if is_movable:
-                if run_start is None:
-                    run_start = idx
-                run_keys.append(entry)
-            elif run_start is not None:
-                spans.append(MovableSpan(zone_name, run_start, idx, tuple(run_keys)))
-                run_start = None
-                run_keys = []
-        if run_start is not None:
-            spans.append(MovableSpan(zone_name, run_start, len(entries), tuple(run_keys)))
-
-    overlapping_groups: list[frozenset[str]] = []
-    exclusive_pairs: list[tuple[str, str]] = []
-    for i, w1 in enumerate(workloads):
-        for w2 in workloads[i + 1 :]:
-            shares_scenario = (
-                w1.effect == w2.effect
-                or (w1.is_transition and w1.predecessor == w2.effect)
-                or (w2.is_transition and w2.predecessor == w1.effect)
-                or (w1.predecessor not in ("boot", "any") and w1.predecessor == w2.effect and w1.is_transition)
-                or (w2.predecessor not in ("boot", "any") and w2.predecessor == w1.effect and w2.is_transition)
-            )
-            if shares_scenario:
-                overlapping_groups.append(frozenset({w1.workload_id, w2.workload_id}))
-            else:
-                exclusive_pairs.append((w1.workload_id, w2.workload_id))
-
     return LayoutDependencies(
         section_workloads={sel: frozenset(users) for sel, users in sec_users.items()},
         unowned_selectors=frozenset(unowned),
-        line_occupants=line_occupants,
-        shared_boundary_lines=shared_lines,
         shared_line_neighbors={sel: frozenset(n) for sel, n in neighbors.items()},
-        veneer_workloads={sel: frozenset(users) for sel, users in veneer_users.items()},
-        movable_spans=tuple(spans),
-        overlapping_workload_groups=tuple(overlapping_groups),
-        mutually_exclusive_pairs=tuple(exclusive_pairs),
     )
 
 
@@ -2724,12 +2663,10 @@ def run_seeded_local_search(
 
     modeled_wls: list[SearchWorkload] = []
     unknown_wls: list[SearchWorkload] = []
-    eff_class_by_id: dict[str, str] = {}
 
     for wl in workloads:
         cmeta = compact_meta_by_id.get(wl.workload_id)
         if wl.trace is None and cmeta is None:
-            eff_class_by_id[wl.workload_id] = "missing"
             unknown_wls.append(wl)
             continue
         if wl.trace is not None:
@@ -2761,7 +2698,6 @@ def run_seeded_local_search(
             validated=is_valid,
             prediction_falsified=(wl.workload_id in quarantine_set),
         )
-        eff_class_by_id[wl.workload_id] = eff_class
         if eff_class == "ordered" and has_wins:
             modeled_wls.append(wl)
         else:
