@@ -67,7 +67,9 @@ def _encode_movt(rd: int, imm16: int) -> bytes:
     return struct.pack("<HH", hw1, hw2)
 
 
-def _build_minimal_elf32(sections: list[tuple[str, int, bytes]]) -> bytes:
+def _build_minimal_elf32(
+    sections: list[tuple[str, int, bytes]], *, non_allocated: tuple[str, ...] = ()
+) -> bytes:
     """Build a valid little-endian ELF32 image with `SHT_PROGBITS` sections."""
     shstr = bytearray(b"\x00")
     name_offsets: list[int] = []
@@ -99,8 +101,9 @@ def _build_minimal_elf32(sections: list[tuple[str, int, bytes]]) -> bytes:
 
     shdrs = bytearray()
     shdrs.extend(struct.pack("<IIIIIIIIII", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-    for n_off, kind, addr, off, size in sec_records:
-        shdrs.extend(struct.pack("<IIIIIIIIII", n_off, kind, 0x6, addr, off, size, 0, 0, 4, 0))
+    for (name, _, _), (n_off, kind, addr, off, size) in zip(sections, sec_records, strict=True):
+        flags = 0 if name in non_allocated else 0x6
+        shdrs.extend(struct.pack("<IIIIIIIIII", n_off, kind, flags, addr, off, size, 0, 0, 4, 0))
     shdrs.extend(
         struct.pack("<IIIIIIIIII", shstr_name_off, 3, 0, 0, shstr_off, len(shstr), 0, 0, 1, 0)
     )
@@ -297,6 +300,14 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
 
         with self.assertRaises(at.TraceValidationError):
             at.validate_ordered_trace_against_device(capture, dev_obs, strict=True)
+
+    def test_memory_harness_ignores_non_allocated_elf_sections(self) -> None:
+        itcm = _pack_thumb16(0x4770, 0xBF00)
+        elf = _build_minimal_elf32(
+            [(lr.ITCM_REGION, 0, itcm), (".comment", 0, b"non-loaded bytes")],
+            non_allocated=(".comment",),
+        )
+        self.assertEqual(at.MemoryHarness.from_elf(elf).read_bytes(0, len(itcm)), itcm)
 
     def test_wide_push_and_pop_preserve_the_callers_stack(self) -> None:
         base = 0x60010000

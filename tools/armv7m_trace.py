@@ -207,12 +207,8 @@ class MemoryHarness:
         ),
     ) -> MemoryHarness:
         blob = elf_or_bytes.read_bytes() if isinstance(elf_or_bytes, Path) else bytes(elf_or_bytes)
-        segments: dict[int, bytes] = {}
-        for sec in read_sections(blob):
-            if sec.kind == SHT_PROGBITS and sec.size > 0:
-                if sec.offset + sec.size > len(blob):
-                    raise TraceCaptureError(f"truncated ELF section {sec.name}")
-                segments[sec.address] = blob[sec.offset : sec.offset + sec.size]
+        read_sections(blob)
+        segments = {address: data for _, address, data in _read_alloc_progbits(blob)}
         return cls(segments, writable_ranges=writable_ranges)
 
     def load_segment(self, address: int, data: bytes) -> None:
