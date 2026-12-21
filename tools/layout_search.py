@@ -4611,19 +4611,23 @@ def relink_qualification(
     relinked: Mapping[str, Mapping[str, Any]],
     manifest: Mapping[str, Any],
     workloads: Sequence[SearchWorkload],
+    *,
+    expected_finalists: int = 4,
 ) -> dict[str, Any]:
     """Grade the full-roster replay benchmark separately from static relinking."""
-    reasons = []
+    roster_reasons = []
     gates = set(manifest.get("gates", ()))
     effects = set(manifest.get("playlist", ()))
     ids = {wl.workload_id for wl in workloads}
-    if len(effects) != 46 or len(gates) != 47 or gates != effects | {"Knotwork.columns"}:
-        reasons.append("expected all 46 effects and 47 incumbent gates")
+    expected_gates = effects | ({"Knotwork.columns"} if "Knotwork" in effects else set())
+    if not effects or gates != expected_gates:
+        roster_reasons.append("expected an incumbent gate for every playlist effect and Knotwork column path")
     if not ids or len(ids) != len(workloads) or {wl.effect for wl in workloads} != effects:
-        reasons.append("incomplete or ambiguous protected workload roster")
+        roster_reasons.append("incomplete or ambiguous protected workload roster")
     if any(wl.is_transition and not wl.warmup_runs and wl.warmup_path is None for wl in workloads):
-        reasons.append("missing predecessor warmup for a protected transition")
-    checked = 0
+        roster_reasons.append("missing predecessor warmup for a protected transition")
+    reasons = list(roster_reasons)
+    verified_ids = []
     images = set()
     failed = False
     for candidate_id, rec in relinked.items():
@@ -4642,15 +4646,17 @@ def relink_qualification(
         elif (finalist.get("candidate_id") != candidate_id or not rec.get("finalist_hex_sha256")
               or finalist.get("hex_sha256") != rec["finalist_hex_sha256"]):
             reasons.append(f"{candidate_id}: missing finalist identity")
+        elif rec["finalist_hex_sha256"] in images:
+            reasons.append(f"{candidate_id}: duplicate finalist image")
         else:
             images.add(rec["finalist_hex_sha256"])
-            checked += 1
-    if len(relinked) != 4 or len(images) != 4:
-        reasons.append("expected four distinct verified finalists")
+            verified_ids.append(candidate_id)
+    if not expected_finalists or len(relinked) != expected_finalists or len(images) != expected_finalists:
+        reasons.append(f"expected {expected_finalists or 'at least one'} distinct verified finalists")
     return {
-        "schema": 1, "gates": len(gates), "workloads": len(ids), "checked": checked,
+        "schema": 1, "gates": len(gates), "workloads": len(ids), "checked": len(verified_ids),
         "status": "fail" if failed else "unverified" if reasons else "pass",
-        "reasons": reasons,
+        "reasons": reasons, "roster_reasons": roster_reasons, "verified_finalist_ids": verified_ids,
     }
 
 

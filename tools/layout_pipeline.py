@@ -3090,12 +3090,19 @@ def _run_pipeline_pass(
         if rec.get("passed") and rec.get("shortlist_finalist") is not None:
             verified_finalists.append(_deserialize_finalist(rec["shortlist_finalist"]))
 
-    qualification = ls.relink_qualification(st5.get("relinked_finalists", {}), build_audit.manifest, workloads)
+    qualification = ls.relink_qualification(
+        {entry["candidate_id"]: st5.get("relinked_finalists", {}).get(entry["candidate_id"], {})
+         for entry in shortlist_entries},
+        build_audit.manifest,
+        workloads,
+        expected_finalists=len(shortlist_entries),
+    )
     st5["qualification"] = qualification
     save_cp()
-    if len(workloads) >= 46 and qualification["status"] != "pass":
+    if set(roster) <= {wl.effect for wl in workloads} and qualification["status"] != "pass":
         print(f"Relink qualification incomplete: {qualification['reasons']}", file=out)
-        verified_finalists.clear()
+        qualified_ids = set(qualification["verified_finalist_ids"]) if not qualification["roster_reasons"] else set()
+        verified_finalists = [f for f in verified_finalists if f.candidate_id in qualified_ids]
 
     # Stage 6: device_select (checkpointed per finalist/workload capture + persistent ledger)
     measurer_id = "hook" if active_hooks.measure_workload_fn is not None else "profile_one_with_predecessor"

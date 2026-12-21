@@ -690,6 +690,15 @@ class FinalistRelinkAndBayesianTests(unittest.TestCase):
             },
         } for i in range(4)}
         self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "pass")
+        pair = {key: reports[key] for key in ("0", "1")}
+        qualification = ls.relink_qualification(pair, manifest, workloads, expected_finalists=2)
+        self.assertEqual(qualification["status"], "pass")
+        self.assertEqual(qualification["verified_finalist_ids"], ["0", "1"])
+        failing = {**pair, "0": {**pair["0"], "passed": False}}
+        qualification = ls.relink_qualification(failing, manifest, workloads, expected_finalists=2)
+        self.assertEqual(qualification["status"], "fail")
+        self.assertFalse(qualification["roster_reasons"])
+        self.assertEqual(qualification["verified_finalist_ids"], ["1"])
         self.assertEqual(ls.relink_qualification(reports, manifest, [])["status"], "unverified")
         workloads[0] = replace(workloads[0], is_transition=True)
         self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "unverified")
