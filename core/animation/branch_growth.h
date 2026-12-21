@@ -2592,7 +2592,8 @@ private:
     }
   }
 
-  void mark_fork_subtree_dead(BranchBlockHeader &blk, uint8_t root_run) {
+  HS_FLASH_MEMBER void mark_fork_subtree_dead(BranchBlockHeader &blk,
+                                              uint8_t root_run) {
     auto *runs = reinterpret_cast<BranchRunHeader *>(
         reinterpret_cast<uint8_t *>(&blk) + sizeof(BranchBlockHeader));
     BranchRunHeader &root = runs[root_run - blk.dropped_count];
