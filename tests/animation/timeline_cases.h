@@ -1037,6 +1037,25 @@ inline void test_timeline_full_guard_rejects_overflow() {
   HS_EXPECT_EQ(Timeline::dropped_events(), dropped_before + 3);
 }
 
+/** @brief Discarding the last event re-arms the saturation log. */
+inline void test_timeline_discard_unpinned_rearms_drop_log() {
+  Timeline timeline;
+  float sink = 0.0f;
+  const auto add_owned = [&] {
+    timeline.add_get(0,
+                     Animation::Transition(sink, 1.0f, 10, math::ease_linear),
+                     Timeline::Pin::UNPINNED, nullptr, &sink);
+  };
+  for (int i = 0; i < Timeline::MAX_EVENTS; ++i)
+    add_owned();
+  HS_EXPECT_EQ(count_timeline_drop_logs(add_owned), 1);
+  HS_EXPECT_TRUE(timeline.discard_unpinned(&sink));
+  HS_EXPECT_EQ(timeline.event_count(), 0);
+  for (int i = 0; i < Timeline::MAX_EVENTS; ++i)
+    add_owned();
+  HS_EXPECT_EQ(count_timeline_drop_logs(add_owned), 1);
+}
+
 /** @brief Clear hook that counts its invocations through its own ctx.
  * @param ctx Pointer to the invocation counter. */
 inline void count_clear_hook(void *ctx) { ++*static_cast<int *>(ctx); }

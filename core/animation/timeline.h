@@ -372,6 +372,8 @@ public:
         event.move_into(global_timeline_events[write++]);
     }
     global_timeline_num_events = write;
+    if (write == 0)
+      global_timeline_drop_logged = false;
     return true;
   }
 
