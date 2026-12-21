@@ -208,7 +208,24 @@ def _measured_priors(rows, receipts):
     return priors
 
 
-def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4):
+def _sample_gain(model, base, candidate):
+    result = lm.predict_workload_headroom(
+        [lm.FrameRefillDelta(0, 0, *base, *candidate)], calibrated=False,
+        seq_cost_us=model.sequential_refill_cost_us,
+        nonseq_cost_us=model.nonsequential_refill_cost_us)
+    return -result.predicted_peak_u_us
+
+
+def _refinement_indices(gains, disagreement):
+    slots = len(gains) // 2
+    winners = sorted(range(len(gains)), key=gains.__getitem__, reverse=True)
+    preferred = winners[:slots - max(1, round(slots / 4))]
+    chosen = set(preferred)
+    rivals = sorted((i for i in winners if i not in chosen), key=disagreement.__getitem__, reverse=True)
+    return preferred + rivals[:slots - len(preferred)]
+
+
+def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive=None):
     """Rank a broad neighborhood cheaply. Each contiguous sample starts cold.
 
     No sample can authorize a move. Every selected candidate goes through
@@ -227,23 +244,46 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4):
         if not count:
             raise ValueError("empty target trace")
         budget = 16384
+        # The central refinement must fit between the two quarter-point samples.
+        refine = adaptive is not None and len(pool) >= 4 and count >= 5 * budget // 2
         parts = 1 if count <= budget else scout_parts
         width = min(count, budget) // parts
+        if refine:
+            parts, width = 2, budget // 4
         totals = [[0, 0] for _ in layouts]
+        sampled = [parts * width] * len(pool)
+        samples = []
         for i in range(parts):
             start = ((2 * i + 1) * count // parts - width) // 2
             sample = runs[4 * start:4 * (start + width)]
             counts = replay.fetch_footprint_counts(
                 sample, selectors, layouts, policy=policy, extra_bytes=0)
+            if refine:
+                samples.append([_sample_gain(model, counts[0], c) for c in counts[1:]])
             for total, (seq, other) in zip(totals, counts, strict=True):
                 total[0] += seq
                 total[1] += other
-        for i, candidate in enumerate(totals[1:]):
-            result = lm.predict_workload_headroom(
-                [lm.FrameRefillDelta(0, 0, *totals[0], *candidate)], calibrated=False,
-                seq_cost_us=model.sequential_refill_cost_us,
-                nonseq_cost_us=model.nonsequential_refill_cost_us)
-            gains[i] = min(gains[i], -result.predicted_peak_u_us * count / (parts * width))
+        values = [_sample_gain(model, totals[0], c) for c in totals[1:]]
+        if adaptive is not None:
+            adaptive["layout_runs"] += parts * width * len(layouts)
+        if refine:
+            disagreement = [abs(a - b) for a, b in zip(*samples, strict=True)]
+            indices = _refinement_indices(values, disagreement)
+            batch = [control, *(layouts[i + 1] for i in indices)]
+            # Charge the second control replay against the same aggregate budget.
+            extra = (budget - parts * width) * len(layouts) // len(batch)
+            start = (count - extra) // 2
+            counts = replay.fetch_footprint_counts(
+                runs[4 * start:4 * (start + extra)], selectors, batch, policy=policy, extra_bytes=0)
+            adaptive["layout_runs"] += extra * len(batch)
+            adaptive["refined"] += len(indices)
+            base = [a + b for a, b in zip(totals[0], counts[0], strict=True)]
+            for i, row in zip(indices, counts[1:], strict=True):
+                combined = [a + b for a, b in zip(totals[i + 1], row, strict=True)]
+                values[i] = _sample_gain(model, base, combined)
+                sampled[i] += extra
+        for i, value in enumerate(values):
+            gains[i] = min(gains[i], value * count / sampled[i])
     if not all(map(math.isfinite, gains)):
         raise ValueError("missing target trace")
     for trial, gain in zip(pool, gains, strict=True):
@@ -252,7 +292,12 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4):
 
 def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, known):
     """Include compound moves even when neither single passes on its own."""
-    _sample_gains(meta, goal, incumbent, pool, model, scout_parts=args.scout_parts)
+    options = {}
+    parts = args.scout_parts
+    if getattr(args, "adaptive_scout", False):
+        parts = 2
+        options["adaptive"] = Counter(layout_runs=0, refined=0)
+    _sample_gains(meta, goal, incumbent, pool, model, scout_parts=parts, **options)
     ranked = sorted(pool, key=lambda p: p["sample_gain_us"], reverse=True)
     # Interleave high-ranked moves with moves from the seeded operator mix.
     # Include neutral partners to cross plateaus without quadratic replay.
@@ -279,7 +324,7 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
         if len(pairs) == args.scout:
             break
     if pairs:
-        _sample_gains(meta, goal, incumbent, pairs, model, scout_parts=args.scout_parts)
+        _sample_gains(meta, goal, incumbent, pairs, model, scout_parts=parts, **options)
     pairs.sort(key=lambda p: p["sample_gain_us"], reverse=True)
     # Preserve some of the original order in case short intervals misrank.
     keep = max(1, args.limit // 4)
@@ -310,8 +355,8 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
             trial = child
         selected.append(trial)
         used.add(trial["placement"])
-    return selected, dict(singles=len(pool), pairs=len(pairs), selected=len(selected), parts=args.scout_parts,
-                          paired=sum(p["operator"] == "paired" for p in selected))
+    return selected, dict(singles=len(pool), pairs=len(pairs), selected=len(selected), parts=parts,
+                          paired=sum(p["operator"] == "paired" for p in selected), **options)
 
 
 def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, predictor, trust, rows, args):
