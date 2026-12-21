@@ -16,9 +16,9 @@ while [[ ${1:-} == --* ]]; do
   case "$1" in
     --dry-run) mode=dry-run; shift ;;
     --build-only) mode=build-only; shift ;;
-    --slots) slots=${2:-}; shift 2 ;;
-    --segment) segment=${2:-}; shift 2 ;;
-    --screen-through) through=${2:?}; shift 2 ;;
+    --slots) [[ $# -ge 2 ]] || usage; slots=$2; shift 2 ;;
+    --segment) [[ $# -ge 2 ]] || usage; segment=$2; shift 2 ;;
+    --screen-through) [[ $# -ge 2 && -n $2 ]] || usage; through=$2; shift 2 ;;
     --synchronized) segment=; shift ;;
     *) usage ;;
   esac

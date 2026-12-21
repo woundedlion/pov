@@ -111,6 +111,15 @@ class LayoutScreenTests(unittest.TestCase):
                 else:
                     self.assertEqual(run.returncode, 2)
 
+    def test_wrapper_reports_missing_option_values(self):
+        for option in ("--slots", "--segment", "--screen-through"):
+            with self.subTest(option=option):
+                run = subprocess.run(["bash", "tools/profile_one.sh", "--dry-run", option],
+                                     cwd=layout_screen.ROOT, capture_output=True, text=True,
+                                     env=isolated_env(), timeout=20)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("usage:", run.stderr)
+
     def test_rejects_wrong_board_image_frame_and_dma_errors(self):
         for kw in (dict(serial=2), dict(image="wrong"), dict(through=4),
                    dict(extra="ft 21000 3\n"), dict(extra="overrun 1\n"), dict(times=(70000, 1000))):
