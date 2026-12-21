@@ -76,7 +76,7 @@ public:
     const bool boundary =
         Spacetime::SamplingSurface<W>::needs_boundary_splat(x);
     if (boundary) {
-      plot_boundary_static(x, y, c, age, alpha, time, pass);
+      plot_boundary_at(x, y, c, age, alpha, time, pass);
       return;
     }
     plot(x, y, c, age, alpha, pass);
@@ -90,10 +90,15 @@ public:
    * @param pass Downstream tap continuation.
    */
   template <typename PassFnT>
-  HS_HOT_INLINE void plot_boundary_at(float x, float y, const ::Pixel &c,
-                                      float age, float alpha, float time,
-                                      PassFnT &pass) {
-    plot_boundary_static(x, y, c, age, alpha, time, pass);
+  HS_HOT_FLASH_MEMBER void plot_boundary_at(float x, float y, const ::Pixel &c,
+                                            float age, float alpha, float time,
+                                            PassFnT &pass) {
+    plot(x, y, c, age, alpha,
+         [&](float nx, float ny, const ::Pixel &nc, float nage,
+             float nalpha) HS_HOT_INLINE {
+           if (fabsf(Spacetime::SamplingSurface<W>::time(nx) - time) <= 0.5f)
+             pass(nx, ny, nc, nage, nalpha);
+         });
   }
 
   /** @brief Visits a splat's tap columns lit within half a frame of its
@@ -171,27 +176,6 @@ public:
                     int column, PassFnT &pass) {
     column_taps(x, y, c, age, alpha, column, pass);
   }
-
-private:
-  /** @brief Filters a stationary splat by arm-pass ownership.
-   * @tparam PassFnT Downstream tap continuation type.
-   * @param x,y Projected sample coordinates.
-   * @param c,age,alpha Shading registers.
-   * @param time Owning arm fraction.
-   * @param pass Downstream tap continuation. */
-  template <typename PassFnT>
-  HS_HOT_FLASH_MEMBER void
-  plot_boundary_static(float x, float y, const ::Pixel &c, float age,
-                       float alpha, float time, PassFnT &pass) {
-    plot(x, y, c, age, alpha,
-         [&](float nx, float ny, const ::Pixel &nc, float nage,
-             float nalpha) HS_HOT_INLINE {
-           if (fabsf(Spacetime::SamplingSurface<W>::time(nx) - time) <= 0.5f)
-             pass(nx, ny, nc, nage, nalpha);
-         });
-  }
-
-public:
   /// Splat taps land up to one pixel away.
   static constexpr int segment_margin = 1;
   /// Taps land on integer pixel coordinates.
