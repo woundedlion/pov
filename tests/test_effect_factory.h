@@ -55,6 +55,8 @@ constexpr std::array IDENTITY_GOLDENS{
     IdentityGolden{"DreamBalls", "dream-balls", "DreamBalls",
                    0xB9C2D5D2EF43B3DAULL},
     IdentityGolden{"Dynamo", "dynamo", "Dynamo", 0xE278943A66B53DF4ULL},
+    IdentityGolden{"ElementalCircle", "elemental-circle", "elemental-circle",
+                   0x6B5B86DD02CE6D56ULL},
     IdentityGolden{"Filigree", "filigree", "ember-tracery",
                    0x93A1CED5CC691796ULL},
     IdentityGolden{"Fishbowl", "fishbowl", "Fishbowl", 0x3F899529C749D7A0ULL},

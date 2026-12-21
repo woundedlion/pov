@@ -84,8 +84,13 @@ Timed `CRUMBLE` and `MELT` edges need at least five ticks. `CRUMBLE` accepts
 which controls the initial resistance to motion. Both controls are optional
 and range from 0 to 1. Timed segues other than `SNAP` can set the boolean
 `freeze_outgoing`. It defaults to true for `CRUMBLE` and `MELT` and false
-for other segues. `CIRCLE` reveals the incoming preset through a growing circle.
-It is a Workbench-only segue. Promotion rejects timed `CIRCLE` edges.
+for other segues.
+
+`CIRCLE` reveals the incoming preset inside a spherical cap that expands
+with eased progress. Its optional `antialias` control blends across the rim
+with a width from 0 to 16 canvas pixels. A composed pipeline opts in with
+`CIRCLE_DEPARTURES` to retain the outgoing clocks and color resources during
+the reveal.
 
 ## Generated and hand-authored sources
 

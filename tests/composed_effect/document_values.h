@@ -1074,7 +1074,9 @@ inline void check_preset_bank(const JsonValue &document,
               (segue->text == "CRUMBLE" &&
                std::holds_alternative<Segue::Preset::Crumble>(departure)) ||
               (segue->text == "MELT" &&
-               std::holds_alternative<Segue::Preset::Melt>(departure)));
+               std::holds_alternative<Segue::Preset::Melt>(departure)) ||
+              (segue->text == "CIRCLE" &&
+               std::holds_alternative<Segue::Preset::Circle>(departure)));
         }
         HS_EXPECT_EQ(segue && segue->text == "SNAP" ? 0.0 : duration->number,
                      static_cast<double>(Segue::Preset::frames(departure)));
@@ -1091,6 +1093,13 @@ inline void check_preset_bank(const JsonValue &document,
           const auto *freeze = edge.find("freeze_outgoing");
           HS_EXPECT_EQ(Segue::Preset::freezes_outgoing(departure),
                        !freeze || freeze->boolean);
+        }
+        if (const auto *circle =
+                std::get_if<Segue::Preset::Circle>(&departure)) {
+          const auto *antialias = edge.find("antialias");
+          const auto *freeze = edge.find("freeze_outgoing");
+          HS_EXPECT_EQ(circle->antialias, antialias ? antialias->number : 0.0);
+          HS_EXPECT_EQ(circle->freeze_outgoing, freeze && freeze->boolean);
         }
         if (!std::holds_alternative<Segue::Preset::Snap>(departure)) {
           const auto *easing = edge.find("easing");

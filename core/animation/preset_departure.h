@@ -7,6 +7,8 @@
 /** @file preset_departure.h
  * @brief Automatic preset departure policies. */
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <variant>
 #include "core/engine/concepts.h"
@@ -74,6 +76,45 @@ struct Melt {
   EasingFn easing = math::ease_linear; ///< Curve for descent and arrival.
 };
 
+/** @brief Reveal the incoming preset inside an expanding spherical cap. */
+struct Circle {
+  static constexpr float MAX_ANTIALIAS_WIDTH = 16.0f; ///< Rim width limit.
+  uint16_t frames = 0;                 ///< Duration, or zero to snap.
+  EasingFn easing = math::ease_linear; ///< Curve for the angular radius.
+  float antialias = 0.0f;              ///< Width of the blend in canvas pixels.
+  bool freeze_outgoing = false; ///< Hold the source pose during the reveal.
+};
+
+/** @brief Screen-space weights across a Circle reveal's rim. */
+class CircleRim {
+public:
+  /** @param phase Eased reveal progress.
+   * @param antialias Rim width in canvas pixels.
+   * @param height Canvas height in pixels. */
+  CircleRim(float phase, float antialias, int height) {
+    const float radius = math::PI_F * hs::clamp(phase, 0.0f, 1.0f);
+    const float angular_half_width = antialias * (math::PI_F / (2 * height));
+    const float half_width =
+        std::min(angular_half_width, std::min(radius, math::PI_F - radius));
+    inner = cosf(radius - half_width);
+    outer = half_width > 0.0f ? cosf(radius + half_width) : inner;
+  }
+
+  /** @param z Screen direction's component toward the center of the reveal.
+   * @return Incoming weight, in [0, 1]. */
+  HS_HOT_INLINE float weight(float z) const {
+    if (z >= inner)
+      return 1.0f;
+    if (z <= outer)
+      return 0.0f;
+    return (z - outer) / (inner - outer);
+  }
+
+private:
+  float inner;
+  float outer;
+};
+
 /** @brief The clear draw between the two falls.
  * @param frames Timed polar duration, at least five steps.
  * @return One-based clear step. */
@@ -100,7 +141,8 @@ inline float polar_progress(uint16_t step, uint16_t frames, EasingFn curve) {
 
 /** @brief How a preset departs: the policy of the automatic transition that
  * leaves it. */
-using Departure = std::variant<Snap, Lerp, Fade, Collapse, Crumble, Melt>;
+using Departure =
+    std::variant<Snap, Lerp, Fade, Collapse, Crumble, Melt, Circle>;
 
 namespace detail {
 
@@ -114,7 +156,7 @@ struct Timing {
 /** @param departure Preset policy.
  * @return Timing of the active policy. */
 constexpr Timing timing(const Departure &departure) {
-  static_assert(std::variant_size_v<Departure> == 6,
+  static_assert(std::variant_size_v<Departure> == 7,
                 "Update departure timing for new policies");
   const auto from = [](const auto &policy) {
     return Timing{policy.frames, policy.easing, policy.freeze_outgoing};
@@ -129,6 +171,8 @@ constexpr Timing timing(const Departure &departure) {
     return from(*crumble);
   if (const auto *melt = std::get_if<Melt>(&departure))
     return from(*melt);
+  if (const auto *circle = std::get_if<Circle>(&departure))
+    return from(*circle);
   return {0, math::ease_linear, false};
 }
 

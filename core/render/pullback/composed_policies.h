@@ -178,6 +178,8 @@ struct Spec {
   static constexpr bool HEX_MORPH_TABLE = false;
   /// Keeps each prepared shading frame in the runtime arena.
   static constexpr bool PERSISTENT_PREPARED_FRAME = true;
+  /// Retains a second animated endpoint for Circle preset departures.
+  static constexpr bool CIRCLE_DEPARTURES = false;
   /// Keeps the full-resolution gamut table in device persistent storage.
   static constexpr bool CACHE_FULL_GAMUT_LUT = true;
   /// Dodecahedral tables copied into persistent storage; needs a

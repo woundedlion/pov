@@ -109,6 +109,18 @@ public:
    * @return Mutable clock state. */
   template <ResourceKey Key> auto &get() { return clocks.template get<Key>(); }
 
+  /** @brief Captures clocks and burst schedulers for a moving endpoint.
+   * @param source Current resource clocks. */
+  HS_FLASH_MEMBER void capture_circle(const ComposedClocks &source) {
+    clocks = source.clocks;
+    params->visit([&]<typename Resource>(const auto &) {
+      if constexpr (std::is_same_v<typename Resource::Family,
+                                   SphereAnimation::BurstRippleParams>)
+        owned->template get<Resource::KEY>().ripples =
+            source.owned->template get<Resource::KEY>().ripples;
+    });
+  }
+
   /**
    * @brief Binds the arena-owned per-resource state and seeds rotation
    *        walks, ripple schedulers and noise generators from each

@@ -212,7 +212,7 @@ public:
    */
   HS_SIZE_FLASH_MEMBER void init() override {
     static_assert(
-        Traits::template footprint_bytes<State, true>() <=
+        Traits::template footprint_bytes<State, true>() + circle_bytes() <=
             DEVICE_PERSISTENT_BUDGET,
         "Pullback::ComposedEffect persistent footprint exceeds the device partition");
     static_assert(
@@ -252,6 +252,13 @@ public:
                           PARAM_CAPACITY);
     clocks.template seed<Derived>(state->resources);
     palette.init();
+    if constexpr (SpecT::CIRCLE_DEPARTURES) {
+      transition.from = params;
+      circle_source = persistent_arena.make<CircleSource>(transition.from);
+      circle_source->clocks.template seed<Derived>(
+          circle_source->state.resources);
+      circle_source->palette.init();
+    }
     if constexpr (ANIMATED_PROJECTION) {
       constexpr int32_t SEED = [] {
         if constexpr (AUTHORED_TOPOLOGY &&
@@ -281,7 +288,7 @@ public:
                       Control::ChoreographyHook::AFTER_COMPOSED_INIT>())
       this->template invoke_hook<
           Control::ChoreographyHook::AFTER_COMPOSED_INIT>();
-    palette.prepare(state->current, *state, hue_rotation_lut_needed());
+    palette.prepare(state->current, *state, hue_rotation_lut_needed(params));
   }
 
   /** @brief Checks whether the renderer can reproduce a departure.
@@ -289,6 +296,12 @@ public:
    * @return Whether all required draw paths are available. */
   static consteval bool
   supports_departure(const Segue::Preset::Departure &departure) {
+    if (std::holds_alternative<Segue::Preset::Circle>(departure))
+      return SpecT::CIRCLE_DEPARTURES && SpecT::PERSISTENT_PREPARED_FRAME &&
+             !owns_draws() && !ANIMATED_PROJECTION && !Metadata::OUTER_CAMERA &&
+             !HAS_SOURCE_STORE && !HAS_PLANAR && !Traits::SOURCE_MORPH &&
+             !Traits::CACHE_DODECAHEDRAL_MATRICES &&
+             !Traits::CACHE_DODECAHEDRAL_FACES;
     if (std::holds_alternative<Segue::Preset::Crumble>(departure) ||
         std::holds_alternative<Segue::Preset::Melt>(departure))
       return !owns_draws();
@@ -306,6 +319,19 @@ public:
   HS_FLASH_MEMBER void capture_frozen_lerp() {
     if constexpr (TEMPORAL_SAMPLING)
       IntervalCache::capture(*state, state->current);
+  }
+
+  /// Retains the live source pose and phase clocks before adopting the target.
+  HS_FLASH_MEMBER void capture_circle_source()
+    requires SpecT::CIRCLE_DEPARTURES
+  {
+    auto &out = *circle_source;
+    out.clocks.capture_circle(clocks);
+    out.palette.capture_circle(palette);
+    prepare_circle_source(out);
+    if constexpr (TEMPORAL_SAMPLING)
+      IntervalCache::capture(out.state, out.state.current);
+    release_departure();
   }
 
   /// Drops borrowed endpoints before a discontinuous preset change.
@@ -998,7 +1024,7 @@ private:
     requires TEMPORAL_SAMPLING
   {
     if constexpr (Choreography::has_frozen_departures() ||
-                  has_polar_departures())
+                  has_polar_departures() || SpecT::CIRCLE_DEPARTURES)
       return state->initialized && !discontinuous;
     return state->initialized;
   }
@@ -1042,6 +1068,12 @@ private:
       grain_keys{}; ///< Per-buffer strip identity for frozen grains.
 
   HS_HOT_INLINE void shade_departure(Canvas &canvas) {
+    if constexpr (SpecT::CIRCLE_DEPARTURES) {
+      if (transition.active && transition.circle && transition.adopted) {
+        shade_circle(canvas);
+        return;
+      }
+    }
     Scan::FrozenGrains frozen;
     if constexpr (caches_crumble()) {
       if (transition.active && transition.polar && !transition.melt &&
@@ -1083,7 +1115,7 @@ private:
       prepare_frame(state->current);
       if constexpr (TEMPORAL_SAMPLING) {
         if constexpr (Choreography::has_frozen_departures() ||
-                      has_polar_departures()) {
+                      has_polar_departures() || SpecT::CIRCLE_DEPARTURES) {
           if (discontinuous) {
             IntervalCache::capture(*state, state->current);
             discontinuous = false;
@@ -1284,6 +1316,115 @@ public:
 private:
   using State = StateLayout<typename Clocks::Storage>;
 
+  struct CircleSource {
+    explicit CircleSource(const Params &params)
+        : clocks(params), palette(params.template get<"color">()) {}
+
+    State state;
+    Clocks clocks;
+    ComposedPalette<Traits> palette;
+  };
+
+  static consteval size_t circle_bytes() {
+    if constexpr (SpecT::CIRCLE_DEPARTURES)
+      return sizeof(CircleSource) + alignof(CircleSource) +
+             PaletteCycler::generated_arena_bytes() +
+             (AUTHORED_PALETTE ? BakedPalette::required_arena_bytes() : 0) +
+             (TEMPORAL_SAMPLING ? BakedPalette::required_arena_bytes() : 0);
+    return 0;
+  }
+
+  HS_FLASH_MEMBER void prepare_circle_source(CircleSource &out) {
+    auto &frame = out.state.current;
+    frame.params = transition.from;
+    frame.resources = {};
+    frame.palette_lab_lut = nullptr;
+    out.palette.prepare(frame, out.state,
+                        hue_rotation_lut_needed(transition.from));
+    out.clocks.prepare_views(frame, nullptr);
+    if constexpr (TEMPORAL_SAMPLING) {
+      frame.temporal = {frame.palette, frame.hue_rotation_lut, 1.0f};
+      frame.temporal.hue_rotation_gamut = frame.hue_rotation_gamut;
+    }
+  }
+
+  static HS_HOT_INLINE const Frame &circle_frame(State &endpoint,
+                                                 float fraction) {
+    if constexpr (TEMPORAL_SAMPLING) {
+      if (endpoint.interval)
+        return endpoint.prepared.emplace(*endpoint.interval, fraction);
+    }
+    return *endpoint.prepared;
+  }
+
+  template <typename Shader>
+  static HS_HOT_INLINE Pixel circle_pixel(Shader &shader, float sp, float cp,
+                                          float ct, float st) {
+    const auto shaded = [&] {
+      if constexpr (requires { shader(sp, cp); })
+        return shader(sp, cp);
+      else
+        return shader(math::Vector{sp * ct, cp, sp * st});
+    }();
+    if constexpr (std::is_same_v<std::remove_cvref_t<decltype(shaded)>, Pixel>)
+      return shaded;
+    else
+      return shaded.color * shaded.alpha;
+  }
+
+  HS_HOT_FLASH_MEMBER void shade_circle(Canvas &canvas) {
+    auto &out = *circle_source;
+    auto &from = out.state;
+    if constexpr (TEMPORAL_SAMPLING)
+      from.interval.reset();
+    if (!transition.freeze_outgoing) {
+      out.clocks.advance();
+      out.palette.advance();
+      out.palette.step();
+      prepare_circle_source(out);
+      if constexpr (TEMPORAL_SAMPLING)
+        if (!Spacetime::flat_surface())
+          IntervalCache::bake(from, from.current,
+                              palette_cache_controls_eligible);
+    }
+    if constexpr (TEMPORAL_SAMPLING) {
+      if (!from.interval)
+        from.prepared.emplace(from.current);
+      if (!state->interval)
+        state->prepared.emplace(state->current);
+    } else {
+      from.prepared.emplace(from.current);
+      state->prepared.emplace(state->current);
+    }
+    const Segue::Preset::CircleRim rim(transition.eased, transition.control, H);
+    using Rows = math::TrigLUT<W, H>;
+    Scan::Shader::draw_column_times<W, H>(
+        canvas,
+        [&](int c) {
+          const float t = Spacetime::SamplingSurface<W>::time(c);
+          return std::array{&circle_frame(from, t), &circle_frame(*state, t)};
+        },
+        [&](const auto &frames, int x) {
+          return [source = column_shader(*frames[0], x),
+                  target = column_shader(*frames[1], x), &rim,
+                  ct = Rows::cos_theta(x), st = Rows::sin_theta[x]](
+                     float sp, float cp) mutable -> Pixel {
+            const float weight = rim.weight(sp * st);
+            if (weight >= 1.0f)
+              return circle_pixel(target, sp, cp, ct, st);
+            const Pixel pixel = circle_pixel(source, sp, cp, ct, st);
+            if (weight <= 0.0f)
+              return pixel;
+            return pixel.lerp16(circle_pixel(target, sp, cp, ct, st),
+                                frac_to_q16(weight));
+          };
+        },
+        Rows{});
+    if constexpr (TEMPORAL_SAMPLING)
+      if (!transition.freeze_outgoing)
+        IntervalCache::capture(from, from.current);
+  }
+
   HS_FLASH_INLINE auto &source_state()
     requires HAS_PLANAR
   {
@@ -1311,7 +1452,7 @@ private:
 
   /// Persistent-arena bytes one instance claims.
   static constexpr size_t FOOTPRINT_BYTES =
-      Traits::template footprint_bytes<State>();
+      Traits::template footprint_bytes<State>() + circle_bytes();
 
   /** @brief Registered flexible-modulation names.
    * @return Arena-owned names, or null before init(). */
@@ -1390,7 +1531,7 @@ private:
       return true;
   }
 
-  HS_FLASH_MEMBER bool hue_rotation_lut_needed() const {
+  static HS_FLASH_MEMBER bool hue_rotation_lut_needed(const Params &params) {
     if constexpr (!SpecT::LAZY_HUE_ROTATION_LUT)
       return true;
     else {
@@ -1416,7 +1557,7 @@ private:
   HS_FLASH_MEMBER void prepare_frame(FrameState &frame) {
     refresh_source_store();
     HS_PROFILE(fx_prepare_frame);
-    palette.prepare(frame, *state, hue_rotation_lut_needed());
+    palette.prepare(frame, *state, hue_rotation_lut_needed(params));
     frame.projection_conjugate = projection_frame_active()
                                      ? this->frame_conjugate()
                                      : math::Quaternion{};
@@ -1461,6 +1602,14 @@ private:
   }
 
   State *state = nullptr;
+  struct NoCircleSource {};
+#if defined(_MSC_VER)
+  [[msvc::no_unique_address]]
+#else
+  [[no_unique_address]]
+#endif
+  std::conditional_t<SpecT::CIRCLE_DEPARTURES, CircleSource *, NoCircleSource>
+      circle_source{};
   Clocks clocks{this->params};
   float preset_height = 1.0f;
   float preset_opacity = 1.0f;

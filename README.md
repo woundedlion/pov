@@ -117,7 +117,7 @@ Firmware, WebAssembly and native test targets share one engine:
 
 ```text
 C++ codebase
-  effects/ (53 visual algorithms) + workbench/
+  effects/ (54 visual algorithms) + workbench/
               |
   core/                       Rendering engine
     scan / plot -> filter pipeline -> Canvas pixel buffer
@@ -731,7 +731,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 The effect gallery, parameter guides, shader authoring workbench and legacy roster are documented in [`docs/effects.md`](https://github.com/woundedlion/pov/blob/master/docs/effects.md).
 
-The compile-time roster and tests carry 53 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. FourStrokeStars, KaleidoscopeStainedGlass and RingShower are excluded by product curation. PlacedRingField remains available for standalone profiling. See the [full Phantasm timing sweep](https://github.com/woundedlion/pov/blob/master/docs/profiles/phantasm-full-image-2026-12-20-cbe3214fd.md) for current hardware measurements and the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for earlier captures.
+The compile-time roster and tests carry 54 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. FourStrokeStars, KaleidoscopeStainedGlass and RingShower are excluded by product curation. PlacedRingField remains available for standalone profiling. See the [full Phantasm timing sweep](https://github.com/woundedlion/pov/blob/master/docs/profiles/phantasm-full-image-2026-12-20-cbe3214fd.md) for current hardware measurements and the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for earlier captures.
 
 ### 6.7 Fenced Effect Transitions (`control/transition.h`)
 
@@ -1964,7 +1964,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │       ├── FastNoiseLite.h         Single-header noise library
 │       └── FastNoiseLite_config.h  FastNoiseLite build configuration
 │
-├── effects/                    53 headers covering 53 effects, all firmware — BZReactionDiffusion.h,
+├── effects/                    54 headers covering 54 effects, all firmware — BZReactionDiffusion.h,
 │                                HopfFibration.h, IslamicStars.h, Raymarch.h, … — plus
 │                                common/ for code two or more effects share (the
 │                                reaction-diffusion base reaction_diffusion.h and the

@@ -370,12 +370,15 @@ protected:
     bool freeze_outgoing = false; ///< Suspend simulation before handoff.
     bool polar = false;           ///< Drain the outgoing image.
     bool melt = false;            ///< Stretch the image along each meridian.
-    float control = 0.0f;         ///< Polar noise or viscosity.
+    bool circle = false;          ///< Reveal the incoming image through a cap.
+    float control = 0.0f;         ///< Polar control or Circle antialias width.
     uint32_t seed = 0;            ///< Stable spatial seed for this edge.
     float eased = 0.0f; ///< Progress awaiting post-dispatch application.
 
     /** @return Whether the source interval must remain open. */
-    bool holding() const { return active && freeze_outgoing && !adopted; }
+    bool holding() const {
+      return active && freeze_outgoing && !adopted && !circle;
+    }
 
     /** @return Whether Crumble is holding the target pose during arrival. */
     bool holding_arrival() const {
@@ -467,7 +470,9 @@ protected:
         bool frozen = false;
         bool polar = false;
         if constexpr (has_frozen_departures())
-          frozen = Segue::Preset::freezes_outgoing(departure);
+          frozen = Segue::Preset::freezes_outgoing(departure) &&
+                   (!has_circle_departures() ||
+                    !std::holds_alternative<Segue::Preset::Circle>(departure));
         if constexpr (has_polar_departures())
           polar = Segue::Preset::polar(departure);
         const auto *lerp = std::get_if<Segue::Preset::Lerp>(&departure);
@@ -512,6 +517,14 @@ protected:
                                         Derived::PRESET_IDS[change.to]);
           }
         }
+        if constexpr (has_circle_departures()) {
+          if (const auto *circle =
+                  std::get_if<Segue::Preset::Circle>(&departure)) {
+            transition.circle = true;
+            transition.control = circle->antialias;
+            transition.freeze_outgoing = circle->freeze_outgoing;
+          }
+        }
         if (lerp) {
           if constexpr (has_hook<Control::ChoreographyHook::TRANSITION_ARMED>())
             invoke_hook<Control::ChoreographyHook::TRANSITION_ARMED>(target);
@@ -550,9 +563,12 @@ protected:
 
   /** @return Whether this bank needs owner-only dispatch. */
   static consteval bool has_frozen_departures() {
-    for (size_t index = 0; index < preset_count_of(); ++index)
-      if (Segue::Preset::freezes_outgoing(preset_departure(index)))
+    for (size_t index = 0; index < preset_count_of(); ++index) {
+      const auto departure = preset_departure(index);
+      if (!std::holds_alternative<Segue::Preset::Circle>(departure) &&
+          Segue::Preset::freezes_outgoing(departure))
         return true;
+    }
     return false;
   }
 
@@ -561,6 +577,17 @@ protected:
     for (size_t index = 0; index < preset_count_of(); ++index)
       if (Segue::Preset::polar(preset_departure(index)))
         return true;
+    return false;
+  }
+
+  /** @return Whether a timed departure reveals the target through a cap. */
+  static consteval bool has_circle_departures() {
+    for (size_t index = 0; index < preset_count_of(); ++index) {
+      const auto departure = preset_departure(index);
+      if (std::holds_alternative<Segue::Preset::Circle>(departure) &&
+          Segue::Preset::frames(departure))
+        return true;
+    }
     return false;
   }
 
@@ -625,6 +652,23 @@ protected:
       return;
     const bool complete = ++transition.elapsed_frames >= transition.frames;
     const float progress_value = complete ? 1.0f : progress;
+    if constexpr (has_circle_departures()) {
+      if (transition.circle) {
+        if (!transition.adopted) {
+          if (!complete)
+            derived().capture_circle_source();
+          else
+            derived().release_departure();
+          adopt_departure();
+        }
+        transition.eased = progress_value;
+        if (complete) {
+          transition.active = false;
+          preset_dwell_remaining = preset_dwell(preset_index);
+        }
+        return;
+      }
+    }
     if constexpr (has_polar_departures()) {
       if (transition.polar) {
         transition.eased = Segue::Preset::polar_progress(
@@ -718,6 +762,10 @@ private:
    *        preset it was leaving and call preset_changed().
    */
   HS_FLASH_MEMBER void end_transition(bool restore_preset = true) {
+    if constexpr (has_circle_departures()) {
+      if (transition.active && transition.circle && transition.adopted)
+        derived().release_departure();
+    }
     if constexpr (has_polar_departures() || has_frozen_departures()) {
       if (transition.active && (transition.polar || transition.holding()))
         derived().release_departure();
@@ -809,12 +857,18 @@ private:
         return false;
       if (!Segue::Preset::valid_polar(departure))
         return false;
+      if (const auto *circle = std::get_if<Segue::Preset::Circle>(&departure)) {
+        if (!(circle->antialias >= 0.0f &&
+              circle->antialias <= Segue::Preset::Circle::MAX_ANTIALIAS_WIDTH))
+          return false;
+      }
       if (frames == 0)
         continue;
       if (Segue::Preset::polar(departure) &&
           (!TAKES_OPACITY || !requires { Derived::PRESET_IDS; }))
         return false;
       if (Segue::Preset::polar(departure) ||
+          std::holds_alternative<Segue::Preset::Circle>(departure) ||
           Segue::Preset::freezes_outgoing(departure)) {
         if constexpr (requires { Derived::supports_departure(departure); }) {
           if (!Derived::supports_departure(departure))

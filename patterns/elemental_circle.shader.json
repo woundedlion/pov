@@ -1,0 +1,3701 @@
+{
+  "catalog_version": 2,
+  "descriptor": {
+    "chain": [
+      {
+        "label": "rotate",
+        "operator": "sphere.rotate.v2"
+      },
+      {
+        "label": "displace",
+        "operator": "sphere.displace.ripple.v2"
+      },
+      {
+        "label": "displace1",
+        "operator": "sphere.displace.direct.v2"
+      },
+      {
+        "label": "displace2",
+        "operator": "sphere.displace.rossby-haurwitz.v1"
+      },
+      {
+        "label": "sample",
+        "operator": "sample.spherical-noise.v1"
+      },
+      {
+        "label": "colorize",
+        "operator": "colorize.generated-palette.v4"
+      },
+      {
+        "label": "modulate",
+        "operator": "color.modulate.v1"
+      },
+      {
+        "label": "modulate1",
+        "operator": "color.modulate.v1"
+      },
+      {
+        "label": "modulate2",
+        "operator": "color.modulate.v1"
+      }
+    ],
+    "parameters": [
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.brightness-bottom",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "none",
+        "domain": {
+          "values": [
+            "none",
+            "cup",
+            "bell",
+            "ascending",
+            "descending"
+          ]
+        },
+        "id": "colorize.brightness-envelope",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.brightness-top",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-end-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.20000000298023224,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-end-g",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.10000000149011612,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-end-r",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.4000000059604645,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-middle-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-middle-g",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.10000000149011612,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-middle-r",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-start-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.15000000596046448,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-start-g",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.gradient-start-r",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 32,
+          "minimum": 0.125
+        },
+        "id": "colorize.mapping-frequency",
+        "interpolation": {
+          "kind": "LOG_POSITIVE"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 8,
+          "minimum": 0
+        },
+        "id": "colorize.mapping-gap",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "fit",
+        "domain": {
+          "values": [
+            "fit",
+            "mask"
+          ]
+        },
+        "id": "colorize.mapping-gap-mode",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "symmetric",
+        "domain": {
+          "values": [
+            "symmetric",
+            "comet",
+            "pulse"
+          ]
+        },
+        "id": "colorize.mapping-gap-profile",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "colorize.mapping-phase",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.6200000047683716,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-chroma",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.75,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-contrast",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 16,
+          "minimum": 0
+        },
+        "id": "colorize.palette-cycle-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-diversity",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "triadic",
+        "domain": {
+          "values": [
+            "monochromatic",
+            "analogous",
+            "accented-analogous",
+            "complementary",
+            "split-complementary",
+            "triadic",
+            "tetradic",
+            "square"
+          ]
+        },
+        "id": "colorize.palette-harmony",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-hue",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.6200000047683716,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-lightness",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "constant",
+        "domain": {
+          "values": [
+            "constant",
+            "ascending",
+            "descending",
+            "bell",
+            "cup"
+          ]
+        },
+        "id": "colorize.palette-lightness-curve",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-lightness-range",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "linear",
+        "domain": {
+          "values": [
+            "cup",
+            "bell",
+            "linear",
+            "reverse"
+          ]
+        },
+        "id": "colorize.palette-mapping",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "triadic",
+        "domain": {
+          "values": [
+            "triadic",
+            "complementary",
+            "analogous",
+            "journey"
+          ]
+        },
+        "id": "colorize.palette-mode",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.palette-mutation",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "dark-rainbow",
+        "domain": {
+          "values": [
+            "dark-rainbow",
+            "blood-stream",
+            "vintage-sunset",
+            "rich-sunset",
+            "undersea",
+            "late-sunset",
+            "mango-peel",
+            "ice-melt",
+            "lemon-lime",
+            "algae",
+            "embers",
+            "fire-glow",
+            "dark-primary",
+            "mauve-fade",
+            "lavender-lake",
+            "desert-rose",
+            "bruised-moss",
+            "bruised-banana",
+            "bright-sunrise",
+            "fire-and-ice",
+            "peach-pop",
+            "tidal-jade",
+            "blue-lagoon",
+            "orange-crush",
+            "plum-sunrise",
+            "coral-blue",
+            "bruised-mango"
+          ]
+        },
+        "id": "colorize.palette-name",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "fire-and-ice",
+        "domain": {
+          "values": [
+            "dark-rainbow",
+            "blood-stream",
+            "vintage-sunset",
+            "rich-sunset",
+            "undersea",
+            "late-sunset",
+            "mango-peel",
+            "ice-melt",
+            "lemon-lime",
+            "algae",
+            "embers",
+            "fire-glow",
+            "dark-primary",
+            "mauve-fade",
+            "lavender-lake",
+            "desert-rose",
+            "bruised-moss",
+            "bruised-banana",
+            "bright-sunrise",
+            "fire-and-ice",
+            "peach-pop",
+            "tidal-jade",
+            "blue-lagoon",
+            "orange-crush",
+            "plum-sunrise",
+            "coral-blue",
+            "bruised-mango"
+          ]
+        },
+        "id": "colorize.palette-name-b",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0.07000000029802322,
+        "domain": {
+          "maximum": 0.25,
+          "minimum": 0
+        },
+        "id": "colorize.palette-spread",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "cycling-generated",
+        "domain": {
+          "values": [
+            "cycling-generated",
+            "generated",
+            "procedural",
+            "gradient",
+            "mutating"
+          ]
+        },
+        "id": "colorize.palette-type",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "sine",
+        "domain": {
+          "values": [
+            "sine",
+            "triangle",
+            "continuous"
+          ]
+        },
+        "id": "colorize.phase-motion",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.phase-oscillation-depth",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.009999999776482582,
+          "minimum": -0.009999999776482582
+        },
+        "id": "colorize.phase-oscillation-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.value-opacity-high",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "colorize.value-opacity-low",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.0078125,
+        "domain": {
+          "maximum": 0.015625,
+          "minimum": 0
+        },
+        "id": "displace.burst-rate",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": "four",
+        "domain": {
+          "values": [
+            "one",
+            "two",
+            "three",
+            "four"
+          ]
+        },
+        "id": "displace.burst-size",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 6.2831854820251465,
+          "minimum": 0
+        },
+        "id": "displace.center-azimuth",
+        "interpolation": {
+          "kind": "SHORTEST_PERIODIC",
+          "period": 6.2831854820251465
+        },
+        "storage": "binary32",
+        "unit": "radian"
+      },
+      {
+        "classification": "preset",
+        "default": 1.5707963705062866,
+        "domain": {
+          "maximum": 3.1415927410125732,
+          "minimum": 0
+        },
+        "id": "displace.center-polar",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "radian"
+      },
+      {
+        "classification": "preset",
+        "default": 0.10000000149011612,
+        "domain": {
+          "maximum": 5,
+          "minimum": 0
+        },
+        "id": "displace.decay",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 80,
+        "domain": {
+          "maximum": 143,
+          "minimum": 30
+        },
+        "id": "displace.period",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "frame"
+      },
+      {
+        "classification": "preset",
+        "default": "on",
+        "domain": {
+          "values": [
+            "off",
+            "on"
+          ]
+        },
+        "id": "displace.random-center",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0.15000000596046448,
+        "domain": {
+          "maximum": 0.15000000596046448,
+          "minimum": 0
+        },
+        "id": "displace.strength",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0.699999988079071,
+        "domain": {
+          "maximum": 1.399999976158142,
+          "minimum": 0.699999988079071
+        },
+        "id": "displace.thickness",
+        "interpolation": {
+          "kind": "LOG_POSITIVE"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "simplex",
+        "domain": {
+          "values": [
+            "simplex",
+            "fbm3",
+            "ridged3"
+          ]
+        },
+        "id": "displace1.basis",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "displace1.direction",
+        "interpolation": {
+          "kind": "SHORTEST_PERIODIC",
+          "period": 1
+        },
+        "storage": "binary32",
+        "unit": "turn"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0.015625
+        },
+        "id": "displace1.scale",
+        "interpolation": {
+          "kind": "LOG_POSITIVE"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.015625,
+          "minimum": -0.015625
+        },
+        "id": "displace1.speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.5,
+          "minimum": 0
+        },
+        "id": "displace1.strength",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.10000000149011612,
+          "minimum": -0.10000000149011612
+        },
+        "id": "displace2.drift",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "radian-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": "euler",
+        "domain": {
+          "values": [
+            "euler",
+            "midpoint",
+            "midpoint-2x"
+          ]
+        },
+        "id": "displace2.integrator",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 4,
+          "minimum": -4
+        },
+        "id": "displace2.omega",
+        "interpolation": {
+          "kind": "SNAP"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "four",
+        "domain": {
+          "values": [
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven"
+          ]
+        },
+        "id": "displace2.order",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0.05000000074505806,
+        "domain": {
+          "maximum": 3.1415927410125732,
+          "minimum": -3.1415927410125732
+        },
+        "id": "displace2.strength",
+        "interpolation": {
+          "kind": "SNAP"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 4,
+          "minimum": -4
+        },
+        "id": "displace2.wave",
+        "interpolation": {
+          "kind": "SNAP"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.grid-axis-b-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.grid-axis-b-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.grid-axis-b-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.grid-axis-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.grid-axis-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.grid-axis-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate.grid-frequency",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate.grid-frequency-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.grid-offset",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.grid-offset-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "modulate.grid-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.interference-axis-b-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.interference-axis-b-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.interference-axis-b-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.interference-axis-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.interference-axis-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.interference-axis-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate.interference-frequency",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate.interference-frequency-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.interference-offset",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.interference-offset-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "modulate.interference-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 4,
+          "minimum": -4
+        },
+        "id": "modulate.modulation-amount",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "enabled",
+        "domain": {
+          "values": [
+            "disabled",
+            "enabled"
+          ]
+        },
+        "id": "modulate.modulation-enabled",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "baked-cube",
+        "domain": {
+          "values": [
+            "direct",
+            "baked-cube"
+          ]
+        },
+        "id": "modulate.modulation-evaluation",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "hue-rotation",
+        "domain": {
+          "values": [
+            "hue-rotation",
+            "positive-lightness-lift",
+            "opacity"
+          ]
+        },
+        "id": "modulate.modulation-mechanic",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "noise",
+        "domain": {
+          "values": [
+            "noise",
+            "directional-sine",
+            "sphere-interference",
+            "sphere-smooth-grid",
+            "displacement"
+          ]
+        },
+        "id": "modulate.modulation-source",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 8,
+          "minimum": 0
+        },
+        "id": "modulate.pattern-contrast",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "simplex",
+        "domain": {
+          "values": [
+            "simplex",
+            "fbm3",
+            "ridged3"
+          ]
+        },
+        "id": "modulate.pattern-noise-basis",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "configured-single",
+        "domain": {
+          "values": [
+            "configured-single",
+            "octave-contour"
+          ]
+        },
+        "id": "modulate.pattern-noise-variant",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0.015625
+        },
+        "id": "modulate.pattern-scale",
+        "interpolation": {
+          "kind": "LOG_POSITIVE"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.0010000000474974513,
+          "minimum": -0.0010000000474974513
+        },
+        "id": "modulate.pattern-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.sine-axis-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.sine-axis-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.sine-axis-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate.sine-frequency",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate.sine-offset",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "modulate.sine-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.grid-axis-b-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.grid-axis-b-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.grid-axis-b-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.grid-axis-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.grid-axis-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.grid-axis-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate1.grid-frequency",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate1.grid-frequency-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.grid-offset",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.grid-offset-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "modulate1.grid-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.interference-axis-b-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.interference-axis-b-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.interference-axis-b-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.interference-axis-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.interference-axis-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.interference-axis-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate1.interference-frequency",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate1.interference-frequency-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.interference-offset",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.interference-offset-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "modulate1.interference-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 4,
+          "minimum": -4
+        },
+        "id": "modulate1.modulation-amount",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "enabled",
+        "domain": {
+          "values": [
+            "disabled",
+            "enabled"
+          ]
+        },
+        "id": "modulate1.modulation-enabled",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "baked-cube",
+        "domain": {
+          "values": [
+            "direct",
+            "baked-cube"
+          ]
+        },
+        "id": "modulate1.modulation-evaluation",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "hue-rotation",
+        "domain": {
+          "values": [
+            "hue-rotation",
+            "positive-lightness-lift",
+            "opacity"
+          ]
+        },
+        "id": "modulate1.modulation-mechanic",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "noise",
+        "domain": {
+          "values": [
+            "noise",
+            "directional-sine",
+            "sphere-interference",
+            "sphere-smooth-grid",
+            "displacement"
+          ]
+        },
+        "id": "modulate1.modulation-source",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 8,
+          "minimum": 0
+        },
+        "id": "modulate1.pattern-contrast",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "simplex",
+        "domain": {
+          "values": [
+            "simplex",
+            "fbm3",
+            "ridged3"
+          ]
+        },
+        "id": "modulate1.pattern-noise-basis",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "configured-single",
+        "domain": {
+          "values": [
+            "configured-single",
+            "octave-contour"
+          ]
+        },
+        "id": "modulate1.pattern-noise-variant",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0.015625
+        },
+        "id": "modulate1.pattern-scale",
+        "interpolation": {
+          "kind": "LOG_POSITIVE"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.0010000000474974513,
+          "minimum": -0.0010000000474974513
+        },
+        "id": "modulate1.pattern-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.sine-axis-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.sine-axis-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.sine-axis-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate1.sine-frequency",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate1.sine-offset",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "modulate1.sine-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.grid-axis-b-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.grid-axis-b-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.grid-axis-b-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.grid-axis-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.grid-axis-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.grid-axis-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate2.grid-frequency",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate2.grid-frequency-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.grid-offset",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.grid-offset-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "modulate2.grid-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.interference-axis-b-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.interference-axis-b-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.interference-axis-b-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.interference-axis-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.interference-axis-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.interference-axis-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate2.interference-frequency",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate2.interference-frequency-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.interference-offset",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.interference-offset-b",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "modulate2.interference-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 4,
+          "minimum": -4
+        },
+        "id": "modulate2.modulation-amount",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "enabled",
+        "domain": {
+          "values": [
+            "disabled",
+            "enabled"
+          ]
+        },
+        "id": "modulate2.modulation-enabled",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "baked-cube",
+        "domain": {
+          "values": [
+            "direct",
+            "baked-cube"
+          ]
+        },
+        "id": "modulate2.modulation-evaluation",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "hue-rotation",
+        "domain": {
+          "values": [
+            "hue-rotation",
+            "positive-lightness-lift",
+            "opacity"
+          ]
+        },
+        "id": "modulate2.modulation-mechanic",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "noise",
+        "domain": {
+          "values": [
+            "noise",
+            "directional-sine",
+            "sphere-interference",
+            "sphere-smooth-grid",
+            "displacement"
+          ]
+        },
+        "id": "modulate2.modulation-source",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 8,
+          "minimum": 0
+        },
+        "id": "modulate2.pattern-contrast",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "simplex",
+        "domain": {
+          "values": [
+            "simplex",
+            "fbm3",
+            "ridged3"
+          ]
+        },
+        "id": "modulate2.pattern-noise-basis",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": "configured-single",
+        "domain": {
+          "values": [
+            "configured-single",
+            "octave-contour"
+          ]
+        },
+        "id": "modulate2.pattern-noise-variant",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0.015625
+        },
+        "id": "modulate2.pattern-scale",
+        "interpolation": {
+          "kind": "LOG_POSITIVE"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.0010000000474974513,
+          "minimum": -0.0010000000474974513
+        },
+        "id": "modulate2.pattern-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.sine-axis-x",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.sine-axis-y",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.sine-axis-z",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0
+        },
+        "id": "modulate2.sine-frequency",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 64,
+          "minimum": -64
+        },
+        "id": "modulate2.sine-offset",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": -1
+        },
+        "id": "modulate2.sine-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.05000000074505806,
+          "minimum": 0
+        },
+        "id": "rotate.spin-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "radian-per-frame"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 1,
+          "minimum": 0
+        },
+        "id": "rotate.wander",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": "simplex",
+        "domain": {
+          "values": [
+            "simplex",
+            "fbm3",
+            "ridged3"
+          ]
+        },
+        "id": "sample.basis",
+        "interpolation": {
+          "kind": "MIXED_ENUM"
+        },
+        "storage": "enum8",
+        "unit": "mode"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 8,
+          "minimum": 0
+        },
+        "id": "sample.noise-contrast",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 1,
+        "domain": {
+          "maximum": 64,
+          "minimum": 0.015625
+        },
+        "id": "sample.noise-scale",
+        "interpolation": {
+          "kind": "LOG_POSITIVE"
+        },
+        "storage": "binary32",
+        "unit": "ratio"
+      },
+      {
+        "classification": "preset",
+        "default": 0,
+        "domain": {
+          "maximum": 0.015625,
+          "minimum": -0.015625
+        },
+        "id": "sample.noise-speed",
+        "interpolation": {
+          "kind": "LINEAR"
+        },
+        "storage": "binary32",
+        "unit": "turn-per-frame"
+      }
+    ],
+    "path_policies": [
+      {
+        "id": "parallel",
+        "kind": "PARALLEL"
+      }
+    ],
+    "serialization": {
+      "fields": [
+        "colorize.brightness-bottom",
+        "colorize.brightness-envelope",
+        "colorize.brightness-top",
+        "colorize.gradient-end-b",
+        "colorize.gradient-end-g",
+        "colorize.gradient-end-r",
+        "colorize.gradient-middle-b",
+        "colorize.gradient-middle-g",
+        "colorize.gradient-middle-r",
+        "colorize.gradient-start-b",
+        "colorize.gradient-start-g",
+        "colorize.gradient-start-r",
+        "colorize.mapping-frequency",
+        "colorize.mapping-gap",
+        "colorize.mapping-gap-mode",
+        "colorize.mapping-gap-profile",
+        "colorize.mapping-phase",
+        "colorize.palette-chroma",
+        "colorize.palette-contrast",
+        "colorize.palette-cycle-speed",
+        "colorize.palette-diversity",
+        "colorize.palette-harmony",
+        "colorize.palette-hue",
+        "colorize.palette-lightness",
+        "colorize.palette-lightness-curve",
+        "colorize.palette-lightness-range",
+        "colorize.palette-mapping",
+        "colorize.palette-mode",
+        "colorize.palette-mutation",
+        "colorize.palette-name",
+        "colorize.palette-name-b",
+        "colorize.palette-spread",
+        "colorize.palette-type",
+        "colorize.phase-motion",
+        "colorize.phase-oscillation-depth",
+        "colorize.phase-oscillation-speed",
+        "colorize.value-opacity-high",
+        "colorize.value-opacity-low",
+        "displace.burst-rate",
+        "displace.burst-size",
+        "displace.center-azimuth",
+        "displace.center-polar",
+        "displace.decay",
+        "displace.period",
+        "displace.random-center",
+        "displace.strength",
+        "displace.thickness",
+        "displace1.basis",
+        "displace1.direction",
+        "displace1.scale",
+        "displace1.speed",
+        "displace1.strength",
+        "displace2.drift",
+        "displace2.integrator",
+        "displace2.omega",
+        "displace2.order",
+        "displace2.strength",
+        "displace2.wave",
+        "modulate.grid-axis-b-x",
+        "modulate.grid-axis-b-y",
+        "modulate.grid-axis-b-z",
+        "modulate.grid-axis-x",
+        "modulate.grid-axis-y",
+        "modulate.grid-axis-z",
+        "modulate.grid-frequency",
+        "modulate.grid-frequency-b",
+        "modulate.grid-offset",
+        "modulate.grid-offset-b",
+        "modulate.grid-speed",
+        "modulate.interference-axis-b-x",
+        "modulate.interference-axis-b-y",
+        "modulate.interference-axis-b-z",
+        "modulate.interference-axis-x",
+        "modulate.interference-axis-y",
+        "modulate.interference-axis-z",
+        "modulate.interference-frequency",
+        "modulate.interference-frequency-b",
+        "modulate.interference-offset",
+        "modulate.interference-offset-b",
+        "modulate.interference-speed",
+        "modulate.modulation-amount",
+        "modulate.modulation-enabled",
+        "modulate.modulation-evaluation",
+        "modulate.modulation-mechanic",
+        "modulate.modulation-source",
+        "modulate.pattern-contrast",
+        "modulate.pattern-noise-basis",
+        "modulate.pattern-noise-variant",
+        "modulate.pattern-scale",
+        "modulate.pattern-speed",
+        "modulate.sine-axis-x",
+        "modulate.sine-axis-y",
+        "modulate.sine-axis-z",
+        "modulate.sine-frequency",
+        "modulate.sine-offset",
+        "modulate.sine-speed",
+        "modulate1.grid-axis-b-x",
+        "modulate1.grid-axis-b-y",
+        "modulate1.grid-axis-b-z",
+        "modulate1.grid-axis-x",
+        "modulate1.grid-axis-y",
+        "modulate1.grid-axis-z",
+        "modulate1.grid-frequency",
+        "modulate1.grid-frequency-b",
+        "modulate1.grid-offset",
+        "modulate1.grid-offset-b",
+        "modulate1.grid-speed",
+        "modulate1.interference-axis-b-x",
+        "modulate1.interference-axis-b-y",
+        "modulate1.interference-axis-b-z",
+        "modulate1.interference-axis-x",
+        "modulate1.interference-axis-y",
+        "modulate1.interference-axis-z",
+        "modulate1.interference-frequency",
+        "modulate1.interference-frequency-b",
+        "modulate1.interference-offset",
+        "modulate1.interference-offset-b",
+        "modulate1.interference-speed",
+        "modulate1.modulation-amount",
+        "modulate1.modulation-enabled",
+        "modulate1.modulation-evaluation",
+        "modulate1.modulation-mechanic",
+        "modulate1.modulation-source",
+        "modulate1.pattern-contrast",
+        "modulate1.pattern-noise-basis",
+        "modulate1.pattern-noise-variant",
+        "modulate1.pattern-scale",
+        "modulate1.pattern-speed",
+        "modulate1.sine-axis-x",
+        "modulate1.sine-axis-y",
+        "modulate1.sine-axis-z",
+        "modulate1.sine-frequency",
+        "modulate1.sine-offset",
+        "modulate1.sine-speed",
+        "modulate2.grid-axis-b-x",
+        "modulate2.grid-axis-b-y",
+        "modulate2.grid-axis-b-z",
+        "modulate2.grid-axis-x",
+        "modulate2.grid-axis-y",
+        "modulate2.grid-axis-z",
+        "modulate2.grid-frequency",
+        "modulate2.grid-frequency-b",
+        "modulate2.grid-offset",
+        "modulate2.grid-offset-b",
+        "modulate2.grid-speed",
+        "modulate2.interference-axis-b-x",
+        "modulate2.interference-axis-b-y",
+        "modulate2.interference-axis-b-z",
+        "modulate2.interference-axis-x",
+        "modulate2.interference-axis-y",
+        "modulate2.interference-axis-z",
+        "modulate2.interference-frequency",
+        "modulate2.interference-frequency-b",
+        "modulate2.interference-offset",
+        "modulate2.interference-offset-b",
+        "modulate2.interference-speed",
+        "modulate2.modulation-amount",
+        "modulate2.modulation-enabled",
+        "modulate2.modulation-evaluation",
+        "modulate2.modulation-mechanic",
+        "modulate2.modulation-source",
+        "modulate2.pattern-contrast",
+        "modulate2.pattern-noise-basis",
+        "modulate2.pattern-noise-variant",
+        "modulate2.pattern-scale",
+        "modulate2.pattern-speed",
+        "modulate2.sine-axis-x",
+        "modulate2.sine-axis-y",
+        "modulate2.sine-axis-z",
+        "modulate2.sine-frequency",
+        "modulate2.sine-offset",
+        "modulate2.sine-speed",
+        "rotate.spin-speed",
+        "rotate.wander",
+        "sample.basis",
+        "sample.noise-contrast",
+        "sample.noise-scale",
+        "sample.noise-speed"
+      ],
+      "schema_version": 1
+    }
+  },
+  "document_id": "elemental-circle",
+  "effect_id": "elemental-circle",
+  "effect_metadata": {
+    "description": "A circular reveal between the four Elemental presets.",
+    "display_name": "Elemental Circle"
+  },
+  "preset_bank": {
+    "absent_edge_fallback": {
+      "authoring": "SNAP",
+      "automatic": "REJECT",
+      "manual": "SNAP",
+      "restore": "SNAP",
+      "synchronized": "SNAP"
+    },
+    "choreography": {
+      "dwell": {
+        "catalog-defaults": 160,
+        "catalog-defaults-copy": 160,
+        "catalog-defaults-copy-copy": 160,
+        "catalog-defaults-copy-copy-copy": 160
+      },
+      "generated_order": [
+        "catalog-defaults",
+        "catalog-defaults-copy",
+        "catalog-defaults-copy-copy",
+        "catalog-defaults-copy-copy-copy"
+      ]
+    },
+    "edges": [
+      {
+        "antialias": 8,
+        "duration": 128,
+        "easing": "LINEAR",
+        "freeze_outgoing": false,
+        "from": "catalog-defaults-copy-copy-copy",
+        "path_policy": "parallel",
+        "segue": "CIRCLE",
+        "to": "catalog-defaults"
+      },
+      {
+        "antialias": 8,
+        "duration": 128,
+        "easing": "LINEAR",
+        "freeze_outgoing": false,
+        "from": "catalog-defaults-copy-copy",
+        "path_policy": "parallel",
+        "segue": "CIRCLE",
+        "to": "catalog-defaults-copy-copy-copy"
+      },
+      {
+        "antialias": 8,
+        "duration": 128,
+        "easing": "LINEAR",
+        "freeze_outgoing": false,
+        "from": "catalog-defaults-copy",
+        "path_policy": "parallel",
+        "segue": "CIRCLE",
+        "to": "catalog-defaults-copy-copy"
+      },
+      {
+        "antialias": 8,
+        "duration": 42,
+        "easing": "LINEAR",
+        "freeze_outgoing": false,
+        "from": "catalog-defaults",
+        "path_policy": "parallel",
+        "segue": "CIRCLE",
+        "to": "catalog-defaults-copy"
+      }
+    ],
+    "presets": [
+      {
+        "preset_id": "catalog-defaults",
+        "values": {
+          "colorize.brightness-bottom": 0,
+          "colorize.brightness-envelope": "none",
+          "colorize.brightness-top": 1,
+          "colorize.gradient-end-b": 1,
+          "colorize.gradient-end-g": 0.20000000298023224,
+          "colorize.gradient-end-r": 0.10000000149011612,
+          "colorize.gradient-middle-b": 0.4000000059604645,
+          "colorize.gradient-middle-g": 1,
+          "colorize.gradient-middle-r": 0.10000000149011612,
+          "colorize.gradient-start-b": 0,
+          "colorize.gradient-start-g": 0.15000000596046448,
+          "colorize.gradient-start-r": 1,
+          "colorize.mapping-frequency": 1,
+          "colorize.mapping-gap": 0,
+          "colorize.mapping-gap-mode": "fit",
+          "colorize.mapping-gap-profile": "symmetric",
+          "colorize.mapping-phase": -0.4063926935195923,
+          "colorize.palette-chroma": 1,
+          "colorize.palette-contrast": 0.75,
+          "colorize.palette-cycle-speed": 1,
+          "colorize.palette-diversity": 1,
+          "colorize.palette-harmony": "triadic",
+          "colorize.palette-hue": 0,
+          "colorize.palette-lightness": 0.6200000047683716,
+          "colorize.palette-lightness-curve": "constant",
+          "colorize.palette-lightness-range": 0,
+          "colorize.palette-mapping": "cup",
+          "colorize.palette-mode": "journey",
+          "colorize.palette-mutation": 0,
+          "colorize.palette-name": "fire-glow",
+          "colorize.palette-name-b": "fire-and-ice",
+          "colorize.palette-spread": 0.07000000029802322,
+          "colorize.palette-type": "procedural",
+          "colorize.phase-motion": "continuous",
+          "colorize.phase-oscillation-depth": 0,
+          "colorize.phase-oscillation-speed": 0,
+          "colorize.value-opacity-high": 1,
+          "colorize.value-opacity-low": 1,
+          "displace.burst-rate": 0.0078125,
+          "displace.burst-size": "four",
+          "displace.center-azimuth": 0,
+          "displace.center-polar": 1.5707963705062866,
+          "displace.decay": 0.10000000149011612,
+          "displace.period": 80,
+          "displace.random-center": "on",
+          "displace.strength": 0,
+          "displace.thickness": 0.699999988079071,
+          "displace1.basis": "simplex",
+          "displace1.direction": 0,
+          "displace1.scale": 1,
+          "displace1.speed": 0,
+          "displace1.strength": 0,
+          "displace2.drift": 0,
+          "displace2.integrator": "euler",
+          "displace2.omega": 0,
+          "displace2.order": "four",
+          "displace2.strength": 0.05000000074505806,
+          "displace2.wave": 1,
+          "modulate.grid-axis-b-x": 1,
+          "modulate.grid-axis-b-y": 0,
+          "modulate.grid-axis-b-z": 0,
+          "modulate.grid-axis-x": 0,
+          "modulate.grid-axis-y": 1,
+          "modulate.grid-axis-z": 0,
+          "modulate.grid-frequency": 1,
+          "modulate.grid-frequency-b": 1,
+          "modulate.grid-offset": 0,
+          "modulate.grid-offset-b": 0,
+          "modulate.grid-speed": 0,
+          "modulate.interference-axis-b-x": 1,
+          "modulate.interference-axis-b-y": 0,
+          "modulate.interference-axis-b-z": 0,
+          "modulate.interference-axis-x": 0,
+          "modulate.interference-axis-y": 1,
+          "modulate.interference-axis-z": 0,
+          "modulate.interference-frequency": 1,
+          "modulate.interference-frequency-b": 1,
+          "modulate.interference-offset": 0,
+          "modulate.interference-offset-b": 0,
+          "modulate.interference-speed": 0,
+          "modulate.modulation-amount": 0,
+          "modulate.modulation-enabled": "enabled",
+          "modulate.modulation-evaluation": "baked-cube",
+          "modulate.modulation-mechanic": "hue-rotation",
+          "modulate.modulation-source": "noise",
+          "modulate.pattern-contrast": 0,
+          "modulate.pattern-noise-basis": "simplex",
+          "modulate.pattern-noise-variant": "configured-single",
+          "modulate.pattern-scale": 1,
+          "modulate.pattern-speed": 0,
+          "modulate.sine-axis-x": 0,
+          "modulate.sine-axis-y": 1,
+          "modulate.sine-axis-z": 0,
+          "modulate.sine-frequency": 1,
+          "modulate.sine-offset": 0,
+          "modulate.sine-speed": 0,
+          "modulate1.grid-axis-b-x": 1,
+          "modulate1.grid-axis-b-y": 0,
+          "modulate1.grid-axis-b-z": 0,
+          "modulate1.grid-axis-x": 0,
+          "modulate1.grid-axis-y": 1,
+          "modulate1.grid-axis-z": 0,
+          "modulate1.grid-frequency": 1,
+          "modulate1.grid-frequency-b": 1,
+          "modulate1.grid-offset": 0,
+          "modulate1.grid-offset-b": 0,
+          "modulate1.grid-speed": 0,
+          "modulate1.interference-axis-b-x": 1,
+          "modulate1.interference-axis-b-y": 0,
+          "modulate1.interference-axis-b-z": 0,
+          "modulate1.interference-axis-x": 0,
+          "modulate1.interference-axis-y": 1,
+          "modulate1.interference-axis-z": 0,
+          "modulate1.interference-frequency": 1,
+          "modulate1.interference-frequency-b": 1,
+          "modulate1.interference-offset": 0,
+          "modulate1.interference-offset-b": 0,
+          "modulate1.interference-speed": 0,
+          "modulate1.modulation-amount": 0,
+          "modulate1.modulation-enabled": "enabled",
+          "modulate1.modulation-evaluation": "baked-cube",
+          "modulate1.modulation-mechanic": "hue-rotation",
+          "modulate1.modulation-source": "noise",
+          "modulate1.pattern-contrast": 0,
+          "modulate1.pattern-noise-basis": "simplex",
+          "modulate1.pattern-noise-variant": "configured-single",
+          "modulate1.pattern-scale": 1,
+          "modulate1.pattern-speed": 0,
+          "modulate1.sine-axis-x": 0,
+          "modulate1.sine-axis-y": 1,
+          "modulate1.sine-axis-z": 0,
+          "modulate1.sine-frequency": 1,
+          "modulate1.sine-offset": 0,
+          "modulate1.sine-speed": 0,
+          "modulate2.grid-axis-b-x": 1,
+          "modulate2.grid-axis-b-y": 0,
+          "modulate2.grid-axis-b-z": 0,
+          "modulate2.grid-axis-x": 0,
+          "modulate2.grid-axis-y": 1,
+          "modulate2.grid-axis-z": 0,
+          "modulate2.grid-frequency": 1,
+          "modulate2.grid-frequency-b": 1,
+          "modulate2.grid-offset": 0,
+          "modulate2.grid-offset-b": 0,
+          "modulate2.grid-speed": 0,
+          "modulate2.interference-axis-b-x": 1,
+          "modulate2.interference-axis-b-y": 0,
+          "modulate2.interference-axis-b-z": 0,
+          "modulate2.interference-axis-x": 0,
+          "modulate2.interference-axis-y": 1,
+          "modulate2.interference-axis-z": 0,
+          "modulate2.interference-frequency": 1,
+          "modulate2.interference-frequency-b": 1,
+          "modulate2.interference-offset": 0,
+          "modulate2.interference-offset-b": 0,
+          "modulate2.interference-speed": 0,
+          "modulate2.modulation-amount": 0,
+          "modulate2.modulation-enabled": "enabled",
+          "modulate2.modulation-evaluation": "baked-cube",
+          "modulate2.modulation-mechanic": "hue-rotation",
+          "modulate2.modulation-source": "noise",
+          "modulate2.pattern-contrast": 0,
+          "modulate2.pattern-noise-basis": "simplex",
+          "modulate2.pattern-noise-variant": "configured-single",
+          "modulate2.pattern-scale": 1,
+          "modulate2.pattern-speed": 0,
+          "modulate2.sine-axis-x": 0,
+          "modulate2.sine-axis-y": 1,
+          "modulate2.sine-axis-z": 0,
+          "modulate2.sine-frequency": 1,
+          "modulate2.sine-offset": 0,
+          "modulate2.sine-speed": 0,
+          "rotate.spin-speed": 0,
+          "rotate.wander": 1,
+          "sample.basis": "ridged3",
+          "sample.noise-contrast": 1.5,
+          "sample.noise-scale": 1.1421726942062378,
+          "sample.noise-speed": 0.00009999999747378752
+        }
+      },
+      {
+        "preset_id": "catalog-defaults-copy",
+        "values": {
+          "colorize.brightness-bottom": 0.15981735289096832,
+          "colorize.brightness-envelope": "bell",
+          "colorize.brightness-top": 0.844748854637146,
+          "colorize.gradient-end-b": 1,
+          "colorize.gradient-end-g": 0.20000000298023224,
+          "colorize.gradient-end-r": 0.10000000149011612,
+          "colorize.gradient-middle-b": 0.4000000059604645,
+          "colorize.gradient-middle-g": 1,
+          "colorize.gradient-middle-r": 0.10000000149011612,
+          "colorize.gradient-start-b": 0,
+          "colorize.gradient-start-g": 0.15000000596046448,
+          "colorize.gradient-start-r": 1,
+          "colorize.mapping-frequency": 1.3170044422149658,
+          "colorize.mapping-gap": 0,
+          "colorize.mapping-gap-mode": "fit",
+          "colorize.mapping-gap-profile": "symmetric",
+          "colorize.mapping-phase": -0.4063926935195923,
+          "colorize.palette-chroma": 1,
+          "colorize.palette-contrast": 0.75,
+          "colorize.palette-cycle-speed": 1,
+          "colorize.palette-diversity": 1,
+          "colorize.palette-harmony": "analogous",
+          "colorize.palette-hue": 0.7077625393867493,
+          "colorize.palette-lightness": 0.6200000047683716,
+          "colorize.palette-lightness-curve": "constant",
+          "colorize.palette-lightness-range": 0,
+          "colorize.palette-mapping": "cup",
+          "colorize.palette-mode": "journey",
+          "colorize.palette-mutation": 0,
+          "colorize.palette-name": "mauve-fade",
+          "colorize.palette-name-b": "fire-and-ice",
+          "colorize.palette-spread": 0.028538811951875687,
+          "colorize.palette-type": "generated",
+          "colorize.phase-motion": "continuous",
+          "colorize.phase-oscillation-depth": 0,
+          "colorize.phase-oscillation-speed": 0,
+          "colorize.value-opacity-high": 1,
+          "colorize.value-opacity-low": 1,
+          "displace.burst-rate": 0.0078125,
+          "displace.burst-size": "four",
+          "displace.center-azimuth": 0,
+          "displace.center-polar": 1.5707963705062866,
+          "displace.decay": 0,
+          "displace.period": 80.05023193359375,
+          "displace.random-center": "on",
+          "displace.strength": 0.11712329089641571,
+          "displace.thickness": 0.699999988079071,
+          "displace1.basis": "simplex",
+          "displace1.direction": 0,
+          "displace1.scale": 4.836530685424805,
+          "displace1.speed": 0.00021404109429568052,
+          "displace1.strength": 0.11187214404344559,
+          "displace2.drift": 0,
+          "displace2.integrator": "euler",
+          "displace2.omega": 0,
+          "displace2.order": "four",
+          "displace2.strength": 0.05000000074505806,
+          "displace2.wave": 1,
+          "modulate.grid-axis-b-x": 1,
+          "modulate.grid-axis-b-y": 0,
+          "modulate.grid-axis-b-z": 0,
+          "modulate.grid-axis-x": 0,
+          "modulate.grid-axis-y": 1,
+          "modulate.grid-axis-z": 0,
+          "modulate.grid-frequency": 1,
+          "modulate.grid-frequency-b": 1,
+          "modulate.grid-offset": 0,
+          "modulate.grid-offset-b": 0,
+          "modulate.grid-speed": 0,
+          "modulate.interference-axis-b-x": 1,
+          "modulate.interference-axis-b-y": 0,
+          "modulate.interference-axis-b-z": 0,
+          "modulate.interference-axis-x": 0,
+          "modulate.interference-axis-y": 1,
+          "modulate.interference-axis-z": 0,
+          "modulate.interference-frequency": 1,
+          "modulate.interference-frequency-b": 1,
+          "modulate.interference-offset": 0,
+          "modulate.interference-offset-b": 0,
+          "modulate.interference-speed": 0,
+          "modulate.modulation-amount": 0.5707762837409973,
+          "modulate.modulation-enabled": "enabled",
+          "modulate.modulation-evaluation": "baked-cube",
+          "modulate.modulation-mechanic": "positive-lightness-lift",
+          "modulate.modulation-source": "noise",
+          "modulate.pattern-contrast": 3.616438388824463,
+          "modulate.pattern-noise-basis": "simplex",
+          "modulate.pattern-noise-variant": "octave-contour",
+          "modulate.pattern-scale": 8,
+          "modulate.pattern-speed": 0.0003607305989135057,
+          "modulate.sine-axis-x": 0,
+          "modulate.sine-axis-y": 1,
+          "modulate.sine-axis-z": 0,
+          "modulate.sine-frequency": 1,
+          "modulate.sine-offset": 0,
+          "modulate.sine-speed": 0,
+          "modulate1.grid-axis-b-x": 1,
+          "modulate1.grid-axis-b-y": 0,
+          "modulate1.grid-axis-b-z": 0,
+          "modulate1.grid-axis-x": 0,
+          "modulate1.grid-axis-y": 1,
+          "modulate1.grid-axis-z": 0,
+          "modulate1.grid-frequency": 1,
+          "modulate1.grid-frequency-b": 1,
+          "modulate1.grid-offset": 0,
+          "modulate1.grid-offset-b": 0,
+          "modulate1.grid-speed": 0,
+          "modulate1.interference-axis-b-x": 1,
+          "modulate1.interference-axis-b-y": 0,
+          "modulate1.interference-axis-b-z": 0,
+          "modulate1.interference-axis-x": 0,
+          "modulate1.interference-axis-y": 1,
+          "modulate1.interference-axis-z": 0,
+          "modulate1.interference-frequency": 1,
+          "modulate1.interference-frequency-b": 1,
+          "modulate1.interference-offset": 0,
+          "modulate1.interference-offset-b": 0,
+          "modulate1.interference-speed": 0,
+          "modulate1.modulation-amount": 1,
+          "modulate1.modulation-enabled": "enabled",
+          "modulate1.modulation-evaluation": "baked-cube",
+          "modulate1.modulation-mechanic": "opacity",
+          "modulate1.modulation-source": "noise",
+          "modulate1.pattern-contrast": 0,
+          "modulate1.pattern-noise-basis": "simplex",
+          "modulate1.pattern-noise-variant": "configured-single",
+          "modulate1.pattern-scale": 4.7908244132995605,
+          "modulate1.pattern-speed": 0.0003607305989135057,
+          "modulate1.sine-axis-x": 0,
+          "modulate1.sine-axis-y": 1,
+          "modulate1.sine-axis-z": 0,
+          "modulate1.sine-frequency": 1,
+          "modulate1.sine-offset": 0,
+          "modulate1.sine-speed": 0,
+          "modulate2.grid-axis-b-x": 1,
+          "modulate2.grid-axis-b-y": 0,
+          "modulate2.grid-axis-b-z": 0,
+          "modulate2.grid-axis-x": 0,
+          "modulate2.grid-axis-y": 1,
+          "modulate2.grid-axis-z": 0,
+          "modulate2.grid-frequency": 1,
+          "modulate2.grid-frequency-b": 1,
+          "modulate2.grid-offset": 0,
+          "modulate2.grid-offset-b": 0,
+          "modulate2.grid-speed": 0,
+          "modulate2.interference-axis-b-x": 1,
+          "modulate2.interference-axis-b-y": 0,
+          "modulate2.interference-axis-b-z": 0,
+          "modulate2.interference-axis-x": 0,
+          "modulate2.interference-axis-y": 1,
+          "modulate2.interference-axis-z": 0,
+          "modulate2.interference-frequency": 1,
+          "modulate2.interference-frequency-b": 1,
+          "modulate2.interference-offset": 0,
+          "modulate2.interference-offset-b": 0,
+          "modulate2.interference-speed": 0,
+          "modulate2.modulation-amount": 0,
+          "modulate2.modulation-enabled": "enabled",
+          "modulate2.modulation-evaluation": "baked-cube",
+          "modulate2.modulation-mechanic": "hue-rotation",
+          "modulate2.modulation-source": "noise",
+          "modulate2.pattern-contrast": 0,
+          "modulate2.pattern-noise-basis": "simplex",
+          "modulate2.pattern-noise-variant": "configured-single",
+          "modulate2.pattern-scale": 1,
+          "modulate2.pattern-speed": 0,
+          "modulate2.sine-axis-x": 0,
+          "modulate2.sine-axis-y": 1,
+          "modulate2.sine-axis-z": 0,
+          "modulate2.sine-frequency": 1,
+          "modulate2.sine-offset": 0,
+          "modulate2.sine-speed": 0,
+          "rotate.spin-speed": 0,
+          "rotate.wander": 1,
+          "sample.basis": "simplex",
+          "sample.noise-contrast": 4.127853870391846,
+          "sample.noise-scale": 3.5692389011383057,
+          "sample.noise-speed": 0.00009999999747378752
+        }
+      },
+      {
+        "preset_id": "catalog-defaults-copy-copy",
+        "values": {
+          "colorize.brightness-bottom": 0.15981735289096832,
+          "colorize.brightness-envelope": "bell",
+          "colorize.brightness-top": 0.844748854637146,
+          "colorize.gradient-end-b": 1,
+          "colorize.gradient-end-g": 0.20000000298023224,
+          "colorize.gradient-end-r": 0.10000000149011612,
+          "colorize.gradient-middle-b": 0.4000000059604645,
+          "colorize.gradient-middle-g": 1,
+          "colorize.gradient-middle-r": 0.10000000149011612,
+          "colorize.gradient-start-b": 0,
+          "colorize.gradient-start-g": 0.15000000596046448,
+          "colorize.gradient-start-r": 1,
+          "colorize.mapping-frequency": 1.3170044422149658,
+          "colorize.mapping-gap": 0,
+          "colorize.mapping-gap-mode": "fit",
+          "colorize.mapping-gap-profile": "symmetric",
+          "colorize.mapping-phase": -0.4063926935195923,
+          "colorize.palette-chroma": 1,
+          "colorize.palette-contrast": 0.75,
+          "colorize.palette-cycle-speed": 1,
+          "colorize.palette-diversity": 1,
+          "colorize.palette-harmony": "analogous",
+          "colorize.palette-hue": 0.4429223835468292,
+          "colorize.palette-lightness": 0.6200000047683716,
+          "colorize.palette-lightness-curve": "constant",
+          "colorize.palette-lightness-range": 0,
+          "colorize.palette-mapping": "cup",
+          "colorize.palette-mode": "journey",
+          "colorize.palette-mutation": 0,
+          "colorize.palette-name": "mauve-fade",
+          "colorize.palette-name-b": "fire-and-ice",
+          "colorize.palette-spread": 0.1107305958867073,
+          "colorize.palette-type": "generated",
+          "colorize.phase-motion": "continuous",
+          "colorize.phase-oscillation-depth": 0,
+          "colorize.phase-oscillation-speed": 0,
+          "colorize.value-opacity-high": 1,
+          "colorize.value-opacity-low": 1,
+          "displace.burst-rate": 0.0078125,
+          "displace.burst-size": "four",
+          "displace.center-azimuth": 0,
+          "displace.center-polar": 1.5707963705062866,
+          "displace.decay": 0,
+          "displace.period": 80.05023193359375,
+          "displace.random-center": "on",
+          "displace.strength": 0,
+          "displace.thickness": 0.699999988079071,
+          "displace1.basis": "simplex",
+          "displace1.direction": 0,
+          "displace1.scale": 7.629068374633789,
+          "displace1.speed": 0,
+          "displace1.strength": 0.16210044920444489,
+          "displace2.drift": 0,
+          "displace2.integrator": "euler",
+          "displace2.omega": 0,
+          "displace2.order": "four",
+          "displace2.strength": 0.05000000074505806,
+          "displace2.wave": 1,
+          "modulate.grid-axis-b-x": 1,
+          "modulate.grid-axis-b-y": 0,
+          "modulate.grid-axis-b-z": 0,
+          "modulate.grid-axis-x": 0,
+          "modulate.grid-axis-y": 1,
+          "modulate.grid-axis-z": 0,
+          "modulate.grid-frequency": 1,
+          "modulate.grid-frequency-b": 1,
+          "modulate.grid-offset": 0,
+          "modulate.grid-offset-b": 0,
+          "modulate.grid-speed": 0,
+          "modulate.interference-axis-b-x": 1,
+          "modulate.interference-axis-b-y": 0,
+          "modulate.interference-axis-b-z": 0,
+          "modulate.interference-axis-x": 0,
+          "modulate.interference-axis-y": 1,
+          "modulate.interference-axis-z": 0,
+          "modulate.interference-frequency": 1,
+          "modulate.interference-frequency-b": 1,
+          "modulate.interference-offset": 0,
+          "modulate.interference-offset-b": 0,
+          "modulate.interference-speed": 0,
+          "modulate.modulation-amount": 0.5707762837409973,
+          "modulate.modulation-enabled": "enabled",
+          "modulate.modulation-evaluation": "baked-cube",
+          "modulate.modulation-mechanic": "positive-lightness-lift",
+          "modulate.modulation-source": "noise",
+          "modulate.pattern-contrast": 3.616438388824463,
+          "modulate.pattern-noise-basis": "simplex",
+          "modulate.pattern-noise-variant": "octave-contour",
+          "modulate.pattern-scale": 2.5600364208221436,
+          "modulate.pattern-speed": 0.00010502283839741722,
+          "modulate.sine-axis-x": 0,
+          "modulate.sine-axis-y": 1,
+          "modulate.sine-axis-z": 0,
+          "modulate.sine-frequency": 1,
+          "modulate.sine-offset": 0,
+          "modulate.sine-speed": 0,
+          "modulate1.grid-axis-b-x": 1,
+          "modulate1.grid-axis-b-y": 0,
+          "modulate1.grid-axis-b-z": 0,
+          "modulate1.grid-axis-x": 0,
+          "modulate1.grid-axis-y": 1,
+          "modulate1.grid-axis-z": 0,
+          "modulate1.grid-frequency": 1,
+          "modulate1.grid-frequency-b": 1,
+          "modulate1.grid-offset": 0,
+          "modulate1.grid-offset-b": 0,
+          "modulate1.grid-speed": 0,
+          "modulate1.interference-axis-b-x": 1,
+          "modulate1.interference-axis-b-y": 0,
+          "modulate1.interference-axis-b-z": 0,
+          "modulate1.interference-axis-x": 0,
+          "modulate1.interference-axis-y": 1,
+          "modulate1.interference-axis-z": 0,
+          "modulate1.interference-frequency": 1,
+          "modulate1.interference-frequency-b": 1,
+          "modulate1.interference-offset": 0,
+          "modulate1.interference-offset-b": 0,
+          "modulate1.interference-speed": 0,
+          "modulate1.modulation-amount": 1,
+          "modulate1.modulation-enabled": "enabled",
+          "modulate1.modulation-evaluation": "baked-cube",
+          "modulate1.modulation-mechanic": "opacity",
+          "modulate1.modulation-source": "noise",
+          "modulate1.pattern-contrast": 0,
+          "modulate1.pattern-noise-basis": "simplex",
+          "modulate1.pattern-noise-variant": "configured-single",
+          "modulate1.pattern-scale": 4.7908244132995605,
+          "modulate1.pattern-speed": 0.0003607305989135057,
+          "modulate1.sine-axis-x": 0,
+          "modulate1.sine-axis-y": 1,
+          "modulate1.sine-axis-z": 0,
+          "modulate1.sine-frequency": 1,
+          "modulate1.sine-offset": 0,
+          "modulate1.sine-speed": 0,
+          "modulate2.grid-axis-b-x": 1,
+          "modulate2.grid-axis-b-y": 0,
+          "modulate2.grid-axis-b-z": 0,
+          "modulate2.grid-axis-x": 0,
+          "modulate2.grid-axis-y": 1,
+          "modulate2.grid-axis-z": 0,
+          "modulate2.grid-frequency": 1,
+          "modulate2.grid-frequency-b": 1,
+          "modulate2.grid-offset": 0,
+          "modulate2.grid-offset-b": 0,
+          "modulate2.grid-speed": 0,
+          "modulate2.interference-axis-b-x": 1,
+          "modulate2.interference-axis-b-y": 0,
+          "modulate2.interference-axis-b-z": 0,
+          "modulate2.interference-axis-x": 0,
+          "modulate2.interference-axis-y": 1,
+          "modulate2.interference-axis-z": 0,
+          "modulate2.interference-frequency": 1,
+          "modulate2.interference-frequency-b": 1,
+          "modulate2.interference-offset": 0,
+          "modulate2.interference-offset-b": 0,
+          "modulate2.interference-speed": 0,
+          "modulate2.modulation-amount": -0.09132420271635056,
+          "modulate2.modulation-enabled": "enabled",
+          "modulate2.modulation-evaluation": "baked-cube",
+          "modulate2.modulation-mechanic": "hue-rotation",
+          "modulate2.modulation-source": "noise",
+          "modulate2.pattern-contrast": 0,
+          "modulate2.pattern-noise-basis": "simplex",
+          "modulate2.pattern-noise-variant": "configured-single",
+          "modulate2.pattern-scale": 1,
+          "modulate2.pattern-speed": 0,
+          "modulate2.sine-axis-x": 0,
+          "modulate2.sine-axis-y": 1,
+          "modulate2.sine-axis-z": 0,
+          "modulate2.sine-frequency": 1,
+          "modulate2.sine-offset": 0,
+          "modulate2.sine-speed": 0,
+          "rotate.spin-speed": 0,
+          "rotate.wander": 1,
+          "sample.basis": "simplex",
+          "sample.noise-contrast": 4.127853870391846,
+          "sample.noise-scale": 0.39434608817100525,
+          "sample.noise-speed": 0
+        }
+      },
+      {
+        "preset_id": "catalog-defaults-copy-copy-copy",
+        "values": {
+          "colorize.brightness-bottom": 0.15981735289096832,
+          "colorize.brightness-envelope": "bell",
+          "colorize.brightness-top": 0.844748854637146,
+          "colorize.gradient-end-b": 1,
+          "colorize.gradient-end-g": 0.20000000298023224,
+          "colorize.gradient-end-r": 0.10000000149011612,
+          "colorize.gradient-middle-b": 0.4000000059604645,
+          "colorize.gradient-middle-g": 1,
+          "colorize.gradient-middle-r": 0.10000000149011612,
+          "colorize.gradient-start-b": 0,
+          "colorize.gradient-start-g": 0.15000000596046448,
+          "colorize.gradient-start-r": 1,
+          "colorize.mapping-frequency": 1.3170044422149658,
+          "colorize.mapping-gap": 0,
+          "colorize.mapping-gap-mode": "fit",
+          "colorize.mapping-gap-profile": "symmetric",
+          "colorize.mapping-phase": -0.4063926935195923,
+          "colorize.palette-chroma": 0.36986300349235535,
+          "colorize.palette-contrast": 0.75,
+          "colorize.palette-cycle-speed": 1,
+          "colorize.palette-diversity": 1,
+          "colorize.palette-harmony": "monochromatic",
+          "colorize.palette-hue": 0.7442922592163086,
+          "colorize.palette-lightness": 0.6200000047683716,
+          "colorize.palette-lightness-curve": "constant",
+          "colorize.palette-lightness-range": 0,
+          "colorize.palette-mapping": "cup",
+          "colorize.palette-mode": "journey",
+          "colorize.palette-mutation": 0,
+          "colorize.palette-name": "mauve-fade",
+          "colorize.palette-name-b": "fire-and-ice",
+          "colorize.palette-spread": 0.1107305958867073,
+          "colorize.palette-type": "generated",
+          "colorize.phase-motion": "continuous",
+          "colorize.phase-oscillation-depth": 0,
+          "colorize.phase-oscillation-speed": 0,
+          "colorize.value-opacity-high": 1,
+          "colorize.value-opacity-low": 1,
+          "displace.burst-rate": 0.0078125,
+          "displace.burst-size": "four",
+          "displace.center-azimuth": 0,
+          "displace.center-polar": 1.5707963705062866,
+          "displace.decay": 0,
+          "displace.period": 80.05023193359375,
+          "displace.random-center": "on",
+          "displace.strength": 0,
+          "displace.thickness": 0.699999988079071,
+          "displace1.basis": "simplex",
+          "displace1.direction": 0,
+          "displace1.scale": 7.629068374633789,
+          "displace1.speed": 0,
+          "displace1.strength": 0.16210044920444489,
+          "displace2.drift": -0.0022831051610410213,
+          "displace2.integrator": "euler",
+          "displace2.omega": 0,
+          "displace2.order": "two",
+          "displace2.strength": 0.32993897795677185,
+          "displace2.wave": 1,
+          "modulate.grid-axis-b-x": 1,
+          "modulate.grid-axis-b-y": 0,
+          "modulate.grid-axis-b-z": 0,
+          "modulate.grid-axis-x": 0,
+          "modulate.grid-axis-y": 1,
+          "modulate.grid-axis-z": 0,
+          "modulate.grid-frequency": 1,
+          "modulate.grid-frequency-b": 1,
+          "modulate.grid-offset": 0,
+          "modulate.grid-offset-b": 0,
+          "modulate.grid-speed": 0,
+          "modulate.interference-axis-b-x": 1,
+          "modulate.interference-axis-b-y": 0,
+          "modulate.interference-axis-b-z": 0,
+          "modulate.interference-axis-x": 0,
+          "modulate.interference-axis-y": 1,
+          "modulate.interference-axis-z": 0,
+          "modulate.interference-frequency": 1,
+          "modulate.interference-frequency-b": 1,
+          "modulate.interference-offset": 0,
+          "modulate.interference-offset-b": 0,
+          "modulate.interference-speed": 0,
+          "modulate.modulation-amount": 0.5707762837409973,
+          "modulate.modulation-enabled": "enabled",
+          "modulate.modulation-evaluation": "baked-cube",
+          "modulate.modulation-mechanic": "positive-lightness-lift",
+          "modulate.modulation-source": "noise",
+          "modulate.pattern-contrast": 3.616438388824463,
+          "modulate.pattern-noise-basis": "simplex",
+          "modulate.pattern-noise-variant": "octave-contour",
+          "modulate.pattern-scale": 2.5600364208221436,
+          "modulate.pattern-speed": 0.00028767125331796706,
+          "modulate.sine-axis-x": 0,
+          "modulate.sine-axis-y": 1,
+          "modulate.sine-axis-z": 0,
+          "modulate.sine-frequency": 1,
+          "modulate.sine-offset": 0,
+          "modulate.sine-speed": 0,
+          "modulate1.grid-axis-b-x": 1,
+          "modulate1.grid-axis-b-y": 0,
+          "modulate1.grid-axis-b-z": 0,
+          "modulate1.grid-axis-x": 0,
+          "modulate1.grid-axis-y": 1,
+          "modulate1.grid-axis-z": 0,
+          "modulate1.grid-frequency": 1,
+          "modulate1.grid-frequency-b": 1,
+          "modulate1.grid-offset": 0,
+          "modulate1.grid-offset-b": 0,
+          "modulate1.grid-speed": 0,
+          "modulate1.interference-axis-b-x": 1,
+          "modulate1.interference-axis-b-y": 0,
+          "modulate1.interference-axis-b-z": 0,
+          "modulate1.interference-axis-x": 0,
+          "modulate1.interference-axis-y": 1,
+          "modulate1.interference-axis-z": 0,
+          "modulate1.interference-frequency": 1,
+          "modulate1.interference-frequency-b": 1,
+          "modulate1.interference-offset": 0,
+          "modulate1.interference-offset-b": 0,
+          "modulate1.interference-speed": 0,
+          "modulate1.modulation-amount": 0.6621004343032837,
+          "modulate1.modulation-enabled": "enabled",
+          "modulate1.modulation-evaluation": "baked-cube",
+          "modulate1.modulation-mechanic": "opacity",
+          "modulate1.modulation-source": "noise",
+          "modulate1.pattern-contrast": 0,
+          "modulate1.pattern-noise-basis": "simplex",
+          "modulate1.pattern-noise-variant": "configured-single",
+          "modulate1.pattern-scale": 4.7908244132995605,
+          "modulate1.pattern-speed": 0.0003607305989135057,
+          "modulate1.sine-axis-x": 0,
+          "modulate1.sine-axis-y": 1,
+          "modulate1.sine-axis-z": 0,
+          "modulate1.sine-frequency": 1,
+          "modulate1.sine-offset": 0,
+          "modulate1.sine-speed": 0,
+          "modulate2.grid-axis-b-x": 1,
+          "modulate2.grid-axis-b-y": 0,
+          "modulate2.grid-axis-b-z": 0,
+          "modulate2.grid-axis-x": 0,
+          "modulate2.grid-axis-y": 1,
+          "modulate2.grid-axis-z": 0,
+          "modulate2.grid-frequency": 1,
+          "modulate2.grid-frequency-b": 1,
+          "modulate2.grid-offset": 0,
+          "modulate2.grid-offset-b": 0,
+          "modulate2.grid-speed": 0,
+          "modulate2.interference-axis-b-x": 1,
+          "modulate2.interference-axis-b-y": 0,
+          "modulate2.interference-axis-b-z": 0,
+          "modulate2.interference-axis-x": 0,
+          "modulate2.interference-axis-y": 1,
+          "modulate2.interference-axis-z": 0,
+          "modulate2.interference-frequency": 1,
+          "modulate2.interference-frequency-b": 1,
+          "modulate2.interference-offset": 0,
+          "modulate2.interference-offset-b": 0,
+          "modulate2.interference-speed": 0,
+          "modulate2.modulation-amount": 0,
+          "modulate2.modulation-enabled": "enabled",
+          "modulate2.modulation-evaluation": "baked-cube",
+          "modulate2.modulation-mechanic": "hue-rotation",
+          "modulate2.modulation-source": "noise",
+          "modulate2.pattern-contrast": 0,
+          "modulate2.pattern-noise-basis": "simplex",
+          "modulate2.pattern-noise-variant": "configured-single",
+          "modulate2.pattern-scale": 1,
+          "modulate2.pattern-speed": 0,
+          "modulate2.sine-axis-x": 0,
+          "modulate2.sine-axis-y": 1,
+          "modulate2.sine-axis-z": 0,
+          "modulate2.sine-frequency": 1,
+          "modulate2.sine-offset": 0,
+          "modulate2.sine-speed": 0,
+          "rotate.spin-speed": 0,
+          "rotate.wander": 1,
+          "sample.basis": "simplex",
+          "sample.noise-contrast": 4.127853870391846,
+          "sample.noise-scale": 0.39434608817100525,
+          "sample.noise-speed": 0
+        }
+      }
+    ],
+    "schema_version": 1
+  },
+  "schema_version": 2
+}

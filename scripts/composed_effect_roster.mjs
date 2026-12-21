@@ -7,6 +7,7 @@ export const SHADER_DOCUMENT_EFFECTS = Object.freeze([
   'chromatic-lichen',
   'cosmic-eyeball',
   'curl-flow',
+  'elemental-circle',
   'filigree',
   'grid-space',
   'grid-warp',
@@ -29,6 +30,7 @@ export const SHADER_DOCUMENT_EFFECTS = Object.freeze([
 ]);
 
 export const SHADER_DOCUMENT_PROMOTION_OPTIONS = Object.freeze({
+  'elemental-circle': Object.freeze({ authoredTopology: true, authoredPalette: true }),
   'filigree': Object.freeze({ authoredTopology: true, authoredPalette: true }),
   'involution': Object.freeze({ authoredTopology: true, authoredPalette: true }),
   'iridescence': Object.freeze({ authoredPalette: true }),

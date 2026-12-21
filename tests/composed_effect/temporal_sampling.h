@@ -9,6 +9,7 @@
  */
 
 #include "core/render/placement.h"
+#include "effects/ElementalCircle.h"
 #include "effects/Knotwork.h"
 #include "tests/composed_effect/context.h"
 #include "tests/pixel_test_util.h"
@@ -362,6 +363,65 @@ public:
   /** @return Live grid scale. */
   float scale() const { return params.get<"source">().cell_scale; }
 };
+
+/// Circle blends two live presets at the authored rim and adopts the target.
+inline void test_elemental_circle_live_endpoints() {
+  using FX = ElementalCircle<SMALL_W, SMALL_H>;
+  const auto edge = std::get<Segue::Preset::Circle>(FX::preset_departure(0));
+  enum class Mode { SOURCE, TARGET, REVEAL };
+  const auto render = [&](Mode mode) {
+    reset_globals();
+    const ScopedTemporalSampling sampling(false);
+    FX effect;
+    effect.init();
+    draw_pinned_frame(effect, 0);
+    if (mode == Mode::REVEAL)
+      HS_EXPECT_TRUE(effect.start_document_transition(0, 1));
+    if (mode == Mode::TARGET) {
+      HS_EXPECT_TRUE(effect.selectPreset(1));
+      effect.setAnimationsPaused(false);
+    }
+    std::vector<std::vector<Pixel>> frames;
+    for (int step = 1; step <= edge.frames; ++step) {
+      draw_pinned_frame(effect, step);
+      capture_frame<SMALL_W, SMALL_H>(effect, frames.emplace_back());
+    }
+    return frames;
+  };
+  const auto source = render(Mode::SOURCE);
+  const auto target = render(Mode::TARGET);
+  const auto reveal = render(Mode::REVEAL);
+  const int middle = edge.frames / 2 - 1;
+  const Segue::Preset::CircleRim rim(
+      edge.easing(static_cast<float>(middle + 1) / edge.frames), edge.antialias,
+      SMALL_H);
+  size_t outgoing = 0;
+  size_t incoming = 0;
+  size_t blended = 0;
+  int worst = 0;
+  for (int y = 0; y < SMALL_H; ++y) {
+    for (int x = 0; x < SMALL_W; ++x) {
+      const size_t index = y * SMALL_W + x;
+      const auto &old = source[middle][index];
+      const auto &next = target[middle][index];
+      const float z = math::pixel_to_vector<SMALL_W, SMALL_H>(x, y).z;
+      const float weight = rim.weight(z);
+      const Pixel wanted = old.lerp16(next, frac_to_q16(weight));
+      const Pixel actual = reveal[middle][index];
+      worst = std::max<int>(worst, max_channel_gap(actual, wanted));
+      if (old != next) {
+        outgoing += weight == 0.0f;
+        incoming += weight == 1.0f;
+        blended += actual != old && actual != next;
+      }
+    }
+  }
+  HS_EXPECT_GT(outgoing, size_t{0});
+  HS_EXPECT_GT(incoming, size_t{0});
+  HS_EXPECT_GT(blended, size_t{0});
+  HS_EXPECT_LE(worst, 1);
+  HS_EXPECT_TRUE(reveal.back() == target.back());
+}
 
 /// Holds the appropriate interval through each frozen motion phase.
 inline void test_composed_departure_motion() {

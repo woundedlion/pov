@@ -422,6 +422,13 @@ public:
     rebuild_generated_display();
   }
 
+  /** @brief Captures a live generated cycle in an independently owned cycle.
+   * @param source Generated cycle to copy. */
+  HS_FLASH_MEMBER void copy_generated(const PaletteCycler &source) {
+    restore_generated(source.generated_clock(), *source.from_slot,
+                      *source.to_slot);
+  }
+
 private:
   HS_FLASH_MEMBER void reset_timeline(int dwell_frames, int fade_frames,
                                       float (*easing)(float),

@@ -90,6 +90,17 @@ public:
                           generated_cycle(next_palette, this));
   }
 
+  /** @brief Retains the outgoing palette and its motion for a Circle reveal.
+   * @param source Current palette controller. */
+  HS_FLASH_MEMBER void capture_circle(const ComposedPalette &source) {
+    mapping = source.mapping;
+    oscillation_phase = source.oscillation_phase;
+    chroma = source.chroma;
+    hue = source.hue;
+    cycle_style = source.cycle_style;
+    cycler.copy_generated(source.cycler);
+  }
+
   /** @brief Re-derives the mapping weights from adopted controls.
    * @param target Adopted color controls. */
   HS_O3_FN HS_HOT_INLINE void adopt(const ColorFamily &target) {

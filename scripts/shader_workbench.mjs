@@ -1903,8 +1903,6 @@ export function promotionDepartureDiagnostics(bank, presetId, descriptor) {
     const issue = departureIssue(edge);
     if (issue) add(issue.code, issue.message);
     if (segue === 'SNAP' || edge.duration === 0) continue;
-    if (segue === 'CIRCLE')
-      add('WORKBENCH_ONLY_SEGUE', 'Circle is available only in the editable Shader Workbench');
     const tiling = descriptor.chain.find(slot => slot.operator === TILING_OPERATOR && !slot.source_morph);
     if (segue === 'LERP' && tiling) {
       const solid = id => bank.presets.find(preset => preset.preset_id === id)?.values[`${tiling.label}.solid`];

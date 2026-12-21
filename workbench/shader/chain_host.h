@@ -75,8 +75,9 @@ struct ShaderChainColorMorphWrite {
 struct ShaderChainDeparture {
   /// Visual transform selected on the outgoing edge.
   enum class Kind { LERP, FADE, COLLAPSE, CRUMBLE, MELT, CIRCLE };
-  static constexpr float MAX_ANTIALIAS_WIDTH = 16.0f; ///< In canvas pixels.
-  Kind kind = Kind::LERP;                             ///< Sampled policy.
+  static constexpr float MAX_ANTIALIAS_WIDTH =
+      Segue::Preset::Circle::MAX_ANTIALIAS_WIDTH; ///< In canvas pixels.
+  Kind kind = Kind::LERP;                         ///< Sampled policy.
   uint32_t seed = 0;       ///< Stable hash of the edge endpoints.
   float control = 0.0f;    ///< Crumble noise or Melt viscosity.
   float antialias = 0.0f;  ///< Circle edge blend width in canvas pixels.
@@ -1118,14 +1119,7 @@ private:
                         source.program.history_continuous();
     const float phase = departure.easing(
         static_cast<float>(departure.evaluation) / departure.duration);
-    const float radius = math::PI_F * hs::clamp(phase, 0.0f, 1.0f);
-    const float angular_half_width =
-        departure.antialias * (math::PI_F / (2 * H));
-    const float half_width =
-        std::min(angular_half_width, std::min(radius, math::PI_F - radius));
-    const float inner = cosf(radius - half_width);
-    const float outer = half_width > 0.0f ? cosf(radius + half_width) : inner;
-    const float band = inner - outer;
+    const Segue::Preset::CircleRim rim(phase, departure.antialias, H);
     const auto &old = source.resources->context.previous;
     const auto &previous = resources->context.previous;
     Scan::Shader::draw_column_times<W, H>(
@@ -1153,13 +1147,13 @@ private:
                                         : source.program.evaluate(view, from);
               return color.color * color.alpha;
             };
-            if (view.z >= inner)
+            const float weight = rim.weight(view.z);
+            if (weight >= 1.0f)
               return incoming();
-            if (view.z <= outer)
+            if (weight <= 0.0f)
               return outgoing();
 
-            return outgoing().lerp16(incoming(),
-                                     frac_to_q16((view.z - outer) / band));
+            return outgoing().lerp16(incoming(), frac_to_q16(weight));
           };
         },
         math::TrigLUT<W, H>{});

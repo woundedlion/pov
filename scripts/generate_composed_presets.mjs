@@ -173,10 +173,12 @@ export function departureLiteral(bank, presetId, descriptor) {
   if (!edge) return 'Segue::Preset::Snap{}';
   const segue = presetSegue(descriptor, edge);
   if (segue === 'SNAP' || edge.duration === 0) return 'Segue::Preset::Snap{}';
+  const easing = edge.easing === 'LINEAR' ? 'math::ease_linear' : 'math::' + edge.easing.toLowerCase();
+  if (segue === 'CIRCLE')
+    return `Segue::Preset::Circle{${edge.duration}, ${easing}, ${floatLiteral(edge.antialias ?? 0)}, ${edge.freeze_outgoing ?? false}}`;
   const policy = { FADE: 'Fade', COLLAPSE: 'Collapse', LERP: 'Lerp', CRUMBLE: 'Crumble', MELT: 'Melt' }[segue];
   const control = polarControl(edge);
   const polar = control !== undefined;
-  const easing = edge.easing === 'LINEAR' ? 'math::ease_linear' : 'math::' + edge.easing.toLowerCase();
   const args = [edge.duration, polar ? floatLiteral(control) : easing];
   if (polar && edge.easing !== 'LINEAR')
     args.push(edge.freeze_outgoing ?? true, easing);

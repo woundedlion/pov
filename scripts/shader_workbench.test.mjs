@@ -1591,7 +1591,8 @@ test('circle primes the source then supplies intact target parameters for the ex
     assert.equal(frame.height_scale, 1);
     assert.deepEqual(frame.values, bank.presets[1].values);
   }
-  assert.ok(promotionDiagnostics(document, { catalog: CATALOG }).some(issue => issue.code === 'WORKBENCH_ONLY_SEGUE'));
+  assert.ok(!promotionDiagnostics(document, { catalog: CATALOG })
+    .some(issue => issue.from === edge.from && issue.to === edge.to));
   edge.duration = 0;
   assert.equal(Object.hasOwn(sample(0), 'antialias'), false);
 });

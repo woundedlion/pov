@@ -26,7 +26,8 @@
     "iridescence": "iridescence.shader.json",
     "river-stones": "river_stones.shader.json",
     "filigree": "filigree.shader.json",
-    "knotwork": "knotwork.shader.json"
+    "knotwork": "knotwork.shader.json",
+    "elemental-circle": "elemental_circle.shader.json"
   },
   "product_group": {
     "id": "shader-collection",
@@ -135,6 +136,10 @@
       {
         "effect_id": "knotwork",
         "display_name": "Knotwork"
+      },
+      {
+        "effect_id": "elemental-circle",
+        "display_name": "Elemental Circle"
       }
     ]
   }
