@@ -43,6 +43,7 @@ from teensy_memory import region_for_address
 ZONE_NAMES = ("hot", "warm", "cold")
 ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}
 SOLVER_VERSION = "seeded-local-search-1.0"
+SCHEMA2_SOLVER_VERSION = "trg-cpsat-2.0"
 DEFAULT_POLICY_VERSION = "schema1-headroom-v1"
 
 SEARCH_CODE: tuple[str, ...] = (
@@ -2657,7 +2658,7 @@ def run_seeded_local_search(
     if (max_added_padding_bytes < 0 or max_episodes_per_window <= 0
             or not math.isfinite(cpsat_time_limit_s) or cpsat_time_limit_s < 0):
         raise ValueError("invalid global solver budget")
-    version = SOLVER_VERSION if solver == "local" else "trg-cpsat-2.0"
+    version = SOLVER_VERSION if solver == "local" else SCHEMA2_SOLVER_VERSION
     cp_enabled = solver == "cpsat" and search_variant not in (
         "seed", "lahc", "population", "population-exact",
     )

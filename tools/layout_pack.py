@@ -162,7 +162,7 @@ def pack_colored_zones(
 
     recipe = {
         "schema": 2,
-        "solver_version": "trg-cpsat-2.0",
+        "solver_version": ls.SCHEMA2_SOLVER_VERSION,
         "inputs": {
             label: [
                 ref.digest_by_key[key],
