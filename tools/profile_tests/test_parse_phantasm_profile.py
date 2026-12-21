@@ -2,7 +2,9 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Checks that a full-image sweep ranks complete, comparable slots."""
 
+import csv
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -36,6 +38,30 @@ class FullPlaylistReportTests(unittest.TestCase):
         _, slots = profile.compare(['A', 'B'], [first, second], {'A': {}, 'B': {}})
         self.assertEqual([(slot.effect, slot.peak, slot.spills) for slot in slots],
                          [('B', 63500, 1), ('A', 50000, 0)])
+
+    def run_report(self, previous, output, *logs):
+        playlist = self.directory / 'playlist.def'
+        playlist.write_text('show(A, 1)\nshow(B, 1)\n', encoding='utf-8')
+        subprocess.run(
+            [sys.executable, profile.__file__, '--playlist', str(playlist),
+             '--previous', str(previous), '--csv', str(output),
+             '--markdown', str(output.with_suffix('.md')), *map(str, logs)],
+            check=True, capture_output=True)
+
+    def test_report_csv_can_be_the_next_baseline(self):
+        previous = self.directory / 'legacy.csv'
+        previous.write_text(
+            'Effect,Current peak ms,Current spills,Current live draws\nA,48.5,0,1\nB,65.1,1,2\n',
+            encoding='utf-8')
+        first = self.directory / 'first.csv'
+        second = self.directory / 'second.csv'
+        logs = (self.make_log(0, 1, 50000), self.make_log(1, 0, 63500))
+        self.run_report(previous, first, *logs)
+        self.run_report(first, second, *logs)
+        with second.open(encoding='utf-8', newline='') as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual([(r['Effect'], r['Previous peak ms'], r['Delta ms'], r['Previous spills/live'])
+                          for r in rows], [('B', '63.500', '+0.000', '1/1'), ('A', '50.000', '+0.000', '0/1')])
 
     def test_rejects_a_different_firmware(self):
         first = self.make_log(0, 1, 50000)

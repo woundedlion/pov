@@ -120,23 +120,28 @@ def main():
     lines = [
         '# Full Phantasm sweep', '',
         f'Source `{source}` and full firmware SHA-256 `{image}`.', '',
-        'Rows are ordered by new peak render time. The previous sweep used single-effect images.', '',
+        'Rows are ordered by new peak render time.', '',
         '| ' + ' | '.join(fields) + ' |',
         '|---' + '|---:' * (len(fields) - 1) + '|',
     ]
+    rows = []
+    for slot in slots:
+        old = previous[slot.effect]
+        if 'New peak ms' in old:
+            prior = Decimal(old['New peak ms'])
+            prior_spills = old['New spills/live']
+        else:
+            prior = Decimal(old['Current peak ms'])
+            prior_spills = f'{old["Current spills"]}/{old["Current live draws"]}'
+        peak = Decimal(slot.peak) / 1000
+        values = (slot.effect, f'{peak:.3f}', f'{peak - prior:+.3f}', f'{prior:.3f}',
+                  f'{slot.spills}/{len(slot.frames)}', prior_spills, f'{slot.build_us / 1000:.3f}')
+        rows.append(values)
+        lines.append('| ' + ' | '.join(values) + ' |')
     with args.csv.open('w', encoding='utf-8', newline='') as stream:
         writer = csv.writer(stream)
         writer.writerow(fields)
-        for slot in slots:
-            old = previous[slot.effect]
-            prior = Decimal(old['Current peak ms'])
-            peak = Decimal(slot.peak) / 1000
-            values = (slot.effect, f'{peak:.3f}', f'{peak - prior:+.3f}', f'{prior:.3f}',
-                      f'{slot.spills}/{len(slot.frames)}',
-                      f'{old["Current spills"]}/{old["Current live draws"]}',
-                      f'{slot.build_us / 1000:.3f}')
-            writer.writerow(values)
-            lines.append('| ' + ' | '.join(values) + ' |')
+        writer.writerows(rows)
     args.markdown.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
