@@ -1159,6 +1159,8 @@ constexpr bool resource_topology_open(std::string_view id) {
   if constexpr (Resource::KIND == ResourceKind::PROJECTION) {
     if (!MetadataFor<Spec>::PROJECTION_TOPOLOGY)
       return false;
+    if (id == "frame")
+      return Spec::PROJECTION_MOTION != ProjectionMotion::STATIC;
     if (id == "layout")
       return MetadataFor<Spec>::PROJECTION == ProjectionKind::PEIRCE ||
              MetadataFor<Spec>::PROJECTION == ProjectionKind::AIROCEAN ||

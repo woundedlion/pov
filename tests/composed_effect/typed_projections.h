@@ -131,6 +131,10 @@ render_projection_probe(const Pullback::AtlasProjectionParams &projection) {
   pin_frame_clock(0);
   FX effect;
   effect.init();
+  const auto &projection_params =
+      ComposedFrameWhiteBox::params(effect).template get<"projection">();
+  for (const auto &entry : effect.getParameters())
+    HS_EXPECT_TRUE(entry.target != &projection_params.frame);
   auto params = ComposedFrameWhiteBox::params(effect);
   params.template get<"projection">() = projection;
   ComposedFrameWhiteBox::set_params(effect, params);
