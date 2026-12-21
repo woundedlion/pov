@@ -1400,8 +1400,9 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertTrue(cp_path.is_file())
         cp_data = json.loads(cp_path.read_text(encoding="utf-8"))
         self.assertEqual(len(cp_data["candidates"]), len(res1.evaluated_candidates))
-        for c in res1.evaluated_candidates:
-            self.assertEqual(c.frame_replays, {})
+        for candidate, entry in zip(res1.evaluated_candidates, cp_data["candidates"], strict=True):
+            self.assertEqual(candidate.frame_replays, {})
+            self.assertEqual(ls._candidate_from_checkpoint(entry, candidate.resolved), candidate)
 
         res2 = ls.run_seeded_local_search(
             ref_state,

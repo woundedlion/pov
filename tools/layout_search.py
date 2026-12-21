@@ -2543,6 +2543,120 @@ def _is_diverse(candidate: ResolvedRecipe, selected: Sequence[EvaluatedSearchCan
     )
 
 
+def _candidate_to_checkpoint(cand: EvaluatedSearchCandidate) -> dict[str, Any]:
+    """Encode the durable fields of a scored candidate."""
+    evals_out: dict[str, dict[str, Any]] = {}
+    for w_id, ev in cand.layout.workload_evaluations.items():
+        evals_out[w_id] = {
+            "evidence_level": ev.evidence_level,
+            "validated": ev.validated,
+            "predicted_peak_u_us": ev.predicted_peak_u_us,
+            "anchor_peak_us": ev.anchor_peak_us,
+            "allowances_us": (
+                dict(ev.allowances_us)
+                if isinstance(ev.allowances_us, Mapping)
+                else ev.allowances_us
+            ),
+            "control_peaks_us": dict(ev.control_peaks_us),
+            "trace_source": ev.trace_source,
+            "prediction_falsified": ev.prediction_falsified,
+            "provisional": ev.provisional,
+            "affected": ev.affected,
+            "touches_shared_line": ev.touches_shared_line,
+            "holds_under_alternatives": ev.holds_under_alternatives,
+            "untraced_frames_unverified": ev.untraced_frames_unverified,
+            "line_crossings": ev.line_crossings,
+            "jump_distance": ev.jump_distance,
+            "unknowns": list(ev.unknowns),
+            "assumption_peaks_us": dict(ev.assumption_peaks_us),
+            "window_deltas": [vars(delta) for delta in ev.window_deltas],
+            "frame_predictions_us": list(ev.frame_predictions_us),
+        }
+    return {
+        "candidate_id": cand.candidate_id,
+        "recipe": cand.resolved.recipe,
+        "moved_bytes": cand.layout.moved_bytes,
+        "padding_bytes": cand.layout.padding_bytes,
+        "locality_cost": cand.layout.locality_cost,
+        "moved_unknown_workloads": list(cand.layout.moved_unknown_workloads),
+        "total_refills_by_workload": dict(cand.total_refills_by_workload),
+        "conflicting_sets_by_workload": {
+            w_id: sorted(s) for w_id, s in cand.conflicting_sets_by_workload.items()
+        },
+        "workload_evaluations": evals_out,
+    }
+
+
+def _candidate_from_checkpoint(
+    entry: Mapping[str, Any], resolved: ResolvedRecipe,
+) -> EvaluatedSearchCandidate:
+    """Restore a scored candidate after its recipe has been resolved."""
+    evals_restored: dict[str, lm.WorkloadEvaluation] = {}
+    for w_id, evd in entry.get("workload_evaluations", {}).items():
+        evals_restored[w_id] = lm.WorkloadEvaluation(
+            evidence_level=str(evd["evidence_level"]),
+            validated=bool(evd["validated"]),
+            predicted_peak_u_us=(
+                float(evd["predicted_peak_u_us"])
+                if evd.get("predicted_peak_u_us") is not None
+                else None
+            ),
+            anchor_peak_us=(
+                float(evd["anchor_peak_us"])
+                if evd.get("anchor_peak_us") is not None
+                else None
+            ),
+            allowances_us=evd.get("allowances_us"),
+            control_peaks_us={
+                str(k): float(v)
+                for k, v in dict(evd.get("control_peaks_us", {})).items()
+            },
+            trace_source=str(evd.get("trace_source", "armv7em_emulator")),
+            prediction_falsified=bool(evd.get("prediction_falsified", False)),
+            provisional=bool(evd.get("provisional", False)),
+            affected=bool(evd.get("affected", False)),
+            touches_shared_line=bool(evd.get("touches_shared_line", False)),
+            holds_under_alternatives=bool(evd.get("holds_under_alternatives", True)),
+            untraced_frames_unverified=bool(
+                evd.get("untraced_frames_unverified", False)
+            ),
+            line_crossings=int(evd.get("line_crossings", 0)),
+            jump_distance=int(evd.get("jump_distance", 0)),
+            unknowns=tuple(str(u) for u in evd.get("unknowns", ())),
+            assumption_peaks_us=dict(evd["assumption_peaks_us"]),
+            window_deltas=tuple(lm.FrameRefillDelta(**d) for d in evd["window_deltas"]),
+            frame_predictions_us=tuple(evd["frame_predictions_us"]),
+        )
+    lay = lm.CandidateLayout(
+        candidate_id=str(entry["candidate_id"]),
+        workload_evaluations=evals_restored,
+        moved_bytes=int(entry.get("moved_bytes", resolved.moved_bytes)),
+        padding_bytes=int(entry.get("padding_bytes", resolved.padding_bytes)),
+        locality_cost=int(entry.get("locality_cost", 0)),
+        canonical_recipe_key=resolved.canonical_key,
+        moved_unknown_workloads=tuple(
+            str(w) for w in entry.get("moved_unknown_workloads", ())
+        ),
+    )
+    return EvaluatedSearchCandidate(
+        candidate_id=str(entry["candidate_id"]),
+        resolved=resolved,
+        layout=lay,
+        frame_replays={},
+        total_refills_by_workload={
+            str(k): int(v)
+            for k, v in dict(entry.get("total_refills_by_workload", {})).items()
+        },
+        changed_interval_signature=_interval_signature(resolved.recipe),
+        conflicting_sets_by_workload={
+            str(k): frozenset(int(s) for s in v)
+            for k, v in dict(
+                entry.get("conflicting_sets_by_workload", {})
+            ).items()
+        },
+    )
+
+
 def run_seeded_local_search(
     ref_state: ReferenceState,
     workloads: Sequence[SearchWorkload],
@@ -3379,49 +3493,6 @@ def run_seeded_local_search(
     search_order_log: list[str] = []
     budget_hit = False
 
-    def _serialize_candidate_for_cp(cand: EvaluatedSearchCandidate) -> dict[str, Any]:
-        evals_out: dict[str, dict[str, Any]] = {}
-        for w_id, ev in cand.layout.workload_evaluations.items():
-            evals_out[w_id] = {
-                "evidence_level": ev.evidence_level,
-                "validated": ev.validated,
-                "predicted_peak_u_us": ev.predicted_peak_u_us,
-                "anchor_peak_us": ev.anchor_peak_us,
-                "allowances_us": (
-                    dict(ev.allowances_us)
-                    if isinstance(ev.allowances_us, Mapping)
-                    else ev.allowances_us
-                ),
-                "control_peaks_us": dict(ev.control_peaks_us),
-                "trace_source": ev.trace_source,
-                "prediction_falsified": ev.prediction_falsified,
-                "provisional": ev.provisional,
-                "affected": ev.affected,
-                "touches_shared_line": ev.touches_shared_line,
-                "holds_under_alternatives": ev.holds_under_alternatives,
-                "untraced_frames_unverified": ev.untraced_frames_unverified,
-                "line_crossings": ev.line_crossings,
-                "jump_distance": ev.jump_distance,
-                "unknowns": list(ev.unknowns),
-                "assumption_peaks_us": dict(ev.assumption_peaks_us),
-                "window_deltas": [vars(delta) for delta in ev.window_deltas],
-                "frame_predictions_us": list(ev.frame_predictions_us),
-            }
-        return {
-            "candidate_id": cand.candidate_id,
-            "recipe": cand.resolved.recipe,
-            "moved_bytes": cand.layout.moved_bytes,
-            "padding_bytes": cand.layout.padding_bytes,
-            "locality_cost": cand.layout.locality_cost,
-            "moved_unknown_workloads": list(cand.layout.moved_unknown_workloads),
-            "total_refills_by_workload": dict(cand.total_refills_by_workload),
-            "conflicting_sets_by_workload": {
-                w_id: sorted(s) for w_id, s in cand.conflicting_sets_by_workload.items()
-            },
-            "workload_evaluations": evals_out,
-        }
-
-
     pending_colors: list[dict[str, int]] | dict[str, Any] | None = None
 
     def _save_search_checkpoint() -> None:
@@ -3437,7 +3508,7 @@ def run_seeded_local_search(
             "search_order": list(search_order_log),
             "pending_colors": pending_colors,
             "candidates": [
-                _serialize_candidate_for_cp(c) for c in evaluated_by_canon.values()
+                _candidate_to_checkpoint(c) for c in evaluated_by_canon.values()
             ],
         }
         _atomic_write_json_search(checkpoint_path, payload)
@@ -3465,71 +3536,7 @@ def run_seeded_local_search(
                             res = resolve_recipe_against_reference(ref_state, entry["recipe"])
                     except (hl.RecipeDrift, hl.LayoutError, KeyError, ValueError):
                         continue
-                    evals_restored: dict[str, lm.WorkloadEvaluation] = {}
-                    for w_id, evd in entry.get("workload_evaluations", {}).items():
-                        evals_restored[w_id] = lm.WorkloadEvaluation(
-                            evidence_level=str(evd["evidence_level"]),
-                            validated=bool(evd["validated"]),
-                            predicted_peak_u_us=(
-                                float(evd["predicted_peak_u_us"])
-                                if evd.get("predicted_peak_u_us") is not None
-                                else None
-                            ),
-                            anchor_peak_us=(
-                                float(evd["anchor_peak_us"])
-                                if evd.get("anchor_peak_us") is not None
-                                else None
-                            ),
-                            allowances_us=evd.get("allowances_us"),
-                            control_peaks_us={
-                                str(k): float(v)
-                                for k, v in dict(evd.get("control_peaks_us", {})).items()
-                            },
-                            trace_source=str(evd.get("trace_source", "armv7em_emulator")),
-                            prediction_falsified=bool(evd.get("prediction_falsified", False)),
-                            provisional=bool(evd.get("provisional", False)),
-                            affected=bool(evd.get("affected", False)),
-                            touches_shared_line=bool(evd.get("touches_shared_line", False)),
-                            holds_under_alternatives=bool(evd.get("holds_under_alternatives", True)),
-                            untraced_frames_unverified=bool(
-                                evd.get("untraced_frames_unverified", False)
-                            ),
-                            line_crossings=int(evd.get("line_crossings", 0)),
-                            jump_distance=int(evd.get("jump_distance", 0)),
-                            unknowns=tuple(str(u) for u in evd.get("unknowns", ())),
-                            assumption_peaks_us=dict(evd["assumption_peaks_us"]),
-                            window_deltas=tuple(lm.FrameRefillDelta(**d) for d in evd["window_deltas"]),
-                            frame_predictions_us=tuple(evd["frame_predictions_us"]),
-                        )
-                    lay = lm.CandidateLayout(
-                        candidate_id=str(entry["candidate_id"]),
-                        workload_evaluations=evals_restored,
-                        moved_bytes=int(entry.get("moved_bytes", res.moved_bytes)),
-                        padding_bytes=int(entry.get("padding_bytes", res.padding_bytes)),
-                        locality_cost=int(entry.get("locality_cost", 0)),
-                        canonical_recipe_key=res.canonical_key,
-                        moved_unknown_workloads=tuple(
-                            str(w) for w in entry.get("moved_unknown_workloads", ())
-                        ),
-                    )
-                    restored = EvaluatedSearchCandidate(
-                        candidate_id=str(entry["candidate_id"]),
-                        resolved=res,
-                        layout=lay,
-                        frame_replays={},
-                        total_refills_by_workload={
-                            str(k): int(v)
-                            for k, v in dict(entry.get("total_refills_by_workload", {})).items()
-                        },
-                        changed_interval_signature=_interval_signature(res.recipe),
-                        conflicting_sets_by_workload={
-                            str(k): frozenset(int(s) for s in v)
-                            for k, v in dict(
-                                entry.get("conflicting_sets_by_workload", {})
-                            ).items()
-                        },
-                    )
-                    evaluated_by_canon[res.canonical_key] = restored
+                    evaluated_by_canon[res.canonical_key] = _candidate_from_checkpoint(entry, res)
                 search_order_log.extend(str(x) for x in cp_raw.get("search_order", ()))
                 if len(evaluated_by_canon) == len(cp_raw.get("candidates", ())):
                     pending_colors = cp_raw.get("pending_colors")
