@@ -15,12 +15,11 @@
  * clipping all live — and periodically dumps the HS_PROFILE cycle-counter
  * tree plus exact per-frame wall-clock stats over USB serial.
  *
- * Build with the `profile` PlatformIO env (which defines HS_PROFILE_ENABLE);
- * drive it via `just profile <EffectClass>`.
+ * Build with `tools/profile_standalone_legacy.sh --build-only` or the
+ * `profile` PlatformIO environment with `HS_PROFILE_TARGET` in `PLATFORMIO_BUILD_FLAGS`.
  */
 
-/// Effect class to profile; overridden per-run by
-/// `just profile <EffectClass>`.
+/// Effect class to profile, configurable through `PLATFORMIO_BUILD_FLAGS`.
 #ifndef HS_PROFILE_TARGET
 #define HS_PROFILE_TARGET DisplacementField
 #endif

@@ -248,7 +248,7 @@ HS_O3_FN inline void fast_cbrt6(const float x[6], float o[6]) {
 
 /** @brief Absolute angular error bound in radians on [-1, 1]. */
 inline constexpr double FAST_ACOS_MAX_ERROR = 1e-4;
-/// Measured peak error used by narrow annular bounds.
+/// Measured peak error of `fast_acos` on [-1, 1], radians.
 inline constexpr float FAST_ACOS_PEAK_ERROR = 5.1e-5f;
 
 /**

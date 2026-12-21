@@ -1,109 +1,107 @@
 # ForkFest on-device profile — Teensy 4.0, segmented mode (2026-12-17, **selective -O3**)
 
-Point-in-time capture of shared ITCM point projection and splat emission. This replaces the December 16 shipping snapshot.
+The shipping capture uses the authored Phantasm slot. It refreshes the earlier capture on this date.
 
 ## Setup
 
 | Item | Configuration |
 |---|---|
-| Hardware | Teensy 4.0 on COM3 at 600 MHz with live flywheel and DMA interrupts |
-| Image | `profile`, GCC 15.2.1, newlib-nano, `-Os` with selective `-O3` |
-| Driver | `POVSegmented<288, 4, 480>`, segment 0 master |
-| Effect | ForkFest, 288×144, single-entry playlist, clean source `2482215961fe1127db66aa2dbe6a8effff6aaefc` |
-| Method | `HS_PROFILE`, 64 frames per readout, 64 s acquisition, default epoch and authored timing |
-| Reproduce | `HS_PROFILE_TREE="$PWD" HS_TEENSY_PORT=COM3 bash tools/profile_one.sh ForkFest profile 64 64` |
+| Hardware | Teensy 4.0 at 600 MHz, COM4, serial 6362390 |
+| Image | Shipping `profile`, GCC 15.2.1, newlib-nano, selective `-O3` on `-Os` |
+| Driver | `POVSegmented<288, 4, 480>`, 288×144, segment 0 master, live flywheel and DMA interrupts |
+| Source | Clean checkout at `f0b5654735a3842a1f811115eca120cf4c6bedce` |
+| Method | DWT cycle counters, 16 draws per readout, 63 s capture, authored timing |
+| Reproduce | `HS_PROFILE_TREE="$PWD" HS_TEENSY_PORT=COM4 bash tools/profile_one.sh ForkFest profile 63 16` |
 
-Raw capture `build/prof/shared-point-route-1217/forkfest-retry-ship.log`. Raw log mtime 2026-12-17 09:23, America/Los_Angeles.
+Raw capture `build/prof/sweep-f0b565473/forkfest_ship.log`. Raw log mtime 2026-12-17 19:47, America/Los_Angeles.
 
 | Artifact | SHA-256 |
 |---|---|
-| Raw log | `e3e05b6d7445b72c79a00b36fa57b4144c4d642cd4e52ad33ace050cd184ac17` |
-| Profile ELF | `48d827fe753a911b1e6d5075cf95891b1ed33f689163671fe501708772234372` |
-| Phantasm ELF | `6ae0ce0bb2731501987cea45885b84ecf4ef82e650e9d9f82466fcb052546b31` |
+| Raw log | `27d17d1269e60a24b4e7cc4f03435899f14c8b157fe99c0fcb43f60aa7b00143` |
+| Profile ELF | `7e7cbe7a2a13eeafed1a7381cc887051ed8864bc11dc7edc68595774934d4f61` |
+| Phantasm ELF | `78d544c8d56f3bd8176f0489aaca26c7b314fa89e607c8a76fead6b3b0cccbda` |
 
-Profile image size in bytes · `FLASH: code:233048, data:158176, headers:9160, free:1631232 / RAM1: variables:313952, code:42536, padding:23000, free:144800 / RAM2: variables:520064, free:4224`.
+Profile image memory in bytes is `FLASH: code:233032, data:158184, headers:9168   free for files:1631232 / RAM1: variables:313952, code:42600, padding:22936   free for local variables:144800 / RAM2: variables:520064  free for malloc/new:4224`.
 
-Shipping Phantasm image size in bytes · `FLASH: code:1326456, data:450832, headers:8552, free:245776 / RAM1: variables:313760, code:181256, padding:15352, free:13920 / RAM2: variables:520064, free:4224`.
+Phantasm image memory in bytes is `FLASH: code:1352424, data:455280, headers:8872   free for files:215040 / RAM1: variables:313760, code:186568, padding:10040   free for local variables:13920 / RAM2: variables:520064  free for malloc/new:4224`.
 
-**Clock check.** In frames 449–512, the root measured 1,029,965,839 cycles at 600 MHz against a wall sum of 1,716,612 µs. The absolute difference was 1.32 ppm.
+In frames 609–624, the root measured 348,039,122 cycles at 600 MHz against 580,066 µs of measured wall time. The difference was 1.37 ppm.
 
 ## Frame cadence
 
-**Live peak 40.431 ms at frame 871**. Render averaged 23.780 ms across 944 confirmed live draws. 0 exceeded the 62.5 ms display window. The driver draws one 10,368-pixel quadrant. Render time excludes the display synchronization wait.
+**Live peak 47.059 ms at frame 871**. Render averaged 27.384 ms with 0 spills over 946 confirmed live draws. A half-revolution at 480 RPM gives a 62.5 ms display window. One display quadrant has 10,368 pixels. Render excludes the display synchronization wait.
 
-Setup frame 1 took 1.342 ms to render and 1.344 ms of wall time. It ran before publication and is excluded from live statistics.
+Setup draw 1 took 1.339 ms to render and 1.339 ms wall time. Live statistics begin at frame 2.
 
-The authored slot lasts **60 s**. The ISR snapshots bracketing its end occurred at 56.396003 s and 60.395074 s. Summing intervening draw wall times bounds frame completion, allowing one microsecond of rounding per draw.
+The linked Phantasm image sets a 60 s slot (480 revolutions). The standalone harness ISR snapshots bracket that elapsed time at 59.404716 s and 60.399662 s from the initial snapshot. Draw wall times and their rounding bound the completed live frames to 2–947. The full playlist handoff was outside the standalone measurement. Frames 948–960 sit inside the completion uncertainty. They peaked at 44.375 ms and had 0 spills. The later acquisition tail is outside the report.
 
-- Confirmed live frames 2–945 determine live statistics.
-- Frames 946–960 have uncertain membership. Their peak was 37.910 ms with 0 spills. Including those draws leaves the peak and spill count unchanged.
-- 41 further raw draws fall after the slot. The standalone capture measures one effect instance.
+README cells: peak 🟢 47.059, spilled 🟢 0/946 (0.00%).
 
-README cells: peak 🟢 40.431, spilled 🟢 0/944 (0.00%).
-
-README setup frame 1: 1.342 ms.
+README setup frame 1: 1.339 ms.
 
 ## Phase-by-phase readout
 
-Counter trees give average per-frame time, cycles, share of root wall cycles, and calls. Each parent includes its child scopes.
+Nested counter rows give per-draw means and their share of root cycles. Each parent includes its children. The tree lists repeated labels as separate counter instances. Scope means combine instances at the same depth.
 
-### Live peak window (frames 833–896)
+### Peak complete live readout (frames 865–880)
 
-```
-frame                      24.648 ms 14.7889 Mcyc 100.0% ×1
-  pov_preserve_half         0.137 ms  0.0824 Mcyc   0.6% ×1
-  ff_render                13.194 ms  7.9162 Mcyc  53.5% ×1
-  ff_advance               11.147 ms  6.6884 Mcyc  45.2% ×1
-  canvas_clear              0.099 ms  0.0594 Mcyc   0.4% ×1
-  canvas_buffer_wait        0.002 ms  0.0013 Mcyc   0.0% ×1
-```
-
-Render ranged from 14.623 to 40.431 ms and averaged 24.646 ms. `ff_render` averaged 13.194 ms per draw.
-
-### Highest scope mean (frames 449–512)
-
-```
-frame                      26.822 ms 16.0932 Mcyc 100.0% ×1
-  pov_preserve_half         0.138 ms  0.0830 Mcyc   0.5% ×1
-  ff_render                15.008 ms  9.0048 Mcyc  56.0% ×1
-  ff_advance               11.507 ms  6.9042 Mcyc  42.9% ×1
-  canvas_clear              0.099 ms  0.0594 Mcyc   0.4% ×1
-  canvas_buffer_wait        0.002 ms  0.0013 Mcyc   0.0% ×1
+```text
+frame                             36.627 ms  21.9760 Mcyc 100.0% x1
+  pov_preserve_half               136.82 us    82.09 kcyc   0.4% x1
+  ff_render                       16.461 ms   9.8766 Mcyc  44.9% x1
+  ff_advance                      19.858 ms  11.9146 Mcyc  54.2% x1
+  canvas_clear                     92.01 us    55.21 kcyc   0.3% x1
+  canvas_buffer_wait                0.97 us     0.58 kcyc   0.0% x1
 ```
 
-Render ranged from 15.042 to 36.193 ms and averaged 26.820 ms. `ff_render` averaged 15.008 ms per draw.
+Wall min/mean/max was 28.800/36.626/47.060 ms.
+Render peaked at 47.059 ms and averaged 36.626 ms.
+The `ff_render` scope averaged 16.461 ms per draw.
+
+### Mid-show readout (frames 465–480)
+
+```text
+frame                             31.606 ms  18.9639 Mcyc 100.0% x1
+  pov_preserve_half               136.33 us    81.80 kcyc   0.4% x1
+  ff_render                       15.047 ms   9.0284 Mcyc  47.6% x1
+  ff_advance                      16.253 ms   9.7519 Mcyc  51.4% x1
+  canvas_clear                     91.40 us    54.84 kcyc   0.3% x1
+  canvas_buffer_wait                0.89 us     0.53 kcyc   0.0% x1
+```
+
+Wall min/mean/max was 24.085/31.606/38.036 ms.
+Render peaked at 38.036 ms and averaged 31.606 ms.
+The `ff_render` scope averaged 15.047 ms per draw.
 
 ### Per-pixel figures
 
-The capture records draw and interrupt timing. It has no per-pixel blend probe, so coverage and cycles per blend are unavailable.
+The counter tree records draw counts and total stage time. Per-pixel coverage and cycles per blend require a dedicated probe.
 
 ## Column-ISR / DMA marshaling cost
 
-The 13 complete live readouts cover 52.003205 s between ISR snapshots. Each row gives calls per frame, per-call minimum, mean and maximum, and the share of elapsed time.
+The complete live windows span 58.024916 s between ISR snapshots. The rows show calls per second, per-call min/mean/max and CPU share.
 
-```
-isr_wake            1152.14/frame  0.476 / 1.501 / 26.451 us   2.77%
-  isr_pack           144.01/frame  4.535 / 5.446 / 14.506 us   1.25%
-  isr_dma_submit     144.01/frame  0.603 / 0.947 / 12.843 us   0.22%
+```text
+isr_wake             18433.2/s 0.515 / 1.513 / 26.965 us   2.79%
+  isr_pack            2304.0/s 4.535 / 5.455 / 9.058 us   1.26%
+  isr_dma_submit      2304.0/s 0.605 / 0.949 / 15.146 us   0.22%
 ```
 
-The inclusive wake share leaves 60.77 ms of foreground time per display window. Packing and submission run inside the wake handler. Render timings already include interrupt interference. DMA completion has no separate counter.
+The inclusive wake share leaves about 60.76 ms of foreground time per display window. Pack and submit run inside the wake handler. DMA transfers asynchronously. The handler counters cover wake, column packing and submission.
 
 ## Summary ranking
 
-Largest measured stages over frames 65–896. Nested counters overlap.
-
-1. `ff_render` averaged 12.776 ms per frame (53.00% of wall cycles).
-2. `ff_advance` averaged 11.024 ms per frame (45.73% of wall cycles).
-3. `pov_preserve_half` averaged 0.138 ms per frame (0.57% of wall cycles).
-4. `canvas_clear` averaged 0.099 ms per frame (0.41% of wall cycles).
+1. `ff_advance` averaged 14.588 ms per draw (52.61% of root cycles).
+2. `ff_render` averaged 12.832 ms per draw (46.27% of root cycles).
+3. `pov_preserve_half` averaged 0.137 ms per draw (0.50% of root cycles).
+4. `canvas_clear` averaged 0.092 ms per draw (0.33% of root cycles).
 
 ## Caveats
 
-- The cycle counter runs during interrupts. The scope tree includes the measured work inside each parent.
-- Generic blend counts can appear under the scope that first registered them. This capture used standard counters.
-- The profile isolates one effect on one segment under the shipping selective-O3 flags. Historical global-O3 rows cover their own source revisions and workloads.
+- The DWT clock continues through interrupts. Render measurements reflect that interference.
+- Blend counters can be attributed to their first caller. A per-pixel probe would add instrumentation cost, so this capture used standard counters.
+- The `profile` build enables the same tagged selective-O3 regions as the shipping environment. The sweep uses authored dwell and departure timing.
 
 ## Harness
 
-`targets/Profile/Profile.ino` records frame and ISR telemetry. The locked wrapper in Setup builds and verifies the firmware on the named board. Use `python tools/parse_profile.py <log> validate` before applying the authored slot cutoff.
+`targets/Profile/Profile.ino` emits the per-draw and window readouts. `tools/profile_one.sh` captures the locked board and attests both ELFs. Use `python tools/parse_profile.py build/prof/sweep-f0b565473/forkfest_ship.log validate` for raw-window diagnostics, then apply the slot cutoff above.

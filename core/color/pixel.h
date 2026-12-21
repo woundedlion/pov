@@ -331,8 +331,8 @@ __attribute__((always_inline)) inline int lut_index_lo(float idx) {
  * @param idx Fractional index; must be non-negative and representable as int.
  * @param lo Its lower entry from `lut_index_lo`.
  * @return The fractional part quantized to [0, 65535].
- * @details One spelling of this arithmetic for every sampler: -ffast-math may
- * compile two spellings of the same expression differently.
+ * @details Samplers that must agree use this expression because -ffast-math
+ * may compile different spellings differently.
  */
 __attribute__((always_inline)) inline uint16_t lut_index_weight(float idx,
                                                                 int lo) {

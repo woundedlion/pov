@@ -543,7 +543,8 @@ static_assert(appended_block_size_matches<CubedSphereChainParams,
                                           RegularProjectChainParams, 2>(),
               "appended parameter block must have the expected rounded size");
 
-/** @brief SPHERE→PLANE crossing: seam-free polyhedral quad/kite unit square. */
+/** @brief SPHERE→PLANE crossing: polyhedral quad/kite unit square per face,
+ * cut at face edges in the unfolded layout. */
 struct ProjectCubedSphere
     : ProjectOpModel<ProjectCubedSphere,
                      ScaledProjectParams<CubedSphereChainParams>, true> {

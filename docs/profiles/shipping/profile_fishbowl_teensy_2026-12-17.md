@@ -1,115 +1,114 @@
 # Fishbowl on-device profile — Teensy 4.0, segmented mode (2026-12-17, **selective -O3**)
 
-Point-in-time capture of shared ITCM point projection and splat emission. This replaces the December 16 shipping snapshot.
+The shipping capture uses the authored Phantasm slot. It refreshes the earlier capture on this date.
 
 ## Setup
 
 | Item | Configuration |
 |---|---|
-| Hardware | Teensy 4.0 on COM3 at 600 MHz with live flywheel and DMA interrupts |
-| Image | `profile`, GCC 15.2.1, newlib-nano, `-Os` with selective `-O3` |
-| Driver | `POVSegmented<288, 4, 480>`, segment 0 master |
-| Effect | Fishbowl, 288×144, single-entry playlist, clean source `2482215961fe1127db66aa2dbe6a8effff6aaefc` |
-| Method | `HS_PROFILE`, 32 frames per readout, 64 s acquisition, default epoch and authored timing |
+| Hardware | Teensy 4.0 at 600 MHz, COM3, serial 6362410 |
+| Image | Shipping `profile`, GCC 15.2.1, newlib-nano, selective `-O3` on `-Os` |
+| Driver | `POVSegmented<288, 4, 480>`, 288×144, segment 0 master, live flywheel and DMA interrupts |
+| Source | Clean checkout at `f0b5654735a3842a1f811115eca120cf4c6bedce` |
+| Method | DWT cycle counters, 32 draws per readout, 64 s capture, authored timing |
 | Reproduce | `HS_PROFILE_TREE="$PWD" HS_TEENSY_PORT=COM3 bash tools/profile_one.sh Fishbowl profile 64 32` |
 
-Raw capture `build/prof/shared-point-route-1217/fishbowl-ship.log`. Raw log mtime 2026-12-17 09:18, America/Los_Angeles.
+Raw capture `build/prof/sweep-f0b565473/fishbowl_ship.log`. Raw log mtime 2026-12-17 19:38, America/Los_Angeles.
 
 | Artifact | SHA-256 |
 |---|---|
-| Raw log | `9c49e08c2120b9bf13f27388f9018667761edfaefcde7dbcee14028db6f084f2` |
-| Profile ELF | `37fbf64708dda1f86decbc637d8f839769baa0e1b37fb71c838ed220b9077760` |
-| Phantasm ELF | `6ae0ce0bb2731501987cea45885b84ecf4ef82e650e9d9f82466fcb052546b31` |
+| Raw log | `2de5ad4b8eba53b7f9799ea39bba86d58a94da2ce855605463264c92d60e66ad` |
+| Profile ELF | `74eccee07e78980991af6f70c21bc71361bf73f8d794040c8fb00cbbea3bd7a3` |
+| Phantasm ELF | `78d544c8d56f3bd8176f0489aaca26c7b314fa89e607c8a76fead6b3b0cccbda` |
 
-Profile image size in bytes · `FLASH: code:141360, data:148676, headers:8972, free:1732608 / RAM1: variables:314080, code:42040, padding:23496, free:144672 / RAM2: variables:520064, free:4224`.
+Profile image memory in bytes is `FLASH: code:141416, data:148684, headers:8908   free for files:1732608 / RAM1: variables:314080, code:42392, padding:23144   free for local variables:144672 / RAM2: variables:520064  free for malloc/new:4224`.
 
-Shipping Phantasm image size in bytes · `FLASH: code:1326456, data:450832, headers:8552, free:245776 / RAM1: variables:313760, code:181256, padding:15352, free:13920 / RAM2: variables:520064, free:4224`.
+Phantasm image memory in bytes is `FLASH: code:1352424, data:455280, headers:8872   free for files:215040 / RAM1: variables:313760, code:186568, padding:10040   free for local variables:13920 / RAM2: variables:520064  free for malloc/new:4224`.
 
-**Clock check.** In frames 481–512, the root measured 441,546,390 cycles at 600 MHz against a wall sum of 735,911 µs. The absolute difference was 0.48 ppm.
+In frames 481–512, the root measured 443,358,901 cycles at 600 MHz against 738,930 µs of measured wall time. The difference was 2.03 ppm.
 
 ## Frame cadence
 
-**Live peak 27.782 ms at frame 215**. Render averaged 21.815 ms across 942 confirmed live draws. 0 exceeded the 62.5 ms display window. The driver draws one 10,368-pixel quadrant. Render time excludes the display synchronization wait.
+**Live peak 28.048 ms at frame 215**. Render averaged 21.915 ms with 0 spills over 942 confirmed live draws. A half-revolution at 480 RPM gives a 62.5 ms display window. One display quadrant has 10,368 pixels. Render excludes the display synchronization wait.
 
-Setup frame 1 took 1.558 ms to render and 1.559 ms of wall time. It ran before publication and is excluded from live statistics.
+Setup draw 1 took 1.568 ms to render and 1.569 ms wall time. Live statistics begin at frame 2.
 
-The authored slot lasts **60 s**. The ISR snapshots bracketing its end occurred at 58.395232 s and 60.395356 s. Summing intervening draw wall times bounds frame completion, allowing one microsecond of rounding per draw.
+The linked Phantasm image sets a 60 s slot (480 revolutions). The standalone harness ISR snapshots bracket that elapsed time at 58.395390 s and 60.395504 s from the initial snapshot. Draw wall times and their rounding bound the completed live frames to 2–943. The full playlist handoff was outside the standalone measurement. Frames 944–960 sit inside the completion uncertainty. They peaked at 25.390 ms and had 0 spills. The later acquisition tail is outside the report.
 
-- Confirmed live frames 2–943 determine live statistics.
-- Frames 944–960 have uncertain membership. Their peak was 25.300 ms with 0 spills. Including those draws leaves the peak and spill count unchanged.
-- 41 further raw draws fall after the slot. The standalone capture measures one effect instance.
+README cells: peak 🟢 28.048, spilled 🟢 0/942 (0.00%).
 
-README cells: peak 🟢 27.782, spilled 🟢 0/942 (0.00%).
-
-README setup frame 1: 1.558 ms.
+README setup frame 1: 1.568 ms.
 
 ## Phase-by-phase readout
 
-Counter trees give average per-frame time, cycles, share of root wall cycles, and calls. Each parent includes its child scopes.
+Nested counter rows give per-draw means and their share of root cycles. Each parent includes its children. The tree lists repeated labels as separate counter instances. Scope means combine instances at the same depth.
 
-### Live peak window (frames 193–224)
+### Peak complete live readout (frames 193–224)
 
-```
-frame                      24.410 ms 14.6457 Mcyc 100.0% ×1
-  pov_preserve_half         0.140 ms  0.0838 Mcyc   0.6% ×1
-  fish_multiline_draw      10.565 ms  6.3390 Mcyc  43.3% ×1
-  fish_build_vertices      12.718 ms  7.6310 Mcyc  52.1% ×1
-  fish_noise_prepare        0.011 ms  0.0066 Mcyc   0.0% ×1
-  fish_timeline_step        0.221 ms  0.1329 Mcyc   0.9% ×1
-    animation_noise_clock   0.000 ms  0.0001 Mcyc   0.0% ×1
-  canvas_clear              0.091 ms  0.0546 Mcyc   0.4% ×1
-  canvas_buffer_wait        0.003 ms  0.0017 Mcyc   0.0% ×1
-```
-
-Render ranged from 21.985 to 27.782 ms and averaged 24.408 ms. `fish_build_vertices` averaged 12.718 ms per draw.
-
-### Highest scope mean (frames 481–512)
-
-```
-frame                      22.997 ms 13.7983 Mcyc 100.0% ×1
-  pov_preserve_half         0.139 ms  0.0836 Mcyc   0.6% ×1
-  fish_multiline_draw       9.121 ms  5.4727 Mcyc  39.7% ×1
-  fish_build_vertices      12.767 ms  7.6600 Mcyc  55.5% ×1
-  fish_noise_prepare        0.011 ms  0.0067 Mcyc   0.0% ×1
-  fish_timeline_step        0.211 ms  0.1266 Mcyc   0.9% ×1
-    animation_noise_clock   0.000 ms  0.0001 Mcyc   0.0% ×1
-  canvas_clear              0.089 ms  0.0537 Mcyc   0.4% ×1
-  canvas_buffer_wait        0.003 ms  0.0016 Mcyc   0.0% ×1
+```text
+frame                             24.533 ms  14.7199 Mcyc 100.0% x1
+  pov_preserve_half               140.70 us    84.42 kcyc   0.6% x1
+  fish_multiline_draw             10.616 ms   6.3696 Mcyc  43.3% x1
+  fish_build_vertices             12.815 ms   7.6891 Mcyc  52.2% x1
+  fish_noise_prepare               10.04 us     6.02 kcyc   0.0% x1
+  fish_timeline_step              194.04 us   116.43 kcyc   0.8% x1
+    animation_noise_clock           0.19 us     0.11 kcyc   0.0% x1
+  canvas_clear                     92.60 us    55.56 kcyc   0.4% x1
+  canvas_buffer_wait                2.14 us     1.28 kcyc   0.0% x1
 ```
 
-Render ranged from 21.548 to 24.122 ms and averaged 22.995 ms. `fish_build_vertices` averaged 12.767 ms per draw.
+Wall min/mean/max was 22.054/24.533/28.049 ms.
+Render peaked at 28.048 ms and averaged 24.532 ms.
+The `fish_build_vertices` scope averaged 12.815 ms per draw.
+
+### Mid-show readout (frames 481–512)
+
+```text
+frame                             23.092 ms  13.8550 Mcyc 100.0% x1
+  pov_preserve_half               140.38 us    84.23 kcyc   0.6% x1
+  fish_multiline_draw              9.146 ms   5.4878 Mcyc  39.6% x1
+  fish_build_vertices             12.860 ms   7.7159 Mcyc  55.7% x1
+  fish_noise_prepare               10.65 us     6.39 kcyc   0.0% x1
+  fish_timeline_step              182.40 us   109.44 kcyc   0.8% x1
+    animation_noise_clock           0.19 us     0.11 kcyc   0.0% x1
+  canvas_clear                     92.34 us    55.40 kcyc   0.4% x1
+  canvas_buffer_wait                2.29 us     1.37 kcyc   0.0% x1
+```
+
+Wall min/mean/max was 21.722/23.091/24.122 ms.
+Render peaked at 24.121 ms and averaged 23.090 ms.
+The `fish_build_vertices` scope averaged 12.860 ms per draw.
 
 ### Per-pixel figures
 
-The capture records draw and interrupt timing. It has no per-pixel blend probe, so coverage and cycles per blend are unavailable.
+The counter tree records draw counts and total stage time. Per-pixel coverage and cycles per blend require a dedicated probe.
 
 ## Column-ISR / DMA marshaling cost
 
-The 28 complete live readouts cover 56.013869 s between ISR snapshots. Each row gives calls per frame, per-call minimum, mean and maximum, and the share of elapsed time.
+The complete live windows span 56.013829 s between ISR snapshots. The rows show calls per second, per-call min/mean/max and CPU share.
 
-```
-isr_wake            1152.36/frame  0.490 / 1.451 / 27.070 us   2.68%
-  isr_pack           144.04/frame  4.535 / 5.213 / 19.080 us   1.20%
-  isr_dma_submit     144.04/frame  0.591 / 0.942 / 12.128 us   0.22%
+```text
+isr_wake             18433.2/s 0.470 / 1.471 / 26.455 us   2.71%
+  isr_pack            2304.0/s 4.535 / 5.205 / 22.170 us   1.20%
+  isr_dma_submit      2304.0/s 0.581 / 0.936 / 12.203 us   0.22%
 ```
 
-The inclusive wake share leaves 60.83 ms of foreground time per display window. Packing and submission run inside the wake handler. Render timings already include interrupt interference. DMA completion has no separate counter.
+The inclusive wake share leaves about 60.81 ms of foreground time per display window. Pack and submit run inside the wake handler. DMA transfers asynchronously. The handler counters cover wake, column packing and submission.
 
 ## Summary ranking
 
-Largest measured stages over frames 33–928. Nested counters overlap.
-
-1. `fish_build_vertices` averaged 12.325 ms per frame (55.04% of wall cycles).
-2. `fish_multiline_draw` averaged 8.962 ms per frame (40.02% of wall cycles).
-3. `fish_timeline_step` averaged 0.218 ms per frame (0.97% of wall cycles).
-4. `pov_preserve_half` averaged 0.141 ms per frame (0.63% of wall cycles).
+1. `fish_build_vertices` averaged 12.417 ms per draw (55.20% of root cycles).
+2. `fish_multiline_draw` averaged 8.997 ms per draw (40.00% of root cycles).
+3. `fish_timeline_step` averaged 0.190 ms per draw (0.85% of root cycles).
+4. `pov_preserve_half` averaged 0.140 ms per draw (0.62% of root cycles).
+5. `canvas_clear` averaged 0.092 ms per draw (0.41% of root cycles).
 
 ## Caveats
 
-- The cycle counter runs during interrupts. The scope tree includes the measured work inside each parent.
-- Generic blend counts can appear under the scope that first registered them. This capture used standard counters.
-- The profile isolates one effect on one segment under the shipping selective-O3 flags. Historical global-O3 rows cover their own source revisions and workloads.
+- The DWT clock continues through interrupts. Render measurements reflect that interference.
+- Blend counters can be attributed to their first caller. A per-pixel probe would add instrumentation cost, so this capture used standard counters.
+- The `profile` build enables the same tagged selective-O3 regions as the shipping environment. The sweep uses authored dwell and departure timing.
 
 ## Harness
 
-`targets/Profile/Profile.ino` records frame and ISR telemetry. The locked wrapper in Setup builds and verifies the firmware on the named board. Use `python tools/parse_profile.py <log> validate` before applying the authored slot cutoff.
+`targets/Profile/Profile.ino` emits the per-draw and window readouts. `tools/profile_one.sh` captures the locked board and attests both ELFs. Use `python tools/parse_profile.py build/prof/sweep-f0b565473/fishbowl_ship.log validate` for raw-window diagnostics, then apply the slot cutoff above.

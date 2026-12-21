@@ -1,6 +1,6 @@
 # RiverStones on-device profile — Teensy 4.0, segmented mode (2026-12-15, **-O3**)
 
-**RiverStones peaked at 53.942 ms during the morph.** Both presets held 16 fps with zero spills across 1,669 confirmed live frames. The [shipping report](../shipping/profile_riverstones_teensy_2026-12-14.md) covers the same source revision and board.
+**RiverStones peaked at 53.942 ms during the morph.** Both presets held 16 fps with zero spills across 1,669 confirmed live frames. The [shipping report](../shipping/profile_riverstones_teensy_2026-12-17.md) records a later capture on COM4.
 
 ## Setup
 

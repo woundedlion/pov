@@ -44,8 +44,10 @@ enum class KnotworkOutput : uint8_t { RIBBONS, CELL_GLOW };
 
 /** @brief Numbering of the closed-curve identity register. */
 enum class KnotworkIdentity : uint8_t {
-  STRAND,  ///< One value per closed loop.
-  TOPOLOGY ///< One value per class of congruent loops.
+  STRAND, ///< One value per closed loop.
+  /// One value per congruent ribbon and center loop class. Vertex loops use
+  /// their normalized height.
+  TOPOLOGY
 };
 
 /** @brief Passive spherical polygon knotwork controls. */

@@ -434,7 +434,8 @@ inline void test_shader_chain_turn_clock_reduction() {
 }
 
 /**
- * @brief Noise operators return finite values for extreme planar coordinates.
+ * @brief Noise operators stay finite at large in-domain coordinates.
+ * Out-of-domain coordinates sample as 0.5 and pass through warps unchanged.
  */
 inline void test_shader_chain_noise_operator_domain() {
   const auto ctx = shared_resources().context();

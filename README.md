@@ -731,7 +731,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 The effect gallery, parameter guides, shader authoring workbench and legacy roster are documented in [`docs/effects.md`](https://github.com/woundedlion/pov/blob/master/docs/effects.md).
 
-The compile-time roster and tests carry 53 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. FourStrokeStars, KaleidoscopeStainedGlass and RingShower are excluded by product curation. PlacedRingField remains available for standalone profiling. See the [full Phantasm timing sweep](https://github.com/woundedlion/pov/blob/master/docs/profiles/phantasm-full-image-2026-12-20-112c36ab5.md) for current hardware measurements and the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for earlier captures.
+The compile-time roster and tests carry 53 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. FourStrokeStars, KaleidoscopeStainedGlass and RingShower are excluded by product curation. PlacedRingField remains available for standalone profiling. See the [full Phantasm timing sweep](https://github.com/woundedlion/pov/blob/master/docs/profiles/phantasm-full-image-2026-12-20-cbe3214fd.md) for current hardware measurements and the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for earlier captures.
 
 ### 6.7 Fenced Effect Transitions (`control/transition.h`)
 
@@ -1020,9 +1020,9 @@ Key properties:
 ### 7.8 Vendor Importmap (CDN by Default / Local Opt-In)
 
 Each page that imports bare specifiers embeds a static `<script type="importmap">`
-whose exact SHA-256 is pinned in its CSP `script-src`. `palettes.html` imports only
-page-relative modules and has no import map. The committed maps resolve libraries
-from jsdelivr at the versions pinned in `package.json`.
+whose exact SHA-256 is pinned in its CSP `script-src`. Both `palettes.html` and
+`profiler.html` use page-relative modules without import maps. The committed
+maps resolve libraries from jsdelivr at the versions pinned in `package.json`.
 
 `npm run importmap` regenerates the page maps, their CSP hashes, and the offline
 `vendor-importmap.js` model used by generation and integrity tests. The model is
@@ -1039,8 +1039,8 @@ ignore the key, so SRI provides no coverage there. A `Content-Security-Policy` m
 `index.html` and each tool page, bounds this on every browser
 by origin: script loads are restricted to `'self'` plus the CDN origins that
 page actually uses. The embedded import maps are authorized by their exact
-hashes; `script-src` contains no `'unsafe-inline'`. `palettes.html` uses only
-relative imports. The external
+hashes. `script-src` contains no `'unsafe-inline'`. The palettes and Profiler
+pages use relative imports. The external
 `src/shared/module_load_guard.js` script reports entry-module failures.
 The CSP enforces an origin boundary. Pages that load the WASM engine need `'wasm-unsafe-eval'`
 for the module instantiation itself, but not the far broader `'unsafe-eval'`:
@@ -1077,10 +1077,11 @@ Each tool is a standalone HTML page. The shader and branching workbenches share 
 | `lissajous.html` | Designs spherical Lissajous curves with live frequency / phase sliders; outputs a C++ `LissajousParams` initializer for the engine's Lissajous effects (`Fishbowl`, `Comets`). |
 | `mobius.html` | Visualizes Möbius transformations on the sphere through a stereographic projection that follows the engine's convention; lets you sweep the four complex coefficients, see the warp on a latitude-longitude grid, and copy a C++ `MobiusParams` initializer. |
 | `palettes.html` | Tunes `ProceduralPalette` cosine coefficients and versioned `GenerativePalette` recipes, exports complete canonical C++ recipes, renders engine-returned LUTs on 2D canvas contexts, and reports compile status and normalization adjustments inline. |
+| `profiler.html` | Inspects Phantasm qualification sweeps, including per-effect draw-time traces, preset intervals and instrumented call trees. Opens the bundled `profiler.json` or a local `report.json`. |
 | `shader.html` | Authors pullback shaders against the complete stage vocabulary with the live sphere preview. The chain is a pipeline strip of stage chips banded by carrier family, each stage tuned by parameters inline on its own chip; a band's `+` inserts the operator directly when its gap admits only one, otherwise opens a popup listing the operators the gap accepts. It opens current shader documents and is absent from the normal effect-card roster. |
 | `solids.html` | Conway operator playground — chain `truncate`, `kis`, `ambo`, `dual`, etc. on Platonic / Archimedean / Catalan / Islamic-pattern seeds and visualize the result. Backed by the WASM `MeshOps` bridge with dedicated tooling arenas, separate from the engine arena. |
 
-The Three.js pages embed static import maps, resolving from the CDN by default or from the local `three.js/` after `npm run importmap:local`. `palettes.html` imports only page-relative modules, so it carries no importmap script and its CSP `script-src` drops the `https://cdn.jsdelivr.net` origin the other pages allow, keeping `'self' 'wasm-unsafe-eval'`.
+The Three.js pages embed static import maps, resolving from the CDN by default or from the local `three.js/` after `npm run importmap:local`. `palettes.html` and `profiler.html` use page-relative modules without import maps. The palettes page sets `script-src 'self' 'wasm-unsafe-eval'` for the engine. The Profiler page sets `script-src 'self'`.
 
 ---
 
@@ -2306,6 +2307,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_population.py    Diverse starting layouts and adaptive neighborhoods
 │   ├── layout_telemetry.py     Resumable proposal and exact replay journal
 │   ├── layout_benchmark.py     Paired solver comparisons and pilot rediscovery checks
+│   ├── layout_rank.py          Learn placement preferences from matched timings
 │   ├── layout_rank_audit.py    Frozen counter reproduction and blind ranking audits
 │   ├── layout_rank.py          Learn placement preferences from matched timings
 │   ├── layout_coverage.py      Adaptive peak trace selection and convergence checks
@@ -2314,7 +2316,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_qualify.py       Three-control interval regression checks, shortlist device selection and fresh acceptance
 │   ├── layout_pipeline.py      Checkpointed, restartable seven-stage orchestrator behind `just optimize-layout`
 │   ├── layout_cache.py         Content-addressed stage result cache for `layout_pipeline.py`
-│   ├── teensy_render_hash.py   Teensy 4.0 framebuffer SHA-256 probe driver for §4 layout trace validation
+│   ├── teensy_render_hash.py   Teensy 4.0 framebuffer SHA-256 probe driver for ordered layout-trace validation
 │   ├── flash_layout.py         Offline CLI for flash trace capture, replay, search, selection and acceptance checks
 │   ├── phantasm_icache_model.json  Measured Teensy 4.0 Cortex-M7 I-cache replacement policy and refill costs
 │   ├── phantasm_layout.json    Ordered input exchanges for measured Phantasm draw paths
@@ -2370,6 +2372,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── effects.md                     Per-effect reference
 │   ├── hue_lut_qualification.json     Hue lookup qualification measurements
 │   ├── hue_lut_qualification.md       Hue lookup qualification record
+│   ├── layout_campaign.md            Phantasm layout learning campaign guide
 │   ├── phantasm_circuit.svg           Phantasm circuit diagram
 │   ├── profiles/                      On-device timing reports and indices
 │   ├── remote_builds.md              BABUINO setup, worktree pairing and recovery
@@ -2378,6 +2381,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── specs/                         Design contracts and qualification records
 │   │   ├── README.md                                 Design specification index
 │   │   ├── palette_pattern_modulation.md             Palette and pattern modulation contract
+│   │   ├── phantasm_flash_layout.md                  Flash layout optimizer and qualification plan
 │   │   ├── phantasm_frame_sync_spec.md               Multi-board frame synchronization
 │   │   ├── phantasm_pcb_spec.md                      Phantasm carrier board contract
 │   │   └── polar_preset_departures.md                Crumble and Melt preset departures

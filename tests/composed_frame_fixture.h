@@ -84,6 +84,7 @@ struct ComposedFrameWhiteBox {
   }
 
   /** @brief Projection walk's initialized noise field.
+   * @tparam FX Composed effect type with an animated projection.
    * @param effect Initialized composed effect.
    * @return Runtime-owned projection walk noise. */
   template <typename FX>

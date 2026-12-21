@@ -1,6 +1,6 @@
 # CurlFlow on-device profile — Teensy 4.0, segmented mode (2026-12-16, **-O3**)
 
-**48.767 ms peak live render, zero spills in 949 confirmed live frames.** See the [shipping profile](../shipping/profile_curlflow_teensy_2026-12-16.md) for the selective-O3 build. This is the first CurlFlow capture in this series.
+**48.767 ms peak live render, zero spills in 949 confirmed live frames.** See the [shipping profile](../shipping/profile_curlflow_teensy_2026-12-17.md) for the selective-O3 build. This is the first CurlFlow capture in this series.
 
 ## Setup
 

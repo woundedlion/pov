@@ -6,7 +6,7 @@ Replaces the prior 2026-08-26 report.
 This report measures the September 28 source baseline. The unlanded convex-face
 AA candidate is measured separately in the matched comparison (supporting artifact removed).
 
-[Shipping sibling](../shipping/profile_hankinsolids_teensy_2026-12-16.md).
+[Shipping sibling](../shipping/profile_hankinsolids_teensy_2026-12-17.md).
 
 ## Setup
 

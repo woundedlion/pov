@@ -334,7 +334,9 @@ public:
    * @param clip Optional render clip used to tighten the face bounds.
    * @param azimuth_pads Optional latitude-adjusted padding table.
    * @param bounds_pose Optional seeing-time frame for exact-distance face bounds;
-   *        requires @p clip and replaces @p bounds_margin.
+   *        requires @p clip and replaces @p bounds_margin for the final row
+   *        bounds. Unless @p latitude_checked is set, @p bounds_margin must
+   *        cover the rotation from endpoint space to the bounds frame.
    * @param latitude_checked Whether this vertex/clip latitude band already passed.
    * @param bounds_margin Angular padding around the vertical bounds. Callers
    *        rendering antialiasing fringes must pass at least `2π / width`.
@@ -678,8 +680,10 @@ private:
    * @param height Canvas height in rows.
    * @param clip Optional render clip.
    * @param bounds_margin Angular padding around the bounds.
-   * @param bounds_pose Optional seeing-time bounds frame; requires @p clip and
-   *        replaces @p bounds_margin.
+   * @param bounds_pose Optional seeing-time bounds frame. Requires @p clip and
+   *        replaces @p bounds_margin for the final row bounds. Unless
+   *        @p latitude_checked is set, @p bounds_margin must cover the rotation
+   *        from endpoint space to the bounds frame.
    * @param latitude_checked Whether this vertex/clip latitude band already passed.
    */
   HS_HOT_FLASH_MEMBER void build_geometry_tables(

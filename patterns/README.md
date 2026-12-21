@@ -71,9 +71,11 @@ ends. Palette, modulation and source morphs can blend their layers separately.
 Preset records provide one value for every parameter. Transition edges name a
 descriptor-owned path policy and a bank-owned easing. Duration is a nonnegative
 tick count. Zero ticks snap to the destination.
-An edge may set `segue` to `SNAP`, `LERP`, `FADE`, `COLLAPSE`, `CRUMBLE` or `MELT`.
+An edge may set `segue` to `SNAP`, `LERP`, `FADE`, `COLLAPSE`, `CRUMBLE`, `MELT` or
+`CIRCLE`.
 The default is `FADE` for chains with Tiling or Knotwork sources and `LERP` otherwise.
-`LERP`, `FADE` and `COLLAPSE` use the edge's easing. `FADE` and `COLLAPSE`
+All timed segues use the edge's easing. `CRUMBLE` and `MELT` apply it separately
+to the outgoing and incoming falls. `FADE` and `COLLAPSE`
 apply the envelope `|1 - 2p|` to the eased progress `p`. Only `LERP` uses the
 path policy. `SNAP` switches immediately regardless of duration.
 
@@ -82,7 +84,8 @@ Timed `CRUMBLE` and `MELT` edges need at least five ticks. `CRUMBLE` accepts
 which controls the initial resistance to motion. Both controls are optional
 and range from 0 to 1. Timed segues other than `SNAP` can set the boolean
 `freeze_outgoing`. It defaults to true for `CRUMBLE` and `MELT` and false
-for other segues.
+for other segues. `CIRCLE` reveals the incoming preset through a growing circle.
+It is a Workbench-only segue. Promotion rejects timed `CIRCLE` edges.
 
 ## Generated and hand-authored sources
 

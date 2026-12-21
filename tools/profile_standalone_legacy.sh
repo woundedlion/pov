@@ -1,49 +1,31 @@
 #!/bin/bash
-# profile_one.sh [--dry-run|--build-only] [--elf <entry>/firmware.elf]
-#                <Effect-or-ID> <profile|profile_o3> <seconds> <window> [extra flags...]
-# Builds+flashes the profile image for one effect and captures its serial dump
-# to a log under build/prof/ by default, then verifies the capture header and, for a
-# cycling effect, a preset marker; on a mismatch it rebuilds the profile image
-# clean and retries once. The shipping phantasm image must pass its size/layout
-# gates and supplies the ELF for compiler/ABI attestation. Each image is reused
-# from tools/fw_cache.sh when a committed checkout already built it with the
-# same flags and toolchain, and is stored there after a build. Host: Windows +
-# Git Bash.
+# profile_standalone_legacy.sh (--dry-run|--build-only) [--elf <path>]
+#   <Effect-or-ID> <profile|profile_o3> <seconds> <window> [extra flags...]
+# Builds and caches both the single-effect profile image and the shipping
+# Phantasm image, then attests that their toolchains match.
 #
 # Options:
-#   --dry-run     print each image's cache key and hit or miss; no lock, build or board
-#   --build-only  build, attest and cache both images under the checkout lock; no board
-#   --elf <path>  flash this cached profile image; refused unless its entry's key
-#                 matches this checkout, environment and flags
+#   --dry-run     print each image's cache status
+#   --build-only  build, attest and cache both images under the checkout lock
+#   --elf <path>  use a cached profile image matching the checkout, environment and flags
 #
 # Env knobs:
-#   HS_DEVICE_WAIT=<s>      queue for a free board, and let the pinned board drop
-#                           off the port list for up to HS_DEVICE_ABSENT_GRACE
-#                           (tools/device_lock.sh)
-#   HS_TEENSY_PORT=<COMn>   pin one board
-#   HS_UPLOAD_BACKEND=auto|headless|vendor select the uploader (tools/teensy_flash.sh)
-#   HS_TYCMD=<path>         headless uploader installed by tools/setup_teensy_uploader.py
-#   HS_ARM_READELF          readelf for ELF attestation
-#   HS_PROFILE_DEEP=1       enable the HS_PROFILE_DEEP sub-scopes; writes _deep.log
-#   HS_PIO_JOBS=<n>         `pio run -j` for the builds (tools/fw_cache.sh)
-#   HS_PROFILE_TREE=<path>  checkout to build (default: the one holding this script)
-#   HS_PROFILE_OUT=<path>   capture log path; relative paths resolve against the profiled checkout
-#                           all per-run artifacts share its stem
-#   HS_PROFILE_LABEL=<name> label in the default log stem before the build tag
-#   HS_PROFILE_ARTIFACTS_KEEP=<n> artifact directories kept, including this capture's (100)
-#   HS_PROFILE_EXPECT_SHAPE=<name> require "Spawning Shape: <name>" in the capture
-#   HS_PROFILE_MINDSPLATTER=counts|stalls  MindSplatter instrumentation image with
-#                           a suffixed log; not valid for timing comparisons
-#   HS_PROFILE_PC=1         PC-sampler image (-D HS_PROFILE_PC) with a _pc log;
-#                           dumps PC_DUMP_MARGIN_S before the capture ends and
-#                           writes tools/pc_profile.py's report to <stem>_report.txt
+#   HS_ARM_READELF            readelf for ELF attestation
+#   HS_PROFILE_DEEP=1         enable the HS_PROFILE_DEEP sub-scopes
+#   HS_PIO_JOBS=<n>           PlatformIO build parallelism
+#   HS_PROFILE_TREE=<path>    checkout to build (default: the one containing this script)
+#   HS_PROFILE_OUT=<path>     artifact stem with an optional .log suffix
+#   HS_PROFILE_LABEL=<name>   label in the default artifact stem
+#   HS_PROFILE_ARTIFACTS_KEEP=<n>  retained artifact directories (default 100)
+#   HS_PROFILE_MINDSPLATTER=counts|stalls  enable MindSplatter diagnostics
+#   HS_PROFILE_PC=1           enable the PC sampler, with a dump timer based on <seconds>
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=device_lock.sh
 . "$(dirname "$0")/device_lock.sh"
 # shellcheck source-path=SCRIPTDIR source=fw_cache.sh
 . "$(dirname "$0")/fw_cache.sh"
 usage() {
-  echo "usage: profile_one.sh [--dry-run|--build-only] [--elf <path>] <Effect-or-ID> <profile|profile_o3> <seconds> <window> [extra flags...]" >&2
+  echo "usage: profile_standalone_legacy.sh (--dry-run|--build-only) [--elf <path>] <Effect-or-ID> <profile|profile_o3> <seconds> <window> [extra flags...]" >&2
   exit 1
 }
 

@@ -39,7 +39,7 @@ using ConwayGraph::T_EPS;
  * @brief Classifies a mesh's faces by topology on the global scratch arenas.
  * @tparam M Mesh type accepted by MeshOps::classify_faces_by_topology.
  * @param mesh Mesh to classify.
- * @param target Arena receiving the topology keys.
+ * @param target Arena receiving the per-face topology classes.
  */
 template <typename M> inline void classify_in_scratch(M &mesh, Arena &target) {
   MeshOps::classify_faces_by_topology(mesh, scratch_arena_a, scratch_arena_b,

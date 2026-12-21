@@ -450,7 +450,7 @@ inline void test_medial_dual_bridge_wellformed() {
 
 /**
  * @brief Class-keyed palette slot of each face of a classified mesh.
- * @param mesh Mesh with a topology key per face.
+ * @param mesh Mesh with a topology class per face.
  * @return One palette slot per face, in face order.
  */
 inline std::vector<uint8_t> topology_palettes(const PolyMesh &mesh) {

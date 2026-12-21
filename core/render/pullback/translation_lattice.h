@@ -33,7 +33,9 @@ constexpr TranslationLattice square_lattice(float period) {
   return {{period, 0.0f}, {0.0f, period}};
 }
 
-/** @brief Whether two source bases admit the same affine repeat.
+/** @brief Whether two sources give an affine warp the same translation basis.
+ * @details An absent lattice uses its fallback period. Its path length stays
+ * unwrapped.
  * @param from Outgoing source lattice, possibly absent.
  * @param from_period Outgoing affine fallback lattice period.
  * @param to Incoming source lattice, possibly absent.

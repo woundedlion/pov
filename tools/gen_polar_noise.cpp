@@ -58,7 +58,7 @@ inline constexpr int8_t POLAR_NOISE[] HS_PROGMEM_UNIQUE(POLAR_NOISE) = {
 };
 static_assert(sizeof(POLAR_NOISE) == SphereLutView::SIZE);
 
-/** @return Read-only scalar cube for Crumble's grain clumps. */
+/** @return Read-only view of `POLAR_NOISE`. */
 inline constexpr SphereLutView polar_noise() { return {POLAR_NOISE, true}; }
 } // namespace Pattern
 )";

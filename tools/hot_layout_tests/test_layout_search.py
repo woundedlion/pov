@@ -440,8 +440,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         k_cx = ref.key_by_selector["cold_x"]
 
         self.assertEqual(ls.find_valid_anchor(ref, "hot", 0, (k_a,), (k_b, k_c)), "first_input")
-        # In cold, replacing align-8 `cold_x` with two align-4 `(b, c)` matches at residue 0
-        # (both end at 8) yet diverges at residue 4 (16 vs 12), so cold all-residue check rejects it!
+        # The cold spans both end at 8 for residue 0 and diverge to 16 and 12 for residue 4.
         self.assertIsNone(ls.find_valid_anchor(ref, "cold", 0, (k_cx,), (k_b, k_c)))
 
         proposals = ls.propose_neighbor_moves(
@@ -509,9 +508,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 self.assertFalse(result.shortlist)
 
     def test_historical_forkfest_ashcloud_knotwork_and_provisional_costs(self) -> None:
-        # 1. Historical ForkFest writer exchange: `write_block` collides with `midpoint` and `powf`
-        # at 0, +16 KiB, +32 KiB (same cache set 0); swapping `write_block` with `measure_reach`
-        # breaks the 3-way set collision!
+        # ForkFest's `write_block`, `midpoint` and `powf` share set 0 at offsets 0, 16 and 32 KiB.
         ref_fork = ls.build_reference_zones(
             zones={
                 "hot": [
@@ -536,7 +533,6 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             gated=("midpoint", "powf_hot"),
             start=0x60010000,
         )
-        # Loop 200 times over write_block -> midpoint -> powf_hot (all in set 0 on reference!).
         fork_runs: list[lr.ByteRun] = []
         for _ in range(200):
             fork_runs.extend([
@@ -566,7 +562,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(best_fork.total_refills_by_workload["w_fork"], 3)
         self.assertGreater(res_fork.ranking.ranked[0].min_headroom_us, 5_000.0)
 
-        # 2. Historical AshCloud `sample` + `timed` warm <-> multi-input cold subset-sum exchange.
+        # AshCloud's warm pair `sample` and `timed` exchanges with multiple cold inputs.
         ref_ash = ls.build_reference_zones(
             zones={
                 "hot": ["ash_gate_a", 16_384 - 64, "ash_gate_b", 16_384 - 64],
@@ -622,7 +618,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(res_ash.status, "shortlisted")
         self.assertEqual(res_ash.shortlist[0].total_refills_by_workload["w_ash"], 3)
 
-        # 3. Knotwork callback ExtTSP chain ordering places hot common callbacks contiguously.
+        # Knotwork callback ExtTSP ordering places hot common callbacks contiguously.
         ordered = ls.cache_directed_chain_order(
             ["cb_ornament", "cb_common_2", "cb_common_1"],
             {"cb_ornament": 64, "cb_common_1": 64, "cb_common_2": 64},
@@ -631,8 +627,8 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(ordered, ["cb_common_1", "cb_common_2", "cb_ornament"])
 
     def test_floor_skip_diverse_shortlist_and_wider_moves_diagnostic(self) -> None:
-        # `w_saturated` has only 2 lines in set 0 (0 refills above Belady floor -> skipped!).
-        # `w_pinned_triple` has 3 gated lines in set 1 (cannot move under Schema 1 -> wider_moves!).
+        # `w_saturated` has two lines in set 0 and no refills above the Belady floor.
+        # `w_pinned_triple` has three gated lines in set 1 and needs wider moves.
         # `w_movable` has 2 distinct interval fixes so diverse shortlist picks both intervals.
         ref = ls.build_reference_zones(
             zones={
@@ -809,7 +805,7 @@ class FinalistRelinkAndBayesianTests(unittest.TestCase):
             },
             "gates": {"ForkFest": ["g"]},
         }
-        # Relink moves `a` to 0x60010020 (set 1) and also shifts `v_stub` to 0x60018040 (set 2)!
+        # Relink places `a` in set 1 and `v_stub` in set 2.
         fin_manifest = json.loads(json.dumps(ref_manifest))
         fin_manifest["inputs"]["b"]["address"] = 0x60010000
         fin_manifest["inputs"]["a"]["address"] = 0x60010020
@@ -901,7 +897,7 @@ class FinalistRelinkAndBayesianTests(unittest.TestCase):
             self.assertTrue(any("'a' drifted" in r for r in rejected.reasons))
 
     def test_ridge_residual_model_and_bayesian_shortlist_comparison(self) -> None:
-        # Feature[0] = cross-bank jump count, consistently adding +800 us residual error!
+        # The first feature counts cross-bank jumps with an 800 us residual per jump.
         samples = [
             ls.ResidualTrainingSample((0.0, 1.0), -1_000.0, -990.0),
             ls.ResidualTrainingSample((0.1, 1.0), -1_200.0, -1_120.0),
@@ -910,7 +906,6 @@ class FinalistRelinkAndBayesianTests(unittest.TestCase):
         ]
         rmodel = ls.fit_residual_model(samples, l2_alpha=0.05, min_std_us=30.0)
         cands = [
-            # Looks slightly better uncorrected (U=56,200), but has high jump feature (2.0) and costs 3 min!
             ls.BayesianShortlistCandidate(
                 candidate_id="cand_slow_biased",
                 predicted_u_by_workload={"w1": 56_200.0},
@@ -918,7 +913,6 @@ class FinalistRelinkAndBayesianTests(unittest.TestCase):
                 features_by_workload={"w1": (2.0, 1.0)},
                 board_minutes=3.0,
             ),
-            # Uncorrected U=56,500, low jump feature (0.0), costs 1 min!
             ls.BayesianShortlistCandidate(
                 candidate_id="cand_fast_clean",
                 predicted_u_by_workload={"w1": 56_500.0},
@@ -1200,7 +1194,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             0,
         )
 
-        # 7. `recommend` with fresh paired sweep logs (distinct from selection logs in ledger!)
+        # Recommendation uses sweep logs outside the selection ledger.
         ev_dir = self.root / "fresh_sweep"
         build_meta = {"commit": "a" * 40, "key": "win"}
         write_sweep_dir(
@@ -1509,8 +1503,7 @@ class FlashLayoutCliTests(unittest.TestCase):
     def test_allow_gated_unlocks_gated_moves_while_enforcing_two_lines_per_set(self) -> None:
         # g1, g2, g3 are all gated for EffectA; s_free is an unowned/non-gated slot.
         # g1 sits at set 0, g2 at set 0 (16 KiB later), g3 at set 1 (32 B after g2), s_free at set 0 (32 KiB after g1).
-        # Swapping g3 into set 0 would put 3 gated lines of EffectA on set 0 -> must be rejected!
-        # Swapping g3 with a non-conflicting set (set 2) -> must be accepted with allow_gated=True!
+        # Moving g3 into set 0 would put three EffectA gated lines in one set.
         ref_state = ls.build_reference_zones(
             zones={
                 "hot": ["g1", 16_384 - 32, "g2", "g3", "s_ok", 16_384 - 96, "s_bad"],

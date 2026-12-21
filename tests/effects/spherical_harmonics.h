@@ -14,7 +14,6 @@ namespace hs_test::effects_tests {
 
 /**
  * @brief White-box accessor for SphericalHarmonics' morph chain and shader inputs.
- * @details Befriended in effects/SphericalHarmonics.h.
  */
 struct SphericalHarmonicsWhiteBox {
   using SH = SphericalHarmonics<SMALL_W, SMALL_H>;

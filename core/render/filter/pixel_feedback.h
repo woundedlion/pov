@@ -44,9 +44,9 @@ namespace Pixel {
  * plot() calls, or Pipeline::begin_split_frame() before them and
  * Pipeline::finish_frame() after; flushing last blanks the frame at
  * alpha >= 1.
- * Rows under POLAR_TARGET_SINE interpolate offsets in their pole's cap plane,
- * where equirect longitude offsets blow up as 1/sin(phi). A pole row is one
- * point, composited once from its source a frame earlier.
+ * Rows bracketed by two polar lattice rings interpolate offsets in their
+ * pole's cap plane, where equirect longitude offsets grow as 1/sin(phi).
+ * A pole row is one point, composited once from its source a frame earlier.
  * With temporal sampling on, each pixel reads its source at the time elapsed
  * between their lit columns (FeedbackColumnTime). A source behind the target
  * arm's first column reads the stale frame the drawing buffer still holds;

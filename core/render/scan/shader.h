@@ -418,7 +418,8 @@ public:
    * sine and cosine of the row polar angle, and returning Color4 or a Pixel
    * already premultiplied by its alpha.
    * @tparam Rows Polar angle lookup table.
-   * @param rows Screen row mapping. */
+   * @param rows Screen row mapping. MeltRows and CrumbleRows require a
+   * cleared destination clip. */
   template <int W, int H, typename Prepare, typename Rows = math::TrigLUT<W, H>>
   HS_HOT_FLASH_MEMBER static void
   draw_columns(Canvas &canvas, Prepare &&prepare, const Rows &rows = {}) {
@@ -441,7 +442,8 @@ public:
    * @param prepare Prepares a column's shader from its time's state; the
    * shader takes what draw_columns()'s does.
    * @tparam Rows Polar angle lookup table.
-   * @param rows Screen row mapping. */
+   * @param rows Screen row mapping. MeltRows and CrumbleRows require a
+   * cleared destination clip. */
   template <int W, int H, typename PrepareTime, typename Prepare,
             typename Rows = math::TrigLUT<W, H>>
   HS_HOT_FLASH_MEMBER static void

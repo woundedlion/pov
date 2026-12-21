@@ -613,7 +613,7 @@ def _restore_baseline_boards(
     ports: Sequence[str],
     repo_root: Path,
 ) -> None:
-    """Best-effort restore of the approved baseline image onto boards after trials (§7)."""
+    """Best-effort restore of the approved baseline image onto boards after trials."""
     if not (build_audit.image_dir / "firmware.hex").is_file():
         return
     for port in ports:
@@ -1544,7 +1544,7 @@ def _load_or_build_policy(
             allowances[(wl.workload_id, "*")] = _default_allowance_us(
                 wl.anchor_peak_us, objective=config.objective
             )
-        # Target only the worst-headroom bottleneck workload(s), not all 46 simultaneously.
+        # Target the workloads with the least headroom.
         ranked_targets = sorted(
             workloads,
             key=lambda w: float(w.anchor_peak_us or 0.0),
@@ -2230,7 +2230,7 @@ def _auto_trace_workloads(
                 file=out,
             )
 
-    # Automatic real Teensy 4.0 framebuffer render_hash validation (§4) when not dry-run.
+    # Validate framebuffer hashes against the Teensy 4.0.
     if not config.dry_run and config.device_observations_path is None:
         need_rhash: list[tuple[int, str, tuple[int, ...]]] = []
         for pos, eff in enumerate(target_effects, start=1):
@@ -3509,7 +3509,7 @@ def _run_pipeline_pass(
             candidate_runs=qual_art.candidate_runs if used_real_boards_s7 else None,
             fresh_controls=qual_art.control_runs if used_real_boards_s7 else None,
         )
-        # Register Stage 7 acceptance captures into persistent ledger so they cannot be reused later (§7).
+        # Record acceptance captures as consumed.
         for run in qual_art.candidate_runs:
             ledger.register_run(run)
         for runs in qual_art.control_runs.values():
@@ -3587,7 +3587,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--profile",
         type=Path,
         default=None,
-        help="Hardware profile CSV or serial log used to target each effect's peak frames",
+        help=("CSV, serial log or paired-sweep directory. Selects peak frames. "
+              "A complete sweep of the same HEX and roster also supplies the baseline controls."),
     )
     parser.add_argument(
         "--device-observations",

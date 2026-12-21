@@ -15,8 +15,8 @@
 namespace math {
 
 /**
- * @brief mobius_transform's bound on squared |p|, linear |s|, and its
- * denominator floor near the homogeneous pole.
+ * @brief Threshold on squared |p| and on s for the projective-infinity
+ * representative, and on |n|^2 + |m|^2 for rescaling the mapped pair.
  */
 inline constexpr float MOBIUS_POLE_EPS = 1e-12f;
 

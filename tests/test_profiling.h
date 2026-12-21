@@ -702,7 +702,7 @@ template <typename H> std::map<uint32_t, uint32_t> pc_bins_of(const H &h) {
 
 /**
  * @brief Verifies PCs aggregate per aligned bin, including the bin at address
- *        zero, and that a full table rejects only new bins.
+ *        zero, rejects new bins when full, and observes MAX_PROBES.
  */
 inline void test_pc_histogram_bins_and_capacity() {
   hs::PcHistogram<8, 4> h;
@@ -727,6 +727,7 @@ inline void test_pc_histogram_bins_and_capacity() {
   const std::map<uint32_t, uint32_t> kept{{0x100u, 2u}, {0x200u, 1u}};
   HS_EXPECT_TRUE(pc_bins_of(full) == kept);
 
+  // Keys 4181 bins apart share a home slot under the Fibonacci hash.
   hs::PcHistogram<128, 4> clustered;
   for (uint32_t index = 0; index < 64; ++index)
     HS_EXPECT_TRUE(clustered.add(index * (4181u << 4)));

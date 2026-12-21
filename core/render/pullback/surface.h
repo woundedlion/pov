@@ -184,7 +184,8 @@ struct PreparedDirect {
 
 /** @brief Prepared parameters for one frame of a periodic ripple. */
 struct PreparedRipple {
-  Animation::RippleWave ripple; ///< Synced ripple with the cycle envelope.
+  Animation::RippleWave
+      ripple; ///< Enveloped ripple with optional synced cosine bounds.
 };
 
 /** @brief Resolves the configured fixed ripple center.

@@ -41,8 +41,7 @@ def _make_conflict_zones_and_workloads() -> tuple[
     start = 0x60010000
     hot_sels = [f"obj.o:.text.hot.fn_{i}" for i in range(6)]
     filler_sel = "obj.o:.text.warm.pad"
-    # hot_sels[0] at +0x0000 (set 0), hot_sels[1] at +0x0020 (set 1), ...
-    # filler_sel makes warm jump to +0x4000 so cold_sels[0] also lands on set 0!
+    # The warm pad starts the cold zone at +0x4000, sharing set 0 with hot_sels[0].
     cold_sels = [f"obj.o:.text.cold.fn_{i}" for i in range(4)]
 
     sizes: dict[str, int] = {s: 32 for s in hot_sels}
@@ -68,10 +67,7 @@ def _make_conflict_zones_and_workloads() -> tuple[
         "warm": [filler_sel],
         "cold": list(cold_sels),
     }
-    # Three-way conflict on set 0 for ForkFest: hot_sels[0], cold_sels[0], and a third set-0
-    # section via warm/cold. Using 3 conflicting sections on set 0 guarantees a large Belady
-    # recoverable floor (> 500 us) that swapping hot_sels[0] with hot_sels[1..5] eliminates.
-    # Let's add a 3rd set-0 section in extra_placement for deterministic 3-way thrashing!
+    # Three ForkFest sections share set 0, so moving hot_sels[0] removes the conflict refills.
     extra_sel = "obj.o:.text.extra.set0"
     extra_addr = start + 0x8000  # also set 0
     ref_state = ls.build_reference_zones(
@@ -113,8 +109,7 @@ def _make_conflict_zones_and_workloads() -> tuple[
         "sha256": hashlib.sha256(extra_sel.encode("utf-8")).hexdigest(),
     }
 
-    # Build ordered runs: loop (hot_sels[0], cold_sels[0], extra_sel) 400 times -> 1200 refills
-    # under 2-way round_robin, vs 3 refills once hot_sels[0] moves to set 1..5!
+    # Round robin incurs 1200 refills on set 0 and three after moving hot_sels[0] to sets 1–5.
     fork_runs = [
         lr.ByteRun(selector=hot_sels[0], offset=0, length=32, repeat=1),
         lr.ByteRun(selector=cold_sels[0], offset=0, length=32, repeat=1),

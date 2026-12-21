@@ -786,8 +786,8 @@ private:
   /**
    * @brief Clears whatever of the freshly acquired buffer can still show stale
    *        pixels from the frame that last wrote it.
-   * @details Clears only the display band unless the effect reads outside it;
-   *          the render margin is write-only scratch.
+   * @details Clears only the display band unless the effect reads outside it.
+   *          Render-margin pixels are never displayed.
    */
   void clear_stale_pixels() {
 #if HS_ENABLE_TEST_HOOKS

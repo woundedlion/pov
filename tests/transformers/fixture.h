@@ -22,7 +22,7 @@
 
 namespace hs_test::transformers_tests {
 
-/// Ripple pool used by the transformer contract cases.
+/// Ripple pool.
 using RipplePool =
     TransformerPool<Animation::RippleParams, Animation::Ripple, 8>;
 static_assert(std::is_constructible_v<RipplePool, Timeline &>);
@@ -150,7 +150,7 @@ struct FieldTagAnim : public Animation::AnimationBase<FieldTagAnim> {
   }
 };
 
-/// Two-entity scalar field transformer used by the field cases.
+/// Two-entity scalar field transformer.
 using TestFieldTransformer =
     FieldTransformer<FieldTestParams, FieldTagAnim, field_test_field, 2>;
 

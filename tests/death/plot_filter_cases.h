@@ -97,14 +97,13 @@ inline void plot_column_edge_index_fixture(bool bad_start,
 }
 
 /**
- * @brief Minimal duck-typed mesh: one 2-gon face whose second index (130)
- *        exceeds the TriangularBitset<128> capacity.
- * @details The trap fires before any vertex or pipeline access, so the vertex
- *          store only needs to satisfy the interface.
+ * @brief Single-vertex mesh with a 2-gon face whose second index defaults
+ *        to 130, beyond the TriangularBitset<128> capacity.
+ * @details Index 1 is the first out-of-range vertex.
  */
 struct OverCapacityMockMesh {
   /**
-   * @brief Stand-in vertex store satisfying the mesh interface.
+   * @brief One-vertex store.
    */
   struct Verts {
     /**

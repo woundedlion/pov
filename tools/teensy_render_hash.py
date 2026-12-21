@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Capture real Teensy 4.0 framebuffer SHA-256 digests for §4 trace validation."""
+"""Capture real Teensy 4.0 framebuffer SHA-256 digests for ordered layout-trace validation."""
 
 from __future__ import annotations
 
