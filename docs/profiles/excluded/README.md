@@ -6,6 +6,7 @@ KaleidoscopeStainedGlass and RingShower remain available in the full roster and 
 
 | Effect | Dominant scope | Peak ms | Spilled | Captured |
 |---|---|--:|--:|---|
+| [ElementalCircle](profile_elementalcircle_teensy_2026-12-21.md) | Full draw | 🔴 126.326 | 🔴 1295/1614 (80.24%) | 2026-12-21 10:54 |
 | [KaleidoscopeStainedGlass selective o3](profile_kaleidoscopestainedglass_selective_o3_teensy_2026-10-06.md) | `fx_shader_draw` | 🟢 43.00 | 🟢 0/1087 (0.00%) | 2026-10-06 18:50 |
 | [KaleidoscopeStainedGlass global o3](profile_kaleidoscopestainedglass_global_o3_teensy_2026-08-26.md) | `fx_shader_draw` | 🟢 46.99 | 🟢 0/1088 (0%) | 2026-08-26 02:51 |
 | [RingShower selective o3](profile_ringshower_selective_o3_teensy_2026-10-06.md) | `rsh_draw_rings` | 🟢 4.32 | 🟢 0/1087 (0.00%) | 2026-10-06 18:20 |
