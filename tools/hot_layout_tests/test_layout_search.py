@@ -1056,6 +1056,17 @@ class FlashLayoutCliTests(unittest.TestCase):
                 self.assertIn("ForkFest: replay does not support", stderr.getvalue())
                 self.assertFalse(replay_out.exists())
 
+    def test_search_rejects_baseline_options_without_private_mode(self) -> None:
+        sweep = ["--baseline-sweep", str(self.root)]
+        digest = ["--baseline-hex", "a" * 64]
+        for options in (sweep, digest, sweep + digest):
+            with self.subTest(options=options), redirect_stderr(io.StringIO()) as stderr:
+                self.assertEqual(fl_cli.main([
+                    "search", "--input", str(self.root / "spec.json"),
+                    "--output-dir", str(self.root / "out"), *options,
+                ]), 2)
+                self.assertIn("require --isolate-effect or --measured-private", stderr.getvalue())
+
     def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
         shipping = TOOLS / "phantasm_layout.json"
         before = shipping.read_bytes()

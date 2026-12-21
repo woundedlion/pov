@@ -660,6 +660,10 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if not args.isolate_effect and (args.feedback_private or args.hill_steps is not None
                                     or args.exploration is not None):
         raise ValueError("feedback, hill steps and exploration require --isolate-effect")
+    if not (args.isolate_effect or args.measured_private) and (
+        args.baseline_sweep is not None or args.baseline_hex is not None
+    ):
+        raise ValueError("--baseline-sweep and --baseline-hex require --isolate-effect or --measured-private")
     if args.feedback_private and not (args.baseline_sweep and args.baseline_hex):
         raise ValueError("private feedback needs --baseline-sweep and --baseline-hex")
     out_dir: Path = args.output_dir
