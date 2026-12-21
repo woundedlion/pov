@@ -1747,7 +1747,7 @@ inline void test_shader_chain_knotwork_return_seams() {
   check_knotwork_edge_seams(params);
 }
 
-/** @brief Cell glow stays continuous between different weaves. */
+/** @brief Cell glow stays continuous across asymmetric ribbon layouts. */
 inline void test_shader_chain_knotwork_cell_glow_corner() {
   using namespace Pattern;
   SphereKnotwork::Params params;
@@ -1760,6 +1760,12 @@ inline void test_shader_chain_knotwork_cell_glow_corner() {
   params.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
   params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::DUAL_FACE);
   params.weave = 1.0f / 3.0f;
+  check_knotwork_edge_seams(params);
+
+  params.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
+  params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
+  params.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
+  params.weave = 0.0f;
   check_knotwork_edge_seams(params);
 }
 
