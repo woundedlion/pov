@@ -35,6 +35,12 @@ Demand and predicted instruction lines share a cold two-way round-robin cache. T
 
 The flash policy uses the smallest predicted stall saving across tied target frames. Positive savings favor a candidate. Sampled scouting uses the same configuration as full-window replay. The first active experiment slot prioritizes this policy. The existing screening, relink and hardware checks still apply. Compare `flash` with `demand` and `mixed` in `ranking.json`. Check missed gain, failure rate and pair accuracy on unseen hardware outcomes before promoting any policy. The learned policy's gate does not certify the flash policy.
 
+### Generate forward reuse proposals
+
+Add `--prefetch-moves` to a search with `--fetch-stalls`, a positive `--limit` and enabled prefetch. This reserves up to half the initial candidate budget (one slot for a single-candidate search) for directed moves. The generator uses ordered round-robin demand misses on the measured target frames. It identifies the instruction that started each forward read and the later misses that can consume it. It ranks exchanges by estimated wait saved, accounting for work between misses and reuse lost in other transitions. It also tries exchanging a successor's block with a compatible block after the source.
+
+This priority assumes the incumbent's demand misses persist. It proposes layouts for replay. It cannot certify their gain. The ordered replay recomputes cache misses, predictions and outstanding transfers after placement. The `coverage` table in `portfolio.json` counts prefetch proposals. A paired candidate can contain a mix of operators. Compare the same seed, replay limit, scout budget and configuration with and without `--prefetch-moves`.
+
 ## Search and select challengers
 
 ```bash

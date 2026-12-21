@@ -49,6 +49,18 @@ class FetchCampaignTests(unittest.TestCase):
                     self.assertRaises(SystemExit):
                 campaign.main()
 
+    def test_guidance_requires_a_forward_buffer(self):
+        args = ["layout_campaign", "--input", "in", "--db", "trials", "--output-dir", "out",
+                "--trace-elf", "elf", "--trace-manifest", "manifest", "--limit", "8",
+                "--fetch-stalls", "--prefetch-moves", "--prefetch-bytes"]
+        with patch.object(campaign, "run") as run:
+            with patch.object(sys, "argv", args + ["0"]), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                campaign.main()
+            with patch.object(sys, "argv", args + ["128"]):
+                campaign.main()
+                self.assertTrue(run.call_args.args[0].prefetch_moves)
+                self.assertEqual(run.call_args.args[0].prefetch_bytes, 128)
+
     def test_cache_separates_policies_and_preserves_projection_order(self):
         base = {"A": (0x60001000, 32)}
         moved = {"A": (0x60002000, 32)}

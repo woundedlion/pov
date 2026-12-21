@@ -275,6 +275,8 @@ def main():
                         help="Sample up to N single moves and N pairs before the exact --limit screen")
     parser.add_argument("--active", type=int, default=0, metavar="N",
                         help="Export up to N replay-screened hardware challengers per effect")
+    parser.add_argument("--prefetch-moves", action="store_true",
+                        help="Reserve search slots for forward reuse between successive flash misses")
     parser.add_argument("--prefetch-bytes", type=int, choices=(0, 128, 256, 1024),
                         help="Simulated FlexSPI forward read size in bytes (default 1024, 0 disables prefetch)")
     parser.add_argument("--fetch-stalls", action="store_true",
@@ -307,6 +309,8 @@ def main():
         parser.error("--prefetch-bytes requires --fetch-stalls")
     if args.prefetch_bytes is None:
         args.prefetch_bytes = 1024
+    if args.prefetch_moves and not (args.fetch_stalls and args.prefetch_bytes and args.limit):
+        parser.error("--prefetch-moves requires --fetch-stalls, enabled prefetch and --limit")
     if args.fetch_stalls and not args.trace_elf:
         parser.error("--fetch-stalls requires --trace-elf and --trace-manifest")
     if args.adaptive_scout and not args.scout:

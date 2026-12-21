@@ -377,6 +377,8 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
                 continue
             child.update(effect=pool[0]["effect"], placement=trial["placement"],
                          sample_gain_us=trial["sample_gain_us"], operator="paired")
+            if fetch_program is not None:
+                child["parent_operators"] = [p["operator"] for p in trial["parents"]]
             trial = child
         selected.append(trial)
         used.add(trial["placement"])
@@ -407,6 +409,24 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
         meta, frames = metas[effect], controls[effect]["frames"]
         pool = list(moves.propose(ref, recipe, incumbent, users, effect, args.scout or args.limit, args.seed,
                                   resolved=resolved, max_effects=args.max_effects))
+        if getattr(args, "prefetch_moves", False) and targets(frames) <= {w.frame for w in meta.windows}:
+            import layout_prefetch
+
+            reads = layout_prefetch.peak_reads(meta, targets(frames), incumbent, cache.fetch_config)
+            budget = args.scout or args.limit
+            preferred = []
+            seen = set()
+            for trial in moves.propose(ref, recipe, incumbent, users, effect, budget, args.seed,
+                                       resolved=resolved, max_effects=args.max_effects, reads=reads):
+                signature = features.projected(meta.selectors, incumbent | trial["moved"])
+                if (effect, signature) in known or signature in seen:
+                    continue
+                preferred.append(trial)
+                seen.add(signature)
+                if len(preferred) >= max(1, budget // 2):
+                    break
+            pool = (preferred + [p for p in pool
+                                 if features.projected(meta.selectors, incumbent | p["moved"]) not in seen])[:budget]
         coverage[effect] = dict(Counter(p["operator"] for p in pool))
         if not pool or not targets(frames) <= {w.frame for w in meta.windows}:
             continue

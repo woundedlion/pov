@@ -4,6 +4,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from itertools import chain
 import random
 
 import hot_layout as hl
@@ -76,6 +77,34 @@ def _edits(ref, zones, targets):
                     yield ((slot, after),)
 
 
+def _adjacent(ref, zones, reads):
+    """Move a frequent successor into a compatible slot following the source."""
+    slots = defaultdict(list)
+    for slot in _slots(ref, zones):
+        slots[slot.before[0]].append(slot)
+    following = {a: b for zone in ("hot", "warm")
+                 for a, b in zip(zones[zone], zones[zone][1:])}
+    for (source, dest), cost in reads.pairs.most_common(64):
+        if not cost or source not in ref.key_by_selector or dest not in ref.key_by_selector:
+            continue
+        key = ref.key_by_selector[dest]
+        first = following.get(ref.key_by_selector[source])
+        if first is None or first == key:
+            continue
+        for left in slots[first]:
+            for right in slots[key]:
+                if not (left.end <= right.start or right.end <= left.start):
+                    continue
+                if ref.key_by_selector[source] in right.before:
+                    continue
+                if left.zone != right.zone and not ref.gated.isdisjoint(left.before + right.before):
+                    continue
+                new_left = left.fit(ref, right.before)
+                new_right = right.fit(ref, left.before)
+                if new_left and new_right:
+                    yield ((left, new_left), (right, new_right))
+
+
 def _changes(ref, placement, edits):
     changed = {}
     for slot, after in edits:
@@ -123,7 +152,7 @@ def _unpinned(recipe):
     return {k: v for k, v in recipe.items() if k != "placement_sha256"}
 
 
-def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None, max_effects=None):
+def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None, max_effects=None, reads=None):
     """Yield distinct traced changes, balancing private and multi-effect moves."""
     if type(limit) is not int or limit <= 0:
         raise ValueError("positive relocation budget required")
@@ -138,16 +167,27 @@ def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None
     targets.sort(key=lambda k: len(users[ref.selector_by_key[k]]))
     buckets = defaultdict(list)
     seen = set()
-    for edits in _edits(ref, base.zones, dict.fromkeys(targets)):
+    choices = _edits(ref, base.zones, dict.fromkeys(targets))
+    if reads is not None:
+        choices = chain(_adjacent(ref, base.zones, reads), choices)
+    for edits in choices:
         moved = _changes(ref, placement, edits)
         active = [s for s in moved if effect in users.get(s, ())]
         signature = frozenset((s, moved[s][0]) for s in active)
-        if signature in seen or not any((at - placement[s][0]) % hl.CACHE_WAY_BYTES for s, at in signature):
+        if not signature or signature in seen:
+            continue
+        if reads is None and not any((at - placement[s][0]) % hl.CACHE_WAY_BYTES for s, at in signature):
             continue
         effects = set().union(*(users.get(s, ()) for s in moved))
         if max_effects is not None and len(effects) > max_effects:
             continue
-        if len({slot.zone for slot, _ in edits}) > 1:
+        saving = 0
+        if reads is not None:
+            saving = reads.saved(moved)
+            if saving <= 0:
+                continue
+            operator = "prefetch"
+        elif len({slot.zone for slot, _ in edits}) > 1:
             operator = "cross-zone"
         elif any(isinstance(e, int) for slot, after in edits for e in slot.before + after):
             operator = "padding"
@@ -158,16 +198,19 @@ def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None
         else:
             operator = "joint"
         seen.add(signature)
-        buckets[operator].append((edits, moved, sorted(effects)))
+        buckets[operator].append((edits, moved, sorted(effects), saving))
     for bucket in buckets.values():
         rng.shuffle(bucket)
-        bucket.sort(key=lambda row: len(row[2]), reverse=True)
+        if reads is not None:
+            bucket.sort(key=lambda row: (row[3], -len(row[2])))
+        else:
+            bucket.sort(key=lambda row: len(row[2]), reverse=True)
     fixed = {k: placement[ref.selector_by_key[k]][0] for k in ref.gated}
     phase = recipe["departure"]
     while any(buckets.values()):
-        for operator in ("private", "cross-zone", "padding", "shared", "joint"):
+        for operator in ("prefetch", "private", "cross-zone", "padding", "shared", "joint"):
             while buckets[operator]:
-                edits, moved, effects = buckets[operator].pop()
+                edits, moved, effects, saving = buckets[operator].pop()
                 changed = {ref.key_by_selector[s]: span[0] for s, span in moved.items()}
                 gates = {n: g for n, g in ref.gated_by_effect.items() if not g.isdisjoint(changed)}
                 try:
@@ -176,7 +219,10 @@ def propose(ref, recipe, placement, users, effect, limit, seed, *, resolved=None
                     continue
                 moves = [*phase.get("relocations", ()), _record(ref, edits)]
                 candidate = dict(_unpinned(recipe), departure=dict(phase, relocations=moves))
-                yield dict(recipe=candidate, moved=moved, effects=effects, operator=operator)
+                trial = dict(recipe=candidate, moved=moved, effects=effects, operator=operator)
+                if reads is not None:
+                    trial["prefetch_priority_cycles"] = saving
+                yield trial
                 limit -= 1
                 if not limit:
                     return
