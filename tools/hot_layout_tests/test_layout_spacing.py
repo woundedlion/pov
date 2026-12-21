@@ -13,6 +13,7 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_coactivity as coactivity
 import layout_spacing as spacing
 
 
@@ -100,6 +101,39 @@ class GeometryTests(unittest.TestCase):
         pressure = graph.aligned(dict(layout, C=(2 * ring + 4, 4)))
         self.assertEqual(pressure["internal_excess"], 0)
         self.assertAlmostEqual(pressure["joint_excess"], .25)
+
+
+class CoactivityTests(unittest.TestCase):
+    def graph(self, raw, **options):
+        data = np.frombuffer(raw, dtype=np.uint32).reshape(-1, 4)
+        traffic = np.array([[0, 9, 0], [1, 0, 9], [0, 1, 0]])
+        return coactivity.Coactivity(data, data[:, 0].astype(np.int64), np.arange(3), traffic, **options)
+
+    def test_recurring_chain_can_compete_without_an_end_to_end_transfer(self):
+        graph = self.graph(runs(0, 1, 2, 1, 0, 1, 2, 1))
+        ring = spacing.RING
+        v = graph.evaluate(np.array([0, ring, 2 * ring]))
+        self.assertEqual(v["co_0_indirect_overlap"], 1)
+        self.assertEqual(v["co_0_indirect_excess"], .25)
+        self.assertEqual(v["co_0_triple_excess"], .25)
+        v = graph.evaluate(np.array([0, ring + 32, 2 * ring]))
+        self.assertEqual(v["co_0_indirect_overlap"], .5)
+        self.assertEqual(v["co_0_indirect_excess"], 0)
+        self.assertEqual(v["co_32_triple_excess"], .125)
+
+    def test_shared_physical_line_and_separate_windows_do_not_make_triples(self):
+        ring = spacing.RING
+        graph = self.graph(runs(0, 1, 2, 0, 1, 2))
+        self.assertTrue(all(v == 0 for v in graph.evaluate(np.array([0, 4, ring])).values()))
+        graph = self.graph(runs(0, 1, 0, 1, 1, 2, 1, 2), width=4)
+        self.assertTrue(all(v == 0 for v in graph.evaluate(np.array([0, ring, 2 * ring])).values()))
+
+    def test_repetitions_and_half_window_recurrence(self):
+        graph = self.graph(array("I", [0, 0, 4, 1, 1, 0, 4, 5, 2, 0, 4, 1]))
+        self.assertEqual(graph.owner.tolist(), [1])
+        self.assertEqual(graph.weight.tolist(), [5])
+        graph = self.graph(runs(0))
+        self.assertTrue(all(v == 0 for v in graph.evaluate(np.array([0])).values()))
 
 
 class SpacingStudy(unittest.TestCase):

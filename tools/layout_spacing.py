@@ -8,6 +8,7 @@ from statistics import mean, median
 import numpy as np
 
 import layout_alignment as alignment
+import layout_coactivity as coactivity
 import layout_model as lm
 import layout_rank as rank
 import layout_search as search
@@ -99,6 +100,7 @@ class Geometry:
         self.left, self.right = np.nonzero(inter)
         self.between = inter[self.left, self.right]
         self.alignment = alignment.ClusterAlignment(raw, ids, self.group, inter)
+        self.coactivity = coactivity.Coactivity(raw, ids, self.group, inter)
 
         # One record per distinct run entry, including every repetition.
         entry, index = np.unique((ids << 32) | raw[:, 1].astype(np.int64), return_inverse=True)
@@ -163,6 +165,7 @@ class Geometry:
             values[name + "_ring"] = _average(ring_distance(offset), weights)
             values[name + "_overlap"] = _average(overlap, weights)
         values.update(self.phases(pc))
+        values.update(self.coactivity.evaluate(pc))
         return values
 
     def phases(self, pc):
@@ -207,7 +210,8 @@ def _design(rows):
     fetch = np.column_stack([phases["mod8"], phases["mod32"]])
     coupled = np.column_stack([fetch, phases["mod8"] * phases["mod32"], sets, sets * phases["mod8"]])
     splits, occupancy = block(alignment.SPLITS), block(alignment.PRESSURE)
-    return dict(splits=splits, occupancy=occupancy, alignment=np.column_stack([splits, occupancy]),
+    recurrent = block([f"co_{extra}_{k}" for extra in coactivity.LOOKAHEAD for k in coactivity.FIELDS])
+    return dict(recurrent=recurrent, splits=splits, occupancy=occupancy, alignment=np.column_stack([splits, occupancy]),
                 anchor=anchor, transfer=transfer, pressure=pressure, cluster=clusters,
                 plain=plain, embedding=vectors, interactions=interactions, mixed=mixed, sets=sets,
                 phases=np.column_stack(list(phases.values())), fetch=fetch, coupled=coupled, **phases)
