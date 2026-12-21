@@ -99,7 +99,7 @@ namespace effect_identities {
   X(DisplacementField, "displacement-field", "DisplacementField")              \
   X(DreamBalls, "dream-balls", "DreamBalls")                                   \
   X(Dynamo, "dynamo", "Dynamo")                                                \
-  X(ElementalCircle, "elemental-circle", "elemental-circle")                   \
+  X(Elemental, "elemental-circle", "elemental-circle")                         \
   X(Filigree, "filigree", "ember-tracery")                                     \
   X(Fishbowl, "fishbowl", "Fishbowl")                                          \
   X(ForkFest, "fork-fest", "fork-fest")                                        \

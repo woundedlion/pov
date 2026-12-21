@@ -83,7 +83,7 @@
   X(KaleidoscopeMelt)                                                          \
   X(ChromaticLichen)                                                           \
   X(CurlFlow)                                                                  \
-  X(ElementalCircle)                                                           \
+  X(Elemental)                                                                 \
   X(MermaidSkin)                                                               \
   X(JewelMelt)                                                                 \
   X(DisplacementField)                                                         \
@@ -174,7 +174,7 @@ template <template <int, int> class EffectT> constexpr int hs_cycle_seconds() {
   X(KaleidoscopeMelt)                                                          \
   X(ChromaticLichen)                                                           \
   X(CurlFlow)                                                                  \
-  X(ElementalCircle)                                                           \
+  X(Elemental)                                                                 \
   X(MermaidSkin)                                                               \
   X(JewelMelt)                                                                 \
   X(AshCloud)                                                                  \

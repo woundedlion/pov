@@ -5,7 +5,7 @@
  */
 #pragma once
 
-/** @file ElementalCircle.h
+/** @file Elemental.h
  * @brief Layered spherical noise, waves and color modulation.
  */
 
@@ -15,8 +15,8 @@
 #include <array>
 #include <string_view>
 
-/** @brief Authored stages for Elemental Circle. */
-struct ElementalCircleSpec : Pullback::Spec {
+/** @brief Authored stages for Elemental. */
+struct ElementalSpec : Pullback::Spec {
   /// Uses the authored node identities.
   static constexpr bool AUTHORED_TOPOLOGY = true;
   /// Factors the leading rotation into the column basis.
@@ -64,17 +64,16 @@ struct ElementalCircleSpec : Pullback::Spec {
  * @tparam H Canvas height.
  */
 template <int W, int H>
-class ElementalCircle
-    : public Pullback::ComposedEffect<W, H, ElementalCircle<W, H>,
-                                      ElementalCircleSpec> {
+class Elemental
+    : public Pullback::ComposedEffect<W, H, Elemental<W, H>, ElementalSpec> {
 public:
   /// Authored controls for the pipeline.
-  using Params = Pullback::ParamsFor<ElementalCircleSpec>;
+  using Params = Pullback::ParamsFor<ElementalSpec>;
 
   // Generated identity: scripts/generate_composed_presets.mjs
   // clang-format off
   /// Machine/display identity and compatibility keys.
-  static constexpr hs::EffectIdentity EFFECT_IDENTITY = hs::effect_identities::ElementalCircle::VALUE;
+  static constexpr hs::EffectIdentity EFFECT_IDENTITY = hs::effect_identities::Elemental::VALUE;
   /// Canonical machine ID; equals the shader document's effect_id.
   static constexpr std::string_view EFFECT_ID = EFFECT_IDENTITY.machine_id;
   /// SHA-256 hex of the shader document's parameter descriptor.
@@ -404,14 +403,14 @@ public:
   /** @brief Binds the authored preset bank.
    * @return Type-only hook list for preset initialization and lookup. */
   static consteval auto choreography_hooks() {
-    return Pullback::ComposedEffect<W, H, ElementalCircle<W, H>,
-                                    ElementalCircleSpec>::choreography_hooks()
+    return Pullback::ComposedEffect<W, H, Elemental<W, H>,
+                                    ElementalSpec>::choreography_hooks()
         .template extend<
-            ElementalCircle,
+            Elemental,
             Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
-                                 &ElementalCircle::initial_params>,
+                                 &Elemental::initial_params>,
             Control::HookBinding<Control::ChoreographyHook::PRESET_ROW,
-                                 &ElementalCircle::preset>>();
+                                 &Elemental::preset>>();
   }
 
   /** @brief Longitude sampling for the converging meridians near each pole. */
@@ -441,8 +440,7 @@ public:
       return s > limit ? 1 : s > limit * .5f ? 2 : s > limit * .25f ? 4 : 8;
     }
   };
-  using Base = Pullback::ComposedEffect<W, H, ElementalCircle<W, H>,
-                                        ElementalCircleSpec>;
+  using Base = Pullback::ComposedEffect<W, H, Elemental<W, H>, ElementalSpec>;
   using Pipe = typename Base::RenderPipeline;
   using Frame = typename Base::Frame;
 
@@ -524,11 +522,10 @@ public:
    * @param x Absolute longitude column.
    * @return Shader sampling one row. */
   static HS_HOT_INLINE auto prepare_column_shader(const Frame &f, int x) {
-    using Stack =
-        decltype(Pipe::template bind_modulation_stack<ElementalCircle>(f));
+    using Stack = decltype(Pipe::template bind_modulation_stack<Elemental>(f));
     std::optional<Stack> stack;
     if (!admitted(f))
-      stack.emplace(Pipe::template bind_modulation_stack<ElementalCircle>(f));
+      stack.emplace(Pipe::template bind_modulation_stack<Elemental>(f));
     return [&f, b = Base::rotation_basis(f, x),
             stack = std::move(stack)](float s, float c) {
       if (stack)

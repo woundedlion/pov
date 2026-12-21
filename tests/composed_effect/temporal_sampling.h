@@ -9,7 +9,7 @@
  */
 
 #include "core/render/placement.h"
-#include "effects/ElementalCircle.h"
+#include "effects/Elemental.h"
 #include "effects/Knotwork.h"
 #include "tests/composed_effect/context.h"
 #include "tests/pixel_test_util.h"
@@ -367,7 +367,7 @@ public:
 /// Interpolation is bounded by the render clip and the two arm time seams.
 inline void test_elemental_circle_rows() {
   constexpr int W = 288, H = 144;
-  using FX = ElementalCircle<W, H>;
+  using FX = Elemental<W, H>;
   const auto params = FX::preset(1).params;
   const FX::ScreenRows rows(params, &params);
   const Pixel sentinel(65535, 0, 0);
@@ -406,7 +406,7 @@ inline void test_elemental_circle_rows() {
 /// On-demand noise taps reproduce the eager byte cube, including retained taps.
 inline void test_elemental_circle_cube() {
   namespace M = Pullback::Modulation;
-  using FX = ElementalCircle<SMALL_W, SMALL_H>;
+  using FX = Elemental<SMALL_W, SMALL_H>;
   for (int i : {1, 2, 3}) {
     const auto params = FX::preset(i).params;
     for (const auto &config : {params.get<"modulate">().modulation,
@@ -434,7 +434,7 @@ inline void test_elemental_circle_cube() {
 
 /// The specialized column follows the ordered engine for the authored bank and edits.
 inline void test_elemental_circle_columns() {
-  using FX = ElementalCircle<SMALL_W, SMALL_H>;
+  using FX = Elemental<SMALL_W, SMALL_H>;
   using Lut = math::TrigLUT<SMALL_W, SMALL_H>;
   using Pipe = FX::RenderPipeline;
   for (int i : {0, 1, 2, 3, 4}) {
@@ -476,7 +476,7 @@ inline void test_elemental_circle_columns() {
 
 /// Circle blends two live presets at the authored rim and adopts the target.
 inline void test_elemental_circle_live_endpoints() {
-  using FX = ElementalCircle<SMALL_W, SMALL_H>;
+  using FX = Elemental<SMALL_W, SMALL_H>;
   const auto edge = std::get<Segue::Preset::Circle>(FX::preset_departure(0));
   enum class Mode { SOURCE, TARGET, REVEAL };
   const auto render = [&](Mode mode) {

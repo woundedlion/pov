@@ -56,7 +56,7 @@ show(SphericalHarmonics)
 show(CosmicEyeball, 60)
 show(KaleidoscopeSmooth)
 
-exclude(ElementalCircle)
+exclude(Elemental)
 exclude(FourStrokeStars)
 exclude(KaleidoscopeStainedGlass)
 exclude(Dynamo) // 96x20 only

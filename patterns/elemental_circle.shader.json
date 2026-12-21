@@ -2895,7 +2895,7 @@
   "effect_id": "elemental-circle",
   "effect_metadata": {
     "description": "A circular reveal between the four Elemental presets.",
-    "display_name": "Elemental Circle"
+    "display_name": "Elemental"
   },
   "preset_bank": {
     "absent_edge_fallback": {

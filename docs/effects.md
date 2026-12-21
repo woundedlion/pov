@@ -812,7 +812,7 @@ The stage contracts declare reference oracles and error metrics for fast square 
 | `kaleidoscope-melt` | `KaleidoscopeMelt` | 1 |
 | `chromatic-lichen` | `ChromaticLichen` | 1 |
 | `curl-flow` | `CurlFlow` | 1 |
-| `elemental-circle` | `ElementalCircle` | 4 |
+| `elemental-circle` | `Elemental` | 4 |
 | `mermaid-skin` | `MermaidSkin` | 1 |
 | `jewel-melt` | `JewelMelt` | 1 |
 | `ash-cloud` | `AshCloud` | 1 |
