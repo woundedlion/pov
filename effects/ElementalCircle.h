@@ -425,9 +425,9 @@ public:
         return controls.template get<"displace">().strength != 0.0f;
       };
       if (outgoing)
-        limit = ripples(params) || ripples(*outgoing) ? 0.84f : 0.64f;
+        limit = ripples(params) || ripples(*outgoing) ? 0.74f : 0.54f;
       else
-        limit = ripples(params) ? 0.54f : 0.0f;
+        limit = ripples(params) ? 0.375f : 0.0f;
     }
 
     /** @param y Canvas row.
