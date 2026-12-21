@@ -2322,7 +2322,6 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, hot-layout gate
 │   ├── profile_one.sh / profile_sweep.sh  Full-image Phantasm capture and playlist sweep
 │   ├── profile_standalone_legacy.sh      Historical single-effect build diagnostics
-│   ├── profile_islamic_big.sh  Focused profiling loop for IslamicStars' largest mesh
 │   ├── qualify_phantasm.py     Verify or collect a paired full-image Phantasm qualification
 │   ├── profile_capture.py      Serial capture of the profiling image's readout
 │   ├── profile_envdump.py      Omit host process variables from build captures

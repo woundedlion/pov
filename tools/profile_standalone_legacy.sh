@@ -32,7 +32,6 @@
 #   HS_PROFILE_LABEL=<name> label in the default log stem before the build tag
 #   HS_PROFILE_ARTIFACTS_KEEP=<n> artifact directories kept, including this capture's (100)
 #   HS_PROFILE_EXPECT_SHAPE=<name> require "Spawning Shape: <name>" in the capture
-#                           (used by profile_islamic_big.sh for IslamicStars)
 #   HS_PROFILE_MINDSPLATTER=counts|stalls  MindSplatter instrumentation image with
 #                           a suffixed log; not valid for timing comparisons
 #   HS_PROFILE_PC=1         PC-sampler image (-D HS_PROFILE_PC) with a _pc log;
