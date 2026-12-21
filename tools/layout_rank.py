@@ -135,7 +135,7 @@ def _average(records, key):
     return mean(values) if values else None
 
 
-def _summary(details, seed, complete, frozen):
+def _summary(details, seed, complete, frozen, methods):
     winners = [r for r in details if r["best_available_us"] > 0]
     by_effect = defaultdict(list)
     for row in details:
@@ -145,7 +145,7 @@ def _summary(details, seed, complete, frozen):
                   allowance_observed=complete, passes_gate=False, improvement_pct=None,
                   lower_gain_us=None)
     keys = ("regret_us", "gain_us", "failure_rate", "ineligible_rate", "accuracy")
-    for method in _METHODS:
+    for method in methods:
         means = [{k: _average([r[method] for r in group], k) for k in keys} for group in by_effect.values()]
         result[method] = {k: _average(means, k) for k in keys}
     if not details:
@@ -180,6 +180,9 @@ def evaluate(rows, seed=1, budget=1, holdout=()):
     rows, holdout = list(rows), frozenset(holdout)
     _validate(rows)
     test = [r for r in rows if not holdout or r["hex"] in holdout]
+    methods = _METHODS
+    if test and all("flash_stall_us_saved" in r["features"] for r in test):
+        methods += ("flash",)
     complete = bool(test) and all(type(r.get("allowance_failure")) is bool for r in test)
     pools = defaultdict(lambda: defaultdict(list))
     unsafe, failures = set(), set()
@@ -220,11 +223,13 @@ def evaluate(rows, seed=1, budget=1, holdout=()):
                                reward=0 if (pool, placement) in unsafe else max(0, actual),
                                demand=min(x["replay_gain_us"] for x in features),
                                mixed=min(map(mixed_gain, features)), pairwise=min(map(model.score, features))))
+            if "flash" in methods:
+                scores[-1]["flash"] = min(x["flash_stall_us_saved"] for x in features)
         if len(scores) <= budget:
             continue
         rng.shuffle(scores)
         details.append(dict(effect=effect, campaign=campaign, serial=serial, train_pairs=model.pairs,
                             train_rows=train_rows, candidates=len(scores),
                             best_available_us=max(item["reward"] for item in scores),
-                            **{m: _selection(scores, m, budget) for m in _METHODS}))
-    return dict(budget=budget, holdout=sorted(holdout), **_summary(details, seed, complete, bool(holdout)))
+                            **{m: _selection(scores, m, budget) for m in methods}))
+    return dict(budget=budget, holdout=sorted(holdout), **_summary(details, seed, complete, bool(holdout), methods))

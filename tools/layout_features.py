@@ -101,10 +101,18 @@ def extract(runs, selectors, layouts, model, program=None):
 class FeatureCache:
     """Memoize ordered frame comparisons. Never cache measured labels as features."""
 
-    def __init__(self, path, model, program=None, workers=1):
+    def __init__(self, path, model, program=None, workers=1, *, fetch_stalls=False):
         self.path, self.model, self.program, self.workers = path, model, program, workers
+        self.fetch_stalls = fetch_stalls
         kernel = os.environ.get("HS_LAYOUT_NATIVE")
         sha = hashlib.sha256()
+        if fetch_stalls:
+            if program is None:
+                raise ValueError("flash stall replay requires a branch program")
+            import layout_fetch
+
+            sha.update(Path(layout_fetch.__file__).read_bytes())
+            self.fetch_window = layout_fetch.fetch_window
         for filename in (__file__, native.__file__, replay.__file__, lm.__file__, kernel):
             if filename:
                 sha.update(Path(filename).read_bytes())
@@ -144,6 +152,10 @@ class FeatureCache:
                 runs = search._load_compact_window_runs(meta, window)
             batch = [control, *(views[key] for key in missing)]
             computed = extract(runs, names, batch, self.model, self.program)
+            if self.fetch_stalls:
+                stream = self.fetch_window(self.program, names, runs)
+                for row, candidate in zip(computed[1:], batch[1:], strict=True):
+                    row.update(stream.features(control, candidate))
             return token, missing, computed[1:]
 
         with closing(sqlite3.connect(self.path, timeout=60)) as db, db:

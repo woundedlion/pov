@@ -16,8 +16,12 @@ def predictions(windows, predictor, ranker):
     mixed = min(map(rank.mixed_gain, xs))
     residual = min(x["replay_gain_us"] + predictor.predict(x)[0] for x in xs)
     estimates = [demand, mixed, residual]
+    flash = {}
+    if all("flash_stall_us_saved" in x for x in xs):
+        flash["flash"] = min(x["flash_stall_us_saved"] for x in xs)
+        estimates.append(flash["flash"])
     return dict(demand=demand, mixed=mixed, residual=residual, pairwise=min(map(ranker.score, xs)),
-                disagreement=max(estimates) - min(estimates))
+                disagreement=max(estimates) - min(estimates), **flash)
 
 
 def select(candidates, count, seed, *, screened=True):
@@ -34,6 +38,8 @@ def select(candidates, count, seed, *, screened=True):
         rng.shuffle(pool)
         policies = ("demand", "mixed", "residual", "disagreement", "explore",
                     "pairwise", "mixed", "residual", "disagreement", "explore")
+        if all("flash" in trial["predictions"] for trial in pool):
+            policies = ("flash", *policies)
         for i in range(min(count, len(pool))):
             policy = policies[i % len(policies)]
             if policy == "explore":

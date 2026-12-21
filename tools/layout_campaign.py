@@ -187,7 +187,9 @@ def run(args):
     if args.trace_elf:
         program = replay.BranchProgram.load(args.trace_elf, flash._load_json(args.trace_manifest), tools)
     model = flash.lr.ModelRecord.from_dict(spec["model"])
-    cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers)
+    fetch_stalls = getattr(args, "fetch_stalls", False)
+    cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers,
+                                  fetch_stalls=fetch_stalls)
     rows, diagnostics = measurements(captures, controls, metas, users, cache)
     if args.spacing_study:
         import layout_spacing
@@ -198,7 +200,7 @@ def run(args):
     risk = peaks.estimate(captures, controls, metas, args.audit_hex or ())
     flash._write_json(out / "peak_risk.json", risk)
     validation = learning.evaluate(rows, args.seed, args.batch)
-    if args.active or args.audit_hex:
+    if args.active or args.audit_hex or fetch_stalls:
         ranking = rank.evaluate(rows, seed=args.seed, budget=args.batch, holdout=args.audit_hex or ())
         ranking["coverage"] = active.coverage(rows, captures, incumbent)
         flash._write_json(out / "ranking.json", ranking)
@@ -208,6 +210,8 @@ def run(args):
         images=len({r["hex"] for r in rows}), diagnostics=diagnostics, validation=validation,
         stationary_peaks=risk["leave_one_image_out"])
     report["validation_seconds"] = time.monotonic() - started
+    if fetch_stalls:
+        report["experimental_fetch_stalls"] = True
     flash._write_json(out / "validation.json", report)
     print(f'{len(rows)} measured comparisons, {len(current)} missing control effects', flush=True)
     if args.audit_hex or args.limit or args.combine:
@@ -268,6 +272,8 @@ def main():
                         help="Sample up to N single moves and N pairs before the exact --limit screen")
     parser.add_argument("--active", type=int, default=0, metavar="N",
                         help="Export up to N replay-screened hardware challengers per effect")
+    parser.add_argument("--fetch-stalls", action="store_true",
+                        help="Compare experimental flash stalls and prioritize them in --scout and --active")
     parser.add_argument("--adaptive-scout", action="store_true",
                         help="Split the scout budget between broad and adaptive contiguous samples")
     parser.add_argument("--population", type=int, default=0, metavar="N",
@@ -292,6 +298,8 @@ def main():
     args = parser.parse_args()
     if bool(args.trace_elf) != bool(args.trace_manifest):
         parser.error("supply both original trace ELF and manifest for branch predictions")
+    if args.fetch_stalls and not args.trace_elf:
+        parser.error("--fetch-stalls requires --trace-elf and --trace-manifest")
     if args.adaptive_scout and not args.scout:
         parser.error("--adaptive-scout requires --scout")
     if args.parent and not args.population:

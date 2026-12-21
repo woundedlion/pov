@@ -228,7 +228,14 @@ def _refinement_indices(gains, disagreement):
     return preferred + rivals[:slots - len(preferred)]
 
 
-def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive=None):
+def _flash_sample(program, selectors, runs, batch):
+    import layout_fetch
+
+    stream = layout_fetch.fetch_window(program, selectors, runs)
+    return [stream.features(batch[0], trial)["flash_stall_us_saved"] for trial in batch[1:]]
+
+
+def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive=None, fetch_program=None):
     """Rank a broad neighborhood cheaply. Each contiguous sample starts cold.
 
     No sample can authorize a move. Every selected candidate goes through
@@ -259,6 +266,9 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive
         for i in range(parts):
             start = ((2 * i + 1) * count // parts - width) // 2
             sample = runs[4 * start:4 * (start + width)]
+            if fetch_program is not None:
+                samples.append(_flash_sample(fetch_program, selectors, sample, layouts))
+                continue
             counts = replay.fetch_footprint_counts(
                 sample, selectors, layouts, policy=policy, extra_bytes=0)
             if refine:
@@ -266,7 +276,10 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive
             for total, (seq, other) in zip(totals, counts, strict=True):
                 total[0] += seq
                 total[1] += other
-        values = [_sample_gain(model, totals[0], c) for c in totals[1:]]
+        if fetch_program is not None:
+            values = [sum(group) for group in zip(*samples, strict=True)]
+        else:
+            values = [_sample_gain(model, totals[0], c) for c in totals[1:]]
         if adaptive is not None:
             adaptive["layout_runs"] += parts * width * len(layouts)
         if refine:
@@ -276,14 +289,20 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive
             # Charge the second control replay against the same aggregate budget.
             extra = (budget - parts * width) * len(layouts) // len(batch)
             start = (count - extra) // 2
-            counts = replay.fetch_footprint_counts(
-                runs[4 * start:4 * (start + extra)], selectors, batch, policy=policy, extra_bytes=0)
+            sample = runs[4 * start:4 * (start + extra)]
             adaptive["layout_runs"] += extra * len(batch)
             adaptive["refined"] += len(indices)
-            base = [a + b for a, b in zip(totals[0], counts[0], strict=True)]
-            for i, row in zip(indices, counts[1:], strict=True):
-                combined = [a + b for a, b in zip(totals[i + 1], row, strict=True)]
-                values[i] = _sample_gain(model, base, combined)
+            if fetch_program is not None:
+                refined = _flash_sample(fetch_program, selectors, sample, batch)
+                for i, gain in zip(indices, refined, strict=True):
+                    values[i] += gain
+            else:
+                counts = replay.fetch_footprint_counts(sample, selectors, batch, policy=policy, extra_bytes=0)
+                base = [a + b for a, b in zip(totals[0], counts[0], strict=True)]
+                for i, row in zip(indices, counts[1:], strict=True):
+                    combined = [a + b for a, b in zip(totals[i + 1], row, strict=True)]
+                    values[i] = _sample_gain(model, base, combined)
+            for i in indices:
                 sampled[i] += extra
         for i, value in enumerate(values):
             gains[i] = min(gains[i], value * count / sampled[i])
@@ -293,9 +312,11 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive
         trial["sample_gain_us"] = gain
 
 
-def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, known):
+def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, known, *, fetch_program=None):
     """Include compound moves even when neither single passes on its own."""
     options = {}
+    if fetch_program is not None:
+        options["fetch_program"] = fetch_program
     parts = args.scout_parts
     if getattr(args, "adaptive_scout", False):
         parts = 2
@@ -330,7 +351,7 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
         _sample_gains(meta, goal, incumbent, pairs, model, scout_parts=parts, **options)
     pairs.sort(key=lambda p: p["sample_gain_us"], reverse=True)
     # Preserve some of the original order in case short intervals misrank.
-    keep = max(1, args.limit // 4)
+    keep = args.limit // 4 if fetch_program is not None else max(1, args.limit // 4)
     selected = pool[:keep]
     used = {p["placement"] for p in selected}
     # A strong move plus many neutral partners can fill the entire budget.
@@ -358,8 +379,13 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
             trial = child
         selected.append(trial)
         used.add(trial["placement"])
-    return selected, dict(singles=len(pool), pairs=len(pairs), selected=len(selected), parts=parts,
-                          paired=sum(p["operator"] == "paired" for p in selected), **options)
+    report = dict(singles=len(pool), pairs=len(pairs), selected=len(selected), parts=parts,
+                  paired=sum(p["operator"] == "paired" for p in selected))
+    if fetch_program is not None:
+        report["policy"] = "flash"
+    if "adaptive" in options:
+        report["adaptive"] = options["adaptive"]
+    return selected, report
 
 
 def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, predictor, trust, rows, args):
@@ -392,7 +418,8 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
         sampled = None
         if args.scout:
             pool, sampled = _scout(ref, recipe, resolved, incumbent, pool, meta, targets(frames), cache.model,
-                                   args, {placement for name, placement in known if name == effect})
+                                   args, {placement for name, placement in known if name == effect},
+                                   fetch_program=cache.program if getattr(cache, "fetch_stalls", False) else None)
 
         def evaluate(batch):
             layouts = [incumbent] + [incumbent | p["moved"] for p in batch]
