@@ -782,7 +782,8 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
         // arc, so arc-keyed shaders track the drawn position.
         HS_PLOT_STALL_START(replay_start);
         HS_PLOT_COUNT(replay_samples);
-        HS_PLOT_COUNT(normalizations);
+        if (!terminal)
+          HS_PLOT_COUNT(normalizations);
         math::Vector p = terminal ? next.pos : newton_unit(sample.pos(t));
         Fragment f;
         lerp_fragment<INTERPOLATE_REGISTERS>(f, curr, next, t, p);
