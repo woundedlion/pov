@@ -2183,25 +2183,39 @@ struct SphereKnotwork {
    * @param dir Unit sampling direction.
    * @param prepared Resolved knotwork.
    * @param face Containing face.
-   * @param corner Nearest vertex index within the face.
+   * @param corner Vertex index within the face.
    * @param best Current minimum sine distance.
+   * @param stop Face already visited from the other end of the edge.
    * @return Minimum sine distance across the corner fan. */
   HS_SIZE_FLASH_MEMBER static float
   corner_glow_distance(const math::Vector &dir, const Prepared &prepared,
-                       uint8_t face, int corner, float best) {
+                       uint8_t face, int corner, float best, int stop = -1) {
     using namespace knotwork_detail;
     const auto &table = *prepared.table;
-    auto twin = table.twins[table.face_he_offset[face] + corner];
-    while (twin.face != face) {
+    auto next = table.twins[table.face_he_offset[face] + corner];
+    while (next.face != face && next.face != stop) {
+      const auto twin = next;
       const auto &neighbor = table.faces[twin.face];
+      next = table.twins[table.face_he_offset[twin.face] +
+                         (twin.edge + 1) % neighbor.sides];
       const int k = neighbor.sides - MIN_POLYGON_SIDES;
       const auto &polygon = (*table.polygons)[k];
       const auto &weave = *prepared.weaves[prepared.face_weave[twin.face]];
       const float depth = table.side_h_over_edge[k];
       const float edge = table.side_edge_len[k];
-      const float x = math::dot(dir, neighbor.ex) * edge;
-      const float y = math::dot(dir, neighbor.ey) * edge;
-      const float z = math::dot(dir, neighbor.selector) * table.side_height[k];
+      math::Vector unit;
+      if (table.catalan()) {
+        FacePoint2D point{};
+        const FaceSector sector(table, twin.face, twin.edge);
+        if (sector.project(dir, point) <= -1.0f)
+          continue;
+        unit = math::gnomonic_lift(point.x, point.y, depth);
+      } else {
+        unit = {math::dot(dir, neighbor.ex) * edge,
+                math::dot(dir, neighbor.ey) * edge,
+                math::dot(dir, neighbor.selector) * table.side_height[k]};
+      }
+      const auto [x, y, z] = unit;
       const float pad = weave.bend_margin() + 1e-5f;
       for (int s = 0; s < neighbor.sides; ++s) {
         const auto rot = polygon.rotations[s];
@@ -2222,8 +2236,6 @@ struct SphereKnotwork {
           best = fminf(best, hit.dist);
         }
       }
-      twin = table.twins[table.face_he_offset[twin.face] +
-                         (twin.edge + 1) % neighbor.sides];
     }
     return best;
   }
@@ -2543,10 +2555,18 @@ private:
       return q.x * (a.x - b.x) + q.y * (a.y - b.y) >= 0 ? sector
                                                         : (sector + 1) % sides;
     };
-    if (cell_glow && prepared.corner_glow_search && !table.catalan() &&
-        edge_sin < min_strand_dist)
-      min_strand_dist = corner_glow_distance(dir, prepared, face_idx,
-                                             nearest_corner(), min_strand_dist);
+    if (cell_glow && prepared.corner_glow_search &&
+        edge_sin < min_strand_dist) {
+      const int corner = table.catalan() ? sector : nearest_corner();
+      min_strand_dist = corner_glow_distance(dir, prepared, face_idx, corner,
+                                             min_strand_dist);
+      if (table.catalan()) {
+        const auto twin = table.twins[table.face_he_offset[face_idx] + sector];
+        min_strand_dist =
+            corner_glow_distance(dir, prepared, face_idx, (sector + 1) % sides,
+                                 min_strand_dist, twin.face);
+      }
+    }
 
     if (__builtin_expect(ornaments, 0)) {
       const auto visit_ornaments = [&]() HS_SIZE_FLASH_MEMBER {

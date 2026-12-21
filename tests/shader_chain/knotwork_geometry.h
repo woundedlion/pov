@@ -1762,6 +1762,17 @@ inline void test_shader_chain_knotwork_cell_glow_corner() {
   params.weave = 1.0f / 3.0f;
   check_knotwork_edge_seams(params);
 
+  for (auto solid : {KnotworkSolid::TRIAKIS_TETRAHEDRON,
+                     KnotworkSolid::RHOMBIC_DODECAHEDRON}) {
+    params.solid = static_cast<uint8_t>(solid);
+    for (auto symmetry :
+         {KnotworkSymmetry::RANDOM, KnotworkSymmetry::DUAL_FACE}) {
+      HS_CONTEXT("symmetry", static_cast<int>(symmetry));
+      params.symmetry = static_cast<uint8_t>(symmetry);
+      check_knotwork_edge_seams(params);
+    }
+  }
+
   params.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
   params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::SYMMETRIC);
   params.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
