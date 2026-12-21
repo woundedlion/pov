@@ -1160,7 +1160,7 @@ inline void test_shader_chain_circle() {
   const auto start = chain.snapshot();
   using Kind = ShaderChainDeparture::Kind;
   const auto render = [&](Kind kind, bool target, bool freeze,
-                          float antialias = 0) {
+                          float antialias = 0, bool seek = false) {
     HS_EXPECT_EQ(chain.restore_snapshot(start),
                  ChainSnapshotRestoreResult::APPLIED);
     ShaderChainDeparture edge{.kind = kind,
@@ -1177,6 +1177,8 @@ inline void test_shader_chain_circle() {
       HS_EXPECT_EQ(chain.update_parameters(writes, true, nullptr, {}, nullptr,
                                            1, 1, edge),
                    ParamSetResult::APPLIED);
+      if (seek)
+        chain.clear_history();
       draw_pinned_frame(chain, step);
       for (int y = 0; y < 20; ++y)
         for (int x = 0; x < 96; ++x)
@@ -1184,6 +1186,12 @@ inline void test_shader_chain_circle() {
     }
     return pixels;
   };
+  const auto endpoint = render(Kind::CIRCLE, true, false, 1.5f);
+  {
+    const ScopedTemporalSampling timed(true);
+    HS_EXPECT_TRUE(render(Kind::CIRCLE, true, false, 1.5f) != endpoint);
+    HS_EXPECT_TRUE(render(Kind::CIRCLE, true, false, 1.5f, true) == endpoint);
+  }
   const auto from = render(Kind::LERP, false, false);
   const auto to = render(Kind::LERP, true, false);
   for (const bool freeze : {false, true}) {
