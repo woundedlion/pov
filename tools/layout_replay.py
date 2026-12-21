@@ -326,7 +326,7 @@ class BranchProgram:
         import armv7m_trace as at
         import hot_layout as hl
 
-        (base, data), = [(a, data) for name, a, data in at._read_alloc_progbits(elf.read_bytes())
+        (base, data), = [(a, data) for name, a, data in at.read_alloc_progbits(elf.read_bytes())
                          if name == hl.FLASH_OUTPUT]
         placement = {}
         for span in at.SelectorAddressMap.from_manifest(manifest).ranges:

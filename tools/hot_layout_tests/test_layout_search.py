@@ -19,6 +19,7 @@ import unittest
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
+import elf32  # noqa: E402
 import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
@@ -320,6 +321,15 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
             non_allocated=(".comment",),
         )
         self.assertEqual(at.MemoryHarness.from_elf(elf).read_bytes(0, len(itcm)), itcm)
+
+    def test_allocated_sections_require_a_complete_table_and_payload(self) -> None:
+        elf = bytearray(_build_minimal_elf32([(lr.ITCM_REGION, 0, _pack_thumb16(0x4770))]))
+        with self.assertRaisesRegex(elf32.ElfFormatError, "section header table"):
+            at.read_alloc_progbits(elf[:-1])
+        shoff = struct.unpack_from("<I", elf, 32)[0]
+        struct.pack_into("<I", elf, shoff + 40 + 16, len(elf))  # first section's sh_offset
+        with self.assertRaisesRegex(at.TraceCaptureError, "truncated ELF section"):
+            at.read_alloc_progbits(elf)
 
     def test_rrx_rotates_through_carry(self) -> None:
         base = 0x60010000

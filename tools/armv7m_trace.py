@@ -207,8 +207,7 @@ class MemoryHarness:
         ),
     ) -> MemoryHarness:
         blob = elf_or_bytes.read_bytes() if isinstance(elf_or_bytes, Path) else bytes(elf_or_bytes)
-        read_sections(blob)
-        segments = {address: data for _, address, data in _read_alloc_progbits(blob)}
+        segments = {address: data for _, address, data in read_alloc_progbits(blob)}
         return cls(segments, writable_ranges=writable_ranges)
 
     def load_segment(self, address: int, data: bytes) -> None:
@@ -1856,7 +1855,6 @@ def validate_ordered_trace_against_device(
 
 
 SHT_SYMTAB = 2
-SHT_STRTAB = 3
 SHF_ALLOC = 0x2
 _UNICORN_STOP_ADDR = 0x0007FFF0
 _ITCM_BASE = 0x00000000
@@ -1967,25 +1965,16 @@ def read_elf_symbols(elf_bytes: bytes) -> dict[str, tuple[int, int]]:
     return symbols
 
 
-def _read_alloc_progbits(elf_bytes: bytes) -> list[tuple[str, int, bytes]]:
+def read_alloc_progbits(elf_bytes: bytes) -> list[tuple[str, int, bytes]]:
     """Return `(name, vma, payload)` for every `SHF_ALLOC | SHT_PROGBITS` section."""
-    shoff = struct.unpack_from("<I", elf_bytes, 32)[0]
-    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", elf_bytes, 46)
-    headers = [
-        struct.unpack_from("<IIIIIIIIII", elf_bytes, shoff + idx * shentsize)
-        for idx in range(shnum)
-    ]
-    str_off, str_size = headers[shstrndx][4], headers[shstrndx][5]
-    strtab = elf_bytes[str_off : str_off + str_size]
     out: list[tuple[str, int, bytes]] = []
-    for name_off, kind, flags, addr, offset, size, *_rest in headers:
-        if kind != SHT_PROGBITS or (flags & SHF_ALLOC) == 0 or size <= 0:
+    for section in read_sections(elf_bytes):
+        if section.kind != SHT_PROGBITS or not section.flags & SHF_ALLOC or not section.size:
             continue
-        if offset + size > len(elf_bytes):
-            raise TraceCaptureError(f"truncated ELF section at offset 0x{offset:x}")
-        end = strtab.find(b"\0", name_off)
-        name = strtab[name_off:end].decode("utf-8", "replace") if end > name_off else ""
-        out.append((name, int(addr), elf_bytes[offset : offset + size]))
+        end = section.offset + section.size
+        if end > len(elf_bytes):
+            raise TraceCaptureError(f"truncated ELF section at offset 0x{section.offset:x}")
+        out.append((section.name, section.address, elf_bytes[section.offset:end]))
     return out
 
 
@@ -2080,6 +2069,7 @@ class UnicornPhantasmTracer:
         elf_bytes = self.elf_path.read_bytes()
         self.elf_sha256 = hashlib.sha256(elf_bytes).hexdigest()
         self.address_map = SelectorAddressMap.from_manifest(manifest)
+        alloc_sections = read_alloc_progbits(elf_bytes)
         self.symbols = read_elf_symbols(elf_bytes)
         self.playlist = self._resolve_playlist(manifest)
 
@@ -2087,7 +2077,6 @@ class UnicornPhantasmTracer:
         if hasattr(arm_const, "UC_CPU_ARM_CORTEX_M7"):
             self._uc.ctl_set_cpu_model(arm_const.UC_CPU_ARM_CORTEX_M7)
 
-        alloc_sections = _read_alloc_progbits(elf_bytes)
         flash_end = _FLASH_BASE + 0x00200000
         for _name, addr, payload in alloc_sections:
             if addr >= _FLASH_BASE:

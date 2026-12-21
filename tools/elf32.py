@@ -25,6 +25,7 @@ class Section(NamedTuple):
     address: int
     offset: int
     size: int
+    flags: int
 
 
 def read_sections(data: bytes) -> list[Section]:
@@ -60,7 +61,7 @@ def read_sections(data: bytes) -> list[Section]:
     strtab = data[str_off:str_off + str_size]
 
     sections = []
-    for name_off, kind, _flags, addr, offset, size, *_rest in headers:
+    for name_off, kind, flags, addr, offset, size, *_rest in headers:
         if name_off >= len(strtab):
             raise ElfFormatError(f"section name offset {name_off} outside the "
                                  f"string table")
@@ -68,5 +69,5 @@ def read_sections(data: bytes) -> list[Section]:
         if end < 0:
             raise ElfFormatError("unterminated section name")
         name = strtab[name_off:end].decode("utf-8", "replace")
-        sections.append(Section(name, kind, addr, offset, size))
+        sections.append(Section(name, kind, addr, offset, size, flags))
     return sections
