@@ -23,6 +23,8 @@ struct ElementalCircleSpec : Pullback::Spec {
   static constexpr bool FACTORED_SPHERE_COLUMNS = true;
   /// Keeps the outgoing noise and palette live during the reveal.
   static constexpr bool CIRCLE_DEPARTURES = true;
+  /// Bakes moving modulation cubes at visible taps.
+  static constexpr bool VISIBLE_CUBE = true;
   static constexpr auto TEMPORAL =
       Pullback::TemporalPolicy::phase(Pullback::PaletteCache::LAB);
 
@@ -410,5 +412,213 @@ public:
                                  &ElementalCircle::initial_params>,
             Control::HookBinding<Control::ChoreographyHook::PRESET_ROW,
                                  &ElementalCircle::preset>>();
+  }
+
+  /** @brief Longitude sampling for the converging meridians near each pole. */
+  struct ScreenRows : math::TrigLUT<W, H> {
+    float limit; ///< Sine of the polar angle where interpolation ends.
+    /** @param params Active surface controls.
+     * @param outgoing Second live surface during a reveal, otherwise null. */
+    explicit ScreenRows(const Params &params,
+                        const Params *outgoing = nullptr) {
+      const auto ripples = [](const Params &controls) {
+        return controls.template get<"displace">().strength != 0.0f;
+      };
+      if (outgoing)
+        limit = ripples(params) || ripples(*outgoing) ? 0.84f : 0.64f;
+      else
+        limit = ripples(params) ? 0.54f : 0.0f;
+    }
+
+    /** @param y Canvas row.
+     * @return Power-of-two sample spacing within each arm. */
+    HS_HOT_INLINE int column_stride(int y) const {
+      if constexpr (W < 288 || H < 144)
+        return 1;
+      if (limit == 0.f)
+        return 1;
+      const float s = math::TrigLUT<W, H>::sin_phi[y];
+      return s > limit ? 1 : s > limit * .5f ? 2 : s > limit * .25f ? 4 : 8;
+    }
+  };
+  using Base = Pullback::ComposedEffect<W, H, ElementalCircle<W, H>,
+                                        ElementalCircleSpec>;
+  using Pipe = typename Base::RenderPipeline;
+  using Frame = typename Base::Frame;
+
+private:
+  using Mechanic = ColorModulation::Mechanic;
+  using Layer = Pullback::Color::ModulationState;
+  static bool baked(const Layer &layer, Mechanic kind) {
+    const auto valid = [](const Pullback::Modulation::Prepared *p) {
+      return p && p->cube.active && !p->cube.linear_data && p->cube.data &&
+             (p->evaluate == Pullback::Modulation::sample_cube ||
+              p->evaluate == Pullback::Modulation::sample_partial_noise);
+    };
+    return layer.mechanic.kind == kind && !layer.path_mix.active() &&
+           valid(layer.current) && valid(layer.previous);
+  }
+  static bool admitted(const Frame &f) {
+    const auto &p = f.prepared;
+    const auto &warp = f.ctx.params.template get<"displace1">();
+    const auto &wave = f.ctx.params.template get<"displace2">();
+    const auto &a = std::get<6>(p);
+    const auto &b = std::get<7>(p);
+    const auto &h = std::get<8>(p);
+    using Pullback::Color::modulation_active;
+    const auto &pal = std::get<5>(p);
+    if (!pal.previous.palette ||
+        f.ctx.params.template get<"color">().phase_oscillation_depth != 0.f)
+      return false;
+    return pal.current.mapping.exact ==
+               static_cast<uint8_t>(Pullback::Color::PaletteMapping::CUP) &&
+           pal.current.mapping_gap == 0.f && pal.current.opacity_low == 1.f &&
+           pal.current.opacity_high == 1.f &&
+           pal.current.palette->constant_alpha() == 1.f &&
+           pal.previous.palette->constant_alpha() == 1.f && warp.basis == 0 &&
+           warp.direction == 0 && wave.integrator == 0 &&
+           fabsf(wave.strength) * std::get<3>(p).speed_bound() <= 0.5f &&
+           ((!modulation_active(a) && !modulation_active(b) &&
+             !modulation_active(h)) ||
+            (modulation_active(a) && modulation_active(b) &&
+             baked(a, Mechanic::POSITIVE_LIGHTNESS_LIFT) &&
+             baked(b, Mechanic::OPACITY) &&
+             (!modulation_active(h) ||
+              (baked(h, Mechanic::HUE_ROTATION) && h.current == h.previous))));
+  }
+
+public:
+  /** @brief Reuses stationary stage preparations within one sweep.
+   * @tparam Interval Sampler for this draw.
+   * @param cache Cleared at the beginning of the sweep.
+   * @param interval Retained and current states.
+   * @param fraction Emission time within the sweep.
+   * @return Prepared frame valid until the next column time. */
+  template <class Interval>
+  HS_HOT_FLASH_MEMBER static const Frame &
+  prepare_interval_column(std::optional<Frame> &cache, const Interval &interval,
+                          float fraction) {
+    if (!cache || !interval.constant_controls() || fraction <= 0.f ||
+        fraction >= 1.f || !admitted(*cache) ||
+        cache->ctx.temporal.fraction == 0.f)
+      return cache.emplace(interval, fraction);
+    auto &f = *cache;
+    auto &p = f.prepared;
+    const auto warp = f.ctx.resources.template get<"displace1">().phase;
+    const auto wave = f.ctx.resources.template get<"displace2">().phase;
+    interval.at_into(f.ctx, fraction);
+    std::get<0>(p) = Pipe::template NodeAt<0>::prepare(f.ctx);
+    if (f.ctx.params.template get<"displace">().strength != 0.f)
+      std::get<1>(p) = Pipe::template NodeAt<1>::prepare(f.ctx);
+    if (warp != f.ctx.resources.template get<"displace1">().phase)
+      std::get<2>(p) = Pipe::template NodeAt<2>::prepare(f.ctx);
+    if (wave != f.ctx.resources.template get<"displace2">().phase)
+      std::get<3>(p) = Pipe::template NodeAt<3>::prepare(f.ctx);
+    std::get<4>(p) = Pipe::template NodeAt<4>::prepare(f.ctx);
+    std::get<5>(p).fraction = f.ctx.temporal.fraction;
+    return f;
+  }
+
+  /** @brief Binds the fused shader or the ordered stack for edited controls.
+   * @param f Prepared column state.
+   * @param x Absolute longitude column.
+   * @return Shader sampling one row. */
+  static HS_HOT_INLINE auto prepare_column_shader(const Frame &f, int x) {
+    using Stack =
+        decltype(Pipe::template bind_modulation_stack<ElementalCircle>(f));
+    std::optional<Stack> stack;
+    if (!admitted(f))
+      stack.emplace(Pipe::template bind_modulation_stack<ElementalCircle>(f));
+    return [&f, b = Base::rotation_basis(f, x),
+            stack = std::move(stack)](float s, float c) {
+      if (stack)
+        return Pipe::shade_rotated_column(s, c, f, b, *stack);
+      return pixel(f, s * b.equator + c * b.up);
+    };
+  }
+
+private:
+  HS_HOT_ITCM_MEMBER static Color4 pixel(const Frame &f, math::Vector v) {
+    const auto &p = f.prepared;
+    const auto &params = f.ctx.params;
+    if (params.template get<"displace">().strength != 0)
+      v = Pipe::template NodeAt<1>::run(Pullback::SphereSample{v, 0}, f.ctx,
+                                        std::get<1>(p))
+              .dir;
+    const auto &warp = params.template get<"displace1">();
+    if (warp.strength != 0) {
+      const auto q = math::noise_sphere_coordinate(v, warp.scale,
+                                                   std::get<2>(p).loop_offset);
+      const auto tangent = math::sample_direct_simplex_tangent(
+          *f.ctx.resources.template get<"displace1">().noise, q, v);
+      v = math::sphere_exp_map_half_radian(v, warp.strength * tangent);
+    }
+    const float strength = params.template get<"displace2">().strength;
+    v = math::sphere_exp_map_half_radian(v,
+                                         strength * std::get<3>(p).velocity(v));
+    const auto direction = Pattern::SphereDirection::admit(v);
+    const auto &src = std::get<4>(p);
+    const auto q =
+        Pattern::SphereNoise::shift_coordinate(direction.value(), src);
+    const auto raw =
+        src.basis == math::NoiseBasis::SIMPLEX
+            ? src.noise.get_noise_single_unit_default(q.x, q.y, q.z)
+            : math::sample_noise_octaves(src.noise, src.basis, q);
+    const float val = hs::clamp(raw, -1.f, 1.f);
+    const float sample =
+        val * (1.f + src.contrast) / (1.f + src.contrast * fabsf(val));
+    const Pullback::FieldSample field{hs::clamp(0.5f * (1 + sample), 0.f, 1.f),
+                                      1.f, v, 0.f};
+    const auto &pal = std::get<5>(p);
+    const auto &base = pal.current;
+    const float t = pal.fraction;
+    const Pullback::Color::PaletteSampleControls ctrl{
+        Pullback::Color::palette_mapping_coordinate(
+            field.value, Pullback::Color::PaletteMapping::CUP,
+            base.mapping_frequency, base.mapping_offset),
+        1.f, Pullback::Color::palette_gain(field, base)};
+    Color4 color(base.palette->get_color(ctrl.value), 1.f);
+    bool same_color = true;
+
+    if (!f.ctx.temporal.same_palette && t < 1.f) {
+      Color4 old(pal.previous.palette->get_color(ctrl.value), 1.f);
+      same_color = old.color == color.color;
+      color.color = old.color.lerp16(color.color, frac_to_q16(t));
+    }
+    float lift = 0, hue = 0;
+    const auto &a = std::get<6>(p);
+    if (Pullback::Color::modulation_active(a)) {
+      const auto tap = Pattern::prepare_sphere_lut_sample(direction);
+      const auto read = [&](const auto *endpoint) HS_HOT_INLINE {
+        return Pullback::Modulation::read_noise_tap(*endpoint, tap);
+      };
+      lift = hs::lerp(
+          Pullback::Color::accumulate_lift(0.f, read(a.previous), a.mechanic),
+          Pullback::Color::accumulate_lift(0.f, read(a.current), a.mechanic),
+          t);
+      const auto &b = std::get<7>(p);
+      const auto mask = [&](const auto *ep) HS_HOT_INLINE {
+        return ColorModulation::Opacity::apply(Color4(Pixel{}, 1.f), read(ep),
+                                               {b.mechanic.amount})
+            .alpha;
+      };
+      color.alpha = hs::lerp(mask(b.previous), mask(b.current), t);
+      const auto &h = std::get<8>(p);
+      if (Pullback::Color::modulation_active(h))
+        hue = Pullback::Color::accumulate_hue(0.f, read(h.current), h.mechanic);
+    }
+    if (lift != 0 ||
+        (hue != 0 &&
+         ((t > 0.f && t < 1.f &&
+           (!same_color ||
+            !Pullback::Color::same_hue_table(pal.previous, base))) ||
+          !Pullback::sample_guarded_hue_lut(
+              Pullback::Color::active_hue_table(base),
+              base.hue_rotation.gamut_mask, ctrl.value, hue, color.color))))
+      color.color = Pullback::finish_hue_lift_pixel(color.color, nullptr, lift,
+                                                    hue, ctrl.gain);
+    else if (ctrl.gain != 1.f)
+      color.color = color.color * ctrl.gain;
+    return color;
   }
 };

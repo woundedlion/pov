@@ -331,6 +331,14 @@ private:
     const int end = clip.render_y_end();
     const float cos_theta = math::TrigLUT<W, H>::cos_theta(x);
     const float sin_theta = math::TrigLUT<W, H>::sin_theta[x];
+    int first = 0;
+    bool last = false;
+    if constexpr (requires { rows.column_stride(0); }) {
+      const auto arc = clip.x_clip();
+      const int arm = x < W / 2 ? 0 : W / 2;
+      first = arc.active && arc.rs <= x ? std::max(arm, arc.rs) : arm;
+      last = x + 1 == arm + W / 2 || (arc.active && x + 1 == arc.re);
+    }
     for (int y = clip.render_y_start(); y < end; ++y) {
       if constexpr (requires { rows.contains(y); }) {
         if (!rows.contains(y)) {
@@ -338,8 +346,25 @@ private:
           continue;
         }
       }
-      pixels[y * W + x] =
+      int step = 1;
+      if constexpr (requires { rows.column_stride(y); }) {
+        step = rows.column_stride(y);
+        if ((x & (step - 1)) && x != first && !last)
+          continue;
+      }
+      Pixel *line = pixels + y * W;
+      const Pixel right =
           displayed(sample_column<W, H>(shader, cos_theta, sin_theta, y, rows));
+      line[x] = right;
+      if constexpr (requires { rows.column_stride(y); }) {
+        if (step > 1) {
+          const int left = std::max(first, (x - 1) & -step);
+          const auto start = line[left];
+          for (int j = left + 1; j < x; ++j)
+            line[j] =
+                start.lerp16(right, frac_to_q16(float(j - left) / (x - left)));
+        }
+      }
     }
   }
 

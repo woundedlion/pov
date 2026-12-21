@@ -295,8 +295,12 @@ public:
                       Resource::Family::SOURCE !=
                           Pattern::SourceKind::DISPLACEMENT) {
           auto &state = owned->template get<Resource::KEY>();
-          resource.modulation =
-              &state.modulation_resources.prepare(config, clock);
+          if constexpr (requires { requires SpecT::VISIBLE_CUBE; })
+            resource.modulation = &Modulation::prepare_visible(
+                state.modulation_resources, config, clock);
+          else
+            resource.modulation =
+                &state.modulation_resources.prepare(config, clock);
           if constexpr (Runtime::template stationary_noise_resource<Resource>())
             state.bind(state.modulation_resources.prepared,
                        retained

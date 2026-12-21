@@ -568,7 +568,9 @@ public:
     if constexpr (has_departure<Segue::Preset::Collapse>()) {
       static_assert(!owns_draws(), "Collapse requires column shading");
       return Scan::CollapseRows<W, H>(preset_height);
-    } else
+    } else if constexpr (requires { typename Derived::ScreenRows; })
+      return typename Derived::ScreenRows(params);
+    else
       return math::TrigLUT<W, H>{};
   }
 
@@ -1034,6 +1036,8 @@ private:
     if constexpr (TEMPORAL_SAMPLING) {
       if (state->interval) {
         const auto &sampler = *state->interval;
+        if constexpr (reuses_columns())
+          state->prepared.reset();
         HS_PROFILE(fx_shader_draw);
         if constexpr (owns_draws())
           static_cast<Derived &>(*this).draw_composed(canvas, sampler);
@@ -1043,7 +1047,10 @@ private:
               [&](int c) -> decltype(auto) {
                 HS_PROFILE(fx_prepare_column);
                 const float fraction = Spacetime::SamplingSurface<W>::time(c);
-                if constexpr (SpecT::PERSISTENT_PREPARED_FRAME)
+                if constexpr (reuses_columns())
+                  return Derived::prepare_interval_column(state->prepared,
+                                                          sampler, fraction);
+                else if constexpr (SpecT::PERSISTENT_PREPARED_FRAME)
                   return state->prepared.emplace(sampler, fraction);
                 else
                   return Frame(sampler, fraction);
@@ -1348,11 +1355,24 @@ private:
     }
   }
 
+  /** @return Whether the effect updates a prepared frame across column times. */
+  static consteval bool reuses_columns() {
+    return requires(std::optional<Frame> &storage,
+                    const FrameInterval<FrameState> &interval) {
+      Derived::prepare_interval_column(storage, interval, 0.5f);
+    };
+  }
+
   static HS_HOT_INLINE const Frame &circle_frame(State &endpoint,
                                                  float fraction) {
     if constexpr (TEMPORAL_SAMPLING) {
-      if (endpoint.interval)
-        return endpoint.prepared.emplace(*endpoint.interval, fraction);
+      if (endpoint.interval) {
+        if constexpr (reuses_columns())
+          return Derived::prepare_interval_column(endpoint.prepared,
+                                                  *endpoint.interval, fraction);
+        else
+          return endpoint.prepared.emplace(*endpoint.interval, fraction);
+      }
     }
     return *endpoint.prepared;
   }
@@ -1388,6 +1408,10 @@ private:
                               palette_cache_controls_eligible);
     }
     if constexpr (TEMPORAL_SAMPLING) {
+      if constexpr (reuses_columns()) {
+        from.prepared.reset();
+        state->prepared.reset();
+      }
       if (!from.interval)
         from.prepared.emplace(from.current);
       if (!state->interval)
@@ -1397,7 +1421,13 @@ private:
       state->prepared.emplace(state->current);
     }
     const Segue::Preset::CircleRim rim(transition.eased, transition.control, H);
-    using Rows = math::TrigLUT<W, H>;
+    const auto rows = [&] {
+      if constexpr (requires { typename Derived::ScreenRows; })
+        return typename Derived::ScreenRows(params, &transition.from);
+      else
+        return math::TrigLUT<W, H>{};
+    }();
+    using Rows = std::remove_cvref_t<decltype(rows)>;
     Scan::Shader::draw_column_times<W, H>(
         canvas,
         [&](int c) {
@@ -1419,7 +1449,7 @@ private:
                                 frac_to_q16(weight));
           };
         },
-        Rows{});
+        rows);
     if constexpr (TEMPORAL_SAMPLING)
       if (!transition.freeze_outgoing)
         IntervalCache::capture(from, from.current);

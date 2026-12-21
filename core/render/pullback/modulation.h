@@ -339,6 +339,80 @@ inline float sample_cube(const Prepared &prepared,
                          const Pattern::SphereDirection &direction) {
   return Pattern::sample_sphere_lut(prepared.cube, direction);
 }
+/** @brief Fills the missing corners of one noise cell.
+ * @param prepared Borrowed mutable cache owned by the live or retained frame.
+ * @param offset Top left index in the cube.
+ * @details Quantized samples occupy [-127,127]. INT8_MIN marks an unvisited point. */
+HS_HOT_ITCM_MEMBER inline void fill_noise_tap(const Prepared &prepared,
+                                              int offset) {
+  constexpr int n = Pattern::SphereLutView::FACE_STEPS;
+  auto *table = const_cast<int8_t *>(prepared.cube.data);
+  const auto &noise = std::get<NOISE>(prepared.source);
+  for (int d : {0, 1, n, n + 1}) {
+    const int i = offset + d;
+    if (table[i] != INT8_MIN)
+      continue;
+    const auto direction = Pattern::sphere_face_direction(
+        i / (n * n), Pattern::sphere_face_grid_coordinate(i % n),
+        Pattern::sphere_face_grid_coordinate(i / n % n));
+    const auto q = Pattern::SphereNoise::shift_coordinate(direction, noise);
+    float s = noise.noise.get_noise_single_unit_default(q.x, q.y, q.z);
+    if (noise.variant == Pattern::NoiseVariant::OCTAVE_CONTOUR) {
+      s = hs::clamp(s, -1.f, 1.f);
+      s = s * (1.f + noise.contrast) / (1.f + noise.contrast * fabsf(s));
+    }
+    s = Pattern::bounded_scalar(s);
+    table[i] = static_cast<int8_t>(s * 127.f + (s < 0.f ? -0.5f : 0.5f));
+  }
+}
+/** @brief Samples an eager or partially baked noise cube.
+ * @param prepared Noise endpoint.
+ * @param tap Four corners and interpolation weights.
+ * @return Interpolated signed value. */
+HS_HOT_INLINE inline float read_noise_tap(const Prepared &prepared,
+                                          const Pattern::SphereLutSample &tap) {
+  constexpr int n = Pattern::SphereLutView::FACE_STEPS;
+  const auto *p = prepared.cube.data + tap.offset;
+  if (p[0] == INT8_MIN || p[1] == INT8_MIN || p[n] == INT8_MIN ||
+      p[n + 1] == INT8_MIN)
+    fill_noise_tap(prepared, tap.offset);
+  return tap.sample_data(prepared.cube.data);
+}
+/** @brief Samples a cube whose noise texels are populated on demand.
+ * @param prepared Noise endpoint.
+ * @param v Admitted direction.
+ * @return Signed value. */
+inline float sample_partial_noise(const Prepared &prepared,
+                                  const Pattern::SphereDirection &v) {
+  return read_noise_tap(prepared, Pattern::prepare_sphere_lut_sample(v));
+}
+/** @brief Defers moving simplex cube evaluation until a visible tap requests it.
+ * @tparam Store Owner of the noise recipe and byte cube.
+ * @param owner Persistent endpoint storage.
+ * @param config Layer controls.
+ * @param clock Current phase.
+ * @return Prepared source borrowing the owner's storage. */
+template <class Store>
+const Prepared &prepare_visible(Store &owner, const Config &config,
+                                const State &clock) {
+  if (config.source != Pattern::SourceKind::NOISE ||
+      config.evaluation != Pattern::Evaluation::BAKED_CUBE || !config.enabled ||
+      (config.noise.speed == 0.f &&
+       ColorModulation::active(config.enabled, config.mechanic)) ||
+      config.noise.basis != math::NoiseBasis::SIMPLEX)
+    return owner.prepare(config, clock);
+  Config direct = config;
+  direct.evaluation = Pattern::Evaluation::DIRECT;
+  owner.prepare(direct, clock);
+  owner.reset();
+  auto &p = owner.prepared;
+  p.config = config;
+  owner.table.fill(INT8_MIN);
+  p.cube = {owner.table.data(), true};
+  p.evaluate = sample_partial_noise;
+  return p;
+}
+
 /** @brief Samples one admitted direction without reading mutable controls.
  * @param prepared Endpoint source.
  * @param direction Admitted unit coordinate.

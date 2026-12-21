@@ -472,8 +472,7 @@ public:
 
   /** @param p Local sphere direction.
    * @return Tangent velocity. */
-  HS_O3_FN HS_HOT_FLASH_MEMBER math::Vector
-  velocity(const math::Vector &p) const {
+  HS_HOT_ITCM_MEMBER math::Vector velocity(const math::Vector &p) const {
     math::Vector result = math::cross(p, math::Vector{0.0f, zonal_scale, 0.0f});
     if (wave.scale == 0.0f)
       return result;

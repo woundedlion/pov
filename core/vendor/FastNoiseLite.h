@@ -489,8 +489,8 @@ public:
 
   /// Generates one configured vector-noise sample without fractal policy.
   template <typename FNfloat>
-  HS_HOT_FLASH_MEMBER void GetVectorNoiseSingle(FNfloat &x, FNfloat &y,
-                                                FNfloat &z) const {
+  HS_HOT_ITCM_MEMBER void GetVectorNoiseSingle(FNfloat &x, FNfloat &y,
+                                               FNfloat &z) const {
     Arguments_must_be_floating_point_values<FNfloat>();
     DomainWarpSingle(x, y, z);
   }
@@ -1156,9 +1156,9 @@ private:
     float y0 = (float)(y - j);
     float z0 = (float)(z - k);
 
-    int xNSign = (int)(-1.0f - x0) | 1;
-    int yNSign = (int)(-1.0f - y0) | 1;
-    int zNSign = (int)(-1.0f - z0) | 1;
+    int xNSign = GradientResidualSign(x0);
+    int yNSign = GradientResidualSign(y0);
+    int zNSign = GradientResidualSign(z0);
 
     float ax0 = xNSign * -x0;
     float ay0 = yNSign * -y0;
@@ -2646,7 +2646,7 @@ private:
   }
 
   template <typename FNfloat>
-  HS_HOT_FLASH_MEMBER void SingleDomainWarpOpenSimplex2Gradient(
+  HS_HOT_ITCM_MEMBER void SingleDomainWarpOpenSimplex2Gradient(
       int seed, float warpAmp, float frequency, FNfloat x, FNfloat y, FNfloat z,
       FNfloat &xr, FNfloat &yr, FNfloat &zr, bool outGradOnly) const {
     x *= frequency;
@@ -2667,9 +2667,9 @@ private:
     float y0 = (float)y - j;
     float z0 = (float)z - k;
 
-    int xNSign = (int)(-x0 - 1.0f) | 1;
-    int yNSign = (int)(-y0 - 1.0f) | 1;
-    int zNSign = (int)(-z0 - 1.0f) | 1;
+    int xNSign = GradientResidualSign(x0);
+    int yNSign = GradientResidualSign(y0);
+    int zNSign = GradientResidualSign(z0);
 
     float ax0 = xNSign * -x0;
     float ay0 = yNSign * -y0;
@@ -2683,6 +2683,7 @@ private:
     vx = vy = vz = 0;
 
     float a = (0.6f - x0 * x0) - (y0 * y0 + z0 * z0);
+#pragma GCC unroll 2
     for (int l = 0; l < 2; l++) {
       if (a > 0) {
         float aaaa = (a * a) * (a * a);

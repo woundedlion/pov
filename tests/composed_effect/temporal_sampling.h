@@ -364,6 +364,116 @@ public:
   float scale() const { return params.get<"source">().cell_scale; }
 };
 
+/// Interpolation is bounded by the render clip and the two arm time seams.
+inline void test_elemental_circle_rows() {
+  constexpr int W = 288, H = 144;
+  using FX = ElementalCircle<W, H>;
+  const auto params = FX::preset(1).params;
+  const FX::ScreenRows rows(params, &params);
+  const Pixel sentinel(65535, 0, 0);
+  for (const auto &[lo, hi] :
+       std::array<std::pair<int, int>, 3>{{{0, W}, {17, 183}, {0, 35}}}) {
+    reset_globals();
+    StubEffect effect(W, H);
+    effect.set_margin(hi == 35 ? 4 : 0);
+    effect.set_clip(0, H, lo, hi);
+    Canvas canvas(effect);
+    std::fill_n(canvas.data(), W * H, sentinel);
+    const auto clip = canvas.clip().x_clip();
+    const auto value = [](int x) {
+      return static_cast<uint16_t>((x < W / 2 ? 200 : 30000) + 100 * x);
+    };
+    Scan::Shader::draw_column_times<W, H>(
+        canvas, [](int c) { return c; },
+        [&](int, int x) {
+          return [&, x](float, float) { return Pixel(value(x), 0, 0); };
+        },
+        rows);
+    int worst = 0;
+    for (int x = 0; x < W; ++x)
+      for (int y = 0; y < H; ++y)
+        worst = std::max(worst,
+                         std::abs(int(canvas(x, y).r) -
+                                  (clip.clipped(x) ? sentinel.r : value(x))));
+    HS_EXPECT_LE(worst, 1);
+  }
+  HS_EXPECT_GT(rows.column_stride(0), 1);
+  HS_EXPECT_EQ(rows.column_stride(H / 2), 1);
+  const FX::ScreenRows still(FX::preset(0).params);
+  HS_EXPECT_EQ(still.column_stride(0), 1);
+}
+
+/// On-demand noise taps reproduce the eager byte cube, including retained taps.
+inline void test_elemental_circle_cube() {
+  namespace M = Pullback::Modulation;
+  using FX = ElementalCircle<SMALL_W, SMALL_H>;
+  for (int i : {1, 2, 3}) {
+    const auto params = FX::preset(i).params;
+    for (const auto &config : {params.get<"modulate">().modulation,
+                               params.get<"modulate1">().modulation}) {
+      M::Resources<> full, partial;
+      auto clock = M::init(config);
+      clock.phase.phase_turns = 0.2375f;
+      full.prepare(config, clock);
+      const auto &lazy = M::prepare_visible(partial, config, clock);
+      HS_EXPECT_TRUE(lazy.evaluate == M::sample_partial_noise);
+      HS_EXPECT_EQ(partial.table.front(), INT8_MIN);
+      M::Prepared copy;
+      auto retained = partial.table;
+      M::retain(&lazy, copy, retained);
+      constexpr int n = Pattern::SphereLutView::FACE_STEPS;
+      for (int face = 0; face < 6; ++face)
+        for (int y = 0; y < n; y += 2)
+          for (int x = 0; x < n; x += 2)
+            M::fill_noise_tap(copy, (face * n + y) * n + x);
+      HS_EXPECT_EQ(partial.table.front(), INT8_MIN);
+      HS_EXPECT_TRUE(full.table == retained);
+    }
+  }
+}
+
+/// The specialized column follows the ordered engine for the authored bank and edits.
+inline void test_elemental_circle_columns() {
+  using FX = ElementalCircle<SMALL_W, SMALL_H>;
+  using Lut = math::TrigLUT<SMALL_W, SMALL_H>;
+  using Pipe = FX::RenderPipeline;
+  for (int i : {0, 1, 2, 3, 4}) {
+    reset_globals();
+    const ScopedTemporalSampling sampling(true);
+    FX effect;
+    effect.init();
+    auto params = FX::preset(i % 4).params;
+    if (i == 4)
+      params.get<"displace1">().direction = 0.2f;
+    ComposedFrameWhiteBox::set_params(effect, params);
+    draw_pinned_frame(effect, 0);
+    const auto previous = ComposedFrameWhiteBox::current_frame(effect);
+    draw_pinned_frame(effect, 1);
+    const auto &current = ComposedFrameWhiteBox::current_frame(effect);
+    const Pullback::FrameInterval interval(previous, current);
+    std::optional<FX::Frame> cache;
+    int worst = 0;
+    for (int x = 0; x < SMALL_W / 2; ++x) {
+      const float t = Spacetime::SamplingSurface<SMALL_W>::time(x);
+      FX::Frame reference(interval, t);
+      const auto basis = FX::rotation_basis(reference, x);
+      const auto stack = Pipe::bind_modulation_stack<FX>(reference);
+      const auto &frame = FX::prepare_interval_column(cache, interval, t);
+      const auto shader = FX::prepare_column_shader(frame, x);
+      for (int y = 0; y < SMALL_H; ++y) {
+        const auto actual = shader(Lut::sin_phi[y], Lut::cos_phi[y]);
+        const auto expected = Pipe::shade_rotated_column(
+            Lut::sin_phi[y], Lut::cos_phi[y], reference, basis, stack);
+        worst = std::max<int>(worst,
+                              max_channel_gap(actual.color * actual.alpha,
+                                              expected.color * expected.alpha));
+      }
+    }
+    HS_EXPECT_LE(worst, DOCUMENT_CHANNEL_TOLERANCE);
+    hs::clear_mock_time();
+  }
+}
+
 /// Circle blends two live presets at the authored rim and adopts the target.
 inline void test_elemental_circle_live_endpoints() {
   using FX = ElementalCircle<SMALL_W, SMALL_H>;

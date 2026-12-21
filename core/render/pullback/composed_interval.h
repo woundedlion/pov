@@ -284,6 +284,9 @@ public:
     });
   }
 
+  /** @return True when the interval uses the same parameter families throughout. */
+  bool constant_controls() const { return !varying_families; }
+
   /** @brief Samples the prepared interval, preserving both endpoints.
    * @param fraction Frame progress in [0, 1].
    * @return Interpolated context borrowing the endpoints and interval. */
