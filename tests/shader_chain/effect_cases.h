@@ -1150,7 +1150,7 @@ inline void test_shader_chain_departure_replay() {
   hs::clear_mock_time();
 }
 
-/** @brief Circle dither and antialiasing mix animated endpoints along the rim. */
+/** @brief Circle antialiasing blends animated endpoints across the configured rim width. */
 inline void test_shader_chain_circle() {
   reset_globals();
   const ScopedTemporalSampling instantaneous(false);
@@ -1159,13 +1159,11 @@ inline void test_shader_chain_circle() {
   spin_default_chain(chain);
   const auto start = chain.snapshot();
   using Kind = ShaderChainDeparture::Kind;
-  const auto render = [&](Kind kind, bool target, bool freeze, float dither = 0,
+  const auto render = [&](Kind kind, bool target, bool freeze,
                           float antialias = 0) {
     HS_EXPECT_EQ(chain.restore_snapshot(start),
                  ChainSnapshotRestoreResult::APPLIED);
     ShaderChainDeparture edge{.kind = kind,
-                              .seed = 385,
-                              .control = dither,
                               .antialias = antialias,
                               .duration = 8,
                               .freeze_outgoing = freeze,
@@ -1189,57 +1187,44 @@ inline void test_shader_chain_circle() {
   const auto from = render(Kind::LERP, false, false);
   const auto to = render(Kind::LERP, true, false);
   for (const bool freeze : {false, true}) {
-    for (const float dither : {0.0f, 1.0f}) {
-      for (const float antialias : {0.0f, 1.0f}) {
-        const auto circle =
-            render(Kind::CIRCLE, true, freeze, dither, antialias);
-        int changed = 0;
-        int dithered = 0;
-        int blended = 0;
-        int worst = 0;
-        for (int step = 0; step <= 8; ++step) {
-          const float radius = math::PI_F * math::ease_in_sin(step / 8.0f);
-          const float half_width =
-              dither * (math::PI_F / 16.0f) + antialias * (math::PI_F / 40.0f);
-          const float inner = cosf(std::max(0.0f, radius - half_width));
-          const float outer = cosf(std::min(math::PI_F, radius + half_width));
-          for (int y = 0; y < 20; ++y)
-            for (int x = 0; x < 96; ++x) {
-              const int pixel = y * 96 + x;
-              const int index = step * 96 * 20 + pixel;
-              const float z = math::pixel_to_vector<96, 20>(x, y).z;
-              const bool inside = z >= cosf(radius);
-              const auto &old = from[freeze ? pixel : index];
-              const auto &next = to[index];
-              const auto &actual = circle[index];
-              const bool fringe =
-                  step > 0 && step < 8 && z > outer && z < inner;
-              if (fringe) {
-                dithered += old != next && actual == (inside ? old : next);
-                if (actual != old && actual != next) {
-                  const auto between = [](uint16_t value, uint16_t a,
-                                          uint16_t b) {
-                    return value >= std::min(a, b) && value <= std::max(a, b);
-                  };
-                  HS_EXPECT_TRUE(between(actual.r, old.r, next.r) &&
-                                 between(actual.g, old.g, next.g) &&
-                                 between(actual.b, old.b, next.b));
-                  ++blended;
-                }
-              } else {
-                changed +=
-                    inside && step < 8 && max_channel_gap(old, next) > 1024;
-                const auto &expected =
-                    step == 8 || (step > 0 && inside) ? next : old;
-                worst = std::max<int>(worst, max_channel_gap(actual, expected));
-              }
+    int previous_blended = -1;
+    for (const float antialias : {0.0f, 1.0f, 16.0f}) {
+      const auto circle = render(Kind::CIRCLE, true, freeze, antialias);
+      int blended = 0;
+      int worst_endpoint = 0;
+      int worst_blend = 0;
+      for (int step = 0; step <= 8; ++step) {
+        const float radius = math::PI_F * math::ease_in_sin(step / 8.0f);
+        const float half_width = std::min(
+            {antialias * (math::PI_F / 40.0f), radius, math::PI_F - radius});
+        const float inner = cosf(radius - half_width);
+        const float outer = cosf(radius + half_width);
+        for (int y = 0; y < 20; ++y)
+          for (int x = 0; x < 96; ++x) {
+            const int pixel = y * 96 + x;
+            const int index = step * 96 * 20 + pixel;
+            const float z = math::pixel_to_vector<96, 20>(x, y).z;
+            const auto &old = from[freeze ? pixel : index];
+            const auto &next = to[index];
+            const auto &actual = circle[index];
+            if (step > 0 && step < 8 && z > outer && z < inner) {
+              const Pixel expected =
+                  old.lerp16(next, frac_to_q16((z - outer) / (inner - outer)));
+              worst_blend =
+                  std::max<int>(worst_blend, max_channel_gap(actual, expected));
+              blended += actual != old && actual != next;
+            } else {
+              const auto &expected =
+                  step == 8 || (step > 0 && z >= inner) ? next : old;
+              worst_endpoint = std::max<int>(worst_endpoint,
+                                             max_channel_gap(actual, expected));
             }
-        }
-        HS_EXPECT_GT(changed, 0);
-        HS_EXPECT_EQ(dithered > 0, dither > 0);
-        HS_EXPECT_EQ(blended > 0, antialias > 0);
-        HS_EXPECT_EQ(worst, 0);
+          }
       }
+      HS_EXPECT_GT(blended, previous_blended);
+      HS_EXPECT_EQ(worst_endpoint, 0);
+      HS_EXPECT_LE(worst_blend, 1);
+      previous_blended = blended;
     }
   }
   hs::clear_mock_time();

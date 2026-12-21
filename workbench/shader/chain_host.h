@@ -25,7 +25,6 @@
 #include "core/animation/preset_departure.h"
 #include "core/color/palette_cycler.h"
 #include "core/engine/engine.h"
-#include "core/math/scalar_noise.h"
 #include "core/render/pullback/interpreter.h"
 #include "core/render/spacetime/field.h"
 #include "core/render/spacetime.h"
@@ -76,10 +75,10 @@ struct ShaderChainColorMorphWrite {
 struct ShaderChainDeparture {
   /// Visual transform selected on the outgoing edge.
   enum class Kind { LERP, FADE, COLLAPSE, CRUMBLE, MELT, CIRCLE };
-  static constexpr float MAX_ANTIALIAS_WIDTH = 8.0f; ///< In canvas pixels.
-  Kind kind = Kind::LERP;                            ///< Sampled policy.
+  static constexpr float MAX_ANTIALIAS_WIDTH = 16.0f; ///< In canvas pixels.
+  Kind kind = Kind::LERP;                             ///< Sampled policy.
   uint32_t seed = 0;       ///< Stable hash of the edge endpoints.
-  float control = 0.0f;    ///< Crumble noise, Melt viscosity or Circle dither.
+  float control = 0.0f;    ///< Crumble noise or Melt viscosity.
   float antialias = 0.0f;  ///< Circle edge blend width in canvas pixels.
   uint16_t duration = 0;   ///< Timed edge length, or zero outside a preview.
   uint16_t evaluation = 0; ///< Zero primes the source.
@@ -1119,18 +1118,14 @@ private:
                         source.program.history_continuous();
     const float phase = departure.easing(
         static_cast<float>(departure.evaluation) / departure.duration);
-    constexpr float MAX_DITHER_HALF_WIDTH = math::PI_F / 16.0f;
     const float radius = math::PI_F * hs::clamp(phase, 0.0f, 1.0f);
-    const float dither = departure.control * MAX_DITHER_HALF_WIDTH;
-    const float antialias = departure.antialias * (math::PI_F / (2 * H));
-    const float width = dither + antialias;
+    const float angular_half_width =
+        departure.antialias * (math::PI_F / (2 * H));
     const float half_width =
-        std::min(width, std::min(radius, math::PI_F - radius));
+        std::min(angular_half_width, std::min(radius, math::PI_F - radius));
     const float inner = cosf(radius - half_width);
     const float outer = half_width > 0.0f ? cosf(radius + half_width) : inner;
     const float band = inner - outer;
-    const float blend_band = width > 0.0f ? band * (antialias / width) : 0.0f;
-    const float jitter_band = band - blend_band;
     const auto &old = source.resources->context.previous;
     const auto &previous = resources->context.previous;
     Scan::Shader::draw_column_times<W, H>(
@@ -1143,10 +1138,8 @@ private:
             source.program.prepare_column(from, old, fraction);
           return fraction;
         },
-        [&](float fraction, int x) {
-          const uint32_t column_seed =
-              departure.seed ^ static_cast<uint32_t>(x);
-          return [&, fraction, column_seed](const math::Vector &view) -> Pixel {
+        [&](float fraction, int) {
+          return [&, fraction](const math::Vector &view) -> Pixel {
             const auto incoming = [&] {
               const auto color =
                   temporal
@@ -1165,18 +1158,8 @@ private:
             if (view.z <= outer)
               return outgoing();
 
-            const uint32_t latitude = std::bit_cast<uint32_t>(view.y);
-            const float jitter =
-                jitter_band > 0.0f
-                    ? jitter_band * math::hash01(latitude, column_seed)
-                    : 0.0f;
-            const float distance = view.z - outer - jitter;
-            if (distance >= blend_band)
-              return incoming();
-            if (distance <= 0.0f)
-              return outgoing();
             return outgoing().lerp16(incoming(),
-                                     frac_to_q16(distance / blend_band));
+                                     frac_to_q16((view.z - outer) / band));
           };
         },
         math::TrigLUT<W, H>{});
@@ -1206,8 +1189,7 @@ private:
         next.evaluation > departure.evaluation;
     if (next.kind == Kind::CIRCLE) {
       if (!next.duration || !next.easing || next.evaluation > next.duration ||
-          !(next.control >= 0.0f && next.control <= 1.0f &&
-            next.antialias >= 0.0f &&
+          !(next.antialias >= 0.0f &&
             next.antialias <= ShaderChainDeparture::MAX_ANTIALIAS_WIDTH))
         return false;
       if (continuing)

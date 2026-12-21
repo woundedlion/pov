@@ -502,22 +502,17 @@ private:
         edge.antialias = static_cast<float>(pixels);
       }
     }
-    if (edge.polar() || circle) {
-      const auto control = value[circle                    ? "dither"
-                                 : edge.kind == Kind::MELT ? "viscosity"
-                                                           : "noise"];
-      if (circle && control.isUndefined())
-        return ParamSetResult::APPLIED;
+    if (edge.polar()) {
+      const auto control =
+          value[edge.kind == Kind::MELT ? "viscosity" : "noise"];
       if (!control.isNumber())
         return ParamSetResult::MALFORMED_PAYLOAD;
       const double amount = control.as<double>();
       if (!std::isfinite(amount))
         return ParamSetResult::NON_FINITE;
-      if (amount < 0.0 || amount > 1.0 ||
-          (edge.polar() &&
-           (edge.duration < 5 ||
-            edge.adopted !=
-                (edge.evaluation >= Segue::Preset::clear_step(edge.duration)))))
+      if (edge.duration < 5 || amount < 0.0 || amount > 1.0 ||
+          edge.adopted !=
+              (edge.evaluation >= Segue::Preset::clear_step(edge.duration)))
         return ParamSetResult::INADMISSIBLE;
       edge.control = static_cast<float>(amount);
     }

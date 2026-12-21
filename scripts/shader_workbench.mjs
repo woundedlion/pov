@@ -827,12 +827,10 @@ function departureIssue(edge) {
     if (segue !== edge.segue || !Number.isFinite(value) || value < 0 || value > 1)
       return { code: 'INVALID_POLAR_CONTROL', field, message: `${field} must be in [0, 1] and applies only to ${segue}.` };
   }
-  for (const [field, max] of [['dither', 1], ['antialias', 8]]) {
-    if (!Object.hasOwn(edge, field)) continue;
-    const value = edge[field];
-    if (edge.segue !== 'CIRCLE' || !Number.isFinite(value) || value < 0 || value > max)
-      return { code: 'INVALID_CIRCLE_CONTROL', field, message: `${field} must be in [0, ${max}] and applies only to Circle.` };
-  }
+  if (Object.hasOwn(edge, 'antialias') && (edge.segue !== 'CIRCLE' ||
+      !Number.isFinite(edge.antialias) || edge.antialias < 0 || edge.antialias > 16))
+    return { code: 'INVALID_CIRCLE_CONTROL', field: 'antialias',
+      message: 'Antialias width must be in [0, 16] pixels and applies only to Circle.' };
 }
 
 const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
@@ -870,7 +868,7 @@ const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
   array(bank.edges, '$.preset_bank.edges').forEach((edge, index) => {
     const path = `$.preset_bank.edges[${index}]`;
     guard(() => {
-      exactKeys(edge, ['from', 'to', 'path_policy', 'easing', 'duration', 'segue', 'freeze_outgoing', 'noise', 'viscosity', 'dither', 'antialias'],
+      exactKeys(edge, ['from', 'to', 'path_policy', 'easing', 'duration', 'segue', 'freeze_outgoing', 'noise', 'viscosity', 'antialias'],
         ['from', 'to', 'path_policy', 'easing', 'duration'], path);
       if (!presetIds.has(edge.from) || !presetIds.has(edge.to) || edge.from === edge.to)
         fail('semantic', 'INVALID_EDGE_ENDPOINT', path, 'A transition edge needs two distinct known presets.');
@@ -1285,7 +1283,7 @@ export const supportsPromotedTilingSolid = solid => !OVERSIZED_TILING_SOLIDS.inc
 const isSphericalRibbon = (operator) =>
   operator === KNOTWORK_OPERATOR || operator === 'sample.spherical-truchet.v1';
 
-/** Updates superseded field declarations and selections.
+/** Updates superseded field declarations, selections and preset edges.
  * @param {Object} document Decoded shader document.
  * @param {Object} catalog Current operator catalog.
  * @returns {Object} Document with current field declarations. */
@@ -1295,6 +1293,13 @@ export function migrateLegacyShaderDocument(document, catalog) {
     document = structuredClone(document);
     for (const preset of document.preset_bank.presets)
       if (typeof preset?.display_name === 'string') delete preset.display_name;
+  }
+  const edges = document?.preset_bank?.edges;
+  const hasCircleDither = (edge) => edge?.segue === 'CIRCLE' && Object.hasOwn(edge, 'dither');
+  if (Array.isArray(edges) && edges.some(hasCircleDither)) {
+    document = structuredClone(document);
+    for (const edge of document.preset_bank.edges)
+      if (hasCircleDither(edge)) delete edge.dither;
   }
   const declarations = document?.descriptor?.parameters;
   if (!Array.isArray(declarations) || !Array.isArray(document?.descriptor?.chain) ||
@@ -1740,7 +1745,7 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
   if (segue === 'CIRCLE') {
     return {
       ...sample, adopted: evaluation === edge.duration, easing: edge.easing, eased_progress: eased,
-      dither: edge.dither ?? 0, antialias: edge.antialias ?? 0,
+      antialias: edge.antialias ?? 0,
       opacity: 1, height_scale: 1, values: { ...(evaluation === 0 ? from : to) },
     };
   }
