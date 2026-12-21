@@ -628,6 +628,32 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(modeled[2].control_peaks_us["fixed_baseline"], 48_000)
         self.assertEqual(modeled[2].control_peaks_us["reference"], 54_900)
 
+    def test_default_gain_targets_backfill_workloads_above_the_floor(self) -> None:
+        cfg = lp.PipelineConfig(self.tmp)
+        workloads = [ls.SearchWorkload(str(i), f"effect{i}", anchor_peak_us=58_000 - 100 * i)
+                     for i in range(5)]
+        policy = lp._load_or_build_policy(cfg, tuple(w.effect for w in workloads), workloads)
+        protected, _ = lp._protected_search_inputs(cfg, policy, workloads, None, ["0", "1", "2"])
+        self.assertEqual(dict(protected.target_min_gains_us), {"3": 250, "4": 250})
+
+    def test_no_gain_target_skips_finalist_measurement(self) -> None:
+        hooks, counts = self._build_hooks()
+        cfg = self._full_config(self.tmp / "opt" / "no_gain")
+        protect = lp._protected_search_inputs
+
+        def floor_all(*args):
+            policy, workloads = protect(*args)
+            return replace(policy, target_min_gains_us={}), workloads
+
+        with mock.patch.object(lp, "_protected_search_inputs", side_effect=floor_all):
+            outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(outcome.status, "done")
+        self.assertEqual(counts["measure_total"], 0)
+        self.assertEqual(counts["qualify"], 0)
+        recommendation = json.loads(outcome.recommendation_path.read_bytes())
+        self.assertEqual(recommendation["status"], "retain_incumbent")
+        self.assertIn("no gain target remains", recommendation["reason"])
+
     def test_fixed_ledger_extends_a_subset_without_replacing_the_baseline(self) -> None:
         workloads = [
             ls.SearchWorkload("a", "ForkFest", anchor_peak_us=59_000),

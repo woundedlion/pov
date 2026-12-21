@@ -1549,7 +1549,12 @@ def _protected_search_inputs(
             if limit is not None:
                 limits[name] = limit
         updated.append(replace(wl, control_peaks_us=peaks, allowances_us=limits or wl.allowances_us))
-    targets = {wid: gain for wid, gain in policy.target_min_gains_us.items() if wid not in skipped}
+    if config.policy_path is None:
+        ranked = sorted((wl for wl in workloads if wl.workload_id not in skipped),
+                        key=lambda wl: float(wl.anchor_peak_us or 0.0), reverse=True)
+        targets = {wl.workload_id: max(1, int(round(config.min_gain_us))) for wl in ranked[:3]}
+    else:
+        targets = {wid: gain for wid, gain in policy.target_min_gains_us.items() if wid not in skipped}
     return replace(policy, allowances_us=allowances, target_min_gains_us=targets), updated
 
 
@@ -3114,6 +3119,7 @@ def _run_pipeline_pass(
 
     # Stage 6: device_select (checkpointed per finalist/workload capture + persistent ledger)
     measurer_id = "hook" if active_hooks.measure_workload_fn is not None else "profile_one_with_predecessor"
+    no_gain_target = not policy.target_min_gains_us
     if not config.dry_run:
         stage_inputs_unchanged(
             "device_select",
@@ -3308,7 +3314,7 @@ def _run_pipeline_pass(
         try:
             selection = lq.evaluate_device_shortlist(
                 policy,
-                verified_finalists,
+                () if no_gain_target else verified_finalists,
                 control_runs=control_runs,
                 capture_ledger=ledger,
                 measurement_provider=checkpointed_provider,
@@ -3348,6 +3354,8 @@ def _run_pipeline_pass(
                 for t in selection.trials
             ],
         }
+        if no_gain_target:
+            selection_payload["reason"] = "no gain target remains after applying workload floors"
         _atomic_write_json(state_dir / "selection_report.json", selection_payload)
         st6.update(
             {
@@ -3398,13 +3406,15 @@ def _run_pipeline_pass(
         winner_finalist = next((f for f in verified_finalists if f.candidate_id == winner_id), None)
 
         if winner_finalist is None or st6.get("retain_incumbent", True):
+            reason = ("no gain target remains after applying workload floors" if no_gain_target
+                      else "no shortlist finalist survived affected-workload screening")
             _atomic_write_json(
                 recommendation_path,
                 {
                     "status": "retain_incumbent",
                     "recommend": False,
                     "preserve_baseline": True,
-                    "reason": "no shortlist finalist survived affected-workload screening",
+                    "reason": reason,
                 },
             )
             st7.update({"status": "done", "decision_status": "retain_incumbent"})
