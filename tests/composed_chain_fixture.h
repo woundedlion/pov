@@ -213,6 +213,17 @@ void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
         state.noise.phase = noise.noise_time;
         state.noise.noise = *noise.noise;
       }
+    } else if (id == "sample.spherical-noise.v1") {
+      const auto &resource = own.resources.template get<"source">();
+      if constexpr (requires {
+                      resource.noise_time;
+                      resource.noise;
+                    }) {
+        auto &state = shader_chain_tests::state_as<In::Op::NoisePhaseState>(
+            program, index);
+        state.phase = resource.noise_time;
+        state.noise = *resource.noise;
+      }
     } else if (id == "sample.grid.v4" || id == "sample.twin-wave.v3") {
       const auto &resource = own.resources.template get<"source">();
       if constexpr (requires { resource.primary; }) {
