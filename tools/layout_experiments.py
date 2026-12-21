@@ -175,6 +175,24 @@ def _import(db, logs, compiler, effects, playlist, groups):
     stored = db.execute("SELECT placement FROM image WHERE hex=?", (image,)).fetchone()[0]
     require(encoded == stored, f"{image}: inconsistent placement")
     kind = "full" if len(logs) == 2 else "focused"
+    log_hashes = [proof["log_sha256"] for proof in hashes]
+    placeholders = ",".join("?" for _ in log_hashes)
+    existing = dict(db.execute(
+        f"SELECT log_sha256, evidence FROM capture WHERE log_sha256 IN ({placeholders})",
+        log_hashes,
+    ))
+    if existing:
+        require(len(existing) == len(logs) and len(set(existing.values())) == 1,
+                f"{logs}: partial match to an archived capture group")
+        group = next(iter(existing.values()))
+        size = db.execute("SELECT count(*) FROM capture WHERE evidence=?", (group,)).fetchone()[0]
+        require(size == len(logs), f"{logs}: partial match to an archived capture group")
+        db.executemany(
+            "UPDATE capture SET evidence=?, elf_sha256=?, map_sha256=? WHERE log_sha256=?",
+            ((evidence, proof["image"]["elf"], proof["image"]["map"], proof["log_sha256"])
+             for proof in hashes),
+        )
+        return False
     for log, (board, slots) in zip(logs, verified):
         _insert(db, log, kind, evidence, board, slots)
     return True

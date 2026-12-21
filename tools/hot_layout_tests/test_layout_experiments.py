@@ -143,6 +143,18 @@ class Experiments(unittest.TestCase):
             self.scan()
         self.assertEqual(self.audit.call_count, 2)
 
+    def test_roster_change_revalidates_and_reuses_archived_sweep(self):
+        for index in range(2):
+            self.write("pair", index)
+        expected = self.scan()["totals"]
+        with patch.object(experiments.hl, "roster", return_value=[*self.playlist, "C"]):
+            summary = self.scan()
+            self.assertEqual(summary["totals"], expected)
+            self.assertEqual(summary["reused"], 2)
+            self.assertEqual(self.audit.call_count, 2)
+            self.assertEqual(self.scan()["reused"], 2)
+            self.assertEqual(self.audit.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
