@@ -1800,7 +1800,6 @@ private:
   };
 
   struct ScanPackScratch {
-    uint8_t *join_indices = nullptr;
     float *seg_arcs = nullptr;
     int16_t *seg_az = nullptr;
     uint8_t *seg_turn = nullptr;
@@ -1817,26 +1816,18 @@ private:
                 const BranchRunHeader &dr, const uint8_t *hops,
                 uint16_t final_runs, uint8_t join_reserved, uint8_t *blk_ptr,
                 size_t &write_off, const ScanPackScratch &pack) const {
-    // Count and populate joined children in this block.
-    std::memset(pack.join_indices, 0xFFu,
-                std::max<size_t>(scan_join_limit, 1u));
-    uint8_t sorted_join_cnt = 0u;
-    for (uint16_t c = 0u; c < final_runs; ++c) {
-      const uint8_t old_c = scratch.run_order[c];
-      const auto &cr = scratch.runs[old_c];
-      if (cr.parent_run == old_r && !(cr.gen_flags & BRANCH_RUN_CONTINUATION) &&
-          sorted_join_cnt < scan_join_limit) {
-        pack.join_indices[sorted_join_cnt++] = static_cast<uint8_t>(c);
-      }
-    }
     auto *grp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
     auto *jents = reinterpret_cast<BranchJoinedEntry *>(
         blk_ptr + write_off + sizeof(BranchScanGroupRecord));
-    for (uint8_t j = 0u; j < join_reserved; ++j) {
-      jents[j].raw = (j < sorted_join_cnt)
-                         ? static_cast<uint16_t>(pack.join_indices[j])
-                         : uint16_t{0xFFFFu};
+    uint8_t join_count = 0u;
+    const uint8_t join_limit = std::min(join_reserved, scan_join_limit);
+    for (uint16_t c = 0u; c < final_runs && join_count < join_limit; ++c) {
+      const auto &cr = scratch.runs[scratch.run_order[c]];
+      if (cr.parent_run == old_r && !(cr.gen_flags & BRANCH_RUN_CONTINUATION))
+        jents[join_count++].raw = c;
     }
+    for (uint8_t j = join_count; j < join_reserved; ++j)
+      jents[j].raw = 0xFFFFu;
     write_off += detail::scan_group_bytes(join_reserved);
 
     // Identify mandatory member-end nodes and simplify collinear/linear spans.
@@ -1874,7 +1865,6 @@ private:
     std::memset(pack.seg_arcs, 0, BRANCH_PLOT_RUN_NODES * sizeof(float));
     std::memset(pack.seg_az, 0, BRANCH_PLOT_RUN_NODES * sizeof(int16_t));
     std::memset(pack.seg_turn, 0, BRANCH_PLOT_RUN_NODES);
-    std::memset(pack.node_lat, 0, BRANCH_PLOT_RUN_NODES * sizeof(int16_t));
 
     for (uint8_t k = 0u; k < sr.node_count; ++k) {
       const uint16_t ni = sr.first_node + k;
@@ -2282,8 +2272,6 @@ private:
     uint8_t *hops = scratch_arena_b.allocate_n<uint8_t>(BRANCH_PLOT_RUN_NODES);
     ScanPackScratch scan_pack{};
     if (is_scan) {
-      scan_pack.join_indices = scratch_arena_b.allocate_n<uint8_t>(
-          std::max<size_t>(scan_join_limit, 1u));
       scan_pack.seg_arcs =
           scratch_arena_b.allocate_n<float>(BRANCH_PLOT_RUN_NODES);
       scan_pack.seg_az =
