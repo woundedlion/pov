@@ -1086,6 +1086,26 @@ class LayoutPipelineTests(unittest.TestCase):
         rec = json.loads(second.recommendation_path.read_text(encoding="utf-8"))
         self.assertEqual(rec["qualification_source"], self.commit_sha)
 
+    def test_source_change_during_qualification_supersedes_recommendation(self) -> None:
+        state_dir = self.tmp / "opt" / "changed_during_qualification"
+        hooks, counts = self._build_hooks()
+        qualify = hooks.qualify_fn
+        assert qualify is not None
+
+        def qualify_then_change_source(*args):
+            evidence = qualify(*args)
+            self.tree_sha = "c" * 40
+            self.commit_sha = "d" * 40
+            return evidence
+
+        outcome = lp.run_pipeline(self._full_config(state_dir),
+                                  hooks=replace(hooks, qualify_fn=qualify_then_change_source),
+                                  stream=io.StringIO())
+        self.assertEqual(counts["qualify"], 1)
+        recommendation = json.loads(outcome.recommendation_path.read_bytes())
+        self.assertEqual(recommendation["status"], "superseded")
+        self.assertFalse(recommendation["recommend"])
+
     def test_dry_run_preserves_completed_hardware_stages_and_recommendation(self) -> None:
         state_dir = self.tmp / "opt" / "dry_after_done"
         hooks, counts = self._build_hooks()

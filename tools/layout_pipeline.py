@@ -3501,6 +3501,7 @@ def _run_pipeline_pass(
             roster=roster,
         )
         ledger = _load_capture_ledger(ledger_path)
+        qualification_tree, qualification_commit = git_fn(config.repo_root)
         decision = lq.verify_acceptance_challenge(
             challenge,
             build_meta=qual_art.build_meta,
@@ -3508,8 +3509,8 @@ def _run_pipeline_pass(
             roster=roster,
             capture_ledger=ledger,
             regression_report=reg_report,
-            current_source_tree=current_tree,
-            current_source_commit=current_commit,
+            current_source_tree=qualification_tree,
+            current_source_commit=qualification_commit,
             current_baseline_hex_sha256=build_audit.image_record.hex_sha256,
             segment_captures=qual_art.segment_captures,
             calibration_digests=calibration_digests,
