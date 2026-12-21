@@ -31,12 +31,12 @@ class BranchTrace(unittest.TestCase):
     60001002: f000 87fd  beq.w 60002000 <other>
     60001006: b109       cbz r1, 6000100c <fn+0xc>
     60001008: f000 fffa  bl 60002000 <other>
-    6000100c: 4770       bx lr
+    6000100c: 4770       bxeq lr
     6000100e: 4770       bx lr
     60002000: d1fe       bne.n 60002000 <other>
     60002002: 2801       cmp r0, #1
     60002004: e7fa       b.n 60002000 <other>
-    60002006: bd08       pop {r3, pc}
+    60002006: bd08       popne {r3, pc}
 """))
 
     def window(self, *words):
@@ -62,6 +62,16 @@ class BranchTrace(unittest.TestCase):
             [0x60002006, 0x6000100c, br.INDIRECT],
         ])
         self.assertEqual(w.excluded, 2)
+
+    def test_predicated_returns(self):
+        taken = self.window(0, 12, 2, 1, 1, 6, 2, 1, 0, 14, 2, 1)
+        self.assertEqual(taken.events(self.base).tolist(), [
+            [0x6000100c, 0x60002006, br.INDIRECT],
+            [0x60002006, 0x6000100e, br.INDIRECT],
+        ])
+        untaken = self.window(0, 12, 2, 1, 0, 14, 2, 1)
+        self.assertEqual(untaken.excluded, 2)
+        self.assertEqual(untaken.events(self.base).shape, (0, 3))
 
     def test_unobserved_target_and_end(self):
         w = self.window(0, 8, 4, 1, 0, 12, 2, 1)

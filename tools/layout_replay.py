@@ -240,7 +240,9 @@ def replay_python(
 CONDITIONAL, JUMP, CALL, INDIRECT = range(4)
 _MAX_BRANCH_EVENTS = 10_000_000
 _INSTRUCTION = re.compile(r"^\s*([0-9a-f]+):\s+([0-9a-f]{4})( [0-9a-f]{4})?\s+([\w.]+)\s+(.*)$")
-_CONDITIONAL = re.compile(r"b(eq|ne|cs|cc|hs|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|cbn?z")
+_COND = r"(?:eq|ne|cs|cc|hs|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)"
+_CONDITIONAL = re.compile(rf"b{_COND}|cbn?z")
+_INDIRECT = re.compile(rf"(bx|blx|tbh|tbb|pop|ldm(?:ia|db)?|ldr|mov){_COND}?")
 
 
 def _branch_sites(text):
@@ -257,12 +259,16 @@ def _branch_sites(text):
             kind = JUMP
         elif op == "bl":
             kind = CALL
-        elif (op in ("bx", "blx", "tbh", "tbb")
-              or (op in ("pop", "ldm", "ldmia", "ldmdb") and re.search(r"\bpc\b", operands))
-              or (op in ("ldr", "mov") and operands.startswith("pc,"))):
-            kind = INDIRECT
         else:
-            continue
+            indirect = _INDIRECT.fullmatch(op)
+            if not indirect:
+                continue
+            base_op = indirect[1]
+            if base_op in ("pop", "ldm", "ldmia", "ldmdb") and not re.search(r"\bpc\b", operands):
+                continue
+            if base_op in ("ldr", "mov") and not operands.startswith("pc,"):
+                continue
+            kind = INDIRECT
         target = 0
         if kind != INDIRECT:
             target = int(operands.split("<")[0].split(",")[-1].split()[0], 16)
