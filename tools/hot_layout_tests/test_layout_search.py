@@ -1013,6 +1013,29 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(floor["refills_above_floor"], 0)
         self.assertEqual(floor["recoverable_us"], 0)
 
+    def test_replay_uses_objective_for_control_allowance(self) -> None:
+        reference = {"a": [0x60010000, 32], "b": [0x60014000, 32], "c": [0x60018020, 32]}
+        conflict = {**reference, "c": [0x60018000, 32]}
+        runs = tuple(lr.ByteRun(s, 0, 32, 1, reference[s][0]) for s in "abcabc")
+        trace = _make_validated_trace("ForkFest", runs, anchor_us=45_000)
+        spec = {
+            "reference": reference,
+            "candidates": {"conflict": conflict},
+            "workloads": [{"workload_id": trace.workload_id, "trace": trace.to_dict()}],
+            "model": {
+                "replacement_policy": "lru",
+                "policy_measured": True,
+                "sequential_refill_cost_us": [1000, 1000],
+                "nonsequential_refill_cost_us": [1000, 1000],
+                "refill_cost_measured": True,
+            },
+        }
+        for options, rejected in (({}, []), ({"objective": "headroom_value"}, []),
+                                  ({"objective": "max_min"}, ["conflict"])):
+            with self.subTest(options=options):
+                ranking = self.replay({**spec, **options})["ranking"]
+                self.assertEqual(ranking["inadmissible_candidates"], rejected)
+
     def test_replay_rejects_unsupported_trace_and_warmup_inputs(self) -> None:
         replay_in = self.root / "replay.json"
         replay_out = self.root / "report.json"

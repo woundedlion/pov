@@ -564,7 +564,11 @@ def _cmd_replay(args: argparse.Namespace) -> int:
             lm.CandidateLayout(cand_id, evals, moved_bytes=moved_bytes)
         )
 
-    ranking = lm.rank_candidates(candidate_layouts, quarantined_workloads=quarantined)
+    ranking = lm.rank_candidates(
+        candidate_layouts,
+        quarantined_workloads=quarantined,
+        objective=spec.get("objective", "headroom_value"),
+    )
     _write_json(
         args.output,
         {
