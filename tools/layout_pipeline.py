@@ -3399,17 +3399,24 @@ def _run_pipeline_pass(
         winner_finalist = next((f for f in verified_finalists if f.candidate_id == winner_id), None)
 
         if winner_finalist is None or st6.get("retain_incumbent", True):
-            reason = ("no gain target remains after applying workload floors" if no_gain_target
-                      else "no shortlist finalist survived affected-workload screening")
-            _atomic_write_json(
-                recommendation_path,
-                {
-                    "status": "retain_incumbent",
-                    "recommend": False,
-                    "preserve_baseline": True,
-                    "reason": reason,
-                },
-            )
+            recommendation: dict[str, Any] = {
+                "status": "retain_incumbent",
+                "recommend": False,
+                "preserve_baseline": True,
+            }
+            if no_gain_target:
+                recommendation["reason"] = "no gain target remains after applying workload floors"
+            elif not shortlist_entries:
+                recommendation["reason"] = "search produced an empty shortlist"
+            elif not verified_finalists:
+                recommendation["reason"] = "no shortlist finalist passed relink verification"
+                recommendation["relink_reasons"] = {
+                    cid: record["reasons"] for cid, record in st5["relinked_finalists"].items()
+                }
+                recommendation["qualification_reasons"] = qualification["reasons"]
+            else:
+                recommendation["reason"] = "no shortlist finalist survived affected-workload screening"
+            _atomic_write_json(recommendation_path, recommendation)
             st7.update({"status": "done", "decision_status": "retain_incumbent"})
             checkpoint["status"] = "done"
             save_cp()

@@ -589,6 +589,19 @@ class LayoutPipelineTests(unittest.TestCase):
         protected, _ = lp._protected_search_inputs(cfg, policy, workloads, None, ["0", "1", "2"])
         self.assertEqual(dict(protected.target_min_gains_us), {"3": 250, "4": 250})
 
+    def test_failed_relinks_report_gate_reasons_before_screening(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "failed_relinks")
+        hooks, counts = self._build_hooks()
+        relink = hooks.relink_fn
+        hooks.relink_fn = lambda *args: replace(relink(*args), hot_layout_passed=False)
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(counts["measure_total"], 0)
+        recommendation = json.loads(outcome.recommendation_path.read_bytes())
+        self.assertIn("relink verification", recommendation["reason"])
+        self.assertEqual(set(recommendation["relink_reasons"]), set(counts["relink"]))
+        for reasons in recommendation["relink_reasons"].values():
+            self.assertIn("finalist failed hot-layout gate", reasons)
+
     def test_no_gain_target_skips_finalist_measurement(self) -> None:
         hooks, counts = self._build_hooks()
         cfg = self._full_config(self.tmp / "opt" / "no_gain")
