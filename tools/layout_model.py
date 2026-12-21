@@ -9,11 +9,15 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 import heapq
 import math
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAY_BYTES, CACHE_WAYS
 from layout_records import refill_cost_bounds
 from teensy_memory import MEMORY_MAP, region_for_address
+
+if TYPE_CHECKING:
+    from layout_records import TraceRecord
+    from layout_search import CompactTraceMeta
 
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
 QUALIFICATION_LIMIT_US = 60_000.0
@@ -1785,6 +1789,17 @@ def candidate_holds_across_assumptions(
 # ---------------------------------------------------------------------------
 # Trace classification, development falsification quarantine, and headroom ranking
 # ---------------------------------------------------------------------------
+def trace_device_validated(trace: TraceRecord | CompactTraceMeta) -> bool:
+    """Report whether the trace has matching device control flow and render output."""
+    return (
+        trace.device_validated
+        and trace.has_device_observation
+        and not trace.simulator_self_check_only
+        and trace.control_flow_matched
+        and trace.render_output_matched
+    )
+
+
 def classify_trace_evidence(
     evidence_level: str,
     *,

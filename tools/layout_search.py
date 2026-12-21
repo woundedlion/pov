@@ -2784,25 +2784,13 @@ def run_seeded_local_search(
             unknown_wls.append(wl)
             continue
         if wl.trace is not None:
-            is_valid = (
-                wl.trace.device_validated
-                and wl.trace.has_device_observation
-                and not wl.trace.simulator_self_check_only
-                and wl.trace.control_flow_matched
-                and wl.trace.render_output_matched
-            )
+            is_valid = lm.trace_device_validated(wl.trace)
             ev_level = wl.trace.evidence_level
             tr_src = wl.trace.trace_source
             has_wins = bool(wl.trace.windows)
         else:
             assert cmeta is not None
-            is_valid = (
-                cmeta.device_validated
-                and cmeta.has_device_observation
-                and not cmeta.simulator_self_check_only
-                and cmeta.control_flow_matched
-                and cmeta.render_output_matched
-            )
+            is_valid = lm.trace_device_validated(cmeta)
             ev_level = cmeta.evidence_level
             tr_src = cmeta.trace_source
             has_wins = bool(cmeta.windows)
@@ -3337,13 +3325,7 @@ def run_seeded_local_search(
                     touches_shared_line=touches_shared,
                 )
             else:
-                is_valid = (
-                    wl.trace.device_validated
-                    and wl.trace.has_device_observation
-                    and not wl.trace.simulator_self_check_only
-                    and wl.trace.control_flow_matched
-                    and wl.trace.render_output_matched
-                )
+                is_valid = lm.trace_device_validated(wl.trace)
                 cand_evals[wl.workload_id] = lm.WorkloadEvaluation(
                     evidence_level=wl.trace.evidence_level,
                     validated=is_valid,
@@ -4642,9 +4624,8 @@ def _physical_warmup(
         cache = trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
         meta = _ensure_compact_trace(wl.warmup_path, cache)
         windows = [w for w in meta.windows if w.frame == wl.warmup_frame]
-        if (len(windows) != 1 or not meta.device_validated or not meta.has_device_observation
-                or not meta.control_flow_matched or not meta.render_output_matched
-                or meta.simulator_self_check_only or meta.unknowns or wl.warmup_runs
+        if (len(windows) != 1 or not lm.trace_device_validated(meta)
+                or meta.unknowns or wl.warmup_runs
                 or lm.classify_trace_evidence(meta.evidence_level, trace_source=meta.trace_source,
                                               validated=True) != "ordered"):
             raise ValueError(f"{wl.workload_id}: invalid predecessor trace")
@@ -4849,25 +4830,13 @@ def verify_relinked_finalist(
             continue
 
         if wl.trace is not None:
-            is_valid = (
-                wl.trace.device_validated
-                and wl.trace.has_device_observation
-                and not wl.trace.simulator_self_check_only
-                and wl.trace.control_flow_matched
-                and wl.trace.render_output_matched
-            )
+            is_valid = lm.trace_device_validated(wl.trace)
             ev_level = wl.trace.evidence_level
             tr_src = wl.trace.trace_source
             has_wins = bool(wl.trace.windows)
         else:
             assert cmeta is not None
-            is_valid = (
-                cmeta.device_validated
-                and cmeta.has_device_observation
-                and not cmeta.simulator_self_check_only
-                and cmeta.control_flow_matched
-                and cmeta.render_output_matched
-            )
+            is_valid = lm.trace_device_validated(cmeta)
             ev_level = cmeta.evidence_level
             tr_src = cmeta.trace_source
             has_wins = bool(cmeta.windows)

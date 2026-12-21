@@ -1404,34 +1404,13 @@ def _is_valid_ordered_workload(
     if wl.trace_path is None or not wl.trace_path.is_file():
         return False
     cmeta = ls._ensure_compact_trace(wl.trace_path, compact_cache_dir)
-    if not cmeta.windows:
-        return False
-    is_valid = (
-        cmeta.device_validated
-        and cmeta.has_device_observation
-        and not cmeta.simulator_self_check_only
-        and cmeta.control_flow_matched
-        and cmeta.render_output_matched
-    )
-    eff = lm.classify_trace_evidence(
-        cmeta.evidence_level,
-        trace_source=cmeta.trace_source,
-        validated=is_valid,
-        prediction_falsified=False,
-    )
-    return eff == "ordered"
+    return _is_valid_ordered_trace(cmeta)
 
 
-def _is_valid_ordered_trace(trace: lr.TraceRecord | None) -> bool:
+def _is_valid_ordered_trace(trace: lr.TraceRecord | ls.CompactTraceMeta | None) -> bool:
     if trace is None or not trace.windows:
         return False
-    is_valid = (
-        trace.device_validated
-        and trace.has_device_observation
-        and not trace.simulator_self_check_only
-        and trace.control_flow_matched
-        and trace.render_output_matched
-    )
+    is_valid = lm.trace_device_validated(trace)
     eff = lm.classify_trace_evidence(
         trace.evidence_level,
         trace_source=trace.trace_source,

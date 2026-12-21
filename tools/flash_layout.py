@@ -427,13 +427,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     for wl in workloads:
         if wl.trace is None or not wl.trace.windows:
             continue
-        is_valid = (
-            wl.trace.device_validated
-            and wl.trace.has_device_observation
-            and not wl.trace.simulator_self_check_only
-            and wl.trace.control_flow_matched
-            and wl.trace.render_output_matched
-        )
+        is_valid = lm.trace_device_validated(wl.trace)
         eff = lm.classify_trace_evidence(
             wl.trace.evidence_level,
             trace_source=wl.trace.trace_source,
@@ -493,13 +487,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                     evidence_level="missing", validated=False
                 )
                 continue
-            is_valid = (
-                wl.trace.device_validated
-                and wl.trace.has_device_observation
-                and not wl.trace.simulator_self_check_only
-                and wl.trace.control_flow_matched
-                and wl.trace.render_output_matched
-            )
+            is_valid = lm.trace_device_validated(wl.trace)
             eff = lm.classify_trace_evidence(
                 wl.trace.evidence_level,
                 trace_source=wl.trace.trace_source,
