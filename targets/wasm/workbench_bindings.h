@@ -478,29 +478,46 @@ private:
     edge.hold = !value["hold"].isUndefined() && value["hold"].as<bool>();
     opacity = value["opacity"].as<float>();
     height = value["height_scale"].as<float>();
-    if (edge.kind == Kind::CIRCLE &&
-        (edge.adopted != (edge.evaluation == edge.duration) ||
-         opacity != 1.0f || height != 1.0f))
+    const bool circle = edge.kind == Kind::CIRCLE;
+    if (circle && (edge.adopted != (edge.evaluation == edge.duration) ||
+                   opacity != 1.0f || height != 1.0f))
       return ParamSetResult::INADMISSIBLE;
-    if ((edge.polar() || edge.kind == Kind::CIRCLE) &&
-        !value["easing"].isUndefined()) {
+    if ((edge.polar() || circle) && !value["easing"].isUndefined()) {
       if (!value["easing"].isString())
         return ParamSetResult::MALFORMED_PAYLOAD;
       edge.easing = decode_easing(value["easing"].as<std::string>());
       if (!edge.easing)
         return ParamSetResult::INADMISSIBLE;
     }
-    if (edge.polar()) {
-      const auto control =
-          value[edge.kind == Kind::MELT ? "viscosity" : "noise"];
+    if (circle) {
+      const auto width = value["antialias"];
+      if (!width.isUndefined()) {
+        if (!width.isNumber())
+          return ParamSetResult::MALFORMED_PAYLOAD;
+        const double pixels = width.as<double>();
+        if (!std::isfinite(pixels))
+          return ParamSetResult::NON_FINITE;
+        if (pixels < 0.0 || pixels > ShaderChainDeparture::MAX_ANTIALIAS_WIDTH)
+          return ParamSetResult::INADMISSIBLE;
+        edge.antialias = static_cast<float>(pixels);
+      }
+    }
+    if (edge.polar() || circle) {
+      const auto control = value[circle                    ? "dither"
+                                 : edge.kind == Kind::MELT ? "viscosity"
+                                                           : "noise"];
+      if (circle && control.isUndefined())
+        return ParamSetResult::APPLIED;
       if (!control.isNumber())
         return ParamSetResult::MALFORMED_PAYLOAD;
       const double amount = control.as<double>();
       if (!std::isfinite(amount))
         return ParamSetResult::NON_FINITE;
-      if (edge.duration < 5 || amount < 0.0 || amount > 1.0 ||
-          edge.adopted !=
-              (edge.evaluation >= Segue::Preset::clear_step(edge.duration)))
+      if (amount < 0.0 || amount > 1.0 ||
+          (edge.polar() &&
+           (edge.duration < 5 ||
+            edge.adopted !=
+                (edge.evaluation >= Segue::Preset::clear_step(edge.duration)))))
         return ParamSetResult::INADMISSIBLE;
       edge.control = static_cast<float>(amount);
     }

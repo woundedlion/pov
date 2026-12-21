@@ -1575,15 +1575,27 @@ test('circle primes the source then supplies intact target parameters for the ex
   Object.assign(edge, { segue: 'CIRCLE', duration: 80, easing: 'EASE_IN_SIN' });
   const sample = step => evaluateTransition(descriptor, bank, edge.from, edge.to, step, CATALOG);
   assert.deepEqual(sample(0).values, bank.presets[0].values);
+  assert.equal(sample(40).dither, 0);
+  assert.equal(sample(40).antialias, 0);
+  edge.dither = 0.4;
+  edge.antialias = 2.5;
+  const saved = compile(exportShaderDocumentJson(document)).preset_bank.edges[0];
+  assert.equal(saved.dither, 0.4);
+  assert.equal(saved.antialias, 2.5);
   for (const step of [1, 40, 79, 80]) {
     const frame = sample(step);
     assert.equal(frame.adopted, step === 80);
     assert.equal(frame.easing, edge.easing);
+    assert.equal(frame.dither, 0.4);
+    assert.equal(frame.antialias, 2.5);
     assert.equal(frame.opacity, 1);
     assert.equal(frame.height_scale, 1);
     assert.deepEqual(frame.values, bank.presets[1].values);
   }
   assert.ok(promotionDiagnostics(document, { catalog: CATALOG }).some(issue => issue.code === 'WORKBENCH_ONLY_SEGUE'));
+  edge.duration = 0;
+  assert.equal(Object.hasOwn(sample(0), 'dither'), false);
+  assert.equal(Object.hasOwn(sample(0), 'antialias'), false);
 });
 
 test('polar evaluation hands off on the clear step for live and frozen motion', () => {
@@ -1637,6 +1649,11 @@ test('invalid departure controls, easing and durations report their edge field',
   check({ easing: 'INVALID' }, 'easing');
   check({ viscosity: 0 }, 'viscosity');
   check({ segue: 'FADE', noise: 0 }, 'noise');
+  for (const [field, max] of [['dither', 1], ['antialias', 8]]) {
+    for (const value of [-0.01, max + 0.01, '1', null])
+      check({ segue: 'CIRCLE', [field]: value }, field);
+    check({ segue: 'FADE', [field]: 0 }, field);
+  }
   for (const freeze_outgoing of [0, 1, 'false', null]) check({ freeze_outgoing }, 'freeze_outgoing');
   check({ segue: 'SNAP', freeze_outgoing: false }, 'freeze_outgoing');
 });

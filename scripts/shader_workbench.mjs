@@ -827,6 +827,12 @@ function departureIssue(edge) {
     if (segue !== edge.segue || !Number.isFinite(value) || value < 0 || value > 1)
       return { code: 'INVALID_POLAR_CONTROL', field, message: `${field} must be in [0, 1] and applies only to ${segue}.` };
   }
+  for (const [field, max] of [['dither', 1], ['antialias', 8]]) {
+    if (!Object.hasOwn(edge, field)) continue;
+    const value = edge[field];
+    if (edge.segue !== 'CIRCLE' || !Number.isFinite(value) || value < 0 || value > max)
+      return { code: 'INVALID_CIRCLE_CONTROL', field, message: `${field} must be in [0, ${max}] and applies only to Circle.` };
+  }
 }
 
 const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
@@ -864,7 +870,7 @@ const validatePresetBank = (bank, parameters, pathPolicies, report, guard) => {
   array(bank.edges, '$.preset_bank.edges').forEach((edge, index) => {
     const path = `$.preset_bank.edges[${index}]`;
     guard(() => {
-      exactKeys(edge, ['from', 'to', 'path_policy', 'easing', 'duration', 'segue', 'freeze_outgoing', 'noise', 'viscosity'],
+      exactKeys(edge, ['from', 'to', 'path_policy', 'easing', 'duration', 'segue', 'freeze_outgoing', 'noise', 'viscosity', 'dither', 'antialias'],
         ['from', 'to', 'path_policy', 'easing', 'duration'], path);
       if (!presetIds.has(edge.from) || !presetIds.has(edge.to) || edge.from === edge.to)
         fail('semantic', 'INVALID_EDGE_ENDPOINT', path, 'A transition edge needs two distinct known presets.');
@@ -1734,6 +1740,7 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
   if (segue === 'CIRCLE') {
     return {
       ...sample, adopted: evaluation === edge.duration, easing: edge.easing, eased_progress: eased,
+      dither: edge.dither ?? 0, antialias: edge.antialias ?? 0,
       opacity: 1, height_scale: 1, values: { ...(evaluation === 0 ? from : to) },
     };
   }
