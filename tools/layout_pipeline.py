@@ -1995,6 +1995,441 @@ def run_pipeline(
         config = replace(config, from_stage=None, reset=False, rebuild=())
 
 
+def _auto_trace_workloads(
+    config: PipelineConfig,
+    build_audit: BuildAuditResult,
+    model: lr.ModelRecord,
+    state_dir: Path,
+    *,
+    hooks: PipelineHooks,
+    cache: lc.StageCache,
+    ledger_path: Path,
+    stage: dict[str, Any],
+    save_cp: Callable[[], None],
+    shipping_baseline_runs: Callable[[], list[lq.HardwareRun]],
+    out: Any,
+) -> tuple[list[ls.SearchWorkload], list[str]]:
+    """Capture or restore Stage 3 traces, validate them and record their floors."""
+    base_rec = build_audit.image_record
+    roster = tuple(base_rec.playlist)
+    target_effects = tuple(config.effects) if config.effects else roster
+    roster_idx = {eff: idx for idx, eff in enumerate(roster)}
+    peak_frames_by_effect: dict[str, tuple[int, ...]] = {}
+    if config.profile_path is not None:
+        peak_frames_by_effect = at.load_peak_frames_from_profile(
+            config.profile_path,
+            roster=roster,
+        )
+    cached_obs_path = state_dir / "device_observations.json"
+    rhash_key = cache.key(
+        "render_hashes",
+        {"hex": base_rec.hex_sha256, "code": lc.code_digest(RENDER_HASH_CODE)},
+    )
+    cached_rhash_obs: dict[str, Any] = dict(
+        (cache.get("render_hashes", rhash_key) or {}).get("observations", {})
+    )
+    device_obs_map = _merge_device_observations({}, cached_rhash_obs)
+    baseline_runs_s3: list[lq.HardwareRun] = []
+    if config.device_observations_path is not None:
+        device_obs_map = _merge_device_observations(
+            device_obs_map, _load_json(config.device_observations_path)
+        )
+    elif (
+        not config.dry_run
+        and hooks.trace_effect_fn is None
+        and (build_audit.image_dir / "firmware.hex").is_file()
+    ):
+        baseline_runs_s3 = shipping_baseline_runs()
+        if baseline_runs_s3:
+            s3_ledger = _load_capture_ledger(ledger_path)
+            for run in baseline_runs_s3:
+                s3_ledger.register_run(run)
+            _save_capture_ledger(ledger_path, s3_ledger)
+        hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs_s3)
+        device_obs_map = _merge_device_observations(device_obs_map, hw_obs)
+        for eff_name, pframes in hw_peaks.items():
+            peak_frames_by_effect.setdefault(eff_name, pframes)
+
+    slot_by_effect: dict[str, lq.SlotCapture] = {}
+    for run in baseline_runs_s3:
+        for sl in run.slots:
+            slot_by_effect[sl.effect] = sl
+
+    traced_effects: dict[str, dict[str, Any]] = dict(stage.get("traced_effects", {}))
+    stage["traced_effects"] = traced_effects
+    stage["total_effects"] = len(target_effects)
+    save_cp()
+
+    ref_placement = fl.incumbent_placement(build_audit.manifest)
+    active_policy = model.replacement_policy if model.policy_measured else "lru"
+    upper_cost = model.upper_refill_cost_us()
+    traces_dir = state_dir / "traces"
+    traces_dir.mkdir(parents=True, exist_ok=True)
+    manifest_for_workers = state_dir / "manifest.json"
+    if not manifest_for_workers.is_file():
+        _atomic_write_json(manifest_for_workers, build_audit.manifest)
+
+    trace_code = lc.code_digest(TRACE_CODE)
+    tracer_id = "hook" if hooks.trace_effect_fn is not None else "unicorn"
+    floor_key = lc.digest(
+        {
+            "schema": 2,
+            "policy": active_policy,
+            "upper_cost": upper_cost,
+            "manifest": base_rec.manifest_sha256,
+            "code": lc.code_digest(FLOOR_CODE),
+        }
+    )
+
+    def store_trace(eff: str, tkey: str, *, replace: bool = False) -> None:
+        meta = traced_effects[eff]
+        meta.update({"trace_key": tkey, "floor_key": floor_key})
+        save_cp()
+        cache.put(
+            "traces",
+            tkey,
+            {k: v for k, v in meta.items() if k != "trace_path"},
+            files={"trace.json.gz": Path(meta["trace_path"])},
+            replace=replace,
+        )
+
+    # Restore cached traces; collect effects that still need Unicorn tracing.
+    pending_traces: list[tuple[int, int, str, tuple[int, ...], str]] = []
+    for pos, eff in enumerate(target_effects, start=1):
+        slot_idx = roster_idx.get(eff, pos - 1)
+        frames = tuple(peak_frames_by_effect.get(eff, config.trace_frames))
+        tkey = cache.key(
+            "traces",
+            {
+                "hex": base_rec.hex_sha256,
+                "manifest": base_rec.manifest_sha256,
+                "effect": eff,
+                "slot": slot_idx,
+                "frames": list(frames),
+                "tracer": tracer_id,
+                "code": trace_code,
+            },
+        )
+        existing = traced_effects.get(eff)
+        existing_path = (
+            Path(existing["trace_path"])
+            if isinstance(existing, Mapping) and existing.get("trace_path")
+            else None
+        )
+        if (
+            isinstance(existing, Mapping)
+            and existing.get("completed")
+            and existing.get("trace_key") == tkey
+            and existing_path is not None
+            and existing_path.is_file()
+        ):
+            continue
+        cached_meta = cache.get("traces", tkey)
+        if cached_meta is None:
+            pending_traces.append((pos, slot_idx, eff, frames, tkey))
+            continue
+        trace_file = traces_dir / f"{eff}.json.gz"
+        shutil.copyfile(cache.entry_dir("traces", tkey) / "trace.json.gz", trace_file)
+        if cached_meta.get("floor_key") != floor_key:
+            cached_meta["floor"] = _trace_floor(
+                lr.TraceRecord.from_dict(at.read_trace_json(trace_file)),
+                ref_placement,
+                active_policy,
+                upper_cost,
+            )
+            cached_meta["floor_key"] = floor_key
+        traced_effects[eff] = {**cached_meta, "trace_path": str(trace_file)}
+        save_cp()
+        print(f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} cached", file=out)
+
+    # Run Unicorn tracing (parallel across CPU cores when workers > 1 and no custom hook).
+    if (
+        pending_traces
+        and hooks.trace_effect_fn is None
+        and config.workers > 1
+        and len(pending_traces) > 1
+    ):
+        elf_str = str(build_audit.image_dir / "firmware.elf")
+        man_str = str(manifest_for_workers)
+        with ProcessPoolExecutor(max_workers=config.workers) as pool:
+            fut_map = {
+                pool.submit(
+                    _trace_effect_worker,
+                    elf_str,
+                    man_str,
+                    eff,
+                    slot_idx,
+                    frames,
+                    str(traces_dir / f"{eff}.json.gz"),
+                    active_policy,
+                    upper_cost,
+                ): (pos, eff, tkey)
+                for pos, slot_idx, eff, frames, tkey in pending_traces
+            }
+            for fut in as_completed(fut_map):
+                pos, eff, tkey = fut_map[fut]
+                res_meta = fut.result()
+                traced_effects[eff] = {
+                    k: v for k, v in res_meta.items() if k != "effect"
+                }
+                store_trace(eff, tkey)
+                fl_m = res_meta["floor"]
+                print(
+                    f"[{pos}/{len(target_effects)}] {eff} frames={res_meta['traced_frames']} "
+                    f"wall={res_meta['wall_seconds']:.2f}s 2way={fl_m['two_way_refills']} "
+                    f"opt={fl_m['optimal_refills']} recov={fl_m['recoverable_us']:.1f}us",
+                    file=out,
+                )
+    else:
+        unicorn_tracer: at.UnicornPhantasmTracer | None = None
+        for pos, slot_idx, eff, frames, tkey in pending_traces:
+            if hooks.trace_effect_fn is not None:
+                raw_cap = hooks.trace_effect_fn(eff, slot_idx, build_audit, frames)
+            else:
+                if unicorn_tracer is None:
+                    unicorn_tracer = at.UnicornPhantasmTracer(
+                        build_audit.image_dir / "firmware.elf",
+                        build_audit.manifest,
+                    )
+                raw_cap = unicorn_tracer.trace_effect(eff, frames=frames)
+
+            if isinstance(raw_cap, at.UnicornTraceCapture):
+                trace_obj = raw_cap.trace
+                wall_s = float(raw_cap.wall_seconds)
+                rec_rhashes = {
+                    str(rec.frame): rec.render_hash
+                    for rec in raw_cap.frame_records
+                    if rec.render_hash is not None
+                }
+            else:
+                trace_obj = raw_cap
+                wall_s = 0.0
+                rec_rhashes = {}
+
+            wl_id = trace_obj.workload_id
+            trace_file = traces_dir / f"{eff}.json.gz"
+            at.write_trace_json(trace_file, trace_obj.to_dict())
+
+            fl_dict = _trace_floor(trace_obj, ref_placement, active_policy, upper_cost)
+            traced_effects[eff] = {
+                "completed": True,
+                "slot_index": slot_idx,
+                "workload_id": wl_id,
+                "trace_path": str(trace_file),
+                "traced_frames": list(frames),
+                "wall_seconds": round(wall_s, 3),
+                "render_hashes": rec_rhashes,
+                "validated": _is_valid_ordered_trace(trace_obj),
+                "floor": fl_dict,
+            }
+            store_trace(eff, tkey)
+            print(
+                f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} "
+                f"wall={wall_s:.2f}s 2way={fl_dict['two_way_refills']} "
+                f"opt={fl_dict['optimal_refills']} recov={fl_dict['recoverable_us']:.1f}us",
+                file=out,
+            )
+
+    # Automatic real Teensy 4.0 framebuffer render_hash validation (§4) when not dry-run.
+    if not config.dry_run and config.device_observations_path is None:
+        need_rhash: list[tuple[int, str, tuple[int, ...]]] = []
+        for pos, eff in enumerate(target_effects, start=1):
+            meta = traced_effects.get(eff, {})
+            if meta.get("validated"):
+                continue
+            wl_id = str(meta.get("workload_id") or f"{eff}:s0")
+            existing_obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
+            has_rhash = bool(
+                isinstance(existing_obs, Mapping)
+                and all(
+                    existing_obs.get("frames", {}).get(str(f), {}).get("render_hash")
+                    for f in meta["traced_frames"]
+                )
+            )
+            if not has_rhash:
+                slot_idx = int(meta.get("slot_index", roster_idx.get(eff, pos - 1)))
+                frames = tuple(int(f) for f in meta.get("traced_frames", config.trace_frames))
+                need_rhash.append((slot_idx, eff, frames))
+
+        if need_rhash and (
+            hooks.render_hash_fn is not None
+            or (
+                hooks.trace_effect_fn is None
+                and (build_audit.image_dir / "firmware.hex").is_file()
+            )
+        ):
+            if hooks.render_hash_fn is not None:
+                rhash_obs = hooks.render_hash_fn(
+                    config.repo_root,
+                    config.ports[0],
+                    build_audit.image_dir,
+                    state_dir / "render_hash_probe_build",
+                    need_rhash,
+                )
+            else:
+                rhash_obs = trh.capture_device_render_hashes(
+                    config.repo_root,
+                    port=config.ports[0],
+                    restore_image_dir=build_audit.image_dir,
+                    probe_build_dir=state_dir / "render_hash_probe_build",
+                    requests=need_rhash,
+                    stream=out,
+                )
+            device_obs_map = _merge_device_observations(device_obs_map, rhash_obs)
+            _atomic_write_json(cached_obs_path, device_obs_map)
+            cache.put(
+                "render_hashes",
+                rhash_key,
+                {"observations": _merge_device_observations(cached_rhash_obs, rhash_obs)},
+                replace=True,
+            )
+
+    # Finalize validation, floors.json, traces_index.json, and SearchWorkload list.
+    collected_workloads: list[ls.SearchWorkload] = []
+    index_entries: list[dict[str, Any]] = []
+    floors_out: dict[str, dict[str, Any]] = {}
+    skipped_below_floor: list[str] = []
+
+    for pos, eff in enumerate(target_effects, start=1):
+        meta = traced_effects[eff]
+        slot_idx = int(meta["slot_index"])
+        trace_file = Path(meta["trace_path"])
+        fl_dict = dict(meta.get("floor", {}))
+        sl_cap = slot_by_effect.get(eff)
+
+        # Fast path: trace was already certified against hardware render_hashes and cached.
+        if (
+            meta.get("validated")
+            and meta.get("workload_id")
+            and meta.get("traced_frames")
+            and (sl_cap is not None or meta.get("anchor_peak_us") is not None)
+        ):
+            wl_id = str(meta["workload_id"])
+            traced_set = {int(f) for f in meta["traced_frames"]}
+            trace_obj: lr.TraceRecord | None = None
+        else:
+            trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(trace_file))
+            wl_id = trace_obj.workload_id
+            traced_set = {w.frame for w in trace_obj.windows}
+            if not _is_valid_ordered_trace(trace_obj):
+                obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
+                if obs is not None:
+                    rec_rhashes_int = {
+                        int(k): str(v)
+                        for k, v in dict(meta.get("render_hashes", {})).items()
+                    }
+                    validated_res = at.validate_ordered_trace_against_device(
+                        trace_obj,
+                        obs,
+                        recorded_render_hashes=rec_rhashes_int or None,
+                    )
+                    trace_obj = validated_res.trace
+                    traced_set = {w.frame for w in trace_obj.windows}
+                    at.write_trace_json(trace_file, trace_obj.to_dict())
+                    now_valid = _is_valid_ordered_trace(trace_obj)
+                    win_anchors_tmp = [
+                        w.anchor_us for w in trace_obj.windows if w.anchor_us is not None
+                    ]
+                    traced_effects[eff] = {
+                        **dict(meta),
+                        "validated": now_valid,
+                        "traced_frames": sorted(traced_set),
+                        "validated_rhash_key": rhash_key if now_valid else None,
+                        "anchor_peak_us": (
+                            float(max(win_anchors_tmp))
+                            if win_anchors_tmp
+                            else meta.get("anchor_peak_us")
+                        ),
+                    }
+                    tkey_eff = str(meta.get("trace_key") or "")
+                    if now_valid and tkey_eff:
+                        store_trace(eff, tkey_eff, replace=True)
+                    else:
+                        save_cp()
+
+        floors_out[wl_id] = fl_dict
+        if float(fl_dict.get("recoverable_us", 0.0)) < config.min_gain_us:
+            skipped_below_floor.append(wl_id)
+
+        anchor_peak_us: float | None = None
+        untraced_peak_us: float | None = None
+        ctrl_peaks: dict[str, float] = {}
+        pred_name = "boot" if slot_idx == 0 else roster[slot_idx - 1]
+        if sl_cap is not None and sl_cap.frames_by_number:
+            pred_name = sl_cap.observed_predecessor
+            anchor_peak_us = float(max(sl_cap.frames_by_number.values()))
+            untraced_vals = [
+                v for fn, v in sl_cap.frames_by_number.items() if fn not in traced_set
+            ]
+            if untraced_vals:
+                untraced_peak_us = float(max(untraced_vals))
+            ctrl_peaks = {
+                "reference": anchor_peak_us,
+                "last_qualified": anchor_peak_us,
+            }
+        elif trace_obj is not None and trace_obj.windows:
+            win_anchors = [w.anchor_us for w in trace_obj.windows if w.anchor_us is not None]
+            if win_anchors:
+                anchor_peak_us = float(max(win_anchors))
+        elif meta.get("anchor_peak_us") is not None:
+            anchor_peak_us = float(meta["anchor_peak_us"])
+
+        obs = device_obs_map.get(wl_id) or device_obs_map.get(eff, {})
+        timings = (
+            {str(f): t for f, t in sl_cap.frames_by_number.items() if f >= 2}
+            if sl_cap else {
+                str(f): float(data["anchor_us"]) for f, data in obs.get("frames", {}).items()
+                if int(f) >= 2 and data.get("anchor_us") is not None
+            }
+        )
+        if not sl_cap and config.adaptive_coverage and timings:
+            pred_name = obs.get("predecessor", pred_name)
+            anchor_peak_us = max(timings.values())
+            untraced_peak_us = max((v for k, v in timings.items() if int(k) not in traced_set), default=None)
+        stage.setdefault("slots", {})[wl_id] = _coverage_slot(sl_cap) if sl_cap else {
+            "slot": slot_idx, "predecessor": pred_name, "timings": timings,
+            "observed": bool(obs.get("predecessor")), "setup_us": obs.get("setup_us"),
+            "incomplete": not obs.get("complete", False),
+        }
+        collected_workloads.append(
+            ls.SearchWorkload(
+                workload_id=wl_id,
+                effect=eff,
+                trace=None,
+                trace_path=trace_file,
+                anchor_peak_us=anchor_peak_us,
+                untraced_anchor_peak_us=untraced_peak_us,
+                control_peaks_us=ctrl_peaks,
+                predecessor=pred_name,
+            )
+        )
+        if trace_obj is not None:
+            del trace_obj
+        index_entries.append(
+            {
+                "workload_id": wl_id,
+                "effect": eff,
+                "trace_path": str(trace_file),
+                "predecessor": pred_name,
+                "live_frames": timings,
+                "certified_frames": sorted(traced_set) if traced_effects[eff].get("validated") else [],
+                "anchor_peak_us": anchor_peak_us,
+                "untraced_anchor_peak_us": untraced_peak_us,
+                "control_peaks_us": ctrl_peaks,
+            }
+        )
+
+    _atomic_write_json(state_dir / "traces_index.json", {"workloads": index_entries})
+    _atomic_write_json(
+        state_dir / "floors.json",
+        {
+            "floors": floors_out,
+            "skipped_below_floor_workloads": skipped_below_floor,
+        },
+    )
+    return collected_workloads, skipped_below_floor
+
+
 def _run_pipeline_pass(
     config: PipelineConfig,
     *,
@@ -2255,422 +2690,19 @@ def _run_pipeline_pass(
             )
         )
         if use_auto_trace:
-            target_effects = tuple(config.effects) if config.effects else roster
-            roster_idx = {eff: idx for idx, eff in enumerate(roster)}
-            peak_frames_by_effect: dict[str, tuple[int, ...]] = {}
-            if config.profile_path is not None:
-                peak_frames_by_effect = at.load_peak_frames_from_profile(
-                    config.profile_path,
-                    roster=roster,
-                )
-            cached_obs_path = state_dir / "device_observations.json"
-            rhash_key = cache.key(
-                "render_hashes",
-                {"hex": base_rec.hex_sha256, "code": lc.code_digest(RENDER_HASH_CODE)},
+            workloads, skipped_below_floor = _auto_trace_workloads(
+                config,
+                build_audit,
+                model,
+                state_dir,
+                hooks=active_hooks,
+                cache=cache,
+                ledger_path=ledger_path,
+                stage=st3,
+                save_cp=save_cp,
+                shipping_baseline_runs=shipping_baseline_runs,
+                out=out,
             )
-            cached_rhash_obs: dict[str, Any] = dict(
-                (cache.get("render_hashes", rhash_key) or {}).get("observations", {})
-            )
-            device_obs_map = _merge_device_observations({}, cached_rhash_obs)
-            baseline_runs_s3: list[lq.HardwareRun] = []
-            if config.device_observations_path is not None:
-                device_obs_map = _merge_device_observations(
-                    device_obs_map, _load_json(config.device_observations_path)
-                )
-            elif (
-                not config.dry_run
-                and active_hooks.trace_effect_fn is None
-                and (build_audit.image_dir / "firmware.hex").is_file()
-            ):
-                baseline_runs_s3 = shipping_baseline_runs()
-                if baseline_runs_s3:
-                    s3_ledger = _load_capture_ledger(ledger_path)
-                    for run in baseline_runs_s3:
-                        s3_ledger.register_run(run)
-                    _save_capture_ledger(ledger_path, s3_ledger)
-                hw_obs, hw_peaks = _observations_and_peaks_from_runs(baseline_runs_s3)
-                device_obs_map = _merge_device_observations(device_obs_map, hw_obs)
-                for eff_name, pframes in hw_peaks.items():
-                    peak_frames_by_effect.setdefault(eff_name, pframes)
-
-            slot_by_effect: dict[str, lq.SlotCapture] = {}
-            for run in baseline_runs_s3:
-                for sl in run.slots:
-                    slot_by_effect[sl.effect] = sl
-
-            traced_effects: dict[str, dict[str, Any]] = dict(st3.get("traced_effects", {}))
-            st3["traced_effects"] = traced_effects
-            st3["total_effects"] = len(target_effects)
-            save_cp()
-
-            ref_placement = fl.incumbent_placement(build_audit.manifest)
-            active_policy = model.replacement_policy if model.policy_measured else "lru"
-            upper_cost = model.upper_refill_cost_us()
-            traces_dir = state_dir / "traces"
-            traces_dir.mkdir(parents=True, exist_ok=True)
-            manifest_for_workers = state_dir / "manifest.json"
-            if not manifest_for_workers.is_file():
-                _atomic_write_json(manifest_for_workers, build_audit.manifest)
-
-            trace_code = lc.code_digest(TRACE_CODE)
-            tracer_id = "hook" if active_hooks.trace_effect_fn is not None else "unicorn"
-            floor_key = lc.digest(
-                {
-                    "schema": 2,
-                    "policy": active_policy,
-                    "upper_cost": upper_cost,
-                    "manifest": base_rec.manifest_sha256,
-                    "code": lc.code_digest(FLOOR_CODE),
-                }
-            )
-
-            def store_trace(eff: str, tkey: str, *, replace: bool = False) -> None:
-                meta = traced_effects[eff]
-                meta.update({"trace_key": tkey, "floor_key": floor_key})
-                save_cp()
-                cache.put(
-                    "traces",
-                    tkey,
-                    {k: v for k, v in meta.items() if k != "trace_path"},
-                    files={"trace.json.gz": Path(meta["trace_path"])},
-                    replace=replace,
-                )
-
-            # Restore cached traces; collect effects that still need Unicorn tracing.
-            pending_traces: list[tuple[int, int, str, tuple[int, ...], str]] = []
-            for pos, eff in enumerate(target_effects, start=1):
-                slot_idx = roster_idx.get(eff, pos - 1)
-                frames = tuple(peak_frames_by_effect.get(eff, config.trace_frames))
-                tkey = cache.key(
-                    "traces",
-                    {
-                        "hex": base_rec.hex_sha256,
-                        "manifest": base_rec.manifest_sha256,
-                        "effect": eff,
-                        "slot": slot_idx,
-                        "frames": list(frames),
-                        "tracer": tracer_id,
-                        "code": trace_code,
-                    },
-                )
-                existing = traced_effects.get(eff)
-                existing_path = (
-                    Path(existing["trace_path"])
-                    if isinstance(existing, Mapping) and existing.get("trace_path")
-                    else None
-                )
-                if (
-                    isinstance(existing, Mapping)
-                    and existing.get("completed")
-                    and existing.get("trace_key") == tkey
-                    and existing_path is not None
-                    and existing_path.is_file()
-                ):
-                    continue
-                cached_meta = cache.get("traces", tkey)
-                if cached_meta is None:
-                    pending_traces.append((pos, slot_idx, eff, frames, tkey))
-                    continue
-                trace_file = traces_dir / f"{eff}.json.gz"
-                shutil.copyfile(cache.entry_dir("traces", tkey) / "trace.json.gz", trace_file)
-                if cached_meta.get("floor_key") != floor_key:
-                    cached_meta["floor"] = _trace_floor(
-                        lr.TraceRecord.from_dict(at.read_trace_json(trace_file)),
-                        ref_placement,
-                        active_policy,
-                        upper_cost,
-                    )
-                    cached_meta["floor_key"] = floor_key
-                traced_effects[eff] = {**cached_meta, "trace_path": str(trace_file)}
-                save_cp()
-                print(f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} cached", file=out)
-
-            # Run Unicorn tracing (parallel across CPU cores when workers > 1 and no custom hook).
-            if (
-                pending_traces
-                and active_hooks.trace_effect_fn is None
-                and config.workers > 1
-                and len(pending_traces) > 1
-            ):
-                elf_str = str(build_audit.image_dir / "firmware.elf")
-                man_str = str(manifest_for_workers)
-                with ProcessPoolExecutor(max_workers=config.workers) as pool:
-                    fut_map = {
-                        pool.submit(
-                            _trace_effect_worker,
-                            elf_str,
-                            man_str,
-                            eff,
-                            slot_idx,
-                            frames,
-                            str(traces_dir / f"{eff}.json.gz"),
-                            active_policy,
-                            upper_cost,
-                        ): (pos, eff, tkey)
-                        for pos, slot_idx, eff, frames, tkey in pending_traces
-                    }
-                    for fut in as_completed(fut_map):
-                        pos, eff, tkey = fut_map[fut]
-                        res_meta = fut.result()
-                        traced_effects[eff] = {
-                            k: v for k, v in res_meta.items() if k != "effect"
-                        }
-                        store_trace(eff, tkey)
-                        fl_m = res_meta["floor"]
-                        print(
-                            f"[{pos}/{len(target_effects)}] {eff} frames={res_meta['traced_frames']} "
-                            f"wall={res_meta['wall_seconds']:.2f}s 2way={fl_m['two_way_refills']} "
-                            f"opt={fl_m['optimal_refills']} recov={fl_m['recoverable_us']:.1f}us",
-                            file=out,
-                        )
-            else:
-                unicorn_tracer: at.UnicornPhantasmTracer | None = None
-                for pos, slot_idx, eff, frames, tkey in pending_traces:
-                    if active_hooks.trace_effect_fn is not None:
-                        raw_cap = active_hooks.trace_effect_fn(eff, slot_idx, build_audit, frames)
-                    else:
-                        if unicorn_tracer is None:
-                            unicorn_tracer = at.UnicornPhantasmTracer(
-                                build_audit.image_dir / "firmware.elf",
-                                build_audit.manifest,
-                            )
-                        raw_cap = unicorn_tracer.trace_effect(eff, frames=frames)
-
-                    if isinstance(raw_cap, at.UnicornTraceCapture):
-                        trace_obj = raw_cap.trace
-                        wall_s = float(raw_cap.wall_seconds)
-                        rec_rhashes = {
-                            str(rec.frame): rec.render_hash
-                            for rec in raw_cap.frame_records
-                            if rec.render_hash is not None
-                        }
-                    else:
-                        trace_obj = raw_cap
-                        wall_s = 0.0
-                        rec_rhashes = {}
-
-                    wl_id = trace_obj.workload_id
-                    trace_file = traces_dir / f"{eff}.json.gz"
-                    at.write_trace_json(trace_file, trace_obj.to_dict())
-
-                    fl_dict = _trace_floor(trace_obj, ref_placement, active_policy, upper_cost)
-                    traced_effects[eff] = {
-                        "completed": True,
-                        "slot_index": slot_idx,
-                        "workload_id": wl_id,
-                        "trace_path": str(trace_file),
-                        "traced_frames": list(frames),
-                        "wall_seconds": round(wall_s, 3),
-                        "render_hashes": rec_rhashes,
-                        "validated": _is_valid_ordered_trace(trace_obj),
-                        "floor": fl_dict,
-                    }
-                    store_trace(eff, tkey)
-                    print(
-                        f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} "
-                        f"wall={wall_s:.2f}s 2way={fl_dict['two_way_refills']} "
-                        f"opt={fl_dict['optimal_refills']} recov={fl_dict['recoverable_us']:.1f}us",
-                        file=out,
-                    )
-
-            # Automatic real Teensy 4.0 framebuffer render_hash validation (§4) when not dry-run.
-            if not config.dry_run and config.device_observations_path is None:
-                need_rhash: list[tuple[int, str, tuple[int, ...]]] = []
-                for pos, eff in enumerate(target_effects, start=1):
-                    meta = traced_effects.get(eff, {})
-                    if meta.get("validated"):
-                        continue
-                    wl_id = str(meta.get("workload_id") or f"{eff}:s0")
-                    existing_obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
-                    has_rhash = bool(
-                        isinstance(existing_obs, Mapping)
-                        and all(
-                            existing_obs.get("frames", {}).get(str(f), {}).get("render_hash")
-                            for f in meta["traced_frames"]
-                        )
-                    )
-                    if not has_rhash:
-                        slot_idx = int(meta.get("slot_index", roster_idx.get(eff, pos - 1)))
-                        frames = tuple(int(f) for f in meta.get("traced_frames", config.trace_frames))
-                        need_rhash.append((slot_idx, eff, frames))
-
-                if need_rhash and (
-                    active_hooks.render_hash_fn is not None
-                    or (
-                        active_hooks.trace_effect_fn is None
-                        and (build_audit.image_dir / "firmware.hex").is_file()
-                    )
-                ):
-                    if active_hooks.render_hash_fn is not None:
-                        rhash_obs = active_hooks.render_hash_fn(
-                            config.repo_root,
-                            config.ports[0],
-                            build_audit.image_dir,
-                            state_dir / "render_hash_probe_build",
-                            need_rhash,
-                        )
-                    else:
-                        rhash_obs = trh.capture_device_render_hashes(
-                            config.repo_root,
-                            port=config.ports[0],
-                            restore_image_dir=build_audit.image_dir,
-                            probe_build_dir=state_dir / "render_hash_probe_build",
-                            requests=need_rhash,
-                            stream=out,
-                        )
-                    device_obs_map = _merge_device_observations(device_obs_map, rhash_obs)
-                    _atomic_write_json(cached_obs_path, device_obs_map)
-                    cache.put(
-                        "render_hashes",
-                        rhash_key,
-                        {"observations": _merge_device_observations(cached_rhash_obs, rhash_obs)},
-                        replace=True,
-                    )
-
-            # Finalize validation, floors.json, traces_index.json, and SearchWorkload list.
-            collected_workloads: list[ls.SearchWorkload] = []
-            index_entries: list[dict[str, Any]] = []
-            floors_out: dict[str, dict[str, Any]] = {}
-            skipped_below_floor: list[str] = []
-
-            for pos, eff in enumerate(target_effects, start=1):
-                meta = traced_effects[eff]
-                slot_idx = int(meta["slot_index"])
-                trace_file = Path(meta["trace_path"])
-                fl_dict = dict(meta.get("floor", {}))
-                sl_cap = slot_by_effect.get(eff)
-
-                # Fast path: trace was already certified against hardware render_hashes and cached.
-                if (
-                    meta.get("validated")
-                    and meta.get("workload_id")
-                    and meta.get("traced_frames")
-                    and (sl_cap is not None or meta.get("anchor_peak_us") is not None)
-                ):
-                    wl_id = str(meta["workload_id"])
-                    traced_set = {int(f) for f in meta["traced_frames"]}
-                    trace_obj: lr.TraceRecord | None = None
-                else:
-                    trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(trace_file))
-                    wl_id = trace_obj.workload_id
-                    traced_set = {w.frame for w in trace_obj.windows}
-                    if not _is_valid_ordered_trace(trace_obj):
-                        obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
-                        if obs is not None:
-                            rec_rhashes_int = {
-                                int(k): str(v)
-                                for k, v in dict(meta.get("render_hashes", {})).items()
-                            }
-                            validated_res = at.validate_ordered_trace_against_device(
-                                trace_obj,
-                                obs,
-                                recorded_render_hashes=rec_rhashes_int or None,
-                            )
-                            trace_obj = validated_res.trace
-                            traced_set = {w.frame for w in trace_obj.windows}
-                            at.write_trace_json(trace_file, trace_obj.to_dict())
-                            now_valid = _is_valid_ordered_trace(trace_obj)
-                            win_anchors_tmp = [
-                                w.anchor_us for w in trace_obj.windows if w.anchor_us is not None
-                            ]
-                            traced_effects[eff] = {
-                                **dict(meta),
-                                "validated": now_valid,
-                                "traced_frames": sorted(traced_set),
-                                "validated_rhash_key": rhash_key if now_valid else None,
-                                "anchor_peak_us": (
-                                    float(max(win_anchors_tmp))
-                                    if win_anchors_tmp
-                                    else meta.get("anchor_peak_us")
-                                ),
-                            }
-                            tkey_eff = str(meta.get("trace_key") or "")
-                            if now_valid and tkey_eff:
-                                store_trace(eff, tkey_eff, replace=True)
-                            else:
-                                save_cp()
-
-                floors_out[wl_id] = fl_dict
-                if float(fl_dict.get("recoverable_us", 0.0)) < config.min_gain_us:
-                    skipped_below_floor.append(wl_id)
-
-                anchor_peak_us: float | None = None
-                untraced_peak_us: float | None = None
-                ctrl_peaks: dict[str, float] = {}
-                pred_name = "boot" if slot_idx == 0 else roster[slot_idx - 1]
-                if sl_cap is not None and sl_cap.frames_by_number:
-                    pred_name = sl_cap.observed_predecessor
-                    anchor_peak_us = float(max(sl_cap.frames_by_number.values()))
-                    untraced_vals = [
-                        v for fn, v in sl_cap.frames_by_number.items() if fn not in traced_set
-                    ]
-                    if untraced_vals:
-                        untraced_peak_us = float(max(untraced_vals))
-                    ctrl_peaks = {
-                        "reference": anchor_peak_us,
-                        "last_qualified": anchor_peak_us,
-                    }
-                elif trace_obj is not None and trace_obj.windows:
-                    win_anchors = [w.anchor_us for w in trace_obj.windows if w.anchor_us is not None]
-                    if win_anchors:
-                        anchor_peak_us = float(max(win_anchors))
-                elif meta.get("anchor_peak_us") is not None:
-                    anchor_peak_us = float(meta["anchor_peak_us"])
-
-                obs = device_obs_map.get(wl_id) or device_obs_map.get(eff, {})
-                timings = (
-                    {str(f): t for f, t in sl_cap.frames_by_number.items() if f >= 2}
-                    if sl_cap else {
-                        str(f): float(data["anchor_us"]) for f, data in obs.get("frames", {}).items()
-                        if int(f) >= 2 and data.get("anchor_us") is not None
-                    }
-                )
-                if not sl_cap and config.adaptive_coverage and timings:
-                    pred_name = obs.get("predecessor", pred_name)
-                    anchor_peak_us = max(timings.values())
-                    untraced_peak_us = max((v for k, v in timings.items() if int(k) not in traced_set), default=None)
-                st3.setdefault("slots", {})[wl_id] = _coverage_slot(sl_cap) if sl_cap else {
-                    "slot": slot_idx, "predecessor": pred_name, "timings": timings,
-                    "observed": bool(obs.get("predecessor")), "setup_us": obs.get("setup_us"),
-                    "incomplete": not obs.get("complete", False),
-                }
-                collected_workloads.append(
-                    ls.SearchWorkload(
-                        workload_id=wl_id,
-                        effect=eff,
-                        trace=None,
-                        trace_path=trace_file,
-                        anchor_peak_us=anchor_peak_us,
-                        untraced_anchor_peak_us=untraced_peak_us,
-                        control_peaks_us=ctrl_peaks,
-                        predecessor=pred_name,
-                    )
-                )
-                if trace_obj is not None:
-                    del trace_obj
-                index_entries.append(
-                    {
-                        "workload_id": wl_id,
-                        "effect": eff,
-                        "trace_path": str(trace_file),
-                        "predecessor": pred_name,
-                        "live_frames": timings,
-                        "certified_frames": sorted(traced_set) if traced_effects[eff].get("validated") else [],
-                        "anchor_peak_us": anchor_peak_us,
-                        "untraced_anchor_peak_us": untraced_peak_us,
-                        "control_peaks_us": ctrl_peaks,
-                    }
-                )
-
-            _atomic_write_json(state_dir / "traces_index.json", {"workloads": index_entries})
-            _atomic_write_json(
-                state_dir / "floors.json",
-                {
-                    "floors": floors_out,
-                    "skipped_below_floor_workloads": skipped_below_floor,
-                },
-            )
-            workloads = collected_workloads
 
         compact_traces_dir = cache.root / "compact_traces"
         valid_workloads = [
