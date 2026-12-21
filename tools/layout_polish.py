@@ -262,7 +262,52 @@ class _Capacity:
                         colors[name] = color
                         break
             self.adjust({name: colors[name]}, -1)
-        return all(min(row) >= 0 for row in self.free)
+        if all(min(row) >= 0 for row in self.free):
+            return True
+        return self._redistribute(colors, rng)
+
+    def _redistribute(self, colors, rng):
+        """Allow intermediate overlaps when no single relocation fits outright."""
+        for _ in range(16):
+            order = sorted(colors)
+            rng.shuffle(order)
+            order.sort(key=lambda n: (len(self.groups[n]), -self.length[n]))
+            for name in order:
+                old = colors[name]
+                turns, length = divmod(self.length[name], CACHE_SETS)
+                # Only the partial revolution changes occupancy on a move.
+                if not any(row[(old + i) % CACHE_SETS] < 0 for row in self.groups[name]
+                           for i in range(length)):
+                    continue
+                self.adjust({name: old}, 1)
+                colors[name] = self._least_overflow(name, turns, length, rng)
+                self.adjust({name: colors[name]}, -1)
+            if all(min(row) >= 0 for row in self.free):
+                return True
+        return False
+
+    def _least_overflow(self, name, turns, length, rng):
+        """Slide the footprint around the ring, minimizing gate overflow before zone overflow."""
+        zone, *gates = self.groups[name]
+        costs = [max(0, turns + 1 - free) for free in zone]
+        # One excess gate line outweighs the largest possible zone cost.
+        weight = 1 + length * max(costs)
+        for gate in gates:
+            for i, free in enumerate(gate):
+                if free <= turns:
+                    costs[i] += weight * (turns + 1 - free)
+        score = best = sum(costs[:length])
+        choices = [0]
+        for start in range(1, CACHE_SETS):
+            score += costs[(start + length - 1) % CACHE_SETS] - costs[start - 1]
+            if start % self.stride[name]:
+                continue
+            if score < best:
+                best = score
+                choices = [start]
+            elif score == best:
+                choices.append(start)
+        return rng.choice(choices)
 
 
 def repair_seed(ref_state: ReferenceState, seed: dict[str, int], random_seed: int) -> dict[str, int]:

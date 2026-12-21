@@ -145,6 +145,22 @@ class PolisherTests(unittest.TestCase):
         self.assertEqual(max(seed.values()), 11)
         self.assertEqual(min(cap.free[0]), 0)
 
+    def test_repair_requires_intermediate_gate_overlap(self):
+        """Each section spans more than half the ring, so the first move cannot clear the gate."""
+        colors = dict.fromkeys("ABC", 0)
+        ref = _reference(dict.fromkeys(colors, 272 * 32), ["ABC"], 1024)
+        cap = lp._Capacity(ref, colors)
+        self.assertTrue(cap.repair(colors, random.Random(1)))
+        self.assertTrue(all(color % 32 == 0 for color in colors.values()))
+        self.assertEqual(cap.free, lp._Capacity(ref, colors).free)
+        self.assertTrue(all(min(row) >= 0 for row in cap.free))
+
+    def test_repair_rejects_impossible_gate(self):
+        """Redistributing a third complete revolution can never satisfy a two-way gate."""
+        colors = dict.fromkeys("ABC", 0)
+        ref = _reference(dict.fromkeys(colors, 512 * 32), ["ABC"])
+        self.assertFalse(lp._Capacity(ref, colors).repair(colors, random.Random(1)))
+
     def test_fallback_and_diversity(self):
         """Search without CP-SAT separates a fixed conflict and returns distant legal colors."""
         seed = {str(i): i for i in range(50)}
