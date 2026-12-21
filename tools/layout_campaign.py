@@ -232,6 +232,8 @@ def main():
                         help="Combine up to N disjoint finalists, in addition to pair trials")
     parser.add_argument("--scout", type=int, default=0,
                         help="Sample up to N single moves and N pairs before the exact --limit screen")
+    parser.add_argument("--scout-parts", type=int, choices=(1, 2, 4, 8, 16), default=4,
+                        help="Split the 16384-run scout budget into this many contiguous samples per target")
     parser.add_argument("--audit-hex", action="append",
                         help="Replay an imported image and hold out all audited images together for validation")
     parser.add_argument("--best-per-effect", action="store_true",

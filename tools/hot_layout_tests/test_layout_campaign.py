@@ -131,12 +131,28 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(starts, [452, 5452, 10452, 15452] * 2)
         self.assertLess(pool[0]["sample_gain_us"], 0)
 
+    def test_scout_parts_keep_a_fixed_budget_and_replay_short_targets_once(self):
+        model = SimpleNamespace(policy_measured=False, sequential_refill_cost_us=0.5,
+                                nonsequential_refill_cost_us=0.8)
+        pool = [dict(moved=self.after["placement"])]
+        for count, parts, starts in ((20000, 2, [904, 10904]), (20000, 1, [1808]),
+                                      (16384, 8, [0]), (123, 16, [0])):
+            runs = array("I", (x for i in range(count) for x in (0, i, 2, 1)))
+            with self.subTest(count=count, parts=parts), \
+                    patch.object(portfolio.search, "_load_compact_window_runs", return_value=runs), \
+                    patch.object(portfolio.replay, "fetch_footprint_counts", return_value=[(0, 0), (0, 0)]) as replay:
+                portfolio._sample_gains(self.meta, {100}, self.before["placement"], pool, model, scout_parts=parts)
+                samples = [call.args[0] for call in replay.call_args_list]
+                self.assertEqual([s[1] for s in samples], starts)
+                self.assertEqual(sum(len(s) // 4 for s in samples), min(count, 16384))
+
     def test_scout_can_cross_neutral_pair_and_rechecks_composition(self):
         pool = [dict(moved={key: (100, 10)}, placement=key, effect="E", effects=["E"], operator="private")
                 for key in ("A", "B")]
-        args = SimpleNamespace(limit=2, scout=4, max_effects=1)
+        args = SimpleNamespace(limit=2, scout=4, max_effects=1, scout_parts=2)
 
-        def sample_gain(meta, goal, base, trials, model):
+        def sample_gain(meta, goal, base, trials, model, *, scout_parts):
+            self.assertEqual(scout_parts, 2)
             for p in trials:
                 p["sample_gain_us"] = 20 if len(p["moved"]) > 1 else 0
 

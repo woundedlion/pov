@@ -208,7 +208,7 @@ def _measured_priors(rows, receipts):
     return priors
 
 
-def _sample_gains(meta, goal, incumbent, pool, model):
+def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4):
     """Rank a broad neighborhood cheaply. Each contiguous sample starts cold.
 
     No sample can authorize a move. Every selected candidate goes through
@@ -226,9 +226,9 @@ def _sample_gains(meta, goal, incumbent, pool, model):
         count = len(runs) // 4
         if not count:
             raise ValueError("empty target trace")
-        width = 4096
-        parts = 1 if count <= 4 * width else 4
-        width = count if parts == 1 else width
+        budget = 16384
+        parts = 1 if count <= budget else scout_parts
+        width = min(count, budget) // parts
         totals = [[0, 0] for _ in layouts]
         for i in range(parts):
             start = ((2 * i + 1) * count // parts - width) // 2
@@ -252,7 +252,7 @@ def _sample_gains(meta, goal, incumbent, pool, model):
 
 def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, known):
     """Include compound moves even when neither single passes on its own."""
-    _sample_gains(meta, goal, incumbent, pool, model)
+    _sample_gains(meta, goal, incumbent, pool, model, scout_parts=args.scout_parts)
     ranked = sorted(pool, key=lambda p: p["sample_gain_us"], reverse=True)
     # Interleave high-ranked moves with moves from the seeded operator mix.
     # Include neutral partners to cross plateaus without quadratic replay.
@@ -279,7 +279,7 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
         if len(pairs) == args.scout:
             break
     if pairs:
-        _sample_gains(meta, goal, incumbent, pairs, model)
+        _sample_gains(meta, goal, incumbent, pairs, model, scout_parts=args.scout_parts)
     pairs.sort(key=lambda p: p["sample_gain_us"], reverse=True)
     # Preserve some of the original order in case short intervals misrank.
     keep = max(1, args.limit // 4)
@@ -310,7 +310,7 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
             trial = child
         selected.append(trial)
         used.add(trial["placement"])
-    return selected, dict(singles=len(pool), pairs=len(pairs), selected=len(selected),
+    return selected, dict(singles=len(pool), pairs=len(pairs), selected=len(selected), parts=args.scout_parts,
                           paired=sum(p["operator"] == "paired" for p in selected))
 
 
