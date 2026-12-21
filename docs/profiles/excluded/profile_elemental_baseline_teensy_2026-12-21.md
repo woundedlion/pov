@@ -1,6 +1,6 @@
-# ElementalCircle on-device profile — Phantasm trial (2026-12-21, COM4)
+# Elemental on-device profile — Phantasm trial (2026-12-21, COM4)
 
-The optimized engine preserved all four authored Circle reveals. It reduced the peak draw by 17.4% and the mean across the same first-cycle draws by 13.2%. Elemental Circle remains outside the standard Phantasm playlist because most draws still miss the display window.
+The optimized engine preserved all four authored Circle reveals. It reduced the peak draw by 17.4% and the mean across the same first-cycle draws by 13.2%. At the time of this trial, most draws missed the display window. See the [subsequent Elemental profile](profile_elemental_teensy_2026-12-21.md) for the current results.
 
 ## Setup
 
