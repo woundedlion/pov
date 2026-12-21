@@ -210,7 +210,7 @@ def _stats(values):
     return {"count": len(values), "p50": median(values), "p95": sorted(values)[math.ceil(.95 * len(values)) - 1]}
 
 
-def _summary(rows, workload_count, window_count):
+def _summary(rows, complete_corpus):
     """Keep timing and backend gates unverified when evidence is incomplete."""
     groups = defaultdict(list)
     speeds = []
@@ -221,7 +221,7 @@ def _summary(rows, workload_count, window_count):
     local = _stats([r["indexed_ms"] for r in rows if 0 < r["dirty_sets"] <= 8])
     active = [r for r in rows if r["dirty_sets"]]
     full = (
-        workload_count == 46 and window_count == 92 and len(active) >= 10000
+        complete_corpus and len(active) >= 10000
         and {r["kind"] for r in active} == {"single", "swap", "cascade"}
         and all("python_ms" in r for r in active)
     )
@@ -252,10 +252,12 @@ def benchmark(live, moves, *, crossover=512, audit_stride=1):
     policy = model.replacement_policy
     if policy not in lm.PER_SET_POLICIES:
         raise ValueError("benchmark requires a per-set policy")
-    placement = lm.placement_from_manifest(_read(live / "manifest.json"))
+    manifest = _read(live / "manifest.json")
+    placement = lm.placement_from_manifest(manifest)
     specs = {s.workload_id: s for s in lp._load_workloads_from_path(live / "traces")}
     if not specs:
         raise ValueError("no workloads found")
+    complete_corpus = {workload.effect for workload in specs.values()} == set(manifest.get("playlist", ()))
     native = li.layout_native is not None and li.layout_native.enabled()
     windows, digest = _load_windows(live, specs, placement, policy, crossover)
     baseline = {wid: _prediction(frames, specs[wid], model) for wid, frames in windows.items()}
@@ -276,7 +278,7 @@ def benchmark(live, moves, *, crossover=512, audit_stride=1):
         "backend": li.layout_native.build_digest() if native else "python",
         "trace_digest": digest, "workloads": len(specs), "windows": count,
         "audit_stride": audit_stride, "crossover": crossover,
-        "summary": _summary(rows, len(specs), count), "trials": rows,
+        "summary": _summary(rows, complete_corpus), "trials": rows,
     }
 
 

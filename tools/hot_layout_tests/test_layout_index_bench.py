@@ -28,7 +28,8 @@ class IndexBenchmarkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             live = Path(tmp)
             placement = {name: {"address": FLASH + 32 * i, "size": 8} for i, name in enumerate("abc")}
-            (live / "manifest.json").write_text(json.dumps({"inputs": placement}), encoding="utf-8")
+            manifest = live / "manifest.json"
+            manifest.write_text(json.dumps({"inputs": placement}), encoding="utf-8")
             model = lr.ModelRecord(
                 replacement_policy="round_robin", policy_measured=True,
                 sequential_refill_cost_us=(0.2, 0.2), nonsequential_refill_cost_us=(1, 1),
@@ -71,6 +72,15 @@ class IndexBenchmarkTests(unittest.TestCase):
                 self.assertEqual([r["dirty_sets"] for r in partial["trials"]], [1, 2, 4])
                 self.assertEqual(partial["summary"]["fallback_fraction"], 2 / 3)
                 self.assertEqual(partial["summary"]["latency"], "unverified")
+                trial = dict(dirty_sets=1, indexed_ms=0.5, python_ms=8, native_ms=2,
+                             touched_windows=2, fallbacks=0)
+                with patch.object(bench, "_trial", return_value=trial):
+                    updates = moves * 3334
+                    self.assertEqual(bench.benchmark(live, updates)["summary"]["latency"], "unverified")
+                    manifest.write_text(json.dumps({"inputs": placement, "playlist": ["sample"]}), encoding="utf-8")
+                    summary = bench.benchmark(live, updates)["summary"]
+                    self.assertEqual(summary["latency"], "pass")
+                    self.assertEqual(summary["native"], "pass")
                 moves[0]["certified"] = False
                 with self.assertRaisesRegex(ValueError, "certified"):
                     bench.benchmark(live, moves)
