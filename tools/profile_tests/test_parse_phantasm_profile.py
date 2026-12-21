@@ -49,6 +49,18 @@ class FullPlaylistReportTests(unittest.TestCase):
              '--markdown', str(output.with_suffix('.md')), *map(str, logs)],
             check=True, capture_output=True)
 
+    def test_full_sweep_csv_can_be_the_baseline(self):
+        previous = self.directory / 'sweep.csv'
+        previous.write_text(
+            'Effect,Board,Peak ms,Peak frame,Spills,Draws\nA,COM4,48.5,7,0,10\nB,COM3,65.1,5,3,20\n',
+            encoding='utf-8')
+        output = self.directory / 'report.csv'
+        self.run_report(previous, output, self.make_log(0, 1, 50000), self.make_log(1, 0, 63500))
+        with output.open(encoding='utf-8', newline='') as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual([(r['Effect'], r['Delta ms'], r['Previous spills/live']) for r in rows],
+                         [('B', '-1.600', '3/20'), ('A', '+1.500', '0/10')])
+
     def test_report_csv_can_be_the_next_baseline(self):
         previous = self.directory / 'legacy.csv'
         previous.write_text(

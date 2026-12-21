@@ -144,6 +144,9 @@ def main():
         if 'New peak ms' in old:
             prior = Decimal(old['New peak ms'])
             prior_spills = old['New spills/live']
+        elif 'Peak ms' in old:
+            prior = Decimal(old['Peak ms'])
+            prior_spills = f'{old["Spills"]}/{old["Draws"]}'
         else:
             prior = Decimal(old['Current peak ms'])
             prior_spills = f'{old["Current spills"]}/{old["Current live draws"]}'
