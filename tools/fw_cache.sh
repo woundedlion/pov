@@ -188,12 +188,13 @@ hs_fw_needs_map() {
 # rc 0 when <entry> is an intact image stored under <key>.
 hs_fw_cache_check_entry() {
   local entry=$1 key=$2 env=$3 recorded actual ext
-  if hs_fw_needs_map "$env"; then
-    [ -f "$entry/firmware.map" ] || return 1
-  fi
-  [ -f "$entry/meta" ] && [ -f "$entry/firmware.hex" ] && [ -f "$entry/build.log" ] || return 1
+  [ -f "$entry/meta" ] && [ -f "$entry/build.log" ] || return 1
   [ "$(sed -n 's/^key //p' "$entry/meta")" = "$key" ] || return 1
-  for ext in elf hex; do
+  for ext in elf hex map; do
+    if [ "$ext" = map ] && ! hs_fw_needs_map "$env"; then
+      continue
+    fi
+    [ -f "$entry/firmware.$ext" ] || return 1
     recorded=$(sed -n "s/^${ext}_sha256 //p" "$entry/meta")
     actual=$(sha256sum "$entry/firmware.$ext" 2>/dev/null | cut -d' ' -f1) || return 1
     [ -n "$recorded" ] && [ "$recorded" = "$actual" ] || return 1

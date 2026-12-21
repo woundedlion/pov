@@ -477,13 +477,12 @@ class BuildBeforeDeviceClaim(unittest.TestCase):
             entry = Path(directory) / "cache"
             entry.mkdir()
             meta = "key fixture\n"
-            for ext in ("elf", "hex"):
+            for ext in ("elf", "hex", "map"):
                 data = ext.encode()
                 (entry / f"firmware.{ext}").write_bytes(data)
                 meta += f"{ext}_sha256 {hashlib.sha256(data).hexdigest()}\n"
             (entry / "meta").write_bytes(meta.encode())
             (entry / "build.log").touch()
-            (entry / "firmware.map").touch()
             script = (
                 'set -euo pipefail\n. "$1"\nENV=profile\n'
                 'acquire_tree_lock() { :; }\n'
