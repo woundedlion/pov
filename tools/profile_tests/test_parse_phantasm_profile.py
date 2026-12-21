@@ -19,12 +19,12 @@ class FullPlaylistReportTests(unittest.TestCase):
         self.addCleanup(fixture.cleanup)
         self.directory = Path(fixture.name)
 
-    def make_log(self, index, following, render, image='b'):
+    def make_log(self, index, following, render, image='b', frame=2):
         path = self.directory / f'capture-{index}.log'
         path.write_text(
             f'profile selected index={index} segment=0 role=standalone rows=2 rpm=480\n'
             f'build idx={index} build=73000 window=74000 budget=250000\n'
-            f'ft {render} 2\n'
+            f'ft {render} {frame}\n'
             f'build idx={following} build=5000 window=8000 budget=250000\n'
             f'profile provenance: source_sha={"a" * 40}\n'
             f'profile provenance: phantasm_hex_sha256={image * 64}\n',
@@ -55,8 +55,11 @@ class FullPlaylistReportTests(unittest.TestCase):
             encoding='utf-8')
         first = self.directory / 'first.csv'
         second = self.directory / 'second.csv'
-        logs = (self.make_log(0, 1, 50000), self.make_log(1, 0, 63500))
+        logs = (self.make_log(0, 1, 50000), self.make_log(1, 0, 63500, frame=4))
         self.run_report(previous, first, *logs)
+        markdown = first.with_suffix('.md').read_text(encoding='utf-8')
+        self.assertIn('Warning: B is missing 2 scheduled frame(s).', markdown)
+        self.assertNotIn('Warning: A', markdown)
         self.run_report(first, second, *logs)
         with second.open(encoding='utf-8', newline='') as stream:
             rows = list(csv.DictReader(stream))

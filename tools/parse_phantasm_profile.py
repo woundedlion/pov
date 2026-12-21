@@ -38,6 +38,10 @@ class Slot:
         self.frames.append((render, frame))
 
     @property
+    def missing_frames(self):
+        return max(0, self.frames[-1][1] - 1 - len(self.frames))
+
+    @property
     def peak(self):
         return max(render for render, _ in self.frames)
 
@@ -121,9 +125,16 @@ def main():
         '# Full Phantasm sweep', '',
         f'Source `{source}` and full firmware SHA-256 `{image}`.', '',
         'Rows are ordered by new peak render time.', '',
+    ]
+    for slot in slots:
+        if slot.missing_frames:
+            lines.append(f'Warning: {slot.effect} is missing {slot.missing_frames} scheduled frame(s).')
+    if lines[-1]:
+        lines.append('')
+    lines.extend([
         '| ' + ' | '.join(fields) + ' |',
         '|---' + '|---:' * (len(fields) - 1) + '|',
-    ]
+    ])
     rows = []
     for slot in slots:
         old = previous[slot.effect]
