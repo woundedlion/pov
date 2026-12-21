@@ -1,0 +1,112 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Transfer communities, ring distances and held-out ranking."""
+
+from array import array
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_spacing as spacing
+
+
+def runs(*ids):
+    return array("I", (i for section in ids for i in (section, 0, 4, 1)))
+
+
+class GeometryTests(unittest.TestCase):
+    def test_cliques_connected_by_one_transfer_stay_separate(self):
+        edges = np.array([[0, 20, 0, 0], [20, 0, 1, 0], [0, 1, 0, 20], [0, 0, 20, 0]])
+        self.assertEqual(spacing.communities(edges).tolist(), [0, 0, 1, 1])
+        vectors = spacing.embedding(edges, 2)
+        self.assertEqual(vectors.shape, (4, 2))
+        np.testing.assert_allclose(np.linalg.norm(vectors, axis=1), 1)
+
+    def test_ring_wrap_and_cluster_overlap(self):
+        graph = spacing.Geometry("ABCDEF", runs(*([0, 1] * 20 + [2, 3] * 20 + [4, 5] * 20)))
+        layout = {k: (i * 32, 4) for i, k in enumerate(graph.keys)}
+        new = {k: (i * spacing.RING, 4) for i, k in enumerate(graph.keys)}
+        self.assertEqual(graph.count, 3)
+        self.assertEqual(graph.evaluate(layout)["third"], 0)
+        after = graph.evaluate(new)
+        self.assertAlmostEqual(after["third"], 1 / 3)
+        self.assertEqual(after["ring"], 0)
+        self.assertGreater(after["distance"], 0)
+        self.assertEqual(spacing.ring_distance(16380), 4)
+        self.assertEqual(spacing.ring_distance(-16380), 4)
+
+    def test_run_crossings_and_relative_transfer_phase(self):
+        graph = spacing.Geometry("AB", array("I", [0, 0, 8, 3, 1, 0, 4, 1]))
+        aligned = graph.evaluate({"A": (0, 8), "B": (32, 4)})
+        shifted = graph.evaluate({"A": (28, 8), "B": (32, 4)})
+        self.assertEqual(aligned["aligned_8"], 1)
+        self.assertEqual(aligned["cross_32"], 0)
+        self.assertEqual(shifted["aligned_8"], .25)
+        self.assertEqual(shifted["cross_8"], .75)
+        self.assertEqual(shifted["cross_32"], .75)
+        self.assertEqual(shifted["gap_8"], 3)
+        self.assertEqual(shifted["gap_32"], 3)
+        self.assertEqual(shifted["landing_8"], 1)
+        self.assertEqual(shifted["set_alias"], 1)
+
+    def test_modulo_features_repeat_after_a_ring(self):
+        graph = spacing.Geometry("AB", runs(0, 1, 0))
+        before = graph.evaluate({"A": (0, 4), "B": (32, 4)})
+        after = graph.evaluate({"A": (0, 4), "B": (32 + spacing.RING, 4)})
+        self.assertNotEqual(before["within"], after["within"])
+        for key in ("gap_8", "gap_32", "gap_128", "set_alias", "set_gap", "aligned_16", "cross_32"):
+            self.assertEqual(before[key], after[key])
+
+    def test_single_section_has_no_transfer_distance(self):
+        graph = spacing.Geometry(["x"], runs(0))
+        values = graph.evaluate({"x": (32, 4)})
+        self.assertTrue(all(v == 0 for k, v in values.items() if not k.startswith("aligned_")))
+        self.assertEqual(values["aligned_32"], 1)
+        with self.assertRaises(ValueError):
+            spacing.Geometry([], runs())
+
+
+class SpacingStudy(unittest.TestCase):
+    def setUp(self):
+        self.controls = {"E": dict(serial="42", frames={5: 10}, placement={"A": (0, 4), "B": (32, 4)})}
+        self.metas = {"E": SimpleNamespace(selectors=["A", "B"], windows=[SimpleNamespace(frame=5)])}
+        self.rows = [dict(target=True, frame=5, effect="E", campaign="focused/42/boot", serial="42",
+                          hex=str(k), placement=str(k), log_sha256=str(k), features=dict(replay_gain_us=k),
+                          actual_gain_us=k, eligible=k != 3) for k in range(1, 7)]
+        self.slots = [dict(hex=str(k), placement={"A": (0, 4), "B": (32 * k, 4)}) for k in range(1, 7)]
+        self.protocol = dict(discovery=["1", "2", "3"], followup=["4", "5", "6"])
+
+    def evaluate(self):
+        with patch.object(spacing.search, "_load_compact_window_runs", return_value=runs(0, 1, 0)):
+            return spacing.study(self.rows, self.slots, self.controls, self.metas, self.protocol)
+
+    def test_sibling_exclusion_and_failure_credit(self):
+        result = self.evaluate()
+        json.dumps(result, allow_nan=False)
+        self.assertEqual(result["unseen"]["effects"], 0)
+        self.assertEqual(result["followup"]["summary"]["embedding"]["accuracy"], 0.5)
+        self.assertEqual(result["cross_validation"]["summary"]["mixed"]["regret_us"], 2)
+        self.assertEqual(result["followup"]["summary"]["mixed"]["regret_us"], 0)
+
+    def test_disallow_leakage_and_capture_mismatches(self):
+        self.rows[3]["placement"] = "1"
+        with self.assertRaisesRegex(ValueError, "alias"):
+            self.evaluate()
+        self.rows[3]["placement"] = "4"
+        self.rows[3]["serial"] = "99"
+        with self.assertRaisesRegex(ValueError, "board"):
+            self.evaluate()
+
+    def test_missing_label_stays_visible(self):
+        self.rows.pop()
+        self.assertEqual(self.evaluate()["missing_labels"], ["6"])
+
+
+if __name__ == "__main__":
+    unittest.main()

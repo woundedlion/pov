@@ -57,3 +57,24 @@ The next search refits from the verified database and excludes previously measur
 Set `--batch` to the number of placements a selector can buy per comparison group. Regret is the best eligible target gain available minus the best eligible gain selected, with zero credit for failures. Compare selectors on the same slots and record elapsed board time separately. The gate assumes equal slot cost. It requires 20 winning groups across 10 effects, 20% lower mean regret than the best simple selector, a positive lower bootstrap bound across effects and no increase in allowance failures. This gate does not enable automatic timing correction.
 
 `repeats.json` lists borderline trials and alternating control and candidate capture orders. Preserve the exact board, lead-in, capture type, segment and frame set. Group jobs for the same full sweep together. Re-import fresh matched logs and pass `--repeat-pairs pairs.json` during audit. The JSON object maps each candidate HEX to a list of `[control_log_sha256, trial_log_sha256]` pairs, even when the trial ran first. The default is three pairs. Median intervals need at least six independent pairs. Original violations remain visible and require review. Focused results cannot qualify a layout. Use the complete paired shipping sweep for acceptance.
+
+
+## Test placement hypotheses
+
+Add `--spacing-study study.json` to an offline campaign to write `spacing.json`. The input is an object with two arrays of measured HEX digests, `discovery` and `followup`. Freeze the first list before examining later captures. Use direct-start, same-board focused trials against the campaign control. Unmatched targets are listed separately. Keep repeats and all aliases of one projected placement in the same cohort.
+
+The diagnostic reconstructs the full target window. Section communities come from weighted modularity on inter-section transfers. Each anchor is the mean run-entry address of the most visited section in that community. The embedding factors positive pointwise mutual information over one to four steps of the same graph. Its 16 coordinates stay fixed when an image moves. Only similarity weights enter the distance model, so unrelated effects need no shared symbol names or coordinate basis.
+
+| Model | Inputs relative to the control |
+|---|---|
+| `anchor` | Transfer-weighted physical and shortest 16 KB ring distances between anchors and share within 1 KB on the ring |
+| `transfer` | Physical and ring distances for transfers within and between communities |
+| `pressure` | Run-entry mass sharing sets, mass outside the two busiest communities per set, set overlap between neighbors and count of sets shared by at least three communities |
+| `plain`, `embedding` | Pairwise distances and set overlap weighted by visit frequency, with the latter separating similar, indirectly connected and dissimilar sections |
+| `mod8` through `mod128` | Aligned entries, crossed boundaries per run, circular offset difference from the last byte of a run to the next section's entry, and aligned transfer targets |
+| `sets` | Same-set transfers, shortest set distance, third-community mass and adjacent community overlap |
+| `fetch`, `coupled` | Combined 8 and 32 byte inputs and their interactions with each other and set pressure |
+
+The measurements describe executed runs. They cannot identify speculative fetches or prove the processor's internal implementation. Pressure counts communities sharing a set, which differs from counting simultaneous resident cache lines.
+
+Use `cross_validation` for exploratory leave-one-effect-out comparisons. `followup` scores subsequent rivals and `unseen` restricts those to previously unseen effects. Each group needs at least three distinct placements with varying outcomes. Feature magnitudes are normalized within the offered set without using timings. A regularized linear preference model fits within-effect differences, excluding the tested effect from training. Models prefixed with `mixed+` add that preference to the normalized mixed-fetch score. All comparisons use one pick per effect. Ties split credit. The bootstrap interval resamples effects and measures regret saved relative to mixed fetch. It describes an individual comparison without a correction for trying several models. These reports do not change candidate scores or acceptance.

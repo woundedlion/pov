@@ -189,6 +189,12 @@ def run(args):
     model = flash.lr.ModelRecord.from_dict(spec["model"])
     cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers)
     rows, diagnostics = measurements(captures, controls, metas, users, cache)
+    if args.spacing_study:
+        import layout_spacing
+
+        protocol = flash._load_json(args.spacing_study)
+        study = layout_spacing.study(rows, captures, controls, metas, protocol)
+        flash._write_json(out / "spacing.json", dict(baseline_hex=baseline, **study))
     risk = peaks.estimate(captures, controls, metas, args.audit_hex or ())
     flash._write_json(out / "peak_risk.json", risk)
     validation = learning.evaluate(rows, args.seed, args.batch)
@@ -261,6 +267,8 @@ def main():
                         help="Screen up to N additional evolutionary joint proposals")
     parser.add_argument("--parent", type=Path, action="append",
                         help="Verified measured sibling to seed evolution (repeatable)")
+    parser.add_argument("--spacing-study", type=Path,
+                        help="Compare function spacing on discovery and followup lists of measured HEX digests")
     parser.add_argument("--repeat-pairs", type=Path,
                         help="JSON mapping audited HEX to pairs of control and trial log digests")
     parser.add_argument("--min-pairs", type=int, default=3)
