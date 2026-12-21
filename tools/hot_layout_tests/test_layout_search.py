@@ -24,6 +24,7 @@ import layout_cache as lc  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
+import layout_telemetry as telemetry  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
 
 
@@ -1526,6 +1527,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         model = lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
         wl = ls.SearchWorkload("w_fork", "ForkFest", trace=trace)
         cp_path = self.root / "pruned_cp.json"
+        journal_path = self.root / "pruned_cp.jsonl"
 
         ls.run_seeded_local_search(
             ref_state,
@@ -1536,12 +1538,19 @@ class FlashLayoutCliTests(unittest.TestCase):
             budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=2),
             objective="headroom_value",
             checkpoint_path=cp_path,
+            candidate_log_path=journal_path,
         )
         cp_raw = json.loads(cp_path.read_text(encoding="utf-8"))
-        # Simulate pruning keeping only candidate named cand_s1_002 (potential ID collision on next cand #2!).
         cp_raw["candidates"] = cp_raw["candidates"][-1:]
-        cp_raw["candidates"][0]["candidate_id"] = "cand_s1_002"
+        self.assertEqual(cp_raw["candidates"][0]["candidate_id"], "cand_s1_002")
         cp_path.write_text(json.dumps(cp_raw), encoding="utf-8")
+
+        start = telemetry.read_events(journal_path)[0]
+        journal = telemetry.CandidateLog(
+            journal_path, start["search_key"], start["seed"], start["coverage_revision"],
+            objective=start["objective"],
+        )
+        journal.propose("cand_s1_003", "cand_s1_002", "local", ("unfinished-recipe",))
 
         log_buf = io.StringIO()
         res = ls.run_seeded_local_search(
@@ -1553,11 +1562,14 @@ class FlashLayoutCliTests(unittest.TestCase):
             budgets=ls.SearchBudgets(max_candidates=4, max_steps_per_seed=4),
             objective="headroom_value",
             checkpoint_path=cp_path,
+            candidate_log_path=journal_path,
             progress_stream=log_buf,
         )
         self.assertIn("warm-starting from cand_s1_002", log_buf.getvalue())
         ids = [c.candidate_id for c in res.evaluated_candidates]
         self.assertEqual(len(ids), len(set(ids)))
+        self.assertGreater(len(ids), len(cp_raw["candidates"]))
+        self.assertNotIn("cand_s1_003", ids)
 
 
 if __name__ == "__main__":

@@ -3693,6 +3693,8 @@ def run_seeded_local_search(
         )
 
     used_cand_ids: set[str] = {"reference", *(c.candidate_id for c in evaluated_by_canon.values())}
+    if solver == "local":
+        used_cand_ids.update(journal.proposals)
 
     def _next_cand_id(seed_val: int) -> str:
         seq = len(evaluated_by_canon) + 1
