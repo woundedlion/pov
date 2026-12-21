@@ -1723,6 +1723,17 @@ check_knotwork_edge_seams(const Pattern::SphereKnotwork::Params &params) {
             return hit.value;
           }
           HS_EXPECT_NEAR(hit.coverage, ref.coverage, 1e-4f);
+          if (prepared.vertex_weave) {
+            const auto opacity = [](const SphereKnotwork::Sample &s) {
+              const float under = s.under_coverage * s.under_transmission;
+              const float back =
+                  s.under2_coverage * s.under2_trans0 * s.under2_trans1;
+              return 1.0f -
+                     (1.0f - s.coverage) * (1.0f - under) * (1.0f - back);
+            };
+            HS_EXPECT_NEAR(opacity(hit), opacity(ref), 1e-4f);
+            return opacity(hit);
+          }
           return hit.coverage;
         };
         HS_EXPECT_NEAR(sample(f), sample(twin.face), glow ? 1e-4f : 1e-3f);
@@ -1745,6 +1756,21 @@ inline void test_shader_chain_knotwork_return_seams() {
   params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::DUAL_FACE);
   params.weave = 1.0f / 3.0f;
   check_knotwork_edge_seams(params);
+}
+
+/** @brief Vertex-loop shadows stay continuous across cube edges. */
+inline void test_shader_chain_knotwork_vertex_shadow_seams() {
+  using namespace Pattern;
+  SphereKnotwork::Params params;
+  params.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
+  params.symmetry = static_cast<uint8_t>(KnotworkSymmetry::DUAL_FACE);
+  params.vertex = static_cast<uint8_t>(KnotworkVertex::LOOP);
+  for (auto ports :
+       {KnotworkPorts::TWO, KnotworkPorts::FOUR, KnotworkPorts::SIX}) {
+    HS_CONTEXT("ports", static_cast<int>(ports));
+    params.ports = static_cast<uint8_t>(ports);
+    check_knotwork_edge_seams(params);
+  }
 }
 
 /** @brief Cell glow stays continuous across asymmetric ribbon layouts. */

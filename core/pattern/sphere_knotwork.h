@@ -2457,6 +2457,41 @@ struct SphereKnotwork {
   }
 
 private:
+  /** @brief Resolves a vertex crossing on either side of a ribbon join.
+   * @param prepared Resolved knotwork.
+   * @param face Containing face.
+   * @param ribbon Global crossing ribbon.
+   * @param near Nearby face strands.
+   * @return Local strand index or -1 when no continuation is in range. */
+  HS_SIZE_FLASH_MEMBER static int
+  local_crossing(const Prepared &prepared, uint8_t face, int ribbon,
+                 std::span<const NearStrand> near) {
+    using namespace knotwork_detail;
+    if (ribbon < 0)
+      return -1;
+    const auto &table = *prepared.table;
+    const auto &shape = prepared.weaves[prepared.face_weave[face]]->shape;
+    const int base = table.face_he_offset[face];
+    const int local = ribbon - base * shape.bands;
+    if (local >= 0 && local < shape.sides * shape.bands)
+      return local;
+    for (const auto &hit : near) {
+      if (ribbon_successor(table, face, shape, hit.side, hit.band) == ribbon)
+        return hit.strand;
+      const auto twin = table.twins[base + hit.side];
+      const auto &other =
+          prepared.weaves[prepared.face_weave[twin.face]]->shape;
+      const int band =
+          other.is_twisted() ? other.bands - 1 - hit.band : hit.band;
+      const int side =
+          (twin.edge + other.sides - other.skip_for(band)) % other.sides;
+      if ((table.face_he_offset[twin.face] + side) * other.bands + band ==
+          ribbon)
+        return hit.strand;
+    }
+    return -1;
+  }
+
   template <typename Material, typename Visible = std::nullptr_t>
   HS_HOT_FLASH_MEMBER static Sample
   sample_impl(const Coordinate &coordinate, const Prepared &prepared,
@@ -2597,7 +2632,9 @@ private:
               if (c == 0) {
                 const auto &crossings = prepared.vertex_weave->crossings[v];
                 z = crossings.sample(result.t, vertex_ribbon);
-                vertex_ribbon -= table.face_he_offset[face_idx] * shape.bands;
+                vertex_ribbon =
+                    local_crossing(prepared, face_idx, vertex_ribbon,
+                                   {near, static_cast<size_t>(near_count)});
                 float room = shadow_limit;
                 int partner = -1;
                 for (int i = 0; i < near_count; ++i) {
