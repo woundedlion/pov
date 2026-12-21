@@ -42,11 +42,15 @@ def trace_queue(captures, metas, within_us=0):
 healthy = peaks.healthy
 
 
-def reference_slots(captures, baseline, incumbent, effects):
+def reference_slots(captures, baseline, incumbent, effects, control_dirs=(), *, refining=False):
+    sweeps = [slot for slot in captures if slot["hex"] == baseline and slot["kind"] == "full"]
+    if control_dirs:
+        directories = {path.resolve() for path in control_dirs}
+        chosen = [slot for slot in sweeps if Path(slot["log_path"]).resolve().parent in directories]
+        if chosen or not refining:
+            sweeps = chosen
     controls = {}
-    for slot in captures:
-        if slot["hex"] != baseline or slot["kind"] != "full":
-            continue
+    for slot in sweeps:
         if slot["placement"] != incumbent or not healthy(slot):
             raise ValueError("unhealthy control or mismatched control placement")
         effect = slot["effect"]
@@ -120,7 +124,7 @@ def load_reference(spec, tools, incumbent):
                                         incumbent_placement=incumbent)
 
 
-def refine(spec, captures, directory):
+def refine(spec, captures, directory, control_dirs=()):
     """Start from a measured whole layout only if it beat the previous control."""
     base = spec["manifest"]
     image = flash._load_json(directory / "manifest.json")
@@ -133,8 +137,9 @@ def refine(spec, captures, directory):
     if len(candidates) != 1:
         raise ValueError("expected one measured image at the refinement placement")
     candidate, = candidates
-    before = reference_slots(captures, spec["hex_sha256"], flash.incumbent_placement(base), base["playlist"])
-    after = reference_slots(captures, candidate, placement, base["playlist"])
+    before = reference_slots(captures, spec["hex_sha256"], flash.incumbent_placement(base),
+                             base["playlist"], control_dirs, refining=True)
+    after = reference_slots(captures, candidate, placement, base["playlist"], control_dirs, refining=True)
     score = 0.0
     for effect in before:
         if any(before[effect][k] != after[effect][k] for k in ("slot_index", "segment", "mode", "rpm", "serial")):
@@ -166,12 +171,11 @@ def run(args):
     captures = [slot for slot in experiments.captures(args.db) if slot["compatibility"] == group]
     score = 0.0
     if args.refine:
-        spec, score = refine(spec, captures, args.refine)
+        spec, score = refine(spec, captures, args.refine, args.control_dir)
         baseline = spec["hex_sha256"]
     incumbent = flash.incumbent_placement(spec["manifest"])
-    chosen = [r for r in captures if not args.control_dir or
-              Path(r["log_path"]).resolve().parent == args.control_dir.resolve()]
-    controls = reference_slots(chosen, baseline, incumbent, spec["manifest"]["playlist"])
+    controls = reference_slots(captures, baseline, incumbent, spec["manifest"]["playlist"],
+                              args.control_dir, refining=bool(args.refine))
     source = flash._load_json(args.traces)["workloads"] if args.traces else spec["workloads"]
     workloads = flash._parse_search_workloads(source)
     if any(w.warmup_lines or w.warmup_runs or w.warmup_path or w.is_transition for w in workloads):
@@ -261,9 +265,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("input", "db", "output-dir"):
         parser.add_argument("--" + option, type=Path, required=True)
-    for option in ("trace-cache", "cache", "control-dir", "refine", "traces", "trace-elf", "trace-manifest"):
+    for option in ("trace-cache", "cache", "refine", "traces", "trace-elf", "trace-manifest"):
         parser.add_argument("--" + option, type=Path)
-    for option in ("scan", "records"):
+    for option in ("scan", "records", "control-dir"):
         parser.add_argument("--" + option, type=Path, action="append", default=[])
     for option, default in (("seed", 7), ("repeats", 32), ("workers", 3), ("within-us", 0), ("batch", 1),
                             ("limit", 0), ("budget", 8), ("max-effects", 4), ("finalists", 4)):

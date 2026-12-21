@@ -114,6 +114,30 @@ class CampaignTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             campaign.reference_slots([dict(self.before, margin_us=0)], "base", self.before["placement"], ["E"])
 
+    def test_refine_selects_each_images_control_sweep(self):
+        def manifest(row):
+            inputs = {key: dict(address=at, size=size) for key, (at, size) in row["placement"].items()}
+            return dict(inputs=inputs, veneers={}, playlist=["E"], gates={})
+
+        spec = dict(manifest=manifest(self.before), hex_sha256="base")
+        image = manifest(self.after)
+        recipe = dict(placement_sha256=campaign.flash.layout_audit.placement_digest(image))
+        rows = [dict(self.before, log_path="base/a.log"), dict(self.after, log_path="alt/a.log"),
+                dict(self.before, log_path="extra/a.log", frames={100: 56000}),
+                dict(self.after, log_path="other/a.log", frames={100: 59000})]
+        with TemporaryDirectory() as folder:
+            directory = Path(folder)
+            campaign.flash._write_json(directory / "manifest.json", image)
+            campaign.flash._write_json(directory / "recipe.json", recipe)
+            with self.assertRaisesRegex(ValueError, "ambiguous control"):
+                campaign.refine(spec, rows, directory)
+            with self.assertRaisesRegex(ValueError, "ambiguous control"):
+                campaign.refine(spec, rows, directory, [Path("base")])
+            chosen, gain = campaign.refine(spec, rows, directory, [Path("base"), Path("alt")])
+            self.assertEqual(chosen["hex_sha256"], "alt")
+            self.assertGreater(gain, 0)
+            self.assertEqual(campaign.refine(spec, rows[:3], directory, [Path("base")]), (chosen, gain))
+
     def test_cache_keys_bind_runs_and_layout(self):
         model = SimpleNamespace(policy_measured=True, replacement_policy="round_robin",
                                 sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)

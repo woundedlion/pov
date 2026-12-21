@@ -4,7 +4,7 @@ Use `tools/layout_campaign.py` from a checkout whose linker inputs and playlist 
 
 ## Freeze the control and trace library
 
-Set `$INPUT` to the shipping search input with its measured HEX, manifest, recipe, model and frozen toolchain paths. Set `$DB` to the verified experiment database, `$LIB` to a published trace library and `$CACHE` to a writable feature cache. The control must include a healthy full sweep for every effect. Supply `--control-dir` when several full sweeps share the same HEX.
+Set `$INPUT` to the shipping search input with its measured HEX, manifest, recipe, model and frozen toolchain paths. Set `$DB` to the verified experiment database, `$LIB` to a published trace library and `$CACHE` to a writable feature cache. The control must include a healthy full sweep for every effect. Supply `--control-dir` when several full sweeps share the same HEX. With `--refine`, repeat the option to select separate sweep directories for the seed and refined images. An image with no full sweep in those directories uses its archived sweeps.
 
 ```bash
 campaign=(python tools/layout_campaign.py --input "$INPUT" --db "$DB"
