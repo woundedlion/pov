@@ -539,6 +539,7 @@ class HotSets(unittest.TestCase):
 
     def test_column_callees_match_their_defining_headers(self):
         core = Path(__file__).resolve().parents[2] / "core"
+        self.assertLessEqual(hl.COLUMN_CALLEES.keys(), set(hl.roster(str(core.parent))))
         for effect, callees in hl.COLUMN_CALLEES.items():
             for name, header in callees.items():
                 with self.subTest(effect=effect, name=name, header=header):
@@ -878,6 +879,15 @@ class CheckVerdict(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("FAIL", lines[0])
         self.assertIn("  FAIL: no effects measured", lines)
+
+    def test_expected_column_gate_requires_a_matched_callee(self):
+        for symbol, accepted in (("17shade_column_time", True), ("4draw", False)):
+            name = f"_ZN8Knotwork{symbol}Ev"
+            image = _program([(name, 0x60010000, 32, f".text.hot.{name}", PHANTASM)], [])
+            with self.subTest(symbol=symbol), mock.patch.object(hl, "load_program", return_value=(image, {})):
+                lines, passed = hl.check(None, "firmware.elf", "firmware.map", ["Knotwork"], ["Knotwork"], "fixture")
+                self.assertEqual(passed, accepted)
+                self.assertIn("Knotwork.columns", "\n".join(lines))
 
     def test_missing_and_overbound_effects_fail_with_a_valid_companion(self):
         def program(count):

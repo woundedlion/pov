@@ -811,7 +811,8 @@ def format_reports(env: str, reports: list[EffectReport], missing: list[str]) ->
              f"(first {GATED_BYTES // 1024} KiB of hot code each), "
              f"column checks={columns} (all matching callees)"]
     for effect in missing:
-        lines.append(f"  FAIL {effect}: no code in the image names this effect")
+        reason = "no matching column callees" if effect.endswith(".columns") else "no code in the image names this effect"
+        lines.append(f"  FAIL {effect}: {reason}")
     if not reports:
         lines.append("  FAIL: no effects measured")
     for report in sorted(reports, key=lambda r: (r.passed, -r.worst, r.effect)):
@@ -1965,6 +1966,7 @@ def check(tools: Toolchain, elf: str, map_path: str, effects: list[str],
     program, symbols = load_program(tools, elf, map_path)
     hot_sets = program.hot_sets(effects)
     missing = [e for e in expected if e not in hot_sets]
+    missing.extend(f"{e}.columns" for e in expected if e in COLUMN_CALLEES and f"{e}.columns" not in hot_sets)
     reports = evaluate(program, hot_sets)
     passed = bool(reports) and not missing and all(r.passed for r in reports)
     if audit and passed:
