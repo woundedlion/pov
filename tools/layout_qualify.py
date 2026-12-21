@@ -2091,9 +2091,6 @@ class DeviceSelectionReport:
         object.__setattr__(self, "trials_by_id", MappingProxyType(dict(self.trials_by_id)))
 
 
-DeviceSelectionResult = DeviceSelectionReport
-
-
 def evaluate_device_shortlist(
     policy: EvaluationPolicy,
     finalists: Sequence[ShortlistFinalist],

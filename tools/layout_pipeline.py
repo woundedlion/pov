@@ -1204,8 +1204,6 @@ def _default_qualify(
     evidence_dir: Path,
     ports: tuple[str, str],
     roster: Sequence[str],
-    *,
-    profile_path: Path | None = None,
 ) -> QualificationArtifact:
     """Run fresh two-board acceptance for the winning finalist + fresh paired controls."""
     if not (winner_image_dir / "firmware.hex").is_file():
@@ -1248,25 +1246,7 @@ def _default_qualify(
         dry_run=False,
     )
     ctrl_runs_raw = _find_matching_sweep_logs(ctrl_dir, build_audit.image_record.hex_sha256, roster)
-    ctrl_runs = [
-        lq.HardwareRun(
-            source_sha=r.source_sha,
-            hex_sha256=r.hex_sha256,
-            slots=r.slots,
-            port=r.port,
-            board_serial=r.board_serial,
-            dma_overruns=r.dma_overruns,
-            log_sha256=r.log_sha256,
-            raw_payload_sha256=r.raw_payload_sha256,
-            receipt_sha256=r.receipt_sha256,
-            seed=r.seed,
-            run_order=idx + 10,
-            log_path=r.log_path,
-            complete=r.complete,
-            scoped_workload_ids=r.scoped_workload_ids,
-        )
-        for idx, r in enumerate(ctrl_runs_raw)
-    ]
+    ctrl_runs = [replace(run, run_order=idx + 10) for idx, run in enumerate(ctrl_runs_raw)]
     return QualificationArtifact(
         evidence_dir=evidence_dir,
         build_meta=winner_meta,
@@ -3488,7 +3468,6 @@ def _run_pipeline_pass(
                     evidence_dir,
                     config.ports,
                     roster,
-                    profile_path=config.profile_path,
                 )
         finally:
             if used_real_boards_s7:
