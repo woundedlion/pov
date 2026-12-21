@@ -266,6 +266,81 @@ def predict_branches(events, config=Predictor()):
     return BranchStats(*counts)
 
 
+@dataclass(frozen=True)
+class FetchConfig:
+    """Cold replay hypotheses. Costs are in core cycles, issue_bytes is per cycle.
+
+    prefetch_bytes includes the requested 32-byte line. Zero disables read-ahead.
+    dynamic enables tagged prediction over the static backward-taken heuristic.
+    tag_bits retains low PC bits, allowing experimental false hits below 32.
+    """
+
+    prefetch_bytes: int = 1024
+    dynamic: bool = True
+    predictor: Predictor = Predictor(kinds=15)
+    startup_cycles: int = 100
+    line_cycles: int = 192
+    abort_cycles: int = 20
+    branch_cycles: int = 4
+    issue_bytes: int = 4
+    tag_bits: int = 32
+
+
+@dataclass(frozen=True)
+class FetchStats:
+    """Exposed line waits and branch recovery, overlapping flash activity and request counts.
+
+    Misses are attributed to the request initiating a fill. Buffer hits include
+    joins to a transfer in progress. Busy cycles stop at the final execution cycle.
+    """
+
+    stall_cycles: int
+    busy_cycles: int
+    demand_misses: int
+    speculative_misses: int
+    buffer_hits: int
+    aborts: int
+    branches: int
+    wrong_predictions: int
+    elapsed_cycles: int
+
+
+def fetch_replay(runs, bases, sites, config=FetchConfig()):
+    """Replay flash runs (selector, offset, length, repeat) and relocated branches.
+
+    Sites are sorted (selector, offset, width, kind, target) rows. Addresses
+    are byte PCs with zero for an unknown target. All arrays are native uint32.
+    """
+    import numpy as np
+
+    for data, shape in ((runs, (4,)), (bases, ()), (sites, (5,))):
+        if (not isinstance(data, np.ndarray) or data.dtype != np.uint32 or data.ndim != 1 + len(shape)
+                or data.shape[1:] != shape or not data.flags.c_contiguous or not data.flags.aligned):
+            raise ValueError("expected contiguous uint32 runs, bases and sites")
+    if type(config.dynamic) is not bool:
+        raise ValueError("dynamic must be boolean")
+    pred = config.predictor
+    args = (pred.sets, pred.ways, pred.shift, pred.fold, pred.kinds, pred.reach, config.prefetch_bytes,
+            int(config.dynamic), config.startup_cycles, config.line_cycles, config.abort_cycles,
+            config.branch_cycles, config.issue_bytes, config.tag_bits)
+    if any(type(v) is not int or not 0 <= v < 2**32 for v in args):
+        raise ValueError("invalid fetch parameter")
+    try:
+        fn = _backend().layout_fetch_v1
+    except AttributeError as exc:
+        raise RuntimeError("rebuild HS_LAYOUT_NATIVE with ordered fetch support") from exc
+    fn.argtypes = [ct.c_void_p, _SIZE] * 3 + [_WORDS, _EVENTS]
+    counts = (_U64 * 9)()
+    status = fn(runs.ctypes.data, len(runs), bases.ctypes.data, len(bases), sites.ctypes.data, len(sites),
+                (_U32 * len(args))(*args), counts)
+    if status < 0:
+        raise MemoryError("fetch replay allocation failed")
+    if status:
+        raise ValueError("invalid fetch geometry, branch sites or compact runs")
+    return FetchStats(*counts)
+
+
+
 def build(output: Path) -> None:
     """Compile the host backend with CXX or the platform's C++ compiler."""
     compiler = os.environ.get("CXX", "cl" if os.name == "nt" else "c++")
