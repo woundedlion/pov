@@ -23,7 +23,6 @@ FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
 QUALIFICATION_LIMIT_US = 60_000.0
 OBJECTIVES = ("max_min", "headroom_value")
 EVIDENCE_LEVELS = ("ordered", "sampled", "static", "missing")
-CACHE_POLICIES = ("lru", "round_robin", "fifo", "plru", "optimal")
 PER_SET_POLICIES = ("lru", "round_robin", "fifo", "plru")
 INITIAL_CACHE_STATES = ("cold", "warmup", "adversarial")
 FALSIFICATION_STRATEGIES = ("temporal", "planner", "locality", "static_occupancy")
@@ -37,7 +36,6 @@ __all__ = [
     "AssumptionHoldReport",
     "ByteRunSpan",
     "CACHE_LINE_BYTES",
-    "CACHE_POLICIES",
     "CACHE_SETS",
     "CACHE_WAYS",
     "CACHE_WAY_BYTES",
@@ -55,7 +53,6 @@ __all__ = [
     "FrameTraceWindow",
     "HyperedgeSummary",
     "INITIAL_CACHE_STATES",
-    "InstructionSpan",
     "OBJECTIVES",
     "OrderedScore",
     "PER_SET_POLICIES",
@@ -94,24 +91,12 @@ __all__ = [
     "quarantine_falsified_workloads",
     "rank_candidates",
     "residual_weight",
-    "replay_cache",
     "resolve_run_lines",
-    "resolve_span_lines",
     "score_ordered_workload",
     "score_static_workload",
     "set_of_line",
     "update_veneer_placement",
 ]
-
-
-@dataclass(frozen=True)
-class InstructionSpan:
-    """Selector-relative byte span of an executed instruction or basic block."""
-
-    selector: str
-    offset: int
-    size: int
-    weight: int | float = 1
 
 
 @dataclass(frozen=True)
@@ -369,14 +354,6 @@ def resolve_run_lines(
         else:
             resolved.extend(run_lines * repeat)
     return resolved
-
-
-def resolve_span_lines(
-    spans: Iterable[object],
-    placement: Mapping[str, tuple[int, int]],
-) -> list[int]:
-    """Expand selector-relative `spans` or byte runs into physical flash lines."""
-    return resolve_run_lines(spans, placement)
 
 
 # ---------------------------------------------------------------------------
@@ -927,33 +904,6 @@ def _replay_belady_single_set(
     return hits
 
 
-def _replay_belady_cache(
-    num_sets: int,
-    num_ways: int,
-    warmup_lines: Sequence[int],
-    measured_lines: Sequence[int],
-) -> list[bool]:
-    if num_sets == 1:
-        return _replay_belady_single_set(num_ways, warmup_lines, measured_lines)
-    warm_by_set: list[list[int]] = [[] for _ in range(num_sets)]
-    for line in warmup_lines:
-        warm_by_set[line % num_sets].append(line)
-    meas_by_set: list[list[int]] = [[] for _ in range(num_sets)]
-    pos_by_set: list[list[int]] = [[] for _ in range(num_sets)]
-    for pos, line in enumerate(measured_lines):
-        s = line % num_sets
-        meas_by_set[s].append(line)
-        pos_by_set[s].append(pos)
-    hits = [False] * len(measured_lines)
-    for s in range(num_sets):
-        if not meas_by_set[s]:
-            continue
-        set_hits = _replay_belady_single_set(num_ways, warm_by_set[s], meas_by_set[s])
-        for pos, hit in zip(pos_by_set[s], set_hits):
-            hits[pos] = hit
-    return hits
-
-
 def _replay_online_stream(
     num_sets: int,
     num_ways: int,
@@ -961,8 +911,6 @@ def _replay_online_stream(
     warmup_lines: Sequence[int],
     measured_lines: Sequence[int],
 ) -> list[bool]:
-    if policy == "optimal":
-        return _replay_belady_cache(num_sets, num_ways, warmup_lines, measured_lines)
     cache = _make_cache(num_sets, num_ways, policy)
     for line in warmup_lines:
         cache.access(line)
@@ -1007,26 +955,6 @@ def _compare_hit_vectors(
         two_way_miss_fa_hit=two_way_miss_fa_hit,
         two_way_hit_fa_miss=two_way_hit_fa_miss,
     )
-
-
-def replay_cache(
-    lines: Sequence[int],
-    policy: str = "lru",
-    warmup_lines: Sequence[int] = (),
-) -> CacheReplayComparison:
-    """Replay `lines` through 2-way (512x2) and equal-capacity 1,024-way caches."""
-    if policy not in CACHE_POLICIES:
-        raise ValueError(f"unsupported cache policy {policy!r}; expected one of {CACHE_POLICIES}")
-    for line in warmup_lines:
-        if line < 0:
-            raise ValueError(f"negative warmup cache line {line}")
-    for line in lines:
-        if line < 0:
-            raise ValueError(f"negative cache line {line}")
-
-    two_way_hits = _replay_online_stream(CACHE_SETS, CACHE_WAYS, policy, warmup_lines, lines)
-    fa_hits = _replay_online_stream(1, FULL_CACHE_LINES, policy, warmup_lines, lines)
-    return _compare_hit_vectors(policy, len(warmup_lines), two_way_hits, fa_hits)
 
 
 def _classify_merged_refills(
