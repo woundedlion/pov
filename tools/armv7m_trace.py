@@ -1145,9 +1145,13 @@ class Armv7mEmulator:
             stype = (hw2 >> 4) & 3
             rm = hw2 & 0xF
             amount = (imm3 << 2) | imm2
-            if stype in (1, 2) and amount == 0:
-                amount = 32
-            shifted, carry = _shift_c(self.regs[rm], stype, amount, self.flag_c)
+            if stype == 3 and amount == 0:  # RRX
+                shifted = (self.flag_c << 31) | (self.regs[rm] >> 1)
+                carry = self.regs[rm] & 1
+            else:
+                if stype in (1, 2) and amount == 0:
+                    amount = 32
+                shifted, carry = _shift_c(self.regs[rm], stype, amount, self.flag_c)
             return self._exec_dp32(
                 op=op,
                 s_bit=s_bit,

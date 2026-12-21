@@ -310,6 +310,18 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         )
         self.assertEqual(at.MemoryHarness.from_elf(elf).read_bytes(0, len(itcm)), itcm)
 
+    def test_rrx_rotates_through_carry(self) -> None:
+        base = 0x60010000
+        code = _pack_thumb16(0xEA5F, 0x0030, 0x4770)  # movs.w r0, r0, rrx; bx lr
+        address_map = at.SelectorAddressMap((at.MappedRange(base, base + len(code), "rrx"),))
+        emu = at.Armv7mEmulator(at.MemoryHarness({base: code}), address_map)
+        for carry_in, operand, expected, carry_out in ((0, 3, 1, 1), (1, 2, 0x80000001, 0)):
+            with self.subTest(carry_in=carry_in):
+                emu.flag_c = carry_in
+                result = emu.run_function(base, args=(operand,))
+                self.assertEqual(result.return_value, expected)
+                self.assertEqual(emu.flag_c, carry_out)
+
     def test_wide_push_and_pop_preserve_the_callers_stack(self) -> None:
         base = 0x60010000
         sp = 0x2007F000
