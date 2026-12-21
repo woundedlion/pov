@@ -243,6 +243,7 @@ inline int run_color_tests() {
   HS_RUN(test_generative_palette_bell_lightness_peaks_mid_ramp);
   HS_RUN(test_generative_palette_profiles_stay_in_gamut);
   HS_RUN(test_effect_palette_recipe_roster);
+  HS_RUN(test_generative_palette_recipe_rejections);
   HS_RUN(test_generative_palette_recipe_validation);
   HS_RUN(test_generative_palette_canonical_ignores_inactive_fields);
   HS_RUN(test_generative_palette_input_window);
@@ -306,6 +307,7 @@ inline int run_color_tests() {
   HS_RUN(test_palette_wrappers);
   HS_RUN(test_palette_shade_coord_policy);
   HS_RUN(test_color_modulation_mechanics);
+  HS_RUN(test_reused_midpoint_gamut_mask);
   HS_RUN(test_color_modulation_lift_accuracy);
   HS_RUN(test_color_modulation_hue_rotation_accuracy);
   HS_RUN(test_color_modulation_whole_turn_identity);

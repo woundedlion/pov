@@ -145,23 +145,39 @@ inline void test_four_stroke_disabled_star() {
   const auto expected = draw(false), actual = draw(true);
   HS_EXPECT_GT(expect_frames_within("disabled star", actual, expected, 0), 0);
 }
-/** @brief Projected chords track the exact curved star perimeter in output pixels. */
+/** @brief Projected star edges track the perimeter with outward normals. */
 inline void test_four_stroke_star_contour_error() {
   constexpr int W = 96, H = 20;
   float worst = 0;
   int projected = 0;
-  for (float latitude : {0.f, 0.5f, 1.f, math::PI_F / 2}) {
+  for (float latitude : {-0.5f, 0.f, 0.5f, 1.f, math::PI_F / 2}) {
     const math::Vector axis{std::cos(latitude), std::sin(latitude), 0};
-    const auto basis = math::make_basis(math::Quaternion{}, axis);
+    auto basis = math::make_basis(math::Quaternion{}, axis);
+    if (latitude < 0)
+      basis.w = -basis.w;
     constexpr float RADIUS = 0.31f, PHASE = 0.37f;
     const SDF::Star star(Render::Star(basis, RADIUS, 5, -PHASE));
     Scan::ProjectedStar<W, H> contour;
     const bool ok = contour.prepare(star);
     if (latitude == math::PI_F / 2)
       HS_EXPECT_FALSE(ok);
-    projected += ok;
+    if (latitude < 0)
+      HS_EXPECT_TRUE(ok);
+    else
+      projected += ok;
     if (!ok)
       continue;
+    const auto project = [&](const math::Vector &t) {
+      const float radius = t.length();
+      const auto direction =
+          basis.v * std::cos(radius) +
+          (basis.u * t.x + basis.w * t.z) * (std::sin(radius) / radius);
+      const float x =
+          std::atan2(direction.z, direction.x) * (W / math::TWO_PI_F);
+      const float y = math::DisplayGeometry<H>::phi_to_row(
+          std::acos(std::clamp(direction.y, -1.f, 1.f)));
+      return FourStroke::Direction{contour.unwrap(x), y};
+    };
     for (int edge = 0; edge < 10; ++edge) {
       const auto vertex = [](int i) {
         const float a = i * math::PI_F / 5 - PHASE;
@@ -170,18 +186,18 @@ inline void test_four_stroke_star_contour_error() {
         return math::Vector{r * std::cos(a), 0, r * std::sin(a)};
       };
       const auto a = vertex(edge), b = vertex((edge + 1) % 10);
+      const auto midpoint = (a + b) * 0.5f;
+      const auto offset =
+          math::Vector{b.z - a.z, 0, a.x - b.x}.normalized() * 0.01f;
+      const auto inner = project(midpoint - offset);
+      const auto outer = project(midpoint + offset);
+      const auto outward = [&](FourStroke::Direction n) {
+        return n.x * (outer.x - inner.x) + n.y * (outer.y - inner.y);
+      };
+      HS_EXPECT_GT(contour.query(inner.x, inner.y, outward).alignment, 0.0f);
       for (int k = 0; k <= 64; ++k) {
-        const auto t = a + (b - a) * (k / 64.f);
-        const float radius = t.length();
-        const auto direction =
-            basis.v * std::cos(radius) +
-            (basis.u * t.x + basis.w * t.z) * (std::sin(radius) / radius);
-        const float x =
-            std::atan2(direction.z, direction.x) * (W / math::TWO_PI_F);
-        const float y = math::DisplayGeometry<H>::phi_to_row(
-            std::acos(std::clamp(direction.y, -1.f, 1.f)));
-        const auto boundary = contour.query(
-            contour.unwrap(x), y, [](FourStroke::Direction n) { return n.x; });
+        const auto p = project(a + (b - a) * (k / 64.f));
+        const auto boundary = contour.query(p.x, p.y, outward);
         worst = fold_worst(worst, boundary.depth);
       }
     }

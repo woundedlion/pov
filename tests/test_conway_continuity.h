@@ -1791,6 +1791,7 @@ inline void test_strap_close_dissolve() {
   const float term = weights.strap_terminal;
   HS_EXPECT_GT(close_blend, 0.0f);
   HS_EXPECT_LT(close_blend, 1.0f);
+  HS_EXPECT_GT(term, 0.0f);
   HS_EXPECT_LT(term, 1.0f);
 
   capture_at_angle(fx, close_angle, cf, blended, {.strap_close = close_blend});

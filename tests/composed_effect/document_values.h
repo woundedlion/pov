@@ -778,6 +778,15 @@ inline bool check_project_text(std::string_view field_id,
   return false;
 }
 
+/** @brief Whether a lens reads its symmetry from the parameter block.
+ * @tparam Lens Typed lens policy. */
+template <class Lens> inline constexpr bool CONFIGURED_KALEIDOSCOPE = false;
+/// Runtime kaleidoscope symmetry.
+template <class State>
+inline constexpr bool
+    CONFIGURED_KALEIDOSCOPE<Pullback::Lens::ConfiguredKaleidoscope<State>> =
+        true;
+
 /** @brief Collects the compiled kaleidoscope symmetries in pipeline order.
  * @tparam FX Composed-effect specialization.
  * @return Symmetry IDs for the document's kaleidoscope slots. */
@@ -788,7 +797,8 @@ inline std::vector<std::string_view> compiled_lens_symmetries() {
   const auto collect = [&]<typename Stage>() {
     if constexpr (Pullback::ComposedDetail::IsLensStage<Stage>::value) {
       constexpr auto ID = lens_symmetry_id<typename Stage::LensPolicy>();
-      if constexpr (!ID.empty())
+      if constexpr (!ID.empty() ||
+                    CONFIGURED_KALEIDOSCOPE<typename Stage::LensPolicy>)
         ids.push_back(ID);
     }
   };
@@ -1035,9 +1045,6 @@ inline void check_preset_bank(const JsonValue &document,
     }
   }
   const JsonValue *edges = bank->find("edges");
-  if constexpr (FX::PRESET_IDS.size() > 1)
-    HS_EXPECT_TRUE(edges != nullptr &&
-                   edges->items.size() == FX::PRESET_IDS.size());
   std::array<bool, FX::PRESET_IDS.size()> departures{};
   if (edges != nullptr)
     for (const JsonValue &edge : edges->items) {
@@ -1061,7 +1068,10 @@ inline void check_preset_bank(const JsonValue &document,
                 FX::PRESET_IDS[(departing + 1) % FX::PRESET_IDS.size()]);
         const auto departure = FX::preset_departure(departing);
         const auto *segue = edge.find("segue");
-        if (segue) {
+        if (duration->number == 0) {
+          HS_EXPECT_TRUE(
+              std::holds_alternative<Segue::Preset::Snap>(departure));
+        } else if (segue) {
           HS_EXPECT_TRUE(
               (segue->text == "SNAP" &&
                std::holds_alternative<Segue::Preset::Snap>(departure)) ||
@@ -1103,11 +1113,23 @@ inline void check_preset_bank(const JsonValue &document,
         }
         if (!std::holds_alternative<Segue::Preset::Snap>(departure)) {
           const auto *easing = edge.find("easing");
+          static constexpr std::pair<std::string_view, EasingFn> EASINGS[] = {
+              {"LINEAR", math::ease_linear},
+              {"EASE_IN_SIN", math::ease_in_sin},
+              {"EASE_OUT_SIN", math::ease_out_sin},
+              {"EASE_IN_OUT_SIN", math::ease_in_out_sin},
+              {"EASE_IN_CUBIC", math::ease_in_cubic},
+              {"EASE_OUT_CUBIC", math::ease_out_cubic},
+              {"EASE_IN_OUT_CUBIC", math::ease_in_out_cubic},
+              {"EASE_IN_CIRC", math::ease_in_circ},
+              {"EASE_OUT_CIRC", math::ease_out_circ},
+              {"EASE_OUT_EXPO", math::ease_out_expo},
+              {"EASE_OUT_ELASTIC", math::ease_out_elastic},
+          };
           EasingFn expected = nullptr;
-          if (easing && easing->text == "LINEAR")
-            expected = math::ease_linear;
-          else if (easing && easing->text == "EASE_IN_OUT_SIN")
-            expected = math::ease_in_out_sin;
+          for (const auto &[id, fn] : EASINGS)
+            if (easing && easing->text == id)
+              expected = fn;
           const auto actual = Segue::Preset::easing(departure);
           HS_EXPECT_TRUE(expected && actual);
           if (expected && actual)
@@ -1117,9 +1139,10 @@ inline void check_preset_bank(const JsonValue &document,
       }
     }
 
-  if constexpr (FX::PRESET_IDS.size() > 1)
-    for (bool seen : departures)
-      HS_EXPECT_TRUE(seen);
+  for (size_t index = 0; index < departures.size(); ++index)
+    if (!departures[index])
+      HS_EXPECT_TRUE(std::holds_alternative<Segue::Preset::Snap>(
+          FX::preset_departure(index)));
 }
 
 /**

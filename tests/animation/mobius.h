@@ -51,10 +51,7 @@ inline std::array<float, 8> mobius_channels(const math::MobiusParams &p) {
   return {p.a.re, p.a.im, p.b.re, p.b.im, p.c.re, p.c.im, p.d.re, p.d.im};
 }
 
-/**
- * @brief Verifies MobiusWarp leaves the origin, closes near b == 0 at
- * completion, and reports done() only on the final frame.
- */
+/** @brief MobiusWarp traces an offset circle and closes on its final frame. */
 inline void test_mobiuswarp_closes_at_completion() {
   math::MobiusParams params;
   const float SCALE = 0.4f;
@@ -66,9 +63,20 @@ inline void test_mobiuswarp_closes_at_completion() {
   warp.step(fake_canvas()); // t=1: b lifts off the origin
   HS_EXPECT_GT(std::abs(params.b.re) + std::abs(params.b.im), 1e-4f);
 
-  for (int i = 1; i < DURATION - 1; ++i)
+  for (int frame = 2; frame < DURATION; ++frame) {
     warp.step(fake_canvas());
-  HS_EXPECT_FALSE(warp.done());
+    HS_EXPECT_FALSE(warp.done());
+    if (frame == 2) {
+      HS_EXPECT_NEAR(params.b.re, -SCALE, 1e-4f);
+      HS_EXPECT_NEAR(params.b.im, SCALE, 1e-4f);
+    } else if (frame == 4) {
+      HS_EXPECT_NEAR(params.b.re, -2 * SCALE, 1e-4f);
+      HS_EXPECT_NEAR(params.b.im, 0.0f, 1e-4f);
+    } else if (frame == 6) {
+      HS_EXPECT_NEAR(params.b.re, -SCALE, 1e-4f);
+      HS_EXPECT_NEAR(params.b.im, -SCALE, 1e-4f);
+    }
+  }
 
   warp.step(fake_canvas()); // t=duration: angle 2π -> b back to 0
   HS_EXPECT_TRUE(warp.done());

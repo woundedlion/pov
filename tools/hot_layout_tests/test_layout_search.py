@@ -460,22 +460,31 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertTrue(found_first_input)
 
     def test_incompatible_incumbent_rejected_whole_without_blocking_fresh_search(self) -> None:
+        names = ("s1", "s2", "g1", "g2")
         ref = ls.build_reference_zones(
-            zones={"hot": ["x", "y"], "warm": [], "cold": []},
-            sizes={"x": 64, "y": 64},
-            alignments={"x": 4, "y": 4},
+            zones={"hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"], "warm": [], "cold": []},
+            sizes=dict.fromkeys(names, 32),
+            alignments=dict.fromkeys(names, 32),
+            gated=("g1", "g2"),
         )
-        stale_incumbent = {
-            "schema": 1,
-            "inputs": {
-                "x": [ref.digest_by_key[ref.key_by_selector["x"]], 128, 4, []],
-                "y": [ref.digest_by_key[ref.key_by_selector["y"]], 64, 4, []],
-            },
-            "intervals": [{"zone": "hot", "anchor": "previous_end", "before": ["x", "y"], "after": ["y", "x"]}],
-        }
-        chk = ls.check_incumbent_recipe(ref, stale_incumbent)
-        self.assertFalse(chk.compatible)
-        self.assertIn("requalify", chk.status)
+        swapped = (ref.key_by_selector["s2"], ref.key_by_selector["s1"])
+        incumbent = ls.build_recipe_from_intervals(ref, {("hot", 0, 2): (swapped, "previous_end")})
+        self.assertTrue(ls.check_incumbent_recipe(ref, incumbent).compatible)
+        incumbent["inputs"]["s1"][1] = 64
+        runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
+                     for name in ("s1", "g1", "g2") * 30)
+        trace = _make_validated_trace("w_fork", runs, anchor_us=58_000.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            result = ls.run_seeded_local_search(
+                ref, [ls.SearchWorkload("w_fork", "ForkFest", trace=trace)],
+                model=lr.ModelRecord("round_robin", True, (10, 10), (10, 10), True),
+                incumbent_recipe=incumbent, checkpoint_path=Path(tmp) / "search.json",
+                budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
+            )
+        self.assertEqual(result.status, "shortlisted")
+        self.assertFalse(result.incumbent_check.compatible)
+        self.assertIn("requalify", result.incumbent_check.status)
+        self.assertNotIn("incumbent", [candidate.candidate_id for candidate in result.evaluated_candidates])
 
     def test_manifest_anchor_charges_lost_departure_in_reference_and_compact_replay(self):
         ref = ls.build_reference_zones(

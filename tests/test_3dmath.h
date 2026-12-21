@@ -625,11 +625,17 @@ inline void test_vector_spherical_construction() {
  *        unequal beyond).
  */
 inline void test_vector_equality() {
-  math::Vector a(1, 2, 3), b(1, 2, 3), c(1.001f, 2, 3);
+  math::Vector a(1, 2, 3), b(1, 2, 3);
   HS_EXPECT_EQ(a, b);
-  HS_EXPECT_FALSE(a == c);
-  HS_EXPECT_TRUE(a != c);
   HS_EXPECT_FALSE(a != b);
+  for (float *component : {&b.x, &b.y, &b.z}) {
+    for (float delta : {-0.001f, 0.001f}) {
+      b = a;
+      *component += delta;
+      HS_EXPECT_FALSE(a == b);
+      HS_EXPECT_TRUE(a != b);
+    }
+  }
 
   HS_EXPECT_EQ(math::Vector(1, 0, 0), math::Vector(1.00005f, 0, 0));
   HS_EXPECT_FALSE(math::Vector(1, 0, 0) == math::Vector(1.001f, 0, 0));
@@ -957,13 +963,20 @@ inline void test_quaternion_multiplication() {
 }
 
 /**
- * @brief Verifies Quaternion == tolerant comparison around TOLERANCE.
+ * @brief Quaternion equality compares every component within tolerance.
  */
 inline void test_quaternion_equality() {
   math::Quaternion a(1, 2, 3, 4), b(1, 2, 3, 4);
   HS_EXPECT_EQ(a, b);
-  math::Quaternion c(1.001f, 2, 3, 4); // beyond TOLERANCE
-  HS_EXPECT_FALSE(a == c);
+  HS_EXPECT_FALSE(a != b);
+  for (float *component : {&b.r, &b.v.x, &b.v.y, &b.v.z}) {
+    for (float delta : {-0.001f, 0.001f}) {
+      b = a;
+      *component += delta;
+      HS_EXPECT_FALSE(a == b);
+      HS_EXPECT_TRUE(a != b);
+    }
+  }
   math::Quaternion d(1.00001f, 2, 3, 4); // within TOLERANCE
   HS_EXPECT_EQ(a, d);
 }

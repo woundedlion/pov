@@ -221,7 +221,9 @@ inline void test_four_stroke_coverage() {
   HS_EXPECT_TRUE((mixed.premultiplied == Pixel(10000, 6000, 5000)));
   HS_EXPECT_TRUE(
       (over(mixed, {8000, 16000, 24000}) == Pixel(15000, 16000, 20000)));
-  HS_EXPECT_TRUE(over({}, GRAY) == Pixel(CRGB(128, 128, 128)));
+  const Pixel backdrop(7000, 16000, 27000);
+  HS_EXPECT_TRUE(over({}, backdrop) == backdrop);
+  HS_EXPECT_TRUE(linear_rgb(0x123456) == Pixel(CRGB(0x12, 0x34, 0x56)));
 }
 
 } // namespace hs_test::scan_tests

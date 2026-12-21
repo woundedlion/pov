@@ -603,7 +603,7 @@ get_property(_hs_profile_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 # Budget gates and benchmarks inherit the firmware default.
 # display_geometry_check defines its own profile.
 list(REMOVE_ITEM _hs_profile_targets display_geometry_check arena_measure
-     stack_measure perf_bench_Os perf_bench_O3)
+     stack_measure perf_bench_Os perf_bench_O3 sdf_periodic_benchmark)
 foreach(_hs_target IN LISTS _hs_profile_targets)
   get_target_property(_hs_target_type ${_hs_target} TYPE)
   if(NOT _hs_target_type STREQUAL "UTILITY"

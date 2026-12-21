@@ -213,6 +213,74 @@ inline void test_effect_palette_recipe_roster() {
   }
 }
 
+/** @brief Rejected recipes report the offending field and preserve both outputs. */
+inline void test_generative_palette_recipe_rejections() {
+  using Code = PaletteCompileCode;
+  using Field = PaletteRecipeField;
+  struct Rejection {
+    void (*invalidate)(PaletteRecipe &);
+    Code code;
+    Field field;
+  };
+  constexpr Rejection CASES[] = {
+      {[](PaletteRecipe &r) { ++r.schema_version; }, Code::INVALID_SCHEMA,
+       Field::SCHEMA_VERSION},
+      {[](PaletteRecipe &r) {
+         r.domain = PaletteDomain::LOOP;
+         r.hue.mode = HueMode::SWEEP;
+         r.hue.sweep_turns = 1.4f;
+       },
+       Code::NON_INTEGER_LOOP_SWEEP, Field::SWEEP_TURNS},
+      {[](PaletteRecipe &r) {
+         r.domain = PaletteDomain::FALLOFF;
+         r.falloff_start = 2.0f / 3.0f;
+       },
+       Code::INVALID_FALLOFF_START, Field::FALLOFF_START},
+      {[](PaletteRecipe &r) {
+         r.domain = PaletteDomain::FALLOFF;
+         r.falloff_start = 1.0f;
+       },
+       Code::INVALID_FALLOFF_START, Field::FALLOFF_START},
+      {[](PaletteRecipe &r) {
+         r.hue.mode = HueMode::SWEEP;
+         r.hue.sweep_turns = 17.0f;
+       },
+       Code::HUE_LIMIT, Field::SWEEP_TURNS},
+      {[](PaletteRecipe &r) {
+         r.hue.mode = HueMode::CUSTOM;
+         r.hue.custom_turns[0] = 5000.0f;
+       },
+       Code::HUE_LIMIT, Field::CUSTOM_TURNS_0},
+      {[](PaletteRecipe &r) {
+         r.hue.mode = HueMode::CUSTOM;
+         r.hue.custom_turns = {0, 17, 17};
+       },
+       Code::HUE_LIMIT, Field::CUSTOM_TURNS_1},
+  };
+
+  PaletteRecipe seed;
+  seed.hue.base_turns = 0.37f;
+  for (const auto &test : CASES) {
+    HS_CONTEXT("field", static_cast<int>(test.field));
+    PaletteRecipe input;
+    test.invalidate(input);
+    GenerativePalette output(seed);
+    PaletteRecipe canonical = seed;
+    const auto before = output.snapshot();
+    PaletteCompileStatus status;
+    HS_EXPECT_FALSE(
+        GenerativePalette::try_compile(input, output, canonical, status));
+    HS_EXPECT_EQ(status.code, test.code);
+    HS_EXPECT_EQ(status.field, test.field);
+    HS_EXPECT_EQ(status.adjustments.wrapped_fields, 0u);
+    HS_EXPECT_EQ(status.adjustments.clamped_fields, 0u);
+    HS_EXPECT_EQ(status.adjustments.canonicalized_fields, 0u);
+    HS_EXPECT_TRUE(canonical == seed);
+    const auto after = output.snapshot();
+    HS_EXPECT_EQ(std::memcmp(&before, &after, sizeof(before)), 0);
+  }
+}
+
 /**
  * @brief Compile wraps/clamps out-of-range active fields, rejects non-finite
  * ones without mutating outputs, and derives harmony key counts.

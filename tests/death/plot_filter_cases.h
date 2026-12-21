@@ -11,11 +11,43 @@
 #include "tests/death/fixtures.h"
 #include "core/render/placement_binding.h"
 #include "core/render/plot/column_chain.h"
+#include "core/render/plot/contour_layout.h"
 #include "core/render/plot/mesh.h"
 #include "core/render/plot/polyline.h"
 #include "core/render/plot/raster.h"
 
 namespace hs_test::death_tests {
+
+/** @brief Death case: planar-star lookup requires a matching preparation. */
+inline void case_contour_star_step_count_mismatch() {
+  Plot::ContourLayout<1> layout;
+  layout.prepare_star_sides(5);
+  (void)layout.star_step_trig(opaque(5));
+  death_admitted();
+  (void)layout.star_step_trig(opaque(6));
+}
+
+/** @brief Death case: a woven edge whose start vertex is absent must trap. */
+inline void case_plot_woven_owner_vertex_oob() {
+  static uint8_t arena_buf[64];
+  Arena arena(arena_buf, sizeof(arena_buf));
+  ArenaVector<Plot::Mesh::Edge> edges;
+  edges.bind(arena, 1);
+  edges.push_back({opaque<uint16_t>(1), 0});
+  uint16_t owners[1];
+  Plot::Mesh::assign_woven_start_owners(edges, owners, 1);
+}
+
+/** @brief Death case: a woven-edge ownership query past the list must trap. */
+inline void case_plot_woven_owner_edge_oob() {
+  static uint8_t arena_buf[64];
+  Arena arena(arena_buf, sizeof(arena_buf));
+  ArenaVector<Plot::Mesh::Edge> edges;
+  edges.bind(arena, 1);
+  edges.push_back({0, 0});
+  const uint16_t owners[]{0};
+  (void)Plot::Mesh::owns_woven_start_sample(edges, owners, opaque<size_t>(1));
+}
 
 /// A column chain requires composed poses for multiple world transforms.
 inline void case_column_chain_missing_composed_poses() {

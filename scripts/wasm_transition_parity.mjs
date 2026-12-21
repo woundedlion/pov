@@ -1,4 +1,6 @@
-import { PLANAR_SOURCE_OPERATOR, PRESET_EASINGS, declarationFromCatalogField, evaluateTransition } from './shader_workbench.mjs';
+import {
+  PLANAR_SOURCE_OPERATOR, PRESET_EASINGS, applyEasing, declarationFromCatalogField, evaluateTransition,
+} from './shader_workbench.mjs';
 
 const CAMERA_WALK_SEED = 1337;
 const DOCUMENT_CHANNEL_TOLERANCE = 2;
@@ -121,15 +123,28 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
       require(!interpreter.getAnimationsPaused(), `Transition write paused animations at frame ${frame}`);
       interpreter.drawFrame();
     }
-    for (const easing of PRESET_EASINGS) {
-      const preview = { ...bank, edges: [{ ...edge, easing }] };
-      const sample = evaluateTransition(descriptor, preview, from, to, 2, catalog);
-      require(bindings.setShaderChainSourceMorphParameters(transitionWrites(descriptor, sample.values),
-        numericSourceMorph(descriptor, sample.sourceMorph)) ===
+    interpreter.setTemporalSampling(false);
+    const quarter = evaluateTransition(descriptor, bank, from, to, edge.duration / 4, catalog);
+    const fixedWrites = transitionWrites(descriptor, quarter.values);
+    const morph = numericSourceMorph(descriptor, quarter.sourceMorph);
+    const renderMorph = (easing, evaluation, duration) => {
+      require(bindings.restoreSnapshot(snapshot) === interpreterModule.ChainSnapshotRestoreResult.APPLIED,
+        'Could not restore the source morph origin');
+      require(bindings.setShaderChainSourceMorphParameters(fixedWrites, { ...morph, easing, evaluation, duration }) ===
         interpreterModule.ParamSetResult.APPLIED, `Chain refused ${easing} on a source morph`);
       interpreter.drawFrame();
+      return interpreter.getPixels().slice();
+    };
+    const linearDuration = 1 << 24;
+    const references = PRESET_EASINGS.map(easing =>
+      renderMorph('LINEAR', Math.round(applyEasing(easing, 0.25) * linearDuration), linearDuration));
+    for (const [index, easing] of PRESET_EASINGS.entries()) {
+      const pixels = renderMorph(easing, morph.evaluation, morph.duration);
+      const peaks = references.map(reference => peakChannelDifference(pixels, reference));
+      for (const [other, peak] of peaks.entries())
+        require(index === other || peaks[index] < peak,
+          `${easing} morph peak ${peaks[index]} is not below ${PRESET_EASINGS[other]} peak ${peak}`);
     }
-    interpreter.setTemporalSampling(false);
     const midpoint = evaluateTransition(descriptor, bank, from, to, Math.floor(edge.duration / 2), catalog).values;
     const originRender = (parameter, value) => {
       require(bindings.restoreSnapshot(snapshot) === interpreterModule.ChainSnapshotRestoreResult.APPLIED,

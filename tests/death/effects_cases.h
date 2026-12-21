@@ -222,15 +222,6 @@ inline void case_shapeshifter_count_over_capacity() {
                                       opaque(OracleEffect::MAX_SHAPES + 1));
 }
 
-/** @brief Death case: planar-star lookup requires a matching preparation. */
-inline void case_contour_star_step_count_mismatch() {
-  Plot::ContourLayout<1> layout;
-  layout.prepare_star_sides(5);
-  (void)layout.star_step_trig(opaque(5));
-  death_admitted();
-  (void)layout.star_step_trig(opaque(6));
-}
-
 /** @brief Death case: profiling rejects an out-of-range displacement preset. */
 inline void case_displacement_field_profile_preset_oob() {
   DisplacementField<96, 20> effect;
@@ -265,28 +256,6 @@ inline void case_displacement_field_preview_missing_canvas() {
   effect.init();
   effects_tests::DisplacementFieldWhiteBox::spawn_preview_without_canvas(
       effect);
-}
-
-/** @brief Death case: a woven edge whose start vertex is absent must trap. */
-inline void case_dreamballs_woven_owner_vertex_oob() {
-  static uint8_t arena_buf[64];
-  Arena arena(arena_buf, sizeof(arena_buf));
-  ArenaVector<Plot::Mesh::Edge> edges;
-  edges.bind(arena, 1);
-  edges.push_back({opaque<uint16_t>(1), 0});
-  uint16_t owners[1];
-  Plot::Mesh::assign_woven_start_owners(edges, owners, 1);
-}
-
-/** @brief Death case: a woven-edge ownership query past the list must trap. */
-inline void case_dreamballs_woven_owner_edge_oob() {
-  static uint8_t arena_buf[64];
-  Arena arena(arena_buf, sizeof(arena_buf));
-  ArenaVector<Plot::Mesh::Edge> edges;
-  edges.bind(arena, 1);
-  edges.push_back({0, 0});
-  const uint16_t owners[]{0};
-  (void)Plot::Mesh::owns_woven_start_sample(edges, owners, opaque<size_t>(1));
 }
 
 /** @brief Death case: a Raymarch placement-solid index past its table traps. */

@@ -1496,10 +1496,21 @@ inline void test_shader_chain_spherical_truchet_policy() {
     HS_EXPECT_TRUE(overlap);
     params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS);
     params.profile = static_cast<uint8_t>(Pattern::KnotworkProfile::CARVED);
+    const float r = tanf(0.8f * params.line_thickness * math::PI_F * 0.5f);
+    const PB::SphereSample flank{math::Vector(1.0f, r, r).normalized(), 0.0f};
+    params.border = 0.0f;
+    const auto plain =
+        Model::run(flank, {}, params, Model::prepare({}, params, {}));
+    HS_EXPECT_GT(plain.coverage, 0.0f);
+    HS_EXPECT_LT(plain.value, 0.5f);
     params.border = 0.5f;
+    const auto bordered = Model::prepare({}, params, {});
     const auto trimmed = Model::run({math::Vector(1.0f, 0.0f, 0.0f), 0.0f}, {},
-                                    params, Model::prepare({}, params, {}));
+                                    params, bordered);
     HS_EXPECT_NEAR(trimmed.value, 1.0f, 1.0e-5f);
+    const auto border = Model::run(flank, {}, params, bordered);
+    HS_EXPECT_EQ(border.coverage, plain.coverage);
+    HS_EXPECT_GT(border.value, 0.5f);
     params = original;
   }
 

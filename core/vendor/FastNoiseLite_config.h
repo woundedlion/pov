@@ -16,7 +16,8 @@
 //   - selective-O3 code placement and mutable 3D gradient lookup storage
 //   - raw-octave paths used by first-party basis and derivative policies
 //   - semantic equality for 3D single-octave sampler inputs
-//   - a raw vector-noise path used by spherical tangent displacement
+//   - an ITCM raw vector-noise path with a two-pass unroll pragma
+//     and GradientResidualSign shared with scalar OpenSimplex2 noise
 //   - analytic raw OpenSimplex2 gradients, with value and reference APIs
 //     and selective inlining of qualified unit-default samples
 //     with a caller-selected unrolled unit-gradient kernel

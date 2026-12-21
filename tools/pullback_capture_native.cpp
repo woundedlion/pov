@@ -121,6 +121,7 @@ struct OracleMetric {
   std::string oracle;
   uint16_t maximum = 0;
   uint32_t samples = 0;
+  bool lit = false;
 };
 
 bool read_u16(FILE *input, uint16_t &value) {
@@ -406,8 +407,8 @@ exact_shade(const ShaderChain<W, H> &effect, const math::Vector &view,
 
 template <int W, int H>
 bool measure_oracle(ShaderChain<W, H> &effect,
-                    const OracleInstruction &instruction, uint16_t &maximum,
-                    uint32_t &samples, bool isolate_projection = true) {
+                    const OracleInstruction &instruction, OracleMetric &metric,
+                    bool isolate_projection = true) {
   using WB = hs_test::shader_chain_tests::ShaderChainWhiteBox;
   const auto *fixture =
       find_fixture("oracle", instruction.oracle, W, H, instruction.preset,
@@ -438,13 +439,15 @@ bool measure_oracle(ShaderChain<W, H> &effect,
         return false;
       const auto actual = optimized.color * optimized.alpha;
       const auto expected = exact->color * exact->alpha;
+      if (expected.r || expected.g || expected.b)
+        metric.lit = true;
       const auto error = [](uint16_t a, uint16_t b) {
         return static_cast<uint16_t>(a > b ? a - b : b - a);
       };
-      maximum = std::max(maximum, std::max({error(actual.r, expected.r),
-                                            error(actual.g, expected.g),
-                                            error(actual.b, expected.b)}));
-      samples += 3;
+      metric.maximum =
+          std::max({metric.maximum, error(actual.r, expected.r),
+                    error(actual.g, expected.g), error(actual.b, expected.b)});
+      metric.samples += 3;
     }
   return true;
 }
@@ -499,8 +502,7 @@ int capture(const char *operations_path, const char *output_path) {
     hs_test::reset_globals();
     ShaderChain<W, H> effect;
     effect.init();
-    if (!measure_oracle<W, H>(effect, instruction, metric->maximum,
-                              metric->samples)) {
+    if (!measure_oracle<W, H>(effect, instruction, *metric)) {
       std::fprintf(
           stderr,
           "pullback oracle: measurement failed for %s preset=%u operation=%u\n",
@@ -509,8 +511,7 @@ int capture(const char *operations_path, const char *output_path) {
       return 3;
     }
     if (instruction.oracle == PEIRCE_ORACLE &&
-        !measure_oracle<W, H>(effect, instruction, coupled_peirce.maximum,
-                              coupled_peirce.samples, false)) {
+        !measure_oracle<W, H>(effect, instruction, coupled_peirce, false)) {
       std::fprintf(stderr,
                    "pullback oracle: coupled Peirce measurement failed "
                    "preset=%u operation=%u\n",
@@ -519,10 +520,21 @@ int capture(const char *operations_path, const char *output_path) {
       return 3;
     }
   }
-  if (coupled_peirce.samples != 0)
+  for (const OracleMetric &metric : metrics)
+    if (!metric.lit) {
+      std::fprintf(stderr, "pullback oracle: no lit reference pixels for %s\n",
+                   metric.oracle.c_str());
+      return 3;
+    }
+  if (coupled_peirce.samples != 0) {
+    if (!coupled_peirce.lit) {
+      std::fprintf(stderr, "pullback oracle: no lit coupled Peirce pixels\n");
+      return 3;
+    }
     std::printf("pullback diagnostic: %dx%d Peirce with authored hue "
                 "maximum=%u (coupled, outside isolated projection gate)\n",
                 W, H, coupled_peirce.maximum);
+  }
   std::unique_ptr<FILE, decltype(&std::fclose)> output(
       open_file(output_path, "wb"), &std::fclose);
   if (output == nullptr) {

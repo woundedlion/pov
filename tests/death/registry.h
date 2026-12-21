@@ -906,11 +906,6 @@ inline const Case *all_cases(int &n) {
                case_shapeshifter_count_over_capacity,
                "core/render/plot/contour_layout.h",
                "(count >= 1 && count <= MAX) ContourLayout: contour count"},
-              {"contour_star_step_count_mismatch",
-               case_contour_star_step_count_mismatch,
-               "core/render/plot/contour_layout.h",
-               "(sides > 0 && sides == prepared_star_sides) ContourLayout: star step trig was not prepared for this count",
-               false, ADMITTED_MARKER},
               {"hyperlattice_pattern_defaults_invalid",
                case_hyperlattice_pattern_defaults_invalid,
                "effects/HyperLattice.h",
@@ -946,14 +941,6 @@ inline const Case *all_cases(int &n) {
               {"gs_color_noise_nan_scale", case_gs_color_noise_nan_scale,
                "core/pattern/noise.h",
                "(valid(params) && finite(state.phase_turns)) pattern noise: invalid preparation inputs"},
-              {"dreamballs_woven_owner_vertex_oob",
-               case_dreamballs_woven_owner_vertex_oob, "core/render/plot/mesh.h",
-               "(vertex < vertex_count) Mesh: woven edge start vertex "
-               "outside the owner table"},
-              {"dreamballs_woven_owner_edge_oob",
-               case_dreamballs_woven_owner_edge_oob, "core/render/plot/mesh.h",
-               "(edge_index < edges.size()) Mesh: woven owner query edge index "
-               "out of range"},
               {"raymarch_placement_solid_oob",
                case_raymarch_placement_solid_oob, "effects/Raymarch.h",
                "(placement_index < PLACEMENT_SOLID_COUNT) Raymarch placement solid is "
@@ -1838,6 +1825,19 @@ inline const Case *all_cases(int &n) {
                "core/animation/branch_growth.h",
                "(join_limit <= 32u) BranchGrowth::set_scan_limits join_limit out of [0, 32]"},
               // plot filter
+              {"contour_star_step_count_mismatch",
+               case_contour_star_step_count_mismatch,
+               "core/render/plot/contour_layout.h",
+               "(sides > 0 && sides == prepared_star_sides) ContourLayout: star step trig was not prepared for this count",
+               false, ADMITTED_MARKER},
+              {"plot_woven_owner_vertex_oob",
+               case_plot_woven_owner_vertex_oob, "core/render/plot/mesh.h",
+               "(vertex < vertex_count) Mesh: woven edge start vertex "
+               "outside the owner table"},
+              {"plot_woven_owner_edge_oob",
+               case_plot_woven_owner_edge_oob, "core/render/plot/mesh.h",
+               "(edge_index < edges.size()) Mesh: woven owner query edge index "
+               "out of range"},
               {"direct_sink_wrong_dimensions",
                case_direct_sink_wrong_dimensions,
                "core/render/filter/screen_direct_aa_sink.h",

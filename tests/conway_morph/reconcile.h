@@ -6,7 +6,9 @@
 
 #include "effects/IslamicStars.h"
 #include "tests/conway_morph/fixture.h"
+#include "tests/conway_morph/oracles.h"
 
+#include <numeric>
 #include <vector>
 
 namespace hs_test::conway_morph_tests {
@@ -36,7 +38,7 @@ inline const ReconcileSite RECONCILE_SITES[] = {
 /**
  * @brief Verifies the Conway-identity reconcile is well-posed on every smooth
  *        kis/needle seed: the identity mesh (dt/dtd) and the authored kis/needle
- *        mesh share V/E/F, the nearest-vertex map is a bijection, and the
+ *        mesh share face cycles under the nearest-vertex bijection, and the
  *        residual chord the reconcile slerp closes is bounded.
  * @details The brute-force argmax-dot map here is an independent oracle;
  * MeshOps::reconcile_vertices (the shipping z-banded search) is run on the same
@@ -135,6 +137,13 @@ inline void test_reconcile_bijection_wellposed() {
     HS_EXPECT_LE(worst_chord, MAX_RESIDUAL_CHORD);
 
     if (injective && worst_chord <= MAX_RESIDUAL_CHORD) {
+      const std::vector<size_t> correspondence(match.begin(), match.end());
+      std::vector<size_t> indices(v);
+      std::iota(indices.begin(), indices.end(), size_t{0});
+      const auto mapped = face_cycles(identity, correspondence);
+      const auto expected = face_cycles(authored, indices);
+      HS_EXPECT_TRUE(mapped && expected && mapped == expected);
+
       PolyMesh reconciled;
       MeshOps::reconcile_vertices(identity, authored, reconciled, b, aux);
       if (!expect_same_connectivity(reconciled, identity))

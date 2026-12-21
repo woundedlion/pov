@@ -176,6 +176,14 @@ else()
       "the warm-code layout INCLUDE must follow the hot-code layout, before the library and column routes")
   endif()
 
+  string(FIND "${_script}" "*(.text._ZN*4initEv)" _init_at)
+  string(FIND "${_script}" "INCLUDE phantasm_cold_layout.ld" _cold_include)
+  if(_init_at LESS _code_at OR NOT _init_at LESS _cold_include
+      OR NOT _cold_include LESS _cold_at OR NOT _cold_at LESS _progmem_at)
+    list(APPEND _missing
+      "the cold-code layout INCLUDE must follow effect init and precede the unlikely route")
+  endif()
+
   # Const rodata leaves DTCM.
   set(_rodata "*(SORT_BY_ALIGNMENT(SORT_BY_NAME(.rodata*)))")
   string(FIND "${_script}" "${_rodata}" _rodata_at)

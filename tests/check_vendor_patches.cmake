@@ -11,7 +11,7 @@ set(VENDORED_VERSION "1.1.1")
 #   cmake -E sha256sum core/vendor/FastNoiseLite.h
 # on a checkout whose line endings are LF.
 set(VENDORED_SHA256
-    "691a62965c17405f49c220bf6e66cc3efb2d078d90fe93f3cdd2cdb4be0d924e")
+    "dd83e3b072730f4a430dbc8c575992aeebddc4561e777ffda75a82f73a5f5eb9")
 
 file(READ "${HEADER}" _header)
 file(READ "${CONFIG}" _config)
@@ -61,8 +61,8 @@ if(NOT _header MATCHES "bool same_noise_single_3d")
   list(APPEND _missing "FastNoiseLite has lost its single-octave input comparison")
 endif()
 
-if(NOT _header MATCHES "HS_HOT_FLASH_MEMBER void GetVectorNoiseSingle\\(" OR
-   NOT _header MATCHES "HS_HOT_FLASH_MEMBER void[\r\n ]+SingleDomainWarpOpenSimplex2Gradient\\(")
+if(NOT _header MATCHES "HS_HOT_ITCM_MEMBER void GetVectorNoiseSingle\\(" OR
+   NOT _header MATCHES "HS_HOT_ITCM_MEMBER void[\r\n ]+SingleDomainWarpOpenSimplex2Gradient\\(")
   list(APPEND _missing "FastNoiseLite has lost its raw vector-noise path")
 endif()
 

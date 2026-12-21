@@ -386,6 +386,77 @@ inline void test_shader_crumble_splat() {
       }
 }
 
+/** @brief Frozen grains reuse only matching source pixels across buffer flips. */
+inline void test_shader_crumble_frozen_grains() {
+  constexpr int W = 288, H = 144;
+  math::TrigLUT<W, H>::init();
+  const auto source = [](int x, int y) {
+    return Pixel(x * 200, y * 400, (x + y) * 150);
+  };
+  for (int band : {0, H / 2}) {
+    HS_CONTEXT("band", band);
+    StubEffect fx(W, H, {.replaces_frame = true});
+    fx.set_margin(1);
+    fx.set_clip(band, band + H / 2, 0, W / 2);
+    fx.set_buffer_complete_hook(nullptr, true);
+    Scan::FrozenGrainKeys keys;
+    {
+      Canvas canvas(fx);
+      for (int y = canvas.clip().render_y_start();
+           y < canvas.clip().render_y_end(); ++y)
+        for (int x = 0; x < W; ++x)
+          if (canvas.clip_contains_x(x))
+            canvas(x, y) = source(x, y);
+      keys.acquire(canvas, 1, false).seed(canvas);
+    }
+    fx.advance_display();
+
+    const auto check = [&](bool incoming, uint16_t serial, bool reuse) {
+      HS_CONTEXT(incoming ? "arrival" : "departure", serial, reuse);
+      Scan::CrumbleRows<W, H> rows(incoming ? 0.85f : 0.35f, 0.65f, 91u,
+                                   incoming);
+      int expected = 0, sampled = 0, hits = 0;
+      for (bool cached : {false, true}) {
+        {
+          Canvas canvas(fx);
+          const auto &clip = canvas.clip();
+          if (cached) {
+            rows.frozen = keys.acquire(canvas, serial, incoming);
+            HS_EXPECT_TRUE(rows.frozen.pixels != nullptr);
+          }
+          for (int y = clip.render_y_start(); y < clip.render_y_end(); ++y)
+            std::fill_n(canvas.data() + y * W, W, Pixel{});
+          for (int x = 0; x < W; ++x)
+            rows.crumble_column(canvas, x, [&](int y) {
+              if (cached)
+                ++sampled;
+              else if (reuse && (incoming ? y >= H - Scan::FrozenGrains::ROWS
+                                          : canvas.clip_contains_y(y)))
+                ++hits;
+              else
+                ++expected;
+              return source(x, y);
+            });
+          if (cached)
+            for (int y = clip.y_start; y < clip.y_end; ++y)
+              for (int x = clip.x_start; x < clip.x_end; ++x)
+                HS_EXPECT_TRUE(canvas(x, y) == canvas.prev(x, y));
+        }
+        fx.advance_display();
+      }
+      HS_EXPECT_GT(hits + expected, 0);
+      HS_EXPECT_EQ(hits > 0, reuse);
+      HS_EXPECT_EQ(sampled, expected);
+    };
+    check(false, 1, true);
+    check(true, 1, false);
+    check(true, 1, true);
+    check(true, 2, false);
+    fx.set_clip_x(W / 2, W);
+    check(true, 2, false);
+  }
+}
+
 /** @brief Northern grains cover southern ones even when the source is black. */
 inline void test_shader_crumble_coverage() {
   constexpr int W = 16, H = 16;

@@ -716,6 +716,27 @@ inline void test_tropism_direction() {
   }
 }
 
+/** @brief Fade curves decrease continuously from full alpha to zero. */
+inline void test_branch_fade_curves() {
+  for (auto curve : {BranchFadeCurve::SMOOTH, BranchFadeCurve::LINEAR,
+                     BranchFadeCurve::AFTERGLOW, BranchFadeCurve::CRISP}) {
+    HS_CONTEXT("curve", static_cast<int>(curve));
+    HS_EXPECT_EQ(TestSim::fade_alpha(curve, -0.1f), 0.0f);
+    float previous = TestSim::fade_alpha(curve, 0.0f);
+    HS_EXPECT_EQ(previous, 1.0f);
+    for (int i = 1; i <= 256; ++i) {
+      HS_CONTEXT("step", i);
+      const float alpha = TestSim::fade_alpha(curve, i / 256.0f);
+      HS_EXPECT_GE(alpha, 0.0f);
+      HS_EXPECT_LE(alpha, 1.0f);
+      HS_EXPECT_LE(alpha, previous + 1e-6f);
+      HS_EXPECT_LE(previous - alpha, 0.02f);
+      previous = alpha;
+    }
+    HS_EXPECT_EQ(previous, 0.0f);
+  }
+}
+
 /** @brief Capped branch fades keep BURST respawn near the last run's death. */
 inline void test_burst_respawn_uses_packed_fade_limit() {
   for (int rate : {60, 100000}) {
@@ -2062,6 +2083,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_motifs_close_loop);
   HS_RUN(test_root_layouts);
   HS_RUN(test_tropism_direction);
+  HS_RUN(test_branch_fade_curves);
   HS_RUN(test_burst_respawn_uses_packed_fade_limit);
   HS_RUN(test_branch_init_caps_active_fade);
   HS_RUN(test_lifecycle_retirement_and_rebase);

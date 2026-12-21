@@ -748,6 +748,13 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
   const float parallel_h =
       prepared.table->side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
   const float parallel_radius = 1.5f * prepared.outer;
+  const auto check_opacity = [&](FacePoint2D pt) {
+    const auto s =
+        SphereKnotwork::sample(knotwork_face_ray(face, pt), prepared);
+    const float under = s.under_coverage * s.under_transmission;
+    HS_EXPECT_GT(s.coverage + (1.0f - s.coverage) * under, 0.99f);
+  };
+  check_opacity({-0.434f, 0.368f});
   int checked_parallel = 0;
   for (int i = 1; i < strand_count; ++i) {
     if ((face_weave.crosses[0] & (uint32_t{1} << i)) != 0u)
@@ -776,9 +783,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
       }
       if (extra_near)
         continue;
-      const auto s =
-          SphereKnotwork::sample(knotwork_face_ray(face, pt), prepared);
-      HS_EXPECT_GT(s.coverage, 0.99f);
+      check_opacity(pt);
       ++checked_parallel;
     }
   }
@@ -1624,6 +1629,12 @@ inline void test_shader_chain_knotwork_face_cells() {
     if (!table.uses_face_cells())
       continue;
     HS_CONTEXT("solid", static_cast<int>(i));
+    unsigned indexed = 0;
+    for (const auto &face : table.cells)
+      for (const auto &row : face)
+        for (const auto &cell : row)
+          indexed += cell.count > 0;
+    HS_EXPECT_GT(indexed, 0u);
     const auto check = [&](math::Vector dir) {
       const auto expected = solid_face_detail::nearest_face(
           dir, [&](uint8_t f) { return table.faces[f].selector; },
@@ -2204,6 +2215,9 @@ inline void test_shader_chain_knotwork_catalog_motif_sweep() {
     p.center = i % 6;
     p.vertex = i % 4;
     const auto prepared = SphereKnotwork::prepare(p);
+    auto plain = prepared;
+    plain.border = 0.0f;
+    bool trim_seen = false;
     const auto &data = cache->prepare(prepared);
     bool center_seen = false;
     bool vertex_seen = false;
@@ -2233,11 +2247,19 @@ inline void test_shader_chain_knotwork_catalog_motif_sweep() {
       const auto scalar = SphereKnotwork::sample(direction, prepared);
       HS_EXPECT_EQ(sample.value, scalar.value);
       HS_EXPECT_EQ(sample.coverage, scalar.coverage);
+      const auto untrimmed = SphereKnotwork::sample(direction, plain);
+      // Equal-valued crossings can merge into a single layer.
+      if (sample.under_coverage == 0 && sample.under2_coverage == 0 &&
+          untrimmed.under_coverage == 0 && untrimmed.under2_coverage == 0) {
+        HS_EXPECT_EQ(sample.coverage, untrimmed.coverage);
+        trim_seen |= sample.coverage > 0 && sample.value != untrimmed.value;
+      }
       for (float v : {sample.coverage, sample.value, sample.under_coverage,
                       sample.under_value})
         HS_EXPECT_TRUE(v >= 0.0f && v <= 1.0f);
       lit += sample.coverage;
     }
+    HS_EXPECT_TRUE(trim_seen);
     HS_EXPECT_EQ(center_seen, data.vertices > data.ribbon_loops);
     HS_EXPECT_EQ(vertex_seen, data.count > data.vertices);
     HS_EXPECT_TRUE(lit > 0.0f);

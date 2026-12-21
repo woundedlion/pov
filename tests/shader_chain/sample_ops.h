@@ -842,11 +842,23 @@ inline void test_shader_chain_combined_color_admission() {
                ParamSetResult::APPLIED);
   HS_EXPECT_EQ(effect.updateParameter("modulation.modulation-amount", .25f),
                ParamSetResult::APPLIED);
-  for (const auto *name :
-       {"displacement.modulation-enabled", "modulation.modulation-enabled"}) {
+  const auto &path = WB::modulation_params(effect, "displacement").modulation;
+  const auto &spatial = WB::modulation_params(effect, "modulation").modulation;
+  HS_EXPECT_EQ(path.evaluation, Pattern::Evaluation::DIRECT);
+  HS_EXPECT_EQ(path.source, Pattern::SourceKind::DISPLACEMENT);
+  HS_EXPECT_EQ(path.mechanic.amount, .5f);
+  HS_EXPECT_EQ(spatial.mechanic.amount, .25f);
+  const auto toggle = [&](const char *name, const auto &layer,
+                          const auto &other) {
     HS_EXPECT_EQ(effect.updateParameter(name, 0), ParamSetResult::APPLIED);
+    HS_EXPECT_FALSE(layer.enabled);
+    HS_EXPECT_TRUE(other.enabled);
     HS_EXPECT_EQ(effect.updateParameter(name, 1), ParamSetResult::APPLIED);
-  }
+    HS_EXPECT_TRUE(layer.enabled);
+    HS_EXPECT_TRUE(other.enabled);
+  };
+  toggle("displacement.modulation-enabled", path, spatial);
+  toggle("modulation.modulation-enabled", spatial, path);
 }
 
 // --- source motion equivalences --------------------------------------------

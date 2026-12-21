@@ -58,6 +58,14 @@ string(REPLACE "INCLUDE phantasm_warm_layout.ld" "" changed "${baseline}")
 string(REPLACE "*libm.a:*(.text .text.*)"
   "*libm.a:*(.text .text.*)\nINCLUDE phantasm_warm_layout.ld" changed "${changed}")
 check_routing(late_warm_include "${changed}" "warm-code layout INCLUDE")
+string(REPLACE "INCLUDE phantasm_cold_layout.ld" "" changed "${baseline}")
+check_routing(missing_cold_include "${changed}" "cold-code layout INCLUDE")
+string(REPLACE "*(.text.unlikely*)"
+  "*(.text.unlikely*)\nINCLUDE phantasm_cold_layout.ld" late "${changed}")
+check_routing(late_cold_include "${late}" "cold-code layout INCLUDE")
+string(REPLACE "*(.text._ZN*4initEv)"
+  "INCLUDE phantasm_cold_layout.ld\n*(.text._ZN*4initEv)" early "${changed}")
+check_routing(early_cold_include "${early}" "cold-code layout INCLUDE")
 string(REPLACE "*(.text._ZN8Pullback5Color24TemporalPaletteResourcesC[12]Ev)" "SWAP_ROUTE" changed "${baseline}")
 string(REPLACE "*(.text._ZN13PaletteCyclerC[12]Ev)" "*(.text._ZN8Pullback5Color24TemporalPaletteResourcesC[12]Ev)" changed "${changed}")
 string(REPLACE "SWAP_ROUTE" "*(.text._ZN13PaletteCyclerC[12]Ev)" changed "${changed}")

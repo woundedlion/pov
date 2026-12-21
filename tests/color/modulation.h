@@ -11,6 +11,7 @@
 #include "core/color/color.h"
 #include "core/color/modulation.h"
 #include "core/color/hue_rotation_lut.h"
+#include "core/color/palette_lab_lut.h"
 #include "tests/color_test_util.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
@@ -43,6 +44,45 @@ inline void test_color_modulation_mechanics() {
   HS_EXPECT_EQ(
       ColorModulation::PositiveLightnessLift::apply(INPUT, 0, {1}).color,
       INPUT.color);
+}
+
+/** @brief Reused hue nodes cover the current midpoint's direct gamut cells. */
+inline void test_reused_midpoint_gamut_mask() {
+  using Cache = PaletteRgbHueLutImpl<true>;
+  constexpr int HUES = HueRotationLutView::HUE_STEPS;
+  PaletteLabLut original;
+  original.active = true;
+  for (int row = 0; row < PaletteLabLut::TIMES; ++row)
+    for (int value = 0; value < PaletteLabLut::VALUES; ++value)
+      original.nodes[row * PaletteLabLut::VALUES + value] = {
+          .5f, .07f + .003f * value, 0.0f};
+  Cache first;
+  first.bake(original);
+  std::array<float, HUES> cosines, sines;
+  hue_rotation_steps(cosines, sines);
+  bool needs_new_cell = false;
+  for (float shift : {-0.9f, 0.9f}) {
+    PaletteLabLut current = original;
+    for (auto &lab : current.nodes)
+      lab.a += shift * Cache::MAX_REUSE_DELTA;
+    Cache reused;
+    reused.bake(current, &original, &first);
+    HS_EXPECT_TRUE(reused.midpoint_active);
+    HS_EXPECT_EQ(reused.nodes, first.nodes);
+    HueRotationGamutMask expected;
+    HueRotationGamutBuilder builder(&expected);
+    for (int value = 0; value < PaletteLabLut::VALUES; ++value)
+      for (int hue = 0; hue < HUES; ++hue)
+        mark_hue_gamut_node(
+            builder, value, hue, current.nodes[PaletteLabLut::VALUES + value],
+            cosines[hue], sines[hue], first.nodes[value * HUES + hue]);
+    for (size_t i = 0; i < expected.bits.size(); ++i) {
+      const auto required = expected.bits[i];
+      needs_new_cell |= (required & ~first.masks[0].bits[i]) != 0;
+      HS_EXPECT_EQ(required & reused.masks[0].bits[i], required);
+    }
+  }
+  HS_EXPECT_TRUE(needs_new_cell);
 }
 
 /** @brief Positive lift preserves hue and alpha at the expected lightness. */
