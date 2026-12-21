@@ -187,12 +187,12 @@ class CacheKey(FirmwareCacheFixture):
                 self.assertNotEqual(self.fw("hs_fw_build_dir", **a).stdout,
                                     self.fw("hs_fw_build_dir", **b).stdout)
 
-    def test_external_directory_overrides_refuse_cache_lookup(self):
+    def test_external_input_overrides_refuse_cache_lookup(self):
         for variable in ("PLATFORMIO_LIB_EXTRA_DIRS", "PLATFORMIO_SRC_DIR",
                          "PLATFORMIO_INCLUDE_DIR", "PLATFORMIO_LIB_DIR",
-                         "PLATFORMIO_BOARDS_DIR"):
+                         "PLATFORMIO_BOARDS_DIR", "HS_HOT_LAYOUT_RECIPE"):
             with self.subTest(variable=variable):
-                result = self.fw("hs_fw_cache_lookup profile",
+                result = self.fw("hs_fw_cache_lookup phantasm",
                                  **{variable: "../other"})
                 self.assertEqual(result.returncode, 3, result.stderr)
                 self.assertIn(variable, result.stderr)

@@ -123,7 +123,7 @@ hs_fw_cache_key() {
   local env=$1 tree toolchain var
   HS_FW_KEY=""
   HS_FW_MATERIAL=""
-  for var in $HS_FW_CACHE_EXTERNAL_DIRS; do
+  for var in $HS_FW_CACHE_EXTERNAL_DIRS HS_HOT_LAYOUT_RECIPE; do
     if [ -n "${!var:-}" ]; then
       echo "fw_cache: $var overrides build inputs; image not cached" >&2
       return 3
