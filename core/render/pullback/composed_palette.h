@@ -179,13 +179,14 @@ public:
     cycler.defer_generated_chroma(chroma);
   }
 
-  /** @brief Follows the color controls and steps the generated cycle. */
-  HS_O3_FN HS_HOT_INLINE void step() {
+  /** @brief Follows the color controls and updates the generated cycle.
+   * @param held Whether to refresh the display without advancing its phase. */
+  HS_O3_FN HS_HOT_INLINE void step(bool held = false) {
     update_chroma();
 #if HS_ENABLE_PARAM_GUI_BRIDGE
-    const float speed = cycling_speed();
+    const float speed = held ? 0.0f : cycling_speed();
 #else
-    const float speed = color->palette_cycle_speed;
+    const float speed = held ? 0.0f : color->palette_cycle_speed;
 #endif
     if constexpr (AUTHORED_PALETTE) {
 #if HS_ENABLE_PARAM_GUI_BRIDGE

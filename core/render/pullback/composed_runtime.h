@@ -341,7 +341,7 @@ public:
             const bool first_arrival =
                 elapsed == Segue::Preset::clear_step(transition.frames);
             if (first_arrival)
-              palette.update_chroma();
+              palette.step(true);
             draw_interval(canvas, !first_arrival);
             return;
           }
@@ -351,7 +351,7 @@ public:
           draw_interval(canvas, true);
           return;
         }
-        palette.update_chroma();
+        palette.step(true);
         draw_interval(canvas, false);
         return;
       }

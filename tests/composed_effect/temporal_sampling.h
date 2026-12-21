@@ -340,6 +340,9 @@ public:
         Collapse{.frames = 5, .freeze_outgoing = true}};
     auto value = GridSpace<SMALL_W, SMALL_H>::initial_params();
     value.get<"source">().cell_scale += 0.1f * static_cast<float>(index);
+    value.get<"color">().palette_cycle_speed = 0.0f;
+    value.get<"color">().palette_chroma =
+        0.2f + 0.1f * static_cast<float>(index);
     return {value, EDGES[index]};
   }
 
@@ -365,6 +368,11 @@ inline void test_composed_departure_motion() {
   for (bool timed : {false, true}) {
     reset_globals();
     const ScopedTemporalSampling sampling(timed);
+    const auto arrival_color = DepartureProbe::preset(1).params.get<"color">();
+    const auto recipe = PaletteCycleStyle{GridSpaceSpec::HARMONY}.endpoint(
+        0, 0, arrival_color.palette_chroma);
+    BakedPaletteStorage arrival_palette;
+    arrival_palette.bake(persistent_arena, recipe);
     DepartureProbe effect;
     effect.init();
     auto draw = [&] {
@@ -413,6 +421,10 @@ inline void test_composed_departure_motion() {
                             [](Pixel pixel) { return pixel == Pixel{}; });
             HS_EXPECT_EQ(black, step == handoff);
           }
+        }
+        if (frozen_arrival && step == handoff + 1) {
+          const auto &frame = ComposedFrameWhiteBox::current_frame(effect);
+          HS_EXPECT_TRUE(frame.palette->same_entries(arrival_palette.view()));
         }
         if (index == 4 && step == 2)
           HS_EXPECT_GT(effect.scale(), scale);
