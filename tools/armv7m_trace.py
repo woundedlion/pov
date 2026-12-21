@@ -2515,14 +2515,8 @@ class UnicornPhantasmTracer:
             frame_records.append(rec)
             return ret
 
-        # Frame 1: construct effect and prime segment frame via shipping lambda.
-        if 1 in target_set:
-            cur_ptr = _run_traced_call(self._sym_build_lambda, closure_addr, 1)
-            rhash = self._hash_active_framebuffer(cur_ptr)
-            frame_records[-1] = replace(frame_records[-1], render_hash=rhash)
-        else:
-            cur_ptr = self._call(self._sym_build_lambda, r0=closure_addr)
-            warmup_count += 1
+        cur_ptr = self._call(self._sym_build_lambda, r0=closure_addr)
+        warmup_count += 1
 
         if cur_ptr == 0:
             raise TraceCaptureError(f"effect factory for slot {slot_idx} ({effect_name}) returned NULL")
