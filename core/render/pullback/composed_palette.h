@@ -82,10 +82,9 @@ public:
 
   /** @brief Starts the generated palette cycle in `persistent_arena`. */
   HS_O3_FN HS_HOT_INLINE void init() {
-    if constexpr (AUTHORED_PALETTE) {
+    if constexpr (AUTHORED_PALETTE)
       cycle_style = cycling_style();
-      chroma = color->palette_chroma;
-    }
+    chroma = color->palette_chroma;
     cycler.init_generated(persistent_arena,
                           generated_cycle(next_palette, this));
   }

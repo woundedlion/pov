@@ -149,6 +149,16 @@ inline void test_flowers_longitude_seam() {
   }
 }
 
+/// The first frame reuses the generated palette baked at initialization.
+inline void test_initial_palette_generation() {
+  reset_globals();
+  AlienBrain<SMALL_W, SMALL_H> effect;
+  effect.init();
+  const auto initial = ComposedFrameWhiteBox::palette_generation(effect);
+  effect.draw_frame();
+  HS_EXPECT_EQ(ComposedFrameWhiteBox::palette_generation(effect), initial);
+}
+
 /**
  * @brief AlienBrain holds its first preset for PRESET_DWELL_FRAMES, then
  * advances to preset 1.

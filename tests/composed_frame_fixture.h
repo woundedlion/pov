@@ -121,6 +121,14 @@ struct ComposedFrameWhiteBox {
     return effect.state->prepared ? &*effect.state->prepared : nullptr;
   }
 
+  /** @brief Reads the generated palette display generation.
+   * @tparam FX Composed effect type.
+   * @param effect Effect owning the palette.
+   * @return Current bake generation. */
+  template <typename FX> static uint32_t palette_generation(const FX &effect) {
+    return effect.palette.cycler.bake_generation();
+  }
+
   /** @brief Steps the palette cycle.
    * @tparam FX Composed effect type.
    * @param effect Effect owning the palette.
