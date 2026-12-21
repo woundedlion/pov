@@ -2278,8 +2278,16 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_measured.py      Selection and joint verification of measured section orders
 │   ├── layout_feedback.py      Residual timing estimates for measured private placements
 │   ├── layout_campaign.py      Join compatible frame timings, queue gaps and run search
+│   ├── layout_peaks.py         Estimate peak variation and plan matched hardware repeats
+│   ├── layout_evolution.py     Evolve bounded combinations of section moves
+│   ├── layout_active.py        Select replay-screened challengers for hardware measurement
 │   ├── layout_experiments.py   Verified hardware capture and linked placement database
 │   ├── layout_features.py      Physical placement, cache and branch replay feature cache
+│   ├── layout_spacing.py       Compare placement geometry and execution context
+│   ├── layout_prefetch.py      Propose section moves from ordered demand refills
+│   ├── layout_fetch.py         Replay relocated transfers and exposed flash latency
+│   ├── layout_coactivity.py    Measure cache-set pressure across recurring groups
+│   ├── layout_alignment.py     Measure code alignment within and between transfer communities
 │   ├── layout_learning.py      Residual model, grouped validation and acquisition benchmarks
 │   ├── layout_moves.py         Fixed-extent hot and warm section exchanges
 │   ├── layout_portfolio.py     Budgeted move selection and joint replay
@@ -2299,6 +2307,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_telemetry.py     Resumable proposal and exact replay journal
 │   ├── layout_benchmark.py     Paired solver comparisons and pilot rediscovery checks
 │   ├── layout_rank_audit.py    Frozen counter reproduction and blind ranking audits
+│   ├── layout_rank.py          Learn placement preferences from matched timings
 │   ├── layout_coverage.py      Adaptive peak trace selection and convergence checks
 │   ├── layout_frontier.py      Per-effect Belady gaps and worst-margin trade-offs
 │   ├── layout_calibration.py   Paired timing experiments and held-out model checks
@@ -2365,6 +2374,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── phantasm_circuit.svg           Phantasm circuit diagram
 │   ├── profiles/                      On-device timing reports and indices
 │   ├── remote_builds.md              BABUINO setup, worktree pairing and recovery
+│   ├── layout_campaign.md            Phantasm layout learning campaign guide
 │   ├── screenshots/                   Effect gallery
 │   ├── specs/                         Design contracts and qualification records
 │   │   ├── README.md                                 Design specification index
