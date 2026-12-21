@@ -92,16 +92,15 @@ check_roster() {
   echo "profile_sweep: $(printf '%s\n' "$playlist" | wc -l | tr -d ' ') effect(s) match the playlist"
 }
 
-# run <Effect> <env> <seconds> <window> [extra flags]
+# run <Effect> <env> <seconds> <window>
 run() {
   if [ "${HS_PROFILE_ROSTER_DUMP:-0}" = 1 ]; then
     printf '%s %s\n' "$1" "$3"
     return 0
   fi
   local effect=$1 env=$2 seconds=$3 window=$4
-  shift 4
   local duration=$((seconds + CAPTURE_BOOT_MARGIN_S + (window + SHOW_FRAMES_PER_S - 1) / SHOW_FRAMES_PER_S))
-  if ! bash "$P" "$effect" "$env" "$duration" "$window" "$@"; then
+  if ! bash "$P" "$effect" "$env" "$duration" "$window"; then
     echo ">>> FAILED: $effect [$env] — continuing with the rest of the group" >&2
     FAILED+=("$effect/$env")
   fi

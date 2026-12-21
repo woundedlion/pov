@@ -60,12 +60,12 @@ class ProfileSweepTests(unittest.TestCase):
             with self.subTest(seconds=seconds, window=window):
                 result = subprocess.run(
                     ["bash", "-c", script, "sweep-test", "Effect", "profile",
-                     str(seconds), str(window), "-D HS_SCAN_METRICS"],
+                     str(seconds), str(window)],
                     capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.splitlines(),
                                  ["profile_one.sh", "Effect", "profile", str(expected),
-                                  str(window), "-D HS_SCAN_METRICS"])
+                                  str(window)])
 
     def test_missing_and_invalid_groups_report_usage_on_stderr(self):
         sweep = (REPO / "tools" / "profile_sweep.sh").as_posix()
