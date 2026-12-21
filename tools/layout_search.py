@@ -2510,11 +2510,7 @@ def _peak_limit(wl: SearchWorkload, anchor: float, objective: str) -> float:
     controls = {"reference": anchor, **wl.control_peaks_us}
     limits = [lm.QUALIFICATION_LIMIT_US - 0.1] if anchor < lm.QUALIFICATION_LIMIT_US else []
     for name, peak in controls.items():
-        allowance = wl.allowances_us
-        if isinstance(allowance, Mapping):
-            allowance = allowance.get(name)
-        if allowance is None:
-            allowance = lm.default_allowance_us(peak, objective=objective)
+        allowance = lm.control_allowance_us(name, peak, wl.allowances_us, objective)
         limits.append(peak + allowance)
     return min(limits)
 

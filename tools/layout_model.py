@@ -76,6 +76,7 @@ __all__ = [
     "classify_trace_evidence",
     "compute_headroom_value",
     "compute_workload_floor",
+    "control_allowance_us",
     "default_allowance_us",
     "evaluate_falsification",
     "extract_reuse_hyperedges",
@@ -1597,6 +1598,18 @@ def default_allowance_us(peak_us: float | None, *, objective: str = "headroom_va
     return max(150, round(margin))
 
 
+def control_allowance_us(
+    name: str,
+    peak: float,
+    explicit: Mapping[str, float] | float | None,
+    objective: str,
+) -> float:
+    """Resolve a named override, wildcard or default for one control."""
+    if isinstance(explicit, Mapping):
+        explicit = explicit.get(name, explicit.get("*"))
+    return default_allowance_us(peak, objective=objective) if explicit is None else float(explicit)
+
+
 def check_assumption_predictions(
     predictions: Mapping[tuple[str, str], Mapping[str, WorkloadHeadroomPrediction]],
     workloads: Mapping[str, Any],
@@ -2009,22 +2022,15 @@ def _check_control_allowances(
         )
 
     explicit = cand_ev.allowances_us
-    if isinstance(explicit, (int, float)):
-        allowances = dict.fromkeys(controls, float(explicit))
-    else:
-        allowances = {
-            name: default_allowance_us(peak, objective=objective)
-            for name, peak in controls.items()
-        }
-        allowances.update(explicit or {})
-    for ctrl_name, limit in sorted(allowances.items()):
-        if ctrl_name not in controls:
-            violations.append(f"{workload}: missing control peak for {ctrl_name!r}")
-            continue
-        delta = cand_u - controls[ctrl_name]
-        if delta > float(limit) + 1e-9:
+    if isinstance(explicit, Mapping):
+        for name in sorted(explicit.keys() - controls.keys() - {"*"}):
+            violations.append(f"{workload}: missing control peak for {name!r}")
+    for ctrl_name, peak in sorted(controls.items()):
+        limit = control_allowance_us(ctrl_name, peak, explicit, objective)
+        delta = cand_u - peak
+        if delta > limit + 1e-9:
             violations.append(
-                f"{workload}: +{delta:.2f} us vs {ctrl_name} exceeds allowance {float(limit):.2f} us"
+                f"{workload}: +{delta:.2f} us vs {ctrl_name} exceeds allowance {limit:.2f} us"
             )
     return violations
 

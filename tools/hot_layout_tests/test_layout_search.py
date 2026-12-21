@@ -434,6 +434,21 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
 
 
 class AlignmentHoleFillAndSearchTests(unittest.TestCase):
+    def test_wildcard_and_named_controls_share_solver_and_ranking_limits(self) -> None:
+        controls = {"fixed": 56_000}
+        for overrides, limit in (({"*": 200}, 56_200), ({"*": 200, "fixed": 0}, 56_000)):
+            wl = ls.SearchWorkload("w", "W", allowances_us=overrides, control_peaks_us=controls)
+            self.assertEqual(ls._peak_limit(wl, 56_100, "max_min"), limit)
+            ev = lm.WorkloadEvaluation("ordered", predicted_peak_u_us=limit,
+                                       control_peaks_us=controls, allowances_us=overrides)
+            self.assertEqual(lm._check_control_allowances("w", ev, 56_100, "max_min"), [])
+            over = replace(ev, predicted_peak_u_us=limit + 1)
+            self.assertIn("vs fixed", lm._check_control_allowances("w", over, 56_100, "max_min")[0])
+        missing = lm.WorkloadEvaluation("ordered", predicted_peak_u_us=56_000,
+                                        allowances_us={"*": 200, "absent": 100})
+        self.assertEqual(lm._check_control_allowances("w", missing, 56_100, "max_min"),
+                         ["w: missing control peak for 'absent'"])
+
     def test_alignment_hole_fill_requires_first_input_anchor_and_excludes_gated(self) -> None:
         # At cursor = 0x60010004: `a` (8 B @ align 8) spans [0x60010008, 0x60010010).
         # Replacing `a` with `b` (4 B @ 4) + `c` (4 B @ 4) requires `anchor="first_input"`.
