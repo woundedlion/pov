@@ -6,7 +6,8 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -21,26 +22,54 @@ _RHASH_RE = re.compile(r"^RHASH\s+(\d+)\s+(\d+)\s+([0-9a-f]{64})$")
 _RDONE_RE = re.compile(r"^RDONE\s+(\d+)$")
 
 
-def _flash_dir(image_dir: Path, port: str, repo_root: Path) -> None:
+@contextmanager
+def _flashed_probe(probe_dir: Path, restore_dir: Path, port: str, repo_root: Path) -> Iterator[None]:
     env = os.environ.copy()
-    env["HS_TEENSY_PORT"] = str(port)
-    subprocess.run(
+    env["HS_TEENSY_PORT"] = port
+    with subprocess.Popen(
         [
             "bash",
-            "-lc",
-            (
-                "set -euo pipefail; "
-                "source tools/device_lock.sh; "
-                "source tools/teensy_flash.sh; "
-                "trap hs_device_release EXIT; "
-                "hs_device_acquire render_hash phantasm 300; "
-                f'hs_teensy_flash "{image_dir.as_posix()}"'
-            ),
+            "-c",
+            """
+set -euo pipefail
+source tools/device_lock.sh
+source tools/teensy_flash.sh
+hs_exit_traps hs_device_release
+hs_device_acquire render_hash phantasm 300 >&2
+printf 'ready\n'
+IFS= read -r _ || exit 0
+status=0
+hs_teensy_flash "$1" </dev/null >&2 || status=$?
+(printf '%d\n' "$status") || :
+IFS= read -r _ || :
+hs_teensy_flash "$2" </dev/null >&2
+""",
+            "render_hash",
+            probe_dir.resolve().as_posix(),
+            restore_dir.resolve().as_posix(),
         ],
         cwd=str(repo_root),
         env=env,
-        check=True,
-    )
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        start_new_session=os.name != "nt",
+        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+    ) as flash:
+        assert flash.stdin is not None and flash.stdout is not None
+        if flash.stdout.readline().strip() != b"ready":
+            raise RuntimeError(f"Could not claim Teensy on {port} (exit {flash.wait()})")
+        try:
+            flash.stdin.write(b"flash\n")
+            flash.stdin.flush()
+            status = flash.stdout.readline().strip()
+            if status != b"0":
+                raise RuntimeError(f"Could not flash render-hash probe on {port} (exit {status.decode('ascii')})")
+            yield
+        finally:
+            # EOF starts the restore while the shell still holds its claim.
+            flash.stdin.close()
+            if status := flash.wait():
+                raise RuntimeError(f"Could not restore {restore_dir} on {port} (exit {status})")
 
 
 def build_render_hash_probe(
@@ -111,12 +140,13 @@ def capture_device_render_hashes(
     """Flash the render-hash probe on `port`, collect real Teensy SHA-256 digests,
     and always restore `restore_image_dir` before returning.
     """
+    if not (restore_image_dir / "firmware.hex").is_file():
+        raise FileNotFoundError(restore_image_dir / "firmware.hex")
     out = stream if stream is not None else sys.stdout
     probe_dir = build_render_hash_probe(repo_root, probe_build_dir)
     observations: dict[str, dict[str, Any]] = {}
 
-    _flash_dir(probe_dir, port, repo_root)
-    try:
+    with _flashed_probe(probe_dir, restore_image_dir, port, repo_root):
         ser = _open_serial(port)
         try:
             # Wait for RHASH_READY banner (probing with Q\n).
@@ -176,9 +206,6 @@ def capture_device_render_hashes(
                 )
         finally:
             ser.close()
-    finally:
-        if (restore_image_dir / "firmware.hex").is_file():
-            _flash_dir(restore_image_dir, port, repo_root)
 
     return observations
 
