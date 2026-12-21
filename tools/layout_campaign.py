@@ -11,12 +11,14 @@ from statistics import mean
 
 import flash_layout as flash
 import hot_layout as hl
+import layout_active as active
 import layout_experiments as experiments
 import layout_features as features
 import layout_learning as learning
 import layout_model as lm
 import layout_neighborhood as neighborhood
 import layout_peaks as peaks
+import layout_rank as rank
 import layout_replay as replay
 import layout_search as search
 
@@ -37,9 +39,7 @@ def trace_queue(captures, metas, within_us=0):
     return {e: sorted(frames) for e, frames in sorted(missing.items()) if frames}
 
 
-def healthy(row):
-    return (row["margin_us"] > 0 and not row["dma_overruns"] and not row["board_dma_overruns"]
-            and not row["spills"] and max(row["frames"].values()) < lm.QUALIFICATION_LIMIT_US)
+healthy = peaks.healthy
 
 
 def reference_slots(captures, baseline, incumbent, effects):
@@ -99,12 +99,14 @@ def measurements(captures, controls, metas, users, cache):
                 moved = {s for s in users if incumbent.get(s) != slot["placement"].get(s)}
                 private = all(users[name] <= {effect} for name in moved)
                 eligible = healthy(slot) and max(observed.values()) <= peak and goal <= observed.keys()
+                failure = not healthy(slot) or max(observed.values()) > peak + lm.default_allowance_us(peak)
                 for frame in results.keys() & frames.keys() & observed.keys():
                     x = results[frame][index]
                     rows.append(dict(hex=slot["hex"], effect=effect, frame=frame, placement=signature,
                                      log_sha256=slot["log_sha256"], features=x, replay_gain_us=x["replay_gain_us"],
                                      actual_gain_us=frames[frame] - observed[frame], eligible=eligible,
-                                     target=frame in goal, private=private, serial=slot["serial"],
+                                     allowance_failure=failure, target=frame in goal,
+                                     private=private, serial=slot["serial"],
                                      campaign=f'{slot["kind"]}/{slot["serial"]}/{slot["predecessor"]}'))
     return rows, dict(diagnostics, stationary_frames=len(stationary),
                       stationary_mae_us=mean(stationary) if stationary else None,
@@ -190,6 +192,10 @@ def run(args):
     risk = peaks.estimate(captures, controls, metas, args.audit_hex or ())
     flash._write_json(out / "peak_risk.json", risk)
     validation = learning.evaluate(rows, args.seed, args.batch)
+    if args.active or args.audit_hex:
+        ranking = rank.evaluate(rows, seed=args.seed, budget=args.batch, holdout=args.audit_hex or ())
+        ranking["coverage"] = active.coverage(rows, captures, incumbent)
+        flash._write_json(out / "ranking.json", ranking)
     report = dict(baseline_hex=baseline, measured_seed_score_gain=score, compatibility=group, slots=len(captures), frames=sum(
         len(r["frames"]) for r in captures), trace_windows=sum(len(m.windows) for m in metas.values()),
         missing_control=current, missing_observed=missing, feature_version=cache.version, rows=len(rows),
@@ -203,6 +209,12 @@ def run(args):
 
     if args.audit_hex:
         audits = [layout_portfolio.audit_capture(h, captures, controls, users, metas, cache) for h in args.audit_hex]
+        pairs = flash._load_json(args.repeat_pairs) if args.repeat_pairs else {}
+        if not isinstance(pairs, dict) or pairs.keys() - set(args.audit_hex):
+            raise ValueError("expected repeat pairs keyed by audited image")
+        repeats = [peaks.repeat_plan(captures, controls, h, forecasts=risk["forecasts"],
+                                     pairs=pairs.get(h, ()), min_pairs=args.min_pairs) for h in args.audit_hex]
+        flash._write_json(out / "repeats.json", repeats)
         batch = learning.evaluate_batch(rows, args.audit_hex)
         flash._write_json(out / "audits.json", dict(baseline_hex=baseline, audits=audits, held_out=batch))
     if args.limit or args.combine:
@@ -215,10 +227,13 @@ def run(args):
             raise ValueError("combined trial failed replay, see composition.json")
         flash._write_json(out / "combined.json", recipe)
     if args.limit:
-        result = layout_portfolio.run(args, ref, spec, controls, metas, users, cache, rows, validation)
+        result = layout_portfolio.run(args, ref, spec, controls, metas, users, cache, rows, validation,
+                                      captures=captures)
         for trial in result["shortlist"]:
             trial["stationary_rechecks"] = peaks.rechecks(risk["forecasts"], trial["effects"])
         result["search_seconds"] = time.monotonic() - started - report["validation_seconds"]
+        if args.active:
+            flash._write_json(out / "hardware.json", active.plan(result, controls, args.seed))
         flash._write_json(out / "portfolio.json", result)
 
 
@@ -238,6 +253,17 @@ def main():
                         help="Combine up to N disjoint finalists, in addition to pair trials")
     parser.add_argument("--scout", type=int, default=0,
                         help="Sample up to N single moves and N pairs before the exact --limit screen")
+    parser.add_argument("--active", type=int, default=0, metavar="N",
+                        help="Export up to N replay-screened hardware challengers per effect")
+    parser.add_argument("--adaptive-scout", action="store_true",
+                        help="Split the scout budget between broad and adaptive contiguous samples")
+    parser.add_argument("--population", type=int, default=0, metavar="N",
+                        help="Screen up to N additional evolutionary joint proposals")
+    parser.add_argument("--parent", type=Path, action="append",
+                        help="Verified measured sibling to seed evolution (repeatable)")
+    parser.add_argument("--repeat-pairs", type=Path,
+                        help="JSON mapping audited HEX to pairs of control and trial log digests")
+    parser.add_argument("--min-pairs", type=int, default=3)
     parser.add_argument("--scout-parts", type=int, choices=(1, 2, 4, 8, 16), default=4,
                         help="Split the 16384-run scout budget into this many contiguous samples per target")
     parser.add_argument("--audit-hex", action="append",
@@ -251,6 +277,16 @@ def main():
     args = parser.parse_args()
     if bool(args.trace_elf) != bool(args.trace_manifest):
         parser.error("supply both original trace ELF and manifest for branch predictions")
+    if args.adaptive_scout and not args.scout:
+        parser.error("--adaptive-scout requires --scout")
+    if args.parent and not args.population:
+        parser.error("--parent requires --population")
+    if (args.population or args.active) and not args.limit:
+        parser.error("--active and --population require --limit")
+    if args.repeat_pairs and not args.audit_hex:
+        parser.error("--repeat-pairs requires --audit-hex")
+    if min(args.population, args.active) < 0 or args.min_pairs < 1:
+        parser.error("invalid experiment budget")
     if args.best_per_effect and not args.combine:
         parser.error("--best-per-effect requires --combine")
     if args.bundle and (not args.limit or args.bundle < 3):

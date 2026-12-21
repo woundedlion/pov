@@ -8,11 +8,14 @@ import math
 import random
 
 import flash_layout as flash
+import layout_active as active
 import layout_audit as audit
+import layout_evolution as evolution
 import layout_features as features
 import layout_learning as learning
 import layout_model as lm
 import layout_moves as moves
+import layout_rank as rank
 import layout_replay as replay
 import layout_search as search
 
@@ -361,6 +364,7 @@ def _scout(ref, recipe, resolved, incumbent, pool, meta, goal, model, args, know
 
 def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, predictor, trust, rows, args):
     effects = args.effect or sorted(metas)
+    ranker = rank.fit(rows) if getattr(args, "active", 0) else None
     if not set(effects) <= metas.keys():
         raise ValueError("unknown effect")
     known = {(r["effect"], r["placement"]) for r in rows if r["target"]}
@@ -396,6 +400,8 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
             for i, trial in enumerate(batch):
                 values = {f: v[i] for f, v in results.items()}
                 trial["target"] = score_window(frames, values, predictor, trust)
+                if ranker:
+                    trial["predictions"] = active.predictions(values.values(), predictor, ranker)
 
         if args.allocation == "benchmark":
             evaluate(pool)
@@ -410,7 +416,8 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
             sampled.update(replayed=len(pool), passed=len(passing),
                            best_gain_us=max((p["target"]["gain_us"] for p in passing), default=0.0))
             comparisons[effect]["scout"] = sampled
-        candidates.extend(p for p in pool if p["target"]["eligible"] and p["target"]["gain_us"] > 0)
+        candidates.extend(p for p in pool if p["target"]["eligible"] and
+                          (ranker is not None or p["target"]["gain_us"] > 0))
     return coverage, comparisons, candidates
 
 
@@ -565,7 +572,7 @@ def _bundles(singles, limit, width=64, minimum=3):
             yield path
 
 
-def run(args, ref, spec, controls, metas, users, cache, rows, validation):
+def run(args, ref, spec, controls, metas, users, cache, rows, validation, *, captures=()):
     recipe = spec["incumbent_recipe"]
     incumbent = flash.incumbent_placement(spec["manifest"])
     resolved = search.check_incumbent_recipe(ref, recipe).resolved
@@ -578,7 +585,10 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation):
                                               cache, predictor, trust, rows, args)
     print(f'{len(candidates)} passing target screens', flush=True)
     key = "acquisition" if trust else "score"
-    pool = diverse(candidates, args.finalists * 4, lambda p: p["target"][key])
+    active_count = getattr(args, "active", 0)
+    population = getattr(args, "population", 0)
+    pool = diverse([p for p in candidates if p["target"]["gain_us"] > 0],
+                   args.finalists * 4, lambda p: p["target"][key])
     params = incumbent, controls, metas, cache, predictor, trust
     screen(pool, *params, full=False)
     survivors = [p for p in pool if p["eligible"] and p["score"] > 0]
@@ -586,6 +596,11 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation):
     screen(finalists, *params, full=True)
     singles = sorted((p for p in finalists if p["eligible"] and p["score"] > 0),
                      key=lambda p: p["utility"], reverse=True)
+    challengers = []
+    if active_count:
+        probes = active.select(candidates, max(6, active_count * 2), args.seed, screened=False)
+        screen(probes, *params, full=True)
+        challengers = active.select(probes, active_count, args.seed)
     joint = []
     for i, left in enumerate(singles):
         for right in singles[i + 1:]:
@@ -611,11 +626,28 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation):
             joint.append(combined)
             break
     screen(joint, *params, full=True)
+    if population:
+        members = [_component(d, captures, incumbent, controls, users, require_gain=False)
+                   for d in args.parent or ()]
+        for proposal, _ in members:
+            moves.compose(ref, recipe, [proposal], resolved=resolved)
+        measured = _measured_choices(members, ref, recipe, controls, users)
+        seeds = finalists + challengers
+        joint.extend(evolution.evolve(ref, recipe, resolved, incumbent, metas, seeds, joint,
+                                      lambda batch: screen(batch, *params, full=True),
+                                      budget=population, seed=args.seed, measured=measured))
     viable = [p for p in singles + joint if p["eligible"] and p["score"] > 0]
     selected = diverse(viable, args.finalists, lambda p: p["utility"])
     for i, p in enumerate(selected):
         checked = _checked_recipe(ref, spec, incumbent, p, resolved)
         p["path"] = f"trial-{i}.json"
+        flash._write_json(args.output_dir / p["path"], checked)
+
+    for i, p in enumerate(challengers):
+        p["path"] = f"experiment-{i}.json"
+        p["serial"] = controls[p["effect"]]["serial"]
+        p["port"] = controls[p["effect"]]["port"]
+        checked = _checked_recipe(ref, spec, incumbent, p, resolved)
         flash._write_json(args.output_dir / p["path"], checked)
 
     def summary(p):
@@ -624,4 +656,5 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation):
     return dict(baseline_hex=spec["hex_sha256"], seed=args.seed, requires_hardware=True,
                 validated_learning=trust, allocation=args.allocation, coverage=coverage, comparisons=comparisons,
                 target_passes=len(candidates), screens=[summary(p) for p in pool],
+                experiments=[summary(p) for p in challengers],
                 joint=[summary(p) for p in joint], shortlist=[summary(p) for p in selected])
