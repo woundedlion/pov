@@ -55,9 +55,14 @@ class FullPlaylistReportTests(unittest.TestCase):
             'Effect,Board,Peak ms,Peak frame,Spills,Draws\nA,COM4,48.5,7,0,10\nB,COM3,65.1,5,3,20\n',
             encoding='utf-8')
         output = self.directory / 'report.csv'
-        self.run_report(previous, output, self.make_log(0, 1, 50000), self.make_log(1, 0, 63500))
+        first = self.make_log(0, 1, 50000)
+        second = self.make_log(1, 0, 63500)
+        second.write_text(second.read_text(encoding='utf-8').replace(
+            'ft 63500 2', 'ft 50000 2\nft 63500 3\nft 63500 4\nft 55000 5'), encoding='utf-8')
+        self.run_report(previous, output, first, second)
         with output.open(encoding='utf-8', newline='') as stream:
             rows = list(csv.DictReader(stream))
+        self.assertEqual([(r['Effect'], r['Peak frame']) for r in rows], [('B', '3'), ('A', '2')])
         self.assertEqual([(r['Effect'], r['Delta ms'], r['Previous spills/live']) for r in rows],
                          [('B', '-1.600', '3/20'), ('A', '+1.500', '0/10')])
 

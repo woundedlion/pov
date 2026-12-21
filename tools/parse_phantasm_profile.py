@@ -121,8 +121,8 @@ def main():
     with args.previous.open(encoding='utf-8-sig', newline='') as stream:
         previous = {row['Effect']: row for row in csv.DictReader(stream)}
     (source, image), slots = compare(roster, args.logs, previous)
-    fields = ('Effect', 'New peak ms', 'Delta ms', 'Previous peak ms', 'New spills/live',
-              'Previous spills/live', 'Build ms')
+    fields = ('Effect', 'New peak ms', 'Peak frame', 'Delta ms', 'Previous peak ms',
+              'New spills/live', 'Previous spills/live', 'Build ms')
     source_state = ' (with uncommitted changes)' if any(slot.source_dirty for slot in slots) else ''
     lines = [
         '# Full Phantasm sweep', '',
@@ -150,8 +150,9 @@ def main():
         else:
             prior = Decimal(old['Current peak ms'])
             prior_spills = f'{old["Current spills"]}/{old["Current live draws"]}'
-        peak = Decimal(slot.peak) / 1000
-        values = (slot.effect, f'{peak:.3f}', f'{peak - prior:+.3f}', f'{prior:.3f}',
+        render, frame = max(slot.frames, key=lambda pair: pair[0])
+        peak = Decimal(render) / 1000
+        values = (slot.effect, f'{peak:.3f}', str(frame), f'{peak - prior:+.3f}', f'{prior:.3f}',
                   f'{slot.spills}/{len(slot.frames)}', prior_spills, f'{slot.build_us / 1000:.3f}')
         rows.append(values)
         lines.append('| ' + ' | '.join(values) + ' |')
