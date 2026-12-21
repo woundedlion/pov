@@ -436,7 +436,8 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         )
         if eff != "ordered":
             continue
-        lines_all: list[int] = []
+        window_floors = []
+        distinct: set[int] = set()
         for win in wl.trace.windows:
             st = lm.full_replay_two_way(
                 win.runs,
@@ -445,13 +446,15 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                 warmup_lines=wl.warmup_lines,
             )
             ref_replays[(wl.workload_id, win.frame)] = st
-            lines_all.extend(lm.resolve_run_lines(win.runs, ref_placement))
-        fl = lm.compute_workload_floor(
-            lines_all,
-            two_way_policy=active_policy,
-            warmup_lines=wl.warmup_lines,
-            upper_refill_cost_us=upper_cost,
-        )
+            lines = lm.resolve_run_lines(win.runs, ref_placement)
+            distinct.update(lines)
+            window_floors.append(lm.compute_workload_floor(
+                lines,
+                two_way_policy=active_policy,
+                warmup_lines=wl.warmup_lines,
+                upper_refill_cost_us=upper_cost,
+            ))
+        fl = ls._combine_floors(window_floors, len(distinct))
         floors_out[wl.workload_id] = {
             "two_way_refills": fl.two_way_refills,
             "optimal_refills": fl.optimal_refills,

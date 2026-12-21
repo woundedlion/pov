@@ -968,6 +968,32 @@ class FlashLayoutCliTests(unittest.TestCase):
         )
         return path
 
+    def replay(self, spec: dict) -> dict:
+        replay_in = self.root / "replay.json"
+        replay_out = self.root / "report.json"
+        replay_in.write_text(json.dumps(spec), encoding="utf-8")
+        self.assertEqual(fl_cli.main([
+            "replay", "--input", str(replay_in), "--output", str(replay_out)
+        ]), 0)
+        return json.loads(replay_out.read_text(encoding="utf-8"))
+
+    def test_replay_floors_sum_independent_windows(self) -> None:
+        placement = {s: [0x60010000 + i * hl.CACHE_WAY_BYTES, 32] for i, s in enumerate("abc")}
+        runs = tuple(lr.ByteRun(s, 0, 32, 1, address) for s, (address, _) in placement.items())
+        trace = _make_validated_trace("ForkFest", runs)
+        window = trace.windows[0]
+        trace = replace(trace, windows=(window, replace(window, frame=window.frame + 1)))
+        report = self.replay({
+            "reference": placement,
+            "workloads": [{"workload_id": trace.workload_id, "trace": trace.to_dict()}],
+        })
+        floor = report["floors"][trace.workload_id]
+        self.assertEqual(floor["two_way_refills"], 6)
+        self.assertEqual(floor["optimal_refills"], 6)
+        self.assertEqual(floor["fa_lru_refills"], 6)
+        self.assertEqual(floor["refills_above_floor"], 0)
+        self.assertEqual(floor["recoverable_us"], 0)
+
     def test_replay_rejects_unsupported_trace_and_warmup_inputs(self) -> None:
         replay_in = self.root / "replay.json"
         replay_out = self.root / "report.json"
