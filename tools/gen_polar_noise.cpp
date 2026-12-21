@@ -73,14 +73,15 @@ inline constexpr SphereLutView polar_noise() { return {POLAR_NOISE, true}; }
 int main(int argc, char **argv) {
   const bool check = argc == 3 && std::string_view(argv[1]) == "--check";
   if (!check && (argc != 2 || std::string_view(argv[1]).starts_with("--"))) {
-    std::cerr << "usage: gen_polar_noise [--check] <header>\n";
+    std::cerr << "usage: polar_noise_gen [--check] <header>\n";
     return 2;
   }
   if (check) {
     std::ifstream source(argv[2], std::ios::binary);
     const std::string contents{std::istreambuf_iterator<char>(source), {}};
     if (!source || contents != generate()) {
-      std::cerr << argv[2] << " differs from the generated polar noise.\n";
+      std::cerr << argv[2] << " differs from the generated polar noise.\n"
+                << "Run polar_noise_gen " << argv[2] << " to regenerate it.\n";
       return 1;
     }
     return 0;
