@@ -192,6 +192,22 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertIn("core/ghosts", issues[1].message)
         self.assertIn("unknown docs-check directive 'trees'", issues[2].message)
 
+    def test_tree_rejects_duplicate_explicit_paths_only(self):
+        text = ("<!-- docs-check: tree exhaustive -->\n"
+                "```\n"
+                "├── core/             Engine (memory, platform)\n"
+                "│   ├── memory.h / memory.cpp\n"
+                "│   └── memory.cpp\n"
+                "└── tests/\n"
+                "    └── memory.cpp\n"
+                "```\n")
+        entries = {PurePosixPath(name) for name in (
+            "core", "core/memory.h", "core/memory.cpp", "core/platform.h",
+            "tests", "tests/memory.cpp")}
+        issues = dc.check_text(PurePosixPath("README.md"), text, entries)
+        self.assertEqual([issue.line for issue in issues], [5])
+        self.assertIn("duplicate tree path 'core/memory.cpp'", issues[0].message)
+
     def test_exhaustive_tree_reports_tracked_paths_without_a_row(self):
         text = ("<!-- docs-check: tree exhaustive -->\n"
                 "```\n"

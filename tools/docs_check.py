@@ -483,6 +483,7 @@ def _tree_rows(source: PurePosixPath, fence: Fence,
     """Resolves a fence's rows to (line, repo-relative path) pairs."""
     rows = []
     issues = []
+    explicit: set[str] = set()
     stack: list[str] = []
     # The directory row whose description is still open, and its text so far.
     described: tuple[int, str] | None = None
@@ -519,8 +520,13 @@ def _tree_rows(source: PurePosixPath, fence: Fence,
             continue
         parent = "/".join(stack[:depth])
         stack[depth:] = [names[0].rstrip("/")]
-        rows.extend((line_number, posixpath.join(parent, name.rstrip("/")))
-                    for name in names)
+        for name in names:
+            path = posixpath.join(parent, name.rstrip("/"))
+            if path in explicit:
+                issues.append(Issue(source.as_posix(), line_number,
+                                    f"duplicate tree path {path!r}"))
+            explicit.add(path)
+            rows.append((line_number, path))
         if names[0].endswith("/"):
             described = (line_number,
                          posixpath.join(parent, names[0].rstrip("/")))
