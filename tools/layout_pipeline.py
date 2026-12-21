@@ -20,6 +20,7 @@ import time
 from typing import Any
 
 import armv7m_trace as at
+from device_lock_guard import guard
 import flash_layout as fl
 import hot_layout as hl
 import layout_audit
@@ -75,7 +76,7 @@ def _guard_output_path(path: Path) -> Path:
     return path
 
 
-def _atomic_write_json(path: Path, payload: Mapping[str, Any], *, create_only: bool = False) -> None:
+def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
     """Write JSON atomically with fsync and replace; never overwrites shipping baseline."""
     _guard_output_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -86,11 +87,7 @@ def _atomic_write_json(path: Path, payload: Mapping[str, Any], *, create_only: b
             handle.write(encoded)
             handle.flush()
             os.fsync(handle.fileno())
-        if create_only:
-            os.link(tmp_path, path)
-            tmp_path.unlink()
-        else:
-            os.replace(tmp_path, path)
+        os.replace(tmp_path, path)
     except Exception:
         if tmp_path.exists():
             try:
@@ -1472,38 +1469,44 @@ def _fixed_ledger(
     policy: lq.EvaluationPolicy,
     approved: Sequence[lq.HardwareRun],
 ) -> lq.BaselineLedger | None:
-    """Restore the initial approved measurements, independent of the active source tree."""
-    if path.is_file():
-        data = _load_json(path)
-        if data["schema"] != 1:
-            raise ValueError("unknown baseline ledger schema")
-        ledger = lq.BaselineLedger()
-        for workload in policy.workloads:
-            entry = data["fixed_baseline"].get(workload.workload_id)
-            if not entry or entry["context"] != lc.digest(workload):
-                raise ValueError(f"{workload.workload_id}: missing or changed fixed baseline context")
-            runs = [_deserialize_hardware_run(raw) for raw in entry["runs"]]
-            ledger.record_initial_acceptance(lq.BaselineEntry.from_runs(workload, runs))
-        return ledger
-    if not approved:
+    """Restore initial approved measurements and record baselines for new workloads."""
+    if not approved and not path.is_file():
         return None
-    ledger = lq.BaselineLedger.from_initial_runs(policy.workloads, approved)
-    entries = {}
-    for workload in policy.workloads:
-        runs = ledger.fixed_baseline[workload.workload_id].scoped_runs()
-        for run in runs:
-            if not run.complete or not all(slot.complete for slot in run.slots):
-                raise ValueError(f"{workload.workload_id}: incomplete initial baseline")
-            for slot in run.slots:
-                lq.slice_interval(slot, workload.frame_range)
-        entries[workload.workload_id] = {
-            "context": lc.digest(workload),
-            "runs": [_serialize_hardware_run(run) for run in runs],
-        }
-    try:
-        _atomic_write_json(path, {"schema": 1, "fixed_baseline": entries}, create_only=True)
-    except FileExistsError:
-        return _fixed_ledger(path, policy, ())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with guard(path):
+        data = _load_json(path) if path.is_file() else {"schema": 1, "fixed_baseline": {}}
+        if data["schema"] != 1:
+            raise ValueError(f"{path}: unknown baseline ledger schema")
+        ledger = lq.BaselineLedger()
+        entries = data["fixed_baseline"]
+        changed = False
+        for workload in policy.workloads:
+            wid = workload.workload_id
+            context = lc.digest(workload)
+            if wid in entries:
+                entry = entries[wid]
+                if entry["context"] != context:
+                    raise ValueError(f"{path}: {wid}: changed fixed baseline context")
+                runs = [_deserialize_hardware_run(raw) for raw in entry["runs"]]
+                baseline = lq.BaselineEntry.from_runs(workload, runs)
+            elif approved:
+                baseline = lq.BaselineEntry.from_runs(workload, approved)
+                runs = baseline.scoped_runs()
+                for run in runs:
+                    if not run.complete or not all(slot.complete for slot in run.slots):
+                        raise ValueError(f"{path}: {wid}: incomplete initial baseline")
+                    for slot in run.slots:
+                        lq.slice_interval(slot, workload.frame_range)
+                entries[wid] = {
+                    "context": context,
+                    "runs": [_serialize_hardware_run(run) for run in runs],
+                }
+                changed = True
+            else:
+                continue
+            ledger.record_initial_acceptance(baseline)
+        if changed:
+            _atomic_write_json(path, data)
     return ledger
 
 

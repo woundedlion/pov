@@ -628,6 +628,32 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(modeled[2].control_peaks_us["fixed_baseline"], 48_000)
         self.assertEqual(modeled[2].control_peaks_us["reference"], 54_900)
 
+    def test_fixed_ledger_extends_a_subset_without_replacing_the_baseline(self) -> None:
+        workloads = [
+            ls.SearchWorkload("a", "ForkFest", anchor_peak_us=59_000),
+            ls.SearchWorkload("b", "AshCloud", anchor_peak_us=54_900, predecessor="ForkFest"),
+        ]
+        policy = lp._load_or_build_policy(lp.PipelineConfig(self.tmp), ("ForkFest", "AshCloud"), workloads)
+        subset = replace(policy, workloads=policy.workloads[:1])
+        path = self.tmp / "baseline_ledger.json"
+        initial = lq.HardwareRun(source_sha="initial", hex_sha256="base", board_serial="A", slots=(
+            _make_slot("ForkFest", 0, "boot", 58_000),
+        ))
+        lp._fixed_ledger(path, subset, [initial])
+        before = path.read_bytes()
+        dry = lp._fixed_ledger(path, policy, ())
+        self.assertEqual(set(dry.fixed_baseline), {"a"})
+        self.assertEqual(path.read_bytes(), before)
+
+        latest = replace(initial, source_sha="latest", hex_sha256="next", slots=(
+            _make_slot("ForkFest", 0, "boot", 57_500),
+            _make_slot("AshCloud", 1, "ForkFest", 54_900),
+        ))
+        extended = lp._fixed_ledger(path, policy, [latest])
+        self.assertEqual(extended.fixed_baseline["a"].source_commit, "initial")
+        self.assertEqual(extended.fixed_baseline["b"].source_commit, "latest")
+        self.assertEqual(lp._fixed_ledger(path, policy, ()).fixed_baseline, extended.fixed_baseline)
+
     def test_checked_in_icache_model_record_valid(self) -> None:
         raw = json.loads(lp.DEFAULT_MODEL_PATH.read_text(encoding="utf-8"))
         model = lr.ModelRecord.from_dict(raw)
