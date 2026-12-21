@@ -1988,11 +1988,22 @@ def run_pipeline(
         raise ValueError("coverage bins must be nonnegative")
     if config.coverage_phases or config.coverage_failures:
         config = replace(config, adaptive_coverage=True)
+    bypass = set(lc.CACHED_STAGES if config.no_cache else config.rebuild)
+    for stage, kinds in (
+        ("traces_and_floors", {"traces", "render_hashes", "baseline"}),
+        ("search", {"search", "trg"}),
+        ("relink_finalists", {"relink"}),
+        ("device_select", {"captures"}),
+    ):
+        if bypass.intersection(kinds):
+            if config.from_stage is None or PIPELINE_STAGES.index(stage) < PIPELINE_STAGES.index(config.from_stage):
+                config = replace(config, from_stage=stage)
+            break
     while True:
         result = _run_pipeline_pass(config, hooks=hooks, stream=stream)
         if result.status != "expanding" or config.status_only:
             return result
-        config = replace(config, from_stage=None, reset=False, rebuild=())
+        config = replace(config, from_stage=None, reset=False)
 
 
 def _auto_trace_workloads(
@@ -2231,11 +2242,13 @@ def _auto_trace_workloads(
             )
 
     # Validate framebuffer hashes against the Teensy 4.0.
-    if not config.dry_run and config.device_observations_path is None:
+    probe_hashes = not config.dry_run and config.device_observations_path is None
+    refresh_hashes = probe_hashes and "render_hashes" in cache.bypass
+    if probe_hashes:
         need_rhash: list[tuple[int, str, tuple[int, ...]]] = []
         for pos, eff in enumerate(target_effects, start=1):
             meta = traced_effects.get(eff, {})
-            if meta.get("validated"):
+            if meta.get("validated") and not refresh_hashes:
                 continue
             wl_id = str(meta.get("workload_id") or f"{eff}:s0")
             existing_obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
@@ -2300,6 +2313,7 @@ def _auto_trace_workloads(
         # Fast path: trace was already certified against hardware render_hashes and cached.
         if (
             meta.get("validated")
+            and not refresh_hashes
             and meta.get("workload_id")
             and meta.get("traced_frames")
             and (sl_cap is not None or meta.get("anchor_peak_us") is not None)
@@ -2311,8 +2325,10 @@ def _auto_trace_workloads(
             trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(trace_file))
             wl_id = trace_obj.workload_id
             traced_set = {w.frame for w in trace_obj.windows}
-            if not _is_valid_ordered_trace(trace_obj):
+            if refresh_hashes or not _is_valid_ordered_trace(trace_obj):
                 obs = device_obs_map.get(wl_id) or device_obs_map.get(eff)
+                if refresh_hashes and obs is None:
+                    raise RuntimeError(f"missing fresh render hashes for {wl_id}")
                 if obs is not None:
                     rec_rhashes_int = {
                         int(k): str(v)
@@ -2853,8 +2869,6 @@ def _run_pipeline_pass(
         "workers": config.workers,
         "incumbent": incumbent,
     }
-    if {"search", "trg"}.intersection(cache.bypass):
-        checkpoint["stages"]["search"] = {"status": "pending"}
     stage_inputs_unchanged("search", lc.digest(search_material))
     st4 = checkpoint["stages"]["search"]
     shortlist_meta_path = state_dir / "shortlist.json"

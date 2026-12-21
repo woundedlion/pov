@@ -1134,11 +1134,26 @@ class LayoutPipelineTests(unittest.TestCase):
         lp.run_pipeline(self._full_config(state_dir, dry_run=True), hooks=hooks, stream=io.StringIO())
         self.assertEqual(counts["relink_total"], relinks)
 
-        self.tree_sha = "d" * 40
         lp.run_pipeline(
             self._full_config(state_dir, dry_run=True, rebuild=("relink",)), hooks=hooks, stream=io.StringIO()
         )
         self.assertEqual(counts["relink_total"], 2 * relinks)
+
+    def test_rebuild_refreshes_completed_traces_hashes_and_captures(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "refresh", seeds=(1,), max_candidates=16, shortlist_size=1)
+        hooks, counts = self._build_hooks(supply_workloads=False)
+        calls = {}
+        hooks.trace_effect_fn, hooks.render_hash_fn = self._unvalidated_trace_hooks(calls)
+        lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        measured = counts["measure_total"]
+        self.assertGreater(measured, 0)
+        lp.run_pipeline(replace(cfg, rebuild=("render_hashes",)), hooks=hooks, stream=io.StringIO())
+        self.assertEqual(calls, {"trace": 2, "rhash": 2})
+        lp.run_pipeline(replace(cfg, rebuild=("captures",)), hooks=hooks, stream=io.StringIO())
+        self.assertEqual(counts["measure_total"], 2 * measured)
+        lp.run_pipeline(replace(cfg, no_cache=True), hooks=hooks, stream=io.StringIO())
+        self.assertEqual(calls, {"trace": 4, "rhash": 3})
+        self.assertEqual(counts["measure_total"], 3 * measured)
 
     def test_capture_ledger_anti_reuse_survives_reset_and_from_stage(self) -> None:
         state_dir = self.tmp / "opt" / "antireuse"
