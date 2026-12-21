@@ -1329,38 +1329,9 @@ class LayoutPipelineTests(unittest.TestCase):
     def test_stage3_unvalidated_unicorn_traces_persist_floors_and_block(self) -> None:
         state_dir = self.tmp / "opt" / "unvalidated3"
         hooks, _ = self._build_hooks(supply_workloads=False)
-        by_effect = {wl.effect: wl.trace for wl in self.workloads}
-
-        def fake_unvalidated(effect: str, slot_idx: int, ba: lp.BuildAuditResult, frames: tuple[int, ...]) -> lr.TraceRecord:
-            base = by_effect[effect]
-            assert base is not None
-            return lr.TraceRecord(
-                diagnostic_image_sha256=base.diagnostic_image_sha256,
-                workload_id=base.workload_id,
-                evidence_level="ordered",
-                sampling_method="unicorn_cortex_m7_block",
-                rate_hz=600_000_000,
-                lost_events=lr.LostEvents(),
-                symbols=base.symbols,
-                spans=(),
-                device_validated=False,
-                has_device_observation=False,
-                simulator_self_check_only=False,
-                control_flow_matched=False,
-                render_output_matched=False,
-                unknowns=("hypothetical_stream",),
-                windows=base.windows,
-                trace_source="armv7em_emulator",
-            )
-
-        hooks.trace_effect_fn = fake_unvalidated
-        cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            dry_run=True,
-        )
+        calls: dict[str, int] = {}
+        hooks.trace_effect_fn, _ = self._unvalidated_trace_hooks(calls)
+        cfg = self._full_config(state_dir, dry_run=True, seeds=(1,), max_candidates=16, shortlist_size=1)
         out = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(out.exit_code, lp.EXIT_BLOCKED)
         self.assertEqual(out.status, "blocked")
@@ -1368,32 +1339,32 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertTrue((state_dir / "traces" / "ForkFest.json.gz").is_file())
         self.assertTrue((state_dir / "traces" / "AshCloud.json.gz").is_file())
 
-        # Resume with --device-observations containing real control-flow/render check:
-        # cached traces must be re-validated in-place without re-tracing and unblock Stage 3.
+        self.assertEqual(calls["trace"], 2)
         obs_path = self.tmp / "dev_obs.json"
-        obs_path.write_text(
-            json.dumps(
-                {
-                    "w_fork": {"source": "teensy40_hardware", "block_counts": {}},
-                    "w_ash": {"source": "teensy40_hardware", "block_counts": {}},
-                }
-            ),
-            encoding="utf-8",
-        )
-        resumed_cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            device_observations_path=obs_path,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1,),
-            max_candidates=16,
-            shortlist_size=1,
-            dry_run=True,
-        )
+        resumed_cfg = replace(cfg, device_observations_path=obs_path)
+        empty = {"branch_counts": {}, "block_counts": {}}
+        observations = {
+            wl.workload_id: {
+                "source": "teensy40_hardware",
+                **empty,
+                "frames": {str(w.frame): empty for w in wl.trace.windows},
+            }
+            for wl in self.workloads
+        }
+        obs_path.write_text(json.dumps(observations), encoding="utf-8")
+        blocked = lp.run_pipeline(resumed_cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(blocked.exit_code, lp.EXIT_BLOCKED)
+
+        for wl in self.workloads:
+            observations[wl.workload_id]["frames"] = {
+                str(w.frame): {"render_hash": hashlib.sha256(f"{wl.effect}:{w.frame}".encode()).hexdigest()}
+                for w in wl.trace.windows
+            }
+        obs_path.write_text(json.dumps(observations), encoding="utf-8")
         resumed_out = lp.run_pipeline(resumed_cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(resumed_out.exit_code, lp.EXIT_OK)
         self.assertEqual(resumed_out.status, "dry_run_ready")
+        self.assertEqual(calls["trace"], 2)
 
     def test_load_peak_frames_from_profile_csv_and_log(self) -> None:
         csv_path = self.tmp / "p.csv"

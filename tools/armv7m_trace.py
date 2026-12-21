@@ -1688,9 +1688,7 @@ def validate_ordered_trace_against_device(
     divergent_frames: set[int] = set()
     cf_ok_global = True
     render_ok_global = True
-    has_workload_check = any(
-        value is not None for value in (obs.branch_counts, obs.block_counts, obs.render_hash)
-    )
+    has_workload_check = bool(obs.branch_counts or obs.block_counts or obs.render_hash)
     unchecked: set[int] = set()
 
     if obs.branch_counts is not None:
@@ -1727,27 +1725,26 @@ def validate_ordered_trace_against_device(
             f_obs = _coerce_frame_obs(f_num, obs.frames[f_num])
             if f_obs.anchor_us is not None:
                 anchor_us = float(f_obs.anchor_us)
+            has_frame_check = has_frame_check or bool(
+                f_obs.branch_counts or f_obs.block_counts or f_obs.render_hash or f_obs.step_count is not None
+            )
             f_rec = frame_by_num.get(f_num)
             if f_obs.branch_counts is not None:
-                has_frame_check = True
                 cmp_branches = f_rec.branch_counts if f_rec is not None else rec_branches
                 if dict(f_obs.branch_counts) != dict(cmp_branches):
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: branch_counts diverged from device")
             if f_obs.block_counts is not None:
-                has_frame_check = True
                 cmp_blocks = f_rec.block_counts if f_rec is not None else rec_blocks
                 if dict(f_obs.block_counts) != dict(cmp_blocks):
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: block_counts diverged from device")
             if f_obs.step_count is not None:
-                has_frame_check = True
                 cmp_steps = f_rec.step_count if f_rec is not None else rec_draws.get(f_num)
                 if cmp_steps != f_obs.step_count:
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: step_count diverged from device")
             if f_obs.render_hash is not None:
-                has_frame_check = True
                 cmp_hash = (
                     f_rec.render_hash
                     if (f_rec is not None and f_rec.render_hash is not None)
