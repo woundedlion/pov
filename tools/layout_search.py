@@ -4375,7 +4375,7 @@ def run_seeded_local_search(
     finally:
         if worker_pool is not None:
             worker_pool.shutdown(wait=True)
-    # Compute §6 Wider moves diagnostic across reference and admissible Schema 1 candidates.
+    # Compute the wider moves diagnostic across reference and admissible Schema 1 candidates.
     admissible_pool = [
         ref_eval,
         *(

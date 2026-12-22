@@ -966,8 +966,7 @@ inline void check_face_class_lut(int &lut_total, int cyc, bool reflected,
   if (interior_samples > 0)
     HS_EXPECT_LT(interior_error / interior_samples, 0.1f * lut.safe_dist);
   HS_EXPECT_EQ(sign_mismatches, 0);
-  // The sign-purity guard keeps every served magnitude a cell diagonal from
-  // zero — outside the AA ramp.
+  // The sign-purity guard keeps served magnitudes a cell diagonal from zero.
   if (lut_samples > 0) {
     const float plane_floor =
         std::max(lut.safe_dist,

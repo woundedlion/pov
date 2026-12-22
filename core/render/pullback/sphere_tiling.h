@@ -79,9 +79,9 @@ public:
    * @param registry_index Index into the solids registry.
    * @param block Destination storage; also hosts mesh generation.
    * @param scratch_a Transient compact positions, edge pairs for edge-only
-   *        builds, and the index grid and edge ranges.
+   *        builds, index grid, row reaches and per-face sweep order.
    * @param scratch_b Transient face topology, edge pairs for face builds,
-   *        and index sweep lists.
+   *        index edge ranges and per-cell candidate lists.
    * @param indices Edge indices to build. A solid without a narrow index
    *        gets the coarse one instead.
    * @return Geometry viewing @p block. Traps when the block is too small. */

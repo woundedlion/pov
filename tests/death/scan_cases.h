@@ -202,9 +202,6 @@ inline void case_scan_timed_shader_empty() {
 /**
  * @brief Death case: a scan rejects a direct-raster sink prepared for no
  *        canvas.
- * @details The sink writes through its cached framebuffer base, which the
- *          double-buffered canvas leaves pointing at the buffer being scanned
- *          out until prepare() runs.
  */
 inline void case_scan_pipeline_not_prepared() {
   constexpr int W = 32, H = 16;

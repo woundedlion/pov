@@ -114,9 +114,8 @@ inline void case_timeline_negative_delay() {
 
 /**
  * @brief Death case: a pinned animation that COMPLETES must trap.
- * @details The pin contract is pinned => infinite, so
- *          step()'s completion branch traps a pinned animation that completes.
- *          cancel() is exempt (is_canceled()), so this case completes naturally.
+ * @details A pinned animation must be infinite or repeating. `step()` traps
+ *          natural completion but allows cancellation via `cancel()`.
  */
 inline void case_timeline_pinned_completion() {
   static hs_test::StubEffect fx(8, 8);

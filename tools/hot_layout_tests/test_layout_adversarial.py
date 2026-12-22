@@ -202,7 +202,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             self.assertNotEqual(cand.resolved.canonical_key, res_m12.canonical_key)
 
     def test_02_shared_physical_line_counted_once_and_straddling_thumb2_counted_in_both_lines(self) -> None:
-        # `sec_left` [0x60010000, 0x60010010) and `sec_right` [0x60010010, 0x60010022) share line
+        # `sec_left` [0x60010000, 0x60010010) and `sec_right` [0x60010010, 0x60010024) share line
         # 0x60010000 // 32; `sec_right` places a 4-byte Thumb-2 instruction (`MOVW r0, #1`) at
         # byte 30 (offset 14 of `sec_right` => address 0x6001001E..0x60010022), straddling into
         # the next 32-byte line!

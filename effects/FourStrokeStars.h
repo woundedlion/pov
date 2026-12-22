@@ -125,7 +125,8 @@ private:
 
   struct Params {
     float strength = 1;            ///< Linear RGB mix.
-    int width = 1;                 ///< Inner band width in output pixels.
+    int width = 1;                 ///< Inner width multiplier in pixels before
+                                   ///< scaling by the mode's `rim_scale`.
     bool reference = true;         ///< Use the demo's opposing strips.
     bool reverse = false;          ///< Negate the common world-space direction.
     bool black_background = false; ///< Use a black backdrop.

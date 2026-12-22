@@ -167,7 +167,7 @@ template <int TRAIL_LEN = 8> struct Particle {
   math::Vector position;   /**< Current 3D position. */
   math::Vector velocity;   /**< Current velocity vector. */
   uint16_t color_seed = 0; /**< Hue seed for palette offset. */
-  uint16_t life = 0;       /**< Remaining life (frames or arbitrary units). */
+  uint16_t life = 0;       /**< Remaining life in frames. */
 
   /** Trail of world-space positions, snorm16-quantized (unit-sphere domain). */
   QuantizedVectorTrail<TRAIL_LEN> history;
@@ -214,7 +214,7 @@ struct PointParticle {
   /// Octahedral-encoded unit direction; use get_position()/set_position().
   std::array<float, 2> position{};
   uint16_t color_seed = 0; ///< Hue seed for palette offset.
-  uint16_t life = 0;       ///< Remaining life (frames or arbitrary units).
+  uint16_t life = 0;       ///< Remaining life in frames.
 
   /**
    * @brief Decodes and normalizes the stored direction.
@@ -397,8 +397,8 @@ apply_signed_axis_attractor(uint16_t &life, math::Vector &velocity,
  * which also fires any `.then()` callback. Drive follow-on behavior from a
  * finite animation, or cancel() it explicitly.
  *
- * @tparam W Denominator of the per-frame surface-advance cap 2*PI/W radians,
- *        i.e. the display width in columns.
+ * @tparam W Display width in columns. The default `motion_cap` is
+ *           2*PI/W radians per frame.
  * @tparam CAPACITY Maximum number of particles in the pool.
  * @tparam TRAIL_LEN Trail length per particle.
  * @tparam EMITTER_CAP Maximum number of emitters.
@@ -770,9 +770,7 @@ private:
   /**
    * @brief Advances one particle on the sphere surface for one frame.
    * @param p The particle to advance (modified in place).
-   * @param max_delta Per-frame surface-rotation cap (radians), the angular pitch
-   * of one equatorial display column. Near a pole the same surface step can
-   * cross several longitude columns.
+   * @param max_delta Per-frame surface-rotation cap in radians.
    * @return True once the particle is dead, so the caller can remove it.
    * @details Forward Euler with dt = 1 frame; friction damps the carried-in
    * velocity before this frame's attractor impulse.

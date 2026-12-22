@@ -25,7 +25,8 @@ enum class ChoreographyHook {
   BLEND_PARAMS,         ///< In-flight interpolation.
   TRANSITION_ADMITTED,  ///< Static endpoint check for timed departures.
   TRANSITION_ARMED,     ///< Lerp endpoint-state capture.
-  FINISH_BLEND,         ///< Adopts at Lerp end, timed midpoint, or polar clear.
+  FINISH_BLEND,         ///< Adopts at Lerp end, Fade/Collapse midpoint,
+                        ///< polar clear, or the first Circle step.
   PRESET_HEIGHT,        ///< Screen latitude scale update.
   PRESET_OPACITY,       ///< Fade, Crumble, or Melt opacity.
   AFTER_PROFILE_PRESET, ///< Profiling preset adjustment.

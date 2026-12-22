@@ -456,9 +456,8 @@ inline void case_mesh_state_clone_aliases_dst() {
 
 /**
  * @brief Death case: MeshOps::transform rejects a self-aliased destination.
- * @details set_borrowed() drops the source's owned topology before it is read,
- *          so a self-transform would report F faces over reclaimed arena
- *          bytes.
+ * @details Binding the output vertices empties the source vertex array
+ *          before the copy, leaving faces with no vertices.
  */
 inline void case_mesh_transform_aliases_source() {
   static uint8_t buf[1024];

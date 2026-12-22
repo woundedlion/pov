@@ -422,10 +422,10 @@ public:
    * arc-table density and linear opacity below the default step.
    * @pre All edges have the same chart length and radial profile as the
    * first edge, with the profile reversed on alternating edges.
-   * @details Screen anchors carry quadratic motion between frame start, middle
-   * and end. Coherent samples solve their column crossing directly; other
-   * chords emit each supported column at its own time. Pole intervals use
-   * quadratic endpoint captures in a display-pole chart.
+   * @details Intervals near a pole or with bend above `POLAR_TIME_ERROR_PX`
+   * or `POLAR_RADIAL_BEND_PX` use quadratic captures in a display-pole chart.
+   * Elsewhere, quadratic screen anchors support direct crossing solves for
+   * coherent samples and per-column emission otherwise.
    */
   template <typename PipelineT>
   HS_HOT_FLASH_MEMBER void

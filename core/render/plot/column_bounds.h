@@ -17,11 +17,11 @@ HS_O3_BEGIN
 
 /** @brief Rejects edges whose swept arcs miss a draw's rows and columns.
  * @tparam W Display width.
- * @details Rows use the column walk's own sample cut; columns use the render
- * band's conservative cull span. */
+ * @details Rows use the limits passed to the constructor. Columns use the
+ * render band's conservative cull span. */
 template <int W> struct SweptEdgeCull {
-  float top;                       /**< Highest unit-sphere y the walk emits. */
-  float bottom;                    /**< Lowest unit-sphere y the walk emits. */
+  float top;                       /**< Upper unit-sphere y limit. */
+  float bottom;                    /**< Lower unit-sphere y limit. */
   float outside_first_x = 0.0f;    /**< Outward start-meridian normal x. */
   float outside_first_z = 0.0f;    /**< Outward start-meridian normal z. */
   float outside_first_len = 0.0f;  /**< Norm of the start-meridian normal. */
@@ -32,7 +32,7 @@ template <int W> struct SweptEdgeCull {
 
   /** @brief Prepares the bounds for one draw.
    * @param columns Render-band column predicate.
-   * @param top_y,bottom_y Unit-sphere y limits of emitted samples. */
+   * @param top_y,bottom_y Unit-sphere y limits for culling. */
   HS_HOT_FLASH_MEMBER SweptEdgeCull(const ClipRegion::XClip &columns,
                                     float top_y, float bottom_y)
       : top(top_y), bottom(bottom_y) {
@@ -54,9 +54,9 @@ template <int W> struct SweptEdgeCull {
     }
   }
 
-  /** @brief Highest unit-sphere y a canvas's column walk emits.
+  /** @brief Upper y bound on positions whose splats reach the render rows.
    * @tparam H Display height.
-   * @param canvas Frame whose clip rows bound the walk.
+   * @param canvas Frame defining the render rows.
    * @param polar_pad Extra angular reach above the clip, radians.
    * @return Height above the filter margin and angular pad. */
   template <int H>
@@ -75,9 +75,9 @@ template <int W> struct SweptEdgeCull {
         0.0f, row_phi - 2.0f * static_cast<float>(math::FAST_ACOS_MAX_ERROR)));
   }
 
-  /** @brief Lowest unit-sphere y a canvas's column walk emits.
+  /** @brief Lower y bound on positions whose splats reach the render rows.
    * @tparam H Display height.
-   * @param canvas Frame whose clip rows bound the walk.
+   * @param canvas Frame defining the render rows.
    * @return The height one row below the clip's render margin. */
   template <int H> HS_HOT_INLINE static float bottom_of(const Canvas &canvas) {
     return cosf(std::clamp(
@@ -86,9 +86,10 @@ template <int W> struct SweptEdgeCull {
         0.0f, math::PI_F));
   }
 
-  /** @brief The bounds of a canvas's column walk.
+  /** @brief Bounds on positions whose splats reach the render band.
+   * @details `ColumnWalkFrame::of` widens the sample cut for tap motion.
    * @tparam H Display height.
-   * @param canvas Frame whose clip rows and render band bound the walk.
+   * @param canvas Frame defining the render band.
    * @return The cull. */
   template <int H> static SweptEdgeCull of(const Canvas &canvas) {
     return SweptEdgeCull(canvas.render_x_clip(), top_of<H>(canvas),

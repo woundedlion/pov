@@ -266,7 +266,7 @@ inline void test_shader_chain_knotwork_fragment_coordinate() {
   }
   HS_EXPECT_EQ(store->metrics.builds, 2u);
 
-  // Four overlapping ribbons at Phantasm column 13, row 95.
+  // Four overlapping ribbons.
   source = {};
   source.solid =
       static_cast<uint8_t>(Pattern::KnotworkSolid::TRUNCATED_TETRAHEDRON);

@@ -103,7 +103,7 @@ class ExcitableField {
 
 public:
   static constexpr size_t BYTES = sizeof(Frame); ///< Persistent lattice bytes.
-  /// Temporary storage for delayed writes during a sweep.
+  /// Bytes `step()` borrows from `scratch_arena_a` for delayed writes.
   static constexpr size_t SCRATCH_BYTES =
       DELAY * (sizeof(uint16_t) + sizeof(uint8_t));
 

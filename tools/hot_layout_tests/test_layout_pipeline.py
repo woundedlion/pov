@@ -1608,7 +1608,7 @@ class LayoutPipelineTests(unittest.TestCase):
             windows=(lr.FrameTraceWindow(frame=498, runs=base.windows[0].runs),),
             trace_source="armv7em_emulator",
         )
-        # Timing-only anchor_us must NOT claim §4 device validation.
+        # Timing-only anchor_us cannot establish device validation.
         timing_only = at.validate_ordered_trace_against_device(hypo, obs_map["ForkFest:s0"])
         self.assertEqual(timing_only.status, "hypothetical")
         self.assertFalse(timing_only.trace.device_validated)

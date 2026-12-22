@@ -1661,7 +1661,7 @@ def validate_ordered_trace_against_device(
     else:
         obs = device_observation
 
-    # Simulator agreement with its own input never counts as device validation (§4).
+    # Simulator agreement with its own input never counts as device validation.
     if obs.source.strip().lower() in NON_DEVICE_OBSERVATION_SOURCES:
         base_unknowns = tuple(
             dict.fromkeys((*trace.unknowns, "hypothetical_stream", "simulator_self_check_only"))
@@ -1781,7 +1781,7 @@ def validate_ordered_trace_against_device(
         )
 
     # Timing-only observations (anchor_us without control-flow or render checks)
-    # cannot claim §4 device validation; attach anchors but keep hypothetical.
+    # remain hypothetical even after attaching anchors.
     if not has_device_check:
         if strict:
             raise TraceValidationError(

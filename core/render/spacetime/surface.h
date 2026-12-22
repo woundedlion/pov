@@ -79,8 +79,8 @@ struct TimeSlab {
   int end;   ///< One past the last half-turn column.
 };
 
-/** @brief Columns of one of `count` slabs that tile the half-turn in sweep
- * order, for a render-x window.
+/** @brief Columns of one of `count` slabs that tile the half-turn
+ * in sweep order.
  * @param slab Slab index, in [0, count).
  * @param count Slab count, in [1, width / 2].
  * @param width Even canvas width.

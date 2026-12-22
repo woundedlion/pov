@@ -224,7 +224,7 @@ On an unattended board, a corrupted arena can ship garbage to the LEDs with no d
 
 **How it works.** `HS_CHECK(cond, fmt, ...)` (`platform.h`) takes a mandatory condition and an optional printf-style message saying *what* went wrong — on a headless board that message is the whole post-mortem, so a bare `HS_CHECK(cond)` is the degenerate case. On failure, `hs::check_fail()` formats the message into a fixed stack buffer (no heap, so it is safe from a corrupted-arena or OOM context), logs `HS_CHECK failed: <basename>:<line> <message>` on the device, adds `(<cond>)` on host builds, **flushes** the log so a release build emits it, and calls `__builtin_trap()`. The device path uses newlib's integer-only `vsniprintf` to keep the float formatter out of ITCM. When the condition holds, the check is a single predicted-not-taken branch. Unlike `assert()` it is **not** stripped by `NDEBUG`; the device build defines `NDEBUG` only to keep newlib's `__assert_func`→`fprintf` (and all of stdio) out of the image.
 
-**Where it goes.** `HS_CHECK` guards seams where a violation is a logic or sizing bug with no valid recovery: container growth, arena OOM, capacity and bounds guards at allocation, registration and configuration sites, and checked accessors that run per control point (such as `StaticCircularBuffer::operator[]`). It stays out of per-pixel loops, which index raw storage directly; hot paths that need a check use `HS_AUDIT_CHECK`, which traps in every host test build and compiles out on device, backed by an `HS_CHECK` at the corresponding bind or setup site. Guarded math helpers with no bind seam keep an `HS_CHECK` on the hot path to catch degenerate inputs before they produce NaNs. These include `Vector::normalized()`, `Quaternion::normalized()`, `parallel_transport()`, `angle_between()` and the polyhedral kaleidoscope lenses' unconverged-fold fallthrough. Raw `assert` is rejected in engine sources (`tests/check_death_pins.py`).
+**Where it goes.** `HS_CHECK` guards seams where a violation is a logic or sizing bug with no valid recovery: container growth, arena OOM, capacity and bounds guards at allocation, registration and configuration sites, and checked accessors that run per control point (such as `StaticCircularBuffer::operator[]`). It stays out of per-pixel loops, which index raw storage directly; hot paths that need a check use `HS_AUDIT_CHECK`, backed by an `HS_CHECK` at the corresponding bind or setup site. The audit traps on failure when `HS_ENABLE_STRUCTURAL_AUDITS=1`, as in targets using `hs_test_support`. Otherwise it compiles out, including on device. Guarded math helpers with no bind seam keep an `HS_CHECK` on the hot path to catch degenerate inputs before they produce NaNs. These include `Vector::normalized()`, `Quaternion::normalized()`, `parallel_transport()`, `angle_between()` and the polyhedral kaleidoscope lenses' unconverged-fold fallthrough. Raw `assert` is rejected in engine sources (`tests/check_death_pins.py`).
 
 Genuinely *transient* conditions (a DMA overrun, a dropped frame) are not invariant violations and get bounded, soft handling instead. The native test suite includes a death harness that confirms reachable traps actually fire (`STATUS_ILLEGAL_INSTRUCTION` on Windows, `SIGTRAP` on other AArch64 hosts and `SIGILL` elsewhere).
 
@@ -782,7 +782,7 @@ A normal page load creates one WASM instance on the main thread. The dot mesh ha
 ### 7.2 The WASM Bridge
 
 `wasm.cpp` compiles to `holosphere_wasm.js` + `.wasm` and exposes the `HolosphereEngine` render class alongside `ShaderChainBindings`, `MeshOps`, `PaletteOps` and `BranchGrowthSession`. At most one engine instance may be live per module — its effect and arenas are shared module-global storage — so `delete()` the current engine before constructing another; the constructor traps otherwise. Decoder re-entry and deletion during payload decoding also trap. The payloads
-for `setShaderChain`, `setShaderChainParameters`, the five ShaderChain preview
+for `setShaderChain`, `setShaderChainParameters`, the ShaderChain preview
 setters listed below, `restoreSnapshot`, `setBranchingParams`,
 `BranchGrowthSession.regrow`, `BranchGrowthSession.setParams`, and PaletteOps
 recipe compilation and inspection are cloned before decoding. Cloning can invoke
@@ -797,7 +797,7 @@ invalid after replacement, resize, geometry rebuild or engine deletion. Release
 it with `delete()` after use. It owns program admission, parameter batches,
 program readback and complete snapshots. Its static `getShaderChainCatalog()`
 exports the catalog. Chain snapshots define state restoration and archive
-conversion. Its five preview setters keep animation running and apply admitted
+conversion. Its preview setters keep animation running and apply admitted
 writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 
 | Method | Description |
@@ -1215,8 +1215,8 @@ Unit coverage spans the math, geometry and memory core, color, easing and waves,
 
 3. Make every new case reachable and asserting. The `unit_case_calls` CTest checks the following rules.
 
-   - The scan covers column-0 void, bool, int and size_t definitions named `test_*`, `check_*`, `case_*`, `verify_*` and `expect_*` in `tests/*.h` and `tests/*.hpp`. It also covers `run_*_cases` and the named sweep drivers `smoke_one`, `determinism_one` and `clip_clear_parity_one`. Indented member definitions are outside the scan.
-   - Every scanned case must be reachable from its module's `run_*_tests()` through a call chain or a file-scope reference. Off-roster headers and the named sweep drivers resolve against the shared test and tools corpus.
+   - The scan covers column-0 void, bool, int and size_t definitions named `test_*`, `check_*`, `case_*`, `verify_*` and `expect_*` in `tests/*.h` and `tests/*.hpp`. It also covers `run_*_cases` and the named sweep drivers `smoke_one`, `determinism_one` and `clip_clear_parity_one`. Among indented members, the scan covers only `static void test_*` definitions.
+   - Every scanned case must be reachable from its module's `run_*_tests()` through a call chain or a file-scope reference. Off-roster headers, the named sweep drivers and indented `static void test_*` members resolve against the shared test and tools corpus.
    - Every case must reach an `HS_EXPECT*` or `static_assert` directly or through helpers. Death `case_*` definitions are expanded into `test_death.h` and must be reachable, but need no assertion; `tests/check_death_pins.py` checks their registration against `tests/death/registry.h`.
 
    There are no measured assertion floors or exact case-count pins to update when a test changes.

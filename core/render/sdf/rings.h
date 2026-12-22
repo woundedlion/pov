@@ -21,11 +21,11 @@
 namespace SDF {
 
 /**
- * @brief Converts clamped polar band edges to cosine bounds with pole sentinels.
+ * @brief Converts polar band edges about the ring axis to cosine bounds.
  * @param ang_lo Inner polar angle in radians.
  * @param ang_hi Outer polar angle in radians.
- * @param cos_inner Receives the inner cosine bound, or 2 at the north pole.
- * @param cos_outer Receives the outer cosine bound, or -2 at the south pole.
+ * @param cos_inner Inner cosine bound, or 2 when the band reaches the axis.
+ * @param cos_outer Outer cosine bound, or -2 when the band reaches the antipode.
  */
 inline void band_edge_cosines(float ang_lo, float ang_hi, float &cos_inner,
                               float &cos_outer) {

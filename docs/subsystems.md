@@ -980,7 +980,7 @@ Preset pause holds automatic preset and phase progression while rendering and am
 | `timers.h` | Callbacks on a clock | `RandomTimer`, `PeriodicTimer` |
 | [params.h](../core/animation/params.h) | A caller-owned parameter, written each frame | `Transition`, `Mutation`, `Progress`, `Driver`, `Lerp`, `ColorWipe`, `LensPhase`, the `Mobius*` family, `Ripple`, `Noise`, `BallDrop`, `NoiseProduct` |
 | [motion.h](../core/animation/motion.h) | An `Orientation` driven through space | `Path`/`ProceduralPath`, `Motion`, `Rotation`, `RandomWalk` |
-| `core/animation/trails.h` | Recorded history | `Trail` and its `OrientationTrail`/`VectorTrail` aliases — index 0 is the oldest snapshot and `length()-1` the newest, the ordering the JS simulator mirrors — plus `QuantizedVectorTrail`, the `TrailBody` per-body aggregate, and the `tween`/`deep_tween` traversals |
+| `core/animation/trails.h` | Recorded history | `Trail` and its `OrientationTrail`/`VectorTrail` aliases — index 0 is the oldest snapshot and `length()-1` the newest — plus `QuantizedVectorTrail`, the `TrailBody` per-body aggregate, and the `tween`/`deep_tween` traversals |
 | `core/animation/sprites.h` | Visible things | `Sprite`, `Particle`/`ParticleSystem` |
 | [timeline.h](../core/animation/timeline.h) | Scheduling | `TimelineEvent`, `Timeline` |
 | `opleg.h` | Conway-chain morph leg umbrella | `OpLeg` interface and state; `core/animation/opleg/specs.h`, `core/animation/opleg/build.h`, `core/animation/opleg/frame.h`, `core/animation/opleg/sweep.h`, `core/animation/opleg/swaps.h` and `core/animation/opleg/ramps.h` separate specifications, construction, drawing, sweeps, swaps and palettes |
@@ -1742,7 +1742,7 @@ effect->draw_frame()                   show_col() fires every N µs
 
 The top arm runs in reverse. LED 0 is on the southernmost row (S/2−1), and midpoint LEDs S/2−1 and S/2 are on the northernmost row (0). The bottom arm shows the opposite half of the image (x offset by W/2).
 
-`show_col()` discards `submit_frame()`'s overrun verdict: this driver carries no retry latch and no dark fallback, so a dropped column leaves the previous column lit for one extra period — the drop returns before the buffer flip. `run()` fail-fast-checks that one composite transfer fits inside a column period, which rules out the systematic overrun that would hold the strip on one frame and is what makes discarding the verdict sound.
+On the DMA path, `run()` checks that the effect's transfer fits within one column period. The transfer contains the image frame alone or, with strobing enabled, the image followed by a black frame. On overrun, `submit_frame()` returns before flipping buffers and `show_col()` drops the column without retrying. The strip holds the previous image for another period with strobing off and stays black with strobing on.
 
 The shipping `holosphere` sketch runs `RingSpin<96, 20>` with column strobing disabled. Its 1302 µs column period clears the 1181 µs FastLED transfer bound; the roster’s default RingSpin configuration keeps strobing enabled for the DMA targets.
 

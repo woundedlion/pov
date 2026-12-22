@@ -169,7 +169,7 @@ private:
     float tumble_speed = 2.0f; /**< 4D tumble rate, in tuning units. */
     float folding = 0.2f;      /**< Fold modulation depth, dimensionless. */
     float twist =
-        4.0f; /**< Twist applied to azimuth per fold, dimensionless. */
+        4.0f; /**< Azimuth shift per radian of folded half-polar angle `eta`. */
     float alpha = 1.0f; /**< Global trail opacity multiplier in [0, 1]. */
   } params;
 

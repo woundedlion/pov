@@ -92,7 +92,7 @@ chamber_geometry(const std::array<math::Vector, 3> &mirrors) {
   return chart;
 }
 
-/** @brief Dodecahedral chamber charted about its five-fold vertex. */
+/** @brief Dodecahedral chamber charted about its two-fold vertex. */
 inline constexpr ChamberGeometry DODECAHEDRAL_CHAMBER = {
     .u_min = -0.002f, .u_max = 0.385f, .v_min = -0.002f, .v_max = 0.622f};
 /** @brief Tetrahedral chamber chart. */
