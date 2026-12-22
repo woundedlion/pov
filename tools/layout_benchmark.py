@@ -49,6 +49,7 @@ TIME_LIMIT = 600
 SEARCH_TIME_LIMIT = TIME_LIMIT - 60
 RSS_LIMIT = 6_000_000_000
 PILOT_SCORE = 417.421175
+PILOT_EXCESS_REFILLS = 20_295
 PILOT_FILE = "774a71a76719abd1847ccc1789d66e2cc4109e7ce54d91a81f814f9ed969a5b9"
 FROZEN_MANIFEST = "6a62c853b45f5994dcc97778724cc1d3b85a201babadea9de32a67e472112c29"
 FROZEN_CORPUS = "932f55f44291487876cb39ae5fd6b4bd6753d1e78ae44f7607b7c088e3ca3664"
@@ -369,7 +370,8 @@ def result(directory: Path, data: Record, workloads: list[Record], spec: Record)
     data.update(score=lm.compute_headroom_value([lm.QUALIFICATION_LIMIT_US - v for v in peaks.values()]),
                 min_headroom_us=lm.QUALIFICATION_LIMIT_US - max(peaks.values()),
                 winner=winner, peaks=peaks, excess_refills=gap,
-                delta_to_pilot_refills=None if gap is None or not data["historical"] else gap - 20_295,
+                delta_to_pilot_refills=(gap - PILOT_EXCESS_REFILLS
+                                        if gap is not None and data["historical"] else None),
                 solver_version=trial["solver_version"])
 
 
@@ -407,7 +409,9 @@ def run(args: argparse.Namespace, manifest: Record, workloads: list[Record],
     data.update(attribution(read_events(log) if log.exists() else [], args.target_score))
     data["memory_gate"] = gate(data["peak_rss"] < RSS_LIMIT if data["peak_rss"] else None)
     if cache == "cold":
-        data["cold_graph_gate"] = gate(data["graph_s"] < 15 if data["graph_s"] is not None else None)
+        data["cold_graph_gate"] = gate(
+            data["graph_s"] < manifest["cold_graph_limit_s"] if data["graph_s"] is not None else None
+        )
     data["time_gate"] = gate(not data["timeout"])
     data["cp_gate"] = gate(data["cp_s"] <= manifest["cp_s"]
                            if data["journal_gate"] == "pass" else None)
