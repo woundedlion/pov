@@ -106,7 +106,7 @@ def _library(root, *, full):
         if not full:
             continue
         path = root / "traces" / f"{effect}.json.gz"
-        meta, binary = _compact_paths(root, path)
+        meta, binary = ls.compact_trace_paths(path, root / "compact")
         require(path.resolve() == Path(row["trace_path"]).resolve()
                 and path.relative_to(root).as_posix() in files
                 and binary.relative_to(root).as_posix() in files
@@ -240,12 +240,6 @@ def _validate(out, effect, frame, elf, anchor, observed):
             and checked.windows[0].anchor_us == anchor, f"{effect} {frame}: validation failed")
     return checked
 
-def _compact_paths(root, path):
-    st = path.stat()
-    key = hashlib.sha256(f"{path.resolve()}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:16]
-    stem = root / "compact" / (path.name.split(".")[0] + "_" + key)
-    return stem.with_suffix(".meta.json"), stem.with_suffix(".runs.bin")
-
 
 def _merge(path, meta, binary, additions):
     """Preserve original run IDs and stream JSON without expanding old ByteRun objects."""
@@ -307,7 +301,7 @@ def _merge(path, meta, binary, additions):
 def _publish_effect(root, out, row, frames, elf, observations):
     effect = row["effect"]
     source = Path(row["trace_path"])
-    meta_path, binary = _compact_paths(root, source)
+    meta_path, binary = ls.compact_trace_paths(source, root / "compact")
     meta = _read(meta_path)
     anchors = row["live_frames"]
     hashes = _read(root / f"{effect}.device.json")
@@ -332,13 +326,14 @@ def _publish_effect(root, out, row, frames, elf, observations):
             additions[f] = _validate(out, effect, f, elf, anchors[key], measured[key])
             hashes[key] = measured[key]
         meta, tmp = _merge(path, meta, binary, additions)
-        new_meta, new_binary = _compact_paths(out, path)
-        tmp.replace(new_binary)
     else:
         shutil.copyfile(source, path)
-        new_meta, new_binary = _compact_paths(out, path)
-        shutil.copyfile(binary, new_binary)
     st = path.stat()
+    new_meta, new_binary = ls.compact_trace_paths(path, out / "compact", source_stat=st)
+    if frames:
+        tmp.replace(new_binary)
+    else:
+        shutil.copyfile(binary, new_binary)
     _write(new_meta, dict(meta, source_size=st.st_size, source_mtime_ns=st.st_mtime_ns))
     observed = out / f"{effect}.device.json"
     _write(observed, hashes)

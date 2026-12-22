@@ -819,15 +819,22 @@ class CompactTraceMeta:
     runs_bin_path: Path
 
 
-def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
-    """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`."""
-    st = trace_path.stat()
+def compact_trace_paths(
+    trace_path: Path, cache_dir: Path, *, source_stat: os.stat_result | None = None
+) -> tuple[Path, Path]:
+    """Return metadata and binary paths for this version of a source trace."""
+    st = source_stat if source_stat is not None else trace_path.stat()
     key_str = f"{trace_path.resolve()}|{st.st_size}|{st.st_mtime_ns}"
     digest = hashlib.sha256(key_str.encode("utf-8")).hexdigest()[:16]
     stem = f"{trace_path.name.split('.')[0]}_{digest}"
+    return cache_dir / f"{stem}.meta.json", cache_dir / f"{stem}.runs.bin"
+
+
+def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
+    """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`."""
+    st = trace_path.stat()
+    meta_path, runs_path = compact_trace_paths(trace_path, cache_dir, source_stat=st)
     cache_dir.mkdir(parents=True, exist_ok=True)
-    meta_path = cache_dir / f"{stem}.meta.json"
-    runs_path = cache_dir / f"{stem}.runs.bin"
 
     if meta_path.is_file() and runs_path.is_file():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
