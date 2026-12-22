@@ -429,13 +429,12 @@ def cmd_windows(windows, scope):
         wall = w.wall[3] / w.frames / 1000.0 if w.wall else 0.0
         peak, exact = w.peak_render_ms()
         spill = spilled_frames(w)
-        mk = w.marker["name"] if w.marker else "-"
         pf_s = f"{pf:8.2f}" if pf is not None else "     n/a"
         cf_s = f"{cf:7.1f}" if cf is not None else "    n/a"
         peak_s = ("    n/a " if peak is None
                   else f"{peak:7.2f}" + (" " if exact else "~"))
         print(f"{w.f_start:6d}-{w.f_end:<6d} {pf_s}  {cf_s}  {wall:7.2f}  "
-              f"{peak_s}{spill:5d}  {mk}")
+              f"{peak_s}{spill:5d}  {_marker_label(w.marker)}")
         if peak is not None and peak > worst_peak:
             worst_peak, worst_peak_w = peak, w
         agg_spill += spill
@@ -463,6 +462,10 @@ def marker_group_key(marker, initial=None):
     if marker["key"] == "profile_preset":
         return ("preset", str(marker["idx"] + 1))
     return (marker["key"], marker.get("name"))
+
+
+def _marker_label(marker):
+    return marker_group_key(marker)[1] if marker else "-"
 
 
 def initial_preset_key(windows):
@@ -695,7 +698,7 @@ def cmd_metrics(windows):
         elif agg_shade is not None:
             agg_shade += shade
         print(f"{w.f_start:6d}-{w.f_end:<6d} " + _metrics_row(s, w.frames, shade)
-              + f"  {w.marker['name'] if w.marker else '-'}")
+              + f"  {_marker_label(w.marker)}")
     print(f"{'# aggregate':<13} " + _metrics_row(agg, agg_frames, agg_shade)
           + f"  {agg_frames} frames")
     return 0
@@ -816,9 +819,8 @@ def cmd_plot(windows):
         agg.update(w.plot)
         agg_frames += w.frames
         peak = max(peak, w.plot["steps_peak"])
-        marker = w.marker["name"] if w.marker else "-"
         print(f"{w.f_start:6d}-{w.f_end:<6d} " +
-              _plot_row(w.plot, w.frames) + f"  {marker}")
+              _plot_row(w.plot, w.frames) + f"  {_marker_label(w.marker)}")
     agg["steps_peak"] = peak
     print(f"{'# aggregate':<13} " + _plot_row(agg, agg_frames) +
           f"  {agg_frames} frames")

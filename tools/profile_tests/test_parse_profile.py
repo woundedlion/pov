@@ -1146,6 +1146,12 @@ class BucketOrdering(unittest.TestCase):
         self.assertEqual(rows, [(("preset", "4"), 2, 1, 19.0, 1.0, ""),
                                 (("preset", "3"), 1, 1, 35.0, 1.0, "")])
 
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(pp.cmd_windows(windows, "shader"), 0)
+        markers = [line.split()[-1] for line in out.getvalue().splitlines()
+                   if not line.startswith("#")]
+        self.assertEqual(markers, ["4", "3", "4"])
+
         with contextlib.redirect_stderr(io.StringIO()) as err, \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(pp.cmd_buckets(windows, "shader", None), 0)
