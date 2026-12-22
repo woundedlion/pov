@@ -180,22 +180,24 @@ inline void test_pixel_to_vector_float_rows_match_analytic_phi() {
 }
 
 /**
- * @brief Pins pixel_to_vector's float overload to the analytic branch for
- *        coordinates outside the LUT domain.
- * @details A near-integer x == W would index sin_theta[W + W/4], one past the
- *          W + W/4 entry table, if it snapped to the integer path. The analytic
- *          branch is exact there: theta = 2*pi*x/W is periodic, so column W is
- *          column 0.
+ * @brief Out-of-range columns wrap and extrapolated rows reflect across each pole.
  */
 inline void test_pixel_to_vector_float_out_of_lut_domain() {
   constexpr int W = 32, H = 32;
   constexpr int H_VIRT = H + hs::H_OFFSET;
+  const auto check = [](float x, float y, int column, int row) {
+    const auto actual = math::pixel_to_vector<W, H>(x, y);
+    const auto expected = math::pixel_to_vector<W, H>(column, row);
+    HS_EXPECT_VEC(actual, expected, 1e-4f);
+    HS_EXPECT_NEAR(actual.length(), 1.0f, 1e-4f);
+  };
   for (int y : {0, 7, H_VIRT - 1}) {
-    const math::Vector wrapped = math::pixel_to_vector<W, H>(
-        static_cast<float>(W), static_cast<float>(y));
-    const math::Vector origin = math::pixel_to_vector<W, H>(0, y);
-    HS_EXPECT_VEC(wrapped, origin, 1e-4f);
-    HS_EXPECT_NEAR(wrapped.length(), 1.0f, 1e-4f);
+    check(W, y, 0, y);
+    check(-1, y, W - 1, y);
+  }
+  for (int x : {0, 7, W / 2 - 1}) {
+    check(x, -1, x + W / 2, 1);
+    check(x, H_VIRT, x + W / 2, H_VIRT - 2);
   }
 }
 

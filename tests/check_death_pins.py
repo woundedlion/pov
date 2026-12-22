@@ -166,25 +166,7 @@ def guard_matches(guard, pin):
 
 
 # Temporary aliases expire once their rename reaches upstream.
-GUARD_RENAME_PINS = (
-    ("core/mesh/conway.h",
-     "(orbit_count < (int)I) vertex orbit overflow",
-     "(orbit_count < (int)index_count) vertex orbit overflow"),
-    ("core/mesh/conway.h",
-     "(static_cast<size_t>(faces[offset + k]) < v) kis: face vertex index out of range",
-     "(static_cast<size_t>(faces[offset + k]) < vertex_count) kis: face vertex index out of range"),
-    ("core/mesh/conway.h",
-     "(v <= UINT16_MAX) reconcile_vertices: endpoint exceeds index capacity",
-     "(vertex_count <= UINT16_MAX) reconcile_vertices: endpoint exceeds index capacity"),
-    ("core/mesh/hankin.h",
-     "(count + 2 <= (int)(2 * i_value)) Hankin rosette winding overflow",
-     "(count + 2 <= (int)(2 * index_count)) Hankin rosette winding overflow"),
-    ("core/mesh/hankin.h",
-     "((i_value / 2) + i_value <= MeshLimits::MAX_VERTICES) "
-     "Hankin output vertex count exceeds int16_t index range (oversized source mesh?)",
-     "((index_count / 2) + index_count <= MeshLimits::MAX_VERTICES) "
-     "Hankin output vertex count exceeds int16_t index range (oversized source mesh?)"),
-)
+GUARD_RENAME_PINS = ()
 
 
 SOURCE_SUFFIXES = (".h", ".cpp", ".ino")

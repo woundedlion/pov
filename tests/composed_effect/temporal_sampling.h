@@ -780,12 +780,12 @@ inline void test_scoped_temporal_sampling_restores_entering_mode() {
     HS_EXPECT_TRUE(Spacetime::flat_surface());
   }
   HS_EXPECT_TRUE(Spacetime::flat_surface());
-  {
-    const ScopedTemporalSampling column_basis(true);
-    HS_EXPECT_FALSE(Spacetime::flat_surface());
-  }
-  HS_EXPECT_TRUE(Spacetime::flat_surface());
   Spacetime::set_flat_surface(false);
+  {
+    const ScopedTemporalSampling instantaneous(false);
+    HS_EXPECT_TRUE(Spacetime::flat_surface());
+  }
+  HS_EXPECT_FALSE(Spacetime::flat_surface());
 }
 
 /** @brief Custom shading and row masks apply on fixed and column-time frames. */

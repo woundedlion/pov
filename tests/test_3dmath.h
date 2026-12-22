@@ -2144,17 +2144,12 @@ inline void expect_chamber_fold(const std::array<math::Vector, 3> &mirrors,
  *        fold, plus the dodecahedral specialization.
  */
 inline void test_polyhedral_kaleidoscope_chambers() {
-  const std::array<math::Vector, 3> TABLES[] = {
-      lenses::TETRAHEDRAL_MIRRORS,     lenses::OCTAHEDRAL_MIRRORS,
-      lenses::DODECAHEDRAL_MIRRORS,    lenses::TRIANGULAR_PRISM_MIRRORS,
-      lenses::SQUARE_PRISM_MIRRORS,    lenses::PENTAGONAL_PRISM_MIRRORS,
-      lenses::HEXAGONAL_PRISM_MIRRORS, lenses::OCTAGONAL_PRISM_MIRRORS,
-  };
   constexpr int ORDERS[][3] = {{3, 3, 2}, {4, 3, 2}, {5, 3, 2}, {2, 3, 2},
                                {2, 4, 2}, {2, 5, 2}, {2, 6, 2}, {2, 8, 2}};
-  for (size_t index = 0; index < std::size(TABLES); ++index) {
+  static_assert(std::size(ORDERS) == MIRROR_SETS.size());
+  for (size_t index = 0; index < MIRROR_SETS.size(); ++index) {
     HS_CONTEXT("chamber", index);
-    const auto &mirrors = TABLES[index];
+    const auto &mirrors = MIRROR_SETS[index];
     for (int pair = 0; pair < 3; ++pair) {
       constexpr int FIRST[] = {0, 1, 0};
       constexpr int SECOND[] = {1, 2, 2};

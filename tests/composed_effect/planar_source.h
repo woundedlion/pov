@@ -308,6 +308,81 @@ struct TableHexSpec : RiverStonesSpec {
   static constexpr bool HEX_MORPH_TABLE = true;
 };
 
+/// RiverStones with prewarmed endpoint tables on the host.
+struct TableHexProbe
+    : Pullback::ComposedEffect<SMALL_W, SMALL_H, TableHexProbe, TableHexSpec> {
+  using Product = RiverStones<SMALL_W, SMALL_H>;        ///< Authored presets.
+  static constexpr auto EFFECT_ID = Product::EFFECT_ID; ///< Effect identity.
+  static constexpr auto PRESET_IDS =
+      Product::PRESET_IDS; ///< Preset identities.
+  /// Hold time between departures.
+  static constexpr auto PRESET_DWELL_FRAMES = Product::PRESET_DWELL_FRAMES;
+
+  /** @brief Uses the authored initial parameters and preset rows.
+   * @return Type-only hook list. */
+  static consteval auto choreography_hooks() {
+    return ComposedEffect::choreography_hooks()
+        .template extend<
+            TableHexProbe,
+            Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
+                                 &Product::initial_params>,
+            Control::HookBinding<Control::ChoreographyHook::PRESET_ROW,
+                                 &Product::preset>>();
+  }
+};
+
+/** @brief Both RiverStones departures bind ordered hex tables until the edge ends. */
+inline void test_hex_morph_table_transitions() {
+  using FX = TableHexProbe;
+  using Policy = Pullback::SourcePolicyFor<FX::Params::Family<"source">,
+                                           FX::Binding>::Type;
+  reset_globals();
+  pin_frame_clock(0);
+  FX effect;
+  effect.set_clip(0, 1, 0, 1);
+  effect.init();
+  int clock = 0;
+  for (size_t from : {0u, 1u}) {
+    HS_CONTEXT("departing preset", static_cast<int>(from));
+    const auto segue =
+        std::get<Segue::Preset::Lerp>(FX::preset_departure(from));
+    HS_EXPECT_TRUE(effect.start_document_transition(from, 1 - from));
+    for (unsigned tick = 1; tick < segue.frames; ++tick) {
+      draw_pinned_frame(effect, ++clock);
+      if (tick != segue.frames / 4 && tick != segue.frames / 2 &&
+          tick != 3 * segue.frames / 4)
+        continue;
+      HS_CONTEXT("transition tick", static_cast<int>(tick));
+      const auto &frame = ComposedFrameWhiteBox::current_frame(effect);
+      HS_EXPECT_TRUE(frame.hex_tables.from && frame.hex_tables.to);
+      const float mix = segue.easing(static_cast<float>(tick) / segue.frames);
+      auto endpoint = frame;
+      endpoint.source_morph = {};
+      for (const auto point :
+           {math::Complex{0.17f, 0.23f}, math::Complex{-0.39f, 0.11f},
+            math::Complex{0.62f, -0.48f}}) {
+        Pullback::PlaneSample plane{};
+        plane.coords = point;
+        const auto analytic = [&](size_t index) {
+          endpoint.params = FX::test_preset_params(index);
+          return Policy::sample(plane, endpoint);
+        };
+        const float outgoing = analytic(from);
+        const float incoming = analytic(1 - from);
+        HS_EXPECT_NEAR(Policy::sample(plane, frame),
+                       hs::lerp(outgoing, incoming, mix),
+                       Policy::METRICS.front().limit);
+      }
+    }
+    const auto previous = ComposedFrameWhiteBox::current_frame(effect);
+    draw_pinned_frame(effect, ++clock);
+    const auto &end = ComposedFrameWhiteBox::current_frame(effect);
+    HS_EXPECT_FALSE(end.hex_tables.from || end.hex_tables.to);
+    const auto column = Pullback::FrameInterval(previous, end).at(0.5f);
+    HS_EXPECT_TRUE(column.hex_tables.from && column.hex_tables.to);
+  }
+}
+
 /** @brief Fixed coordinates preserve the three-tile period before a large conversion. */
 inline void test_hex_morph_table_far_coordinates() {
   using Pullback::Source::HexMorphTable;

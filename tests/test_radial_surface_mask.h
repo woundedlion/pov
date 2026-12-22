@@ -21,12 +21,14 @@ namespace hs_test::radial_surface_mask_tests {
 using AreaTestSurface = Scan::RadialSurface<4, 7>;
 inline constexpr std::array NEAR_AREA_KNOTS{
     AreaTestSurface::Knot{0, 0, 0}, AreaTestSurface::Knot{.2f, 0, 0},
-    AreaTestSurface::Knot{.5f, .1f, .2f}, AreaTestSurface::Knot{.6f, .3f, .5f},
-    AreaTestSurface::Knot{.8f, .1f, .1f}};
+    AreaTestSurface::Knot{.5f, .1f, .19739556f},
+    AreaTestSurface::Knot{.6f, .3f, .46364761f},
+    AreaTestSurface::Knot{.8f, .1f, .12435499f}};
 inline constexpr std::array FAR_AREA_KNOTS{
     AreaTestSurface::Knot{0, 0, 0}, AreaTestSurface::Knot{.1f, 0, 0},
-    AreaTestSurface::Knot{.3f, -.1f, -.3f},
-    AreaTestSurface::Knot{.5f, -.2f, -.4f}, AreaTestSurface::Knot{.6f, 0, 0}};
+    AreaTestSurface::Knot{.3f, -.1f, -.32175055f},
+    AreaTestSurface::Knot{.5f, -.2f, -.38050638f},
+    AreaTestSurface::Knot{.6f, 0, 0}};
 
 /** @brief Knot radius profile: monotone expansion or folded radius. */
 enum class MaskProfile { EXPANDING, FOLDED };

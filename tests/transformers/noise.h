@@ -38,11 +38,6 @@ inline void test_noise_active_stays_on_sphere() {
 /** @brief Authored feedback warp sweeps supply finite unit fold directions. */
 inline void test_feedback_warp_inputs_preserve_fold_contract() {
   using Style = Feedback::Style;
-  const std::array<math::Vector, 3> *mirror_sets[] = {
-      &lenses::TETRAHEDRAL_MIRRORS,     &lenses::OCTAHEDRAL_MIRRORS,
-      &lenses::DODECAHEDRAL_MIRRORS,    &lenses::TRIANGULAR_PRISM_MIRRORS,
-      &lenses::SQUARE_PRISM_MIRRORS,    &lenses::PENTAGONAL_PRISM_MIRRORS,
-      &lenses::HEXAGONAL_PRISM_MIRRORS, &lenses::OCTAGONAL_PRISM_MIRRORS};
   const math::Vector axes[] = {{1, 0, 0},  {-1, 0, 0}, {0, 1, 0},
                                {0, -1, 0}, {0, 0, 1},  {0, 0, -1}};
   Animation::NoiseParams noise;
@@ -71,9 +66,9 @@ inline void test_feedback_warp_inputs_preserve_fold_contract() {
               for (const math::Vector &normal : mirrors)
                 HS_EXPECT_GE(math::dot(folded, normal), -2e-6f);
             };
-            for (const auto *mirrors : mirror_sets)
-              check_fold(lenses::polyhedral_kaleidoscope_lens(warped, *mirrors),
-                         *mirrors);
+            for (const auto &mirrors : MIRROR_SETS)
+              check_fold(lenses::polyhedral_kaleidoscope_lens(warped, mirrors),
+                         mirrors);
             check_fold(lenses::dodecahedral_kaleidoscope_lens(warped),
                        lenses::DODECAHEDRAL_MIRRORS);
             check_fold(lenses::dodecahedral_table_lens(warped),

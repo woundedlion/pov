@@ -9,14 +9,14 @@
  */
 #pragma once
 
-#include "core/math/mobius.h"
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <cstdio>
 #include <cstring>
 #include <memory>
 #include <limits>
 #include <new>
-#include <numbers>
 #include <span>
 #include <string>
 #include <type_traits>

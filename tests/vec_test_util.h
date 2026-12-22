@@ -8,6 +8,7 @@
  * @brief Vector, quaternion and complex reference calculations and assertions. */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 
@@ -18,6 +19,13 @@
 #include "tests/test_harness.h"
 
 namespace hs_test {
+
+/// Chamber mirrors in reflection-group sweep order.
+inline constexpr std::array MIRROR_SETS = {
+    lenses::TETRAHEDRAL_MIRRORS,     lenses::OCTAHEDRAL_MIRRORS,
+    lenses::DODECAHEDRAL_MIRRORS,    lenses::TRIANGULAR_PRISM_MIRRORS,
+    lenses::SQUARE_PRISM_MIRRORS,    lenses::PENTAGONAL_PRISM_MIRRORS,
+    lenses::HEXAGONAL_PRISM_MIRRORS, lenses::OCTAGONAL_PRISM_MIRRORS};
 
 /** @brief Applies a reflection-group matrix.
  * @param matrix Matrix in row-major order.

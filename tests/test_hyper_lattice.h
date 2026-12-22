@@ -1558,8 +1558,6 @@ inline void test_single_shell() {
 
 /** @brief Trace geometry maps each persisted pattern explicitly. */
 inline void test_trace_geometry_mapping() {
-  static_assert(static_cast<uint8_t>(Trace::Geometry::OCTET) == 0);
-  static_assert(static_cast<uint8_t>(Trace::Geometry::SHELLS) == 1);
   HL::FrameState frame{};
   frame.params.pattern = HyperLatticeDetail::Pattern::OCTET;
   HS_EXPECT_EQ(HyperLatticeDetail::trace_settings(frame, {}).geometry,

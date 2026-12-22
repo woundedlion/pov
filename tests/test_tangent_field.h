@@ -288,17 +288,14 @@ inline math::Vector exponential(math::Vector p, math::Vector tangent) {
 
 /** @brief Potentials and their flows follow the fold groups. */
 inline void test_invariants_and_vector_fields_follow_fold_groups() {
-  const std::array<std::array<math::Vector, 3>, 8> MIRRORS = {
-      lenses::TETRAHEDRAL_MIRRORS,     lenses::OCTAHEDRAL_MIRRORS,
-      lenses::DODECAHEDRAL_MIRRORS,    lenses::TRIANGULAR_PRISM_MIRRORS,
-      lenses::SQUARE_PRISM_MIRRORS,    lenses::PENTAGONAL_PRISM_MIRRORS,
-      lenses::HEXAGONAL_PRISM_MIRRORS, lenses::OCTAGONAL_PRISM_MIRRORS};
   const TF::TermType TYPES[] = {TF::TermType::TETRAHEDRAL,
                                 TF::TermType::OCTAHEDRAL,
                                 TF::TermType::DODECAHEDRAL, TF::TermType::MODE};
-  const int DEGREES[] = {0, 0, 0, 3, 4, 5, 6, 8};
-  for (size_t symmetry = 0; symmetry < MIRRORS.size(); ++symmetry) {
-    const auto group = lenses::ReflectionGroup::make_group(MIRRORS[symmetry]);
+  constexpr int DEGREES[] = {0, 0, 0, 3, 4, 5, 6, 8};
+  static_assert(std::size(DEGREES) == MIRROR_SETS.size());
+  for (size_t symmetry = 0; symmetry < MIRROR_SETS.size(); ++symmetry) {
+    const auto group =
+        lenses::ReflectionGroup::make_group(MIRROR_SETS[symmetry]);
     TF::PotentialTerm term;
     term.type = TYPES[std::min<size_t>(symmetry, 3)];
     term.l = term.m = DEGREES[symmetry];
@@ -310,13 +307,14 @@ inline void test_invariants_and_vector_fields_follow_fold_groups() {
     const auto image_sample = [&](const TF::PotentialField &field,
                                   math::Vector point, float strength) {
       const auto warped = exponential(point, field.velocity(point) * strength);
-      return lenses::polyhedral_kaleidoscope_lens(warped, MIRRORS[symmetry]);
+      return lenses::polyhedral_kaleidoscope_lens(warped,
+                                                  MIRROR_SETS[symmetry]);
     };
     float reflected_image_difference = 0.0f;
     for (int index = 0; index < 30; ++index) {
       const auto p = direction(index, 30);
       const auto folded =
-          lenses::polyhedral_kaleidoscope_lens(p, MIRRORS[symmetry]);
+          lenses::polyhedral_kaleidoscope_lens(p, MIRROR_SETS[symmetry]);
       HS_EXPECT_NEAR(prepared.sample(p).value, prepared.sample(folded).value,
                      2e-5f);
       for (size_t element = 0; element < group.count; ++element) {

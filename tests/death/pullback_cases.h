@@ -372,28 +372,22 @@ inline void case_pullback_operator_invalid_ripple_burst() {
 /** @brief Tangent displacement preparation rejects an unknown integrator. */
 inline void case_pullback_operator_invalid_field_integrator() {
   using Field = Pullback::Interp::Op::DisplacePotential;
-  Field::Params params;
-  params.integrator =
-      opaque<uint8_t>(std::size(Pullback::Surface::AUTHORED_INTEGRATOR_IDS));
-  (void)Field::prepare({}, params, {});
+  prepare_operator_with<Field, &Field::Params::integrator>(
+      std::size(Pullback::Surface::AUTHORED_INTEGRATOR_IDS));
 }
 
 /** @brief Symmetric displacement rejects an unknown symmetry. */
 inline void case_pullback_operator_invalid_field_symmetry() {
   using Field = Pullback::Interp::Op::DisplaceSymmetric;
-  Field::Params params;
-  params.symmetry =
-      opaque<uint8_t>(std::size(Pullback::Surface::AUTHORED_SYMMETRY_IDS));
-  (void)Field::prepare({}, params, {});
+  prepare_operator_with<Field, &Field::Params::symmetry>(
+      std::size(Pullback::Surface::AUTHORED_SYMMETRY_IDS));
 }
 
 /** @brief Symmetric displacement rejects an unknown field kind. */
 inline void case_pullback_operator_invalid_field_kind() {
   using Field = Pullback::Interp::Op::DisplaceSymmetric;
-  Field::Params params;
-  params.kind =
-      opaque<uint8_t>(std::size(Pullback::Surface::AUTHORED_FIELD_KIND_IDS));
-  (void)Field::prepare({}, params, {});
+  prepare_operator_with<Field, &Field::Params::kind>(
+      std::size(Pullback::Surface::AUTHORED_FIELD_KIND_IDS));
 }
 
 /** @brief Rejects an unknown Bonne hemisphere. */
@@ -572,10 +566,7 @@ inline void case_projection_invalid_frame_advance() {
 /** @brief Stereographic frame preparation rejects an unknown frame mode. */
 inline void case_projection_invalid_frame_prepare() {
   using Op = Pullback::Interp::Op::ProjectStereographic;
-  Op::Params params;
-  params.frame = opaque<uint8_t>(255);
-  Op::State state;
-  (void)Op::prepare(Pullback::Interp::FrameContext{}, params, state);
+  prepare_operator_with<Op, &Op::Params::frame>();
 }
 
 /** @brief Planar sampling rejects a NaN scalar field value. */

@@ -431,7 +431,7 @@ class CacheStore(FirmwareCacheFixture):
         self.assertEqual(len(self.entries()), 1)
 
 
-class ProfileOneCache(FirmwareCacheFixture):
+class StandaloneProfileCache(FirmwareCacheFixture):
     def test_requires_build_or_dry_run(self):
         result = self.profile()
         self.assertEqual(result.returncode, 2, result.stderr)
