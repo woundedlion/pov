@@ -130,17 +130,25 @@ HS_HOT_INLINE constexpr UnitSquarePoint fold_unit_square_d4(float u, float v) {
   return {fu, fv};
 }
 
-/** @brief Samples an integer-subdivided equiangular cubed-sphere grid.
- * @param direction Finite direction.
+/** @brief Integer cell and local coordinates on a subdivided unit square. */
+struct UnitSquareCell {
+  uint16_t cell_x; ///< Cell column.
+  uint16_t cell_y; ///< Cell row.
+  float fx;        ///< Local horizontal coordinate in [0, 1].
+  float fy;        ///< Local vertical coordinate in [0, 1].
+};
+
+/** @brief Subdivides a unit square into a regular grid.
+ * @param u Horizontal face coordinate in [0, 1].
+ * @param v Vertical face coordinate in [0, 1].
  * @param cells_per_face Cell count along each face edge in [1, 65536].
- * @return Face index, integer cell indices, local cell coordinates and major. */
-HS_HOT_INLINE inline CubeGridSample
-project_equiangular_cube_grid(const Vector &direction, int cells_per_face) {
+ * @return Cell and local coordinates, with the upper edge in the last cell. */
+HS_HOT_INLINE inline UnitSquareCell unit_square_cell(float u, float v,
+                                                     int cells_per_face) {
   HS_AUDIT_CHECK(cells_per_face >= 1 && cells_per_face <= 65536);
-  const EquiangularCubeFace face = project_equiangular_cube_face(direction);
   const float n = static_cast<float>(cells_per_face);
-  const float gx = face.u * n;
-  const float gy = face.v * n;
+  const float gx = u * n;
+  const float gy = v * n;
   int ix = static_cast<int>(gx);
   int iy = static_cast<int>(gy);
   if (ix >= cells_per_face)
@@ -151,11 +159,18 @@ project_equiangular_cube_grid(const Vector &direction, int cells_per_face) {
     iy = cells_per_face - 1;
   if (iy < 0)
     iy = 0;
-  return {face.face,
-          static_cast<uint16_t>(ix),
-          static_cast<uint16_t>(iy),
-          gx - static_cast<float>(ix),
-          gy - static_cast<float>(iy),
-          face.major};
+  return {static_cast<uint16_t>(ix), static_cast<uint16_t>(iy),
+          gx - static_cast<float>(ix), gy - static_cast<float>(iy)};
+}
+
+/** @brief Samples an integer-subdivided equiangular cubed-sphere grid.
+ * @param direction Finite direction.
+ * @param cells_per_face Cell count along each face edge in [1, 65536].
+ * @return Face index, integer cell indices, local cell coordinates and major. */
+HS_HOT_INLINE inline CubeGridSample
+project_equiangular_cube_grid(const Vector &direction, int cells_per_face) {
+  const EquiangularCubeFace face = project_equiangular_cube_face(direction);
+  const auto cell = unit_square_cell(face.u, face.v, cells_per_face);
+  return {face.face, cell.cell_x, cell.cell_y, cell.fx, cell.fy, face.major};
 }
 } // namespace math

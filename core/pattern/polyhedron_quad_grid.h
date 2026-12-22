@@ -449,35 +449,18 @@ project_quad_solid_face(const math::Vector &direction,
 /** @brief Samples an integer-subdivided quad-solid grid on the unit sphere.
  * @param direction Unit sphere direction.
  * @param table Cached quad table, or null for CUBE.
- * @param cells_per_face Positive cell count along each quad edge.
+ * @param cells_per_face Cell count along each quad edge in [1, 65536].
  * @return Face index, integer cell indices, local cell coordinates and parity. */
 HS_HOT_INLINE inline QuadGridSample
 project_quad_solid_grid(const math::Vector &direction,
                         const QuadSolidTable *table, int cells_per_face) {
   const QuadFaceSample face = project_quad_solid_face(direction, table);
-  const float n = static_cast<float>(cells_per_face);
-  const float gx = face.u * n;
-  const float gy = face.v * n;
-  int ix = static_cast<int>(gx);
-  int iy = static_cast<int>(gy);
-  if (ix >= cells_per_face)
-    ix = cells_per_face - 1;
-  if (ix < 0)
-    ix = 0;
-  if (iy >= cells_per_face)
-    iy = cells_per_face - 1;
-  if (iy < 0)
-    iy = 0;
+  const auto cell = math::unit_square_cell(face.u, face.v, cells_per_face);
   const uint8_t parity =
       table ? static_cast<uint8_t>((face.parity >> (cells_per_face & 1)) & 1u)
             : face.parity;
-  return {face.face,
-          static_cast<uint16_t>(ix),
-          static_cast<uint16_t>(iy),
-          gx - static_cast<float>(ix),
-          gy - static_cast<float>(iy),
-          parity,
-          face.region_parity};
+  return {face.face, cell.cell_x, cell.cell_y,       cell.fx,
+          cell.fy,   parity,      face.region_parity};
 }
 
 } // namespace Pattern
