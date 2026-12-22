@@ -771,12 +771,12 @@ def _find_matching_sweep_logs(
             run = lq.parse_hardware_capture(log_path, roster, run_order=len(runs) + 1)
         except Exception as exc:
             if strict:
-                raise RuntimeError(f"invalid baseline sweep {log_path}: {exc}") from exc
+                raise RuntimeError(f"invalid sweep {log_path}: {exc}") from exc
             continue
         if run.hex_sha256 == expected_hex_sha256:
             runs.append(run)
         elif strict:
-            raise RuntimeError(f"baseline sweep {log_path} has the wrong HEX digest")
+            raise RuntimeError(f"sweep {log_path} has the wrong HEX digest")
     return runs
 
 
@@ -1155,7 +1155,7 @@ def _default_qualify(
         challenge.source_commit,
         dry_run=False,
     )
-    cand_runs = tuple(_find_matching_sweep_logs(evidence_dir, winner_hex, roster))
+    cand_runs = tuple(_find_matching_sweep_logs(evidence_dir, winner_hex, roster, strict=True))
 
     # Capture a fresh paired baseline sweep for acceptance (distinct run_order from candidate).
     ctrl_dir = evidence_dir.parent / f"{evidence_dir.name}_control"
@@ -1173,7 +1173,7 @@ def _default_qualify(
         challenge.source_commit,
         dry_run=False,
     )
-    ctrl_runs_raw = _find_matching_sweep_logs(ctrl_dir, build_audit.image_record.hex_sha256, roster)
+    ctrl_runs_raw = _find_matching_sweep_logs(ctrl_dir, build_audit.image_record.hex_sha256, roster, strict=True)
     ctrl_runs = [replace(run, run_order=idx + 10) for idx, run in enumerate(ctrl_runs_raw)]
     return QualificationArtifact(
         evidence_dir=evidence_dir,

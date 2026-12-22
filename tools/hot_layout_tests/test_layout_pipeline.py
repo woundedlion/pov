@@ -534,6 +534,28 @@ class LayoutPipelineTests(unittest.TestCase):
                 lp._default_qualify(challenge, self.tmp, build, self.tmp, lp.DEFAULT_PORTS, ())
             capture.assert_not_called()
 
+    def test_qualification_reports_bad_candidate_and_control_sweeps(self) -> None:
+        for ext in ("hex", "elf", "map"):
+            (self.tmp / f"firmware.{ext}").write_bytes(b"winner")
+        winner = hashlib.sha256(b"winner").hexdigest()
+        challenge = lq.FrozenChallenge(winner, {}, self.tree_sha, self.commit_sha, self.ref_image.hex_sha256, "c" * 64)
+        build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
+
+        def capture(directory, *args, **kwargs):
+            directory.mkdir()
+            (directory / "full-sweep-com3.log").touch()
+
+        candidate = lq.HardwareRun(self.commit_sha, winner, ())
+        with (
+            mock.patch.object(qp, "run_pair", side_effect=capture) as pair,
+            mock.patch.object(lq, "parse_hardware_capture", side_effect=[ValueError("bad receipt"), candidate, candidate]),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "full-sweep-com3.log.*bad receipt"):
+                lp._default_qualify(challenge, self.tmp, build, self.tmp / "first", lp.DEFAULT_PORTS, ())
+            self.assertEqual(pair.call_count, 1)
+            with self.assertRaisesRegex(RuntimeError, "retry_control.*full-sweep-com3.log.*wrong HEX"):
+                lp._default_qualify(challenge, self.tmp, build, self.tmp / "retry", lp.DEFAULT_PORTS, ())
+
     def test_fixed_ledger_survives_promotions_and_floor_removes_only_gain_target(self) -> None:
         """A floor workload keeps its fixed allowance across successive promotions."""
         cfg = lp.PipelineConfig(self.tmp)
