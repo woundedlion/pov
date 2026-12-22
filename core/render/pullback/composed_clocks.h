@@ -297,7 +297,7 @@ public:
                       Resource::Family::SOURCE !=
                           Pattern::SourceKind::DISPLACEMENT) {
           auto &state = owned->template get<Resource::KEY>();
-          if constexpr (requires { requires SpecT::VISIBLE_CUBE; })
+          if constexpr (SpecT::VISIBLE_CUBE)
             resource.modulation = &Modulation::prepare_visible(
                 state.modulation_resources, config, clock);
           else

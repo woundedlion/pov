@@ -132,7 +132,8 @@ struct Detail::CoordinateOnlyWarp<
 /** @brief Authored controls accompanying an explicit typed stage pipeline.
  * @details Derived specs supply `template <typename B> using Pipeline`.
  * `MetadataFor` exposes the stage topology. FACTORED_COLUMNS,
- * FACTORED_SPHERE_COLUMNS, HEX_MORPH_TABLE and RIPPLE_RADIAL_TABLE are opt-in.
+ * FACTORED_SPHERE_COLUMNS, HEX_MORPH_TABLE, RIPPLE_RADIAL_TABLE and
+ * VISIBLE_CUBE are opt-in.
  * FIXED_COLUMN_STACK is enabled by default.
  * Optional `parameter_group_title(std::string_view)` supplies a display
  * title for a parameter group, with nullptr preserving the default. Optional
@@ -171,6 +172,8 @@ struct Spec {
   static constexpr bool FIXED_COLUMN_STACK = true;
   /// Factors a sphere shader's leading rotation into column bases.
   static constexpr bool FACTORED_SPHERE_COLUMNS = false;
+  /// Evaluates moving simplex noise cube taps on first visible use.
+  static constexpr bool VISIBLE_CUBE = false;
   /// Bakes endpoint radial transfer curves for burst ripples.
   static constexpr bool RIPPLE_RADIAL_TABLE = false;
   /// Prewarms the first two fixed hex-cell profiles. Their authored shapes must
