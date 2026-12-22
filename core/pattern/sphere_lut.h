@@ -217,6 +217,16 @@ copy_sphere_lut_edges(std::span<int8_t, SphereLutView::SIZE> table) {
   }
 }
 
+/**
+ * @brief Quantizes a sphere sample for signed-byte cube storage.
+ * @param value Source scalar.
+ * @return Rounded value in [-127, 127].
+ */
+HS_HOT_INLINE inline int8_t encode_sphere_lut_sample(float value) {
+  const float sample = bounded_scalar(value);
+  return static_cast<int8_t>(sample * 127.0f + (sample < 0.0f ? -0.5f : 0.5f));
+}
+
 /** @brief Bakes a typed source into signed-byte cube storage.
  * @tparam Source Sphere pattern source policy.
  * @param output Destination storage.
@@ -268,9 +278,7 @@ prepare_sphere_lut(std::span<int8_t, SphereLutView::SIZE> output,
             const int face = axis * 2 + odd;
             const int index =
                 (face * N + (bottom ? N - 1 - y : y)) * N + column;
-            const float sample = bounded_scalar(evaluate(q));
-            output[index] = static_cast<int8_t>(sample * 127.0f +
-                                                (sample < 0.0f ? -0.5f : 0.5f));
+            output[index] = encode_sphere_lut_sample(evaluate(q));
           }
         };
         write(x, pos, neg);

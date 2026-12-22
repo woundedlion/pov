@@ -357,12 +357,9 @@ HS_HOT_ITCM_MEMBER inline void fill_noise_tap(const Prepared &prepared,
         Pattern::sphere_face_grid_coordinate(i / n % n));
     const auto q = Pattern::SphereNoise::shift_coordinate(direction, noise);
     float s = noise.noise.get_noise_single_unit_default(q.x, q.y, q.z);
-    if (noise.variant == Pattern::NoiseVariant::OCTAVE_CONTOUR) {
-      s = hs::clamp(s, -1.f, 1.f);
-      s = s * (1.f + noise.contrast) / (1.f + noise.contrast * fabsf(s));
-    }
-    s = Pattern::bounded_scalar(s);
-    table[i] = static_cast<int8_t>(s * 127.f + (s < 0.f ? -0.5f : 0.5f));
+    if (noise.variant == Pattern::NoiseVariant::OCTAVE_CONTOUR)
+      s = Pattern::noise_contrast(s, noise.contrast);
+    table[i] = Pattern::encode_sphere_lut_sample(s);
   }
 }
 /** @brief Samples an eager or partially baked noise cube.

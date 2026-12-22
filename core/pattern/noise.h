@@ -12,6 +12,15 @@
 
 namespace Pattern {
 
+/** @brief Sharpens a signed noise sample.
+ * @param value Raw noise sample.
+ * @param contrast Nonnegative sharpening strength.
+ * @return Sharpened sample in [-1, 1]. */
+HS_HOT_INLINE inline float noise_contrast(float value, float contrast) {
+  const float sample = hs::clamp(value, -1.0f, 1.0f);
+  return sample * (1.0f + contrast) / (1.0f + contrast * fabsf(sample));
+}
+
 /**
  * @brief Octave noise sample with contrast sharpening.
  * @param noise Noise generator.
@@ -24,9 +33,8 @@ HS_O3_FN inline float noise_contour(const FastNoiseLite &noise,
                                     math::NoiseBasis basis,
                                     const math::Vector &coordinate,
                                     float contrast) {
-  const float sample = hs::clamp(
-      math::sample_noise_octaves(noise, basis, coordinate), -1.0f, 1.0f);
-  return sample * (1.0f + contrast) / (1.0f + contrast * fabsf(sample));
+  return noise_contrast(math::sample_noise_octaves(noise, basis, coordinate),
+                        contrast);
 }
 
 /** @brief Projected octave contour with a bounded plane domain.

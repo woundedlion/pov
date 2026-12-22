@@ -571,9 +571,7 @@ private:
         src.basis == math::NoiseBasis::SIMPLEX
             ? src.noise.get_noise_single_unit_default(q.x, q.y, q.z)
             : math::sample_noise_octaves(src.noise, src.basis, q);
-    const float val = hs::clamp(raw, -1.f, 1.f);
-    const float sample =
-        val * (1.f + src.contrast) / (1.f + src.contrast * fabsf(val));
+    const float sample = Pattern::noise_contrast(raw, src.contrast);
 #endif
     const Pullback::FieldSample field{hs::clamp(0.5f * (1 + sample), 0.f, 1.f),
                                       1.f, v, 0.f};
