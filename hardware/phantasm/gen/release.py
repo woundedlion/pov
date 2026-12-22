@@ -167,7 +167,7 @@ def validate_fixed_placements(board):
 
 
 def validate_ground_planes(board):
-    """Require track-free inner layers with GND outlines covering the 1 mm inset."""
+    """Require track-free inner layers with GND-only pour outlines covering the 1 mm inset."""
     for track in F(board, "segment") + F(board, "arc"):
         for layer in sexp.val(track, "layer", []):
             if layer in GROUND_PLANE_LAYERS:
@@ -178,12 +178,18 @@ def validate_ground_planes(board):
         raise ValueError("board too small for 1 mm inset")
     stack = connectivity.copper_layers(board)
     resolve = net_name_resolver(board)
-    missing = set(GROUND_PLANE_LAYERS)
+    planes = set(GROUND_PLANE_LAYERS)
+    missing = planes.copy()
     for zone in F(board, "zone"):
-        if not is_copper_pour(zone) or resolve(zone) != GROUND_NET:
+        if not is_copper_pour(zone):
             continue
-        layers = missing.intersection(connectivity.zone_layers(zone, stack))
+        layers = planes.intersection(connectivity.zone_layers(zone, stack))
         if not layers:
+            continue
+        net = resolve(zone)
+        if net != GROUND_NET:
+            raise ValueError(f"{net or 'Unassigned'} pour on ground plane {', '.join(sorted(layers))}")
+        if missing.isdisjoint(layers):
             continue
         contours = []
         for polygon in F(zone, "polygon"):

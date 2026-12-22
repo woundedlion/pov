@@ -105,8 +105,8 @@ local library/model inputs. It checks the R-MECH-6 board width, manufacturing ru
 ENIG and copper stackup, copper connectivity, ERC, DRC, schematic parity,
 netlist membership, and assembly assignments/metadata. Each inner layer must
 have a GND pour whose outline covers the board rectangle inset by 1 mm.
-Tracks and arcs on either inner layer fail validation. For rev 1.2, validation
-also checks that locked parts, edge terminals and mounting holes keep their
+Tracks, arcs and non-GND pours on either inner layer fail validation. For rev 1.2,
+validation also checks that locked parts, edge terminals and mounting holes keep their
 generated positions. It checks the orientation of locked parts and terminals
 and the terminal footprints. Rev 1.2 does not inherit rev 1.1's historical
 footprint-warning allowances. The generator's D_BUS

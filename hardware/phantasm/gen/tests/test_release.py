@@ -524,6 +524,19 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r"ground_planes: In2\.Cu: no GND pour covers"):
                 release.preflight(project, "1.1", check_copper=False)
 
+    def test_preflight_rejects_power_pour_inside_ground_plane(self):
+        project = committed_project("1.2")
+        board = fab.read_board(project / "phantasm.kicad_pcb")
+        board.append(release.sexp.parse_one("""
+            (zone (net "+5V_LOGIC") (layer "In2.Cu") (priority 1)
+                  (connect_pads (clearance 0.2)) (min_thickness 0.25)
+                  (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))
+                  (polygon (pts (xy 10 10) (xy 12 10) (xy 12 12) (xy 10 12))))
+        """))
+        with mock.patch.object(fab, "read_board", return_value=board):
+            with self.assertRaisesRegex(ValueError, r"ground_planes: \+5V_LOGIC pour on ground plane In2\.Cu"):
+                release.preflight(project, "1.2", check_copper=False)
+
     def test_preflight_rejects_tracks_on_inner_layers(self):
         project = committed_project("1.2")
         board = fab.read_board(project / "phantasm.kicad_pcb")
