@@ -639,7 +639,6 @@ template <size_t Endpoints> struct PolygonSolidSlots {
   static constexpr size_t SLOTS = Endpoints; ///< One solid per recipe.
 
   PolygonGeometries polygons{};                  ///< Regular polygon table.
-  std::array<KnotworkSolid, SLOTS> solids{};     ///< Cached solid ids.
   std::array<PolygonSolidTable, SLOTS> tables{}; ///< Built face tables.
   std::array<uint32_t, SLOTS> ticks{};           ///< LRU use timestamps.
   uint32_t clock = 0;                            ///< Monotonic access clock.
@@ -656,14 +655,13 @@ template <size_t Endpoints> struct PolygonSolidSlots {
     }
     size_t victim = SLOTS > 1 && keep == &tables.front() ? 1 : 0;
     for (size_t i = 0; i < SLOTS; ++i) {
-      if (tables[i].ready && solids[i] == solid) {
+      if (tables[i].ready && tables[i].solid == solid) {
         ticks[i] = ++clock;
         return &tables[i];
       }
       if (&tables[i] != keep && ticks[i] < ticks[victim])
         victim = i;
     }
-    solids[victim] = solid;
     ticks[victim] = ++clock;
     tables[victim].reset();
     build_polygon_solid_table(solid, tables[victim], polygons);
