@@ -203,6 +203,13 @@ class Recipe(unittest.TestCase):
 
     def test_checked_in_order_is_a_permutation(self):
         policy = json.loads((TOOLS / "phantasm_layout.json").read_text(encoding="utf-8"))
+        if policy["schema"] == 2:
+            labels = [entry for zone in ("hot", "warm", "cold")
+                      for entry in policy["zones"][zone] if isinstance(entry, str)]
+            self.assertCountEqual(list(policy["inputs"]), labels)
+            return
+
+        self.assertEqual(policy["schema"], 1)
         for side in ("before", "after"):
             self.assertCountEqual(list(policy["inputs"]),
                                   [k for group in policy["intervals"] for k in group[side]])
