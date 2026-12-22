@@ -134,8 +134,6 @@ private:
              "FastLED transfer outlasts the column period");
 #endif
     display_window.store(0, std::memory_order_relaxed);
-    previous_open = 0;
-    extended_open = 0;
     effect->set_scheduled_frame(0);
     effect->set_buffer_ready_hook(update_presentation);
     HS_CHECK(timer.begin(show_col, interval_us),
@@ -221,18 +219,12 @@ private:
 #endif
   /** @brief Display advances since run() started; ISR-written. */
   inline static std::atomic<uint32_t> display_window{0};
-  /** @brief Last display_window value update_presentation() folded in. */
-  inline static uint32_t previous_open = 0;
-  /** @brief display_window widened to 64 bits. */
-  inline static uint64_t extended_open = 0;
 
   /** @brief Buffer-ready hook: targets the next display window.
    * @param ready Effect whose back buffer is ready. */
   static void update_presentation(Effect &ready) {
-    const uint32_t open = display_window.load(std::memory_order_relaxed);
-    extended_open += static_cast<uint32_t>(open - previous_open);
-    previous_open = open;
-    const uint64_t target = extended_open + 1;
+    const uint64_t target =
+        uint64_t{display_window.load(std::memory_order_relaxed)} + 1;
     ready.set_scheduled_frame(pov::next_single_scheduled_frame(
         ready.can_skip_frames(), target, ready.scheduled_frame()));
     ready.set_presentation_interval({pov::window_start_us(target, RPM),
