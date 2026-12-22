@@ -11,10 +11,9 @@
 
 #include <Arduino.h>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 
-#include "hardware/pov_segment_frame.h"
+#include "core/platform/attributes.h"
 
 namespace pov::probe {
 

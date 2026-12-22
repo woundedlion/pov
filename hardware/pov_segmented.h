@@ -44,6 +44,7 @@
 
 #ifdef ARDUINO
 #include <Arduino.h>
+#include <cstdlib>
 
 #ifndef HS_PHANTASM_BOARD_REV
 #error "Define HS_PHANTASM_BOARD_REV as 11 (rev 1.1) or 12 (rev 1.2)"

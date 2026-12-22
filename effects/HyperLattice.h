@@ -138,8 +138,7 @@ struct FrameEndpoint {
   math::Vec4 center; ///< Traced camera position in world units.
 };
 
-/// Frame-constant cubic trace state.
-using PreparedTrace = SDF::Lattice::PreparedShading;
+using SDF::Lattice::PreparedShading;
 using SDF::Lattice::composite_crossings;
 
 /**
@@ -213,7 +212,7 @@ HS_FLASH_INLINE inline Trace::Settings trace_settings(const FrameState &frame,
  * @param frame Frame state; must carry a crossing list.
  * @return Frame-constant trace and shading state.
  */
-inline PreparedTrace prepare_trace(const FrameState &frame) {
+inline PreparedShading prepare_trace(const FrameState &frame) {
   HS_CHECK(frame.crossings, "HyperLattice: frame has no crossing list");
   const auto embedding = view_embedding(frame);
   const auto &p = frame.params;
@@ -315,7 +314,7 @@ template <bool SLICE_4D = false, uint8_t SHELLS = 0> struct Renderer {
    *  @return Premultiplied colour. */
   HS_HOT_INLINE static Pixel
   shade_premultiplied(const math::Vector &normal,
-                      const PreparedTrace &prepared) {
+                      const PreparedShading &prepared) {
     return composite_crossings<SLICE_4D, SHELLS>(normal, prepared)
         .premultiplied();
   }
@@ -898,7 +897,7 @@ private:
    * @tparam SHELLS Fixed shell count, or 0 for the runtime count.
    */
   template <bool SLICE_4D, uint8_t SHELLS> struct CubicRay {
-    const HyperLatticeDetail::PreparedTrace *prepared; ///< Trace state.
+    const HyperLatticeDetail::PreparedShading *prepared; ///< Trace state.
 
     /** @brief Traces one ray.
      *  @param view Unit view direction.
@@ -950,7 +949,7 @@ private:
   draw_cubic_columns(Canvas &canvas,
                      const HyperLatticeDetail::FrameInterval &interval) {
     auto *const states =
-        reinterpret_cast<HyperLatticeDetail::PreparedTrace *>(column_states);
+        reinterpret_cast<HyperLatticeDetail::PreparedShading *>(column_states);
     {
       HS_PROFILE_DEEP(hl_column_states);
       for (int x = 0; x < COLUMN_TIMES; ++x)
@@ -1244,14 +1243,14 @@ private:
   /// Bytes of the frame's column trace states, cubic or traced.
   static constexpr size_t COLUMN_STATE_BYTES =
       COLUMN_TIMES * std::max(sizeof(HyperLatticeDetail::Trace::Prepared),
-                              sizeof(HyperLatticeDetail::PreparedTrace));
+                              sizeof(HyperLatticeDetail::PreparedShading));
   /// Alignment of the frame's column trace states.
   static constexpr size_t COLUMN_STATE_ALIGN =
       std::max(alignof(HyperLatticeDetail::Trace::Prepared),
-               alignof(HyperLatticeDetail::PreparedTrace));
+               alignof(HyperLatticeDetail::PreparedShading));
   static_assert(
       std::is_trivially_destructible_v<HyperLatticeDetail::Trace::Prepared> &&
-          std::is_trivially_destructible_v<HyperLatticeDetail::PreparedTrace>,
+          std::is_trivially_destructible_v<HyperLatticeDetail::PreparedShading>,
       "column trace states are overwritten without destruction");
   /// The trace state of each column time of the frame being drawn.
   std::byte *column_states = nullptr;

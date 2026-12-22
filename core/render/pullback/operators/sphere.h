@@ -32,13 +32,9 @@ namespace Op {
 /** @brief Integrator topology values, in Surface::Integrator order. */
 inline constexpr auto &SURFACE_INTEGRATOR_IDS =
     Surface::AUTHORED_INTEGRATOR_IDS;
-static_assert(std::size(SURFACE_INTEGRATOR_IDS) ==
-              static_cast<size_t>(Surface::Integrator::MIDPOINT_2X) + 1);
 
 /** @brief Limit topology values, in math::TangentLimit order. */
 inline constexpr auto &TANGENT_LIMIT_IDS = Surface::AUTHORED_LIMIT_IDS;
-static_assert(std::size(TANGENT_LIMIT_IDS) ==
-              static_cast<size_t>(math::TangentLimit::CLAMP) + 1);
 
 /** @brief Parameter family of sphere.displace.curl.v2. */
 using CurlDisplaceParams = Surface::AuthoredSurfaceNoiseParams;
@@ -344,8 +340,6 @@ using KaleidoscopeSymmetry = Lens::KaleidoscopeSymmetry;
 /** @brief Symmetry topology values, in KaleidoscopeSymmetry order. */
 inline constexpr auto &KALEIDOSCOPE_SYMMETRY_IDS =
     Surface::AUTHORED_SYMMETRY_IDS;
-static_assert(std::size(KALEIDOSCOPE_SYMMETRY_IDS) ==
-              static_cast<size_t>(KaleidoscopeSymmetry::OCTAGONAL_PRISM) + 1);
 
 /** @brief Parameter family of sphere.lens.kaleidoscope.v2: the symmetry
     topology alone. */

@@ -99,6 +99,7 @@ SMD06 = "Resistor_SMD:R_0603_1608Metric"
 SMD08_HAND = "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 SMD06_HAND = "Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder"
 C06 = "Capacitor_SMD:C_0603_1608Metric"
+SOLDER_JUMPER = "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
 
 
 def derive_symbol(b, lib, name, lib_id, properties):
@@ -564,7 +565,7 @@ def sync_rev13(ctx):
         to_power(connector, "3", GND, length=17.78); to_label(connector, "4", "SHIELD")
     rterm = place("Device:R", "R_TERM", "120R 1% 0.5W", 279.4, 251.46, fp=SMD08_HAND)
     jpterm = place("Jumper:SolderJumper_2_Open", "JP_TERM", "TERM endpoints only", 248.92, 245.11,
-                   fp="Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm", in_bom=False)
+                   fp=SOLDER_JUMPER, in_bom=False)
     to_label(rterm, "1", "SYNC_A"); to_label(rterm, "2", "TERM_LINK")
     to_label(jpterm, "1", "TERM_LINK"); to_label(jpterm, "2", "SYNC_B")
 
@@ -574,7 +575,7 @@ def shield_block(ctx):
     to_power = ctx.to_power
     to_label = ctx.to_label
     JPS = place("Jumper:SolderJumper_2_Open", "JP_SHLD", "shield gnd (master only)", 363.22, 248.92,
-                fp="Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm", in_bom=False)
+                fp=SOLDER_JUMPER, in_bom=False)
     to_label(JPS, "1", "SHIELD"); to_power(JPS, "2", GND)
 
 
@@ -591,14 +592,14 @@ def strap_block(ctx):
     to_power(enable_resistor, "1", policy.enable_power)
     to_label(enable_resistor, "2", enable_net)
     JID0 = place("Jumper:SolderJumper_2_Open", "JP_ID0", "ID0->GND", 127.0, 274.32,
-                 fp="Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm", in_bom=False)
+                 fp=SOLDER_JUMPER, in_bom=False)
     to_label(JID0, "1", "ID0"); to_power(JID0, "2", GND)
     JID1 = place("Jumper:SolderJumper_2_Open", "JP_ID1", "ID1->GND", 152.4, 274.32,
-                 fp="Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm", in_bom=False)
+                 fp=SOLDER_JUMPER, in_bom=False)
     to_label(JID1, "1", "ID1"); to_power(JID1, "2", GND)
     # ID2 strap (pin 23) — read only by the N=8 firmware profile (R-ID-1)
     JID2 = place("Jumper:SolderJumper_2_Open", "JP_ID2", "ID2->GND (N=8)", 177.8, 274.32,
-                 fp="Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm", in_bom=False)
+                 fp=SOLDER_JUMPER, in_bom=False)
     to_label(JID2, "1", "ID2"); to_power(JID2, "2", GND)
 
 
