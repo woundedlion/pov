@@ -409,15 +409,9 @@ inline math::Vector melt_warp(const math::Vector &v, const Style &s) {
   static constexpr math::Vector NORTH = {0.0f, 1.0f, 0.0f};
   // Slerp fraction toward the pole per frame at speed=1 (preset speeds scale it).
   static constexpr float MELT_STEP_PER_FRAME = 0.04f;
-  // Amplitude floor below which the noise wobble is skipped.
-  static constexpr float MELT_NOISE_AMP_FLOOR = 0.001f;
   float drip = s.speed * MELT_STEP_PER_FRAME;
   math::Vector drifted = math::slerp(v, NORTH, drip);
-
-  if (s.noise && s.amplitude > MELT_NOISE_AMP_FLOOR) {
-    return noise_transform(drifted, *s.noise);
-  }
-  return drifted;
+  return noise_warp(drifted, s);
 }
 
 /**

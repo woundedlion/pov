@@ -209,16 +209,12 @@ inline void test_noise_warp_bound_distorts() {
   HS_EXPECT_GT(total_moved, 1e-2f);
 }
 
-/**
- * @brief Verifies melt_warp's bound-noise branch perturbs the drip.
- * @details With amplitude above the wobble floor, the output diverges from the
- *          same Style with noise unbound while staying unit length.
- */
+/** @brief Bound noise perturbs the drip while preserving unit length. */
 inline void test_melt_warp_bound_noise_perturbs() {
   Animation::NoiseParams np;
   Feedback::Style s{};
   s.speed = 1.0f;
-  s.amplitude = 0.6f; // above the melt wobble floor → noise branch runs
+  s.amplitude = 0.6f;
   s.frequency = 0.5f;
   s.scale = 4.0f;
   s.noise = &np;
