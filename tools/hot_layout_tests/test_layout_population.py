@@ -119,6 +119,16 @@ class PopulationTests(unittest.TestCase):
         self.assertLess(result.shortlist[0].total_refills_by_workload["loop"], reference)
         self.assertEqual(result.wider_moves_candidates[0].best_schema1_refills, reference)
 
+    def test_unavailable_elite_departure_is_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "search.jsonl"
+            elite = {"schema": 1, "departure": {"effect": "missing"}}
+            ls.run_seeded_local_search(**_fixture(), elite_recipes=[elite],
+                                       candidate_log_path=log, budgets=ls.SearchBudgets(max_candidates=1))
+            reasons = [row["reason"] for row in telemetry.read_events(log)
+                       if row["event"] == "elite_rejected"]
+        self.assertEqual(reasons, ["departure effect unavailable"])
+
     def test_supplied_elite_replayed(self):
         """A compatible supplied elite survives deduplication and is scored again."""
         initial = ls.run_seeded_local_search(**_fixture(), budgets=ls.SearchBudgets(max_candidates=6))

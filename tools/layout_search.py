@@ -639,8 +639,8 @@ def check_incumbent_recipe(
     """Check whole incumbent recipe compatibility without partial patch stacking."""
     try:
         phase = recipe.get("departure")
-        if recipe.get("schema") == 1 and phase and ref_state.hot_sets is not None:
-            if phase["effect"] not in ref_state.hot_sets:
+        if recipe.get("schema", 1) == 1 and phase:
+            if ref_state.hot_sets is None or phase["effect"] not in ref_state.hot_sets:
                 raise hl.RecipeDrift("departure effect unavailable")
             hot, warm, prefix, _ = hl.phase_order(
                 ref_state.program, ref_state.hot_sets, ref_state.warm_sets, ref_state.warm,
@@ -3967,8 +3967,11 @@ def run_seeded_local_search(
             sources = []
             for document in elite_recipes:
                 try:
-                    resolved = resolve_recipe_against_reference(ref_state, document)
-                    sources.append(("elite", placement_colors(resolved.placement)))
+                    checked = check_incumbent_recipe(ref_state, document)
+                    if checked.resolved is None:
+                        journal.event("elite_rejected", reason=checked.reason)
+                        continue
+                    sources.append(("elite", placement_colors(checked.resolved.placement)))
                 except (hl.LayoutError, hl.RecipeDrift, KeyError, ValueError) as exc:
                     journal.event("elite_rejected", reason=str(exc))
             sources.append(("incumbent", placement_colors(anchor_placement)))
