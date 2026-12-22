@@ -55,6 +55,8 @@ class Experiments(unittest.TestCase):
         path = self.root / "trial"
         for suffix in (".log", ".run.log", "_image"):
             (path / ("profile" + suffix)).rename(path / ("A" + suffix))
+        with self.assertRaisesRegex(ValueError, "pass named focused logs as files"):
+            experiments.scan(self.db, [path], "gcc")
         log = path / "A.log"
         with self.assertRaisesRegex(ValueError, "incomplete serial transcript"):
             experiments.scan(self.db, [log], "gcc")

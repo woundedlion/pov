@@ -80,12 +80,16 @@ def _groups(roots):
             yield [root]
             continue
         require(root.is_dir(), f"{root}: missing experiment directory")
+        found = False
         for pattern in ("*_image", "*.run.log"):
             for path in root.rglob(pattern):
                 if path.name in ("profile_image", "profile.run.log"):
                     profiles.add(path.parent)
+                    found = True
                 elif path.name.startswith("full-sweep-"):
                     sweeps.add(path.parent)
+                    found = True
+        require(found, f"{root}: no profiles or sweeps found, pass named focused logs as files")
     for directory in sorted(profiles | sweeps):
         if directory in profiles:
             yield [directory / "profile.log"]
