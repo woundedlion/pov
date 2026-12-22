@@ -113,7 +113,8 @@ consteval bool kaleidoscopes_derivable(std::index_sequence<Symmetries...>) {
 }
 
 /** @brief Whether the composed layer derives a policy for an operator's
- * family. The Lissajous source is interpreter-only.
+ * family. The Lissajous source is interpreter-only. Rotate, projection,
+ * field and color operators return true unchecked.
  * @tparam Model Operator model.
  * @return Whether the family has its expected authored-policy support. */
 template <typename Model> consteval bool family_derivable() {
@@ -150,9 +151,9 @@ template <typename Model> consteval bool family_derivable() {
     return true;
 }
 
-/** @brief Checks composed policy derivation across the operator roster.
+/** @brief Checks source, warp, surface and lens policy derivation.
  * @tparam Models Operator models.
- * @return True when each family derives its applicable policy. */
+ * @return True when each checked family has the expected policy support. */
 template <typename... Models>
 consteval bool families_derivable(Pullback::Detail::TypeList<Models...>) {
   return (family_derivable<Models>() && ...);

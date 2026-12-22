@@ -287,7 +287,8 @@ public:
     });
   }
 
-  /** @return True when the interval uses the same parameter families throughout. */
+  /** @return True when no interpolated parameter family varies. Knotwork
+   * controls are excluded and held at the current frame for positive fractions. */
   bool constant_controls() const { return !varying_families; }
 
   /** @brief Samples the prepared interval, preserving both endpoints.

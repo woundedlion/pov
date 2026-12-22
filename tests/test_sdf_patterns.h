@@ -644,6 +644,7 @@ inline void test_octet4_scalar_distance_matches_offset() {
   }
 }
 
+/** @brief Four-dimensional vector for the double-precision strut oracle. */
 using StrutVector = std::array<double, 4>;
 
 /** @brief Dot product for the double-precision strut oracle. */
@@ -657,9 +658,10 @@ inline StrutVector strut_normal(size_t family) {
           (family & 4) ? -1.0 : 1.0};
 }
 
+/** @brief A D4 strut class in the ray/line oracle. */
 struct OracleStrut {
-  StrutVector u;
-  uint32_t feature;
+  StrutVector u;    ///< Four-dimensional unit direction.
+  uint32_t feature; ///< Packed axis pair and sign.
 };
 
 /** @brief Assigns each strut to the fastest orthogonal family. */

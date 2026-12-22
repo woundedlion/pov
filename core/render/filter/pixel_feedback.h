@@ -1144,7 +1144,7 @@ private:
    * @param prev Base of the frame buffer sampled, row-major with stride W.
    * @param poles Shared values for every aliased column of the pole rows.
    * @param bx Fractional column in [-W, 2W).
-   * @param by Fractional row; north crossings reflect with a half-turn.
+   * @param by Fractional row. Pole crossings reflect with a half-turn.
    * @return The interpolated channels, returned in registers.
    */
   HS_O3_FN __attribute__((noinline)) Sample

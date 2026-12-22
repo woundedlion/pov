@@ -61,9 +61,10 @@
  *         .constprop/.isra clones, which drop the section attribute and land
  *         in ITCM. */
 /** @def HS_FLASH_MEMBER
- *  @brief Non-inlined variant of `HS_COLD` for inline or template functions.
+ *  @brief Flash placement for inline or template functions with `HS_O3_FN`
+ *         flags.
  *  @details `cold` emits a .text.unlikely.* section that tools/phantasm.ld
- *           routes to FLASH. */
+ *           routes to FLASH after the hot and warm layouts. */
 /** @def HS_FLASH_INLINE
  *  @brief `HS_FLASH_MEMBER` without noinline, so free functions stay
  *         inlinable. */

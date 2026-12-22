@@ -312,9 +312,9 @@ inline void test_mesh_capture_branch_zero() {
  * @brief Capture-branch centre of a vertex in a scan of one arm.
  * @param end The vertex at the current endpoint.
  * @param arm The arm scanned, 0 or 1, or -1 for the pass over both.
- * @return Arm fraction the capture's branch lies within a quarter frame of:
+ * @return Arm fraction within half a frame of the capture's branch. This is
  *         the vertex's own time on its arm or in the pass over both, else its
- *         time continued across the arm boundary nearer it.
+ *         time continued across the nearer arm boundary.
  */
 inline float capture_centre(const math::Vector &end, int arm) {
   const float turns = atan2f(end.z, end.x) / math::PI_F;

@@ -95,8 +95,11 @@ The diagnostic reconstructs the full target window. Section communities come fro
 | `anchor` | Transfer-weighted physical and shortest 16 KB ring distances between anchors and share within 1 KB on the ring |
 | `transfer` | Physical and ring distances for transfers within and between communities |
 | `pressure` | Run-entry mass sharing sets, mass outside the two busiest communities per set, set overlap between neighbors and count of sets shared by at least three communities |
+| `cluster` | Combined `anchor`, `transfer` and `pressure` inputs |
 | `plain`, `embedding` | Pairwise distances and set overlap weighted by visit frequency, with the latter separating similar, indirectly connected and dissimilar sections |
+| `interactions` | The `cluster` and `embedding` inputs, their products with the mixed-fetch score, similar-section overlap times ring distance and third-community mass times anchor ring distance |
 | `mod8` through `mod128` | Aligned entries, crossed boundaries per run, circular offset difference from the last byte of a run to the next section's entry, and aligned transfer targets |
+| `phases` | Combined `mod8` through `mod128` inputs |
 | `sets` | Same-set transfers, shortest set distance, third-community mass and adjacent community overlap |
 | `fetch`, `coupled` | Combined 8 and 32 byte inputs and their interactions with each other and set pressure |
 | `splits` | Gains and losses in aligned entries and boundary crossings per transfer community at 8 and 32 bytes |

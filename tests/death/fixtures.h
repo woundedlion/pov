@@ -5,7 +5,7 @@
 #pragma once
 
 /** @file
- * @brief Shared effect fixtures for death cases. */
+ * @brief Shared basis, mesh and effect fixtures for death cases. */
 
 #include "tests/death/context.h"
 

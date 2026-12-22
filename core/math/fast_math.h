@@ -252,10 +252,10 @@ inline constexpr double FAST_ACOS_MAX_ERROR = 1e-4;
 inline constexpr float FAST_ACOS_PEAK_ERROR = 5.1e-5f;
 
 /**
- * @brief Fast acos using the Abramowitz & Stegun polynomial approximation.
+ * @brief Fast acos from a cubic in |x| scaled by sqrt(1 - |x|).
  * @param x Input value, expected in [-1, 1] (clamped internally).
  * @return The arc cosine in radians; zero for NaN.
- * @details Peak abs error ~5.0e-5 rad.
+ * @details Measured peak error in radians is `FAST_ACOS_PEAK_ERROR`.
  */
 __attribute__((always_inline)) inline float fast_acos(float x) {
   const float ax = fminf(std::abs(x), 1.0f);

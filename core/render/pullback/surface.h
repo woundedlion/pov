@@ -270,7 +270,7 @@ HS_FLASH_INLINE inline PreparedDirect prepare_direct(float phase,
   return {prepare(phase).loop_offset, cosf(angle), sinf(angle)};
 }
 
-/** @brief Integration scheme of a curl-noise displacement. */
+/** @brief Fixed-step integration scheme of a tangent-field displacement. */
 enum class Integrator : uint8_t {
   EULER,      ///< One step along the field at the start point.
   MIDPOINT,   ///< One midpoint step.

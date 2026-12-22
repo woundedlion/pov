@@ -464,6 +464,7 @@ inline Color4 finish(const ColorSample &sample) {
 }
 
 /** @brief Blends two authored mechanic contributions into one unit-strength scalar.
+ * @tparam Kind Modulation mechanic shared by both endpoints.
  * @param from_scalar Outgoing endpoint's signal.
  * @param from_amount Outgoing mechanic strength.
  * @param to_scalar Incoming endpoint's signal.

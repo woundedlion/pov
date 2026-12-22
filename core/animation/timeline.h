@@ -652,7 +652,8 @@ private:
     return event.paused && *event.paused;
   }
 
-  /// Orientation id of an event due to step this frame, nullptr otherwise.
+  /// Orientation id for history collapse, or nullptr. Includes events due to
+  /// step, completed events and canceled events past their delay, even if paused.
   static const void *event_orientation_id(TimelineEvent &event) {
     if (event.retired)
       return nullptr;

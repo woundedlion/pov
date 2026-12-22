@@ -279,7 +279,7 @@ inline float face_azimuth_pad(int w, float sin_phi) {
 // get_horizontal_intervals: true emits the row spans; false requests a full-row
 // scan and must emit nothing. Composite scratch and LUT guards run per row.
 
-/** Maximum disjoint scanline spans a single shape (leaf) emits per row. */
+/** Per-row span bound for shapes without a `sdf_max_spans` specialization. */
 inline constexpr size_t INTERVAL_SPAN_CAP = 32;
 
 /** A scanline span [start, end) in fractional column units. An aggregate, so
@@ -290,8 +290,7 @@ struct Interval {
   float end;   /**< Span end column. */
 };
 
-/** Per-row scanline interval buffer for a single shape. Fixed capacity,
- *  accumulate-only. */
+/** Per-row child span buffer for `AngularRepeat`. */
 using IntervalBuffer = StaticCircularBuffer<Interval, INTERVAL_SPAN_CAP>;
 
 /** Spans AngularRepeat may emit in one row before it falls back to a full
@@ -869,7 +868,7 @@ inline constexpr Bounds BOUNDS_CULLED{1, 0};
  * | Line              | segment dist - thickness   | 0                | unsigned angular distance to the arc segment | thickness |
  * | Polyline          | winning member's clipped dist (or non-negative miss clearance) | 0 | winning member's raw segment dist (or miss clearance) | winning thickness (or 1 on miss) |
  * | Polyline with ComputeUVs and one positive-weight, unclipped member | segment dist - thickness | 0 | unsigned angular distance to the arc segment | member thickness |
- * | Face              | signed edge distance; gnomonic plane units on a small face, radians on a large one (see Face::distance) | 0 | = dist | max(inradius, 0.25 × circumradius), in dist's metric |
+ * | Face              | signed edge distance; gnomonic plane units on a small face, radians on a large one (see PreparedFace::distance) | 0 | = dist | max(inradius, 0.25 × circumradius), in dist's metric |
  * | PlanarPolygon     | sign * max(polar*cos(local) - apothem, polar - circumradius) | polar / circumradius | polar angle from center | apothem |
  * | SphericalPolygon  | sign * max(angular distance to the nearest great-circle edge, polar - circumradius) | polar / circumradius | polar angle from center | circumradius |
  * | Star              | sign * max(folded edge half-plane distance, scan_dist - circumradius) | corner-frame azimuth turns in [0,1) from the first tip | polar angle from center | circumradius |

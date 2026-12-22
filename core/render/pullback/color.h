@@ -337,6 +337,7 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
 
   /** @brief Produces one color endpoint.
    * @tparam FrameState Frame context.
+   * @tparam FieldT Field with optional underlay.
    * @param sample Field coordinates.
    * @param frame Frame context.
    * @param prepared Prepared endpoints.
@@ -351,6 +352,7 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
   }
   /** @brief Samples both palettes with their shared mapping and gain controls.
    * @tparam FrameState Frame context.
+   * @tparam FieldT Field with optional underlay.
    * @param sample Shared field coordinates.
    * @param frame Frame context.
    * @param prepared Prepared endpoints.
@@ -366,6 +368,7 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
   }
   /** @brief Tries one cached base without fetching either palette.
    * @tparam FrameState Frame context.
+   * @tparam FieldT Field with optional underlay.
    * @param sample Shared field coordinates.
    * @param frame Frame context.
    * @param prepared Prepared endpoint controls and cache view.
@@ -397,6 +400,7 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
     Core::apply_shared_base_ready(sample, prepared, output);
   }
   /** @brief Blends palette and modulation endpoints into one guarded carrier.
+   * @tparam MixPath Whether the layer can blend path and spatial signals.
    * @tparam FrameState Frame context.
    * @param sample Shared field coordinates.
    * @param frame Frame context.
@@ -422,6 +426,7 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
           sample, prepared, modulation, fraction);
   }
   /** @brief Shades fused endpoints without returning a deferred carrier.
+   * @tparam MixPath Whether the layer can blend path and spatial signals.
    * @tparam FrameState Frame context.
    * @param sample Shared field coordinates.
    * @param frame Frame context.
@@ -447,6 +452,7 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
   }
   /** @brief Produces the current color endpoint.
    * @tparam FrameState Frame context.
+   * @tparam FieldT Field with optional underlay.
    * @param sample Field coordinates.
    * @param frame Frame context.
    * @param prepared Prepared endpoints.

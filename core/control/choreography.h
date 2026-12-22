@@ -29,8 +29,8 @@
  * @details Each preset holds for its authored dwell, then moves to the next
  * by its departure policy: Snap switches at once, Lerp interpolates the
  * parameters, Fade and Collapse switch at eased progress 0.5, Crumble and
- * Melt drain the source before fading the target in, and Circle adopts the
- * target on its first step.
+ * Melt drain the source and bring the target in with a second fall, and
+ * Circle adopts the target on its first step.
  * Manual preset selection always snaps. The live parameters can be saved and
  * restored as snapshots tagged with `PARAMETER_SCHEMA_VERSION`.
  *
@@ -432,8 +432,9 @@ protected:
    * @details A manual or synchronized change snaps. An automatic change follows
    * the departing preset's policy and is refused while a transition is active.
    * An automatic timed departure is also refused if `TRANSITION_ADMITTED`
-   * rejects the endpoints or the timeline is full. A full timeline restarts
-   * the dwell.
+   * rejects the endpoints, the timeline is full, or a canceled transition's
+   * event cannot be discarded, as during a timeline step. A full timeline
+   * restarts the dwell.
    * @param change The requested preset change.
    * @return False if the change was refused.
    */

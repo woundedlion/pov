@@ -444,7 +444,7 @@ Curl noise bends a fine grid across a folded gnomonic projection. Two independen
 
 ### Elemental
 
-Waves warp a field of spherical noise. Three color modulation layers can shift hue, lift lightness or vary opacity across the surface. Each of the four presets gives way to the next in a Circle reveal that spreads from the north pole.
+Waves warp a field of spherical noise. Three color modulation layers can shift hue, lift lightness or vary opacity across the surface. Each of the four presets gives way to the next in a Circle reveal that spreads from +Z on the equator.
 
 **Parameters** include Ripple Strength, Palette Chroma, Mapping Frequency, Mapping Phase, and Modulation Amount, Pattern Scale and Pattern Speed for each noise layer.
 

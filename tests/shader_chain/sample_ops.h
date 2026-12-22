@@ -245,7 +245,7 @@ inline void test_shader_chain_parity_sample_twin_wave() {
   });
 }
 
-/** @brief Band source parity across signal and coverage selectors. */
+/** @brief Band source parity across weight and coverage modes. */
 inline void test_shader_chain_parity_sample_bands() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_sample_op_chain<In::Op::BandsSampleParams>(
@@ -1653,7 +1653,8 @@ inline void test_shader_chain_planar_morph_across_lattices_through_affine() {
   check_planar_morph_across_lattices<MorphSeparation::SHEAR_AND_AFFINE>();
 }
 
-/** @brief Non-pausing preview writes preserve clocks and normal writes snap. */
+/** @brief The grid clock survives the planar switch and snapshot restore.
+ * Preview writes keep animation running. A normal write snaps and pauses. */
 inline void test_shader_chain_planar_preview_writes_and_clock_migration() {
   namespace Op = In::Op;
   using WB = ShaderChainWhiteBox;

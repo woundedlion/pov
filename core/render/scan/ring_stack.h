@@ -830,6 +830,8 @@ public:
   /**
    * @brief Constructs a ring in the slot next() returned and maps @p ring
    * to it; the pool must not be full.
+   * @pre With alternates bound, `begin_ring(ring)` and `finish_ring(ring)`
+   * have completed for this frame.
    * @param ring Ring index in [0, SLOTS).
    * @param frag_alpha Fragment alpha the shader applies to the ring.
    * @param lut_n Bake columns in the slot's rows.

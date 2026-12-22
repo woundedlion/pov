@@ -942,8 +942,7 @@ inline void test_tribitset_index_uniqueness() {
 }
 
 /**
- * @brief Verifies setting one set of pairs leaves disjoint pairs unset (bits are
- *        independent).
+ * @brief Setting any one pair sets that pair's bit and no other.
  */
 inline void test_tribitset_all_pairs_independent() {
   constexpr int VERTICES = 8;

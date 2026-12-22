@@ -406,8 +406,7 @@ inline math::Vector blinn_phong_half(const math::Vector &view_dir,
  * @param specular_w Weight of the specular term.
  * @param fresnel_w Weight of the Fresnel rim term.
  * @return Scalar shade factor (ambient base plus weighted diffuse/specular/
- *         Fresnel terms); the caller multiplies it by the surface color for
- *         the metallic look.
+ *         Fresnel terms). The caller multiplies it by the surface color.
  */
 inline float shade_blinn_phong(const math::Vector &normal_w,
                                const math::Vector &view_dir,

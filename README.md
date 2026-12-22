@@ -550,7 +550,7 @@ The filter reads the Style each frame. After changing its noise scalars, call `S
 | `Style::ArcingLightning()` | Branching, fast-moving distortion with pronounced hue rotation. |
 | `Style::SlowFire()` | Broad, slowly evolving turbulence with gentle color drift. |
 | `Style::EnergeticFire()` | Broad, quickly evolving turbulence with gentle color drift. |
-| `Style::Smoke()` | Gentle drifting haze with slow noise. Classic smoke look. |
+| `Style::Smoke()` | Gentle drifting haze with slow noise. |
 | `Style::SlowDust()` | Fine, slowly drifting turbulence with gentle color rotation. |
 | `Style::WavyTrails()` | Fine, rapidly moving distortion with pronounced color trails. |
 | `Style::MeltingHi()` | Higher-amplitude downward melt with slow drift and pronounced hue rotation. |
@@ -571,7 +571,7 @@ Available transform functions:
 |---|---|
 | `Feedback::hue_fade` (default) | Multiplies by fade, then rotates hue by `style.hue_shift * -log(style.fade)` per frame. `hue_shift` is the rotation per e-fold decrease in feedback brightness, so equal brightness levels have equal hues at any fade. |
 
-Custom presets can use any function matching the `Feedback::SpaceFn` / `Feedback::ColorFn` signatures. A custom spatial function, a nondefault downsample, or an x clip disables the warp cache; reserve `uncached_scratch_bytes(style.downsample)` in scratch A.
+Custom presets can use any function matching the `Feedback::SpaceFn` / `Feedback::ColorFn` signatures. A custom spatial function, a nondefault downsample, or an x clip disables the warp cache. For an unsplit frame reserve `uncached_scratch_bytes(style.downsample)` in scratch A, plus `FeedbackFadeTable::BYTES` for column time if the fade table has no persistent storage. Split frames need the additional scratch described by `Feedback::init_storage`.
 
 #### Combining Filters
 
@@ -731,7 +731,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 The effect gallery, parameter guides, shader authoring workbench and legacy roster are documented in [`docs/effects.md`](https://github.com/woundedlion/pov/blob/master/docs/effects.md).
 
-The compile-time roster and tests carry 54 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. The playlist also excludes Elemental, FourStrokeStars, KaleidoscopeStainedGlass and RingShower. PlacedRingField remains available for standalone profiling. See the [full Phantasm timing sweep](https://github.com/woundedlion/pov/blob/master/docs/profiles/phantasm-full-image-2026-12-20-cbe3214fd.md) for current hardware measurements and the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for earlier captures.
+The compile-time roster and tests carry 54 firmware-capable effects. Native and WASM builds add the simulator-only `ShaderChain` interpreter, which opens through its standalone tool rather than the effect sidebar ([§7.5](#75-the-effect-sidebar-sidebarjs)). The Phantasm firmware playlist (`targets/Phantasm/phantasm_playlist.def`) contains 46 effects and opens with Neural Storm for one 72-second cycle. Each effect in the 46-entry roster plays for a fixed duration or one authored cycle. Dynamo, MobiusRings and Thrusters target the 96×20 display. The playlist also excludes Elemental, FourStrokeStars, KaleidoscopeStainedGlass and RingShower. PlacedRingField remains available for standalone profiling. See the [effect profile archive](https://github.com/woundedlion/pov/blob/master/docs/profiles/README.md) for current and earlier hardware measurements.
 
 ### 6.7 Fenced Effect Transitions (`control/transition.h`)
 
@@ -924,7 +924,7 @@ The `Daydream` class owns the entire render side. Features:
 | **Keyboard orbit** | A keyboard-focused canvas uses the arrow keys to orbit and `+`/`-` to dolly. During playback in the shader workbench, use Left/Right to select presets and Shift+Left/Right to orbit. While paused, plain ArrowRight steps a frame and Shift+ArrowRight orbits right. Pointer focus does not claim those keys, preserving the paused-frame shortcut on the global handler. |
 | **On-demand repaint** | The animation loop repaints only after a simulation step, camera movement, or `invalidate()`. Any caller that changes visible scene state without either of the first two must call `invalidate()`, especially for changes that must appear while paused. |
 | **Context-loss recovery** | `webglcontextlost` stops GL work, aborts recording, and presents an accessible reload prompt; `webglcontextrestored` clears the lost state and schedules a repaint. |
-| **Picture-in-picture** | A clone of the main camera, placed at the antipode of its orbit position each frame with the hemisphere cull re-aimed to match, renders the opposite hemisphere into a small square bottom-left viewport, or bottom-right in the shader workbench (`pipOnRight`). Suppressed when Show PiP is off, when `compactViewport` (canvas-container width, or window width when `pipOnRight`, ≤ `MOBILE_BREAKPOINT_PX`), under `navigator.webdriver`, and while recording. |
+| **Picture-in-picture** | A clone of the main camera, placed at the antipode of its orbit position each frame with the hemisphere cull re-aimed to match, renders the opposite hemisphere into a small square bottom-left viewport, or bottom-right in the shader and branching workbenches (`pipOnRight`). Suppressed when Show PiP is off, when `compactViewport` (canvas-container width, or window width when `pipOnRight`, ≤ `MOBILE_BREAKPOINT_PX`), under `navigator.webdriver`, and while recording. |
 | **Axes overlay** | Three `THREE.Line`s for X/Y/Z visible on toggle, plus a `CSS2DRenderer`-backed `LabelPool` for the six axis-direction labels ("X / Y / Z" and "-X / -Y / -Z") with zero allocation per frame. |
 | **Resize observer** | `ResizeObserver` on the canvas container recomputes camera aspect, refits the orbit distance while it remains at the previous fit, preserves user zoom, and updates viewport and `compactViewport` (page layout uses `matchMedia`). |
 | **Fixed-rate stepping** | The simulation ticks at `1/FPS` seconds independent of the actual render rate, with a time accumulator to keep effects deterministic. |
@@ -1375,9 +1375,10 @@ just optimize-layout --rebuild search
 just optimize-layout --solver local
 ```
 
-Stage 4 defaults to `--solver cpsat`. Install `ortools` in the Python
-environment running the optimizer to enable CP-SAT. Without it, the optimizer
-logs a warning and polishes the aligned seed with the standard library.
+Stage 4 defaults to `--solver cpsat`. To enable CP-SAT, run
+`python -m pip install --require-hashes -r requirements/ortools.txt` in the
+optimizer's Python environment. Without OR-Tools the optimizer logs a warning
+and polishes the aligned seed with the standard library.
 Both paths pack Schema 2 layouts on a 16 KiB cache ring and replay the
 ordered windows against the measured incumbent. If the default search cannot
 produce a global candidate for replay, it spends the remaining search budget
@@ -2406,7 +2407,7 @@ selected `tests/` files, which the exhaustive check exempts.
 ├── Doxyfile                    Doxygen config for the published API reference
 ├── package.json                npm entry points for the scripts/*.mjs tools (ESM; Node 22.15+ in 22.x or Node ≥ 24, CI pinned via tools/build_pins.py)
 ├── package-lock.json           Pinned dependency set behind those entry points
-├── requirements/               Per-tool `*.in` sources and hashed `*.txt` locks installed individually by CI; `dev.txt` combines the locks for `just setup`
+├── requirements/               Per-tool `*.in` sources and hashed `*.txt` locks installed individually by CI; `dev.txt` combines all but the optional `ortools.txt` lock for `just setup`
 ├── .clangd                     Checkout-local native compilation database for editor diagnostics
 ├── .clang-format               LLVM-derived C++ style; CI enforces it with clang-format 22
 ├── ruff.toml                   Python lint rules (defect classes only, no formatter) — the ci.yml lint job
@@ -2567,7 +2568,7 @@ and per-preset source controls.
 │       ├── shared.js           Three.js scene setup for tool pages and re-exported page helpers
 │       ├── branching/          Spherical branch-growth tool
 │       │   ├── branching_controller.js Controls, presets, and persisted settings
-│       │   ├── branching_noise.js Noise mode metadata and seeded sampling helpers
+│       │   ├── branching_noise.js Noise mode labels and activation check
 │       │   ├── branching_page.js Page module for tools/branching.html
 │       │   ├── branching_params.js Parameter ranges, defaults, and authored presets
 │       │   ├── branching_scene.js Preview setup and view controls

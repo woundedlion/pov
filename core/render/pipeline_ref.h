@@ -647,9 +647,12 @@ public:
    * @param a Edge start (unit sphere point, pre-world-transform).
    * @param b Edge end (unit sphere point, pre-world-transform).
    * @param pb Optional planar basis for the edge (null = geodesic).
-   * @param pred Rasterizer's screen-row-span vs clip-band test.
-   * @return Whether any world-transformed copy of the edge could intersect the
-   *         clip band (see Pipeline::could_intersect_clip).
+   * @param pred Rasterizer's clip-band test, padded by `sweep_arc()` for timed
+   *             refs.
+   * @return Whether the edge could intersect the clip band. Untimed refs
+   *         test all copies (Pipeline::could_intersect_clip). Timed refs test
+   *         only the selected copy at the frame-end pose
+   *         (Pipeline::could_intersect_timed_clip).
    */
   bool could_intersect_clip(const math::Vector &a, const math::Vector &b,
                             const math::Basis *pb, CullEdgePredRef pred) const {
