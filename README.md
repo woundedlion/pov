@@ -815,8 +815,6 @@ writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 | `ShaderChainBindings.setShaderChainSegueParameters(entries, opacity, heightScale)` → `ParamSetResult` | Apply endpoint values and preview a fade or equatorial collapse. Both scales range from zero to one. |
 | `ShaderChainBindings.setShaderChainTransitionParameters(entries)` → `ParamSetResult` | Apply named preview writes with numeric values or explicit blends. |
 | `ShaderChainBindings.setShaderChainSourceMorphParameters(entries, morph)` → `ParamSetResult` | Apply named preview writes with an authored planar source morph frame. |
-| `ShaderChainBindings.setShaderChainMorphParameters(entries, morph, modulations)` → `ParamSetResult` | Apply named preview writes with optional planar and ordered modulation source transitions. |
-| `ShaderChainBindings.setShaderChainPaletteMorphParameters(entries, morph, modulations, palette)` → `ParamSetResult` | Apply named preview writes with source transitions and a palette crossfade. |
 | `ShaderChainBindings.getShaderChainCatalog()` → `string` | *(static)* The chain interpreter's operator catalog as one JSON string — budgets, carriers and every operator-table entry. `scripts/wasm_smoke.mjs` checks that the string matches the checked-in wasm32 catalog in `scripts/engine_catalog.json`. The native `shader_chain` tests check that the host catalog matches it outside the operator block layouts. |
 | `ShaderChainBindings.getShaderChainParameterRanges()` | Read admitted numeric slider intervals as `[{name, min, max}]` with inclusive bounds; empty for a stale handle. |
 | `getShaderChainBindings()` | Acquire the loaded chain's authoring capability, or null for a fixed effect. Release it with `delete()` after use. |

@@ -287,34 +287,6 @@ public:
     return set_parameters(caller_entries, true, &caller_morph);
   }
 
-  /** @brief Applies planar and ordered modulation source transitions atomically.
-   * @param caller_entries Named preview writes.
-   * @param caller_morph Optional planar source transition.
-   * @param caller_modulations Modulation transitions by instance.
-   * @return Parameter admission status. */
-  ParamSetResult setShaderChainMorphParameters(
-      const TransitionParameterWritesValue &caller_entries,
-      const NullableSourceMorphPreviewValue &caller_morph,
-      const ModulationMorphsPreviewValue &caller_modulations) {
-    return set_parameters(caller_entries, true, &caller_morph,
-                          &caller_modulations);
-  }
-
-  /** @brief Applies a preview frame with a palette crossfade.
-   * @param caller_entries Named preview writes.
-   * @param caller_morph Optional planar source transition.
-   * @param caller_modulations Modulation transitions by instance.
-   * @param caller_palette Palette transition endpoints and weight.
-   * @return Parameter admission status. */
-  ParamSetResult setShaderChainPaletteMorphParameters(
-      const TransitionParameterWritesValue &caller_entries,
-      const NullableSourceMorphPreviewValue &caller_morph,
-      const ModulationMorphsPreviewValue &caller_modulations,
-      const PaletteMorphPreviewValue &caller_palette) {
-    return set_parameters(caller_entries, true, &caller_morph,
-                          &caller_modulations, &caller_palette);
-  }
-
   /**
    * @brief Exports the chain-interpreter operator catalog.
    * @return The catalog JSON — budgets, carriers, and every operator-table
@@ -774,10 +746,6 @@ static void bind_workbench_adapters() {
                 &ShaderChainBindings::setShaderChainTransitionParameters)
       .function("setShaderChainSourceMorphParameters",
                 &ShaderChainBindings::setShaderChainSourceMorphParameters)
-      .function("setShaderChainMorphParameters",
-                &ShaderChainBindings::setShaderChainMorphParameters)
-      .function("setShaderChainPaletteMorphParameters",
-                &ShaderChainBindings::setShaderChainPaletteMorphParameters)
       .function("getShaderChainParameterRanges",
                 &ShaderChainBindings::getShaderChainParameterRanges)
       .function("getProgram", &ShaderChainBindings::getProgram)

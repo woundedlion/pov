@@ -458,21 +458,23 @@ async function main(probe) {
             fail('batch-pause: rejected write changed the pause state');
           }
         }
-        const palette = { instance: 'colorize', from: {}, to: {}, mix: 0.5 };
-        for (const [method, rest] of [
-          ['setShaderChainMorphParameters', [[]]],
-          ['setShaderChainPaletteMorphParameters', [[], palette]],
-        ]) {
-          const writes = (value) => [{ name: 'sample.pattern-freq', value }];
-          const accepted = chainCall(engine, method, writes(2), null, ...rest);
+        const method = 'setShaderChainDepartureParameters';
+        const edge = {
+          segue: 'LERP', from: 'a', to: 'b', freeze_outgoing: false, adopted: false,
+          duration: 2, evaluation: 1, opacity: 1, height_scale: 1,
+        };
+        const writes = (value) => [{ name: 'sample.pattern-freq', value }];
+        for (const palette of [null, { instance: 'colorize', from: {}, to: {}, mix: 0.5 }]) {
+          const label = palette ? 'departure with palette' : 'departure without palette';
+          const accepted = chainCall(engine, method, writes(2), edge, null, [], palette);
           if (accepted !== Module.ParamSetResult.APPLIED)
-            fail(`${method}: explicit null did not omit the planar morph`);
+            fail(`${label}: explicit null did not omit the planar morph`);
           const current = Array.from(engine.getParamValues());
           const invalid = { invalid() {} };
-          const refused = chainCall(engine, method, writes(3), invalid, ...rest);
+          const refused = chainCall(engine, method, writes(3), edge, invalid, [], palette);
           if (refused !== Module.ParamSetResult.MALFORMED_PAYLOAD
               || Array.from(engine.getParamValues()).some((value, index) => value !== current[index])) {
-            fail(`${method}: failed planar clone applied a partial preview`);
+            fail(`${label}: failed planar clone applied a partial preview`);
           }
         }
         const before = Array.from(engine.getParamValues());
