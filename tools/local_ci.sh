@@ -65,7 +65,7 @@ export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-8}"
 export HS_PYTHON_TEST_WORKERS="${HS_PYTHON_TEST_WORKERS:-4}"
 
 # Paths whose change runs the local Python suites; ci.yml runs them always.
-PYTHON_INPUTS='[.]py$|^tools/|^hardware/|^[.]githooks/|^[.]github/|^requirements/|^core/|^targets/|^effects/|^workbench/|^tests/|^scripts/(check_profiles|effect_roster|exit)[.]mjs$|^ruff[.]toml$|^justfile$|^platformio[.]ini$|^CMakeLists[.]txt$|^README[.]md$|^CONTRIBUTING[.]md$|^LICENSE$|^[.]gitignore$|^cmake/|^Doxyfile$|^[.]clang-format$'
+PYTHON_INPUTS='[.]py$|^tools/|^hardware/|^[.]githooks/|^[.]github/|^requirements/|^core/|^targets/|^effects/|^workbench/|^tests/|^scripts/(check_profiles|shipping_profiles|effect_roster|exit)[.]mjs$|^ruff[.]toml$|^justfile$|^platformio[.]ini$|^CMakeLists[.]txt$|^README[.]md$|^CONTRIBUTING[.]md$|^LICENSE$|^[.]gitignore$|^cmake/|^Doxyfile$|^[.]clang-format$'
 
 BUILD_INPUTS='^(CMakeLists[.]txt|CMakePresets[.]json)$|^cmake/'
 ENGINE_INPUTS='^(core|effects|workbench)/|^targets/[^/]+[.]h$'
