@@ -80,6 +80,24 @@ def file_digest(path: Path) -> str:
     return hasher.hexdigest()
 
 
+def file_version(path: Path) -> list[int]:
+    """Include NTFS change time so restored modification times cannot hide edits."""
+    with path.open("rb") as stream:
+        st = os.fstat(stream.fileno())
+        changed = st.st_ctime_ns
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+
+            handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+            basic = (ctypes.c_longlong * 5)()
+            get_info = ctypes.windll.kernel32.GetFileInformationByHandleEx
+            if not get_info(handle, 0, ctypes.byref(basic), ctypes.sizeof(basic)):
+                raise ctypes.WinError()
+            changed = (basic[3] - 116444736000000000) * 100
+        return [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, changed]
+
+
 def code_digest(names: Sequence[str]) -> str:
     """Digest of the named files under `tools/`; a missing file contributes its name only."""
     parts: dict[str, str | None] = {}

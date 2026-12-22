@@ -20,7 +20,6 @@ from functools import lru_cache
 import gzip
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -28,6 +27,7 @@ import struct
 import time
 
 import armv7m_trace as at
+from layout_cache import file_digest, file_version
 import layout_qualify as lq
 import layout_records as lr
 import layout_search as ls
@@ -38,33 +38,10 @@ def _read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def _digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def _version(path):
-    """Include NTFS change time so restored modification times cannot hide edits."""
-    with path.open("rb") as stream:
-        st = os.fstat(stream.fileno())
-        changed = st.st_ctime_ns
-        if os.name == "nt":
-            import ctypes
-            import msvcrt
-
-            handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
-            basic = (ctypes.c_longlong * 5)()
-            get_info = ctypes.windll.kernel32.GetFileInformationByHandleEx
-            if not get_info(handle, 0, ctypes.byref(basic), ctypes.sizeof(basic)):
-                raise ctypes.WinError()
-            changed = (basic[3] - 116444736000000000) * 100
-        return [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, changed]
-
-
 def _stamp(path):
-    version = _version(path)
-    digest = _digest(path)
-    require(_version(path) == version, f"file changed during audit: {path}")
+    version = file_version(path)
+    digest = file_digest(path)
+    require(file_version(path) == version, f"file changed during audit: {path}")
     return dict(version=version, sha256=digest)
 
 
@@ -90,9 +67,9 @@ def _library(root, *, full):
         if full or name in ("traces_index.json", "inputs/firmware.elf", "inputs/manifest.json"):
             path = root / name
             require(path.resolve().is_relative_to(root), f"invalid audit path {name}")
-            if name in stamps and stamps[name].get("version") == _version(path):
+            if name in stamps and stamps[name].get("version") == file_version(path):
                 continue
-            require(_digest(path) == digest, f"changed audit input {name}")
+            require(file_digest(path) == digest, f"changed audit input {name}")
     rows = _read(root / "traces_index.json")["workloads"]
     roster = _read(root / "inputs/manifest.json")["playlist"]
     require("traces_index.json" in small and len(rows) == stamp["effects"]
@@ -163,7 +140,7 @@ def _record(root, effect, frame, elf):
     info = _read(folder / f"{frame}.json")
     blob = folder / f"{frame}.bin.gz"
     require(info["frame"] == frame and info["workload"] == effect and info["elf"] == elf
-            and info["blob"] == _digest(blob), f"{effect} {frame}: wrong stream or image")
+            and info["blob"] == file_digest(blob), f"{effect} {frame}: wrong stream or image")
     with gzip.open(blob) as stream:
         raw = stream.read()
     require(info["runs"] > 0 and len(raw) == 16 * info["runs"], "truncated stream")
@@ -186,7 +163,7 @@ class _Spool(at.UnicornPhantasmTracer):
             stream.write(encoded)
         tmp.replace(blob)
         self.pending = dict(frame=frame, selectors=list(ids), runs=len(window.runs),
-                            elf=self.elf_digest, blob=_digest(blob), workload=self.effect)
+                            elf=self.elf_digest, blob=file_digest(blob), workload=self.effect)
         slim = replace(window, runs=())
         return slim, replace(record, window=slim)
 
@@ -384,9 +361,9 @@ def publish(root, out, rows, elf, report, observations, wait_seconds=0):
     run_count = sum(path.stat().st_size // 16 for path in large if path.suffix == ".bin")
     summary = dict(ordered_runs=run_count, effects=len(rows), windows=sum(len(r["certified_frames"]) for r in index),
                    added=report["windows"], expanded=len(report["missing"]), partial=False)
-    _write(out / "coverage.json", dict(report, summary=summary, parent=_digest(root / "audit-stamp.json")))
+    _write(out / "coverage.json", dict(report, summary=summary, parent=file_digest(root / "audit-stamp.json")))
     small.append(out / "coverage.json")
-    inputs = {p.relative_to(out).as_posix(): _digest(p) for p in small}
+    inputs = {p.relative_to(out).as_posix(): file_digest(p) for p in small}
     inputs["traces_index.json"] = hashlib.sha256(_encode(dict(workloads=index))).hexdigest()
     files = {p.relative_to(out).as_posix(): _stamp(p) for p in large}
     require(files["inputs/firmware.elf"]["sha256"] == elf, "different output ELF")
@@ -420,8 +397,8 @@ def main():
     sweeps = [_sweep(directory, roster) for directory in args.sweep]
     report = plan(rows, sweeps, _read(args.queue) if args.queue else {}, args.band_us)
     report["elf"] = elf
-    report["sweep_receipts"] = {str(d.resolve()): _digest(d / "qualification.json") for d in args.sweep}
-    report["manifest_sha256"] = _digest(root / "inputs/manifest.json")
+    report["sweep_receipts"] = {str(d.resolve()): file_digest(d / "qualification.json") for d in args.sweep}
+    report["manifest_sha256"] = file_digest(root / "inputs/manifest.json")
     print(f"{report['windows']} new windows across {len(report['missing'])} effects", flush=True)
     if args.action == "plan":
         _write(out / "requests.json", report)
@@ -438,7 +415,7 @@ def main():
             parser.error("supply --observations with hardware hashes")
         observations = _read(args.observations) if args.observations else {}
         if args.observations:
-            report["device_observations_sha256"] = _digest(args.observations)
+            report["device_observations_sha256"] = file_digest(args.observations)
         print(json.dumps(publish(root, out, rows, elf, report, observations, args.wait_seconds)))
 
 

@@ -11,6 +11,7 @@ import sqlite3
 
 import numpy as np
 
+from layout_cache import file_version
 import layout_model as lm
 import layout_native as native
 import layout_records as records
@@ -126,8 +127,6 @@ class FeatureCache:
 
     def compare(self, meta, layouts, frames=None):
         """Return frame -> rows aligned with layouts[1:]. The control is layouts[0]."""
-        from layout_trace_expand import _version
-
         names = meta.selectors
         if any(name.startswith("itcm:") for name in names):
             raise ValueError("physical replay needs flash-only runs")
@@ -141,7 +140,7 @@ class FeatureCache:
             order.append(key)
         context = records.json_digest((self.version, names, control))
         path = getattr(meta, "runs_bin_path", None)
-        stamp = _version(path) if path else None
+        stamp = file_version(path) if path else None
         result, pending, inserts = {}, [], []
 
         def calculate(job):
@@ -186,7 +185,7 @@ class FeatureCache:
                         for key, value in zip(missing, computed, strict=True):
                             result[job[0].frame][key] = value
                             inserts.append((token + key, json.dumps(value, allow_nan=False)))
-            if path and _version(path) != stamp:
+            if path and file_version(path) != stamp:
                 raise ValueError(f"trace changed during replay: {path}")
             if stamps:
                 db.executemany("INSERT OR IGNORE INTO windows VALUES (?,?)", stamps)
