@@ -58,8 +58,6 @@ __attribute__((always_inline)) inline int round_wrap_column(float x) {
   HS_AUDIT_CHECK(std::isfinite(x));
   HS_AUDIT_CHECK(x > -W - 0.5f && x < 2 * W - 0.5f);
   const float xr = std::round(x);
-  // fast_wrap corrects only a single +/-W offset, so xr must land in [-W, 2W).
-  HS_AUDIT_CHECK(xr >= -W && xr < 2 * W);
   return math::fast_wrap(static_cast<int>(xr), W);
 }
 
