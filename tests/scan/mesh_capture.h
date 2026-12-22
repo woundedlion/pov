@@ -401,6 +401,7 @@ inline void test_ripple_interior_motion_plan() {
                              scratch_arena_b, scratch_arena_a);
     HS_EXPECT_TRUE(plan.active);
     HS_EXPECT_TRUE(plan.moving && (plan.moving[0] & Scan::VERTEX_MOVES));
+    HS_EXPECT_TRUE(plan.during != nullptr);
     if (!plan.active || !plan.during)
       return;
     const auto begin =

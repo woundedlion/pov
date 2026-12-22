@@ -636,6 +636,7 @@ def build_and_attest_calls():
             "PREBUILT=\n"
             f'pio() {{ echo "pio $*" >> {shlex.quote(calls.as_posix())}; }}\n'
             f'build_image() {{ echo "build $1" >> {shlex.quote(calls.as_posix())}; }}\n'
+            "resolve_readelf() { ARM_READELF=readelf; }\n"
             "assert_matching_toolchains() { :; }\n"
             f"_HS_TOOLS_DIR={shlex.quote((REPO / 'tools').as_posix())}\n"
             "_hs_resolve_python() { _HS_LOCK_PYTHON=envdump_filter; }\n"

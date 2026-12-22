@@ -1,7 +1,7 @@
 """Self-tests for the schematic short-detection gate.
 
 Run:  python -m unittest discover -s hardware/phantasm/gen/tests
-Synthetic fragments and regression cases cover the KiCad-authored rev 1.1
+Synthetic fragments exercise the scanner. Committed cases cover the rev 1.1
 schematic.
 """
 import contextlib
@@ -156,6 +156,23 @@ class SegmentGeometryTests(unittest.TestCase):
     def test_exact_grid_point_is_connected(self):
         self.assertTrue(shorts.on_seg((5.0, 0.0), (0.0, 0.0), (10.0, 0.0)))
 
+    def test_junction_connects_crossing_wires(self):
+        crossing = dict(
+            labels=[((90, 100), "GND"), ((100, 90), "+5V")],
+            wires=[((90, 100), (110, 100)), ((100, 90), (100, 110))],
+        )
+        self.assertEqual(conflicts(**crossing), [])
+        found = conflicts(**crossing, junctions=[(100, 100)])
+        self.assertEqual([nets for nets, _ in found], [["+5V", "GND"]])
+
+    def test_wire_end_connects_midspan_without_a_junction(self):
+        labels = [((90, 100), "GND"), ((100, 90), "+5V")]
+        self.assertEqual(conflicts(labels=labels, wires=[
+            ((90, 100), (110, 100)), ((100, 90), (100, 99))]), [])
+        found = conflicts(labels=labels, wires=[
+            ((90, 100), (110, 100)), ((100, 90), (100, 100))])
+        self.assertEqual([nets for nets, _ in found], [["+5V", "GND"]])
+
 
 class StackedNameTests(unittest.TestCase):
     """Two names at one coordinate are a short with no wire between them."""
@@ -204,23 +221,6 @@ class StackedNameTests(unittest.TestCase):
             wires=[((100, 100), (110, 100))]))
 
         self.assertEqual(named, {(100.0, 100.0): {"GND", "+5V"}})
-
-    def test_junction_connects_crossing_wires(self):
-        crossing = dict(
-            labels=[((90, 100), "GND"), ((100, 90), "+5V")],
-            wires=[((90, 100), (110, 100)), ((100, 90), (100, 110))],
-        )
-        self.assertEqual(conflicts(**crossing), [])
-        found = conflicts(**crossing, junctions=[(100, 100)])
-        self.assertEqual([nets for nets, _ in found], [["+5V", "GND"]])
-
-    def test_wire_end_connects_midspan_without_a_junction(self):
-        labels = [((90, 100), "GND"), ((100, 90), "+5V")]
-        self.assertEqual(conflicts(labels=labels, wires=[
-            ((90, 100), (110, 100)), ((100, 90), (100, 99))]), [])
-        found = conflicts(labels=labels, wires=[
-            ((90, 100), (110, 100)), ((100, 90), (100, 100))])
-        self.assertEqual([nets for nets, _ in found], [["+5V", "GND"]])
 
 
 class EmptyScanTests(unittest.TestCase):

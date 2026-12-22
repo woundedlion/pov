@@ -267,6 +267,9 @@ inline void test_update_hankin_flat_collapses_to_corners() {
   PolyMesh out;
   MeshOps::update_hankin(compiled, out, target, /*angle*/ 0.0f);
 
+  HS_EXPECT_SIZE_OR_RETURN(out.vertices,
+                           compiled.static_offset +
+                               compiled.dynamic_instructions.size());
   for (size_t i = 0; i < compiled.dynamic_instructions.size(); ++i) {
     const auto &ins = compiled.dynamic_instructions[i];
     math::Vector expected = compiled.base_vertices[ins.v_corner].normalized();
@@ -418,7 +421,9 @@ inline void test_hankin_flat_and_twisted_differ() {
   PolyMesh twisted;
   MeshOps::update_hankin(compiled, twisted, target_b, 0.6f);
 
-  HS_EXPECT_EQ(flat.vertices.size(), twisted.vertices.size());
+  HS_EXPECT_SIZE_OR_RETURN(flat.vertices,
+                           static_count + compiled.dynamic_instructions.size());
+  HS_EXPECT_SIZE_OR_RETURN(twisted.vertices, flat.vertices.size());
   HS_EXPECT_EQ(flat.face_counts.size(), twisted.face_counts.size());
 
   // Edge midpoints are angle-independent, so identical across angles.
@@ -1044,6 +1049,8 @@ inline void test_hankin_cube_symmetric_corner_classes() {
   auto mesh = MeshOps::hankin(cube, target, temp, ANGLE);
   MeshOps::classify_faces_by_topology(mesh, temp, temp, target);
   HS_EXPECT_EQ(cube.get_face_counts_size(), 6u);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(mesh.face_counts, cube.get_face_counts_size());
+  HS_EXPECT_SIZE_OR_RETURN(mesh.topology, mesh.face_counts.size());
   for (size_t face = 1; face < cube.get_face_counts_size(); ++face)
     HS_EXPECT_EQ(mesh.topology[face], mesh.topology[0]);
 }

@@ -66,6 +66,10 @@ struct ElementalSpec : Pullback::Spec {
 template <int W, int H>
 class Elemental
     : public Pullback::ComposedEffect<W, H, Elemental<W, H>, ElementalSpec> {
+#if HS_ENABLE_TEST_HOOKS
+  friend struct hs_test::ComposedFrameWhiteBox;
+#endif
+
 public:
   /// Authored controls for the pipeline.
   using Params = Pullback::ParamsFor<ElementalSpec>;

@@ -56,6 +56,7 @@ inline int run_shapeshifter_oracle_tests() {
   HS_RUN(test_high_count_uniform_star_covers_north_pole);
   HS_RUN(test_high_count_planar_star_caps_cover_chart_centers);
   HS_RUN(test_high_count_spherical_star_contours_reach_display_north);
+  HS_RUN(test_phase_waveforms);
   HS_RUN(test_amplitude_preserves_sweep_velocity);
   HS_RUN(test_phase_step_stops_at_the_nyquist_limit);
   HS_RUN(test_alpha_falloff_fades_to_equator);

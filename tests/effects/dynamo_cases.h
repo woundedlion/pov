@@ -156,7 +156,7 @@ struct DynamoWhiteBox {
   static constexpr int trail_len_max() { return D::TRAIL_LEN_MAX; }
   static constexpr float speed_max() { return D::SPEED_MAX; }
   static void set_speed(D &d, float v) { d.params.speed = v; }
-  static void set_trail_length(D &d, float v) { d.params.trail_length = v; }
+  static void set_trail_length(D &d, int v) { d.params.trail_length = v; }
   static float trail_ceiling(const D &d) { return d.params.trail_ceiling; }
   static uint32_t emitted_points(const D &d) { return d.emitted_points; }
   static uint32_t points_per_emission(const D &d) {
@@ -203,12 +203,12 @@ inline void test_dynamo_trail_ceiling_bounds_the_ring() {
   effect.init();
 
   constexpr float MAX_SPEED = WB::speed_max();
-  constexpr float MAX_TRAIL = WB::trail_len_max();
+  constexpr int MAX_TRAIL = WB::trail_len_max();
   WB::set_speed(effect, MAX_SPEED);
   WB::set_trail_length(effect, MAX_TRAIL);
 
   const auto capacity = static_cast<uint32_t>(WB::trail_capacity());
-  for (int f = 0; f < static_cast<int>(MAX_TRAIL) + 2; ++f) {
+  for (int f = 0; f < MAX_TRAIL + 2; ++f) {
     effect.draw_frame();
     effect.advance_display();
     HS_EXPECT_LT(WB::trail_points(effect), static_cast<size_t>(capacity));
@@ -233,7 +233,7 @@ inline void test_dynamo_emitted_points_counts_ring_seeds() {
 
   WB::D effect;
   effect.init();
-  WB::set_trail_length(effect, 100.0f);
+  WB::set_trail_length(effect, 100);
   WB::set_speed(effect, 1.0f);
   constexpr int FRAMES = 3;
 

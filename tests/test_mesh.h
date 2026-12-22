@@ -286,10 +286,10 @@ inline void test_compile_polymesh_to_meshstate_basic() {
   MeshState ms;
   MeshOps::compile(cube, ms, dst, scratch_arena_a);
 
-  HS_EXPECT_EQ(ms.vertices.size(), cube.vertices.size());
-  HS_EXPECT_EQ(ms.face_counts.size(), cube.face_counts.size());
-  HS_EXPECT_EQ(ms.faces.size(), cube.faces.size());
-  HS_EXPECT_EQ(ms.face_offsets.size(), cube.face_counts.size());
+  HS_EXPECT_SIZE_OR_RETURN(ms.vertices, cube.vertices.size());
+  HS_EXPECT_SIZE_OR_RETURN(ms.face_counts, cube.face_counts.size());
+  HS_EXPECT_SIZE_OR_RETURN(ms.faces, cube.faces.size());
+  HS_EXPECT_SIZE_OR_RETURN(ms.face_offsets, cube.face_counts.size());
   for (size_t i = 0; i < cube.vertices.size(); ++i) {
     HS_EXPECT_VEC(ms.vertices[i], cube.vertices[i], 0.0f);
   }
@@ -339,11 +339,11 @@ inline void test_compile_drops_degenerate_faces() {
 
   MeshState ms;
   MeshOps::compile(m, ms, dst, scratch_arena_a);
-  HS_EXPECT_EQ(ms.face_counts.size(), (size_t)1);
-  HS_EXPECT_EQ(ms.faces.size(), (size_t)3);
+  HS_EXPECT_SIZE_OR_RETURN(ms.face_counts, 1);
+  HS_EXPECT_SIZE_OR_RETURN(ms.faces, 3);
   HS_EXPECT_EQ(ms.face_counts[0], (uint8_t)3);
 
-  HS_EXPECT_EQ(ms.vertices.size(), (size_t)3);
+  HS_EXPECT_SIZE_OR_RETURN(ms.vertices, 3);
   HS_EXPECT_EQ(ms.faces[0], (uint16_t)0);
   HS_EXPECT_EQ(ms.faces[1], (uint16_t)1);
   HS_EXPECT_EQ(ms.faces[2], (uint16_t)2);
@@ -372,10 +372,10 @@ inline void test_clone_polymesh_deep_copies() {
   PolyMesh dst;
   MeshOps::clone(src, dst, dst_arena);
 
-  HS_EXPECT_EQ(dst.vertices.size(), src.vertices.size());
-  HS_EXPECT_EQ(dst.face_counts.size(), src.face_counts.size());
-  HS_EXPECT_EQ(dst.faces.size(), src.faces.size());
-  HS_EXPECT_EQ(dst.topology.size(), src.topology.size());
+  HS_EXPECT_SIZE_OR_RETURN(dst.vertices, src.vertices.size());
+  HS_EXPECT_SIZE_OR_RETURN(dst.face_counts, src.face_counts.size());
+  HS_EXPECT_SIZE_OR_RETURN(dst.faces, src.faces.size());
+  HS_EXPECT_SIZE_OR_RETURN(dst.topology, src.topology.size());
   HS_EXPECT_TRUE(dst.vertices.data() != src.vertices.data());
   HS_EXPECT_TRUE(dst.topology.data() != src.topology.data());
   for (size_t i = 0; i < src.vertices.size(); ++i) {
@@ -588,8 +588,8 @@ inline void test_classify_faces_aliased_arenas() {
   MeshOps::classify_faces_by_topology(tr, scratch_a, scratch_b, target);
   MeshOps::classify_faces_by_topology(tr_aliased, one, one, one);
 
-  HS_EXPECT_EQ(tr.topology.size(), tr.face_counts.size());
-  HS_EXPECT_EQ(tr_aliased.topology.size(), tr.topology.size());
+  HS_EXPECT_SIZE_OR_RETURN(tr.topology, tr.face_counts.size());
+  HS_EXPECT_SIZE_OR_RETURN(tr_aliased.topology, tr.topology.size());
   int max_id = 0;
   for (size_t i = 0; i < tr.topology.size(); ++i) {
     HS_EXPECT_EQ(tr_aliased.topology[i], tr.topology[i]);
@@ -611,13 +611,13 @@ inline void test_classify_faces_truncated_cube_distinct_topology() {
   PolyMesh cube;
   build_solid<Solids::Cube>(cube, temp);
   PolyMesh tr = MeshOps::truncate(cube, target, temp, 0.25f);
-  HS_EXPECT_EQ(tr.face_counts.size(), (size_t)14); // 6 octagons + 8 triangles
+  HS_EXPECT_SIZE_OR_RETURN(tr.face_counts, 14); // 6 octagons + 8 triangles
 
   // truncate's temp is dead; reuse mesh_arena_b as classifier scratch.
   auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
   MeshOps::classify_faces_by_topology(tr, scratch_a, scratch_b, target);
 
-  HS_EXPECT_EQ(tr.topology.size(), tr.face_counts.size());
+  HS_EXPECT_SIZE_OR_RETURN(tr.topology, tr.face_counts.size());
 
   // Faces of the same side count must share an id; the two shapes must differ.
   int octagon_id = -1, triangle_id = -1, max_id = 0;

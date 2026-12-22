@@ -16,6 +16,9 @@
 #include "tests/effects/raymarch_cases.h"
 #include "tests/effects/reaction_diffusion_gs_whitebox.h"
 #include "tests/effects/spherical_harmonics.h"
+#include "tests/test_shapeshifter_oracle.h"
+#include "tests/shader_chain_fixture.h"
+#include "tests/test_hyper_lattice.h"
 
 namespace hs_test::death_tests {
 

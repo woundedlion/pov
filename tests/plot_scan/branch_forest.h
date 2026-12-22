@@ -456,8 +456,7 @@ inline void test_branch_forest_growing_length_increases_with_time() {
   HS_EXPECT_GT(c2, c0);
 }
 
-/** @brief Zero-spin column-time matches frame-time within a quarter of full
- * scale per channel except at up to four pixels. */
+/** @brief Zero-spin branch strokes preserve the frame-time age gradient and energy. */
 inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
   constexpr int W = 96, H = 48;
   ScratchScope persist_scope(persistent_arena);
@@ -470,53 +469,47 @@ inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
   p.branches = 1u;
   p.max_depth = 1u;
   p.spawn_rate = 0.2f;
-  p.growth_speed = 1.6f;
-  p.fade_curve = Animation::BranchFadeCurve::CRISP;
+  p.growth_speed = 0.8f;
   p.fade_seconds = 16.0f;
   p.noise_type = Animation::BranchNoiseType::NONE;
   forest->regrow(p);
-  // Advance past initial growth settle while CRISP fade remains flat at 1.0.
-  for (int i = 0; i < 12; ++i)
+  constexpr int FRAMES = 12;
+  for (int i = 0; i < FRAMES; ++i)
     forest->advance(1.0f);
   HS_EXPECT_EQ(forest->stats().growing_chains, uint32_t{0});
 
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  const auto shade = [](float age_start) {
+    return Color4(Pixel(60000, 32000, 12000), age_start / FRAMES);
+  };
   std::vector<Pixel> ft;
   {
     const ScopedTemporalSampling sampling(false);
-    ft = branch_forest_detail::render_frame_time_pixels<W, H>(*forest);
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    Pipeline<W, H, AA> pipeline{AA()};
+    Plot::BranchForest::draw_frame_time<W, H, 64, false>(
+        *forest, pipeline, canvas, [](const Plot::BranchChainMeta &) {},
+        [&](const math::Vector &, Fragment &f) { f.color = shade(f.v1); });
+    ft.assign(canvas.data(), canvas.data() + W * H);
   }
-  HS_EXPECT_GT(count_lit(ft), size_t{20});
 
   std::vector<Pixel> ct;
   {
     const ScopedTemporalSampling sampling(true);
-    using AA = Filter::Screen::AntiAlias<W, H>;
     StubEffect effect(W, H);
     Canvas canvas(effect);
     Pipeline<W, H, AA> pipeline{AA()};
-    auto col_shade = [&](const Plot::BranchChainAttr &attr, float age_start,
-                         float, float time) {
-      const float a = branch_forest_detail::chain_alpha<
-          branch_forest_detail::TestForest<W>>(
-          age_start + time, attr.life_frames, attr.fade_curve());
-      return Color4(Pixel(60000, 32000, 12000), a);
-    };
     Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
-        *forest, pipeline, pipeline, canvas, col_shade);
+        *forest, pipeline, pipeline, canvas,
+        [&](const Plot::BranchChainAttr &, float age_start, float, float) {
+          return shade(age_start);
+        });
     ct.assign(canvas.data(), canvas.data() + W * H);
   }
 
-  // Quarter of full scale per channel.
-  constexpr int MAX_CHANNEL_DIFF = 16384;
-  int exceeded = 0;
-  for (size_t i = 0; i < ft.size(); ++i) {
-    const int dr = std::abs(int(ft[i].r) - int(ct[i].r));
-    const int dg = std::abs(int(ft[i].g) - int(ct[i].g));
-    const int db = std::abs(int(ft[i].b) - int(ct[i].b));
-    if (dr > MAX_CHANNEL_DIFF || dg > MAX_CHANNEL_DIFF || db > MAX_CHANNEL_DIFF)
-      ++exceeded;
-  }
-  HS_EXPECT_LE(exceeded, 4);
+  HS_EXPECT_GT(expect_frames_within("branch age", ct, ft, 512), 20);
+  HS_EXPECT_NEAR_REL(frame_energy(ct), frame_energy(ft), 0.02);
 }
 
 /** @brief Column-time continuation runs preserve one splat per junction. */

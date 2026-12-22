@@ -41,6 +41,14 @@ using ComposedHistory =
  * @brief Composed frame preparation with controlled parameters and clocks.
  */
 struct ComposedFrameWhiteBox {
+  /** @brief Checks whether the fused column shader accepts a prepared frame.
+   * @tparam FX Composed effect type.
+   * @param frame Prepared column state.
+   * @return Whether the fused path is active. */
+  template <typename FX> static bool admitted(const typename FX::Frame &frame) {
+    return FX::admitted(frame);
+  }
+
   /** @brief Persistent-arena bytes one instance claims.
    * @tparam FX Composed effect type.
    * @return The effect's footprint. */

@@ -745,10 +745,8 @@ inline void test_composed_periodic_ripple_surface() {
   hs::clear_mock_time();
 }
 
-/** @brief Authored noise-source pipeline selected by the probe.
- * @tparam SourceT Noise source parameter family.
- */
-template <typename SourceT> struct NoiseSourceProbeSpec : Pullback::Spec {
+/** @brief Projected-noise pipeline for the probe. */
+struct ProjectedNoiseProbeSpec : Pullback::Spec {
   static constexpr auto PROJECTION_MOTION = Pullback::ProjectionMotion::STATIC;
   /** @brief Typed stage sequence evaluated by the probe.
    * @tparam B Pipeline binding.
@@ -761,28 +759,28 @@ template <typename SourceT> struct NoiseSourceProbeSpec : Pullback::Spec {
           Pullback::Stage::Project<typename Pullback::ProjectionPolicyFor<
               Pullback::ProjectionKind::STEREOGRAPHIC, B>::Type>>,
       Pullback::Stage::Sample<
-          typename Pullback::SourcePolicyFor<SourceT, B>::Type,
+          typename Pullback::SourcePolicyFor<
+              Pullback::ProjectedNoiseSourceParams, B>::Type,
           Pullback::Weight::Projection, Pullback::ProjectionCoverage::Weight>,
       Pullback::Stage::Colorize<
           Pullback::Color::GeneratedPalette<Pullback::ColorProvider<
               B, Pullback::Color::BrightnessEnvelope::NONE>>>>;
 };
 
-/** @brief Composed effect sampling a noise source family.
+/** @brief Composed effect sampling projected noise.
  * @tparam W Canvas width.
  * @tparam H Canvas height.
- * @tparam SourceT Noise source parameter family.
  */
-template <int W, int H, typename SourceT>
-class NoiseSourceProbe
-    : public Pullback::ComposedEffect<W, H, NoiseSourceProbe<W, H, SourceT>,
-                                      NoiseSourceProbeSpec<SourceT>> {
+template <int W, int H>
+class ProjectedNoiseProbe
+    : public Pullback::ComposedEffect<W, H, ProjectedNoiseProbe<W, H>,
+                                      ProjectedNoiseProbeSpec> {
 public:
   /** @brief Composed-effect base supplying the runtime resources. */
-  using Base = Pullback::ComposedEffect<W, H, NoiseSourceProbe<W, H, SourceT>,
-                                        NoiseSourceProbeSpec<SourceT>>;
+  using Base = Pullback::ComposedEffect<W, H, ProjectedNoiseProbe<W, H>,
+                                        ProjectedNoiseProbeSpec>;
   /** @brief Parameter block exposed by the probe. */
-  using Params = Pullback::ParamsFor<NoiseSourceProbeSpec<SourceT>>;
+  using Params = Pullback::ParamsFor<ProjectedNoiseProbeSpec>;
   /** @brief Stable identifiers exported for the probe presets. */
   static constexpr std::array<std::string_view, 1> PRESET_IDS{"noise"};
   /** @brief Version of the serialized parameter schema. */
@@ -795,9 +793,9 @@ public:
    */
   static constexpr Params initial_params() {
     Params value;
-    value.template get<"source">().noise_scale = 8.0f;
-    value.template get<"source">().noise_contrast = 1.0f;
-    value.template get<"source">().noise_time_rate = 1.0f / 128.0f;
+    value.get<"source">().noise_scale = 8.0f;
+    value.get<"source">().noise_contrast = 1.0f;
+    value.get<"source">().noise_time_rate = 1.0f / 128.0f;
     return value;
   }
 
@@ -806,19 +804,11 @@ public:
   static consteval auto choreography_hooks() {
     return Base::choreography_hooks()
         .template extend<
-            NoiseSourceProbe,
+            ProjectedNoiseProbe,
             Control::HookBinding<Control::ChoreographyHook::INITIAL_PARAMS,
-                                 &NoiseSourceProbe::initial_params>>();
+                                 &ProjectedNoiseProbe::initial_params>>();
   }
 };
-
-/** @brief Projected-noise specialization of the source probe.
- * @tparam W Canvas width.
- * @tparam H Canvas height.
- */
-template <int W, int H>
-using ProjectedNoiseProbe =
-    NoiseSourceProbe<W, H, Pullback::ProjectedNoiseSourceParams>;
 
 /**
  * @brief The noise source family reaches the derivation path.

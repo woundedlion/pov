@@ -54,27 +54,21 @@ inline void test_point_draws_the_analytic_cap() {
   const math::Vector axes[] = {math::Y_AXIS, math::Vector(1.0f, 0.0f, 0.0f),
                                math::Vector(0.3f, -0.6f, 0.74f).normalized()};
   for (const math::Vector &axis : axes) {
-    hs_test::StubEffect fx(W, H);
-    Pipeline<W, H> pipe;
-    {
-      Canvas c(fx);
+    const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
       Scan::Point::draw<W, H>(
           pipe, c, axis, THICKNESS, [](const math::Vector &, Fragment &f) {
             f.color = Color4(Pixel(LEVEL, LEVEL, LEVEL), 1.0f);
           });
-    }
-    fx.advance_display();
+    });
 
     const math::Basis basis = math::make_basis(math::Quaternion(), axis);
-    size_t lit = 0, covered = 0;
+    size_t covered = 0;
     float worst_value_error = 0.0f;
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x) {
         const math::Vector v = math::pixel_to_vector<W, H>(x, y);
         const float coverage = cap_coverage(v, basis.v, THICKNESS);
-        const bool is_lit = !is_black(fx.get_pixel(x, y));
-        if (is_lit)
-          ++lit;
+        const bool is_lit = !is_black(frame[y * W + x]);
         if (coverage > 0.0f)
           ++covered;
         // Coverage 0 is a hard cut in the shape, so an outside pixel is black.
@@ -86,11 +80,11 @@ inline void test_point_draws_the_analytic_cap() {
           const float want = static_cast<float>(LEVEL) * coverage;
           worst_value_error = std::max(
               worst_value_error,
-              std::fabs(static_cast<float>(fx.get_pixel(x, y).r) - want));
+              std::fabs(static_cast<float>(frame[y * W + x].r) - want));
         }
       }
     HS_EXPECT_GT(covered, (size_t)0);
-    HS_EXPECT_GT(lit, (size_t)0);
+    HS_EXPECT_GT(count_lit(frame), size_t{0});
     // 60000 * max(quintic derivative) * acos error / thickness, plus rounding.
     HS_EXPECT_LT(worst_value_error, 18.0f);
   }
@@ -137,20 +131,17 @@ inline void test_circle_and_point_keep_exact_pixel_centers() {
       for (bool circle : {false, true}) {
         const auto center = math::pixel_to_vector<W, H>(x, y);
         const auto basis = math::make_basis(math::Quaternion(), center);
-        hs_test::StubEffect fx(W, H);
-        Pipeline<W, H> pipe;
-        {
-          Canvas canvas(fx);
-          auto shader = [](const math::Vector &, Fragment &f) {
-            f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
-          };
-          if (circle)
-            Scan::Circle::draw<W, H>(pipe, canvas, basis, 0.2f, shader);
-          else
-            Scan::Point::draw<W, H>(pipe, canvas, center, 0.3f, shader);
-        }
-        fx.advance_display();
-        HS_EXPECT_GT(fx.get_pixel(x, y).r, 59900);
+        const auto frame =
+            render_stub_frame<W, H>([&](auto &pipe, Canvas &canvas) {
+              auto shader = [](const math::Vector &, Fragment &f) {
+                f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
+              };
+              if (circle)
+                Scan::Circle::draw<W, H>(pipe, canvas, basis, 0.2f, shader);
+              else
+                Scan::Point::draw<W, H>(pipe, canvas, center, 0.3f, shader);
+            });
+        HS_EXPECT_GT(frame[y * W + x].r, 59900);
       }
 }
 
@@ -209,24 +200,19 @@ inline void test_circle_extent_follows_its_radius() {
       math::make_basis(math::Quaternion(), math::Vector(0.0f, 0.0f, 1.0f));
   size_t previous_lit = 0;
   for (float radius : {0.15f, 0.3f, 0.6f}) {
-    hs_test::StubEffect fx(W, H);
-    Pipeline<W, H> pipe;
-    {
-      Canvas c(fx);
+    const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
       Scan::Circle::draw<W, H>(
           pipe, c, basis, radius, [](const math::Vector &, Fragment &f) {
             f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
           });
-    }
-    fx.advance_display();
+    });
 
     const float rim = radius * (math::PI_F / 2.0f);
-    size_t lit = 0;
+    const size_t lit = count_lit(frame);
     float widest = 0.0f;
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x)
-        if (!is_black(fx.get_pixel(x, y))) {
-          ++lit;
+        if (!is_black(frame[y * W + x])) {
           const math::Vector v = math::pixel_to_vector<W, H>(x, y);
           widest = std::max(widest, math::fast_acos(hs::clamp(
                                         math::dot(v, basis.v), -1.0f, 1.0f)));

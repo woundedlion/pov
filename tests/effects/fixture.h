@@ -16,7 +16,6 @@
 #include "workbench/shader/chain_host.h"
 #endif
 #include "tests/mesh_test_util.h"
-#include "tests/fd_capture_util.h"
 #include "tests/pixel_test_util.h"
 #include "tests/vec_test_util.h"
 #include "tests/test_fixture.h"
@@ -27,11 +26,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <limits>
-#include <map>
 #include <span>
 #include <string>
 #include <string_view>

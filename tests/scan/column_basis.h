@@ -740,6 +740,12 @@ template <typename Shape> struct SweptOnly : Shape {
   void moved() const = delete;
 };
 
+static_assert(Scan::has_moved_bounds<SDF::Ring>);
+static_assert(Scan::has_moved_bounds<SDF::Star>);
+static_assert(Scan::has_moved_bounds<SDF::Polyline<16>>);
+static_assert(!Scan::has_moved_bounds<SweptOnly<SDF::Ring>>);
+static_assert(!Scan::has_moved_bounds<SweptOnly<SDF::Star>>);
+
 /** @brief Fibonacci-distributed bases for lit-cap fixtures.
  * @param count Number of bases.
  * @return Distributed shape bases. */

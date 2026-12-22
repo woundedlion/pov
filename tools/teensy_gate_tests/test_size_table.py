@@ -94,6 +94,11 @@ class RenderTable(unittest.TestCase):
 
 
 class Main(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch.dict(tst.os.environ))
+        for name in tst.teensy_size_trail.BUILD_OVERRIDES:
+            tst.os.environ.pop(name, None)
+
     class _FakePio:
         def __init__(self, lines, rc):
             self.stdout = io.StringIO("".join(f"{line}\n" for line in lines))

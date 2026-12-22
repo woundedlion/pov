@@ -27,9 +27,6 @@
 #include "tests/test_pullback.h"
 #include "tests/effects/fixture.h"
 #include "targets/effects.h"
-#include "tests/test_shapeshifter_oracle.h"
-#include "tests/shader_chain_fixture.h"
-#include "tests/test_hyper_lattice.h"
 #include "tests/prepared_face_test_access.h"
 #include "tests/test_harness.h"
 
@@ -89,6 +86,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#undef near
+#undef far
 #include <process.h> // _getpid
 #endif
 

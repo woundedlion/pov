@@ -7,6 +7,7 @@
 #pragma once
 
 #include <complex>
+#include <limits>
 #include <vector>
 #include <numbers>
 
@@ -604,6 +605,34 @@ inline void test_fold_advisory_precedes_sampled_jacobian_onset() {
   }
 }
 
+/** @brief Great-circle differences of scalar potentials match their tangent derivatives. */
+inline void test_potential_value_derivatives() {
+  const auto check = [](TF::TermType type, uint8_t degree, uint8_t order = 0) {
+    HS_CONTEXT("term", static_cast<int>(type), order);
+    const auto term = TF::prepare_term(
+        {type, TF::Kind::POLOIDAL, degree, order, -.7f, .31f}, .47f);
+    constexpr float STEP = .005f;
+    const float tolerance = degree * degree * STEP * STEP / 6 +
+                            8 * std::numeric_limits<float>::epsilon() / STEP;
+    for (int i = 1; i < 64; ++i) {
+      const auto p = direction(i, 65);
+      const auto e = math::cross(p, math::Y_AXIS).normalized();
+      const auto gradient = term.sample(p).gradient;
+      for (const auto tangent : {e, math::cross(p, e)}) {
+        const float plus = term.sample(exponential(p, tangent * STEP)).value;
+        const float minus = term.sample(exponential(p, tangent * -STEP)).value;
+        HS_EXPECT_NEAR((plus - minus) / (2 * STEP),
+                       math::dot(gradient, tangent), tolerance);
+      }
+    }
+  };
+  for (uint8_t order : {0, 1, 2})
+    check(TF::TermType::MODE, 4, order);
+  check(TF::TermType::TETRAHEDRAL, 3);
+  check(TF::TermType::OCTAHEDRAL, 4);
+  check(TF::TermType::DODECAHEDRAL, 6);
+}
+
 /** @brief Drift rotates every scalar family consistently in its local frame. */
 inline void test_potential_drift_rotates_all_terms() {
   const auto rotate_y = [](const math::Vector &p, double angle) {
@@ -720,6 +749,7 @@ inline int run_tangent_field_tests() {
   HS_RUN(test_rossby_haurwitz_matches_spherical_stream_function);
   HS_RUN(test_normalized_terms_have_tight_speed_bounds);
   HS_RUN(test_zonal_potential_phase_preserves_peak_speed);
+  HS_RUN(test_potential_value_derivatives);
   HS_RUN(test_potential_drift_rotates_all_terms);
   HS_RUN(test_potential_near_unit_tangency);
   HS_RUN(test_potential_velocity_reads_prepared_term_edits);

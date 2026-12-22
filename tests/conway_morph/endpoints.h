@@ -111,10 +111,10 @@ inline void test_edge_endpoints_match_registry() {
     {
       Arena oa(morph_temp_buf, TEMP_HALF);
       Arena ob(morph_temp_buf + TEMP_HALF, TEMP_HALF);
+      Arena ra(morph_target_buf, TARGET_HALF);
+      Arena rb(morph_target_buf + TARGET_HALF, TARGET_HALF);
+      PolyMesh want = Solids::simple_registry[e.from_node].generate(ra, rb);
       if (e.t_from == 0.0f) {
-        Arena ra(morph_target_buf, TARGET_HALF);
-        Arena rb(morph_target_buf + TARGET_HALF, TARGET_HALF);
-        PolyMesh want = Solids::simple_registry[e.from_node].generate(ra, rb);
         PolyMesh got = run_edge_op(e, seed, oa, ob, T_EPS, e.twist_from);
         const int per_corner = e.op == ConwayGraph::MorphOp::TRUNCATE ? 2 : 1;
         const float tol = e.op == ConwayGraph::MorphOp::TRUNCATE
@@ -122,9 +122,6 @@ inline void test_edge_endpoints_match_registry() {
                               : PRIMARY_CORNER_TOL_SINGLE;
         check_primary_faces_match_seed(want, got, per_corner, tol);
       } else {
-        Arena ra(morph_target_buf, TARGET_HALF);
-        Arena rb(morph_target_buf + TARGET_HALF, TARGET_HALF);
-        PolyMesh want = Solids::simple_registry[e.from_node].generate(ra, rb);
         PolyMesh got = run_edge_op(e, seed, oa, ob, e.t_from, e.twist_from);
         if (ConwayGraph::is_jitterbug_edge(e))
           check_regular_form(got, want, 1e-4f);

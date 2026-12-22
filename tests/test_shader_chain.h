@@ -155,6 +155,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_strand_layers);
   HS_RUN(test_shader_chain_probability_response);
   HS_RUN(test_shader_chain_probability_mask);
+  HS_RUN(test_shader_chain_transfer_underlay);
   HS_RUN(test_shader_chain_cutout_underlay);
   HS_RUN(test_shader_chain_probability_underlay);
   HS_RUN(test_shader_chain_parity_warp_affine_mirror);

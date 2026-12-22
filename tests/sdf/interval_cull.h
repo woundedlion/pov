@@ -320,9 +320,11 @@ inline void test_pole_axis_ring_bounds_skip_pole_rows() {
 inline void test_linearized_ring_bounds_cover_visible_rows() {
   constexpr int W = 288, H = 144;
   const math::Basis basis = equator_basis();
-  int linearized = 0;
-  for (int radius_index = 1; radius_index < 100; ++radius_index) {
-    for (float thickness : {0.445f, 0.7f, 1.1f, 1.5f}) {
+  for (float thickness :
+       {0.3f, 0.4f, 0.445f, SDF::RING_LINEARIZE_MAX_THICKNESS}) {
+    HS_CONTEXT("thickness (x1000)", int(thickness * 1000));
+    int linearized = 0;
+    for (int radius_index = 1; radius_index < 100; ++radius_index) {
       const SDF::Ring ring(Render::Ring(basis, radius_index * 0.02f),
                            thickness);
       if (ring.inv_sin_target == 0.0f)
@@ -335,8 +337,8 @@ inline void test_linearized_ring_bounds_cover_visible_rows() {
           HS_EXPECT_TRUE(y >= bounds.y_min && y <= bounds.y_max);
       }
     }
+    HS_EXPECT_GT(linearized, 0);
   }
-  HS_EXPECT_GT(linearized, 0);
 }
 
 /**

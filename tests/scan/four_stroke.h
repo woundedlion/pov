@@ -319,6 +319,57 @@ inline void test_four_stroke_projected_star_coverage() {
   }
 }
 
+/** @brief Translated star strips match membership against the full contour. */
+inline void test_four_stroke_projected_star_strips() {
+  constexpr int W = 96, H = 20;
+  constexpr float WIDTH = 2.f;
+  using FourStroke::Direction;
+  const auto basis = math::make_basis(math::Quaternion{}, math::X_AXIS);
+  const SDF::Star star(Render::Star(basis, 0.31f, 5, -0.37f));
+  Scan::ProjectedStar<W, H> outline;
+  const bool ready = outline.prepare(star);
+  HS_EXPECT_TRUE(ready);
+  if (!ready)
+    return;
+  const auto inside = [&](float x, float y) {
+    return outline.query(x, y, [](Direction) { return 0.f; }).inside;
+  };
+  const auto color = [](float alignment) {
+    return Color4(Pixel(alignment > 0 ? 65535 : 0, alignment < 0 ? 65535 : 0,
+                        alignment == 0 ? 65535 : 0));
+  };
+  const auto base = [](const auto &, Fragment &) {};
+  const auto boundary = [&](const auto &, Fragment &f) {
+    f.color = color(f.v3);
+  };
+  for (const auto direction :
+       {Direction{0, 1}, Direction{0, -1}, Direction{0.6f, 0.8f}}) {
+    const Scan::FourStrokeMaterial material{
+        {.width = WIDTH}, base, boundary, {}, direction};
+    const auto actual =
+        render_stub_frame<W, H>([&](auto &sink, Canvas &canvas) {
+          Scan::Star::draw<W, H>(sink, canvas, star, outline, material);
+        });
+    const Direction shift{WIDTH * direction.x, WIDTH * direction.y};
+    bool leading = false, trailing = false;
+    std::vector<Pixel> expected(W * H);
+    for (int y = 0; y < H; ++y) {
+      for (int x = 0; x < W; ++x) {
+        expected[y * W + x] =
+            FourStroke::resolve_pixel([&](float dx, float dy) {
+              const auto edge = FourStroke::translated_strips(
+                  outline.unwrap(float(x)) + dx, y + dy, shift, inside);
+              leading |= edge.alignment > 0;
+              trailing |= edge.alignment < 0;
+              return edge.inside ? color(edge.alignment) : Color4{};
+            }).premultiplied;
+      }
+    }
+    HS_EXPECT_TRUE(leading && trailing);
+    HS_EXPECT_GT(expect_frames_within("star strips", actual, expected, 2), 0);
+  }
+}
+
 /** @brief The sampled scan preserves pole and seam coverage with fewer field probes. */
 inline void test_four_stroke_sampled_bounds() {
   constexpr int W = 96, H = 20;

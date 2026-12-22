@@ -55,19 +55,14 @@ inline void test_coalesced_spans_preserve_exclusive_end_point() {
 inline void test_ring_rasterize_produces_bounded_output() {
   constexpr int W = 64, H = 48;
   constexpr float RADIUS = 0.5f, THICKNESS = 0.4f;
-  hs_test::StubEffect fx(W, H);
-  Pipeline<W, H> pipe; // bare 2D sink (no filters)
-
-  {
-    Canvas c(fx);
+  const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
     Scan::Ring::draw<W, H, false>(
         pipe, c, Render::Ring(basis, RADIUS), THICKNESS,
         [](const math::Vector &, Fragment &f) {
           f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
         });
-  }
-  fx.advance_display();
+  });
 
   const float TARGET = RADIUS * (math::PI_F / 2.0f); // ring-centre polar angle
   const float row = math::RADIANS_PER_ROW<H>;
@@ -75,16 +70,16 @@ inline void test_ring_rasterize_produces_bounded_output() {
   // inner bound the ring is solid, outside the outer one it is clear.
   const float core = THICKNESS - 2.0f * row;
   const float band = THICKNESS + 2.0f * row;
-  size_t plotted = 0, solid = 0;
+  const size_t plotted = count_lit(frame);
+  size_t solid = 0;
   float widest_lit = 0.0f, nearest_dark = math::PI_F;
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x) {
       HS_CONTEXT("px", x, y);
       const math::Vector v = math::pixel_to_vector<W, H>(x, y);
       const float offset = fabsf(acosf(hs::clamp(v.y, -1.0f, 1.0f)) - TARGET);
-      const bool lit = !is_black(fx.get_pixel(x, y));
+      const bool lit = !is_black(frame[y * W + x]);
       if (lit) {
-        ++plotted;
         widest_lit = std::max(widest_lit, offset);
         HS_EXPECT_LE(offset, band);
       } else {
@@ -168,10 +163,7 @@ inline void test_ring_rasterize_lights_expected_row() {
   constexpr int W = 96, H = 48;
 
   auto centroid_and_band = [](float radius) {
-    hs_test::StubEffect fx(W, H);
-    Pipeline<W, H> pipe;
-    {
-      Canvas c(fx);
+    const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
       math::Basis basis = math::make_basis(
           math::Quaternion(), math::Y_AXIS); // axis = north pole (+Y)
       Scan::Ring::draw<W, H, false>(
@@ -179,14 +171,13 @@ inline void test_ring_rasterize_lights_expected_row() {
           [](const math::Vector &, Fragment &f) {
             f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
           });
-    }
-    fx.advance_display();
+    });
 
     int lit[H] = {0};
     long total = 0, weighted = 0;
     for (int y = 0; y < H; ++y)
       for (int x = 0; x < W; ++x)
-        if (!is_black(fx.get_pixel(x, y))) {
+        if (!is_black(frame[y * W + x])) {
           lit[y]++;
           total++;
           weighted += y;

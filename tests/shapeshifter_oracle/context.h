@@ -117,6 +117,10 @@ struct ShapeShifterWhiteBox {
   static_assert(PRESET_COUNT >= 2,
                 "the preset transition test steps from preset 0 to 1");
 
+  static float evaluate(OracleEffect::PhaseFunction function, float phase) {
+    return OracleEffect::evaluate(function, phase);
+  }
+
   static void prepare_count(OracleEffect &effect, int count) {
     effect.prepare_count(count);
   }

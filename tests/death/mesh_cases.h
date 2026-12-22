@@ -334,6 +334,35 @@ inline void case_reconcile_vertices_size_mismatch() {
   MeshOps::reconcile_vertices(identity, authored, out, target, scratch);
 }
 
+/** @brief Reconciles two vertex sets with independent storage.
+ * @param source Identity vertices.
+ * @param destination Authored vertices. */
+inline void reconcile_points(std::initializer_list<math::Vector> source,
+                             std::initializer_list<math::Vector> destination) {
+  uint8_t identity_buf[128], authored_buf[128], target_buf[128],
+      scratch_buf[128];
+  Arena identity_arena(identity_buf, sizeof(identity_buf));
+  Arena authored_arena(authored_buf, sizeof(authored_buf));
+  Arena target(target_buf, sizeof(target_buf));
+  Arena scratch(scratch_buf, sizeof(scratch_buf));
+  PolyMesh identity, authored, out;
+  identity.vertices.bind(identity_arena, source.size());
+  identity.vertices.append_bulk(source.begin(), source.size());
+  authored.vertices.bind(authored_arena, destination.size());
+  authored.vertices.append_bulk(destination.begin(), destination.size());
+  MeshOps::reconcile_vertices(identity, authored, out, target, scratch);
+}
+
+/** @brief Equal z coordinates cannot certify a distant vertex. */
+inline void case_reconcile_vertices_unmatched() {
+  reconcile_points({math::X_AXIS}, {math::Y_AXIS});
+}
+
+/** @brief Two identity vertices cannot share an authored match. */
+inline void case_reconcile_vertices_not_bijective() {
+  reconcile_points({math::Z_AXIS, math::Z_AXIS}, {math::Z_AXIS, math::Y_AXIS});
+}
+
 /** @brief Rejects output aliasing a reconciliation input. */
 inline void case_reconcile_vertices_aliased_output() {
   static uint8_t target_bytes[128], scratch_bytes[128];

@@ -398,6 +398,31 @@ inline bool arm_field_op_chain(In::ChainProgram &program, const char *op_id,
                    In::Op::GeneratedPaletteParams>(program, chain, frames, set);
 }
 
+/** @brief Value transfers map each layer independently and preserve its geometry. */
+inline void test_shader_chain_transfer_underlay() {
+  PB::LayeredFieldSample sample{.23f, .6f, math::X_AXIS, .25f};
+  sample.set_underlay(.47f, .8f, .4f);
+  sample.set_underlay2(.81f, .9f, .3f, .7f);
+  sample.set_top_z_blend(.2f);
+  const auto check = [&](auto op) {
+    HS_CONTEXT(decltype(op)::ID);
+    const auto transfer = [&](float value) {
+      return op
+          .run(PB::FieldSample{value, 1.0f, math::X_AXIS, 0.0f}, {}, {}, {})
+          .value;
+    };
+    auto expected = sample;
+    expected.value = transfer(sample.value);
+    expected.under_value_q16 = frac_to_q16(transfer(sample.under_value()));
+    expected.under2_value_q16 = frac_to_q16(transfer(sample.under2_value()));
+    HS_EXPECT_TRUE(
+        layered_field_identical(op.run(sample, {}, {}, {}), expected));
+  };
+  check(In::Op::TransferRidge{});
+  check(In::Op::TransferIsoContour{});
+  check(In::Op::TransferSmoothBands{});
+}
+
 /** @brief A cut layer contributes neither color nor crossing shadow. */
 inline void test_shader_chain_cutout_underlay() {
   using Op = In::Op::CoverageValueCutout;

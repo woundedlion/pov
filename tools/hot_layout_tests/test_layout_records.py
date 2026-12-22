@@ -61,6 +61,21 @@ def _sample_manifests():
     return diag, targ
 
 
+def _trace(**overrides):
+    base = dict(
+        diagnostic_image_sha256="diag_sha",
+        workload_id="slot:0:ForkFest#0:boot",
+        evidence_level="ordered",
+        sampling_method="arm_harness",
+        rate_hz=None,
+        lost_events=lr.LostEvents(),
+        symbols=("ForkFest::step",),
+        spans=(),
+    )
+    base.update(overrides)
+    return lr.TraceRecord(**base)
+
+
 class RecordIdentityTests(unittest.TestCase):
     def test_image_record_roundtrip_immutability_and_digest(self):
         digests = {"a.o": "111", "b.o": "222"}
@@ -246,14 +261,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             size=4,
             diagnostic_address=0x00000020,
         )
-        trace = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
-            evidence_level="ordered",
-            sampling_method="arm_harness",
-            rate_hz=None,
-            lost_events=lr.LostEvents(),
-            symbols=("ForkFest::step",),
+        trace = _trace(
             spans=(span_cross, span_shared, span_itcm),
             device_validated=True,
             has_device_observation=True,
@@ -268,36 +276,22 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         self.assertEqual(addresses[span_itcm.selector, span_itcm.offset], span_itcm.diagnostic_address)
 
     def test_simulator_self_check_cannot_claim_device_validation(self):
-        base = dict(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
-            evidence_level="ordered",
-            sampling_method="arm_harness",
-            rate_hz=None,
-            lost_events=lr.LostEvents(),
-            symbols=("ForkFest::step",),
-            spans=(),
-        )
         with self.assertRaises(ValueError):
-            lr.TraceRecord(**base, device_validated=True, has_device_observation=True,
-                           simulator_self_check_only=True)
+            _trace(device_validated=True, has_device_observation=True, simulator_self_check_only=True)
         with self.assertRaises(ValueError):
-            lr.TraceRecord(**base, device_validated=True, has_device_observation=False)
+            _trace(device_validated=True, has_device_observation=False)
         with self.assertRaises(ValueError):
-            lr.TraceRecord(**base, device_validated=True, has_device_observation=True,
-                           control_flow_matched=False)
+            _trace(device_validated=True, has_device_observation=True, control_flow_matched=False)
         with self.assertRaises(ValueError):
-            lr.TraceRecord(**base, device_validated=True, has_device_observation=True,
-                           render_output_matched=False)
+            _trace(device_validated=True, has_device_observation=True, render_output_matched=False)
 
-        hypo = lr.TraceRecord(**base, has_device_observation=False)
+        hypo = _trace(has_device_observation=False)
         self.assertFalse(lm.trace_device_validated(hypo))
-        sim_only = lr.TraceRecord(**base, has_device_observation=True,
-                                  simulator_self_check_only=True)
+        sim_only = _trace(has_device_observation=True, simulator_self_check_only=True)
         self.assertFalse(lm.trace_device_validated(sim_only))
-        divergent = lr.TraceRecord(**base, has_device_observation=True, render_output_matched=False)
+        divergent = _trace(has_device_observation=True, render_output_matched=False)
         self.assertFalse(lm.trace_device_validated(divergent))
-        valid = lr.TraceRecord(**base, device_validated=True, has_device_observation=True)
+        valid = _trace(device_validated=True, has_device_observation=True)
         self.assertTrue(lm.trace_device_validated(valid))
 
     def test_transfer_trace_maps_shipping_addresses_separately_and_collects_unknowns(self):
@@ -319,17 +313,11 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             diagnostic_address=0x60001100,
             call_targets=("src/ForkFest.cpp.o||.text.hot.leaf",),
         )
-        trace = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
-            evidence_level="ordered",
-            sampling_method="arm_harness",
+        trace = _trace(
             rate_hz=2000,
             lost_events=lr.LostEvents(deferred=1, truncated=True),
-            symbols=("ForkFest::step",),
             spans=(span_main,),
             sampled_paths=(lr.SampledPath("hot_branch", 0.75, "pc_2khz", (path_span,)),),
-            device_validated=False,
             unknowns=("unsampled_tail",),
         )
         self.assertEqual(lr.TraceRecord.from_dict(trace.to_dict()), trace)
@@ -360,14 +348,10 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
     def test_transfer_trace_rejects_inactive_recipe_and_divergent_ordered_window(self):
         diag, targ = _sample_manifests()
         span = lr.InstructionSpan("src/ForkFest.cpp.o||.text.hot.step", 0, 4, 0x60001000)
-        trace = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
+        trace = _trace(
             evidence_level="sampled",
             sampling_method="pc_sampler",
             rate_hz=2000,
-            lost_events=lr.LostEvents(),
-            symbols=("ForkFest::step",),
             spans=(span,),
         )
         with self.assertRaisesRegex(lr.TraceTransferError, "inactive or unapplied recipe"):
@@ -378,17 +362,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
                 recipe_status="reference layout, requalify: drift",
             )
 
-        divergent = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
-            evidence_level="ordered",
-            sampling_method="arm_harness",
-            rate_hz=None,
-            lost_events=lr.LostEvents(),
-            symbols=("ForkFest::step",),
-            spans=(span,),
-            control_flow_matched=False,
-        )
+        divergent = _trace(spans=(span,), control_flow_matched=False)
         with self.assertRaisesRegex(lr.TraceTransferError, "divergent ordered window"):
             lr.transfer_trace(divergent, diag, targ)
 
@@ -396,14 +370,10 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         diag, targ = _sample_manifests()
         sel = "src/ForkFest.cpp.o||.text.hot.step"
         span = lr.InstructionSpan(sel, 0, 4, 0x60001000)
-        trace = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
+        trace = _trace(
             evidence_level="sampled",
             sampling_method="pc_sampler",
             rate_hz=2000,
-            lost_events=lr.LostEvents(),
-            symbols=("ForkFest::step",),
             spans=(span,),
         )
 
@@ -428,14 +398,10 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         sel = "src/ForkFest.cpp.o||.text.hot.step"
         leaf = "src/ForkFest.cpp.o||.text.hot.leaf"
         span = lr.InstructionSpan(sel, 0, 4, 0x60001000, call_targets=(leaf,))
-        trace = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
+        trace = _trace(
             evidence_level="sampled",
             sampling_method="pc_sampler",
             rate_hz=2000,
-            lost_events=lr.LostEvents(),
-            symbols=("ForkFest::step",),
             spans=(span,),
         )
 
@@ -452,14 +418,10 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         # Referenced veneer changes target in target_callees.
         veneer_span = lr.InstructionSpan(sel, 0, 4, 0x60001000,
                                          call_targets=("veneer:__leaf_veneer",))
-        veneer_trace = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
+        veneer_trace = _trace(
             evidence_level="sampled",
             sampling_method="pc_sampler",
             rate_hz=2000,
-            lost_events=lr.LostEvents(),
-            symbols=("ForkFest::step",),
             spans=(veneer_span,),
         )
         with self.assertRaises(lr.TraceTransferError):
@@ -490,27 +452,20 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             lr.transfer_trace(trace, diag, ambiguous)
 
         # Out-of-bounds span offset + size > entry["size"].
-        oob_trace = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
+        oob_trace = _trace(
             evidence_level="sampled",
             sampling_method="pc_sampler",
             rate_hz=2000,
-            lost_events=lr.LostEvents(),
-            symbols=("ForkFest::step",),
             spans=(lr.InstructionSpan(sel, 62, 4, 0x6000103E),),
         )
         with self.assertRaises(lr.TraceTransferError):
             lr.transfer_trace(oob_trace, diag, targ)
 
         # ITCM region hash drift when trace touches an ITCM selector.
-        itcm_trace = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
+        itcm_trace = _trace(
             evidence_level="sampled",
             sampling_method="pc_sampler",
             rate_hz=2000,
-            lost_events=lr.LostEvents(),
             symbols=("fast_fn",),
             spans=(lr.InstructionSpan("itcm:fast_fn", 0, 4, 0x00000010),),
         )
@@ -529,15 +484,8 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
     def test_host_or_instrumented_trace_offered_as_ordered_downgrades_to_sampled(self):
         for source in ("host", "host_build", "instrumented", "instrumented_build", "pc_sampler"):
             self.assertEqual(lr.downgrade_trace_evidence(source, "ordered"), ("sampled", True))
-            trace = lr.TraceRecord(
-                diagnostic_image_sha256="diag_sha",
-                workload_id="slot:0:ForkFest#0:boot",
-                evidence_level="ordered",
+            trace = _trace(
                 sampling_method=source,
-                rate_hz=None,
-                lost_events=lr.LostEvents(),
-                symbols=("ForkFest::step",),
-                spans=(),
                 device_validated=True,
                 has_device_observation=True,
                 trace_source=source,
@@ -554,15 +502,8 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             self.assertEqual(
                 lr.downgrade_trace_evidence(shipping_source, "ordered"), ("ordered", False)
             )
-            valid = lr.TraceRecord(
-                diagnostic_image_sha256="diag_sha",
-                workload_id="slot:0:ForkFest#0:boot",
-                evidence_level="ordered",
+            valid = _trace(
                 sampling_method=shipping_source,
-                rate_hz=None,
-                lost_events=lr.LostEvents(),
-                symbols=("ForkFest::step",),
-                spans=(),
                 device_validated=True,
                 has_device_observation=True,
                 trace_source=shipping_source,
@@ -607,15 +548,8 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         diag, targ = _sample_manifests()
         targ["inputs"][sel]["address"] = shifted_base
         window = lr.FrameTraceWindow(frame=2, runs=runs, anchor_us=54120.0, phase="steady")
-        trace = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
-            evidence_level="ordered",
+        trace = _trace(
             sampling_method="armv7em_emulator",
-            rate_hz=None,
-            lost_events=lr.LostEvents(),
-            symbols=("ForkFest::step",),
-            spans=(),
             windows=(window,),
             device_validated=True,
             has_device_observation=True,
@@ -641,15 +575,8 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             diagnostic_address=0x60001100,
             call_targets=(leaf,),
         )
-        trace = lr.TraceRecord(
-            diagnostic_image_sha256="diag_sha",
-            workload_id="slot:0:ForkFest#0:boot",
-            evidence_level="ordered",
+        trace = _trace(
             sampling_method="armv7em_emulator",
-            rate_hz=None,
-            lost_events=lr.LostEvents(),
-            symbols=("ForkFest::step",),
-            spans=(),
             windows=(lr.FrameTraceWindow(frame=3, runs=(stub_run,)),),
             device_validated=True,
             has_device_observation=True,

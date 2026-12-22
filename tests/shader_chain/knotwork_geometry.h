@@ -1848,16 +1848,17 @@ inline void test_shader_chain_knotwork_ring_crossings() {
       static_cast<uint8_t>(KnotworkSolid::TRUNCATED_ICOSIDODECAHEDRON);
   maximal.ports = static_cast<uint8_t>(KnotworkPorts::SIX);
   auto lines = std::make_unique<FaceWeave::Lines>();
-  for (int center = 2; center <= 5; ++center) {
+  for (uint8_t center = static_cast<uint8_t>(KnotworkCenter::RING);
+       center < std::size(KnotworkCatalog::CENTER_IDS); ++center) {
     HS_CONTEXT("center", center);
     int ring_visits = 0;
-    maximal.center = static_cast<uint8_t>(center);
+    maximal.center = center;
     maximal.output = static_cast<uint8_t>(KnotworkOutput::RIBBONS);
     maximal.vertex = 0;
     maximal.weave = 1.0f;
     maximal.curve = static_cast<uint8_t>(KnotworkCurve::CELTIC);
-    for (uint8_t motif = 0;
-         motif <= static_cast<uint8_t>(KnotworkMotif::OUROBOROS); ++motif) {
+    for (uint8_t motif = 0; motif < std::size(KnotworkCatalog::MOTIF_IDS);
+         ++motif) {
       maximal.motif = motif;
       const auto prepared = SphereKnotwork::prepare(maximal, *weaves, *solids);
       for (const auto *weave : prepared.weaves) {
@@ -2026,11 +2027,15 @@ inline void test_shader_chain_knotwork_catalog_motif_sweep() {
   auto cache = std::make_unique<SphereKnotwork::MetricCache>();
   auto p = knotwork_mixed_route_params();
   p.border = 0.45f;
-  for (int i = 0; i < 10; ++i) {
-    p.motif = static_cast<uint8_t>(KnotworkMotif::GUILLOCHE) + i;
-    p.curve = static_cast<uint8_t>(KnotworkCurve::S_CURVE) + i % 6;
-    p.center = i % 6;
-    p.vertex = i % 4;
+  constexpr auto FIRST_MOTIF = static_cast<uint8_t>(KnotworkMotif::GUILLOCHE);
+  constexpr auto FIRST_CURVE = static_cast<uint8_t>(KnotworkCurve::S_CURVE);
+  constexpr auto CURVES = std::size(KnotworkCatalog::CURVE_IDS) - FIRST_CURVE;
+  for (uint8_t i = 0; i < std::size(KnotworkCatalog::MOTIF_IDS) - FIRST_MOTIF;
+       ++i) {
+    p.motif = FIRST_MOTIF + i;
+    p.curve = FIRST_CURVE + i % CURVES;
+    p.center = i % std::size(KnotworkCatalog::CENTER_IDS);
+    p.vertex = i % std::size(KnotworkCatalog::VERTEX_IDS);
     const auto prepared = SphereKnotwork::prepare(p);
     auto plain = prepared;
     plain.border = 0.0f;

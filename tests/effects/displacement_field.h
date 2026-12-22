@@ -325,7 +325,7 @@ struct DisplacementFieldWhiteBox {
   }
 
   template <int W, int H>
-  static void configure_noise(DisplacementField<W, H> &effect, float rings,
+  static void configure_noise(DisplacementField<W, H> &effect, int rings,
                               float hue_scale) {
     effect.params.num_rings = rings;
     effect.params.hue_scale = hue_scale;
@@ -336,7 +336,7 @@ struct DisplacementFieldWhiteBox {
   template <int W, int H>
   static void configure_max_footprint(DisplacementField<W, H> &effect) {
     using Effect = DisplacementField<W, H>;
-    effect.params.num_rings = static_cast<float>(Effect::RING_SLOTS);
+    effect.params.num_rings = Effect::RING_SLOTS;
     effect.params.thickness = 6.0f * Effect::THICKNESS_PX;
     effect.params.ball_amp = 0.8f;
     effect.params.noise_amp = 0.8f;
@@ -681,7 +681,7 @@ inline void test_displacement_field_zero_hue_scale_is_exact() {
   pin_frame_clock(0);
   DisplacementField<W, H> effect;
   effect.init();
-  DisplacementFieldWhiteBox::configure_noise(effect, 1.0f, 0.0f);
+  DisplacementFieldWhiteBox::configure_noise(effect, 1, 0.0f);
   effect.draw_frame();
 
   Color4 base = DisplacementFieldWhiteBox::current_ring_color(effect, 0.5f);

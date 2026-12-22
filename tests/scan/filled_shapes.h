@@ -19,13 +19,14 @@ namespace hs_test::scan_tests {
 /**
  * @brief Reports whether any lit pixel lies in the given row.
  * @tparam W Canvas width in pixels.
- * @param fx Effect whose canvas is sampled.
+ * @param frame Captured frame in row-major order.
  * @param y Row to scan.
  * @return True if a non-black pixel is found in row y.
  */
-template <int W> inline bool row_has_lit(const hs_test::StubEffect &fx, int y) {
+template <int W>
+inline bool row_has_lit(const std::vector<Pixel> &frame, int y) {
   for (int x = 0; x < W; ++x)
-    if (!is_black(fx.get_pixel(x, y)))
+    if (!is_black(frame[y * W + x]))
       return true;
   return false;
 }
@@ -36,7 +37,7 @@ template <int W> inline bool row_has_lit(const hs_test::StubEffect &fx, int y) {
  *        shape's angular extent.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
- * @param fx Effect whose canvas was drawn into.
+ * @param frame Captured frame in row-major order.
  * @param cap_north True if the shape caps the +Y pole (row 0); false if it caps
  *        the -Y pole (row H-1). Star/PlanarPolygon centre on basis.v (north);
  *        Flower centres on its antipode -basis.v (south).
@@ -48,16 +49,16 @@ template <int W> inline bool row_has_lit(const hs_test::StubEffect &fx, int y) {
  *          inscribed and circumscribed caps, with 3 rows of slack either way.
  */
 template <int W, int H>
-inline void expect_filled_cap(const hs_test::StubEffect &fx, bool cap_north,
+inline void expect_filled_cap(const std::vector<Pixel> &frame, bool cap_north,
                               float r_min, float r_max) {
   const int near_row = cap_north ? 0 : H - 1;
   const int far_row = cap_north ? H - 1 : 0;
-  HS_EXPECT_TRUE((row_has_lit<W>(fx, near_row)));
-  HS_EXPECT_FALSE((row_has_lit<W>(fx, far_row)));
+  HS_EXPECT_TRUE((row_has_lit<W>(frame, near_row)));
+  HS_EXPECT_FALSE((row_has_lit<W>(frame, far_row)));
 
   const float rows_per_radian = math::ROWS_PER_RADIAN<H>;
   const float SLACK_ROWS = 3.0f;
-  const int lit = static_cast<int>(count_lit_region<W, H>(fx));
+  const int lit = static_cast<int>(count_lit(frame));
   HS_EXPECT_GE(lit,
                static_cast<int>(W * (r_min * rows_per_radian - SLACK_ROWS)));
   HS_EXPECT_LE(lit,
@@ -68,23 +69,18 @@ inline void expect_filled_cap(const hs_test::StubEffect &fx, bool cap_north,
 inline void test_star_pixel_placement() {
   constexpr int W = 96, H = 64;
   constexpr float RADIUS = 0.6f;
-  hs_test::StubEffect fx(W, H);
-  Pipeline<W, H> pipe;
-  {
-    Canvas c(fx);
-    math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
+  const math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
+  const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
     Scan::Star::draw<W, H, false>(
         pipe, c, Render::Star(basis, RADIUS, /*sides=*/5),
         [](const math::Vector &, Fragment &f) {
           f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
         });
-  }
-  fx.advance_display();
+  });
   // Tips at the circumradius, notches at Render::STAR_INNER_RATIO of it.
   const float R_MAX = RADIUS * (math::PI_F / 2.0f);
-  expect_filled_cap<W, H>(fx, /*cap_north=*/true,
+  expect_filled_cap<W, H>(frame, /*cap_north=*/true,
                           R_MAX * Render::STAR_INNER_RATIO, R_MAX);
-  const math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
   const float PROBE_RADIUS = R_MAX * 0.7f;
   const auto probe = [&](float azimuth) {
     const math::Vector direction =
@@ -92,8 +88,9 @@ inline void test_star_pixel_placement() {
         (basis.u * cosf(azimuth) + basis.w * sinf(azimuth)) *
             sinf(PROBE_RADIUS);
     const auto pixel = math::vector_to_pixel<W, H>(direction);
-    return fx.get_pixel(static_cast<int>(std::round(pixel.x)) % W,
-                        static_cast<int>(std::round(pixel.y)));
+    const int x = static_cast<int>(std::round(pixel.x)) % W;
+    const int y = static_cast<int>(std::round(pixel.y));
+    return frame[y * W + x];
   };
   HS_EXPECT_FALSE(is_black(probe(0.0f)));
   HS_EXPECT_TRUE(is_black(probe(math::PI_F / 5.0f)));
@@ -104,21 +101,17 @@ inline void test_planar_polygon_pixel_placement() {
   constexpr int W = 96, H = 64;
   constexpr float RADIUS = 0.6f;
   constexpr int SIDES = 6;
-  hs_test::StubEffect fx(W, H);
-  Pipeline<W, H> pipe;
-  {
-    Canvas c(fx);
+  const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
     Scan::PlanarPolygon::draw<W, H, false>(
         pipe, c, Render::Polygon(basis, RADIUS, SIDES),
         [](const math::Vector &, Fragment &f) {
           f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
         });
-  }
-  fx.advance_display();
+  });
   // Vertices at the circumradius, edge midpoints at the apothem.
   const float R_MAX = RADIUS * (math::PI_F / 2.0f);
-  expect_filled_cap<W, H>(fx, /*cap_north=*/true,
+  expect_filled_cap<W, H>(frame, /*cap_north=*/true,
                           R_MAX * cosf(math::PI_F / SIDES), R_MAX);
 }
 
@@ -130,24 +123,20 @@ inline void test_flower_pixel_placement() {
   constexpr int W = 96, H = 64;
   constexpr float RADIUS = 0.6f;
   constexpr int SIDES = 6;
-  hs_test::StubEffect fx(W, H);
-  Pipeline<W, H> pipe;
-  {
-    Canvas c(fx);
+  const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
     Scan::Flower::draw<W, H, false>(
         pipe, c, Render::Flower(basis, RADIUS, SIDES),
         [](const math::Vector &, Fragment &f) {
           f.color = Color4(Pixel(60000, 60000, 60000), 1.0f);
         });
-  }
-  fx.advance_display();
+  });
   // Petal boundary (PI - r) * cos(local) == PI - r_max: the tip at local 0,
   // narrowest at the sector edge.
   const float R_MAX = RADIUS * (math::PI_F / 2.0f);
   const float r_min =
       math::PI_F - (math::PI_F - R_MAX) / cosf(math::PI_F / SIDES);
-  expect_filled_cap<W, H>(fx, /*cap_north=*/false, r_min, R_MAX);
+  expect_filled_cap<W, H>(frame, /*cap_north=*/false, r_min, R_MAX);
 }
 
 /**
@@ -214,21 +203,14 @@ inline void test_spherical_sine_distance_framebuffer_error() {
                         {1.38f, 7, -0.61f}};
 
   auto render = [&]<bool SineDistance>(const Case &c) {
-    hs_test::StubEffect fx(W, H);
-    Pipeline<W, H> pipeline;
-    {
-      Canvas canvas(fx);
-      Scan::SphericalPolygon::draw_solid<W, H, SineDistance>(
-          pipeline, canvas, Render::Polygon(basis, c.radius, c.sides, -c.phase),
-          color);
-    }
-    fx.advance_display();
-    // Guard against both paths drawing nothing.
-    const size_t lit = count_lit_region<W, H>(fx);
-    HS_EXPECT_GT(lit, (size_t)0);
-    std::vector<Pixel> pixels;
-    capture_frame<W, H>(fx, pixels);
-    return pixels;
+    const auto frame =
+        render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
+          Scan::SphericalPolygon::draw_solid<W, H, SineDistance>(
+              pipeline, canvas,
+              Render::Polygon(basis, c.radius, c.sides, -c.phase), color);
+        });
+    HS_EXPECT_GT(count_lit(frame), size_t{0});
+    return frame;
   };
 
   FrameErrorStats stats;
@@ -253,12 +235,8 @@ inline void test_spherical_sine_distance_framebuffer_error() {
  */
 inline void test_overlapping_fills_composite_blend() {
   constexpr int W = 96, H = 64;
-  hs_test::StubEffect fx(W, H);
-  Pipeline<W, H> pipe;
-
   constexpr uint16_t RED = 60000, GREEN = 50000;
-  {
-    Canvas c(fx);
+  const auto frame = render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
     math::Basis basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
     // First fill: red at half alpha over black -> red*0.5.
     Scan::PlanarPolygon::draw<W, H, false>(
@@ -272,11 +250,10 @@ inline void test_overlapping_fills_composite_blend() {
         [](const math::Vector &, Fragment &f) {
           f.color = Color4(Pixel(0, GREEN, 0), 0.5f);
         });
-  }
-  fx.advance_display();
+  });
 
   // Pole row: both fills fully covered, so plot alpha is frag.alpha.
-  const Pixel &p = fx.get_pixel(W / 2, 0);
+  const Pixel &p = frame[W / 2];
   HS_EXPECT_NEAR((int)p.r, (int)(RED * 0.25f), 2);
   HS_EXPECT_NEAR((int)p.g, (int)(GREEN * 0.5f), 2);
   HS_EXPECT_EQ((int)p.b, 0);

@@ -9,6 +9,7 @@
 #include "tests/effects/fixture.h"
 
 #include <limits>
+#include <map>
 
 namespace hs_test::effects_tests {
 

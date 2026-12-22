@@ -117,6 +117,10 @@ inline void test_elemental_circle_columns() {
       const auto basis = FX::rotation_basis(reference, x);
       const auto stack = Pipe::bind_modulation_stack<FX>(reference);
       const auto &frame = FX::prepare_interval_column(cache, interval, t);
+      if (t > 0.f && t < 1.f) {
+        HS_CONTEXT("column", i, x);
+        HS_EXPECT_EQ(ComposedFrameWhiteBox::admitted<FX>(frame), i < 4);
+      }
       const auto shader = FX::prepare_column_shader(frame, x);
       for (int y = 0; y < SMALL_H; ++y) {
         const auto actual = shader(Lut::sin_phi[y], Lut::cos_phi[y]);

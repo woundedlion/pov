@@ -308,6 +308,41 @@ inline void test_high_count_spherical_star_contours_reach_display_north() {
   }
 }
 
+/** @brief Phase functions span a zero-mean unit wave across each turn. */
+inline void test_phase_waveforms() {
+  using Function = OracleEffect::PhaseFunction;
+  constexpr int STEPS = 128;
+  constexpr float STEP = 1.0f / STEPS;
+  for (const auto function : {Function::SINE, Function::TRIANGLE,
+                              Function::SAWTOOTH, Function::SQUARE}) {
+    HS_CONTEXT("function", static_cast<int>(function));
+    const auto wave = [function](float phase) {
+      return ShapeShifterWhiteBox::evaluate(function, phase);
+    };
+    float sum = 0, low = 1, high = -1;
+    for (int i = 0; i < STEPS; ++i) {
+      const float t = i * STEP;
+      const float value = wave(t);
+      HS_EXPECT_EQ(wave(t - 1), value);
+      HS_EXPECT_EQ(wave(t + 1), value);
+      sum += wave(t + STEP / 2);
+      low = std::min(low, value);
+      high = std::max(high, value);
+      if (function == Function::TRIANGLE)
+        HS_EXPECT_EQ(wave(t + STEP) - value, t < .5f ? 4 * STEP : -4 * STEP);
+      if (function == Function::SAWTOOTH)
+        HS_EXPECT_EQ(wave(t + STEP) - value,
+                     i + 1 == STEPS ? 2 * STEP - 2 : 2 * STEP);
+      if (function == Function::SQUARE)
+        HS_EXPECT_EQ(value, t < .5f ? 1.0f : -1.0f);
+    }
+    HS_EXPECT_NEAR(sum / STEPS, 0.0f, 1e-6f);
+    HS_EXPECT_NEAR(low, -1.0f, 1e-6f);
+    HS_EXPECT_NEAR(high, function == Function::SAWTOOTH ? 1 - 2 * STEP : 1.0f,
+                   1e-6f);
+  }
+}
+
 /** @brief Amplitude preserves sweep velocity. */
 inline void test_amplitude_preserves_sweep_velocity() {
   OracleEffect effect;

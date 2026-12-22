@@ -254,7 +254,6 @@ class LayoutPipelineTests(unittest.TestCase):
         *,
         fail_relink_on_nth: int | None = None,
         fail_measure_on_nth: int | None = None,
-        reuse_selection_dir_for_acceptance: bool = False,
         supply_workloads: bool = True,
         control_log_tag: bytes = b"ctrl-log",
     ) -> tuple[lp.PipelineHooks, dict[str, Any]]:
@@ -266,7 +265,6 @@ class LayoutPipelineTests(unittest.TestCase):
             "measure": {},
             "measure_total": 0,
             "qualify": 0,
-            "selection_log_dir": None,
         }
 
         def git_state_fn(_root: Path) -> tuple[str, str]:
@@ -363,7 +361,6 @@ class LayoutPipelineTests(unittest.TestCase):
                 hex_bytes=hex_blob,
                 tag=f"select-{finalist.candidate_id}-{workload.workload_id}",
             )
-            counts["selection_log_dir"] = sel_dir
             run = lq.HardwareRun(
                 source_sha=ba.image_record.source_commit,
                 hex_sha256=finalist.hex_sha256,
@@ -390,25 +387,14 @@ class LayoutPipelineTests(unittest.TestCase):
             counts["qualify"] += 1
             winner_id = self.winner_ids[challenge.winner_hex_sha256]
             hex_blob = f"winner-{winner_id}".encode("utf-8")
-            if reuse_selection_dir_for_acceptance and counts["selection_log_dir"] is not None:
-                target_dir = Path(counts["selection_log_dir"])
-                build_meta = {
-                    "commit": ba.image_record.source_commit,
-                    "key": "reused",
-                    "hex_sha256": challenge.winner_hex_sha256,
-                    "elf_sha256": hashlib.sha256(b"elf-" + hex_blob).hexdigest(),
-                    "map_sha256": hashlib.sha256(b"map-" + hex_blob).hexdigest(),
-                }
-            else:
-                target_dir = evidence_dir
-                build_meta, _ = _write_sweep_logs(
-                    target_dir,
-                    commit_sha=ba.image_record.source_commit,
-                    draw_fork=54_480 - counts["qualify"],
-                    draw_ash=51_890 - counts["qualify"],
-                    hex_bytes=hex_blob,
-                    tag=f"accept-fresh-{counts['qualify']}",
-                )
+            build_meta, _ = _write_sweep_logs(
+                evidence_dir,
+                commit_sha=ba.image_record.source_commit,
+                draw_fork=54_480 - counts["qualify"],
+                draw_ash=51_890 - counts["qualify"],
+                hex_bytes=hex_blob,
+                tag=f"accept-fresh-{counts['qualify']}",
+            )
 
             cand_run = lq.HardwareRun(
                 source_sha=ba.image_record.source_commit,
@@ -422,7 +408,7 @@ class LayoutPipelineTests(unittest.TestCase):
             )
             ctrl_runs = control_runs_fn(ba, lq.EvaluationPolicy("p", (), {}, {}))
             return lp.QualificationArtifact(
-                evidence_dir=target_dir,
+                evidence_dir=evidence_dir,
                 build_meta=build_meta,
                 candidate_runs=(cand_run,),
                 control_runs=ctrl_runs,
@@ -1447,7 +1433,7 @@ class LayoutPipelineTests(unittest.TestCase):
 
     def test_capture_ledger_anti_reuse_survives_reset_and_from_stage(self) -> None:
         state_dir = self.tmp / "opt" / "antireuse"
-        hooks, counts = self._build_hooks(reuse_selection_dir_for_acceptance=False)
+        hooks, counts = self._build_hooks()
         cfg = self._full_config(state_dir, seeds=(1,), max_candidates=16, shortlist_size=1)
         first = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(first.exit_code, lp.EXIT_OK)
@@ -1470,7 +1456,7 @@ class LayoutPipelineTests(unittest.TestCase):
         lp._save_capture_ledger(first.ledger_path, ledger)
 
         # Now run with --reset and offer the pre-reset capture as acceptance evidence.
-        hooks_reuse, _ = self._build_hooks(reuse_selection_dir_for_acceptance=False)
+        hooks_reuse, _ = self._build_hooks()
         orig_qualify = hooks_reuse.qualify_fn
         assert orig_qualify is not None
 

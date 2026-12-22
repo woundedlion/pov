@@ -5,6 +5,7 @@
 #include "core/math/scalar_kernels.h"
 #include "core/engine/engine.h"
 #include "core/math/display_geometry.h"
+#include "core/math/spherical_field.h"
 #include "core/render/filter/pixel_feedback.h"
 #include "core/render/filter/splat.h"
 #include "core/render/plot.h"
@@ -12,6 +13,9 @@
 #include "tests/test_fixture.h"
 #include "tests/pole_geometry_test_util.h"
 #include "tests/test_harness.h"
+
+#include <array>
+#include <cmath>
 
 namespace {
 constexpr int W = 96;
@@ -71,6 +75,43 @@ void test_pole_crossing() {
     HS_EXPECT_TRUE((math::pole_wrap<W, H>(x, y)));
     HS_EXPECT_NEAR(y, destination, 3e-5f);
     HS_EXPECT_NEAR(x, 7.0f + W / 2, 1e-6f);
+  }
+}
+
+/** @brief Field sampling reflects beyond each pole and returns outside values in the unlit cap. */
+void test_field_pole_crossing() {
+  constexpr hs::SphericalFieldLayout<W, H> LAYOUT(1);
+  constexpr float X = 7.5f;
+  constexpr float OUTSIDE = -1.0f;
+  const auto load = [](int x, int y) { return y * 100 + x; };
+  std::array<Pixel, W * H> source;
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      const int value = load(x, y);
+      source[y * W + x] = Pixel(value, value + 1, value + 2);
+    }
+  const auto sample = [&](float y, float scalar, float red, float green,
+                          float blue) {
+    const float poles[LAYOUT.POLE_STORAGE_COUNT]{};
+    const float value = LAYOUT.sample_bilinear(
+        X, y, poles, OUTSIDE, load,
+        [](float a, float b, float c, float d, float fx, float fy) {
+          return std::lerp(std::lerp(a, b, fx), std::lerp(c, d, fx), fy);
+        });
+    const Pixel rgb_poles[LAYOUT.POLE_STORAGE_COUNT]{};
+    float r, g, b;
+    LAYOUT.sample_bilinear_rgb(source.data(), rgb_poles, X, y, r, g, b);
+    HS_EXPECT_NEAR(value, scalar, 0.01f);
+    HS_EXPECT_NEAR(r, red, 0.01f);
+    HS_EXPECT_NEAR(g, green, 0.01f);
+    HS_EXPECT_NEAR(b, blue, 0.01f);
+  };
+  for (float pole : {Geometry::NORTH_POLE_ROW, Geometry::SOUTH_POLE_ROW}) {
+    const float destination = pole < 0 ? 2.25f : H - 3.25f;
+    const float expected = destination * 100 + X + W / 2;
+    sample(2.0f * pole - destination, expected, expected, expected + 1,
+           expected + 2);
+    sample(pole < 0 ? -1.25f : H + 0.25f, OUTSIDE, 0, 0, 0);
   }
 }
 
@@ -182,6 +223,7 @@ int main() {
   hs_test::ModuleFixture fixture("physical display geometry");
   test_coordinates();
   test_pole_crossing();
+  test_field_pole_crossing();
   test_splat_coverage();
   test_blur_coverage();
   test_feedback_endpoint_rings();

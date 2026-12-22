@@ -144,8 +144,8 @@ inline void test_noise_field_octave_formulas() {
   }
 }
 
-/** @brief Vector noise channels match independent offset-sample goldens. */
-inline void test_noise_field_ridged_channel_pairs() {
+/** @brief Vector channels match offset octave samples and basis-specific goldens. */
+inline void test_noise_field_vector_channels() {
   const FastNoiseLite noise = make_noise(991);
   const math::Vector Q(-3.0f, 8.5f, 29.0f);
   constexpr std::array<math::Vector, 3> OFFSETS = {math::Vector(0, 0, 0),
@@ -711,7 +711,7 @@ inline int run_noise_field_tests() {
   HS_RUN(test_noise_field_loop_offset_geometry);
   HS_RUN(test_noise_field_hoisted_loop_offsets);
   HS_RUN(test_noise_field_octave_formulas);
-  HS_RUN(test_noise_field_ridged_channel_pairs);
+  HS_RUN(test_noise_field_vector_channels);
   HS_RUN(test_noise_field_direct_tangent);
   HS_RUN(test_noise_field_tetrahedral_gradient);
   HS_RUN(test_noise_field_gradient_value_return);

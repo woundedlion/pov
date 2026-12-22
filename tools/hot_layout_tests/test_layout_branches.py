@@ -95,10 +95,10 @@ class BranchTrace(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "trace.json.gz"
             with gzip.open(path, "wt") as f:
-                json.dump({"diagnostic_image_sha256": "wrong"}, f)
+                json.dump({"diagnostic_image_sha256": "a" * 64}, f)
             work = bench.ls.SearchWorkload(workload_id="test", effect="test", trace_path=path)
             with self.assertRaisesRegex(ValueError, "trace image mismatch"):
-                list(bench._branch_windows([work], path.parent, "expected", False))
+                list(bench._branch_windows([work], path.parent, "b" * 64, False))
 
 
 def reference(events, config):

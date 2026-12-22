@@ -42,6 +42,12 @@ REQUIRED_SCRIPTS = (
 )
 
 
+def setUpModule():
+    unittest.enterModuleContext(mock.patch.dict(os.environ))
+    for name in ("HS_HOT_LAYOUT_RECIPE", "HS_HOT_LAYOUT_FORCE_PROBE"):
+        os.environ.pop(name, None)
+
+
 def _abs(*parts):
     """An absolute-looking path with this platform's separator."""
     return os.path.join(os.sep + parts[0], *parts[1:])
@@ -525,14 +531,20 @@ class TestHotLayoutLink(unittest.TestCase):
         self.assertEqual(env["HS_HOT_LAYOUT_FINAL_FLAGS"],
                          [f"-L{final}", f"-Wl,--stub-group-size=-{group_bytes}"])
 
-    def test_override_pins_the_measured_stub_group(self):
+    def test_recipe_override_sets_stub_group_and_reaches_planner(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "recipe.json"
             path.write_text('{"stub_group_bytes":1500000}', encoding="utf-8")
             with mock.patch.dict(os.environ, HS_HOT_LAYOUT_RECIPE=str(path)):
-                _, env = _hot_layout_hook()
+                hook, env = _hot_layout_hook()
                 self.assertIn("-Wl,--stub-group-size=-1500000", env["HS_HOT_LAYOUT_FINAL_FLAGS"])
                 self.assertIn(str(path), [dep for _, deps in env.dependencies for dep in deps])
+                with mock.patch.object(hook, "_toolchain"), \
+                        mock.patch.object(hook.hot_layout, "roster"), \
+                        mock.patch.object(hook.hot_layout, "write_plan") as plan:
+                    self.assertEqual(hook._plan([], [], env), 0)
+                plan.assert_called_once()
+                self.assertEqual(plan.call_args.kwargs.get("recipe_path"), str(path))
 
     def test_force_probe_rebuilds_the_link(self):
         with mock.patch.dict(os.environ, HS_HOT_LAYOUT_FORCE_PROBE="1"), \

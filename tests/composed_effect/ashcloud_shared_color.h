@@ -10,6 +10,7 @@
 #include "effects/AshCloud.h"
 #include "tests/composed_effect/float_bits.h"
 #include "tests/composed_frame_fixture.h"
+#include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
@@ -165,6 +166,56 @@ inline void test_ash_cloud_shared_column_qualification() {
       static_cast<unsigned long long>(mismatches), maximum_rgb,
       double(sum) / (samples * 3), maximum_premultiplied,
       double(maximum_alpha));
+}
+
+/** @brief Shared hue matches canonical shading without paired chamber patches. */
+inline void test_ash_cloud_shared_hue_uncached() {
+  using namespace ashcloud_shared_tests;
+  using Lut = math::TrigLUT<288, 144>;
+  reset_globals();
+  pin_frame_clock(0);
+  FX effect;
+  effect.init();
+  draw_pinned_frame(effect, 1);
+  draw_pinned_frame(effect, 2);
+  const auto *current = ComposedFrameWhiteBox::prepared_frame(effect);
+  HS_EXPECT_TRUE(current != nullptr);
+  if (!current)
+    return;
+  HS_EXPECT_TRUE(FX::prepare_column_shader(*current, 0).cached_noise_path);
+  for (int mode = 0; mode < 3; ++mode) {
+    HS_CONTEXT("hue mode", mode);
+    FX::Frame frame(current->ctx);
+    if (mode == 0)
+      std::get<6>(frame.prepared).noise_previous = nullptr;
+    if (mode == 1)
+      std::get<6>(frame.prepared).enabled = false;
+    if (mode == 2) {
+      std::get<6>(frame.prepared) = std::get<6>(current->prepared);
+      std::get<7>(frame.prepared).enabled = false;
+    }
+    for (int x = 0; x < 288; x += 18) {
+      const auto shader = FX::prepare_column_shader(frame, x);
+      HS_EXPECT_TRUE(shader.shared);
+      HS_EXPECT_FALSE(shader.cached_noise_path);
+      for (int y = 0; y < 144; ++y) {
+        const auto expected =
+            FX::shade(math::pixel_to_vector<288, 144>(x, y), frame);
+        const auto actual = shader(Lut::sin_phi[y], Lut::cos_phi[y]);
+#if HS_TEST_FAST_MATH
+        HS_EXPECT_LE(max_channel_gap(actual.color, expected.color),
+                     uint16_t{16});
+        HS_EXPECT_LE(max_channel_gap(actual.color * actual.alpha,
+                                     expected.color * expected.alpha),
+                     uint16_t{8});
+        HS_EXPECT_LE(fabsf(actual.alpha - expected.alpha), 1e-5f);
+#else
+        HS_EXPECT_EQ(actual.color, expected.color);
+        HS_EXPECT_EQ(bits(actual.alpha), bits(expected.alpha));
+#endif
+      }
+    }
+  }
 }
 
 /** @brief Endpoints and unready color caches select the canonical shader exactly. */
