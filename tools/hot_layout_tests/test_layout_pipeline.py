@@ -1394,6 +1394,10 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(rec3["status"], "retain_incumbent")
         self.assertTrue(rec3["rejected_reuse"])
 
+    def test_cli_normalizes_com_ports_only(self) -> None:
+        args = lp.build_parser().parse_args(["--ports", "com3", "/dev/ttyACM0"])
+        self.assertEqual(lp._pipeline_config(args).ports, ("COM3", "/dev/ttyACM0"))
+
     def test_cli_reports_missing_or_malformed_elite_recipe(self) -> None:
         recipe = self.tmp / "elite.json"
         for expected in (lp.EXIT_FAILED, lp.EXIT_USAGE):

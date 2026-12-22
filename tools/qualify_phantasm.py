@@ -128,7 +128,13 @@ def certificate(directory, roster, build, revision, fresh=False):
                 limit_exclusive_us=LIMIT_US, peak_us=worst["peak_us"], worst=worst["effect"])
 
 
+def normalize_port(port):
+    """Match Windows COM names to the spelling used by the device lock."""
+    return port.upper() if port.lower().startswith("com") else port
+
+
 def run_pair(directory, ports, image, build, revision, dry_run):
+    ports = [normalize_port(port) for port in ports]
     require(ports[0].upper() != ports[1].upper(), "choose distinct ports")
     require(all(re.fullmatch(r"(?:COM[1-9]\d*|/dev/[A-Za-z0-9_.-]+)", p, re.I) for p in ports), "invalid port")
     require(not directory.exists(), "use a new evidence directory")

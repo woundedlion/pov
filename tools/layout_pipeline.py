@@ -3580,7 +3580,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--status", action="store_true", help="Print checkpoint status table and exit")
     parser.add_argument("--dry-run", action="store_true", help="Run offline stages and dry-run hardware staging")
-    parser.add_argument("--ports", nargs=2, metavar=("P1", "P2"), default=list(DEFAULT_PORTS))
+    parser.add_argument("--ports", type=qp.normalize_port, nargs=2, metavar=("P1", "P2"), default=list(DEFAULT_PORTS))
     parser.add_argument("--from-stage", choices=PIPELINE_STAGES, default=None)
     parser.add_argument("--reset", action="store_true", help="Reset per-run checkpoint (preserves capture_ledger.json)")
     parser.add_argument("--state-dir", type=Path, default=None)

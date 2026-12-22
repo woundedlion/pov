@@ -169,7 +169,7 @@ class Qualification(unittest.TestCase):
     def test_dry_run_stages_both_pinned_sweeps(self):
         directory = self.root / "new"
         with mock.patch.object(qualify.subprocess, "run") as run:
-            qualify.run_pair(directory, ["COM3", "COM4"], self.root, self.build, self.revision, True)
+            qualify.run_pair(directory, ["com3", "CoM4"], self.root, self.build, self.revision, True)
         self.assertFalse(directory.exists())
         calls = sorted(run.call_args_list, key=lambda call: call.args[0][-1])
         self.assertEqual(len(calls), 2)
