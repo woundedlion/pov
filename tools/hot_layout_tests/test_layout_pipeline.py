@@ -598,6 +598,8 @@ class LayoutPipelineTests(unittest.TestCase):
         with mock.patch.object(lp, "_protected_search_inputs", side_effect=floor_all):
             dry = lp.run_pipeline(replace(cfg, dry_run=True), hooks=hooks, stream=io.StringIO())
             self.assertEqual(json.loads((dry.state_dir / "schedule.json").read_bytes())["schedule"], [])
+            winner = dry.state_dir / "winner_recipe.json"
+            winner.write_text("{}", encoding="utf-8")
             outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(outcome.status, "done")
         self.assertEqual(counts["measure_total"], 0)
@@ -607,6 +609,19 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("no gain target remains", recommendation["reason"])
         selection = json.loads((outcome.state_dir / "selection_report.json").read_bytes())
         self.assertIn("missing predeclared target_min_gains_us", selection["policy_issues"])
+        self.assertFalse(winner.exists())
+
+    def test_blocked_reset_discards_previous_recommendation_artifacts(self) -> None:
+        state_dir = self.tmp / "opt" / "reset"
+        state_dir.mkdir(parents=True)
+        artifacts = ("recommendation", "winner_recipe", "selection_report", "schedule", "shortlist", "trial_record")
+        for name in artifacts:
+            (state_dir / f"{name}.json").write_text("{}", encoding="utf-8")
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        outcome = lp.run_pipeline(self._full_config(state_dir, reset=True), hooks=hooks, stream=io.StringIO())
+        self.assertEqual(outcome.status, "blocked")
+        for name in artifacts:
+            self.assertFalse((state_dir / f"{name}.json").exists(), name)
 
     def test_fixed_ledger_extends_a_subset_without_replacing_the_baseline(self) -> None:
         workloads = [

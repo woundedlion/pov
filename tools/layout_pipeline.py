@@ -2482,6 +2482,12 @@ def _run_pipeline_pass(
                 state_dir / "coverage.json",
                 state_dir / "floors.json",
                 state_dir / "device_observations.json",
+                state_dir / "recommendation.json",
+                state_dir / "winner_recipe.json",
+                state_dir / "selection_report.json",
+                state_dir / "schedule.json",
+                state_dir / "shortlist.json",
+                state_dir / "trial_record.json",
             ):
                 if stale_file.is_file():
                     stale_file.unlink()
@@ -3396,6 +3402,7 @@ def _run_pipeline_pass(
         )
 
     if st7.get("status") != "done":
+        (state_dir / "winner_recipe.json").unlink(missing_ok=True)
         st7["status"] = "in_progress"
         save_cp()
         winner_id = st6.get("winner_id")
