@@ -173,7 +173,6 @@ def capture_device_render_hashes(
     restore_image_dir: Path,
     probe_build_dir: Path,
     requests: Sequence[tuple[int, str, Sequence[int]]],
-    segment: int = 0,
     per_effect_timeout_s: float = 300.0,
     stream: Any = None,
 ) -> dict[str, dict[str, Any]]:
@@ -217,7 +216,7 @@ def capture_device_render_hashes(
                     "source": "teensy40_hardware",
                     "frames": frame_obs,
                 }
-                observations[f"{effect_name}:s{segment}"] = entry
+                observations[f"{effect_name}:s0"] = entry
                 observations[effect_name] = entry
                 print(
                     f"[rhash {pos}/{len(requests)}] {effect_name} frames={live_frames} "

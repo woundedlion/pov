@@ -117,6 +117,7 @@ class RenderHashCaptureTests(unittest.TestCase):
                 ):
                     observations = self.capture([(0, "Test", frames)])
                 self.assertEqual(set(observations["Test"]["frames"]), {str(f) for f in frames})
+                self.assertEqual(observations["Test:s0"], observations["Test"])
                 self.assertEqual(len(serial.commands), 2)
                 self.assertTrue(all(len(cmd) <= 256 for cmd in serial.commands))
                 self.assertTrue(serial.closed)
