@@ -2047,27 +2047,86 @@ def evaluate_device_shortlist(
     trials: list[FinalistDeviceTrial] = []
     quarantined: set[str] = set()
 
+    def screen_workload(
+        finalist: ShortlistFinalist,
+        workload: ProtectedWorkload,
+        cand_runs: Sequence[HardwareRun],
+        step_controls: Mapping[str, Sequence[HardwareRun]],
+    ) -> tuple[RegressionReport | None, str | None]:
+        """Return the measurement report and any reason to drop this finalist."""
+        workload_id = workload.workload_id
+        screening_runs = [*cand_runs, *(r for runs in step_controls.values() for r in runs)]
+        if any(calibration_digests.intersection(
+            (run.receipt_sha256, run.log_sha256, run.raw_payload_sha256)
+        ) for run in screening_runs):
+            return None, f"{workload_id}: reused calibration capture or receipt"
+        if eligible_boards and any(run.board_serial not in eligible_boards for run in cand_runs):
+            return None, f"{workload_id}: board outside calibration set"
+        if any(run.hex_sha256 != finalist.hex_sha256 for run in cand_runs):
+            return None, f"{workload_id}: candidate run hex_sha256 differs from finalist"
+
+        sub_allowances = {
+            (k_w, k_c): allowance
+            for (k_w, k_c), allowance in policy.allowances_us.items()
+            if k_w == workload_id
+        }
+        sub_targets = (
+            {workload_id: policy.target_min_gains_us[workload_id]}
+            if workload_id in policy.target_min_gains_us
+            else {}
+        )
+        sub_policy = EvaluationPolicy(
+            policy_id=f"{policy.policy_id}:{workload_id}",
+            workloads=(workload,),
+            allowances_us=sub_allowances,
+            target_min_gains_us=sub_targets,
+            repeat_count=policy.repeat_count,
+            require_placement_reference=policy.require_placement_reference,
+        )
+        sub_report = evaluate_candidate_against_controls(sub_policy, cand_runs, step_controls)
+        predicted = finalist.predicted_headroom_us.get(workload_id)
+        anchor = anchored_headroom.get(workload_id)
+        reference = sub_report.controls.get("reference")
+        if (predicted is not None and anchor is not None and predicted > anchor
+                and reference is not None and workload_id in reference
+                and any(pair.delta_us > repeatability_us for pair in reference[workload_id].pairs)):
+            quarantined.add(workload_id)
+
+        if not sub_report.absolute_limits_passed:
+            return sub_report, sub_report.limit_violations[0].reason
+        if sub_report.allowance_violations:
+            violation = sub_report.allowance_violations[0]
+            return sub_report, (
+                f"{workload_id} exceeded {violation.control_name} allowance "
+                f"({violation.max_delta_us} > {violation.allowance_us} us)"
+            )
+        if sub_report.order_violations:
+            return sub_report, f"{workload_id} failed alternating AB/BA repeat order"
+        if workload_id in policy.target_min_gains_us and sub_report.unmet_target_gains:
+            return sub_report, (
+                f"target {workload_id} failed minimum gain "
+                f"({policy.target_min_gains_us[workload_id]} us)"
+            )
+        for issue in sub_report.policy_issues:
+            if issue.startswith("missing allowance"):
+                return sub_report, issue
+        return sub_report, None
+
     for finalist in finalists:
         ordered_ids = finalist.ordered_workloads((*policy.target_min_gains_us, *sorted(quarantined)))
         finalist_minutes = 0.0
         measured_ids: list[str] = []
-        skipped_ids: list[str] = []
-        missing_ids: list[str] = []
         dropped_at: str | None = None
         drop_reason: str | None = None
-        status = "qualified"
+        status = "qualified" if ordered_ids else "held_pending_measurement"
         measured_headroom: dict[str, int] = {}
         workload_reports: dict[str, RegressionReport] = {}
 
-        if not ordered_ids:
-            status = "held_pending_measurement"
-
-        for idx, workload_id in enumerate(ordered_ids):
+        attempted = 0
+        for attempted, workload_id in enumerate(ordered_ids, start=1):
             workload = workloads_by_id.get(workload_id)
             if workload is None:
                 status = "held_pending_measurement"
-                missing_ids.append(workload_id)
-                skipped_ids.extend(ordered_ids[idx + 1 :])
                 break
 
             pre_runs: Sequence[HardwareRun] | None = None
@@ -2077,10 +2136,7 @@ def evaluate_device_shortlist(
             if pre_runs is not None and len(pre_runs) > 0:
                 projected = charge_runs(pre_runs, workload.rpm, charged_logs.copy())
                 if device_budget_minutes is not None and total_board_minutes + projected > device_budget_minutes + 1e-9:
-                    budget_exhausted = True
                     status = "budget_exhausted"
-                    missing_ids.append(workload_id)
-                    skipped_ids.extend(ordered_ids[idx + 1 :])
                     break
             elif pre_runs is None and measurement_provider is not None:
                 projected = projected_workload_minutes(workload)
@@ -2088,10 +2144,7 @@ def evaluate_device_shortlist(
                     total_board_minutes >= device_budget_minutes - 1e-9
                     or (projected > 0.0 and total_board_minutes + projected > device_budget_minutes + 1e-9)
                 ):
-                    budget_exhausted = True
                     status = "budget_exhausted"
-                    missing_ids.append(workload_id)
-                    skipped_ids.extend(ordered_ids[idx + 1 :])
                     break
 
             step_controls: dict[str, list[HardwareRun]] = {
@@ -2116,8 +2169,6 @@ def evaluate_device_shortlist(
 
             if not cand_runs:
                 status = "held_pending_measurement"
-                missing_ids.append(workload_id)
-                skipped_ids.extend(ordered_ids[idx + 1 :])
                 break
 
             for run in cand_runs:
@@ -2129,111 +2180,21 @@ def evaluate_device_shortlist(
             total_board_minutes += step_minutes
             finalist_minutes += step_minutes
             if device_budget_minutes is not None and total_board_minutes > device_budget_minutes + 1e-9:
-                budget_exhausted = True
                 status = "budget_exhausted"
-                missing_ids.append(workload_id)
-                skipped_ids.extend(ordered_ids[idx + 1 :])
                 break
 
-            screening_runs = [*cand_runs, *(r for runs in step_controls.values() for r in runs)]
-            if any(calibration_digests.intersection(
-                (run.receipt_sha256, run.log_sha256, run.raw_payload_sha256)
-            ) for run in screening_runs):
+            sub_report, drop_reason = screen_workload(finalist, workload, cand_runs, step_controls)
+            if sub_report is not None:
+                workload_reports[workload_id] = sub_report
+            if drop_reason is not None:
                 status = "dropped"
                 dropped_at = workload_id
-                drop_reason = f"{workload_id}: reused calibration capture or receipt"
-                skipped_ids.extend(ordered_ids[idx + 1 :])
+                if sub_report is not None:
+                    measured_ids.append(workload_id)
                 break
-            if eligible_boards and any(run.board_serial not in eligible_boards for run in cand_runs):
-                status = "dropped"
-                dropped_at = workload_id
-                drop_reason = f"{workload_id}: board outside calibration set"
-                skipped_ids.extend(ordered_ids[idx + 1 :])
-                break
-            if any(run.hex_sha256 != finalist.hex_sha256 for run in cand_runs):
-                status = "dropped"
-                dropped_at = workload_id
-                drop_reason = f"{workload_id}: candidate run hex_sha256 differs from finalist"
-                skipped_ids.extend(ordered_ids[idx + 1 :])
-                break
-
-            sub_allowances = {
-                (k_w, k_c): allowance
-                for (k_w, k_c), allowance in policy.allowances_us.items()
-                if k_w == workload_id
-            }
-            sub_targets = (
-                {workload_id: policy.target_min_gains_us[workload_id]}
-                if workload_id in policy.target_min_gains_us
-                else {}
-            )
-            sub_policy = EvaluationPolicy(
-                policy_id=f"{policy.policy_id}:{workload_id}",
-                workloads=(workload,),
-                allowances_us=sub_allowances,
-                target_min_gains_us=sub_targets,
-                repeat_count=policy.repeat_count,
-                require_placement_reference=policy.require_placement_reference,
-            )
-            sub_report = evaluate_candidate_against_controls(sub_policy, cand_runs, step_controls)
-            workload_reports[workload_id] = sub_report
-            predicted = finalist.predicted_headroom_us.get(workload_id)
-            anchor = anchored_headroom.get(workload_id)
-            reference = sub_report.controls.get("reference")
-            if (predicted is not None and anchor is not None and predicted > anchor
-                    and reference is not None and workload_id in reference
-                    and any(pair.delta_us > repeatability_us for pair in reference[workload_id].pairs)):
-                quarantined.add(workload_id)
-
-            if not sub_report.absolute_limits_passed:
-                measured_ids.append(workload_id)
-                status = "dropped"
-                dropped_at = workload_id
-                drop_reason = sub_report.limit_violations[0].reason
-                skipped_ids.extend(ordered_ids[idx + 1 :])
-                break
-            if sub_report.allowance_violations:
-                measured_ids.append(workload_id)
-                violation = sub_report.allowance_violations[0]
-                status = "dropped"
-                dropped_at = workload_id
-                drop_reason = (
-                    f"{workload_id} exceeded {violation.control_name} allowance "
-                    f"({violation.max_delta_us} > {violation.allowance_us} us)"
-                )
-                skipped_ids.extend(ordered_ids[idx + 1 :])
-                break
-            if sub_report.order_violations:
-                measured_ids.append(workload_id)
-                status = "dropped"
-                dropped_at = workload_id
-                drop_reason = f"{workload_id} failed alternating AB/BA repeat order"
-                skipped_ids.extend(ordered_ids[idx + 1 :])
-                break
-            if workload_id in policy.target_min_gains_us and sub_report.unmet_target_gains:
-                measured_ids.append(workload_id)
-                status = "dropped"
-                dropped_at = workload_id
-                drop_reason = (
-                    f"target {workload_id} failed minimum gain "
-                    f"({policy.target_min_gains_us[workload_id]} us)"
-                )
-                skipped_ids.extend(ordered_ids[idx + 1 :])
-                break
-            missing_policy_allowance = [
-                issue for issue in sub_report.policy_issues if issue.startswith("missing allowance")
-            ]
-            if missing_policy_allowance:
-                measured_ids.append(workload_id)
-                status = "dropped"
-                dropped_at = workload_id
-                drop_reason = missing_policy_allowance[0]
-                skipped_ids.extend(ordered_ids[idx + 1 :])
-                break
-            if sub_report.unverified_workloads or sub_report.missing_contexts or sub_report.incomplete_pairs:
+            if (sub_report is None or sub_report.unverified_workloads
+                    or sub_report.missing_contexts or sub_report.incomplete_pairs):
                 status = "held_pending_measurement"
-                missing_ids.append(workload_id)
-                skipped_ids.extend(ordered_ids[idx + 1 :])
                 break
 
             measured_ids.append(workload_id)
@@ -2243,6 +2204,13 @@ def evaluate_device_shortlist(
                 for pair in sub_report.controls[ctrl_name][workload_id].pairs
             )
             measured_headroom[workload_id] = PEAK_LIMIT_EXCLUSIVE_US - worst_peak
+
+        skipped_ids = ordered_ids[attempted:]
+        missing_ids = ()
+        if attempted and status in ("held_pending_measurement", "budget_exhausted"):
+            missing_ids = (ordered_ids[attempted - 1],)
+        if status == "budget_exhausted":
+            budget_exhausted = True
 
         effective_headroom = dict(anchored_headroom)
         effective_headroom.update(measured_headroom)
@@ -2261,8 +2229,8 @@ def evaluate_device_shortlist(
                 status=status,
                 evaluation_order=ordered_ids,
                 measured_workloads=tuple(measured_ids),
-                skipped_workloads=tuple(skipped_ids),
-                missing_workloads=tuple(missing_ids),
+                skipped_workloads=skipped_ids,
+                missing_workloads=missing_ids,
                 dropped_at_workload=dropped_at,
                 drop_reason=drop_reason,
                 board_minutes_spent=finalist_minutes,
