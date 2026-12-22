@@ -1093,18 +1093,21 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(recommendation["status"], "superseded")
         self.assertFalse(recommendation["recommend"])
 
-    def test_real_run_restores_peaks_deferred_by_dry_run(self) -> None:
-        cfg = self._full_config(self.tmp / "opt" / "dry_then_live", workers=1, trace_frames=(2,))
+    def _baseline_fixture(self, cfg: lp.PipelineConfig) -> tuple[lp.PipelineHooks, lq.HardwareRun]:
         hooks, _ = self._build_hooks(supply_workloads=False)
         build = hooks.build_and_audit_fn(cfg, cfg.state_dir)
         build.image_dir.mkdir()
         (build.image_dir / "firmware.elf").touch()
         (build.image_dir / "firmware.hex").touch()
-        controls = hooks.control_runs_fn(build, None)
+        return hooks, hooks.control_runs_fn(build, None)["reference"][0]
+
+    def test_real_run_restores_peaks_deferred_by_dry_run(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "dry_then_live", workers=1, trace_frames=(2,))
+        hooks, control = self._baseline_fixture(cfg)
         with (
             mock.patch.object(at, "unicorn_available", return_value=True),
             mock.patch.object(at, "UnicornPhantasmTracer") as tracer,
-            mock.patch.object(lp, "_default_baseline_runs", return_value=controls["reference"]) as capture,
+            mock.patch.object(lp, "_default_baseline_runs", return_value=[control]) as capture,
         ):
             tracer.return_value.trace_effect.side_effect = [wl.trace for wl in self.workloads]
             lp.run_pipeline(replace(cfg, dry_run=True), hooks=hooks, stream=io.StringIO())
@@ -1115,6 +1118,25 @@ class LayoutPipelineTests(unittest.TestCase):
         for workload in index["workloads"]:
             self.assertGreater(workload["untraced_anchor_peak_us"], 0)
             self.assertEqual(workload["control_peaks_us"]["reference"], workload["anchor_peak_us"])
+
+    def test_reset_dry_run_defers_the_observed_baseline_context(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "live_then_dry", workers=1, trace_frames=(2,), policy_path=None)
+        hooks, control = self._baseline_fixture(cfg)
+        observed = replace(control, slots=(control.slots[0], replace(control.slots[1], observed_predecessor="boot")))
+        hooks.control_runs_fn = None
+        with (
+            mock.patch.object(at, "unicorn_available", return_value=True),
+            mock.patch.object(at, "UnicornPhantasmTracer") as tracer,
+            mock.patch.object(lp, "_default_baseline_runs", return_value=[observed]) as capture,
+        ):
+            tracer.return_value.trace_effect.side_effect = [wl.trace for wl in self.workloads]
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+            ledger = cfg.state_dir / "baseline_ledger.json"
+            before = ledger.read_bytes()
+            dry = lp.run_pipeline(replace(cfg, dry_run=True, reset=True), hooks=hooks, stream=io.StringIO())
+            self.assertEqual(dry.status, "dry_run_ready")
+            capture.assert_called_once()
+            self.assertEqual(ledger.read_bytes(), before)
 
     def test_dry_run_preserves_completed_hardware_stages_and_recommendation(self) -> None:
         state_dir = self.tmp / "opt" / "dry_after_done"

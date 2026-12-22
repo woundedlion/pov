@@ -2823,7 +2823,7 @@ def _run_pipeline_pass(
         else:
             baseline_runs = shipping_baseline_runs()
             control_runs = {"reference": baseline_runs, "last_qualified": baseline_runs}
-    fixed = _fixed_ledger(
+    fixed = None if st3.get("baseline_deferred") else _fixed_ledger(
         baseline_path, policy, control_runs.get("fixed_baseline", control_runs.get("reference", ()))
     )
     if fixed is not None:
