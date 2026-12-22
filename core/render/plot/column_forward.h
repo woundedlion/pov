@@ -418,7 +418,7 @@ public:
       }
       lattice(edge, chained, [&](float s) {
         plot_sample(edge, s, length, shader, source_positions, age,
-                    local(edge, s, 1.0f));
+                    arc.point(s));
       });
     }
     replay(shader, age);
