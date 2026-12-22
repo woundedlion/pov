@@ -2387,13 +2387,11 @@ def _baseline_worker(args):
     inc = {s: incumbent[s] for s in meta.selectors if s in incumbent}
     for win in meta.windows:
         runs = _load_compact_window_runs(meta, win)
-        state, lc_count, distance = layout_replay.replay(
-            runs, meta.selectors, ref, policy=policy, warmup_lines=warmup
+        baseline = layout_replay.replay(runs, meta.selectors, ref, policy=policy, warmup_lines=warmup)
+        anchor = baseline if ref == inc and warmup == incoming else layout_replay.replay(
+            runs, meta.selectors, inc, policy=policy, warmup_lines=incoming
         )
-        anchor = state if ref == inc and warmup == incoming else layout_replay.replay(
-            runs, meta.selectors, inc, policy=policy, warmup_lines=incoming, compute_locality=False
-        )[0]
-        results.append((state, anchor, lc_count, distance))
+        results.append((baseline, anchor))
     return results
 
 
@@ -2787,6 +2785,7 @@ def run_seeded_local_search(
 
     ref_frame_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
     ref_locality: dict[str, tuple[int, int]] = {}
+    anchor_locality: dict[str, tuple[int, int]] = {}
     ref_total_refills: dict[str, int] = {}
     floors: dict[str, lm.WorkloadFloor] = {}
     trace_selectors_by_wl: dict[str, frozenset[str]] = {}
@@ -2823,7 +2822,12 @@ def run_seeded_local_search(
             trace_selectors_by_wl[wl.workload_id] = frozenset(cmeta.selectors) | warm_selectors
             win_floors: list[lm.WorkloadFloor] = []
             distinct_all: set[int] = set()
-            for cwin, (st, anchor, w_lc, w_jd) in zip(cmeta.windows, next(baselines), strict=True):
+            anchor_lc = anchor_jd = 0
+            for cwin, (baseline, measured) in zip(cmeta.windows, next(baselines), strict=True):
+                st, w_lc, w_jd = baseline
+                anchor, crossings, distance = measured
+                anchor_lc += crossings
+                anchor_jd += distance
                 anchor_replays[wl.workload_id, cwin.frame] = anchor
                 ref_frame_replays[(wl.workload_id, cwin.frame)] = st
                 tot_refills += st.refills
@@ -2843,6 +2847,7 @@ def run_seeded_local_search(
                     del win_lines
             ref_total_refills[wl.workload_id] = tot_refills
             ref_locality[wl.workload_id] = (tot_lc, tot_jd)
+            anchor_locality[wl.workload_id] = (anchor_lc, anchor_jd)
             if pre_fl is not None:
                 floors[wl.workload_id] = _floor_from_precomputed_dict(
                     pre_fl, upper_cost=upper_cost
@@ -3126,6 +3131,7 @@ def run_seeded_local_search(
                         ref_st = ref_frame_replays[(wl.workload_id, cwin.frame)]
                         if candidate_id == "incumbent":
                             cand_st = anchor_replays[wl.workload_id, cwin.frame]
+                            w_lc, w_jd = anchor_locality[wl.workload_id]
                         elif is_ref:
                             cand_st = ref_st
                             w_lc, w_jd = ref_locality[wl.workload_id]
@@ -3773,7 +3779,7 @@ def run_seeded_local_search(
         untraced = {}
         for (wid, meta), states in zip(traces.items(), results, strict=True):
             wl = wl_by_id[wid]
-            for win, (st, _, _, _) in zip(meta.windows, states, strict=True):
+            for win, ((st, _, _), _) in zip(meta.windows, states, strict=True):
                 base = anchor_replays[wid, win.frame]
                 delta = lm.FrameRefillDelta(
                     win.frame, _workload_anchor_for_window(wl, win),

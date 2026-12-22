@@ -577,6 +577,10 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 )
                 self.assertEqual(result.reference_candidate.total_refills_by_workload["k"], 60)
                 self.assertEqual(result.evaluated_candidates[0].total_refills_by_workload["k"], 3)
+                if wl.trace_path:
+                    ev = result.evaluated_candidates[0].layout.workload_evaluations["k"]
+                    separation = (incumbent["c"][0] - incumbent["a"][0]) // hl.CACHE_LINE_BYTES
+                    self.assertEqual(ev.jump_distance, 39 * separation)
                 peaks = {r.candidate_id: r.workload_u_us["k"] for r in result.ranking.ranked}
                 self.assertEqual(peaks, {"reference": 59712.5, "incumbent": 59000.0})
                 self.assertEqual(result.workload_floors["k"].two_way_refills, 3)
