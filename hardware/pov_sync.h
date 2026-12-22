@@ -204,9 +204,8 @@ public:
     if (burst) {
       handle_burst(*burst, a);
     } else if (quiet_action != QuietAction::NONE &&
-               (now - prev_burst_end) >=
+               elapsed_since(now, prev_burst_end) >=
                    protocol_config.acquire_quiet_cycles() &&
-               static_cast<int32_t>(now - prev_burst_end) > 0 &&
                edge_mailbox_empty()) {
       if (quiet_action == QuietAction::JOIN) {
         content_tracker.identity_known = true;
@@ -221,10 +220,8 @@ public:
     }
 
     // Isolated wire noise costs at most one fallback strike per half-revolution.
-    if (suspect_pending &&
-        (now - suspect_last_cycles) >
-            protocol_config.interdigit_timeout_cycles() &&
-        static_cast<int32_t>(now - suspect_last_cycles) > 0) {
+    if (suspect_pending && elapsed_since(now, suspect_last_cycles) >
+                               protocol_config.interdigit_timeout_cycles()) {
       suspect_pending = false;
       // The gate exists only in LOCKED; note_rejection() no-ops in ACQUIRE.
       if (fly.lock() == LockState::LOCKED) {
@@ -241,9 +238,8 @@ public:
 
     // Age out a stale previous-burst timestamp after the ACQUIRE window plus a
     // burst gap, before a cycle-counter wrap collapses the quiet-gap difference.
-    // The signed re-check rejects a wrapped modular difference.
-    if (have_prev_burst && (now - prev_burst_end) > prev_burst_stale_cycles &&
-        static_cast<int32_t>(now - prev_burst_end) > 0) {
+    if (have_prev_burst &&
+        elapsed_since(now, prev_burst_end) > prev_burst_stale_cycles) {
       have_prev_burst = false;
       // The same silence ends any partial beacon frame, which could otherwise
       // outlive a counter wrap. A lone digit is an isolated boundary symbol, so

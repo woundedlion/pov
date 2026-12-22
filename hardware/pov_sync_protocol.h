@@ -500,6 +500,17 @@ struct FlipGate {
 // ── Sync-wire edge mailbox (spec §8: single-writer handoff) ─────────────────
 
 /**
+ * @brief Measures elapsed cycles across a counter wrap.
+ * @param now Sampled cycle count.
+ * @param then Event timestamp, possibly newer than the sample.
+ * @return Elapsed cycles, or zero for a nonpositive signed difference.
+ */
+constexpr uint32_t elapsed_since(uint32_t now, uint32_t then) {
+  const uint32_t elapsed = now - then;
+  return static_cast<int32_t>(elapsed) > 0 ? elapsed : 0;
+}
+
+/**
  * @brief Consumer's copy of a terminated burst.
  */
 struct BurstSnapshot {
@@ -547,18 +558,15 @@ public:
    * claimed regardless of the gap (Config::max_burst_cycles).
    * @param[out] out Burst snapshot, written only when true is returned.
    * @return True if a burst had terminated and was claimed.
-   * @details Must run with the edge ISR masked. `now` may precede an edge
-   * accepted after it was sampled; the signed re-checks reject that wrapped
-   * difference. Duration expiry does not force an INVALID symbol.
+   * @details Must run with the edge ISR masked. Duration expiry does not
+   * force an INVALID symbol.
    */
   bool try_claim(uint32_t now, uint32_t gap_timeout_cycles,
                  uint32_t max_burst_cycles, BurstSnapshot *out) {
     if (count == 0)
       return false;
-    const bool quiet = (now - last_cycles) >= gap_timeout_cycles &&
-                       static_cast<int32_t>(now - last_cycles) > 0;
-    const bool overlong = (now - first_cycles) >= max_burst_cycles &&
-                          static_cast<int32_t>(now - first_cycles) > 0;
+    const bool quiet = elapsed_since(now, last_cycles) >= gap_timeout_cycles;
+    const bool overlong = elapsed_since(now, first_cycles) >= max_burst_cycles;
     if (!quiet && !overlong)
       return false;
     *out = BurstSnapshot{count, first_cycles, last_cycles};
@@ -572,12 +580,10 @@ public:
    * @param now Current timestamp, in cycles.
    * @param glitch_filter_cycles Filter window, in cycles.
    * @details Keeps `now - prior_cycles` bounded across a counter wrap. Must
-   * run with the edge ISR masked (it writes have_prior); the signed re-check
-   * rejects an edge accepted after `now` was sampled.
+   * run with the edge ISR masked.
    */
   void age_prior(uint32_t now, uint32_t glitch_filter_cycles) {
-    if (have_prior && (now - prior_cycles) >= glitch_filter_cycles &&
-        static_cast<int32_t>(now - prior_cycles) > 0)
+    if (have_prior && elapsed_since(now, prior_cycles) >= glitch_filter_cycles)
       have_prior = false;
   }
 
