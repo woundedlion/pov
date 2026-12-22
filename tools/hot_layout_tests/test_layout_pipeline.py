@@ -1823,6 +1823,18 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(art.finalist_image.recipe_status, "applied")
         self.assertEqual(lp.SHIPPING_BASELINE_RECIPE.read_bytes(), baseline_before)
 
+        def missing_manifest(cmd, **kwargs):
+            result = fake_run(cmd, **kwargs)
+            iso_dir = Path(seen_env["PLATFORMIO_BUILD_DIR"]) / "phantasm"
+            (iso_dir / "hot_layout" / "manifest.json").unlink()
+            return result
+
+        with mock.patch.object(lp.subprocess, "run", side_effect=missing_manifest):
+            with self.assertRaisesRegex(RuntimeError, r"cand-01.*manifest\.json"):
+                lp._default_relink_finalist(
+                    "cand-01", {"schema": 1, "blocks": []}, ba, state_dir, "arm-none-eabi-gcc", fake_repo
+                )
+
         # Failed gate relink returns hot_layout_passed=False cleanly.
         def fake_fail(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
             return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="gate failed")

@@ -905,16 +905,16 @@ def _default_relink_finalist(
         raise RuntimeError(f"acceptance build directory already exists: {iso_build}")
     if not clean and not iso_env_dir.exists() and src_pio_build.is_dir():
         shutil.copytree(src_pio_build, iso_env_dir)
-    for base_dir in (iso_env_dir, iso_build):
-        for stale in (
-            base_dir / "firmware.elf",
-            base_dir / "firmware.hex",
-            base_dir / "firmware.map",
-            base_dir / "hot_layout" / "manifest.json",
-            base_dir / "hot_layout" / "final" / "recipe.txt",
-        ):
-            if stale.exists():
-                stale.unlink()
+    manifest_src = iso_env_dir / "hot_layout" / "manifest.json"
+    recipe_txt_src = iso_env_dir / "hot_layout" / "final" / "recipe.txt"
+    outputs = (
+        iso_env_dir / "firmware.elf",
+        iso_env_dir / "firmware.hex",
+        iso_env_dir / "firmware.map",
+        manifest_src,
+    )
+    for stale in (*outputs, recipe_txt_src):
+        stale.unlink(missing_ok=True)
 
     env = os.environ.copy()
     env["HS_HOT_LAYOUT_RECIPE"] = str(recipe_path.resolve())
@@ -940,40 +940,15 @@ def _default_relink_finalist(
             failure_note=f"PlatformIO relink failed with exit code {proc.returncode}. See {relink_log}",
         )
 
-    # Locate linked outputs in isolated build dir (PlatformIO writes under `<build_dir>/phantasm`).
-    if (iso_env_dir / "firmware.elf").is_file():
-        out_build = iso_env_dir
-    elif (iso_build / "firmware.elf").is_file():
-        out_build = iso_build
-    else:
-        raise RuntimeError(f"PlatformIO produced no isolated image for {candidate_id}")
-    for fname in ("firmware.elf", "firmware.hex", "firmware.map"):
-        src = out_build / fname
+    for src in outputs:
         if not src.is_file():
             raise RuntimeError(f"PlatformIO relink for {candidate_id} did not produce {src}")
-        shutil.copy2(src, image_out / fname)
-
-    manifest_src = out_build / "hot_layout" / "manifest.json"
-    if manifest_src.is_file():
-        shutil.copy2(manifest_src, image_out / "manifest.json")
-        finalist_manifest = _load_json(image_out / "manifest.json")
-    else:
-        manifest_dst = image_out / "manifest.json"
-        hl.check(
-            hl.Toolchain.beside(resolved_compiler),
-            str(image_out / "firmware.elf"),
-            str(image_out / "firmware.map"),
-            hl.roster(str(repo_root)),
-            hl.phantasm_playlist(str(repo_root)),
-            "phantasm",
-            audit=layout_audit.record_at(str(manifest_dst)),
-        )
-        finalist_manifest = _load_json(manifest_dst)
-
-    recipe_txt_src = out_build / "hot_layout" / "final" / "recipe.txt"
+    for src in outputs:
+        shutil.copy2(src, image_out / src.name)
+    finalist_manifest = _load_json(image_out / "manifest.json")
     if recipe_txt_src.is_file():
         shutil.copy2(recipe_txt_src, image_out / "recipe.txt")
-    recipe_status = _read_recipe_status(out_build, fallback="applied")
+    recipe_status = _read_recipe_status(iso_env_dir, fallback="applied")
 
     elf_sha = lc.file_digest(image_out / "firmware.elf")
     map_sha = lc.file_digest(image_out / "firmware.map")
@@ -989,13 +964,12 @@ def _default_relink_finalist(
         build_log_text=build_log_text,
     )
 
-    obj_root = iso_env_dir if iso_env_dir.is_dir() else iso_build
     finalist_image = lr.ImageRecord(
         source_tree=build_audit.image_record.source_tree,
         source_commit=build_audit.image_record.source_commit,
         toolchain=resolved_compiler,
         flags=build_audit.image_record.flags,
-        object_digests=_collect_object_digests(obj_root, finalist_manifest),
+        object_digests=_collect_object_digests(iso_env_dir, finalist_manifest),
         playlist=tuple(str(e) for e in finalist_manifest["playlist"]),
         recipe=dict(recipe),
         recipe_status=recipe_status,
