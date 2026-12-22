@@ -37,6 +37,7 @@ inline void test_shader_chain_fragment_coordinate() {
       HS_EXPECT_NEAR(read(params, t, 3), math::wrap_t(n * t), 1e-6f);
     HS_EXPECT_LT(circular_gap(read(params, 1 - 1e-6f, 3), read(params, 0, 3)),
                  1e-4f);
+    HS_EXPECT_EQ(read(params, 1, 3), 0.0f);
   }
 
   params.spacing = P::EQUAL_LENGTH;
@@ -72,6 +73,14 @@ inline void test_shader_chain_fragment_coordinate() {
     HS_EXPECT_NEAR(read(params, depth, .4f), depth, 1e-6f);
   params.repeats = 2;
   HS_EXPECT_NEAR(read(params, .3f, .4f), .6f, 1e-6f);
+  for (auto spacing : {P::EQUAL_COUNT, P::EQUAL_LENGTH}) {
+    params.spacing = spacing;
+    for (int n = 1; n <= 4; ++n) {
+      params.repeats = static_cast<float>(n);
+      HS_EXPECT_EQ(read(params, 1, 3), 1.0f);
+      HS_EXPECT_NEAR(read(params, 1, 3), read(params, 1 - 1e-6f, 3), 1e-5f);
+    }
+  }
 }
 
 /** @brief Each read needs the weakest convention carrying its register, and

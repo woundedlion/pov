@@ -212,7 +212,8 @@ static_assert(field_defaults_in_range<FragmentCoordinateParams>());
 /** @brief Reads one fragment register as a unit field value.
  * @param fragment Registers of a convention that supplies the read.
  * @param params Register and band controls.
- * @return Palette coordinate in [0, 1]. Band reads wrap to [0, 1). */
+ * @return Palette coordinate in [0, 1]. Bands wrap to [0, 1) except at
+ *         saturated depth, which returns 1. */
 inline float fragment_coordinate(const Fragment &fragment,
                                  const FragmentCoordinateParams &params) {
   if (params.read == FragmentCoordinateParams::IDENTITY)
@@ -223,6 +224,8 @@ inline float fragment_coordinate(const Fragment &fragment,
   const float repeats = roundf(params.repeats);
   if (params.read == FragmentCoordinateParams::SEGMENT)
     return math::wrap_t(repeats * (fragment.v2 - floorf(fragment.v2)));
+  if (params.read == FragmentCoordinateParams::DEPTH && fragment.v0 >= 1.0f)
+    return 1.0f;
   float bands = repeats;
   if (params.spacing == FragmentCoordinateParams::EQUAL_LENGTH &&
       fragment.v0 > 0)
@@ -259,7 +262,8 @@ struct FragmentCoordinate : ApproximationDefaults, TransferRole {
   /** @brief Shades one visible hit.
    * @param fragment Producer registers.
    * @param prepared Sample-time controls.
-   * @return Palette coordinate in [0, 1]. Band reads wrap to [0, 1). */
+   * @return Palette coordinate in [0, 1]. Bands wrap to [0, 1) except at
+   *         saturated depth, which returns 1. */
   static float apply(float, const Fragment &fragment, const FrameState &,
                      const Prepared &prepared) {
     return fragment_coordinate(fragment, prepared);
