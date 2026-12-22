@@ -1223,13 +1223,16 @@ class Armv7mEmulator:
             return target_pc, branched
 
         # Single load/store 32-bit encodings (0xF800..0xF9FF)
-        if (hw1 & 0xFE00) == 0xF800:
+        size_code = (hw1 >> 5) & 3  # 0=byte, 1=half, 2=word
+        if (hw1 & 0xFE00) == 0xF800 and size_code != 3:
             sign_ext = bool((hw1 >> 8) & 1)
             has_imm12 = bool((hw1 >> 7) & 1)
-            size_code = (hw1 >> 5) & 3  # 0=byte, 1=half, 2=word
             is_load = bool((hw1 >> 4) & 1)
             rn = hw1 & 0xF
             rt = (hw2 >> 12) & 0xF
+
+            if is_load and rt == 15 and size_code != 2:
+                return next_pc, False  # PLD, PLI and reserved hints
 
             if rn == 15 and is_load:  # PC-relative literal load [PC, #+/-imm12]
                 add_off = has_imm12
