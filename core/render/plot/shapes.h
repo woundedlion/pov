@@ -618,25 +618,22 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
                                     float t) HS_HOT_INLINE {
       return (poses ? poses->rotate(local, t) : local).normalized();
     };
-    const auto world = [&](size_t vertex, float t) HS_HOT_INLINE {
-      return world_position(motion.worldline(vertex).at(t), t);
-    };
-    const math::Vector first_start = world(0, 0.0f);
-    const math::Vector first_end = world(0, 1.0f);
+    const math::Vector first_start = world_position(motion.start(0), 0.0f);
+    const math::Vector first_end = world_position(motion.end(0), 1.0f);
     math::Vector starts[2] = {first_start, {}};
     math::Vector ends[2] = {first_end, {}};
     size_t edge_count = 0;
     for (size_t i = 0; i < count; ++i) {
       const size_t next = (i + 1) % count;
-      starts[1] = next == 0 ? first_start : world(next, 0.0f);
-      ends[1] = next == 0 ? first_end : world(next, 1.0f);
+      starts[1] =
+          next == 0 ? first_start : world_position(motion.start(next), 0.0f);
+      ends[1] = next == 0 ? first_end : world_position(motion.end(next), 1.0f);
       GeodesicEdgeSampler arcs[2];
       if (EdgeWorldsheet::steady_lattice<W, H>(starts, ends, 1, arcs) == 1 &&
           EdgeWorldsheet::pieces_of<W, H>(arcs[0]) <= 0.5f &&
           EdgeWorldsheet::pieces_of<W, H>(arcs[1]) <= 0.5f) {
         const auto path = motion.worldline(i);
-        const auto local_middle = path.at(0.5f);
-        const auto middle = world_position(local_middle, 0.5f);
+        const auto middle = world_position(path.middle, 0.5f);
         route.plot(
             pipeline, canvas, ends[0],
             [&]() HS_HOT_INLINE { return starts[0]; },
