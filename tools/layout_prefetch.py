@@ -82,6 +82,7 @@ class ForwardReads:
 
 def peak_reads(meta, targets, placement, config):
     """Aggregate tied peak frames before full per-frame candidate screening."""
+    placement = replay._trace_placement(meta.selectors, placement)
     edges = Counter()
     for window in meta.windows:
         if window.frame in targets:

@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
@@ -36,6 +37,14 @@ class PrefetchMoves(unittest.TestCase):
         self.base["b"] = 0x60004060, 32
         edges = prefetch.miss_edges(runs, tuple(self.base), self.base, self.config)
         self.assertEqual(edges, {("a", 6, "b", 4, 24): 1, ("a", 6, "c", 0, 26): 1})
+
+    def test_peak_reads_resolve_relinked_veneer(self):
+        meta = SimpleNamespace(selectors=("a", "veneer:x|call"), windows=[SimpleNamespace(frame=1)])
+        runs = array("I", [0, 0, 4, 1, 1, 0, 4, 1])
+        placement = {"a": self.base["a"], "veneer:call": self.base["b"]}
+        with patch.object(ls, "_load_compact_window_runs", return_value=runs):
+            reads = prefetch.peak_reads(meta, {1}, placement, self.config)
+        self.assertGreater(reads.saved({"a": (0x60007fe0, 64)}), 0)
 
     def test_arrival_time_and_lost_reuse(self):
         edge = ("a", 0, "b", 0, 0)
