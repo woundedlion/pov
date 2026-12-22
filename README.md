@@ -2289,7 +2289,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── hot_layout.py           Instruction-cache layout planner and per-effect set-occupancy gate for hot flash code
 │   ├── layout_audit.py         Final Phantasm layout manifest, image drift and affected effects
 │   ├── armv7m_trace.py         Shipping-object ARMv7E-M Thumb trace harness, DebugMonitor importer and device validator
-│   ├── layout_records.py       Immutable flash layout records, coverage plans and byte-run trace transfer
+│   ├── layout_records.py       Immutable flash layout records and byte-run trace transfer
 │   ├── layout_model.py         Incremental 512x2 instruction-cache replay, Belady floors and headroom ranker
 │   ├── layout_search.py        Global and local search, finalist relink verifier and shortlist scorer
 │   ├── layout_measured.py      Selection and joint verification of measured section orders

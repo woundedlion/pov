@@ -1,6 +1,6 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Contracts for flash layout records, coverage plans and diagnostic trace transfer."""
+"""Contracts for flash layout records and diagnostic trace transfer."""
 
 import copy
 from dataclasses import FrozenInstanceError
@@ -216,149 +216,12 @@ class RecordIdentityTests(unittest.TestCase):
             lr.TrialRecord.from_dict(bad)
 
 
-class CoverageAndPlaylistTests(unittest.TestCase):
-    def test_diff_playlists_tracks_repeated_occurrences_and_changed_predecessors(self):
-        before = ["Alpha", "Beta", "Alpha", "Gamma"]
-        after = ["Alpha", "Delta", "Beta", "Alpha"]
-        diff = lr.diff_playlists(before, after)
-        self.assertTrue(diff.has_changes)
-        self.assertEqual([e.key for e in diff.added], [("Delta", 0)])
-        self.assertEqual([e.key for e in diff.removed], [("Gamma", 0)])
-        self.assertEqual([p.key for p in diff.moved], [("Beta", 0), ("Alpha", 1)])
-        self.assertEqual(
-            [(p.key, p.before_predecessor, p.after_predecessor) for p in diff.changed_predecessors],
-            [(("Alpha", 0), "Gamma", "Alpha"), (("Beta", 0), "Alpha", "Delta")],
-        )
-        self.assertEqual(
-            [(p.key, p.before_index, p.after_index, p.after_predecessor) for p in diff.matched],
-            [(("Alpha", 1), 2, 3, "Beta")],
-        )
-        self.assertEqual(
-            len(diff.removed) + len(diff.matched) + len(diff.changed_predecessors),
-            len(before),
-        )
-        self.assertEqual(
-            len(diff.added) + len(diff.matched) + len(diff.changed_predecessors),
-            len(after),
-        )
-        self.assertEqual(lr.PlaylistDiff.from_dict(diff.to_dict()), diff)
-
-        singleton = lr.diff_playlists(["Solo"], ["Solo"])
-        self.assertFalse(singleton.has_changes)
-        self.assertEqual(singleton.matched[0].after_predecessor, "boot")
-
-    def test_coverage_plan_keeps_warm_transition_and_subgroups_pending_after_boot_slot(self):
-        playlist = ["Alpha", "Beta", "Gamma", "Beta"]
-        subgroups = (
-            lr.SubgroupSpec(
-                effect="Beta",
-                occurrence=0,
-                kind="hold",
-                name="p2_hold",
-                frame_range=(120, 240),
-                preset=2,
-            ),
-            lr.SubgroupSpec(
-                effect="Gamma",
-                occurrence=0,
-                kind="preset",
-                name="warm_p1",
-                frame_range=(40, 90),
-                preset=1,
-                require_warm_predecessor=True,
-            ),
-            lr.SubgroupSpec(
-                effect="Beta",
-                occurrence=1,
-                kind="preset",
-                name="unmapped_preset",
-                preset=3,
-            ),
-        )
-        plan = lr.build_coverage_plan(
-            playlist,
-            subgroups=subgroups,
-            sweep_boot_indices=(0, 2),
-            protect_warm_transitions=True,
-        )
-        self.assertEqual(lr.CoveragePlan.from_dict(plan.to_dict()), plan)
-
-        # Boot-started sweep covers all 4 slots (with slot 0 and slot 2 starting from boot).
-        boot_sweep_observations = [
-            ("Alpha", 0, "boot", 0, (2, None)),
-            ("Beta", 0, "Alpha", 0, (2, None)),
-            ("Gamma", 0, "boot", 0, (2, None)),
-            ("Beta", 1, "Gamma", 0, (2, None)),
-        ]
-        status = lr.evaluate_coverage(plan, boot_sweep_observations)
-        self.assertFalse(status.complete)
-        pending_kinds = {(w.effect, w.occurrence, w.kind, w.predecessor, w.frame_range)
-                         for w in status.pending}
-        self.assertEqual(
-            pending_kinds,
-            {
-                ("Alpha", 0, "transition", "Beta", (2, None)),
-                ("Gamma", 0, "transition", "Beta", (2, None)),
-                ("Beta", 0, "hold", "Alpha", (120, 240)),
-                ("Gamma", 0, "preset", "Beta", (40, 90)),
-                ("Beta", 1, "preset", "Gamma", (2, None)),
-            },
-        )
-
-        # Observing warm transitions and frame-windowed subgroups leaves only unmapped_preset pending.
-        extended = boot_sweep_observations + [
-            ("Alpha", 0, "Beta", 0, (2, None)),
-            ("Gamma", 0, "Beta", 0, (2, None)),
-            ("Beta", 0, "Alpha", 0, (120, 240)),
-            ("Gamma", 0, "Beta", 0, (40, 90)),
-        ]
-        partial = lr.evaluate_coverage(plan, extended)
-        self.assertEqual([w.kind for w in partial.pending], ["preset"])
-        unmapped_id = partial.pending[0].workload_id
-        self.assertEqual(len(lr.pending_workloads(plan, [unmapped_id])), len(plan.workloads) - 1)
-
-        complete = lr.evaluate_coverage(plan, extended, validated_workload_ids=[unmapped_id])
-        self.assertTrue(complete.complete)
-
-        with self.assertRaises(ValueError):
-            lr.WorkloadRecord("bad", "Alpha", 0, 0, "boot", frame_range=(1, 10))
-        with self.assertRaises(ValueError):
-            lr.build_coverage_plan(["Alpha"], subgroups=(lr.SubgroupSpec(effect="Missing"),))
-
-    def test_promote_failing_frame_clamps_to_first_live_frame_and_deduplicates(self):
-        plan = lr.build_coverage_plan(["ForkFest", "AshCloud"])
-        slot = plan.workloads[0]
-        promoted = lr.promote_failing_frame(plan, slot, failing_frame=10, radius=16)
-        self.assertEqual(len(promoted.workloads), 3)
-        reg = promoted.workloads[-1]
-        self.assertEqual(reg.kind, "regression")
-        self.assertEqual(reg.frame_range, (2, 26))
-        self.assertEqual(lr.promote_failing_frame(promoted, slot, failing_frame=10, radius=16),
-                         promoted)
-        with self.assertRaises(ValueError):
-            lr.promote_failing_frame(plan, slot, failing_frame=1)
-
-
 class ThumbAndTraceTransferTests(unittest.TestCase):
-    def test_thumb_instruction_size_and_stream_decoding(self):
+    def test_thumb_instruction_size(self):
         for hw in (0x0000, 0x4770, 0xB510, 0xDF00, 0xE7FE):
             self.assertEqual(lr.thumb_instruction_size(hw), 2)
         for hw in (0xE800, 0xEB00, 0xF000, 0xF7FF, 0xF800, 0xFFFF):
             self.assertEqual(lr.thumb_instruction_size(hw), 4)
-
-        # 16-bit NOP (0xBF00), 32-bit BL (0xF000, 0xF801), 16-bit BX LR (0x4770)
-        stream = (
-            (0xBF00).to_bytes(2, "little")
-            + (0xF000).to_bytes(2, "little")
-            + (0xF801).to_bytes(2, "little")
-            + (0x4770).to_bytes(2, "little")
-        )
-        self.assertEqual(lr.decode_thumb_stream(stream, base_offset=12),
-                         [(12, 2), (14, 4), (18, 2)])
-        with self.assertRaises(ValueError):
-            lr.decode_thumb_stream(b"\x00\xbf\x00")
-        with self.assertRaises(ValueError):
-            lr.decode_thumb_stream((0xBF00).to_bytes(2, "little") + (0xF000).to_bytes(2, "little"))
 
     def test_four_byte_thumb_instruction_at_byte_30_crosses_two_lines_and_merges_shared_line(self):
         diag, targ = _sample_manifests()

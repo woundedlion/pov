@@ -457,26 +457,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
 
     def test_07_sweep_half_starting_at_boot_leaves_warm_transition_unverified_and_schedules_context(self) -> None:
         playlist = ("ForkFest", "AshCloud")
-        cov_plan = lr.build_coverage_plan(
-            playlist,
-            sweep_boot_indices=(0, 1),
-            protect_warm_transitions=True,
-        )
-        # Sweep half 2 booted directly into slot 1 (`AshCloud` with predecessor `"boot"`).
-        cov_eval = lr.evaluate_coverage(
-            cov_plan,
-            observed_keys=[
-                ("ForkFest", 0, "boot", 0, (2, None)),
-                ("AshCloud", 0, "boot", 0, (2, None)),
-            ],
-        )
-        self.assertFalse(cov_eval.complete)
-        pending_ids = [w.workload_id for w in cov_eval.pending]
-        self.assertEqual(
-            pending_ids,
-            ["transition:0:ForkFest#0:AshCloud", "transition:1:AshCloud#0:ForkFest"],
-        )
-
         w_slot0 = lq.ProtectedWorkload("slot0", "ForkFest", 0, "boot")
         w_warm1 = lq.ProtectedWorkload("trans1", "AshCloud", 1, "ForkFest")
         policy = lq.EvaluationPolicy(
