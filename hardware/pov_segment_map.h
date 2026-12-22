@@ -99,7 +99,7 @@ constexpr Coordinate segment_band(Coordinate arm_segment, Coordinate bands) {
                                    : bands - 1 - (arm_segment - NORTH_BANDS);
 }
 
-/** @brief Browser worker partition of a two-arm canvas. */
+/** @brief Half-open canvas rectangle. */
 template <typename Coordinate> struct SegmentRange {
   Coordinate x0; /**< Inclusive left column. */
   Coordinate x1; /**< Exclusive right column. */
@@ -206,12 +206,7 @@ constexpr int segment_row_stride(const SegmentMap &m, int w) {
 /**
  * @brief Display clip rectangle a segment paints for one half-rev window.
  */
-struct SegmentClip {
-  int x0; /**< Inclusive left column. */
-  int x1; /**< Exclusive right column. */
-  int y0; /**< Inclusive top row. */
-  int y1; /**< Exclusive bottom row. */
-};
+using SegmentClip = SegmentRange<int>;
 
 /**
  * @brief Whether a segment sweeps the canvas's left half.
