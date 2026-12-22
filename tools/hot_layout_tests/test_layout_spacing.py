@@ -167,6 +167,14 @@ class SpacingStudy(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "board"):
             self.evaluate()
 
+    def test_relinked_veneer_preserves_spacing_features(self):
+        expected = self.evaluate()["records"]
+        self.metas["E"].selectors[0] = "veneer:x|call"
+        for slot in [self.controls["E"], *self.slots]:
+            placement = slot["placement"]
+            placement["veneer:call"] = placement.pop("A")
+        self.assertEqual(self.evaluate()["records"], expected)
+
     def test_missing_label_stays_visible(self):
         self.rows.pop()
         self.assertEqual(self.evaluate()["missing_labels"], ["6"])

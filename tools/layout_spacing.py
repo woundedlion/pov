@@ -12,6 +12,7 @@ import layout_coactivity as coactivity
 import layout_model as lm
 import layout_peaks as peaks
 import layout_rank as rank
+import layout_replay as replay
 import layout_search as search
 
 
@@ -304,12 +305,15 @@ class TargetGeometry:
         windows = [w for w in meta.windows if w.frame in self.goals]
         if len(windows) != len(self.goals) or {w.frame for w in windows} != self.goals:
             raise ValueError(f"missing or duplicate target trace for {effect}")
+        self.selectors = meta.selectors
+        placement = replay._trace_placement(self.selectors, control["placement"])
         self.reference = []
         for window in windows:
-            graph = Geometry(meta.selectors, search._load_compact_window_runs(meta, window))
-            self.reference.append((graph, graph.evaluate(control["placement"]), graph.aligned(control["placement"])))
+            graph = Geometry(self.selectors, search._load_compact_window_runs(meta, window))
+            self.reference.append((graph, graph.evaluate(placement), graph.aligned(placement)))
 
     def features(self, candidate, mixed):
+        candidate = replay._trace_placement(self.selectors, candidate)
         deltas = []
         for graph, before, reference in self.reference:
             delta = {k: v - before[k] for k, v in graph.evaluate(candidate).items()}
