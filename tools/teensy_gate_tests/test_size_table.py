@@ -38,8 +38,8 @@ class SplitByEnv(unittest.TestCase):
         log = (["PlatformIO Core 6.1.19"]
                + _env_chunk("holosphere", "good_teensy_size.txt")
                + _env_chunk("phantasm", "broken_over_cap_teensy_size.txt"))
-        order, sizes = tst.collect_sizes(tst.split_by_env(log))
-        self.assertEqual(order, ["holosphere", "phantasm"])
+        sizes = tst.collect_sizes(tst.split_by_env(log))
+        self.assertEqual(list(sizes), ["holosphere", "phantasm"])
         # good fixture: FLASH code 158,788 / broken fixture: 1,958,788
         self.assertEqual(sizes["holosphere"]["flash"]["components"]["code"],
                          158788)
@@ -51,23 +51,23 @@ class SplitByEnv(unittest.TestCase):
         # attributed to the first env (there is nothing to attribute it to).
         stray = "teensy_size:   RAM2: variables:1   free for malloc/new: 2"
         log = [stray] + _env_chunk("holosphere", "good_teensy_size.txt")
-        _, sizes = tst.collect_sizes(tst.split_by_env(log))
+        sizes = tst.collect_sizes(tst.split_by_env(log))
         self.assertEqual(sizes["holosphere"]["ram2"]["components"]["variables"],
                          497920)
 
     def test_env_without_size_output_still_listed(self):
         log = (_env_chunk("holosphere", "good_teensy_size.txt")
                + _env_chunk("phantasm8", extra=["*** [link] Error 1"]))
-        order, sizes = tst.collect_sizes(tst.split_by_env(log))
-        self.assertEqual(order, ["holosphere", "phantasm8"])
+        sizes = tst.collect_sizes(tst.split_by_env(log))
+        self.assertEqual(list(sizes), ["holosphere", "phantasm8"])
         self.assertEqual(sizes["phantasm8"], {})
 
     def test_repeated_env_banner_joins_one_chunk(self):
         log = (_env_chunk("holosphere")
                + _env_chunk("phantasm")
                + _env_chunk("holosphere", "good_teensy_size.txt"))
-        order, sizes = tst.collect_sizes(tst.split_by_env(log))
-        self.assertEqual(order, ["holosphere", "phantasm"])
+        sizes = tst.collect_sizes(tst.split_by_env(log))
+        self.assertEqual(list(sizes), ["holosphere", "phantasm"])
         self.assertEqual(sizes["holosphere"]["ram1"]["components"]["code"],
                          62240)
         self.assertEqual(sizes["phantasm"], {})
@@ -77,8 +77,8 @@ class RenderTable(unittest.TestCase):
     def test_renders_all_regions_and_dashes_for_failed_env(self):
         log = (_env_chunk("holosphere", "good_teensy_size.txt")
                + _env_chunk("phantasm8"))
-        order, sizes = tst.collect_sizes(tst.split_by_env(log))
-        table = tst.render_table(order, sizes)
+        sizes = tst.collect_sizes(tst.split_by_env(log))
+        table = tst.render_table(sizes)
         header = table.splitlines()[0]
         self.assertIn("holosphere", header)
         self.assertIn("phantasm8", header)

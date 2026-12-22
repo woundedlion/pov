@@ -50,10 +50,9 @@ def split_by_env(lines: list[str]) -> dict[str, str]:
     return {env: "\n".join(ls) for env, ls in chunks.items()}
 
 
-def collect_sizes(chunks: dict[str, str]) -> tuple[list[str], dict[str, dict]]:
+def collect_sizes(chunks: dict[str, str]) -> dict[str, dict]:
     """Per-env {region: {used, free, components}} parsed from a pio run log."""
-    return list(chunks), {env: teensy_gate.parse_teensy_size(text)
-                          for env, text in chunks.items()}
+    return {env: teensy_gate.parse_teensy_size(text) for env, text in chunks.items()}
 
 
 def _cell(sizes: dict, region: str, key: str) -> str:
@@ -65,13 +64,12 @@ def _cell(sizes: dict, region: str, key: str) -> str:
     return f"{value:,}" if value is not None else "-"
 
 
-def render_table(order: list[str], sizes_by_env: dict[str, dict]) -> str:
+def render_table(sizes_by_env: dict[str, dict]) -> str:
     """Side-by-side memory table: one row per teensy_size figure, one column
     per env. An env with no teensy_size output renders as '-' cells."""
-    rows = [[label] + [_cell(sizes_by_env.get(env, {}), region, key)
-                       for env in order]
+    rows = [[label] + [_cell(sizes, region, key) for sizes in sizes_by_env.values()]
             for region, key, label in _ROWS]
-    header = ["Memory (bytes)"] + order
+    header = ["Memory (bytes)", *sizes_by_env]
     widths = [max(len(r[i]) for r in [header] + rows) for i in range(len(header))]
 
     def fmt(cells: list[str]) -> str:
@@ -128,14 +126,14 @@ def main(argv: list[str] | None = None) -> int:
             "teensy_size_trail.py")), "record", "--built", "--tree", build_tree,
             *[f"--env={env}" for env in chunks]])
     try:
-        order, sizes_by_env = collect_sizes(chunks)
+        sizes_by_env = collect_sizes(chunks)
     except teensy_gate.TeensySizeFormatError as exc:
         print(f"error: unparsable teensy_size output ({exc}); table omitted",
               file=sys.stderr)
         return rc
-    if order:
+    if sizes_by_env:
         print()
-        print(render_table(order, sizes_by_env))
+        print(render_table(sizes_by_env))
     return rc
 
 
