@@ -53,7 +53,8 @@ inline void test_tangent_integer_controls() {
       {"project", "project.stereographic.v2"},
       {"sample", "sample.grid.v4"},
       {"colorize", "colorize.generated-palette.v4"}};
-  HS_EXPECT_EQ(effect.set_chain(CHAIN).code, In::ChainStatus::OK);
+  if (!expect_compiled(effect.set_chain(CHAIN)))
+    return;
   for (const char *id : {"field.term-1-l", "field.term-1-m"}) {
     const auto *parameter = hs_test::required_param(effect, id);
     if (!parameter)
@@ -158,7 +159,8 @@ inline void test_symmetric_single_strength() {
       {"project", In::Op::ProjectStereographic::ID},
       {"sample", In::Op::SampleGridV4::ID},
       {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID}};
-  HS_EXPECT_EQ(effect.set_chain(CHAIN).code, In::ChainStatus::OK);
+  if (!expect_compiled(effect.set_chain(CHAIN)))
+    return;
   HS_EXPECT_TRUE(effect.getParameters().find("symmetric.amplitude") == nullptr);
   HS_EXPECT_EQ(effect.updateParameter("symmetric.strength", 4.0f * math::PI_F),
                ParamSetResult::APPLIED);
@@ -332,7 +334,8 @@ inline void test_symmetric_snapshot_clock() {
       {"project", "project.stereographic.v2"},
       {"sample", "sample.grid.v4"},
       {"colorize", "colorize.generated-palette.v4"}};
-  HS_EXPECT_EQ(effect.set_chain(CHAIN).code, In::ChainStatus::OK);
+  if (!expect_compiled(effect.set_chain(CHAIN)))
+    return;
   HS_EXPECT_EQ(effect.updateParameter("symmetric.speed", -0.04f),
                ParamSetResult::APPLIED);
   for (int frame = 0; frame < 7; ++frame)
@@ -650,7 +653,8 @@ inline void test_potential_invariant_drift_clock() {
         {"project", In::Op::ProjectStereographic::ID},
         {"sample", In::Op::SampleGridV4::ID},
         {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID}};
-    HS_EXPECT_EQ(effect.set_chain(CHAIN).code, In::ChainStatus::OK);
+    if (!expect_compiled(effect.set_chain(CHAIN)))
+      return;
     const ShaderChainParameterWrite controls[] = {
         {"field.term-1-type", float(type)},
         {"field.term-1-amplitude", 1.0f},
@@ -693,7 +697,8 @@ inline void test_tangent_dynamic_advisory() {
       {"project", "project.stereographic.v2"},
       {"sample", "sample.grid.v4"},
       {"colorize", "colorize.generated-palette.v4"}};
-  HS_EXPECT_EQ(effect.set_chain(CHAIN).code, In::ChainStatus::OK);
+  if (!expect_compiled(effect.set_chain(CHAIN)))
+    return;
   const std::array replay{
       std::pair<std::string, float>{"field.strength", 0.1f},
       std::pair<std::string, float>{"field.term-1-amplitude", 1.0f},

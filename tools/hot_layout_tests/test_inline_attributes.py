@@ -47,7 +47,7 @@ def inline_conflicts(source: str) -> list[int]:
         tokens = list(re.finditer(
             r"\b(?:(?P<placement>HS_FLASH_INLINE|HS_FLASH_MEMBER|HS_SIZE_FLASH_MEMBER"
             r"|HS_COLD|HS_HOT_FLASH_MEMBER|HS_LATE_FLASH_MEMBER|HS_HOT_ITCM_MEMBER"
-            r"|HS_ITCM_MEMBER|HS_NOINLINE_NOCLONE|FASTRUN|FLASHMEM)"
+            r"|HS_ITCM_MEMBER|HS_NOINLINE_NOCLONE|FASTRUN|FLASHMEM|(?:__)?noinline(?:__)?)"
             r"|(?P<inline>HS_HOT_INLINE|(?:__)?always_inline(?:__)?))\b",
             declaration))
         if {token.lastgroup for token in tokens} == {"placement", "inline"}:
@@ -93,6 +93,9 @@ class InlineAttributeTests(unittest.TestCase):
             "HS_HOT_ITCM_MEMBER HS_HOT_INLINE void f();",
             "HS_ITCM_MEMBER HS_HOT_INLINE void f();",
             "HS_NOINLINE_NOCLONE HS_HOT_INLINE void f();",
+            "HS_HOT_INLINE __attribute__((noinline)) void f();",
+            "[[gnu::noinline]] HS_HOT_INLINE void f();",
+            "__attribute__((__noinline__)) HS_HOT_INLINE void f();",
             "FASTRUN HS_HOT_INLINE void f();",
             "FLASHMEM __attribute__((always_inline)) void f();",
         ):
@@ -135,6 +138,13 @@ class InlineAttributeTests(unittest.TestCase):
             '#if defined(__OPTIMIZE__)\n'
             'HS_HOT_INLINE\n'
             '#endif\n'
+            '#endif\n'
+            'void draw();\n'), [])
+        self.assertEqual(inline_conflicts(
+            '#if defined(__EMSCRIPTEN__)\n'
+            '__attribute__((noinline))\n'
+            '#else\n'
+            '[[gnu::always_inline]]\n'
             '#endif\n'
             'void draw();\n'), [])
 

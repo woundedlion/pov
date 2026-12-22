@@ -26,8 +26,6 @@ inline void test_knotwork_fragment_edits() {
   const FreshGlobals globals;
   auto effect = std::make_unique<FX>();
   effect->init();
-  const char *output =
-      effect->getParameters().find("output") ? "output" : "source.output";
   const auto write = [&](const char *key, float value, bool allowed = true) {
     HS_EXPECT_EQ(effect->updateParameter(key, value),
                  allowed ? ParamSetResult::APPLIED
@@ -40,12 +38,12 @@ inline void test_knotwork_fragment_edits() {
       const bool allowed =
           read == Read::IDENTITY || ((mode == CELL) == (read == Read::DEPTH));
       write("coordinate.read", Read::IDENTITY);
-      write(output, mode);
+      write("output", mode);
       write("coordinate.read", read, allowed);
       write("coordinate.read", Read::IDENTITY);
-      write(output, read == Read::DEPTH ? CELL : RIBBONS);
+      write("output", read == Read::DEPTH ? CELL : RIBBONS);
       write("coordinate.read", read);
-      write(output, mode, allowed);
+      write("output", mode, allowed);
     }
   }
 }

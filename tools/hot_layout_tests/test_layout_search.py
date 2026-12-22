@@ -28,7 +28,7 @@ import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
 import layout_telemetry as telemetry  # noqa: E402
-from test_layout_qualify import write_sweep_dir  # noqa: E402
+from test_layout_qualify import write_capture, write_sweep_dir  # noqa: E402
 
 
 def _pack_thumb16(*halfwords: int) -> bytes:
@@ -310,8 +310,10 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
             first = Path(tmp) / "first.json.gz"
             second = Path(tmp) / "second.json.gz"
             payload = {"frame": 2}
-            at.write_trace_json(first, payload)
-            at.write_trace_json(second, dict(payload))
+            with patch("time.time", return_value=1):
+                at.write_trace_json(first, payload)
+            with patch("time.time", return_value=2):
+                at.write_trace_json(second, dict(payload))
             self.assertEqual(first.read_bytes(), second.read_bytes())
             self.assertEqual(at.read_trace_json(second), payload)
 
@@ -999,8 +1001,6 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def _write_log(self, name: str, hex_sha: str, draw0: int, draw1: int, *, segment: int = 0) -> Path:
-        path = self.root / name
-        code = "a" * 40
         payload = (
             f"profile selected index=0 segment={segment} role=standalone rows=2 rpm=480\n"
             "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
@@ -1009,22 +1009,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             f"ft {draw1} 2\n"
             "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
         )
-        path.write_text(
-            payload
-            + f"profile provenance: source_sha={code}\n"
-            + f"profile provenance: phantasm_hex_sha256={hex_sha}\n"
-            + "profile provenance: port=COM3\n",
-            encoding="utf-8",
-        )
-        path.with_suffix(".run.log").write_text(
-            f"Phantasm firmware {hex_sha} from {code}\n"
-            "device: COM3 serial=SER-1 location=usb\n"
-            f"firmware: firmware.hex sha256={hex_sha}\n"
-            f"{payload}"
-            f"profile_capture: wrote {path.name} ({len(payload.splitlines())} lines)\n",
-            encoding="utf-8",
-        )
-        return path
+        return write_capture(self.root / name, payload, hex_sha256=hex_sha, serial="SER-1")
 
     def replay(self, spec: dict) -> dict:
         replay_in = self.root / "replay.json"
@@ -1157,23 +1142,14 @@ class FlashLayoutCliTests(unittest.TestCase):
         before = shipping.read_bytes()
         dummy_in = self.root / "in.json"
         dummy_in.write_text("{}", encoding="utf-8")
-        self.assertEqual(
-            fl_cli.main(["replay", "--input", str(dummy_in), "--output", str(shipping)]),
-            2,
-        )
-        self.assertEqual(
-            fl_cli.main([
-                "search",
-                "--input",
-                str(dummy_in),
-                "--output-dir",
-                str(self.root / "out"),
-                "--recipe-out",
-                str(shipping),
-            ]),
-            2,
-        )
-        self.assertEqual(shipping.read_bytes(), before)
+        for command, options in (
+            ("replay", ["--output", str(shipping)]),
+            ("search", ["--output-dir", str(self.root / "out"), "--recipe-out", str(shipping)]),
+        ):
+            with self.subTest(command=command), redirect_stderr(io.StringIO()) as stderr:
+                self.assertEqual(fl_cli.main([command, "--input", str(dummy_in), *options]), 2)
+                self.assertIn("refusing to overwrite shipping baseline recipe", stderr.getvalue())
+                self.assertEqual(shipping.read_bytes(), before)
 
     def test_cli_all_eight_subcommands_end_to_end(self) -> None:
         # 1. `trace`

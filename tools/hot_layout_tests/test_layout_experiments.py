@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_experiments as experiments
+from test_layout_qualify import write_capture
 
 
 class Experiments(unittest.TestCase):
@@ -43,14 +44,7 @@ class Experiments(unittest.TestCase):
                    f"build idx={index} build=50 window=60 budget=100 margin=40 us\n"
                    f"ft 50000 2\nft 62501 {frame}\n"
                    f"build idx={1-index} build=30 window=40 budget=100 margin=60 us\n")
-        log.write_text(payload + f"profile provenance: source_sha={code}\n"
-                       f"profile provenance: phantasm_hex_sha256={image}\n"
-                       f"profile provenance: port={port}\n", encoding="utf-8")
-        log.with_suffix(".run.log").write_text(
-            f"Phantasm firmware {image} from {code}\n"
-            f"device: {port} serial={index+1} location=usb\n"
-            f"firmware: firmware.hex sha256={image}\n{payload}"
-            f"profile_capture: wrote {log.name} ({len(payload.splitlines())} lines)\n", encoding="utf-8")
+        write_capture(log, payload, source_sha=code, hex_sha256=image, port=port, serial=str(index + 1))
         return image
 
     def scan(self, *records):

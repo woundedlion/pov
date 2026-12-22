@@ -139,44 +139,6 @@ inline void test_wireframe_reuses_geodesic_cull_span() {
 // Scan::Mesh::draw / SDF::PreparedFace — solid fill: interior lit, tiling has no holes
 // ============================================================================
 
-template <int W, int H>
-inline size_t check_solid_fill_tiles(PolyMesh &poly, Arena &geom,
-                                     Arena &scratch);
-
-/**
- * @brief Verifies the solid fill lights every face interior and tiles the whole
- *        sphere.
- * @details Each of the octahedron's 8 face centroids is lit, the fill covers
- *          far more than the wireframe, and a closed convex solid tiles
- *          every pixel with no holes.
- */
-inline void test_solid_fill_covers_faces_and_tiles_sphere() {
-  constexpr int W = 288, H = 144;
-  configure_arenas_default();
-
-  MeshRasterArenas arenas;
-
-  PolyMesh poly = Solids::Platonic::octahedron(arenas.seed_a, arenas.seed_b);
-
-  // Destroy `wire` before `check_solid_fill_tiles` constructs its Effect.
-  size_t wire_lit;
-  {
-    hs_test::StubEffect wire(W, H);
-    {
-      Canvas c(wire);
-      Pipeline<W, H> pipe;
-      Plot::Mesh::draw<W, H>(pipe, c, poly, white);
-    }
-    wire.advance_display();
-    wire_lit = count_lit_region<W, H>(wire);
-  }
-
-  HS_EXPECT_EQ(poly.face_counts.size(), size_t{8});
-  const size_t fill_lit =
-      check_solid_fill_tiles<W, H>(poly, arenas.geom, arenas.scratch);
-  HS_EXPECT_GT(fill_lit, wire_lit * 4);
-}
-
 /** @brief Near-horizon face interiors survive distance and raster culls. */
 inline void test_wide_face_preserves_near_horizon_interior() {
   constexpr int W = 288, H = 144;
@@ -344,21 +306,6 @@ inline void check_wireframe_pixels_on_edges(PolyMesh &mesh) {
 }
 
 /**
- * @brief Geometric oracle: every lit wireframe pixel lies ON an edge arc.
- * @details Each lit pixel is mapped back to its world direction and must fall
- *          within a few pixels (angular) of the nearest edge's analytic
- *          great-circle arc.
- */
-inline void test_wireframe_pixels_lie_on_edges() {
-  constexpr int W = 288, H = 144;
-  configure_arenas_default();
-
-  MeshRasterArenas arenas;
-  PolyMesh mesh = Solids::Platonic::octahedron(arenas.seed_a, arenas.seed_b);
-  check_wireframe_pixels_on_edges<W, H>(mesh);
-}
-
-/**
  * @brief Asserts a closed convex solid's solid fill lights every face centroid
  *        and tiles the whole sphere with no holes, for any mesh.
  * @tparam W Canvas width in pixels.
@@ -366,11 +313,10 @@ inline void test_wireframe_pixels_lie_on_edges() {
  * @param poly Closed convex mesh to compile and fill.
  * @param geom Arena backing the compiled MeshState.
  * @param scratch Arena for the solid scan path.
- * @return Number of lit pixels.
  */
 template <int W, int H>
-inline size_t check_solid_fill_tiles(PolyMesh &poly, Arena &geom,
-                                     Arena &scratch) {
+inline void check_solid_fill_tiles(PolyMesh &poly, Arena &geom,
+                                   Arena &scratch) {
   configure_arenas_default();
   MeshState mesh;
   MeshOps::compile(poly, mesh, geom, scratch_arena_a);
@@ -394,7 +340,6 @@ inline size_t check_solid_fill_tiles(PolyMesh &poly, Arena &geom,
   const size_t TOTAL = static_cast<size_t>(W) * H;
   const size_t fill_lit = count_lit_region<W, H>(fx);
   HS_EXPECT_EQ(fill_lit, TOTAL);
-  return fill_lit;
 }
 
 /** @brief A solid's wireframe follows its edges and its fill covers the sphere.
@@ -1299,11 +1244,11 @@ inline int run_mesh_raster_tests() {
   HS_RUN(test_face_cap_zero_vertex);
   HS_RUN(test_face_bounds_pose_with_clip);
   HS_RUN(test_empty_and_single_face_meshes);
-  HS_RUN(test_wireframe_pixels_lie_on_edges);
   HS_RUN(test_wireframe_reuses_geodesic_cull_span);
-  HS_RUN(test_solid_fill_covers_faces_and_tiles_sphere);
   HS_RUN(test_wide_face_preserves_near_horizon_interior);
   HS_RUN(test_face_shader_setup_matches_face_index);
+  HS_RUN(test_solid_wireframe_and_fill, "octahedron",
+         Solids::Platonic::octahedron);
   HS_RUN(test_solid_wireframe_and_fill, "cube", Solids::Platonic::cube);
   HS_RUN(test_solid_wireframe_and_fill, "dodecahedron",
          Solids::Platonic::dodecahedron);

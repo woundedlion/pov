@@ -1246,9 +1246,7 @@ inline void test_shader_chain_spherical_source_pipeline() {
       {"source", In::Op::SampleSphericalCells::ID},
       {"cutout", In::Op::CoverageValueCutout::ID},
       {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID}};
-  const auto result = program.compile(CHAIN);
-  HS_EXPECT_EQ(result.code, In::ChainStatus::OK);
-  if (result.code != In::ChainStatus::OK)
+  if (!expect_compiled(program.compile(CHAIN)))
     return;
   auto &params = param_as<In::Op::SampleSphericalCells::Params>(program, 0);
   params.layout = static_cast<uint8_t>(Pattern::SphereCellLayout::OCTAHEDRON);
@@ -1287,9 +1285,7 @@ inline void test_shader_chain_spherical_noise_lifecycle() {
   const In::ChainEntryRequest CHAIN[] = {
       {"source", Model::ID},
       {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID}};
-  auto result = program.compile(CHAIN);
-  HS_EXPECT_EQ(result.code, In::ChainStatus::OK);
-  if (result.code != In::ChainStatus::OK)
+  if (!expect_compiled(program.compile(CHAIN)))
     return;
   param_as<Model::Params>(program, 0).noise_time_rate = 1.0f / 128.0f;
   for (int frame = 0; frame < 3; ++frame)
@@ -1314,18 +1310,14 @@ inline void test_shader_chain_spherical_noise_lifecycle() {
       {"camera", "sphere.rotate.v2"},
       {"source", Model::ID},
       {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID}};
-  result = program.compile(EDITED);
-  HS_EXPECT_EQ(result.code, In::ChainStatus::OK);
-  if (result.code != In::ChainStatus::OK)
+  if (!expect_compiled(program.compile(EDITED)))
     return;
   HS_EXPECT_EQ(state_as<Model::State>(program, 1).phase, 3.0f / 128.0f);
   HS_EXPECT_EQ(state_as<Model::State>(program, 1).noise_seed, seed);
   const In::ChainEntryRequest RENAMED[] = {
       {"other", Model::ID},
       {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID}};
-  result = program.compile(RENAMED);
-  HS_EXPECT_EQ(result.code, In::ChainStatus::OK);
-  if (result.code != In::ChainStatus::OK)
+  if (!expect_compiled(program.compile(RENAMED)))
     return;
   HS_EXPECT_EQ(state_as<Model::State>(program, 0).phase, 0.0f);
   HS_EXPECT_TRUE(state_as<Model::State>(program, 0).noise_seed != seed);

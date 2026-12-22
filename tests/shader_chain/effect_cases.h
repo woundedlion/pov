@@ -39,9 +39,7 @@ inline void test_shader_chain_late_fragment_cache_binding() {
   HS_EXPECT_TRUE(program.history_continuous());
 
   const auto metrics = [&] {
-    const auto *block = program.prepared_block(0) - sizeof(In::FragmentBinding);
-    return std::launder(reinterpret_cast<const In::FragmentBinding *>(block))
-        ->metrics;
+    return In::fragment_binding(program.prepared_block(0)).metrics;
   };
   program.prepare_column(ctx, ctx, 0.0f);
   const void *previous = metrics();

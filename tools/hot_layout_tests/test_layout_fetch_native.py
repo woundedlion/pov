@@ -23,8 +23,7 @@ def replay(runs, sites=(), bases=(0x1000, 0x2000, 0x3000), **kwargs):
     )
 
 
-@unittest.skipUnless(native.enabled() and hasattr(native._backend(), "layout_fetch_v1"),
-                     "build HS_LAYOUT_NATIVE with ordered fetch support")
+@unittest.skipUnless(native.enabled(), "requires HS_LAYOUT_NATIVE")
 class OrderedFetch(unittest.TestCase):
     def test_pending_forward_fill_hides_work(self):
         runs = [[0, 0, 64, 1]]

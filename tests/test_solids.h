@@ -293,6 +293,26 @@ inline void test_euler_platonic_solids() {
   }
 }
 
+/** @brief Catalan faces and vertices are dual to their Archimedean counterparts. */
+inline void test_catalan_duality() {
+  const auto catalan = Solids::Collections::get_catalan_solids();
+  const auto archimedean = Solids::Collections::get_archimedean_solids();
+  HS_EXPECT_SIZE_OR_RETURN(catalan, archimedean.size());
+  for (size_t i = 0; i < catalan.size(); ++i) {
+    HS_CONTEXT(catalan[i].name);
+    Arena a(solids_geom_a, sizeof(solids_geom_a));
+    Arena b(solids_geom_b, sizeof(solids_geom_b));
+    Arena scratch_a(solids_scratch_a, sizeof(solids_scratch_a));
+    Arena scratch_b(solids_scratch_b, sizeof(solids_scratch_b));
+    const PolyMesh dual = catalan[i].generate(a, scratch_a);
+    const PolyMesh primal = archimedean[i].generate(b, scratch_b);
+    HS_EXPECT_EQ(conway_tests::face_type_histogram(dual),
+                 conway_tests::vertex_degree_histogram(primal));
+    HS_EXPECT_EQ(conway_tests::vertex_degree_histogram(dual),
+                 conway_tests::face_type_histogram(primal));
+  }
+}
+
 /** @brief Registry meshes are closed and spherical, with bounded Islamic edge ratios. */
 inline void test_registry_mesh_invariants() {
   const size_t first_islamic = islamic_base();
@@ -614,6 +634,7 @@ inline int run_solids_tests() {
   HS_RUN(test_build_vertex_directions);
   HS_RUN(test_registry_global_index_layout);
 
+  HS_RUN(test_catalan_duality);
   HS_RUN(test_registry_mesh_invariants);
   HS_RUN(test_registry_corner_angles_match_reference);
 

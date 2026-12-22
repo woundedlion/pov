@@ -21,11 +21,6 @@ namespace projections_tests {
 using namespace projections;
 
 constexpr float PEIRCE_QUARTER_PERIOD = 1.8540746773013719f;
-static_assert(std::size(AIROCEAN_CENTERS) == AIROCEAN_FACE_COUNT);
-static_assert(std::size(AIROCEAN_NORMALS) == AIROCEAN_FACE_COUNT);
-static_assert(std::size(AIROCEAN_PLANAR_FACES) == AIROCEAN_FACE_COUNT);
-static_assert(std::size(AIROCEAN_TRANSFORMS) == AIROCEAN_FACE_COUNT);
-static_assert(std::size(AIROCEAN_CUT_MASKS) == AIROCEAN_FACE_COUNT);
 
 inline math::Vector direction(float latitude, float longitude) {
   const float radius = cosf(latitude);

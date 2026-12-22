@@ -253,7 +253,6 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(chosen[1]["operator"], "paired")
             compose.side_effect = ValueError("overlap")
             self.assertEqual(scout()[0], pool)
-        args.max_effects = 1
         pool[1]["effects"].append("F")
         with patch.object(portfolio, "_sample_gains", side_effect=sample_gain):
             self.assertEqual(scout()[1]["pairs"], 0)

@@ -134,8 +134,7 @@ def reference(events, config):
     return layout_native.BranchStats(*counts)
 
 
-@unittest.skipUnless(layout_native.enabled() and hasattr(layout_native._backend(), "layout_predict_v1"),
-                     "requires the branch-enabled native library")
+@unittest.skipUnless(layout_native.enabled(), "requires HS_LAYOUT_NATIVE")
 class BranchReplay(unittest.TestCase):
     def test_randomized_parity(self):
         rng = random.Random(93)

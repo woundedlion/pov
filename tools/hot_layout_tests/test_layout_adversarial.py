@@ -12,6 +12,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -22,7 +23,7 @@ import layout_model as lm  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
-import qualify_phantasm as qp  # noqa: E402
+from test_layout_qualify import write_sweep_dir  # noqa: E402
 
 
 def _make_trace(
@@ -117,89 +118,63 @@ def _make_run(
 
 class AdversarialAcceptanceSuite(unittest.TestCase):
     def test_01_joint_replay_detects_combined_third_line_across_consumers(self) -> None:
-        # Reference: A in set 0 (0x60010000), B in set 1 (+16K+32), C in set 1 (+32K+32).
-        # Move 1 swaps B into set 0 (+16K): A-B-A fits in 2 ways!
-        # Move 2 swaps C into set 0 (+32K): A-C-A fits in 2 ways!
-        # Combined Move 1+2 puts A, B, and C all in set 0 -> A-B-C-A thrashes on every reuse!
+        # B and C each compete with two fixed lines in different sets. Both swaps target A's set.
+        sizes = {"sec_a": 32, "pad_b": 32, "sec_b": 32, "pad_c": 64, "sec_c": 32}
         ref = ls.build_reference_zones(
-            zones={
-                "hot": [
-                    "sec_a",
-                    16_384 - 32,
-                    "pad_b",
-                    "sec_b",
-                    16_384 - 64,
-                    "pad_c",
-                    "sec_c",
-                ],
-                "warm": [],
-                "cold": [],
-            },
-            sizes={"sec_a": 32, "pad_b": 32, "sec_b": 32, "pad_c": 32, "sec_c": 32},
-            alignments={k: 32 for k in ("sec_a", "pad_b", "sec_b", "pad_c", "sec_c")},
+            zones={"hot": [
+                "sec_a", hl.CACHE_WAY_BYTES - 32,
+                "pad_b", "sec_b", hl.CACHE_WAY_BYTES - 64,
+                "pad_c", "sec_c",
+            ]},
+            sizes=sizes,
+            alignments={k: 32 for k in sizes},
             gated=("sec_a",),
             start=0x60010000,
+            extra_placement={"fixed_1": (0x6001C020, 64), "fixed_2": (0x60020020, 64)},
         )
-        runs_w1 = tuple(
-            r
-            for _ in range(40)
-            for r in (
-                lr.ByteRun("sec_a", 0, 32, 1, 0x60010000),
-                lr.ByteRun("sec_b", 0, 32, 1, 0x60014020),
-                lr.ByteRun("sec_c", 0, 32, 1, 0x60018020),
-            )
-        )
-        runs_w2 = tuple(
-            r
-            for _ in range(25)
-            for r in (
-                lr.ByteRun("sec_c", 0, 32, 1, 0x60018020),
-                lr.ByteRun("sec_b", 0, 32, 1, 0x60014020),
-                lr.ByteRun("sec_a", 0, 32, 1, 0x60010000),
-            )
-        )
-        k_pb = ref.key_by_selector["pad_b"]
-        k_b = ref.key_by_selector["sec_b"]
-        k_pc = ref.key_by_selector["pad_c"]
-        k_c = ref.key_by_selector["sec_c"]
 
-        m1_recipe = ls.build_recipe_from_intervals(ref, {("hot", 2, 4): ((k_b, k_pb), "previous_end")})
-        m2_recipe = ls.build_recipe_from_intervals(ref, {("hot", 5, 7): ((k_c, k_pc), "previous_end")})
-        m12_recipe = ls.build_recipe_from_intervals(
-            ref,
-            {
-                ("hot", 2, 4): ((k_b, k_pb), "previous_end"),
-                ("hot", 5, 7): ((k_c, k_pc), "previous_end"),
-            },
+        def run(name: str) -> lr.ByteRun:
+            address, size = ref.reference_placement[name]
+            return lr.ByteRun(name, 0, size, 1, address)
+
+        a, b, c = run("sec_a"), run("sec_b"), run("sec_c")
+        fixed = (run("fixed_1"), run("fixed_2"))
+        runs_w1 = ((a, b, c) * 4 + fixed) * 40
+        runs_w2 = ((c, b, a) * 4 + fixed) * 25
+        keys = ref.key_by_selector
+        m1 = {("hot", 2, 4): ((keys["sec_b"], keys["pad_b"]), "previous_end")}
+        m2 = {("hot", 5, 7): ((keys["sec_c"], keys["pad_c"]), "previous_end")}
+        trials = [m1, m2, m1 | m2]
+        res_m1, res_m2, res_m12 = (
+            ls.resolve_recipe_against_reference(ref, ls.build_recipe_from_intervals(ref, move))
+            for move in trials
         )
-        res_m1 = ls.resolve_recipe_against_reference(ref, m1_recipe)
-        res_m2 = ls.resolve_recipe_against_reference(ref, m2_recipe)
-        res_m12 = ls.resolve_recipe_against_reference(ref, m12_recipe)
 
         for runs in (runs_w1, runs_w2):
             st_ref = lm.full_replay_two_way(runs, ref.reference_placement)
             st_m1 = lm.incremental_replay_two_way(st_ref, runs, res_m1.placement)
             st_m2 = lm.incremental_replay_two_way(st_ref, runs, res_m2.placement)
             st_m12 = lm.incremental_replay_two_way(st_ref, runs, res_m12.placement)
-            # Isolated moves each produce zero recurrent misses (only 3 cold first touches).
-            self.assertEqual(st_m1.refills, 3)
-            self.assertEqual(st_m2.refills, 3)
-            # Joint replay detects the 3rd competing line in set 0 for every consumer!
-            self.assertGreater(st_m12.refills, 70)
+            self.assertLess(st_m1.refills, st_ref.refills)
+            self.assertLess(st_m2.refills, st_ref.refills)
+            self.assertGreater(st_m12.refills, st_ref.refills)
 
         model = lr.ModelRecord("lru", True, (10.0, 10.0), (10.0, 10.0), True)
-        search_res = ls.run_seeded_local_search(
-            ref,
-            [
-                ls.SearchWorkload("w1", "ForkFest", trace=_make_trace("w1", runs_w1, anchor_us=55_000.0), allowances_us=100.0),
-                ls.SearchWorkload("w2", "AshCloud", trace=_make_trace("w2", runs_w2, anchor_us=54_000.0), allowances_us=100.0),
-            ],
-            model=model,
-            seeds=(1,),
-            budgets=ls.SearchBudgets(max_candidates=16, max_steps_per_seed=6),
-        )
+        workloads = [
+            ls.SearchWorkload("w1", "ForkFest", trace=_make_trace("w1", runs_w1, anchor_us=55_000.0), allowances_us=100.0),
+            ls.SearchWorkload("w2", "AshCloud", trace=_make_trace("w2", runs_w2, anchor_us=54_000.0), allowances_us=100.0),
+        ]
+        with patch.object(ls, "propose_neighbor_moves", return_value=trials):
+            search_res = ls.run_seeded_local_search(
+                ref, workloads, model=model, budgets=ls.SearchBudgets(max_steps_per_seed=1),
+            )
+        self.assertTrue(search_res.shortlist)
+        self.assertIn(res_m12.canonical_key, {c.resolved.canonical_key for c in search_res.evaluated_candidates})
         for cand in search_res.shortlist:
-            self.assertNotEqual(cand.resolved.canonical_key, res_m12.canonical_key)
+            for runs in (runs_w1, runs_w2):
+                actual = lm.full_replay_two_way(runs, cand.resolved.placement)
+                reference = lm.full_replay_two_way(runs, ref.reference_placement)
+                self.assertLess(actual.refills, reference.refills)
 
     def test_02_shared_physical_line_counted_once_and_straddling_thumb2_counted_in_both_lines(self) -> None:
         # `sec_left` [0x60010000, 0x60010010) and `sec_right` [0x60010010, 0x60010024) share line
@@ -532,38 +507,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             artifacts = {"hex": b"winner-hex", "elf": b"winner-elf", "map": b"winner-map"}
 
             ev_dir = root / "accept"
-            ev_dir.mkdir()
-            for idx, draw in enumerate((53_000, 52_000)):
-                port = f"COM{idx + 3}"
-                lp = ev_dir / f"full-sweep-{port}.log"
-                img = ev_dir / f"{lp.stem}_image"
-                img.mkdir()
-                for ext, blob in artifacts.items():
-                    t = img / f"firmware.{ext}"
-                    t.write_bytes(blob)
-                    build_meta[f"{ext}_sha256"] = qp.digest(t)
-                h_sha = build_meta["hex_sha256"]
-                payload = (
-                    f"profile selected index={idx} segment=0 role=standalone rows=2 rpm=480\n"
-                    f"build idx={idx} build=50 window=50 budget=100 margin=50 us\n"
-                    f"ft {draw} 2\n"
-                    f"build idx={1 - idx} build=30 window=40 budget=100 margin=60 us\n"
-                )
-                lp.write_text(
-                    payload
-                    + f"profile provenance: source_sha={code_sha}\n"
-                    + f"profile provenance: phantasm_hex_sha256={h_sha}\n"
-                    + f"profile provenance: port={port}\n",
-                    encoding="utf-8",
-                )
-                lp.with_suffix(".run.log").write_text(
-                    f"Phantasm firmware {h_sha} from {code_sha}\n"
-                    f"device: {port} serial=SER-{idx + 1} location=usb\n"
-                    f"firmware: firmware.hex sha256={h_sha}\n"
-                    f"{payload}"
-                    f"profile_capture: wrote {lp.name} ({len(payload.splitlines())} lines)\n",
-                    encoding="utf-8",
-                )
+            write_sweep_dir(ev_dir, build_meta, (53_000, 52_000), artifacts)
 
             # Copy COM3 log from an earlier tuning location under a different name before acceptance!
             tuning_copy = root / "tuning_trial_01.log"

@@ -15,6 +15,7 @@
 #include <cmath>
 #include <algorithm>
 #include <numbers>
+#include <string_view>
 
 namespace hs_test::conway_morph_tests {
 

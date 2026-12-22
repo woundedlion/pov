@@ -57,22 +57,14 @@ inline float classifier_angle_deg(const PolyMesh &m, const uint16_t *idx,
 
 /**
  * @brief Builds a PolyMesh from a Solids::* descriptor into the given arena.
- * @tparam Solid Solids::* descriptor type providing NUM_VERTS, NUM_FACES,
- *               vertices, face_counts, and faces.
+ * @tparam Solid Solids::* descriptor type providing vertices,
+ *               face_counts, and faces.
  * @param mesh Destination mesh; its vertex/face arrays are bound and filled.
  * @param arena Arena from which the mesh arrays are allocated.
  */
 template <typename Solid>
 inline void build_solid(PolyMesh &mesh, Arena &arena) {
-  mesh.vertices.bind(arena, Solid::NUM_VERTS);
-  mesh.face_counts.bind(arena, Solid::NUM_FACES);
-  mesh.faces.bind(arena, Solid::faces.size());
-  for (const auto &v : Solid::vertices)
-    mesh.vertices.push_back(v);
-  for (auto fc : Solid::face_counts)
-    mesh.face_counts.push_back(fc);
-  for (auto fi : Solid::faces)
-    mesh.faces.push_back(static_cast<uint16_t>(fi));
+  mesh = Solids::to_polymesh<Solid>(arena);
 }
 
 /**
@@ -100,11 +92,9 @@ inline constexpr Solids::OpStep
         {Solids::Op::HANKIN, 54.0f * Solids::IslamicStarPatterns::D2R},
         {Solids::Op::NEEDLE}};
 inline constexpr Solids::Recipe
-    TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_RECIPE = {
-        Solids::SEED_TRUNCATED_ICOSAHEDRON,
-        TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_STEPS,
-        static_cast<uint8_t>(
-            std::size(TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_STEPS))};
+    TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_RECIPE =
+        Solids::make_recipe(Solids::SEED_TRUNCATED_ICOSAHEDRON,
+                            TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_STEPS);
 
 /**
  * @brief Adapts the plain dodecahedron to the seed function-pointer signature

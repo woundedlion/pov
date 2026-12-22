@@ -38,7 +38,7 @@ static_assert(hs_test::PRODUCTION_RENDER_CAPABILITIES,
 namespace {
 constexpr int W = 288, H = 144;
 constexpr int FRAMES = 60, WARM = 10;
-/** @brief Scratch capacity covering uncached feedback under a column clip. */
+/** @brief Scratch capacity for uncached feedback. */
 constexpr size_t BENCH_SCRATCH_BYTES = 64 * 1024;
 
 /** @brief Frames run before timing an effect. */
@@ -68,7 +68,8 @@ double bench(const char *name, bool temporal = true, bool clipped = false) {
   hs_test::pin_frame_clock(0);
   Effect effect;
   effect.init();
-  if (clipped)
+  if (clipped && pov::segment_clip_applies(effect.needs_full_frame(),
+                                           effect.persists_pixels()))
     apply_segment_clip(effect);
   for (int i = 0; i < WARM_FRAMES<Effect>; ++i) {
     hs_test::pin_frame_clock(i);

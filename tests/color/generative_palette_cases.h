@@ -744,21 +744,29 @@ inline void test_generative_palette_morph_policy_contracts() {
   HS_EXPECT_EQ(keys.palette_headroom(), policy.palette_headroom());
 }
 
-/** @brief Snapshot interpolation reproduces endpoint palettes. */
+/** @brief Snapshot interpolation crosses the hue seam by the short arc. */
 inline void test_generative_palette_snapshot_lerp() {
   GenerativePalette from(PaletteRecipes::balanced_analogous(0.0f));
-  const GenerativePalette to(PaletteRecipes::balanced_analogous(0.75f));
+  auto recipe = PaletteRecipes::balanced_analogous(0.75f);
+  recipe.lightness.center = 0.4f;
+  recipe.chroma.axis.center = 0.8f;
+  const GenerativePalette to(recipe);
   const auto first = from.snapshot();
   const auto last = to.snapshot();
 
   from.morph_snapshots(first, last, 0.5f);
   const auto middle = from.snapshot();
-  const auto first_key = GenerativePalette::snapshot_key(first, 0);
-  const auto last_key = GenerativePalette::snapshot_key(last, 0);
-  const auto middle_key = GenerativePalette::snapshot_key(middle, 0);
-  HS_EXPECT_NEAR(middle_key.L, 0.5f * (first_key.L + last_key.L), 3e-4f);
-  HS_EXPECT_NEAR(middle_key.chroma, 0.5f * (first_key.chroma + last_key.chroma),
-                 3e-4f);
+  HS_EXPECT_EQ(middle.key_count, 3);
+  for (int i = 0; i < middle.key_count; ++i) {
+    HS_CONTEXT("key", i);
+    const auto a = GenerativePalette::snapshot_key(first, i);
+    const auto b = GenerativePalette::snapshot_key(last, i);
+    const auto key = GenerativePalette::snapshot_key(middle, i);
+    HS_EXPECT_NEAR(key.L, 0.5f * (a.L + b.L), 3e-4f);
+    HS_EXPECT_NEAR(key.chroma, 0.5f * (a.chroma + b.chroma), 3e-4f);
+    const float hue = a.h + 0.5f * wrap_hue_delta(b.h - a.h);
+    HS_EXPECT_NEAR(wrap_hue_delta(key.h - hue), 0.0f, 1e-4f);
+  }
 
   from.morph_snapshots(first, last, 1.0f);
   const GenerativePalette::Snapshot target = from.snapshot();

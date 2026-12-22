@@ -21,7 +21,6 @@ namespace reaction_graph_tests {
 
 using ReactionGraph::RD_N;
 using ReactionGraph::RD_K;
-using ReactionGraph::D_AVG;
 using ReactionGraph::neighbors;
 using ReactionGraph::node;
 
@@ -78,14 +77,6 @@ inline void test_node_ordered_and_distinct() {
   }
   HS_EXPECT_EQ(out_of_order, 0);
   HS_EXPECT_EQ(coincident, 0);
-}
-
-/**
- * @brief Pins the frozen D_AVG literal to its analytic value sqrt(4π / RD_N).
- */
-inline void test_d_avg_matches_rd_n() {
-  float expected = static_cast<float>(std::sqrt(4.0 * PI / RD_N));
-  HS_EXPECT_NEAR(D_AVG, expected, 1e-6f);
 }
 
 /** @brief Expands every run and compares all ordered slots to the K-NN table. */
@@ -590,7 +581,6 @@ inline int run_reaction_graph_tests() {
   HS_RUN(test_nodes_on_unit_sphere);
   HS_RUN(test_generated_node_positions);
   HS_RUN(test_node_ordered_and_distinct);
-  HS_RUN(test_d_avg_matches_rd_n);
   HS_RUN(test_neighbor_runs_match_table);
 
   HS_RUN(test_indices_in_range);

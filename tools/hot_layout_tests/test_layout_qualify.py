@@ -93,6 +93,41 @@ def make_run(
     )
 
 
+def write_capture(
+    path: Path,
+    payload: str,
+    *,
+    source_sha: str = "a" * 40,
+    hex_sha256: str = "b" * 64,
+    port: str = "COM3",
+    serial: str = "SER-3",
+    with_receipt: bool = True,
+    crlf: bool = False,
+    extra_provenance: str = "",
+) -> Path:
+    """Write a serial capture with provenance and an optional upload receipt."""
+    full_text = (
+        payload
+        + f"profile provenance: source_sha={source_sha}\n"
+        + f"profile provenance: phantasm_hex_sha256={hex_sha256}\n"
+        + f"profile provenance: port={port}\n"
+        + extra_provenance
+    )
+    if crlf:
+        full_text = full_text.replace("\n", "\r\n")
+    path.write_bytes(full_text.encode("utf-8"))
+    if with_receipt:
+        receipt = (
+            f"Phantasm firmware {hex_sha256} from {source_sha}\n"
+            f"device: {port} serial={serial} location=usb\n"
+            f"firmware: firmware.hex sha256={hex_sha256}\n"
+            f"{payload}"
+            f"profile_capture: wrote {path.name} ({len(payload.splitlines())} lines)\n"
+        )
+        path.with_suffix(".run.log").write_text(receipt, encoding="utf-8", newline="\n")
+    return path
+
+
 def write_sweep_dir(
     directory: Path,
     build_meta: dict[str, str],
@@ -131,23 +166,9 @@ def write_sweep_dir(
             f"budget=100 margin={100 - next_window_us} us\n"
         )
         capture_id = "" if tag is None else f"profile provenance: capture_id={tag}-{port}\n"
-        log_path.write_text(
-            payload
-            + f"profile provenance: source_sha={code}\n"
-            + f"profile provenance: phantasm_hex_sha256={hex_sha}\n"
-            + f"profile provenance: port={port}\n"
-            + capture_id,
-            encoding="utf-8",
-            newline="\n",
-        )
-        log_path.with_suffix(".run.log").write_text(
-            f"Phantasm firmware {hex_sha} from {code}\n"
-            f"device: {port} serial={serial_prefix}{index + 1} location=usb\n"
-            f"firmware: firmware.hex sha256={hex_sha}\n"
-            f"{payload}"
-            f"profile_capture: wrote {log_path.name} ({len(payload.splitlines())} lines)\n",
-            encoding="utf-8",
-            newline="\n",
+        write_capture(
+            log_path, payload, source_sha=code, hex_sha256=hex_sha, port=port,
+            serial=f"{serial_prefix}{index + 1}", extra_provenance=capture_id,
         )
         logs.append(log_path)
     return logs
@@ -159,41 +180,6 @@ class CaptureParsingAndIntervalTests(unittest.TestCase):
         self.addCleanup(fixture.cleanup)
         self.root = Path(fixture.name)
 
-    def write_capture(
-        self,
-        name: str,
-        payload: str,
-        *,
-        source_sha: str = "a" * 40,
-        hex_sha256: str = "b" * 64,
-        port: str = "COM3",
-        serial: str = "SER-3",
-        with_receipt: bool = True,
-        crlf: bool = False,
-        extra_provenance: str = "",
-    ) -> Path:
-        path = self.root / name
-        full_text = (
-            payload
-            + f"profile provenance: source_sha={source_sha}\n"
-            + f"profile provenance: phantasm_hex_sha256={hex_sha256}\n"
-            + f"profile provenance: port={port}\n"
-            + extra_provenance
-        )
-        if crlf:
-            full_text = full_text.replace("\n", "\r\n")
-        path.write_bytes(full_text.encode("utf-8"))
-        if with_receipt:
-            receipt = (
-                f"Phantasm firmware {hex_sha256} from {source_sha}\n"
-                f"device: {port} serial={serial} location=usb\n"
-                f"firmware: firmware.hex sha256={hex_sha256}\n"
-                f"{payload}"
-                f"profile_capture: wrote {path.name} ({len(payload.splitlines())} lines)\n"
-            )
-            path.with_suffix(".run.log").write_text(receipt, encoding="utf-8")
-        return path
-
     def test_raw_payload_digest_ignores_crlf_and_provenance_edits(self) -> None:
         payload = (
             "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
@@ -201,9 +187,9 @@ class CaptureParsingAndIntervalTests(unittest.TestCase):
             "ft 45000 2\n"
             "build idx=1 build=30 window=40 budget=100 margin=60 us\n"
         )
-        first = self.write_capture("first.log", payload, port="COM3", with_receipt=False)
-        second = self.write_capture(
-            "copied.log",
+        first = write_capture(self.root / "first.log", payload, port="COM3", with_receipt=False)
+        second = write_capture(
+            self.root / "copied.log",
             payload,
             port="COM4",
             with_receipt=False,
@@ -230,7 +216,7 @@ class CaptureParsingAndIntervalTests(unittest.TestCase):
             "ft 41000 2\n"
             "build idx=1 build=100 window=150 budget=1000 margin=850 us\n"
         )
-        path = self.write_capture("sweep.log", payload, serial="TEENSY-A")
+        path = write_capture(self.root / "sweep.log", payload, serial="TEENSY-A")
         run = lq.parse_hardware_capture(path, roster, seed=7, run_order=3)
         self.assertEqual(run.board_serial, "TEENSY-A")
         self.assertEqual(run.port, "COM3")
@@ -259,8 +245,8 @@ class CaptureParsingAndIntervalTests(unittest.TestCase):
             "ft 45500 4\n"
             "build idx=1 build=30 window=40 budget=100 margin=60 us\n"
         )
-        bad_unclosed = self.write_capture("unclosed.log", unclosed, with_receipt=False)
-        bad_gapped = self.write_capture("gapped.log", gapped, with_receipt=False)
+        bad_unclosed = write_capture(self.root / "unclosed.log", unclosed, with_receipt=False)
+        bad_gapped = write_capture(self.root / "gapped.log", gapped, with_receipt=False)
         with self.assertRaisesRegex(ValueError, "no completed show slots"):
             lq.parse_hardware_capture(bad_unclosed, ["A", "B"])
         with self.assertRaisesRegex(ValueError, "missing live frame"):

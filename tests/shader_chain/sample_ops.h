@@ -1010,13 +1010,27 @@ inline void test_shader_chain_planar_matches_single_kind_sources() {
                {"sample", Planar::ID, In::instance_hash("sample", Planar::ID)});
   const In::FrameContext ctx;
   planar.grid.pattern_freq = 3.0f;
+  planar.grid.speed = .125f;
+  planar.grid.complexity = .5f;
   planar.twin_wave.speed = .25f;
+  planar.twin_wave.secondary_rate = .75f;
+  planar.twin_wave.angle_rate = .025f;
   planar.bands.angle = .75f;
   planar.spiral.coordinate_system = 1;
   planar.noise.noise_time_rate = .025f;
   planar.noise.noise_contrast = .4f;
-  for (int frame = 0; frame < 5; ++frame)
+
+  Op::GridSampleParams grid;
+  static_cast<PB::Source::GridSourceParams &>(grid) = planar.grid;
+  Op::TwinWaveSampleParams twin_wave;
+  static_cast<PB::Source::AuthoredTwinWaveSourceParams &>(twin_wave) =
+      planar.twin_wave;
+  Op::SourceClockState single_grid, single_twin_wave;
+  for (int frame = 0; frame < 5; ++frame) {
     Planar::advance(state, planar);
+    Op::SampleGridV4::advance(single_grid, grid);
+    Op::SampleTwinWaveV3::advance(single_twin_wave, twin_wave);
+  }
 
   const auto compare =
       [&]<typename Single>(Kind kind, const typename Single::Params &p,
@@ -1038,14 +1052,9 @@ inline void test_shader_chain_planar_matches_single_kind_sources() {
           HS_EXPECT_EQ(actual.path_length, expected.path_length);
         }
       };
-  Op::GridSampleParams grid;
-  static_cast<PB::Source::GridSourceParams &>(grid) = planar.grid;
-  compare.template operator()<Op::SampleGridV4>(Kind::GRID, grid, state.grid);
-  Op::TwinWaveSampleParams twin_wave;
-  static_cast<PB::Source::AuthoredTwinWaveSourceParams &>(twin_wave) =
-      planar.twin_wave;
+  compare.template operator()<Op::SampleGridV4>(Kind::GRID, grid, single_grid);
   compare.template operator()<Op::SampleTwinWaveV3>(Kind::TWIN_WAVE, twin_wave,
-                                                    state.twin_wave);
+                                                    single_twin_wave);
   Op::BandsSampleParams bands;
   static_cast<PB::Source::BandsSourceParams &>(bands) = planar.bands;
   compare.template operator()<Op::SampleBands>(Kind::BANDS, bands, {});

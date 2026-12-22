@@ -12,6 +12,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_calibration as lc
 from layout_records import ModelRecord
+from test_layout_qualify import write_capture
 
 
 class CalibrationTests(unittest.TestCase):
@@ -58,15 +59,8 @@ class CalibrationTests(unittest.TestCase):
                     f"ft {duration} 2\nft 56000 3\n"
                     "build idx=0 build=50 window=100 budget=500 margin=400 us\n"
                 )
-                source = self.plan["source_sha"]
-                path.write_text(payload + f"profile provenance: source_sha={source}\n"
-                                f"profile provenance: phantasm_hex_sha256={image}\n", encoding="utf-8")
-                path.with_suffix(".run.log").write_text(
-                    f"Phantasm firmware {image} from {source}\n"
-                    f"device: COM1 serial={board} location=usb\n"
-                    f"firmware: x.hex sha256={image}\n{payload}"
-                    f"profile_capture: wrote {path.name} ({len(payload.splitlines())} lines)\n",
-                    encoding="utf-8")
+                write_capture(path, payload, source_sha=self.plan["source_sha"], hex_sha256=image,
+                              port="COM1", serial=board)
                 cert = self.cert.copy()
                 rows.append(dict(log=path.name, f_cpu_hz=600000000, certificates={"Second": {"2": cert}}))
         evidence = dict(manifest_sha256=manifest["manifest_sha256"], captures=rows,

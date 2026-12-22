@@ -1233,6 +1233,24 @@ inline void test_shader_chain_knotwork_curve_turns() {
   }
 }
 
+/** @brief Samples a bowed strand span independently of the hit test.
+ * @param start,end Unit endpoint rays.
+ * @param bends Quantized strand slopes.
+ * @param i Span index.
+ * @param segments Strand span count.
+ * @param t Fraction along the span.
+ * @return Unit ray on the bowed span. */
+inline math::Vector
+knotwork_bend_ray(math::Vector start, math::Vector end,
+                  const Pattern::knotwork_detail::RibbonBends &bends, int i,
+                  int segments, float t) {
+  const float u = 1.0f - t;
+  const float taper = i == 0 ? t : i == segments - 1 ? u : 1.0f;
+  const float bow = u * t * (u * bends.slope(i) + t * bends.slope(i + 1)) /
+                    Pattern::knotwork_detail::RibbonBends::SLOPE_SCALE * taper;
+  return (start * u + end * t - math::cross(start, end) * bow).normalized();
+}
+
 /** @brief The cube leaf weave joins smoothly and projects its bows. */
 inline void test_shader_chain_knotwork_cube_leaf_seam() {
   using Model = In::Op::SampleSphericalKnotwork;
@@ -1276,7 +1294,6 @@ inline void test_shader_chain_knotwork_cube_leaf_seam() {
         HS_EXPECT_LT(knotwork_turn_at(face, line, i), 32.0f);
       }
     }
-    // Evaluate actual projected cubic midpoints independently of the hit test.
     const auto &bends = weave.bends[b];
     bool curved = false;
     for (int i = 0; i < line.segments; ++i) {
@@ -1286,11 +1303,7 @@ inline void test_shader_chain_knotwork_cube_leaf_seam() {
       };
       const auto a = lift(i), z = lift(i + 1);
       const auto arc = math::make_spherical_arc(a, z);
-      const float bow =
-          static_cast<float>(bends.slope(i) + bends.slope(i + 1)) *
-          ((i == 0 || i == line.segments - 1 ? 0.0625f : 0.125f) / 254.0f);
-      const auto point =
-          ((a + z) * 0.5f - math::cross(a, z) * bow).normalized();
+      const auto point = knotwork_bend_ray(a, z, bends, i, line.segments, 0.5f);
       curved |= fabsf(math::dot(point, arc.normal)) > 0.0005f;
       float t = 0.0f;
       HS_EXPECT_LT(bends.project(point, arc, i, t), 1.0e-10f);
@@ -2817,16 +2830,8 @@ inline void test_shader_chain_knotwork_strand_half_width() {
                   knotwork_face_ray(face, line.points[i + 1]).value();
               for (int j = 0; j <= 64; ++j) {
                 const float t = static_cast<float>(j) / 64.0f;
-                const float u = 1.0f - t;
-                const float bow =
-                    u * t * (u * bends.slope(i) + t * bends.slope(i + 1)) /
-                    254.0f *
-                    (i == 0                   ? t
-                     : i == line.segments - 1 ? u
-                                              : 1.0f);
                 const auto point =
-                    (start * u + end * t - math::cross(start, end) * bow)
-                        .normalized();
+                    knotwork_bend_ray(start, end, bends, i, line.segments, t);
                 const auto delta = boundary - point;
                 nearest_sq = fminf(nearest_sq, math::dot(delta, delta));
               }

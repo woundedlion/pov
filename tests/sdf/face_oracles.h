@@ -102,8 +102,10 @@ inline void check_face_distance_oracle(int &sample_total, int sides, float rho,
       SDF::DistanceResult cached_res;
       face.distance_with_flags(p, cached_res, FLT_MAX, probe_flags);
       HS_EXPECT_EQ(std::memcmp(&res, &cached_res, sizeof(res)), 0);
-      if (hs::g_scan_metrics.exact_hits == 0)
-        continue; // culled (outside max_dist / behind the center)
+      if (hs::g_scan_metrics.exact_hits == 0) {
+        HS_EXPECT_GT(px * px + py * py, face.cull_radius_sq() * (1.0f - 1e-4f));
+        continue;
+      }
 
       const float expected =
           exact_plane_distance(std::span<const math::Vector>(verts3d, n_verts),
@@ -930,8 +932,10 @@ inline void check_face_class_lut(int &lut_total, int cyc, bool reflected,
       face.distance_with_flags(p, cached_res, FLT_MAX, probe_flags);
       HS_EXPECT_EQ(std::memcmp(&res, &cached_res, sizeof(res)), 0);
       bool took_lut = hs::g_scan_metrics.lut_hits > 0;
-      if (!took_lut && hs::g_scan_metrics.exact_hits == 0)
-        continue; // culled
+      if (!took_lut && hs::g_scan_metrics.exact_hits == 0) {
+        HS_EXPECT_GT(px * px + py * py, face.cull_radius_sq() * (1.0f - 1e-4f));
+        continue;
+      }
 
       const float expected =
           exact_plane_distance(std::span<const math::Vector>(verts, N_VERTS), p,

@@ -364,11 +364,7 @@ inline void test_edge_visible_in_clip_is_conservative() {
   HS_EXPECT_GT(culled, 2000);
 }
 
-/**
- * @brief End-to-end conservativeness of the wireframe edge gate: a
- *        quadrant/wedge-clipped Plot::Mesh::draw reproduces the full render's
- *        strokes inside the render band, including its margin ring.
- */
+/** @brief Clipped wireframes match full renders with and without vertex displacement. */
 inline void test_mesh_edge_gate_pixel_parity() {
   constexpr int W = 96, H = 48;
   configure_arenas_default();
@@ -381,7 +377,7 @@ inline void test_mesh_edge_gate_pixel_parity() {
 
   hs::random().seed(0x5EED);
   constexpr auto CLIPS = quadrant_wedge_clips<W, H>();
-  int lit_total = 0, margin_lit_total = 0;
+  RenderBandDiff totals[2];
 
   MeshState posed;
   posed.vertices.bind(ico.geom, mesh.vertices.size());
@@ -397,21 +393,29 @@ inline void test_mesh_edge_gate_pixel_parity() {
     for (size_t i = 0; i < mesh.vertices.size(); ++i)
       posed.vertices[i] = math::rotate(mesh.vertices[i], q);
 
-    auto render = [&](hs_test::StubEffect &fx) {
-      Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> filters{
-          Filter::Screen::AntiAlias<W, H>()};
-      Canvas c(fx);
-      initialize_parity_frame<W, H>(c);
-      Plot::Mesh::draw<W, H>(filters, c, posed, edges, shade);
-    };
-
-    const RenderBandDiff total =
-        expect_clip_band_parity<W, H>("mesh edge gate", render, CLIPS);
-    lit_total += total.lit;
-    margin_lit_total += total.margin_lit;
+    auto rotate = [&](Fragment &f) { f.pos = math::rotate(f.pos, q); };
+    for (bool displace : {false, true}) {
+      auto render = [&](hs_test::StubEffect &fx) {
+        Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> filters{
+            Filter::Screen::AntiAlias<W, H>()};
+        Canvas c(fx);
+        initialize_parity_frame<W, H>(c);
+        if (displace)
+          Plot::Mesh::draw<W, H>(filters, c, mesh, edges, shade, rotate);
+        else
+          Plot::Mesh::draw<W, H>(filters, c, posed, edges, shade);
+      };
+      const auto diff = expect_clip_band_parity<W, H>(
+          displace ? "displaced mesh edge gate" : "mesh edge gate", render,
+          CLIPS);
+      totals[displace].lit += diff.lit;
+      totals[displace].margin_lit += diff.margin_lit;
+    }
   }
-  HS_EXPECT_GT(lit_total, 200);
-  HS_EXPECT_GT(margin_lit_total, 20);
+  for (const auto &total : totals) {
+    HS_EXPECT_GT(total.lit, 200);
+    HS_EXPECT_GT(total.margin_lit, 20);
+  }
 }
 
 /** @brief Short geodesic spans report their true, monotone arc length. */

@@ -26,7 +26,7 @@ import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
-from test_layout_qualify import write_sweep_dir  # noqa: E402
+from test_layout_qualify import make_slot, write_sweep_dir  # noqa: E402
 
 
 def _make_conflict_zones_and_workloads() -> tuple[
@@ -203,25 +203,6 @@ def _make_conflict_zones_and_workloads() -> tuple[
     return ref_state, manifest, workloads, policy_dict
 
 
-def _make_slot(effect: str, slot_idx: int, pred: str, draw_us: int) -> lq.SlotCapture:
-    return lq.SlotCapture(
-        effect=effect,
-        slot_index=slot_idx,
-        observed_predecessor=pred,
-        segment=0,
-        rpm=480,
-        mode="standalone",
-        setup_us=4_000,
-        margin_us=50_000,
-        frames_by_number={2: draw_us, 3: draw_us},
-        spills=0,
-        dma_overruns=0,
-        window_us=4_500,
-        budget_us=54_500,
-        complete=True,
-    )
-
-
 def _write_sweep_logs(
     evidence_dir: Path,
     *,
@@ -366,8 +347,8 @@ class LayoutPipelineTests(unittest.TestCase):
                 source_sha=ba.image_record.source_commit,
                 hex_sha256=ba.image_record.hex_sha256,
                 slots=(
-                    _make_slot("ForkFest", 0, "boot", 56_000),
-                    _make_slot("AshCloud", 1, "ForkFest", 52_000),
+                    make_slot("ForkFest", 0, "boot", end_frame=3, default_us=56_000),
+                    make_slot("AshCloud", 1, "ForkFest", end_frame=3, default_us=52_000),
                 ),
                 port="COM3",
                 board_serial="SER-1",
@@ -403,8 +384,8 @@ class LayoutPipelineTests(unittest.TestCase):
                 source_sha=ba.image_record.source_commit,
                 hex_sha256=finalist.hex_sha256,
                 slots=(
-                    _make_slot("ForkFest", 0, "boot", 54_500),
-                    _make_slot("AshCloud", 1, "ForkFest", 51_900),
+                    make_slot("ForkFest", 0, "boot", end_frame=3, default_us=54_500),
+                    make_slot("AshCloud", 1, "ForkFest", end_frame=3, default_us=51_900),
                 ),
                 port="COM3",
                 board_serial="SER-1",
@@ -449,8 +430,8 @@ class LayoutPipelineTests(unittest.TestCase):
                 source_sha=ba.image_record.source_commit,
                 hex_sha256=challenge.winner_hex_sha256,
                 slots=(
-                    _make_slot("ForkFest", 0, "boot", 54_500),
-                    _make_slot("AshCloud", 1, "ForkFest", 51_900),
+                    make_slot("ForkFest", 0, "boot", end_frame=3, default_us=54_500),
+                    make_slot("AshCloud", 1, "ForkFest", end_frame=3, default_us=51_900),
                 ),
                 port="COM3",
                 board_serial="SER-1",
@@ -566,9 +547,9 @@ class LayoutPipelineTests(unittest.TestCase):
             control = lq.HardwareRun(
                 source_sha=str(step), hex_sha256=str(step), board_serial="A",
                 slots=(
-                    _make_slot("HyperLattice", 0, "boot", 58_458 + step * 150),
-                    _make_slot("ForkFest", 1, "HyperLattice", 59_000),
-                    _make_slot("AshCloud", 2, "ForkFest", 48_000 + step * 690),
+                    make_slot("HyperLattice", 0, "boot", end_frame=3, default_us=58_458 + step * 150),
+                    make_slot("ForkFest", 1, "HyperLattice", end_frame=3, default_us=59_000),
+                    make_slot("AshCloud", 2, "ForkFest", end_frame=3, default_us=48_000 + step * 690),
                 ),
             )
             fixed = lp._fixed_ledger(path, policy, [control])
@@ -631,7 +612,7 @@ class LayoutPipelineTests(unittest.TestCase):
         subset = replace(policy, workloads=policy.workloads[:1])
         path = self.tmp / "baseline_ledger.json"
         initial = lq.HardwareRun(source_sha="initial", hex_sha256="base", board_serial="A", slots=(
-            _make_slot("ForkFest", 0, "boot", 58_000),
+            make_slot("ForkFest", 0, "boot", end_frame=3, default_us=58_000),
         ))
         lp._fixed_ledger(path, subset, [initial])
         before = path.read_bytes()
@@ -640,8 +621,8 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
 
         latest = replace(initial, source_sha="latest", hex_sha256="next", slots=(
-            _make_slot("ForkFest", 0, "boot", 57_500),
-            _make_slot("AshCloud", 1, "ForkFest", 54_900),
+            make_slot("ForkFest", 0, "boot", end_frame=3, default_us=57_500),
+            make_slot("AshCloud", 1, "ForkFest", end_frame=3, default_us=54_900),
         ))
         extended = lp._fixed_ledger(path, policy, [latest])
         self.assertEqual(extended.fixed_baseline["a"].source_commit, "initial")
@@ -685,15 +666,7 @@ class LayoutPipelineTests(unittest.TestCase):
         baseline_before = lp.SHIPPING_BASELINE_RECIPE.read_bytes()
         state_dir = self.tmp / "opt" / "run1"
         hooks, _ = self._build_hooks()
-        cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1, 2),
-            max_candidates=24,
-            shortlist_size=2,
-        )
+        cfg = self._full_config(state_dir)
         buf = io.StringIO()
         outcome = lp.run_pipeline(cfg, hooks=hooks, stream=buf)
         self.assertEqual(outcome.exit_code, lp.EXIT_OK)
@@ -708,15 +681,7 @@ class LayoutPipelineTests(unittest.TestCase):
     def test_mid_stage5_crash_resumes_without_rerunning_prior_stages_or_first_finalist(self) -> None:
         state_dir = self.tmp / "opt" / "crash5"
         hooks, counts = self._build_hooks(fail_relink_on_nth=2)
-        cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1, 2, 3),
-            max_candidates=32,
-            shortlist_size=2,
-        )
+        cfg = self._full_config(state_dir, seeds=(1, 2, 3), max_candidates=32)
         with self.assertRaisesRegex(RuntimeError, "simulated crash during relink"):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
 
@@ -738,15 +703,7 @@ class LayoutPipelineTests(unittest.TestCase):
     def test_mid_stage6_crash_resumes_without_remeasuring_first_workload_and_keeps_ledger(self) -> None:
         state_dir = self.tmp / "opt" / "crash6"
         hooks, counts = self._build_hooks(fail_measure_on_nth=2)
-        cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1, 2),
-            max_candidates=24,
-            shortlist_size=2,
-        )
+        cfg = self._full_config(state_dir)
         with self.assertRaisesRegex(RuntimeError, "simulated crash measuring"):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
 
@@ -766,15 +723,7 @@ class LayoutPipelineTests(unittest.TestCase):
     def test_blocked_on_missing_traces_preserves_early_stages_and_resumes_at_stage3(self) -> None:
         state_dir = self.tmp / "opt" / "blocked3"
         hooks_missing, counts = self._build_hooks(supply_workloads=False)
-        cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1,),
-            max_candidates=16,
-            shortlist_size=2,
-        )
+        cfg = self._full_config(state_dir, seeds=(1,), max_candidates=16)
         blocked_out = lp.run_pipeline(cfg, hooks=hooks_missing, stream=io.StringIO())
         self.assertEqual(blocked_out.exit_code, lp.EXIT_BLOCKED)
         self.assertEqual(blocked_out.status, "blocked")
@@ -921,8 +870,8 @@ class LayoutPipelineTests(unittest.TestCase):
 
     def test_adaptive_saved_profile_supplies_wraparound_predecessor_for_loaded_traces(self):
         slots = (
-            _make_slot("AshCloud", 1, "boot", 52000),
-            _make_slot("ForkFest", 0, "AshCloud", 56000),
+            make_slot("AshCloud", 1, "boot", end_frame=3, default_us=52000),
+            make_slot("ForkFest", 0, "AshCloud", end_frame=3, default_us=56000),
         )
         run = lq.HardwareRun(self.commit_sha, self.ref_image.hex_sha256, slots)
         build = lp.BuildAuditResult(self.tmp, self.ref_image, self.manifest)
@@ -1310,15 +1259,7 @@ class LayoutPipelineTests(unittest.TestCase):
     def test_capture_ledger_anti_reuse_survives_reset_and_from_stage(self) -> None:
         state_dir = self.tmp / "opt" / "antireuse"
         hooks, counts = self._build_hooks(reuse_selection_dir_for_acceptance=False)
-        cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1,),
-            max_candidates=16,
-            shortlist_size=1,
-        )
+        cfg = self._full_config(state_dir, seeds=(1,), max_candidates=16, shortlist_size=1)
         first = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(first.exit_code, lp.EXIT_OK)
 
@@ -1360,16 +1301,7 @@ class LayoutPipelineTests(unittest.TestCase):
             )
 
         hooks_reuse.qualify_fn = qualify_offering_pre_reset
-        cfg_reset = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1,),
-            max_candidates=16,
-            shortlist_size=1,
-            reset=True,
-        )
+        cfg_reset = replace(cfg, reset=True)
         second = lp.run_pipeline(cfg_reset, hooks=hooks_reuse, stream=io.StringIO())
         self.assertEqual(second.exit_code, lp.EXIT_OK)
         rec = json.loads((state_dir / "recommendation.json").read_text(encoding="utf-8"))
@@ -1378,16 +1310,7 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertTrue(rec["rejected_reuse"])
 
         # Re-entering via --from-stage must also preserve capture_ledger.json and reject reuse.
-        cfg_from = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1,),
-            max_candidates=16,
-            shortlist_size=1,
-            from_stage="qualify_and_recommend",
-        )
+        cfg_from = replace(cfg, from_stage="qualify_and_recommend")
         third = lp.run_pipeline(cfg_from, hooks=hooks_reuse, stream=io.StringIO())
         self.assertEqual(third.exit_code, lp.EXIT_OK)
         rec3 = json.loads((state_dir / "recommendation.json").read_text(encoding="utf-8"))
@@ -1422,16 +1345,7 @@ class LayoutPipelineTests(unittest.TestCase):
     def test_cli_status_and_dry_run_modes(self) -> None:
         state_dir = self.tmp / "opt" / "dryrun"
         hooks, counts = self._build_hooks()
-        dry_cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1,),
-            max_candidates=16,
-            shortlist_size=1,
-            dry_run=True,
-        )
+        dry_cfg = self._full_config(state_dir, seeds=(1,), max_candidates=16, shortlist_size=1, dry_run=True)
         dry_out = lp.run_pipeline(dry_cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(dry_out.exit_code, lp.EXIT_OK)
         self.assertEqual(dry_out.status, "dry_run_ready")
@@ -1481,16 +1395,7 @@ class LayoutPipelineTests(unittest.TestCase):
             return by_effect[effect]
 
         hooks.trace_effect_fn = fake_trace
-        cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1,),
-            max_candidates=16,
-            shortlist_size=1,
-            dry_run=True,
-        )
+        cfg = self._full_config(state_dir, seeds=(1,), max_candidates=16, shortlist_size=1, dry_run=True)
         with self.assertRaisesRegex(RuntimeError, "simulated interruption"):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
 
@@ -1525,17 +1430,9 @@ class LayoutPipelineTests(unittest.TestCase):
             return by_effect[effect]
 
         hooks.trace_effect_fn = fake_trace
-        cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            profile_path=profile_csv,
-            trace_frames=(2, 16),
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1,),
-            max_candidates=16,
-            shortlist_size=1,
-            dry_run=True,
+        cfg = self._full_config(
+            state_dir, profile_path=profile_csv, trace_frames=(2, 16),
+            seeds=(1,), max_candidates=16, shortlist_size=1, dry_run=True,
         )
         out = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(out.exit_code, lp.EXIT_OK)
@@ -1789,7 +1686,7 @@ class LayoutPipelineTests(unittest.TestCase):
         fake_hw_run = lq.HardwareRun(
             source_sha=self.ref_image.source_commit,
             hex_sha256=finalist.hex_sha256,
-            slots=(_make_slot("ForkFest", 0, "boot", 54_000),),
+            slots=(make_slot("ForkFest", 0, "boot", end_frame=3, default_us=54_000),),
             port="COM3",
             board_serial="6362410",
         )
@@ -1917,16 +1814,7 @@ class LayoutPipelineTests(unittest.TestCase):
         state_dir = self.tmp / "opt" / "auto_rhash"
         hooks, _ = self._build_hooks(supply_workloads=False)
         hooks.trace_effect_fn, hooks.render_hash_fn = self._unvalidated_trace_hooks({})
-        cfg = lp.PipelineConfig(
-            repo_root=TOOLS.parent,
-            state_dir=state_dir,
-            solver="local",
-            policy_path=self.policy_path,
-            seeds=(1,),
-            max_candidates=16,
-            shortlist_size=1,
-            dry_run=False,
-        )
+        cfg = self._full_config(state_dir, seeds=(1,), max_candidates=16, shortlist_size=1)
         out = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(out.exit_code, lp.EXIT_OK)
         self.assertEqual(out.status, "done")

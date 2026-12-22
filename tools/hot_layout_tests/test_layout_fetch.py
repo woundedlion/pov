@@ -51,8 +51,7 @@ class FlashWindow(unittest.TestCase):
             with self.assertRaises(ValueError):
                 window.simulate(self.source | {"b": span})
 
-    @unittest.skipUnless(native.enabled() and hasattr(native._backend(), "layout_fetch_v1"),
-                         "build HS_LAYOUT_NATIVE with ordered fetch support")
+    @unittest.skipUnless(native.enabled(), "requires HS_LAYOUT_NATIVE")
     def test_earlier_prefetch_saves_exposed_cycles(self):
         window = fetch.fetch_window(self.program, ("a", "b"), self.runs)
         on = window.features(self.source, self.moved)
