@@ -198,10 +198,7 @@ def read(path: Path) -> Record:
 
 def write(path: Path, contents: Record) -> None:
     """Publish a report atomically between runs."""
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(contents, indent=2, sort_keys=True, allow_nan=False) + "\n",
-                   encoding="utf-8")
-    tmp.replace(path)
+    lc.write_json_atomic(path, contents, allow_nan=False)
 
 
 def package_version(name: str) -> str | None:

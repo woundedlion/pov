@@ -27,6 +27,18 @@ def arm(variant, scores, target_s=None):
 class PairedBenchmarkTests(unittest.TestCase):
     """Require equal-time progress and a fixed denominator for comparisons."""
 
+    def test_report_publication(self):
+        """Publishing a report preserves unrelated files and rejects nonfinite scores."""
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "report.json"
+            other = path.with_suffix(".tmp")
+            other.write_bytes(b"other")
+            bench.write(path, {"score": 42})
+            self.assertEqual(other.read_bytes(), b"other")
+            with self.assertRaises(ValueError):
+                bench.write(path, {"score": float("nan")})
+            self.assertEqual(bench.read(path), {"score": 42})
+
     def test_order_and_failures(self):
         """Alternating paired trials cannot cherry-pick successful runs."""
         order = bench.schedule(("local", "population"))

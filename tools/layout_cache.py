@@ -24,9 +24,9 @@ CACHE_SCHEMA = 1
 CACHED_STAGES: tuple[str, ...] = ("traces", "render_hashes", "trg", "search", "relink", "baseline", "captures")
 
 
-def write_json_atomic(path: Path, payload: Mapping[str, Any]) -> None:
+def write_json_atomic(path: Path, payload: Mapping[str, Any], *, allow_nan: bool = True) -> None:
     """Flush JSON to a temporary file before replacing its destination."""
-    encoded = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    encoded = (json.dumps(payload, indent=2, sort_keys=True, allow_nan=allow_nan) + "\n").encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
     try:
