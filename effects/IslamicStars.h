@@ -104,14 +104,6 @@ public:
            Control::valid_fields(p, timing_fields());
   }
 
-#ifdef HS_ISLAMICSTARS_PROFILE_SHAPE
-  static_assert(
-      HS_ISLAMICSTARS_PROFILE_SHAPE >= 0 &&
-          HS_ISLAMICSTARS_PROFILE_SHAPE <
-              static_cast<int>(std::size(IslamicStarsDetail::SHAPE_NAMES)),
-      "HS_ISLAMICSTARS_PROFILE_SHAPE is outside the IslamicStars roster");
-#endif
-
   /// Scratch split, in bytes, for a shape without a recipe.
   static constexpr ArenaSplit GENERATED_BUDGET{116 * 1024, 74 * 1024};
   /// Scratch split, in bytes, for a recipe build.
@@ -166,13 +158,6 @@ public:
 
     add_orientation_walk();
 
-#ifdef HS_ISLAMICSTARS_PROFILE_SHAPE
-    preset_index = HS_ISLAMICSTARS_PROFILE_SHAPE;
-#ifdef HS_PROFILE_ENABLE
-    hs::log("Profile preset: %u/%u", static_cast<unsigned>(preset_index),
-            static_cast<unsigned>(PRESETS.size()));
-#endif
-#else
     // Open on a recipe entry so the op-by-op build is the first thing drawn.
     for (size_t i = 0; i < PRESETS.size(); ++i) {
       if (PRESETS[i].params->recipe) {
@@ -180,7 +165,6 @@ public:
         break;
       }
     }
-#endif
 
     spawn_shape();
   }
@@ -756,10 +740,8 @@ private:
 
   /** @brief Advances to the next preset and spawns it. */
   HS_FLASH_MEMBER void advance_shape() {
-#ifndef HS_ISLAMICSTARS_PROFILE_SHAPE
     const bool advanced = this->advance_preset();
     HS_CHECK(advanced, "IslamicStars: automatic preset advance must succeed");
-#endif
     spawn_shape();
   }
 
