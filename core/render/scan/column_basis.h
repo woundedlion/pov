@@ -821,10 +821,9 @@ template <int W, int H, int CAP>
 HS_HOT_FLASH_MEMBER Scan::ColumnBasis
 prepare_column_basis(Arena &arena, const math::Orientation<CAP> &orientation,
                      bool state_moves = false) {
-  std::array<math::Quaternion, CAP> history;
+  const auto history = orientation.history();
   return prepare_column_basis<W, H>(
-      arena, history.data(),
-      Spacetime::copy_history(orientation, history.data()), state_moves);
+      arena, history.data(), static_cast<int>(history.size()), state_moves);
 }
 
 /**
