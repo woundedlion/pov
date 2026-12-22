@@ -709,10 +709,13 @@ class LayoutPipelineTests(unittest.TestCase):
         state_dir = self.tmp / "opt" / "crash6"
         hooks, counts = self._build_hooks(fail_measure_on_nth=2)
         cfg = self._full_config(state_dir)
+        dry = lp.run_pipeline(replace(cfg, dry_run=True), hooks=hooks, stream=io.StringIO())
+        self.assertEqual(dry.status, "dry_run_ready")
         with self.assertRaisesRegex(RuntimeError, "simulated crash measuring"):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
 
         cp = json.loads((state_dir / "checkpoint.json").read_text(encoding="utf-8"))
+        self.assertEqual(cp["status"], "in_progress")
         self.assertEqual(cp["stages"]["device_select"]["status"], "in_progress")
         saved_caps = cp["stages"]["device_select"]["captures"]
         self.assertEqual(len(saved_caps), 1)

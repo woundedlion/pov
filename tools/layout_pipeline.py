@@ -2510,6 +2510,7 @@ def _run_pipeline_pass(
         for later in PIPELINE_STAGES[PIPELINE_STAGES.index(name) :]:
             checkpoint["stages"][later] = {"status": "pending"}
         checkpoint["stages"][name]["key"] = key
+        checkpoint["status"] = "in_progress"
         save_cp()
         return False
 
