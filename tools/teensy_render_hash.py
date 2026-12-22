@@ -184,7 +184,11 @@ def capture_device_render_hashes(
     if not requests:
         raise ValueError("request at least one effect with live frames")
     validated = []
+    seen = set()
     for slot, effect, frames in requests:
+        if effect in seen:
+            raise ValueError(f"{effect}: duplicate request, combine frames in a single comma-separated list")
+        seen.add(effect)
         live_frames = sorted({int(f) for f in frames})
         if not live_frames or live_frames[0] < 2:
             raise ValueError(f"{effect}: expected one or more live frames >= 2")

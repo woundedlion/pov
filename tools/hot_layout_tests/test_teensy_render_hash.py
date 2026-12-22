@@ -126,6 +126,13 @@ class RenderHashCaptureTests(unittest.TestCase):
                 self.capture(requests)
         self.build.assert_not_called()
 
+    def test_repeated_effect_prevents_probe_build(self):
+        self.build.side_effect = AssertionError("unexpected probe build")
+        for slot in (0, 1):
+            with self.subTest(slot=slot), self.assertRaisesRegex(ValueError, "Test: duplicate request"):
+                self.capture([(0, "Test", [10]), (slot, "Test", [20])])
+        self.build.assert_not_called()
+
     def test_sends_sorted_unique_frames(self):
         serial = FakeSerial()
         with patch.object(trh, "_open_serial", return_value=serial), patch.object(
