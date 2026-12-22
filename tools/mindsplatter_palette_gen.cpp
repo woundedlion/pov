@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <sstream>
 
 namespace {
 
@@ -24,12 +25,7 @@ int main(int argc, char **argv) {
     return 2;
   }
 
-  std::ofstream out(argv[1], std::ios::binary | std::ios::trunc);
-  if (!out) {
-    std::fprintf(stderr, "cannot open %s\n", argv[1]);
-    return 1;
-  }
-
+  std::ostringstream out;
   out << "/*\n"
          " * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.\n"
          " * LICENSE: ALL RIGHTS RESERVED. No redistribution or use without "
@@ -86,10 +82,19 @@ int main(int argc, char **argv) {
       << " * sizeof(Pixel));\n"
          "static_assert(sizeof(MINDSPLATTER_PALETTES[0]) % 32 == 0);\n";
 
-  // Closed explicitly: the destructor's flush swallows its own failure, and a
-  // short write would leave a truncated header behind an exit status of 0.
-  out.close();
   if (!out) {
+    std::fprintf(stderr, "cannot generate %s\n", argv[1]);
+    return 1;
+  }
+  std::ofstream file(argv[1], std::ios::binary | std::ios::trunc);
+  if (!file) {
+    std::fprintf(stderr, "cannot open %s\n", argv[1]);
+    return 1;
+  }
+
+  file << out.str();
+  file.close();
+  if (!file) {
     std::fprintf(stderr, "cannot write %s\n", argv[1]);
     return 1;
   }
