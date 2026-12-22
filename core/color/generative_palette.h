@@ -227,11 +227,17 @@ public:
    * and a flag indicating whether clipping was needed.
    */
   Diagnostic diagnose(float t) const {
-    const Evaluated value =
-        finish_evaluation(evaluate_path(t, Detail::WITH_DIAGNOSTICS));
-    return {value.lab.L,          value.C,      value.q,
-            value.C_max,          value.h_path, value.h_final,
-            value.fallback_mapped};
+    const PathEvaluation path = evaluate_path(t, Detail::WITH_DIAGNOSTICS);
+    const OKLCH lch = oklab_to_oklch(path.lab);
+    float r, g, blue;
+    oklab_to_linear_rgb(path.lab, r, g, blue);
+    return {path.lab.L,
+            lch.C,
+            path.q,
+            path.C_max,
+            path.h_path,
+            path.h_final,
+            !linear_rgb_in_gamut(r, g, blue)};
   }
 
   /**
@@ -422,22 +428,12 @@ private:
   struct Unchecked {};
 
   struct Segment {
-    ControlKey left;
-    ControlKey right;
+    float left_h;
+    float right_h;
     ControlKey envelope;
     float visibility;
     float progress;
     float relationship_position;
-  };
-
-  struct Evaluated {
-    OKLab lab;
-    float C;
-    float q;
-    float C_max;
-    float h_path;
-    float h_final;
-    bool fallback_mapped;
   };
 
   /** @brief Whether a path evaluation also fills its diagnostic fields. */
@@ -1097,14 +1093,14 @@ private:
         std::min(static_cast<int>(scaled), static_cast<int>(key_count) - 2);
     const int right = left + 1;
     const float progress = apply_easing(scaled - left);
-    return {keys[left], keys[right], sample_envelope(position),
-            1.0f,       progress,    position};
+    return {keys[left].h, keys[right].h, sample_envelope(position),
+            1.0f,         progress,      position};
   }
 
   HS_FLASH_MEMBER float sample_hue(float position) const {
     const Segment segment = select_base_segment(position);
-    return segment.left.h +
-           (segment.right.h - segment.left.h) * segment.progress;
+    return segment.left_h +
+           (segment.right_h - segment.left_h) * segment.progress;
   }
 
   HS_FLASH_MEMBER Segment select_segment(float t) const {
@@ -1128,9 +1124,12 @@ private:
           end.L + (start.L - end.L) * progress,
           end.chroma + (start.chroma - end.chroma) * progress, 0.0f};
       const float winding = closing_hue - keys[0].h;
-      const ControlKey left{0.0f, 0.0f, sample_hue(end_position)};
-      const ControlKey right{0.0f, 0.0f, sample_hue(start_position) + winding};
-      return {left, right, envelope, 1.0f, progress, relationship};
+      return {sample_hue(end_position),
+              sample_hue(start_position) + winding,
+              envelope,
+              1.0f,
+              progress,
+              relationship};
     }
 
     float position = t;
@@ -1234,11 +1233,11 @@ private:
     return {key.L, c * cos_h, c * sin_h};
   }
 
-  HS_FLASH_MEMBER PathEvaluation evaluate_cartesian_path(
-      const ControlKey &left_key, const ControlKey &right_key, bool chromatic,
-      float progress, float control, Detail detail) const {
-    const OKLab left = key_lab(left_key, chromatic);
-    const OKLab right = key_lab(right_key, chromatic);
+  HS_FLASH_MEMBER PathEvaluation
+  evaluate_cartesian_path(float l, float control, float left_h, float right_h,
+                          bool chromatic, float progress, Detail detail) const {
+    const OKLab left = key_lab({l, control, left_h}, chromatic);
+    const OKLab right = key_lab({l, control, right_h}, chromatic);
     return interpolate_cartesian(left, right, progress, control, detail);
   }
 
@@ -1281,20 +1280,6 @@ private:
             boundary};
   }
 
-  HS_FLASH_MEMBER Evaluated
-  finish_evaluation(const PathEvaluation &path) const {
-    const OKLCH lch = oklab_to_oklch(path.lab);
-    float r, g, blue;
-    oklab_to_linear_rgb(path.lab, r, g, blue);
-    return {path.lab,
-            lch.C,
-            path.q,
-            path.C_max,
-            path.h_path,
-            path.h_final,
-            !linear_rgb_in_gamut(r, g, blue)};
-  }
-
   HS_FLASH_MEMBER PathEvaluation evaluate_path(float t, Detail detail) const {
     if (domain == PaletteDomain::LOOP &&
         color_path == ColorPath::OKLAB_CARTESIAN && !complementary_harmony &&
@@ -1306,10 +1291,9 @@ private:
         const auto endpoint = [&](const Segment &edge) {
           const float l = edge.envelope.L;
           const float control = edge.envelope.chroma;
-          return evaluate_cartesian_path({l, control, edge.left.h},
-                                         {l, control, edge.right.h},
+          return evaluate_cartesian_path(l, control, edge.left_h, edge.right_h,
                                          is_chromatic(control), edge.progress,
-                                         control, Detail::COLOR_ONLY)
+                                         Detail::COLOR_ONLY)
               .lab;
         };
         const float progress = apply_easing(
@@ -1325,17 +1309,16 @@ private:
     const float progress = complementary_harmony
                                ? apply_easing(segment.relationship_position)
                                : segment.progress;
-    const float left_h = complementary_harmony ? keys[0].h : segment.left.h;
+    const float left_h = complementary_harmony ? keys[0].h : segment.left_h;
     const float right_h =
-        complementary_harmony ? keys[key_count - 1].h : segment.right.h;
+        complementary_harmony ? keys[key_count - 1].h : segment.right_h;
     const float visibility = segment.visibility;
     const float l = envelope.L * visibility;
     const float control = envelope.chroma * visibility;
     const bool chromatic = is_chromatic(control);
     if (color_path == ColorPath::OKLAB_CARTESIAN)
-      return evaluate_cartesian_path({l, control, left_h},
-                                     {l, control, right_h}, chromatic, progress,
-                                     control, detail);
+      return evaluate_cartesian_path(l, control, left_h, right_h, chromatic,
+                                     progress, detail);
     return evaluate_arc_path(l, control, left_h, right_h, chromatic, progress,
                              detail);
   }
