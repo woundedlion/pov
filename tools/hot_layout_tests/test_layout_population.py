@@ -112,6 +112,13 @@ class PopulationTests(unittest.TestCase):
         self.assertTrue(any(entry["event"] == "proposal" and entry.get("sampling") == "rejected"
                             and entry["surrogate_revision"] == 1 for entry in events))
 
+    def test_wider_moves_exclude_schema_two_improvements(self):
+        result = ls.run_seeded_local_search(**_fixture(), budgets=ls.SearchBudgets(max_candidates=1))
+        reference = result.reference_candidate.total_refills_by_workload["loop"]
+        self.assertEqual(result.shortlist[0].resolved.recipe["schema"], 2)
+        self.assertLess(result.shortlist[0].total_refills_by_workload["loop"], reference)
+        self.assertEqual(result.wider_moves_candidates[0].best_schema1_refills, reference)
+
     def test_supplied_elite_replayed(self):
         """A compatible supplied elite survives deduplication and is scored again."""
         initial = ls.run_seeded_local_search(**_fixture(), budgets=ls.SearchBudgets(max_candidates=6))

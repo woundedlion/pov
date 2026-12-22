@@ -4375,6 +4375,7 @@ def run_seeded_local_search(
             eval_by_id[item.candidate_id]
             for item in final_ranking.ranked
             if item.candidate_id != "reference" and item.admissible
+            and eval_by_id[item.candidate_id].resolved.recipe.get("schema", 1) == 1
         ),
     ]
     wider_moves: list[WiderMoveDiagnostic] = []
