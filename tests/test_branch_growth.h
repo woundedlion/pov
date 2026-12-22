@@ -150,6 +150,39 @@ inline void test_late_chain_end_preserves_recycled_block() {
   HS_EXPECT_TRUE(reused);
 }
 
+/** @brief Forks beyond the planned start-offset range count as dropped. */
+inline void test_late_planned_forks() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams p{};
+  p.seeds = 1;
+  p.subdivisions = 3;
+  p.fork_depth = 1;
+  p.midpoint_fork = 1.0f;
+  p.termination_chance = 0.0f;
+  p.growth_speed = 0.1f;
+  p.span_arc = 2.4f;
+  p.interval_jitter = 0.0f;
+  p.noise_type = BranchNoiseType::NONE;
+  p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  sim.regrow(p);
+
+  const auto *root = sim.first_block();
+  HS_EXPECT_TRUE(root);
+  if (!root)
+    return;
+  uint32_t late_forks = 0;
+  for (uint8_t r = 0; r < root->run_count; ++r) {
+    const auto &run = sim.run_header(*root, r);
+    if (run.is_dead() && !run.is_continuation() && run.parent_run != 0xFFu) {
+      HS_EXPECT_EQ(run.start_offset, UINT16_MAX);
+      ++late_forks;
+    }
+  }
+  HS_EXPECT_GT(late_forks, 0u);
+  HS_EXPECT_EQ(sim.stats().dropped_forks, late_forks);
+}
+
 /** @brief A single planned block can report more than 255 dropped forks. */
 inline void test_planned_fork_overflow_count() {
   OwnedSim<TestSim> owned;
@@ -2160,6 +2193,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_fractional_clock);
   HS_RUN(test_planned_spawn_requires_event_slot);
   HS_RUN(test_late_chain_end_preserves_recycled_block);
+  HS_RUN(test_late_planned_forks);
   HS_RUN(test_planned_fork_overflow_count);
   HS_RUN(test_apical_tip_limit_drops);
   HS_RUN(test_side_shoots_honor_tip_limit);

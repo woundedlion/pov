@@ -2100,11 +2100,13 @@ private:
 
     uint16_t final_runs = 0u;
     for (uint16_t r = 0u; r < keep_runs; ++r) {
-      if (scratch->chain_fork_order[r] <= max_allowed_fork) {
+      const bool keep = scratch->chain_fork_order[r] <= max_allowed_fork;
+      if (keep)
         scratch->run_order[final_runs++] = static_cast<uint8_t>(r);
-      } else if (!(scratch->runs[r].gen_flags & BRANCH_RUN_CONTINUATION)) {
+      const auto flags = scratch->runs[r].gen_flags;
+      if ((!keep || (flags & BRANCH_RUN_DEAD)) &&
+          !(flags & BRANCH_RUN_CONTINUATION))
         ++ctx.dropped_forks;
-      }
     }
     stats_data.dropped_forks += ctx.dropped_forks;
 
