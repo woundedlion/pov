@@ -1988,18 +1988,21 @@ def evaluate_device_shortlist(
         return total
 
     def projected_workload_minutes(workload: ProtectedWorkload) -> float:
-        if workload.frame_range[1] is not None:
-            draws = workload.frame_range[1] - workload.frame_range[0] + 1
-            return estimate_board_minutes(draws * policy.repeat_count, rpm=workload.rpm)
+        target_minutes = 0.0
         for ctrl_name in ("reference", "last_qualified", "fixed_baseline"):
             for ctrl_run in control_runs.get(ctrl_name, ()):
-                for slot in ctrl_run.slots:
-                    if workload.matches_slot(slot):
-                        return estimate_board_minutes(
-                            len(slot.frames_by_number) * policy.repeat_count,
-                            rpm=workload.rpm,
-                        )
-        return 0.0
+                for index, slot in enumerate(ctrl_run.slots):
+                    if not workload.matches_slot(slot):
+                        continue
+                    target_minutes = estimate_board_minutes(len(slot.frames_by_number), rpm=slot.rpm)
+                    if workload.required_predecessor in ("boot", "any"):
+                        return target_minutes * policy.repeat_count
+                    # Scoped baselines may omit the preceding slot.
+                    if index and ctrl_run.slots[index - 1].effect == workload.required_predecessor:
+                        prev = ctrl_run.slots[index - 1]
+                        prev_minutes = estimate_board_minutes(len(prev.frames_by_number), rpm=prev.rpm)
+                        return (prev_minutes + target_minutes) * policy.repeat_count
+        return target_minutes * policy.repeat_count
 
     policy_issues = policy.policy_issues()
     charged_logs: set[str] = set()

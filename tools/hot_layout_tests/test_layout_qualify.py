@@ -1449,6 +1449,23 @@ class DeviceShortlistSelectionTests(unittest.TestCase):
         self.assertFalse(result.budget_exhausted)
         self.assertEqual(result.winner_id, "a")
 
+    def test_shortlist_budget_covers_whole_slots_before_measurement(self) -> None:
+        for workload, minutes in (
+            (self.w_mid, 1.5),
+            (replace(self.w_mid, frame_range=(2, 10)), 1.5),
+            (replace(self.w_tight, frame_range=(2, 10)), 0.5),
+        ):
+            with self.subTest(workload=workload):
+                policy = replace(self.policy, target_min_gains_us={workload.workload_id: 500}, workloads=(workload,))
+                finalist = lq.ShortlistFinalist("a", "a" * 64, (workload.workload_id,))
+                result = lq.evaluate_device_shortlist(
+                    policy, [finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
+                    measurement_provider=lambda *_: self.fail("over-budget capture requested"),
+                    device_budget_minutes=minutes,
+                )
+                self.assertTrue(result.budget_exhausted)
+                self.assertEqual(result.board_minutes_spent, 0)
+
     def test_shortlist_holds_unknown_owner_candidate_until_measured_and_enforces_budget(self) -> None:
         finalist = lq.ShortlistFinalist(
             candidate_id="cand-unknown",
