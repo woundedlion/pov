@@ -1639,6 +1639,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             for _ in range(30)
             for r in (
                 lr.ByteRun("s1", 0, 32, 1, 0x60010000),
+                lr.ByteRun("itcm:helper", 0, 4, 2, 0x10),
                 lr.ByteRun("g1", 0, 32, 1, 0x60014000),
                 lr.ByteRun("g2", 0, 32, 1, 0x60018000),
             )
@@ -1684,6 +1685,9 @@ class FlashLayoutCliTests(unittest.TestCase):
         )
         self.assertEqual(inc_cmp.refills, inc_lm.refills)
         self.assertEqual(inc_cmp.sequential_refills, inc_lm.sequential_refills)
+        self.assertEqual(inc_cmp.refill_events_by_set, inc_lm.refill_events_by_set)
+        with self.assertRaisesRegex(KeyError, "g1"):
+            ls._bucket_compact_runs(runs_arr, cmeta.selectors, {k: v for k, v in pl_new.items() if k != "g1"})
         window = cmeta.windows[0]
         inputs = ("w_fork", str(cmeta.runs_bin_path), ((window.frame, window.byte_offset, window.n_runs),),
                   cmeta.selectors, {window.frame: ref_cmp})

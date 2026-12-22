@@ -989,6 +989,8 @@ def _bucket_compact_runs(
     for idx, sel in enumerate(selectors):
         span = placement.get(sel)
         if span is None:
+            if sel.startswith("itcm:"):
+                continue
             raise KeyError(f"missing placement for selector {sel!r}")
         addr, size = span
         if sel.startswith("itcm:") and region_for_address(addr) == "ITCM":
