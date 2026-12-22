@@ -495,6 +495,22 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Edge.Cuts bounds"):
             release.validate_fixed_placements(board)
 
+    def test_preflight_checks_fabrication_and_width_on_the_same_board(self):
+        project = committed_project("1.2")
+        path = project / "phantasm.kicad_pcb"
+        board = fab.read_board(path)
+        with mock.patch.object(fab, "read_board", return_value=board) as read:
+            release.preflight(project, "1.2", check_copper=False)
+            read.assert_called_once_with(path)
+            release.F(release.F(board, "general")[0], "thickness")[0][1] = "0.8"
+            outline = next(rect for rect in release.F(board, "gr_rect")
+                           if release.sexp.val(rect, "layer") == ["Edge.Cuts"])
+            release.F(outline, "end")[0][2] = "36"
+            with self.assertRaises(ValueError) as raised:
+                release.preflight(project, "1.2", check_copper=False)
+        self.assertIn("fabrication_options: rev 1.2 requires", str(raised.exception))
+        self.assertIn("mechanical_width: R-MECH-6", str(raised.exception))
+
     def test_rev_1_2_preflight_rejects_displaced_sync_filter(self):
         project = self.root / "moved-filter"
         release.snapshot(committed_project("1.2"), project)

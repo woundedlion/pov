@@ -202,6 +202,11 @@ def parse_board(text):
         root = sexp.parse_one(text)
     except ValueError as error:
         raise MetadataError(f"invalid KiCad S-expression: {error}") from error
+    return from_root(root)
+
+
+def from_root(root):
+    """Extract manufacturing facts from a parsed KiCad board."""
     if not isinstance(root, list) or not root or str(root[0]) != "kicad_pcb":
         raise MetadataError("document is not a kicad_pcb")
 

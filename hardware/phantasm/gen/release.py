@@ -85,15 +85,16 @@ def fabrication_context(project, output, revision):
                        if revision == "1.2" else context.known_parity_warning_counts))
 
 
-def fabrication_options(project, revision):
-    metadata = board_metadata.load_board(project / f"{PROJECT}.kicad_pcb")
+def fabrication_options(project, revision, board=None):
+    if board is None:
+        board = fab.read_board(project / f"{PROJECT}.kicad_pcb")
+    metadata = board_metadata.from_root(board)
     if revision == "1.2":
         if metadata.copper_finish != GENERATOR_COPPER_FINISH:
             raise ValueError(f"copper finish is {metadata.copper_finish!r}; rev 1.2 requires {GENERATOR_COPPER_FINISH}")
         if (metadata.thickness_mm != Decimal(str(pcb_model.BOARD_THICKNESS_MM)) or
                 metadata.copper_stackup != GENERATOR_COPPER_STACKUP):
             raise ValueError("rev 1.2 requires the 1.6 mm four-layer generator copper stackup")
-    board = fab.read_board(project / f"{PROJECT}.kicad_pcb")
     stackup = F(F(board, "setup")[0], "stackup")[0]
     dielectrics = board_metadata.dielectric_stackup(stackup)
     if revision == "1.2":
@@ -210,9 +211,9 @@ def preflight(project, revision, check_copper=True):
     board_path = project / f"{PROJECT}.kicad_pcb"
     board = fab.read_board(board_path)
     checks = {
-        "fabrication_options": lambda: fabrication_options(project, revision),
+        "fabrication_options": lambda: fabrication_options(project, revision, board=board),
         "mechanical_width": lambda: board_metadata.validate_mechanical_width(
-            board_metadata.load_board(board_path)),
+            board_metadata.from_root(board)),
         "project_rules": lambda: fab.validate_project_rules(project / f"{PROJECT}.kicad_pro"),
         "zones": lambda: fab.validate_zone_geometry(board_path, board=board),
         "ground_planes": lambda: validate_ground_planes(board),
