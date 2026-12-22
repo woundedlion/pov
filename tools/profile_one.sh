@@ -23,18 +23,9 @@ while [[ ${1:-} == --* ]]; do
     *) usage ;;
   esac
 done
-[[ $# -ge 1 ]] || usage
+[[ $# -ge 1 && $# -le 2 ]] || usage
 effect=$1
-shift
-# Older callers supply the profile label and a counter-window size.
-if [[ ${1:-} == profile ]]; then
-  shift
-  timeout=${1:-3600}
-  [[ $# -le 2 ]] || usage
-else
-  [[ $# -le 1 ]] || usage
-  timeout=${1:-3600}
-fi
+timeout=${2:-3600}
 [[ $effect =~ ^[A-Za-z][A-Za-z0-9]*$ ]] || usage
 [[ $slots =~ ^[1-9][0-9]*$ && $timeout =~ ^[1-9][0-9]*$ ]] || usage
 [[ -z $segment || $segment =~ ^[0-7]$ ]] || usage

@@ -47,25 +47,15 @@ class ProfileArguments(unittest.TestCase):
 
 
 class ProfileSweepTests(unittest.TestCase):
-    def test_capture_budget_covers_boot_and_a_complete_trailing_window(self):
+    def test_group_capture_uses_the_default_slot_timeout(self):
         sweep = REPO / "tools" / "profile_sweep.sh"
-        source = sweep.read_text(encoding="utf-8")
-        constants = "\n".join(re.findall(
-            r"(?m)^(?:CAPTURE_BOOT_MARGIN_S|SHOW_FRAMES_PER_S)=\d+$", source))
         run = shell_function("run", sweep)
-        script = ("set -euo pipefail\n" + constants + "\n" + run
+        script = ("set -euo pipefail\n" + run
                   + '\nP=profile_one.sh; FAILED=(); bash() { printf "%s\\n" "$@"; }; run "$@"\n')
-        for seconds, window, expected in ((121, 32, 125), (300, 16, 303),
-                                          (170, 16, 173), (1, 1, 4)):
-            with self.subTest(seconds=seconds, window=window):
-                result = subprocess.run(
-                    ["bash", "-c", script, "sweep-test", "Effect", "profile",
-                     str(seconds), str(window)],
-                    capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.splitlines(),
-                                 ["profile_one.sh", "Effect", "profile", str(expected),
-                                  str(window)])
+        result = subprocess.run(["bash", "-c", script, "sweep-test", "Effect"],
+                                capture_output=True, text=True, env=isolated_env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["profile_one.sh", "Effect"])
 
     def test_missing_and_invalid_groups_report_usage_on_stderr(self):
         sweep = (REPO / "tools" / "profile_sweep.sh").as_posix()
@@ -92,7 +82,7 @@ class ProfileSweepTests(unittest.TestCase):
         shortened = source[:fixed.start(2)] + "1" + source[fixed.end(2):]
         lengthened = source[:fixed.start(2)] + "9999" + source[fixed.end(2):]
         for header, effect in ((source, None), (commented, None), (extra, "UnscheduledFixture"), (missing, removed),
-                               (shortened, None), (lengthened, fixed.group(1))):
+                               (shortened, None), (lengthened, None)):
             with self.subTest(effect=effect), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 (root / "tools").mkdir()
@@ -109,8 +99,6 @@ class ProfileSweepTests(unittest.TestCase):
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(effect, result.stderr)
-                    if header == lengthened:
-                        self.assertIn("9999", result.stderr)
 
     def test_sweep_checks_the_target_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
