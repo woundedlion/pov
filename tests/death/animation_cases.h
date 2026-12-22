@@ -211,56 +211,56 @@ inline void case_orientation_frame_index_oob() {
   (void)q;
 }
 
-/** @brief Invalid orientation upsample count below one traps. */
+/** @brief `Orientation::upsample` rejects a count below one. */
 inline void case_orientation_upsample_count_below_one() {
   math::Orientation<> orientation;
   orientation.upsample(opaque(0));
 }
 
-/** @brief Invalid orientation orient index oob traps. */
+/** @brief `Orientation::orient` rejects a frame index past the history. */
 inline void case_orientation_orient_index_oob() {
   math::Orientation<> orientation;
   (void)orientation.orient(math::X_AXIS, opaque(3));
 }
 
-/** @brief Invalid orientation unorient index oob traps. */
+/** @brief `Orientation::unorient` rejects a frame index past the history. */
 inline void case_orientation_unorient_index_oob() {
   math::Orientation<> orientation;
   (void)orientation.unorient(math::X_AXIS, opaque(3));
 }
 
-/** @brief Invalid orientation set nonunit traps. */
+/** @brief `Orientation::set` rejects a non-unit quaternion. */
 inline void case_orientation_set_nonunit() {
   math::Orientation<> orientation;
   orientation.set(math::Quaternion(opaque(2.0f), 0, 0, 0));
 }
 
-/** @brief Invalid orientation push nonunit traps. */
+/** @brief `Orientation::push` rejects a non-unit quaternion. */
 inline void case_orientation_push_nonunit() {
   math::Orientation<> orientation;
   orientation.push(math::Quaternion(opaque(2.0f), 0, 0, 0));
 }
 
-/** @brief Invalid orientation history full traps. */
+/** @brief `Orientation::push` rejects a full history. */
 inline void case_orientation_history_full() {
   math::Orientation<> orientation;
   orientation.upsample(4);
   orientation.push(math::Quaternion());
 }
 
-/** @brief Invalid orientation set at index oob traps. */
+/** @brief `Orientation::set_at` rejects a frame index past the history. */
 inline void case_orientation_set_at_index_oob() {
   math::Orientation<> orientation;
   orientation.set_at(opaque(3), math::Quaternion());
 }
 
-/** @brief Invalid orientation set at nonunit traps. */
+/** @brief `Orientation::set_at` rejects a non-unit quaternion. */
 inline void case_orientation_set_at_nonunit() {
   math::Orientation<> orientation;
   orientation.set_at(0, math::Quaternion(opaque(2.0f), 0, 0, 0));
 }
 
-/** @brief Invalid orientation set at normalized index oob traps. */
+/** @brief `Orientation::set_at_normalized` rejects a frame index past the history. */
 inline void case_orientation_set_at_normalized_index_oob() {
   math::Orientation<> orientation;
   orientation.set_at_normalized(opaque(3), math::Quaternion());

@@ -406,9 +406,8 @@ public:
     float max_shift = kn[0];
     if (pf) {
       // Per-chunk knot ranges for the per-pixel prefilter. A segment registers
-      // its endpoints in every chunk its azimuth extent touches (a straddling
-      // segment spans two), so the polyline inside a chunk never leaves
-      // [pf->lo, pf->hi].
+      // its endpoints in every chunk its azimuth extent touches, so the
+      // polyline inside a chunk never leaves [pf->lo, pf->hi].
       for (int c = 0; c < KnotPrefilter::CHUNKS; ++c) {
         pf->lo[c] = 1e9f;
         pf->hi[c] = -1e9f;

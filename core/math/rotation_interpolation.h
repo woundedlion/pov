@@ -340,8 +340,8 @@ inline Quaternion slerp(const Quaternion &q1, const Quaternion &q2, float t,
  * @brief Scales a rotation delta down to a fraction of its arc.
  * @param delta Full rotation delta.
  * @param amount Fraction of the arc to keep.
- * @pre @p delta is unit length; the slerp path it takes for a fractional
- * @p amount asserts on a non-unit endpoint.
+ * @pre @p delta is unit length. Audit builds check this for a fractional
+ * @p amount.
  * @return @p delta at @p amount of its rotation; identity at 0, @p delta at 1.
  */
 HS_HOT_FLASH_MEMBER inline Quaternion

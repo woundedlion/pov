@@ -5,7 +5,8 @@
 #pragma once
 
 /** @file
- * @brief Orientation test cases. */
+ * @brief `OrientTransformer`, `mobius_transform` and `gnomonic_mobius_transform`
+ * test cases. */
 
 #include "tests/transformers/fixture.h"
 

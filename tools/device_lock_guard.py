@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Serialize per-board claim creation and token-checked removal."""
+"""Serialize board claims and token-checked removal, or hold a directory guard.
+
+hold waits for the guard. try-hold fails immediately if busy. Both release the
+guard when stdin closes or supplies a byte.
+"""
 
 import contextlib
 import errno
@@ -98,7 +102,8 @@ if __name__ == "__main__":
         sys.exit(0)
     if (len(sys.argv) < 3 or sys.argv[1] not in ("claim", "break", "break-empty")
             or len(sys.argv) != (3 if sys.argv[1] == "claim" else 4)):
-        print("usage: device_lock_guard.py claim <directory> | break <directory> <token> | break-empty <directory> <cutoff>",
+        print("usage: device_lock_guard.py claim <directory> | break <directory> <token> | "
+              "break-empty <directory> <cutoff> | hold <directory> | try-hold <directory>",
               file=sys.stderr)
         sys.exit(2)
     operation, directory = sys.argv[1:3]

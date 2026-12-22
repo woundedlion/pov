@@ -1184,8 +1184,6 @@ private:
         record_miss(mr.dist > 0.0f ? mr.dist : 0.0f);
       }
 
-      // Exact boundary (dp == 0 on exclusive plane): beyond is true so
-      // non-inclusive side still has mr.dist >= 0, giving contrib == 0.
       const float alpha = stroke_coverage(mr.dist, mr.size);
       const float contrib = alpha * m.weight;
       if (contrib > 0.0f &&

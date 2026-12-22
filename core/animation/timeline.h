@@ -381,9 +381,10 @@ public:
   /**
    * @brief Cancels every event bound to the retiring lifetime owner.
    * @details Later ownerless pinned events are exempt from the predecessor
-   * check for teardown ordering.
+   * check for teardown ordering. Completion callbacks still run on the next
+   * `step()` and must not dereference a destroyed owner.
    * @pre No timeline step is in progress.
-   * @param owner Lifetime token shared by the events to cancel.
+   * @param owner Non-null lifetime token shared by the events to cancel.
    */
   HS_FLASH_MEMBER void cancel_owner(const void *owner) {
     const bool stepping = phase == Phase::STEPPING;

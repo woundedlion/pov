@@ -463,7 +463,8 @@ inline void test_column_single_splat_motion_gate() {
   }
 }
 
-/** @brief Stationary timed meshes skip trajectory caches and column preparation. */
+/** @brief A zero motion bound skips vertex evaluation and meridian crossings
+ *         in a timed mesh draw. */
 inline void test_stationary_column_mesh_skips_geometry_cache() {
   constexpr int W = 288, H = 144;
   const ScopedTemporalSampling sampling(true);

@@ -15,7 +15,7 @@ namespace Animation::detail {
 /** Leg kind selected by the constructor. */
 enum class LegKind : uint8_t {
   CONWAY_SWEEP, /**< Sweeps a Conway operator's parameter. */
-  HANKIN_SWEEP, /**< Sweeps the Hankin contact angle. */
+  HANKIN_SWEEP, /**< Slerps star points from corners to the Hankin pattern. */
   RELAX_SLERP,  /**< Slerps seed vertices to their relaxed positions. */
   MEDIAL_SLERP, /**< Slerps between fixed sets of vertex positions. */
   GATED_SWAP    /**< Switches partitions at the gate midpoint. */
@@ -40,7 +40,7 @@ struct EdgeSweepSpec {
                             edge, 0 otherwise. */
 };
 
-/** @brief Hankin contact-angle sweep on a fixed seed. */
+/** @brief Hankin star-point slerp on a fixed seed. */
 struct HankinSweepSpec {
   float theta_start = 0.0f; /**< Contact angle at frame 0, radians;
                                negatives clamp to 0, and it enters only as
@@ -48,7 +48,7 @@ struct HankinSweepSpec {
                                theta_end, floored at K_EPS. */
   float theta_end = 0.0f;   /**< Arrival contact angle, radians; floored at
                                THETA_EPS. */
-  int sweep_frames = 0;     /**< Angle-sweep frames (N). */
+  int sweep_frames = 0;     /**< Slerp frames (N). */
 };
 
 /**

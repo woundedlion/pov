@@ -232,6 +232,7 @@ struct MeshState {
    *   views.
    * @details Accessors prefer bound owned arrays; dropping views prevents stale
    *   data from showing through arrays left unbound, notably topology.
+   *   Zeroes `topology_key` when the owned topology array is empty.
    */
   void set_owned() {
     face_counts_view = {};

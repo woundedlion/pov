@@ -315,16 +315,16 @@ inline Complex mobius_translation(const MobiusParams &params) {
   return params.b / params.a;
 }
 
-/** @brief Geodesic between two Mobius maps, `exp(t log(to from^-1)) from`.
+/** @brief Geodesic between Mobius maps, `exp(t log(end start^-1)) start`.
  * @details The principal logarithm takes the shorter of the two elliptic
  * turns, as a slerp does. */
 struct MobiusArc {
   MobiusParams from;      ///< Map at t = 0.
-  MobiusGenerator step{}; ///< Generator of `to from^-1`.
+  MobiusGenerator step{}; ///< Generator of `end start^-1`.
   MobiusParams
       weighted_end; ///< Endpoint in the determinant scale of the start.
   Complex angle{};  ///< Half-angle for ill-conditioned endpoint blends.
-  bool still;       ///< `from` and `to` are component-identical.
+  bool still;       ///< The endpoints are component-identical.
 
   /** @brief Holds one map over the whole interval.
    * @param map Nondegenerate map at every fraction. */
@@ -366,7 +366,7 @@ struct MobiusArc {
 
   /** @brief Evaluates the geodesic.
    * @param t Fraction in [0, 1].
-   * @return The map at @p t, projectively equal to `to` at 1. */
+   * @return The map at @p t, projectively equal to the end map at 1. */
   HS_HOT_FLASH_MEMBER MobiusParams sample(float t) const {
     if (still)
       return from;

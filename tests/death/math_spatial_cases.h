@@ -450,7 +450,7 @@ inline void case_spherical_harmonic_decode_negative_index() {
 
 /**
  * @brief Death case: an infill band past the rendered domain must trap.
- * @details The inflated sample_count() would overflow the arena elsewhere.
+ * @details The two infill counts sum past INT_MAX.
  */
 inline void case_spherical_field_infill_over_domain() {
   hs::SphericalFieldLayout<32, 16, 0> layout(

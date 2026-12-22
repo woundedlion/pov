@@ -84,7 +84,7 @@ struct Fragment {
 };
 ```
 
-The registers are *inputs* — populated by the rasterizer before the shader runs. The shader reads them and writes `color`. Plot rasterizers forward the color through the filter pipeline to the canvas. `Scan::Shader` instead overwrites the canvas directly with premultiplied color, bypassing filters and destination blending.
+The registers are *inputs* — populated by the rasterizer before the shader runs. The shader reads them and writes `color`. Plot rasterizers forward the color through the filter pipeline to the canvas. `Scan::Shader` bypasses the filter pipeline. Ordinary draws replace canvas pixels with premultiplied color. `draw_column_times_over` composites source-over.
 
 ### Shader Signatures
 
@@ -165,7 +165,7 @@ Plot primitives interpolate registers between control-point Fragments via `Fragm
 
 **Full-Screen Shader Path** (`Scan::Shader`):
 
-The finished premultiplied color replaces each canvas pixel directly. No filter pipeline or destination blending is applied; alpha below one darkens the output.
+Ordinary draws replace each canvas pixel with the finished premultiplied color, so alpha below one darkens the output. `draw_column_times_over` composites source-over using the source alpha. Crumble blends displaced pixels by tap coverage. All three paths bypass the filter pipeline.
 
 Registers are not pre-populated — the shader receives only `pos` (reconstructed from pixel coordinates). The single-callback overload accepts `shader(const Vector &)` or `shader(const Vector &, int x, int y)` and returns `Color4` or an already premultiplied `Pixel`. The two-callback overload separates per-pixel vertex setup from per-subsample fragment evaluation.
 
@@ -378,8 +378,10 @@ along each edge carry quadratic motion through the frame start, middle and end.
 Coherent chord samples solve their column crossing directly; other chords emit
 each column they reach at that column's time. An anchor interval takes a
 display pole's chart instead when it lies within `POLE_PIECE_ROWS` of a pole,
-or when its motion would bend more than `POLAR_TIME_ERROR_PX` row pitches over
-the frame at its latitude. There `Plot::PolarWalk` (`polar_walk.h`) fits each
+when its motion would bend more than `POLAR_TIME_ERROR_PX` row pitches over
+the frame at its latitude, or when an alternating-radius contour's chart-straight
+interval bends more than `POLAR_RADIAL_BEND_PX` row pitches.
+There `Plot::PolarWalk` (`polar_walk.h`) fits each
 anchor's chart position as a `Plot::PolarAnchor`, a quadratic through the three
 captures. It then intersects each chart-straight piece with the diameter that
 is each crossed column's meridian, at that column's time.
@@ -721,7 +723,7 @@ Convenience structs that construct an SDF shape and rasterize in a single `draw(
 | `Scan::Star` | N-pointed star shape |
 | `Scan::Flower` | N-petal flower shape |
 | `Scan::DistortedRing` | Ring with per-azimuth radius perturbation |
-| `Scan::DistortedRingStack` | Fused single-pass rasterizer for a same-axis stack of knot-mode distorted rings (shared basis, zero phase). A caller-owned `CandidateTable`, rebuilt each draw, maps the pixel's polar and azimuth cell to candidate rings; the per-pixel frame is computed once and the shader takes a ring slot alongside the fragment |
+| `Scan::DistortedRingStack` | Fused single-pass rasterizer for a same-axis stack of knot-mode distorted rings (shared basis, zero phase). A caller-owned `CandidateTable`, rebuilt each draw unless the shape range reports it ready, maps the pixel's polar and azimuth cell to candidate rings; the per-pixel frame is computed once and the shader takes a ring slot alongside the fragment |
 | `Scan::PlanarPolygon` | Regular N-gon in the tangent plane |
 | `Scan::SphericalPolygon` | Regular N-gon with geodesic (great-circle) edges |
 | `Scan::Mesh` | Rasterizes all faces of a `MeshState` |
@@ -2057,8 +2059,9 @@ For a trail-following swarm, initialize the field in the persistent arena
 and build the cubemap once. Each tick, step the field, steer **all** walkers
 from the resulting snapshot, integrate their velocities, then deposit at
 the new positions. Deferring deposits keeps the steering independent of
-which walker writes first. The field owns two time slices. Its density,
-threshold and deposit amounts share the caller's integer scale.
+which walker writes first. The field keeps one lattice frame in the persistent
+arena. `step()` borrows `SCRATCH_BYTES` from `scratch_arena_a` for delayed
+writes. Density, threshold and deposit amounts share the caller's integer scale.
 
 [NeuralStorm](../effects/NeuralStorm.h) uses the pulse at a walker's
 starting node to control both its speed and its color for that step.
@@ -2093,9 +2096,8 @@ that ends a dissolve stays black, and a reseed frame shades the seeded field
 whole. The Q16 state ends every frame as the frame-wide order, used with
 temporal sampling disabled, leaves it.
 
-GS reuses the lattice cubemap projection for noise sampling, reversing the
-horizontal coordinate on the X faces and the vertical coordinate on the Y faces
-to match the noise cubemap orientation.
+GS reuses the lattice cubemap projection for noise sampling. Both cubemaps
+share the face layout in `core/math/cube_projection.h`.
 
 GS caches 16 concentration coordinates by 15 shared-noise coordinates for each
 seed palette in float linear RGB, then interpolates those colors. Cache validity follows palette

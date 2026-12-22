@@ -188,14 +188,14 @@ inline void case_chain_table_rank_decreases() {
       std::span<const Pullback::Interp::OperatorDescriptor>(&descriptor, 1));
 }
 
-/** @brief Chain binding rejects partially overlapping parameter blocks. */
+/** @brief Chain binding rejects partially overlapping program arenas. */
 inline void case_chain_overlapping_storage() {
   Pullback::Interp::ChainProgram program;
   alignas(std::max_align_t) uint8_t block[128];
   program.bind_storage(block, block + alignof(std::max_align_t), 64);
 }
 
-/** @brief Chain binding rejects aliased parameter blocks. */
+/** @brief Chain binding rejects aliased program arenas. */
 inline void case_chain_identical_storage() {
   Pullback::Interp::ChainProgram program;
   alignas(std::max_align_t) uint8_t block[64];
@@ -212,7 +212,7 @@ inline void case_chain_non_power_alignment() {
   chain_invalid_layout(LayoutDefect::NON_POWER_ALIGN);
 }
 
-/** @brief Chain binding rejects alignment above the parameter storage guarantee. */
+/** @brief Chain binding rejects an over-aligned state block. */
 inline void case_chain_overaligned_block() {
   chain_invalid_layout(LayoutDefect::OVERALIGNED);
 }

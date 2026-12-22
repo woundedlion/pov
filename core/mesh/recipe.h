@@ -85,7 +85,7 @@ inline constexpr bool is_morphable_step(const OpStep &step) {
   }
 }
 
-// Shipping steps on the coverage bounds; each assert also pins the step's op.
+// Shipping steps near the coverage bounds. Each assert also pins the step's op.
 static_assert(
     TRUNCATED_ICOSAHEDRON_HK58_CHAMFER63_STEPS[1].op == Op::CHAMFER &&
         is_morphable_step(TRUNCATED_ICOSAHEDRON_HK58_CHAMFER63_STEPS[1]),

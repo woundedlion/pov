@@ -95,8 +95,7 @@ GND = "GND"
 V3 = "+3V3"
 SMD08 = "Resistor_SMD:R_0805_2012Metric"
 SMD06 = "Resistor_SMD:R_0603_1608Metric"
-# Rev 1.1 ships stock ids with pads widened in place (../1.1/README.md).
-# Rev 1.2 carries the toe-extended lands required by spec 11.1.
+# Toe-extended hand-solder lands (spec 11.1).
 SMD08_HAND = "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 SMD06_HAND = "Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder"
 C06 = "Capacitor_SMD:C_0603_1608Metric"

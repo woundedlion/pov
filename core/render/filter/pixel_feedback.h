@@ -138,6 +138,8 @@ public:
 
   /**
    * @brief Scratch for an uncached, unsplit full-width flush.
+   * @details Excludes the fade table. Temporal sampling without `init_storage()`
+   * needs `FeedbackFadeTable::BYTES` more.
    * @param ds Downsample factor.
    * @return Scratch byte count.
    */

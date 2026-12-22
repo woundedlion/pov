@@ -21,9 +21,9 @@ override is fatal. With no pinned KiCad installed the ranking still runs, ungate
 
 Any DRC errors or unconnected items after refill disqualify the candidate.
 A candidate whose DRC did not produce a result reports as
-NOT GATED and is ineligible, as is one with vias below the fabrication floor or
-a footprint off F.Cu. Project-rule and zone floors run independently of KiCad
-availability; refusals report as RULES.
+NOT GATED and is ineligible, as is one with vias below the fabrication floor,
+an invalid via position or spacing, or a footprint off F.Cu. Project-rule and
+zone floors run independently of KiCad availability. Refusals report as RULES.
 
 Scoring favors fewer fast-net vias and shorter fast nets. Placement distances
 are reported unscored.

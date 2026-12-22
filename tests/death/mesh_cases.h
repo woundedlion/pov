@@ -381,12 +381,7 @@ inline void case_medial_aliases_input() {
   MeshOps::medial(mesh, mesh, mesh.vertices, target, temp);
 }
 
-/**
- * @brief Death case: needle rejects one arena passed as both target and temp.
- * @details needle applies dual then kis, swapping the arenas between legs, so a
- *          single arena has the second leg reading the block the first is
- *          overwriting.
- */
+/** @brief `needle` rejects one arena passed as both target and temp. */
 inline void case_needle_aliased_arenas() {
   static uint8_t buf[64];
   Arena arena(buf, sizeof(buf));

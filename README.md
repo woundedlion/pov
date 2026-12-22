@@ -167,7 +167,7 @@ The host-side mocks — the `CRGB`/`CHSV` structs plus the rest of the emulated 
 - **Y-up Cartesian**: `Vector(x, y, z)` — `y` is the vertical axis
 - **Spherical**: `theta` = azimuth (longitude), `phi` = polar angle from +Y (co-latitude)
 - **Pixel mapping**: columns map to longitude; rows sample the calibrated LED-center span with `phi = north + y*(south-north)/(H-1)`.
-- **Display geometry**: the LED rows do not reach the poles. Firmware uses provisional LED-center endpoints from `math/display_geometry.h`; daydream defaults to full coverage and offers Top cap (%) and Bottom cap (%) in the global controls. Both endpoint rows are latitude rings, and antialias contributions that fall in the missing rows are discarded. The ideal profile explicitly includes both poles.
+- **Display geometry**: the LED rows do not reach the poles. Firmware uses provisional LED-center endpoints from `math/display_geometry.h`; daydream defaults to full coverage and offers Top cap (%, next frame) and Bottom cap (%, next frame) in the global controls. Both endpoint rows are latitude rings, and antialias contributions that fall in the missing rows are discarded. The ideal profile explicitly includes both poles.
 - **SDF distances**: shape-specific signed distance reports. Rings and spherical primitives use angular units; PlanarPolygon, Star and Flower use chart distances. `SDF::Face` uses gnomonic tangent-plane distance for small faces and `atan` of that distance for larger faces; the latter is angular but is not a metric geodesic distance. Each shape's `size` uses its corresponding distance units.
 - All geometry LUTs (`PhiLUT<H>`, `TrigLUT<W,H>`) are pre-computed eagerly via `init_geometry_luts()` at engine setup
 
@@ -1723,7 +1723,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── composition.h           Palette modifiers + StaticPalette composition
 │   │   ├── layer_composite.h       LayerComposite: front-to-back "over" accumulator for layered coverage
 │   │   ├── color_luts.h            Precomputed sRGB ↔ linear LUTs
-│   │   ├── srgb_decode.h           Branchless linear16 → sRGB8 encode from DTCM split tables
+│   │   ├── srgb_decode.h           Split-region linear16 → sRGB8 encode from DTCM tables
 │   │   ├── srgb_decode_lut.h       Generated split-decode tables behind srgb_decode.h
 │   │   ├── gamut_lut.h             Generated sRGB gamut-boundary chroma table for OKLab clipping
 │   │   ├── generative_palette.h    GenerativePalette + PaletteRecipe compilation
@@ -2553,8 +2553,8 @@ This README and the screenshots remain mirrored from Holosphere.
 │       │   ├── chain_viewport.js Shader strip scroll buttons, wheel and arrow-key scrolling
 │       │   ├── shader_deeplink.js Encodes and decodes the #shader= URL hash state
 │       │   ├── shader_document_edits.js Live parameter and preset edits mapped to document fields
-│       │   ├── shader_document_loader.js Document loading, compilation, and preview setup
-│       │   ├── shader_document_persistence.js Document export and deep-link persistence
+│       │   ├── shader_document_loader.js Document loading, compilation, preview setup, and deep-link writer setup
+│       │   ├── shader_document_persistence.js Clipboard and file export of the shader document
 │       │   ├── shader_document_state.js Shared state for the document controller
 │       │   ├── shader_documents.js Shader document controller and workbench coordination
 │       │   └── shader_preset_editor.js Preset editing and playback in the shader workbench

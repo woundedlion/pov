@@ -294,8 +294,6 @@ protected:
    * @param positions Receives the RD_K + 1 stencil positions.
    * @param on_slot Callable invoked as `on_slot(slot, node_index)` once per
    * stencil slot, filling whatever per-node payload the caller interpolates.
-   * @details Hoisted out of the sub-sample loop: every sub-sample of a pixel
-   * re-weights this one stencil.
    * @note always_inline rather than HS_O3_FN: the mismatched optimize
    * attribute would keep GCC from inlining this into the -O3 shader body.
    */
@@ -320,8 +318,6 @@ protected:
    * @param positions Stencil positions from gather_stencil.
    * @param on_weight Callable invoked as `on_weight(slot, weight)` for every
    * stencil slot inside the support radius.
-   * @note always_inline on this walk and its weight callback is load-bearing:
-   * out of line, GCC spends extra ITCM in the BZ shader.
    */
   template <typename OnWeight>
   static HS_HOT_INLINE void accumulate_stencil(const math::Vector &rv,

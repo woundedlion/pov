@@ -400,8 +400,8 @@ public:
    * @param p First byte of the region.
    * @param bytes Region length in bytes.
    * @param birth_seq get_rewind_seq() sampled when the region was handed out.
-   * @return True iff a rewind since those samples dropped the offset below the
-   *         region's end.
+   * @return True iff a rewind after @p birth_seq was sampled dropped the
+   *         offset below the region's end.
    * @details The debug history retains suffix-minimum rewind targets. It traps
    * on more than REWIND_HISTORY_CAPACITY increasing targets without an
    * intervening deeper rewind.

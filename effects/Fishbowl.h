@@ -489,9 +489,9 @@ private:
    * @param bound Bound on a vertex's motion over the frame, radians.
    * @param shade Sample color.
    * @details Each vertex moves along the chord between its warped positions
-   * at the frame's ends. Vertices closer than DRAWN_SPACING screen steps to
-   * the last one drawn are dropped, so no edge is shorter than the lattice it
-   * draws. The trail is a chain from its head to its fully faded tail; edges
+   * at the frame's ends. Each kept vertex is at least DRAWN_SPACING screen
+   * steps from the last one drawn, except the head, which is always kept.
+   * The trail is a chain from its head to its fully faded tail. Edges
    * are culled by the walk's swept bounds, steady short edges are plotted as
    * points and the column walk draws the rest in fixed groups of trail edges.
    */

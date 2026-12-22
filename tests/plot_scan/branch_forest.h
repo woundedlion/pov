@@ -1571,7 +1571,7 @@ inline void test_scan_branch_forest_flat_surface_ages_column_invariant() {
   const std::vector<int> still = render(0.0f);
   const std::vector<int> turned = render(angle);
 
-  // Half a frame over the shortest lifetime is several hundred red steps.
+  // The longest lifetime gives the smallest red shift for half a frame.
   constexpr int MAX_RED_DIFF = 64;
   int compared = 0;
   int mismatched = 0;
