@@ -1340,25 +1340,30 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("search=0hit/1miss", buf.getvalue())
         self.assertEqual(cp1["stages"]["traces_and_floors"]["key"], cp2["stages"]["traces_and_floors"]["key"])
 
-    def test_verifier_change_rechecks_finalists_without_rerunning_search_or_link(self):
+    def test_verification_inputs_invalidate_only_the_affected_stages(self):
         cfg = self._full_config(self.tmp / "opt" / "verify", dry_run=True)
         hooks, counts = self._build_hooks()
         lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         relinks = dict(counts["relink"])
         digest = lp.lc.file_digest
+        edited = set()
 
         def changed(path):
-            return "f" * 64 if path.name == "layout_relink.py" else digest(path)
+            return "f" * 64 if path.name in edited else digest(path)
 
-        with (
-            mock.patch.object(lp.lc, "file_digest", side_effect=changed),
-            mock.patch.object(lp.layout_relink, "verify_relinked_finalist",
-                              wraps=lp.layout_relink.verify_relinked_finalist) as verify,
-        ):
-            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
-        self.assertTrue(verify.called)
-        self.assertEqual(counts["ref_state"], 1)
-        self.assertEqual(counts["relink"], relinks)
+        for module in ("layout_relink.py", "layout_qualify.py", "layout_audit.py"):
+            edited.add(module)
+            with (
+                self.subTest(module=module),
+                mock.patch.object(lp.lc, "file_digest", side_effect=changed),
+                mock.patch.object(lp.layout_relink, "verify_relinked_finalist",
+                                  wraps=lp.layout_relink.verify_relinked_finalist) as verify,
+            ):
+                lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+                self.assertTrue(verify.called)
+                self.assertEqual(counts["ref_state"], 1)
+                builds = 2 if module == "layout_audit.py" else 1
+                self.assertEqual(counts["relink"], {cid: builds * n for cid, n in relinks.items()})
 
     def test_fresh_baseline_reports_invalid_or_incomplete_attempt(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "baseline")

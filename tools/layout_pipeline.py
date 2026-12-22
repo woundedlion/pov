@@ -3330,7 +3330,7 @@ def _run_pipeline_pass(
         lc.digest({
             "search": checkpoint["stages"]["search"].get("key"),
             "compiler": config.compiler,
-            "verification": lc.code_digest(("layout_relink.py",)),
+            "verification": lc.code_digest(("layout_relink.py", "layout_qualify.py", *RELINK_CODE)),
         }),
     )
     st5 = checkpoint["stages"]["relink_finalists"]
