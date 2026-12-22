@@ -141,6 +141,34 @@ inline void test_ribbon_profile_scale_bound() {
   }
 }
 
+/** @brief A Truchet shadow retains the border value beyond a hard edge. */
+inline void test_truchet_shadow_border() {
+  using Pattern::SphereTruchet;
+  SphereTruchet::Params params;
+  params.density = 1.0f;
+  params.weave = 1.0f;
+  params.line_softness = 0.0f;
+  params.border = 0.5f;
+  const auto prepared = SphereTruchet::prepare(params);
+  const auto tap = [&](float radius) {
+    const float v = tanf(radius * params.line_thickness * math::PI_F * 0.5f);
+    return Pattern::SphereDirection::from(math::cube_face_point(0, 0.0f, v));
+  };
+  const auto inside = SphereTruchet::sample(tap(0.99f), prepared);
+  const auto outside = SphereTruchet::sample(tap(1.01f), prepared);
+  HS_EXPECT_EQ(inside.coverage, 1.0f);
+  HS_EXPECT_NEAR(inside.value, 0.04f, 1.0e-6f);
+  HS_EXPECT_EQ(outside.coverage, 0.0f);
+  HS_EXPECT_EQ(outside.under_coverage, 1.0f);
+  HS_EXPECT_LT(outside.under_transmission, 1.0f);
+  HS_EXPECT_NEAR(outside.value, inside.value, 1.0e-6f);
+  const auto shaded = SphereTruchet::sample(
+      tap(1.01f), prepared, [](float value, const SphereTruchet::Registers &) {
+        return 1.0f - value;
+      });
+  HS_EXPECT_NEAR(shaded.value, 1.0f - inside.value, 1.0e-6f);
+}
+
 /** @brief Truchet regions match across cell and quad seams. */
 inline void test_spherical_truchet_region_seams() {
   using Pattern::SphereTruchet;

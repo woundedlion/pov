@@ -257,6 +257,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_mixed_face_seams);
   HS_RUN(test_shader_chain_knotwork_preset_seams);
   HS_RUN(test_ribbon_profile_scale_bound);
+  HS_RUN(test_truchet_shadow_border);
   HS_RUN(test_spherical_truchet_region_seams);
   HS_RUN(test_shader_chain_truchet_weave_across_cube_edges);
   HS_RUN(test_shader_chain_cubed_sphere_projection);

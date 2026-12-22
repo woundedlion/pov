@@ -193,7 +193,7 @@ struct SphereTruchet {
                                      radius, distance, hole);
       const float d = hs::clamp(distance / radius, 0.0f, 1.0f);
       float value = ribbon::value(prepared.profile, stroke, d, hole);
-      if (alpha > 0.0f && prepared.border > 0.0f)
+      if ((alpha > 0.0f || caster) && prepared.border > 0.0f)
         value = ribbon::border_value(value, prepared.border, d);
       if constexpr (SHADE) {
         if (alpha > 0.0f || caster) {
@@ -205,7 +205,6 @@ struct SphereTruchet {
       } else {
         (void)strand;
         (void)length;
-        (void)caster;
       }
       return {value, alpha};
     };
@@ -253,7 +252,8 @@ struct SphereTruchet {
       const float trans =
           ribbon::transmission(dz, d_over, inner * stroke.scale,
                                outer * stroke.scale, prepared.inv_span);
-      if (SHADE && top.coverage <= 0.0f && trans < 1.0f)
+      if ((SHADE || prepared.border > 0.0f) && top.coverage <= 0.0f &&
+          trans < 1.0f)
         top.value = shade(d_over, top_t, stroke, top_strand, 1.0f, true).value;
       return ribbon::compose(top.value, top.coverage, bottom.value,
                              bottom.coverage, dz, trans);
