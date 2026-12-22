@@ -1044,6 +1044,35 @@ inline void test_choreography_lerp_transition_hooks() {
   check.template operator()<false>();
 }
 
+/** @brief Capture settles a running Lerp but preserves paused and edited values. */
+inline void test_settle_preset_blend() {
+  using FX = LerpChoreoProbe<8, 8, false>;
+  reset_globals();
+  FX effect;
+  effect.init();
+  PresetHost &host = effect;
+  hs_test::run_frames(effect,
+                      FX::PRESET_DWELL_FRAMES + FX::DEPARTURE.frames / 2);
+  const float held = effect.level();
+  HS_EXPECT_GT(held, 0.0f);
+  HS_EXPECT_LT(held, 1.0f);
+  host.setAnimationsPaused(true);
+  host.settlePresetBlend();
+  HS_EXPECT_EQ(effect.level(), held);
+  host.setAnimationsPaused(false);
+  host.settlePresetBlend();
+  HS_EXPECT_EQ(host.getPresetIndex(), size_t{1});
+  HS_EXPECT_EQ(effect.level(), FX::PRESETS[1].params.level);
+  HS_EXPECT_FALSE(host.animations_paused());
+  hs_test::run_frames(effect, 1);
+  HS_EXPECT_EQ(effect.level(), FX::PRESETS[1].params.level);
+
+  HS_EXPECT_EQ(effect.updateParameter("Level", 0.3f), ParamSetResult::APPLIED);
+  HS_EXPECT_FALSE(host.animations_paused());
+  host.settlePresetBlend();
+  HS_EXPECT_EQ(effect.level(), 0.3f);
+}
+
 /** @brief Pausing holds an in-flight preset blend and permits manual tuning. */
 inline void test_choreography_lerp_pause_policy() {
   using FX = LerpChoreoProbe<8, 8>;
@@ -1333,6 +1362,7 @@ inline int run_presets_tests() {
   HS_RUN(test_choreography_fade_departure);
   HS_RUN(test_choreography_fade_resumes_after_pause);
   HS_RUN(test_choreography_lerp_transition_hooks);
+  HS_RUN(test_settle_preset_blend);
   HS_RUN(test_choreography_lerp_pause_policy);
 
   return fixture.result();

@@ -237,7 +237,8 @@ public:
    * @param top_percent North-pole gap, percent of the meridian.
    * @param bottom_percent South-pole gap, percent of the meridian.
    * @return False for non-finite or out-of-range inputs; otherwise true.
-   * @details Changes rebuild geometry caches, retaining parameters, preset,
+   * @details Changes settle an unpaused preset blend before rebuilding
+   *          geometry caches, retaining parameters, preset,
    *          pause and clip; ShaderChain restores its full executable snapshot,
    *          while other effects restart animation and trail history.
    *          Identical geometry leaves the effect and parameter generation intact.
@@ -763,6 +764,12 @@ public:
     return true;
   }
 
+  /** @brief Snaps an unpaused preset blend to its target for capture. */
+  void settlePresetBlend() {
+    if (current_effect)
+      current_effect->settlePresetBlend();
+  }
+
   /**
    * @brief Selects the next preset, wrapping past the last, and freezes
    *        animations.
@@ -1087,6 +1094,7 @@ private:
   }
 
   void rebuild_display_geometry(float north, float south) {
+    settlePresetBlend();
     const std::string name(current_factory_entry->identity.display_name);
     const size_t preset = current_effect->getPresetIndex();
     const bool has_preset = current_effect->getPresetCount() != 0;
@@ -1295,6 +1303,7 @@ static void bind_engine() {
       .function("selectPreset", &HolosphereEngine::selectPreset)
       .function("selectPresetById", &HolosphereEngine::selectPresetById)
       .function("synchronizePreset", &HolosphereEngine::synchronizePreset)
+      .function("settlePresetBlend", &HolosphereEngine::settlePresetBlend)
       .function("nextPreset", &HolosphereEngine::nextPreset)
       .function("previousPreset", &HolosphereEngine::previousPreset)
       .function("setPoleLod", &HolosphereEngine::setPoleLod)

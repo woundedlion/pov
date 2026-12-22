@@ -56,6 +56,10 @@ public:
            ((index == preset_index && index == displayed_preset_index()) ||
             change_preset(index, PresetChangeOrigin::SYNCHRONIZED));
   }
+#if defined(__EMSCRIPTEN__) || HS_ENABLE_TEST_HOOKS
+  /** @brief Snaps an unpaused parameter blend to its target for capture. */
+  virtual void settlePresetBlend() {}
+#endif
   /**
    * @brief Selects and pauses the next preset.
    * @return False when the change was refused.

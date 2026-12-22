@@ -197,6 +197,12 @@ public:
   }
 
 #if defined(__EMSCRIPTEN__) || HS_ENABLE_TEST_HOOKS
+  /** @brief Finishes an unpaused Lerp without disturbing midpoint departures. */
+  void settlePresetBlend() override {
+    if (!anims_paused && transition.active && !transition.swaps_at_midpoint)
+      change_preset(preset_index, PresetChangeOrigin::SYNCHRONIZED);
+  }
+
   /** @brief Arms an authored edge before its first draw.
    * @param from Origin preset index.
    * @param to Destination preset index.
