@@ -210,6 +210,22 @@ def attest_toolchains(profile_compiler, phantasm_compiler,
 
 
 class ProfileTreeLock(unittest.TestCase):
+    def test_profile_releases_build_checkout_between_flash_and_capture(self):
+        source = (REPO / "tools/profile_one.sh").read_text(encoding="utf-8")
+        flow = source[source.index('hs_device_acquire "$effect"'):].split("\n{", 1)[0]
+        script = (
+            "set -euo pipefail\n"
+            "effect=Fx; timeout=60; HS_FW_IMAGE=unused; HS_TEENSY_PORT=stub; out=unused; args=()\n"
+            "hs_device_acquire() { echo claim; }\n"
+            "hs_teensy_flash() { echo flash; }\n"
+            "hs_tree_release() { echo release; }\n"
+            "_HS_LOCK_PYTHON=capture; capture() { echo capture; }\n"
+            + flow
+        )
+        result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=isolated_env())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["claim", "flash", "release", "capture"])
+
     def test_abandoned_empty_lock_is_recovered(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

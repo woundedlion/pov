@@ -328,8 +328,10 @@ starting effect over USB after boot. `--segment` chooses a standalone segment
 and `--synchronized` uses the hardware-strapped master. Use `profile_sweep.sh
 full-1` and `full-2` from separate checkouts at the same commit to cover the
 playlist on two boards. Captures use complete authored slots and record the
-full firmware hash. `profile_capture.py` still reads archived telemetry from
-older images.
+full firmware hash. The checkout build lock is released after flashing.
+Concurrent captures of the same effect in one checkout need distinct
+`HS_PROFILE_LABEL` or `HS_PROFILE_OUT` values. `profile_capture.py` still
+reads archived telemetry from older images.
 
 Use `tools/parse_phantasm_profile.py` to compare two sweep halves against a
 previous sweep CSV. The parser requires all playlist rows and matching full

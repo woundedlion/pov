@@ -125,6 +125,7 @@ if [[ -n $through ]]; then
 fi
 hs_device_acquire "$effect" phantasm "$((timeout + 900))"
 hs_teensy_flash "$HS_FW_IMAGE"
+hs_tree_release
 "$_HS_LOCK_PYTHON" tools/profile_capture.py --port "$HS_TEENSY_PORT" --seconds "$timeout" --out "$out" "${args[@]}"
 {
   printf 'profile provenance: source_sha=%s\n' "$source_sha"
