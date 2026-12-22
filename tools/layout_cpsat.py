@@ -88,14 +88,18 @@ def _objective(model, deltas, anchors, limits, untraced, cost, calibrated, objec
                     model.add(peak >= predicted)
                 if ceiling is not None:
                     model.add(ceiling >= predicted)
-        h = model.new_int_var(10, 600_000, "")
-        model.add_max_equality(h, [10, 600_000 - peak])
-        headrooms.append(h)
+        headrooms.append(600_000 - peak)
     if objective == "max_min":
-        value = model.new_int_var(10, 600_000, "")
+        value = model.new_int_var(600_000 - MAX_TICKS, 600_000, "")
         model.add_min_equality(value, headrooms)
     else:
-        value = sum(_log_envelope(model, h) for h in headrooms)
+        terms = []
+        for headroom in headrooms:
+            # Match the replay objective's linear continuation below one microsecond.
+            positive = model.new_int_var(10, 600_000, "")
+            model.add_max_equality(positive, [10, headroom])
+            terms.append(_log_envelope(model, positive) - (LOG_SCALE // 10) * (positive - headroom))
+        value = sum(terms)
     model.maximize(value - SLACK_COST * sum(slack))
 
 

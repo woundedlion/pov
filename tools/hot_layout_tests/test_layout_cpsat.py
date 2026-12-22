@@ -147,6 +147,18 @@ class CpSatTests(unittest.TestCase):
         self.assertEqual(solver.solve(model), self.cp.OPTIMAL)
         self.assertEqual(solver.objective_value, 21000 * 10)
 
+    def test_over_budget_peaks_keep_their_relative_cost(self):
+        """Prefer the faster assignment even if both exceed the qualification limit."""
+        for objective, expected in (("max_min", -340_000), ("headroom_value", -34_001 * lc.LOG_SCALE)):
+            model = self.cp.CpModel()
+            faster = model.new_bool_var("faster")
+            lc._objective(model, {("A", 1): -1000 * faster}, {("A", 1): 95000},
+                          {"A": 95150}, {}, 1.0, True, objective)
+            solver = self.cp.CpSolver()
+            self.assertEqual(solver.solve(model), self.cp.OPTIMAL)
+            self.assertEqual(solver.objective_value, expected)
+            self.assertEqual(solver.value(faster), 1)
+
     def test_neighborhood_deltas(self):
         """Frozen neighborhood changes remain relative to the original seed."""
         ref = _reference(dict.fromkeys("abcd", 32))
