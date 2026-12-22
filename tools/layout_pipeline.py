@@ -179,6 +179,17 @@ def _deserialize_hardware_run(data: Mapping[str, Any]) -> lq.HardwareRun:
     )
 
 
+def _deserialize_capture(
+    record: Mapping[str, Any],
+) -> tuple[list[lq.HardwareRun], dict[str, list[lq.HardwareRun]]]:
+    candidates = [_deserialize_hardware_run(run) for run in record.get("candidate_runs", ())]
+    controls = {
+        str(name): [_deserialize_hardware_run(run) for run in runs]
+        for name, runs in dict(record.get("extra_controls", {})).items()
+    }
+    return candidates, controls
+
+
 def _serialize_finalist(finalist: lq.ShortlistFinalist) -> dict[str, Any]:
     return {
         "candidate_id": finalist.candidate_id,
@@ -2552,6 +2563,213 @@ def _relink_finalists(
     return verified_finalists
 
 
+def _select_on_device(
+    config: PipelineConfig,
+    build_audit: BuildAuditResult,
+    model: lr.ModelRecord,
+    state_dir: Path,
+    *,
+    hooks: PipelineHooks,
+    cache: lc.StageCache,
+    stage: dict[str, Any],
+    save_cp: Callable[[], None],
+    policy: lq.EvaluationPolicy,
+    finalists_to_measure: Sequence[lq.ShortlistFinalist],
+    control_runs: Mapping[str, Sequence[lq.HardwareRun]],
+    ledger_path: Path,
+    capture_code: str,
+    measurer_id: str,
+    calibration_digests: frozenset[str],
+    eligible_boards: frozenset[str],
+    margin: float | None,
+    out: Any,
+) -> None:
+    """Checkpoint device captures and select a finalist against the controls."""
+    roster = tuple(build_audit.image_record.playlist)
+    report = model.calibration_report or {}
+    stage["status"] = "in_progress"
+    saved_captures: dict[str, dict[str, Any]] = dict(stage.get("captures", {}))
+    stage["captures"] = saved_captures
+    save_cp()
+
+    ledger = _load_capture_ledger(ledger_path)
+    port_by_effect: dict[str, str] = {}
+    used_real_boards = False
+    for runs in control_runs.values():
+        for run in runs:
+            ledger.register_run(run)
+    _save_capture_ledger(ledger_path, ledger)
+    for run in control_runs.get("reference", ()):
+        if run.port:
+            for slot in run.slots:
+                port_by_effect[slot.effect] = run.port
+
+    measure_seq = 0
+    control_ids = _control_identity(control_runs)
+
+    def checkpointed_provider(
+        finalist: lq.ShortlistFinalist,
+        workload: lq.ProtectedWorkload,
+    ) -> tuple[list[lq.HardwareRun], dict[str, list[lq.HardwareRun]]]:
+        nonlocal measure_seq, used_real_boards
+        cap_key = f"{finalist.candidate_id}::{workload.workload_id}"
+        if cap_key in saved_captures:
+            return _deserialize_capture(saved_captures[cap_key])
+
+        capture_key = cache.key(
+            "captures",
+            {
+                "hex": finalist.hex_sha256,
+                "workload": workload,
+                "measurer": measurer_id,
+                "code": capture_code,
+            },
+        )
+        reused = cache.get("captures", capture_key, max_age_s=cache.max_capture_age_s)
+        expected_serial = _control_serial(workload.effect, control_runs)
+        if (
+            reused is not None
+            and reused.get("controls") == control_ids
+            and (
+                expected_serial is None
+                or all(
+                    r.get("board_serial") in (None, expected_serial)
+                    for r in reused.get("candidate_runs", ())
+                )
+            )
+        ):
+            saved_captures[cap_key] = {
+                "candidate_runs": list(reused["candidate_runs"]),
+                "extra_controls": dict(reused.get("extra_controls", {})),
+                "reused_capture": capture_key,
+            }
+            stage["captures"] = saved_captures
+            save_cp()
+            reused_cand, reused_ctrl = _deserialize_capture(reused)
+            for run in [*reused_cand, *(r for v in reused_ctrl.values() for r in v)]:
+                ledger.register_run(run)
+            _save_capture_ledger(ledger_path, ledger)
+            print(f"device_select: reused cached capture for {cap_key}", file=out)
+            return reused_cand, reused_ctrl
+
+        if hooks.measure_workload_fn is not None:
+            provided = hooks.measure_workload_fn(finalist, workload, build_audit, state_dir)
+        else:
+            used_real_boards = True
+            port = port_by_effect.get(
+                workload.effect,
+                config.ports[measure_seq % len(config.ports)],
+            )
+            measure_seq += 1
+            provided = _default_measure_workload(
+                finalist,
+                workload,
+                build_audit,
+                state_dir,
+                port=port,
+                repo_root=config.repo_root,
+                roster=roster,
+                run_order=measure_seq + 10,
+            )
+        if isinstance(provided, tuple) and len(provided) == 2 and isinstance(provided[1], Mapping):
+            cand_runs = list(provided[0])
+            extra_ctrl = {str(k): list(v) for k, v in provided[1].items()}
+        else:
+            cand_runs = list(provided)
+            extra_ctrl = {}
+
+        for run in cand_runs:
+            ledger.register_run(run)
+        for runs in extra_ctrl.values():
+            for run in runs:
+                ledger.register_run(run)
+        _save_capture_ledger(ledger_path, ledger)
+
+        saved_captures[cap_key] = {
+            "candidate_runs": [_serialize_hardware_run(r) for r in cand_runs],
+            "extra_controls": {
+                k: [_serialize_hardware_run(r) for r in v]
+                for k, v in extra_ctrl.items()
+            },
+        }
+        stage["captures"] = saved_captures
+        save_cp()
+        entry_dir = cache.entry_dir("captures", capture_key)
+        entry_files: dict[str, Path] = {}
+        cache.put(
+            "captures",
+            capture_key,
+            {
+                "candidate_runs": _cacheable_runs(cand_runs, entry_dir, entry_files),
+                "extra_controls": {
+                    k: _cacheable_runs(v, entry_dir, entry_files) for k, v in extra_ctrl.items()
+                },
+                "controls": control_ids,
+            },
+            files=entry_files,
+            replace=True,
+        )
+        return cand_runs, extra_ctrl
+
+    try:
+        selection = lq.evaluate_device_shortlist(
+            policy,
+            finalists_to_measure,
+            control_runs=control_runs,
+            capture_ledger=ledger,
+            measurement_provider=checkpointed_provider,
+            calibration_digests=calibration_digests,
+            eligible_boards=eligible_boards,
+            minimum_margin_us=margin,
+            repeatability_us=float(report.get("repeatability_p95_us", 0.0)) if model.calibrated else 0.0,
+            device_budget_minutes=config.device_budget_minutes,
+            objective=config.objective,
+        )
+    finally:
+        if used_real_boards:
+            _restore_baseline_boards(build_audit, config.ports, config.repo_root)
+    _save_capture_ledger(ledger_path, ledger)
+
+    selection_payload = {
+        "policy_id": selection.policy_id,
+        "policy_sha256": selection.policy_sha256,
+        "winner_id": selection.winner_id,
+        "policy_issues": list(selection.policy_issues),
+        "quarantined_workloads": list(selection.quarantined_workloads),
+        "winner_hex_sha256": selection.winner_hex_sha256,
+        "winner_min_headroom_us": selection.winner_min_headroom_us,
+        "retain_incumbent": selection.retain_incumbent,
+        "board_minutes_spent": selection.board_minutes_spent,
+        "budget_exhausted": selection.budget_exhausted,
+        "trials": [
+            {
+                "candidate_id": t.candidate_id,
+                "hex_sha256": t.hex_sha256,
+                "status": t.status,
+                "measured_workloads": list(t.measured_workloads),
+                "skipped_workloads": list(t.skipped_workloads),
+                "dropped_at_workload": t.dropped_at_workload,
+                "drop_reason": t.drop_reason,
+                "min_headroom_us": t.min_headroom_us,
+            }
+            for t in selection.trials
+        ],
+    }
+    if not policy.target_min_gains_us:
+        selection_payload["reason"] = "no gain target remains after applying workload floors"
+    _atomic_write_json(state_dir / "selection_report.json", selection_payload)
+    stage.update(
+        {
+            "status": "done",
+            "winner_id": selection.winner_id,
+            "winner_hex_sha256": selection.winner_hex_sha256,
+            "retain_incumbent": selection.retain_incumbent,
+            "selection_report_path": str(state_dir / "selection_report.json"),
+        }
+    )
+    save_cp()
+
+
 def _run_pipeline_pass(
     config: PipelineConfig,
     *,
@@ -3211,197 +3429,26 @@ def _run_pipeline_pass(
             )
             save_cp()
     elif st6.get("status") != "done":
-        st6["status"] = "in_progress"
-        saved_captures: dict[str, dict[str, Any]] = dict(st6.get("captures", {}))
-        st6["captures"] = saved_captures
-        save_cp()
-
-        ledger = _load_capture_ledger(ledger_path)
-        port_by_effect: dict[str, str] = {}
-        used_real_boards_s6 = False
-        for runs in control_runs.values():
-            for run in runs:
-                ledger.register_run(run)
-        _save_capture_ledger(ledger_path, ledger)
-        for run in control_runs.get("reference", ()):
-            if run.port:
-                for slot in run.slots:
-                    port_by_effect[slot.effect] = run.port
-
-        measure_seq = 0
-        control_ids = _control_identity(control_runs)
-
-        def checkpointed_provider(
-            finalist: lq.ShortlistFinalist,
-            workload: lq.ProtectedWorkload,
-        ) -> tuple[list[lq.HardwareRun], dict[str, list[lq.HardwareRun]]]:
-            nonlocal measure_seq, used_real_boards_s6
-            cap_key = f"{finalist.candidate_id}::{workload.workload_id}"
-            if cap_key in saved_captures:
-                rec = saved_captures[cap_key]
-                cached_cand = [_deserialize_hardware_run(r) for r in rec.get("candidate_runs", ())]
-                cached_ctrl = {
-                    str(k): [_deserialize_hardware_run(r) for r in v]
-                    for k, v in dict(rec.get("extra_controls", {})).items()
-                }
-                return cached_cand, cached_ctrl
-
-            capture_key = cache.key(
-                "captures",
-                {
-                    "hex": finalist.hex_sha256,
-                    "workload": workload,
-                    "measurer": measurer_id,
-                    "code": capture_code,
-                },
-            )
-            reused = cache.get("captures", capture_key, max_age_s=cache.max_capture_age_s)
-            expected_serial = _control_serial(workload.effect, control_runs)
-            if (
-                reused is not None
-                and reused.get("controls") == control_ids
-                and (
-                    expected_serial is None
-                    or all(
-                        r.get("board_serial") in (None, expected_serial)
-                        for r in reused.get("candidate_runs", ())
-                    )
-                )
-            ):
-                saved_captures[cap_key] = {
-                    "candidate_runs": list(reused["candidate_runs"]),
-                    "extra_controls": dict(reused.get("extra_controls", {})),
-                    "reused_capture": capture_key,
-                }
-                st6["captures"] = saved_captures
-                save_cp()
-                reused_cand = [_deserialize_hardware_run(r) for r in reused["candidate_runs"]]
-                reused_ctrl = {
-                    str(k): [_deserialize_hardware_run(r) for r in v]
-                    for k, v in dict(reused.get("extra_controls", {})).items()
-                }
-                for run in [*reused_cand, *(r for v in reused_ctrl.values() for r in v)]:
-                    ledger.register_run(run)
-                _save_capture_ledger(ledger_path, ledger)
-                print(f"device_select: reused cached capture for {cap_key}", file=out)
-                return reused_cand, reused_ctrl
-
-            if active_hooks.measure_workload_fn is not None:
-                provided = active_hooks.measure_workload_fn(finalist, workload, build_audit, state_dir)
-            else:
-                used_real_boards_s6 = True
-                port = port_by_effect.get(
-                    workload.effect,
-                    config.ports[measure_seq % len(config.ports)],
-                )
-                measure_seq += 1
-                provided = _default_measure_workload(
-                    finalist,
-                    workload,
-                    build_audit,
-                    state_dir,
-                    port=port,
-                    repo_root=config.repo_root,
-                    roster=roster,
-                    run_order=measure_seq + 10,
-                )
-            if isinstance(provided, tuple) and len(provided) == 2 and isinstance(provided[1], Mapping):
-                cand_runs = list(provided[0])
-                extra_ctrl = {str(k): list(v) for k, v in provided[1].items()}
-            else:
-                cand_runs = list(provided)
-                extra_ctrl = {}
-
-            for run in cand_runs:
-                ledger.register_run(run)
-            for runs in extra_ctrl.values():
-                for run in runs:
-                    ledger.register_run(run)
-            _save_capture_ledger(ledger_path, ledger)
-
-            saved_captures[cap_key] = {
-                "candidate_runs": [_serialize_hardware_run(r) for r in cand_runs],
-                "extra_controls": {
-                    k: [_serialize_hardware_run(r) for r in v]
-                    for k, v in extra_ctrl.items()
-                },
-            }
-            st6["captures"] = saved_captures
-            save_cp()
-            entry_dir = cache.entry_dir("captures", capture_key)
-            entry_files: dict[str, Path] = {}
-            cache.put(
-                "captures",
-                capture_key,
-                {
-                    "candidate_runs": _cacheable_runs(cand_runs, entry_dir, entry_files),
-                    "extra_controls": {
-                        k: _cacheable_runs(v, entry_dir, entry_files) for k, v in extra_ctrl.items()
-                    },
-                    "controls": control_ids,
-                },
-                files=entry_files,
-                replace=True,
-            )
-            return cand_runs, extra_ctrl
-
-        try:
-            selection = lq.evaluate_device_shortlist(
-                policy,
-                finalists_to_measure,
-                control_runs=control_runs,
-                capture_ledger=ledger,
-                measurement_provider=checkpointed_provider,
-                calibration_digests=calibration_digests,
-                eligible_boards=eligible_boards,
-                minimum_margin_us=margin,
-                repeatability_us=float(report.get("repeatability_p95_us", 0.0)) if model.calibrated else 0.0,
-                device_budget_minutes=config.device_budget_minutes,
-                objective=config.objective,
-            )
-        finally:
-            if used_real_boards_s6:
-                _restore_baseline_boards(build_audit, config.ports, config.repo_root)
-        _save_capture_ledger(ledger_path, ledger)
-
-        selection_payload = {
-            "policy_id": selection.policy_id,
-            "policy_sha256": selection.policy_sha256,
-            "winner_id": selection.winner_id,
-            "policy_issues": list(selection.policy_issues),
-            "quarantined_workloads": list(selection.quarantined_workloads),
-            "winner_hex_sha256": selection.winner_hex_sha256,
-            "winner_min_headroom_us": selection.winner_min_headroom_us,
-            "retain_incumbent": selection.retain_incumbent,
-            "board_minutes_spent": selection.board_minutes_spent,
-            "budget_exhausted": selection.budget_exhausted,
-            "trials": [
-                {
-                    "candidate_id": t.candidate_id,
-                    "hex_sha256": t.hex_sha256,
-                    "status": t.status,
-                    "measured_workloads": list(t.measured_workloads),
-                    "skipped_workloads": list(t.skipped_workloads),
-                    "dropped_at_workload": t.dropped_at_workload,
-                    "drop_reason": t.drop_reason,
-                    "min_headroom_us": t.min_headroom_us,
-                }
-                for t in selection.trials
-            ],
-        }
-        if no_gain_target:
-            selection_payload["reason"] = "no gain target remains after applying workload floors"
-        _atomic_write_json(state_dir / "selection_report.json", selection_payload)
-        st6.update(
-            {
-                "status": "done",
-                "winner_id": selection.winner_id,
-                "winner_hex_sha256": selection.winner_hex_sha256,
-                "retain_incumbent": selection.retain_incumbent,
-                "selection_report_path": str(state_dir / "selection_report.json"),
-            }
+        _select_on_device(
+            config,
+            build_audit,
+            model,
+            state_dir,
+            hooks=active_hooks,
+            cache=cache,
+            stage=st6,
+            save_cp=save_cp,
+            policy=policy,
+            finalists_to_measure=finalists_to_measure,
+            control_runs=control_runs,
+            ledger_path=ledger_path,
+            capture_code=capture_code,
+            measurer_id=measurer_id,
+            calibration_digests=calibration_digests,
+            eligible_boards=eligible_boards,
+            margin=margin,
+            out=out,
         )
-        save_cp()
 
     # Stage 7: qualify_and_recommend
     st7 = checkpoint["stages"]["qualify_and_recommend"]
