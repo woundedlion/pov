@@ -18,7 +18,7 @@ prepare_owned_worktree() {
   common="$(checkout_path "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)")" || return 1
   root="$(checkout_path "$(git -C "$repo" rev-parse --show-toplevel)")" || return 1
   if [ ! -e "$target" ] && [ ! -L "$target" ]; then
-    git -C "$repo" worktree add --quiet --detach "$target" "$revision" || return 1
+    git -C "$repo" worktree add --quiet --detach --force "$target" "$revision" || return 1
     admin="$(git -C "$target" rev-parse --absolute-git-dir)" || return 1
     printf '%s\n' "$target" > "$admin/$owner"
     return

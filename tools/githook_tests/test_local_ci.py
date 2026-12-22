@@ -403,6 +403,24 @@ class CommitJobs(unittest.TestCase):
         self.assertEqual((self.tree / "build/ran-job").read_text().strip(), tip)
         self.assertFalse(self.passed.exists())
 
+    def test_deleted_checkout_is_recreated_for_named_jobs(self):
+        npm = self.root / "bin/npm"
+        npm.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8", newline="\n")
+        npm.chmod(0o755)
+        shutil.rmtree(self.tree)
+        done = self.run_ci(self.sha, "--", "lint")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual((self.tree / "build/ran-job").read_text().strip(), self.sha)
+        admin = git_run(self.tree, "rev-parse", "--absolute-git-dir", env=self.env).stdout.strip()
+        self.assertTrue((Path(admin) / "hs-local-ci-owner").is_file())
+
+    def test_deleted_locked_checkout_is_not_recreated(self):
+        git_run(self.repo, "worktree", "lock", str(self.tree), env=self.env)
+        shutil.rmtree(self.tree)
+        done = self.run_ci(self.sha, "--", "lint")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertFalse(self.tree.exists())
+
     def test_unowned_checkouts_retain_tracked_and_untracked_files(self):
         self.owner.unlink()
         for checkout in (self.tree, self.repo):
