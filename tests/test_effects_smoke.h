@@ -9,7 +9,8 @@
  */
 #pragma once
 
-#include "tests/test_effects.h"
+#include "targets/effects.h"
+#include "tests/effects/fixture.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include <cstdlib>

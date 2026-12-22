@@ -8,6 +8,7 @@
 
 #include <array>
 #include <bit>
+#include <cmath>
 #include <limits>
 
 #include "core/math/projections.h"
@@ -446,6 +447,24 @@ inline void test_peirce_edge_distance_locates_the_singularities() {
     HS_EXPECT_GT(distance, previous);
     previous = distance;
   }
+}
+
+/** @brief The southern fold distance follows the nearest seam meridian. */
+inline void test_peirce_southern_fold_distance() {
+  constexpr auto &METRICS = Pullback::Projection::PEIRCE_FAST_SQUARE_METRICS;
+  constexpr float LATITUDE = -0.6f;
+  for (float seam : PEIRCE_SEAMS)
+    for (float offset : {-0.05f, 0.0f, 0.05f}) {
+      const auto v = direction(LATITUDE, seam + offset);
+      const float expected =
+          std::asin(std::cos(LATITUDE) * std::sin(std::abs(offset)));
+      for (auto layout : {PeirceLayout::DIAMOND, PeirceLayout::SQUARE})
+        HS_EXPECT_NEAR(
+            peirce_projection(v, 0.0f, layout, 0.0f).fade_edge_distance,
+            expected, 1e-6f);
+      HS_EXPECT_NEAR(peirce_projection_fast_square(v).fade_edge_distance,
+                     expected, METRICS[1].limit);
+    }
 }
 
 /** @brief Square coordinates are the diamond rotated by pi/4 with the same region. */
@@ -1233,6 +1252,7 @@ inline int run_projections_tests() {
   HS_RUN(test_peirce_fast_square_rounded_pole_cap);
   HS_RUN(test_peirce_fast_square_ties_the_diagonal_band_to_its_seam);
   HS_RUN(test_peirce_edge_distance_locates_the_singularities);
+  HS_RUN(test_peirce_southern_fold_distance);
   HS_RUN(test_peirce_square_is_the_rotated_diamond);
   HS_RUN(test_peirce_strip_scroll_is_periodic);
   HS_RUN(test_peirce_meridian_and_scroll_coordinates);

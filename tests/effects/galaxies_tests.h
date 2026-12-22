@@ -27,6 +27,15 @@ struct GalaxiesWhiteBox {
   static constexpr float MIN_EMISSION_RATE = FX<1, 1>::MIN_EMISSION_RATE;
   static constexpr float MAX_EMISSION_RATE = FX<1, 1>::MAX_EMISSION_RATE;
 
+  static float arm_azimuth(const auto &galaxy, float ring, float pitch) {
+    return galaxy.phase - galaxy.spin * logf(ring / RING_RADIUS) / tanf(pitch);
+  }
+
+  static math::Vector at_ring(const auto &galaxy, float ring, float azimuth) {
+    return galaxy.core * cosf(ring) +
+           (galaxy.u * cosf(azimuth) + galaxy.w * sinf(azimuth)) * sinf(ring);
+  }
+
   static float core_fade(float radius_fraction_sq) {
     return FX<1, 1>::core_fade(radius_fraction_sq);
   }
@@ -174,12 +183,12 @@ inline void test_galaxies_white_star_stays_white() {
   Galaxies<DEFAULT_W, DEFAULT_H> fx;
   fx.init();
   HS_EXPECT_EQ(fx.updateParameter("Black Hole", 1.0f), ParamSetResult::APPLIED);
-  WB::set_pitch(fx, 0.5f);
+  constexpr float PITCH = 0.5f;
+  WB::set_pitch(fx, PITCH);
   auto &ps = WB::system(fx);
   const auto &galaxy = WB::galaxy(fx, 0);
   constexpr float RING = 0.35f;
-  const float angle =
-      galaxy.phase - galaxy.spin * logf(RING / WB::RING_RADIUS) / tanf(0.5f);
+  const float angle = WB::arm_azimuth(galaxy, RING, PITCH);
   int white_seed = -1;
   for (int k = 0; k < 256 && white_seed < 0; ++k) {
     const auto seed = static_cast<uint16_t>(((0xc0 + k) & 0xff) << 8);
@@ -190,9 +199,8 @@ inline void test_galaxies_white_star_stays_white() {
   HS_EXPECT(white_seed >= 0, "galaxy 0 has a white star seed");
   if (white_seed < 0)
     return;
-  ps.spawn(galaxy.core * cosf(RING) +
-               (galaxy.u * cosf(angle) + galaxy.w * sinf(angle)) * sinf(RING),
-           math::Vector(), static_cast<uint16_t>(white_seed));
+  ps.spawn(WB::at_ring(galaxy, RING, angle), math::Vector(),
+           static_cast<uint16_t>(white_seed));
   std::array<std::array<uint64_t, 3>, 3> colors{};
   const float AGES[] = {
       WB::ARM_FADE_START / 3, (WB::ARM_FADE_START + WB::ARM_FADE_END) / 2,
@@ -291,7 +299,8 @@ inline void test_galaxies_spawn_along_spiral_with_orbital_velocity() {
   Galaxies<SMALL_W, SMALL_H> fx;
   fx.init();
   WB::set_arms(fx, 3);
-  WB::set_pitch(fx, 0.5f);
+  constexpr float PITCH = 0.5f;
+  WB::set_pitch(fx, PITCH);
 
   const auto &ps = WB::system(fx);
   HS_EXPECT_EQ(WB::NUM_GALAXIES, Solids::Octahedron::NUM_VERTS);
@@ -321,9 +330,8 @@ inline void test_galaxies_spawn_along_spiral_with_orbital_velocity() {
     const auto &galaxy = WB::galaxy(fx, g);
     const float azimuth = atan2f(math::dot(p.get_position(), galaxy.w),
                                  math::dot(p.get_position(), galaxy.u));
-    const float expected =
-        galaxy.phase + 2.0f * math::PI_F * galaxy.arm / 3 -
-        galaxy.spin * logf(ring / WB::RING_RADIUS) / tanf(0.5f);
+    const float expected = WB::arm_azimuth(galaxy, ring, PITCH) +
+                           2.0f * math::PI_F * galaxy.arm / 3;
     const float error =
         atan2f(sinf(azimuth - expected), cosf(azimuth - expected));
     const float spread = 1.0f - 0.9f * (p.color_seed >> 8) / 255.0f;
@@ -354,18 +362,15 @@ inline void test_galaxies_arm_contrast_and_age_fade() {
   reset_globals();
   Galaxies<DEFAULT_W, DEFAULT_H> fx;
   fx.init();
-  WB::set_pitch(fx, 0.5f);
+  constexpr float PITCH = 0.5f;
+  WB::set_pitch(fx, PITCH);
   for (int arms : {1, 2, 4, 8}) {
     WB::set_arms(fx, arms);
     for (int g = 0; g < WB::NUM_GALAXIES; ++g) {
       auto &galaxy = WB::galaxy(fx, g);
       for (float ring : {0.18f, 0.35f, 0.54f}) {
-        const float angle = galaxy.phase - galaxy.spin *
-                                               logf(ring / WB::RING_RADIUS) /
-                                               tanf(0.5f);
-        const math::Vector position =
-            galaxy.core * cosf(ring) +
-            (galaxy.u * cosf(angle) + galaxy.w * sinf(angle)) * sinf(ring);
+        const float angle = WB::arm_azimuth(galaxy, ring, PITCH);
+        const math::Vector position = WB::at_ring(galaxy, ring, angle);
         const float on_arm = WB::density(fx, g, position);
         HS_EXPECT_GE(on_arm, 0.99f);
         const float background =
@@ -405,17 +410,15 @@ inline void test_galaxies_arm_sharpness() {
   Galaxies<DEFAULT_W, DEFAULT_H> fx;
   fx.init();
   HS_REQUIRED_PARAM(sharpness, fx, "Arm Sharpness");
-  WB::set_pitch(fx, 0.5f);
+  constexpr float PITCH = 0.5f;
+  WB::set_pitch(fx, PITCH);
   for (int arms : {1, 2, 5}) {
     WB::set_arms(fx, arms);
     auto &galaxy = WB::galaxy(fx, 0);
     const float RING = 0.35f;
     const float angle =
-        galaxy.phase - galaxy.spin * logf(RING / WB::RING_RADIUS) / tanf(0.5f) +
-        math::PI_F / (3.0f * arms);
-    const math::Vector position =
-        galaxy.core * cosf(RING) +
-        (galaxy.u * cosf(angle) + galaxy.w * sinf(angle)) * sinf(RING);
+        WB::arm_azimuth(galaxy, RING, PITCH) + math::PI_F / (3.0f * arms);
+    const math::Vector position = WB::at_ring(galaxy, RING, angle);
     HS_EXPECT_EQ(fx.updateParameter("Arm Sharpness", 1.0f),
                  ParamSetResult::APPLIED);
     HS_EXPECT_NEAR(WB::density(fx, 0, position), 0.5f, 1e-2f);

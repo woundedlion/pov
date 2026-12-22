@@ -760,14 +760,6 @@ inline void fill_emission_handoff(const PolyMesh &seed, uint8_t *pal) {
 constexpr float HOST_TIE_SQ = 1e-4f;
 
 /**
- * @brief Unit-sphere vertex-average centroid of face fi.
- */
-inline math::Vector poly_face_centroid(const PolyMesh &m, size_t fi) {
-  const size_t off = poly_face_offset(m, fi);
-  return face_centroid_unit(m, off, m.face_counts[fi]);
-}
-
-/**
  * @brief Verifies the closing bookend's target keying is symmetric with the
  *        opening one: on a reverse leg into a seed node, every face that
  *        collapses lands on the palette of the arrival face it collapses onto,
@@ -809,10 +801,9 @@ inline void test_collapsing_faces_land_on_host_palette() {
       continue;
     uint8_t pal[MAX_FACES];
     math::Vector cen[MAX_FACES];
-    for (size_t f = 0; f < dep_faces; ++f) {
+    for (size_t f = 0; f < dep_faces; ++f)
       pal[f] = static_cast<uint8_t>(departed.face_counts[f] % PALETTES);
-      cen[f] = poly_face_centroid(departed, f);
-    }
+    MeshOps::face_centroids_into(departed, cen);
     Animation::OpLeg::PaletteHandoff handoff{.bank = &bank.bank,
                                              .prev_face_palette = pal,
                                              .prev_faces = dep_faces,
@@ -830,8 +821,7 @@ inline void test_collapsing_faces_land_on_host_palette() {
       HS_EXPECT_EQ(arrival_faces, dep_faces);
       if (arrival_faces > MAX_FACES)
         continue;
-      for (size_t f = 0; f < arrival_faces; ++f)
-        arrival_cen[f] = poly_face_centroid(arrival, f);
+      MeshOps::face_centroids_into(arrival, arrival_cen);
     }
 
     // Hankin star-face classification at the arrival node.
@@ -1282,10 +1272,9 @@ inline void test_leg_start_seed_frame_continuity() {
     // skipped: stop the walk instead of writing past pal/cents.
     if (prev_faces > 128)
       return;
-    for (size_t f = 0; f < prev_faces; ++f) {
+    for (size_t f = 0; f < prev_faces; ++f)
       pal[f] = (f % 2) ? SEEDFRAME_PAL_B : SEEDFRAME_PAL_A;
-      cents[f] = poly_face_centroid(node_mesh, f);
-    }
+    MeshOps::face_centroids_into(node_mesh, cents);
     Animation::OpLeg::PaletteHandoff handoff{.bank = &bank.bank,
                                              .prev_face_palette = pal,
                                              .prev_faces = prev_faces,

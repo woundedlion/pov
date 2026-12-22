@@ -53,6 +53,7 @@ static_assert(!step_column(0, 96).advance);
  * @param x Rotation column in [0, w); top half samples this column directly.
  */
 template <int S> void check_strip_tiling(int w, int x) {
+  HS_CONTEXT("rotation column", x);
   constexpr int ROWS = S / 2;
   const int col_top = x;
   const int col_bot = strip_opposite_col(x, w);

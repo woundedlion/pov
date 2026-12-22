@@ -9,6 +9,13 @@
 
 #include "tests/death/context.h"
 #include "effects/GridSpace.h"
+#include "tests/effects/displacement_field.h"
+#include "tests/effects/hankin.h"
+#include "tests/effects/islamic_stars.h"
+#include "tests/effects/petal_flow.h"
+#include "tests/effects/raymarch_cases.h"
+#include "tests/effects/reaction_diffusion_gs_whitebox.h"
+#include "tests/effects/spherical_harmonics.h"
 
 namespace hs_test::death_tests {
 

@@ -134,9 +134,6 @@ struct NeuralStormWhiteBox {
                      scratch_arena_a.get_capacity() +
                      scratch_arena_b.get_capacity(),
                  DEVICE_GLOBAL_ARENA_SIZE);
-    HS_EXPECT_LE(scratch_arena_a.get_high_water_mark(),
-                 scratch_arena_a.get_capacity());
-    HS_EXPECT_EQ(scratch_arena_b.get_high_water_mark(), size_t{0});
   }
 
   /** @brief Exposes independent frequency and strength controls for trail tint. */

@@ -103,7 +103,6 @@ inline void test_mobius_automatic_departures_interpolate_generator() {
 
 /** @brief Captured generator sliders replay exactly. */
 inline void test_mobius_captured_parameter_restore() {
-#if HS_ENABLE_PARAM_GUI_BRIDGE
   reset_globals();
   MobiusFrameProbe effect;
   effect.init();
@@ -121,7 +120,6 @@ inline void test_mobius_captured_parameter_restore() {
                expected.template get<"lens">().push_z);
   effect.replay_parameter_writes(captured);
   verify_params_equal(effect.params, expected);
-#endif
 }
 
 /** @brief Snapshot admission rejects generators outside their ranges. */

@@ -37,6 +37,19 @@ static_assert(hs::H_OFFSET == 0,
               "offset-3 mapping is covered by tests/test_h_offset_renorm.h");
 
 /**
+ * @brief Publishes one solid history frame.
+ * @param fx Effect holding the frame buffers.
+ * @param color Pixel value for the whole canvas.
+ */
+inline void publish_solid(StubEffect &fx, const Pixel &color) {
+  {
+    Canvas canvas(fx);
+    std::fill_n(canvas.data(), fx.width() * fx.height(), color);
+  }
+  fx.advance_display();
+}
+
+/**
  * @brief Unity-fade feedback with no noise warp.
  * @param downsample Coarse field downsample factor.
  * @return Feedback style.

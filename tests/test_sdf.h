@@ -197,6 +197,7 @@ inline int run_sdf_tests() {
 
   HS_RUN(test_angular_repeat_matches_base_at_zero_angle);
   HS_RUN(test_angular_repeat_creates_copies);
+  HS_RUN(test_angular_repeat_span_cap);
   HS_RUN(test_angular_repeat_t_is_sector_local);
 
   HS_RUN(test_warped_volume_bounding_distance_never_over_estimates);

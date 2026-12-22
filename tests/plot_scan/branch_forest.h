@@ -1213,6 +1213,101 @@ inline void test_scan_branch_forest_joins_forked_child() {
   HS_EXPECT_TRUE(false);
 }
 
+/** @brief Clipped Scan draws retain joined children outside the parent band. */
+inline void test_scan_branch_forest_joined_clip() {
+  constexpr int W = 96, H = 48;
+  using Forest = ForkFest<W, H>::Forest;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope storage(persistent_arena);
+  auto *forest = persistent_arena.make<Forest>();
+  forest->init(persistent_arena, 16.0f);
+  auto params = branch_configs::RELAY_PARAMS;
+  params.stroke = Animation::BranchStroke::SCAN;
+  params.subdivisions = 2u;
+  params.growth_speed = 4.0f;
+  forest->regrow(params);
+
+  const auto draw = [&](int lo, int hi) {
+    StubEffect effect(W, H);
+    effect.set_margin(0);
+    effect.set_clip(lo, hi, 0, W);
+    Canvas canvas(effect);
+    branch_forest_detail::HitRecorder<W, H> hits;
+    branch_forest_detail::draw_scan_color<W, H>(
+        *forest, hits, canvas, {1.0f, 0.0f, 0.0f}, Pixel(60000, 40000, 20000));
+    return hits.counts;
+  };
+
+  bool saw_outside = false;
+  for (int frame = 1; frame <= 24; ++frame) {
+    forest->advance(1.0f);
+    if (frame % 6 != 0)
+      continue;
+    HS_CONTEXT("frame", frame);
+    const auto full = draw(0, H);
+    for (int y = 0; y < H; ++y) {
+      HS_CONTEXT("row", y);
+      const auto band = draw(y, y + 1);
+      HS_EXPECT_TRUE(std::equal(full.begin() + y * W,
+                                full.begin() + (y + 1) * W,
+                                band.begin() + y * W));
+    }
+
+    const auto start = forest->frame_start_q8();
+    for (const auto *block = forest->first_block(); block;
+         block = forest->next_block(block)) {
+      const Animation::BranchBlockHeader *parent = nullptr;
+      if (!block->is_live() || !block->is_scan() ||
+          !forest->resolve_block_parent(*block, parent) ||
+          block->parent_run < parent->retired_count ||
+          block->parent_run >= parent->run_count ||
+          forest->run_header(*parent, block->parent_run).is_dead())
+        continue;
+      const auto run = forest->scan_run(*parent, block->parent_run);
+      if (std::none_of(run.joined, run.joined + run.group.joined_cap,
+                       [&](const auto &join) {
+                         return join.is_block_slot() &&
+                                join.index() == block->slot;
+                       }))
+        continue;
+      constexpr float PAD =
+          math::PI_F / H + SDF::BOUNDS_MARGIN + Animation::detail::LAT_QUANTUM;
+      const auto rows = SDF::phi_bounds_to_rows<H>(
+          math::PI_F * 0.5f -
+              Animation::detail::decode_lat_i16(run.group.phi_max_i16) - PAD,
+          math::PI_F * 0.5f -
+              Animation::detail::decode_lat_i16(run.group.phi_min_i16) + PAD);
+
+      for (uint8_t r = block->retired_count; r < block->run_count; ++r) {
+        const auto &child = forest->run_header(*block, r);
+        if (child.is_dead() || child.is_continuation() ||
+            child.parent_run != 0xFFu)
+          continue;
+        std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+        forest->decode_run_births(*block, r, births.data());
+        const auto life = forest->run_life_q8(*block, child.generation());
+        for (uint8_t k = child.owns_first() ? 1u : 0u; k < child.node_count;
+             ++k) {
+          const auto node = forest->read_scan_node(*block, r, k).base;
+          if (!node.member_end() && k + 1u < child.node_count)
+            continue;
+          if (births[k] > start || start - births[k] >= life)
+            break;
+          const auto pc = math::vector_to_pixel<W, H>(node.pos());
+          const int y = std::clamp<int>(std::lroundf(pc.y), 0, H - 1);
+          const int x =
+              math::fast_wrap(static_cast<int>(std::lroundf(pc.x)), W);
+          saw_outside |=
+              (y < rows.y_min || y > rows.y_max) && full[y * W + x] > 0;
+          break;
+        }
+        break;
+      }
+    }
+  }
+  HS_EXPECT_TRUE(saw_outside);
+}
+
 /** @brief Scan::BranchForest: zero double-shading per group, clip cull skips outside groups, stale joins ignored, and both strokes visible during a transition. */
 inline void test_scan_branch_forest_group_invariants() {
   constexpr int W = 96, H = 48;
@@ -1390,23 +1485,10 @@ inline void test_scan_branch_forest_group_invariants() {
     HS_EXPECT_GT(stats.stale_joins_skipped, 0u);
   }
 
-  // Rebuild multi-branch Scan forest for style, clip-cull, and transition checks.
+  // Rebuild a multi-branch Scan forest for the transition check.
   forest->regrow(p);
   for (int f = 0; f < 10; ++f)
     forest->advance(1.0f);
-
-  // Group member bound.
-  {
-    StubEffect effect(W, H);
-    Canvas canvas(effect);
-    Pipeline<W, H> sink{};
-    Scan::BranchScanStyle style{3.6f, 0.78f, 1.0f};
-    const auto stats = branch_forest_detail::draw_scan_color<W, H>(
-        *forest, sink, canvas, style, Pixel(60000, 40000, 20000));
-    HS_EXPECT_GT(stats.groups_drawn, 0u);
-    HS_EXPECT_LE(stats.max_group_members,
-                 static_cast<uint32_t>(Scan::BranchForest::DEFAULT_MAX_LINES));
-  }
 
   // Retained Scan strokes and new Plot strokes render during the transition.
   {

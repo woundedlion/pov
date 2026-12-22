@@ -16,6 +16,7 @@ import layout_population as population
 import layout_records as lr
 import layout_search as ls
 import layout_telemetry as telemetry
+from test_layout_qualify import make_trace
 
 
 def _fixture():
@@ -29,14 +30,7 @@ def _fixture():
     )
     runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
                  for name in ["s0", "g1", "g2"] * 30 + hot)
-    trace = lr.TraceRecord(
-        diagnostic_image_sha256="0" * 64, workload_id="loop", evidence_level="ordered",
-        sampling_method="armv7em_emulator", rate_hz=None, lost_events=lr.LostEvents(),
-        symbols=("loop",), device_validated=True, has_device_observation=True,
-        spans=tuple(lr.InstructionSpan(r.selector, 0, 32, r.diagnostic_address) for r in runs),
-        windows=(lr.FrameTraceWindow(frame=2, runs=runs, anchor_us=58000),),
-        trace_source="armv7em_emulator",
-    )
+    trace = make_trace("loop", runs, anchor_us=58_000)
     return dict(ref_state=ref, workloads=[ls.SearchWorkload("loop", "loop", trace)],
                 model=lr.ModelRecord("round_robin", True, (10, 10), (10, 10), True),
                 min_gain_us=100, objective="headroom_value", solver="local-trg",

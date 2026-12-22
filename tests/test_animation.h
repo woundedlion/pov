@@ -59,6 +59,7 @@ inline int run_animation_tests() {
   HS_RUN(test_path_collapse_keeps_last);
 
   HS_RUN(test_transition_reaches_target_linear);
+  HS_RUN(test_transition_applies_easing);
   HS_RUN(test_transition_monotonic_and_starts_from_current);
   HS_RUN(test_transition_duration_zero_no_divide_by_zero);
   HS_RUN(test_transition_quantized_floors_result);

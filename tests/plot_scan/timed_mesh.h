@@ -452,9 +452,11 @@ inline void test_column_single_splat_motion_gate() {
     if (motion < 0.01f) {
       HS_EXPECT_EQ(counts.column_single_samples, counts.column_samples);
       HS_EXPECT_EQ(counts.column_tap_samples, 0u);
+      HS_EXPECT_EQ(counts.column_boundary_samples, 0u);
     } else {
       HS_EXPECT_GT(counts.column_single_samples, 0u);
       HS_EXPECT_GT(counts.column_tap_samples, 0u);
+      HS_EXPECT_LE(counts.column_boundary_samples, counts.column_tap_samples);
       HS_EXPECT_EQ(counts.column_single_samples + counts.column_tap_samples,
                    counts.column_samples);
     }

@@ -129,18 +129,15 @@ inline void test_four_stroke_disabled_star() {
     f.color = Color4(179, 62, 93, 0.65f);
   };
   const auto draw = [&](bool wrapped) {
-    return render_stub_frame<W, H>(
-        [](auto &) {},
-        [&](auto &sink, Canvas &canvas) {
-          const auto basis = math::make_basis(math::Quaternion{}, math::X_AXIS);
-          if (wrapped)
-            Scan::Star::draw<W, H>(
-                sink, canvas, Render::Star(basis, 0.38f, 5),
-                Scan::FourStrokeMaterial{{.strength = 0}, base});
-          else
-            Scan::Star::draw<W, H>(sink, canvas, Render::Star(basis, 0.38f, 5),
-                                   base);
-        });
+    return render_stub_frame<W, H>([&](auto &sink, Canvas &canvas) {
+      const auto basis = math::make_basis(math::Quaternion{}, math::X_AXIS);
+      if (wrapped)
+        Scan::Star::draw<W, H>(sink, canvas, Render::Star(basis, 0.38f, 5),
+                               Scan::FourStrokeMaterial{{.strength = 0}, base});
+      else
+        Scan::Star::draw<W, H>(sink, canvas, Render::Star(basis, 0.38f, 5),
+                               base);
+    });
   };
   const auto expected = draw(false), actual = draw(true);
   HS_EXPECT_GT(expect_frames_within("disabled star", actual, expected, 0), 0);
@@ -222,14 +219,12 @@ inline void test_four_stroke_prepared_star() {
   };
   const Scan::FourStrokeMaterial material{{}, base};
   const auto draw = [&](const SDF::Star &shape, bool cached) {
-    return render_stub_frame<W, H>(
-        [](auto &) {},
-        [&](auto &sink, Canvas &canvas) {
-          if (cached)
-            Scan::Star::draw<W, H>(sink, canvas, shape, outline, material);
-          else
-            Scan::rasterize<W, H>(sink, canvas, shape, material);
-        });
+    return render_stub_frame<W, H>([&](auto &sink, Canvas &canvas) {
+      if (cached)
+        Scan::Star::draw<W, H>(sink, canvas, shape, outline, material);
+      else
+        Scan::rasterize<W, H>(sink, canvas, shape, material);
+    });
   };
   for (const auto *shape : {&star, &pole}) {
     const bool expected = shape == &star;
@@ -332,11 +327,9 @@ inline void test_four_stroke_sampled_bounds() {
   };
   const Scan::FourStrokeMaterial material{{}, base};
   const auto draw = [&](const auto &shape) {
-    return render_stub_frame<W, H>([](auto &) {},
-                                   [&](auto &sink, Canvas &canvas) {
-                                     Scan::rasterize<W, H>(sink, canvas, shape,
-                                                           material);
-                                   });
+    return render_stub_frame<W, H>([&](auto &sink, Canvas &canvas) {
+      Scan::rasterize<W, H>(sink, canvas, shape, material);
+    });
   };
   for (const auto axis : {math::X_AXIS, math::Y_AXIS}) {
     const auto basis = math::make_basis(math::Quaternion{}, axis);

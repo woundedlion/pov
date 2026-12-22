@@ -32,13 +32,7 @@ struct FeedbackWhiteBox {
       StubEffect effect(W, H, {.replaces_frame = true});
       auto style = filter_tests::unity_feedback_style(downsample);
       Pipeline<W, H, Feedback> pipeline{Feedback(style)};
-      {
-        Canvas canvas(effect);
-        for (int y = 0; y < H; ++y)
-          for (int x = 0; x < W; ++x)
-            canvas(x, y) = Pixel(12000, 24000, 36000);
-      }
-      effect.advance_display();
+      filter_tests::publish_solid(effect, Pixel(12000, 24000, 36000));
       Canvas canvas(effect);
       HS_EXPECT_TRUE(canvas.keeps_stale_pixels());
       pipeline.begin_frame(canvas, 1.0f);

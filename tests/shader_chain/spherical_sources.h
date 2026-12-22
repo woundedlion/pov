@@ -1350,17 +1350,27 @@ inline void test_shader_chain_equiangular_cube_grid() {
   });
 }
 
-/** @brief Spherical Truchet matches between typed and runtime crossings and stays continuous across cube edges. */
+/** @brief Seeded Truchet ribbons for spherical sampling.
+ * @return Ribbon parameters on a four-cell grid. */
+inline In::Op::SampleSphericalTruchet::Params truchet_ribbon_params() {
+  In::Op::SampleSphericalTruchet::Params params{};
+  params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS);
+  params.density = 4.0f;
+  params.weave = 0.5f;
+  params.seed = 17.0f;
+  params.line_thickness = 0.12f;
+  params.line_softness = 0.04f;
+  return params;
+}
+
+/** @brief Typed and runtime Truchet agree for each output and ignore gated fields. */
 inline void test_shader_chain_spherical_truchet_policy() {
   using Model = In::Op::SampleSphericalTruchet;
   using Fixture = SphericalSourceFrame<Model::Params>;
   using Binding = Fixture::Binding;
   typename Fixture::Frame frame{};
   auto &params = frame.params.template get<"source">();
-  params.density = 4.0f;
-  params.weave = 0.5f;
-  params.seed = 17.0f;
-  params.line_thickness = 0.12f;
+  params = truchet_ribbon_params();
   params.line_softness = 1.0f;
   constexpr auto OP = In::make_operator_descriptor<Model>();
   for (uint8_t output = 0; output < std::size(Model::Params::OUTPUT_IDS);
@@ -1398,9 +1408,12 @@ inline void test_shader_chain_spherical_truchet_policy() {
       }
     }
   }
-  // Ribbons remain continuous across all 12 cube edges (midpoint invariance).
-  params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS);
-  params.line_softness = 0.04f;
+}
+
+/** @brief Truchet ribbon coverage is continuous across cube edges. */
+inline void test_shader_chain_spherical_truchet_edges() {
+  using Model = In::Op::SampleSphericalTruchet;
+  const auto params = truchet_ribbon_params();
   const auto prepared = Model::prepare({}, params, {});
   const float eps = 5.0e-4f;
   std::array<float, 15> samples;
@@ -1411,8 +1424,12 @@ inline void test_shader_chain_spherical_truchet_policy() {
     const auto rb = Model::run({b, 0.0f}, {}, params, prepared);
     HS_EXPECT_NEAR(ra.coverage, rb.coverage, 0.06f);
   });
+}
+
+/** @brief A solid Truchet stroke softens inside the authored radius. */
+inline void test_shader_chain_spherical_truchet_profile() {
   for (float radius : {0.0625f, 0.125f}) {
-    auto stroke_params = params;
+    auto stroke_params = truchet_ribbon_params();
     stroke_params.line_thickness = radius;
     stroke_params.profile =
         static_cast<uint8_t>(Pattern::KnotworkProfile::SOLID);
@@ -1431,13 +1448,14 @@ inline void test_shader_chain_spherical_truchet_policy() {
     HS_EXPECT_EQ(coverage(1.0f, 0.75f), 0.103515625f);
     HS_EXPECT_EQ(coverage(1.0f, 1.0f), 0.0f);
   }
+}
 
-  // Full crossing weave reaches full coverage at cell edges and fades alpha
-  // inward within line_thickness without widening past it.
+/** @brief A Truchet crossing covers the cell edge and leaves a gap at the corner. */
+inline void test_shader_chain_spherical_truchet_crossing() {
+  using Model = In::Op::SampleSphericalTruchet;
+  auto params = truchet_ribbon_params();
   params.weave = 1.0f;
-  params.density = 4.0f;
   params.line_thickness = 0.14f;
-  params.line_softness = 0.04f;
   const auto weave_prepared = Model::prepare({}, params, {});
   const auto edge_mid =
       Model::run({math::Vector(1.0f, 0.199f, 0.0f).normalized(), 0.0f}, {},
@@ -1447,70 +1465,76 @@ inline void test_shader_chain_spherical_truchet_policy() {
       Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
                  params, weave_prepared);
   HS_EXPECT_EQ(corner_gap.coverage, 0.0f);
-  // Full softness keeps coverage within the stroke radius.
   params.line_softness = 1.0f;
   const auto soft_prepared = Model::prepare({}, params, {});
   const auto soft_corner =
       Model::run({math::Vector(1.0f, 0.02f, 0.02f).normalized(), 0.0f}, {},
                  params, soft_prepared);
   HS_EXPECT_EQ(soft_corner.coverage, 0.0f);
+}
 
-  {
-    const auto original = params;
-    params.density = 1.0f;
-    params.symmetry =
-        static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::RANDOM);
-    params.line_softness = 0.04f / params.line_thickness;
-    const float edge = tanf(0.125f * math::PI_F * 0.5f);
-    const PB::SphereSample taps[] = {
-        {math::Vector(1.0f, edge, 0.0f).normalized(), 0.0f},
-        {math::Vector(1.0f, 0.0f, edge).normalized(), 0.0f}};
-    const auto crossing = Model::prepare({}, params, {});
-    const auto typed = Fixture::Stage::template prepare<Binding>(frame);
-    bool overlap = false;
-    for (const auto &tap : taps) {
-      const auto hit = Model::run(tap, {}, params, crossing);
-      HS_EXPECT_TRUE(layered_field_identical(
-          hit, Fixture::Stage::template run<Binding>(tap, frame, typed)));
-      if (hit.has_underlay()) {
-        HS_EXPECT_GT(hit.coverage, 0.0f);
-        HS_EXPECT_LE(hit.coverage, 1.0f);
-        const auto strands = Pattern::SphereTruchet::sample(
-            Pattern::SphereDirection::admit(tap.dir), crossing,
-            [](float, const Pattern::SphereTruchet::Registers &registers) {
-              return registers.v3;
-            });
-        HS_EXPECT_GT(strands.under_coverage, 0.0f);
-        HS_EXPECT_NE(strands.value, strands.under_value);
-        overlap |= hit.coverage < 1.0f;
-      }
+/** @brief Truchet crossings preserve the underlay and trim the ribbon border. */
+inline void test_shader_chain_spherical_truchet_border() {
+  using Model = In::Op::SampleSphericalTruchet;
+  using Fixture = SphericalSourceFrame<Model::Params>;
+  using Binding = Fixture::Binding;
+  typename Fixture::Frame frame{};
+  auto &params = frame.params.template get<"source">();
+  params = truchet_ribbon_params();
+  params.weave = 1.0f;
+  params.line_thickness = 0.14f;
+  params.density = 1.0f;
+  params.symmetry =
+      static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::RANDOM);
+  params.line_softness = 0.04f / params.line_thickness;
+  const float edge = tanf(0.125f * math::PI_F * 0.5f);
+  const PB::SphereSample taps[] = {
+      {math::Vector(1.0f, edge, 0.0f).normalized(), 0.0f},
+      {math::Vector(1.0f, 0.0f, edge).normalized(), 0.0f}};
+  const auto crossing = Model::prepare({}, params, {});
+  const auto typed = Fixture::Stage::template prepare<Binding>(frame);
+  bool overlap = false;
+  for (const auto &tap : taps) {
+    const auto hit = Model::run(tap, {}, params, crossing);
+    HS_EXPECT_TRUE(layered_field_identical(
+        hit, Fixture::Stage::template run<Binding>(tap, frame, typed)));
+    if (hit.has_underlay()) {
+      HS_EXPECT_GT(hit.coverage, 0.0f);
+      HS_EXPECT_LE(hit.coverage, 1.0f);
+      const auto strands = Pattern::SphereTruchet::sample(
+          Pattern::SphereDirection::admit(tap.dir), crossing,
+          [](float, const Pattern::SphereTruchet::Registers &registers) {
+            return registers.v3;
+          });
+      HS_EXPECT_GT(strands.under_coverage, 0.0f);
+      HS_EXPECT_NE(strands.value, strands.under_value);
+      overlap |= hit.coverage < 1.0f;
     }
-    HS_EXPECT_TRUE(overlap);
-    params.output = static_cast<uint8_t>(Pattern::SphereTruchetOutput::RIBBONS);
-    params.profile = static_cast<uint8_t>(Pattern::KnotworkProfile::CARVED);
-    const float r = tanf(0.8f * params.line_thickness * math::PI_F * 0.5f);
-    const PB::SphereSample flank{math::Vector(1.0f, r, r).normalized(), 0.0f};
-    params.border = 0.0f;
-    const auto plain =
-        Model::run(flank, {}, params, Model::prepare({}, params, {}));
-    HS_EXPECT_GT(plain.coverage, 0.0f);
-    HS_EXPECT_LT(plain.value, 0.5f);
-    params.border = 0.5f;
-    const auto bordered = Model::prepare({}, params, {});
-    const auto trimmed = Model::run({math::Vector(1.0f, 0.0f, 0.0f), 0.0f}, {},
-                                    params, bordered);
-    HS_EXPECT_NEAR(trimmed.value, 1.0f, 1.0e-5f);
-    const auto border = Model::run(flank, {}, params, bordered);
-    HS_EXPECT_EQ(border.coverage, plain.coverage);
-    HS_EXPECT_GT(border.value, 0.5f);
-    params = original;
   }
+  HS_EXPECT_TRUE(overlap);
+  params.profile = static_cast<uint8_t>(Pattern::KnotworkProfile::CARVED);
+  const float r = tanf(0.8f * params.line_thickness * math::PI_F * 0.5f);
+  const PB::SphereSample flank{math::Vector(1.0f, r, r).normalized(), 0.0f};
+  params.border = 0.0f;
+  const auto plain =
+      Model::run(flank, {}, params, Model::prepare({}, params, {}));
+  HS_EXPECT_GT(plain.coverage, 0.0f);
+  HS_EXPECT_LT(plain.value, 0.5f);
+  params.border = 0.5f;
+  const auto bordered = Model::prepare({}, params, {});
+  const auto trimmed =
+      Model::run({math::Vector(1.0f, 0.0f, 0.0f), 0.0f}, {}, params, bordered);
+  HS_EXPECT_NEAR(trimmed.value, 1.0f, 1.0e-5f);
+  const auto border = Model::run(flank, {}, params, bordered);
+  HS_EXPECT_EQ(border.coverage, plain.coverage);
+  HS_EXPECT_GT(border.value, 0.5f);
+}
 
-  // Every equipped registry solid builds cleanly and produces bounded samples.
-  params.weave = 0.5f;
+/** @brief Truchet samples stay bounded on each quadrilateral solid. */
+inline void test_shader_chain_spherical_truchet_solids() {
+  using Model = In::Op::SampleSphericalTruchet;
+  auto params = truchet_ribbon_params();
   params.density = 2.0f;
-  params.line_thickness = 0.12f;
-  params.line_softness = 0.04f;
   for (uint8_t solid = 0; solid < std::size(Pattern::QUAD_GRID_SOLID_IDS);
        ++solid) {
     HS_CONTEXT("quad_solid", static_cast<int>(solid));
@@ -1518,7 +1542,12 @@ inline void test_shader_chain_spherical_truchet_policy() {
     const auto solid_prep = Model::prepare({}, params, {});
     expect_bounded_with_gaps<Model>(params, solid_prep, 256, 0.5f);
   }
-  // Symmetric styles preserve C4 face symmetry and match opposite faces.
+}
+
+/** @brief Symmetric Truchet styles preserve quarter turns and match opposite faces. */
+inline void test_shader_chain_spherical_truchet_symmetry() {
+  using Model = In::Op::SampleSphericalTruchet;
+  auto params = truchet_ribbon_params();
   params.solid = static_cast<uint8_t>(Pattern::QuadGridSolid::CUBE);
   params.symmetry =
       static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC);
@@ -1572,8 +1601,16 @@ inline void test_shader_chain_spherical_truchet_policy() {
     HS_EXPECT_TRUE(saw_arc);
     HS_EXPECT_TRUE(saw_crossing);
   }
+}
 
-  params.line_softness = 0.04f;
+/** @brief Seeded Truchet preserves face symmetry across seeds. */
+inline void test_shader_chain_spherical_truchet_seed_symmetry() {
+  using Model = In::Op::SampleSphericalTruchet;
+  auto params = truchet_ribbon_params();
+  params.solid = static_cast<uint8_t>(Pattern::QuadGridSolid::CUBE);
+  params.symmetry =
+      static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC);
+  params.style = static_cast<uint8_t>(Pattern::SphereTruchetStyle::SEEDED);
   params.density = 3.0f;
   params.weave = 0.0f;
   for (int seed = 0; seed < 16; ++seed) {
@@ -1592,7 +1629,19 @@ inline void test_shader_chain_spherical_truchet_policy() {
   }
 }
 
-/** @brief Typed and runtime polygon knotwork agree across eligible solids. */
+/** @brief Seeded knotwork ribbons for spherical sampling.
+ * @return Parameters with full weave. */
+inline In::Op::SampleSphericalKnotwork::Params knotwork_ribbon_params() {
+  In::Op::SampleSphericalKnotwork::Params params{};
+  params.seed = 11.0f;
+  params.line_thickness = 0.11f;
+  params.line_softness = 0.04f;
+  params.weave = 1.0f;
+  params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
+  return params;
+}
+
+/** @brief Typed and runtime knotwork agree across weave settings and outputs. */
 inline void test_shader_chain_spherical_knotwork_policy() {
   using Model = In::Op::SampleSphericalKnotwork;
   using Fixture = SphericalSourceFrame<Model::Params>;
@@ -1602,9 +1651,7 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   typename Fixture::Frame frame{};
   store->bind(frame);
   auto &params = frame.params.template get<"source">();
-  params.seed = 11.0f;
-  params.line_thickness = 0.11f;
-  params.line_softness = 0.04f;
+  params = knotwork_ribbon_params();
   for (float weave : {0.0f, 0.5f, 1.0f}) {
     params.weave = weave;
     for (uint8_t output = 0; output < std::size(Model::Params::OUTPUT_IDS);
@@ -1624,8 +1671,19 @@ inline void test_shader_chain_spherical_knotwork_policy() {
       }
     }
   }
-  params.weave = 1.0f;
-  params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
+}
+
+/** @brief Typed and gridded knotwork agree across solids. */
+inline void test_shader_chain_spherical_knotwork_solids() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  using Fixture = SphericalSourceFrame<Model::Params>;
+  using Binding = Fixture::Binding;
+  auto store = std::make_unique<PB::Source::SphereKnotworkStore>();
+  auto model_state = std::make_unique<Model::State>();
+  typename Fixture::Frame frame{};
+  store->bind(frame);
+  auto &params = frame.params.template get<"source">();
+  params = knotwork_ribbon_params();
   for (uint8_t solid = 0; solid < std::size(Model::Params::SOLID_IDS);
        ++solid) {
     HS_CONTEXT("knotwork_solid", static_cast<int>(solid));
@@ -1659,7 +1717,15 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     }
     HS_EXPECT_TRUE(saw_covered);
     HS_EXPECT_TRUE(saw_empty);
-    // Every antipodal pair must have exact opposite selectors and equal sides.
+  }
+}
+
+/** @brief Knotwork face tables fit the weave budget and pair opposite selectors. */
+inline void test_shader_chain_spherical_knotwork_tables() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  for (uint8_t solid = 0; solid < std::size(Model::Params::SOLID_IDS);
+       ++solid) {
+    HS_CONTEXT("knotwork_solid", static_cast<int>(solid));
     const auto *tbl = Pattern::polygon_solid_table(
         static_cast<Pattern::KnotworkSolid>(solid));
     std::array<bool, Pattern::knotwork_detail::MAX_POLYGON_SIDES + 1> sizes{};
@@ -1682,10 +1748,15 @@ inline void test_shader_chain_spherical_knotwork_policy() {
                    Pattern::KnotworkSolid::TRUNCATED_TETRAHEDRON)
                    ->pair_count,
                uint8_t{0});
-  // Symmetric dodecahedron produces distinct orders at weave 0, 0.5, and 1.
+}
+
+/** @brief Symmetric dodecahedral knotwork distinguishes weave orders. */
+inline void test_shader_chain_spherical_knotwork_weave() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  auto model_state = std::make_unique<Model::State>();
+  auto params = knotwork_ribbon_params();
   params.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
   params.symmetry = static_cast<uint8_t>(Pattern::KnotworkSymmetry::SYMMETRIC);
-  params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
   float order_diffs[3] = {0.0f, 0.0f, 0.0f};
   params.weave = 0.0f;
   const auto prep0 = Model::prepare({}, params, *model_state);
@@ -1705,8 +1776,15 @@ inline void test_shader_chain_spherical_knotwork_policy() {
   HS_EXPECT_GT(order_diffs[0], 1.0f);
   HS_EXPECT_GT(order_diffs[1], 1.0f);
   HS_EXPECT_GT(order_diffs[2], 1.0f);
-  // Higher-order port counts (2, 4, 6) each cover both strands and gaps.
-  params.weave = 1.0f;
+}
+
+/** @brief Knotwork at each port count covers both strands and gaps. */
+inline void test_shader_chain_spherical_knotwork_ports() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  auto model_state = std::make_unique<Model::State>();
+  auto params = knotwork_ribbon_params();
+  params.solid = static_cast<uint8_t>(Pattern::KnotworkSolid::DODECAHEDRON);
+  params.symmetry = static_cast<uint8_t>(Pattern::KnotworkSymmetry::SYMMETRIC);
   for (uint8_t ports = 0; ports < std::size(Model::Params::PORTS_IDS);
        ++ports) {
     HS_CONTEXT("knotwork_ports", static_cast<int>(ports));
@@ -1714,13 +1792,18 @@ inline void test_shader_chain_spherical_knotwork_policy() {
     const auto port_prep = Model::prepare({}, params, *model_state);
     expect_bounded_with_gaps<Model>(params, port_prep, 256, 0.5f);
   }
-  // Every curve, motif, profile, and symmetry mode stays bounded and covers
-  // both strands and background gaps.
+}
+
+/** @brief Knotwork variants retain bounded ribbon coverage and gaps. */
+inline void test_shader_chain_spherical_knotwork_variants() {
+  using Model = In::Op::SampleSphericalKnotwork;
+  auto model_state = std::make_unique<Model::State>();
+  auto params = knotwork_ribbon_params();
+  params.symmetry = static_cast<uint8_t>(Pattern::KnotworkSymmetry::SYMMETRIC);
   params.solid =
       static_cast<uint8_t>(Pattern::KnotworkSolid::TRUNCATED_ICOSAHEDRON);
   params.ports = static_cast<uint8_t>(Pattern::KnotworkPorts::SIX);
   params.weave = 0.75f;
-  params.output = static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS);
   for (uint8_t curve = 0; curve < std::size(Model::Params::CURVE_IDS);
        ++curve) {
     HS_CONTEXT("knotwork_curve", static_cast<int>(curve));

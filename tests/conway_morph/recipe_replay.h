@@ -105,12 +105,21 @@ inline ChainPeaks replay_build_chain(const char *name,
 
   const int failed_before = hs_test::stats().failed;
 
+  static const size_t RESIDENT_BYTES = [] {
+    reset_globals();
+    IslamicFx effect;
+    effect.init();
+    return persistent_arena.get_reset_floor();
+  }();
+
   reset_globals();
   // Host capacities, so an over-budget chain reports its high-water instead
   // of OOM-trapping.
   const ScopedArenaSplit split(GLOBAL_ARENA_SIZE - 2 * REPLAY_SCRATCH_CAPACITY,
                                REPLAY_SCRATCH_CAPACITY,
                                REPLAY_SCRATCH_CAPACITY);
+  persistent_arena.allocate(RESIDENT_BYTES);
+  persistent_arena.set_reset_floor();
   hs::random().seed(2026u);
 
   MeshPaletteBank bank;

@@ -130,6 +130,28 @@ inline void test_shader_chain_state_restore_values() {
     op.runtime.destroy(fresh.data());
     op.runtime.destroy(restored.data());
   }
+
+  const auto check_field = []<typename State>(const State &source,
+                                              State &target,
+                                              FastNoiseLite State::*field) {
+    using Codec = In::RuntimeStateCodec<State>;
+    const auto sample = [field](const State &state) {
+      return (state.*field).GetNoise(0.25f, -0.5f, 0.75f);
+    };
+    HS_EXPECT_NE(sample(source), sample(target));
+    HS_EXPECT_TRUE(Codec::restore(target, Codec::capture(source)));
+    HS_EXPECT_EQ(sample(source), sample(target));
+  };
+  In::Op::NoisePhaseState noise{}, restored_noise{};
+  In::Op::init_noise_phase(noise, {"a", "sample.projected-noise.v2", 1337});
+  In::Op::init_noise_phase(restored_noise,
+                           {"b", "sample.projected-noise.v2", 4242});
+  check_field(noise, restored_noise, &In::Op::NoisePhaseState::noise);
+
+  In::Op::SpatialWalkState walk{}, restored_walk{};
+  In::Op::init_walk(walk, 1337);
+  In::Op::init_walk(restored_walk, 4242);
+  check_field(walk, restored_walk, &In::Op::SpatialWalkState::walk_noise);
 }
 
 inline void test_shader_chain_table_integrity() {

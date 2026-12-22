@@ -1740,10 +1740,12 @@ inline void test_pullback_vortex_twist() {
   const auto fixed = vortex(center, prepared, true);
   HS_EXPECT_EQ(fixed.coords.re, center.re);
   HS_EXPECT_EQ(fixed.coords.im, center.im);
+  HS_EXPECT_EQ(fixed.path_length, 0.0f);
   const auto turned =
       vortex({center.re + params.radius, center.im}, prepared, true);
   HS_EXPECT_NEAR(turned.coords.re, center.re, 1e-3f);
   HS_EXPECT_NEAR(turned.coords.im, center.im + params.radius, 1e-3f);
+  HS_EXPECT_NEAR(turned.path_length, params.radius * std::sqrt(2.0f), 2e-3f);
 }
 
 /** @brief Polar charts scale linear or log radius and wind the angle independently. */
@@ -1833,6 +1835,8 @@ inline void test_pullback_vector_noise_rotation() {
                                                 prepare(params, PHASE), true);
   HS_EXPECT_NEAR(result.coords.re, input.re - AMPLITUDE * field.y, 1e-6f);
   HS_EXPECT_NEAR(result.coords.im, input.im + AMPLITUDE * field.x, 1e-6f);
+  HS_EXPECT_NEAR(result.path_length, AMPLITUDE * std::hypot(field.x, field.y),
+                 1e-6f);
 }
 
 /** @brief Each affine form matches the general form at identity values

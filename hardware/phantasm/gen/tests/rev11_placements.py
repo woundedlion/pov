@@ -29,8 +29,4 @@ QUILTER_FIXED_FOOTPRINTS = {
     **{ref: "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
        for ref in ("J2", "J3A", "J3B")},
     "J1": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
-    "R1": "Resistor_SMD:R_0603_1608Metric",
-    "R2": "Resistor_SMD:R_0603_1608Metric",
-    "R_PD": "Resistor_SMD:R_0603_1608Metric",
-    "R_S": "Resistor_SMD:R_0805_2012Metric",
 }

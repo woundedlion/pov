@@ -52,6 +52,19 @@ inline void test_transition_reaches_target_linear() {
   HS_EXPECT_EQ(v, -LARGE);
 }
 
+/** @brief A quadratic easing curve sets the value at each transition step. */
+inline void test_transition_applies_easing() {
+  constexpr float FROM = 3.0f, TO = 19.0f;
+  constexpr int DURATION = 4;
+  float value = FROM;
+  Animation::Transition tr(value, TO, DURATION, [](float t) { return t * t; });
+  for (int step = 1; step <= DURATION; ++step) {
+    tr.step(fake_canvas());
+    const float t = static_cast<float>(step) / DURATION;
+    HS_EXPECT_EQ(value, FROM + (TO - FROM) * t * t);
+  }
+}
+
 /**
  * @brief Verifies `from` is captured from the live value at the first step and
  * a forward Transition advances monotonically toward the target.

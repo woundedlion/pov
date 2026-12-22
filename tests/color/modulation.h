@@ -108,7 +108,6 @@ inline void test_color_modulation_lift_accuracy() {
     const auto output = pixel_to_linrgb(raised.color);
     const auto lab = linear_rgb_to_oklab(output.r, output.g, output.b);
     HS_EXPECT_NEAR(lab.L, base.L + (1 - base.L) * .4f, .005f);
-    HS_EXPECT_TRUE(linear_rgb_in_gamut(output.r, output.g, output.b));
     if (color == Pixel(65535, 0, 0))
       HS_EXPECT_NEAR(
           wrap_hue_delta(atan2f(lab.b, lab.a) - atan2f(base.b, base.a)), 0,

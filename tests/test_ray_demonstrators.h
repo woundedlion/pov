@@ -1130,7 +1130,7 @@ inline void test_wide_shell_march_matches_neighborhood() {
     }
     HS_EXPECT_GT(hits, compared / 2);
     HS_EXPECT_LE(truncated, compared / 20);
-    HS_EXPECT_LE(mismatched, compared / 2000);
+    HS_EXPECT_EQ(mismatched, 0);
   }
 }
 

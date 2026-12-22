@@ -555,7 +555,7 @@ inline void test_octet_trace_budgets_match_events() {
     const bool slice = domain == Domain::SLICE_4D;
     HS_CONTEXT(slice ? "4d" : "3d");
     settings.domain = domain;
-    size_t compared = 0, lit = 0, differing = 0;
+    size_t compared = 0, lit = 0;
     size_t candidate_exhausted = 0, layer_exhausted = 0;
     for (int frame = 0; frame < 12; ++frame) {
       settings.cell_size = rand_uniform(rng, .6f, 3.0f);
@@ -594,9 +594,7 @@ inline void test_octet_trace_budgets_match_events() {
                                       : Trace::shade<false>(view, prepared);
             HS_EXPECT_EQ(actual.status, expected.status);
             if (slice) {
-              const int delta = max_channel_gap(actual.color, expected.color);
-              differing += delta > 1;
-              HS_EXPECT_LE(delta, 16);
+              HS_EXPECT_LE(max_channel_gap(actual.color, expected.color), 1);
             } else {
               HS_EXPECT_EQ(actual.color, expected.color);
             }
@@ -619,7 +617,6 @@ inline void test_octet_trace_budgets_match_events() {
       }
     }
     HS_EXPECT_GT(lit, compared / 10);
-    HS_EXPECT_LE(differing, compared / 4000);
     HS_EXPECT_GT(candidate_exhausted, size_t{0});
     HS_EXPECT_GT(layer_exhausted, size_t{0});
   }

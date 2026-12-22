@@ -124,6 +124,7 @@ inline int run_filter_tests() {
   HS_RUN(test_direct_antialias_sink_framebuffer_parity);
   HS_RUN(test_direct_antialias_sink_stale_clip);
   HS_RUN(test_feedback_flush_blends_prev_frame);
+  HS_RUN(test_feedback_replacing_canvas_clears_stale_pixels);
   HS_RUN(FeedbackWhiteBox::test_cartesian_cut_roundoff);
   HS_RUN(FeedbackWhiteBox::test_uncached_scratch_budget);
   HS_RUN(test_feedback_translucent_flush_matches_opaque_blend);

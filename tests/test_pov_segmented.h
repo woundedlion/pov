@@ -80,6 +80,7 @@ static_assert(segment_clip(segment_map(1, 288, 4), true, 288, 4, 288).y0 == 72);
  * covered once.
  */
 inline void check_tiling(int S, int N, int w, int x) {
+  HS_CONTEXT("rotation column", x);
   const int pps = S / N;
   const int rows = S / 2;
   const int col_a = x;
@@ -224,6 +225,7 @@ inline void check_segment_clips(int S, int N, int w) {
   const int pps = S / N;
 
   for (bool arm_a_left : {true, false}) {
+    HS_CONTEXT("segments, arm A left", N, arm_a_left);
     std::vector<int> cover(static_cast<size_t>(w) * rows, 0);
     for (int seg = 0; seg < N; ++seg) {
       const SegmentMap m = segment_map(seg, S, N);

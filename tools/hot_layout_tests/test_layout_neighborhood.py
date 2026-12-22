@@ -93,12 +93,14 @@ class ExactNeighborhoodTests(unittest.TestCase):
         )
         base = ref.reference_placement["a"][0]
         placement = ref.reference_placement | {"veneer:call": (base + 16384, 32), "cA": (base + 32768, 32)}
-        self.model.policy_measured = False
-        trials = ln.isolated_search(
-            ref, [ls.SearchWorkload("A", "A", anchor_peak_us=59000)],
-            {"schema": 1, "departure": {"effect": "A"}}, placement, "A", self.model, self.path,
-            evidence=(self.traces, {}),
-        )
+        self.model.active_policy = "lru"
+        incumbent = ls.check_incumbent_recipe(ref, {"schema": 1})
+        with patch.object(ls, "check_incumbent_recipe", return_value=incumbent):
+            trials = ln.isolated_search(
+                ref, [ls.SearchWorkload("A", "A", anchor_peak_us=59000)],
+                {"schema": 1, "departure": {"effect": "A"}}, placement, "A", self.model, self.path,
+                evidence=(self.traces, {}),
+            )
         self.assertEqual(len(trials), 1)
         self.assertGreater(trials[0]["target_gain_us"], 0)
 

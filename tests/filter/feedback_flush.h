@@ -57,6 +57,36 @@ inline void seed_row_ramp(hs_test::StubEffect &fx, float scale) {
   fx.advance_display();
 }
 
+/** @brief Flat feedback clears stale pixels before skipping or blending. */
+inline void test_feedback_replacing_canvas_clears_stale_pixels() {
+  constexpr int W = 32, H = 16;
+  const ScopedTemporalSampling sampling(false);
+  using Terminal = Filter::Pixel::Feedback<W, H>;
+  StubEffect fx(W, H, pipeline_config<Pipeline<W, H, Terminal>>());
+  auto fixture = feedback_fixture<W, H>();
+  const Pixel red(40000, 0, 0);
+  publish_solid(fx, red);
+  publish_solid(fx, Pixel(0, 0, 0));
+  flush_once(fx, fixture.pipeline);
+  HS_EXPECT_EQ(count_lit_canvas(fx), size_t{0});
+
+  publish_solid(fx, red);
+  publish_solid(fx, Pixel(0, 40000, 0));
+  {
+    Canvas canvas(fx);
+    HS_EXPECT_TRUE(canvas.keeps_stale_pixels());
+    HS_EXPECT_EQ(canvas(0, 0).r, red.r);
+    (void)fixture.pipeline.begin_frame(canvas, 0.5f);
+  }
+  fx.advance_display();
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      const Pixel pixel = fx.get_pixel(x, y);
+      HS_EXPECT_EQ(pixel.r, 0);
+      HS_EXPECT_NEAR(pixel.g, 20000, 1);
+    }
+}
+
 /**
  * @brief Verifies the Pixel::Feedback::flush warp-field path.
  * @details A Smoke style with no bound NoiseParams makes noise_warp an identity
@@ -305,14 +335,7 @@ inline void test_feedback_flush_respects_clip() {
   Pipeline<W, H, Filter::Pixel::Feedback<W, H>> pipe{
       Filter::Pixel::Feedback<W, H>(style)};
 
-  // Frame 1: bright across the WHOLE canvas becomes the "previous" frame.
-  {
-    Canvas c(fx);
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x)
-        c(x, y) = Pixel(40000, 40000, 40000);
-  }
-  fx.advance_display();
+  publish_solid(fx, Pixel(40000, 40000, 40000));
 
   // Restrict this board to the y-band [8,12). With the default margin of 1 the
   // render band is [7,13); rows outside it must not be written.
@@ -1281,13 +1304,7 @@ inline void test_feedback_custom_color_receives_elapsed_fade() {
           style.space_fn = &FeedbackFadeProbe::warp;
           style.color_fn = &FeedbackFadeProbe::color;
         });
-    {
-      Canvas canvas(effect);
-      for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x)
-          canvas(x, y) = Pixel(30000, 30000, 30000);
-    }
-    effect.advance_display();
+    publish_solid(effect, Pixel(30000, 30000, 30000));
     FeedbackFadeProbe::fades.clear();
     {
       Canvas canvas(effect);

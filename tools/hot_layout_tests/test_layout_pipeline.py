@@ -1636,11 +1636,9 @@ class LayoutPipelineTests(unittest.TestCase):
         fake_repo = self.tmp / "repo"
         pio_build = fake_repo / ".pio" / "build" / "phantasm"
         (pio_build / "hot_layout").mkdir(parents=True)
-        for name, data in (
-            ("firmware.elf", b"ELF-CAND"),
-            ("firmware.hex", b"HEX-CAND"),
-            ("firmware.map", b"MAP-CAND"),
-        ):
+        baseline = {"firmware.elf": b"ELF-BASE", "firmware.hex": b"HEX-BASE", "firmware.map": b"MAP-BASE"}
+        candidate = {"firmware.elf": b"ELF-CAND", "firmware.hex": b"HEX-CAND", "firmware.map": b"MAP-CAND"}
+        for name, data in baseline.items():
             (pio_build / name).write_bytes(data)
         (pio_build / "hot_layout" / "manifest.json").write_text(
             json.dumps(self.manifest), encoding="utf-8"
@@ -1657,11 +1655,13 @@ class LayoutPipelineTests(unittest.TestCase):
         def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
             self.assertEqual(cmd, ["bash", "tools/device_lock.sh", "tree", "pio", "run", "-e", "phantasm"])
             seen_env.update(kwargs.get("env", {}))
-            iso_dir = Path(seen_env["PLATFORMIO_BUILD_DIR"])
+            iso_dir = Path(seen_env["PLATFORMIO_BUILD_DIR"]) / "phantasm"
+            self.assertTrue((iso_dir / "hot_layout").is_dir())
+            for name in (*baseline, "hot_layout/manifest.json"):
+                self.assertFalse((iso_dir / name).exists(), name)
             (iso_dir / "hot_layout" / "final").mkdir(parents=True, exist_ok=True)
-            (iso_dir / "firmware.elf").write_bytes(b"ELF-CAND")
-            (iso_dir / "firmware.hex").write_bytes(b"HEX-CAND")
-            (iso_dir / "firmware.map").write_bytes(b"MAP-CAND")
+            for name, data in candidate.items():
+                (iso_dir / name).write_bytes(data)
             (iso_dir / "hot_layout" / "manifest.json").write_text(
                 json.dumps(self.manifest), encoding="utf-8"
             )
@@ -1685,7 +1685,10 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("pio_build", seen_env["PLATFORMIO_BUILD_DIR"])
         self.assertIsNotNone(art.image_dir)
         assert art.image_dir is not None
-        self.assertTrue((art.image_dir / "firmware.hex").is_file())
+        for name, data in candidate.items():
+            self.assertEqual((art.image_dir / name).read_bytes(), data)
+            self.assertEqual((pio_build / name).read_bytes(), baseline[name])
+        self.assertEqual(art.finalist_image.hex_sha256, hashlib.sha256(candidate["firmware.hex"]).hexdigest())
         self.assertTrue((art.image_dir / "meta").is_file())
         self.assertTrue((art.image_dir / "build.log").is_file())
         self.assertEqual(art.finalist_image.recipe_status, "applied")

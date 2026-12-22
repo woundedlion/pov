@@ -3,7 +3,7 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 /** @file
- * @brief Effects white-box suite and compatibility aggregate. */
+ * @brief Effects white-box suite. */
 #pragma once
 
 #include <charconv>
@@ -15,39 +15,6 @@
 #include "tests/effects/fixture.h"
 #include "tests/probe_test_util.h"
 #include "tests/effects/case_runners.h"
-
-#include "tests/effects/parameter_probe.h"
-#include "tests/effects/spherical_harmonics.h"
-#include "tests/effects/reaction_diffusion_gs_whitebox.h"
-#include "tests/effects/reaction_diffusion_gs.h"
-#include "tests/effects/reaction_diffusion_bz.h"
-#include "tests/effects/hankin.h"
-#include "tests/effects/dreamballs_cases.h"
-#include "tests/effects/mesh_feedback.h"
-#include "tests/effects/comets_cases.h"
-#include "tests/effects/ash_cloud.h"
-#include "tests/effects/ring_whitebox.h"
-#include "tests/effects/dynamo_cases.h"
-#include "tests/effects/hopf.h"
-#include "tests/effects/dynamo_temporal.h"
-#include "tests/effects/raymarch_cases.h"
-#include "tests/effects/gnomonic_stars.h"
-#include "tests/effects/fishbowl_cases.h"
-#include "tests/effects/ring_spin.h"
-#include "tests/effects/petal_flow.h"
-#include "tests/effects/lens_cases.h"
-#include "tests/effects/mobius_rings.h"
-#include "tests/effects/roster_cases.h"
-#include "tests/effects/four_stroke_stars.h"
-#include "tests/effects/neural_storm.h"
-#include "tests/effects/placed_ring_field.h"
-#include "tests/effects/petal_flow_oracle.h"
-#include "tests/effects/fishbowl_oracle.h"
-#include "tests/effects/galaxies_tests.h"
-#include "tests/effects/displacement_field.h"
-#include "tests/effects/shape_shifter.h"
-#include "tests/effects/islamic_stars.h"
-#include "tests/effects/column_time_fidelity.h"
 #include "tests/effects/mesh_capture_cases.h"
 
 namespace hs_test {

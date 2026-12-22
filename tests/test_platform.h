@@ -352,6 +352,10 @@ inline void test_harness_counts_failures() {
       self(self, remaining - 1);
     };
     nest(nest, CONTEXT_CAP + 2);
+    {
+      ContextScope pair("pair", 3, 4);
+      print_context();
+    }
     HS_EXPECT_EQ(context_depth(), depth);
     skip_case(FAST_MATH_APPROVED_SKIPS[0], "harness self-test");
 #if defined(HS_TEST_FAST_MATH)
@@ -381,8 +385,13 @@ inline void test_harness_counts_failures() {
   HS_EXPECT_EQ(empty_module, 1);
   HS_EXPECT_EQ(skipped_delta, 1 + UNAPPROVED_SKIP);
   HS_EXPECT_FALSE(size_returned);
-  if (text)
+  if (text) {
     HS_EXPECT_NE(text->find("rel_error="), std::string::npos);
+    HS_EXPECT_NE(text->find("pair=(3, 4)}"), std::string::npos);
+    HS_EXPECT_NE(text->find(" | nested=10 "), std::string::npos);
+    HS_EXPECT_EQ(text->find("nested=1 "), std::string::npos);
+    HS_EXPECT_EQ(text->find("nested=1}"), std::string::npos);
+  }
   HS_EXPECT_FALSE(approx(std::nanf(""), std::nanf(""), 1.0f));
   HS_EXPECT_FALSE(approx(std::numeric_limits<float>::infinity(),
                          std::numeric_limits<float>::infinity(), 1.0f));

@@ -789,6 +789,23 @@ inline void test_smooth_union_cull_covers_weld_near_cap_tangency() {
 // AngularRepeat — folds azimuth into N sectors
 // ============================================================================
 
+/** @brief AngularRepeat declines rows whose repeated spans exceed the cap. */
+inline void test_angular_repeat_span_cap() {
+  std::vector<std::pair<float, float>> spans{{2.0f, 6.0f}};
+  const sdf_interval_detail::MockIntervalShape shape{&spans};
+  const SDF::AngularRepeat at_cap(shape, 8, math::Y_AXIS);
+  int emitted = 0;
+  const bool handled = at_cap.get_horizontal_intervals<256, 128>(
+      64, [&](float, float) { ++emitted; });
+  HS_EXPECT_TRUE(handled);
+  HS_EXPECT_EQ(emitted, 8);
+  expect_full_row_request<256, 128>(SDF::AngularRepeat(shape, 9, math::Y_AXIS),
+                                    64);
+  spans.emplace_back(10.0f, 14.0f);
+  expect_full_row_request<256, 128>(SDF::AngularRepeat(shape, 5, math::Y_AXIS),
+                                    64);
+}
+
 /** @brief Verifies AngularRepeat agrees with the base shape in the canonical (zero-angle) sector. */
 inline void test_angular_repeat_matches_base_at_zero_angle() {
   SDF::Line ln(math::Vector(1, 0, 0), math::Vector(0.7071f, 0, 0.7071f), 0.05f);

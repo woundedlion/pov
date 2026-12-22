@@ -37,7 +37,7 @@ Expand-Engine $Bundle
 
 class RemoteBuildTests(unittest.TestCase):
     def setUp(self):
-        self.powershell = require_tool(self, "pwsh" if shutil.which("pwsh") else "powershell")
+        self.powershell = require_tool(self, "powershell" if shutil.which("powershell") else "pwsh")
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)

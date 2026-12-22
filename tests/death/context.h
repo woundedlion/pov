@@ -26,7 +26,7 @@
 #include "tests/test_fixture.h"
 #include "tests/test_pullback.h"
 #include "tests/effects/fixture.h"
-#include "tests/test_effects.h"
+#include "targets/effects.h"
 #include "tests/test_shapeshifter_oracle.h"
 #include "tests/shader_chain_fixture.h"
 #include "tests/test_hyper_lattice.h"

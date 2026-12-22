@@ -23,42 +23,7 @@ import layout_model as lm  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
-from test_layout_qualify import write_sweep_dir  # noqa: E402
-
-
-def _make_trace(
-    workload_id: str,
-    runs: tuple[lr.ByteRun, ...],
-    *,
-    anchor_us: float = 56_000.0,
-    trace_source: str = "armv7em_emulator",
-    evidence_level: str = "ordered",
-    device_validated: bool = True,
-    has_device_observation: bool = True,
-) -> lr.TraceRecord:
-    spans = tuple(
-        lr.InstructionSpan(
-            selector=r.selector,
-            offset=r.offset,
-            size=r.length,
-            diagnostic_address=r.diagnostic_address or 0x60010000,
-        )
-        for r in runs
-    )
-    return lr.TraceRecord(
-        diagnostic_image_sha256="d" * 64,
-        workload_id=workload_id,
-        evidence_level=evidence_level,
-        sampling_method=trace_source,
-        rate_hz=None,
-        lost_events=lr.LostEvents(),
-        symbols=(workload_id,),
-        spans=spans,
-        device_validated=device_validated,
-        has_device_observation=has_device_observation,
-        windows=(lr.FrameTraceWindow(frame=2, runs=runs, anchor_us=anchor_us),),
-        trace_source=trace_source,
-    )
+from test_layout_qualify import make_trace, write_sweep_dir  # noqa: E402
 
 
 def _make_slot(
@@ -161,8 +126,8 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
 
         model = lr.ModelRecord("lru", True, (10.0, 10.0), (10.0, 10.0), True)
         workloads = [
-            ls.SearchWorkload("w1", "ForkFest", trace=_make_trace("w1", runs_w1, anchor_us=55_000.0), allowances_us=100.0),
-            ls.SearchWorkload("w2", "AshCloud", trace=_make_trace("w2", runs_w2, anchor_us=54_000.0), allowances_us=100.0),
+            ls.SearchWorkload("w1", "ForkFest", trace=make_trace("w1", runs_w1, anchor_us=55_000.0), allowances_us=100.0),
+            ls.SearchWorkload("w2", "AshCloud", trace=make_trace("w2", runs_w2, anchor_us=54_000.0), allowances_us=100.0),
         ]
         with patch.object(ls, "propose_neighbor_moves", return_value=trials):
             search_res = ls.run_seeded_local_search(
@@ -253,7 +218,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 lr.ByteRun("veneer:v", 0, 8, 1, 0x60010020),
             )
         )
-        trace = _make_trace("w_fork", runs, anchor_us=58_000.0)
+        trace = make_trace("w_fork", runs, anchor_us=58_000.0)
 
         # (a) Equal length with changed alignment -> rejected!
         with self.assertRaises(lr.TraceTransferError):
@@ -554,7 +519,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             sizes={"a": 32, "b": 32},
             alignments={"a": 32, "b": 32},
         )
-        tr = _make_trace("w0", (lr.ByteRun("a", 0, 32, 10, 0x60010000),), anchor_us=57_000.0)
+        tr = make_trace("w0", (lr.ByteRun("a", 0, 32, 10, 0x60010000),), anchor_us=57_000.0)
         # (a) Exhausted candidate budget (`max_candidates=0`) -> 0 checked candidates, preserves baseline!
         exhausted = ls.run_seeded_local_search(
             ref,
@@ -745,9 +710,10 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             alignments={"a": 32, "b": 32},
         )
         for non_shipping in ("host", "host_build", "instrumented", "instrumented_build"):
-            offered = _make_trace(
+            offered = make_trace(
                 "w_fork",
                 (lr.ByteRun("a", 0, 32, 10, 0x60010000),),
+                anchor_us=56_000.0,
                 trace_source=non_shipping,
                 evidence_level="ordered",
                 device_validated=True,
@@ -804,7 +770,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         res = ls.run_seeded_local_search(
             ref,
             [
-                ls.SearchWorkload("w_fork", "ForkFest", trace=_make_trace("w_fork", fork_runs, anchor_us=58_000.0)),
+                ls.SearchWorkload("w_fork", "ForkFest", trace=make_trace("w_fork", fork_runs, anchor_us=58_000.0)),
                 ls.SearchWorkload("w_islamic", "IslamicStars", trace=None),
             ],
             model=lr.ModelRecord("lru", True, (10.0, 10.0), (10.0, 10.0), True),
@@ -877,7 +843,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         )
         res = ls.run_seeded_local_search(
             ref,
-            [ls.SearchWorkload("w_ash", "AshCloud", trace=_make_trace("w_ash", ash_runs, anchor_us=57_500.0))],
+            [ls.SearchWorkload("w_ash", "AshCloud", trace=make_trace("w_ash", ash_runs, anchor_us=57_500.0))],
             model=lr.ModelRecord("lru", True, (10.0, 10.0), (10.0, 10.0), True),
             quarantined_workloads=("w_ash",),
         )

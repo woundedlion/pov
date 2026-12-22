@@ -19,7 +19,45 @@ sys.path.insert(0, str(TOOLS))
 from layout_audit import compare as compare_manifests  # noqa: E402
 import layout_calibration as lc  # noqa: E402
 import layout_qualify as lq  # noqa: E402
+import layout_records as lr  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
+
+
+def make_trace(
+    workload_id: str,
+    runs: tuple[lr.ByteRun, ...],
+    *,
+    anchor_us: float | None,
+    frame: int = 2,
+    trace_source: str = "armv7em_emulator",
+    evidence_level: str = "ordered",
+    device_validated: bool = True,
+    has_device_observation: bool = True,
+) -> lr.TraceRecord:
+    """Build a single-window trace with configurable device evidence."""
+    spans = tuple(
+        lr.InstructionSpan(
+            selector=r.selector,
+            offset=r.offset,
+            size=r.length,
+            diagnostic_address=r.diagnostic_address or 0x60010000,
+        )
+        for r in runs
+    )
+    return lr.TraceRecord(
+        diagnostic_image_sha256="d" * 64,
+        workload_id=workload_id,
+        evidence_level=evidence_level,
+        sampling_method=trace_source,
+        rate_hz=None,
+        lost_events=lr.LostEvents(),
+        symbols=(workload_id,),
+        spans=spans,
+        device_validated=device_validated,
+        has_device_observation=has_device_observation,
+        windows=(lr.FrameTraceWindow(frame=frame, runs=runs, anchor_us=anchor_us),),
+        trace_source=trace_source,
+    )
 
 
 def make_frames(end_frame: int, default_us: int, overrides: dict[int, int] | None = None) -> dict[int, int]:

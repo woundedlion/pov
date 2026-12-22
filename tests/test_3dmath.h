@@ -273,6 +273,16 @@ inline void test_fast_rsqrt() {
   }
 }
 
+/** @brief The folded sine agrees with libm from zero through pi. */
+inline void test_constexpr_sin() {
+  for (int i = 0; i <= 512; ++i) {
+    HS_CONTEXT("sample", i);
+    const float x = math::PI_F * i / 512.0f;
+    HS_EXPECT_NEAR(math::constexpr_sin(x), std::sin(static_cast<double>(x)),
+                   5e-6);
+  }
+}
+
 /** @brief The constexpr square root agrees with libm across radicand scales. */
 inline void test_constexpr_sqrt() {
   for (int i = 1; i <= 80; ++i) {
@@ -2613,6 +2623,7 @@ inline int run_3dmath_tests() {
   HS_RUN(test_diamond_angle);
   HS_RUN(test_fast_reciprocal);
   HS_RUN(test_fast_rsqrt);
+  HS_RUN(test_constexpr_sin);
   HS_RUN(test_constexpr_sqrt);
   HS_RUN(test_fast_acos);
   HS_RUN(test_fast_sinf_cosf);

@@ -43,13 +43,7 @@ inline void test_feedback_split_frame_clamps_custom_backward_warp() {
       style.downsample = downsample;
       Pipeline<W, H, Filter::Pixel::Feedback<W, H>> pipe{
           Filter::Pixel::Feedback<W, H>(style)};
-      {
-        Canvas canvas(effect);
-        for (int y = 0; y < H; ++y)
-          for (int x = 0; x < W; ++x)
-            canvas(x, y) = Pixel(12000, 24000, 36000);
-      }
-      effect.advance_display();
+      publish_solid(effect, Pixel(12000, 24000, 36000));
       for (int frame = 0; frame < 3; ++frame) {
         {
           Canvas canvas(effect);
@@ -86,13 +80,8 @@ inline void test_feedback_split_frame_black_previous() {
     Pipeline<W, H, Terminal> pipe{Terminal(style)};
     const Pixel seed(12000, 0, 0);
     if (!forward) {
-      for (const Pixel &color : {seed, Pixel(0, 0, 0)}) {
-        {
-          Canvas c(effect);
-          std::fill_n(c.data(), W * H, color);
-        }
-        effect.advance_display();
-      }
+      publish_solid(effect, seed);
+      publish_solid(effect, Pixel(0, 0, 0));
     }
     {
       Canvas c(effect);
@@ -128,13 +117,8 @@ inline void test_feedback_split_frame_reads_straddled_cell() {
   };
   Pipeline<W, H, Terminal> pipe{Terminal(style)};
   const Pixel back(12000, 0, 0), previous(0, 24000, 0);
-  for (const Pixel &seed : {back, previous}) {
-    {
-      Canvas canvas(effect);
-      std::fill_n(canvas.data(), W * H, seed);
-    }
-    effect.advance_display();
-  }
+  publish_solid(effect, back);
+  publish_solid(effect, previous);
   {
     Canvas canvas(effect);
     pipe.begin_split_frame(canvas, 1.0f);
@@ -164,13 +148,7 @@ inline void test_feedback_split_frame_covers_odd_quarter_turn() {
     };
     Pipeline<W, H, Terminal> pipe{Terminal(style)};
     const Pixel seed(12000, 24000, 36000);
-    {
-      Canvas canvas(effect);
-      for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x)
-          canvas(x, y) = seed;
-    }
-    effect.advance_display();
+    publish_solid(effect, seed);
     {
       Canvas canvas(effect);
       pipe.begin_split_frame(canvas, 1.0f);
@@ -251,11 +229,7 @@ inline void test_feedback_fractional_hue_turn() {
   };
   Pipeline<W, H, Terminal> pipe{Terminal(style)};
   const Pixel source(60000, 0, 0);
-  {
-    Canvas c(effect);
-    std::fill_n(c.data(), W * H, source);
-  }
-  effect.advance_display();
+  publish_solid(effect, source);
   {
     Canvas c(effect);
     pipe.begin_split_frame(c, 1.0f);

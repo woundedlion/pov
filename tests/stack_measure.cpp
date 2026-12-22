@@ -6,16 +6,18 @@
  * if the worst effect exceeds the device's DTCM stack reservation.
  *
  * Method: stack painting. Paint free stack below SP with an address-keyed
- * pattern, run one effect for HS_SMOKE_FRAMES frames, then find the deepest
+ * pattern, run the smoke frames and long preset handoffs, then find the deepest
  * window damaged past the paint-gap noise floor, which the deepest
  * CONTROL_BYTES of the region calibrate. Host log formatting is replaced by
  * a stand-in for the device's log line.
  */
 #include <algorithm>
+#include <array>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <new>
+#include <variant>
 
 #include "targets/effects.h"
 #include "core/memory.h"
@@ -109,16 +111,58 @@ void device_log_line(const char *, va_list) {
   line[sizeof(line) - 1] = 0;
 }
 
-// Starts the displayed preset's timed departure on the next frame.
 template <typename EffectT> struct DepartingEffect : EffectT {
-  void depart() {
-    if constexpr (requires { EffectT::preset_departure(size_t{0}); })
+  static constexpr bool CHOREOGRAPHED =
+      requires { EffectT::preset_departure(size_t{0}); };
+
+  void draw(int frame) {
+    hs_test::pin_frame_clock(frame);
+    this->draw_frame();
+    this->advance_display();
+  }
+
+  void depart(size_t index, int frame) {
+    HS_CHECK(this->change_preset(index,
+                                 PresetHost::PresetChangeOrigin::SYNCHRONIZED),
+             "stack probe preset selection failed: %zu", index);
+    if constexpr (CHOREOGRAPHED)
       this->hold_initial_preset(0);
+    draw(frame);
+    if constexpr (CHOREOGRAPHED) {
+      using Base = typename EffectT::ChoreographedEffect;
+      if (Segue::Preset::frames(EffectT::preset_departure(index)) > 0)
+        HS_CHECK(this->Base::transition.active &&
+                     this->Base::transition.from_index == index,
+                 "stack probe missed departure from preset %zu", index);
+    }
+  }
+
+  void measure_handoffs(int dwell) {
+    if constexpr (CHOREOGRAPHED) {
+      using Base = typename EffectT::ChoreographedEffect;
+      using namespace Segue::Preset;
+      std::array<bool, std::variant_size_v<Departure>> measured{};
+      int frame = FRAMES;
+      for (size_t index = 0; index < this->getPresetCount(); ++index) {
+        const auto departure = EffectT::preset_departure(index);
+        const int duration = frames(departure);
+        if (duration <= dwell || measured[departure.index()] ||
+            !(polar(departure) || std::holds_alternative<Fade>(departure) ||
+              std::holds_alternative<Collapse>(departure)))
+          continue;
+        measured[departure.index()] = true;
+        depart(index, frame++);
+        for (int step = 0; step < duration && this->Base::transition.active;
+             ++step)
+          draw(frame++);
+        HS_CHECK(!this->Base::transition.active &&
+                     this->Base::transition.adopted,
+                 "stack probe missed handoff from preset %zu", index);
+      }
+    }
   }
 };
 
-// Heap-constructs one effect, then draws it on the painted stack: the first
-// half of the frames from preset 0, the rest departing each later preset.
 template <typename EffectT> __attribute__((noinline)) void run_effect() {
   hs_test::reset_globals();
   hs_test::pin_frame_clock(0);
@@ -129,14 +173,14 @@ template <typename EffectT> __attribute__((noinline)) void run_effect() {
       presets > 1 ? std::max(1, (FRAMES - opening) / (presets - 1)) : FRAMES;
   for (int f = 0; f < FRAMES; ++f) {
     if (f >= opening && (f - opening) % dwell == 0) {
-      effect->synchronizePreset(
-          static_cast<size_t>(1 + (f - opening) / dwell % (presets - 1)));
-      effect->depart();
+      const size_t index = 1 + (f - opening) / dwell % (presets - 1);
+      effect->depart(index, f);
+    } else {
+      effect->draw(f);
     }
-    hs_test::pin_frame_clock(f);
-    effect->draw_frame();
-    effect->advance_display();
   }
+  if (presets > 1)
+    effect->measure_handoffs(dwell);
   volatile auto px = effect->get_pixel(0, 0); // keep the render live
   (void)px;
   delete effect;
@@ -193,7 +237,7 @@ int main() {
     return 1;
   hs::host_log_sink = device_log_line;
   std::printf("=== host stack high-water mark per effect (-Os, %dx%d, "
-              "%d frames) ===\n",
+              "%d frames plus long handoffs) ===\n",
               W, H, FRAMES);
   const size_t probe = measure<depth_probe>("stack depth probe");
   if (probe < PROBE_BYTES - WIN || probe > PROBE_BYTES + CHUNK) {

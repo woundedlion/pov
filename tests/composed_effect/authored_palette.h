@@ -226,7 +226,6 @@ inline void test_composed_authored_palette_harmony_clock() {
   }
 }
 
-#if HS_ENABLE_PARAM_GUI_BRIDGE
 /** @brief Cycling harmony changes crossfade palettes on the same clock. */
 inline void test_composed_cycling_harmony_crossfade() {
   using Traits = Pullback::ComposedTraits<SMALL_W, AuthoredPaletteSpec>;
@@ -338,7 +337,6 @@ inline void test_riverstones_manual_palette_crossfade() {
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t{1});
   HS_EXPECT_EQ(persistent_arena.get_offset(), before);
 }
-#endif
 
 /** @brief Authored palettes admit each selector's last ordinal and reject the
  *  next one. */
@@ -436,7 +434,6 @@ inline void test_composed_palette_cycle_speed() {
     hs::clear_mock_time();
   }
 
-#if HS_ENABLE_PARAM_GUI_BRIDGE
   using Traits = Pullback::ComposedTraits<SMALL_W, AuthoredPaletteSpec>;
   using Palette = Pullback::ComposedPalette<Traits>;
   reset_globals();
@@ -467,7 +464,6 @@ inline void test_composed_palette_cycle_speed() {
   expected.bake_blend(persistent_arena, solo.selected_palette(storage),
                       expected_to.view(), 0.5f);
   HS_EXPECT_TRUE(frame.palette->same_entries(expected.view()));
-#endif
 }
 
 } // namespace hs_test::composed_effect_tests

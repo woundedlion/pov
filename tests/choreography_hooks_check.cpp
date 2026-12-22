@@ -30,7 +30,18 @@ struct HookFixture : ChoreographedEffect<HookFixture, HookParams> {
 #else
   static constexpr Segue::Preset::Lerp LERP{2};
 #endif
-#if defined(HS_HOOK_FADE_NULL_EASING)
+#if defined(HS_HOOK_CRUMBLE)
+  static constexpr Segue::Preset::Crumble DEPARTURE{5};
+  static constexpr std::array<const char *, 2> PRESET_IDS{"a", "b"};
+  void release_departure() {}
+  static constexpr bool supports_departure(const Segue::Preset::Departure &) {
+#ifdef HS_HOOK_REFUSE_RENDERER
+    return false;
+#else
+    return true;
+#endif
+  }
+#elif defined(HS_HOOK_FADE_NULL_EASING)
   static constexpr Segue::Preset::Fade DEPARTURE{2, nullptr};
 #elif defined(HS_HOOK_COLLAPSE_NULL_EASING)
   static constexpr Segue::Preset::Collapse DEPARTURE{2, nullptr};

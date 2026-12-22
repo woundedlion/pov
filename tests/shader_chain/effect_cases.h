@@ -1162,6 +1162,7 @@ inline void test_shader_chain_departure_replay() {
       }
       for (const int seek : {3, 6, 9, 10}) {
         HS_CONTEXT("seek", seek);
+        edge.hold = seek == edge.duration;
         HS_EXPECT_EQ(chain.restore_snapshot(start),
                      ChainSnapshotRestoreResult::APPLIED);
         for (int step = 0; step <= seek; ++step) {
@@ -1171,6 +1172,8 @@ inline void test_shader_chain_departure_replay() {
           write(step);
         }
         HS_EXPECT_EQ(draw(seek), reference[seek]);
+        if (edge.hold)
+          HS_EXPECT_EQ(draw(seek), reference[seek]);
         HS_EXPECT_EQ(persistent_arena.get_offset(), warmed);
       }
     }

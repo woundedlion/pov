@@ -17,6 +17,7 @@ import layout_frontier as lf
 import layout_model as lm
 import layout_records as lr
 import layout_search as ls
+from test_layout_qualify import make_trace
 
 
 def _evaluation(peak, gaps, *, adverse=None, anchor=59958.0):
@@ -27,21 +28,10 @@ def _evaluation(peak, gaps, *, adverse=None, anchor=59958.0):
     )
 
 
-def _trace(runs):
-    return lr.TraceRecord(
-        diagnostic_image_sha256="diag" * 16, workload_id="x", evidence_level="ordered",
-        sampling_method="armv7em_emulator", lost_events=lr.LostEvents(), rate_hz=None,
-        symbols=("x",), spans=tuple(lr.InstructionSpan(r.selector, 0, r.length, r.diagnostic_address)
-                                    for r in runs),
-        device_validated=True, has_device_observation=True, trace_source="armv7em_emulator",
-        windows=(lr.FrameTraceWindow(frame=2, runs=runs, anchor_us=59958),),
-    )
-
-
 class RankTests(unittest.TestCase):
     def test_forward_fetch_exposes_conflict_without_changing_demand_replay(self):
         runs = tuple(lr.ByteRun(s, 0, 4, 1, 0x60010000) for s in "abc" * 50)
-        workload = ls.SearchWorkload("x", "x", trace=_trace(runs))
+        workload = ls.SearchWorkload("x", "x", trace=make_trace("x", runs, anchor_us=59_958))
         model = lr.ModelRecord(replacement_policy="round_robin", policy_measured=True,
                                sequential_refill_cost_us=(1, 1), nonsequential_refill_cost_us=(1, 1))
         anchor = {"a": (0x60010000, 4), "b": (0x60014020, 4), "c": (0x60018080, 4)}
@@ -123,7 +113,7 @@ class RankTests(unittest.TestCase):
 
     def test_physical_floor_depends_on_line_sharing(self):
         runs = tuple(lr.ByteRun(sel, 0, 4, 1, 0x60010000) for sel in "ab")
-        wl = ls.SearchWorkload("x", "x", trace=_trace(runs))
+        wl = ls.SearchWorkload("x", "x", trace=make_trace("x", runs, anchor_us=59_958))
         placement = {"a": (0x60010000, 4), "b": (0x60010004, 4)}
         self.assertEqual(ls._optimal_counts((wl, None, placement)), {2: 1})
         placement["b"] = (0x60010020, 4)
@@ -150,7 +140,7 @@ class RankTests(unittest.TestCase):
             owners=dict.fromkeys(names, ("x",)), gated=("b", "c"),
         )
         runs = tuple(lr.ByteRun(n, 0, 32, 1, ref.reference_placement[n][0]) for n in "abc" * 20)
-        trace = _trace(runs)
+        trace = make_trace("x", runs, anchor_us=59_958)
         neighbor = lr.FrameTraceWindow(frame=3, runs=runs[:1], anchor_us=59957)
         trace = replace(trace, windows=(*trace.windows, neighbor))
         model = lr.ModelRecord("round_robin", True, (1, 1), (1, 1), True)

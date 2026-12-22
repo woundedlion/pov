@@ -28,7 +28,7 @@ import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
 import layout_telemetry as telemetry  # noqa: E402
-from test_layout_qualify import write_capture, write_sweep_dir  # noqa: E402
+from test_layout_qualify import make_trace, write_capture, write_sweep_dir  # noqa: E402
 
 
 def _pack_thumb16(*halfwords: int) -> bytes:
@@ -130,38 +130,6 @@ def _build_minimal_elf32(
         shstrndx,
     )
     return bytes(ehdr + body + shdrs)
-
-
-def _make_validated_trace(
-    workload_id: str,
-    runs: tuple[lr.ByteRun, ...],
-    *,
-    anchor_us: float | None = 55_000.0,
-    frame: int = 2,
-) -> lr.TraceRecord:
-    spans = tuple(
-        lr.InstructionSpan(
-            selector=r.selector,
-            offset=r.offset,
-            size=r.length,
-            diagnostic_address=r.diagnostic_address or 0x60010000,
-        )
-        for r in runs
-    )
-    return lr.TraceRecord(
-        diagnostic_image_sha256="diag" * 16,
-        workload_id=workload_id,
-        evidence_level="ordered",
-        sampling_method="armv7em_emulator",
-        rate_hz=None,
-        lost_events=lr.LostEvents(),
-        symbols=(workload_id,),
-        spans=spans,
-        device_validated=True,
-        has_device_observation=True,
-        windows=(lr.FrameTraceWindow(frame=frame, runs=runs, anchor_us=anchor_us),),
-        trace_source="armv7em_emulator",
-    )
 
 
 class Armv7mTraceHarnessTests(unittest.TestCase):
@@ -367,7 +335,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         self.assertEqual(emu.regs[13], sp)
 
     def test_device_validation_excludes_windows_without_checks(self) -> None:
-        trace = _make_validated_trace("ForkFest", (lr.ByteRun("section", 0, 2),))
+        trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         trace = replace(
             trace, windows=(*trace.windows, replace(trace.windows[0], frame=3))
         )
@@ -463,7 +431,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         )
         runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
                      for name in "abc" * 20)
-        trace = _make_validated_trace("k", runs, anchor_us=59000)
+        trace = make_trace("k", runs, anchor_us=59000)
         with patch("layout_trg.build_trg", return_value=([], {})):
             result = ls.run_seeded_local_search(
                 ref, [ls.SearchWorkload("k", "Knotwork", trace=trace)],
@@ -539,7 +507,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         incumbent["inputs"]["s1"][1] = 64
         runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
                      for name in ("s1", "g1", "g2") * 30)
-        trace = _make_validated_trace("w_fork", runs, anchor_us=58_000.0)
+        trace = make_trace("w_fork", runs, anchor_us=58_000.0)
         with tempfile.TemporaryDirectory() as tmp:
             result = ls.run_seeded_local_search(
                 ref, [ls.SearchWorkload("w_fork", "ForkFest", trace=trace)],
@@ -560,7 +528,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         )
         runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
                      for name in "abc" * 20)
-        trace = _make_validated_trace("k", runs, anchor_us=59000)
+        trace = make_trace("k", runs, anchor_us=59000)
         incumbent = dict(ref.reference_placement)
         incumbent["a"], incumbent["pad"] = incumbent["pad"], incumbent["a"]
         model = lr.ModelRecord("round_robin", True, (10, 10), (10, 10), True,
@@ -594,7 +562,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         )
         runs = tuple(lr.ByteRun(name, 0, 32, 1, ref.reference_placement[name][0])
                      for name in "abc" * 10 + "def" * 20)
-        trace = _make_validated_trace("w", runs, anchor_us=59000)
+        trace = make_trace("w", runs, anchor_us=59000)
         model = lr.ModelRecord("lru", True, (10, 10), (10, 10), False)
         # Swap the unused line into one of two thrashing sets.
         trials = [
@@ -641,7 +609,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 lr.ByteRun("midpoint", 0, 32, 1, 0x60014000),
                 lr.ByteRun("powf_hot", 0, 32, 1, 0x60018000),
             ])
-        fork_trace = _make_validated_trace("w_fork", tuple(fork_runs), anchor_us=61_540.0)
+        fork_trace = make_trace("w_fork", tuple(fork_runs), anchor_us=61_540.0)
         dev_costs = (2_681.0 / 240, 6_944.0 / 600)
         model = lr.ModelRecord(
             replacement_policy="lru",
@@ -707,7 +675,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 lr.ByteRun("ash_gate_b", 0, 32, 1, 0x60014000),
                 lr.ByteRun("sample", 0, 32, 1, 0x60018000),
             ])
-        ash_trace = _make_validated_trace("w_ash", tuple(ash_runs), anchor_us=61_317.0)
+        ash_trace = make_trace("w_ash", tuple(ash_runs), anchor_us=61_317.0)
         res_ash = ls.run_seeded_local_search(
             ref_ash,
             [ls.SearchWorkload("w_ash", "AshCloud", trace=ash_trace, allowances_us=200.0)],
@@ -797,9 +765,9 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         res = ls.run_seeded_local_search(
             ref,
             [
-                ls.SearchWorkload("w_sat", "Sat", trace=_make_validated_trace("w_sat", sat_runs, anchor_us=45_000.0)),
-                ls.SearchWorkload("w_triple", "Triple", trace=_make_validated_trace("w_triple", triple_runs, anchor_us=56_000.0)),
-                ls.SearchWorkload("w_mov", "Mov", trace=_make_validated_trace("w_mov", mov_runs, anchor_us=58_000.0)),
+                ls.SearchWorkload("w_sat", "Sat", trace=make_trace("w_sat", sat_runs, anchor_us=45_000.0)),
+                ls.SearchWorkload("w_triple", "Triple", trace=make_trace("w_triple", triple_runs, anchor_us=56_000.0)),
+                ls.SearchWorkload("w_mov", "Mov", trace=make_trace("w_mov", mov_runs, anchor_us=58_000.0)),
             ],
             model=model,
             min_gain_us=100.0,
@@ -921,7 +889,7 @@ class FinalistRelinkTests(unittest.TestCase):
                 lr.ByteRun("veneer:v_stub", 0, 8, 1, 0x60018000),
             )
         )
-        trace = _make_validated_trace("w_fork", runs, anchor_us=57_000.0)
+        trace = make_trace("w_fork", runs, anchor_us=57_000.0)
         model = lr.ModelRecord("lru", True, (5.0, 5.0), (5.0, 5.0), True)
         predicted_pl = {
             "b": (0x60010000, 32),
@@ -1027,7 +995,7 @@ class FlashLayoutCliTests(unittest.TestCase):
     def test_replay_floors_sum_independent_windows(self) -> None:
         placement = {s: [0x60010000 + i * hl.CACHE_WAY_BYTES, 32] for i, s in enumerate("abc")}
         runs = tuple(lr.ByteRun(s, 0, 32, 1, address) for s, (address, _) in placement.items())
-        trace = _make_validated_trace("ForkFest", runs)
+        trace = make_trace("ForkFest", runs, anchor_us=55_000.0)
         window = trace.windows[0]
         trace = replace(trace, windows=(window, replace(window, frame=window.frame + 1)))
         report = self.replay({
@@ -1042,7 +1010,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(floor["recoverable_us"], 0)
 
     def test_validate_and_replay_read_compressed_traces(self) -> None:
-        trace = _make_validated_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),))
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=55_000.0)
         path = self.root / "trace.json.gz"
         at.write_trace_json(path, trace.to_dict())
         spec = self.root / "validate.json"
@@ -1062,7 +1030,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(report["floors"][trace.workload_id]["two_way_refills"], 1)
 
     def test_replay_requires_frame_or_workload_anchor(self) -> None:
-        trace = _make_validated_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=None)
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=None)
         workload = {"workload_id": trace.workload_id, "trace": trace.to_dict()}
         spec = {"reference": {"a": [0x60010000, 32]}, "workloads": [workload]}
         replay_in = self.root / "replay.json"
@@ -1082,7 +1050,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         reference = {"a": [0x60010000, 32], "b": [0x60014000, 32], "c": [0x60018020, 32]}
         conflict = {**reference, "c": [0x60018000, 32]}
         runs = tuple(lr.ByteRun(s, 0, 32, 1, reference[s][0]) for s in "abcabc")
-        trace = _make_validated_trace("ForkFest", runs, anchor_us=45_000)
+        trace = make_trace("ForkFest", runs, anchor_us=45_000)
         spec = {
             "reference": reference,
             "candidates": {"conflict": conflict},
@@ -1215,7 +1183,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(json.loads(replay_out.read_text(encoding="utf-8"))["ranking"]["status"], "ranked")
 
         # 3. `search`
-        hot_trace = _make_validated_trace(
+        hot_trace = make_trace(
             "w_fork",
             tuple(
                 r
@@ -1448,7 +1416,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(fl_cli.main(["falsify", "--input", str(fals_spec), "--output", str(fals_out)]), 0)
         self.assertEqual(json.loads(fals_out.read_text(encoding="utf-8"))["verdict"], "advance")
 
-    def test_compact_trace_replay_matches_reference_and_checkpoints_resume(self) -> None:
+    def _compact_trace_fixture(self) -> tuple[lr.TraceRecord, Path, Path]:
         runs = tuple(
             r
             for _ in range(30)
@@ -1458,11 +1426,13 @@ class FlashLayoutCliTests(unittest.TestCase):
                 lr.ByteRun("g2", 0, 32, 1, 0x60018000),
             )
         )
-        trace = _make_validated_trace("w_fork", runs, anchor_us=58_000.0)
+        trace = make_trace("w_fork", runs, anchor_us=58_000.0)
         trace_file = self.root / "w_fork.json.gz"
         at.write_trace_json(trace_file, trace.to_dict())
-        cache_dir = self.root / "compact_cache"
+        return trace, trace_file, self.root / "compact_cache"
 
+    def test_compact_trace_replay_matches_reference(self) -> None:
+        trace, trace_file, cache_dir = self._compact_trace_fixture()
         cmeta = ls._ensure_compact_trace(trace_file, cache_dir)
         self.assertEqual(cmeta.workload_id, "w_fork")
         self.assertEqual(len(cmeta.windows), 1)
@@ -1508,7 +1478,9 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(inc_cmp.nonsequential_refills, inc_lm.nonsequential_refills)
         self.assertEqual(inc_cmp.refills_by_set, inc_lm.refills_by_set)
 
-        # Verify per-candidate checkpointing + resume in compact mode.
+    def test_compact_search_checkpoints_resume(self) -> None:
+        trace, trace_file, cache_dir = self._compact_trace_fixture()
+        runs = trace.windows[0].runs
         ref_state = ls.build_reference_zones(
             zones={
                 "hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"],
@@ -1744,7 +1716,7 @@ class FlashLayoutCliTests(unittest.TestCase):
                 lr.ByteRun("g2", 0, 32, 1, 0x60018000),
             )
         )
-        trace = _make_validated_trace("w_fork", runs, anchor_us=58_000.0)
+        trace = make_trace("w_fork", runs, anchor_us=58_000.0)
         model = lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
         wl = ls.SearchWorkload("w_fork", "ForkFest", trace=trace)
         cp_path = self.root / "pruned_cp.json"
