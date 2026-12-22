@@ -166,6 +166,7 @@ class Qualification(unittest.TestCase):
         self.assertEqual(report.preset_starts(bank),
                          [[1, "a"], [252, "b"], [571, "c"], [590, "d"], [604, "e"]])
 
+    @mock.patch.dict("os.environ", HS_UPLOAD_BACKEND="vendor")
     def test_dry_run_stages_both_pinned_sweeps(self):
         directory = self.root / "new"
         with mock.patch.object(qualify.subprocess, "run") as run:
@@ -177,6 +178,7 @@ class Qualification(unittest.TestCase):
             self.assertEqual(call.args[0], ["bash", "tools/profile_sweep.sh", f"full-{i+1}"])
             env = call.kwargs["env"]
             self.assertEqual(env["HS_PROFILE_VALIDATE_ONLY"], "1")
+            self.assertEqual(env["HS_UPLOAD_BACKEND"], "headless")
             self.assertEqual(env["HS_TEENSY_PORT"], f"COM{i+3}")
             for ext in qualify.ARTIFACTS:
                 self.assertEqual(env[f"HS_PROFILE_EXPECTED_{ext.upper()}"], self.build[f"{ext}_sha256"])

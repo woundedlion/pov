@@ -1755,6 +1755,7 @@ class LayoutPipelineTests(unittest.TestCase):
             )
         self.assertFalse(bad.hot_layout_passed)
 
+    @mock.patch.dict("os.environ", HS_UPLOAD_BACKEND="vendor")
     def test_default_measure_workload_pins_candidate_image_and_port(self) -> None:
         state_dir = self.tmp / "state_measure"
         cand_img = state_dir / "relinks" / "cand-01" / "image"
@@ -1824,6 +1825,7 @@ class LayoutPipelineTests(unittest.TestCase):
 
         self.assertEqual(len(runs), 1)
         self.assertEqual(seen_env["HS_TEENSY_PORT"], "COM3")
+        self.assertEqual(seen_env["HS_UPLOAD_BACKEND"], "headless")
         self.assertEqual(seen_env["HS_PROFILE_EXPECTED_HEX"], finalist.hex_sha256)
         self.assertIn("cand-01", seen_env["HS_PROFILE_PINNED_IMAGE"])
         self.assertEqual([cmd[2:] for cmd in seen_commands], [

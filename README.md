@@ -1329,6 +1329,8 @@ DMA overruns. The report sums each board’s highest cumulative overrun count.
 
 For changed firmware, validate the two sweep halves and their private
 cache copies before requesting device time.
+Live paired sweeps and layout finalist captures require the headless uploader
+(`python tools/setup_teensy_uploader.py`) for device and firmware receipts.
 
 ```
 python tools/qualify_phantasm.py run --image CACHE --evidence NEW_DIR --output report.json --ports COM3 COM4 --dry-run

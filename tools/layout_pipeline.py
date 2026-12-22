@@ -1127,6 +1127,7 @@ def _default_measure_workload(
     hex_sha = lc.file_digest(image_dir / "firmware.hex")
     env = os.environ.copy()
     env.update(
+        HS_UPLOAD_BACKEND="headless",
         HS_TEENSY_PORT=port,
         HS_PROFILE_TREE=repo_root.as_posix(),
         HS_PROFILE_OUT=log_path.as_posix(),

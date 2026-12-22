@@ -154,6 +154,7 @@ def run_pair(directory, ports, image, build, revision, dry_run):
         for name in ("HS_SWEEP_FIRST", "HS_SWEEP_SPLIT", "HS_PROFILE_ROSTER_DUMP"):
             env.pop(name, None)
         env.update(HS_SWEEP_FIRST=first, HS_SWEEP_SPLIT=split,
+                   HS_UPLOAD_BACKEND="headless",
                    HS_TEENSY_PORT=port, HS_PROFILE_TREE=ROOT.as_posix(),
                    HS_PROFILE_OUT=out.as_posix(), HS_PROFILE_PINNED_IMAGE=image.as_posix(),
                    HS_PROFILE_PINNED_KEY=build["key"], HS_PROFILE_PINNED_SOURCE=revision,
