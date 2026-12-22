@@ -7,17 +7,24 @@ import argparse
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 
-def line_coverage(document: object) -> float:
-    """Return the aggregate line percentage from an llvm-cov export."""
+def _export_data(document: object) -> Any:
+    """Return the single data entry in an llvm-cov export."""
     if not isinstance(document, dict):
         raise ValueError("coverage document is not an object")
     data = document.get("data")
     if not isinstance(data, list) or len(data) != 1:
         raise ValueError("coverage document must contain one data entry")
+    return data[0]
+
+
+def line_coverage(document: object) -> float:
+    """Return the aggregate line percentage from an llvm-cov export."""
+    data = _export_data(document)
     try:
-        percent = data[0]["totals"]["lines"]["percent"]
+        percent = data["totals"]["lines"]["percent"]
     except (KeyError, TypeError) as error:
         raise ValueError("coverage document has no aggregate line percentage") from error
     if not isinstance(percent, (int, float)) or not math.isfinite(percent):
@@ -33,12 +40,8 @@ def directory_coverage(document: object, directory: str) -> float:
     A directory the report names no file under -- or names only files with no
     instrumented line -- is fatal, not vacuously covered.
     """
-    if not isinstance(document, dict):
-        raise ValueError("coverage document is not an object")
-    data = document.get("data")
-    if not isinstance(data, list) or len(data) != 1:
-        raise ValueError("coverage document must contain one data entry")
-    files = data[0].get("files")
+    data = _export_data(document)
+    files = data.get("files") if isinstance(data, dict) else None
     if not isinstance(files, list):
         raise ValueError("coverage document has no per-file summaries")
     needle = f"/{directory.strip('/')}/"
