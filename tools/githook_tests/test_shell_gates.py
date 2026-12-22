@@ -220,7 +220,7 @@ class ShellGateTests(unittest.TestCase):
         self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
         self.assertIn("fixture-build-failure", (self.root / "capture.log").read_text())
 
-    def test_cold_build_gates_profile_variants_and_preserves_their_failures(self):
+    def test_cold_build_gates_profile_variants_and_render_hash_probe(self):
         script = self.cold_build_script()
         calls = self.root / "calls.log"
         flags = ['-D HS_PROFILE_TARGET=MindSplatter -D HS_PROFILE_PC']
@@ -229,6 +229,7 @@ class ShellGateTests(unittest.TestCase):
             (self.root / "tools" / "profile_variants.sh").read_text(), re.MULTILINE)
         self.assertTrue(flags[1:], "no variants parsed from profile_variants.sh")
         expected = ["|run -v"] + [f"{flag}|run -v -e profile" for flag in flags]
+        expected.append("-D HS_RENDER_HASH_PROBE|run -v -e phantasm_rev12")
         for failure in range(len(expected) + 1):
             with self.subTest(failure=failure):
                 calls.unlink(missing_ok=True)

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Cold `pio run -v` over every environment plus three Profile flag sets
-# (PC sampler, GridWarp instrumentation, plot stalls), teed to teensy_build.log
-# for tools/teensy_warnings.py.
+# Cold warning capture for all environments, Profile variants and the render
+# hash probe.
 #
 # A cached translation unit emits no warnings, so the object cache and
 # .pio/build are wiped first; budget tens of minutes.
@@ -35,3 +34,5 @@ PLATFORMIO_BUILD_FLAGS='-D HS_PROFILE_TARGET=MindSplatter -D HS_PROFILE_PC' \
 for flags in "${HS_PROFILE_VARIANT_FLAGS[@]}"; do
   PLATFORMIO_BUILD_FLAGS="$flags" pio run -v -e profile 2>&1 | tee -a "$log"
 done
+PLATFORMIO_BUILD_FLAGS='-D HS_RENDER_HASH_PROBE' \
+  pio run -v -e phantasm_rev12 2>&1 | tee -a "$log"
