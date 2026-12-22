@@ -631,7 +631,7 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
     target_meta = metas[wl.workload_id]
     shared = {name for name, owners in users.items() if owners - {effect}}
     executed = set(target_meta.selectors)
-    inputs = {s: placement[s] for s in target_meta.selectors if not s.startswith("itcm:")}
+    inputs = layout_replay._trace_placement(target_meta.selectors, placement)
     ceiling = min(wl.anchor_peak_us, ls._peak_limit(wl, wl.anchor_peak_us, "headroom_value"),
                   lm.QUALIFICATION_LIMIT_US - margin)
     if measured_frames is not None:

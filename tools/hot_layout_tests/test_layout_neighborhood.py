@@ -83,6 +83,25 @@ class ExactNeighborhoodTests(unittest.TestCase):
             self.anchors, self.limits, self.model, **options,
         ))
 
+    def test_isolated_search_resolves_relinked_veneer(self):
+        self.workload("A", 0, 10, 59000)
+        self.traces["A"].selectors = ("a", "veneer:x|call", "cA")
+        sizes = {"a": 32, "b": 32}
+        ref = ls.build_reference_zones(
+            {"hot": list(sizes)}, sizes, dict.fromkeys(sizes, 4),
+            owners={name: ["A"] for name in sizes},
+        )
+        base = ref.reference_placement["a"][0]
+        placement = ref.reference_placement | {"veneer:call": (base + 16384, 32), "cA": (base + 32768, 32)}
+        self.model.policy_measured = False
+        trials = ln.isolated_search(
+            ref, [ls.SearchWorkload("A", "A", anchor_peak_us=59000)],
+            {"schema": 1, "departure": {"effect": "A"}}, placement, "A", self.model, self.path,
+            evidence=(self.traces, {}),
+        )
+        self.assertEqual(len(trials), 1)
+        self.assertGreater(trials[0]["target_gain_us"], 0)
+
     def test_private_peak_credit(self):
         self.workload("A", 0, 10, 59000)
         workload = ln._WindowReplay(
