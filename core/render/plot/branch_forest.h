@@ -742,21 +742,18 @@ private:
     bool any_live = false;
     uint16_t first_live_global = 0u;
     uint16_t last_born_global = 0u;
-    DecodedNode last_born_node{};
+    Animation::BranchPlotNode last_node{};
+    uint32_t last_birth = 0u;
     Animation::BranchPlotNode next_node{};
     uint32_t next_birth = 0u;
 
     auto visit = [&](uint16_t global_idx, uint32_t birth_q8,
-                     Animation::BranchPlotNode node,
-                     bool is_prepended) HS_HOT_INLINE {
+                     Animation::BranchPlotNode node) HS_HOT_INLINE {
       if (birth_q8 <= eval_end_q8) {
         any_born = true;
         last_born_global = global_idx;
-        if (is_prepended) {
-          last_born_node = out.prepended_parent;
-        } else {
-          last_born_node = {node.pos(), birth_q8, node.noise_unit()};
-        }
+        last_node = node;
+        last_birth = birth_q8;
         if (!any_live &&
             static_cast<uint64_t>(birth_q8) + out.life_q8 > eval_start_q8) {
           any_live = true;
@@ -771,7 +768,7 @@ private:
 
     bool scanning = true;
     if (out.has_prepended_parent)
-      scanning = visit(0u, out.prepended_parent.birth_q8, {}, true);
+      scanning = visit(0u, out.prepended_parent.birth_q8, {});
 
     for (uint16_t j = 0u; scanning && j < run_cnt; ++j) {
       const uint8_t r = work.chain_runs[j];
@@ -780,7 +777,7 @@ private:
       const uint16_t base = work.run_prefix[j];
       for (uint8_t k = 0u; k < rh.node_count; ++k) {
         if (!visit(static_cast<uint16_t>(base + k), work.births_tmp[k],
-                   nodes.read(k), false)) {
+                   nodes.read(k))) {
           scanning = false;
           break;
         }
@@ -790,11 +787,15 @@ private:
     if (!any_born)
       return false;
 
-    if (!scanning && last_born_node.birth_q8 < eval_end_q8) {
-      const uint32_t span_q8 = next_birth - last_born_node.birth_q8;
-      const float u =
-          static_cast<float>(eval_end_q8 - last_born_node.birth_q8) /
-          static_cast<float>(span_q8);
+    if (!scanning && last_birth < eval_end_q8) {
+      const DecodedNode last_born_node =
+          out.has_prepended_parent && last_born_global == 0u
+              ? out.prepended_parent
+              : DecodedNode{last_node.pos(), last_birth,
+                            last_node.noise_unit()};
+      const uint32_t span_q8 = next_birth - last_birth;
+      const float u = static_cast<float>(eval_end_q8 - last_birth) /
+                      static_cast<float>(span_q8);
       const math::Vector npos = next_node.pos();
       const float nnoise = next_node.noise_unit();
       out.has_cut_tip = true;
