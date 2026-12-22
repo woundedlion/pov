@@ -199,13 +199,6 @@ protected:
     return false;
   }
 
-  /**
-   * @brief Log label of a lowered primitive step.
-   * @param op Lowered primitive op.
-   * @return Static name string.
-   */
-  static const char *leg_name(Solids::Op op) { return Solids::op_name(op); }
-
   /** @brief Lowered-chain frame allocation. */
   struct BuildTiming {
     std::array<int, MAX_BUILD_STEPS>
@@ -341,7 +334,7 @@ protected:
     const int frames = build_leg_frames[k];
     HS_CHECK(frames > 0, "RecipeBuild: build leg on a step plan_build_legs "
                          "never budgeted");
-    hs::log("Build leg: %s (%d frames)", leg_name(step.op), frames);
+    hs::log("Build leg: %s (%d frames)", Solids::op_name(step.op), frames);
 
     schedule_build_leg(make_build_leg(step, build_seed, frames,
                                       persistent_arena, draw_build_fn, handoff,
