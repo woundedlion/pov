@@ -105,6 +105,14 @@
 #define HS_LATE_FLASH_MEMBER __attribute__((noinline))
 #endif
 
+/** @def HS_NO_UNIQUE_ADDRESS
+ *  @brief Allows an empty member to share storage with another member. */
+#if defined(_MSC_VER)
+#define HS_NO_UNIQUE_ADDRESS [[msvc::no_unique_address]]
+#else
+#define HS_NO_UNIQUE_ADDRESS [[no_unique_address]]
+#endif
+
 /** @def HS_HOT_INLINE
  *  @brief always_inline in optimized builds. At -O0 inlined bodies keep their
  *         own stack slots, so the helper stays an ordinary call there. */

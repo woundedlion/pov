@@ -14,6 +14,7 @@
 #include "core/color/authored_palette.h"
 #include "core/color/palette_cycler.h"
 #include "core/memory.h"
+#include "core/platform/attributes.h"
 #include "core/render/pullback/composed_descriptors.h"
 
 #if HS_ENABLE_TEST_HOOKS
@@ -479,20 +480,12 @@ private:
   float oscillation_phase = 0.0f;            ///< Mapping wobble phase.
   float chroma = -1.0f;                      ///< Chroma the cycle generates at.
   uint32_t hue = 0;                          ///< Generated-cycle hue clock.
-#if defined(_MSC_VER)
-  [[msvc::no_unique_address]]
-#else
-  [[no_unique_address]]
-#endif
+  HS_NO_UNIQUE_ADDRESS
   std::conditional_t<AUTHORED_PALETTE, PaletteCycleStyle, std::monostate>
       cycle_style{};    ///< Cached endpoint settings.
   PaletteCycler cycler; ///< Generated palette cycle.
 #if HS_ENABLE_PARAM_GUI_BRIDGE
-#if defined(_MSC_VER)
-  [[msvc::no_unique_address]]
-#else
-  [[no_unique_address]]
-#endif
+  HS_NO_UNIQUE_ADDRESS
   std::conditional_t<PALETTE_SOURCE_FADE, SourceFade *, std::monostate>
       source_fade{};
 #endif

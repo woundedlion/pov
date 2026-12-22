@@ -11,6 +11,7 @@
 #include <variant>
 #include "core/math/3dmath.h"
 #include "core/platform/platform.h"
+#include "core/platform/attributes.h"
 
 /**
  * @file volume.h
@@ -440,11 +441,7 @@ template <typename Shape, typename WarpT> struct WarpedVolume {
   }
 
   /// Single-twist axis correction for the volume's radii and warp amplitude.
-#if defined(_MSC_VER)
-  [[msvc::no_unique_address]]
-#else
-  [[no_unique_address]]
-#endif
+  HS_NO_UNIQUE_ADDRESS
   std::conditional_t<CORRECT_AXIS, AxisCorrection, std::monostate>
       axis_correction = [&] {
         if constexpr (CORRECT_AXIS)

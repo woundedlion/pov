@@ -20,6 +20,7 @@
 #include "core/control/registry.h"
 #include "core/math/noise_field.h"
 #include "core/memory.h"
+#include "core/platform/attributes.h"
 #include "core/render/pullback/composed_admission.h"
 #include "core/render/pullback/composed_clocks.h"
 #include "core/render/pullback/composed_descriptors.h"
@@ -1062,11 +1063,7 @@ private:
     draw_current_columns(canvas, state->current, rows);
   }
 
-#if defined(_MSC_VER)
-  [[msvc::no_unique_address]]
-#else
-  [[no_unique_address]]
-#endif
+  HS_NO_UNIQUE_ADDRESS
   std::conditional_t<HAS_GRAIN_STRIP, Scan::FrozenGrainKeys, std::monostate>
       grain_keys{}; ///< Per-buffer strip identity for frozen grains.
 
@@ -1630,11 +1627,7 @@ private:
   State *state = nullptr;
   /// Empty storage for effects without Circle departures.
   struct NoCircleSource {};
-#if defined(_MSC_VER)
-  [[msvc::no_unique_address]]
-#else
-  [[no_unique_address]]
-#endif
+  HS_NO_UNIQUE_ADDRESS
   std::conditional_t<SpecT::CIRCLE_DEPARTURES, CircleSource *, NoCircleSource>
       circle_source{};
   Clocks clocks{this->params};
