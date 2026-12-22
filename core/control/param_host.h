@@ -863,8 +863,7 @@ private:
     const int option_count = spec.option_count;
     validate_parameter_spec(name, spec);
     validate_integer_registration(name, min, max, value, target_min, target_max,
-                                  enum_target, options, option_count,
-                                  spec.option_values.empty());
+                                  enum_target, options, option_count);
     validate_initial_option_value(name, spec, &value);
     validate_option_labels(name, options, spec.export_options, option_count);
     fill_parameter(append_parameter(name), ptr, static_cast<float>(min),
@@ -903,27 +902,16 @@ private:
     parameters.bump_schema_generation();
   }
 
-  HS_FLASH_MEMBER static void validate_integer_registration(
-      const char *name, int64_t min, int64_t max, int64_t value,
-      int64_t target_min, int64_t target_max, bool enum_target,
-      const char *const *options, int option_count, bool dense_options) {
-    if (enum_target) {
+  HS_FLASH_MEMBER static void
+  validate_integer_registration(const char *name, int64_t min, int64_t max,
+                                int64_t value, int64_t target_min,
+                                int64_t target_max, bool enum_target,
+                                const char *const *options, int option_count) {
+    if (enum_target)
       HS_CHECK(
           options != nullptr && option_count > 0,
           "register_param: enum needs at least one option name=%s count=%d",
           name, option_count);
-      if (dense_options) {
-        HS_CHECK(
-            static_cast<int64_t>(option_count - 1) <= target_max,
-            "register_param: options must fit the target enum type name=%s count=%d",
-            name, option_count);
-        HS_CHECK(
-            static_cast<int64_t>(static_cast<float>(option_count - 1)) ==
-                option_count - 1,
-            "register_param: enum bound must be exactly representable as float name=%s count=%d",
-            name, option_count);
-      }
-    }
     HS_CHECK(
         min <= max,
         "register_param: integer min > max name=%s min=0x%08lx%08lx max=0x%08lx%08lx",

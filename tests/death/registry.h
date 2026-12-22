@@ -1627,14 +1627,11 @@ inline const Case *all_cases(int &n) {
                "(parameter_write_admitted(def, def.get_requested())) replay_parameter_writes: inadmissible final state"},
               {"register_enum_param_range", case_register_enum_param_range,
                "core/control/param_host.h",
-               "(static_cast<int64_t>(option_count - 1) <= "
-               "target_max) "
-               "register_param: options must fit the target enum type"},
+               "(range_fits) register_param: [min,max] must fit the target integer type"},
               {"register_enum_param_bound_inexact",
                case_register_enum_param_bound_inexact,
                "core/control/param_host.h",
-               "(static_cast<int64_t>(static_cast<float>(option_count - 1)) == "
-               "option_count - 1) register_param: enum bound must be exactly representable as float"},
+               "(bounds_exact) register_param: bounds must be exactly representable as float"},
               {"register_int_param_range", case_register_int_param_range,
                "core/control/param_host.h",
                "(range_fits) register_param: [min,max] must fit the target "
