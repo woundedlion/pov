@@ -446,6 +446,21 @@ public:
   using Frame = typename Base::Frame;         ///< Prepared column frame.
 
 private:
+  /// Prepared stage positions in the fused shader.
+  enum StageIndex : size_t {
+    ROTATE,
+    RIPPLE,
+    WARP,
+    WAVE,
+    SOURCE,
+    PALETTE,
+    LIFT,
+    OPACITY,
+    HUE,
+    STAGE_COUNT
+  };
+  static_assert(Pipe::NODE_COUNT == STAGE_COUNT);
+
   using Mechanic = ColorModulation::Mechanic;
   using Layer = Pullback::Color::ModulationState;
   static bool baked(const Layer &layer, Mechanic kind) {
@@ -461,11 +476,11 @@ private:
     const auto &p = f.prepared;
     const auto &warp = f.ctx.params.template get<"displace1">();
     const auto &wave = f.ctx.params.template get<"displace2">();
-    const auto &a = std::get<6>(p);
-    const auto &b = std::get<7>(p);
-    const auto &h = std::get<8>(p);
+    const auto &a = std::get<LIFT>(p);
+    const auto &b = std::get<OPACITY>(p);
+    const auto &h = std::get<HUE>(p);
     using Pullback::Color::modulation_active;
-    const auto &pal = std::get<5>(p);
+    const auto &pal = std::get<PALETTE>(p);
     const auto &color = f.ctx.params.template get<"color">();
     using Pullback::Color::PalettePhaseMotion;
     const auto motion = static_cast<PalettePhaseMotion>(color.phase_motion);
@@ -481,7 +496,7 @@ private:
            pal.current.palette->constant_alpha() == 1.f &&
            pal.previous.palette->constant_alpha() == 1.f && warp.basis == 0 &&
            warp.direction == 0 && wave.integrator == 0 &&
-           fabsf(wave.strength) * std::get<3>(p).speed_bound() <= 0.5f &&
+           fabsf(wave.strength) * std::get<WAVE>(p).speed_bound() <= 0.5f &&
            ((!modulation_active(a) && !modulation_active(b) &&
              !modulation_active(h)) ||
             (modulation_active(a) && modulation_active(b) &&
@@ -511,15 +526,15 @@ public:
     const auto warp = f.ctx.resources.template get<"displace1">().phase;
     const auto wave = f.ctx.resources.template get<"displace2">().phase;
     interval.at_into(f.ctx, fraction);
-    std::get<0>(p) = Pipe::template NodeAt<0>::prepare(f.ctx);
+    std::get<ROTATE>(p) = Pipe::template NodeAt<ROTATE>::prepare(f.ctx);
     if (f.ctx.params.template get<"displace">().strength != 0.f)
-      std::get<1>(p) = Pipe::template NodeAt<1>::prepare(f.ctx);
+      std::get<RIPPLE>(p) = Pipe::template NodeAt<RIPPLE>::prepare(f.ctx);
     if (warp != f.ctx.resources.template get<"displace1">().phase)
-      std::get<2>(p) = Pipe::template NodeAt<2>::prepare(f.ctx);
+      std::get<WARP>(p) = Pipe::template NodeAt<WARP>::prepare(f.ctx);
     if (wave != f.ctx.resources.template get<"displace2">().phase)
-      std::get<3>(p) = Pipe::template NodeAt<3>::prepare(f.ctx);
-    std::get<4>(p) = Pipe::template NodeAt<4>::prepare(f.ctx);
-    std::get<5>(p).fraction = f.ctx.temporal.fraction;
+      std::get<WAVE>(p) = Pipe::template NodeAt<WAVE>::prepare(f.ctx);
+    std::get<SOURCE>(p) = Pipe::template NodeAt<SOURCE>::prepare(f.ctx);
+    std::get<PALETTE>(p).fraction = f.ctx.temporal.fraction;
     return f;
   }
 
@@ -545,22 +560,22 @@ private:
     const auto &p = f.prepared;
     const auto &params = f.ctx.params;
     if (params.template get<"displace">().strength != 0)
-      v = Pipe::template NodeAt<1>::run(Pullback::SphereSample{v, 0}, f.ctx,
-                                        std::get<1>(p))
+      v = Pipe::template NodeAt<RIPPLE>::run(Pullback::SphereSample{v, 0},
+                                             f.ctx, std::get<RIPPLE>(p))
               .dir;
     const auto &warp = params.template get<"displace1">();
     if (warp.strength != 0) {
-      const auto q = math::noise_sphere_coordinate(v, warp.scale,
-                                                   std::get<2>(p).loop_offset);
+      const auto q = math::noise_sphere_coordinate(
+          v, warp.scale, std::get<WARP>(p).loop_offset);
       const auto tangent = math::sample_direct_simplex_tangent(
           *f.ctx.resources.template get<"displace1">().noise, q, v);
       v = math::sphere_exp_map_half_radian(v, warp.strength * tangent);
     }
     const float strength = params.template get<"displace2">().strength;
-    v = math::sphere_exp_map_half_radian(v,
-                                         strength * std::get<3>(p).velocity(v));
+    v = math::sphere_exp_map_half_radian(v, strength *
+                                                std::get<WAVE>(p).velocity(v));
     const auto direction = Pattern::SphereDirection::admit(v);
-    const auto &src = std::get<4>(p);
+    const auto &src = std::get<SOURCE>(p);
 #if defined(__clang__)
     // Clang fast-math rounds the unit-frequency shortcut differently.
     const float sample = Pattern::SphereNoise::sample(direction, src);
@@ -575,7 +590,7 @@ private:
 #endif
     const Pullback::FieldSample field{hs::clamp(0.5f * (1 + sample), 0.f, 1.f),
                                       1.f, v, 0.f};
-    const auto &pal = std::get<5>(p);
+    const auto &pal = std::get<PALETTE>(p);
     const auto &base = pal.current;
     const float t = pal.fraction;
     const Pullback::Color::PaletteSampleControls ctrl{
@@ -592,7 +607,7 @@ private:
       color.color = old.color.lerp16(color.color, frac_to_q16(t));
     }
     float lift = 0, hue = 0;
-    const auto &a = std::get<6>(p);
+    const auto &a = std::get<LIFT>(p);
     if (Pullback::Color::modulation_active(a)) {
       const auto tap = Pattern::prepare_sphere_lut_sample(direction);
       const auto read = [&](const auto *endpoint) HS_HOT_INLINE {
@@ -602,14 +617,14 @@ private:
           Pullback::Color::accumulate_lift(0.f, read(a.previous), a.mechanic),
           Pullback::Color::accumulate_lift(0.f, read(a.current), a.mechanic),
           t);
-      const auto &b = std::get<7>(p);
+      const auto &b = std::get<OPACITY>(p);
       const auto mask = [&](const auto *ep) HS_HOT_INLINE {
         return ColorModulation::Opacity::apply(Color4(Pixel{}, 1.f), read(ep),
                                                {b.mechanic.amount})
             .alpha;
       };
       color.alpha = hs::lerp(mask(b.previous), mask(b.current), t);
-      const auto &h = std::get<8>(p);
+      const auto &h = std::get<HUE>(p);
       if (Pullback::Color::modulation_active(h))
         hue = Pullback::Color::accumulate_hue(0.f, read(h.current), h.mechanic);
     }
