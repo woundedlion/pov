@@ -12,6 +12,7 @@ import random
 from time import perf_counter
 from typing import TYPE_CHECKING
 
+import layout_model as lm
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, MAX_LINES_PER_SET
 
 if TYPE_CHECKING:
@@ -19,8 +20,9 @@ if TYPE_CHECKING:
     from layout_trg import TrgWindow
 
 
+LIMIT_TICKS = round(10 * lm.QUALIFICATION_LIMIT_US)
 KNOTS = (10, 250, 500, 1000, 2000, 4000, 7500, 12500, 20000, 35000, 50000,
-         80000, 130000, 200000, 320000, 450000, 600000)
+         80000, 130000, 200000, 320000, 450000, LIMIT_TICKS)
 MAX_TICKS = 100_000_000
 LOG_SCALE = 10_000
 SLACK_COST = 10_000_000
@@ -55,7 +57,7 @@ def _contested(ref_state, windows, targets):
 
 def _log_envelope(model, headroom):
     """Bound scaled log utility by secants over decimicrosecond knots."""
-    utility = model.new_int_var(0, math.ceil(LOG_SCALE * math.log(60_000)), "")
+    utility = model.new_int_var(0, math.ceil(LOG_SCALE * math.log(lm.QUALIFICATION_LIMIT_US)), "")
     scale = 100_000_000
     for a, b in pairwise(KNOTS):
         slope = LOG_SCALE * math.log(b / a) / (b - a)
@@ -88,15 +90,15 @@ def _objective(model, deltas, anchors, limits, untraced, cost, calibrated, objec
                     model.add(peak >= predicted)
                 if ceiling is not None:
                     model.add(ceiling >= predicted)
-        headrooms.append(600_000 - peak)
+        headrooms.append(LIMIT_TICKS - peak)
     if objective == "max_min":
-        value = model.new_int_var(600_000 - MAX_TICKS, 600_000, "")
+        value = model.new_int_var(LIMIT_TICKS - MAX_TICKS, LIMIT_TICKS, "")
         model.add_min_equality(value, headrooms)
     else:
         terms = []
         for headroom in headrooms:
             # Match the replay objective's linear continuation below one microsecond.
-            positive = model.new_int_var(10, 600_000, "")
+            positive = model.new_int_var(10, LIMIT_TICKS, "")
             model.add_max_equality(positive, [10, headroom])
             terms.append(_log_envelope(model, positive) - (LOG_SCALE // 10) * (positive - headroom))
         value = sum(terms)

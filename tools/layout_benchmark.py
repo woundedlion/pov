@@ -362,8 +362,8 @@ def result(directory: Path, data: Record, workloads: list[Record], spec: Record)
     gap = None
     if set(peaks) == set(opportunities):
         gap = sum(w["aggregate_gap_refills"] for w in opportunities.values())
-    data.update(score=lm.compute_headroom_value([60_000 - v for v in peaks.values()]),
-                min_headroom_us=60_000 - max(peaks.values()),
+    data.update(score=lm.compute_headroom_value([lm.QUALIFICATION_LIMIT_US - v for v in peaks.values()]),
+                min_headroom_us=lm.QUALIFICATION_LIMIT_US - max(peaks.values()),
                 winner=winner, peaks=peaks, excess_refills=gap,
                 delta_to_pilot_refills=None if gap is None or not data["historical"] else gap - 20_295,
                 solver_version=trial["solver_version"])
