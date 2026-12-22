@@ -966,20 +966,6 @@ private:
     });
   }
 
-#if HS_ENABLE_PARAM_GUI_BRIDGE
-  HS_FLASH_MEMBER bool parameter_write_admitted(const ParamDef &parameter,
-                                                float value) override {
-    Params candidate = params;
-    if (parameter.target == &params.pattern)
-      candidate.pattern = static_cast<Pattern>(value);
-    else if (parameter.target == &params.mode)
-      candidate.mode = static_cast<LatticeMode>(value);
-    else
-      return true;
-    return supported_combination(candidate);
-  }
-#endif
-
   HS_FLASH_MEMBER void parameter_written() override {
     Choreography::parameter_written();
     history.reset();
