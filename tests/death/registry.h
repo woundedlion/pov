@@ -1396,8 +1396,9 @@ inline const Case *all_cases(int &n) {
                "(hs::finite(angles[corner])) mesh corner angle is nonfinite"},
               {"relax_baked_dimension_mismatch",
                case_relax_baked_dimension_mismatch, "core/mesh/conway.h",
-               "(v == bake.vertex_count && f == bake.face_count && i_value == "
-               "bake.index_count) relax_baked: source dimensions differ"},
+               "(vertex_count == bake.vertex_count && face_count == "
+               "bake.face_count && index_count == bake.index_count) "
+               "relax_baked: source dimensions differ"},
               {"relax_baked_topology_mismatch",
                case_relax_baked_topology_mismatch, "core/mesh/conway.h",
                "(relax_topology_hash(mesh) == bake.topology_hash) relax_baked: source "
@@ -1512,11 +1513,11 @@ inline const Case *all_cases(int &n) {
                "source mesh"},
               {"reconcile_vertices_size_mismatch",
                case_reconcile_vertices_size_mismatch, "core/mesh/conway.h",
-               "(authored.vertices.size() == v) reconcile_vertices: endpoints differ "
-               "in vertex count"},
+               "(authored.vertices.size() == vertex_count) reconcile_vertices: "
+               "endpoints differ in vertex count"},
               {"reconcile_vertices_empty", case_reconcile_vertices_empty,
                "core/mesh/conway.h",
-               "(v > 0) reconcile_vertices: endpoint pair has no vertices"},
+               "(vertex_count > 0) reconcile_vertices: endpoint pair has no vertices"},
               {"reconcile_vertices_aliased_output",
                case_reconcile_vertices_aliased_output, "core/mesh/conway.h",
                "(&out != &identity && &out != &authored) reconcile_vertices: output must not alias either input"},

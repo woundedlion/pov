@@ -451,7 +451,7 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
         refs = sorted(boxes)
         overlaps = [f"{a}/{b}"
                     for index, a in enumerate(refs) for b in refs[index + 1:]
-                    if pcb_pack._boxes_overlap(boxes[a], boxes[b])]
+                    if pcb_pack.boxes_overlap(boxes[a], boxes[b])]
         self.assertEqual(overlaps, [])
 
 
@@ -604,7 +604,7 @@ class TerminalEdgePlacementChecks:
                 area = (min(xs), min(ys), max(xs), max(ys))
                 for other, box in boxes.items():
                     if other != ref and box is not None:
-                        self.assertFalse(pcb_pack._boxes_overlap(area, box),
+                        self.assertFalse(pcb_pack.boxes_overlap(area, box),
                                          f"{ref} access / {other}")
 
 

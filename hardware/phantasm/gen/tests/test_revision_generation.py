@@ -399,7 +399,7 @@ class PrototypeContractTests(unittest.TestCase):
         refs = list(positions)
         for index, ref in enumerate(refs):
             for other in refs[index + 1:]:
-                self.assertFalse(pcb_pack._boxes_overlap(courtyards[ref], courtyards[other]),
+                self.assertFalse(pcb_pack.boxes_overlap(courtyards[ref], courtyards[other]),
                                  f"{ref}/{other}")
 
     def test_schematic_revision_mismatch_is_rejected_before_placement(self):

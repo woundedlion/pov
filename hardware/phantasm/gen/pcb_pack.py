@@ -27,7 +27,8 @@ def mounting_reserve_rects(L):
             for ref, (x, y) in mounting_holes(L).items()}
 
 
-def _boxes_overlap(a, b, tol=1e-6):
+def boxes_overlap(a, b, tol=1e-6):
+    """Whether the boxes overlap by more than tol on both axes."""
     return (a[0] < b[2] - tol and a[2] > b[0] + tol
             and a[1] < b[3] - tol and a[3] > b[1] + tol)
 
@@ -42,10 +43,10 @@ def keepout_clashes(place, crt_bxs, L):
     reserved = mounting_reserve_rects(L)
     out = []
     for ref, (x, y, rot) in sorted(place.items()):
-        mnx, mny, mxx, mxy = _rot_bb(crt_bxs[ref], rot)
+        mnx, mny, mxx, mxy = rotate_box(crt_bxs[ref], rot)
         box = (x + mnx, y + mny, x + mxx, y + mxy)
         out += [f"{ref}/{hole}" for hole in sorted(reserved)
-                if _boxes_overlap(box, reserved[hole])]
+                if boxes_overlap(box, reserved[hole])]
     return out
 
 
@@ -54,18 +55,15 @@ def outline_overflows(place, pad_bxs, L, refs):
     out = []
     for ref in sorted(refs):
         x, y, rot = place[ref]
-        mnx, mny, mxx, mxy = _rot_bb(pad_bxs[ref], rot)
+        mnx, mny, mxx, mxy = rotate_box(pad_bxs[ref], rot)
         if x + mnx < 0 or y + mny < 0 or x + mxx > L or y + mxy > PCB_W:
             out.append(f"{ref} [{x+mnx:.2f},{y+mny:.2f}]-"
                        f"[{x+mxx:.2f},{y+mxy:.2f}]")
     return out
 
 
-def _rot_bb(bb, rot):
-    """Bounding box of `bb` rotated by a right angle.
-
-    Any other angle is an error, not the unrotated box.
-    """
+def rotate_box(bb, rot):
+    """Bounding box after a 0, 90, 180 or 270 degree rotation about the origin."""
     mnx, mny, mxx, mxy = bb
     pts = [(mnx, mny), (mxx, mny), (mxx, mxy), (mnx, mxy)]
     if rot == 90:
@@ -89,7 +87,7 @@ def _rotatable(ref):
 
 def _column_height(refs, bxs, gap):
     """Y extent of a rot-0 column of `refs` separated by `gap`."""
-    heights = [_rot_bb(bxs[r], 0)[3] - _rot_bb(bxs[r], 0)[1] for r in refs]
+    heights = [rotate_box(bxs[r], 0)[3] - rotate_box(bxs[r], 0)[1] for r in refs]
     return sum(heights) + gap * max(0, len(heights) - 1)
 
 
@@ -99,7 +97,7 @@ def _stack(refs, bxs, x0, edge, gap, place, y0=0.0):
     y = y0
     w = 0.0
     for ref in refs:
-        rb = _rot_bb(bxs[ref], 0)
+        rb = rotate_box(bxs[ref], 0)
         place[ref] = (round(edge + x0 - rb[0], 3), round(edge + y - rb[1], 3), 0)
         y += (rb[3] - rb[1]) + gap
         w = max(w, rb[2] - rb[0])
@@ -157,7 +155,7 @@ def _pack_interior(bxs, pinned, edge, gap, usable, sky, place):
         rots = (0, 90) if _rotatable(ref) else (0,)
         choice = None
         for rot in rots:
-            rb = _rot_bb(bb, rot)
+            rb = rotate_box(bb, rot)
             wg, hg = rb[2] - rb[0] + gap, rb[3] - rb[1] + gap
             if hg > usable + 1e-6:
                 continue
@@ -168,7 +166,7 @@ def _pack_interior(bxs, pinned, edge, gap, usable, sky, place):
             if choice is None or x < choice[0] - 1e-9:
                 choice = (x, yb, rot, rb, wg, hg)
         if choice is None:        # too tall even rotated — force rot 0 at the end
-            rb = _rot_bb(bb, 0)
+            rb = rotate_box(bb, 0)
             wg, hg = rb[2] - rb[0] + gap, rb[3] - rb[1] + gap
             x = max(s[2] for s in sky); yb = 0.0
             choice = (x, yb, 0, rb, wg, hg)
@@ -219,7 +217,7 @@ def pack(bxs, width, edge=1.0, gap=1.2):
         right = _stack(far, bxs, right, edge, fgap, place)
 
     # length: enough tail for the far-end screw heads to clear every part
-    extent = max((x + _rot_bb(bxs[ref], rot)[2] for ref, (x, _, rot) in place.items()),
+    extent = max((x + rotate_box(bxs[ref], rot)[2] for ref, (x, _, rot) in place.items()),
                  default=edge + right)
     tail = max(edge, MOUNTING_HOLE_INSET + MOUNTING_RESERVE_HALF_SIDE)
     return place, math.ceil((extent + tail) * 100 - 1e-9) / 100

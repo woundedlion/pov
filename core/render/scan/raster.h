@@ -13,7 +13,6 @@
 #include "core/render/render_policy.h"
 #include "core/color/color.h"
 #include "core/render/filter/pipeline.h"
-#include "core/containers/static_circular_buffer.h"
 #include "core/render/canvas.h"
 #include "core/platform/platform.h"
 #include "core/render/scan/column_basis.h"

@@ -205,21 +205,21 @@ HS_COLD static void emit_hankin_stars(const HalfEdgeMesh &he_mesh,
  * @param he_mesh Closed source topology.
  * @param compiled Receives rosette faces.
  * @param temp_arena Orbit scratch storage.
- * @param v Source vertex count.
- * @param i_value Source half-edge count.
+ * @param vertex_count Source vertex count.
+ * @param index_count Source half-edge count.
  * @param he_to_midpoint_idx Midpoint index per half edge.
  * @param he_to_dynamic_idx Dynamic index per half edge. */
 HS_COLD static void emit_hankin_rosettes(const HalfEdgeMesh &he_mesh,
                                          CompiledHankin &compiled,
-                                         Arena &temp_arena, size_t v,
-                                         size_t i_value,
+                                         Arena &temp_arena, size_t vertex_count,
+                                         size_t index_count,
                                          const uint16_t *he_to_midpoint_idx,
                                          const uint16_t *he_to_dynamic_idx) {
-  bool *visited_verts = temp_arena.allocate_n<bool>(v);
-  std::fill_n(visited_verts, v, false);
+  bool *visited_verts = temp_arena.allocate_n<bool>(vertex_count);
+  std::fill_n(visited_verts, vertex_count, false);
 
   // Per-orbit scratch: two indices (midpoint, dynamic vertex) per orbit step.
-  uint16_t *face_indices = temp_arena.allocate_n<uint16_t>(2 * i_value);
+  uint16_t *face_indices = temp_arena.allocate_n<uint16_t>(2 * index_count);
 
   for (size_t i = 0; i < he_mesh.half_edges.size(); ++i) {
     uint16_t he_start_idx = static_cast<uint16_t>(i);
@@ -234,7 +234,7 @@ HS_COLD static void emit_hankin_rosettes(const HalfEdgeMesh &he_mesh,
 
     vertex_orbit<OrbitDir::PAIR_NEXT>(
         he_mesh, he_start_idx, [&](uint16_t curr_idx) {
-          HS_CHECK(count + 2 <= (int)(2 * i_value),
+          HS_CHECK(count + 2 <= (int)(2 * index_count),
                    "Hankin rosette winding overflow");
           face_indices[count++] = he_to_midpoint_idx[curr_idx];
           const uint16_t next_edge_idx =
@@ -268,9 +268,9 @@ HS_COLD static void
 compile_hankin(const PolyMesh &mesh, CompiledHankin &compiled,
                Arena &target_arena, Arena &temp_arena,
                BaseVertices base = BaseVertices::OWNED_COPY) {
-  size_t v = mesh.vertices.size();
-  size_t f = mesh.get_face_counts_size();
-  size_t i_value = mesh.get_faces_size();
+  size_t vertex_count = mesh.vertices.size();
+  size_t face_count = mesh.get_face_counts_size();
+  size_t index_count = mesh.get_faces_size();
 
   // Unbind, not clear(): a reused CompiledHankin's bindings may name blocks its
   // arena has already reclaimed.
@@ -279,18 +279,18 @@ compile_hankin(const PolyMesh &mesh, CompiledHankin &compiled,
   if (base == BaseVertices::BORROW) {
     compiled.corner_src = ArenaSpan<math::Vector>(mesh.vertices);
   } else {
-    copy_vector(compiled.base_vertices, mesh.vertices.data(), v, target_arena);
+    copy_vector(compiled.base_vertices, mesh.vertices.data(), vertex_count,
+                target_arena);
     compiled.corner_src = ArenaSpan<math::Vector>(compiled.base_vertices);
   }
-  // Static pool is i_value/2 midpoints; largest emitted index is (i_value/2)+(i_value-1). Guard
-  // adds 1 to both sides to dodge the unsigned underflow of i_value-1 at i_value == 0.
-  HS_CHECK((i_value / 2) + i_value <= MeshLimits::MAX_VERTICES,
+  // Compare counts to avoid unsigned underflow on an empty mesh.
+  HS_CHECK((index_count / 2) + index_count <= MeshLimits::MAX_VERTICES,
            "Hankin output vertex count exceeds int16_t index range "
            "(oversized source mesh?)");
-  compiled.static_vertices.bind(target_arena, i_value / 2);
-  compiled.dynamic_instructions.bind(target_arena, i_value);
-  compiled.face_counts.bind(target_arena, f + v);
-  compiled.faces.bind(target_arena, 4 * i_value);
+  compiled.static_vertices.bind(target_arena, index_count / 2);
+  compiled.dynamic_instructions.bind(target_arena, index_count);
+  compiled.face_counts.bind(target_arena, face_count + vertex_count);
+  compiled.faces.bind(target_arena, 4 * index_count);
 
   {
     ScratchScope temp_arena_guard(temp_arena);
@@ -299,10 +299,10 @@ compile_hankin(const PolyMesh &mesh, CompiledHankin &compiled,
 
     require_closed_manifold(he_mesh, temp_arena, "compile_hankin");
 
-    uint16_t *he_to_midpoint_idx = temp_arena.allocate_n<uint16_t>(i_value);
-    std::fill_n(he_to_midpoint_idx, i_value, HE_NONE);
-    uint16_t *he_to_dynamic_idx = temp_arena.allocate_n<uint16_t>(i_value);
-    std::fill_n(he_to_dynamic_idx, i_value, HE_NONE);
+    uint16_t *he_to_midpoint_idx = temp_arena.allocate_n<uint16_t>(index_count);
+    std::fill_n(he_to_midpoint_idx, index_count, HE_NONE);
+    uint16_t *he_to_dynamic_idx = temp_arena.allocate_n<uint16_t>(index_count);
+    std::fill_n(he_to_dynamic_idx, index_count, HE_NONE);
 
     emit_edge_midpoints(he_mesh, mesh, compiled.static_vertices,
                         he_to_midpoint_idx, [](const HalfEdge &) {});
@@ -311,8 +311,8 @@ compile_hankin(const PolyMesh &mesh, CompiledHankin &compiled,
 
     emit_hankin_stars(he_mesh, compiled, he_to_midpoint_idx, he_to_dynamic_idx);
 
-    emit_hankin_rosettes(he_mesh, compiled, temp_arena, v, i_value,
-                         he_to_midpoint_idx, he_to_dynamic_idx);
+    emit_hankin_rosettes(he_mesh, compiled, temp_arena, vertex_count,
+                         index_count, he_to_midpoint_idx, he_to_dynamic_idx);
   }
 
   compiled.topology_key = MeshOps::connectivity_key(
@@ -381,7 +381,7 @@ struct HankinSolve {
    * divided by the largest midpoint-to-corner squared chord; on BLENDED and
    * FALLBACK it measures the intersection, not `pos`. Zero on degenerate and
    * collapsed branches. */
-  float far_ratio = 0;
+  float far_ratio_sq = 0;
 };
 
 /** @brief Solves one dynamic vertex using the prepared contact half-angle.

@@ -422,7 +422,7 @@ class FrameTraceWindow:
         )
 
 
-def classify_trace_evidence(trace_source: str, offered_level: str) -> tuple[str, bool]:
+def downgrade_trace_evidence(trace_source: str, offered_level: str) -> tuple[str, bool]:
     """Return `(effective_evidence_level, was_downgraded)` for `trace_source`."""
     source = _require_str(trace_source, "trace_source")
     if offered_level not in EVIDENCE_LEVELS:
@@ -522,7 +522,7 @@ class TraceRecord:
             _require_bool(getattr(self, flag), flag)
 
         unknowns = list(_str_tuple(self.unknowns, "unknowns"))
-        effective_level, downgraded = classify_trace_evidence(
+        effective_level, downgraded = downgrade_trace_evidence(
             self.trace_source, self.evidence_level
         )
         if downgraded:

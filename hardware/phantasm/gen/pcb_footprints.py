@@ -19,7 +19,7 @@ from pcb_model import (
     TEENSY_MODEL_PATH,
     TERMINAL_LIBIDS,
 )
-from pcb_pack import _boxes_overlap, _rot_bb, mounting_holes, mounting_reserve_rects
+from pcb_pack import boxes_overlap, mounting_holes, mounting_reserve_rects, rotate_box
 from revision_policy import circuit_policy
 
 
@@ -177,7 +177,7 @@ def validate_front_access(footprints, length):
             continue
         x, y, angle = footprint_pose(node)
         local_bounds = fp_bbox(node, graphic_layers=COURTYARD_LAYERS)
-        x0, y0, x1, y1 = _rot_bb(local_bounds, angle)
+        x0, y0, x1, y1 = rotate_box(local_bounds, angle)
         boxes[ref] = (x + x0, y + y0, x + x1, y + y1)
     for node in footprints:
         ref = connectivity.footprint_reference(node)
@@ -189,7 +189,7 @@ def validate_front_access(footprints, length):
             xs, ys = zip(*[(float(p[1]), float(p[2])) for p in points])
             box = min(xs), min(ys), max(xs), max(ys)
             for other, bounds in {**boxes, **mounting_reserve_rects(length)}.items():
-                if other != ref and _boxes_overlap(box, bounds):
+                if other != ref and boxes_overlap(box, bounds):
                     raise ValueError(f"{ref} {name} obstructed by {other}")
 
 
@@ -358,7 +358,7 @@ def move_clipped_silkscreen_to_fab(node, length):
             if sexp.val(graphic, "layer") != ["F.SilkS"]:
                 continue
             bounds = fp_bbox([sexp.Sym("footprint"), graphic], graphic_layers=("F.SilkS",))
-            x0, y0, x1, y1 = _rot_bb(bounds, angle)
+            x0, y0, x1, y1 = rotate_box(bounds, angle)
             strokes = F(graphic, "stroke")
             width = sexp.val(strokes[0] if strokes else graphic, "width")
             margin = NEW_LAYOUT_RULES["min_silk_clearance"] + float(width[0]) / 2

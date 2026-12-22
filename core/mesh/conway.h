@@ -101,23 +101,24 @@ enum class Winding : uint8_t {
  * @tparam ValueFn Callable mapping a half-edge index to an output vertex index.
  * @param he_mesh Half-edge connectivity to walk.
  * @param out_mesh Destination mesh; one face is appended per source vertex.
- * @param visited_verts Caller-allocated bool[V] scratch (filled here).
- * @param orbit_buf Caller-allocated uint16_t[I] scratch for the current orbit.
- * @param V Vertex count (size of visited_verts).
- * @param I Half-edge/index count (size of orbit_buf).
+ * @param visited_verts Scratch for vertex_count visited flags.
+ * @param orbit_buf Scratch for index_count orbit indices.
+ * @param vertex_count Vertex count (size of visited_verts).
+ * @param index_count Half-edge/index count (size of orbit_buf).
  * @param winding FLIPPED for PAIR_NEXT orbits whose natural order is opposite
  *   the desired front.
  * @param value_of Maps each visited half-edge index to its output vertex index.
- * @param origins Optional source vertex per emitted face, with room for V entries.
+ * @param origins Optional source vertex per face (vertex_count entries).
  * @details Degenerate orbits of fewer than three sides emit no face.
  */
 template <OrbitDir DIR, typename ValueFn>
 inline void emit_vertex_orbit_faces(const HalfEdgeMesh &he_mesh,
                                     PolyMesh &out_mesh, bool *visited_verts,
-                                    uint16_t *orbit_buf, size_t V, size_t I,
-                                    Winding winding, ValueFn &&value_of,
+                                    uint16_t *orbit_buf, size_t vertex_count,
+                                    size_t index_count, Winding winding,
+                                    ValueFn &&value_of,
                                     uint16_t *origins = nullptr) {
-  std::fill_n(visited_verts, V, false);
+  std::fill_n(visited_verts, vertex_count, false);
   for (size_t i = 0; i < he_mesh.half_edges.size(); ++i) {
     uint16_t he_start_idx = static_cast<uint16_t>(i);
     const HalfEdge &he_start = he_mesh.half_edges[he_start_idx];
@@ -129,7 +130,7 @@ inline void emit_vertex_orbit_faces(const HalfEdgeMesh &he_mesh,
 
     int orbit_count = 0;
     vertex_orbit<DIR>(he_mesh, he_start_idx, [&](uint16_t idx) {
-      HS_CHECK(orbit_count < (int)I, "vertex orbit overflow");
+      HS_CHECK(orbit_count < (int)index_count, "vertex orbit overflow");
       orbit_buf[orbit_count++] = narrow_index(value_of(idx));
     });
 
@@ -212,14 +213,14 @@ inline void emit_primary_faces(const HalfEdgeMesh &he_mesh,
  *   for each edge that has a pair.
  * @tparam VisitorFn Callable accepting (uint16_t he_idx, const HalfEdge &he).
  * @param he_mesh Half-edge connectivity to walk.
- * @param visited_edges Caller-allocated bool[I] scratch (filled here).
- * @param I Half-edge count (size of visited_edges).
+ * @param visited_edges Scratch for index_count visited flags.
+ * @param index_count Half-edge count (size of visited_edges).
  * @param visitor Invoked once per undirected interior edge.
  */
 template <typename VisitorFn>
 inline void for_each_edge(const HalfEdgeMesh &he_mesh, bool *visited_edges,
-                          size_t I, VisitorFn &&visitor) {
-  std::fill_n(visited_edges, I, false);
+                          size_t index_count, VisitorFn &&visitor) {
+  std::fill_n(visited_edges, index_count, false);
   for (size_t i = 0; i < he_mesh.half_edges.size(); ++i) {
     uint16_t he_idx = static_cast<uint16_t>(i);
     const HalfEdge &he = he_mesh.half_edges[he_idx];
@@ -248,8 +249,8 @@ inline void for_each_edge(const HalfEdgeMesh &he_mesh, bool *visited_edges,
  * @param he_mesh Half-edge connectivity to walk.
  * @param out_mesh Destination mesh; its pools are bound by the caller.
  * @param scratch Arena for the index buffers, LIFO-restored on return.
- * @param V Source vertex count.
- * @param I Source half-edge/index count.
+ * @param vertex_count Source vertex count.
+ * @param index_count Source half-edge/index count.
  * @param corner_factory Builds a face's corner position function.
  * @param edge_fn Appends one edge's faces.
  * @details Output vertex and face indices depend on this pass order.
@@ -257,16 +258,17 @@ inline void for_each_edge(const HalfEdgeMesh &he_mesh, bool *visited_edges,
 template <typename CornerFactory, typename EdgeFn>
 inline void
 emit_expanded_shell(const PolyMesh &mesh, const HalfEdgeMesh &he_mesh,
-                    PolyMesh &out_mesh, Arena &scratch, size_t V, size_t I,
-                    CornerFactory &&corner_factory, EdgeFn &&edge_fn) {
+                    PolyMesh &out_mesh, Arena &scratch, size_t vertex_count,
+                    size_t index_count, CornerFactory &&corner_factory,
+                    EdgeFn &&edge_fn) {
   ScratchScope scratch_guard(scratch);
 
   // he->new-vertex map; unset = HE_NONE.
-  uint16_t *he_to_vert_idx = scratch.allocate_n<uint16_t>(I);
-  std::fill_n(he_to_vert_idx, I, HE_NONE);
-  uint16_t *orbit_buf = scratch.allocate_n<uint16_t>(I);
-  bool *visited_verts = scratch.allocate_n<bool>(V);
-  bool *visited_edges = scratch.allocate_n<bool>(I);
+  uint16_t *he_to_vert_idx = scratch.allocate_n<uint16_t>(index_count);
+  std::fill_n(he_to_vert_idx, index_count, HE_NONE);
+  uint16_t *orbit_buf = scratch.allocate_n<uint16_t>(index_count);
+  bool *visited_verts = scratch.allocate_n<bool>(vertex_count);
+  bool *visited_edges = scratch.allocate_n<bool>(index_count);
 
   for (size_t fi = 0; fi < he_mesh.faces.size(); ++fi) {
     int count;
@@ -280,12 +282,12 @@ emit_expanded_shell(const PolyMesh &mesh, const HalfEdgeMesh &he_mesh,
   // Orbit and edge faces are emitted regardless of primary-face
   // well-formedness.
   emit_vertex_orbit_faces<OrbitDir::PAIR_NEXT>(
-      he_mesh, out_mesh, visited_verts, orbit_buf, V, I, Winding::FLIPPED,
-      [&](uint16_t idx) {
+      he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count, index_count,
+      Winding::FLIPPED, [&](uint16_t idx) {
         return he_to_vert_idx[he_mesh.half_edges[idx].prev];
       });
 
-  for_each_edge(he_mesh, visited_edges, I,
+  for_each_edge(he_mesh, visited_edges, index_count,
                 [&](uint16_t he_idx, const HalfEdge &he) {
                   edge_fn(he_to_vert_idx, he_idx, he);
                 });
@@ -428,13 +430,13 @@ template <typename MeshT> static void normalize(MeshT &mesh) {
 HS_COLD static PolyMesh dual(const PolyMesh &mesh, Arena &target, Arena &temp,
                              uint16_t *origins = nullptr) {
   PolyMesh out_mesh;
-  size_t v = mesh.vertices.size();
-  size_t f = mesh.get_face_counts_size();
-  size_t i_value = mesh.get_faces_size();
+  size_t vertex_count = mesh.vertices.size();
+  size_t face_count = mesh.get_face_counts_size();
+  size_t index_count = mesh.get_faces_size();
 
-  out_mesh.vertices.bind(target, f);
-  out_mesh.face_counts.bind(target, v);
-  out_mesh.faces.bind(target, i_value);
+  out_mesh.vertices.bind(target, face_count);
+  out_mesh.face_counts.bind(target, vertex_count);
+  out_mesh.faces.bind(target, index_count);
 
   {
     ScratchScope temp_guard(temp);
@@ -446,13 +448,13 @@ HS_COLD static PolyMesh dual(const PolyMesh &mesh, Arena &target, Arena &temp,
     for (size_t i = 0; i < he_mesh.faces.size(); ++i)
       out_mesh.vertices.push_back(dual_vertex(he_mesh, mesh, i));
 
-    bool *visited_verts = target.allocate_n<bool>(v);
+    bool *visited_verts = target.allocate_n<bool>(vertex_count);
 
     // Per-orbit scratch buffer sized to the absolute upper bound on valence.
-    uint16_t *orbit_buf = target.allocate_n<uint16_t>(i_value);
+    uint16_t *orbit_buf = target.allocate_n<uint16_t>(index_count);
 
     emit_vertex_orbit_faces<OrbitDir::PREV_PAIR>(
-        he_mesh, out_mesh, visited_verts, orbit_buf, v, i_value,
+        he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count, index_count,
         Winding::NATURAL,
         [&](uint16_t idx) { return he_mesh.half_edges[idx].face; }, origins);
   }
@@ -471,27 +473,27 @@ HS_COLD static PolyMesh dual(const PolyMesh &mesh, Arena &target, Arena &temp,
 HS_COLD static PolyMesh kis(const PolyMesh &mesh, Arena &target,
                             [[maybe_unused]] Arena &temp) {
   PolyMesh out_mesh;
-  size_t v = mesh.vertices.size();
-  size_t f = mesh.get_face_counts_size();
-  size_t i_value = mesh.get_faces_size();
+  size_t vertex_count = mesh.vertices.size();
+  size_t face_count = mesh.get_face_counts_size();
+  size_t index_count = mesh.get_faces_size();
   const auto *face_counts = mesh.get_face_counts_data();
   const auto *faces = mesh.get_faces_data();
 
-  require_flat_face_length(face_counts, f, i_value);
+  require_flat_face_length(face_counts, face_count, index_count);
 
-  out_mesh.vertices.bind(target, v + f);
-  out_mesh.face_counts.bind(target, i_value);
-  out_mesh.faces.bind(target, 3 * i_value);
+  out_mesh.vertices.bind(target, vertex_count + face_count);
+  out_mesh.face_counts.bind(target, index_count);
+  out_mesh.faces.bind(target, 3 * index_count);
 
-  for (size_t i = 0; i < v; ++i)
+  for (size_t i = 0; i < vertex_count; ++i)
     out_mesh.vertices.push_back(mesh.vertices[i]);
 
   size_t offset = 0;
-  for (size_t fi = 0; fi < f; ++fi) {
+  for (size_t fi = 0; fi < face_count; ++fi) {
     int count = face_counts[fi];
     HS_CHECK(count >= 3, "kis: degenerate face (< 3 sides)");
     for (int k = 0; k < count; ++k) {
-      HS_CHECK(static_cast<size_t>(faces[offset + k]) < v,
+      HS_CHECK(static_cast<size_t>(faces[offset + k]) < vertex_count,
                "kis: face vertex index out of range");
     }
     const math::Vector centroid =
@@ -534,14 +536,14 @@ HS_COLD static PolyMesh
 ambo_impl(const PolyMesh &mesh, const HalfEdgeMesh &he_mesh, Arena &target,
           Arena &temp, const char *op, EdgeFn &&on_edge) {
   PolyMesh out_mesh;
-  size_t v = mesh.vertices.size();
-  size_t f = mesh.get_face_counts_size();
-  size_t i = mesh.get_faces_size();
-  size_t e = i / 2;
+  size_t vertex_count = mesh.vertices.size();
+  size_t face_count = mesh.get_face_counts_size();
+  size_t index_count = mesh.get_faces_size();
+  size_t edge_count = index_count / 2;
 
-  out_mesh.vertices.bind(target, e);
-  out_mesh.face_counts.bind(target, f + v);
-  out_mesh.faces.bind(target, 2 * i);
+  out_mesh.vertices.bind(target, edge_count);
+  out_mesh.face_counts.bind(target, face_count + vertex_count);
+  out_mesh.faces.bind(target, 2 * index_count);
 
   {
     ScratchScope temp_guard(temp);
@@ -549,12 +551,12 @@ ambo_impl(const PolyMesh &mesh, const HalfEdgeMesh &he_mesh, Arena &target,
 
     require_closed_manifold(he_mesh, temp, op);
 
-    uint16_t *edge_to_vert = target.allocate_n<uint16_t>(i);
-    std::fill_n(edge_to_vert, i, HE_NONE);
+    uint16_t *edge_to_vert = target.allocate_n<uint16_t>(index_count);
+    std::fill_n(edge_to_vert, index_count, HE_NONE);
 
-    bool *visited_verts = target.allocate_n<bool>(v);
+    bool *visited_verts = target.allocate_n<bool>(vertex_count);
 
-    uint16_t *orbit_buf = target.allocate_n<uint16_t>(i);
+    uint16_t *orbit_buf = target.allocate_n<uint16_t>(index_count);
 
     emit_edge_midpoints(he_mesh, mesh, out_mesh.vertices, edge_to_vert,
                         on_edge);
@@ -564,8 +566,8 @@ ambo_impl(const PolyMesh &mesh, const HalfEdgeMesh &he_mesh, Arena &target,
     });
 
     emit_vertex_orbit_faces<OrbitDir::PREV_PAIR>(
-        he_mesh, out_mesh, visited_verts, orbit_buf, v, i, Winding::NATURAL,
-        [&](uint16_t idx) { return edge_to_vert[idx]; });
+        he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count, index_count,
+        Winding::NATURAL, [&](uint16_t idx) { return edge_to_vert[idx]; });
   }
   normalize(out_mesh);
   return out_mesh;
@@ -713,14 +715,14 @@ HS_COLD static PolyMesh truncate_impl(const PolyMesh &mesh,
                                       Arena &target, Arena &temp, float t) {
   HS_CHECK(t >= 0.0f && t <= 1.0f, "truncate: t out of [0,1]");
   PolyMesh out_mesh;
-  size_t v = mesh.vertices.size();
-  size_t f = mesh.get_face_counts_size();
-  size_t i_value = mesh.get_faces_size();
-  size_t e = i_value / 2;
+  size_t vertex_count = mesh.vertices.size();
+  size_t face_count = mesh.get_face_counts_size();
+  size_t index_count = mesh.get_faces_size();
+  size_t edge_count = index_count / 2;
 
-  out_mesh.vertices.bind(target, 2 * e);
-  out_mesh.face_counts.bind(target, f + v);
-  out_mesh.faces.bind(target, 3 * i_value);
+  out_mesh.vertices.bind(target, 2 * edge_count);
+  out_mesh.face_counts.bind(target, face_count + vertex_count);
+  out_mesh.faces.bind(target, 3 * index_count);
 
   {
     ScratchScope temp_guard(temp);
@@ -730,12 +732,12 @@ HS_COLD static PolyMesh truncate_impl(const PolyMesh &mesh,
 
     // Per-edge cut-vertex pair; unset = {HE_NONE, HE_NONE}.
     TruncateEdgeCuts *edge_to_vert =
-        target.allocate_n<TruncateEdgeCuts>(i_value);
-    std::fill_n(edge_to_vert, i_value, TruncateEdgeCuts{HE_NONE, HE_NONE});
+        target.allocate_n<TruncateEdgeCuts>(index_count);
+    std::fill_n(edge_to_vert, index_count, TruncateEdgeCuts{HE_NONE, HE_NONE});
 
-    bool *visited_verts = target.allocate_n<bool>(v);
+    bool *visited_verts = target.allocate_n<bool>(vertex_count);
 
-    uint16_t *orbit_buf = target.allocate_n<uint16_t>(i_value);
+    uint16_t *orbit_buf = target.allocate_n<uint16_t>(index_count);
 
     for (size_t i = 0; i < he_mesh.half_edges.size(); ++i) {
       if (edge_to_vert[i].k1_side == HE_NONE) {
@@ -771,7 +773,7 @@ HS_COLD static PolyMesh truncate_impl(const PolyMesh &mesh,
     });
 
     emit_vertex_orbit_faces<OrbitDir::PREV_PAIR>(
-        he_mesh, out_mesh, visited_verts, orbit_buf, v, i_value,
+        he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count, index_count,
         Winding::NATURAL, [&](uint16_t idx) {
           return truncate_oriented_cut(he_mesh, edge_to_vert, idx).tail_side;
         });
@@ -844,21 +846,21 @@ HS_COLD static PolyMesh expand_impl(const PolyMesh &mesh,
                                     Arena &temp, float t) {
   HS_CHECK(t >= 0.0f && t < 1.0f, "expand: t out of [0,1)");
   PolyMesh out_mesh;
-  size_t v_value = mesh.vertices.size();
-  size_t f = mesh.get_face_counts_size();
-  size_t i = mesh.get_faces_size();
-  size_t e = i / 2;
+  size_t vertex_count = mesh.vertices.size();
+  size_t face_count = mesh.get_face_counts_size();
+  size_t index_count = mesh.get_faces_size();
+  size_t edge_count = index_count / 2;
 
-  out_mesh.vertices.bind(target, i);
-  out_mesh.face_counts.bind(target, f + v_value + e);
-  out_mesh.faces.bind(target, 4 * i);
+  out_mesh.vertices.bind(target, index_count);
+  out_mesh.face_counts.bind(target, face_count + vertex_count + edge_count);
+  out_mesh.faces.bind(target, 4 * index_count);
 
   {
     ScratchScope temp_guard(temp);
     require_closed_manifold(he_mesh, temp, "expand");
 
     emit_expanded_shell(
-        mesh, he_mesh, out_mesh, target, v_value, i,
+        mesh, he_mesh, out_mesh, target, vertex_count, index_count,
         [&](size_t, const math::Vector &centroid) {
           return [&mesh, &he_mesh, centroid, t](uint16_t he_idx) {
             // Corner map keyed on the half-edge head.
@@ -931,23 +933,23 @@ HS_COLD static PolyMesh chamfer_impl(const PolyMesh &mesh,
                                      Arena &temp, float t) {
   HS_CHECK(t >= 0.0f && t < 1.0f, "chamfer: t out of [0,1)");
   PolyMesh out_mesh;
-  size_t v_value = mesh.vertices.size();
-  size_t f = mesh.get_face_counts_size();
-  size_t i_value = mesh.get_faces_size();
-  size_t e = i_value / 2;
+  size_t vertex_count = mesh.vertices.size();
+  size_t face_count = mesh.get_face_counts_size();
+  size_t index_count = mesh.get_faces_size();
+  size_t edge_count = index_count / 2;
 
-  out_mesh.vertices.bind(target, v_value + 2 * e);
-  out_mesh.face_counts.bind(target, f + e);
-  out_mesh.faces.bind(target, i_value + 6 * e);
+  out_mesh.vertices.bind(target, vertex_count + 2 * edge_count);
+  out_mesh.face_counts.bind(target, face_count + edge_count);
+  out_mesh.faces.bind(target, index_count + 6 * edge_count);
 
   {
     ScratchScope temp_guard(temp);
     require_closed_manifold(he_mesh, temp, "chamfer");
 
-    uint16_t *he_to_new_v = temp.allocate_n<uint16_t>(i_value);
-    std::fill_n(he_to_new_v, i_value, HE_NONE);
+    uint16_t *he_to_new_v = temp.allocate_n<uint16_t>(index_count);
+    std::fill_n(he_to_new_v, index_count, HE_NONE);
 
-    for (size_t i = 0; i < v_value; ++i) {
+    for (size_t i = 0; i < vertex_count; ++i) {
       out_mesh.vertices.push_back(mesh.vertices[i]);
     }
 
@@ -967,9 +969,9 @@ HS_COLD static PolyMesh chamfer_impl(const PolyMesh &mesh,
           [&](uint16_t he_idx, uint16_t idx) { he_to_new_v[he_idx] = idx; });
     }
 
-    bool *visited_edges = temp.allocate_n<bool>(i_value);
+    bool *visited_edges = temp.allocate_n<bool>(index_count);
 
-    for_each_edge(he_mesh, visited_edges, i_value,
+    for_each_edge(he_mesh, visited_edges, index_count,
                   [&](uint16_t he_idx, const HalfEdge &he) {
                     out_mesh.face_counts.push_back(6);
 
@@ -1058,41 +1060,41 @@ HS_COLD static PolyMesh relax(const PolyMesh &mesh, Arena &target, Arena &temp,
                               int iterations = RELAX_DEFAULT_ITERATIONS) {
   HS_CHECK(iterations >= 0, "relax: negative iteration count");
   PolyMesh out_mesh;
-  size_t v_value = mesh.vertices.size();
-  size_t f = mesh.get_face_counts_size();
-  size_t i_value = mesh.get_faces_size();
+  size_t vertex_count = mesh.vertices.size();
+  size_t face_count = mesh.get_face_counts_size();
+  size_t index_count = mesh.get_faces_size();
   const auto *face_counts = mesh.get_face_counts_data();
   const auto *faces = mesh.get_faces_data();
 
-  require_flat_face_length(face_counts, f, i_value);
+  require_flat_face_length(face_counts, face_count, index_count);
 
-  out_mesh.vertices.bind(target, v_value);
-  out_mesh.face_counts.bind(target, f);
-  out_mesh.faces.bind(target, i_value);
+  out_mesh.vertices.bind(target, vertex_count);
+  out_mesh.face_counts.bind(target, face_count);
+  out_mesh.faces.bind(target, index_count);
 
-  for (size_t i = 0; i < v_value; ++i)
+  for (size_t i = 0; i < vertex_count; ++i)
     out_mesh.vertices.push_back(mesh.vertices[i]);
-  for (size_t i = 0; i < f; ++i) {
+  for (size_t i = 0; i < face_count; ++i) {
     HS_CHECK(face_counts[i] >= 3, "relax: degenerate face (< 3 sides)");
     out_mesh.face_counts.push_back(face_counts[i]);
   }
-  for (size_t i = 0; i < i_value; ++i)
+  for (size_t i = 0; i < index_count; ++i)
     out_mesh.faces.push_back(faces[i]);
 
   if (iterations > 0) {
     ScratchScope temp_guard(temp);
 
     ArenaVector<math::Vector> movements;
-    movements.bind(temp, v_value);
-    for (size_t i = 0; i < v_value; ++i)
+    movements.bind(temp, vertex_count);
+    for (size_t i = 0; i < vertex_count; ++i)
       movements.push_back(math::Vector(0, 0, 0));
 
     HalfEdgeMesh he_mesh(temp, out_mesh);
 
     // Per-vertex orbit start: the pair of a paired incoming half-edge.
     ArenaVector<uint16_t> orbit_start;
-    orbit_start.bind(temp, v_value);
-    for (size_t i = 0; i < v_value; ++i)
+    orbit_start.bind(temp, vertex_count);
+    for (size_t i = 0; i < vertex_count; ++i)
       orbit_start.push_back(HE_NONE);
     for (size_t e = 0; e < he_mesh.half_edges.size(); ++e) {
       const HalfEdge &he = he_mesh.half_edges[e];
@@ -1123,7 +1125,7 @@ HS_COLD static PolyMesh relax(const PolyMesh &mesh, Arena &target, Arena &temp,
         break;
       float target_len = total_len / edge_count;
 
-      for (size_t i = 0; i < v_value; ++i) {
+      for (size_t i = 0; i < vertex_count; ++i) {
         math::Vector force(0, 0, 0);
 
         // Outgoing edge; HE_NONE when no incoming half-edge is paired.
@@ -1148,7 +1150,7 @@ HS_COLD static PolyMesh relax(const PolyMesh &mesh, Arena &target, Arena &temp,
       }
 
       float max_move_sq = 0.0f;
-      for (size_t i = 0; i < v_value; ++i) {
+      for (size_t i = 0; i < vertex_count; ++i) {
         max_move_sq =
             std::max(max_move_sq, math::dot(movements[i], movements[i]));
         out_mesh.vertices[i] =
@@ -1176,23 +1178,23 @@ HS_COLD static PolyMesh relax(const PolyMesh &mesh, Arena &target, Arena &temp,
  */
 [[maybe_unused]] HS_COLD static PolyMesh
 relax_baked(const PolyMesh &mesh, Arena &target, const RelaxBake &bake) {
-  const size_t v = mesh.vertices.size();
-  const size_t f = mesh.get_face_counts_size();
-  const size_t i_value = mesh.get_faces_size();
-  HS_CHECK(v == bake.vertex_count && f == bake.face_count &&
-               i_value == bake.index_count,
+  const size_t vertex_count = mesh.vertices.size();
+  const size_t face_count = mesh.get_face_counts_size();
+  const size_t index_count = mesh.get_faces_size();
+  HS_CHECK(vertex_count == bake.vertex_count && face_count == bake.face_count &&
+               index_count == bake.index_count,
            "relax_baked: source dimensions differ");
   HS_CHECK(relax_topology_hash(mesh) == bake.topology_hash,
            "relax_baked: source topology differs");
   check_relax_bake_source(mesh, bake);
 
   PolyMesh out_mesh;
-  out_mesh.vertices.bind(target, v);
-  out_mesh.face_counts.bind(target, f);
-  out_mesh.faces.bind(target, i_value);
+  out_mesh.vertices.bind(target, vertex_count);
+  out_mesh.face_counts.bind(target, face_count);
+  out_mesh.faces.bind(target, index_count);
 
   uint32_t output_hash = FNV1A_BASIS;
-  for (size_t i = 0; i < v; ++i) {
+  for (size_t i = 0; i < vertex_count; ++i) {
     const uint32_t x = bake.vertex_bits[3 * i];
     const uint32_t y = bake.vertex_bits[3 * i + 1];
     const uint32_t z = bake.vertex_bits[3 * i + 2];
@@ -1204,11 +1206,11 @@ relax_baked(const PolyMesh &mesh, Arena &target, const RelaxBake &bake) {
   HS_CHECK(output_hash == bake.output_hash, "relax_baked: output hash differs");
 
   const auto *face_counts = mesh.get_face_counts_data();
-  for (size_t i = 0; i < f; ++i) {
+  for (size_t i = 0; i < face_count; ++i) {
     HS_CHECK(face_counts[i] >= 3, "relax_baked: degenerate face");
     out_mesh.face_counts.push_back(face_counts[i]);
   }
-  for (size_t i = 0; i < i_value; ++i)
+  for (size_t i = 0; i < index_count; ++i)
     out_mesh.faces.push_back(mesh.get_faces_data()[i]);
   return out_mesh;
 }
@@ -1231,21 +1233,21 @@ HS_COLD static PolyMesh snub_impl(const PolyMesh &mesh,
                                   Arena &temp, float t, float twist) {
   HS_CHECK(t >= 0.0f && t < 1.0f, "snub: t out of [0,1)");
   PolyMesh out_mesh;
-  size_t v_value = mesh.vertices.size();
-  size_t f = mesh.get_face_counts_size();
-  size_t i = mesh.get_faces_size();
-  size_t e = i / 2;
+  size_t vertex_count = mesh.vertices.size();
+  size_t face_count = mesh.get_face_counts_size();
+  size_t index_count = mesh.get_faces_size();
+  size_t edge_count = index_count / 2;
 
-  out_mesh.vertices.bind(target, i);
-  out_mesh.face_counts.bind(target, f + v_value + 2 * e);
-  out_mesh.faces.bind(target, 5 * i);
+  out_mesh.vertices.bind(target, index_count);
+  out_mesh.face_counts.bind(target, face_count + vertex_count + 2 * edge_count);
+  out_mesh.faces.bind(target, 5 * index_count);
 
   {
     ScratchScope temp_guard(temp);
     require_closed_manifold(he_mesh, temp, "snub");
 
     emit_expanded_shell(
-        mesh, he_mesh, out_mesh, temp, v_value, i,
+        mesh, he_mesh, out_mesh, temp, vertex_count, index_count,
         [&](size_t fi, const math::Vector &centroid) {
           math::Vector normal_raw = face_normal(he_mesh, mesh, fi);
           math::Vector normal(0, 0, 0);
@@ -1446,27 +1448,28 @@ HS_COLD static inline void reconcile_vertices(const PolyMesh &identity,
   HS_CHECK(&out != &identity && &out != &authored,
            "reconcile_vertices: output must not alias either input");
   out = PolyMesh();
-  const size_t v = identity.vertices.size();
-  HS_CHECK(authored.vertices.size() == v,
+  const size_t vertex_count = identity.vertices.size();
+  HS_CHECK(authored.vertices.size() == vertex_count,
            "reconcile_vertices: endpoints differ in vertex count");
-  HS_CHECK(v <= UINT16_MAX,
+  HS_CHECK(vertex_count <= UINT16_MAX,
            "reconcile_vertices: endpoint exceeds index capacity");
-  HS_CHECK(v > 0, "reconcile_vertices: endpoint pair has no vertices");
+  HS_CHECK(vertex_count > 0,
+           "reconcile_vertices: endpoint pair has no vertices");
   ScratchScope guard(scratch);
-  bool *used = scratch.allocate_n<bool>(v);
-  std::fill_n(used, v, false);
-  uint16_t *by_z = scratch.allocate_n<uint16_t>(v);
-  for (size_t j = 0; j < v; ++j)
+  bool *used = scratch.allocate_n<bool>(vertex_count);
+  std::fill_n(used, vertex_count, false);
+  uint16_t *by_z = scratch.allocate_n<uint16_t>(vertex_count);
+  for (size_t j = 0; j < vertex_count; ++j)
     by_z[j] = static_cast<uint16_t>(j);
-  std::sort(by_z, by_z + v, [&](uint16_t a, uint16_t b) {
+  std::sort(by_z, by_z + vertex_count, [&](uint16_t a, uint16_t b) {
     const float za = authored.vertices[a].z;
     const float zb = authored.vertices[b].z;
     return za < zb || (za == zb && a < b);
   });
 
   constexpr float RECONCILE_Z_BANDS[] = {0.04f, 0.08f, 0.10f};
-  out.vertices.bind(target, v);
-  for (size_t i = 0; i < v; ++i) {
+  out.vertices.bind(target, vertex_count);
+  for (size_t i = 0; i < vertex_count; ++i) {
     int best;
     float best_distance_sq;
     const float z = identity.vertices[i].z;
@@ -1475,11 +1478,11 @@ HS_COLD static inline void reconcile_vertices(const PolyMesh &identity,
       best = -1;
       best_distance_sq = 5.0f;
       const auto first = std::lower_bound(
-          by_z, by_z + v, z - z_band, [&](uint16_t j, float bound) {
+          by_z, by_z + vertex_count, z - z_band, [&](uint16_t j, float bound) {
             return authored.vertices[j].z < bound;
           });
       const auto last = std::upper_bound(
-          first, by_z + v, z + z_band, [&](float bound, uint16_t j) {
+          first, by_z + vertex_count, z + z_band, [&](float bound, uint16_t j) {
             return bound < authored.vertices[j].z;
           });
       for (const uint16_t *candidate = first; candidate != last; ++candidate) {

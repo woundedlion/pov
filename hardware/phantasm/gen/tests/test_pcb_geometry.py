@@ -80,16 +80,16 @@ class RotatedBoundsTests(unittest.TestCase):
     BOX = (-1.0, -3.0, 2.0, 4.0)
 
     def test_right_angles_swap_the_extent(self):
-        self.assertEqual(pcb_pack._rot_bb(self.BOX, 0), self.BOX)
-        self.assertEqual(pcb_pack._rot_bb(self.BOX, 90), (-3.0, -2.0, 4.0, 1.0))
-        self.assertEqual(pcb_pack._rot_bb(self.BOX, 180), (-2.0, -4.0, 1.0, 3.0))
-        self.assertEqual(pcb_pack._rot_bb(self.BOX, 270), (-4.0, -1.0, 3.0, 2.0))
+        self.assertEqual(pcb_pack.rotate_box(self.BOX, 0), self.BOX)
+        self.assertEqual(pcb_pack.rotate_box(self.BOX, 90), (-3.0, -2.0, 4.0, 1.0))
+        self.assertEqual(pcb_pack.rotate_box(self.BOX, 180), (-2.0, -4.0, 1.0, 3.0))
+        self.assertEqual(pcb_pack.rotate_box(self.BOX, 270), (-4.0, -1.0, 3.0, 2.0))
 
     def test_rejects_an_angle_it_cannot_rotate(self):
         for rot in (45, "90", sexp.Sym("90")):
             with self.subTest(rot=rot):
                 with self.assertRaisesRegex(ValueError, "0/90/180/270"):
-                    pcb_pack._rot_bb(self.BOX, rot)
+                    pcb_pack.rotate_box(self.BOX, rot)
 
 
 class RoutedTraceTests(unittest.TestCase):
@@ -246,7 +246,7 @@ class MountingKeepoutTests(unittest.TestCase):
         place, _ = pcb.pack(dict(self.BOXES), pcb.PCB_W, gap=gap)
         bounds = {}
         for ref, (x, _, rotation) in place.items():
-            left, _, right, _ = pcb_pack._rot_bb(self.BOXES[ref], rotation)
+            left, _, right, _ = pcb_pack.rotate_box(self.BOXES[ref], rotation)
             bounds[ref] = (x + left, x + right)
         interior_right = max(bounds[ref][1] for ref in ("U_MCU", "C_IN", "R1"))
         far_left = min(bounds[ref][0] for ref in ("J3A", "J3B"))
@@ -254,7 +254,7 @@ class MountingKeepoutTests(unittest.TestCase):
 
     def test_packed_length_reserves_a_tail_for_the_far_holes(self):
         place, length = pcb.pack(dict(self.BOXES), pcb.PCB_W)
-        extent = max(x + pcb_pack._rot_bb(self.BOXES[ref], rot)[2]
+        extent = max(x + pcb_pack.rotate_box(self.BOXES[ref], rot)[2]
                      for ref, (x, _, rot) in place.items())
         self.assertGreaterEqual(length - extent,
                                 pcb_model.MOUNTING_HOLE_INSET + pcb_model.MOUNTING_RESERVE_HALF_SIDE)

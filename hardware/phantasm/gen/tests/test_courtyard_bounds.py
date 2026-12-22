@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import sexp
 from pcb_footprints import fp_bbox
-from pcb_pack import _rot_bb
+from pcb_pack import rotate_box
 from courtyard_bounds import courtyard_box
 
 
@@ -42,7 +42,7 @@ class CourtyardBoundsTests(unittest.TestCase):
         footprint = sexp.parse_one(
             '(footprint (at 4 5 90) (fp_poly (pts (xy 0 0) '
             '(arc (start 1 0) (mid 0 1) (end -1 0))) (layer "F.CrtYd")))')
-        bounds = _rot_bb(fp_bbox(footprint), 90)
+        bounds = rotate_box(fp_bbox(footprint), 90)
         for local, offset, expected in zip(bounds, (4, 5, 4, 5), courtyard_box(footprint)):
             self.assertAlmostEqual(local + offset, expected)
 

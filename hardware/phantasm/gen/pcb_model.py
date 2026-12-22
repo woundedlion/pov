@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import os
 import sys
-from revision_policy import DEFAULT_OUT, DEFAULT_SCH, RevisionLayout
+from revision_policy import DEFAULT_SCH, RevisionLayout
 import sexp
 from constraints import GROUND_NET as GROUND_NET
 from constraints import MAX_BOARD_WIDTH_MM
@@ -10,9 +10,6 @@ from kicad_common import F, fmt, iter_netlist_nets, property_value
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-
-
-OUT = DEFAULT_OUT
 
 
 TERMINAL_LIBIDS = tuple(

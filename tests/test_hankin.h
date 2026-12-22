@@ -747,18 +747,19 @@ inline void test_solve_hankin_vertex_branches() {
     CraftedHankinCorner skewed(0.3f, 0.9f, 90.0f * D2R);
     const MeshOps::HankinSolve intersect = skewed.solve(5.0f * D2R);
     HS_EXPECT_EQ(int(intersect.branch), int(MeshOps::HankinBranch::INTERSECT));
-    HS_EXPECT_LT(intersect.far_ratio, MeshOps::STAR_FAR_BLEND_START_RATIO_SQ);
+    HS_EXPECT_LT(intersect.far_ratio_sq,
+                 MeshOps::STAR_FAR_BLEND_START_RATIO_SQ);
 
     const MeshOps::HankinSolve blended = skewed.solve(41.0f * D2R);
     HS_EXPECT_EQ(int(blended.branch), int(MeshOps::HankinBranch::BLENDED));
-    HS_EXPECT_GT(blended.far_ratio, MeshOps::STAR_FAR_BLEND_START_RATIO_SQ);
+    HS_EXPECT_GT(blended.far_ratio_sq, MeshOps::STAR_FAR_BLEND_START_RATIO_SQ);
     HS_EXPECT_GT(
         std::sqrt(math::distance_squared(blended.pos, skewed.fallback())),
         1e-3f);
 
     const MeshOps::HankinSolve fallback = skewed.solve(46.0f * D2R);
     HS_EXPECT_EQ(int(fallback.branch), int(MeshOps::HankinBranch::FALLBACK));
-    HS_EXPECT_GE(fallback.far_ratio, MeshOps::STAR_FAR_RATIO_SQ);
+    HS_EXPECT_GE(fallback.far_ratio_sq, MeshOps::STAR_FAR_RATIO_SQ);
     HS_EXPECT_VEC(fallback.pos, skewed.fallback(), 1e-6f);
 
     const MeshOps::HankinSolve flat = skewed.solve(20.0f * D2R, true);

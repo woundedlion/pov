@@ -528,7 +528,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
 
     def test_host_or_instrumented_trace_offered_as_ordered_downgrades_to_sampled(self):
         for source in ("host", "host_build", "instrumented", "instrumented_build", "pc_sampler"):
-            self.assertEqual(lr.classify_trace_evidence(source, "ordered"), ("sampled", True))
+            self.assertEqual(lr.downgrade_trace_evidence(source, "ordered"), ("sampled", True))
             trace = lr.TraceRecord(
                 diagnostic_image_sha256="diag_sha",
                 workload_id="slot:0:ForkFest#0:boot",
@@ -552,7 +552,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
 
         for shipping_source in lr.SHIPPING_ORDERED_SOURCES:
             self.assertEqual(
-                lr.classify_trace_evidence(shipping_source, "ordered"), ("ordered", False)
+                lr.downgrade_trace_evidence(shipping_source, "ordered"), ("ordered", False)
             )
             valid = lr.TraceRecord(
                 diagnostic_image_sha256="diag_sha",
