@@ -184,6 +184,17 @@ class Qualification(unittest.TestCase):
         self.assertEqual(report.preset_starts(bank),
                          [[1, "a"], [252, "b"], [571, "c"], [590, "d"], [604, "e"]])
 
+    @mock.patch.object(qualify.subprocess, "run")
+    def test_non_com_port_refused_before_staging(self, run):
+        directory = self.root / "new"
+        for dry_run in (True, False):
+            with self.subTest(dry_run=dry_run):
+                with self.assertRaisesRegex(ValueError, "invalid port"):
+                    qualify.run_pair(directory, ["COM3", "/dev/ttyACM1"], self.root,
+                                     self.build, self.revision, dry_run)
+                self.assertFalse(directory.exists())
+        run.assert_not_called()
+
     @mock.patch.dict("os.environ", HS_UPLOAD_BACKEND="vendor")
     def test_dry_run_stages_both_pinned_sweeps(self):
         directory = self.root / "new"

@@ -136,7 +136,7 @@ def normalize_port(port):
 def run_pair(directory, ports, image, build, revision, dry_run):
     ports = [normalize_port(port) for port in ports]
     require(ports[0].upper() != ports[1].upper(), "choose distinct ports")
-    require(all(re.fullmatch(r"(?:COM[1-9]\d*|/dev/[A-Za-z0-9_.-]+)", p, re.I) for p in ports), "invalid port")
+    require(all(re.fullmatch(r"COM[1-9][0-9]*", p) for p in ports), "invalid port, expected COM port names")
     require(not directory.exists(), "use a new evidence directory")
     roster = phantasm_playlist(str(ROOT))
     require(len(roster) > 1, "paired qualification needs at least two effects")
