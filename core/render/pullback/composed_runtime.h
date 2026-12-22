@@ -786,7 +786,6 @@ protected:
   /// Descriptors the arena-backed parameter array holds.
   static constexpr size_t PARAM_CAPACITY = Traits::PARAM_CAPACITY;
 
-  using Choreography::anims_paused;
   using Choreography::params;
 
   /**
@@ -965,10 +964,8 @@ protected:
   HS_FLASH_MEMBER void start_lens_phase(float scale, int duration) {
     if constexpr (Params::template HAS<Key>) {
       auto &phase = clocks.template get<Key>();
-      timeline.add_pausable(
-          0,
-          Animation::LensPhase(phase.angle, phase.magnitude, scale, duration),
-          &anims_paused);
+      timeline.add(0, Animation::LensPhase(phase.angle, phase.magnitude, scale,
+                                           duration));
     }
   }
 
