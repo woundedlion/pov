@@ -127,6 +127,26 @@ inline void count_region_visits(int y, Intervals &&intervals, int (&counts)[W],
       clip);
 }
 
+/** @brief A near-unit volume axis keeps the grazing ray at the seam. */
+inline void test_bounding_sphere_grazing_ray() {
+  constexpr int W = 96, H = 21, Y = H / 2;
+  constexpr float ANGLE = 0.2f;
+  const auto center = math::Vector(cosf(ANGLE), sinf(ANGLE), 0.0f) *
+                      (1.0f - 0.4f * math::TOLERANCE);
+  const float radius = sinf(ANGLE) + math::EPS_GEOMETRIC;
+  const auto p = math::pixel_to_vector<W, H>(0, Y);
+  const auto offset = p - center * math::dot(p, center);
+  HS_EXPECT_LT(math::dot(offset, offset), radius * radius);
+
+  const Scan::BoundingSphere<W, H> bounds(center, radius);
+  HS_EXPECT_LE(bounds.y_min, Y);
+  HS_EXPECT_GE(bounds.y_max, Y);
+  int counts[W];
+  count_region_visits<W, H>(
+      Y, [&](int y, auto out) { return bounds.get_intervals(y, out); }, counts);
+  HS_EXPECT_EQ(counts[0], 1);
+}
+
 /**
  * @brief Verifies the scan_region seam coalescer avoids double-plotting.
  * @details A sorted two-span row (a low span plus a seam-crosser) plots the

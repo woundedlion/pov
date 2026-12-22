@@ -1282,12 +1282,12 @@ scan_region_flash(int y_min, int y_max, IntervalFn &&get_intervals,
  * @tparam H Canvas height in pixels.
  */
 template <int W, int H> struct BoundingSphere {
-  int y_min; ///< First canvas row the cap can touch; inclusive and clamped.
-  int y_max; ///< Last canvas row the cap can touch; inclusive and clamped.
-  float center_column;  /**< Longitude of center in pixel units. */
-  float cos_rho;        /**< cos of the cap's angular radius. */
-  float cos_center_phi; /**< cos of the cap center's colatitude. */
-  float sin_center_phi; /**< sin of the cap center's colatitude. */
+  int y_min;     ///< First canvas row the cap can touch; inclusive and clamped.
+  int y_max;     ///< Last canvas row the cap can touch; inclusive and clamped.
+  float cos_rho; ///< Lower bound on the cap radius cosine.
+  float ny;      ///< Vertical component of the cap axis.
+  float r_val;   ///< Length of the axis' horizontal projection.
+  float alpha_angle; ///< Azimuth of the cap axis in radians.
 
   /**
    * @brief Constructs the bounding sphere clamped to the canvas rows.
@@ -1297,53 +1297,31 @@ template <int W, int H> struct BoundingSphere {
   BoundingSphere(const math::Vector &center, float bounds_radius) {
     if (!math::TrigLUT<W, H>::initialized)
       math::TrigLUT<W, H>::init();
-    float angular_radius = asinf(std::min(bounds_radius, 1.0f));
-    center_column = math::vector_to_column<W>(center);
-    float center_phi = acosf(hs::clamp(center.y, -1.0f, 1.0f));
-    cos_rho = cosf(angular_radius);
-    cos_center_phi = cosf(center_phi);
-    sin_center_phi = sinf(center_phi);
-    // Round the band outward (floor the top, ceil the bottom) so a fractional cap
-    // edge keeps the fringe row it touches.
-    y_min = std::max(0, static_cast<int>(floorf(
-                            math::phi_to_y<H>(center_phi - angular_radius))));
-    y_max = std::min(H - 1, static_cast<int>(ceilf(math::phi_to_y<H>(
-                                center_phi + angular_radius))));
+    const auto axis = SDF::project_axis(center);
+    ny = axis.ny;
+    r_val = axis.r_val;
+    alpha_angle = axis.alpha_angle;
+    const float angular_radius = asinf(std::min(bounds_radius, 1.0f));
+    const float center_phi = atan2f(r_val, ny);
+    // A short axis can push a tangent row outside the dot-product cap.
+    cos_rho = cosf(angular_radius) - math::TOLERANCE;
+    const auto rows = SDF::phi_bounds_to_rows<H>(center_phi - angular_radius,
+                                                 center_phi + angular_radius);
+    y_min = rows.y_min;
+    y_max = rows.y_max;
   }
 
   /**
-   * @brief Pushes a single longitude interval for row y based on the span at
-   *        that latitude.
+   * @brief Emits the cap's longitude interval where it intersects row y.
    * @tparam OutFn Callable accepting (float start, float end) in pixel units.
    * @param y Row index in [0, H).
    * @param out Sink receiving the interval for this row.
-   * @return Always true (an interval is always produced).
+   * @return False to request a full row, true for a handled or empty row.
    */
   template <typename OutFn> bool get_intervals(int y, OutFn &&out) const {
-    // Phi trig from the static LUT (bit-identical to sinf(y_to_phi(y))).
-    float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
-    float cos_phi = math::TrigLUT<W, H>::cos_phi[y];
-    float theta_span;
-    // Exact cap longitude half-width at this row from the spherical law of cosines:
-    // cos(dtheta) = (cos rho - cos phi cos phi_c) / (sin phi sin phi_c). denom <= 0
-    // only at a pole (this row or the cap center), where the cap spans the whole
-    // row; that branch also dodges the 0/0 → NaN → int-cast UB.
-    float denom = sin_phi * sin_center_phi;
-    float cos_dtheta =
-        denom > 0.0f ? (cos_rho - cos_phi * cos_center_phi) / denom : -1.0f;
-    if (cos_dtheta <= -1.0f) {
-      theta_span = static_cast<float>(W);
-    } else {
-      float dtheta = acosf(cos_dtheta < 1.0f ? cos_dtheta : 1.0f);
-      theta_span = dtheta * W / (2.0f * math::PI_F);
-    }
-    // +1 absorbs round-off at the span edges; the per-pixel test rejects extra
-    // columns. Endpoints are not clamped to [0,W).
-    int span = static_cast<int>(ceilf(theta_span)) + 1;
-    int x_lo = std::min(W / 2, span);
-    int x_hi = std::min((W + 1) / 2, span);
-    out(center_column - x_lo, center_column + x_hi);
-    return true;
+    return SDF::emit_cap_interval<W>(cos_rho, ny, r_val, alpha_angle,
+                                     math::TrigLUT<W, H>::cos_phi[y],
+                                     math::TrigLUT<W, H>::sin_phi[y], out);
   }
 };
 

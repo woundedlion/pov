@@ -93,6 +93,7 @@ inline int run_scan_tests() {
   HS_RUN(test_fused_walks_ignore_pole_lod);
   HS_RUN(test_face_rasterize_matches_scan_region);
   HS_RUN(test_scan_shader_v2_contract);
+  HS_RUN(test_bounding_sphere_grazing_ray);
   HS_RUN(test_scan_region_seam_no_double_plot);
   HS_RUN(test_scan_region_fractional_boundary_no_double_plot);
   HS_RUN(test_scan_region_clip_arc_matches_predicate);
