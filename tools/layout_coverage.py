@@ -17,6 +17,7 @@ import tempfile
 from typing import Any
 
 import armv7m_trace as at
+from elf32 import SHT_PROGBITS, read_sections
 import layout_model as lm
 import layout_records as lr
 import layout_search as ls
@@ -333,10 +334,23 @@ template <typename E> consteval auto timings() {
 """
 
 
+def _decode_timings(blob: bytes, roster: Sequence[str]) -> dict[str, list[tuple[int, int]]]:
+    """Read the preset counts and dwell/departure pairs from a compiled schedule."""
+    sections = {s.name: blob[s.offset:s.offset + s.size] for s in read_sections(blob)
+                if s.kind == SHT_PROGBITS and s.name.startswith(".timing.")}
+    timings = {}
+    for effect in roster:
+        data = sections.get(".timing." + effect)
+        if data is None:
+            raise ValueError(f"{effect}: missing timing section")
+        if len(data) < 4 or len(data) != 4 + 8 * struct.unpack_from("<I", data)[0]:
+            raise ValueError(f"{effect}: invalid timing table")
+        timings[effect] = list(struct.iter_unpack("<II", data[4:]))
+    return timings
+
+
 def authored_timings(root: Path, roster: Sequence[str]) -> dict[str, list[tuple[int, int]]]:
     """Read constexpr dwell and departure lengths using the Phantasm compiler flags."""
-    from elftools.elf.elffile import ELFFile
-
     with tempfile.TemporaryDirectory() as temp:
         metadata = Path(temp) / "metadata.json"
         obj = Path(temp) / "schedule.o"
@@ -350,16 +364,7 @@ def authored_timings(root: Path, roster: Sequence[str]) -> dict[str, list[tuple[
              *("-I" + d for d in config["includes"]["build"]), "-x", "c++", "-c", "-", "-o", str(obj)],
             cwd=root, input=_SCHEDULE_CPP, text=True, check=True,
         )
-        timings = {}
-        with obj.open("rb") as f:
-            elf = ELFFile(f)
-            for effect in roster:
-                data = elf.get_section_by_name(".timing." + effect).data()
-                n, = struct.unpack_from("<I", data)
-                if len(data) != 4 + 8 * n:
-                    raise ValueError(f"{effect}: invalid timing table")
-                timings[effect] = list(struct.iter_unpack("<II", data[4:]))
-        return timings
+        return _decode_timings(obj.read_bytes(), roster)
 
 
 def estimate_phases(

@@ -24,6 +24,7 @@ import elf32  # noqa: E402
 import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
+import layout_coverage as cov  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
@@ -130,6 +131,21 @@ def _build_minimal_elf32(
         shstrndx,
     )
     return bytes(ehdr + body + shdrs)
+
+
+class AuthoredTimingTests(unittest.TestCase):
+    def test_timing_tables_must_exist_and_match_the_preset_count(self) -> None:
+        blob = _build_minimal_elf32([
+            (".timing.Fixed", 0, struct.pack("<I", 0)),
+            (".timing.Show", 0, struct.pack("<5I", 2, 60, 5, 120, 0)),
+            (".timing.Short", 0, struct.pack("<I", 1)),
+        ])
+        self.assertEqual(cov._decode_timings(blob, ["Show", "Fixed"]),
+                         {"Show": [(60, 5), (120, 0)], "Fixed": []})
+        with self.assertRaisesRegex(ValueError, "Missing: missing timing section"):
+            cov._decode_timings(blob, ["Missing"])
+        with self.assertRaisesRegex(ValueError, "Short: invalid timing table"):
+            cov._decode_timings(blob, ["Short"])
 
 
 class Armv7mTraceHarnessTests(unittest.TestCase):
