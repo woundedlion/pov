@@ -1539,6 +1539,9 @@ Search ranks by summed log headroom by default. Use `--objective max_min`
 to prioritize the smallest headroom. The fixed control persists in
 `baseline_ledger.json` beside the default per-tree directories, or inside
 an explicit state directory. Reuse that directory across promotions.
+If a playlist change triggers a fixed baseline context error, remove the
+listed workload IDs from the ledger's `fixed_baseline` object. The next live
+run records new baselines for those workloads and keeps the others.
 Regenerate traces and measurements when the shipping HEX changes, including
 after changing the linker stub group size.
 

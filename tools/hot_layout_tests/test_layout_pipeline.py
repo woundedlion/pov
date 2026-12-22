@@ -648,6 +648,28 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(extended.fixed_baseline["b"].source_commit, "latest")
         self.assertEqual(lp._fixed_ledger(path, policy, ()).fixed_baseline, extended.fixed_baseline)
 
+    def test_fixed_ledger_reports_all_changed_contexts_and_recovery(self) -> None:
+        path = self.tmp / "baseline_ledger.json"
+        hooks, _ = self._build_hooks()
+        cfg = self._full_config(self.tmp)
+        build = hooks.build_and_audit_fn(cfg, self.tmp)
+        policy = lp._load_or_build_policy(cfg, self.ref_image.playlist, self.workloads)
+        runs = hooks.control_runs_fn(build, policy)["reference"]
+        initial = lp._fixed_ledger(path, policy, runs)
+        shifted = replace(policy, workloads=tuple(replace(w, slot_index=w.slot_index + 1) for w in policy.workloads))
+        before = path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "w_fork, w_ash.*[Rr]emove.*fixed_baseline.*next live run"):
+            lp._fixed_ledger(path, shifted, runs)
+        self.assertEqual(path.read_bytes(), before)
+        data = json.loads(before)
+        for workload in shifted.workloads:
+            del data["fixed_baseline"][workload.workload_id]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        slots = tuple(replace(slot, slot_index=slot.slot_index + 1) for slot in runs[0].slots)
+        restored = lp._fixed_ledger(path, shifted, [replace(runs[0], slots=slots)])
+        self.assertEqual(set(restored.fixed_baseline), set(initial.fixed_baseline))
+        self.assertEqual(lp._fixed_ledger(path, shifted, ()).fixed_baseline, restored.fixed_baseline)
+
     def test_checked_in_icache_model_record_valid(self) -> None:
         raw = json.loads(lp.DEFAULT_MODEL_PATH.read_text(encoding="utf-8"))
         model = lr.ModelRecord.from_dict(raw)

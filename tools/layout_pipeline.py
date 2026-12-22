@@ -1415,15 +1415,21 @@ def _fixed_ledger(
             raise ValueError(f"{path}: unknown baseline ledger schema")
         ledger = lq.BaselineLedger()
         entries = data["fixed_baseline"]
+        contexts = {w.workload_id: lc.digest(w) for w in policy.workloads}
+        mismatches = [
+            wid for wid, context in contexts.items()
+            if wid in entries and entries[wid]["context"] != context
+        ]
+        if mismatches:
+            raise ValueError(
+                f"{path}: changed fixed baseline context for {', '.join(mismatches)}. "
+                "Remove those entries from fixed_baseline to record new baselines on the next live run."
+            )
         changed = False
         for workload in policy.workloads:
             wid = workload.workload_id
-            context = lc.digest(workload)
             if wid in entries:
-                entry = entries[wid]
-                if entry["context"] != context:
-                    raise ValueError(f"{path}: {wid}: changed fixed baseline context")
-                runs = [_deserialize_hardware_run(raw) for raw in entry["runs"]]
+                runs = [_deserialize_hardware_run(raw) for raw in entries[wid]["runs"]]
                 baseline = lq.BaselineEntry.from_runs(workload, runs)
             elif approved:
                 baseline = lq.BaselineEntry.from_runs(workload, approved)
@@ -1434,7 +1440,7 @@ def _fixed_ledger(
                     for slot in run.slots:
                         lq.slice_interval(slot, workload.frame_range)
                 entries[wid] = {
-                    "context": context,
+                    "context": contexts[wid],
                     "runs": [_serialize_hardware_run(run) for run in runs],
                 }
                 changed = True
