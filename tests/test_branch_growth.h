@@ -1275,8 +1275,20 @@ inline void test_scan_metadata_invariants() {
               acosf(hs::clamp(math::dot(cap_axis, join_p), -1.0f, 1.0f));
           HS_EXPECT_LE(jd, cap_rad);
         }
+        auto member_start = join_p;
+        const float unit =
+            Animation::detail::decode_arc_unit(grp.arc_unit_code);
         for (uint8_t k = 0u; k < rh.node_count; ++k) {
           const BranchScanNode sn = o.sim->read_scan_node(*b, r, k);
+          if (sn.base.member_end()) {
+            if (k > 0u || have_join) {
+              const float arc = acosf(hs::clamp(
+                  math::dot(member_start, sn.base.pos()), -1.0f, 1.0f));
+              HS_EXPECT_GE(sn.arc_units * unit, arc);
+              HS_EXPECT_LT(sn.arc_units * unit - arc, unit);
+            }
+            member_start = sn.base.pos();
+          }
           HS_EXPECT_GE(sn.lat_i16, grp.phi_min_i16 - 2);
           HS_EXPECT_LE(sn.lat_i16, grp.phi_max_i16 + 2);
           const float d =

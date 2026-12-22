@@ -1767,7 +1767,7 @@ private:
     auto assign_member_fields = [&](uint8_t k_end, const math::Vector &p0,
                                     const math::Vector &p1) HS_FLASH_MEMBER {
       pack.member_end_arr[k_end] = 1u;
-      const float arc = math::angle_between(p0, p1);
+      const float arc = detail::unit_arc(p0, p1);
       pack.seg_arcs[k_end] = arc;
       if (arc > max_arc)
         max_arc = arc;
