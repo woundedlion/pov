@@ -1550,7 +1550,7 @@ def _coerce_frame_obs(frame_num: int, raw: DeviceFrameObservation | Mapping[str,
 
 
 def validate_ordered_trace_against_device(
-    capture_or_trace: EmulatedWorkloadCapture | lr.TraceRecord,
+    capture_or_trace: EmulatedWorkloadCapture | UnicornTraceCapture | lr.TraceRecord,
     device_observation: DeviceWorkloadObservation | Mapping[str, Any] | None = None,
     *,
     recorded_branch_counts: Mapping[str, int] | None = None,
@@ -1560,15 +1560,16 @@ def validate_ordered_trace_against_device(
     strict: bool = False,
 ) -> TraceValidationResult:
     """Validate ordered trace windows against real device control-flow and render outputs."""
+    unicorn = isinstance(capture_or_trace, UnicornTraceCapture)
     if isinstance(capture_or_trace, (EmulatedWorkloadCapture, UnicornTraceCapture)):
         trace = capture_or_trace.trace
-        if isinstance(capture_or_trace, UnicornTraceCapture):
+        if unicorn:
             frame_by_num = {item.frame: item for item in capture_or_trace.frame_records}
             cap_branches: dict[str, int] = {}
             cap_blocks: Counter[str] = Counter()
             for item in capture_or_trace.frame_records:
                 cap_blocks.update(item.block_counts)
-            cap_draws = {item.frame: item.step_count for item in capture_or_trace.frame_records}
+            cap_draws: dict[int, int] = {}
             cap_renders = {
                 item.frame: item.render_hash
                 for item in capture_or_trace.frame_records
@@ -1694,6 +1695,12 @@ def validate_ordered_trace_against_device(
     has_workload_check = bool(obs.branch_counts or obs.block_counts or obs.render_hash)
     unchecked: set[int] = set()
 
+    if unicorn:
+        if obs.branch_counts and recorded_branch_counts is None:
+            raise ValueError("Unicorn does not record branch_counts")
+        if obs.frame_draw_counts and not obs.frame_draw_counts.keys() <= rec_draws.keys():
+            raise ValueError("Unicorn does not record frame_draw_counts")
+
     if obs.branch_counts is not None:
         if dict(obs.branch_counts) != rec_branches:
             cf_ok_global = False
@@ -1733,7 +1740,9 @@ def validate_ordered_trace_against_device(
             )
             f_rec = frame_by_num.get(f_num)
             if f_obs.branch_counts is not None:
-                cmp_branches = f_rec.branch_counts if f_rec is not None else rec_branches
+                if unicorn and f_obs.branch_counts and recorded_branch_counts is None:
+                    raise ValueError(f"frame {f_num}: Unicorn does not record branch_counts")
+                cmp_branches = f_rec.branch_counts if f_rec is not None and not unicorn else rec_branches
                 if dict(f_obs.branch_counts) != dict(cmp_branches):
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: branch_counts diverged from device")
@@ -1743,7 +1752,9 @@ def validate_ordered_trace_against_device(
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: block_counts diverged from device")
             if f_obs.step_count is not None:
-                cmp_steps = f_rec.step_count if f_rec is not None else rec_draws.get(f_num)
+                if unicorn and f_num not in rec_draws:
+                    raise ValueError(f"frame {f_num}: Unicorn does not record step_count")
+                cmp_steps = f_rec.step_count if f_rec is not None and not unicorn else rec_draws.get(f_num)
                 if cmp_steps != f_obs.step_count:
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: step_count diverged from device")

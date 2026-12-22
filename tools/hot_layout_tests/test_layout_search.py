@@ -390,6 +390,38 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 with self.assertRaisesRegex(at.TraceValidationError, "frame 3: no device check"):
                     at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
 
+    def test_unicorn_requires_external_branch_and_instruction_counts(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)
+        record = at.FrameExecutionResult(
+            frame=2, window=trace.windows[0], step_count=1, return_value=0,
+            branch_counts={}, block_counts={"section+0": 1}, data_accesses=lm.DataAccessSummary(),
+            render_hash="a" * 64,
+        )
+        capture = at.UnicornTraceCapture(
+            effect="ForkFest", slot_index=0, workload_id=trace.workload_id, trace=trace,
+            frame_records=(record,), traced_frames=(2,), warmup_frames=0,
+            wall_seconds=0.0, flash_blocks_recorded=1,
+        )
+        for field, obs in (
+            ("branch_counts", {"branch_counts": {"loop": 3}}),
+            ("branch_counts", {"frames": {2: {"branch_counts": {"loop": 3}}}}),
+            ("step_count", {"frames": {2: {"step_count": 1}}}),
+            ("frame_draw_counts", {"frame_draw_counts": {2: 1}}),
+        ):
+            with self.subTest(obs=obs), self.assertRaisesRegex(ValueError, field):
+                at.validate_ordered_trace_against_device(capture, obs)
+
+        obs = {"branch_counts": {}, "frame_draw_counts": {},
+               "frames": {2: {"branch_counts": {}, "render_hash": record.render_hash}}}
+        result = at.validate_ordered_trace_against_device(capture, obs, strict=True)
+        self.assertTrue(result.trace.device_validated)
+        result = at.validate_ordered_trace_against_device(
+            capture,
+            {"frames": {2: {"branch_counts": {"loop": 3}, "step_count": 12}}},
+            recorded_branch_counts={"loop": 3}, recorded_frame_draw_counts={2: 12}, strict=True,
+        )
+        self.assertTrue(result.trace.device_validated)
+
     def test_debug_monitor_cli_uses_named_itcm_ranges(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             spec_path = Path(tmp) / "trace-spec.json"

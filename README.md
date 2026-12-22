@@ -1498,7 +1498,10 @@ python tools/flash_layout.py recommend --input challenge.json --output decision.
 `trace` records ordered per-frame byte runs from shipping ELF instruction bytes
 through `tools/armv7m_trace.py` (ARMv7E-M Thumb/Thumb-2 execution or on-board
 DebugMonitor single-stepping) and checks control-flow counts and render digests
-against device observations. `replay` and `search` run incremental 512-set,
+against device observations. Unicorn collects FLASH block counts and render
+digests. Branch and instruction count checks in that mode require separate
+`recorded_branch_counts` and `recorded_frame_draw_counts` inputs, respectively.
+`replay` and `search` run incremental 512-set,
 two-way cache replay and unrestricted Belady floors (`tools/layout_records.py`,
 `tools/layout_model.py`, `tools/layout_search.py`), scoring each
 workload by its peak predicted live time. `schedule`,

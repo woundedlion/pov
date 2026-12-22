@@ -340,6 +340,8 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         validated = at.validate_ordered_trace_against_device(
             capture,
             spec.get("device_observation"),
+            recorded_branch_counts=spec.get("recorded_branch_counts"),
+            recorded_frame_draw_counts=spec.get("recorded_frame_draw_counts"),
             strict=bool(spec.get("strict_validation", False)),
         )
         _write_json(args.output, validated.trace.to_dict())
