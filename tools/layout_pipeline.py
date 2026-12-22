@@ -2330,7 +2330,6 @@ def _auto_trace_workloads(
                         **dict(meta),
                         "validated": now_valid,
                         "traced_frames": sorted(traced_set),
-                        "validated_rhash_key": rhash_key if now_valid else None,
                         "anchor_peak_us": (
                             float(max(win_anchors_tmp))
                             if win_anchors_tmp
