@@ -16,6 +16,7 @@
 #include "targets/wasm/param_marshal.h"
 #include "targets/wasm/wasm_predicates.h"
 static_assert(HS_ENABLE_CHAIN_INTERPRETER);
+#include "core/animation/preset_departure.h"
 #include "core/render/pullback/catalog_export.h"
 #include "core/render/pullback/runtime_seeds.h"
 #include "targets/wasm/chain_snapshot_codec.h"
@@ -477,7 +478,8 @@ private:
       const double amount = control.as<double>();
       if (!std::isfinite(amount))
         return ParamSetResult::NON_FINITE;
-      if (edge.duration < 5 || amount < 0.0 || amount > 1.0 ||
+      if (edge.duration < Segue::Preset::MIN_POLAR_FRAMES || amount < 0.0 ||
+          amount > 1.0 ||
           edge.adopted !=
               (edge.evaluation >= Segue::Preset::clear_step(edge.duration)))
         return ParamSetResult::INADMISSIBLE;

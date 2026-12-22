@@ -115,8 +115,11 @@ private:
   float outer;
 };
 
+/// Minimum duration of a timed Crumble or Melt departure, in frames.
+inline constexpr uint16_t MIN_POLAR_FRAMES = 5;
+
 /** @brief The clear draw between the two falls.
- * @param frames Timed polar duration, at least five steps.
+ * @param frames Timed polar duration, at least `MIN_POLAR_FRAMES`.
  * @return One-based clear step. */
 constexpr uint16_t clear_step(uint16_t frames) {
   return static_cast<uint16_t>((uint32_t{frames} + 3) / 2);
@@ -124,7 +127,7 @@ constexpr uint16_t clear_step(uint16_t frames) {
 
 /** @brief Ease the two moving phases separately, leaving the handoff fixed.
  * @param step Current evaluation in [0, frames].
- * @param frames Timed polar duration, at least five steps.
+ * @param frames Timed polar duration, at least `MIN_POLAR_FRAMES`.
  * @param curve Easing for each phase.
  * @return Local clock for the current fall. */
 inline float polar_progress(uint16_t step, uint16_t frames, EasingFn curve) {
@@ -222,8 +225,8 @@ constexpr bool valid_polar(const Departure &departure) {
       !std::holds_alternative<Melt>(departure))
     return true;
   const float control = polar_control(departure);
-  return (!frames(departure) || frames(departure) >= 5) && control >= 0.0f &&
-         control <= 1.0f;
+  return (!frames(departure) || frames(departure) >= MIN_POLAR_FRAMES) &&
+         control >= 0.0f && control <= 1.0f;
 }
 
 } // namespace Preset
