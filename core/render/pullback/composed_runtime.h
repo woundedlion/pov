@@ -81,7 +81,8 @@ add_composed_walk(Timeline &timeline, math::Orientation<> &orientation,
  * `SOURCE_NOISE_SEED` / `SURFACE_NOISE_SEED` shadows.
  * `authored_instance(std::string_view)` maps resource keys to node labels.
  * `ScreenRows(params)` supplies polar samples, with `ScreenRows(params, &from)`
- * for Circle departures. `prepare_interval_column(cache, interval, fraction)`
+ * for Circle departures. Collapse, Crumble and Melt require built-in rows.
+ * `prepare_interval_column(cache, interval, fraction)`
  * updates a cached frame at column time. A `shade()` shadow supplies the
  * per-pixel body. `prepare_column_shader(frame, x)` returns a column shader
  * accepting latitude sine and cosine. `draw_composed(canvas, interval)`
@@ -306,9 +307,10 @@ public:
              !HAS_SOURCE_STORE && !HAS_PLANAR && !Traits::SOURCE_MORPH &&
              !Traits::CACHE_DODECAHEDRAL_MATRICES &&
              !Traits::CACHE_DODECAHEDRAL_FACES;
-    if (std::holds_alternative<Segue::Preset::Crumble>(departure) ||
+    if (std::holds_alternative<Segue::Preset::Collapse>(departure) ||
+        std::holds_alternative<Segue::Preset::Crumble>(departure) ||
         std::holds_alternative<Segue::Preset::Melt>(departure))
-      return !owns_draws();
+      return !owns_draws() && !requires { typename Derived::ScreenRows; };
     if constexpr (owns_draws()) {
       if (Segue::Preset::freezes_outgoing(departure)) {
         if constexpr (requires { Derived::FROZEN_REDRAW; })
@@ -570,7 +572,8 @@ public:
   /** @return Polar samples shared by the frame's columns. */
   auto screen_rows() const {
     if constexpr (has_departure<Segue::Preset::Collapse>()) {
-      static_assert(!owns_draws(), "Collapse requires column shading");
+      static_assert(supports_departure(Segue::Preset::Collapse{}),
+                    "Collapse requires column shading with built-in rows");
       return Scan::CollapseRows<W, H>(preset_height);
     } else if constexpr (requires { typename Derived::ScreenRows; })
       return typename Derived::ScreenRows(params);
