@@ -677,5 +677,5 @@ if __name__ == "__main__":
     args = parse_args()
     try:
         main(force=args.force, revision=args.revision)
-    except (RuntimeError, ValueError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         sys.exit(f"ERROR {error}")

@@ -103,24 +103,28 @@ class TerminalBodyChecks:
 
 
 class GeneratorCliTests(unittest.TestCase):
-    def test_missing_symbol_library_reports_the_override(self):
+    def test_missing_symbol_library_reports_the_override_or_file(self):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch("revision_policy.DEFAULT_OUT", directory), \
                 mock.patch("revision_policy.DEFAULT_SCH", str(Path(directory) / "phantasm.kicad_sch")), \
                 mock.patch.object(sexp, "_LIB_CACHE", {}), \
-                mock.patch.object(sexp, "KICAD_SHARE", str(Path(directory) / "missing")), \
-                mock.patch.object(sys, "argv", ["board.py"]), \
-                self.assertRaisesRegex(SystemExit, "^ERROR .*KICAD_SYMBOL_DIR"):
-            runpy.run_path(str(GEN / "board.py"), run_name="__main__")
+                mock.patch.object(sys, "argv", ["board.py"]):
+            for path, message in ((Path(directory) / "missing", "KICAD_SYMBOL_DIR"),
+                                  (Path(directory), r"\.kicad_sym")):
+                with self.subTest(path=path), mock.patch.object(sexp, "KICAD_SHARE", str(path)), \
+                        self.assertRaisesRegex(SystemExit, "^ERROR .*" + message):
+                    runpy.run_path(str(GEN / "board.py"), run_name="__main__")
 
     @unittest.skipUnless(GENERATES, GENERATES_REASON)
-    def test_missing_footprint_library_reports_the_override(self):
+    def test_missing_footprint_library_reports_the_override_or_file(self):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(pcb.schematic_generator, "OUT", directory), \
-                mock.patch.object(pcb_footprints, "FP_DIR", str(Path(directory) / "missing")), \
-                mock.patch.object(sys, "argv", ["pcb.py", "--unplaced"]), \
-                self.assertRaisesRegex(SystemExit, "^ERROR .*KICAD_FOOTPRINT_DIR"):
-            runpy.run_path(str(GEN / "pcb.py"), run_name="__main__")
+                mock.patch.object(sys, "argv", ["pcb.py", "--unplaced"]):
+            for path, message in ((Path(directory) / "missing", "KICAD_FOOTPRINT_DIR"),
+                                  (Path(directory), r"\.kicad_mod")):
+                with self.subTest(path=path), mock.patch.object(pcb_footprints, "FP_DIR", str(path)), \
+                        self.assertRaisesRegex(SystemExit, "^ERROR .*" + message):
+                    runpy.run_path(str(GEN / "pcb.py"), run_name="__main__")
 
 
 class OverwriteProtectionTests(unittest.TestCase):
