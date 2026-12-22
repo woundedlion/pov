@@ -339,10 +339,10 @@ def val(node, key, default=None):
 
 if __name__ == "__main__":
     import sys
-    from builder import index_unit_pins
+    from builder import Builder, index_unit_pins
 
     lib, name = sys.argv[1], sys.argv[2]
-    sym = get_symbol(lib, name)
+    sym = Builder("").resolve(lib, name)
     print(f"# {lib}:{name}")
     for unit, pins in sorted(index_unit_pins(sym).items()):
         for number, pin in pins.items():

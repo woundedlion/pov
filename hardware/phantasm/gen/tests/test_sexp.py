@@ -1,5 +1,7 @@
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -167,6 +169,22 @@ class FormattingTests(unittest.TestCase):
 
         self.assertEqual(changed, [(f"\t(version {original_version})",
                                     "\t(version 99999999)")])
+
+
+class SymbolPinDumpTests(unittest.TestCase):
+    def test_derived_symbol_lists_inherited_pins(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "Test.kicad_sym").write_text("""
+                (kicad_symbol_lib
+                    (symbol "Base" (symbol "Base_1_1"
+                        (pin input line (at 0 0 0) (name "IN") (number "7"))))
+                    (symbol "Derived" (extends "Base")))
+            """, encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, GEN / "sexp.py", "Test", "Derived"],
+                env={**os.environ, "KICAD_SYMBOL_DIR": directory},
+                check=True, text=True, capture_output=True)
+        self.assertRegex(result.stdout, r"unit 1 pin\s+7 IN\b")
 
 
 class FindKicadDataDirTests(unittest.TestCase):
