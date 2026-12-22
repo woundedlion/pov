@@ -2037,7 +2037,7 @@ class UnicornPhantasmTracer:
 
     Boots `.text.itcm`, `.data`, `.bss`, `.bss.dma`, and FLASH once, runs
     `__init_array` + `init_geometry_luts()` + `configure_segment()`, and
-    snapshots post-init DTCM/RAM2 so each of the 46 playlist effects resets
+    snapshots post-init DTCM/RAM2 so each playlist effect resets
     cleanly in milliseconds before tracing target frames.
     """
 

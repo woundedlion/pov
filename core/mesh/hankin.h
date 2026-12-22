@@ -283,7 +283,7 @@ compile_hankin(const PolyMesh &mesh, CompiledHankin &compiled,
                 target_arena);
     compiled.corner_src = ArenaSpan<math::Vector>(compiled.base_vertices);
   }
-  // Compare counts to avoid unsigned underflow on an empty mesh.
+  // One midpoint per edge plus one star point per half-edge.
   HS_CHECK((index_count / 2) + index_count <= MeshLimits::MAX_VERTICES,
            "Hankin output vertex count exceeds int16_t index range "
            "(oversized source mesh?)");

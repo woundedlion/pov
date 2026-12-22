@@ -61,10 +61,10 @@ inline constexpr size_t BASE_MESH_COUNT =
 /// Platonic solids lead BaseMesh, through ICOSAHEDRON.
 inline constexpr size_t PLATONIC_BASE_MESH_COUNT = 5;
 
-/**
- * @brief Geometry bounds every BaseMesh satisfies, for sizing arena storage.
- * @details Authored ceilings, checked against each compiled solid.
- */
+/** @name Base mesh bounds for arena storage
+ * Geometry limits checked against each compiled solid.
+ * @{ */
+/** @brief Vertex count ceiling. */
 inline constexpr size_t MAX_SOLID_VERTICES = 120;
 /** @brief Flat face-index slots; each undirected edge is walked twice. */
 inline constexpr size_t MAX_SOLID_FACE_SLOTS = 360;
@@ -72,6 +72,7 @@ inline constexpr size_t MAX_SOLID_FACE_SLOTS = 360;
 inline constexpr size_t MAX_SOLID_FACES = 120;
 /** @brief Unique edges implied by MAX_SOLID_FACE_SLOTS. */
 inline constexpr size_t MAX_SOLID_EDGES = MAX_SOLID_FACE_SLOTS / 2;
+/** @} */
 
 /// Display labels, indexed by BaseMesh ordinal.
 inline constexpr const char *BASE_MESH_OPTIONS[] = {

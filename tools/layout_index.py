@@ -184,7 +184,7 @@ class ReplayIndex:
 
     @property
     def dirty_sets(self) -> frozenset[int]:
-        """Return the number and identity of dirty sets before any crossover."""
+        """Return the dirty cache sets before any crossover."""
         visible = self._pending or self._current
         if visible.changed_sets is not None:
             return visible.changed_sets

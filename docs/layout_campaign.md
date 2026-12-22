@@ -38,9 +38,11 @@ Use `--scan` and `--records` repeatedly to import more archives. Unknown
 images stay isolated. A rerun reuses unchanged logs. Keep the SQLite files in
 a trusted location. Use `--control-dir` to disambiguate repeated controls.
 
-The default without `--limit` produces just the validation report and
-`trace_queue.json`. Missing measured maxima block the affected proposals.
-Pass this queue to `tools/layout_trace_expand.py plan` with `--library`,
+By default, a run without `--limit` writes `validation.json`, `trace_queue.json`
+and `peak_risk.json`. The last file contains per-effect peak forecasts and the
+leave-one-image-out error summary that `validation.json` repeats as
+`stationary_peaks`. Missing measured maxima block the affected proposals.
+Pass `trace_queue.json` to `tools/layout_trace_expand.py plan` with `--library`,
 `--out` and `--queue`. Alternatively supply one or more `--sweep` directories
 to restrict expansion to recent full sweeps. Use the same arguments with
 `generate`, then `publish --observations hashes.json` after collecting device

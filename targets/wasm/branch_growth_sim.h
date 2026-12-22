@@ -5,14 +5,14 @@
 
 #pragma once
 /** @file
- * @brief Branch growth workbench storage limits.
+ * @brief Storage limits of the standalone `BranchGrowthSession` simulation.
  */
 
 #include "core/animation/branch_growth.h"
 
 namespace wasm_branch {
 
-/// Fixed-capacity branching simulation sized for ForkFest's test configurations in Plot and Scan.
+/// Fixed-capacity simulation with ForkFest's forest capacities.
 using WorkbenchBranchSim = Animation::BranchGrowth<144, 197632, 1536, 512, 768>;
 
 /// Session arena for the pool, handles, tips and events.

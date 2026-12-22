@@ -601,6 +601,7 @@ public:
 
   /**
    * @brief Packs active growing tips into the position buffer.
+   * @details Each planned chain reports its endpoint.
    * @param max_tips Maximum tips to pack, bounded by tip capacity.
    * @return Number of tips packed.
    */
@@ -656,7 +657,8 @@ public:
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_segments) * 2u, seg_extra_buf.data())));
   }
-  /** @return Temporary Float32Array view of packed tip XYZ unit positions. */
+  /** @return Temporary Float32Array view of packed tip XYZ unit positions.
+   * A planned chain's position is its endpoint. */
   Float32ViewValue tipPosView() const {
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_tips) * 3u, tip_pos_buf.data())));

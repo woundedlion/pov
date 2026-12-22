@@ -290,8 +290,7 @@ template <RasterConfig Cfg> struct SinglePassWalk {
    * @return True when the walk must stop, leaving the segment's tail
    *         unplotted.
    * @details Exhausting the budget once stretches every later step to fit the
-   * rest of the segment, as the two-pass replay does; exhausting it twice
-   * stops the walk.
+   * rest of the segment. Exhausting it twice stops the walk.
    */
   HS_HOT_INLINE bool note_backstop(size_t max_steps) {
     if (++step_count >= max_steps) {

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Validate fences, links, anchors, and path claims in tracked Markdown.
 
-Structure only, not that the prose is true: fences close; anchors, repo links
-and supplied-checkout links resolve; backticked paths and tree fences match the
+Fences close and anchors, repo links and supplied-checkout links resolve.
+Backticked repo paths with a source-file suffix and tree fences match the
 tracked tree. CARDINALITY_CLAIMS, the docs/effects.md composed roster, the README
 effects/ counts, and the README §7.2 WASM bridge method list match their sources.
 Doxyfile PREDEFINED names and backticked names in C/C++ comments must occur in

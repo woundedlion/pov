@@ -42,8 +42,6 @@ def kicad_data_dir_patterns(kind):
     ]
 
 
-# Stock KiCad data directories (symbols, footprints, 3dmodels). Override with
-# the matching env var if installed elsewhere or on a newer/older KiCad version.
 def find_kicad_data_dir(kind, env_name):
     """Locate a stock KICAD_MAJOR data directory or return an absolute missing path.
 

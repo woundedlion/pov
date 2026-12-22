@@ -10,7 +10,8 @@ Usage:
 
 With no args it globs `<DEFAULT_REVISION>/candidates/*Candidate[ _-]*` using the
 default revision. Extract Quilter archives into that directory. Pass explicit
-folders or .kicad_pcb files for other revisions.
+folders or .kicad_pcb files for rev 1.1 boards. The tool rejects rev 1.3
+because it lacks a validated differential-bus scoring model.
 
 Candidates with unrouted critical nets are reported and skipped before scoring.
 A DRC gate runs kicad-cli with an in-memory zone refill on each remaining candidate.

@@ -160,10 +160,7 @@ inline void test_ctor_forwards_clock() {
   HS_EXPECT_EQ(MockStrip::state().clock, OVERRIDE_CLOCK_HZ);
 }
 
-/**
- * @brief A clean submit hands the frame buffer to the transport and bumps
- * the transfer counter.
- */
+/** @brief A clean submit flushes and transmits one frame without an overrun. */
 inline void test_submit_happy_path() {
   reset_correction<N>();
   MockStrip::reset();

@@ -46,11 +46,14 @@
  *   also supply `PRESET_IDS`. With none of these the effect has a single preset.
  * - Polar departures require `PRESET_IDS` and a `PRESET_OPACITY` binding.
  *   Polar, frozen and Circle departures require `supports_departure()` and
- *   `release_departure()`. Frozen Lerps also require `capture_frozen_lerp()`.
- *   Timed Circles require `capture_circle_source()`.
+ *   `release_departure()`. Timed Circles require `capture_circle_source()`.
  *
  * `Derived` calls `begin_choreography()` once from init(), then either calls
  * `step_choreography()` every frame or `advance_preset()` on its own schedule.
+ * For frozen or polar departures, `Derived` clears `transition.pending` after
+ * each draw. While `transition.holding()` and `!transition.pending`, it calls
+ * `step_frozen(canvas)` in place of `timeline.step(canvas)`. Any caller of
+ * `step_frozen()` must provide `capture_frozen_lerp()`.
  *
  * `Control::HookBinding` registers hooks with signature and declaration
  * ownership checks at construction.

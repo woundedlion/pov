@@ -66,8 +66,12 @@ effect.
 Scalar parameters use binary32 storage. Discrete choices — color mappings and
 topology fields — use enum8 storage with `MIXED_ENUM` interpolation. During a
 Lerp, `palette-mapping` and the planar `source` selector carry both endpoints
-and a blend weight. Other selectors hold the departing value until the edge
-ends. Palette, modulation and source morphs can blend their layers separately.
+and a blend weight. Other selectors hold the departing value until their path
+group completes. A planar selector live at only one endpoint uses that
+endpoint's value between the start and end ticks. While modulation sources
+morph, affine `path-length` takes the departing value if the last morphing
+layer departs from `displacement` and the destination value otherwise.
+Palette, modulation and source morphs can blend their layers separately.
 
 Preset records provide one value for every parameter. Transition edges name a
 descriptor-owned path policy and a bank-owned easing. Duration is a nonnegative

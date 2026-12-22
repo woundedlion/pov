@@ -90,7 +90,7 @@ struct FeedbackWhiteBox {
     ctx.coverage.ahead_span = spans.data();
     ctx.coverage.cover = cover.data();
     ctx.color.alpha = 1.0f;
-    // dx = 0.2 + slope * 0.75 lands about 5e-6 left of the arm cut.
+    // dx = 0.2 + slope * 0.75 lands about 5e-6 left of the arm's last column.
     const typename Feedback::CellOffsets offsets{0.2f, -0.200005f / 0.75f, 0.0f,
                                                  0.0f};
     feedback.composite_resolved_cell(ctx, nullptr, output.data(), X, X + 1, Y,

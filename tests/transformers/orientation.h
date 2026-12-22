@@ -80,9 +80,8 @@ inline void test_mobius_known_rotation() {
 }
 
 /**
- * @brief Verifies mobius_transform matches a double-precision projection ->
- *        map -> unprojection oracle over random points and coefficients, and
- *        lands exactly on the sphere.
+ * @brief `mobius_transform` matches the double-precision oracle and returns
+ *        unit vectors to within 1e-5.
  * @details Pole-cap points, where the oracle is ill-conditioned, skip the
  *          value comparison but must still map to finite unit vectors.
  */

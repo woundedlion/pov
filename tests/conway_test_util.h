@@ -155,7 +155,7 @@ inline PolyMesh run_edge_op(const ConwayGraph::EdgeSpec &e,
 
 } // namespace conway_morph_tests
 
-/** Frames from one walk arrival to the next: a hankin cycle and one leg. */
+/** Frame ceiling between walk arrivals given a Hankin cycle and a settling leg. */
 constexpr int ARRIVAL_FRAMES = HankinSolids<96, 20>::HANKIN_SWEEP_FRAMES + 1 +
                                ConwayGraph::SWEEP_FRAMES +
                                ConwayGraph::SETTLE_FRAMES;

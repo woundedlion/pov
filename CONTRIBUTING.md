@@ -285,9 +285,10 @@ protected branch's `CI green` status is the authoritative correctness gate.
   actionlint last. CI applies the
   corresponding checks; the hook lints staged Python, JavaScript, and shell files.
 - **Documentation:** the ci.yml docs-markdown job runs `tools/docs_check.py`
-  without `--sync`: fences, links, anchors, every backticked repo path, every
-  backticked symbol in a C/C++ comment, the README's file map against the
-  tracked tree and its effect counts against `HS_EFFECT_LIST`. `just docs-sync` regenerates the maps and counts first,
+  without `--sync`. It checks fences, links, anchors, backticked repo paths
+  with a source-file suffix and backticked symbols in C/C++ comments. It also
+  checks the README's file map against the tracked tree and its effect counts
+  against `HS_EFFECT_LIST`. `just docs-sync` regenerates the maps and counts first,
   then runs the same checker, so the repaired diff lands with the change.
   `python tools/docs_images.py` resolves every documented `<img>` against the
   tracked tree. It only reports; `--stage` copies the images into a built
