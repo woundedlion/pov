@@ -104,6 +104,7 @@ else
   fi
 fi
 suffix=full
+if [[ $slots != 1 ]]; then suffix=full_${slots}slots; fi
 if [[ -n $through ]]; then suffix=screen_$through; fi
 out=${HS_PROFILE_OUT:-build/prof/${effect,,}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_$suffix.log}
 artifact=${out%.log}_image
