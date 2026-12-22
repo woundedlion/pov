@@ -115,7 +115,15 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(meta.selectors, rebuilt.selectors)
         self.assertEqual(meta.windows, rebuilt.windows)
         self.assertCountEqual(meta.edges, rebuilt.edges)
-        self.assertEqual(dict(((a, b), n) for a, b, n in meta.edges), {("a", "b"): 2, ("b", "c"): 3})
+        self.assertEqual(dict(((a, b), n) for a, b, n in meta.edges), {("a", "b"): 2, ("b", "c"): 1})
+        ref = expand.ls.build_reference_zones(
+            {"hot": ["a", "b", "c"], "warm": [], "cold": []},
+            dict.fromkeys("abc", 32), dict.fromkeys("abc", 32),
+        )
+        inline = expand.ls._extract_trace_edges(ref, [expand.ls.SearchWorkload("Test:s0", "Test", trace=loaded)])
+        self.assertEqual(inline, {
+            (ref.key_by_selector[a], ref.key_by_selector[b]): n for a, b, n in meta.edges
+        })
         self.assertEqual(meta.runs_bin_path.read_bytes(), rebuilt.runs_bin_path.read_bytes())
         meta.runs_bin_path.write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "changed audit input"):

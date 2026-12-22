@@ -40,7 +40,7 @@ import layout_qualify as lq
 import layout_records as lr
 from teensy_memory import region_for_address
 
-COMPACT_TRACE_SCHEMA = 2
+COMPACT_TRACE_SCHEMA = 3
 NON_SECTION_PREFIXES = ("veneer:", "itcm:")
 ZONE_NAMES = ("hot", "warm", "cold")
 ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}
@@ -920,7 +920,7 @@ def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta
                 if selectors[sid].startswith(NON_SECTION_PREFIXES):
                     continue
                 if prev_sid is not None and sid != prev_sid:
-                    edge_counts[(prev_sid, sid)] += rep
+                    edge_counts[(prev_sid, sid)] += 1
                 prev_sid = sid
             arr.tofile(handle)
             win_metas.append(
@@ -2113,7 +2113,7 @@ def _extract_trace_edges(
                 for run in win.runs:
                     cur_key = ref_state.key_by_selector.get(run.selector)
                     if cur_key is not None and prev_key is not None and cur_key != prev_key:
-                        weights[(prev_key, cur_key)] += float(run.repeat)
+                        weights[(prev_key, cur_key)] += 1.0
                     if cur_key is not None:
                         prev_key = cur_key
         elif compact_meta_by_id and wl.workload_id in compact_meta_by_id:
