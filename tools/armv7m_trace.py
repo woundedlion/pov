@@ -141,12 +141,12 @@ class SelectorAddressMap:
             )
         return entry.selector, address - entry.start
 
-    def verify_memory_digests(self, memory: MemoryHarness) -> None:
-        """Verify shipping bytes in `memory` match every manifest SHA-256."""
+    def verify_memory_digests(self, read: Callable[[int, int], bytes]) -> None:
+        """Verify bytes from `read(address, size)` match every manifest SHA-256."""
         for entry in self._ranges:
             if not entry.sha256:
                 continue
-            blob = memory.read_bytes(entry.start, entry.end - entry.start, track_data=False)
+            blob = read(entry.start, entry.end - entry.start)
             digest = hashlib.sha256(blob).hexdigest()
             if digest != entry.sha256:
                 raise TraceCaptureError(
@@ -456,7 +456,9 @@ class Armv7mEmulator:
         verify_digests: bool = True,
     ) -> None:
         if verify_digests:
-            selector_map.verify_memory_digests(memory)
+            selector_map.verify_memory_digests(
+                lambda addr, size: memory.read_bytes(addr, size, track_data=False)
+            )
         self.memory = memory
         self.selector_map = selector_map
         self.regs = [0] * 16
@@ -1441,7 +1443,9 @@ def ingest_debug_monitor_trace(
         else MemoryHarness.from_elf(elf_or_memory)
     )
     selector_map = SelectorAddressMap.from_manifest(manifest, itcm_ranges=itcm_ranges)
-    selector_map.verify_memory_digests(memory)
+    selector_map.verify_memory_digests(
+        lambda addr, size: memory.read_bytes(addr, size, track_data=False)
+    )
 
     windows: list[lr.FrameTraceWindow] = []
     span_keys: dict[tuple[str, int, int], int] = {}
@@ -1995,8 +1999,7 @@ def _decode_buffer_free_offsets(uc: Any, buffer_free_addr: int) -> tuple[int, in
     pos = 0
     while pos + 2 <= len(raw) and len(offsets) < 2:
         hw1 = struct.unpack_from("<H", raw, pos)[0]
-        is_wide = (hw1 & 0xF800) in (0xE800, 0xF000, 0xF800)
-        if is_wide:
+        if lr.thumb_instruction_size(hw1) == 4:
             if pos + 4 > len(raw):
                 break
             hw2 = struct.unpack_from("<H", raw, pos + 2)[0]
@@ -2085,7 +2088,9 @@ class UnicornPhantasmTracer:
             self._uc.mem_write(addr, payload)
 
         if verify_manifest_digests:
-            self._verify_manifest_bytes()
+            self.address_map.verify_memory_digests(
+                lambda addr, size: bytes(self._uc.mem_read(addr, size))
+            )
 
         # Enable Cortex-M7 VFPv5-D16 (CP10 + CP11 full access).
         self._write_u32(_CPACR_ADDR, 0x00F00000)
@@ -2116,18 +2121,6 @@ class UnicornPhantasmTracer:
         if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)) and raw:
             return tuple(str(x) for x in raw)
         return ()
-
-    def _verify_manifest_bytes(self) -> None:
-        for entry in self.address_map.ranges:
-            if not entry.sha256:
-                continue
-            blob = bytes(self._uc.mem_read(entry.start, entry.end - entry.start))
-            digest = hashlib.sha256(blob).hexdigest()
-            if digest != entry.sha256:
-                raise TraceCaptureError(
-                    f"shipping byte sha256 mismatch for {entry.selector!r}: "
-                    f"{digest} != {entry.sha256}"
-                )
 
     def _must_find(
         self,
