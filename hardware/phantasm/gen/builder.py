@@ -98,8 +98,8 @@ class Builder:
             node = base
         return node
 
-    def ensure_lib(self, lib, name, lib_id=None):
-        lib_id = lib_id or f"{lib}:{name}"
+    def ensure_lib(self, lib, name):
+        lib_id = f"{lib}:{name}"
         if lib_id not in self.lib_defs:
             node = self.resolve(lib, name)
             node[1] = lib_id  # top name becomes the full lib_id

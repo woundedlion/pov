@@ -605,11 +605,10 @@ PART_BY_LCSC = {
 }
 
 
-def run(args, check=True, **kw):
+def run(args, check=True):
     print("  $", os.path.basename(args[0]), " ".join(args[1:]))
     try:
-        result = subprocess.run(args, check=check, capture_output=True, text=True,
-                                **kw)
+        result = subprocess.run(args, check=check, capture_output=True, text=True)
         if result.returncode:
             sys.stderr.write(result.stderr or "")
         return result
@@ -859,12 +858,11 @@ def parse_components(root):
             ref = sexp.val(comp, "ref")
             if not ref:
                 continue
-            props = {}
+            props = set()
             for p in F(comp, "property"):
                 name = sexp.val(p, "name")
                 if name:
-                    value = sexp.val(p, "value")
-                    props[name[0]] = value[0] if value else ""
+                    props.add(name[0])
             val = sexp.val(comp, "value")
             fp = sexp.val(comp, "footprint")
             comps[ref[0]] = {
