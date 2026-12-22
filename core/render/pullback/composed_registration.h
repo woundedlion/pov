@@ -81,8 +81,9 @@ inline constexpr bool DYNAMIC_MODULATION = [] {
 
 /** @brief Registered names of one resource's flexible modulation controls.
  * @tparam Resource Keyed resource.
- * @tparam Enabled Whether the resource is a flexible modulation recipe. */
-template <typename Resource, bool Enabled = DYNAMIC_MODULATION<Resource>>
+ * @tparam Enabled Whether the GUI needs names for this resource. */
+template <typename Resource, bool Enabled = HS_ENABLE_PARAM_GUI_BRIDGE &&
+                                            DYNAMIC_MODULATION<Resource>>
 struct ModulationControlNames {};
 /** @brief Names used to refresh active-control flags.
  * @tparam Resource Flexible modulation resource. */
@@ -505,16 +506,19 @@ private:
   HS_SIZE_FLASH_MEMBER void
   register_modulation(ColorModulation::Config &config) {
     if constexpr (Resource::Family::DYNAMIC) {
-      auto &names = effect()
-                        .modulation_control_storage()
-                        ->template get<Resource::KEY>()
-                        .modulation_control_names;
       for (size_t index = 0; index < Modulation::Controls::EXTRA_SCHEMA.size();
-           ++index)
-        names[index] = register_extra_field<Resource>(
+           ++index) {
+        [[maybe_unused]] const char *name = register_extra_field<Resource>(
             Modulation::Controls::EXTRA_SCHEMA[index],
             Modulation::Controls::address(config, index),
             ParameterStage::COLORIZE);
+#if HS_ENABLE_PARAM_GUI_BRIDGE
+        effect()
+            .modulation_control_storage()
+            ->template get<Resource::KEY>()
+            .modulation_control_names[index] = name;
+#endif
+      }
       refresh_modulation_controls();
       return;
     }
