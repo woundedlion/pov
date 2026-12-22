@@ -1571,6 +1571,9 @@ workloads, enforce three-control interval allowances (`reference`,
 distinct from tuning logs. `falsify` compares ranking strategies on held-out
 cases (`tools/layout_model.py`).
 
+Trace validation and the `replay` and `search` workloads accept an inline
+trace object or a path to a `.json` or `.json.gz` file in the `trace` field.
+
 For `recommend`, `evidence_dir` supplies the segment 0 sweep. For each nonzero
 segment in `challenge.required_segments`, supply fresh capture logs in the
 top-level `segment_logs` map, e.g. `"segment_logs": {"1": ["segment1.log"]}`.

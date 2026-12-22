@@ -117,22 +117,19 @@ def _parse_hardware_runs(
     return runs
 
 
+def _parse_trace(raw: str | Mapping[str, Any]) -> lr.TraceRecord:
+    data = at.read_trace_json(Path(raw)) if isinstance(raw, str) else dict(raw)
+    return lr.TraceRecord.from_dict(data)
+
+
 def _parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.SearchWorkload]:
     out: list[ls.SearchWorkload] = []
     for raw in items:
-        trace_obj: lr.TraceRecord | None = None
-        if raw.get("trace") is not None:
-            trace_data = (
-                _load_json(Path(raw["trace"]))
-                if isinstance(raw["trace"], str)
-                else dict(raw["trace"])
-            )
-            trace_obj = lr.TraceRecord.from_dict(trace_data)
         out.append(
             ls.SearchWorkload(
                 workload_id=str(raw["workload_id"]),
                 effect=str(raw.get("effect", str(raw["workload_id"]).split(":")[0])),
-                trace=trace_obj,
+                trace=_parse_trace(raw["trace"]) if raw.get("trace") is not None else None,
                 trace_path=Path(raw["trace_path"]) if raw.get("trace_path") else None,
                 anchor_peak_us=(
                     float(raw["anchor_peak_us"])
@@ -372,14 +369,8 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         return 0
 
     if mode == "validate":
-        raw_trace = (
-            _load_json(Path(spec["trace"]))
-            if isinstance(spec["trace"], str)
-            else dict(spec["trace"])
-        )
-        trace = lr.TraceRecord.from_dict(raw_trace)
         validated = at.validate_ordered_trace_against_device(
-            trace,
+            _parse_trace(spec["trace"]),
             spec.get("device_observation"),
             recorded_branch_counts=spec.get("recorded_branch_counts"),
             recorded_block_counts=spec.get("recorded_block_counts"),

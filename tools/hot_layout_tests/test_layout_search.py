@@ -1089,6 +1089,26 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(floor["refills_above_floor"], 0)
         self.assertEqual(floor["recoverable_us"], 0)
 
+    def test_validate_and_replay_read_compressed_traces(self) -> None:
+        trace = _make_validated_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),))
+        path = self.root / "trace.json.gz"
+        at.write_trace_json(path, trace.to_dict())
+        spec = self.root / "validate.json"
+        out = self.root / "validated.json"
+        spec.write_text(json.dumps({
+            "mode": "validate",
+            "trace": str(path),
+            "device_observation": {"frame_draw_counts": {"2": 1}},
+            "recorded_frame_draw_counts": {"2": 1},
+        }), encoding="utf-8")
+        self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
+        self.assertTrue(json.loads(out.read_text(encoding="utf-8"))["device_validated"])
+        report = self.replay({
+            "reference": {"a": [0x60010000, 32]},
+            "workloads": [{"workload_id": trace.workload_id, "trace": str(path)}],
+        })
+        self.assertEqual(report["floors"][trace.workload_id]["two_way_refills"], 1)
+
     def test_replay_uses_objective_for_control_allowance(self) -> None:
         reference = {"a": [0x60010000, 32], "b": [0x60014000, 32], "c": [0x60018020, 32]}
         conflict = {**reference, "c": [0x60018000, 32]}
