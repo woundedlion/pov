@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject invalid UTF-8 and reversible cp1252 mojibake in tracked text."""
+"""Reject invalid UTF-8, NUL bytes and reversible cp1252 mojibake in tracked text."""
 
 from __future__ import annotations
 
@@ -80,7 +80,11 @@ def main() -> int:
             path = Path(name)
             known_text = (path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES
                           or path.parent == Path(".githooks"))
-            if not known_text or not data.startswith(WIDE_BOMS):
+            if not known_text:
+                continue
+            if not data.startswith(WIDE_BOMS):
+                print(f"{name}:1: NUL byte in text file", file=sys.stderr)
+                failed = True
                 continue
         try:
             text = data.decode("utf-8")

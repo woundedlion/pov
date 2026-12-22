@@ -76,7 +76,7 @@ class EncodingCheckTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stderr, b"")
 
-    def test_wide_text_is_rejected_in_both_modes(self):
+    def test_wide_text_and_embedded_nuls_are_rejected_in_both_modes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             git_run(root, "init", "-q")
@@ -89,14 +89,19 @@ class EncodingCheckTests(unittest.TestCase):
             for name in ("playlist.def", "justfile", ".githooks/pre-commit", "board.kicad_pcb"):
                 names.append(name)
                 (root / name).write_bytes("text".encode("utf-16"))
+            expected = [f"{name}:1: not valid UTF-8".encode() for name in names[1:]]
+            for name, data in (("bomless.json", '{"key": 1}'.encode("utf-16-le")),
+                               ("embedded.md", b"before\0after")):
+                names.append(name)
+                (root / name).write_bytes(data)
+                expected.append(f"{name}:1: NUL byte in text file".encode())
             git_run(root, "add", "--", *names)
             staged = subprocess.run([sys.executable, str(TOOL), "--root", str(root), "--staged"],
                                     input="\n".join(names).encode(), capture_output=True,
                                     env=isolated_env())
             for result in (run_gate(root), staged):
                 self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertCountEqual(result.stderr.splitlines(),
-                                      [f"{name}:1: not valid UTF-8".encode() for name in names[1:]])
+                self.assertCountEqual(result.stderr.splitlines(), expected)
 
     def test_gate_reads_only_tracked_text(self):
         with tempfile.TemporaryDirectory() as directory:
