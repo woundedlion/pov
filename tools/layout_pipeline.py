@@ -2437,6 +2437,158 @@ def _auto_trace_workloads(
     return collected_workloads, skipped_below_floor
 
 
+def _relink_finalists(
+    config: PipelineConfig,
+    build_audit: BuildAuditResult,
+    model: lr.ModelRecord,
+    state_dir: Path,
+    *,
+    hooks: PipelineHooks,
+    cache: lc.StageCache,
+    stage: dict[str, Any],
+    save_cp: Callable[[], None],
+    sl_meta: Mapping[str, Any],
+    workloads: Sequence[ls.SearchWorkload],
+    margin: float | None,
+    out: Any,
+) -> list[lq.ShortlistFinalist]:
+    """Checkpoint each relink and return the finalists eligible for device selection."""
+    base_rec = build_audit.image_record
+    shortlist_entries = sl_meta.get("candidates", ())
+    extra_placement = {
+        sel: (int(addr), int(size))
+        for sel, (addr, size) in sl_meta["extra_placement"].items()
+    }
+    cold_selectors_for_verify = tuple(str(s) for s in sl_meta.get("cold_selectors", ()))
+
+    if stage.get("status") != "done":
+        stage["status"] = "in_progress"
+        stage["total_finalists"] = len(shortlist_entries)
+        relinked_map: dict[str, dict[str, Any]] = dict(stage.get("relinked_finalists", {}))
+        stage["relinked_finalists"] = relinked_map
+        save_cp()
+        relink_code = lc.code_digest(RELINK_CODE)
+        relinker_id = "hook" if hooks.relink_fn is not None else "pio"
+
+        for entry in shortlist_entries:
+            cand_id = str(entry["candidate_id"])
+            recipe = _load_json(Path(entry["recipe_path"]))
+            rkey = cache.key(
+                "relink",
+                {
+                    "elf": base_rec.elf_sha256,
+                    "map": base_rec.map_sha256,
+                    "manifest": base_rec.manifest_sha256,
+                    "recipe": recipe,
+                    "compiler": config.compiler,
+                    "relinker": relinker_id,
+                    "code": relink_code,
+                },
+            )
+            existing_rec = relinked_map.get(cand_id)
+            if (
+                isinstance(existing_rec, Mapping)
+                and existing_rec.get("completed")
+                and existing_rec.get("relink_key") == rkey
+            ):
+                continue
+
+            predicted_placement = {
+                str(sel): (int(span[0]), int(span[1]))
+                for sel, span in dict(entry.get("predicted_placement", {})).items()
+            }
+            cached_relink = cache.get("relink", rkey)
+            if cached_relink is not None:
+                art = _restore_relink(
+                    cache.entry_dir("relink", rkey), cached_relink, cand_id, build_audit, state_dir
+                )
+            else:
+                if hooks.relink_fn is not None:
+                    art = hooks.relink_fn(cand_id, recipe, build_audit, state_dir)
+                else:
+                    art = _default_relink_finalist(
+                        cand_id, recipe, build_audit, state_dir, config.compiler, config.repo_root
+                    )
+                if art.hot_layout_passed and art.memory_gates_passed and art.numerical_gates_passed:
+                    image_files = (
+                        {"image": art.image_dir}
+                        if art.image_dir is not None and (art.image_dir / "firmware.hex").is_file()
+                        else {}
+                    )
+                    cache.put(
+                        "relink",
+                        rkey,
+                        {
+                            "finalist_image": art.finalist_image.to_dict(),
+                            "finalist_manifest": art.finalist_manifest,
+                            "has_image": bool(image_files),
+                        },
+                        files=image_files,
+                    )
+
+            ver = ls.verify_relinked_finalist(
+                candidate_id=cand_id,
+                reference_image=build_audit.image_record,
+                reference_manifest=build_audit.manifest,
+                finalist_image=art.finalist_image,
+                finalist_manifest=art.finalist_manifest,
+                proposed_recipe=recipe,
+                predicted_placement=predicted_placement,
+                workloads=workloads,
+                model=model,
+                cold_selectors=() if recipe["schema"] == 2 else cold_selectors_for_verify,
+                schema2_extra_placement=extra_placement if recipe["schema"] == 2 else None,
+                hot_layout_passed=art.hot_layout_passed,
+                memory_gates_passed=art.memory_gates_passed,
+                numerical_gates_passed=art.numerical_gates_passed,
+                minimum_margin_us=margin,
+                trace_cache_dir=cache.root / "compact_traces",
+                objective=config.objective,
+            )
+            reasons = list(ver.reasons)
+            if art.failure_note:
+                reasons.append(art.failure_note)
+            relinked_map[cand_id] = {
+                "completed": True,
+                "relink_key": rkey,
+                "passed": ver.passed,
+                "recomputed_floors": {wid: asdict(floor) for wid, floor in ver.recomputed_floors.items()},
+                "reasons": reasons,
+                "finalist_hex_sha256": art.finalist_image.hex_sha256,
+                "shortlist_finalist": (
+                    _serialize_finalist(ver.shortlist_finalist)
+                    if ver.shortlist_finalist is not None
+                    else None
+                ),
+            }
+            stage["relinked_finalists"] = relinked_map
+            save_cp()
+
+        stage["status"] = "done"
+        save_cp()
+
+    verified_finalists: list[lq.ShortlistFinalist] = []
+    for entry in shortlist_entries:
+        rec = stage.get("relinked_finalists", {}).get(entry["candidate_id"], {})
+        if rec.get("passed") and rec.get("shortlist_finalist") is not None:
+            verified_finalists.append(_deserialize_finalist(rec["shortlist_finalist"]))
+
+    qualification = ls.relink_qualification(
+        {entry["candidate_id"]: stage.get("relinked_finalists", {}).get(entry["candidate_id"], {})
+         for entry in shortlist_entries},
+        build_audit.manifest,
+        workloads,
+        expected_finalists=len(shortlist_entries),
+    )
+    stage["qualification"] = qualification
+    save_cp()
+    if set(base_rec.playlist) <= {wl.effect for wl in workloads} and qualification["status"] != "pass":
+        print(f"Relink qualification incomplete: {qualification['reasons']}", file=out)
+        qualified_ids = set(qualification["verified_finalist_ids"]) if not qualification["roster_reasons"] else set()
+        verified_finalists = [f for f in verified_finalists if f.candidate_id in qualified_ids]
+    return verified_finalists
+
+
 def _run_pipeline_pass(
     config: PipelineConfig,
     *,
@@ -3005,11 +3157,6 @@ def _run_pipeline_pass(
                 checkpoint_path, ledger_path, message=msg,
             )
         save_cp()
-    extra_placement = {
-        sel: (int(addr), int(size))
-        for sel, (addr, size) in sl_meta["extra_placement"].items()
-    }
-    cold_selectors_for_verify = tuple(str(s) for s in sl_meta.get("cold_selectors", ()))
 
     # Stage 5: relink_finalists (checkpointed per finalist, relinks cached by base image and recipe)
     stage_inputs_unchanged(
@@ -3017,131 +3164,20 @@ def _run_pipeline_pass(
         lc.digest({"search": checkpoint["stages"]["search"].get("key"), "compiler": config.compiler}),
     )
     st5 = checkpoint["stages"]["relink_finalists"]
-    if st5.get("status") != "done":
-        st5["status"] = "in_progress"
-        st5["total_finalists"] = len(shortlist_entries)
-        relinked_map: dict[str, dict[str, Any]] = dict(st5.get("relinked_finalists", {}))
-        st5["relinked_finalists"] = relinked_map
-        save_cp()
-        relink_code = lc.code_digest(RELINK_CODE)
-        relinker_id = "hook" if active_hooks.relink_fn is not None else "pio"
-
-        for entry in shortlist_entries:
-            cand_id = str(entry["candidate_id"])
-            recipe = _load_json(Path(entry["recipe_path"]))
-            rkey = cache.key(
-                "relink",
-                {
-                    "elf": base_rec.elf_sha256,
-                    "map": base_rec.map_sha256,
-                    "manifest": base_rec.manifest_sha256,
-                    "recipe": recipe,
-                    "compiler": config.compiler,
-                    "relinker": relinker_id,
-                    "code": relink_code,
-                },
-            )
-            existing_rec = relinked_map.get(cand_id)
-            if (
-                isinstance(existing_rec, Mapping)
-                and existing_rec.get("completed")
-                and existing_rec.get("relink_key") == rkey
-            ):
-                continue
-
-            predicted_placement = {
-                str(sel): (int(span[0]), int(span[1]))
-                for sel, span in dict(entry.get("predicted_placement", {})).items()
-            }
-            cached_relink = cache.get("relink", rkey)
-            if cached_relink is not None:
-                art = _restore_relink(
-                    cache.entry_dir("relink", rkey), cached_relink, cand_id, build_audit, state_dir
-                )
-            else:
-                if active_hooks.relink_fn is not None:
-                    art = active_hooks.relink_fn(cand_id, recipe, build_audit, state_dir)
-                else:
-                    art = _default_relink_finalist(
-                        cand_id, recipe, build_audit, state_dir, config.compiler, config.repo_root
-                    )
-                if art.hot_layout_passed and art.memory_gates_passed and art.numerical_gates_passed:
-                    image_files = (
-                        {"image": art.image_dir}
-                        if art.image_dir is not None and (art.image_dir / "firmware.hex").is_file()
-                        else {}
-                    )
-                    cache.put(
-                        "relink",
-                        rkey,
-                        {
-                            "finalist_image": art.finalist_image.to_dict(),
-                            "finalist_manifest": art.finalist_manifest,
-                            "has_image": bool(image_files),
-                        },
-                        files=image_files,
-                    )
-
-            ver = ls.verify_relinked_finalist(
-                candidate_id=cand_id,
-                reference_image=build_audit.image_record,
-                reference_manifest=build_audit.manifest,
-                finalist_image=art.finalist_image,
-                finalist_manifest=art.finalist_manifest,
-                proposed_recipe=recipe,
-                predicted_placement=predicted_placement,
-                workloads=workloads,
-                model=model,
-                cold_selectors=() if recipe["schema"] == 2 else cold_selectors_for_verify,
-                schema2_extra_placement=extra_placement if recipe["schema"] == 2 else None,
-                hot_layout_passed=art.hot_layout_passed,
-                memory_gates_passed=art.memory_gates_passed,
-                numerical_gates_passed=art.numerical_gates_passed,
-                minimum_margin_us=margin,
-                trace_cache_dir=cache.root / "compact_traces",
-                objective=config.objective,
-            )
-            reasons = list(ver.reasons)
-            if art.failure_note:
-                reasons.append(art.failure_note)
-            relinked_map[cand_id] = {
-                "completed": True,
-                "relink_key": rkey,
-                "passed": ver.passed,
-                "recomputed_floors": {wid: asdict(floor) for wid, floor in ver.recomputed_floors.items()},
-                "reasons": reasons,
-                "finalist_hex_sha256": art.finalist_image.hex_sha256,
-                "shortlist_finalist": (
-                    _serialize_finalist(ver.shortlist_finalist)
-                    if ver.shortlist_finalist is not None
-                    else None
-                ),
-            }
-            st5["relinked_finalists"] = relinked_map
-            save_cp()
-
-        st5["status"] = "done"
-        save_cp()
-
-    verified_finalists: list[lq.ShortlistFinalist] = []
-    for entry in shortlist_entries:
-        rec = st5.get("relinked_finalists", {}).get(entry["candidate_id"], {})
-        if rec.get("passed") and rec.get("shortlist_finalist") is not None:
-            verified_finalists.append(_deserialize_finalist(rec["shortlist_finalist"]))
-
-    qualification = ls.relink_qualification(
-        {entry["candidate_id"]: st5.get("relinked_finalists", {}).get(entry["candidate_id"], {})
-         for entry in shortlist_entries},
-        build_audit.manifest,
-        workloads,
-        expected_finalists=len(shortlist_entries),
+    verified_finalists = _relink_finalists(
+        config,
+        build_audit,
+        model,
+        state_dir,
+        hooks=active_hooks,
+        cache=cache,
+        stage=st5,
+        save_cp=save_cp,
+        sl_meta=sl_meta,
+        workloads=workloads,
+        margin=margin,
+        out=out,
     )
-    st5["qualification"] = qualification
-    save_cp()
-    if set(roster) <= {wl.effect for wl in workloads} and qualification["status"] != "pass":
-        print(f"Relink qualification incomplete: {qualification['reasons']}", file=out)
-        qualified_ids = set(qualification["verified_finalist_ids"]) if not qualification["roster_reasons"] else set()
-        verified_finalists = [f for f in verified_finalists if f.candidate_id in qualified_ids]
 
     # Stage 6: device_select (checkpointed per finalist/workload capture + persistent ledger)
     measurer_id = "hook" if active_hooks.measure_workload_fn is not None else "profile_one_with_predecessor"
@@ -3453,7 +3489,7 @@ def _run_pipeline_pass(
                 recommendation["relink_reasons"] = {
                     cid: record["reasons"] for cid, record in st5["relinked_finalists"].items()
                 }
-                recommendation["qualification_reasons"] = qualification["reasons"]
+                recommendation["qualification_reasons"] = st5["qualification"]["reasons"]
             else:
                 recommendation["reason"] = "no shortlist finalist survived affected-workload screening"
             _atomic_write_json(recommendation_path, recommendation)
