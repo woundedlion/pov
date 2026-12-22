@@ -2272,38 +2272,6 @@ def _score_compact_wl_worker(
     return wl_id, win_results, frozenset(conflicts), tot_lc, tot_jd, alternates
 
 
-def _combine_floors(windows: Sequence[lm.WorkloadFloor], distinct: int) -> lm.WorkloadFloor:
-    """Aggregate independent window floors and their per-access comparisons."""
-    def combine(parts: list[lm.CacheReplayComparison]) -> lm.CacheReplayComparison:
-        return lm.CacheReplayComparison(
-            policy=parts[0].policy,
-            warmed_lines=parts[0].warmed_lines,
-            accesses=sum(p.accesses for p in parts),
-            two_way_misses=sum(p.two_way_misses for p in parts),
-            fully_associative_misses=sum(p.fully_associative_misses for p in parts),
-            both_miss=sum(p.both_miss for p in parts),
-            both_hit=sum(p.both_hit for p in parts),
-            two_way_miss_fa_hit=sum(p.two_way_miss_fa_hit for p in parts),
-            two_way_hit_fa_miss=sum(p.two_way_hit_fa_miss for p in parts),
-        )
-
-    two_way = sum(w.two_way_refills for w in windows)
-    lru = sum(w.fa_lru_refills for w in windows)
-    return lm.WorkloadFloor(
-        capacity_lines=windows[0].capacity_lines,
-        accesses=sum(w.accesses for w in windows),
-        distinct_lines=distinct,
-        two_way_refills=two_way,
-        optimal_refills=sum(w.optimal_refills for w in windows),
-        fa_lru_refills=lru,
-        beats_fa_lru=two_way < lru,
-        refills_above_floor=sum(w.refills_above_floor for w in windows),
-        recoverable_us=sum(w.recoverable_us for w in windows),
-        vs_optimal=combine([w.vs_optimal for w in windows]),
-        vs_fa_lru=combine([w.vs_fa_lru for w in windows]),
-    )
-
-
 def _compact_lines(meta: CompactTraceMeta, window: CompactWindowMeta, placement: lm.Placement) -> array:
     """Expand compact byte runs to physical line numbers for Belady replay."""
     runs = _load_compact_window_runs(meta, window)
@@ -2772,7 +2740,7 @@ def _prepare_search_baseline(
                 )
                 continue
 
-        result.floors[wl.workload_id] = _combine_floors(win_floors, len(distinct_all))
+        result.floors[wl.workload_id] = lm.combine_floors(win_floors, len(distinct_all))
 
     for wl in modeled_wls:
         max_ft = [0] * lm.CACHE_SETS
@@ -4938,7 +4906,7 @@ def verify_relinked_finalist(
                     candidate_seq_refills=state.sequential_refills,
                     candidate_nonseq_refills=state.nonsequential_refills,
                 ))
-        recomputed_floors[wl.workload_id] = _combine_floors(window_floors, len(distinct))
+        recomputed_floors[wl.workload_id] = lm.combine_floors(window_floors, len(distinct))
 
         r_pred = lm.predict_workload_headroom(
             ref_deltas,

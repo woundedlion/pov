@@ -21,6 +21,7 @@ sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
 import layout_coverage as cov  # noqa: E402
+import layout_model as lm  # noqa: E402
 import layout_pipeline as lp  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
@@ -444,8 +445,8 @@ class LayoutPipelineTests(unittest.TestCase):
         assert trace is not None
         augmented = lp.replace(trace, windows=(trace.windows[0], lp.replace(trace.windows[0], frame=3)))
         placement = self.ref_state.reference_placement
-        one = lp._trace_floor(trace, placement, "round_robin", 1.0)
-        two = lp._trace_floor(augmented, placement, "round_robin", 1.0)
+        one = lm.trace_floor(trace, placement, "round_robin", 1.0)
+        two = lm.trace_floor(augmented, placement, "round_robin", 1.0)
         self.assertEqual(one["distinct_lines"], two["distinct_lines"])
         self.assertFalse(two["beats_fa_lru"])
         for comparison in ("vs_optimal", "vs_fa_lru"):

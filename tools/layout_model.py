@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 import heapq
 import math
 from typing import TYPE_CHECKING, Any
@@ -65,6 +65,7 @@ __all__ = [
     "WorkloadHeadroomPrediction",
     "check_assumption_predictions",
     "classify_trace_evidence",
+    "combine_floors",
     "compute_headroom_value",
     "compute_workload_floor",
     "control_allowance_us",
@@ -83,6 +84,7 @@ __all__ = [
     "resolve_run_lines",
     "score_ordered_workload",
     "set_of_line",
+    "trace_floor",
 ]
 
 
@@ -983,6 +985,63 @@ def compute_workload_floor(
         vs_optimal=vs_optimal,
         vs_fa_lru=vs_fa_lru,
     )
+
+
+def combine_floors(windows: Sequence[WorkloadFloor], distinct: int) -> WorkloadFloor:
+    """Aggregate independent window floors and their per-access comparisons."""
+    def combine(parts: list[CacheReplayComparison]) -> CacheReplayComparison:
+        return CacheReplayComparison(
+            policy=parts[0].policy,
+            warmed_lines=parts[0].warmed_lines,
+            accesses=sum(p.accesses for p in parts),
+            two_way_misses=sum(p.two_way_misses for p in parts),
+            fully_associative_misses=sum(p.fully_associative_misses for p in parts),
+            both_miss=sum(p.both_miss for p in parts),
+            both_hit=sum(p.both_hit for p in parts),
+            two_way_miss_fa_hit=sum(p.two_way_miss_fa_hit for p in parts),
+            two_way_hit_fa_miss=sum(p.two_way_hit_fa_miss for p in parts),
+        )
+
+    two_way = sum(w.two_way_refills for w in windows)
+    lru = sum(w.fa_lru_refills for w in windows)
+    return WorkloadFloor(
+        capacity_lines=windows[0].capacity_lines,
+        accesses=sum(w.accesses for w in windows),
+        distinct_lines=distinct,
+        two_way_refills=two_way,
+        optimal_refills=sum(w.optimal_refills for w in windows),
+        fa_lru_refills=lru,
+        beats_fa_lru=two_way < lru,
+        refills_above_floor=sum(w.refills_above_floor for w in windows),
+        recoverable_us=sum(w.recoverable_us for w in windows),
+        vs_optimal=combine([w.vs_optimal for w in windows]),
+        vs_fa_lru=combine([w.vs_fa_lru for w in windows]),
+    )
+
+
+def trace_floor(
+    trace: TraceRecord,
+    placement: Placement,
+    policy: str,
+    upper_cost: float,
+    *,
+    warmup_lines: Sequence[int] = (),
+) -> dict[str, Any]:
+    """Sum per-window Belady and two-way refill floors of `trace` under `placement`."""
+    windows = []
+    distinct: set[int] = set()
+    for win in trace.windows:
+        lines = resolve_run_lines(win.runs, placement)
+        distinct.update(lines)
+        windows.append(compute_workload_floor(
+            lines,
+            two_way_policy=policy,
+            warmup_lines=warmup_lines,
+            upper_refill_cost_us=upper_cost,
+        ))
+    if not windows:
+        raise ValueError(f"{trace.workload_id}: cannot compute a floor without traced windows")
+    return asdict(combine_floors(windows, len(distinct)))
 
 
 # ---------------------------------------------------------------------------

@@ -55,6 +55,9 @@ FLOOR_CODE: tuple[str, ...] = ("layout_model.py",)
 RELINK_CODE: tuple[str, ...] = ("teensy_hot_layout.py", "hot_layout.py", "layout_audit.py", "layout_records.py")
 CAPTURE_CODE: tuple[str, ...] = (
     "profile_one.sh",
+    "profile_sweep.sh",
+    "parse_phantasm_profile.py",
+    "parse_profile.py",
     "teensy_flash.sh",
     "qualify_phantasm.py",
     "layout_qualify.py",
@@ -365,31 +368,6 @@ def _resolve_cache(config: PipelineConfig, state_dir: Path) -> lc.StageCache:
         bypass=lc.CACHED_STAGES if config.no_cache else config.rebuild,
         max_capture_age_s=max(0.0, config.max_capture_age_days) * 86400.0,
     )
-
-
-def _trace_floor(
-    trace: lr.TraceRecord,
-    placement: lm.Placement,
-    policy: str,
-    upper_cost: float,
-    *,
-    warmup_lines: Sequence[int] = (),
-) -> dict[str, Any]:
-    """Sum per-window Belady and two-way refill floors of `trace` under `placement`."""
-    windows = []
-    distinct: set[int] = set()
-    for win in trace.windows:
-        lines = lm.resolve_run_lines(win.runs, placement)
-        distinct.update(lines)
-        windows.append(lm.compute_workload_floor(
-            lines,
-            two_way_policy=policy,
-            warmup_lines=warmup_lines,
-            upper_refill_cost_us=upper_cost,
-        ))
-    if not windows:
-        raise ValueError(f"{trace.workload_id}: cannot compute a floor without traced windows")
-    return asdict(ls._combine_floors(windows, len(distinct)))
 
 
 def _image_digest(build_audit: BuildAuditResult) -> str:
@@ -1263,7 +1241,7 @@ def _trace_effect_worker(
         "wall_seconds": round(float(cap.wall_seconds), 3),
         "render_hashes": render_hashes,
         "validated": False,
-        "floor": _trace_floor(
+        "floor": lm.trace_floor(
             cap.trace, fl.incumbent_placement(manifest), active_policy, upper_cost
         ),
     }
@@ -1771,7 +1749,7 @@ def _start_coverage(
             context = state["contexts"][wl.workload_id]
             if context.get("warm_revision") != state["revision"]:
                 placement = fl.incumbent_placement(build.manifest)
-                context["warm_floor"] = _trace_floor(
+                context["warm_floor"] = lm.trace_floor(
                     cov.read_trace(wl), placement,
                     model.active_policy, model.upper_refill_cost_us(),
                     warmup_lines=ls._physical_warmup(updated[index], placement, trace_cache_dir),
@@ -1850,7 +1828,7 @@ def _expand_coverage(
         folder.mkdir(exist_ok=True)
         target = folder / f"{lc.digest([state['identity'], wid, state['rounds']])}.json.gz"
         at.write_trace_json(target, merged.to_dict())
-        floor = _trace_floor(
+        floor = lm.trace_floor(
             merged, fl.incumbent_placement(build.manifest),
             model.active_policy, model.upper_refill_cost_us(),
         )
@@ -2115,7 +2093,7 @@ def _auto_trace_workloads(
         trace_file = traces_dir / f"{eff}.json.gz"
         shutil.copyfile(cache.entry_dir("traces", tkey) / "trace.json.gz", trace_file)
         if cached_meta.get("floor_key") != floor_key:
-            cached_meta["floor"] = _trace_floor(
+            cached_meta["floor"] = lm.trace_floor(
                 lr.TraceRecord.from_dict(at.read_trace_json(trace_file)),
                 ref_placement,
                 active_policy,
@@ -2194,7 +2172,7 @@ def _auto_trace_workloads(
             trace_file = traces_dir / f"{eff}.json.gz"
             at.write_trace_json(trace_file, trace_obj.to_dict())
 
-            fl_dict = _trace_floor(trace_obj, ref_placement, active_policy, upper_cost)
+            fl_dict = lm.trace_floor(trace_obj, ref_placement, active_policy, upper_cost)
             traced_effects[eff] = {
                 "completed": True,
                 "slot_index": slot_idx,
@@ -2929,7 +2907,7 @@ def _run_pipeline_pass(
                     recipe_status=build_audit.image_record.recipe_status,
                     target_image_sha256=build_audit.image_record.elf_sha256,
                 )
-                floors_out[wl.workload_id] = _trace_floor(
+                floors_out[wl.workload_id] = lm.trace_floor(
                     trace_for_floor,
                     ref_placement,
                     active_policy,

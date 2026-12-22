@@ -446,7 +446,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                 warmup_lines=wl.warmup_lines,
                 upper_refill_cost_us=upper_cost,
             ))
-        fl = ls._combine_floors(window_floors, len(distinct))
+        fl = lm.combine_floors(window_floors, len(distinct))
         floors_out[wl.workload_id] = {
             "two_way_refills": fl.two_way_refills,
             "optimal_refills": fl.optimal_refills,
