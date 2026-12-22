@@ -205,7 +205,7 @@ private:
   static constexpr int MIN_GROW_FRAMES = 154;
   /** @brief Consecutive sub-floor frames that count as stabilized. */
   static constexpr int STABLE_HOLD_FRAMES = 39;
-  /** @brief Fraction of the dissolve spent fading a node before conversion. */
+  /** @brief Width of the fade band in node hash space. */
   static constexpr float DISSOLVE_FADE_FRACTION = 1.0f / 16.0f;
   /**
    * @brief Mean per-node |dB| per frame below which the field counts as
@@ -576,19 +576,26 @@ private:
     return before + slab_noise.weight * (now - before);
   }
 
+  /** @brief Trailing edge of the fade band in node hash space.
+   * @param phase Dissolve progress in [0, 1].
+   * @return Threshold below which nodes are at rest. */
+  static constexpr float dissolve_frontier(float phase) {
+    return phase * (1.0f + DISSOLVE_FADE_FRACTION) - DISSOLVE_FADE_FRACTION;
+  }
+
   /**
    * @brief Remaining fraction ahead of the dissolve frontier.
    * @param i Node id.
-   * @param phase Dissolve progress in [0, 1].
+   * @param frontier Trailing edge of the fade band.
    * @return Fraction of the node's departure from rest to retain.
    */
-  HS_HOT_INLINE float dissolve_keep(int i, float phase) const {
+  HS_HOT_INLINE float dissolve_keep(int i, float frontier) const {
     const float h =
         math::hash01(static_cast<uint32_t>(i), transition.dissolve_seed);
-    if (h < phase)
+    if (h < frontier)
       return 0.0f;
-    if (h < phase + DISSOLVE_FADE_FRACTION)
-      return (h - phase) * (1.0f / DISSOLVE_FADE_FRACTION);
+    if (h < frontier + DISSOLVE_FADE_FRACTION)
+      return (h - frontier) * (1.0f / DISSOLVE_FADE_FRACTION);
     return 1.0f;
   }
 
@@ -603,14 +610,14 @@ private:
   /**
    * @brief Fades nodes approaching the dissolve frontier, then holds them at
    * rest.
-   * @param phase Dissolve progress in [0, 1]; the cleared fraction.
-   * @details The band ahead of the frontier eases A/B toward rest over
-   * DISSOLVE_FADE_FRACTION of the window. The swept set is re-cleared every
-   * frame because B is autocatalytic and otherwise refills from its neighbors.
+   * @param phase Dissolve progress in [0, 1].
+   * @details The swept set is re-cleared every frame because B is
+   * autocatalytic and otherwise refills from its neighbors.
    */
   void convert_below(float phase) {
+    const float frontier = dissolve_frontier(phase);
     for (int i = 0; i < RD_N; i++) {
-      const float keep = dissolve_keep(i, phase);
+      const float keep = dissolve_keep(i, frontier);
       if (keep < 1.0f) {
         state.A[i] = static_cast<uint16_t>(
             65535.0f - (65535.0f - state.A[i]) * keep + 0.5f);
@@ -622,12 +629,12 @@ private:
   /**
    * @brief A node's Q16 B as convert_below() leaves it.
    * @param i Node id.
-   * @param phase Dissolve progress in [0, 1].
+   * @param frontier Trailing edge of the fade band.
    * @param b The node's Q16 B before the conversion.
    * @return The converted B.
    */
-  HS_HOT_INLINE uint16_t dissolved_b(int i, float phase, uint16_t b) const {
-    const float keep = dissolve_keep(i, phase);
+  HS_HOT_INLINE uint16_t dissolved_b(int i, float frontier, uint16_t b) const {
+    const float keep = dissolve_keep(i, frontier);
     return keep < 1.0f ? fade_b(b, keep) : b;
   }
 
@@ -1477,9 +1484,11 @@ private:
     };
     if (dissolve < 0.0f)
       publish([](int, uint16_t q) HS_HOT_INLINE { return q; });
-    else
+    else {
+      const float frontier = dissolve_frontier(dissolve);
       publish([&](int i, uint16_t q)
-                  HS_HOT_INLINE { return dissolved_b(i, dissolve, q); });
+                  HS_HOT_INLINE { return dissolved_b(i, frontier, q); });
+    }
   }
 
   /** @brief Loads Q16 chemistry into the simulation fields.

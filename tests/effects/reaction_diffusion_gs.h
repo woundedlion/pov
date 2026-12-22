@@ -763,32 +763,33 @@ inline void test_gs_dissolve_frontier_fades_before_clear() {
   hs_test::reset_globals();
   GSWhiteBox::GS gs;
   gs.init();
-  constexpr float PHASE = 0.5f;
   constexpr uint32_t SEED = 0x7b31d2a5u;
-  int cleared = -1, fading = -1;
+  constexpr float WIDTH = GSWhiteBox::DISSOLVE_FADE_FRACTION;
+  for (int i = 0; i < GSWhiteBox::N; ++i)
+    GSWhiteBox::set_node(gs, i, 0, 65535);
+
+  GSWhiteBox::convert(gs, 0.0f, SEED);
   for (int i = 0; i < GSWhiteBox::N; ++i) {
-    float h = GSWhiteBox::dissolve_hash(i, SEED);
-    if (cleared < 0 && h < PHASE)
-      cleared = i;
-    float fade = (h - PHASE) / GSWhiteBox::DISSOLVE_FADE_FRACTION;
-    if (fading < 0 && fade > 0.25f && fade < 0.75f)
-      fading = i;
+    HS_EXPECT_EQ(GSWhiteBox::a_field(gs)[i], 0);
+    HS_EXPECT_EQ(GSWhiteBox::b_field(gs)[i], 65535);
   }
-  HS_EXPECT(cleared >= 0 && fading >= 0,
-            "dissolve probe did not find clear and fade nodes");
-  if (cleared < 0 || fading < 0)
-    return;
-  GSWhiteBox::set_node(gs, cleared, 0, 65535);
-  GSWhiteBox::set_node(gs, fading, 0, 65535);
-  GSWhiteBox::convert(gs, PHASE, SEED);
-  HS_EXPECT_EQ(GSWhiteBox::a_field(gs)[cleared], (uint16_t)65535);
-  HS_EXPECT_EQ(GSWhiteBox::b_field(gs)[cleared], (uint16_t)0);
-  HS_EXPECT(GSWhiteBox::a_field(gs)[fading] > 0 &&
-                GSWhiteBox::a_field(gs)[fading] < 65535,
-            "dissolve fade did not ease A toward rest");
-  HS_EXPECT(GSWhiteBox::b_field(gs)[fading] > 0 &&
-                GSWhiteBox::b_field(gs)[fading] < 65535,
-            "dissolve fade cleared B without an intermediate value");
+
+  GSWhiteBox::convert(gs, 0.5f, SEED);
+  int fading = 0;
+  for (int i = 0; i < GSWhiteBox::N; ++i) {
+    const float h = GSWhiteBox::dissolve_hash(i, SEED);
+    const float keep = std::clamp(0.5f + (h - 0.5f) / WIDTH, 0.0f, 1.0f);
+    fading += keep > 0.0f && keep < 1.0f;
+    HS_EXPECT_NEAR(GSWhiteBox::a_field(gs)[i], 65535.0f * (1.0f - keep), 1.0f);
+    HS_EXPECT_NEAR(GSWhiteBox::b_field(gs)[i], 65535.0f * keep, 1.0f);
+  }
+  HS_EXPECT_GT(fading, 0);
+
+  GSWhiteBox::convert(gs, 1.0f, SEED);
+  for (int i = 0; i < GSWhiteBox::N; ++i) {
+    HS_EXPECT_EQ(GSWhiteBox::a_field(gs)[i], 65535);
+    HS_EXPECT_EQ(GSWhiteBox::b_field(gs)[i], 0);
+  }
 }
 
 /**
@@ -948,25 +949,31 @@ inline void test_gs_preset_pause_does_not_hold_lifecycle() {
   for (int frame = 0; frame < TO_DISSOLVE; ++frame)
     GSWhiteBox::advance_transition(gs, 0.0f);
   HS_EXPECT_EQ(GSWhiteBox::dissolve_frame(gs), 0);
+  constexpr int LEAD_IN = static_cast<int>(GSWhiteBox::DISSOLVE_FADE_FRACTION *
+                                           GSWhiteBox::DISSOLVE_FRAMES);
+  for (int frame = 0; frame < LEAD_IN; ++frame)
+    GSWhiteBox::advance_transition(gs, 0.0f);
   constexpr uint32_t DISSOLVE_SEED = 12345;
   GSWhiteBox::convert(gs, 0.0f, DISSOLVE_SEED);
   for (int i = 0; i < GSWhiteBox::N; ++i)
     GSWhiteBox::set_node(gs, i, 32768, 16384);
-  for (int frame = 1; frame <= 4; ++frame) {
+  for (int frame = LEAD_IN + 1; frame <= LEAD_IN + 4; ++frame) {
     gs.draw_frame();
     gs.advance_display();
     HS_EXPECT_EQ(GSWhiteBox::dissolve_frame(gs), frame);
     const float phase = static_cast<float>(frame) / GSWhiteBox::DISSOLVE_FRAMES;
+    const float frontier =
+        phase - (1.0f - phase) * GSWhiteBox::DISSOLVE_FADE_FRACTION;
     int cleared = 0;
     for (int i = 0; i < GSWhiteBox::N; ++i)
-      if (GSWhiteBox::dissolve_hash(i, DISSOLVE_SEED) < phase) {
+      if (GSWhiteBox::dissolve_hash(i, DISSOLVE_SEED) < frontier) {
         HS_EXPECT_EQ(GSWhiteBox::a_field(gs)[i], 65535);
         HS_EXPECT_EQ(GSWhiteBox::b_field(gs)[i], 0);
         ++cleared;
       }
     HS_EXPECT_GT(cleared, 0);
   }
-  for (int frame = 4; frame < GSWhiteBox::DISSOLVE_FRAMES; ++frame)
+  for (int frame = LEAD_IN + 4; frame < GSWhiteBox::DISSOLVE_FRAMES; ++frame)
     GSWhiteBox::advance_transition(gs, 0.0f);
   HS_EXPECT_TRUE(GSWhiteBox::reseed_pending(gs));
   gs.draw_frame();
