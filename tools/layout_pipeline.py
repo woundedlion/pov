@@ -557,26 +557,24 @@ def _restore_baseline_boards(
     """Best-effort restore of the approved baseline image onto boards after trials."""
     if not (build_audit.image_dir / "firmware.hex").is_file():
         return
+    command = (
+        "set -euo pipefail; "
+        "source tools/device_lock.sh; "
+        "source tools/teensy_flash.sh; "
+        "trap hs_device_release EXIT; "
+        "hs_device_acquire restore_baseline phantasm 300; "
+        f'hs_teensy_flash "{build_audit.image_dir.as_posix()}"'
+    )
     for port in ports:
-        env = os.environ.copy()
-        env["HS_TEENSY_PORT"] = str(port)
-        subprocess.run(
-            [
-                "bash",
-                "-lc",
-                (
-                    "set -euo pipefail; "
-                    "source tools/device_lock.sh; "
-                    "source tools/teensy_flash.sh; "
-                    "trap hs_device_release EXIT; "
-                    "hs_device_acquire restore_baseline phantasm 300; "
-                    f'hs_teensy_flash "{build_audit.image_dir.as_posix()}"'
-                ),
-            ],
-            cwd=str(repo_root),
-            env=env,
-            check=False,
-        )
+        env = dict(os.environ, HS_TEENSY_PORT=str(port), HS_UPLOAD_BACKEND="headless")
+        try:
+            result = subprocess.run(["bash", "-lc", command], cwd=str(repo_root), env=env, check=False)
+            result.check_returncode()
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(
+                f"warning: baseline restore failed on {port} ({exc}); board may still hold a candidate image",
+                file=sys.stderr,
+            )
 
 
 def _collect_object_digests(

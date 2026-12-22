@@ -572,6 +572,26 @@ class LayoutPipelineTests(unittest.TestCase):
             self.assertIn("finalist failed hot-layout gate", reasons)
             self.assertIn(failure, reasons)
 
+    def test_restore_warns_per_failed_port_and_continues_headless(self) -> None:
+        hooks, _ = self._build_hooks()
+        build = hooks.build_and_audit_fn(self._full_config(self.tmp), self.tmp)
+        build.image_dir.mkdir()
+        (build.image_dir / "firmware.hex").touch()
+        errors = io.StringIO()
+        results = [subprocess.CompletedProcess([], 1), OSError("spawn failed"), subprocess.CompletedProcess([], 0)]
+        with (
+            mock.patch.dict(lp.os.environ, HS_UPLOAD_BACKEND="vendor"),
+            mock.patch.object(lp.subprocess, "run", side_effect=results) as run,
+            mock.patch.object(sys, "stderr", errors),
+        ):
+            lp._restore_baseline_boards(build, ("COM3", "COM4", "COM5"), self.tmp)
+        envs = [call.kwargs["env"] for call in run.call_args_list]
+        self.assertEqual([env["HS_TEENSY_PORT"] for env in envs], ["COM3", "COM4", "COM5"])
+        self.assertTrue(all(env["HS_UPLOAD_BACKEND"] == "headless" for env in envs))
+        self.assertIn("COM3", errors.getvalue())
+        self.assertIn("COM4", errors.getvalue())
+        self.assertNotIn("COM5", errors.getvalue())
+
     def test_no_gain_target_skips_finalist_measurement(self) -> None:
         hooks, counts = self._build_hooks()
         cfg = self._full_config(self.tmp / "opt" / "no_gain")
