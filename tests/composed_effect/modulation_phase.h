@@ -1210,6 +1210,21 @@ inline void test_baked_cube_column_phase() {
   auto unbaked = FrameInterval(from, to).at(0.5f);
   unbaked.resources.template get<"modulate1">().previous_modulation = nullptr;
   HS_EXPECT_FALSE(Provider::prepare(unbaked).ready);
+
+  Modulation::Resources<> visible;
+  const auto &lazy =
+      Modulation::prepare_visible(visible, config, Modulation::init(config));
+  HS_EXPECT_TRUE(lazy.evaluate == Modulation::sample_partial_noise);
+  auto partial = FrameInterval(from, to).at(0.5f);
+  auto &layer = partial.resources.template get<"modulate1">();
+  layer.previous_modulation = &lazy;
+  HS_EXPECT_FALSE(Provider::prepare(partial).ready);
+  layer.modulation = &lazy;
+  const auto prepared = Provider::prepare(partial);
+  HS_EXPECT_FALSE(prepared.ready);
+  HS_EXPECT_TRUE(prepared.cube_current == nullptr);
+  layer.previous_modulation = &previous.prepared;
+  HS_EXPECT_FALSE(Provider::prepare(partial).ready);
 }
 
 } // namespace hs_test::composed_effect_tests

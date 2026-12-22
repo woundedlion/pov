@@ -1361,6 +1361,8 @@ private:
     requires CUBE_PHASE
   {
     if (!resource.modulation || !resource.previous_modulation ||
+        resource.previous_modulation->evaluate != Modulation::sample_cube ||
+        resource.modulation->evaluate != Modulation::sample_cube ||
         !resource.previous_modulation->cube.active ||
         !resource.modulation->cube.active)
       return;
