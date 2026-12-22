@@ -2397,8 +2397,10 @@ private:
       constexpr uint8_t K_START =
           static_cast<uint8_t>(BranchEventKind::FORK_START);
       constexpr uint8_t K_END = static_cast<uint8_t>(BranchEventKind::FORK_END);
-      if (after_cursor(r_start, K_START, r) &&
-          better_than_best(r_start, K_START, r)) {
+      const bool start_pending = after_cursor(r_start, K_START, r);
+      if (!start_pending && (rh.gen_and_flags & BRANCH_RUN_COUNTED) == 0u)
+        continue;
+      if (start_pending && better_than_best(r_start, K_START, r)) {
         best_time = r_start;
         best_kind = K_START;
         best_run = r;
