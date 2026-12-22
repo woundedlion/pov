@@ -830,6 +830,34 @@ def compact_trace_paths(
     return cache_dir / f"{stem}.meta.json", cache_dir / f"{stem}.runs.bin"
 
 
+def _compact_meta_from_dict(meta: Mapping[str, Any], runs_path: Path) -> CompactTraceMeta:
+    return CompactTraceMeta(
+        workload_id=str(meta["workload_id"]),
+        evidence_level=str(meta["evidence_level"]),
+        trace_source=str(meta["trace_source"]),
+        device_validated=bool(meta["device_validated"]),
+        has_device_observation=bool(meta["has_device_observation"]),
+        control_flow_matched=bool(meta["control_flow_matched"]),
+        render_output_matched=bool(meta["render_output_matched"]),
+        simulator_self_check_only=bool(meta["simulator_self_check_only"]),
+        unknowns=tuple(str(u) for u in meta.get("unknowns", ())),
+        selectors=tuple(str(s) for s in meta.get("selectors", ())),
+        windows=tuple(
+            CompactWindowMeta(
+                frame=int(w["frame"]),
+                anchor_us=float(w["anchor_us"]) if w.get("anchor_us") is not None else None,
+                byte_offset=int(w["byte_offset"]),
+                n_runs=int(w["n_runs"]),
+            )
+            for w in meta.get("windows", ())
+        ),
+        edges=tuple(
+            (str(e[0]), str(e[1]), float(e[2])) for e in meta.get("edges", ())
+        ),
+        runs_bin_path=runs_path,
+    )
+
+
 def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
     """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`."""
     st = trace_path.stat()
@@ -843,31 +871,7 @@ def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta
             and meta.get("source_size") == st.st_size
             and meta.get("source_mtime_ns") == st.st_mtime_ns
         ):
-            return CompactTraceMeta(
-                workload_id=str(meta["workload_id"]),
-                evidence_level=str(meta["evidence_level"]),
-                trace_source=str(meta["trace_source"]),
-                device_validated=bool(meta["device_validated"]),
-                has_device_observation=bool(meta["has_device_observation"]),
-                control_flow_matched=bool(meta["control_flow_matched"]),
-                render_output_matched=bool(meta["render_output_matched"]),
-                simulator_self_check_only=bool(meta["simulator_self_check_only"]),
-                unknowns=tuple(str(u) for u in meta.get("unknowns", ())),
-                selectors=tuple(str(s) for s in meta.get("selectors", ())),
-                windows=tuple(
-                    CompactWindowMeta(
-                        frame=int(w["frame"]),
-                        anchor_us=float(w["anchor_us"]) if w.get("anchor_us") is not None else None,
-                        byte_offset=int(w["byte_offset"]),
-                        n_runs=int(w["n_runs"]),
-                    )
-                    for w in meta.get("windows", ())
-                ),
-                edges=tuple(
-                    (str(e[0]), str(e[1]), float(e[2])) for e in meta.get("edges", ())
-                ),
-                runs_bin_path=runs_path,
-            )
+            return _compact_meta_from_dict(meta, runs_path)
 
     raw = at.read_trace_json(trace_path)
     sel_to_id: dict[str, int] = {}
@@ -959,29 +963,7 @@ def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta
     del raw
     gc.collect()
 
-    return CompactTraceMeta(
-        workload_id=meta_payload["workload_id"],
-        evidence_level=meta_payload["evidence_level"],
-        trace_source=meta_payload["trace_source"],
-        device_validated=meta_payload["device_validated"],
-        has_device_observation=meta_payload["has_device_observation"],
-        control_flow_matched=meta_payload["control_flow_matched"],
-        render_output_matched=meta_payload["render_output_matched"],
-        simulator_self_check_only=meta_payload["simulator_self_check_only"],
-        unknowns=tuple(meta_payload["unknowns"]),
-        selectors=tuple(selectors),
-        windows=tuple(
-            CompactWindowMeta(
-                frame=w["frame"],
-                anchor_us=w["anchor_us"],
-                byte_offset=w["byte_offset"],
-                n_runs=w["n_runs"],
-            )
-            for w in win_metas
-        ),
-        edges=tuple((e[0], e[1], e[2]) for e in edges_list),
-        runs_bin_path=runs_path,
-    )
+    return _compact_meta_from_dict(meta_payload, runs_path)
 
 
 def _load_compact_window_runs(meta: CompactTraceMeta, win: CompactWindowMeta) -> array:
@@ -1834,7 +1816,6 @@ def propose_neighbor_moves(
         for span in span_list:
             m = len(span.keys)
             for rel_start in range(m):
-                acc_size = 0
                 for rel_end in range(rel_start + 2, min(m, rel_start + 14) + 1):
                     donor_slot: IntervalSlot = (
                         span.zone,
@@ -3560,7 +3541,6 @@ def run_seeded_local_search(
         cand: EvaluatedSearchCandidate,
         reopen_all: bool,
     ) -> frozenset[SectionKey]:
-        # Prefer actually executed trace selectors so we focus on real runtime code.
         exec_sels = baseline.trace_selectors_by_wl.get(target_id, frozenset())
         sels = (
             set(exec_sels)
@@ -3570,42 +3550,27 @@ def run_seeded_local_search(
         expanded = set(sels)
         for s in sels:
             expanded.update(dependencies.shared_line_neighbors.get(s, ()))
+        movable = frozenset(
+            key for s in expanded
+            if (key := ref_state.key_by_selector.get(s)) is not None
+            and (allow_gated or key not in ref_state.gated)
+        )
         if reopen_all:
-            return frozenset(
-                ref_state.key_by_selector[s]
-                for s in expanded
-                if s in ref_state.key_by_selector
-                and (allow_gated or ref_state.key_by_selector[s] not in ref_state.gated)
-            )
+            return movable
         conflicting_sets: set[int] = set(cand.conflicting_sets_by_workload.get(target_id, ()))
         if not conflicting_sets:
             for (w_id, _), st in cand.frame_replays.items():
                 if w_id == target_id:
-                    for set_idx, rf in enumerate(st.refills_by_set):
-                        if rf > st.first_touches_by_set[set_idx] or st.first_touches_by_set[set_idx] > lm.CACHE_WAYS:
-                            conflicting_sets.add(set_idx)
+                    conflicting_sets.update(_conflicting_sets_from_replay(st))
         if not conflicting_sets:
-            return frozenset(
-                ref_state.key_by_selector[s]
-                for s in expanded
-                if s in ref_state.key_by_selector
-                and (allow_gated or ref_state.key_by_selector[s] not in ref_state.gated)
-            )
+            return movable
         focused: set[SectionKey] = set()
-        for s in expanded:
-            key = ref_state.key_by_selector.get(s)
-            if key is None or (not allow_gated and key in ref_state.gated):
-                continue
-            addr, size = cand.resolved.placement[s]
+        for key in movable:
+            addr, size = cand.resolved.placement[ref_state.selector_by_key[key]]
             lines = lm.instruction_flash_lines(addr, size)
             if any((line % lm.CACHE_SETS) in conflicting_sets for line in lines):
                 focused.add(key)
-        return frozenset(focused) if focused else frozenset(
-            ref_state.key_by_selector[s]
-            for s in expanded
-            if s in ref_state.key_by_selector
-            and (allow_gated or ref_state.key_by_selector[s] not in ref_state.gated)
-        )
+        return frozenset(focused) if focused else movable
 
     used_cand_ids: set[str] = {"reference", *(c.candidate_id for c in evaluated_by_canon.values())}
     used_cand_ids.update(journal.proposals)
