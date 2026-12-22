@@ -12,7 +12,7 @@ from time import perf_counter
 from typing import TYPE_CHECKING
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, MAX_LINES_PER_SET
-from layout_model import QUALIFICATION_LIMIT_US, compute_headroom_value
+from layout_model import QUALIFICATION_LIMIT_US, objective_statistics
 
 if TYPE_CHECKING:
     from layout_search import ReferenceState
@@ -125,10 +125,7 @@ class _Evaluator:
         peaks = self.peaks(controls)
         slack = sum(max(0, peak - limits[name]) for name, peak in controls.items())
         headrooms = [QUALIFICATION_LIMIT_US - peak for peak in peaks.values()]
-        minimum = min(headrooms, default=QUALIFICATION_LIMIT_US)
-        if objective == "headroom_value":
-            return -slack, compute_headroom_value(headrooms), minimum
-        return -slack, minimum, sum(sorted(headrooms)[:3])
+        return -slack, *objective_statistics(headrooms, objective)
 
     def pressure(self):
         """Weight peak-window conflict costs by inverse workload headroom."""

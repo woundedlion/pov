@@ -186,9 +186,7 @@ def _priority(pair, limit):
 def _rank(peaks, limits, objective):
     slack = sum(max(0, max(pair) - limits[wid]) for wid, pair in peaks.items())
     headrooms = [lm.QUALIFICATION_LIMIT_US - pair[0] for pair in peaks.values()]
-    if objective == "headroom_value":
-        return -slack, lm.compute_headroom_value(headrooms), min(headrooms)
-    return -slack, min(headrooms), sum(sorted(headrooms)[:3])
+    return -slack, *lm.objective_statistics(headrooms, objective)
 
 
 def _joint_move(moves, users, results, limits, objective):

@@ -76,6 +76,7 @@ __all__ = [
     "incremental_replay_two_way",
     "instruction_flash_lines",
     "line_of",
+    "objective_statistics",
     "peak_indices",
     "placement_from_manifest",
     "predict_workload_headroom",
@@ -1529,6 +1530,14 @@ def _headroom_value_term(headroom_us: float) -> float:
 def compute_headroom_value(headrooms_us: Sequence[float]) -> float:
     """Return total concave headroom value sum_i V(h_i) across modeled workloads."""
     return sum(_headroom_value_term(float(h)) for h in headrooms_us)
+
+
+def objective_statistics(headrooms_us: Sequence[float], objective: str) -> tuple[float, float]:
+    """Return the primary score and tie-breaker for proposals over a fixed workload set."""
+    minimum = min(headrooms_us, default=QUALIFICATION_LIMIT_US)
+    if objective == "headroom_value":
+        return compute_headroom_value(headrooms_us), minimum
+    return minimum, sum(sorted(headrooms_us)[:3])
 
 
 def _check_control_allowances(
