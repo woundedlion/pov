@@ -483,28 +483,27 @@ struct Mesh {
    * @tparam Stored Capture storage.
    * @tparam MeshT Mesh type.
    * @param motion Vertex captures bound for at least the mesh's vertices.
-   * @param carry Whether each vertex's previous end capture is its start.
    * @param mesh Frame-end source vertices.
    * @param geometry Vertex evaluator and path bounds.
    * @param poses World poses by column time, or null without world stages.
    * @param callback_bound Source displacement bound, radians; zero holds the
    *        vertices still.
    * @param world_bound World-stage rotation bound, radians.
-   * @details Without carry a moving vertex's start is evaluated. Its
+   * @details A moving vertex's start is evaluated. Its
    * interpolant is the chord when the chord's error bound, projected at the
    * vertex's least distance from the polar axis, stays within
    * GeometryCallback::capture_error, and otherwise the parabola through its middle
    * position. */
   template <int W, typename Stored, typename MeshT>
   HS_HOT_FLASH_MEMBER static void
-  capture_vertices(Spacetime::Worldlines<Stored> &motion, bool carry,
-                   const MeshT &mesh, const GeometryCallback &geometry,
+  capture_vertices(Spacetime::Worldlines<Stored> &motion, const MeshT &mesh,
+                   const GeometryCallback &geometry,
                    const Spacetime::PoseTable *poses, float callback_bound,
                    float world_bound) {
     const size_t count = mesh.vertices.size();
     const bool moving = geometry.evaluate && callback_bound > 0.0f;
     const bool per_vertex = static_cast<bool>(geometry.vertex_path);
-    if (moving && !carry) {
+    if (moving) {
       motion.begin_frame(count, false);
       for (size_t i = 0; i < count; ++i) {
         Spacetime::count_geometry<
@@ -767,7 +766,7 @@ struct Mesh {
       Spacetime::Worldlines<> motion;
       motion.bind(scratch_arena_b, mesh.vertices.size());
       const Spacetime::PoseTable *poses = setup.poses;
-      capture_vertices<W>(motion, false, mesh, geometry, poses, callback_bound,
+      capture_vertices<W>(motion, mesh, geometry, poses, callback_bound,
                           setup.sweep);
       ScratchScope edge_storage(scratch_arena_a);
       Fragments points;
