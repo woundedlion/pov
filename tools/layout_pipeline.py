@@ -11,6 +11,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field, fields, replace
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -1121,7 +1122,11 @@ def _default_measure_workload(
 
     captures_dir = state_dir / "captures"
     captures_dir.mkdir(parents=True, exist_ok=True)
-    log_path = captures_dir / f"{finalist.candidate_id}_{workload.effect}_s{workload.slot_index}.log"
+    label = re.sub(r"[^A-Za-z0-9_-]", "_", workload.workload_id)[:48]
+    log_path = captures_dir / (
+        f"{finalist.candidate_id}_{workload.effect}_s{workload.slot_index}"
+        f"_seg{workload.segment}_{label}_{lc.digest(workload.workload_id)[:12]}.log"
+    )
     run_log = log_path.with_suffix(".run.log")
 
     hex_sha = lc.file_digest(image_dir / "firmware.hex")
