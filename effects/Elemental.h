@@ -556,6 +556,10 @@ private:
                                          strength * std::get<3>(p).velocity(v));
     const auto direction = Pattern::SphereDirection::admit(v);
     const auto &src = std::get<4>(p);
+#if defined(__clang__)
+    // Clang fast-math rounds the unit-frequency shortcut differently.
+    const float sample = Pattern::SphereNoise::sample(direction, src);
+#else
     const auto q =
         Pattern::SphereNoise::shift_coordinate(direction.value(), src);
     const auto raw =
@@ -565,6 +569,7 @@ private:
     const float val = hs::clamp(raw, -1.f, 1.f);
     const float sample =
         val * (1.f + src.contrast) / (1.f + src.contrast * fabsf(val));
+#endif
     const Pullback::FieldSample field{hs::clamp(0.5f * (1 + sample), 0.f, 1.f),
                                       1.f, v, 0.f};
     const auto &pal = std::get<5>(p);
