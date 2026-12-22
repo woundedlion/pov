@@ -1930,29 +1930,16 @@ def _import_unicorn() -> tuple[Any, Any]:
 
 def read_elf_symbols(elf_bytes: bytes) -> dict[str, tuple[int, int]]:
     """Read defined ELF32 symbol table entries as `{name: (address, size)}`."""
-    if len(elf_bytes) < 52 or elf_bytes[:4] != b"\x7fELF":
-        raise TraceCaptureError("input is not an ELF32 binary")
-    shoff = struct.unpack_from("<I", elf_bytes, 32)[0]
-    shentsize, shnum = struct.unpack_from("<HH", elf_bytes, 46)
-    if shoff == 0 or shnum == 0 or shoff + shnum * shentsize > len(elf_bytes):
-        raise TraceCaptureError("ELF32 has no valid section header table")
-
-    headers = [
-        struct.unpack_from("<IIIIIIIIII", elf_bytes, shoff + idx * shentsize)
-        for idx in range(shnum)
-    ]
+    sections = read_sections(elf_bytes)
     symbols: dict[str, tuple[int, int]] = {}
-    for hdr in headers:
-        sh_type, _flags, _addr, sh_offset, sh_size, sh_link, _info, _align, sh_entsize = hdr[1:]
-        if sh_type != SHT_SYMTAB or sh_entsize < 16 or sh_link >= len(headers):
+    for section in sections:
+        if section.kind != SHT_SYMTAB or section.entsize < 16 or section.link >= len(sections):
             continue
-        str_off = headers[sh_link][4]
-        str_size = headers[sh_link][5]
-        strtab = elf_bytes[str_off : str_off + str_size]
-        count = sh_size // sh_entsize
-        for idx in range(count):
+        strings = sections[section.link]
+        strtab = elf_bytes[strings.offset : strings.offset + strings.size]
+        for idx in range(section.size // section.entsize):
             st_name, st_value, st_size, _st_info, _st_other, st_shndx = struct.unpack_from(
-                "<IIIBBH", elf_bytes, sh_offset + idx * sh_entsize
+                "<IIIBBH", elf_bytes, section.offset + idx * section.entsize
             )
             if st_shndx == 0 or st_name == 0 or st_name >= len(strtab):
                 continue
