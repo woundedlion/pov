@@ -1098,6 +1098,10 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         roster=roster,
         capture_ledger=ledger,
         regression_report=reg_report,
+        segment_captures={
+            int(segment): _parse_hardware_runs(paths, roster)
+            for segment, paths in dict(spec.get("segment_logs", {})).items()
+        },
         current_source_tree=str(spec["current_source_tree"]),
         current_source_commit=str(spec["current_source_commit"]),
         current_baseline_hex_sha256=str(spec["current_baseline_hex_sha256"]),

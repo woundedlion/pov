@@ -1035,11 +1035,11 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
-    def _write_log(self, name: str, hex_sha: str, draw0: int, draw1: int, serial: str = "SER-1") -> Path:
+    def _write_log(self, name: str, hex_sha: str, draw0: int, draw1: int, *, segment: int = 0) -> Path:
         path = self.root / name
         code = "a" * 40
         payload = (
-            "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n"
+            f"profile selected index=0 segment={segment} role=standalone rows=2 rpm=480\n"
             "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
             f"ft {draw0} 2\n"
             "build idx=1 build=40 window=50 budget=100 margin=50 us\n"
@@ -1055,7 +1055,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         )
         path.with_suffix(".run.log").write_text(
             f"Phantasm firmware {hex_sha} from {code}\n"
-            f"device: COM3 serial={serial} location=usb\n"
+            "device: COM3 serial=SER-1 location=usb\n"
             f"firmware: firmware.hex sha256={hex_sha}\n"
             f"{payload}"
             f"profile_capture: wrote {path.name} ({len(payload.splitlines())} lines)\n",
@@ -1400,9 +1400,16 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(fl_cli.main(recommend), 0)
         self.assertTrue(json.loads(rec_out.read_text(encoding="utf-8"))["recommend"])
 
-        reused = json.loads(rec_spec.read_text(encoding="utf-8"))
-        reused["regression"]["candidate_logs"] = [str(sel_log)]
-        rec_spec.write_text(json.dumps(reused), encoding="utf-8")
+        challenge_spec = json.loads(rec_spec.read_text(encoding="utf-8"))
+        challenge_spec["challenge"]["required_segments"] = [0, 1]
+        seg_log = self._write_log("segment1.log", winner_sha, 53_500, 51_800, segment=1)
+        challenge_spec["segment_logs"] = {"1": [str(seg_log)]}
+        rec_spec.write_text(json.dumps(challenge_spec), encoding="utf-8")
+        self.assertEqual(fl_cli.main(recommend), 0)
+        self.assertEqual(json.loads(rec_out.read_text(encoding="utf-8"))["verified_segments"], [0, 1])
+
+        challenge_spec["regression"]["candidate_logs"] = [str(sel_log)]
+        rec_spec.write_text(json.dumps(challenge_spec), encoding="utf-8")
         with redirect_stderr(io.StringIO()) as stderr:
             self.assertEqual(fl_cli.main(recommend), 2)
         self.assertIn("reused or copied tuning/prior capture", stderr.getvalue())

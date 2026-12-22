@@ -1571,6 +1571,10 @@ workloads, enforce three-control interval allowances (`reference`,
 distinct from tuning logs. `falsify` compares ranking strategies on held-out
 cases (`tools/layout_model.py`).
 
+For `recommend`, `evidence_dir` supplies the segment 0 sweep. For each nonzero
+segment in `challenge.required_segments`, supply fresh capture logs in the
+top-level `segment_logs` map, e.g. `"segment_logs": {"1": ["segment1.log"]}`.
+
 The `bench` environment runs the stationary colour diagnostic. `just bench` builds
 and uploads it under the per-board device lock; set `HS_TEENSY_PORT=COMn` to
 select a board when several are attached. It is a diagnostic image without a
