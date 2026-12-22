@@ -13,6 +13,7 @@ import {
   reportsIn,
   validateReport,
 } from './check_profiles.mjs';
+import { checkProfilerBundle } from './shipping_profiles.mjs';
 import { loadPhantasmEffectRoster } from './effect_roster.mjs';
 
 
@@ -289,7 +290,7 @@ test('checkProfiles accepts current reports without retired archives', async t =
 test('checkProfiles validates cross-roster and index contracts', async t => {
   assert.deepEqual((await checkProfiles()).errors, []);
   const reports = await reportsIn(PROFILES_DIR, 'shipping', []);
-  const first = reports[0];
+  const first = reports.find(report => !report.variant);
   const supplement = reports.find(report => report.variant);
   const canonical = reports.find(report =>
     report.key === supplement.key && !report.variant);
@@ -365,6 +366,17 @@ test('checkProfiles validates cross-roster and index contracts', async t => {
       await writeFile(path, text.replace(/\(Δ [+-]/, sign =>
         sign.endsWith('+') ? '(Δ -' : '(Δ +'));
     }, 'main profile index full-image measurements differ from CSV'],
+    ['shipping peak differs from the full sweep', async root => {
+      const path = join(root, 'shipping', 'README.md');
+      const text = await readFile(path, 'utf8');
+      await writeFile(path, text.replace(/\(Δ [+-]/, '(Δ 999'));
+    }, 'shipping index full-image measurements differ from CSV'],
+    ['effect page differs from the full sweep', async root => {
+      const { file } = reports.find(report => report.variant === 'full_image');
+      const path = join(root, 'shipping', file);
+      const text = await readFile(path, 'utf8');
+      await writeFile(path, text.replace(/on frame \d+/, 'on frame 999999'));
+    }, 'shipping/' + reports.find(report => report.variant === 'full_image').file + ' differs'],
     ['main count', async root => {
       const path = join(root, 'README.md');
       const text = await readFile(path, 'utf8');
@@ -443,4 +455,21 @@ test('only named legacy captures may lack timestamp metadata; their date format 
   const newer = link.replace('2026-09-25', '2026-09-26');
   checkIndexCells(index.replaceAll(link, newer), newer, report, 'current', errors);
   assert.ok(errors.some(error => error.includes('no capture timestamp metadata')));
+});
+
+test('Daydream Profiler matches the published firmware, comparison and live frames', () => {
+  const entries = ['Example,COM4,2,3,3,-1,2,-1,4,0,2,0,2,-2'.split(',')];
+  const report = 'HEX SHA-256 `abc`';
+  const row = {
+    effect: 'Example', port: 'COM4', peak_us: 2000, frame: 3, setup_us: 4000,
+    frames: 2, p99_us: 2000, spills: 0, trace: [1000, 2000],
+    prior: { frame: 2, peak_us: 3000, p99_us: 3000, spills: 0 },
+  };
+  const bundle = { current: { image: { hex: 'abc' }, frames: 2 }, effects: [row] };
+  checkProfilerBundle(bundle, entries, report);
+  assert.throws(() => checkProfilerBundle(bundle, entries, 'old'), /firmware/);
+  for (const patch of [{ trace: [] }, { peak_us: 999 }, { prior: null }, { port: 'COM3' }]) {
+    const stale = { ...bundle, effects: [{ ...row, ...patch }] };
+    assert.throws(() => checkProfilerBundle(stale, entries, report), /CSV for Example/);
+  }
 });

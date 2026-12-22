@@ -2241,6 +2241,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── check_screenshots.test.mjs Node unit test for the roster/gallery partition and offset table
 │   ├── check_profiles.mjs      Validates indexed timing reports against their rosters and document contract (CI)
 │   ├── check_profiles.test.mjs Node regression tests for timing report structure and set discovery
+│   ├── shipping_profiles.mjs   Builds both shipping tables and effect reports and checks the Daydream Profiler data
 │   ├── run_tests.mjs           `npm test`: runs the .test.mjs suite and rejects empty cases/files
 │   ├── module_roster.mjs       Checks first-party module loads and reasoned exemptions
 │   ├── run_tests.test.mjs      Node regression test for the empty-case rejection

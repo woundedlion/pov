@@ -1,6 +1,7 @@
-// Validates archive structure and roster coverage; capture freshness is not checked.
+// Checks the archive against the published full-image sweep and shipping roster.
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { checkProfilerBundle, shippingViews, syncShipping } from './shipping_profiles.mjs';
 import { isMain } from './exit.mjs';
 import {
   loadEffectRoster,
@@ -296,9 +297,12 @@ function checkCount(text, pattern, expected, subject, errors) {
     errors.push(`${subject} states ${match[1]}, roster has ${expected}`);
 }
 
-async function fullImageTable(index, profilesDir, roster, errors) {
+async function fullImageTable(index, profilesDir, roster, errors, { sync, daydream } = {}) {
   const capture = /\]\((phantasm-full-image-(\d{4}-\d{2}-\d{2})(?:-[0-9a-f]{7,40})?\.csv)\)/.exec(index);
-  if (!capture) return '';
+  if (!capture) {
+    errors.push('main profile index is missing the full-image timing CSV link');
+    return '';
+  }
   const [, file, date] = capture;
   const table = index.split(/\r?\n\r?\n/).find(block =>
     block.startsWith('| Effect | Dominant scope | Ship peak steady ms |'));
@@ -322,24 +326,36 @@ async function fullImageTable(index, profilesDir, roster, errors) {
     errors.push('main profile index and full-image CSV must cover the complete roster');
     return table;
   }
-  let previous = Infinity;
-  for (const [i, entry] of entries.entries()) {
-    const [effect, board, peak, , , delta, , , build, spills, draws] = entry;
-    if (!(Number(peak) <= previous)) errors.push('full-image peaks must be sorted in descending order');
-    previous = Number(peak);
-    const cells = rows[i].split('|').slice(1, -1).map(cell => cell.trim());
-    const color = Number(spills) ? '🔴' : '🟢';
-    const spill = (100 * Number(spills) / Number(draws)).toFixed(2);
-    if (!cells[0]?.startsWith(`[${effect}](shipping/profile_${effect.toLowerCase()}_`) ||
-        cells[2] !== `${color} ${peak} (Δ ${delta})` || cells[3] !== build ||
-        cells[5] !== `${color} ${spills}/${draws} (${spill}%)` || cells[9] !== board ||
-        cells[11]?.split('<br>')[0] !== `ship ${date}`)
-      errors.push(`main profile index full-image measurements differ from CSV for ${effect}`);
+  if (entries.some((row, i) => i && Number(row[2]) > Number(entries[i - 1][2])))
+    errors.push('full-image peaks must be sorted in descending order');
+  if (errors.length) return table;
+  try {
+    const views = await shippingViews(profilesDir, index, table, file, date, entries);
+    if (sync) {
+      await syncShipping(profilesDir, views);
+      return table;
+    }
+    if (daydream) {
+      const data = await readFile(join(daydream, 'tools', 'profiler.json'), 'utf8');
+      const report = await readFile(join(profilesDir, file.replace(/\.csv$/, '.md')), 'utf8');
+      checkProfilerBundle(JSON.parse(data), entries, report);
+    }
+    if (views.main !== index)
+      errors.push('main profile index full-image measurements differ from CSV');
+    const shipping = join(profilesDir, 'shipping');
+    if (views.shipping !== await readFile(join(shipping, 'README.md'), 'utf8'))
+      errors.push('shipping index full-image measurements differ from CSV');
+    for (const [name, body] of views.pages) {
+      if (body !== await readFile(join(shipping, name), 'utf8'))
+        errors.push(`shipping/${name} differs from full-image CSV`);
+    }
+  } catch (error) {
+    errors.push(error.message);
   }
   return table;
 }
 
-export async function checkProfiles(profilesDir = PROFILES_DIR) {
+export async function checkProfiles(profilesDir = PROFILES_DIR, daydream) {
   const errors = [];
   const [effectRoster, phantasmRoster, directories, index] = await Promise.all([
     loadEffectRoster(),
@@ -348,7 +364,7 @@ export async function checkProfiles(profilesDir = PROFILES_DIR) {
     readFile(join(profilesDir, 'README.md'), 'utf8'),
   ]);
   await checkProfileLinks(profilesDir, errors);
-  const fullImage = await fullImageTable(index, profilesDir, phantasmRoster, errors);
+  const fullImage = await fullImageTable(index, profilesDir, phantasmRoster, errors, { daydream });
   const standaloneIndex = fullImage ? index.replace(fullImage, '') : index;
   const effectKeys = new Set(effectRoster.map(name => name.toLowerCase()));
   const phantasmKeys = new Set(phantasmRoster.map(name => name.toLowerCase()));
@@ -429,14 +445,25 @@ export async function checkProfiles(profilesDir = PROFILES_DIR) {
 }
 
 async function main() {
-  const result = await checkProfiles();
+  if (process.argv.includes('--sync')) {
+    const errors = [];
+    const index = await readFile(join(PROFILES_DIR, 'README.md'), 'utf8');
+    await fullImageTable(index, PROFILES_DIR, await loadPhantasmEffectRoster(), errors, { sync: true });
+    if (errors.length) throw new Error(errors.join('\n'));
+  }
+  const flag = process.argv.indexOf('--daydream');
+  const daydream = flag < 0 ? undefined : process.argv[flag + 1];
+  if (flag >= 0 && (!daydream || daydream.startsWith('--')))
+    throw new Error('--daydream requires a checkout path');
+  const result = await checkProfiles(PROFILES_DIR, daydream);
   if (result.errors.length) {
     for (const error of result.errors) console.error(`::error::${error}`);
     process.exitCode = 1;
   } else {
+    if (daydream) console.log('Daydream Profiler matches the published full-image sweep.');
     console.log(
       `Profile archive structure checks all ${result.phantasmCount} Phantasm effects; `
-      + `${result.o3Count} O3 and ${result.retiredCount} retired reports are indexed. Capture freshness is not checked.`,
+      + `${result.o3Count} O3 and ${result.retiredCount} retired reports are indexed.`,
     );
   }
 }
