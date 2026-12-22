@@ -59,6 +59,7 @@ void run_effect_case_islamicstars_cases() {
   HS_RUN(run_case, test_islamicstars_presets_cover_roster);
   HS_RUN(run_case, test_islamicstars_manual_select_cuts_build);
   HS_RUN(run_case, test_islamicstars_pause_holds_shape);
+  HS_RUN(run_case, test_islamicstars_pause_mid_fade_out);
 
   HS_RUN(run_case, test_islamicstars_prepared_build);
   HS_RUN(run_case, test_islamicstars_prepared_ripples);

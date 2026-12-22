@@ -736,10 +736,12 @@ private:
     spawn_entry(*PRESETS[preset_index].params);
   }
 
-  /** @brief Advances to the next preset and spawns it. */
+  /** @brief Spawns the next preset or repeats the current one while paused. */
   HS_FLASH_MEMBER void advance_shape() {
-    const bool advanced = this->advance_preset();
-    HS_CHECK(advanced, "IslamicStars: automatic preset advance must succeed");
+    if (!anims_paused) {
+      const bool advanced = this->advance_preset();
+      HS_CHECK(advanced, "IslamicStars: automatic preset advance must succeed");
+    }
     spawn_shape();
   }
 

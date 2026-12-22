@@ -299,6 +299,10 @@ struct IslamicBuildProbe {
   static bool phase_drawn(const IslamicStars<W, H> &e, int slot) {
     return e.phase_history[slot].initialized;
   }
+  static float sprite_phase(const IS &e) {
+    return e.phase_history[e.carousel.front_index()].previous;
+  }
+  static bool holding(const IS &e) { return e.plateau_hold.held(); }
   /**
    * @brief Draws the front slot's shape at a camera held still.
    * @param e Effect whose front shape is drawn.
@@ -674,6 +678,38 @@ inline void test_islamicstars_pause_holds_shape() {
     effect.advance_display();
   }
   HS_EXPECT_EQ(effect.getPresetIndex(), (held + 1) % effect.getPresetCount());
+}
+
+/// Pausing during fade-out respawns the same preset and holds its plateau.
+inline void test_islamicstars_pause_mid_fade_out() {
+  using P = IslamicBuildProbe;
+  reset_globals();
+  P::IS effect;
+  P::set_trans_speed(effect, 8.0f);
+  P::set_burst_size(effect, 1);
+  effect.init();
+  const size_t preset = effect.getPresetIndex();
+  const int slot = P::front_slot(effect);
+  const auto draw = [&] {
+    effect.draw_frame();
+    effect.advance_display();
+  };
+  float previous = 0.0f;
+  for (int frame = 0; frame < 400; ++frame) {
+    draw();
+    if (P::sprite_phase(effect) < previous)
+      break;
+    previous = P::sprite_phase(effect);
+  }
+  HS_EXPECT_LT(P::sprite_phase(effect), previous);
+  HS_EXPECT_GT(P::sprite_phase(effect), 0.0f);
+  HS_EXPECT_EQ(P::front_slot(effect), slot);
+  effect.setAnimationsPaused(true);
+  for (int frame = 0; frame < 400 && !P::holding(effect); ++frame)
+    draw();
+  HS_EXPECT_TRUE(P::holding(effect));
+  HS_EXPECT_NE(P::front_slot(effect), slot);
+  HS_EXPECT_EQ(effect.getPresetIndex(), preset);
 }
 
 /**
