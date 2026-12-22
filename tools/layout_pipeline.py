@@ -2736,6 +2736,9 @@ def _select_on_device(
             "winner_id": selection.winner_id,
             "winner_hex_sha256": selection.winner_hex_sha256,
             "retain_incumbent": selection.retain_incumbent,
+            "budget_exhausted": selection.budget_exhausted,
+            "policy_issues": list(selection.policy_issues),
+            "trial_statuses": [trial.status for trial in selection.trials],
             "selection_report_path": str(state_dir / "selection_report.json"),
         }
     )
@@ -3482,8 +3485,17 @@ def _run_pipeline_pass(
                     cid: record["reasons"] for cid, record in st5["relinked_finalists"].items()
                 }
                 recommendation["qualification_reasons"] = st5["qualification"]["reasons"]
-            else:
+            elif st6.get("budget_exhausted"):
+                recommendation["reason"] = "device measurement budget exhausted"
+            elif "held_pending_measurement" in st6.get("trial_statuses", ()):
+                recommendation["reason"] = "shortlist finalists held pending measurement"
+            elif set(st6.get("trial_statuses", ())) == {"dropped"}:
                 recommendation["reason"] = "no shortlist finalist survived affected-workload screening"
+            elif st6.get("policy_issues"):
+                recommendation["reason"] = "selection blocked by evaluation policy"
+                recommendation["policy_issues"] = st6["policy_issues"]
+            else:
+                recommendation["reason"] = "device selection recorded no winner"
             _atomic_write_json(recommendation_path, recommendation)
             st7.update({"status": "done", "decision_status": "retain_incumbent"})
             checkpoint["status"] = "done"

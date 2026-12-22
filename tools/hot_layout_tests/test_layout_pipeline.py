@@ -609,6 +609,34 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("COM4", errors.getvalue())
         self.assertNotIn("COM5", errors.getvalue())
 
+    def test_selection_reasons_survive_the_device_checkpoint(self) -> None:
+        for status, reason in (
+            ("budget_exhausted", "budget"),
+            ("held_pending_measurement", "pending measurement"),
+            ("dropped", "screening"),
+            ("qualified", "policy"),
+        ):
+            with self.subTest(status=status):
+                cfg = self._full_config(self.tmp / status / "run", no_cache=True)
+                hooks, _ = self._build_hooks()
+                if status == "budget_exhausted":
+                    cfg = replace(cfg, device_budget_minutes=0)
+                elif status == "held_pending_measurement":
+                    hooks.measure_workload_fn = lambda *_: []
+                gain = 2000 if status == "dropped" else 500
+                policy = dict(self.policy_dict, target_min_gains_us={"w_fork": gain})
+                self.policy_path.write_text(json.dumps(policy), encoding="utf-8")
+                issues = ("invalid",) if status == "qualified" else ()
+                with mock.patch.object(lq.EvaluationPolicy, "policy_issues", return_value=issues):
+                    outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+                recommendation = json.loads(outcome.recommendation_path.read_bytes())
+                self.assertEqual(recommendation["status"], "retain_incumbent")
+                self.assertIn(reason, recommendation["reason"])
+                stage = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["device_select"]
+                self.assertEqual(set(stage["trial_statuses"]), {status})
+                self.assertEqual(stage["budget_exhausted"], status == "budget_exhausted")
+                self.assertEqual(stage["policy_issues"], list(issues))
+
     def test_no_gain_target_skips_finalist_measurement(self) -> None:
         hooks, counts = self._build_hooks()
         cfg = self._full_config(self.tmp / "opt" / "no_gain")
