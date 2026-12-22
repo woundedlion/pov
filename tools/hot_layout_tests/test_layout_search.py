@@ -422,7 +422,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         )
         self.assertTrue(result.trace.device_validated)
 
-    def test_debug_monitor_cli_uses_named_itcm_ranges(self) -> None:
+    def test_debug_monitor_cli_preserves_named_itcm_ranges_and_lost_events(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             spec_path = Path(tmp) / "trace-spec.json"
             output_path = Path(tmp) / "trace.json"
@@ -431,6 +431,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 "manifest": {},
                 "segments": {"0x100": "7047"},
                 "itcm_ranges": {"helper": ["0x100", 2]},
+                "lost_events": {"dropped": 1},
                 "frames": [{"frame": 2, "pcs": [0x100]}],
                 "diagnostic_image_sha256": "2" * 64,
                 "workload_id": "ForkFest",
@@ -440,6 +441,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
             ]), 0)
             trace = lr.TraceRecord.from_dict(at.read_trace_json(output_path))
             self.assertEqual(trace.windows[0].runs[0].selector, "itcm:helper")
+            self.assertEqual(trace.lost_events.lost_ticks, 1)
 
     def test_debug_monitor_importer_decodes_shipping_pcs_and_checks_sha256(self) -> None:
         elf_blob, manifest = self._build_shipping_fixture()

@@ -357,6 +357,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             workload_id=str(spec["workload_id"]),
             symbols=tuple(spec.get("symbols", ())),
             trace_source=str(spec.get("trace_source", "debug_monitor")),
+            lost_events=lr.LostEvents.from_dict(spec.get("lost_events", {})),
             itcm_ranges=_parse_itcm_ranges(spec),
         )
         validated = at.validate_ordered_trace_against_device(
