@@ -32,7 +32,7 @@ timeout=${2:-3600}
 if [[ -n $through ]]; then
   [[ $segment == 0 && $slots == 1 && $through =~ ^([2-9]|[1-9][0-9]+)$ ]] || usage
 fi
-if [[ -n ${PLATFORMIO_BUILD_FLAGS:-} || ${HS_PROFILE_PC:-0} != 0 || ${HS_PROFILE_DEEP:-0} != 0 ]]; then
+if [[ ${HS_PROFILE_PC:-0} != 0 || ${HS_PROFILE_DEEP:-0} != 0 ]]; then
   echo 'Full-image capture uses shipping compile flags and runtime selection.' >&2
   exit 2
 fi
@@ -43,6 +43,14 @@ TREE=$(pwd -P)
 source "$TREE/tools/device_lock.sh"
 source "$TREE/tools/teensy_flash.sh"
 source "$TREE/tools/fw_cache.sh"
+if [[ -z ${HS_PROFILE_PINNED_IMAGE:-} ]]; then
+  for override in $HS_FW_CACHE_VARS $HS_FW_CACHE_EXTERNAL_DIRS HS_HOT_LAYOUT_RECIPE; do
+    if [[ -n ${!override:-} ]]; then
+      echo "Unset $override to build the shipping Phantasm image." >&2
+      exit 2
+    fi
+  done
+fi
 _hs_resolve_python
 roster=$("$_HS_LOCK_PYTHON" tools/cpp_roster.py targets/Phantasm/phantasm_playlist.def)
 index=$(awk -v effect="$effect" '$1 == effect { print NR - 1; found = 1 } END { if (!found) exit 1 }' <<< "$roster") || {

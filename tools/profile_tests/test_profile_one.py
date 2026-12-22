@@ -14,12 +14,32 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from git_test_env import isolated_env
+from teensy_size_trail import BUILD_OVERRIDES
 
 REPO = Path(__file__).resolve().parents[2]
 STANDALONE = REPO / "tools" / "profile_standalone_legacy.sh"
 
 
 class ProfileArguments(unittest.TestCase):
+    def test_shipping_build_overrides_rejected_only_for_unpinned_images(self):
+        env = isolated_env()
+        env["HS_PROFILE_TREE"] = REPO.as_posix()
+        env.pop("HS_PROFILE_PINNED_IMAGE", None)
+        for name in BUILD_OVERRIDES:
+            env.pop(name, None)
+        command = ["bash", "tools/profile_one.sh", "--dry-run", "Knotwork"]
+        for name in BUILD_OVERRIDES:
+            with self.subTest(name=name):
+                result = subprocess.run(command, cwd=REPO, capture_output=True, text=True,
+                                        env={**env, name: "override"}, timeout=20)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(name, result.stderr)
+
+        result = subprocess.run(command, cwd=REPO, capture_output=True, text=True,
+                                env=dict(env, HS_PROFILE_PINNED_IMAGE="image", PLATFORMIO_BUILD_FLAGS="-Os"),
+                                timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_dry_run_rejects_invalid_artifact_retention(self):
         for keep in ("0", "abc", "18446744073709551617"):
             with self.subTest(keep=keep):
