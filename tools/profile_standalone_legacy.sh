@@ -368,6 +368,9 @@ build_and_attest() {
   git status --porcelain >"$artifact_dir/source_status.txt"
   git diff --binary HEAD >"$artifact_dir/source.diff"
 
+  if [[ -f $OUT && -f $PROVENANCE_OUT ]] && ! grep -q '^profile provenance: ' "$OUT"; then
+    cat "$PROVENANCE_OUT" >>"$OUT"
+  fi
   {
     echo "profile provenance: version=1"
     echo "profile provenance: source_sha=$source_sha"

@@ -491,6 +491,22 @@ class ProfileOneCache(FirmwareCacheFixture):
         self.assertIn("-D HS_PROFILE_TARGET=Fx -D HS_PROFILE_WINDOW=16",
                       artifact.read_text(encoding="utf-8"))
 
+    def test_rebuild_preserves_the_existing_capture_provenance(self):
+        first = self.profile("--build-only")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        original = self.provenance()
+        log = self.repo / "build/prof/fx_ship.log"
+        log.write_bytes(b"capture\n")
+        self.commit_source("two")
+        second = self.profile("--build-only")
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        rebuilt = self.provenance()
+        lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[0], "capture")
+        for key in ("profile_elf_sha256", "artifact_profile_elf", "source_sha"):
+            self.assertNotEqual(original[key], rebuilt[key])
+            self.assertIn(f"profile provenance: {key}={original[key]}", lines)
+
     def test_dry_run_reports_misses_then_hits_and_builds_nothing(self):
         before = self.profile("--dry-run")
         self.assertEqual(before.returncode, 0, before.stderr)
