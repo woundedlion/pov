@@ -62,6 +62,23 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertTrue(any("docs/missing.md" in issue.message for issue in issues))
         self.assertTrue(any("docs/nested-missing.svg" in issue.message for issue in issues))
 
+    def test_quoted_titles_do_not_hide_missing_targets(self):
+        source = PurePosixPath("links.md")
+        for title in ('"x < y"', '"f(x"', r"'it\'s (unbalanced'", r'"a \" ( b"'):
+            with self.subTest(title=title):
+                text = f"[a](gone.md {title})\n[b](other.md) > )"
+                issues = dc.check_text(source, text, {source})
+                self.assertEqual([issue.line for issue in issues], [1, 2])
+                self.assertIn("missing repo-relative link target 'gone.md'", issues[0].message)
+                self.assertIn("missing repo-relative link target 'other.md'", issues[1].message)
+                entries = {source, PurePosixPath("gone.md"), PurePosixPath("other.md")}
+                self.assertEqual(dc.check_text(source, text, entries), [])
+
+    def test_angle_destination_ends_at_unescaped_delimiter(self):
+        text = r"""[a](  <name\>) file.md> "x < y") [b](other.md)"""
+        self.assertEqual(dc.inline_links(text, 1),
+                         ([(1, r"name\>) file.md"), (1, "other.md")], []))
+
     def test_wrapped_links_report_the_opening_line(self):
         text = ("See [the sync\nspec](docs/gone.md) and [the other\nspec][missing].\n"
                 "[outer\n![image](gone.svg)](https://example.org)\n"

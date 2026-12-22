@@ -199,23 +199,37 @@ def _find_closing_bracket(text: str, start: int) -> int:
     return -1
 
 
+def _find_unescaped(text: str, marker: str, start: int) -> int:
+    index = text.find(marker, start)
+    while index != -1 and _is_escaped(text, index):
+        index = text.find(marker, index + 1)
+    return index
+
+
 def _find_closing_parenthesis(text: str, start: int) -> int:
+    first = start + 1
+    while first < len(text) and text[first].isspace():
+        first += 1
     depth = 1
-    in_angle = False
-    for index in range(start + 1, len(text)):
-        if _is_escaped(text, index):
-            continue
+    index = first
+    while index < len(text):
         char = text[index]
-        if char == "<":
-            in_angle = True
-        elif char == ">":
-            in_angle = False
-        elif not in_angle and char == "(":
+        if char == "\\":
+            index += 2
+            continue
+        if index == first and char == "<":
+            index = _find_unescaped(text, ">", index + 1)
+        elif depth == 1 and index > first and text[index - 1].isspace() and char in "\"'":
+            index = _find_unescaped(text, char, index + 1)
+        elif char == "(":
             depth += 1
-        elif not in_angle and char == ")":
+        elif char == ")":
             depth -= 1
             if depth == 0:
                 return index
+        if index == -1:
+            return -1
+        index += 1
     return -1
 
 
@@ -224,7 +238,7 @@ def link_destination(body: str) -> str | None:
     if not body:
         return ""
     if body.startswith("<"):
-        close = body.find(">", 1)
+        close = _find_unescaped(body, ">", 1)
         return None if close == -1 else body[1:close]
 
     depth = 0
