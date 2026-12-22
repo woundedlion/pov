@@ -280,7 +280,13 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         hypo = at.validate_ordered_trace_against_device(capture, None)
         self.assertEqual(hypo.status, "hypothetical")
         self.assertFalse(hypo.trace.device_validated)
-        self.assertEqual(lr.effective_ordered_validation(hypo.trace), "hypothetical")
+        self.assertEqual(
+            lm.classify_trace_evidence(
+                hypo.trace.evidence_level, trace_source=hypo.trace.trace_source,
+                validated=lm.trace_device_validated(hypo.trace),
+            ),
+            "unvalidated_ordered",
+        )
 
         # Simulator self-check never counts as device validation.
         self_chk = at.validate_ordered_trace_against_device(

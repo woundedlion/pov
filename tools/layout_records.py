@@ -598,21 +598,6 @@ class TraceRecord:
         )
 
 
-def effective_ordered_validation(trace: TraceRecord) -> str:
-    """Classify an ordered trace as `'validated'`, `'hypothetical'` or `'divergent'`."""
-    if not trace.control_flow_matched or not trace.render_output_matched:
-        return "divergent"
-    if (
-        trace.evidence_level == "ordered"
-        and trace.trace_source in SHIPPING_ORDERED_SOURCES
-        and trace.device_validated
-        and trace.has_device_observation
-        and not trace.simulator_self_check_only
-    ):
-        return "validated"
-    return "hypothetical"
-
-
 class TraceTransferError(ValueError):
     """Raised when a diagnostic trace cannot be mapped safely to a target layout."""
 
@@ -641,24 +626,6 @@ class TransferredTrace:
         object.__setattr__(self, "shipping_addresses", dict(self.shipping_addresses))
         object.__setattr__(self, "diagnostic_addresses", dict(self.diagnostic_addresses))
         object.__setattr__(self, "unknowns", _str_tuple(self.unknowns, "unknowns"))
-
-    def shipping_lines(self, span: InstructionSpan) -> tuple[int, ...]:
-        if span.selector.startswith("itcm:"):
-            return ()
-        address = self.shipping_addresses[(span.selector, span.offset)]
-        return flash_lines_for_span(address, span.size)
-
-    def shipping_run_lines(self, run: ByteRun) -> tuple[int, ...]:
-        if run.selector.startswith("itcm:"):
-            return ()
-        address = self.shipping_addresses[(run.selector, run.offset)]
-        return run.placed_flash_lines(address - run.offset)
-
-    def distinct_flash_lines(self, spans: Iterable[InstructionSpan]) -> tuple[int, ...]:
-        lines: set[int] = set()
-        for span in spans:
-            lines.update(self.shipping_lines(span))
-        return tuple(sorted(lines))
 
     def to_dict(self) -> dict[str, Any]:
         return {

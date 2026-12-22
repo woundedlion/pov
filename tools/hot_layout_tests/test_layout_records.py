@@ -10,6 +10,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_model as lm
 import layout_records as lr
 
 
@@ -223,7 +224,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         for hw in (0xE800, 0xEB00, 0xF000, 0xF7FF, 0xF800, 0xFFFF):
             self.assertEqual(lr.thumb_instruction_size(hw), 4)
 
-    def test_four_byte_thumb_instruction_at_byte_30_crosses_two_lines_and_merges_shared_line(self):
+    def test_four_byte_thumb_instruction_at_byte_30_shares_second_line_with_leaf(self):
         diag, targ = _sample_manifests()
         # step placed at 0x60002000 (line 0x3000100); offset 30..34 straddles into 0x3000101.
         # leaf placed at 0x60002020 (line 0x3000101); shares line 0x3000101 with step's tail.
@@ -259,13 +260,12 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         )
         transferred = lr.transfer_trace(trace, diag, targ, target_image_sha256="targ_sha")
         base_line = 0x60002000 // 32
-        self.assertEqual(transferred.shipping_lines(span_cross), (base_line, base_line + 1))
-        self.assertEqual(transferred.shipping_lines(span_shared), (base_line + 1,))
-        self.assertEqual(transferred.shipping_lines(span_itcm), ())
-        self.assertEqual(
-            transferred.distinct_flash_lines((span_cross, span_shared, span_itcm)),
-            (base_line, base_line + 1),
-        )
+        addresses = transferred.shipping_addresses
+        cross = addresses[span_cross.selector, span_cross.offset]
+        shared = addresses[span_shared.selector, span_shared.offset]
+        self.assertEqual(lr.flash_lines_for_span(cross, span_cross.size), (base_line, base_line + 1))
+        self.assertEqual(lr.flash_lines_for_span(shared, span_shared.size), (base_line + 1,))
+        self.assertEqual(addresses[span_itcm.selector, span_itcm.offset], span_itcm.diagnostic_address)
 
     def test_simulator_self_check_cannot_claim_device_validation(self):
         base = dict(
@@ -291,14 +291,14 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
                            render_output_matched=False)
 
         hypo = lr.TraceRecord(**base, has_device_observation=False)
-        self.assertEqual(lr.effective_ordered_validation(hypo), "hypothetical")
+        self.assertFalse(lm.trace_device_validated(hypo))
         sim_only = lr.TraceRecord(**base, has_device_observation=True,
                                   simulator_self_check_only=True)
-        self.assertEqual(lr.effective_ordered_validation(sim_only), "hypothetical")
+        self.assertFalse(lm.trace_device_validated(sim_only))
         divergent = lr.TraceRecord(**base, has_device_observation=True, render_output_matched=False)
-        self.assertEqual(lr.effective_ordered_validation(divergent), "divergent")
+        self.assertFalse(lm.trace_device_validated(divergent))
         valid = lr.TraceRecord(**base, device_validated=True, has_device_observation=True)
-        self.assertEqual(lr.effective_ordered_validation(valid), "validated")
+        self.assertTrue(lm.trace_device_validated(valid))
 
     def test_transfer_trace_maps_shipping_addresses_separately_and_collects_unknowns(self):
         diag, targ = _sample_manifests()
@@ -546,7 +546,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             self.assertEqual(trace.offered_evidence_level, "ordered")
             self.assertFalse(trace.device_validated)
             self.assertIn("non_shipping_trace_downgraded_to_sampled", trace.unknowns)
-            self.assertEqual(lr.effective_ordered_validation(trace), "hypothetical")
+            self.assertFalse(lm.trace_device_validated(trace))
             reloaded = lr.TraceRecord.from_dict(json.loads(json.dumps(trace.to_dict())))
             self.assertEqual(reloaded, trace)
 
@@ -569,7 +569,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             )
             self.assertEqual(valid.evidence_level, "ordered")
             self.assertIsNone(valid.offered_evidence_level)
-            self.assertEqual(lr.effective_ordered_validation(valid), "validated")
+            self.assertTrue(lm.trace_device_validated(valid))
 
     def test_byte_runs_compression_and_two_byte_shift_line_splitting(self):
         sel = "src/ForkFest.cpp.o||.text.hot.step"
@@ -622,9 +622,8 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         )
         self.assertEqual(lr.TraceRecord.from_dict(trace.to_dict()), trace)
         transferred = lr.transfer_trace(trace, diag, targ, target_image_sha256="targ_sha")
-        self.assertEqual(
-            transferred.shipping_run_lines(loop_run), (base_line, base_line + 1)
-        )
+        address = transferred.shipping_addresses[loop_run.selector, loop_run.offset]
+        self.assertEqual(loop_run.placed_flash_lines(address - loop_run.offset), (base_line, base_line + 1))
 
     def test_relinked_finalist_updates_veneer_position_while_rejecting_changed_callee(self):
         diag, targ = _sample_manifests()

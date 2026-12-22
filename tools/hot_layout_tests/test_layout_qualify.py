@@ -1007,7 +1007,8 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
     def test_copied_tuning_log_rejected_for_acceptance_despite_passing_limits(self) -> None:
         tuning_dir = self.write_sweep_dir("tuning", draw_a=53_000, draw_b=52_000)
         ledger = lq.CaptureLedger()
-        ledger.register_evidence_dir(tuning_dir)
+        for port in ("COM3", "COM4"):
+            ledger.register_capture(tuning_dir / f"full-sweep-{port}.log")
 
         copied_dir = self.root / "copied_acceptance"
         shutil.copytree(tuning_dir, copied_dir)
@@ -1054,7 +1055,8 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
 
         tuning_dir = self.write_sweep_dir("tuning", draw_a=53_100, draw_b=52_100)
         ledger = lq.CaptureLedger()
-        ledger.register_evidence_dir(tuning_dir)
+        for port in ("COM3", "COM4"):
+            ledger.register_capture(tuning_dir / f"full-sweep-{port}.log")
 
         fresh_dir = self.write_sweep_dir("fresh_accept", draw_a=52_900, draw_b=51_800, source_sha="4" * 40)
         challenge = self.make_challenge()
@@ -1079,7 +1081,8 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         self.assertEqual(decision.capture_source, "4" * 40)
         self.assertEqual(hashlib.sha256(recipe_path.read_bytes()).hexdigest(), recipe_hash_before)
 
-        ledger.register_evidence_dir(fresh_dir)
+        for port in ("COM3", "COM4"):
+            ledger.register_capture(fresh_dir / f"full-sweep-{port}.log")
         reused_next = lq.verify_acceptance_challenge(
             challenge,
             build_meta=self.build_meta,

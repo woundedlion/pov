@@ -1457,12 +1457,6 @@ class CaptureLedger:
         if receipt_path.is_file():
             self.receipt_sha256s.add(qualify_phantasm.digest(receipt_path))
 
-    def register_evidence_dir(self, evidence_dir: Path) -> None:
-        """Register every `full-sweep-*.log` capture in `evidence_dir`."""
-        for path in sorted(evidence_dir.glob("full-sweep-*.log")):
-            if not path.name.endswith(".run.log"):
-                self.register_capture(path)
-
     def register_run(self, run: HardwareRun) -> None:
         """Register a selection or tuning `HardwareRun` so it can never serve as acceptance evidence."""
         if run.log_path is not None:
