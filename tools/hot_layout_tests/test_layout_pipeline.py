@@ -440,6 +440,23 @@ class LayoutPipelineTests(unittest.TestCase):
         )
         return hooks, counts
 
+    def test_trace_directory_preserves_indexed_transition_and_warmup(self) -> None:
+        traces = self.tmp / "traces"
+        traces.mkdir()
+        path = traces / "w_ash.json"
+        path.write_text(json.dumps(self.workloads[1].trace.to_dict()), encoding="utf-8")
+        index = self.tmp / "traces_index.json"
+        index.write_text(json.dumps({"workloads": [{
+            "workload_id": "w_ash", "effect": "AshCloud", "trace_path": str(path),
+            "warmup_lines": [42], "warmup_frame": 2, "warmup_path": str(path),
+            "warmup_runs": [{"selector": "hot", "offset": 0, "length": 32, "repeat": 1}],
+            "calibrated": True, "is_transition": True, "allowances_us": {"*": 200},
+        }]}), encoding="utf-8")
+        self.assertEqual(lp._load_workloads_from_path(traces), lp._load_workloads_from_path(index))
+        path.unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "missing indexed trace"):
+            lp._load_workloads_from_path(traces)
+
     def test_stage3_sums_comparison_counts_across_windows(self) -> None:
         """Each window has independent compulsory refills."""
         trace = self.workloads[0].trace

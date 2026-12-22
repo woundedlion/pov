@@ -1295,40 +1295,11 @@ def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
         if index_path.is_file():
             idx_data = _load_json(index_path)
             if "workloads" in idx_data:
-                out: list[ls.SearchWorkload] = []
-                for item in idx_data["workloads"]:
-                    tpath = Path(item["trace_path"])
-                    if not tpath.is_file():
-                        raise FileNotFoundError(f"missing indexed trace: {tpath}")
-                    raw_allow = item.get("allowances_us")
-                    if isinstance(raw_allow, Mapping) and set(raw_allow) == {"*"}:
-                        raw_allow = float(raw_allow["*"])
-                    out.append(
-                        ls.SearchWorkload(
-                            workload_id=str(item["workload_id"]),
-                            effect=str(item["effect"]),
-                            trace=None,
-                            trace_path=tpath,
-                            anchor_peak_us=(
-                                float(item["anchor_peak_us"])
-                                if item.get("anchor_peak_us") is not None
-                                else None
-                            ),
-                            untraced_anchor_peak_us=(
-                                float(item["untraced_anchor_peak_us"])
-                                if item.get("untraced_anchor_peak_us") is not None
-                                else None
-                            ),
-                            allowances_us=raw_allow,
-                            control_peaks_us={
-                                str(k): float(v)
-                                for k, v in dict(item.get("control_peaks_us", {})).items()
-                            },
-                            predecessor=str(item.get("predecessor", "boot")),
-                        )
-                    )
-                if out:
-                    return out
+                indexed = fl._parse_search_workloads(idx_data["workloads"])
+                for workload in indexed:
+                    if workload.trace_path is not None and not workload.trace_path.is_file():
+                        raise FileNotFoundError(f"missing indexed trace: {workload.trace_path}")
+                return indexed
 
         workloads: list[ls.SearchWorkload] = []
         seen_paths = sorted(
