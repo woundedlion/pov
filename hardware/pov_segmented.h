@@ -311,21 +311,8 @@ public:
             },
             [&] { delete cur; },
             [&] {
-              // Per-effect RNG seed from the synchronized effect index (spec §2).
-              HS_CHECK(effect_index >= 0 && effect_index < R,
-                       "sync published an out-of-roster effect index");
-              hs::seed_effect_stream(
-                  stable_effect_seeds
-                      ? (*stable_effect_seeds)[effect_index]
-                      : hs::epoch_seed(static_cast<uint32_t>(effect_index)));
-              Effect *effect = factories[effect_index]();
-              validate_show_effect(effect);
-              effect->set_presentation_interval(
-                  pov::segment_presentation_interval(1, RPM));
-              pov::prime_segment_frame(
-                  *effect, pov::segment_clip(segment, true, S, N, CANVAS_W),
-                  prepare_segment_clip);
-              return effect;
+              return build_show_effect(effect_index, factories,
+                                       stable_effect_seeds);
             },
             [&](auto publish) {
               const uint32_t primask = hs::save_disable_interrupts();
@@ -445,16 +432,8 @@ public:
         continue;
       }
 
-      hs::seed_effect_stream(stable_effect_seeds
-                                 ? (*stable_effect_seeds)[slot]
-                                 : hs::epoch_seed(static_cast<uint32_t>(slot)));
-      Effect *cur = factories[slot]();
-      validate_show_effect(cur);
-      cur->set_presentation_interval(
-          pov::segment_presentation_interval(1, RPM));
-      pov::prime_segment_frame(*cur,
-                               pov::segment_clip(segment, true, S, N, CANVAS_W),
-                               prepare_segment_clip);
+      Effect *cur = build_show_effect(static_cast<int32_t>(slot), factories,
+                                      stable_effect_seeds);
 
       for (uint32_t frame = 2; frame <= max_frame; ++frame) {
         cur->advance_display();
@@ -481,6 +460,33 @@ public:
 #endif
 
 private:
+  /** @brief Constructs a seeded playlist entry and primes its first frame.
+   * @tparam R Roster length.
+   * @param effect_index Playlist index.
+   * @param factories Playlist constructors.
+   * @param stable_effect_seeds Per-entry seeds, or null for index seeding.
+   * @return The initialized effect, owned by the caller.
+   */
+  template <int R>
+  HS_FLASH_MEMBER static Effect *
+  build_show_effect(int32_t effect_index, const EffectFactory (&factories)[R],
+                    const uint64_t (*stable_effect_seeds)[R]) {
+    HS_CHECK(effect_index >= 0 && effect_index < R,
+             "sync published an out-of-roster effect index");
+    hs::seed_effect_stream(
+        stable_effect_seeds
+            ? (*stable_effect_seeds)[effect_index]
+            : hs::epoch_seed(static_cast<uint32_t>(effect_index)));
+    Effect *effect = factories[effect_index]();
+    validate_show_effect(effect);
+    effect->set_presentation_interval(
+        pov::segment_presentation_interval(1, RPM));
+    pov::prime_segment_frame(*effect,
+                             pov::segment_clip(segment, true, S, N, CANVAS_W),
+                             prepare_segment_clip);
+    return effect;
+  }
+
   /** @brief Checks the segmented driver's effect geometry contract.
    * @param effect Constructed effect.
    */

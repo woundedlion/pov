@@ -2166,9 +2166,8 @@ class UnicornPhantasmTracer:
         self._sym_seeds, _ = self._must_find(
             "HS_PHANTASM_EFFECT_SEEDS", contains=("HS_PHANTASM_EFFECT_SEEDS",)
         )
-        self._sym_build_lambda, _ = self._must_find(
-            "run_show effect builder lambda",
-            contains=("POVSegmented", "run_show", "UlvE1_clEv"),
+        self._sym_build_show_effect, _ = self._must_find(
+            "build_show_effect", contains=("POVSegmented", "build_show_effect")
         )
         self._sym_buffer_a, buf_a_size = self._must_find(
             "Effect::buffer_a", exact=("_ZN6Effect8buffer_aE",)
@@ -2336,7 +2335,7 @@ class UnicornPhantasmTracer:
         if hasattr(arm, "UC_ARM_REG_CPSR"):
             # Clear NZCV flags while preserving Thumb mode bit (T=0x20).
             self._uc.reg_write(arm.UC_ARM_REG_CPSR, 0x30)
-        self._uc.reg_write(arm.UC_ARM_REG_SP, (self._estack - 64) & ~7)
+        self._uc.reg_write(arm.UC_ARM_REG_SP, self._estack & ~7)
         self._sim_us = 0
         self._sync_sim_clocks()
 
@@ -2440,18 +2439,6 @@ class UnicornPhantasmTracer:
 
         self._restore_snapshot()
 
-        # Lay out the 3-word closure struct for run_show::{lambda()#3}::operator()()
-        # in scratch DTCM right above the reset stack pointer.
-        scratch = (self._estack - 48) & ~7
-        idx_addr = scratch
-        seeds_ptr_addr = scratch + 4
-        closure_addr = scratch + 8
-        self._write_u32(idx_addr, slot_idx)
-        self._write_u32(seeds_ptr_addr, self._sym_seeds)
-        self._write_u32(closure_addr, idx_addr)
-        self._write_u32(closure_addr + 4, seeds_ptr_addr)
-        self._write_u32(closure_addr + 8, self._sym_factories)
-
         flash_lo = _FLASH_BASE
         flash_hi = self._flash_end
         windows: list[lr.FrameTraceWindow] = []
@@ -2488,7 +2475,9 @@ class UnicornPhantasmTracer:
             frame_records.append(rec)
             return ret
 
-        cur_ptr = self._call(self._sym_build_lambda, r0=closure_addr)
+        cur_ptr = self._call(
+            self._sym_build_show_effect, r0=slot_idx, r1=self._sym_factories, r2=self._sym_seeds
+        )
         warmup_count += 1
 
         if cur_ptr == 0:
