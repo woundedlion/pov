@@ -3,6 +3,7 @@
 """Frame joins, cache invalidation, learning gates and portfolio accounting."""
 
 from array import array
+import hashlib
 import os
 from pathlib import Path
 import sys
@@ -312,7 +313,7 @@ class CampaignTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "firmware.hex").write_bytes(b"candidate")
-            digest = portfolio.hashlib.sha256(b"candidate").hexdigest()
+            digest = hashlib.sha256(b"candidate").hexdigest()
             measured = dict(self.after, hex=digest)
             with patch.object(portfolio.flash, "_load_json",
                               side_effect=lambda p: image if p.name == "manifest.json"

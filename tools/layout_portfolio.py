@@ -3,13 +3,13 @@
 """Cost-aware move allocation, multi-effect replay and composition for layout_campaign."""
 
 from collections import Counter, defaultdict
-import hashlib
 import math
 import random
 
 import flash_layout as flash
 import layout_active as active
 import layout_audit as audit
+import layout_cache as lc
 import layout_evolution as evolution
 import layout_features as features
 import layout_learning as learning
@@ -489,8 +489,7 @@ def _checked_recipe(ref, spec, incumbent, trial, resolved=None):
 
 def _component(directory, captures, incumbent, controls, users, *, require_gain=True):
     """Bind an experimental recipe to the exact image whose deltas were measured."""
-    with (directory / "firmware.hex").open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    digest = lc.file_digest(directory / "firmware.hex")
     slots = [r for r in captures if r["hex"] == digest]
     if not slots:
         raise ValueError(f"{directory}: missing verified compatible timings")

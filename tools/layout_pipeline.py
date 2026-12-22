@@ -9,7 +9,6 @@ import argparse
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field, fields, replace
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -87,10 +86,6 @@ def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
             except OSError:
                 pass
         raise
-
-
-def _file_sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _default_git_state(repo_root: Path) -> tuple[str, str]:
@@ -617,7 +612,7 @@ def _collect_object_digests(
         for obj in sorted(pio_build.rglob("*.o")):
             if obj.is_file():
                 rel = obj.relative_to(pio_build).as_posix()
-                digests[rel] = _file_sha256(obj)
+                digests[rel] = lc.file_digest(obj)
         if digests:
             return digests
     return {
@@ -634,7 +629,7 @@ def _ensure_probe(config: PipelineConfig, hex_sha256: str) -> tuple[Path, Path]:
     firmware = build_dir / "firmware.hex"
     if not (
         elf.is_file() and link_map.is_file() and firmware.is_file()
-        and _file_sha256(firmware) == hex_sha256
+        and lc.file_digest(firmware) == hex_sha256
     ):
         env = {**os.environ, "HS_HOT_LAYOUT_FORCE_PROBE": "1"}
         env.pop("HS_HOT_LAYOUT_RECIPE", None)
@@ -645,7 +640,7 @@ def _ensure_probe(config: PipelineConfig, hex_sha256: str) -> tuple[Path, Path]:
         )
         if not (elf.is_file() and link_map.is_file()):
             raise hl.LayoutError(f"missing hot-layout probe ELF or map in {probe_dir}")
-        if not firmware.is_file() or _file_sha256(firmware) != hex_sha256:
+        if not firmware.is_file() or lc.file_digest(firmware) != hex_sha256:
             raise hl.LayoutError("probe build does not reproduce the incumbent HEX")
     return elf, link_map
 
@@ -675,9 +670,9 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
             "key": f"local-{tree[:12]}",
             "tree": tree,
             "commit": commit,
-            "elf_sha256": _file_sha256(image_dir / "firmware.elf"),
-            "map_sha256": _file_sha256(image_dir / "firmware.map"),
-            "hex_sha256": _file_sha256(image_dir / "firmware.hex"),
+            "elf_sha256": lc.file_digest(image_dir / "firmware.elf"),
+            "map_sha256": lc.file_digest(image_dir / "firmware.map"),
+            "hex_sha256": lc.file_digest(image_dir / "firmware.hex"),
         }
 
     manifest_src = image_dir / "manifest.json"
@@ -1003,9 +998,9 @@ def _default_relink_finalist(
         shutil.copy2(recipe_txt_src, image_out / "recipe.txt")
     recipe_status = _read_recipe_status(out_build, fallback="applied")
 
-    elf_sha = _file_sha256(image_out / "firmware.elf")
-    map_sha = _file_sha256(image_out / "firmware.map")
-    hex_sha = _file_sha256(image_out / "firmware.hex")
+    elf_sha = lc.file_digest(image_out / "firmware.elf")
+    map_sha = lc.file_digest(image_out / "firmware.map")
+    hex_sha = lc.file_digest(image_out / "firmware.hex")
     _write_candidate_fw_meta(
         image_out,
         key=f"cand-{candidate_id}-{hex_sha[:12]}",
@@ -1145,7 +1140,7 @@ def _default_measure_workload(
     log_path = captures_dir / f"{finalist.candidate_id}_{workload.effect}_s{workload.slot_index}.log"
     run_log = log_path.with_suffix(".run.log")
 
-    hex_sha = _file_sha256(image_dir / "firmware.hex")
+    hex_sha = lc.file_digest(image_dir / "firmware.hex")
     env = os.environ.copy()
     env.update(
         HS_TEENSY_PORT=port,
@@ -1155,8 +1150,8 @@ def _default_measure_workload(
         HS_PROFILE_PINNED_KEY=_read_fw_cache_key(image_dir, hex_sha),
         HS_PROFILE_PINNED_SOURCE=build_audit.image_record.source_commit,
         HS_PROFILE_EXPECTED_HEX=hex_sha,
-        HS_PROFILE_EXPECTED_ELF=_file_sha256(image_dir / "firmware.elf"),
-        HS_PROFILE_EXPECTED_MAP=_file_sha256(image_dir / "firmware.map"),
+        HS_PROFILE_EXPECTED_ELF=lc.file_digest(image_dir / "firmware.elf"),
+        HS_PROFILE_EXPECTED_MAP=lc.file_digest(image_dir / "firmware.map"),
     )
     entry_slot = lq.entry_slot_for_workload(workload, roster)
     cmd = [
@@ -1185,7 +1180,7 @@ def _default_qualify(
     """Run fresh two-board acceptance for the winning finalist + fresh paired controls."""
     if not (winner_image_dir / "firmware.hex").is_file():
         raise RuntimeError(f"missing winning finalist image at {winner_image_dir}")
-    winner_hex = _file_sha256(winner_image_dir / "firmware.hex")
+    winner_hex = lc.file_digest(winner_image_dir / "firmware.hex")
     if winner_hex != challenge.winner_hex_sha256:
         raise RuntimeError("clean qualification build changed the selected HEX")
     winner_meta = {
@@ -1193,8 +1188,8 @@ def _default_qualify(
         "commit": challenge.source_commit,
         "tree": challenge.source_tree,
         "hex_sha256": winner_hex,
-        "elf_sha256": _file_sha256(winner_image_dir / "firmware.elf"),
-        "map_sha256": _file_sha256(winner_image_dir / "firmware.map"),
+        "elf_sha256": lc.file_digest(winner_image_dir / "firmware.elf"),
+        "map_sha256": lc.file_digest(winner_image_dir / "firmware.map"),
     }
     qp.run_pair(
         evidence_dir,
