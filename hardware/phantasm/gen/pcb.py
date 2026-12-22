@@ -23,9 +23,9 @@ import sexp
 from kicad_common import (atomic_write_text, reset_uid_sequence, fmt, export_netlist,
                           kicad_cli, require_writable)
 from pcb_emit import board_text
-from pcb_footprints import (embed_components, embedded_footprint, fp_bbox, reference_bbox,
-                            reserve_terminal_wire_access, teensy_footprint,
-                            terminal_library_dir, trim_terminal_silkscreen)
+from pcb_footprints import (FOOTPRINT_SOURCE_DIR, embed_components, embedded_footprint,
+                            fp_bbox, reference_bbox, reserve_terminal_wire_access,
+                            teensy_footprint, trim_terminal_silkscreen)
 from pcb_layouts import generation_context, terminal_edge_distances
 from pcb_model import (COURTYARD_LAYERS, DRAFT_FILE, PCB_W, PCB_W_MAX, QUILTER_LENGTH,
                        TEENSY_LIBRARY_REASON, UNPLACED_FILE, UNPLACED_REASON,
@@ -127,7 +127,7 @@ def write_footprint_library(ctx, pretty, mod_path, mod_text, existing_mod_text):
     edge_distances = terminal_edge_distances(layout)
     for libid in layout.terminal_libids:
         name = libid.split(":", 1)[1] + ".kicad_mod"
-        source = os.path.join(terminal_library_dir(libid), name)
+        source = os.path.join(FOOTPRINT_SOURCE_DIR, name)
         destination = os.path.join(pretty, name)
         if not ctx.unplaced:
             if not os.path.exists(destination):
@@ -138,7 +138,7 @@ def write_footprint_library(ctx, pretty, mod_path, mod_text, existing_mod_text):
         reserve_terminal_wire_access(terminal)
         trim_terminal_silkscreen(terminal, edge_distances[libid])
         atomic_write_text(destination, sexp.dumps(terminal) + "\n")
-    model_source = os.path.join(pcb_model.HERE, "footprints", "Teensy4.0.wrl")
+    model_source = os.path.join(FOOTPRINT_SOURCE_DIR, "Teensy4.0.wrl")
     model_target = os.path.join(pretty, "Teensy4.0.wrl")
     shutil.copyfile(model_source, model_target)
     fplt = os.path.join(out, "fp-lib-table")

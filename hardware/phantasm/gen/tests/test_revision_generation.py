@@ -23,7 +23,6 @@ import fab  # noqa: E402
 import pcb  # noqa: E402
 import pcb_emit  # noqa: E402
 import pcb_footprints  # noqa: E402
-import pcb_model  # noqa: E402
 import pcb_pack  # noqa: E402
 import sexp  # noqa: E402
 import shorts  # noqa: E402
@@ -453,7 +452,7 @@ class RevisionGenerationTests(unittest.TestCase):
         cls.addClassCleanup(cls.directory.cleanup)
         cls.rev_12 = Path(cls.directory.name) / "1.2"
         cls.prototype = Path(cls.directory.name) / "1.3"
-        cls.terminal_source = (Path(pcb.terminal_library_dir(pcb_model.TERMINAL_LIBIDS[2]))
+        cls.terminal_source = (GEN / "footprints"
                                / "TerminalBlock_GCT_TBC05-04-1-G-G.kicad_mod")
         cls.terminal_before = cls.terminal_source.read_bytes()
         generate(cls.rev_12, unplaced=True, revision="1.2")

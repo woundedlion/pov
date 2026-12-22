@@ -20,7 +20,7 @@ from committed_boards import committed_board  # noqa: E402
 UNPLACED = committed_board("1.2")
 PROTOTYPE = committed_board("1.3")
 ROUTED = committed_board()
-TEENSY_LIBRARY = Path(pcb_footprints.LOCAL_FOOTPRINT_DIR) / "Teensy4.0.kicad_mod"
+TEENSY_LIBRARY = UNPLACED.parent / "phantasm.pretty" / "Teensy4.0.kicad_mod"
 
 # Chip-passive references whose library lands embed must leave untouched.
 LIBRARY_LAND_REFS = ("R1", "R2", "R_PD", "R_S", "R_MEN", "R_DE", "R_D1", "R_D2",

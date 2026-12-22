@@ -160,12 +160,11 @@ class OverwriteProtectionTests(unittest.TestCase):
 
 
 class TerminalFootprintTests(unittest.TestCase):
-    def test_teensy_model_is_available_without_the_default_project_library(self):
+    def test_teensy_model_is_copied_from_generator_sources(self):
         with tempfile.TemporaryDirectory() as directory:
             pretty = Path(directory) / "phantasm.pretty"
             ctx = pcb.generation_context("1.3", output_dir=directory)
-            with mock.patch.object(pcb_footprints, "LOCAL_FOOTPRINT_DIR", str(pretty)):
-                pcb.write_footprint_library(ctx, pretty, pretty / "Teensy4.0.kicad_mod", "", "")
+            pcb.write_footprint_library(ctx, pretty, pretty / "Teensy4.0.kicad_mod", "", "")
             source = GEN / "footprints" / "Teensy4.0.wrl"
             self.assertEqual((pretty / source.name).read_bytes(), source.read_bytes())
 
@@ -180,7 +179,7 @@ class TerminalFootprintTests(unittest.TestCase):
             (local / "custom.kicad_mod").write_text('(footprint "custom")', encoding="utf-8")
             with mock.patch.object(pcb_footprints, "_MOD_CACHE", {}), \
                     mock.patch.object(pcb_footprints, "FP_DIR", str(stock)), \
-                    mock.patch.object(pcb_footprints, "LOCAL_FOOTPRINT_DIR", str(local)):
+                    mock.patch.object(pcb_footprints, "FOOTPRINT_SOURCE_DIR", str(local)):
                 self.assertEqual(str(pcb_footprints.load_mod("Fixture:sample")[1]), "sample")
                 with mock.patch.object(pcb_footprints, "FP_DIR", str(stock / "missing")):
                     with self.assertRaisesRegex(RuntimeError, "KICAD_FOOTPRINT_DIR") as caught:

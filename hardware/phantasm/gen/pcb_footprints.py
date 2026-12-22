@@ -14,7 +14,6 @@ from pcb_model import (
     COURTYARD_LAYERS,
     HERE,
     MOUNTING_HOLE_FOOTPRINT,
-    OUT,
     PCB_W,
     TEENSY_LIBID,
     TEENSY_MODEL_PATH,
@@ -24,19 +23,11 @@ from pcb_pack import _boxes_overlap, _rot_bb, mounting_holes, mounting_reserve_r
 from revision_policy import circuit_policy
 
 
-LOCAL_FOOTPRINT_DIR = os.path.join(OUT, "phantasm.pretty")
-
-
+FOOTPRINT_SOURCE_DIR = os.path.join(HERE, "footprints")
 FP_DIR = sexp.find_kicad_data_dir("footprints", "KICAD_FOOTPRINT_DIR")
 
 
 _MOD_CACHE = {}
-
-
-def terminal_library_dir(libid):
-    if libid in TERMINAL_LIBIDS:
-        return os.path.join(HERE, "footprints")
-    return LOCAL_FOOTPRINT_DIR
 
 
 def load_mod(libid):
@@ -46,7 +37,7 @@ def load_mod(libid):
             f"KiCad stock footprint libraries not found at {FP_DIR}; set KICAD_FOOTPRINT_DIR "
             "to a share/kicad/footprints directory, or install KiCad in one "
             "of: " + ", ".join(sexp.kicad_data_dir_patterns("footprints")))
-    directory = terminal_library_dir(libid) if lib == "phantasm" else \
+    directory = FOOTPRINT_SOURCE_DIR if lib == "phantasm" else \
         os.path.join(FP_DIR, lib + ".pretty")
     key = (directory, libid)
     if key not in _MOD_CACHE:
