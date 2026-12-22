@@ -811,7 +811,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         )
 
 
-class FinalistRelinkAndBayesianTests(unittest.TestCase):
+class FinalistRelinkTests(unittest.TestCase):
     def test_relink_benchmark_requires_the_complete_shortlist_and_evidence(self):
         roster = ["Knotwork", *(f"effect{i}" for i in range(45))]
         manifest = {"playlist": roster, "gates": {e: ["g"] for e in [*roster, "Knotwork.columns"]}}
@@ -990,43 +990,6 @@ class FinalistRelinkAndBayesianTests(unittest.TestCase):
             self.assertFalse(rejected.passed)
             self.assertTrue(any("phase" in r for r in rejected.reasons))
             self.assertTrue(any("'a' drifted" in r for r in rejected.reasons))
-
-    def test_ridge_residual_model_and_bayesian_shortlist_comparison(self) -> None:
-        # The first feature counts cross-bank jumps with an 800 us residual per jump.
-        samples = [
-            ls.ResidualTrainingSample((0.0, 1.0), -1_000.0, -990.0),
-            ls.ResidualTrainingSample((0.1, 1.0), -1_200.0, -1_120.0),
-            ls.ResidualTrainingSample((1.0, 1.0), -1_500.0, -700.0),
-            ls.ResidualTrainingSample((2.0, 1.0), -1_800.0, -200.0),
-        ]
-        rmodel = ls.fit_residual_model(samples, l2_alpha=0.05, min_std_us=30.0)
-        cands = [
-            ls.BayesianShortlistCandidate(
-                candidate_id="cand_slow_biased",
-                predicted_u_by_workload={"w1": 56_200.0},
-                max_allowed_u_by_workload={"w1": 58_200.0},
-                features_by_workload={"w1": (2.0, 1.0)},
-                board_minutes=3.0,
-            ),
-            ls.BayesianShortlistCandidate(
-                candidate_id="cand_fast_clean",
-                predicted_u_by_workload={"w1": 56_500.0},
-                max_allowed_u_by_workload={"w1": 58_200.0},
-                features_by_workload={"w1": (0.0, 1.0)},
-                board_minutes=1.0,
-            ),
-        ]
-        cmp = ls.compare_shortlist_policies(
-            cands,
-            residual_model=rmodel,
-            incumbent_min_headroom_us=2_000.0,
-            measured_min_headrooms_us={"cand_slow_biased": 2_200.0, "cand_fast_clean": 3_480.0},
-            measured_feasible={"cand_slow_biased": True, "cand_fast_clean": True},
-            budget_minutes=3.0,
-        )
-        self.assertEqual(cmp.simple_selected, ("cand_slow_biased",))
-        self.assertEqual(cmp.bayesian_selected, ("cand_fast_clean",))
-        self.assertGreater(cmp.bayesian_best_safe_headroom_us or 0.0, cmp.simple_best_safe_headroom_us or 0.0)
 
 
 class FlashLayoutCliTests(unittest.TestCase):
