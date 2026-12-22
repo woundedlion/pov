@@ -576,7 +576,8 @@ class BuildBeforeDeviceClaim(unittest.TestCase):
                 'set -euo pipefail\n. "$1"\nENV=profile\n'
                 'acquire_tree_lock() { :; }\n'
                 'hs_fw_cache_build() { HS_FW_ENTRY=cache; HS_FW_IMAGE=cache; HS_FW_KEY=fixture; }\n'
-                'hs_device_acquire() { mv cache evicted; }\n'
+                'hs_tree_release() { echo release; }\n'
+                'hs_device_acquire() { echo claim; mv cache evicted; }\n'
                 'hs_teensy_flash() { cat "$1/firmware.hex"; }\n'
                 + flow
             )
@@ -584,7 +585,7 @@ class BuildBeforeDeviceClaim(unittest.TestCase):
                 ["bash", "-c", script, "upload-test", (REPO / "tools/fw_cache.sh").as_posix()],
                 cwd=directory, capture_output=True, text=True, env=isolated_env())
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout, "hex")
+            self.assertEqual(result.stdout.splitlines(), ["release", "claim", "hex"])
 
     def test_build_precedes_claim_and_upload(self):
         result = self.run_flow()

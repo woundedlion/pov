@@ -24,6 +24,7 @@ acquire_tree_lock || exit "$?"
 hs_fw_cache_build "$ENV"
 if [ -n "$HS_FW_ENTRY" ]; then
   hs_fw_stage_image "$HS_FW_ENTRY" "$ENV" "$HS_FW_KEY"
+  hs_tree_release
 fi
 hs_device_acquire upload "$ENV" 900 || exit "$?"
 hs_teensy_flash "$HS_FW_IMAGE"
