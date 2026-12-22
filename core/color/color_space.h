@@ -972,6 +972,17 @@ __attribute__((always_inline)) inline LinRGB pixel_to_linrgb(const Pixel &p) {
 }
 
 /**
+ * @brief Converts a 16-bit linear Pixel to OKLab using fast cube roots.
+ * @param p Source color in 16-bit linear space.
+ * @return The color in OKLab space.
+ */
+__attribute__((always_inline)) inline OKLab
+pixel_to_oklab_fast(const Pixel &p) {
+  const LinRGB rgb = pixel_to_linrgb(p);
+  return linear_rgb_to_oklab_fast(rgb.r, rgb.g, rgb.b);
+}
+
+/**
  * @brief Quantizes a linear-RGB [0,1] triple to a 16-bit linear Pixel.
  * @param rgb Source channels; each is clamped to [0, 1].
  * @return The triple as a 16-bit linear Pixel.
@@ -987,12 +998,10 @@ __attribute__((always_inline)) inline Pixel linrgb_to_pixel(const LinRGB &rgb) {
  * @return Gamut-mapped linear RGB color. */
 __attribute__((always_inline)) inline Pixel
 scale_oklab_chroma(const Pixel &color, float scale) {
-  LinRGB rgb = pixel_to_linrgb(color);
-  OKLab lab = linear_rgb_to_oklab_fast(rgb.r, rgb.g, rgb.b);
+  OKLab lab = pixel_to_oklab_fast(color);
   lab.a *= scale;
   lab.b *= scale;
-  oklab_to_linear_rgb_gamut(lab, rgb.r, rgb.g, rgb.b);
-  return linrgb_to_pixel(rgb);
+  return linrgb_to_pixel(oklab_to_linear_rgb_gamut(lab));
 }
 
 /**
@@ -1086,9 +1095,7 @@ struct HueRotateBase {
  * @return The precomputed base for hue_rotate(base, amount).
  */
 inline HueRotateBase make_hue_rotate_base(const Color4 &c) {
-  LinRGB rgb = pixel_to_linrgb(c.color);
-  OKLab lab = linear_rgb_to_oklab_fast(rgb.r, rgb.g, rgb.b);
-  return {lab, c};
+  return {pixel_to_oklab_fast(c.color), c};
 }
 
 /**
@@ -1195,9 +1202,7 @@ inline Color4 hue_rotate_lut_gamut(const HueRotateBase &base, float amount) {
  * @return The hue-rotated color, carrying the source alpha.
  */
 inline Color4 hue_rotate_lut_gamut(const Color4 &color, float amount) {
-  const LinRGB input = pixel_to_linrgb(color.color);
-  return hue_rotate_lut_gamut(
-      {linear_rgb_to_oklab_fast(input.r, input.g, input.b), color}, amount);
+  return hue_rotate_lut_gamut(make_hue_rotate_base(color), amount);
 }
 
 /**

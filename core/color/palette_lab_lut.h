@@ -68,11 +68,7 @@ struct PaletteLabLutBase {
     const auto rgb = time.canonical_base->palette_from->get_color(value).lerp16(
         time.canonical_base->palette_to->get_color(value),
         frac_to_q16(time.fraction));
-    const auto linear_input = pixel_to_linrgb(rgb);
-    const auto lab =
-        rotate_chroma(linear_rgb_to_oklab_fast(linear_input.r, linear_input.g,
-                                               linear_input.b),
-                      cosine, sine);
+    const auto lab = rotate_chroma(pixel_to_oklab_fast(rgb), cosine, sine);
     return oklab_to_linear_rgb_lut_gamut(lab);
   }
 
@@ -212,22 +208,19 @@ template <int ValueSteps> struct PaletteLabLutStorage : PaletteLabLutBase {
     active = a.has_value() && b.has_value() && *a == 1.0f && *b == 1.0f;
     if (!active)
       return;
-    const auto convert = [](const Pixel &rgb) HS_HOT_INLINE {
-      const LinRGB linear = pixel_to_linrgb(rgb);
-      return linear_rgb_to_oklab_fast(linear.r, linear.g, linear.b);
-    };
     for (int value = 0; value < VALUES; ++value) {
       const float coordinate = float(value) / (VALUES - 1);
       const Pixel from_value = from.get_color(coordinate);
       const Pixel to_value = to.get_color(coordinate);
-      const OKLab from_lab = convert(from_value);
+      const OKLab from_lab = pixel_to_oklab_fast(from_value);
       const OKLab to_lab =
-          from_value == to_value ? from_lab : convert(to_value);
+          from_value == to_value ? from_lab : pixel_to_oklab_fast(to_value);
       const Pixel midpoint = from_value.lerp16(to_value, frac_to_q16(0.5f));
       nodes[value] = from_lab;
       nodes[VALUES + value] = midpoint == from_value ? from_lab
-                              : midpoint == to_value ? to_lab
-                                                     : convert(midpoint);
+                              : midpoint == to_value
+                                  ? to_lab
+                                  : pixel_to_oklab_fast(midpoint);
       nodes[2 * VALUES + value] = to_lab;
     }
   }

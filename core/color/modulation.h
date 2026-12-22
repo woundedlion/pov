@@ -93,8 +93,7 @@ struct PositiveLightnessLift {
     const float lift = prepared.amount * hs::clamp(scalar, 0.0f, 1.0f);
     if (lift == 0.0f)
       return color;
-    const LinRGB input = pixel_to_linrgb(color.color);
-    OKLab lab = linear_rgb_to_oklab_fast(input.r, input.g, input.b);
+    OKLab lab = pixel_to_oklab_fast(color.color);
     lab.L += (1.0f - lab.L) * lift;
     return Color4(linrgb_to_pixel(oklab_to_linear_rgb_lut_gamut(lab)),
                   color.alpha);

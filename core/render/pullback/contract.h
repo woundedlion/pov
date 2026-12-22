@@ -515,13 +515,7 @@ HS_HOT_ITCM_MEMBER inline Pixel finish_hue_lift_pixel(const Pixel &color,
                                                       const OKLab *cached,
                                                       float lift, float hue,
                                                       float gain) {
-  OKLab lab;
-  if (cached) {
-    lab = *cached;
-  } else {
-    const auto input = pixel_to_linrgb(color);
-    lab = linear_rgb_to_oklab_fast(input.r, input.g, input.b);
-  }
+  OKLab lab = cached ? *cached : pixel_to_oklab_fast(color);
   lab.L += (1.0f - lab.L) * lift;
   auto output = hue_rotate_lut_gamut_rgb(lab, hue);
   if (gain != 1.0f)
