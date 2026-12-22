@@ -3434,7 +3434,6 @@ def _run_pipeline_pass(
     # Stage 7: qualify_and_recommend
     st7 = checkpoint["stages"]["qualify_and_recommend"]
     recommendation_path = state_dir / "recommendation.json"
-    winner_recipe_path: Path | None = None
 
     if config.dry_run:
         if st7.get("status") not in ("in_progress", "done"):
@@ -3462,6 +3461,58 @@ def _run_pipeline_pass(
             recommendation_path=recommendation_path,
         )
 
+    return _qualify_and_recommend(
+        config,
+        build_audit,
+        state_dir,
+        hooks=active_hooks,
+        cache=cache,
+        checkpoint=checkpoint,
+        checkpoint_path=checkpoint_path,
+        save_cp=save_cp,
+        policy=policy,
+        shortlist_entries=shortlist_entries,
+        verified_finalists=verified_finalists,
+        control_runs=control_runs,
+        ledger_path=ledger_path,
+        recommendation_path=recommendation_path,
+        git_fn=git_fn,
+        calibration_digests=calibration_digests,
+        eligible_boards=eligible_boards,
+        margin=margin,
+        out=out,
+    )
+
+
+def _qualify_and_recommend(
+    config: PipelineConfig,
+    build_audit: BuildAuditResult,
+    state_dir: Path,
+    *,
+    hooks: PipelineHooks,
+    cache: lc.StageCache,
+    checkpoint: dict[str, Any],
+    checkpoint_path: Path,
+    save_cp: Callable[[], None],
+    policy: lq.EvaluationPolicy,
+    shortlist_entries: Sequence[Mapping[str, Any]],
+    verified_finalists: Sequence[lq.ShortlistFinalist],
+    control_runs: Mapping[str, Sequence[lq.HardwareRun]],
+    ledger_path: Path,
+    recommendation_path: Path,
+    git_fn: Callable[[Path], tuple[str, str]],
+    calibration_digests: frozenset[str],
+    eligible_boards: frozenset[str],
+    margin: float | None,
+    out: Any,
+) -> PipelineOutcome:
+    """Qualify the selected image on fresh captures and publish the decision."""
+    st5 = checkpoint["stages"]["relink_finalists"]
+    st6 = checkpoint["stages"]["device_select"]
+    st7 = checkpoint["stages"]["qualify_and_recommend"]
+    roster = tuple(build_audit.image_record.playlist)
+    winner_recipe_path: Path | None = None
+
     if st7.get("status") != "done":
         (state_dir / "winner_recipe.json").unlink(missing_ok=True)
         st7["status"] = "in_progress"
@@ -3475,7 +3526,7 @@ def _run_pipeline_pass(
                 "recommend": False,
                 "preserve_baseline": True,
             }
-            if no_gain_target:
+            if not policy.target_min_gains_us:
                 recommendation["reason"] = "no gain target remains after applying workload floors"
             elif not shortlist_entries:
                 recommendation["reason"] = "search produced an empty shortlist"
@@ -3534,11 +3585,11 @@ def _run_pipeline_pass(
         evidence_dir.parent.mkdir(parents=True, exist_ok=True)
         save_cp()
 
-        used_real_boards_s7 = False
+        used_real_boards = False
         try:
-            if active_hooks.qualify_fn is not None:
+            if hooks.qualify_fn is not None:
                 evidence_dir.mkdir(parents=True, exist_ok=True)
-                qual_art = active_hooks.qualify_fn(
+                qual_art = hooks.qualify_fn(
                     challenge, build_audit, evidence_dir, config.ports, config.dry_run
                 )
             else:
@@ -3560,7 +3611,7 @@ def _run_pipeline_pass(
                     and clean.finalist_image.hex_sha256 == challenge.winner_hex_sha256
                 ):
                     raise RuntimeError("clean qualification build did not reproduce the selected image")
-                used_real_boards_s7 = True
+                used_real_boards = True
                 qual_art = _default_qualify(
                     challenge,
                     clean.image_dir,
@@ -3570,7 +3621,7 @@ def _run_pipeline_pass(
                     roster,
                 )
         finally:
-            if used_real_boards_s7:
+            if used_real_boards:
                 _restore_baseline_boards(build_audit, config.ports, config.repo_root)
 
         reg_report = lq.evaluate_candidate_against_controls(
@@ -3595,8 +3646,8 @@ def _run_pipeline_pass(
             calibration_digests=calibration_digests,
             eligible_boards=eligible_boards,
             minimum_margin_us=margin,
-            candidate_runs=qual_art.candidate_runs if used_real_boards_s7 else None,
-            fresh_controls=qual_art.control_runs if used_real_boards_s7 else None,
+            candidate_runs=qual_art.candidate_runs if used_real_boards else None,
+            fresh_controls=qual_art.control_runs if used_real_boards else None,
         )
         # Record acceptance captures as consumed.
         for run in qual_art.candidate_runs:
