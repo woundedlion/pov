@@ -466,8 +466,13 @@ private:
     const auto &h = std::get<8>(p);
     using Pullback::Color::modulation_active;
     const auto &pal = std::get<5>(p);
-    if (!pal.previous.palette ||
-        f.ctx.params.template get<"color">().phase_oscillation_depth != 0.f)
+    const auto &color = f.ctx.params.template get<"color">();
+    using Pullback::Color::PalettePhaseMotion;
+    const auto motion = static_cast<PalettePhaseMotion>(color.phase_motion);
+    const bool moving_offset = motion == PalettePhaseMotion::CONTINUOUS
+                                   ? color.phase_oscillation_speed != 0.f
+                                   : color.phase_oscillation_depth != 0.f;
+    if (!pal.previous.palette || moving_offset)
       return false;
     return pal.current.mapping.exact ==
                static_cast<uint8_t>(Pullback::Color::PaletteMapping::CUP) &&

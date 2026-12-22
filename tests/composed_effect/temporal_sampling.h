@@ -446,14 +446,16 @@ inline void test_elemental_circle_columns() {
   using FX = Elemental<SMALL_W, SMALL_H>;
   using Lut = math::TrigLUT<SMALL_W, SMALL_H>;
   using Pipe = FX::RenderPipeline;
-  for (int i : {0, 1, 2, 3, 4}) {
+  for (int i : {0, 1, 2, 3, 4, 5}) {
     reset_globals();
     const ScopedTemporalSampling sampling(true);
     FX effect;
     effect.init();
-    auto params = FX::preset(i % 4).params;
+    auto params = FX::preset(i < 4 ? i : 0).params;
     if (i == 4)
       params.get<"displace1">().direction = 0.2f;
+    if (i == 5)
+      params.get<"color">().phase_oscillation_speed = 0.01f;
     ComposedFrameWhiteBox::set_params(effect, params);
     draw_pinned_frame(effect, 0);
     const auto previous = ComposedFrameWhiteBox::current_frame(effect);
