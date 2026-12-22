@@ -1302,7 +1302,9 @@ class FlashLayoutCliTests(unittest.TestCase):
 
         # 5 & 6. `select` & `compare`
         ctrl_log = self._write_log("ctrl.log", "0" * 64, 56_000, 52_000)
-        sel_log = self._write_log("sel_cand.log", "b" * 64, 54_000, 52_000)
+        winner_hex = b"win-hex-bytes"
+        winner_sha = hashlib.sha256(winner_hex).hexdigest()
+        sel_log = self._write_log("sel_cand.log", winner_sha, 54_000, 52_000)
         ledger_json = self.root / "ledger.json"
         select_spec = self.root / "select_spec.json"
         select_out = self.root / "select_out.json"
@@ -1312,7 +1314,7 @@ class FlashLayoutCliTests(unittest.TestCase):
                 "roster": ["ForkFest", "AshCloud"],
                 "finalists": [{
                     "candidate_id": "cand_1",
-                    "hex_sha256": "b" * 64,
+                    "hex_sha256": winner_sha,
                     "affected_workloads": ["w_fork"],
                     "predicted_headroom_us": {"w_fork": 6_000.0},
                 }],
@@ -1356,7 +1358,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             ev_dir,
             build_meta,
             (53_500, 51_800),
-            {"hex": b"win-hex-bytes", "elf": b"win-elf", "map": b"win-map"},
+            {"hex": winner_hex, "elf": b"win-elf", "map": b"win-map"},
             serial_prefix="SER-A",
             first_build_us=55,
             next_build_us=35,
@@ -1394,11 +1396,16 @@ class FlashLayoutCliTests(unittest.TestCase):
             }),
             encoding="utf-8",
         )
-        self.assertEqual(
-            fl_cli.main(["recommend", "--input", str(rec_spec), "--output", str(rec_out), "--strict"]),
-            0,
-        )
+        recommend = ["recommend", "--input", str(rec_spec), "--output", str(rec_out), "--strict"]
+        self.assertEqual(fl_cli.main(recommend), 0)
         self.assertTrue(json.loads(rec_out.read_text(encoding="utf-8"))["recommend"])
+
+        reused = json.loads(rec_spec.read_text(encoding="utf-8"))
+        reused["regression"]["candidate_logs"] = [str(sel_log)]
+        rec_spec.write_text(json.dumps(reused), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main(recommend), 2)
+        self.assertIn("reused or copied tuning/prior capture", stderr.getvalue())
 
         # 8. `falsify`
         fals_spec = self.root / "fals_spec.json"

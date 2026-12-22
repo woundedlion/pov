@@ -1079,6 +1079,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         reg_spec = spec["regression"]
         policy = _parse_policy(reg_spec["policy"])
         cand_runs = _parse_hardware_runs(reg_spec.get("candidate_logs", ()), roster)
+        ledger.check_fresh_acceptance_logs([run.log_path for run in cand_runs])
         ctrl_runs = {
             str(ctrl): _parse_hardware_runs(paths, roster)
             for ctrl, paths in dict(reg_spec.get("control_logs", {})).items()
