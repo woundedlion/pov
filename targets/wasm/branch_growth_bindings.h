@@ -469,7 +469,6 @@ public:
       seg_end_buf.resize(static_cast<size_t>(max_segments) * 3u);
       seg_meta_buf.resize(static_cast<size_t>(max_segments) * 4u);
       seg_timing_buf.resize(static_cast<size_t>(max_segments) * 4u);
-      seg_extra_buf.resize(static_cast<size_t>(max_segments) * 2u);
     }
 
     const float sim_sec = sim->stats().sim_time_sec;
@@ -498,12 +497,7 @@ public:
           const uint8_t gen = rh.generation();
           const uint32_t life_q8 = sim->run_life_q8(*b, gen);
           const float life_sec = static_cast<float>(life_q8) * inv_q8_per_sec;
-          const float depth_norm =
-              std::min(1.0f, static_cast<float>(gen) /
-                                 static_cast<float>(std::max<uint8_t>(
-                                     1u, b->depth_norm_scale_u8)));
           const float energy = rh.energy();
-          const float root_hue = b->root_hue();
 
           bool have_prev = false;
           math::Vector prev_pos{};
@@ -564,7 +558,6 @@ public:
                   static_cast<float>(now_q8 - prev_birth_q8) * inv_q8_per_sec;
               const float birth_end_sec =
                   sim_sec - static_cast<float>(age_q8) * inv_q8_per_sec;
-              const size_t i2 = static_cast<size_t>(count) * 2u;
               const size_t i3 = static_cast<size_t>(count) * 3u;
               const size_t i4 = static_cast<size_t>(count) * 4u;
               seg_start_buf[i3] = prev_pos.x;
@@ -581,8 +574,6 @@ public:
               seg_timing_buf[i4 + 1u] = birth_end_sec;
               seg_timing_buf[i4 + 2u] = life_sec;
               seg_timing_buf[i4 + 3u] = fade_curve_id;
-              seg_extra_buf[i2] = depth_norm;
-              seg_extra_buf[i2 + 1u] = root_hue;
               ++count;
             }
             if (clipped_growing)
@@ -652,11 +643,6 @@ public:
     return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
         static_cast<size_t>(packed_segments) * 4u, seg_timing_buf.data())));
   }
-  /** @return Temporary Float32Array view with normalized depth and root hue per segment. */
-  Float32ViewValue segExtraView() const {
-    return Float32ViewValue(emscripten::val(emscripten::typed_memory_view(
-        static_cast<size_t>(packed_segments) * 2u, seg_extra_buf.data())));
-  }
   /** @return Temporary Float32Array view of packed tip XYZ unit positions.
    * A planned chain's position is its endpoint. */
   Float32ViewValue tipPosView() const {
@@ -690,7 +676,6 @@ private:
   std::vector<float> seg_end_buf;
   std::vector<float> seg_meta_buf;
   std::vector<float> seg_timing_buf;
-  std::vector<float> seg_extra_buf;
   std::vector<float> tip_pos_buf;
   uint32_t packed_segments = 0u;
   uint32_t packed_tips = 0u;
@@ -713,6 +698,5 @@ inline void bind_branch_growth() {
       .function("segEndView", &BranchGrowthSession::segEndView)
       .function("segMetaView", &BranchGrowthSession::segMetaView)
       .function("segTimingView", &BranchGrowthSession::segTimingView)
-      .function("segExtraView", &BranchGrowthSession::segExtraView)
       .function("tipPosView", &BranchGrowthSession::tipPosView);
 }
