@@ -17,7 +17,8 @@ with their alias count.
 
   python tools/pc_profile.py build/prof/shapeshifter_ship_pc.log
 
-The ELF defaults to the capture's `artifact_profile_elf` provenance line.
+The default ELF and expected SHA-256 come from the capture log or its
+sibling .provenance file.
 """
 
 import argparse
@@ -432,8 +433,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("log", help="capture log holding the pc profile dump")
-    ap.add_argument("--elf", help="firmware ELF (default: the log's "
-                    "artifact_profile_elf provenance line)")
+    ap.add_argument("--elf", help="firmware ELF (default: artifact_profile_elf "
+                    "in the log or its sibling .provenance file)")
     ap.add_argument("--nm-file", help="read `nm -S -n -C --defined-only` "
                     "output from this file instead of running nm")
     ap.add_argument("--nm", help="nm executable (default: PlatformIO's ARM "
@@ -451,9 +452,13 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     try:
-        lines = Path(args.log).read_text(encoding="utf-8",
-                                         errors="replace").splitlines()
+        log = Path(args.log)
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
         dump = parse_dump(lines)
+        sidecar = log.with_suffix(".provenance")
+        if sidecar.is_file() and (not elf_from_log(lines)
+                                  or provenance_from_log(lines, ELF_SHA_RE) is None):
+            lines.extend(sidecar.read_text(encoding="utf-8", errors="replace").splitlines())
     except (OSError, DumpError) as exc:
         print(f"pc_profile: {args.log}: {exc}", file=sys.stderr)
         return 1
@@ -479,7 +484,7 @@ def main(argv=None):
             return 1
     else:
         if not elf_available:
-            print(f"pc_profile: no firmware ELF ({elf or 'none in the log'}); "
+            print(f"pc_profile: no firmware ELF ({elf or 'none in provenance'}); "
                   "pass --elf", file=sys.stderr)
             return 1
         nm = toolchain_tool("nm", args.nm)

@@ -242,10 +242,12 @@ class Attribution(unittest.TestCase):
 
 
 class CommandLine(unittest.TestCase):
-    def run_main(self, lines, *extra):
+    def run_main(self, lines, *extra, provenance=None):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "capture.log"
             log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            if provenance is not None:
+                log.with_suffix(".provenance").write_text(provenance, encoding="utf-8")
             nm = Path(directory) / "nm.txt"
             nm.write_text(NM, encoding="utf-8")
             out, err = io.StringIO(), io.StringIO()
@@ -291,6 +293,23 @@ class CommandLine(unittest.TestCase):
                 code = pc.main([str(log), "--elf", str(elf), "--nm", str(missing_nm)])
             self.assertEqual(code, 1)
             self.assertIn("pass --nm or set HS_ARM_NM", err.getvalue())
+
+    def test_sibling_provenance_supplies_the_elf_and_checks_overrides(self):
+        with tempfile.TemporaryDirectory() as directory:
+            elf = Path(directory) / "profile.elf"
+            elf.write_bytes(b"captured firmware")
+            digest = hashlib.sha256(elf.read_bytes()).hexdigest()
+            provenance = (f"profile provenance: artifact_profile_elf={elf}\n"
+                          f"profile provenance: profile_elf_sha256={digest}\n")
+            code, out, err = self.run_main(dump_lines(), "--ranges", "0", provenance=provenance)
+            self.assertEqual(code, 0, err)
+            self.assertIn(f"elf: {elf}\n", out)
+
+            other = elf.with_name("other.elf")
+            other.write_bytes(b"another firmware")
+            code, _, err = self.run_main(dump_lines(), "--elf", str(other), provenance=provenance)
+            self.assertEqual(code, 1)
+            self.assertIn("firmware ELF digest mismatch", err)
 
     def test_explicit_elf_must_match_the_capture_digest(self):
         with tempfile.TemporaryDirectory() as directory:
