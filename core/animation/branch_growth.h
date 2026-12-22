@@ -809,10 +809,8 @@ private:
     ScratchScope sc(scratch_arena_a);
     const uint8_t live_cnt = hdr.run_count - base_drop;
     bool any_truncated = false;
-    auto *run_starts =
-        scratch_arena_a.allocate_n<size_t>(live_cnt > 0u ? live_cnt : 1u);
-    auto *run_bytes =
-        scratch_arena_a.allocate_n<size_t>(live_cnt > 0u ? live_cnt : 1u);
+    auto *run_starts = scratch_arena_a.allocate_n<size_t>(live_cnt);
+    auto *run_bytes = scratch_arena_a.allocate_n<size_t>(live_cnt);
     const size_t node_bytes =
         hdr.is_scan() ? sizeof(BranchScanNode) : sizeof(BranchPlotNode);
     size_t cur_pay = sizeof(BranchBlockHeader) +
@@ -831,8 +829,7 @@ private:
       cur_pay += r_sz;
     }
 
-    auto *keep_counts =
-        scratch_arena_a.allocate_n<uint8_t>(live_cnt > 0u ? live_cnt : 1u);
+    auto *keep_counts = scratch_arena_a.allocate_n<uint8_t>(live_cnt);
     for (uint8_t r = base_drop; r < hdr.run_count; ++r) {
       BranchRunHeader &rh = runs[r - base_drop];
       keep_counts[r - base_drop] = rh.node_count;
@@ -1036,7 +1033,7 @@ private:
       return 12u;
     if (params.root_layout == BranchRootLayout::LOOP)
       return requested < 3u ? 3u : requested;
-    return requested < 1u ? 1u : requested;
+    return requested;
   }
 
   HS_FLASH_MEMBER void retire_before(uint32_t cutoff_q8) {
@@ -2024,7 +2021,7 @@ private:
       }
     }
 
-    if (ctx.run_count == 0u || scratch->runs[0].node_count < 2u) {
+    if (scratch->runs[0].node_count < 2u) {
       ++stats_data.dropped_spawns;
       return 0xFFFFu;
     }
@@ -2127,10 +2124,7 @@ private:
     std::fill_n(scratch->old_to_new, keep_runs, uint8_t(0xFFu));
     for (uint16_t i = 0u; i < final_runs; ++i)
       scratch->old_to_new[scratch->run_order[i]] = static_cast<uint8_t>(i);
-    out_main_last_run =
-        main_last_old < keep_runs && scratch->old_to_new[main_last_old] != 0xFFu
-            ? scratch->old_to_new[main_last_old]
-            : 0u;
+    out_main_last_run = scratch->old_to_new[main_last_old];
 
     const uint16_t slot = alloc_handle();
     if (slot == 0xFFFFu) {
