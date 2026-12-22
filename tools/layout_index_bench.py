@@ -29,6 +29,7 @@ from time import perf_counter
 
 import armv7m_trace as at
 import hot_layout as hl
+import layout_cache as lc
 import layout_native
 import layout_index as li
 import layout_model as lm
@@ -371,7 +372,7 @@ def _branch_main(argv):
         args.elf, args.manifest, args.candidate, hl.Toolchain.beside(args.compiler),
         args.trace_index, args.cache, configs, effects=args.effect, targets_only=args.targets_only,
     )
-    ls._atomic_write_json_search(args.report, report)
+    lc.write_json_atomic(args.report, report)
 
 
 def main():

@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -28,6 +29,16 @@ class LayoutCacheTests(unittest.TestCase):
         fixture = tempfile.TemporaryDirectory()
         self.addCleanup(fixture.cleanup)
         self.tmp = Path(fixture.name)
+
+    def test_atomic_json_failure_preserves_checkpoint_and_removes_temporary_file(self) -> None:
+        path = self.tmp / "state" / "checkpoint.json"
+        lc.write_json_atomic(path, {"step": 1})
+        for operation in ("fsync", "replace"):
+            with self.subTest(operation=operation), patch.object(lc.os, operation, side_effect=OSError):
+                with self.assertRaises(OSError):
+                    lc.write_json_atomic(path, {"step": 2})
+                self.assertEqual(json.loads(path.read_bytes()), {"step": 1})
+                self.assertEqual(list(path.parent.iterdir()), [path])
 
     def test_digest_ignores_mapping_and_set_order(self) -> None:
         a = {"b": [1, 2], "a": {"y": frozenset({3, 1}), "x": 0.5}, ("k", 1): "tuple-key"}

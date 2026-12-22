@@ -6,12 +6,14 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
+from contextlib import suppress
 import dataclasses
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
+import tempfile
 import time
 from typing import Any
 
@@ -20,6 +22,23 @@ TOOLS_DIR = Path(__file__).resolve().parent
 CACHE_SCHEMA = 1
 
 CACHED_STAGES: tuple[str, ...] = ("traces", "render_hashes", "trg", "search", "relink", "baseline", "captures")
+
+
+def write_json_atomic(path: Path, payload: Mapping[str, Any]) -> None:
+    """Flush JSON to a temporary file before replacing its destination."""
+    encoded = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with tmp:
+            tmp.write(encoded)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp.name, path)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(tmp.name)
+        raise
 
 
 def canonical(value: Any) -> Any:

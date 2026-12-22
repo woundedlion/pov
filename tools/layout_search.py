@@ -817,13 +817,6 @@ class CompactTraceMeta:
     runs_bin_path: Path
 
 
-def _atomic_write_json_search(path: Path, payload: Mapping[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
-    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
-
-
 def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
     """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`."""
     st = trace_path.stat()
@@ -951,7 +944,7 @@ def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta
         "windows": win_metas,
         "edges": edges_list,
     }
-    _atomic_write_json_search(meta_path, meta_payload)
+    lc.write_json_atomic(meta_path, meta_payload)
     del raw
     gc.collect()
 
@@ -3476,7 +3469,7 @@ def run_seeded_local_search(
                 _candidate_to_checkpoint(c) for c in evaluated_by_canon.values()
             ],
         }
-        _atomic_write_json_search(checkpoint_path, payload)
+        lc.write_json_atomic(checkpoint_path, payload)
 
     if not rebuild and checkpoint_path is not None and checkpoint_path.is_file():
         try:

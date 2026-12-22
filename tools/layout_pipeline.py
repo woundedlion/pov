@@ -9,7 +9,6 @@ import argparse
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field, fields, replace
-import json
 import os
 from pathlib import Path
 import shutil
@@ -68,24 +67,9 @@ EXIT_BLOCKED = 3
 
 
 def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
-    """Write JSON atomically with fsync and replace; never overwrites shipping baseline."""
+    """Preserve the shipping recipe when publishing pipeline state."""
     _guard_output_path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_name(f"{path.name}.tmp.{os.getpid()}")
-    encoded = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    try:
-        with open(tmp_path, "wb") as handle:
-            handle.write(encoded)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp_path, path)
-    except Exception:
-        if tmp_path.exists():
-            try:
-                tmp_path.unlink()
-            except OSError:
-                pass
-        raise
+    lc.write_json_atomic(path, payload)
 
 
 def _default_git_state(repo_root: Path) -> tuple[str, str]:
