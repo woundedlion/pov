@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import layout_benchmark as bench
+import layout_search as ls
 
 
 def arm(variant, scores, target_s=None):
@@ -127,6 +128,30 @@ class PairedBenchmarkTests(unittest.TestCase):
                                 after["frames"]["w"]["warmup_digest"])
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 bench.freeze({"workloads": [workload, workload]}, args, ("seed",))
+
+    def test_campaign_freezes_search_dependencies(self):
+        """Editing the flash ceiling during a trial invalidates the frozen search."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "search.json"
+            bench.write(source, {"workloads": [{"workload_id": "w"}]})
+            for name in bench.CAMPAIGN_CODE:
+                (root / name).touch()
+            self.assertTrue(set(ls.SEARCH_CODE).issubset(bench.CAMPAIGN_CODE))
+            budget = root / "teensy_budgets.json"
+            out = root / "campaign"
+
+            def edit_budget(*args):
+                budget.write_bytes(b"{}")
+                return {"variant": "seed", "cache": "cold", "failure": None}
+
+            with mock.patch.object(bench.lc, "TOOLS_DIR", root), \
+                    mock.patch.object(bench, "run", side_effect=edit_budget):
+                before = bench.lc.code_digest(bench.CAMPAIGN_CODE)
+                with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
+                    bench.main(["--input", str(source), "--output-dir", str(out), "--variants", "seed"])
+                self.assertEqual(bench.read(out / "manifest.json")["code"], before)
+                self.assertNotEqual(bench.lc.code_digest(bench.CAMPAIGN_CODE), before)
 
     def test_runner_isolates_caches_and_records_evidence(self):
         """Only the graph propagates from the cold seed to fresh search directories."""

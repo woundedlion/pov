@@ -29,6 +29,14 @@ from typing import Any
 
 import layout_cache as lc
 import layout_model as lm
+import layout_search as ls
+
+CAMPAIGN_CODE = sorted({
+    "flash_layout.py", "hot_layout.py", "armv7m_trace.py", "elf32.py",
+    "cpp_roster.py", "teensy_gate.py", "qualify_phantasm.py",
+    "parse_phantasm_profile.py", "parse_profile.py",
+    *ls.SEARCH_CODE, *(p.name for p in lc.TOOLS_DIR.glob("layout_*.py")),
+})
 
 VARIANTS = ("local", "seed", "lahc", "global", "global-lahc", "lns-lahc",
             "legacy", "population", "population-global")
@@ -219,8 +227,6 @@ def pilot_identity(path: Path, manifest: Record) -> Record:
 
 def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) -> tuple[Record, list[Record]]:
     """Bind trace bytes, workload controls, image inputs and worker settings."""
-    from layout_search import _ensure_compact_trace
-
     inputs = {}
     frames = {}
     workloads = []
@@ -232,7 +238,7 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
                 item[key] = inputs[str(path)] = lc.file_digest(path)
         workloads.append(item)
         if raw.get("trace_path") and raw.get("trace") is None:
-            compact = _ensure_compact_trace(Path(raw["trace_path"]), args.output_dir / "compact")
+            compact = ls._ensure_compact_trace(Path(raw["trace_path"]), args.output_dir / "compact")
             numbers = [w.frame for w in compact.windows]
         else:
             trace = raw.get("trace", {})
@@ -240,7 +246,7 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
                 trace = read(Path(trace))
             numbers = [w["frame"] for w in (trace or {}).get("windows", ())]
         if raw.get("warmup_path"):
-            _ensure_compact_trace(Path(raw["warmup_path"]), args.output_dir / "compact")
+            ls._ensure_compact_trace(Path(raw["warmup_path"]), args.output_dir / "compact")
         if raw["workload_id"] in frames:
             raise ValueError("duplicate workload in benchmark")
         frames[raw["workload_id"]] = {
@@ -266,8 +272,7 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
         "python": platform.python_version(), "machine": platform.node(),
         "platform": platform.platform(), "ortools": package_version("ortools"),
         "psutil": package_version("psutil"), "native": native,
-        "code": lc.code_digest(["flash_layout.py", "hot_layout.py",
-                                *(p.name for p in lc.TOOLS_DIR.glob("layout_*.py"))]),
+        "code": lc.code_digest(CAMPAIGN_CODE),
         "pilot": pilot_identity(args.pilot, spec["manifest"]) if args.pilot else None,
     }, workloads
 
@@ -451,8 +456,7 @@ def main(argv: list[str] | None = None) -> int:
     write(out / "manifest.json", manifest)
     files = [Path(p) for p in manifest["digests"]] + [out / "input.json", out / "manifest.json"]
     files.extend((out / "compact").glob("*"))
-    files.extend(lc.TOOLS_DIR.glob("layout_*.py"))
-    files.extend([lc.TOOLS_DIR / "hot_layout.py", lc.TOOLS_DIR / "flash_layout.py"])
+    files.extend(lc.TOOLS_DIR / name for name in CAMPAIGN_CODE)
 
     def stamps():
         """Detect replacement or modification of frozen inputs between trials."""
