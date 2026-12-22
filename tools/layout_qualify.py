@@ -215,28 +215,16 @@ def parse_hardware_capture(
     receipt_sha: str | None = None
     payload = body.replace("\r", "").partition("profile provenance:")[0]
 
-    receipt_path = log_path.with_suffix(".run.log")
-    if receipt_path.is_file():
-        receipt = receipt_path.read_text(encoding="utf-8").replace("\r", "")
-        receipt_sha = qualify_phantasm.digest(receipt_path)
-        devices = re.findall(r"^device: (\S+) serial=(\S+) ", receipt, re.M)
-        qualify_phantasm.require(len(devices) == 1, f"{log_path}: missing unique device receipt")
-        receipt_port, receipt_serial = devices[0]
+    if log_path.with_suffix(".run.log").is_file():
+        receipt_port, receipt_serial, receipt_sha = qualify_phantasm.verify_receipt(
+            log_path, payload, source_sha, hex_sha256
+        )
         if port is not None:
             qualify_phantasm.require(receipt_port == port, f"{log_path}: port mismatch against receipt")
         if board_serial is not None:
             qualify_phantasm.require(receipt_serial == board_serial, f"{log_path}: serial mismatch against receipt")
         port = receipt_port
         board_serial = receipt_serial
-        qualify_phantasm.require(
-            re.findall(r"^firmware: .* sha256=([a-f0-9]+)$", receipt, re.M) == [hex_sha256]
-            and f"Phantasm firmware {hex_sha256} from {source_sha}" in receipt,
-            f"{log_path}: wrong upload receipt",
-        )
-        qualify_phantasm.require(
-            payload in receipt and f"{log_path.name} ({len(payload.splitlines())} lines)" in receipt,
-            f"{log_path}: incomplete serial transcript",
-        )
 
     expected_index: int | None = None
     segment = 0

@@ -29,29 +29,36 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def verify_receipt(path, payload, source, image):
+    """Verify the uploaded firmware and captured serial transcript against the run log."""
+    log = path.with_suffix(".run.log")
+    receipt = log.read_text(encoding="utf-8")
+    board = re.findall(r"^device: (\S+) serial=(\S+) ", receipt, re.M)
+    require(len(board) == 1, f"{path}: missing unique device receipt")
+    require(re.findall(r"^firmware: .* sha256=([a-f0-9]+)$", receipt, re.M) == [image] and
+            f"Phantasm firmware {image} from {source}" in receipt, f"{path}: wrong upload receipt")
+    require(payload in receipt and f"{path.name} ({len(payload.splitlines())} lines)" in receipt,
+            f"{path}: incomplete serial transcript")
+    port, serial = board[0]
+    return port, serial, digest(log)
+
+
 def verify_upload(path, body, source, image):
     """Bind the standalone serial transcript to its uploader receipt and staged artifacts."""
     provenance = PROVENANCE.findall(body)
     fields = dict(provenance)
     require(len(fields) == len(provenance), f"{path}: repeated provenance")
-    port = fields["port"]
     selection = next(line for line in body.splitlines() if line.startswith("profile selected "))
     selected = SELECTION.fullmatch(selection)
     require(selected and selected.group(2, 3) == ("0", "standalone"), f"{path}: wrong segment or mode")
-    log = path.with_suffix(".run.log")
-    receipt = log.read_text(encoding="utf-8")
-    board = re.findall(r"^device: (\S+) serial=(\S+) ", receipt, re.M)
-    require(len(board) == 1 and board[0][0] == port, f"{path}: missing unique device receipt")
-    require(re.findall(r"^firmware: .* sha256=([a-f0-9]+)$", receipt, re.M) == [image] and
-            f"Phantasm firmware {image} from {source}" in receipt, f"{path}: wrong upload receipt")
     payload = body.partition("profile provenance:")[0]
-    require(payload in receipt and f"{path.name} ({len(payload.splitlines())} lines)" in receipt,
-            f"{path}: incomplete serial transcript")
+    port, serial, receipt_sha = verify_receipt(path, payload, source, image)
+    require(port == fields["port"], f"{path}: port mismatch against receipt")
     archive = path.with_name(path.stem + "_image")
     hashes = {ext: digest(archive / f"firmware.{ext}") for ext in ARTIFACTS}
     require(hashes["hex"] == image, f"{path}: captured firmware differs")
-    return dict(source=source, port=port, serial=board[0][1], image=hashes,
-                log_sha256=digest(path), receipt_sha256=digest(log))
+    return dict(source=source, port=port, serial=serial, image=hashes,
+                log_sha256=digest(path), receipt_sha256=receipt_sha)
 
 
 def inspect_log(path, roster, expected):
