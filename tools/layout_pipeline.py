@@ -1319,9 +1319,6 @@ def _is_valid_ordered_trace(trace: lr.TraceRecord | ls.CompactTraceMeta | None) 
     return eff == "ordered"
 
 
-_default_allowance_us = lm.default_allowance_us
-
-
 def _fixed_ledger(
     path: Path,
     policy: lq.EvaluationPolicy,
@@ -1400,13 +1397,7 @@ def _protected_search_inputs(
         limits = {}
         for name, peak in peaks.items():
             if config.policy_path is None:
-                explicit = wl.allowances_us
-                if isinstance(explicit, Mapping):
-                    explicit = explicit.get(name, explicit.get("*"))
-                limit = (
-                    _default_allowance_us(peak, objective=config.objective)
-                    if explicit is None else int(explicit)
-                )
+                limit = int(lm.control_allowance_us(name, peak, wl.allowances_us, config.objective))
                 allowances[wid, name] = limit
             else:
                 limit = policy.allowance_for(wid, name)
@@ -1442,7 +1433,7 @@ def _build_default_policy(
                 required_predecessor=wl.predecessor,
             )
         )
-        allowances[(wl.workload_id, "*")] = _default_allowance_us(
+        allowances[(wl.workload_id, "*")] = lm.default_allowance_us(
             wl.anchor_peak_us, objective=config.objective
         )
     # Target the workloads with the least headroom.
