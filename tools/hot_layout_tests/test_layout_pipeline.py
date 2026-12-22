@@ -560,7 +560,7 @@ class LayoutPipelineTests(unittest.TestCase):
             ls.SearchWorkload("target", "ForkFest", anchor_peak_us=59_000, predecessor="HyperLattice"),
             ls.SearchWorkload("fast", "AshCloud", anchor_peak_us=54_900, predecessor="ForkFest"),
         ]
-        policy = lp._load_or_build_policy(cfg, tuple(w.effect for w in workloads), workloads)
+        policy = lp._build_default_policy(cfg, tuple(w.effect for w in workloads), workloads)
         path = self.tmp / "baseline_ledger.json"
         for step in range(11):
             control = lq.HardwareRun(
@@ -585,7 +585,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = lp.PipelineConfig(self.tmp)
         workloads = [ls.SearchWorkload(str(i), f"effect{i}", anchor_peak_us=58_000 - 100 * i)
                      for i in range(5)]
-        policy = lp._load_or_build_policy(cfg, tuple(w.effect for w in workloads), workloads)
+        policy = lp._build_default_policy(cfg, tuple(w.effect for w in workloads), workloads)
         protected, _ = lp._protected_search_inputs(cfg, policy, workloads, None, ["0", "1", "2"])
         self.assertEqual(dict(protected.target_min_gains_us), {"3": 250, "4": 250})
 
@@ -627,7 +627,7 @@ class LayoutPipelineTests(unittest.TestCase):
             ls.SearchWorkload("a", "ForkFest", anchor_peak_us=59_000),
             ls.SearchWorkload("b", "AshCloud", anchor_peak_us=54_900, predecessor="ForkFest"),
         ]
-        policy = lp._load_or_build_policy(lp.PipelineConfig(self.tmp), ("ForkFest", "AshCloud"), workloads)
+        policy = lp._build_default_policy(lp.PipelineConfig(self.tmp), ("ForkFest", "AshCloud"), workloads)
         subset = replace(policy, workloads=policy.workloads[:1])
         path = self.tmp / "baseline_ledger.json"
         initial = lq.HardwareRun(source_sha="initial", hex_sha256="base", board_serial="A", slots=(
@@ -653,7 +653,7 @@ class LayoutPipelineTests(unittest.TestCase):
         hooks, _ = self._build_hooks()
         cfg = self._full_config(self.tmp)
         build = hooks.build_and_audit_fn(cfg, self.tmp)
-        policy = lp._load_or_build_policy(cfg, self.ref_image.playlist, self.workloads)
+        policy = lp.fl._parse_policy(self.policy_dict)
         runs = hooks.control_runs_fn(build, policy)["reference"]
         initial = lp._fixed_ledger(path, policy, runs)
         shifted = replace(policy, workloads=tuple(replace(w, slot_index=w.slot_index + 1) for w in policy.workloads))
@@ -929,7 +929,7 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = self._full_config(self.tmp, policy_path=None, profile_path=self.tmp, adaptive_coverage=True)
         workloads = [replace(wl, predecessor=slots[1 - i].observed_predecessor)
                      for i, wl in enumerate(self.workloads)]
-        policy = lp._load_or_build_policy(cfg, self.ref_image.playlist, workloads)
+        policy = lp._build_default_policy(cfg, self.ref_image.playlist, workloads)
         model = lr.ModelRecord.from_dict(json.loads(lp.DEFAULT_MODEL_PATH.read_text(encoding="utf-8")))
         with mock.patch.object(lp, "_find_matching_sweep_logs", return_value=[run]) as read:
             state, _ = lp._start_coverage(
@@ -1401,6 +1401,19 @@ class LayoutPipelineTests(unittest.TestCase):
                 self.assertEqual(lp.main(["--elite-recipe", str(recipe)]), expected)
             self.assertEqual(len(stderr.getvalue().splitlines()), 1)
             recipe.write_text("{", encoding="utf-8")
+
+    def test_default_live_capture_refuses_repeats_before_the_baseline(self) -> None:
+        self.policy_path.write_text(json.dumps(dict(self.policy_dict, repeat_count=2)), encoding="utf-8")
+        cfg = self._full_config(self.tmp / "opt" / "repeats")
+        hooks, _ = self._build_hooks()
+        hooks.measure_workload_fn = None
+        hooks.control_runs_fn = None
+        with mock.patch.object(lp, "_default_baseline_runs", side_effect=AssertionError("unexpected capture")):
+            with self.assertRaisesRegex(ValueError, "repeat_count.*schedule.*select"):
+                lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+            dry = lp.run_pipeline(replace(cfg, dry_run=True), hooks=hooks, stream=io.StringIO())
+        rows = json.loads((dry.state_dir / "schedule.json").read_bytes())["schedule"]
+        self.assertEqual({row["repeat_index"] for row in rows}, {0, 1})
 
     def test_cli_status_and_dry_run_modes(self) -> None:
         state_dir = self.tmp / "opt" / "dryrun"

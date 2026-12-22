@@ -1500,14 +1500,11 @@ def _protected_search_inputs(
     return replace(policy, allowances_us=allowances, target_min_gains_us=targets), updated
 
 
-def _load_or_build_policy(
+def _build_default_policy(
     config: PipelineConfig,
     roster: Sequence[str],
     workloads: Sequence[ls.SearchWorkload],
 ) -> lq.EvaluationPolicy:
-    if config.policy_path is not None:
-        return fl._parse_policy(_load_json(config.policy_path))
-
     protected: list[lq.ProtectedWorkload] = []
     allowances: dict[tuple[str, str], int] = {}
     targets: dict[str, int] = {}
@@ -2459,6 +2456,15 @@ def _run_pipeline_pass(
             ledger_path=ledger_path,
         )
 
+    policy = None
+    if config.policy_path is not None:
+        policy = fl._parse_policy(_load_json(config.policy_path))
+        if policy.repeat_count > 1 and not config.dry_run and active_hooks.measure_workload_fn is None:
+            raise ValueError(
+                "live capture requires repeat_count=1. "
+                "Use flash_layout.py schedule and select for repeated AB/BA measurements."
+            )
+
     state_dir.mkdir(parents=True, exist_ok=True)
     cache = _resolve_cache(config, state_dir)
     checkpoint: dict[str, Any] | None = None
@@ -2794,7 +2800,8 @@ def _run_pipeline_pass(
         checkpoint["status"] = "in_progress"
         save_cp()
 
-    policy = _load_or_build_policy(config, roster, workloads)
+    if policy is None:
+        policy = _build_default_policy(config, roster, workloads)
     if config.adaptive_coverage:
         coverage, workloads = _start_coverage(
             config, st3, policy, workloads, build_audit, model, state_dir,
