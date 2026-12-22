@@ -171,7 +171,8 @@ ARTIFACT_BASE=$(dirname "$STEM")/artifacts/$(basename "$STEM")
 ATTEST_DIR=$(dirname "$STEM")/attest/$(basename "$STEM")
 PHANTASM_ELF=$ATTEST_DIR/phantasm.elf
 PHANTASM_MAP=$ATTEST_DIR/phantasm.map
-ARM_READELF=${HS_ARM_READELF:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages/toolchain-gccarmnoneeabi-teensy/bin/arm-none-eabi-readelf.exe}
+TOOLCHAIN=${PLATFORMIO_PACKAGES_DIR:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages}/toolchain-gccarmnoneeabi-teensy
+ARM_READELF=
 ATTESTED_COMPILER=
 
 mkdir -p "$(dirname "$OUT")"
@@ -184,6 +185,17 @@ build_image() {
     return 1
   fi
   tail -2 "$log"
+}
+
+resolve_readelf() {
+  local tool=${HS_ARM_READELF:-$TOOLCHAIN/bin/arm-none-eabi-readelf}
+  if [ -z "${HS_ARM_READELF:-}" ] && [ -x "$tool.exe" ]; then
+    tool=$tool.exe
+  fi
+  if ! ARM_READELF=$(type -P -- "$tool") || [ ! -x "$ARM_READELF" ]; then
+    echo "PROFILE PROVENANCE FAIL: cannot execute $tool; set HS_ARM_READELF to an executable readelf" >&2
+    return 1
+  fi
 }
 
 elf_compiler() {
@@ -330,6 +342,9 @@ prune_artifacts() {
 
 build_and_attest() {
   local phantasm_source prebuilt_dir prebuilt_source
+  if [ -d "$TOOLCHAIN" ] || [ -n "${HS_ARM_READELF:-}" ]; then
+    resolve_readelf
+  fi
   mkdir -p "$ATTEST_DIR"
   _hs_resolve_python
   if [ -n "$PREBUILT" ]; then
@@ -338,6 +353,8 @@ build_and_attest() {
     prebuilt_source=$IMAGE_SOURCE
   fi
   PLATFORMIO_BUILD_FLAGS='' obtain_image phantasm "$PHANTASM_ENVDUMP" "$PHANTASM_BUILD_LOG"
+  # PlatformIO can install the toolchain during the first build.
+  [ -n "$ARM_READELF" ] || resolve_readelf
   phantasm_source=$IMAGE_SOURCE
   cp "$IMAGE_DIR/firmware.elf" "$PHANTASM_ELF"
   cp "$IMAGE_DIR/firmware.map" "$PHANTASM_MAP"

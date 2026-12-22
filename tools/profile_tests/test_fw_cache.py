@@ -447,6 +447,32 @@ class StandaloneProfileCache(FirmwareCacheFixture):
                 self.assertFalse((self.repo / "build/prof").exists())
                 self.assertFalse(self.calls.exists())
 
+    def test_relocated_toolchain_supplies_readelf(self):
+        del self.env["HS_ARM_READELF"]
+        packages = self.core.parent / "other packages"
+        self.env["PLATFORMIO_PACKAGES_DIR"] = packages.as_posix()
+        tool = packages / "toolchain-gccarmnoneeabi-teensy/bin/arm-none-eabi-readelf"
+        tool.parent.mkdir(parents=True)
+        shutil.copy(self.readelf, tool)
+        result = self.profile("--build-only")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_missing_readelf_refuses_before_build_with_installed_toolchain(self):
+        del self.env["HS_ARM_READELF"]
+        result = self.profile("--build-only")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("arm-none-eabi-readelf", result.stderr)
+        self.assertIn("HS_ARM_READELF", result.stderr)
+        self.assertFalse(self.calls.exists())
+
+    def test_missing_toolchain_allows_one_build_to_install_readelf(self):
+        del self.env["HS_ARM_READELF"]
+        self.env["PLATFORMIO_PACKAGES_DIR"] = (self.core / "empty").as_posix()
+        result = self.profile("--build-only")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HS_ARM_READELF", result.stderr)
+        self.assertEqual(len(self.pio_builds()), 1)
+
     def test_build_from_parent_with_relative_tree(self):
         result = subprocess.run(
             ["bash", STANDALONE.as_posix(), "--build-only", "fx", "profile", "20", "16"],
