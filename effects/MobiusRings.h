@@ -588,8 +588,7 @@ private:
     prepare_grid_holes(maps, north, south);
     const auto [shift, reach] = warp.translation_bound();
     const float turn =
-        2.0f * acosf(hs::clamp(fabsf(math::dot(start.rotation, end.rotation)),
-                               0.0f, 1.0f));
+        Spacetime::rotation_angle(end.rotation * start.rotation.conjugate());
     const auto warp_path =
         Spacetime::PathBound::warped_great_circle(0, shift, reach);
     const float motion = turn + 2.0f * shift;

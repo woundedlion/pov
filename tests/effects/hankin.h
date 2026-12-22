@@ -631,7 +631,8 @@ inline void test_hankinsolids_seam_copies_are_one_polygon() {
     WB::draw_copies(effect, model[j], cameras[j], cameras[j + 1], frames[j]);
     arc = fmaxf(arc, Scan::max_vertex_arc(model[j].data(), model[j + 1].data(),
                                           model[j].size()));
-    turn = fmaxf(turn, quaternion_angle(cameras[j], cameras[j + 1]));
+    turn = fmaxf(turn, Spacetime::rotation_angle(cameras[j + 1] *
+                                                 cameras[j].conjugate()));
   }
   HS_EXPECT_TRUE(Scan::mesh_motion_active<W>(arc));
   const auto path = [&](int frame, uint16_t i, float u) {

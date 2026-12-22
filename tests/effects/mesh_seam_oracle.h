@@ -478,18 +478,6 @@ inline size_t expect_seams_match(EffectT &effect, const char *label,
 }
 
 /**
- * @brief Rotation angle between two unit quaternions.
- * @param a First rotation.
- * @param b Second rotation.
- * @return Radians in [0, PI].
- */
-inline float quaternion_angle(const math::Quaternion &a,
-                              const math::Quaternion &b) {
-  const float cosine = fabsf(math::dot(a, b));
-  return 2.0f * acosf(fminf(1.0f, cosine));
-}
-
-/**
  * @brief Bound on how far two copies' capture times of one vertex differ.
  * @param motion The vertex's motion over either frame (radians).
  * @param turn Largest camera rotation over either frame (radians).

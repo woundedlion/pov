@@ -1212,7 +1212,8 @@ inline void test_islamicstars_seam_copies_are_one_polygon() {
                       math::dot(P::ripple_path(effect, ripples[j], i, 0.0f),
                                 P::ripple_path(effect, ripples[j], i, 1.0f)))));
   HS_EXPECT_TRUE(Scan::mesh_motion_active<W>(arc));
-  const float turn = quaternion_angle(cameras[0], cameras[1]);
+  const float turn =
+      Spacetime::rotation_angle(cameras[1] * cameras[0].conjugate());
   const size_t faces = expect_seams_match<W, H>(
       effect, "islamic seam copies", frames, cameras[1],
       [&](uint16_t i) {
