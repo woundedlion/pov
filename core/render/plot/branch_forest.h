@@ -685,7 +685,7 @@ private:
     out.run_prefix = work.run_prefix;
     out.generation = head_rh.generation();
     out.energy_u8 = head_rh.energy_u8;
-    out.life_q8 = std::max<uint32_t>(1u, forest.run_life_q8(b, out.generation));
+    out.life_q8 = forest.run_life_q8(b, out.generation);
 
     bool parent_drawn = false;
     const bool shared = !head_rh.owns_first();

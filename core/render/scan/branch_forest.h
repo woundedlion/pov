@@ -392,7 +392,7 @@ struct BranchForest {
       const uint32_t life_q8 = forest.run_life_q8(cblk, crh.generation());
       const float age_norm = static_cast<float>(static_cast<int32_t>(
                                  frame_start_q8 - dm.birth_b)) /
-                             static_cast<float>(life_q8 > 0u ? life_q8 : 1u);
+                             static_cast<float>(life_q8);
       out_weight = ForestT::fade_alpha(cblk.fade_curve(), age_norm);
       return out_weight > 0.0f;
     };
@@ -538,8 +538,7 @@ struct BranchForest {
       if (!b->is_live() || !b->is_scan())
         continue;
 
-      const uint8_t dnorm_div =
-          b->depth_norm_scale_u8 > 0u ? b->depth_norm_scale_u8 : 1u;
+      const float depth_scale = static_cast<float>(b->depth_norm_scale_u8);
       const Animation::BranchFadeCurve curve = b->fade_curve();
       const float root_hue = b->root_hue();
 
@@ -619,8 +618,8 @@ struct BranchForest {
         const uint32_t life_q8 = forest.run_life_q8(*b, gen);
         const float life_frames = static_cast<float>(life_q8) * INV_TIME;
         const float energy = rh.energy();
-        const float depth_norm = fminf(1.0f, static_cast<float>(gen) /
-                                                 static_cast<float>(dnorm_div));
+        const float depth_norm =
+            fminf(1.0f, static_cast<float>(gen) / depth_scale);
         const uint32_t unit_q8 = rh.time_unit_q8();
 
         // Collect all nodes & member spans of this run (up to MAX_LINES).
@@ -719,7 +718,7 @@ struct BranchForest {
           const float age_youngest_norm =
               static_cast<float>(
                   static_cast<int32_t>(frame_start_q8 - cur_birth_q8)) /
-              static_cast<float>(life_q8 > 0u ? life_q8 : 1u);
+              static_cast<float>(life_q8);
           const float clamped_young_norm =
               growing_now ? 0.0f : hs::clamp(age_youngest_norm, 0.0f, 1.0f);
           const float w = growing_now
@@ -934,11 +933,10 @@ struct BranchForest {
             }
 
             const uint32_t clife_q8 = forest.run_life_q8(*cblk, cgen);
-            const uint8_t cdiv =
-                cblk->depth_norm_scale_u8 > 0u ? cblk->depth_norm_scale_u8 : 1u;
             members[settled_count] = cpm;
-            const float child_depth = fminf(1.0f, static_cast<float>(cgen) /
-                                                      static_cast<float>(cdiv));
+            const float child_depth =
+                fminf(1.0f, static_cast<float>(cgen) /
+                                static_cast<float>(cblk->depth_norm_scale_u8));
             metas[settled_count] = member_meta(
                 cline, dm.birth_a, dm.birth_b, dm.noise_a_u7,
                 static_cast<uint8_t>(dm.end_sn.base.noise_and_end & 0x7Fu),
