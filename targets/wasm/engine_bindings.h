@@ -1216,12 +1216,6 @@ private:
 /** @brief Registers the render bridge's enums and class with Embind. */
 static void bind_engine() {
   bind_workbench_adapters();
-  // Boot-time defaults; the geometry getters report the active display caps.
-  emscripten::constant("DISPLAY_PROFILE", HS_DISPLAY_PROFILE);
-  emscripten::constant("DISPLAY_NORTH_PHI",
-                       math::DisplayGeometry<144>::NORTH_PHI);
-  emscripten::constant("DISPLAY_SOUTH_PHI",
-                       math::DisplayGeometry<144>::SOUTH_PHI);
   emscripten::enum_<ParamSetResult>("ParamSetResult")
       .value("APPLIED", ParamSetResult::APPLIED)
       .value("NO_EFFECT", ParamSetResult::NO_EFFECT)
