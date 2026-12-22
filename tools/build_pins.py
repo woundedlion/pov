@@ -162,6 +162,7 @@ INLINE_SCAN = (
     ROOT / "hardware/phantasm/gen/sexp.py",
     ROOT / "hardware/phantasm/gen/kicad_common.py",
     ROOT / "hardware/phantasm/1.1/README.md",
+    ROOT / "hardware/phantasm/1.2/README.md",
     # Prose that contributors install from.
     ROOT / "README.md",
     ROOT / "CONTRIBUTING.md",
@@ -187,6 +188,7 @@ INLINE_USES = (
     (r"\bortools==([\w.]+)", "ortools", lambda v: v),
     (r"\b(?:clang\+\+|clang|llvm)-(\d+)\b", "clang", lambda v: v),
     (r"\bllvm-[\w-]+?-(\d+)\b", "clang", lambda v: v),
+    (r"\bClang (\d+)\b", "clang", lambda v: v),
     (r"\bclang-format==([\w.]+)", "clang-format", lambda v: v),
     (r"\bclang-format is pinned to (\d+(?:\.\d+)+)", "clang-format", lambda v: v),
     (r"\bcmake==([\w.]+)", "cmake", lambda v: v),

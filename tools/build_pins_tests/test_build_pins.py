@@ -242,6 +242,25 @@ class FastMathFlags(unittest.TestCase):
 
 
 class InlinePins(unittest.TestCase):
+    def test_stale_tool_major_in_prose_is_rejected(self):
+        read = bp.read_scanned
+        for relative, tool in (("CONTRIBUTING.md", "Clang"),
+                               ("hardware/phantasm/1.2/README.md", "KiCad")):
+            path = bp.ROOT / relative
+            name = tool.lower()
+            major = bp.INLINE_PINS[name]
+
+            def changed(candidate, errors):
+                text = read(candidate, errors)
+                return text.replace(f"{tool} {major}", f"{tool} 0") if candidate == path else text
+
+            with self.subTest(path=relative), unittest.mock.patch.object(
+                    bp, "read_scanned", side_effect=changed):
+                errors = bp.check_inline_pins()
+                self.assertTrue(any(error.startswith(f"{relative}:")
+                                    and f"{name} pinned to {major!r} but written '0'" in error
+                                    for error in errors), errors)
+
     def test_repeated_consistent_pins_need_no_count_update(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
