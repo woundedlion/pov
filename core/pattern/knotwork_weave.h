@@ -758,6 +758,13 @@ struct RibbonPolyline {
   uint8_t min_y = 0; ///< Lowest point.
   uint8_t max_y = 0; ///< Highest point.
 
+  /** @brief Clears active geometry without touching the stored vertices. */
+  HS_HOT_INLINE void clear() {
+    segments = 0;
+    corners = 0;
+    min_x = max_x = min_y = max_y = 0;
+  }
+
   /** @param i Interior vertex index.
    * @param step Chords on each side of the vertex.
    * @return Cosine of the directional change, treating collapsed legs as straight. */
@@ -1671,11 +1678,8 @@ struct FaceWeave {
     shape = {};
     relax_radius = 0.0f;
     bend_extent = 0;
-    for (auto &line : canonical) {
-      line.segments = 0;
-      line.corners = 0;
-      line.min_x = line.max_x = line.min_y = line.max_y = 0;
-    }
+    for (auto &line : canonical)
+      line.clear();
     for (auto &row : z_lut)
       row.fill(0);
     ring_z_lut = {};
@@ -1728,11 +1732,8 @@ struct FaceWeave {
    * order. */
   HS_FLASH_MEMBER void fill_centerlines(const PolygonGeometry &polygon,
                                         Lines &lines) const {
-    for (auto &line : lines) {
-      line.segments = 0;
-      line.corners = 0;
-      line.min_x = line.max_x = line.min_y = line.max_y = 0;
-    }
+    for (auto &line : lines)
+      line.clear();
     for (int b = 0; b < shape.bands; ++b) {
       const auto &src = canonical[b];
       for (int s = 0; s < shape.sides; ++s) {
