@@ -407,30 +407,32 @@ async function main(probe) {
               || engine.getBranchingStats()?.simTimeSec !== growth?.simTimeSec
               || engine.getParameterDefinitions().find((def) => def.name === 'Width')?.value !== 1)
             fail('branching: live edit failed to preserve growth or update the effect');
-          if (engine.setBranchingParams(controls, true) !== result.APPLIED
-              || engine.getBranchingStats()?.simTimeSec !== 0
-              || engine.getBranchingStats()?.noisePhase !== 0)
-            fail('branching: regrow failed to restart both clocks');
+          for (const edit of [controls, { jaggedness: 0.55 }]) {
+            if (engine.setBranchingParams(edit, true) !== result.APPLIED
+                || engine.getBranchingStats()?.simTimeSec !== 0
+                || engine.getBranchingStats()?.noisePhase !== 0)
+              fail('branching: regrow failed to restart both clocks');
 
-          if (!engine.setDisplayCaps(2, 3))
-            fail('branching: could not change display caps');
-          const rebuilt = Array.from({ length: 4 }, () => {
-            engine.drawFrame();
-            return engine.getPixels().slice();
-          });
-          if (engine.setEffect('ForkFest') !== Module.EffectSetResult.INSTALLED
-              || engine.setBranchingParams(controls, true) !== result.APPLIED)
-            fail('branching: could not regrow the reference forest');
-          for (const frame of rebuilt) {
-            engine.drawFrame();
-            const fresh = engine.getPixels();
-            if (frame.length !== w * h * 3 || frame.some((value, i) => value !== fresh[i]))
-              fail('branching: display-cap rebuild changed seeded growth');
+            if (!engine.setDisplayCaps(2, 3))
+              fail('branching: could not change display caps');
+            const rebuilt = Array.from({ length: 4 }, () => {
+              engine.drawFrame();
+              return engine.getPixels().slice();
+            });
+            if (engine.setEffect('ForkFest') !== Module.EffectSetResult.INSTALLED
+                || engine.setBranchingParams(edit, true) !== result.APPLIED)
+              fail('branching: could not regrow the reference forest');
+            for (const frame of rebuilt) {
+              engine.drawFrame();
+              const fresh = engine.getPixels();
+              if (frame.length !== w * h * 3 || frame.some((value, i) => value !== fresh[i]))
+                fail(`branching: display-cap rebuild changed growth for ${JSON.stringify(edit)}`);
+            }
+            if (!rebuilt.some((frame) => frame.some(Boolean)))
+              fail('branching: display-cap rebuild rendered no lit pixels');
+            if (!engine.setDisplayCaps(0, 0))
+              fail('branching: could not reset display caps');
           }
-          if (!rebuilt.some((frame) => frame.some(Boolean)))
-            fail('branching: display-cap rebuild rendered no lit pixels');
-          if (!engine.setDisplayCaps(0, 0))
-            fail('branching: could not reset display caps');
         }
       }
       if (!palette.effectPresetsV4().length) fail('payload clone: palette became unusable');

@@ -1146,13 +1146,11 @@ private:
       current_effect->replay_parameter_writes(parameters);
       if (branching_seed)
         visit_fork_fest([&](auto &effect) {
-          if (effect.workbench_params().seed == *branching_seed)
-            return;
           auto params = effect.workbench_params();
           params.seed = *branching_seed;
           // no death case: WASM replay uses validated controls and seed.
           HS_CHECK(effect.apply_workbench_params(params, true),
-                   "Geometry rebuild must restore the branching seed");
+                   "Geometry rebuild must restore branching growth");
         });
     }
     setAnimationsPaused(paused);
