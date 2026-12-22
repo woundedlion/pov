@@ -95,6 +95,15 @@ struct RotationMatrix {
   __attribute__((always_inline)) Vector apply(const Vector &v) const {
     return Vector(dot(r0, v), dot(r1, v), dot(r2, v));
   }
+
+  /**
+   * @brief Applies the inverse rotation using the matrix transpose.
+   * @param v The vector to rotate.
+   * @return The vector in the original orientation.
+   */
+  __attribute__((always_inline)) Vector apply_inverse(const Vector &v) const {
+    return r0 * v.x + r1 * v.y + r2 * v.z;
+  }
 };
 
 /**

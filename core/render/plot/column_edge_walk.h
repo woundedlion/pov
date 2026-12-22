@@ -259,10 +259,8 @@ HS_HOT_INLINE void walk_edge_columns(const ColumnWalk<W> &state) {
         if (state.source_positions) {
           if (state.frame.poses) {
             const math::RotationMatrix pose = state.frame.poses->column(owner);
-            auto unrotate = [&](const math::Vector &v) HS_HOT_INLINE {
-              return pose.r0 * v.x + pose.r1 * v.y + pose.r2 * v.z;
-            };
-            source = {unrotate(sampler.v1), unrotate(sampler.v_perp), total};
+            source = {pose.apply_inverse(sampler.v1),
+                      pose.apply_inverse(sampler.v_perp), total};
           } else {
             source = EdgeWorldsheet::basis(source_a, source_b, total);
           }

@@ -1188,11 +1188,7 @@ inline void test_rotate() {
   HS_EXPECT_VEC(via_sequential, via_composed, 1e-5f);
 }
 
-/**
- * @brief Pins RotationMatrix to rotate(): the expanded rows must reproduce the
- *        quaternion sandwich for every orientation, and the rows must stay
- *        orthonormal.
- */
+/** @brief Rotation matrices match quaternion rotations and invert by transposition. */
 inline void test_rotation_matrix_matches_rotate() {
   const math::Vector axes[] = {math::Vector(1, 0, 0), math::Vector(0, 1, 0),
                                math::Vector(0, 0, 1),
@@ -1208,7 +1204,9 @@ inline void test_rotation_matrix_matches_rotate() {
       math::Quaternion q = math::make_rotation(axis, angle);
       math::RotationMatrix m(q);
       for (const math::Vector &v : SAMPLES) {
-        HS_EXPECT_VEC(m.apply(v), math::rotate(v, q), 1e-4f);
+        const auto rotated = m.apply(v);
+        HS_EXPECT_VEC(rotated, math::rotate(v, q), 1e-4f);
+        HS_EXPECT_VEC(m.apply_inverse(rotated), v, 1e-4f);
       }
       HS_EXPECT_NEAR(math::dot(m.r0, m.r0), 1.0f, 1e-5f);
       HS_EXPECT_NEAR(math::dot(m.r1, m.r1), 1.0f, 1e-5f);

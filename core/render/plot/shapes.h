@@ -571,8 +571,7 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
     auto still = [&](const math::Vector &p, Fragment &f) HS_HOT_INLINE {
       f.v2 *= stride;
       if (SOURCE_POSITIONS && poses)
-        Spacetime::shade_at_time(shader, 1.0f,
-                                 end.r0 * p.x + end.r1 * p.y + end.r2 * p.z, f);
+        Spacetime::shade_at_time(shader, 1.0f, end.apply_inverse(p), f);
       else
         Spacetime::shade_at_time(shader, 1.0f, p, f);
     };
