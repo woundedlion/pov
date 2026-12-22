@@ -592,8 +592,7 @@ public:
     if constexpr (requires { Derived::prepare_column_shader(frame, 0); } ||
                   factored_columns() || STACKED ||
                   has_departure<Segue::Preset::Collapse>() ||
-                  std::is_same_v<Rows, Scan::CrumbleRows<W, H>> ||
-                  std::is_same_v<Rows, Scan::MeltRows<W, H>>) {
+                  !std::is_same_v<Rows, math::TrigLUT<W, H>>) {
       Scan::Shader::draw_columns<W, H>(
           canvas, bind_column_shaders<SpecT::FIXED_COLUMN_STACK>(frame), rows);
     } else {

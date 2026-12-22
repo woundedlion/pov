@@ -240,6 +240,15 @@ class TemporalShadeProbe
 public:
   using typename Base::Params;
   using typename Base::Frame;
+  /** @brief Masks one row without a custom column shader. */
+  struct ScreenRows : math::TrigLUT<96, 20> {
+    /** @brief Uses the same mask for every parameter set. */
+    explicit ScreenRows(const Params &) {}
+    /** @brief Whether the shader covers a row.
+     * @param y Canvas row.
+     * @return False for the masked row. */
+    bool contains(int y) const { return y != 1; }
+  };
   /** @brief Stable identifiers exported for the probe presets. */
   static constexpr std::array<std::string_view, 1> PRESET_IDS{"custom-shade"};
   /** @brief Version of the serialized parameter schema. */
@@ -993,7 +1002,7 @@ inline void test_scoped_temporal_sampling_restores_entering_mode() {
   Spacetime::set_flat_surface(false);
 }
 
-/** @brief Custom shading is authoritative with temporal sampling enabled. */
+/** @brief Custom shading and row masks apply on fixed and column-time frames. */
 inline void test_temporal_custom_shade_is_authoritative() {
   HS_CONTEXT("temporal custom shade is authoritative");
   const auto check = []<typename Spec>() {
@@ -1005,6 +1014,7 @@ inline void test_temporal_custom_shade_is_authoritative() {
       custom.draw_frame();
       custom.advance_display();
       HS_EXPECT_TRUE(custom.get_pixel(0, 0) == Pixel(500, 1000, 1500));
+      HS_EXPECT_TRUE(custom.get_pixel(0, 1) == Pixel{});
       HS_EXPECT_TRUE(custom.get_pixel(47, 19) == Pixel(500, 1000, 1500));
     }
   };
