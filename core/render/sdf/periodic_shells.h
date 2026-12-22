@@ -98,11 +98,10 @@ prepare_periodic_shells(const Raycast::PreparedCamera &camera, float cell_size,
   PreparedPeriodicShells prepared;
   prepared.geometry = {cell_size, shell_radius};
   prepared.footprint = footprint;
-  prepared.valid = camera.valid() && prepared.geometry.valid() &&
-                   Raycast::finite(footprint.angular_radius) &&
-                   footprint.angular_radius >= 0 &&
-                   Raycast::finite(footprint.radial_start) &&
-                   footprint.radial_start >= 0;
+  prepared.valid =
+      camera.valid() && prepared.geometry.valid() &&
+      Raycast::finite(footprint.angular_span) && footprint.angular_span >= 0 &&
+      Raycast::finite(footprint.radial_start) && footprint.radial_start >= 0;
   if (prepared.valid) {
     prepared.radius_squared =
         shell_radius * shell_radius * cell_size * cell_size;
@@ -506,7 +505,7 @@ admit_shell_tangent(const PreparedPeriodicShells &prepared,
                     float b, float inverse_a, float start, float end,
                     PeriodicShells::Intersections &roots) {
   float filtered_coverage = 0;
-  if (!roots.hit && prepared.footprint.angular_radius > 0) {
+  if (!roots.hit && prepared.footprint.angular_span > 0) {
     const float t = -b * inverse_a;
     if (t >= start && t <= end) {
       float squared = 0;
@@ -666,14 +665,14 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_3d(
   const float dz = ambient[j] * step_value;
   // Clearance bound in cells at the layer, padded by the farthest a closest
   // approach can sit from its layer crossing.
-  const float half_rate = .5f * prepared.footprint.angular_radius;
+  const float half_rate = .5f * prepared.footprint.angular_span;
   float reach =
       prepared.geometry.shell_radius + 1e-4f +
       half_rate * (prepared.footprint.radial_start * inverse_cell + tau + .75f);
   const float reach_step = half_rate * step_value;
   const float radius = prepared.geometry.shell_radius * cell;
   const float half_inverse_radius = .5f / radius;
-  const bool filtered = prepared.footprint.angular_radius > 0;
+  const bool filtered = prepared.footprint.angular_span > 0;
 
   ShellSample result;
   LayerComposite composite;
@@ -776,7 +775,7 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
   const float far = camera.interval.far;
   // Bound in cells on a contributing center's distance from the ray.
   const float widest = WIDE ? prepared.geometry.shell_radius + 1e-4f +
-                                  .5f * prepared.footprint.angular_radius *
+                                  .5f * prepared.footprint.angular_span *
                                       (prepared.footprint.radial_start + far) *
                                       inverse_cell
                             : 0.0f;
@@ -800,13 +799,13 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
   // Clearance bound in cells at the layer, padded by the farthest a closest
   // approach can sit from its layer crossing; over |D_k| it bounds the
   // in-layer offset of a contributing center.
-  const float half_rate = .5f * prepared.footprint.angular_radius;
+  const float half_rate = .5f * prepared.footprint.angular_span;
   float reach = prepared.geometry.shell_radius + 1e-4f +
                 half_rate * (prepared.footprint.radial_start * inverse_cell +
                              tau + (WIDE ? widest * step_value : .9f));
   const float reach_step = half_rate * step_value;
   const float radius = prepared.geometry.shell_radius * cell;
-  const bool filtered = prepared.footprint.angular_radius > 0;
+  const bool filtered = prepared.footprint.angular_span > 0;
   const float inverse_radius = SHADED ? 1 / radius : 0.0f;
 
   const ShellMarchRay<DIMENSIONS> ray{

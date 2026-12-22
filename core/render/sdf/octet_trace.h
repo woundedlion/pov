@@ -556,7 +556,7 @@ trace_4d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
   prepare_octet_planes(origins, rates, positions, speeds, inverses);
   if (!Raycast::finite(positions[0])) [[unlikely]]
     return fallback();
-  const float support_rate = .5f * footprint.angular_radius * inverse_scale;
+  const float support_rate = .5f * footprint.angular_span * inverse_scale;
   const float support_base =
       wire_radius * inverse_scale +
       support_rate * (footprint.radial_start + near_value);

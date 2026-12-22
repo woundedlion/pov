@@ -24,6 +24,7 @@ LIMIT_TICKS = round(10 * lm.QUALIFICATION_LIMIT_US)
 KNOTS = (10, 250, 500, 1000, 2000, 4000, 7500, 12500, 20000, 35000, 50000,
          80000, 130000, 200000, 320000, 450000, LIMIT_TICKS)
 MAX_TICKS = 100_000_000
+MAX_ONE_HOT_VARS = 199_999
 LOG_SCALE = 10_000
 SLACK_COST = 10_000_000
 Coloring = dict[str, int]
@@ -38,7 +39,7 @@ def _members(window, mask):
 
 
 def _contested(ref_state, windows, targets):
-    """Select the busiest target clusters and their direct gate peers."""
+    """Keep the busiest target sections and direct gate peers within the one-hot variable budget."""
     weights = Counter()
     for window in windows:
         if window.workload_id in targets:
@@ -52,7 +53,7 @@ def _contested(ref_state, windows, targets):
         if not members.isdisjoint(weights):
             peers.update(members)
     ordered = sorted(peers.union(weights), key=lambda sel: (-weights[sel], sel))
-    return set(ordered[:199_999 // CACHE_SETS])
+    return set(ordered[:MAX_ONE_HOT_VARS // CACHE_SETS])
 
 
 def _log_envelope(model, headroom):

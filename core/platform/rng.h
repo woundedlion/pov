@@ -90,12 +90,12 @@ constexpr uint64_t epoch_seed(uint32_t epoch) {
 
 /**
  * @brief Derives a roster-position-independent seed from an immutable RNG key.
- * @param effect_id Immutable effect RNG key.
- * @return 64-bit seed hashed from `effect_id`.
+ * @param rng_seed_key Immutable effect RNG key.
+ * @return 64-bit seed hashed from `rng_seed_key`.
  */
-constexpr uint64_t stable_effect_seed(std::string_view effect_id) {
+constexpr uint64_t stable_effect_seed(std::string_view rng_seed_key) {
   uint64_t hash = FNV1A_64_PROJECT_SEED;
-  for (char value : effect_id) {
+  for (char value : rng_seed_key) {
     hash ^= static_cast<uint8_t>(value);
     hash *= FNV1A_64_PRIME;
   }
@@ -122,10 +122,10 @@ inline void seed_effect_stream(uint64_t seed) { random().seed(seed); }
 
 /**
  * @brief Resets the effect RNG stream from its immutable compatibility key.
- * @param effect_id Immutable effect RNG key.
+ * @param rng_seed_key Immutable effect RNG key.
  */
-inline void seed_effect_stream(std::string_view effect_id) {
-  seed_effect_stream(stable_effect_seed(effect_id));
+inline void seed_effect_stream(std::string_view rng_seed_key) {
+  seed_effect_stream(stable_effect_seed(rng_seed_key));
 }
 
 /**

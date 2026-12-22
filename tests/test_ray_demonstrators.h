@@ -882,7 +882,7 @@ shell_neighborhood(const Raycast::PreparedCamera &camera,
         found.push_back(
             {T, width > 0 ? hs::clamp(.5f + depth / width, 0.0f, 1.0f) : 1.0f});
       }
-    } else if (footprint.angular_radius > 0) {
+    } else if (footprint.angular_span > 0) {
       const float t = -b / a;
       float g[4] = {}, length2 = 0;
       for (int k = 0; k < dimensions; ++k) {

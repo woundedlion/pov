@@ -140,7 +140,7 @@ HS_FLASH_INLINE inline Prepared prepare(const Settings &settings) {
   result.shell_layers = settings.shell_layers;
   result.valid = result.camera.valid() &&
                  (settings.geometry != Geometry::OCTET || settings.crossings) &&
-                 Raycast::finite(result.footprint.angular_radius) &&
+                 Raycast::finite(result.footprint.angular_span) &&
                  result.appearance.valid_for(result.camera.interval) &&
                  Raycast::finite(result.appearance.near_inv_span) &&
                  (settings.geometry != Geometry::OCTET ||

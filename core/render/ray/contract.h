@@ -59,14 +59,14 @@ struct Ray {
 /** @brief Cone footprint of a pixel ray, growing linearly with distance. */
 struct Footprint {
   /// Nonnegative angular span of the coverage ramp in radians.
-  float angular_radius = 0.0f;
+  float angular_span = 0.0f;
   float radial_start = 0.0f; ///< Distance from the cone apex to t = 0.
   /**
    * @brief Coverage ramp span at parameter t.
    * @param t Ray parameter.
-   * @return World-unit span `(radial_start + t) * angular_radius`.
+   * @return World-unit span `(radial_start + t) * angular_span`.
    */
-  float at(float t) const { return (radial_start + t) * angular_radius; }
+  float at(float t) const { return (radial_start + t) * angular_span; }
 };
 
 /** @brief Completion reason for a bounded ray trace. */

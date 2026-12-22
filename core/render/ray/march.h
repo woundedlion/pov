@@ -157,7 +157,7 @@ inline bool valid_sample(const QuerySample &sample) {
  * @return True for a usable footprint.
  */
 HS_HOT_INLINE inline bool valid_footprint(const Footprint &footprint) {
-  return finite_nonnegative(footprint.angular_radius) &&
+  return finite_nonnegative(footprint.angular_span) &&
          finite_nonnegative(footprint.radial_start);
 }
 
