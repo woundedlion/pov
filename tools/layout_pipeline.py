@@ -1972,6 +1972,21 @@ def run_pipeline(
         config = replace(config, from_stage=None, reset=False)
 
 
+def _refresh_trace_anchors(meta: dict[str, Any], slot: lq.SlotCapture) -> None:
+    """Align a local certified trace with the current sweep, leaving the shared cache intact."""
+    anchors = {str(f): slot.frames_by_number.get(int(f)) for f in meta["traced_frames"]}
+    if anchors == meta.get("frame_anchors_us"):
+        return
+    path = Path(meta["trace_path"])
+    trace = at.read_trace_json(path)
+    for window in trace["windows"]:
+        duration = slot.frames_by_number.get(window["frame"])
+        window["anchor_us"] = float(duration) if duration is not None else None
+    at.write_trace_json(path, trace)
+    meta["frame_anchors_us"] = anchors
+    meta["anchor_peak_us"] = max((t for t in anchors.values() if t is not None), default=None)
+
+
 def _auto_trace_workloads(
     config: PipelineConfig,
     build_audit: BuildAuditResult,
@@ -2196,6 +2211,7 @@ def _auto_trace_workloads(
                 "wall_seconds": round(wall_s, 3),
                 "render_hashes": rec_rhashes,
                 "validated": _is_valid_ordered_trace(trace_obj),
+                "frame_anchors_us": {str(w.frame): w.anchor_us for w in trace_obj.windows},
                 "floor": fl_dict,
             }
             store_trace(eff, tkey)
@@ -2285,6 +2301,8 @@ def _auto_trace_workloads(
         ):
             wl_id = str(meta["workload_id"])
             traced_set = {int(f) for f in meta["traced_frames"]}
+            if sl_cap is not None:
+                _refresh_trace_anchors(meta, sl_cap)
             trace_obj: lr.TraceRecord | None = None
         else:
             trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(trace_file))
@@ -2314,6 +2332,7 @@ def _auto_trace_workloads(
                     traced_effects[eff] = {
                         **dict(meta),
                         "validated": now_valid,
+                        "frame_anchors_us": {str(w.frame): w.anchor_us for w in trace_obj.windows},
                         "traced_frames": sorted(traced_set),
                         "anchor_peak_us": (
                             float(max(win_anchors_tmp))

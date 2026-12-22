@@ -1148,6 +1148,30 @@ class LayoutPipelineTests(unittest.TestCase):
             self.assertGreater(workload["untraced_anchor_peak_us"], 0)
             self.assertEqual(workload["control_peaks_us"]["reference"], workload["anchor_peak_us"])
 
+    def test_cached_traces_use_window_timings_from_the_current_sweep(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "refresh", workers=1, trace_frames=(2,))
+        hooks, control = self._baseline_fixture(cfg)
+        calls = {}
+        trace, hooks.render_hash_fn = self._unvalidated_trace_hooks(calls)
+        refreshed = replace(control, slots=(make_slot(end_frame=3, default_us=55_000), control.slots[1]))
+        with (
+            mock.patch.object(at, "unicorn_available", return_value=True),
+            mock.patch.object(at, "UnicornPhantasmTracer") as tracer,
+            mock.patch.object(lp, "_default_baseline_runs", side_effect=[[control], [refreshed]]),
+        ):
+            tracer.return_value.trace_effect.side_effect = [
+                trace(wl.effect, i, None, (2,)) for i, wl in enumerate(self.workloads)
+            ]
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+            outcome = lp.run_pipeline(replace(cfg, reset=True), hooks=hooks, stream=io.StringIO())
+            self.assertEqual(tracer.return_value.trace_effect.call_count, 2)
+            self.assertEqual(calls["rhash"], 1)
+        stage = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
+        meta = stage["traced_effects"]["ForkFest"]
+        window = at.read_trace_json(Path(meta["trace_path"]))["windows"][0]
+        self.assertEqual(window["anchor_us"], 55_000)
+        self.assertEqual(meta["frame_anchors_us"], {"2": 55_000})
+
     def test_reset_dry_run_defers_the_observed_baseline_context(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "live_then_dry", workers=1, trace_frames=(2,), policy_path=None)
         hooks, control = self._baseline_fixture(cfg)
