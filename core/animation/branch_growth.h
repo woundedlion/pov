@@ -3001,10 +3001,8 @@ private:
                                    fh, fb, &stats_data.noise_evals);
         float target_turn = params.spiral * 2.5f;
         if (params.steering_mode == BranchSteeringMode::ALIGN) {
-          const float mag = hypotf(fh, fb);
-          if (mag > 1e-4f)
-            target_turn +=
-                atan2f(fb / mag, fh / mag) * params.noise_strength * 2.2f;
+          if (fh * fh + fb * fb > 1e-8f)
+            target_turn += atan2f(fb, fh) * params.noise_strength * 2.2f;
         } else {
           const float driver = params.noise_type == BranchNoiseType::CURL
                                    ? hs::clamp(fb * 0.55f, -1.5f, 1.5f)
