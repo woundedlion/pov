@@ -689,7 +689,7 @@ private:
 
     bool parent_drawn = false;
     const bool shared = !head_rh.owns_first();
-    if (shared || (head_r > 0u && !head_rh.is_continuation() &&
+    if (shared || (head_rh.parent_run != 0xFFu && !head_rh.is_continuation() &&
                    head_rh.parent_run >= b.retired_count)) {
       if (head_rh.parent_run >= b.dropped_count &&
           head_rh.parent_run < b.run_count) {
@@ -710,7 +710,7 @@ private:
               (static_cast<uint64_t>(p_birth) + p_life > eval_start_q8);
         }
       }
-    } else if (head_r == 0u && b.parent_slot != 0xFFFFu) {
+    } else if (head_rh.parent_run == 0xFFu && b.parent_slot != 0xFFFFu) {
       const Animation::BranchBlockHeader *pblk = nullptr;
       if (forest.resolve_block_parent(b, pblk)) {
         const Animation::BranchRunHeader &prh =

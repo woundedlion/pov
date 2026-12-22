@@ -313,6 +313,24 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
   p.fork_scale = 1.05f;
   p.speed_scale = 0.82f;
   forest->regrow(p);
+  auto expect_single_hit = [&](const Animation::BranchBlockHeader &block,
+                               uint8_t run) {
+    uint32_t birth = 0u;
+    const auto pivot = forest->read_plot_node(block, run, 0u, birth).pos();
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    HitRec rec;
+    int hits = 0;
+    auto shade = [&](const math::Vector &pos, Fragment &f) {
+      if (math::dot(pos - pivot, pos - pivot) < 1e-10f)
+        ++hits;
+      f.color = Color4(Pixel(65535, 65535, 65535), 0.5f);
+    };
+    Plot::BranchForest::draw_frame_time<W, H, 64, false>(
+        *forest, rec, canvas, [](const Plot::BranchChainMeta &) {}, shade,
+        birth);
+    HS_EXPECT_EQ(hits, 1);
+  };
   const auto *block = forest->first_block();
   HS_EXPECT_TRUE(block != nullptr);
   bool owned_fork = false;
@@ -327,24 +345,28 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
       if (parent.is_dead() || fork.parent_node >= parent.node_count)
         continue;
       owned_fork = true;
-      uint32_t birth = 0u;
-      const auto pivot = forest->read_plot_node(*block, r, 0u, birth).pos();
-      StubEffect effect(W, H);
-      Canvas canvas(effect);
-      HitRec rec;
-      int hits = 0;
-      auto shade = [&](const math::Vector &pos, Fragment &f) {
-        if (math::dot(pos - pivot, pos - pivot) < 1e-10f)
-          ++hits;
-        f.color = Color4(Pixel(65535, 65535, 65535), 0.5f);
-      };
-      Plot::BranchForest::draw_frame_time<W, H, 64, false>(
-          *forest, rec, canvas, [](const Plot::BranchChainMeta &) {}, shade,
-          birth);
-      HS_EXPECT_EQ(hits, 1);
+      expect_single_hit(*block, r);
     }
   }
   HS_EXPECT_TRUE(owned_fork);
+
+  p.fork_ttl = 0.4f;
+  forest->regrow(p);
+  forest->advance(2.0f);
+  bool reordered_root = false;
+  for (const auto *child = forest->first_block(); child;
+       child = forest->next_block(child)) {
+    const Animation::BranchBlockHeader *parent = nullptr;
+    if (!forest->resolve_block_parent(*child, parent))
+      continue;
+    for (uint8_t r = 1u; r < child->run_count; ++r) {
+      if (forest->run_header(*child, r).parent_run != 0xFFu)
+        continue;
+      reordered_root = true;
+      expect_single_hit(*child, r);
+    }
+  }
+  HS_EXPECT_TRUE(reordered_root);
 
   // Isolated 1-node chain: single root at its exact birth tick plots once.
   auto single_p = branch_forest_detail::make_test_params(
