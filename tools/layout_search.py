@@ -2023,19 +2023,15 @@ def propose_neighbor_moves(
 
 @dataclass(frozen=True)
 class SearchBudgets:
-    """Candidate, relink, board-time and wall-clock limits for bounded local search."""
+    """Candidate, step and wall-clock limits for bounded local search."""
 
     max_candidates: int = 64
     max_steps_per_seed: int = 32
-    max_relinks: int = 8
-    max_board_minutes: float = 30.0
     time_limit_s: float | None = None
 
     def __post_init__(self) -> None:
-        if self.max_candidates < 0 or self.max_steps_per_seed < 0 or self.max_relinks < 0:
+        if self.max_candidates < 0 or self.max_steps_per_seed < 0:
             raise ValueError("search integer budgets must be non-negative")
-        if not math.isfinite(self.max_board_minutes) or self.max_board_minutes < 0:
-            raise ValueError("max_board_minutes must be finite and non-negative")
         if self.time_limit_s is not None and (
             not math.isfinite(self.time_limit_s) or self.time_limit_s < 0
         ):
@@ -2045,8 +2041,6 @@ class SearchBudgets:
         out: dict[str, int | float] = {
             "max_candidates": self.max_candidates,
             "max_steps_per_seed": self.max_steps_per_seed,
-            "max_relinks": self.max_relinks,
-            "max_board_minutes": self.max_board_minutes,
         }
         if self.time_limit_s is not None:
             out["time_limit_s"] = self.time_limit_s

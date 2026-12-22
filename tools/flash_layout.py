@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping, Sequence
+from dataclasses import fields
 import json
 from pathlib import Path
 import sys
@@ -658,6 +659,10 @@ def _cmd_search(args: argparse.Namespace) -> int:
         _guard_output_path(args.recipe_out)
 
     spec = _load_json(args.input)
+    raw_budgets = dict(spec.get("budgets", {}))
+    unknown = raw_budgets.keys() - {field.name for field in fields(ls.SearchBudgets)}
+    if unknown:
+        raise ValueError(f"unsupported search budgets: {', '.join(sorted(unknown))}")
     manifest = spec.get("manifest")
     incumbent = incumbent_placement(manifest) if manifest else None
     if "zones" in spec:
@@ -692,14 +697,11 @@ def _cmd_search(args: argparse.Namespace) -> int:
 
     workloads = _parse_search_workloads(spec.get("workloads", ()))
     model = lr.ModelRecord.from_dict(spec.get("model", {}))
-    raw_budgets = dict(spec.get("budgets", {}))
     if args.max_candidates is not None:
         raw_budgets["max_candidates"] = args.max_candidates
     budgets = ls.SearchBudgets(
         max_candidates=int(raw_budgets.get("max_candidates", 64)),
         max_steps_per_seed=int(raw_budgets.get("max_steps_per_seed", 32)),
-        max_relinks=int(raw_budgets.get("max_relinks", 8)),
-        max_board_minutes=float(raw_budgets.get("max_board_minutes", 30.0)),
         time_limit_s=(
             float(raw_budgets["time_limit_s"])
             if raw_budgets.get("time_limit_s") is not None

@@ -1169,6 +1169,15 @@ class FlashLayoutCliTests(unittest.TestCase):
                 self.assertIn("ForkFest: replay does not support", stderr.getvalue())
                 self.assertFalse(replay_out.exists())
 
+    def test_search_rejects_unsupported_budgets(self) -> None:
+        spec = self.root / "spec.json"
+        spec.write_text(json.dumps({"budgets": {"max_relinks": 2}}), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main([
+                "search", "--input", str(spec), "--output-dir", str(self.root / "out"),
+            ]), 2)
+        self.assertIn("unsupported search budgets: max_relinks", stderr.getvalue())
+
     def test_search_rejects_baseline_options_without_private_mode(self) -> None:
         sweep = ["--baseline-sweep", str(self.root)]
         digest = ["--baseline-hex", "a" * 64]
