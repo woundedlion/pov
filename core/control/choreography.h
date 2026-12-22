@@ -450,7 +450,8 @@ protected:
     static_assert(
         departures_are_supported(),
         "a preset's departure is not shorter than its dwell, a polar control "
-        "or duration is invalid, a timed departure has null easing, or its "
+        "or duration is invalid, a Circle antialias width is outside "
+        "[0, MAX_ANTIALIAS_WIDTH], a timed departure has null easing, or its "
         "effect lacks the departure's hook (a BLEND_PARAMS binding "
         "or parameter fields for Lerp, a PRESET_OPACITY binding for "
         "Fade, a PRESET_HEIGHT binding for Collapse, PRESET_OPACITY and "
@@ -849,8 +850,7 @@ private:
   }
 
   /** @brief Checks that departures fit the dwell and support their required hooks.
-   * @return Whether each departure has the required hooks and each timed
-   *         departure has an easing function. */
+   * @return Whether every departure is valid for its preset. */
   static consteval bool departures_are_supported() {
     constexpr bool TAKES_OPACITY =
         has_hook<Control::ChoreographyHook::PRESET_OPACITY>();
