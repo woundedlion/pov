@@ -290,16 +290,12 @@ class CaptureParsingAndIntervalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing live frame"):
             lq.parse_hardware_capture(bad_gapped, ["A", "B"])
 
-    def test_slice_interval_computes_nearest_rank_p99_and_rejects_truncated_slot(self) -> None:
-        overrides = {frame: 40_000 + frame for frame in range(2, 102)}
-        overrides[90] = 58_500
-        overrides[91] = 57_000
-        slot = make_slot("ForkFest", 0, "boot", end_frame=101, default_us=40_000, overrides=overrides)
+    def test_slice_interval_finds_peak_and_rejects_truncated_slot(self) -> None:
+        slot = make_slot("ForkFest", 0, "boot", end_frame=101, default_us=40_000, overrides={90: 58_500})
         obs = lq.slice_interval(slot, (2, 101))
         self.assertEqual(obs.frame_count, 100)
         self.assertEqual(obs.peak_us, 58_500)
         self.assertEqual(obs.peak_frame, 90)
-        self.assertEqual(obs.p99_us, 57_000)
         with self.assertRaisesRegex(ValueError, "slot ended at frame 101"):
             lq.slice_interval(slot, (50, 120))
 

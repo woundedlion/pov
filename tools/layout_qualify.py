@@ -173,7 +173,6 @@ class IntervalObservation:
     frame_count: int
     peak_us: int
     peak_frame: int
-    p99_us: int
     spills: int
     setup_us: int
     margin_us: int
@@ -372,7 +371,7 @@ def slice_interval(
     *,
     strict: bool = True,
 ) -> IntervalObservation:
-    """Slice `slot_capture` to inclusive `[start_frame, end_frame]` and compute peak and p99."""
+    """Slice `slot_capture` to inclusive `[start_frame, end_frame]` and compute the peak."""
     start_frame, end_frame = frame_range
     qualify_phantasm.require(start_frame >= 2, "start_frame must be >= 2")
     if end_frame is not None:
@@ -393,7 +392,6 @@ def slice_interval(
             frame_count=0,
             peak_us=0,
             peak_frame=start_frame,
-            p99_us=0,
             spills=slot_capture.spills,
             setup_us=slot_capture.setup_us,
             margin_us=slot_capture.margin_us,
@@ -419,8 +417,6 @@ def slice_interval(
         sliced[frame_num] = slot_capture.frames_by_number[frame_num]
 
     peak_us, peak_frame = max((duration, frame_num) for frame_num, duration in sliced.items())
-    sorted_times = sorted(sliced.values())
-    p99_us = sorted_times[(99 * len(sorted_times) - 1) // 100]
     spills = sum(duration > SPILL_WINDOW_US for duration in sliced.values())
     return IntervalObservation(
         effect=slot_capture.effect,
@@ -433,7 +429,6 @@ def slice_interval(
         frame_count=len(sliced),
         peak_us=peak_us,
         peak_frame=peak_frame,
-        p99_us=p99_us,
         spills=spills,
         setup_us=slot_capture.setup_us,
         margin_us=slot_capture.margin_us,
@@ -658,24 +653,6 @@ class BaselineLedger:
 
 
 @dataclass(frozen=True)
-class MatchedFrameDeltas:
-    """Per-frame `candidate - control` diagnostic extrema across shared frame numbers."""
-
-    min_us: int
-    max_us: int
-    frame_count: int
-
-    def __getitem__(self, key: str) -> int:
-        if key in ("min", "min_us"):
-            return self.min_us
-        if key in ("max", "max_us"):
-            return self.max_us
-        if key in ("count", "frame_count"):
-            return self.frame_count
-        raise KeyError(key)
-
-
-@dataclass(frozen=True)
 class PairDelta:
     """One paired candidate-versus-control comparison on matched hardware context."""
 
@@ -688,8 +665,6 @@ class PairDelta:
     control_peak_us: int
     control_peak_frame: int
     delta_us: int
-    p99_delta_us: int
-    matched_frame_deltas: MatchedFrameDeltas
 
 
 @dataclass(frozen=True)
@@ -1229,18 +1204,6 @@ def evaluate_candidate_against_controls(
             raw_pairs.sort(key=lambda item: (item[0].run_order, item[2].run_order))
             pairs: list[PairDelta] = []
             for repeat_idx, (cand_run, cand_obs, ctrl_run, ctrl_obs) in enumerate(raw_pairs):
-                shared_frames = sorted(
-                    cand_obs.frames_by_number.keys() & ctrl_obs.frames_by_number.keys()
-                )
-                frame_diffs = [
-                    cand_obs.frames_by_number[frame_num] - ctrl_obs.frames_by_number[frame_num]
-                    for frame_num in shared_frames
-                ]
-                frame_summary = MatchedFrameDeltas(
-                    min_us=min(frame_diffs),
-                    max_us=max(frame_diffs),
-                    frame_count=len(frame_diffs),
-                )
                 pairs.append(
                     PairDelta(
                         repeat_index=repeat_idx,
@@ -1252,8 +1215,6 @@ def evaluate_candidate_against_controls(
                         control_peak_us=ctrl_obs.peak_us,
                         control_peak_frame=ctrl_obs.peak_frame,
                         delta_us=cand_obs.peak_us - ctrl_obs.peak_us,
-                        p99_delta_us=cand_obs.p99_us - ctrl_obs.p99_us,
-                        matched_frame_deltas=frame_summary,
                     )
                 )
 
