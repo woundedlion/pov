@@ -320,6 +320,37 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         with self.assertRaises(at.TraceValidationError):
             at.validate_ordered_trace_against_device(capture, dev_obs, strict=True)
 
+    def test_sorted_trace_reads_image_from_header(self) -> None:
+        digest = "a" * 64
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "trace.json.gz"
+            at.write_trace_json(path, dict(
+                schema=1, diagnostic_image_sha256=digest, control_flow_matched=True, device_validated=True,
+            ))
+            with patch.object(at, "read_trace_json", side_effect=AssertionError("decoded full trace")):
+                self.assertEqual(at.trace_image(path), digest)
+
+    def test_nested_digest_does_not_override_trace_image(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "trace.json"
+            at.write_trace_json(path, dict(
+                detail={"diagnostic_image_sha256": "a" * 64}, diagnostic_image_sha256="b" * 64,
+            ))
+            self.assertEqual(at.trace_image(path), "b" * 64)
+
+    def test_trace_image_requires_top_level_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "trace.json"
+            at.write_trace_json(path, dict(detail={"diagnostic_image_sha256": "a" * 64}))
+            with self.assertRaisesRegex(ValueError, "invalid trace image digest"):
+                at.trace_image(path)
+
+    def test_trace_image_past_header(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "trace.json.gz"
+            at.write_trace_json(path, dict(detail="x" * 512, diagnostic_image_sha256="c" * 64))
+            self.assertEqual(at.trace_image(path), "c" * 64)
+
     def test_trace_gzip_is_byte_identical_for_equal_payloads(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             first = Path(tmp) / "first.json.gz"

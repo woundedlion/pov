@@ -1923,6 +1923,20 @@ def read_trace_json(path: Path) -> dict[str, Any]:
     return data
 
 
+def trace_image(path: Path) -> str:
+    """Read the standard trace header without decoding millions of spans."""
+    opener = gzip.open if path.suffix.lower() == ".gz" else open
+    with opener(path, "rb") as file:
+        header = file.read(256)
+    match = re.match(rb'^\{[^{}]*?"diagnostic_image_sha256":"([a-f0-9]{64})"', header)
+    if match:
+        return match[1].decode()
+    image = read_trace_json(path).get("diagnostic_image_sha256")
+    if not isinstance(image, str) or not re.fullmatch("[a-f0-9]{64}", image):
+        raise ValueError(f"{path}: invalid trace image digest")
+    return image
+
+
 def unicorn_available() -> bool:
     """Return True when the optional `unicorn` ARMv7E-M JIT engine is importable."""
     try:

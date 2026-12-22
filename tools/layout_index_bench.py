@@ -17,12 +17,10 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 from dataclasses import asdict, dataclass, replace
-import gzip
 import hashlib
 import json
 import math
 from pathlib import Path
-import re
 import sys
 from statistics import median
 from time import perf_counter
@@ -282,19 +280,10 @@ def benchmark(live, moves, *, crossover=512, audit_stride=1):
     }
 
 
-def _trace_image(path):
-    """Read the standard trace header without decoding millions of spans."""
-    opener = gzip.open if path.suffix == ".gz" else open
-    with opener(path, "rb") as file:
-        header = file.read(256)
-    match = re.match(rb'^\{[^{}]*?"diagnostic_image_sha256":"([a-f0-9]{64})"', header)
-    return match[1].decode() if match else at.read_trace_json(path)["diagnostic_image_sha256"]
-
-
 def _branch_windows(workloads, cache, image, targets_only):
     """Read certified ordered windows from the corresponding trace image."""
     for work in workloads:
-        if not work.trace_path or _trace_image(work.trace_path) != image:
+        if not work.trace_path or at.trace_image(work.trace_path) != image:
             raise ValueError(f"{work.workload_id}: trace image mismatch")
         meta = ls._ensure_compact_trace(work.trace_path, cache)
         if (meta.workload_id != work.workload_id or meta.trace_source != "armv7em_emulator"

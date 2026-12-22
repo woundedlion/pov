@@ -89,10 +89,7 @@ def _library(root, *, full):
                 and binary.relative_to(root).as_posix() in files
                 and meta.relative_to(root).as_posix() in small
                 and f"{effect}.device.json" in small, f"{effect}: incomplete audit")
-        with gzip.open(path) as stream:
-            header = stream.read(512)
-        image = re.search(rb'"diagnostic_image_sha256"\s*:\s*"([0-9a-f]{64})"', header)
-        require(image and image[1].decode() == files["inputs/firmware.elf"], f"{effect}: different trace ELF")
+        require(at.trace_image(path) == files["inputs/firmware.elf"], f"{effect}: different trace ELF")
     return rows, files["inputs/firmware.elf"]
 
 
