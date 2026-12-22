@@ -13,7 +13,6 @@
 #include "core/color/palette_cycler.h"
 #include "core/memory.h"
 #include "effects/common/palette_recipes.h"
-#include "tests/color_test_util.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"

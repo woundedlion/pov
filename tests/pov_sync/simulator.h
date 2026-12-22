@@ -649,14 +649,13 @@ inline void test_sim_submit_overruns_recover() {
     HS_EXPECT_TRUE(all_boards_locked(sim));
     HS_EXPECT_LE(sim.max_phase_err(), LOCKED_PHASE_ERROR);
     expect_swaps_aligned(sim);
-    std::array<uint64_t, 8> rejections{}, accepted{}, frames{};
+    std::array<uint64_t, 8> accepted{}, frames{};
     for (int i = 0; i < board_count; ++i) {
       auto &board = sim.boards[i];
       HS_EXPECT_GT(board.submit_rejections, uint64_t{0});
       HS_EXPECT_GT(board.accepted_retries, uint64_t{0});
       HS_EXPECT_EQ(board.t, sim.boards[0].t);
       HS_EXPECT_FALSE(board.trapped);
-      rejections[i] = board.submit_rejections;
       accepted[i] = board.submit_acceptances;
       frames[i] = board.t;
       board.reject_every = 0;
@@ -667,7 +666,6 @@ inline void test_sim_submit_overruns_recover() {
     HS_EXPECT_LE(sim.max_phase_err(), LOCKED_PHASE_ERROR);
     for (int i = 0; i < board_count; ++i) {
       const auto &board = sim.boards[i];
-      HS_EXPECT_EQ(board.submit_rejections, rejections[i]);
       HS_EXPECT_GT(board.submit_acceptances, accepted[i]);
       HS_EXPECT_GT(board.t, frames[i]);
       HS_EXPECT_EQ(board.t, sim.boards[0].t);

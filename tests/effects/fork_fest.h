@@ -169,7 +169,7 @@ inline void test_fork_fest_capacities_zero_drops() {
         uint32_t live_b = 0u;
         const Animation::BranchBlockHeader *b = sim->first_block();
         while (b) {
-          if (b->slot != 0xFFFFu && b->retired_count < b->run_count)
+          if (b->is_live())
             live_b += static_cast<uint32_t>(b->byte_size());
           b = sim->next_block(b);
         }

@@ -378,6 +378,7 @@ inline void test_fixed_preset_ids() {
   using Harmonics = effects_tests::SphericalHarmonicsWhiteBox;
   const FactoryEntry *harmonics =
       hs_wasm::find_factory_entry<96, 20>("SphericalHarmonics");
+  HS_EXPECT_TRUE(harmonics && harmonics->preset_id);
   if (harmonics && harmonics->preset_id) {
     constexpr size_t MODE_COUNT = Harmonics::max_mode_idx();
     HS_EXPECT_EQ(harmonics->preset_count, MODE_COUNT);

@@ -10,9 +10,6 @@
 #include <cmath>
 
 #include "core/color/color.h"
-#include "tests/color_test_util.h"
-#include "tests/pixel_test_util.h"
-#include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 
 namespace hs_test::color_tests {
@@ -105,16 +102,11 @@ inline void test_srgb_to_linear_interp_recovers_subpixel_precision() {
     HS_EXPECT_NEAR(interp, lut, 2);
   }
 
-  // Two sRGB values in the SAME 8-bit bucket (200) but at different fractions
-  // must map to DIFFERENT, ordered 16-bit linear values.
-  uint16_t a = srgb_to_linear_interp(200.2f / 255.0f);
-  uint16_t b = srgb_to_linear_interp(200.8f / 255.0f);
+  const uint16_t a = srgb_to_linear_interp(200.1f / 255.0f);
+  const uint16_t b = srgb_to_linear_interp(200.4f / 255.0f);
+  HS_EXPECT_GT(a, srgb_to_linear(200));
   HS_EXPECT_GT(b, a);
-  // ...and both lie between the two LUT entries being interpolated.
-  uint16_t e200 = srgb_to_linear(200), e201 = srgb_to_linear(201);
-  HS_EXPECT_GE(a, e200);
-  HS_EXPECT_LE(a, e201);
-  HS_EXPECT_TRUE(b >= e200 && b <= e201);
+  HS_EXPECT_LT(b, srgb_to_linear(201));
 
   // Monotonic non-decreasing across the full range.
   uint16_t prev = 0;

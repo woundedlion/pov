@@ -222,6 +222,7 @@ inline void test_generative_palette_recipe_rejections() {
     Code code;
     Field field;
   };
+  constexpr float NAN_VALUE = std::numeric_limits<float>::quiet_NaN();
   constexpr Rejection CASES[] = {
       {[](PaletteRecipe &r) { ++r.schema_version; }, Code::INVALID_SCHEMA,
        Field::SCHEMA_VERSION},
@@ -256,6 +257,53 @@ inline void test_generative_palette_recipe_rejections() {
          r.hue.custom_turns = {0, 17, 17};
        },
        Code::HUE_LIMIT, Field::CUSTOM_TURNS_1},
+      {[](PaletteRecipe &r) { r.hue.base_turns = NAN_VALUE; }, Code::NON_FINITE,
+       Field::BASE_TURNS},
+      {[](PaletteRecipe &r) { r.hue.spread_turns = NAN_VALUE; },
+       Code::NON_FINITE, Field::SPREAD_TURNS},
+      {[](PaletteRecipe &r) {
+         r.hue.mode = HueMode::SWEEP;
+         r.hue.sweep_turns = NAN_VALUE;
+       },
+       Code::NON_FINITE, Field::SWEEP_TURNS},
+      {[](PaletteRecipe &r) {
+         r.hue.mode = HueMode::CUSTOM;
+         r.hue.custom_turns[2] = NAN_VALUE;
+       },
+       Code::NON_FINITE, Field::CUSTOM_TURNS_2},
+      {[](PaletteRecipe &r) {
+         r.lightness.curve = AxisCurve::ASCENDING;
+         r.lightness.range = NAN_VALUE;
+       },
+       Code::NON_FINITE, Field::LIGHTNESS_RANGE},
+      {[](PaletteRecipe &r) {
+         r.lightness.curve = AxisCurve::CUSTOM;
+         r.lightness.custom[2] = NAN_VALUE;
+       },
+       Code::NON_FINITE, Field::LIGHTNESS_CUSTOM_2},
+      {[](PaletteRecipe &r) { r.chroma.axis.center = NAN_VALUE; },
+       Code::NON_FINITE, Field::CHROMA_CENTER},
+      {[](PaletteRecipe &r) {
+         r.chroma.axis.curve = AxisCurve::ASCENDING;
+         r.chroma.axis.range = NAN_VALUE;
+       },
+       Code::NON_FINITE, Field::CHROMA_RANGE},
+      {[](PaletteRecipe &r) {
+         r.chroma.axis.curve = AxisCurve::CUSTOM;
+         r.chroma.axis.custom[2] = NAN_VALUE;
+       },
+       Code::NON_FINITE, Field::CHROMA_CUSTOM_2},
+      {[](PaletteRecipe &r) { r.chroma.headroom = NAN_VALUE; },
+       Code::NON_FINITE, Field::CHROMA_HEADROOM},
+      {[](PaletteRecipe &r) {
+         r.domain = PaletteDomain::FALLOFF;
+         r.falloff_start = NAN_VALUE;
+       },
+       Code::NON_FINITE, Field::FALLOFF_START},
+      {[](PaletteRecipe &r) { r.input.offset = NAN_VALUE; }, Code::NON_FINITE,
+       Field::INPUT_OFFSET},
+      {[](PaletteRecipe &r) { r.input.span = NAN_VALUE; }, Code::NON_FINITE,
+       Field::INPUT_SPAN},
   };
 
   PaletteRecipe seed;

@@ -23,62 +23,18 @@ import layout_model as lm  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
-from test_layout_qualify import make_trace, write_sweep_dir  # noqa: E402
-
-
-def _make_slot(
-    effect: str,
-    slot_index: int,
-    predecessor: str = "boot",
-    *,
-    end_frame: int = 40,
-    default_us: int = 48_000,
-    overrides: dict[int, int] | None = None,
-    dma_overruns: int = 0,
-    complete: bool = True,
-) -> lq.SlotCapture:
-    frames = {f: default_us for f in range(2, end_frame + 1)}
-    if overrides:
-        frames.update(overrides)
-    spills = sum(d > lq.SPILL_WINDOW_US for d in frames.values())
-    return lq.SlotCapture(
-        effect=effect,
-        slot_index=slot_index,
-        observed_predecessor=predecessor,
-        segment=0,
-        rpm=480,
-        mode="standalone",
-        setup_us=4_000,
-        margin_us=45_000,
-        frames_by_number=frames,
-        spills=spills,
-        dma_overruns=dma_overruns,
-        window_us=4_500,
-        budget_us=49_500,
-        complete=complete,
-    )
+from test_layout_qualify import make_run, make_slot, make_trace, write_sweep_dir  # noqa: E402
 
 
 def _make_run(
     slots: list[lq.SlotCapture],
     *,
     hex_sha: str = "b" * 64,
-    source_sha: str = "a" * 40,
-    board_serial: str = "BOARD-1",
     dma_overruns: int = 0,
     run_order: int = 1,
-    complete: bool = True,
 ) -> lq.HardwareRun:
-    return lq.HardwareRun(
-        source_sha=source_sha,
-        hex_sha256=hex_sha,
-        slots=tuple(slots),
-        port="COM3",
-        board_serial=board_serial,
-        dma_overruns=dma_overruns,
-        run_order=run_order,
-        complete=complete,
-    )
+    run = make_run(slots, run_order=run_order, dma_overruns=dma_overruns)
+    return replace(run, hex_sha256=hex_sha)
 
 
 class AdversarialAcceptanceSuite(unittest.TestCase):
@@ -321,9 +277,9 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             {"w_slot": 100},
         )
         # Control: frame 5 is 59,200 us, subgroup [20..40] is 50,000 us.
-        ctrl_slot = _make_slot("ForkFest", 0, end_frame=45, default_us=50_000, overrides={5: 59_200})
+        ctrl_slot = make_slot("ForkFest", 0, end_frame=45, default_us=50_000, overrides={5: 59_200})
         # Candidate: frame 5 improved to 59,000 us (< 60 ms!), but frame 25 jumped to 57,000 us (+7 ms!).
-        cand_slot = _make_slot("ForkFest", 0, end_frame=45, default_us=50_000, overrides={5: 59_000, 25: 57_000})
+        cand_slot = make_slot("ForkFest", 0, end_frame=45, default_us=50_000, overrides={5: 59_000, 25: 57_000})
 
         ctrl_run = _make_run([ctrl_slot], hex_sha="0" * 64, run_order=2)
         cand_run = _make_run([cand_slot], hex_sha="1" * 64, run_order=1)
@@ -350,8 +306,8 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         )
         initial_run = _make_run(
             [
-                _make_slot("ForkFest", 0, "boot", default_us=56_000),
-                _make_slot("AshCloud", 1, "ForkFest", default_us=50_000),
+                make_slot("ForkFest", 0, "boot", end_frame=40, default_us=56_000),
+                make_slot("AshCloud", 1, "ForkFest", end_frame=40, default_us=50_000),
             ],
             hex_sha="0" * 64,
             run_order=2,
@@ -364,8 +320,8 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         for step in range(1, 11):
             cand_run = _make_run(
                 [
-                    _make_slot("ForkFest", 0, "boot", default_us=56_000 - 400 * step),
-                    _make_slot("AshCloud", 1, "ForkFest", default_us=50_000 + 150 * step),
+                    make_slot("ForkFest", 0, "boot", end_frame=40, default_us=56_000 - 400 * step),
+                    make_slot("AshCloud", 1, "ForkFest", end_frame=40, default_us=50_000 + 150 * step),
                 ],
                 hex_sha=f"{step:064x}",
                 run_order=1,
@@ -400,16 +356,16 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         )
         boot_half_run = _make_run(
             [
-                _make_slot("ForkFest", 0, "boot", default_us=54_000),
-                _make_slot("AshCloud", 1, "boot", default_us=52_000),
+                make_slot("ForkFest", 0, "boot", end_frame=40, default_us=54_000),
+                make_slot("AshCloud", 1, "boot", end_frame=40, default_us=52_000),
             ],
             hex_sha="1" * 64,
             run_order=1,
         )
         ctrl_run = _make_run(
             [
-                _make_slot("ForkFest", 0, "boot", default_us=55_000),
-                _make_slot("AshCloud", 1, "ForkFest", default_us=52_000),
+                make_slot("ForkFest", 0, "boot", end_frame=40, default_us=55_000),
+                make_slot("AshCloud", 1, "ForkFest", end_frame=40, default_us=52_000),
             ],
             hex_sha="0" * 64,
             run_order=2,
@@ -427,11 +383,14 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
     def test_08_exact_60ms_peak_positive_dma_overrun_or_incomplete_slot_each_refuses_qualification(self) -> None:
         w = lq.ProtectedWorkload("w0", "ForkFest", 0, "boot")
         policy = lq.EvaluationPolicy("pol-8", (w,), {("w0", "*"): 5_000}, {"w0": 100})
-        ctrl = _make_run([_make_slot("ForkFest", 0, "boot", default_us=59_500)], hex_sha="0" * 64, run_order=2)
+        ctrl = _make_run(
+            [make_slot("ForkFest", 0, "boot", end_frame=40, default_us=59_500)],
+            hex_sha="0" * 64, run_order=2,
+        )
         controls = {c: [ctrl] for c in lq.REQUIRED_CONTROLS}
 
         # (a) Exact 60,000 us peak with 0 spills (< 62,500 us spill window!) fails strict < 60,000 us.
-        slot_60ms = _make_slot("ForkFest", 0, "boot", default_us=50_000, overrides={10: 60_000})
+        slot_60ms = make_slot("ForkFest", 0, "boot", end_frame=40, default_us=50_000, overrides={10: 60_000})
         self.assertEqual(slot_60ms.spills, 0)
         rep_60 = lq.evaluate_candidate_against_controls(policy, [_make_run([slot_60ms])], controls)
         self.assertFalse(rep_60.absolute_limits_passed)
@@ -440,7 +399,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         # (b) Positive DMA overrun count with fast 45 ms peak fails qualification.
         rep_dma = lq.evaluate_candidate_against_controls(
             policy,
-            [_make_run([_make_slot("ForkFest", 0, "boot", default_us=45_000)], dma_overruns=1)],
+            [_make_run([make_slot("ForkFest", 0, "boot", end_frame=40, default_us=45_000)], dma_overruns=1)],
             controls,
         )
         self.assertFalse(rep_dma.absolute_limits_passed)
@@ -449,7 +408,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         # (c) Incomplete slot fails qualification.
         rep_inc = lq.evaluate_candidate_against_controls(
             policy,
-            [_make_run([_make_slot("ForkFest", 0, "boot", default_us=45_000, complete=False)])],
+            [_make_run([make_slot("ForkFest", 0, "boot", end_frame=40, default_us=45_000, complete=False)])],
             controls,
         )
         self.assertFalse(rep_inc.absolute_limits_passed)
@@ -479,8 +438,14 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
 
             w0 = lq.ProtectedWorkload("w0", "ForkFest", 0, "boot")
             pol = lq.EvaluationPolicy("pol-9", (w0,), {("w0", "*"): 200}, {"w0": 500})
-            ctrl = _make_run([_make_slot("ForkFest", 0, "boot", default_us=55_000)], hex_sha=base_hex, run_order=2)
-            cand = _make_run([_make_slot("ForkFest", 0, "boot", default_us=53_000)], hex_sha=build_meta["hex_sha256"], run_order=1)
+            ctrl = _make_run(
+                [make_slot("ForkFest", 0, "boot", end_frame=40, default_us=55_000)],
+                hex_sha=base_hex, run_order=2,
+            )
+            cand = _make_run(
+                [make_slot("ForkFest", 0, "boot", end_frame=40, default_us=53_000)],
+                hex_sha=build_meta["hex_sha256"], run_order=1,
+            )
             reg = lq.evaluate_candidate_against_controls(pol, [cand], {c: [ctrl] for c in lq.REQUIRED_CONTROLS})
 
             challenge = lq.FrozenChallenge(
@@ -791,14 +756,14 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         )
         ctrl = _make_run(
             [
-                _make_slot("ForkFest", 0, "boot", default_us=58_000),
-                _make_slot("IslamicStars", 1, "ForkFest", default_us=51_000),
+                make_slot("ForkFest", 0, "boot", end_frame=40, default_us=58_000),
+                make_slot("IslamicStars", 1, "ForkFest", end_frame=40, default_us=51_000),
             ],
             hex_sha="0" * 64,
             run_order=2,
         )
         fork_only_cand = _make_run(
-            [_make_slot("ForkFest", 0, "boot", default_us=54_000)],
+            [make_slot("ForkFest", 0, "boot", end_frame=40, default_us=54_000)],
             hex_sha="c" * 64,
             run_order=1,
         )

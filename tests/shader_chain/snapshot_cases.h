@@ -363,26 +363,51 @@ inline void test_shader_chain_snapshot_refusals() {
       clock->modulation.phase.phase_turns = 1.0f;
   refused("modulation clock phase", candidate,
           ChainSnapshotRestoreResult::INVALID_VALUE);
+  candidate = saved;
+  candidate.runtime.reset();
+  candidate.palette_bank.reset();
+  HS_EXPECT_EQ(effect.restore_snapshot(candidate),
+               ChainSnapshotRestoreResult::APPLIED);
+}
+
+/** @brief Runtime codecs reject invalid clocks atomically. */
+inline void test_shader_chain_runtime_codec_refusals() {
+  const auto refused = []<typename State>(State &state,
+                                          const In::RuntimeSnapshot &invalid) {
+    using Codec = In::RuntimeStateCodec<State>;
+    const auto before = snapshot_words(Codec::capture(state));
+    HS_EXPECT_FALSE(Codec::restore(state, invalid));
+    HS_EXPECT_TRUE(snapshot_words(Codec::capture(state)) == before);
+  };
   In::Op::NoisePhaseState noise_state;
-  HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::NoisePhaseState>::restore(
-      noise_state, In::NoiseClockSnapshot{1.0f, 1337}));
+  refused(noise_state, In::NoiseClockSnapshot{1.0f, 1337});
   In::Op::WarpPhaseState warp_state;
-  HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::WarpPhaseState>::restore(
-      warp_state, In::PhaseClockSnapshot{1.0f}));
+  refused(warp_state, In::PhaseClockSnapshot{1.0f});
   for (const auto &value : {In::SourceClockSnapshot{0.25f, 1.0f, 0.0f},
                             In::SourceClockSnapshot{0.25f, 0.0f, 1.0f},
                             In::SourceClockSnapshot{7.0f}}) {
     In::Op::FieldPhaseState field_state{0.5f};
-    HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::FieldPhaseState>::restore(
-        field_state, value));
-    HS_EXPECT_EQ(field_state.phase, 0.5f);
+    refused(field_state, value);
   }
+  In::Op::PlanarSourceState planar_state;
+  const In::PlanarSourceClockSnapshot planar{
+      {0.25f, 0.5f, 0.75f}, {0.3f, 0.6f, 0.9f}, {0.5f, 42}};
+  auto invalid = planar;
+  invalid.grid.angle = 7.0f;
+  refused(planar_state, invalid);
+  invalid = planar;
+  invalid.twin_wave.angle = 7.0f;
+  refused(planar_state, invalid);
+  invalid = planar;
+  invalid.noise.phase = 1.0f;
+  refused(planar_state, invalid);
+  HS_EXPECT_TRUE(In::RuntimeStateCodec<In::Op::PlanarSourceState>::restore(
+      planar_state, planar));
+
   In::Op::RipplePhaseState ripple_state;
-  HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::RipplePhaseState>::restore(
-      ripple_state, In::RippleClockSnapshot{-1.0f}));
-  HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::RipplePhaseState>::restore(
-      ripple_state,
-      In::RippleClockSnapshot{std::numeric_limits<double>::quiet_NaN()}));
+  refused(ripple_state, In::RippleClockSnapshot{-1.0f});
+  refused(ripple_state,
+          In::RippleClockSnapshot{std::numeric_limits<double>::quiet_NaN()});
   In::RippleClockSnapshot valid_ripple{1.0 - 0x1p-25, 23, 5, 17};
   valid_ripple.waves[0] = {12.0f, 3};
   HS_EXPECT_TRUE(In::RuntimeStateCodec<In::Op::RipplePhaseState>::restore(
@@ -391,33 +416,15 @@ inline void test_shader_chain_snapshot_refusals() {
        {std::numeric_limits<float>::quiet_NaN(), -50.0f, 1001.0f}) {
     auto invalid_ripple = valid_ripple;
     invalid_ripple.waves[0].age = age;
-    HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::RipplePhaseState>::restore(
-        ripple_state, invalid_ripple));
-    HS_EXPECT_EQ(ripple_state.phase, valid_ripple.phase);
-    HS_EXPECT_EQ(ripple_state.seed, valid_ripple.seed);
-    HS_EXPECT_EQ(ripple_state.burst_count, valid_ripple.burst_count);
-    HS_EXPECT_EQ(ripple_state.frames, valid_ripple.frames);
-    for (size_t i = 0; i < valid_ripple.waves.size(); ++i) {
-      HS_EXPECT_EQ(ripple_state.waves[i].age, valid_ripple.waves[i].age);
-      HS_EXPECT_EQ(ripple_state.waves[i].burst, valid_ripple.waves[i].burst);
-    }
+    refused(ripple_state, invalid_ripple);
   }
   In::Op::ColorClockState color_state;
   HS_EXPECT_TRUE(In::RuntimeStateCodec<In::Op::ColorClockState>::restore(
       color_state, In::ColorClockSnapshot{0.25f}));
-  HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::ColorClockState>::restore(
-      color_state, In::ColorClockSnapshot{1.0f}));
-  HS_EXPECT_EQ(color_state.oscillation_phase, 0.25f);
+  refused(color_state, In::ColorClockSnapshot{1.0f});
   In::Op::AffineClockState affine_state;
-  HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::AffineClockState>::restore(
-      affine_state, In::AffineClockSnapshot{1.0f, 0.0f}));
-  HS_EXPECT_FALSE(In::RuntimeStateCodec<In::Op::AffineClockState>::restore(
-      affine_state, In::AffineClockSnapshot{0.0f, 7.0f}));
-  candidate = saved;
-  candidate.runtime.reset();
-  candidate.palette_bank.reset();
-  HS_EXPECT_EQ(effect.restore_snapshot(candidate),
-               ChainSnapshotRestoreResult::APPLIED);
+  refused(affine_state, In::AffineClockSnapshot{1.0f, 0.0f});
+  refused(affine_state, In::AffineClockSnapshot{0.0f, 7.0f});
 }
 
 /** @brief Snapshot recipes and typed clocks retain matching source identities. */

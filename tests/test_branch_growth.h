@@ -192,25 +192,31 @@ inline void test_apical_tip_limit_drops() {
   HS_EXPECT_EQ(sim.stats().dropped_spawns, 3u);
 }
 
-/** @brief Steered side-shoots honor the live tip limit. */
-inline void test_steered_side_shoots_honor_tip_limit() {
+/** @brief Steered and planned forks honor the live tip limit. */
+inline void test_side_shoots_honor_tip_limit() {
   OwnedSim<TestSim> owned;
   auto &sim = *owned.sim;
   BranchingParams params{};
-  params.subdivisions = 0;
   params.midpoint_fork = 1.0f;
-  params.fork_depth = 2;
   params.span_arc = 1.0f;
   params.growth_speed = 0.3f;
   params.seeds = 1;
   params.max_active_tips = 1;
   params.noise_type = BranchNoiseType::NONE;
-  sim.regrow(params);
-  for (int frame = 0; frame < 120; ++frame) {
-    sim.advance(1.0f);
-    HS_EXPECT_LE(sim.stats().growing_chains, params.max_active_tips);
+  for (uint8_t subdivisions : {0, 3}) {
+    HS_CONTEXT("subdivisions", subdivisions);
+    params.subdivisions = subdivisions;
+    params.fork_depth = subdivisions ? 1 : 2;
+    if (subdivisions)
+      params.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+    sim.regrow(params);
+    HS_EXPECT_EQ(sim.stats().dropped_forks, 0u);
+    for (int frame = 0; frame < 120; ++frame) {
+      sim.advance(1.0f);
+      HS_EXPECT_LE(sim.stats().growing_chains, params.max_active_tips);
+    }
+    HS_EXPECT_GT(sim.stats().dropped_forks, 0u);
   }
-  HS_EXPECT_GT(sim.stats().dropped_forks, 0u);
 }
 
 /** @brief Nested steered shoots reach frame end even in recycled tip slots. */
@@ -1830,7 +1836,7 @@ inline void test_fork_count_released_when_root_retires() {
   HS_EXPECT_EQ(sim.stats().growing_chains, static_cast<uint32_t>(live_tips));
 }
 
-/** @brief A full event heap rejects a planned root before publishing its block. */
+/** @brief Planned roots and their forks require separate event slots. */
 inline void test_planned_spawn_requires_event_slot() {
   OwnedSim<BranchGrowth<144, 65536, 16, 6, 10>> owned;
   BranchingParams p{};
@@ -1850,6 +1856,28 @@ inline void test_planned_spawn_requires_event_slot() {
   HS_EXPECT_EQ(stats.dropped_events, 1u);
   HS_EXPECT_EQ(stats.active_tips, 5u);
   HS_EXPECT_EQ(stats.live_blocks, 5u);
+
+  OwnedSim<BranchGrowth<144, 65536, 16, 6, 11>> partial;
+  auto &sim = *partial.sim;
+  sim.regrow(p);
+  HS_EXPECT_EQ(sim.stats().live_blocks, 6u);
+  HS_EXPECT_EQ(sim.stats().dropped_spawns, 0u);
+  HS_EXPECT_EQ(sim.stats().dropped_events, 1u);
+  HS_EXPECT_GT(sim.stats().dropped_forks, 0u);
+  const auto *last = sim.first_block();
+  for (int i = 1; i < p.seeds; ++i)
+    last = sim.next_block(last);
+  HS_EXPECT_TRUE(last);
+  if (!last)
+    return;
+  bool saw_fork = false;
+  for (uint8_t r = 0; r < last->run_count; ++r) {
+    const auto &run = sim.run_header(*last, r);
+    const bool fork = run.generation() > 0u;
+    saw_fork |= fork;
+    HS_EXPECT_EQ(run.is_dead(), fork);
+  }
+  HS_EXPECT_TRUE(saw_fork);
 }
 
 /** @brief Fractional steps carry sub-tick time across advances. */
@@ -1958,8 +1986,47 @@ inline void test_compacted_planned_origin() {
       return;
     const auto slot = root->slot;
     const auto generation = sim.handle(slot).generation;
+    uint8_t main_run = root->retired_count;
+    std::vector<bool> member_ends;
+    if (stroke == BranchStroke::SCAN) {
+      while (main_run < root->run_count &&
+             sim.run_header(*root, main_run).parent_run != 0xFFu)
+        ++main_run;
+      HS_EXPECT_LT(main_run, root->run_count);
+      if (main_run >= root->run_count)
+        return;
+      const auto count = sim.run_header(*root, main_run).node_count;
+      for (uint8_t k = 0; k < count; ++k)
+        member_ends.push_back(
+            sim.read_scan_node(*root, main_run, k).base.member_end());
+    }
     p.subdivisions = 0;
     sim.commit_structural(p);
+    if (stroke == BranchStroke::SCAN) {
+      root = sim.block_by_slot(slot, generation);
+      HS_EXPECT_TRUE(root);
+      if (!root)
+        return;
+      const auto count = sim.run_header(*root, main_run).node_count;
+      HS_EXPECT_LT(count, member_ends.size());
+      HS_EXPECT_GT(count, 1u);
+      if (count < 2 || count >= member_ends.size())
+        return;
+      HS_EXPECT_FALSE(member_ends[count - 1]);
+      const auto last = sim.read_scan_node(*root, main_run, count - 1);
+      HS_EXPECT_TRUE(last.base.member_end());
+      uint8_t start = count - 2;
+      while (start > 0 && !member_ends[start])
+        --start;
+      HS_EXPECT_TRUE(member_ends[start]);
+      const auto first = sim.read_scan_node(*root, main_run, start);
+      const auto code = sim.scan_group_record(*root, main_run).arc_unit_code;
+      const float arc =
+          Animation::detail::unit_arc(first.base.pos(), last.base.pos());
+      HS_EXPECT_GT(arc, 0.0f);
+      HS_EXPECT_GE(last.arc_units * Animation::detail::decode_arc_unit(code),
+                   arc);
+    }
     sim.advance(14.0f);
     sim.advance(1.0f);
     sim.compact_now();
@@ -2095,7 +2162,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_late_chain_end_preserves_recycled_block);
   HS_RUN(test_planned_fork_overflow_count);
   HS_RUN(test_apical_tip_limit_drops);
-  HS_RUN(test_steered_side_shoots_honor_tip_limit);
+  HS_RUN(test_side_shoots_honor_tip_limit);
   HS_RUN(test_steered_side_shoots_reach_frame_end);
   HS_RUN(test_octahedral_round_trip);
   HS_RUN(test_event_total_order);

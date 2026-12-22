@@ -153,8 +153,7 @@ inline void test_polyline_bounds_and_zero_weight() {
     SDF::SpanBuffer<16> pspans;
     const bool ph = poly.template get_horizontal_intervals<W, H>(
         y, [&](float s, float e) { SDF::push_interval(pspans, s, e); });
-    if (!ph)
-      continue;
+    HS_EXPECT_TRUE(ph);
     for (int m = 0; m < 2; ++m) {
       const SDF::Bounds mb = mems[m].line.template get_vertical_bounds<H>();
       if (y < mb.y_min || y > mb.y_max)

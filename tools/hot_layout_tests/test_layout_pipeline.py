@@ -267,33 +267,15 @@ class LayoutPipelineTests(unittest.TestCase):
             "qualify": 0,
             "selection_log_dir": None,
         }
-        base_hex = hashlib.sha256(b"baseline-hex").hexdigest()
-        base_elf = hashlib.sha256(b"baseline-elf").hexdigest()
-        base_map = hashlib.sha256(b"baseline-map").hexdigest()
-        obj_digests = {sel: str(ent["sha256"]) for sel, ent in self.manifest["inputs"].items()}
 
         def git_state_fn(_root: Path) -> tuple[str, str]:
             return self.tree_sha, self.commit_sha
 
         def build_and_audit_fn(_cfg: lp.PipelineConfig, _state_dir: Path) -> lp.BuildAuditResult:
             counts["build"] += 1
-            img = lr.ImageRecord(
-                source_tree=self.tree_sha,
-                source_commit=self.commit_sha,
-                toolchain="arm-none-eabi-gcc",
-                flags=(),
-                object_digests=obj_digests,
-                playlist=("ForkFest", "AshCloud"),
-                recipe={"schema": 1, "inputs": {}, "intervals": []},
-                recipe_status="applied",
-                elf_sha256=base_elf,
-                map_sha256=base_map,
-                hex_sha256=base_hex,
-                manifest_sha256=lr.record_digest(self.manifest),
-            )
             return lp.BuildAuditResult(
                 image_dir=self.tmp / "image",
-                image_record=img,
+                image_record=replace(self.ref_image, source_tree=self.tree_sha, source_commit=self.commit_sha),
                 manifest=dict(self.manifest),
                 affected=("ForkFest", "AshCloud"),
             )

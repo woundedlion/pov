@@ -1193,43 +1193,43 @@ inline void test_volume_columns_match_rotated_placements() {
   }
 }
 
+/** @brief Ring axes at the endpoints of a frame. */
+struct AxisPair {
+  math::Vector previous; ///< Start axis.
+  math::Vector current;  ///< End axis.
+};
+
+/** @brief Rotates one ring axis around an oblique direction.
+ * @param slot Ring index.
+ * @param angle Rotation in radians.
+ * @return Frame endpoint axes. */
+inline AxisPair turned_axis(int slot, float angle) {
+  const auto current =
+      math::rotate(math::Vector(0.77f, 0.0f, -0.6f).normalized(),
+                   math::make_rotation(math::X_AXIS, 0.3f * slot));
+  return {
+      math::rotate(current,
+                   math::make_rotation(
+                       math::Vector(0.6f, -0.2f, 0.77f).normalized(), angle)),
+      current};
+}
+
 /**
- * @brief A ring group with previous axes matches its rings rebuilt about the
- *        axes at each column's sweep time, by the interpolant each slot's turn
- *        bound picks: the normalized chord, or the great-circle arc.
+ * @brief A swept ring group matches rings rebuilt at each column time.
  * @tparam W Canvas width.
  * @tparam H Canvas height.
- * @param turns Per-slot angle between the previous and current axes, slow
- *        slots taking the chord and fast ones the arc.
- * @param diverging Two near-half-turn slots turn to opposite sides.
+ * @param pairs Per-slot frame axes.
  */
 template <int W, int H>
-inline void check_ring_group_previous_axes(std::initializer_list<float> turns,
-                                           bool diverging = false) {
+inline void
+check_ring_group_previous_axes(const std::array<AxisPair, 3> &pairs) {
   constexpr int N = 3;
   HS_CONTEXT(W == 96 ? "previous axes 96" : "previous axes 288");
   const ScopedPoleLod lod(0.0f);
   math::Vector previous[N], current[N];
-  int s = 0;
-  for (const float turn : turns) {
-    current[s] = math::rotate(math::Vector(0.77f, 0.0f, -0.6f).normalized(),
-                              math::make_rotation(math::X_AXIS, 0.3f * s));
-    previous[s] = math::rotate(
-        current[s], math::make_rotation(
-                        math::Vector(0.6f, -0.2f, 0.77f).normalized(), turn));
-    if (turn == math::PI_F) {
-      previous[s] = math::Y_AXIS;
-      current[s] = -math::Y_AXIS;
-    }
-    ++s;
-  }
-  if (diverging) {
-    for (int index = 0; index < N; ++index) {
-      previous[index] = math::X_AXIS;
-      current[index] =
-          math::Vector(-1.0f, index == 0 ? -0.001f : 0.001f, 0.0f).normalized();
-    }
-    previous[2] = current[2];
+  for (int s = 0; s < N; ++s) {
+    previous[s] = pairs[s].previous;
+    current[s] = pairs[s].current;
   }
   const auto draw = [&](const math::Vector *axes, const math::Vector *before) {
     return render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
@@ -1302,10 +1302,18 @@ inline void test_normalized_chord_error_bounds_the_turn() {
  *        turns.
  */
 inline void test_ring_group_previous_axes_match_column_rings() {
-  check_ring_group_previous_axes<96, 48>({0.25f, 0.35f, 0.45f});
-  check_ring_group_previous_axes<96, 48>({0.02f, 0.35f, math::PI_F});
-  check_ring_group_previous_axes<288, 144>({0.02f, 0.2f, 1.2f});
-  check_ring_group_previous_axes<96, 48>({}, true);
+  check_ring_group_previous_axes<96, 48>(
+      {turned_axis(0, 0.25f), turned_axis(1, 0.35f), turned_axis(2, 0.45f)});
+  check_ring_group_previous_axes<96, 48>(
+      {turned_axis(0, 0.02f), turned_axis(1, 0.35f),
+       AxisPair{math::Y_AXIS, -math::Y_AXIS}});
+  check_ring_group_previous_axes<288, 144>(
+      {turned_axis(0, 0.02f), turned_axis(1, 0.2f), turned_axis(2, 1.2f)});
+  const auto left = math::Vector(-1.0f, -0.001f, 0.0f).normalized();
+  const auto right = math::Vector(-1.0f, 0.001f, 0.0f).normalized();
+  check_ring_group_previous_axes<96, 48>({AxisPair{math::X_AXIS, left},
+                                          AxisPair{math::X_AXIS, right},
+                                          AxisPair{right, right}});
 }
 
 /** @brief Column row spans contain every sample inside the cosine band. */

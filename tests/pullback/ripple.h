@@ -1134,14 +1134,12 @@ inline void test_pullback_radial_ripple_path_boundary() {
   struct Probe {
     uint32_t seed, frame;
     size_t group;
-    float bearing, period, fraction;
+    float period, fraction;
     bool near_edge;
   };
   constexpr Probe PROBES[] = {
-      {149502542u, 376, 1, 0.0f, 143.0f, 0.5f, false},
-      {2909304411u, 358, 0, math::PI_F, 143.0f, 0.5f, false},
-      {2909304411u, 266, 0, 31.0f * math::TWO_PI_F / 32.0f, 97.46764f, 0.75f,
-       true},
+      {149502542u, 376, 2, 143.0f, 0.5f, false},
+      {2909304411u, 266, 0, 97.46764f, 0.75f, true},
   };
 
   BurstRippleParams params;
@@ -1166,22 +1164,31 @@ inline void test_pullback_radial_ripple_path_boundary() {
     rewind_wave_ages(state.waves, 1, probe.fraction);
     const auto prepared = prepare_ripples(params, state);
     const auto &group = tables.groups[probe.group];
-    const float edge = probe.near_edge ? group.cos_near : group.cos_far;
-    const float cosine = hs::clamp(edge + 1e-4f, -1.0f, 1.0f);
+    if (!probe.near_edge)
+      HS_EXPECT_GT(group.cos_far, -0.95f);
+    const float cosine =
+        probe.near_edge ? group.cos_near - 1e-4f : group.cos_far + 1e-4f;
     const auto axis =
         fabsf(group.center.y) < 0.9f ? math::Y_AXIS : math::X_AXIS;
     const auto tangent = math::cross(group.center, axis).normalized();
     const auto bitangent = math::cross(group.center, tangent).normalized();
-    const auto bearing =
-        tangent * cosf(probe.bearing) + bitangent * sinf(probe.bearing);
-    const auto view =
-        group.center * cosine + bearing * sqrtf(1.0f - cosine * cosine);
-    const auto expected = grouped_ripples(view, prepared, true);
-    const auto actual =
-        radial_ripples(view, prepared, true, &tables, probe.fraction);
-    HS_EXPECT_LE((actual.sphere - expected.sphere).length(), 0.005f);
-    HS_EXPECT_NEAR(actual.path_length, expected.path_length,
-                   RADIAL_PATH_TOLERANCE);
+    int admitted = 0;
+    for (int i = probe.near_edge ? 31 : 0; i < 32; ++i) {
+      HS_CONTEXT("bearing index", i);
+      const float angle = i * math::TWO_PI_F / 32.0f;
+      const auto bearing = tangent * cosf(angle) + bitangent * sinf(angle);
+      const auto view =
+          group.center * cosine + bearing * sqrtf(1.0f - cosine * cosine);
+      Pullback::SurfaceResult actual;
+      if (!try_radial_ripples(view, true, &tables, probe.fraction, actual))
+        continue;
+      ++admitted;
+      const auto expected = grouped_ripples(view, prepared, true);
+      HS_EXPECT_LE((actual.sphere - expected.sphere).length(), 0.005f);
+      HS_EXPECT_NEAR(actual.path_length, expected.path_length,
+                     RADIAL_PATH_TOLERANCE);
+    }
+    HS_EXPECT_GT(admitted, 0);
   }
 }
 

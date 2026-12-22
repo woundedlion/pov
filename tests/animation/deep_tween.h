@@ -304,7 +304,15 @@ inline void test_quantized_vector_trail_roundtrip_and_ring() {
   constexpr float QUANT_ERR = SNORM3_COMPONENT_BOUND;
 
   Animation::QuantizedVectorTrail<8> trail;
+  std::vector<float> ts;
+  const auto collect = [&](const math::Vector &, float t) { ts.push_back(t); };
+  tween(trail, collect);
+  HS_EXPECT_TRUE(ts.empty());
   trail.record(math::Vector(1, 0, 0));
+  tween(trail, collect);
+  HS_EXPECT_SIZE_OR_RETURN(ts, 1);
+  HS_EXPECT_EQ(ts.front(), 1.0f);
+
   trail.record(math::Vector(0, -1, 0));
   HS_EXPECT_EQ(trail.get(0).x, 1.0f);
   HS_EXPECT_EQ(trail.get(0).y, 0.0f);
@@ -336,8 +344,8 @@ inline void test_quantized_vector_trail_roundtrip_and_ring() {
   HS_EXPECT_EQ(ring.length(), static_cast<size_t>(3));
   HS_EXPECT_NEAR(ring.get(0).z, 0.3f, QUANT_ERR);
 
-  std::vector<float> ts;
-  tween(ring, [&](const math::Vector &, float t) { ts.push_back(t); });
+  ts.clear();
+  tween(ring, collect);
   HS_EXPECT_SIZE_OR_RETURN(ts, 3);
   HS_EXPECT_NEAR(ts.front(), 0.0f, 1e-6f);
   HS_EXPECT_NEAR(ts[1], 0.5f, 1e-6f);

@@ -496,38 +496,36 @@ inline void test_rasterize_replay_sampling_policy_matches_single_pass() {
 }
 
 /** @brief Balanced sampling leaves one-dot edges unchanged. */
-inline void test_rasterize_balanced_sampling_scope() {
+inline void test_rasterize_balanced_sampling_keeps_one_dot_edges() {
   constexpr int W = 128, H = 64;
   const math::Basis basis =
       math::make_basis(math::Quaternion(), math::Vector(0, 1, 0));
 
-  auto compare = [&](const math::Vector &start, const math::Vector &end) {
-    ScratchScope sc(plot_arena());
-    Fragments points;
-    const math::Vector ends[] = {start, end};
-    bind_trail(points, ends);
-    const AlphaCapturePipeline standard =
-        capture_planar_alpha_policy<W, H, Plot::RasterSamplingPolicy::DEFAULT>(
-            points, basis);
-    const AlphaCapturePipeline balanced = capture_planar_alpha_policy<
-        W, H, Plot::RasterSamplingPolicy::SELECTABLE>(points, basis);
-    HS_EXPECT_SIZE_OR_RETURN(standard.plotted, balanced.plotted.size());
-    HS_EXPECT_SIZE_OR_RETURN(standard.alphas, balanced.alphas.size());
-    HS_EXPECT_GT(standard.plotted.size(), size_t{0});
-    const size_t compared = standard.plotted.size();
-    for (size_t i = 0; i < compared; ++i) {
-      HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.plotted[i].x),
-                   std::bit_cast<uint32_t>(balanced.plotted[i].x));
-      HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.plotted[i].y),
-                   std::bit_cast<uint32_t>(balanced.plotted[i].y));
-      HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.plotted[i].z),
-                   std::bit_cast<uint32_t>(balanced.plotted[i].z));
-      HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.alphas[i]),
-                   std::bit_cast<uint32_t>(balanced.alphas[i]));
-    }
-  };
-
-  compare(disk_point(basis, 0.7f, 0.0f), disk_point(basis, 0.702f, 0.001f));
+  ScratchScope sc(plot_arena());
+  Fragments points;
+  const math::Vector ends[] = {disk_point(basis, 0.7f, 0.0f),
+                               disk_point(basis, 0.702f, 0.001f)};
+  bind_trail(points, ends);
+  const AlphaCapturePipeline standard =
+      capture_planar_alpha_policy<W, H, Plot::RasterSamplingPolicy::DEFAULT>(
+          points, basis);
+  const AlphaCapturePipeline balanced =
+      capture_planar_alpha_policy<W, H, Plot::RasterSamplingPolicy::SELECTABLE>(
+          points, basis);
+  HS_EXPECT_SIZE_OR_RETURN(standard.plotted, balanced.plotted.size());
+  HS_EXPECT_SIZE_OR_RETURN(standard.alphas, balanced.alphas.size());
+  HS_EXPECT_GT(standard.plotted.size(), size_t{0});
+  const size_t compared = standard.plotted.size();
+  for (size_t i = 0; i < compared; ++i) {
+    HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.plotted[i].x),
+                 std::bit_cast<uint32_t>(balanced.plotted[i].x));
+    HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.plotted[i].y),
+                 std::bit_cast<uint32_t>(balanced.plotted[i].y));
+    HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.plotted[i].z),
+                 std::bit_cast<uint32_t>(balanced.plotted[i].z));
+    HS_EXPECT_EQ(std::bit_cast<uint32_t>(standard.alphas[i]),
+                 std::bit_cast<uint32_t>(balanced.alphas[i]));
+  }
 }
 
 /** @brief Default screen step at the start of a geodesic edge.

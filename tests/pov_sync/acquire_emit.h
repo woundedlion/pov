@@ -170,6 +170,7 @@ inline void test_acquire_isolation_guard() {
       head + col + static_cast<uint32_t>(cfg.gap_timeout_cols + 1) * col;
   const BurstSnapshot digit1{1, d1, d1};
   board.tick(d1 + static_cast<uint32_t>(cfg.gap_timeout_cols) * col, &digit1);
+  board.tick(d1 + cfg.acquire_quiet_cycles(), nullptr);
   HS_EXPECT_EQ(lock(board), LockState::ACQUIRE);
   HS_EXPECT_EQ(board.telemetry_snapshot().symbols_accepted, 0u);
   HS_EXPECT_EQ(board.telemetry_snapshot().lock_transitions, 0u);
@@ -197,6 +198,7 @@ inline void test_acquire_isolation_guard() {
   const BurstSnapshot interior{1, early, early};
   booted.tick(early + static_cast<uint32_t>(cfg.gap_timeout_cols) * col,
               &interior);
+  booted.tick(early + cfg.acquire_quiet_cycles(), nullptr);
   HS_EXPECT_EQ(lock(booted), LockState::ACQUIRE);
   HS_EXPECT_EQ(booted.telemetry_snapshot().symbols_accepted, 0u);
 }

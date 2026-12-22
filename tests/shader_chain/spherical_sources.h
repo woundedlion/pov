@@ -583,7 +583,9 @@ inline void test_shader_chain_tiling_tables_match_exhaustive_scan() {
     HS_EXPECT_TRUE(
         std::ranges::equal(view.narrow.candidates, expected.candidates));
     if (solid == static_cast<unsigned>(Solids::BaseMesh::OCTAHEDRON)) {
-      alignas(uint16_t) uint8_t storage[124];
+      // Fits the face's edge ranges but not a full row of IDs.
+      constexpr size_t SPLIT_ROW_BYTES = 124;
+      alignas(uint16_t) uint8_t storage[SPLIT_ROW_BYTES];
       Arena rows(storage, sizeof(storage));
       const auto split =
           SphereTilingGeometry::build(solid, arenas->block, arenas->scratch_a,
@@ -899,27 +901,28 @@ inline void test_shader_chain_spherical_fragments() {
   }
 }
 
-/** @brief Tiling maps palette position and coverage along cube edges and faces. */
-inline void test_shader_chain_spherical_tiling() {
-  using Model = In::Op::SampleSphericalTiling;
-  using Geometry = PB::Source::SphereTilingGeometry;
-  using Output = PB::Source::TilingOutput;
+/** @brief Samples the equator of a cube face.
+ * @param depth Degrees inward from the edge.
+ * @return Sphere sample at the requested depth. */
+inline PB::SphereSample face_point(float depth) {
   constexpr float DEG = math::PI_F / 180.0f;
-  In::FrameContext context;
-  context.angular_sample_radius = 0.125f * DEG;
-  const auto face_point = [](float depth) {
-    const float angle = (45.0f - depth) * DEG;
-    return PB::SphereSample{{std::cos(angle), std::sin(angle), 0.0f}, 0.25f};
-  };
+  const float angle = (45.0f - depth) * DEG;
+  return {{std::cos(angle), std::sin(angle), 0.0f}, 0.25f};
+}
+
+/** @brief Cube edge position and opacity follow the stroke profile. */
+inline void test_shader_chain_spherical_tiling_edges() {
+  using Model = In::Op::SampleSphericalTiling;
+  constexpr float DEG = math::PI_F / 180.0f;
+  const In::FrameContext context;
   Model::Params params;
   params.solid = static_cast<uint8_t>(Solids::BaseMesh::CUBE);
   params.line_thickness = 2.0f;
   params.line_softness = 2.0f;
   Model::State state;
-  const auto prepared = Model::prepare({}, params, state);
+  const auto prepared = Model::prepare(context, params, state);
   const auto seam = face_point(0.0f);
-  const auto center = face_point(45.0f);
-  const auto edge_field = Model::run(seam, {}, params, prepared);
+  const auto edge_field = Model::run(seam, context, params, prepared);
   HS_EXPECT_NEAR(edge_field.value, 0.5f, 2.0e-6f);
   HS_EXPECT_EQ(edge_field.coverage, 1.0f);
   HS_EXPECT_EQ(edge_field.path_length, seam.path_length);
@@ -928,19 +931,19 @@ inline void test_shader_chain_spherical_tiling() {
     const float arc = (2.0f * position - 1.0f) * half_arc;
     const auto quarter =
         std::cos(arc) * seam.dir + std::sin(arc) * math::Z_AXIS;
-    const auto inside = Model::run({quarter, 0.0f}, {}, params, prepared);
+    const auto inside = Model::run({quarter, 0.0f}, context, params, prepared);
     HS_EXPECT_NEAR(inside.value, position, 2.0e-6f);
     // Softness fades alpha inward within the half-width without widening it.
     for (float softness : {0.5f, 1.0f, 2.0f, 6.0f}) {
       HS_CONTEXT("softness_x2", static_cast<int>(2.0f * softness));
       auto soft = params;
       soft.line_softness = softness;
-      const auto soft_prepared = Model::prepare({}, soft, state);
+      const auto soft_prepared = Model::prepare(context, soft, state);
       const auto at = [&](float side, float degrees) {
         const auto across = math::Vector(side, -side, 0.0f).normalized();
         const auto point = std::cos(degrees * DEG) * quarter +
                            std::sin(degrees * DEG) * across;
-        return Model::run({point, 0.0f}, {}, soft, soft_prepared);
+        return Model::run({point, 0.0f}, context, soft, soft_prepared);
       };
       const float inner_deg = std::max(0.0f, 1.0f - 0.5f * softness);
       const float mid_deg = 0.5f * (inner_deg + 1.0f);
@@ -954,9 +957,26 @@ inline void test_shader_chain_spherical_tiling() {
       }
     }
   }
-  HS_EXPECT_EQ(Model::run(face_point(4.0f), {}, params, prepared).coverage,
+  HS_EXPECT_EQ(Model::run(face_point(4.0f), context, params, prepared).coverage,
                0.0f);
+}
 
+/** @brief Cube face depth and opacity follow width and softness through zero width. */
+inline void test_shader_chain_spherical_tiling_faces() {
+  using Model = In::Op::SampleSphericalTiling;
+  using Geometry = PB::Source::SphereTilingGeometry;
+  using Output = PB::Source::TilingOutput;
+  constexpr float DEG = math::PI_F / 180.0f;
+  In::FrameContext context;
+  context.angular_sample_radius = 0.125f * DEG;
+  Model::Params params;
+  params.solid = static_cast<uint8_t>(Solids::BaseMesh::CUBE);
+  params.line_thickness = 2.0f;
+  params.line_softness = 2.0f;
+  Model::State state;
+  const auto prepared = Model::prepare({}, params, state);
+  const auto seam = face_point(0.0f);
+  const auto center = face_point(45.0f);
   params.output = static_cast<uint8_t>(Output::FACES);
   params.line_softness = 20.0f / 44.0f;
   const auto faces = Model::prepare({}, params, state);
@@ -1023,13 +1043,24 @@ inline void test_shader_chain_spherical_tiling() {
                  0.75f, 5.0e-6f);
   HS_EXPECT_EQ(Model::run(face_point(5.25f), context, params, softer).coverage,
                1.0f);
-  params.line_thickness = 0.0f;
-
   const auto &geometry = *prepared.geometry;
   const uint16_t front = geometry.face_at(math::X_AXIS);
   HS_EXPECT_TRUE(front != Geometry::NO_FACE);
   HS_EXPECT_TRUE(geometry.face_at(math::Y_AXIS) != front);
+}
 
+/** @brief Every registered solid assigns a covered face to each sample. */
+inline void test_shader_chain_spherical_tiling_registry() {
+  using Model = In::Op::SampleSphericalTiling;
+  using Geometry = PB::Source::SphereTilingGeometry;
+  constexpr float DEG = math::PI_F / 180.0f;
+  In::FrameContext context;
+  context.angular_sample_radius = 0.125f * DEG;
+  Model::Params params;
+  params.output = static_cast<uint8_t>(PB::Source::TilingOutput::FACES);
+  params.line_thickness = 0.0f;
+  params.line_softness = 40.0f / 44.75f;
+  Model::State state;
   for (uint8_t solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
     params.solid = solid;
     const auto tiled = Model::prepare({}, params, state);
@@ -1042,7 +1073,17 @@ inline void test_shader_chain_spherical_tiling() {
       HS_EXPECT_TRUE(field.coverage > 0.0f && field.coverage <= 1.0f);
     }
   }
+}
 
+/** @brief Adjacent square and triangle faces agree at the shared seam. */
+inline void test_shader_chain_spherical_tiling_mixed_seams() {
+  using Model = In::Op::SampleSphericalTiling;
+  constexpr float DEG = math::PI_F / 180.0f;
+  In::FrameContext context;
+  context.angular_sample_radius = 0.125f * DEG;
+  Model::State state;
+  Model::Params params;
+  params.output = static_cast<uint8_t>(PB::Source::TilingOutput::FACES);
   params.solid = static_cast<uint8_t>(Solids::BaseMesh::CUBOCTAHEDRON);
   const auto square_center = math::X_AXIS;
   const auto triangle_center = math::Vector{1.0f, 1.0f, 1.0f}.normalized();

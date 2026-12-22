@@ -13,11 +13,25 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from git_test_env import isolated_env
+from git_test_env import git_run, isolated_env
 from teensy_size_trail import BUILD_OVERRIDES
 
 REPO = Path(__file__).resolve().parents[2]
 STANDALONE = REPO / "tools" / "profile_standalone_legacy.sh"
+
+
+def write_firmware_entry(entry):
+    entry.mkdir()
+    hashes = {}
+    meta = "key fixture\n"
+    for ext in ("elf", "hex", "map"):
+        data = ext.encode()
+        (entry / f"firmware.{ext}").write_bytes(data)
+        hashes[ext] = hashlib.sha256(data).hexdigest()
+        meta += f"{ext}_sha256 {hashes[ext]}\n"
+    (entry / "meta").write_bytes(meta.encode())
+    (entry / "build.log").touch()
+    return hashes
 
 
 class ProfileArguments(unittest.TestCase):
@@ -39,6 +53,35 @@ class ProfileArguments(unittest.TestCase):
                                 env=dict(env, HS_PROFILE_PINNED_IMAGE="image", PLATFORMIO_BUILD_FLAGS="-Os"),
                                 timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_pinned_image_validation_checks_source_and_artifact_hashes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            entry = Path(directory) / "cache"
+            hashes = write_firmware_entry(entry)
+            env = dict(isolated_env(), HS_PROFILE_TREE=REPO.as_posix(),
+                       HS_PROFILE_PINNED_IMAGE=entry.as_posix(), HS_PROFILE_PINNED_KEY="fixture",
+                       HS_PROFILE_PINNED_SOURCE=git_run(REPO, "rev-parse", "HEAD").stdout.strip(),
+                       HS_PROFILE_PC="0", HS_PROFILE_DEEP="0", HS_PROFILE_VALIDATE_ONLY="1",
+                       HS_TEENSY_PORT="fixture",
+                       HS_PROFILE_OUT=(entry.parent / "capture.log").as_posix())
+            for ext, digest in hashes.items():
+                env[f"HS_PROFILE_EXPECTED_{ext.upper()}"] = digest
+
+            def validate(**overrides):
+                return subprocess.run(["bash", "tools/profile_one.sh", "--build-only", "Knotwork"],
+                                      cwd=REPO, env={**env, **overrides},
+                                      capture_output=True, text=True, timeout=60)
+
+            result = validate()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Validated fixture", result.stdout)
+            for name in ("source", *hashes):
+                with self.subTest(name=name):
+                    key = ("HS_PROFILE_PINNED_SOURCE" if name == "source"
+                           else f"HS_PROFILE_EXPECTED_{name.upper()}")
+                    result = validate(**{key: "0" * len(env[key])})
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn(f"Pinned {name} changed", result.stderr)
 
     def test_dry_run_rejects_invalid_artifact_retention(self):
         for keep in ("0", "abc", "18446744073709551617"):
@@ -499,14 +542,7 @@ class BuildBeforeDeviceClaim(unittest.TestCase):
         flow = source[source.index("acquire_tree_lock ||"):]
         with tempfile.TemporaryDirectory() as directory:
             entry = Path(directory) / "cache"
-            entry.mkdir()
-            meta = "key fixture\n"
-            for ext in ("elf", "hex", "map"):
-                data = ext.encode()
-                (entry / f"firmware.{ext}").write_bytes(data)
-                meta += f"{ext}_sha256 {hashlib.sha256(data).hexdigest()}\n"
-            (entry / "meta").write_bytes(meta.encode())
-            (entry / "build.log").touch()
+            write_firmware_entry(entry)
             script = (
                 'set -euo pipefail\n. "$1"\nENV=profile\n'
                 'acquire_tree_lock() { :; }\n'

@@ -390,6 +390,18 @@ template <typename Family, typename Model> void check_source() {
   clock.noise_time = 0.23f;
   if constexpr (requires { params.cell_shape; })
     params.cell_shape = 0.7f;
+  if constexpr (requires { params.noise_contrast; })
+    params.noise_contrast = 0.4f;
+  if constexpr (requires { params.noise_scale; })
+    params.noise_scale = 2.3f;
+  if constexpr (requires { params.angle; })
+    params.angle = 0.6f;
+  if constexpr (requires { params.pattern_freq; })
+    params.pattern_freq = 1.7f;
+  if constexpr (requires { params.complexity; })
+    params.complexity = 0.5f;
+  if constexpr (requires { params.pattern_mix; })
+    params.pattern_mix = 0.25f;
   constexpr int BASIS_COUNT =
       requires { params.basis; } ? std::size(math::NOISE_BASIS_IDS) : 1;
   for (int basis = 0; basis < BASIS_COUNT; ++basis) {

@@ -19,23 +19,6 @@ inline void case_hue_rotation_row_cyclic_zero_period() {
   row.bind(base, opaque(0.0f), true);
 }
 
-/** @brief Authored named palettes reject an out-of-range second roster index. */
-inline void case_shader_palette_invalid_named_index() {
-  using namespace Pullback::Interp::Op;
-  alignas(std::max_align_t)
-      uint8_t storage[BakedPalette::required_arena_bytes()];
-  Arena arena(storage, sizeof(storage));
-  AuthoredPaletteResources resources;
-  GeneratedPaletteParams params;
-  params.palette_type = static_cast<uint8_t>(PaletteType::PROCEDURAL);
-  if (resources.prepare(arena, params, params.palette_chroma).get(.5f).alpha !=
-      1.0f)
-    death_fixture_failed("valid named palette companion failed");
-  death_admitted();
-  params.palette_name_b = opaque(uint8_t{255});
-  (void)resources.prepare(arena, params, params.palette_chroma);
-}
-
 /** @brief Admits the palette fixture, then prepares it with one invalid field.
  * @param mutate Callable that invalidates the admitted parameters. */
 template <typename Mutate> inline void reject_authored_palette(Mutate mutate) {
@@ -44,10 +27,19 @@ template <typename Mutate> inline void reject_authored_palette(Mutate mutate) {
   AuthoredPaletteResources resources;
   GeneratedPaletteParams params;
   params.palette_type = static_cast<uint8_t>(PaletteType::PROCEDURAL);
-  (void)resources.prepare(persistent_arena, params, params.palette_chroma);
+  const auto &palette =
+      resources.prepare(persistent_arena, params, params.palette_chroma);
+  if (palette.get(0.5f).alpha != 1.0f)
+    death_fixture_failed("valid named palette companion failed");
   death_admitted();
   mutate(params);
   (void)resources.prepare(persistent_arena, params, params.palette_chroma);
+}
+
+/** @brief Authored named palettes reject an out-of-range second roster index. */
+inline void case_shader_palette_invalid_named_index() {
+  reject_authored_palette(
+      [](auto &params) { params.palette_name_b = opaque<uint8_t>(255); });
 }
 
 /** @brief Authored palette baking rejects an unknown named palette. */

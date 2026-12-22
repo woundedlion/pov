@@ -15,7 +15,6 @@
 
 #include "core/render/spacetime.h"
 #include "hardware/pov_segment_frame.h"
-#include "hardware/pov_segment_map.h"
 #include "targets/effects.h"
 #include "tests/pixel_test_util.h"
 #include "tests/test_fixture.h"
@@ -41,10 +40,7 @@ constexpr double TEMPORAL_CENTROID_BAND = 4.0;
  * @param frame Render frame index.
  * @return Displayed rectangle. */
 inline ClipWindow trail_segment_window(int frame) {
-  const int board = (frame / 2) % 4;
-  const auto clip =
-      device_segment_clip<PARITY_W, PARITY_H>(board + (frame % 2) * 4);
-  return {clip.y0, clip.y1, clip.x0, clip.x1};
+  return board_window<PARITY_W, PARITY_H>(frame, (frame / 2) % 4);
 }
 
 /// Selects the displayed rectangle for a frame.

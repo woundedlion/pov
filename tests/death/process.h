@@ -10,7 +10,6 @@
 #include "tests/death/registry.h"
 #include <charconv>
 #include <fstream>
-#include <iterator>
 
 namespace hs_test::death_tests {
 
@@ -45,14 +44,6 @@ inline const char *child_capture_path() {
 #endif
   }();
   return path.c_str();
-}
-
-/** @brief Reads the entire child capture.
- * @return Captured output, empty if unreadable. */
-inline std::string read_child_capture() {
-  std::ifstream capture(child_capture_path(), std::ios::binary);
-  return {std::istreambuf_iterator<char>(capture),
-          std::istreambuf_iterator<char>()};
 }
 
 /** @brief Loads the tail of the capture file into child_output(). */
@@ -628,9 +619,9 @@ inline void merge_shard_records(const ShardSpec &shard, const Case *cs, int n,
 inline void compare_determinism_folds() {
   constexpr unsigned TIMEOUT_MS = 60000;
   const int determinism_a = spawn_child(DETERMINISM_PROBE_CASE, TIMEOUT_MS);
-  const std::string fold_a = read_child_capture();
+  const std::string fold_a = read_text_file(child_capture_path());
   const int determinism_b = spawn_child(DETERMINISM_PROBE_CASE, TIMEOUT_MS);
-  const std::string fold_b = read_child_capture();
+  const std::string fold_b = read_text_file(child_capture_path());
   if (!child_exited_clean(determinism_a))
     std::printf("  determinism child A logged: %s\n", fold_a.c_str());
   if (!child_exited_clean(determinism_b))

@@ -138,11 +138,9 @@ inline PointRoutePath point_route_path(float x, float y, float heading,
  *         fraction that column is lit.
  * @tparam Position Callable evaluating the unit world position at a frame fraction.
  * @param position Point motion.
- * @param alpha Point opacity.
  * @return Weight per pixel, row-major. */
 template <typename Position>
-inline std::vector<float> point_route_oracle(const Position &position,
-                                             float alpha) {
+inline std::vector<float> point_route_oracle(const Position &position) {
   constexpr int W = 288, H = 144;
   std::vector<float> weights(W * H, 0.0f);
   for (int column = 0; column < W; ++column) {
@@ -154,9 +152,9 @@ inline std::vector<float> point_route_oracle(const Position &position,
     if (!left && t.x1 != column)
       continue;
     if (t.y0_physical)
-      weights[t.y0 * W + column] += alpha * (left ? t.v00 : t.v10);
+      weights[t.y0 * W + column] += left ? t.v00 : t.v10;
     if (t.y1_physical)
-      weights[t.y1 * W + column] += alpha * (left ? t.v01 : t.v11);
+      weights[t.y1 * W + column] += left ? t.v01 : t.v11;
   }
   return weights;
 }
@@ -177,14 +175,12 @@ inline std::vector<TruePass> point_route_true_passes(const Position &position) {
 /** @brief Plots one path through the route.
  * @param canvas Destination canvas; cleared first.
  * @param path Point motion.
- * @param alpha Point opacity.
  * @param motion Motion bound handed to the route.
  * @param curved Whether the route receives the path's midpoint departure.
  * @return Frame pixels. */
 inline std::vector<Pixel> point_route_render(Canvas &canvas,
                                              const PointRoutePath &path,
-                                             float alpha, float motion,
-                                             bool curved) {
+                                             float motion, bool curved) {
   constexpr int W = 288, H = 144;
   std::fill_n(canvas.data(), W * H, Pixel{});
   Filter::Screen::DirectAntiAliasSink<W, H> sink;
@@ -193,7 +189,7 @@ inline std::vector<Pixel> point_route_render(Canvas &canvas,
   route.prepare(canvas, motion);
   const math::Vector start = path.at(0.0f);
   const math::Vector end = path.at(1.0f);
-  const auto shade = [&] { return Color4(Pixel(65535, 65535, 65535), alpha); };
+  const auto shade = [] { return Color4(Pixel(65535, 65535, 65535), 1.0f); };
   if (curved)
     route.plot(
         sink, canvas, end, [&] { return start; }, shade,
@@ -338,7 +334,7 @@ inline void test_point_route_oracle_rejects_missing_pass() {
   if (passes.size() != 2)
     return;
   HS_EXPECT_EQ(passes[0].arm, passes[1].arm);
-  const auto want = point_route_oracle(position, 1.0f);
+  const auto want = point_route_oracle(position);
   std::vector<Pixel> got(want.size());
   for (size_t i = 0; i < got.size(); ++i)
     got[i].r = static_cast<uint16_t>(lroundf(want[i] * 65535.0f));
@@ -387,16 +383,16 @@ inline void test_point_route_matches_column_oracle() {
                 (curved ? offset * (4.0f * t * (1.0f - t)) : math::Vector{}))
             .normalized();
       };
-      const auto want = point_route_oracle(position, 1.0f);
-      const auto got = point_route_render(canvas, path, 1.0f,
-                                          (end - start).magnitude(), curved);
+      const auto want = point_route_oracle(position);
+      const auto got =
+          point_route_render(canvas, path, (end - start).magnitude(), curved);
       const PointRouteError e = point_route_error(got, want);
       worst.weight = fmaxf(worst.weight, e.weight);
       worst.arc = fmaxf(worst.arc, e.arc);
       worst.mass = fmaxf(worst.mass, e.mass);
       if (curved) {
         const auto rotational =
-            point_route_oracle([&](float t) { return path.at(t); }, 1.0f);
+            point_route_oracle([&](float t) { return path.at(t); });
         const PointRouteError rotation_error =
             point_route_error(got, rotational);
         worst.weight = fmaxf(worst.weight, rotation_error.weight);
@@ -502,9 +498,9 @@ inline void test_point_route_curved_poles_preserve_support() {
       return (start + (end - start) * t + offset * (4.0f * t * (1.0f - t)))
           .normalized();
     };
-    const auto want = point_route_oracle(position, 1.0f);
+    const auto want = point_route_oracle(position);
     const auto got =
-        point_route_render(canvas, path, 1.0f, (end - start).magnitude(), true);
+        point_route_render(canvas, path, (end - start).magnitude(), true);
     float expected_mass = 0.0f, actual_mass = 0.0f;
     for (size_t i = 0; i < want.size(); ++i) {
       expected_mass += want[i];

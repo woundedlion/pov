@@ -143,47 +143,50 @@ inline void test_history_turn_bounds_and_stationary_components() {
 /** @brief The pose table follows the sub-frame history at every column time
  *         and starts each frame where the last ended. */
 inline void test_pose_table_follows_history_path() {
-  for (const int width : {288, 96}) {
-    HS_CONTEXT("width", width);
-    const int half = width / 2;
-    ScratchScope storage(scratch_arena_a);
-    Spacetime::PoseTable table;
-    const size_t before = scratch_arena_a.get_offset();
-    table.bind(scratch_arena_a, width);
-    HS_EXPECT_LE(scratch_arena_a.get_offset() - before,
-                 Spacetime::PoseTable::storage_bytes(width));
-    math::Orientation<> orientation(math::make_rotation(math::X_AXIS, 0.3f));
-    math::RotationMatrix previous_end;
-    float history_error = 0.0f, endpoint_departure = 0.0f;
-    for (int frame = 0; frame < 6; ++frame) {
-      advance_turning_history(orientation, frame, 0.09f);
-      table.build(orientation);
-      HS_EXPECT_EQ(table.times(), half);
-      HS_EXPECT_FALSE(table.stationary());
-      const math::SlerpArc endpoints(orientation.get(0), orientation.get());
-      for (int c = 0; c < half; ++c) {
-        const float t = Spacetime::surface_time(c, width);
-        const math::RotationMatrix want(orientation.sample(t));
-        history_error =
-            fold_worst(history_error, matrix_distance(table.at(c), want));
-        endpoint_departure = fold_worst(
-            endpoint_departure,
-            matrix_distance(math::RotationMatrix(endpoints.sample(t)), want));
-        HS_EXPECT_TRUE(same_matrix(table.column(c), table.at(c)));
-        HS_EXPECT_TRUE(same_matrix(table.column(c + half), table.at(c)));
+  for (const float angle : {0.09f, 0.02f}) {
+    HS_CONTEXT("step milliradians", static_cast<int>(angle * 1000.0f));
+    for (const int width : {288, 96}) {
+      HS_CONTEXT("width", width);
+      const int half = width / 2;
+      ScratchScope storage(scratch_arena_a);
+      Spacetime::PoseTable table;
+      const size_t before = scratch_arena_a.get_offset();
+      table.bind(scratch_arena_a, width);
+      HS_EXPECT_LE(scratch_arena_a.get_offset() - before,
+                   Spacetime::PoseTable::storage_bytes(width));
+      math::Orientation<> orientation(math::make_rotation(math::X_AXIS, 0.3f));
+      math::RotationMatrix previous_end;
+      float history_error = 0.0f, endpoint_departure = 0.0f;
+      for (int frame = 0; frame < 6; ++frame) {
+        advance_turning_history(orientation, frame, angle);
+        table.build(orientation);
+        HS_EXPECT_EQ(table.times(), half);
+        HS_EXPECT_FALSE(table.stationary());
+        const math::SlerpArc endpoints(orientation.get(0), orientation.get());
+        for (int c = 0; c < half; ++c) {
+          const float t = Spacetime::surface_time(c, width);
+          const math::RotationMatrix want(orientation.sample(t));
+          history_error =
+              fold_worst(history_error, matrix_distance(table.at(c), want));
+          endpoint_departure = fold_worst(
+              endpoint_departure,
+              matrix_distance(math::RotationMatrix(endpoints.sample(t)), want));
+          HS_EXPECT_TRUE(same_matrix(table.column(c), table.at(c)));
+          HS_EXPECT_TRUE(same_matrix(table.column(c + half), table.at(c)));
+        }
+        HS_EXPECT_TRUE(
+            same_pose(table.at(half), math::RotationMatrix(orientation.get())));
+        HS_EXPECT_TRUE(
+            same_pose(table.at(0), math::RotationMatrix(orientation.get(0))));
+        if (frame > 0)
+          HS_EXPECT_TRUE(same_matrix(table.at(0), previous_end));
+        previous_end = table.at(half);
       }
-      HS_EXPECT_TRUE(
-          same_pose(table.at(half), math::RotationMatrix(orientation.get())));
-      HS_EXPECT_TRUE(
-          same_pose(table.at(0), math::RotationMatrix(orientation.get(0))));
-      if (frame > 0)
-        HS_EXPECT_TRUE(same_matrix(table.at(0), previous_end));
-      previous_end = table.at(half);
+      HS_EXPECT_LT(history_error, 2e-6f);
+      // The history bends away from its endpoint slerp, so an endpoint-only
+      // table fails the comparison above.
+      HS_EXPECT_GT(endpoint_departure, 100.0f * 2e-6f);
     }
-    HS_EXPECT_LT(history_error, 2e-6f);
-    // The history bends away from its endpoint slerp, so an endpoint-only
-    // table fails the comparison above.
-    HS_EXPECT_GT(endpoint_departure, 100.0f * 2e-6f);
   }
 }
 

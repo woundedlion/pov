@@ -92,10 +92,15 @@ class LayoutCacheTests(unittest.TestCase):
         self.assertEqual(cache.get("captures", key, max_age_s=7200.0), {"runs": []})
 
     def test_code_digest_tracks_file_content(self) -> None:
-        self.assertEqual(lc.code_digest(("layout_cache.py",)), lc.code_digest(("layout_cache.py",)))
-        self.assertNotEqual(
-            lc.code_digest(("layout_cache.py",)), lc.code_digest(("layout_cache.py", "missing.py"))
-        )
+        tool = self.tmp / "tool.py"
+        with patch.object(lc, "TOOLS_DIR", self.tmp):
+            tool.write_bytes(b"version = 1")
+            original = lc.code_digest((tool.name,))
+            tool.write_bytes(b"version = 2")
+            self.assertNotEqual(lc.code_digest((tool.name,)), original)
+            tool.write_bytes(b"version = 1")
+            self.assertEqual(lc.code_digest((tool.name,)), original)
+            self.assertNotEqual(lc.code_digest((tool.name, "missing.py")), original)
 
 
 if __name__ == "__main__":

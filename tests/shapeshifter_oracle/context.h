@@ -371,7 +371,6 @@ inline float preset_phase_step(size_t i) {
 
 inline OracleState dense_star_state() {
   OracleState state;
-  state.preset_index = 1;
   state.force_contours = true;
   state.shape = OracleEffect::ShapeType::PLANAR_STAR;
   state.function = OracleEffect::PhaseFunction::SINE;

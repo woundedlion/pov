@@ -17,7 +17,6 @@
 #include "core/color/color.h"
 #include "core/color/palettes.h"
 #include "core/platform/rng.h"
-#include "tests/color_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 

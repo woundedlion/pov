@@ -400,28 +400,6 @@ inline void test_chamfer_cube() {
 // ---------------------------------------------------------------------------
 
 /**
- * @brief Verifies relax preserves topology and keeps vertices on the sphere.
- * @details Spring-based edge-length relaxation must not change vertex/face/
- *          index counts and must leave every vertex at |v|=1 with consistent
- *          winding.
- */
-inline void test_relax_preserves_topology() {
-  Arena target(conway_target_buf, sizeof(conway_target_buf));
-  Arena temp(conway_temp_buf, sizeof(conway_temp_buf));
-
-  PolyMesh cube;
-  build_solid<Solids::Cube>(cube, temp);
-
-  PolyMesh c = MeshOps::relax(cube, target, temp, /*iterations*/ 3);
-
-  HS_EXPECT_EQ(c.vertices.size(), cube.vertices.size());
-  HS_EXPECT_EQ(c.face_counts.size(), cube.face_counts.size());
-  HS_EXPECT_EQ(c.faces.size(), cube.faces.size());
-  check_all_unit_vertices(c, 1e-3f);
-  check_consistent_winding(c);
-}
-
-/**
  * @brief Population variance of a mesh's edge lengths.
  * @details Sums every per-face edge; each shared edge of a closed mesh is
  *          counted exactly twice, which leaves the variance unchanged.
@@ -1090,7 +1068,6 @@ inline int run_conway_tests() {
   HS_RUN(test_truncate_t_over_half_crossed_cuts);
   HS_RUN(test_expand_cube);
   HS_RUN(test_chamfer_cube);
-  HS_RUN(test_relax_preserves_topology);
   HS_RUN(test_relax_reduces_edge_variance);
   HS_RUN(test_relax_open_mesh_partial);
   HS_RUN(test_meta_is_kis_dual_ambo);

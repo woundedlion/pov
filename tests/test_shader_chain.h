@@ -20,6 +20,7 @@
 #include "tests/shader_chain/sample_ops.h"
 #include "tests/shader_chain/spherical_sources.h"
 #include "tests/shader_chain/knotwork_geometry.h"
+#include "tests/shader_chain/truchet_geometry.h"
 #include "tests/shader_chain/palette_ops.h"
 #include "tests/shader_chain/effect_cases.h"
 #include "tests/shader_chain/parameter_ranges.h"
@@ -202,7 +203,10 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_spherical_cells_policy);
   HS_RUN(test_shader_chain_spherical_fragments);
   HS_RUN(test_shader_chain_spherical_lissajous);
-  HS_RUN(test_shader_chain_spherical_tiling);
+  HS_RUN(test_shader_chain_spherical_tiling_edges);
+  HS_RUN(test_shader_chain_spherical_tiling_faces);
+  HS_RUN(test_shader_chain_spherical_tiling_registry);
+  HS_RUN(test_shader_chain_spherical_tiling_mixed_seams);
   HS_RUN(test_shader_chain_spherical_tiling_morph);
   HS_RUN(test_shader_chain_spherical_tiling_legacy_output_restore);
   HS_RUN(test_shader_chain_tiling_edge_store_admission);
@@ -337,6 +341,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_modulation_accessor_keeps_parameters);
   HS_RUN(test_shader_chain_snapshot_roundtrip);
   HS_RUN(test_shader_chain_snapshot_refusals);
+  HS_RUN(test_shader_chain_runtime_codec_refusals);
   HS_RUN(test_shader_chain_modulation_snapshot_identity);
   return fixture.result();
 }

@@ -273,7 +273,6 @@ inline void test_high_count_planar_star_caps_cover_chart_centers() {
         std::pair{288, OracleEffect::RadiusSpacing::SCREEN_BALANCED}}) {
     for (const math::Quaternion &orientation : orientations) {
       OracleState state;
-      state.preset_index = 1;
       state.force_contours = true;
       state.shape = OracleEffect::ShapeType::PLANAR_STAR;
       state.function = OracleEffect::PhaseFunction::SINE;
@@ -823,7 +822,6 @@ inline void test_timed_dense_star_clip_samples_polar_columns() {
   OracleState state;
   state.clip = {0, ORACLE_H / 2, 0, ORACLE_W / 2};
   state.phase = .37f;
-  state.preset_index = 1;
   state.force_contours = true;
   state.shape = OracleEffect::ShapeType::PLANAR_STAR;
   state.count = 288;
