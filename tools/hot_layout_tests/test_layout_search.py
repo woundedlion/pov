@@ -506,6 +506,40 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
             )
 
 
+class ShortlistTests(unittest.TestCase):
+    @staticmethod
+    def candidate(name, *, interval=None, shifted=0):
+        placement = {
+            str(i): (0x60010000 + 64 * i + (32 if i < shifted else 0), 32)
+            for i in range(16)
+        }
+        recipe = ls.ResolvedRecipe(
+            recipe={"schema": 1 if interval else 2}, zones={}, placement=placement,
+            padding_bytes=0, moved_bytes=0, changed_selectors=frozenset(), canonical_key=(),
+        )
+        return ls.EvaluatedSearchCandidate(
+            candidate_id=name, resolved=recipe, layout=lm.CandidateLayout(name, {}),
+            frame_replays={}, total_refills_by_workload={},
+            changed_interval_signature=frozenset({("hot", (interval,))} if interval else ()),
+        )
+
+    def test_defers_covered_intervals_until_space_remains(self):
+        first = self.candidate("first", interval="a")
+        same = self.candidate("same", interval="a")
+        other = self.candidate("other", interval="b")
+        ranked = [first, same, other]
+        self.assertEqual(ls._select_shortlist(ranked, 2, set()), [first, other])
+        self.assertEqual(ls._select_shortlist(ranked, 3, set()), [first, other, same])
+
+    def test_global_plans_require_sixteen_distinct_active_colors(self):
+        first = self.candidate("first")
+        near = self.candidate("near", shifted=15)
+        far = self.candidate("far", shifted=16)
+        active = set(first.resolved.placement)
+        self.assertEqual(ls._select_shortlist([first, near, far], 3, active), [first, far])
+        self.assertEqual(ls._select_shortlist([first, far], 2, active - {"0"}), [first])
+
+
 class AlignmentHoleFillAndSearchTests(unittest.TestCase):
     def test_matching_order_keeps_the_linkers_split_stub_islands(self):
         ref = ls.build_reference_zones({"hot": ["a"]}, {"a": 32}, {"a": 32})

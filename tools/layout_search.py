@@ -2475,6 +2475,33 @@ def _is_diverse(candidate: ResolvedRecipe, selected: Sequence[EvaluatedSearchCan
     )
 
 
+def _select_shortlist(
+    beating_ref: Sequence[EvaluatedSearchCandidate],
+    shortlist_size: int,
+    active_selectors: set[str],
+) -> list[EvaluatedSearchCandidate]:
+    """Prefer new interval coverage and distinct global placements in rank order."""
+    shortlist_list: list[EvaluatedSearchCandidate] = []
+    covered_intervals: set[tuple[str, tuple[str, ...]]] = set()
+    deferred: list[EvaluatedSearchCandidate] = []
+    for cand in beating_ref:
+        if len(shortlist_list) >= shortlist_size:
+            break
+        if cand.resolved.recipe.get("schema") == 2:
+            if _is_diverse(cand.resolved, shortlist_list, active_selectors):
+                shortlist_list.append(cand)
+        elif not (cand.changed_interval_signature <= covered_intervals):
+            shortlist_list.append(cand)
+            covered_intervals.update(cand.changed_interval_signature)
+        else:
+            deferred.append(cand)
+    for cand in deferred:
+        if len(shortlist_list) >= shortlist_size:
+            break
+        shortlist_list.append(cand)
+    return shortlist_list
+
+
 def _candidate_to_checkpoint(cand: EvaluatedSearchCandidate) -> dict[str, Any]:
     """Encode the durable fields of a scored candidate."""
     evals_out: dict[str, dict[str, Any]] = {}
@@ -4287,24 +4314,7 @@ def run_seeded_local_search(
             if item.candidate_id != "reference" and item.held_for_direct_measurement
         )
 
-        shortlist_list: list[EvaluatedSearchCandidate] = []
-        covered_intervals: set[tuple[str, tuple[str, ...]]] = set()
-        deferred: list[EvaluatedSearchCandidate] = []
-        for cand in beating_ref:
-            if len(shortlist_list) >= shortlist_size:
-                break
-            if cand.resolved.recipe.get("schema") == 2:
-                if _is_diverse(cand.resolved, shortlist_list, active_selectors):
-                    shortlist_list.append(cand)
-            elif not (cand.changed_interval_signature <= covered_intervals):
-                shortlist_list.append(cand)
-                covered_intervals.update(cand.changed_interval_signature)
-            else:
-                deferred.append(cand)
-        for cand in deferred:
-            if len(shortlist_list) >= shortlist_size:
-                break
-            shortlist_list.append(cand)
+        shortlist_list = _select_shortlist(beating_ref, shortlist_size, active_selectors)
 
         verified_windows = 0
         for candidate in shortlist_list:
