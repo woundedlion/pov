@@ -23,6 +23,24 @@ FLASH = 0x60010000
 class IndexBenchmarkTests(unittest.TestCase):
     """Exercise complete transactions on a small multi-window corpus."""
 
+    def test_sorted_trace_reads_image_from_header(self):
+        digest = "a" * 64
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "trace.json.gz"
+            bench.at.write_trace_json(path, dict(
+                schema=1, diagnostic_image_sha256=digest, control_flow_matched=True, device_validated=True,
+            ))
+            with patch.object(bench.at, "read_trace_json", side_effect=AssertionError("decoded full trace")):
+                self.assertEqual(bench._trace_image(path), digest)
+
+    def test_nested_digest_does_not_override_trace_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "trace.json"
+            bench.at.write_trace_json(path, dict(
+                detail={"diagnostic_image_sha256": "a" * 64}, diagnostic_image_sha256="b" * 64,
+            ))
+            self.assertEqual(bench._trace_image(path), "b" * 64)
+
     def test_certified_fixture(self):
         """Audit indexed counts and guard against claiming success on partial data."""
         with tempfile.TemporaryDirectory() as tmp:

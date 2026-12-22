@@ -286,7 +286,7 @@ def _trace_image(path):
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rb") as file:
         header = file.read(256)
-    match = re.match(rb'^\{"schema":1,"diagnostic_image_sha256":"([a-f0-9]{64})",', header)
+    match = re.match(rb'^\{[^{}]*?"diagnostic_image_sha256":"([a-f0-9]{64})"', header)
     return match[1].decode() if match else at.read_trace_json(path)["diagnostic_image_sha256"]
 
 
