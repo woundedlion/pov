@@ -1275,6 +1275,16 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(calls, {"trace": 4, "rhash": 3})
         self.assertEqual(counts["measure_total"], 3 * measured)
 
+    def test_capture_ledger_merges_all_identities_on_save(self) -> None:
+        path = self.tmp / "capture_ledger.json"
+        keys = ("capture_names", "log_sha256s", "raw_payload_sha256s", "receipt_sha256s")
+        path.write_text(json.dumps({key: [f"z-{key}"] for key in keys}), encoding="utf-8")
+        ledger = lq.CaptureLedger()
+        ledger.update_from_dict({key: [f"a-{key}"] for key in keys})
+        lp._save_capture_ledger(path, ledger)
+        expected = {key: [f"a-{key}", f"z-{key}"] for key in keys}
+        self.assertEqual(lp._load_capture_ledger(path).to_dict(), {"schema": 1, **expected})
+
     def test_capture_ledger_anti_reuse_survives_reset_and_from_stage(self) -> None:
         state_dir = self.tmp / "opt" / "antireuse"
         hooks, counts = self._build_hooks(reuse_selection_dir_for_acceptance=False)

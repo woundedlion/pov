@@ -108,30 +108,14 @@ def _default_git_state(repo_root: Path) -> tuple[str, str]:
 def _load_capture_ledger(ledger_path: Path) -> lq.CaptureLedger:
     ledger = lq.CaptureLedger()
     if ledger_path.is_file():
-        data = _load_json(ledger_path)
-        ledger.capture_names.update(str(x) for x in data.get("capture_names", ()))
-        ledger.log_sha256s.update(str(x) for x in data.get("log_sha256s", ()))
-        ledger.raw_payload_sha256s.update(str(x) for x in data.get("raw_payload_sha256s", ()))
-        ledger.receipt_sha256s.update(str(x) for x in data.get("receipt_sha256s", ()))
+        ledger.update_from_dict(_load_json(ledger_path))
     return ledger
 
 
 def _save_capture_ledger(ledger_path: Path, ledger: lq.CaptureLedger) -> None:
     existing = _load_capture_ledger(ledger_path)
-    merged_names = sorted(existing.capture_names | ledger.capture_names)
-    merged_logs = sorted(existing.log_sha256s | ledger.log_sha256s)
-    merged_payloads = sorted(existing.raw_payload_sha256s | ledger.raw_payload_sha256s)
-    merged_receipts = sorted(existing.receipt_sha256s | ledger.receipt_sha256s)
-    _atomic_write_json(
-        ledger_path,
-        {
-            "schema": 1,
-            "capture_names": merged_names,
-            "log_sha256s": merged_logs,
-            "raw_payload_sha256s": merged_payloads,
-            "receipt_sha256s": merged_receipts,
-        },
-    )
+    existing.update_from_dict(ledger.to_dict())
+    _atomic_write_json(ledger_path, existing.to_dict())
 
 
 def _serialize_hardware_run(run: lq.HardwareRun) -> dict[str, Any]:

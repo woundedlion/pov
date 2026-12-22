@@ -1638,6 +1638,23 @@ class CaptureLedger:
         self.raw_payload_sha256s: set[str] = set()
         self.receipt_sha256s: set[str] = set()
 
+    def _sets(self) -> dict[str, set[str]]:
+        return {
+            "capture_names": self.capture_names,
+            "log_sha256s": self.log_sha256s,
+            "raw_payload_sha256s": self.raw_payload_sha256s,
+            "receipt_sha256s": self.receipt_sha256s,
+        }
+
+    def update_from_dict(self, data: Mapping[str, Any]) -> None:
+        """Merge saved identities with captures already registered."""
+        for name, values in self._sets().items():
+            values.update(str(item) for item in data.get(name, ()))
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the ledger with stable ordering for JSON storage."""
+        return {"schema": 1, **{key: sorted(values) for key, values in self._sets().items()}}
+
     def register_capture(self, log_path: Path) -> None:
         """Record capture path/identity, raw serial payload digest, log hash, and upload receipt hash."""
         resolved = log_path.resolve().as_posix()

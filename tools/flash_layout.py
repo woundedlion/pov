@@ -946,13 +946,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
     ledger = lq.CaptureLedger()
     ledger_path = Path(spec["ledger_out"]) if spec.get("ledger_out") else None
     if ledger_path is not None and ledger_path.is_file():
-        existing_ledger = _load_json(ledger_path)
-        ledger.capture_names.update(str(x) for x in existing_ledger.get("capture_names", ()))
-        ledger.log_sha256s.update(str(x) for x in existing_ledger.get("log_sha256s", ()))
-        ledger.raw_payload_sha256s.update(
-            str(x) for x in existing_ledger.get("raw_payload_sha256s", ())
-        )
-        ledger.receipt_sha256s.update(str(x) for x in existing_ledger.get("receipt_sha256s", ()))
+        ledger.update_from_dict(_load_json(ledger_path))
 
     report = lq.evaluate_device_shortlist(
         policy,
@@ -969,16 +963,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
     )
 
     if ledger_path is not None:
-        _write_json(
-            ledger_path,
-            {
-                "schema": 1,
-                "capture_names": sorted(ledger.capture_names),
-                "log_sha256s": sorted(ledger.log_sha256s),
-                "raw_payload_sha256s": sorted(ledger.raw_payload_sha256s),
-                "receipt_sha256s": sorted(ledger.receipt_sha256s),
-            },
-        )
+        _write_json(ledger_path, ledger.to_dict())
 
     _write_json(
         args.output,
@@ -1054,11 +1039,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
     for log_p in spec.get("prior_capture_logs", ()):
         ledger.register_capture(Path(log_p))
     if spec.get("ledger_file"):
-        l_data = _load_json(Path(spec["ledger_file"]))
-        ledger.capture_names.update(l_data.get("capture_names", ()))
-        ledger.log_sha256s.update(l_data.get("log_sha256s", ()))
-        ledger.raw_payload_sha256s.update(l_data.get("raw_payload_sha256s", ()))
-        ledger.receipt_sha256s.update(l_data.get("receipt_sha256s", ()))
+        ledger.update_from_dict(_load_json(Path(spec["ledger_file"])))
 
     reg_report: lq.RegressionReport | None = None
     if spec.get("regression") is not None:
