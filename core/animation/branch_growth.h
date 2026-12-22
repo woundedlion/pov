@@ -10,7 +10,6 @@
  */
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1220,115 +1219,6 @@ private:
     }
   }
 
-  void create_root_geometry(uint8_t index, uint8_t total, uint32_t node_seed,
-                            math::Vector &out_p, math::Vector &out_h,
-                            math::Vector &out_fixed_end,
-                            bool &out_has_fixed) const {
-    static constexpr std::array<std::array<math::Vector, 2>, 12> OCT_EDGES = {{
-        {math::Vector(0, 1, 0), math::Vector(1, 0, 0)},
-        {math::Vector(0, 1, 0), math::Vector(0, 0, 1)},
-        {math::Vector(0, 1, 0), math::Vector(-1, 0, 0)},
-        {math::Vector(0, 1, 0), math::Vector(0, 0, -1)},
-        {math::Vector(0, -1, 0), math::Vector(1, 0, 0)},
-        {math::Vector(0, -1, 0), math::Vector(0, 0, 1)},
-        {math::Vector(0, -1, 0), math::Vector(-1, 0, 0)},
-        {math::Vector(0, -1, 0), math::Vector(0, 0, -1)},
-        {math::Vector(1, 0, 0), math::Vector(0, 0, 1)},
-        {math::Vector(0, 0, 1), math::Vector(-1, 0, 0)},
-        {math::Vector(-1, 0, 0), math::Vector(0, 0, -1)},
-        {math::Vector(0, 0, -1), math::Vector(1, 0, 0)},
-    }};
-    const float u0 = branch_seeded_unit(node_seed, 1u);
-    const float u1 = branch_seeded_unit(node_seed, 2u);
-    const float u2 = branch_seeded_unit(node_seed, 3u);
-    out_has_fixed = false;
-
-    if (params.root_layout == BranchRootLayout::LOOP) {
-      const uint8_t n = total < 3u ? 3u : total;
-      const uint8_t i0 = index % n;
-      const uint8_t i1 = static_cast<uint8_t>((i0 + 1u) % n);
-      const float lat = params.tropism * 0.55f;
-      const float cl = cosf(lat);
-      const float sl = sinf(lat);
-      const float a0 =
-          (static_cast<float>(i0) / static_cast<float>(n)) * math::TWO_PI_F;
-      const float a1 =
-          (static_cast<float>(i1) / static_cast<float>(n)) * math::TWO_PI_F;
-      out_p = math::Vector(cl * cosf(a0), sl, cl * sinf(a0));
-      out_fixed_end = math::Vector(cl * cosf(a1), sl, cl * sinf(a1));
-      out_h = detail::sphere_tangent_toward(out_p, out_fixed_end);
-      out_has_fixed = true;
-      return;
-    }
-    if (params.root_layout == BranchRootLayout::CAGE) {
-      const auto &edge = OCT_EDGES[index % 12u];
-      out_p = edge[0];
-      out_fixed_end = edge[1];
-      out_h = detail::sphere_tangent_toward(out_p, out_fixed_end);
-      out_has_fixed = true;
-      return;
-    }
-
-    const float tot = static_cast<float>(total > 0u ? total : 1u);
-    switch (params.root_layout) {
-    case BranchRootLayout::SINGLE: {
-      out_p = math::Vector(0.0f, 1.0f, 0.0f);
-      const float az = (static_cast<float>(index) / tot) * math::TWO_PI_F +
-                       (u0 - 0.5f) * params.angle_jitter * 0.35f;
-      out_h = math::Vector(cosf(az), 0.0f, sinf(az));
-      break;
-    }
-    case BranchRootLayout::BIPOLAR: {
-      const bool north = (index % 2u) == 0u;
-      out_p = math::Vector(0.0f, north ? 1.0f : -1.0f, 0.0f);
-      const uint8_t half = static_cast<uint8_t>((total + 1u) / 2u);
-      const float hf = static_cast<float>(half > 0u ? half : 1u);
-      const float slot = static_cast<float>(index / 2u);
-      const float az = (slot / hf) * math::TWO_PI_F +
-                       (north ? 0.0f : math::PI_F / hf) + (u0 - 0.5f) * 0.25f;
-      out_h = math::Vector(cosf(az), 0.0f, sinf(az));
-      break;
-    }
-    case BranchRootLayout::EQUATOR: {
-      const float az = (static_cast<float>(index) / tot) * math::TWO_PI_F;
-      out_p = math::Vector(cosf(az), 0.0f, sinf(az));
-      const float tilt =
-          ((index % 2u) == 0u ? 1.0f : -1.0f) * (0.95f + (u0 - 0.5f) * 0.35f);
-      const float tx = -sinf(az);
-      const float tz = cosf(az);
-      out_h = math::Vector(cosf(tilt) * tx, sinf(tilt), cosf(tilt) * tz);
-      break;
-    }
-    case BranchRootLayout::SYMMETRIC: {
-      const uint8_t hubs = std::clamp<uint8_t>(total, 2u, 16u);
-      const uint8_t hi = index % hubs;
-      const float y = 1.0f - 2.0f * ((static_cast<float>(hi) + 0.5f) /
-                                     static_cast<float>(hubs));
-      const float r = sqrtf(fmaxf(0.0f, 1.0f - y * y));
-      constexpr float GOLDEN = math::PI_F * (3.0f - 2.2360679775f);
-      const float theta = static_cast<float>(hi) * GOLDEN;
-      out_p = math::Vector(r * cosf(theta), y, r * sinf(theta));
-      const math::Vector e1 = math::perpendicular_axis(out_p);
-      const math::Vector e2 = math::cross(out_p, e1);
-      const float az = u0 * math::TWO_PI_F;
-      out_h = (e1 * cosf(az) + e2 * sinf(az)).normalized();
-      break;
-    }
-    case BranchRootLayout::SCATTER:
-    default: {
-      const float z = 1.0f - 2.0f * u0;
-      const float r = sqrtf(fmaxf(0.0f, 1.0f - z * z));
-      const float phi = u1 * math::TWO_PI_F;
-      out_p = math::Vector(r * cosf(phi), z, r * sinf(phi));
-      const math::Vector e1 = math::perpendicular_axis(out_p);
-      const math::Vector e2 = math::cross(out_p, e1);
-      const float az = u2 * math::TWO_PI_F;
-      out_h = (e1 * cosf(az) + e2 * sinf(az)).normalized();
-      break;
-    }
-    }
-  }
-
   HS_FLASH_MEMBER math::Vector
   project_span_endpoint(const math::Vector &p, const math::Vector &h, float arc,
                         const math::Vector &loop_off) {
@@ -1720,41 +1610,6 @@ private:
       push_span(mid, q, 41u, right_chi);
       push_fork(mid, delta, mag);
       push_span(p, mid, 19u, left_chi);
-    }
-  }
-
-  static void encode_run_hops(const uint32_t *births_q8, uint16_t first_node,
-                              uint8_t node_count, uint32_t start_q8,
-                              bool owns_first, uint8_t *out_hops,
-                              uint8_t &out_time_code) {
-    uint32_t max_hop = 0u;
-    uint32_t prev = start_q8;
-    for (uint8_t i = 0; i < node_count; ++i) {
-      const uint32_t b = births_q8[first_node + i];
-      const uint32_t dt = b > prev ? (b - prev) : 0u;
-      if (dt > max_hop)
-        max_hop = dt;
-      prev = b;
-    }
-    out_time_code = detail::choose_time_unit_code(max_hop);
-    const uint32_t unit = 1u << out_time_code;
-    uint32_t stored_units = 0u;
-    for (uint8_t i = 0; i < node_count; ++i) {
-      if (owns_first && i == 0u) {
-        out_hops[0] = 0u;
-        continue;
-      }
-      const uint32_t cum = births_q8[first_node + i] - start_q8;
-      uint32_t total_units = (cum + (unit >> 1u)) / unit;
-      if (total_units < stored_units)
-        total_units = stored_units;
-      uint32_t delta = total_units - stored_units;
-      if (delta > 255u) {
-        delta = 255u;
-        total_units = stored_units + 255u;
-      }
-      out_hops[i] = static_cast<uint8_t>(delta);
-      stored_units = total_units;
     }
   }
 
@@ -2331,8 +2186,9 @@ private:
       dr.gen_and_flags = sr.gen_flags;
 
       std::memset(hops, 0, BRANCH_PLOT_RUN_NODES);
-      encode_run_hops(scratch->node_birth_q8, sr.first_node, sr.node_count,
-                      sr.start_q8, dr.owns_first(), hops, dr.time_unit_code);
+      detail::encode_run_hops(scratch->node_birth_q8, sr.first_node,
+                              sr.node_count, sr.start_q8, dr.owns_first(), hops,
+                              dr.time_unit_code);
 
       if (is_scan) {
         const uint8_t join_reserved =
@@ -2648,7 +2504,8 @@ private:
                       uint32_t start_q8, bool is_relay_leader) {
     math::Vector p, h, fixed_end;
     bool has_fixed = false;
-    create_root_geometry(index, total, node_seed, p, h, fixed_end, has_fixed);
+    detail::create_root_geometry(params, index, total, node_seed, p, h,
+                                 fixed_end, has_fixed);
     const float jit = 1.0f + (branch_seeded_unit(node_seed, 4u) * 2.0f - 1.0f) *
                                  params.interval_jitter * 0.6f;
     const float base_arc = has_fixed ? detail::unit_arc(p, fixed_end)
