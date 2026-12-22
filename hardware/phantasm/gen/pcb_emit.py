@@ -126,9 +126,7 @@ def annotations(ctx, placement, foot_nodes):
     for mark in layout.back_silk:
         text, y, size = mark
         text_x = layout.back_silk_x.get(text, legend_x)
-        if isinstance(y, str):
-            text_x, y, _ = fixed[y]
-        elif mark in ROLE_LEGEND or mark == TEENSY_CUT_MARK:
+        if mark in ROLE_LEGEND or mark == TEENSY_CUT_MARK:
             y += teensy_y_offset
         elif not unplaced and text == BOARD_ID_LABEL:
             text_x = min(text_x, legend_x - DRAFT_BOARD_ID_LEGEND_GAP_MM)

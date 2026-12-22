@@ -143,7 +143,7 @@ REVISION_LAYOUTS = {
         fixed=TERMINAL_FIXED_1_3,
         local_routes=((("C_DEC1", "1"), ("U_MCU", "VIN"), ()),),
         ground_routes=((("C_DEC1", "2"), (12.275, 10.95)),),
-        jumper_marks=JUMPER_MARKS,
+        jumper_marks=(*JUMPER_MARKS, ("TERM", "JP_TERM")),
         back_silk=[
             ("TERM=CABLE ENDS", 7.0, 0.8),
             *ROLE_LEGEND,
@@ -151,7 +151,6 @@ REVISION_LAYOUTS = {
             TEENSY_CUT_MARK,
             (BOARD_ID_LABEL, 14.8, 2.0),
             (silk_revision("1.3"), 31.0, 0.8),
-            ("TERM", "JP_TERM", 0.8),
         ],
         back_silk_x={BOARD_ID_LABEL: 20.0},
         sync_marks="ABGH",
