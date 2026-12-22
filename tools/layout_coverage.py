@@ -201,14 +201,10 @@ def plan(
         if len(values) != 1 + len(peaks):
             missing.append(wid)
         controls = wl.control_peaks_us or {"reference": values[0]}
-        limits = []
-        for name, anchor in controls.items():
-            allowance = wl.allowances_us
-            if isinstance(allowance, Mapping):
-                allowance = allowance.get(name, allowance.get("*"))
-            if allowance is None:
-                allowance = lm.default_allowance_us(anchor, objective=objective)
-            limits.append((anchor, allowance))
+        limits = [
+            (anchor, lm.control_allowance_us(name, anchor, wl.allowances_us, objective))
+            for name, anchor in controls.items()
+        ]
         risk[wid] = (
             min(lm.QUALIFICATION_LIMIT_US, *(a + b for a, b in limits)) - max(values),
             -abs(context.get("observed_trial_peak_us", values[-1]) - values[-1]),
