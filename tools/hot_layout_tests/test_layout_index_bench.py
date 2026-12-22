@@ -80,12 +80,16 @@ class IndexBenchmarkTests(unittest.TestCase):
                 patch.object(bench.ls, "_ensure_compact_trace", return_value=meta),
             ):
                 report = bench.benchmark(live, moves)
+                self.assertEqual(report["policy"], "round_robin")
                 self.assertEqual(report["summary"]["full_audits"], 3)
                 self.assertEqual(report["summary"]["latency"], "unverified")
                 self.assertEqual(report["summary"]["native"], "unverified")
                 self.assertEqual([r["dirty_sets"] for r in report["trials"]], [1, 2, 4])
                 self.assertLess(report["trials"][0]["score"], report["trials"][2]["score"])
+                provisional = dict(model.to_dict(), policy_measured=False)
+                (live / "model.json").write_text(json.dumps(provisional), encoding="utf-8")
                 partial = bench.benchmark(live, moves, audit_stride=2, crossover=2)
+                self.assertEqual(partial["policy"], "lru")
                 self.assertEqual(partial["summary"]["full_audits"], 2)
                 self.assertEqual([r["dirty_sets"] for r in partial["trials"]], [1, 2, 4])
                 self.assertEqual(partial["summary"]["fallback_fraction"], 2 / 3)

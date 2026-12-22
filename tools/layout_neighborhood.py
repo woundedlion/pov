@@ -424,7 +424,7 @@ def _private_scores(wl, meta, layouts, model, workers, measured_frames=None):
     """Preserve the original scoring target and check all captured contenders."""
     seq = model.sequential_refill_cost_us
     nonseq = model.nonsequential_refill_cost_us
-    policy = model.replacement_policy if model.policy_measured else "lru"
+    policy = model.active_policy
     target_frames = private_targets(wl, meta)
     anchors = [ls._workload_anchor_for_window(wl, w) for w in meta.windows]
     if measured_frames is not None:

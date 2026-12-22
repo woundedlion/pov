@@ -20,7 +20,7 @@ def runs(count):
 
 class AdaptiveScoutTests(unittest.TestCase):
     def setUp(self):
-        self.model = SimpleNamespace(policy_measured=True, replacement_policy="round_robin",
+        self.model = SimpleNamespace(active_policy="round_robin",
                                      sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)
         self.base = {name: (i * 32, 32) for i, name in enumerate("ABCDE")}
         self.pool = [dict(moved={name: (address + 1024, size)}, operator="single",

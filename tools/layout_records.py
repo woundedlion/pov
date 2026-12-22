@@ -991,6 +991,11 @@ class ModelRecord:
             )
 
     @property
+    def active_policy(self) -> str:
+        """Replay with LRU until the replacement policy is measured."""
+        return self.replacement_policy if self.policy_measured else "lru"
+
+    @property
     def calibrated(self) -> bool:
         """Whether the measured costs apply to whole-image predictions."""
         if not self.refill_cost_measured or (self.calibration_report or {}).get("decision") != "pass":

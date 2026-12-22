@@ -1788,7 +1788,7 @@ def _start_coverage(
                 placement = fl.incumbent_placement(build.manifest)
                 context["warm_floor"] = _trace_floor(
                     cov.read_trace(wl), placement,
-                    model.replacement_policy if model.policy_measured else "lru", model.upper_refill_cost_us(),
+                    model.active_policy, model.upper_refill_cost_us(),
                     warmup_lines=ls._physical_warmup(updated[index], placement, trace_cache_dir),
                 )
                 context["warm_revision"] = state["revision"]
@@ -1867,7 +1867,7 @@ def _expand_coverage(
         at.write_trace_json(target, merged.to_dict())
         floor = _trace_floor(
             merged, fl.incumbent_placement(build.manifest),
-            model.replacement_policy if model.policy_measured else "lru", model.upper_refill_cost_us(),
+            model.active_policy, model.upper_refill_cost_us(),
         )
         ctx.update(path=str(target), digest=lc.file_digest(target), floor=floor,
                    certified=sorted(w.frame for w in merged.windows))
@@ -2060,7 +2060,7 @@ def _auto_trace_workloads(
     save_cp()
 
     ref_placement = fl.incumbent_placement(build_audit.manifest)
-    active_policy = model.replacement_policy if model.policy_measured else "lru"
+    active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
     traces_dir = state_dir / "traces"
     traces_dir.mkdir(parents=True, exist_ok=True)
@@ -2922,7 +2922,7 @@ def _run_pipeline_pass(
 
         if not use_auto_trace:
             ref_placement = fl.incumbent_placement(build_audit.manifest)
-            active_policy = model.replacement_policy if model.policy_measured else "lru"
+            active_policy = model.active_policy
             upper_cost = model.upper_refill_cost_us()
             floors_out = {}
             skipped_below_floor = []

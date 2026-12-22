@@ -2724,7 +2724,7 @@ def run_seeded_local_search(
         manifest=manifest,
         compact_meta_by_id=compact_meta_by_id,
     )
-    active_policy = model.replacement_policy if model.policy_measured else "lru"
+    active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
 
     incumbent_check = (
@@ -4766,7 +4766,7 @@ def verify_relinked_finalist(
             shortlist_finalist=None,
         )
 
-    active_policy = model.replacement_policy if model.policy_measured else "lru"
+    active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
     quarantine_set = {str(w) for w in quarantined_workloads}
 

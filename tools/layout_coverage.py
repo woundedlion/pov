@@ -270,7 +270,7 @@ def replay_peaks(
     """Independently replay every packed candidate with relocated predecessor lines."""
     by_id = {w.workload_id: w for w in workloads}
     out: dict[str, dict[str, float]] = {key: {} for key in placements}
-    policy = model.replacement_policy if model.policy_measured else "lru"
+    policy = model.active_policy
     for wid, wl in by_id.items():
         pred = contexts[wid].get("warm_predecessor_id")
         prior = ()

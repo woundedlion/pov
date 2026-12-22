@@ -119,7 +119,7 @@ class FetchCampaignTests(unittest.TestCase):
         stats = Counter()
         with patch.dict(sys.modules, layout_fetch=SimpleNamespace(fetch_window=window)), \
                 patch.object(portfolio.search, "_load_compact_window_runs", return_value=runs):
-            portfolio._sample_gains(meta, {10}, base, pool, SimpleNamespace(policy_measured=False),
+            portfolio._sample_gains(meta, {10}, base, pool, SimpleNamespace(active_policy="lru"),
                                     adaptive=stats, fetch_program=object())
         self.assertEqual(samples, [4096, 4096, 13653])
         self.assertLessEqual(stats["layout_runs"], 16384 * 5)
@@ -132,7 +132,7 @@ class FetchCampaignTests(unittest.TestCase):
         with patch.object(portfolio.search, "_load_compact_window_runs", return_value=array("I", [0, 0, 2, 1])), \
                 patch.object(portfolio, "_flash_sample", return_value=[-40, 100]):
             selected, report = portfolio._scout(None, None, None, {"A": (0, 32)}, pool, meta, {10},
-                                                SimpleNamespace(policy_measured=False), args, set(),
+                                                SimpleNamespace(active_policy="lru"), args, set(),
                                                 fetch_program=object())
         self.assertEqual(selected, [pool[1]])
         self.assertEqual(report["policy"], "flash")

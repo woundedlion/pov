@@ -67,7 +67,7 @@ def physical(runs, selectors, layouts):
 def extract(runs, selectors, layouts, model, program=None):
     """Ordered replay with a half-line learning probe and two fetch stresses."""
     features = physical(runs, selectors, layouts)
-    policy = model.replacement_policy if model.policy_measured else "lru"
+    policy = model.active_policy
     for extra in (0, 16, 32, 64):
         counts = replay.fetch_footprint_counts(runs, selectors, layouts, policy=policy, extra_bytes=extra)
         for row, count in zip(features, counts, strict=True):

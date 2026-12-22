@@ -238,7 +238,7 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive
     full-length target replay and the independent collateral screens.
     """
     selectors = meta.selectors
-    policy = model.replacement_policy if model.policy_measured else "lru"
+    policy = model.active_policy
     control = replay._trace_placement(selectors, incumbent)
     layouts = [control, *(control | p["moved"] for p in pool)]
     gains = [math.inf] * len(pool)

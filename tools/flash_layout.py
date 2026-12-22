@@ -398,7 +398,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     _guard_output_path(args.output)
     spec = _load_json(args.input)
     model = lr.ModelRecord.from_dict(spec.get("model", {}))
-    active_policy = model.replacement_policy if model.policy_measured else "lru"
+    active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
 
     ref_raw = spec["reference"]

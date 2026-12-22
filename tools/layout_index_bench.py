@@ -249,7 +249,7 @@ def benchmark(live, moves, *, crossover=512, audit_stride=1):
     if not 0 <= crossover <= lm.CACHE_SETS or audit_stride < 1:
         raise ValueError("invalid crossover or audit stride")
     model = lr.ModelRecord.from_dict(_read(live / "model.json"))
-    policy = model.replacement_policy
+    policy = model.active_policy
     if policy not in lm.PER_SET_POLICIES:
         raise ValueError("benchmark requires a per-set policy")
     manifest = _read(live / "manifest.json")
