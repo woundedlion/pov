@@ -176,6 +176,10 @@ def validate_solder_mask(pcb_path, board=None):
     if not _zero_mask_expansion(sexp.val(setup, "pad_to_mask_clearance", [])):
         diagnostics.append("pad solder mask expansion must be 0 mm")
     for footprint in F(root, "footprint"):
+        if (any("allow_soldermask_bridges" in attr for attr in F(footprint, "attr"))
+                and "SolderJumper" not in footprint[1]):
+            diagnostics.append(
+                f"{footprint_reference(footprint)}: solder mask bridges require a solder jumper")
         for node in [footprint] + F(footprint, "pad"):
             if any(not _zero_mask_expansion(margin[1:]) for margin in F(node, "solder_mask_margin")):
                 label = footprint_reference(footprint)

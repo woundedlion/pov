@@ -71,6 +71,14 @@ class SolderMaskTests(unittest.TestCase):
                     self.check(MASK_BOARD.replace(
                         "(allow_soldermask_bridges_in_footprints no)", replacement))
 
+    def test_only_solder_jumpers_can_allow_mask_bridges(self):
+        board = MASK_BOARD[:-1] + """
+            (footprint "{library_id}" (property "Reference" "{ref}")
+                (attr smd allow_soldermask_bridges)))"""
+        with self.assertRaisesRegex(fab.SolderMaskError, "U1: solder mask bridges"):
+            self.check(board.format(library_id="Package_SO:SOIC-8", ref="U1"))
+        self.check(board.format(library_id="Jumper:SolderJumper-2", ref="JP1"))
+
     def test_missing_or_open_via_tenting_fails(self):
         for replacement in ("", "(tenting (front no) (back yes))",
                             "(tenting (front yes) (back no))"):
