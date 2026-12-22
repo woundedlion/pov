@@ -736,6 +736,7 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(cp["stages"]["model_params"]["status"], "done")
         self.assertEqual(cp["stages"]["build_and_audit"]["status"], "done")
         self.assertEqual(cp["stages"]["traces_and_floors"]["status"], "blocked")
+        self.assertIn("--traces", lp.format_status_table(cp, state_dir))
         self.assertEqual(cp["stages"]["traces_and_floors"]["missing_workloads"], ["ForkFest", "AshCloud"])
 
         # Supply traces and resume: Stage 2 build_and_audit must NOT re-run.
@@ -942,6 +943,10 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(outcome.status, "blocked")
         self.assertEqual(state["status"], "incomplete")
         self.assertIn("w_fork", state["unresolved"])
+        table = lp.format_status_table(json.loads(outcome.checkpoint_path.read_bytes()), cfg.state_dir)
+        self.assertIn("coverage.json", table)
+        self.assertIn("--coverage-rounds", table)
+        self.assertNotIn("--traces", table)
         self.assertEqual(len(calls), 2)
         resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(resumed.status, "dry_run_ready")

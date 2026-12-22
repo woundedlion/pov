@@ -1599,7 +1599,11 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
     if overall == "superseded":
         lines.append("Next action: run `just optimize-layout` to start this tree from cached stage results.")
     elif overall == "blocked":
-        lines.append("Next action: supply validated shipping ordered traces via --traces and re-run.")
+        traces = stages.get("traces_and_floors", {})
+        if traces.get("status") == "done" and traces.get("coverage_status") == "incomplete":
+            lines.append("Next action: review coverage.json and measure directly or increase --coverage-rounds.")
+        else:
+            lines.append("Next action: supply validated shipping ordered traces via --traces and re-run.")
     elif overall == "dry_run_ready":
         lines.append("Next action: review schedule.json and re-run without --dry-run on connected boards.")
     elif next_stage is not None:
