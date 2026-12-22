@@ -2773,6 +2773,49 @@ def _prepare_search_baseline(
     return result
 
 
+def _wider_move_diagnostics(
+    admissible_pool: Sequence[EvaluatedSearchCandidate],
+    modeled_wls: Sequence[SearchWorkload],
+    floors: Mapping[str, lm.WorkloadFloor],
+    upper_cost: float,
+    min_gain_us: float,
+) -> tuple[WiderMoveDiagnostic, ...]:
+    """Report opportunities above the gain threshold after admissible Schema 1 moves."""
+    wider_moves: list[WiderMoveDiagnostic] = []
+    for wl in modeled_wls:
+        w_id = wl.workload_id
+        best_refills = min(c.total_refills_by_workload[w_id] for c in admissible_pool)
+        opt_refills = floors[w_id].optimal_refills
+        rem_refills = max(0, best_refills - opt_refills)
+        rem_us = rem_refills * upper_cost
+        if rem_us > min_gain_us:
+            wider_moves.append(
+                WiderMoveDiagnostic(
+                    workload_id=w_id,
+                    optimal_refills=opt_refills,
+                    best_schema1_refills=best_refills,
+                    remaining_refills_above_floor=rem_refills,
+                    remaining_recoverable_us=rem_us,
+                )
+            )
+    return tuple(wider_moves)
+
+
+def _search_outcome(
+    budget_exhausted_without_trial: bool,
+    shortlist: Sequence[EvaluatedSearchCandidate],
+    held_candidates: Sequence[EvaluatedSearchCandidate],
+) -> tuple[str, str]:
+    """Return the solver status and next action."""
+    if budget_exhausted_without_trial:
+        return "unresolved", "unresolved_budget_exhausted"
+    if shortlist:
+        return "shortlisted", "evaluate_shortlist_on_device"
+    if held_candidates:
+        return "held_for_direct_measurement", "measure_unknown_workloads_before_selection"
+    return "no_gain", "retain_incumbent"
+
+
 def run_seeded_local_search(
     ref_state: ReferenceState,
     workloads: Sequence[SearchWorkload],
@@ -4313,7 +4356,7 @@ def run_seeded_local_search(
     finally:
         if worker_pool is not None:
             worker_pool.shutdown(wait=True)
-    # Compute the wider moves diagnostic across reference and admissible Schema 1 candidates.
+
     admissible_pool = [
         ref_eval,
         *(
@@ -4323,38 +4366,13 @@ def run_seeded_local_search(
             and eval_by_id[item.candidate_id].resolved.recipe.get("schema", 1) == 1
         ),
     ]
-    wider_moves: list[WiderMoveDiagnostic] = []
-    for wl in modeled_wls:
-        w_id = wl.workload_id
-        best_refills = min(c.total_refills_by_workload[w_id] for c in admissible_pool)
-        opt_refills = baseline.floors[w_id].optimal_refills
-        rem_refills = max(0, best_refills - opt_refills)
-        rem_us = rem_refills * upper_cost
-        if rem_us > min_gain_us:
-            wider_moves.append(
-                WiderMoveDiagnostic(
-                    workload_id=w_id,
-                    optimal_refills=opt_refills,
-                    best_schema1_refills=best_refills,
-                    remaining_refills_above_floor=rem_refills,
-                    remaining_recoverable_us=rem_us,
-                )
-            )
-
-    if not any(c.candidate_id != "incumbent" for c in all_evaluated) and (
+    wider_moves = _wider_move_diagnostics(
+        admissible_pool, modeled_wls, baseline.floors, upper_cost, min_gain_us
+    )
+    budget_exhausted_without_trial = not any(c.candidate_id != "incumbent" for c in all_evaluated) and (
         budget_hit or budget_expired() or budgets.max_steps_per_seed == 0
-    ):
-        status = "unresolved"
-        decision = "unresolved_budget_exhausted"
-    elif shortlist_list:
-        status = "shortlisted"
-        decision = "evaluate_shortlist_on_device"
-    elif held_evals:
-        status = "held_for_direct_measurement"
-        decision = "measure_unknown_workloads_before_selection"
-    else:
-        status = "no_gain"
-        decision = "retain_incumbent"
+    )
+    status, decision = _search_outcome(budget_exhausted_without_trial, shortlist_list, held_evals)
 
     best_recipe = shortlist_list[0].resolved.recipe if shortlist_list else {}
     top_intervals = tuple(best_recipe.get("intervals", ()))
@@ -4444,7 +4462,7 @@ def run_seeded_local_search(
         held_candidates=held_evals,
         workload_floors=baseline.floors,
         skipped_below_floor_workloads=skipped_below_floor,
-        wider_moves_candidates=tuple(wider_moves),
+        wider_moves_candidates=wider_moves,
         incumbent_check=incumbent_check,
         trial_record=trial_record,
     )
