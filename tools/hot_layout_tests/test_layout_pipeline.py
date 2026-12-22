@@ -995,6 +995,27 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertTrue(capture.call_args.kwargs["force_fresh"])
         self.assertEqual(len(calls), 4)
 
+    def test_coverage_reports_one_live_limit_crossing_per_replay(self) -> None:
+        cfg = self._full_config(self.tmp)
+        hooks, _ = self._build_hooks()
+        build = hooks.build_and_audit_fn(cfg, self.tmp)
+        model = lr.ModelRecord.from_dict(json.loads(lp.DEFAULT_MODEL_PATH.read_bytes()))
+        workload = self.workloads[0]
+        peaks = {workload.workload_id: lm.QUALIFICATION_LIMIT_US}
+        entries = [{"candidate_id": "trial", "peaks": peaks, "recipe_path": self.policy_path,
+                    "predicted_placement": {}}]
+        for reference in (workload.anchor_peak_us, lm.QUALIFICATION_LIMIT_US):
+            state = {"contexts": {}, "revision": "r", "status": "new", "rounds": 0}
+            trial = replace(workload, control_peaks_us={"reference": reference}, allowances_us=10_000)
+            with (
+                mock.patch.object(cov, "plan", return_value=({}, [])),
+                mock.patch.object(cov, "replay_peaks", return_value={"trial": peaks}),
+            ):
+                lp._advance_coverage(cfg, hooks, self.tmp, build, [trial], model, state, entries, io.StringIO())
+            self.assertEqual(len(state["violations"]), 1)
+            self.assertIn("live limit", state["violations"][0])
+            self.assertEqual(state["missing"], state["violations"])
+
     def test_adaptive_cap_reports_open_peaks_before_device_selection(self) -> None:
         cfg, hooks, calls = self._adaptive_fixture()
         outcome = lp.run_pipeline(replace(cfg, coverage_rounds=0), hooks=hooks, stream=io.StringIO())

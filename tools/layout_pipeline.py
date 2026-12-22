@@ -1868,7 +1868,8 @@ def _advance_coverage(
                     allowances_us=wl.allowances_us, control_peaks_us=wl.control_peaks_us,
                 )
                 violations.extend(lm._check_control_allowances(wid, ev, base[wid], config.objective))
-                if measured[wid] >= lm.QUALIFICATION_LIMIT_US > base[wid]:
+                reference = wl.control_peaks_us.get("reference", base[wid])
+                if base[wid] < lm.QUALIFICATION_LIMIT_US <= min(reference, measured[wid]):
                     violations.append(f"{wid}: live limit")
         if not requests and violations:
             state["violations"] = violations
