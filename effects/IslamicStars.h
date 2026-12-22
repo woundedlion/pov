@@ -545,9 +545,7 @@ private:
         &base_state, canvas.frame_number(), transformed_state.vertices,
         column_basis.mesh.visible_vertices, ripple_gen, camera,
         persistent_arena,
-        build_active ? 0
-                     : std::min(persistent_arena.get_capacity(),
-                                device_persistent_budget));
+        std::min(persistent_arena.get_capacity(), device_persistent_budget));
     ArenaVector<float> face_phases;
     {
       HS_PROFILE(is_face_offsets);
