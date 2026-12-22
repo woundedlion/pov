@@ -1134,6 +1134,54 @@ class FlashLayoutCliTests(unittest.TestCase):
         })
         self.assertEqual(report["floors"][trace.workload_id]["two_way_refills"], 1)
 
+    def test_replay_holds_only_moves_affecting_unknown_workloads(self) -> None:
+        base = 0x60010000
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 16, 1, base),), anchor_us=50_000)
+        unknown = make_trace("AshCloud:s0", (lr.ByteRun("b", 0, 16, 1, base + 64),), anchor_us=45_000)
+
+        def manifest(a: int, b: int) -> dict:
+            return {
+                "schema": 1, "playlist": ["ForkFest", "AshCloud"],
+                "regions": {}, "gates": {}, "veneers": {},
+                "inputs": {
+                    "a": {"address": a, "size": 16, "sha256": "a" * 64, "owners": ["ForkFest"]},
+                    "b": {"address": b, "size": 16, "sha256": "b" * 64, "owners": ["AshCloud"]},
+                },
+            }
+
+        for quarantined in (False, True):
+            with self.subTest(quarantined=quarantined):
+                ranking = self.replay({
+                    "reference": manifest(base, base + 64),
+                    "candidates": {
+                        "private": manifest(base + 32, base + 64),
+                        "moved": manifest(base, base + 96),
+                        "shared": manifest(base + 80, base + 64),
+                    },
+                    "workloads": [
+                        {"workload_id": trace.workload_id, "trace": trace.to_dict()},
+                        {"workload_id": unknown.workload_id, "trace": unknown.to_dict() if quarantined else None},
+                    ],
+                    "quarantined_workloads": [unknown.workload_id] if quarantined else [],
+                })["ranking"]
+                self.assertCountEqual(ranking["held_candidates"], ["moved", "shared"])
+                self.assertEqual(ranking["scheduled_measurements"], [unknown.workload_id])
+
+    def test_replay_holds_unknowns_on_moves_without_a_full_audit(self) -> None:
+        for reference, moved in (
+            ({"a": [0x60010000, 32]}, {"a": [0x60010020, 32]}),
+            ({"inputs": {"a": {"address": 0x60010000, "size": 32}}},
+             {"inputs": {"a": {"address": 0x60010020, "size": 32}}}),
+        ):
+            with self.subTest(reference=reference):
+                ranking = self.replay({
+                    "reference": reference,
+                    "candidates": {"moved": moved, "same": reference},
+                    "workloads": [{"workload_id": "AshCloud"}],
+                })["ranking"]
+                self.assertEqual(ranking["held_candidates"], ["moved"])
+                self.assertEqual(ranking["scheduled_measurements"], ["AshCloud"])
+
     def test_replay_requires_frame_or_workload_anchor(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=None)
         workload = {"workload_id": trace.workload_id, "trace": trace.to_dict()}

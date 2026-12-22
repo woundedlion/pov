@@ -460,6 +460,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         }
 
     candidate_layouts: list[lm.CandidateLayout] = []
+    audit_fields = {"schema", "inputs", "veneers", "gates", "regions", "playlist"}
     for cand_id, cand_raw in raw_candidates.items():
         cand_placement = _extract_placement(cand_raw)
         if ref_is_manifest and "inputs" in cand_raw and cand_id != "reference":
@@ -478,11 +479,17 @@ def _cmd_replay(args: argparse.Namespace) -> int:
             if ref_placement.get(sel) != cand_placement.get(sel)
         }
         moved_bytes = sum(cand_placement[s][1] for s in changed_sels if s in cand_placement)
+        affected: set[str] = set()
+        if cand_id != "reference":
+            if audit_fields.issubset(ref_raw) and audit_fields.issubset(cand_raw):
+                affected = set(layout_audit.compare(ref_raw, cand_raw)["affected"])
+            elif changed_sels:
+                affected = {wl.effect for wl in workloads}
 
         for wl in workloads:
             if wl.trace is None:
                 evals[wl.workload_id] = lm.WorkloadEvaluation(
-                    evidence_level="missing", validated=False
+                    evidence_level="missing", validated=False, affected=wl.effect in affected
                 )
                 continue
             is_valid = lm.trace_device_validated(wl.trace)
@@ -498,6 +505,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                     validated=is_valid and bool(wl.trace.windows),
                     trace_source=wl.trace.trace_source,
                     prediction_falsified=(wl.workload_id in quarantined),
+                    affected=wl.effect in affected,
                 )
                 continue
 
