@@ -1448,6 +1448,27 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertTrue((state_dir / "floors.json").is_file())
         self.assertTrue((state_dir / "traces_index.json").is_file())
 
+    def test_stage3_resume_restores_missing_indexed_trace_from_cache(self) -> None:
+        state_dir = self.tmp / "opt" / "restore_trace"
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        trace = mock.Mock(side_effect=lambda effect, slot, build, frames: self.workloads[slot].trace)
+        hooks.trace_effect_fn = trace
+        cfg = self._full_config(state_dir, policy_path=None, dry_run=True, seeds=(1,), max_candidates=16)
+        first = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(first.exit_code, lp.EXIT_OK)
+        missing = state_dir / "traces" / "ForkFest.json.gz"
+        missing.unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "ForkFest"):
+            lp._load_workloads_from_path(missing.parent)
+
+        trace.reset_mock()
+        resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(resumed.exit_code, lp.EXIT_OK)
+        trace.assert_not_called()
+        self.assertTrue(missing.is_file())
+        restored = lp._load_workloads_from_path(missing.parent)
+        self.assertCountEqual([wl.workload_id for wl in restored], [wl.workload_id for wl in self.workloads])
+
     def test_stage3_profile_csv_guides_peak_frames(self) -> None:
         state_dir = self.tmp / "opt" / "profile_guided"
         profile_csv = self.tmp / "profile.csv"

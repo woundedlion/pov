@@ -1310,7 +1310,7 @@ def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
                 for item in idx_data["workloads"]:
                     tpath = Path(item["trace_path"])
                     if not tpath.is_file():
-                        continue
+                        raise FileNotFoundError(f"missing indexed trace: {tpath}")
                     raw_allow = item.get("allowances_us")
                     if isinstance(raw_allow, Mapping) and set(raw_allow) == {"*"}:
                         raw_allow = float(raw_allow["*"])
@@ -1498,42 +1498,27 @@ def _build_default_policy(
     targets: dict[str, int] = {}
     roster_index = {eff: idx for idx, eff in enumerate(roster)}
 
-    if workloads:
-        for wl in workloads:
-            slot_idx = roster_index.get(wl.effect, 0)
-            protected.append(
-                lq.ProtectedWorkload(
-                    workload_id=wl.workload_id,
-                    effect=wl.effect,
-                    slot_index=slot_idx,
-                    required_predecessor=wl.predecessor,
-                )
+    for wl in workloads:
+        slot_idx = roster_index.get(wl.effect, 0)
+        protected.append(
+            lq.ProtectedWorkload(
+                workload_id=wl.workload_id,
+                effect=wl.effect,
+                slot_index=slot_idx,
+                required_predecessor=wl.predecessor,
             )
-            allowances[(wl.workload_id, "*")] = _default_allowance_us(
-                wl.anchor_peak_us, objective=config.objective
-            )
-        # Target the workloads with the least headroom.
-        ranked_targets = sorted(
-            workloads,
-            key=lambda w: float(w.anchor_peak_us or 0.0),
-            reverse=True,
         )
-        for wl in ranked_targets[: min(3, len(ranked_targets))]:
-            targets[wl.workload_id] = max(1, int(round(config.min_gain_us)))
-    else:
-        for idx, eff in enumerate(roster):
-            wl_id = f"{eff}:s{idx}"
-            protected.append(
-                lq.ProtectedWorkload(
-                    workload_id=wl_id,
-                    effect=eff,
-                    slot_index=idx,
-                    required_predecessor="boot" if idx == 0 else roster[idx - 1],
-                )
-            )
-            allowances[(wl_id, "*")] = 150
-        if protected:
-            targets[protected[0].workload_id] = max(1, int(round(config.min_gain_us)))
+        allowances[(wl.workload_id, "*")] = _default_allowance_us(
+            wl.anchor_peak_us, objective=config.objective
+        )
+    # Target the workloads with the least headroom.
+    ranked_targets = sorted(
+        workloads,
+        key=lambda w: float(w.anchor_peak_us or 0.0),
+        reverse=True,
+    )
+    for wl in ranked_targets[: min(3, len(ranked_targets))]:
+        targets[wl.workload_id] = max(1, int(round(config.min_gain_us)))
 
     return lq.EvaluationPolicy(
         policy_id="phantasm-default-policy",
@@ -2822,13 +2807,6 @@ def _run_pipeline_pass(
             )
         return baseline_memo[baseline_root]
 
-    # Load workloads for Stage 3+
-    if active_hooks.workloads_override is not None:
-        workloads = list(active_hooks.workloads_override)
-    else:
-        trace_source = config.traces_path if config.traces_path is not None else (state_dir / "traces")
-        workloads = _load_workloads_from_path(trace_source)
-
     # Stage 3: traces_and_floors (checkpointed per effect, traces cached by image and frames)
     if not config.dry_run and checkpoint["stages"]["traces_and_floors"].get("baseline_deferred"):
         checkpoint["stages"]["traces_and_floors"] = {"status": "pending"}
@@ -2854,35 +2832,46 @@ def _run_pipeline_pass(
         ),
     )
     st3 = checkpoint["stages"]["traces_and_floors"]
-    if st3.get("status") != "done":
+    traced_effects = st3.get("traced_effects", {})
+    if traced_effects and (
+        not (state_dir / "traces_index.json").is_file()
+        or any(not Path(meta["trace_path"]).is_file() for meta in traced_effects.values())
+    ):
+        st3["status"] = "pending"
+    run_stage3 = st3.get("status") != "done"
+    if run_stage3:
         st3["status"] = "in_progress"
         save_cp()
 
-        # When neither workloads_override nor --traces was supplied, auto-trace
-        # every playlist effect (or --effects subset) with per-effect checkpointing.
-        use_auto_trace = (
-            active_hooks.workloads_override is None
-            and config.traces_path is None
-            and (
-                active_hooks.trace_effect_fn is not None
-                or (at.unicorn_available() and (build_audit.image_dir / "firmware.elf").is_file())
-            )
+    use_auto_trace = (
+        run_stage3
+        and active_hooks.workloads_override is None
+        and config.traces_path is None
+        and (
+            active_hooks.trace_effect_fn is not None
+            or (at.unicorn_available() and (build_audit.image_dir / "firmware.elf").is_file())
         )
-        if use_auto_trace:
-            workloads, skipped_below_floor = _auto_trace_workloads(
-                config,
-                build_audit,
-                model,
-                state_dir,
-                hooks=active_hooks,
-                cache=cache,
-                ledger_path=ledger_path,
-                stage=st3,
-                save_cp=save_cp,
-                shipping_baseline_runs=shipping_baseline_runs,
-                out=out,
-            )
+    )
+    if use_auto_trace:
+        workloads, skipped_below_floor = _auto_trace_workloads(
+            config,
+            build_audit,
+            model,
+            state_dir,
+            hooks=active_hooks,
+            cache=cache,
+            ledger_path=ledger_path,
+            stage=st3,
+            save_cp=save_cp,
+            shipping_baseline_runs=shipping_baseline_runs,
+            out=out,
+        )
+    elif active_hooks.workloads_override is not None:
+        workloads = list(active_hooks.workloads_override)
+    else:
+        workloads = _load_workloads_from_path(config.traces_path or state_dir / "traces")
 
+    if run_stage3:
         compact_traces_dir = cache.root / "compact_traces"
         valid_workloads = [
             wl for wl in workloads if _is_valid_ordered_workload(wl, compact_traces_dir)
