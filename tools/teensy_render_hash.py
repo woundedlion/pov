@@ -181,6 +181,15 @@ def capture_device_render_hashes(
     """
     if not (restore_image_dir / "firmware.hex").is_file():
         raise FileNotFoundError(restore_image_dir / "firmware.hex")
+    if not requests:
+        raise ValueError("request at least one effect with live frames")
+    validated = []
+    for slot, effect, frames in requests:
+        live_frames = sorted({int(f) for f in frames})
+        if not live_frames or live_frames[0] < 2:
+            raise ValueError(f"{effect}: expected one or more live frames >= 2")
+        validated.append((slot, effect, live_frames))
+
     out = stream if stream is not None else sys.stdout
     probe_dir = build_render_hash_probe(repo_root, probe_build_dir)
     observations: dict[str, dict[str, Any]] = {}
@@ -201,10 +210,7 @@ def capture_device_render_hashes(
             if not ready:
                 raise RuntimeError(f"Teensy on {port} did not answer RHASH_READY")
 
-            for pos, (slot_idx, effect_name, frames) in enumerate(requests, start=1):
-                live_frames = sorted({int(f) for f in frames if int(f) >= 2})
-                if not live_frames:
-                    continue
+            for pos, (slot_idx, effect_name, live_frames) in enumerate(validated, start=1):
                 frame_obs: dict[str, dict[str, str]] = {}
                 t0 = time.perf_counter()
                 for command in _frame_commands(slot_idx, live_frames):
@@ -219,7 +225,7 @@ def capture_device_render_hashes(
                 observations[f"{effect_name}:s0"] = entry
                 observations[effect_name] = entry
                 print(
-                    f"[rhash {pos}/{len(requests)}] {effect_name} frames={live_frames} "
+                    f"[rhash {pos}/{len(validated)}] {effect_name} frames={live_frames} "
                     f"wall={time.perf_counter() - t0:.2f}s hashes={len(frame_obs)}",
                     file=out,
                 )
@@ -240,7 +246,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--request",
         action="append",
         required=True,
-        help="Format: <slot>:<effect>:<f1,f2,...>",
+        help="Format: <slot>:<effect>:<f1,f2,...> with one or more live frames >= 2",
     )
     args = parser.parse_args(argv)
 

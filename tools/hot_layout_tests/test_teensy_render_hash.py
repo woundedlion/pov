@@ -92,7 +92,7 @@ class RenderHashCaptureTests(unittest.TestCase):
         (self.restore / "firmware.hex").touch()
         self.build = self.enterContext(patch.object(trh, "build_render_hash_probe", return_value=self.probe))
 
-    def capture(self, requests=()):
+    def capture(self, requests=((0, "Test", (2,)),)):
         return trh.capture_device_render_hashes(
             self.root,
             port="COM3",
@@ -107,6 +107,21 @@ class RenderHashCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, "firmware.hex"):
             self.capture()
         self.build.assert_not_called()
+
+    def test_invalid_frames_prevent_probe_build(self):
+        self.build.side_effect = AssertionError("unexpected probe build")
+        for requests in ([], [(0, "Test", [])], [(0, "Test", [1])], [(0, "Test", [2]), (1, "Other", [1, 16])]):
+            with self.subTest(requests=requests), self.assertRaisesRegex(ValueError, "live frames"):
+                self.capture(requests)
+        self.build.assert_not_called()
+
+    def test_sends_sorted_unique_frames(self):
+        serial = FakeSerial()
+        with patch.object(trh, "_open_serial", return_value=serial), patch.object(
+            trh, "_flashed_probe", return_value=nullcontext()
+        ):
+            self.capture([(0, "Test", [16, 2, 16])])
+        self.assertEqual(serial.commands, [b"H 0 2,16\n"])
 
     def test_batches_commands_at_firmware_target_and_line_limits(self):
         for frames in (range(2, 35), range(10_000_000, 10_000_032)):
