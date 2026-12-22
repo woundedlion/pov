@@ -264,6 +264,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_azimuthal_project_radius_is_geodesic_angle);
   HS_RUN(test_azimuthal_roundtrip_identity);
   HS_RUN(test_azimuthal_unproject_hits_great_circle_point);
+  HS_RUN(test_planar_arc_length_preserves_short_chords);
   HS_RUN(test_planar_arc_length_matches_fine_quadrature);
   HS_RUN(test_dual_metric_radial_vs_azimuthal);
   HS_RUN(test_planar_arc_cumul_monotone_and_endpoints);

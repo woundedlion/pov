@@ -10,6 +10,7 @@
  *        chart, culled conservatively against the clip band.
  */
 
+#include <algorithm>
 #include <array>
 #include <optional>
 
@@ -444,8 +445,6 @@ public:
     using Geometry = math::DisplayGeometry<H>;
     require_closed(pipeline, canvas, points, vertices);
     ScratchScope length_scope(scratch_arena_a);
-    auto &arc_cumul =
-        *scratch_arena_a.make<std::array<float, PLANAR_LEN_SAMPLES + 1>>();
 
     float *const x_chart = chart_x_storage;
     float *const y_chart = chart_y_storage;
@@ -460,29 +459,34 @@ public:
                                                          : RADIAL_ANCHOR_ARC))),
                   1, std::min(max_intervals, MAX_RADIAL_INTERVALS));
     const float inv_intervals = 1.0f / static_cast<float>(anchor_intervals);
-    planar_arc_cumul({x_chart[0], y_chart[0]}, first_dx, first_dy, planar_basis,
-                     arc_cumul);
     auto *reference_density =
         scratch_arena_a.allocate_n<float>(anchor_intervals);
-    for (int k = 0; k < anchor_intervals; ++k) {
-      const float t = (float(k) + 0.5f) * inv_intervals;
-      const float x = x_chart[0] + first_dx * t;
-      const float y = y_chart[0] + first_dy * t;
-      const float radius = sqrtf(x * x + y * y);
-      const float dr = radius > math::EPS_GEOMETRIC
-                           ? (x * first_dx + y * first_dy) / radius
-                           : 0.0f;
-      float sine, cosine;
-      math::fast_sincosf_0_pi(radius, sine, cosine);
-      const float sinc = radius > math::EPS_GEOMETRIC ? sine / radius : 1.0f;
-      const float speed = sqrtf(
-          fmaxf(0.0f, dr * dr + sinc * sinc * (edge_arc * edge_arc - dr * dr)));
-      const int j =
-          std::min(PLANAR_LEN_SAMPLES - 1, int(t * PLANAR_LEN_SAMPLES));
-      const float slope =
-          PLANAR_LEN_SAMPLES * (arc_cumul[j + 1] - arc_cumul[j]);
-      reference_density[k] =
-          reference_chords || !(speed > 0.0f) ? 1.0f : slope / speed;
+    if (reference_chords) {
+      std::fill_n(reference_density, anchor_intervals, 1.0f);
+    } else {
+      auto &arc_cumul =
+          *scratch_arena_a.make<std::array<float, PLANAR_LEN_SAMPLES + 1>>();
+      planar_arc_cumul({x_chart[0], y_chart[0]}, first_dx, first_dy,
+                       planar_basis, arc_cumul);
+      for (int k = 0; k < anchor_intervals; ++k) {
+        const float t = (float(k) + 0.5f) * inv_intervals;
+        const float x = x_chart[0] + first_dx * t;
+        const float y = y_chart[0] + first_dy * t;
+        const float radius = sqrtf(x * x + y * y);
+        const float dr = radius > math::EPS_GEOMETRIC
+                             ? (x * first_dx + y * first_dy) / radius
+                             : 0.0f;
+        float sine, cosine;
+        math::fast_sincosf_0_pi(radius, sine, cosine);
+        const float sinc = radius > math::EPS_GEOMETRIC ? sine / radius : 1.0f;
+        const float speed = sqrtf(fmaxf(
+            0.0f, dr * dr + sinc * sinc * (edge_arc * edge_arc - dr * dr)));
+        const int j =
+            std::min(PLANAR_LEN_SAMPLES - 1, int(t * PLANAR_LEN_SAMPLES));
+        const float slope =
+            PLANAR_LEN_SAMPLES * (arc_cumul[j + 1] - arc_cumul[j]);
+        reference_density[k] = speed > 0.0f ? slope / speed : 1.0f;
+      }
     }
     const float radial_bend =
         alternating_radii ? edge_arc * edge_arc * inv_intervals *

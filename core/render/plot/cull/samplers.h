@@ -30,7 +30,7 @@ struct ChartPoint {
  */
 static inline ChartPoint azimuthal_project(const math::Vector &p,
                                            const math::Basis &basis) {
-  float radius = math::angle_between(p, basis.v);
+  float radius = unit_arc_length(p, basis.v);
   if (radius < math::EPS_GEOMETRIC)
     return {0.0f, 0.0f};
   float theta = math::fast_atan2(math::dot(p, basis.w), math::dot(p, basis.u));
@@ -146,7 +146,7 @@ planar_arc_cumul(const ChartPoint &proj, float dx, float dy,
     float p = static_cast<float>(k) / PLANAR_LEN_SAMPLES;
     math::Vector cur =
         azimuthal_unproject(proj.x + dx * p, proj.y + dy * p, planar_basis);
-    arc_cumul[k] = arc_cumul[k - 1] + math::angle_between(prev, cur);
+    arc_cumul[k] = arc_cumul[k - 1] + unit_arc_length(prev, cur);
     prev = cur;
   }
 }
@@ -597,12 +597,11 @@ make_planar_edge_sampler(const PlanarEdgeSpan &span, const math::Vector &end,
   for (int k = 1; k < PLANAR_LEN_SAMPLES; ++k) {
     const math::Vector &cur = span.interior[k * 2 - 1];
     sampler.arc_cumul[k] =
-        sampler.arc_cumul[k - 1] + math::angle_between(prev, cur);
+        sampler.arc_cumul[k - 1] + unit_arc_length(prev, cur);
     prev = cur;
   }
   sampler.arc_cumul[PLANAR_LEN_SAMPLES] =
-      sampler.arc_cumul[PLANAR_LEN_SAMPLES - 1] +
-      math::angle_between(prev, end);
+      sampler.arc_cumul[PLANAR_LEN_SAMPLES - 1] + unit_arc_length(prev, end);
   sampler.dist = sampler.arc_cumul[PLANAR_LEN_SAMPLES];
   return sampler;
 }

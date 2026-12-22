@@ -97,6 +97,26 @@ inline void test_azimuthal_unproject_hits_great_circle_point() {
   HS_EXPECT_GT(n, 3900);
 }
 
+/** @brief Short radial edges retain their length through both arc tables. */
+inline void test_planar_arc_length_preserves_short_chords() {
+  const math::Basis basis = oblique_ring_basis();
+  for (int i = 1; i <= 10; ++i) {
+    const float radius = i * 5e-5f;
+    for (float azimuth : {0.0f, 0.5f, 1.0f, 1.5f}) {
+      const auto a = disk_point(basis, radius, azimuth);
+      const auto b = disk_point(basis, radius, azimuth + math::PI_F);
+      const float exact = az_arc_exact(a, b);
+      const auto span = Plot::make_planar_edge_span(a, b, basis);
+      const auto end = Plot::azimuthal_unproject(span.p1.x + span.dx,
+                                                 span.p1.y + span.dy, basis);
+      const auto sampler = Plot::make_planar_edge_sampler(span, end, basis);
+      HS_EXPECT_NEAR(Plot::planar_arc_length(a, b, basis), exact,
+                     0.03f * exact);
+      HS_EXPECT_NEAR(sampler.dist, exact, 0.03f * exact);
+    }
+  }
+}
+
 /**
  * @brief planar_arc_length matches a fine libm quadrature of the edge.
  * @details Enough edges must bow past their great-circle chord to separate
