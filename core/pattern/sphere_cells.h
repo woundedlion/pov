@@ -92,7 +92,7 @@ struct SphereCells {
   /** @brief Curve or region registers at a sample. */
   struct Registers {
     float v0; ///< Border progress, or cell depth.
-    float v1; ///< Border arc length, or angle to the nearest border.
+    float v1; ///< Border arc length, or depth times the cell inradius.
     float v2; ///< Border pair plus progress, or seed index.
     float v3; ///< Normalized border pair, or normalized seed index.
   };
@@ -117,6 +117,9 @@ struct SphereCells {
       }
     }
     float edge_sine = 1.0f;
+    const bool measure_cell =
+        registers != nullptr && prepared.output == SphereCellOutput::CELLS;
+    float min_chord_squared = 4.0f;
     size_t neighbor = nearest;
     for (size_t index = 0; index < prepared.count; ++index) {
       if (index == nearest)
@@ -125,6 +128,8 @@ struct SphereCells {
       const float length_squared = math::dot(normal, normal);
       if (length_squared < math::EPS_NORMALIZE_SQ)
         continue;
+      if (measure_cell)
+        min_chord_squared = std::min(min_chord_squared, length_squared);
       const float sine = math::dot(point, normal) / sqrtf(length_squared);
       if (sine < edge_sine) {
         edge_sine = sine;
@@ -139,10 +144,12 @@ struct SphereCells {
           border + center > 0.0f
               ? hs::clamp(border / (border + center), 0.0f, 1.0f)
               : 1.0f;
-      if (registers != nullptr)
-        *registers = {depth, border, static_cast<float>(nearest),
+      if (registers != nullptr) {
+        const float inradius = asinf(0.5f * sqrtf(min_chord_squared));
+        *registers = {depth, depth * inradius, static_cast<float>(nearest),
                       static_cast<float>(nearest) /
                           static_cast<float>(prepared.count - 1)};
+      }
       return 2.0f * depth - 1.0f;
     }
     if (registers != nullptr)

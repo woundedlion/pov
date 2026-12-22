@@ -188,11 +188,12 @@ Every convention writes a normalized identity to `v3`; the others refine it.
 |---|---|---|---|
 | `CURVE` | Progress along the curve | Arc length in radians | Piece index plus progress along the piece |
 | `CLOSED_CURVE` | Whole-loop progress, wrapping at the origin | Distance from the origin in radians | As `CURVE` |
-| `REGION` | Depth: 0 at the boundary, 1 deepest | Distance from the boundary in radians | Region index |
+| `REGION` | Depth: 0 at the boundary, 1 deepest | Depth times the angular span of the region in radians | Region index |
 
 Knotwork ribbons and Spherical Lissajous supply `CLOSED_CURVE`. Tiling edges, Spherical Cells borders
 and Truchet ribbons supply `CURVE`. Tiling faces, Spherical Cells cells and
-Truchet regions supply `REGION`. Knotwork cell glow supplies `REGION` with each
+Truchet regions supply `REGION`. Spherical Cells uses the cell inradius as its
+angular span. Knotwork cell glow supplies `REGION` with each
 polygon face as a region and the glow as its depth. Spherical Noise supplies
 nothing, so no material can follow it. A forward edge
 shader resolves `CLOSED_CURVE` registers on a copy and passes it to

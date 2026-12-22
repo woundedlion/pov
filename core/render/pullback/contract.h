@@ -40,7 +40,7 @@ enum class FragmentConvention : uint8_t {
   IDENTITY, ///< Normalized identity in `v3`.
   CURVE,    ///< Progress, arc length in radians, piece plus fraction, identity.
   CLOSED_CURVE, ///< A curve whose progress and arc length wrap at its origin.
-  REGION ///< Depth, boundary distance in radians, region index, identity.
+  REGION        ///< Unit depth, depth in radians, region index, identity.
 };
 
 /** @brief Catalog spelling of each fragment convention, indexed by value. */

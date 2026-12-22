@@ -2188,6 +2188,7 @@ inline int run_pullback_tests() {
   HS_RUN(pattern_tests::test_pattern_sphere_cell_layouts);
   HS_RUN(pattern_tests::test_pattern_sphere_cell_seed_isolation);
   HS_RUN(pattern_tests::test_pattern_sphere_cell_outputs);
+  HS_RUN(pattern_tests::test_pattern_sphere_cell_depth_scale);
   HS_RUN(pattern_tests::test_pattern_sphere_cell_all_bisectors);
   HS_RUN(pattern_tests::test_pattern_sphere_cell_admission);
   HS_RUN(test_pullback_modulation_field_identity);

@@ -621,6 +621,30 @@ inline void test_pattern_sphere_cell_outputs() {
   HS_EXPECT_NEAR(near_side.v0, far_side.v0, 1.0e-5f);
 }
 
+/** @brief Cell depth has one angular scale all the way to a Voronoi corner. */
+inline void test_pattern_sphere_cell_depth_scale() {
+  using namespace Pattern;
+  SphereCellsParams params;
+  params.layout = static_cast<uint8_t>(SphereCellLayout::TETRAHEDRON);
+  params.output = static_cast<uint8_t>(SphereCellOutput::CELLS);
+  const auto prepared = SphereCells::prepare(params);
+  const float inradius = 0.5f * std::acos(-1.0f / 3.0f);
+  const auto seed = prepared.centers[0];
+  // The antipode of each other seed is a corner of this cell.
+  for (size_t i = 1; i < prepared.count; ++i) {
+    for (float t : {0.0f, 0.5f, 0.9f}) {
+      const auto ray =
+          SphereDirection::from(seed * (1.0f - t) - prepared.centers[i] * t);
+      SphereCells::Registers cell{};
+      SphereCells::sample(ray, prepared, &cell);
+      HS_EXPECT_EQ(cell.v2, 0.0f);
+      HS_EXPECT_GT(cell.v0, 0.0f);
+      if (cell.v0 > 0.0f)
+        HS_EXPECT_NEAR(cell.v1 / cell.v0, inradius, 1e-6f);
+    }
+  }
+}
+
 /** @brief The closest cell border can belong to a seed beyond the nearest two. */
 inline void test_pattern_sphere_cell_all_bisectors() {
   using namespace Pattern;
