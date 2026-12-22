@@ -332,6 +332,21 @@ def linker_filter_setting() -> str:
     return f'FILTER_PATTERNS = "*.ld={prefix}\\"{interpreter}\\" tools/doc_coverage.py --linker-source"'
 
 
+def _class_name(scope: str) -> str:
+    """Return the unqualified class name without specialization arguments."""
+    if scope.endswith(">"):
+        depth = 0
+        for i in reversed(range(len(scope))):
+            if scope[i] == ">":
+                depth += 1
+            elif scope[i] == "<":
+                depth -= 1
+                if depth == 0:
+                    scope = scope[:i].rstrip()
+                    break
+    return scope.rsplit("::", 1)[-1]
+
+
 def undocumented_constructors(xml_dir: Path, root: Path) -> list[Undocumented]:
     """Return undocumented public constructors with a user-written no-argument body."""
     prefix = root.resolve().as_posix().rstrip("/") + "/"
@@ -347,7 +362,7 @@ def undocumented_constructors(xml_dir: Path, root: Path) -> list[Undocumented]:
             scope, _, name = member.findtext("qualifiedname", "").rpartition("::")
             args = member.findtext("argsstring", "")
             location = member.find("location")
-            if (member.get("prot") != "public" or not scope or name != scope.rsplit("::", 1)[-1]
+            if (member.get("prot") != "public" or not scope or name != _class_name(scope)
                     or re.match(r"\(\s*(?:void\s*)?\)", args) is None or _DEFAULTED_RE.search(args)
                     or location is None or "bodystart" not in location.attrib
                     or member.find("briefdescription/*") is not None

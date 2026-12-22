@@ -175,7 +175,7 @@ class TestUndocumentedConstructors(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             xml_dir = Path(directory)
-            scopes = ["CtorProbe", "Documented", "Defaulted", "Deleted", "Declared"]
+            scopes = ["CtorProbe", "Documented", "Defaulted", "Deleted", "Declared", "Specialized", "Nested"]
             index = "".join(f'<compound kind="struct" refid="{scope}"/>' for scope in scopes)
             (xml_dir / "index.xml").write_text(f"<doxygenindex>{index}</doxygenindex>", encoding="utf-8")
             members = {
@@ -188,6 +188,9 @@ class TestUndocumentedConstructors(unittest.TestCase):
                 "Defaulted": member("Defaulted", "()=default", 14, body=False),
                 "Deleted": member("Deleted", "()=delete", 17, body=False),
                 "Declared": member("Declared", "()", 20, body=False),
+                "Specialized": (member("Foo&lt; int &gt;", "()", 23, name="Foo")
+                                + member("Foo&lt; int &gt;", "()", 24, name="method")),
+                "Nested": member("Foo&lt; int &gt;::Bar&lt; ns::T&lt; int &gt; &gt;", "()", 28, name="Bar"),
             }
             for scope, declarations in members.items():
                 (xml_dir / f"{scope}.xml").write_text(
@@ -196,7 +199,9 @@ class TestUndocumentedConstructors(unittest.TestCase):
 
             self.assertEqual(cov.undocumented_constructors(xml_dir, ROOT), [
                 cov.Undocumented("core/probe.h", 3, "CtorProbe() noexcept",
-                                 "function", "CtorProbe")])
+                                 "function", "CtorProbe"),
+                cov.Undocumented("core/probe.h", 23, "Foo()", "function", "Foo< int >"),
+                cov.Undocumented("core/probe.h", 28, "Bar()", "function", "Foo< int >::Bar< ns::T< int > >")])
 
 
 class TestSilentDeclarations(unittest.TestCase):
