@@ -68,12 +68,14 @@ def preset_starts(bank):
     edges = {(e["from"], e["to"]): e["duration"] for e in bank["edges"]}
     starts = []
     frame = 1
+    entered = True
     for i, name in enumerate(order):
         starts.append([frame, name])
         if i + 1 < len(order):
             duration = edges[name, order[i + 1]]
-            # Timed completion consumes the first incoming dwell frame.
-            frame += choreography["dwell"][name] + max(0, duration - 1)
+            # Setup and timed arrivals consume the first dwell step.
+            frame += choreography["dwell"][name] - int(entered) + duration
+            entered = bool(duration)
     return starts
 
 

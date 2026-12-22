@@ -156,14 +156,15 @@ class Qualification(unittest.TestCase):
         self.assertEqual([row[2] for row in window["rows"] if row[1] == "draw"], [30000, 42000])
         self.assertEqual(window["rows"][3][:2], [4, "paint"])
 
-    def test_preset_holds_include_transition_completion(self):
-        bank = {"choreography": {"generated_order": ["a", "b", "c", "d"],
-                                 "dwell": dict(a=240, b=240, c=20, d=10)},
+    def test_preset_holds_consume_timed_arrivals_but_not_cuts(self):
+        bank = {"choreography": {"generated_order": ["a", "b", "c", "d", "e"],
+                                 "dwell": dict(a=240, b=240, c=20, d=10, e=10)},
                 "edges": [{"from": "a", "to": "b", "duration": 12},
                           {"from": "b", "to": "c", "duration": 80},
-                          {"from": "c", "to": "d", "duration": 0}]}
+                          {"from": "c", "to": "d", "duration": 0},
+                          {"from": "d", "to": "e", "duration": 4}]}
         self.assertEqual(report.preset_starts(bank),
-                         [[1, "a"], [252, "b"], [571, "c"], [591, "d"]])
+                         [[1, "a"], [252, "b"], [571, "c"], [590, "d"], [604, "e"]])
 
     def test_dry_run_stages_both_pinned_sweeps(self):
         directory = self.root / "new"
