@@ -338,9 +338,7 @@ public:
    *   EffectTransitionAdapter::presentation_complete().
    */
   void tick() {
-    if (paused || state == EffectTransitionState::STEADY_OUT ||
-        state == EffectTransitionState::STEADY_IN ||
-        state == EffectTransitionState::CLEAR_FAILSAFE)
+    if (paused)
       return;
 
     switch (state) {
@@ -394,7 +392,9 @@ public:
     case EffectTransitionState::FADING_BACK:
       fade_in(EffectTransitionState::STEADY_OUT);
       break;
-    default:
+    case EffectTransitionState::STEADY_OUT:
+    case EffectTransitionState::STEADY_IN:
+    case EffectTransitionState::CLEAR_FAILSAFE:
       break;
     }
   }
