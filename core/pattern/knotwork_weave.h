@@ -938,7 +938,7 @@ struct RibbonShape {
     const float span = fminf(chord, polygon.inradius * 1.6f);
     const float hand = (b & 1) ? -1.0f : 1.0f;
     const bool returns = skip_for(b) == 0;
-    const float depth = returns ? 0.34f : 0.18f;
+    const float bend_depth = returns ? 0.34f : 0.18f;
     float previous = 0.0f;
     for (int i = 1; i < line.segments; ++i) {
       const float t = static_cast<float>(i) / static_cast<float>(line.segments);
@@ -965,7 +965,7 @@ struct RibbonShape {
         break;
       case KnotworkCurve::ROUNDOVER:
         shift = 0.5f * (-cosf(math::PI_F * t) - u);
-        bend = depth * sinf(math::PI_F * t);
+        bend = bend_depth * sinf(math::PI_F * t);
         break;
       case KnotworkCurve::SERPENTINE:
         bend = 0.14f * arch * sinf(2.0f * angle);
@@ -979,23 +979,23 @@ struct RibbonShape {
         break;
       case KnotworkMotif::TRISKELE:
         rotate += 0.58f * arch * (1.0f + u);
-        bend += depth * arch * (1.0f - u);
+        bend += bend_depth * arch * (1.0f - u);
         break;
       case KnotworkMotif::LOTUS:
-        bend += 1.25f * depth * (1.0f - fabsf(u));
+        bend += 1.25f * bend_depth * (1.0f - fabsf(u));
         shift += 0.20f * u * arch;
         break;
       case KnotworkMotif::SOLOMON:
-        bend += depth * hand * (1.0f - u * u * u * u);
+        bend += bend_depth * hand * (1.0f - u * u * u * u);
         shift += 0.22f * u * arch;
         break;
       case KnotworkMotif::CHAINMAIL:
         shift += 0.5f * (sinf(2.1f * u) / sinf(2.1f) - u);
-        bend += depth * (cosf(2.1f * u) - cosf(2.1f));
+        bend += bend_depth * (cosf(2.1f * u) - cosf(2.1f));
         break;
       case KnotworkMotif::MEANDER: {
         const int step = std::min(i, line.segments - i);
-        bend += depth * (step == 1 ? 0.5f : (step <= 3 ? 1.0f : 0.18f));
+        bend += bend_depth * (step == 1 ? 0.5f : (step <= 3 ? 1.0f : 0.18f));
         shift += (step <= 2   ? -0.75f * step
                   : step <= 4 ? 3.5f - step
                               : 0.0f) *

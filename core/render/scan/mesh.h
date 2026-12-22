@@ -4,9 +4,6 @@
  */
 #pragma once
 
-#include <cstring>
-
-#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -18,14 +15,12 @@
 #include "core/mesh/mesh_state.h"
 #include "core/color/color.h"
 #include "core/render/filter/pipeline.h"
-#include "core/containers/static_circular_buffer.h"
 #include "core/render/canvas.h"
 #include "core/platform/platform.h"
 #include "core/render/scan/raster.h"
 #include "core/render/scan/face_raster.h"
 #include "core/render/scan/swept_face.h"
 #include "core/render/scan/mesh_capture.h"
-#include "core/render/spacetime/crossing.h"
 
 /**
  * @file mesh.h

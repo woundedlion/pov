@@ -50,9 +50,6 @@ public:
   static constexpr size_t COLUMN_CHUNK_VERTICES = 384;
   /** @brief Contours one column walk draws. */
   static constexpr size_t COLUMN_CHUNK_CONTOURS = 64;
-  /** @brief Most anchor intervals a flower or planar polygon edge takes. */
-  static constexpr int FLOWER_ANCHOR_INTERVALS =
-      PlanarChords<W, H>::MAX_RADIAL_INTERVALS;
 
   /** @brief Binds the column-time filters to the stack's orientation.
    *  @param orientation Orientation the column-time world stage samples. */
@@ -403,7 +400,7 @@ private:
              end_orientation.conjugate()),
          .max_intervals = shape == ContourShape::PLANAR_STAR
                               ? PlanarChords<W, H>::MAX_ANCHOR_INTERVALS
-                              : FLOWER_ANCHOR_INTERVALS,
+                              : PlanarChords<W, H>::MAX_RADIAL_INTERVALS,
          .alternating_radii = shape == ContourShape::PLANAR_STAR,
          .reference_chords =
              shape == ContourShape::PLANAR_STAR && count >= DENSE_CONTOUR_COUNT,

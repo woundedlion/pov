@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string_view>
+#include <type_traits>
 #include "core/control/params.h"
 #include "core/render/pullback/composed_descriptors.h"
 #include "core/render/pullback/material.h"

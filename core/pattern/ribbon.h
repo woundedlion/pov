@@ -9,7 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include "core/math/scalar_kernels.h"
-#include "core/memory.h"
+#include "core/platform/platform.h"
 
 namespace Pattern {
 /** @brief Ribbon cross-section and stroke profile of spherical knotwork. */

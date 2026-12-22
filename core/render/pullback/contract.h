@@ -1147,12 +1147,9 @@ template <typename Derived, typename InputT, typename OutputT> struct Contract {
     using Output = OutputT;
     /// Descriptor's prepared type, or `NoPrepared`.
     using Prepared = Detail::DescriptorPrepared<Derived, BindingT>;
-    static constexpr bool PHASE_BLEND_BASE = [] {
-      if constexpr (requires { Derived::PHASE_BLEND_BASE; })
-        return Derived::PHASE_BLEND_BASE;
-      else
-        return false;
-    }(); ///< Whether endpoint controls can blend before a shared phase tail.
+    static constexpr bool PHASE_BLEND_BASE = requires {
+      requires Derived::PHASE_BLEND_BASE;
+    }; ///< Whether endpoint controls can blend before a shared phase tail.
 
     /** @brief Checks an optional shared-phase descriptor.
      * @param prepared Descriptor state.

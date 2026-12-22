@@ -112,29 +112,32 @@ inline QuadFaceHomography make_quad_homography(const math::Vector &v0,
   const math::Vector e1 = (v1 - v0).normalized();
   const math::Vector e2 = math::cross(normal, e1).normalized();
 
+  struct PlanePoint {
+    float x, y;
+  };
   const auto to_2d = [&](const math::Vector &v) {
     const math::Vector d = v - v0;
-    return math::UnitSquarePoint{math::dot(d, e1), math::dot(d, e2)};
+    return PlanePoint{math::dot(d, e1), math::dot(d, e2)};
   };
   const auto p1 = to_2d(v1);
   const auto p2 = to_2d(v2);
   const auto p3 = to_2d(v3);
 
-  const float d1x = p1.u - p2.u;
-  const float d1y = p1.v - p2.v;
-  const float d2x = p3.u - p2.u;
-  const float d2y = p3.v - p2.v;
-  const float sx = p2.u - p1.u - p3.u;
-  const float sy = p2.v - p1.v - p3.v;
+  const float d1x = p1.x - p2.x;
+  const float d1y = p1.y - p2.y;
+  const float d2x = p3.x - p2.x;
+  const float d2y = p3.y - p2.y;
+  const float sx = p2.x - p1.x - p3.x;
+  const float sy = p2.y - p1.y - p3.y;
   const float det = d1x * d2y - d1y * d2x;
   const float inv_det = fabsf(det) > 1.0e-7f ? 1.0f / det : 0.0f;
   const float g = (sx * d2y - sy * d2x) * inv_det;
   const float h = (d1x * sy - d1y * sx) * inv_det;
 
-  const float a = (1.0f + g) * p1.u;
-  const float c = (1.0f + g) * p1.v;
-  const float b = (1.0f + h) * p3.u;
-  const float d = (1.0f + h) * p3.v;
+  const float a = (1.0f + g) * p1.x;
+  const float c = (1.0f + g) * p1.y;
+  const float b = (1.0f + h) * p3.x;
+  const float d = (1.0f + h) * p3.y;
 
   const math::Vector ex = e1 - selector * math::dot(v0, e1);
   const math::Vector ey = e2 - selector * math::dot(v0, e2);
@@ -196,12 +199,9 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
   table.parent_count = static_cast<uint8_t>(num_faces);
   table.quad_count = 0;
 
-  // Store 4 corner vertex keys per quad for BFS weave-parity assignment.
-  struct QuadEdgeInfo {
-    std::array<math::Vector, 4> corners{};
-  };
+  using QuadCorners = std::array<math::Vector, 4>;
   auto *quad_corners =
-      scratch_arena_b.allocate_n<QuadEdgeInfo>(QuadSolidTable::MAX_QUADS);
+      scratch_arena_b.allocate_n<QuadCorners>(QuadSolidTable::MAX_QUADS);
 
   size_t face_start = 0;
   for (size_t f = 0; f < num_faces; ++f) {
@@ -255,8 +255,8 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
       const math::Vector &v3 = verts[(best + 3) & 3];
       const uint8_t q = table.quad_count++;
       table.quads[q] = make_quad_homography(v0, v1, v2, v3, selector);
-      quad_corners[q].corners = {v0.normalized(), v1.normalized(),
-                                 v2.normalized(), v3.normalized()};
+      quad_corners[q] = {v0.normalized(), v1.normalized(), v2.normalized(),
+                         v3.normalized()};
       table.quad_counts[f] = 1;
     } else {
       // Ortho barycentric kite split: K congruent kites per K-gon face.
@@ -281,9 +281,8 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
         const uint8_t q = table.quad_count++;
         table.quads[q] =
             make_quad_homography(plane_center, m_prev, curr, m_next, selector);
-        quad_corners[q].corners = {plane_center.normalized(),
-                                   m_prev.normalized(), curr.normalized(),
-                                   m_next.normalized()};
+        quad_corners[q] = {plane_center.normalized(), m_prev.normalized(),
+                           curr.normalized(), m_next.normalized()};
       }
     }
     face_start += sides;
@@ -311,14 +310,14 @@ inline HS_FLASH_MEMBER void build_quad_solid_table(QuadGridSolid solid,
   while (head < tail) {
     const uint8_t qa = queue[head++];
     for (uint8_t ea = 0; ea < 4; ++ea) {
-      const math::Vector &a0 = quad_corners[qa].corners[ea];
-      const math::Vector &a1 = quad_corners[qa].corners[(ea + 1) & 3];
+      const math::Vector &a0 = quad_corners[qa][ea];
+      const math::Vector &a1 = quad_corners[qa][(ea + 1) & 3];
       for (uint8_t qb = 0; qb < table.quad_count; ++qb) {
         if (qb == qa || visited[qb])
           continue;
         for (uint8_t eb = 0; eb < 4; ++eb) {
-          const math::Vector &b0 = quad_corners[qb].corners[eb];
-          const math::Vector &b1 = quad_corners[qb].corners[(eb + 1) & 3];
+          const math::Vector &b0 = quad_corners[qb][eb];
+          const math::Vector &b1 = quad_corners[qb][(eb + 1) & 3];
           const bool same_dir = near_pt(a0, b0) && near_pt(a1, b1);
           const bool rev_dir = near_pt(a0, b1) && near_pt(a1, b0);
           if (!same_dir && !rev_dir)

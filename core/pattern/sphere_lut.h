@@ -6,10 +6,11 @@
 
 #include "core/pattern/field.h"
 #include "core/math/cube_projection.h"
-#include <array>
-#include <span>
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <span>
+#include <type_traits>
 
 /** @file sphere_lut.h
  * @brief Reusable signed scalar cube storage for sphere fields. */

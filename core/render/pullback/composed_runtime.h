@@ -135,6 +135,9 @@ class ComposedEffect
   static constexpr bool FRAGMENT_SOURCE =
       std::is_same_v<SourceSelector, Source::SphericalKnotworkSourceParams> &&
       Traits::RenderPipeline::Validation::CONSUMES_FRAGMENTS;
+  static constexpr bool HAS_GRAIN_STRIP =
+      FRAGMENT_SOURCE && W == Scan::FrozenGrains::CANVAS_WIDTH &&
+      H == Scan::FrozenGrains::CANVAS_HEIGHT;
   using SourceStore =
       std::conditional_t<FRAGMENT_SOURCE, Source::StrandKnotworkStore,
                          typename SourceStoreFor<SourceSelector>::Type>;
@@ -196,8 +199,7 @@ public:
 
   /** @return Whether this renderer owns a complete four-segment source. */
   static consteval bool caches_crumble() {
-    return FRAGMENT_SOURCE && W == 288 && H == 144 &&
-           has_departure<Segue::Preset::Crumble>();
+    return HAS_GRAIN_STRIP && has_departure<Segue::Preset::Crumble>();
   }
 
   /** @brief Constructs the effect at W x H with its lens column-strobe mode. */
@@ -1075,8 +1077,7 @@ private:
 #else
   [[no_unique_address]]
 #endif
-  std::conditional_t<FRAGMENT_SOURCE && W == 288 && H == 144,
-                     Scan::FrozenGrainKeys, std::monostate>
+  std::conditional_t<HAS_GRAIN_STRIP, Scan::FrozenGrainKeys, std::monostate>
       grain_keys{}; ///< Per-buffer strip identity for frozen grains.
 
   HS_HOT_INLINE void shade_departure(Canvas &canvas) {

@@ -20,10 +20,6 @@
 #include "core/engine/concepts.h"
 #include "core/memory.h"
 #include "core/render/plot/cull.h"
-#include "core/render/spacetime/crossing.h"
-#include "core/render/spacetime/pose_table.h"
-#include "core/render/spacetime/swept_bound.h"
-#include "core/render/spacetime/worldlines.h"
 #include "core/render/plot/raster_config.h"
 #include "core/render/plot/raster_walk.h"
 

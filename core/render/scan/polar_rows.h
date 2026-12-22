@@ -149,16 +149,24 @@ template <int W, int H> struct MeltRows {
 };
 
 /** @brief Frozen source pixels on one four-segment drawing buffer.
- * @details The display and its one-row render margin occupy 73 rows.
- * The other 71 hold a 146-column strip of 137 source rows and a validity
- * bitmap. The remaining seven source rows are always shaded on demand.
- * Never retain the drawing pointer past the Canvas lifetime. */
+ * @details The strip and its validity bitmap occupy unused render rows.
+ * Uncached rows are shaded on demand. The pointer expires with the Canvas. */
 struct FrozenGrains {
-  static constexpr int COLUMNS = 146; ///< One arm and both margin columns.
-  static constexpr int ROWS = 137;    ///< Cached source rows.
-  static constexpr int COUNT = COLUMNS * ROWS;  ///< Pixel slots.
-  static constexpr int BYTES = (COUNT + 7) / 8; ///< Validity bytes.
-  static_assert(COUNT * sizeof(Pixel) + BYTES <= 71 * 288 * sizeof(Pixel));
+  static constexpr int CANVAS_WIDTH = 288;  ///< Full display columns.
+  static constexpr int CANVAS_HEIGHT = 144; ///< Full display rows.
+  static constexpr int MARGIN = 1;          ///< Render overlap in pixels.
+  static constexpr int ARM_WIDTH = CANVAS_WIDTH / 2; ///< Columns per arm.
+  static constexpr int BAND = CANVAS_HEIGHT / 2;    ///< Rows per latitude band.
+  static constexpr int RENDER_ROWS = BAND + MARGIN; ///< Live rows per buffer.
+  static constexpr int SPARE_ROWS =
+      CANVAS_HEIGHT - RENDER_ROWS;       ///< Strip capacity in rows.
+  static constexpr int SKIPPED_ROWS = 7; ///< Source rows shaded on demand.
+  static constexpr int COLUMNS = ARM_WIDTH + 2 * MARGIN;    ///< Cached columns.
+  static constexpr int ROWS = CANVAS_HEIGHT - SKIPPED_ROWS; ///< Cached rows.
+  static constexpr int COUNT = COLUMNS * ROWS;              ///< Pixel slots.
+  static constexpr int BYTES = (COUNT + 7) / 8;             ///< Validity bytes.
+  static_assert(COUNT * sizeof(Pixel) + BYTES <=
+                SPARE_ROWS * CANVAS_WIDTH * sizeof(Pixel));
   Pixel *pixels = nullptr; ///< Null if this canvas cannot retain a strip.
   int x0 = 0;              ///< First render column, wrapped.
   int y0 = 0;              ///< First cached source row.
@@ -172,7 +180,7 @@ struct FrozenGrains {
    * @return Slot of its first cached row. */
   HS_HOT_INLINE int column(int x) const {
     const int dx = x - x0;
-    return (dx < 0 ? dx + 288 : dx) * ROWS;
+    return (dx < 0 ? dx + CANVAS_WIDTH : dx) * ROWS;
   }
 
   /** @brief Seeds the strip with the ordinary unwarped departure draw.
@@ -184,10 +192,10 @@ struct FrozenGrains {
     const int end = canvas.clip().render_y_end();
     const auto *frame = canvas.data();
     for (int i = 0; i < COLUMNS; ++i) {
-      const int x = (x0 + i) % 288;
+      const int x = (x0 + i) % CANVAS_WIDTH;
       for (int y = begin; y < end; ++y) {
         const int k = i * ROWS + y - y0;
-        pixels[k] = frame[y * 288 + x];
+        pixels[k] = frame[y * CANVAS_WIDTH + x];
         bits()[k / 8] |= 1u << (k % 8);
       }
     }
@@ -208,22 +216,27 @@ struct FrozenGrainKeys {
    * @return Empty unless this is an exact half-turn quadrant. */
   HS_FLASH_MEMBER FrozenGrains acquire(Canvas &canvas, uint16_t serial,
                                        bool incoming) {
+    using Strip = FrozenGrains;
     auto &key = keys[canvas.frame_number() & 1];
     const auto &c = canvas.clip();
     if (!canvas.fixed_display_band() || !canvas.keeps_stale_pixels() ||
-        c.w != 288 || c.h != 144 || c.margin != 1 ||
-        (c.y_start != 0 && c.y_start != 72) || c.y_end != c.y_start + 72 ||
-        (c.x_start != 0 && c.x_start != 144) || c.x_end != c.x_start + 144) {
+        c.w != Strip::CANVAS_WIDTH || c.h != Strip::CANVAS_HEIGHT ||
+        c.margin != Strip::MARGIN ||
+        (c.y_start != 0 && c.y_start != Strip::BAND) ||
+        c.y_end != c.y_start + Strip::BAND ||
+        (c.x_start != 0 && c.x_start != Strip::ARM_WIDTH) ||
+        c.x_end != c.x_start + Strip::ARM_WIDTH) {
       key = 0;
       return {};
     }
     const bool south = c.y_start != 0;
-    FrozenGrains strip{canvas.data() + (south ? 0 : 73 * 288),
-                       c.render_x_start(), (south || incoming) ? 7 : 0};
+    Strip strip{
+        canvas.data() + (south ? 0 : Strip::RENDER_ROWS * Strip::CANVAS_WIDTH),
+        c.render_x_start(), (south || incoming) ? Strip::SKIPPED_ROWS : 0};
     const uint32_t tag = (uint32_t{serial} << 4) | (incoming ? 8u : 0u) |
                          (south ? 4u : 0u) | (c.x_start ? 2u : 0u) | 1u;
     if (tag != key) {
-      std::memset(strip.bits(), 0, FrozenGrains::BYTES);
+      std::memset(strip.bits(), 0, Strip::BYTES);
       key = tag;
     }
     return strip;

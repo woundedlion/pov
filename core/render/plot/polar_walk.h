@@ -14,7 +14,7 @@
 #include "core/render/canvas.h"
 #include "core/render/plot/column_geometry.h"
 #include "core/render/plot/cull.h"
-#include "core/render/plot/raster.h"
+#include "core/render/plot/raster_config.h"
 
 namespace Plot {
 

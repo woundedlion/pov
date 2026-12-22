@@ -1139,12 +1139,9 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
   using FusedStageOwner = Colorize; ///< Stage admitting fused color endpoints.
   using Policies = std::tuple<ColorPolicyT>; ///< Policies the stage binds.
   using ColorPolicy = ColorPolicyT;          ///< The color policy.
-  static constexpr bool PHASE_BLEND_BASE = [] {
-    if constexpr (requires { ColorPolicyT::PHASE_BLEND_BASE; })
-      return ColorPolicyT::PHASE_BLEND_BASE;
-    else
-      return false;
-  }(); ///< Whether shared controls admit blending before a phase tail.
+  static constexpr bool PHASE_BLEND_BASE = requires {
+    requires ColorPolicyT::PHASE_BLEND_BASE;
+  }; ///< Whether shared controls admit blending before a phase tail.
 
   /** @brief Tries the policy's optional cached shared color base.
    * @tparam Binding Pipeline binding.

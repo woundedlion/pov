@@ -63,12 +63,9 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
       requires(const typename State::Binding::FrameState &frame) {
         State::palette_lab_lut(frame);
       }; ///< Whether an RGB-first base cache is available.
-  static constexpr bool FUSED_TEMPORAL_COLOR = [] {
-    if constexpr (requires { State::FUSED_TEMPORAL_COLOR; })
-      return State::FUSED_TEMPORAL_COLOR;
-    else
-      return false;
-  }(); ///< Whether the effect admits one-carrier endpoint color blending.
+  static constexpr bool FUSED_TEMPORAL_COLOR = requires {
+    requires State::FUSED_TEMPORAL_COLOR;
+  }; ///< Whether the effect admits one-carrier endpoint color blending.
   static constexpr bool RGB_CACHE = [] {
     if constexpr (requires { State::PALETTE_RGB_CACHE; })
       return State::PALETTE_RGB_CACHE;
@@ -491,24 +488,15 @@ template <typename State> struct Modulate : ApproximationDefaults {
   static constexpr bool PATH_MORPH = requires {
     requires State::PATH_MORPH;
   }; ///< Whether a preset edge can blend path and spatial signals.
-  static constexpr bool SINE_PHASE = [] {
-    if constexpr (requires { State::SINE_PHASE; })
-      return State::SINE_PHASE;
-    else
-      return false;
-  }(); ///< Whether the column phase may carry a directional sine.
-  static constexpr bool COLUMN_PAIRS = [] {
-    if constexpr (requires { State::COLUMN_PAIRS; })
-      return State::COLUMN_PAIRS;
-    else
-      return false;
-  }(); ///< Whether a column may blend differing direct noise endpoints.
-  static constexpr bool COLUMN_AXIAL = [] {
-    if constexpr (requires { State::COLUMN_AXIAL; })
-      return State::COLUMN_AXIAL;
-    else
-      return false;
-  }(); ///< Whether a column may evaluate an unready axial source.
+  static constexpr bool SINE_PHASE = requires {
+    requires State::SINE_PHASE;
+  }; ///< Whether the column phase may carry a directional sine.
+  static constexpr bool COLUMN_PAIRS = requires {
+    requires State::COLUMN_PAIRS;
+  }; ///< Whether a column may blend differing direct noise endpoints.
+  static constexpr bool COLUMN_AXIAL = requires {
+    requires State::COLUMN_AXIAL;
+  }; ///< Whether a column may evaluate an unready axial source.
   /** @brief Checks the modulation provider contract.
    * @tparam Binding Frame binding. */
   template <typename Binding>

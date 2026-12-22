@@ -4,8 +4,6 @@
  */
 #pragma once
 
-#include <cstring>
-
 #ifndef HS_ANIMATION_INTERNAL
 #error internal fragment of animation.h; include "animation.h" instead
 #endif

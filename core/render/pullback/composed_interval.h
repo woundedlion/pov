@@ -4,8 +4,11 @@
  */
 #pragma once
 
+#include <array>
+#include <cstring>
 #include <optional>
 #include <type_traits>
+#include <utility>
 #include <variant>
 #include "core/memory.h"
 #include "core/platform/cycle_counting.h"

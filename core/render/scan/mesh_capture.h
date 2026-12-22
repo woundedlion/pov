@@ -18,7 +18,7 @@
 #include "core/render/sdf/face_classes.h"
 #include "core/render/scan/face_raster.h"
 #include "core/render/scan/swept_face.h"
-#include "core/render/spacetime/crossing.h"
+#include "core/render/spacetime/surface.h"
 
 namespace Scan {
 

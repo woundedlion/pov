@@ -8,8 +8,11 @@
  * @brief Capture-time motion planning for a mesh draw whose vertices move
  *        along a model path under optional ripples.
  */
+#include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include "core/animation/animation.h"
 #include "core/animation/ripple_motion.h"
 #include "core/animation/transformer.h"

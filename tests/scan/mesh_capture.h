@@ -7,6 +7,7 @@
 /** @file mesh_capture.h
  * @brief Mesh deformation capture and column-window replay tests. */
 
+#include "core/render/spacetime/crossing.h"
 #include "tests/scan/context.h"
 #include "tests/scan/column_basis.h"
 

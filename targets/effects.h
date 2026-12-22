@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <string_view>
 #include "core/platform/build_features.h"
 #include "core/platform/constants.h" // MAX_W/MAX_H
 
@@ -197,20 +198,6 @@ template <template <int, int> class EffectT> constexpr int hs_cycle_seconds() {
 constexpr int HS_EFFECT_COUNT = 0 HS_EFFECT_LIST(HS_EFFECT_COUNT_ADD);
 #undef HS_EFFECT_COUNT_ADD
 
-/**
- * @brief Compile-time equality of two NUL-terminated names.
- * @param a First name.
- * @param b Second name.
- * @return True when both spell the same string.
- */
-constexpr bool hs_effect_name_eq(const char *a, const char *b) {
-  while (*a && *a == *b) {
-    ++a;
-    ++b;
-  }
-  return *a == *b;
-}
-
 #define HS_EFFECT_NAME_ENTRY(cls) #cls,
 /// Engine roster class names.
 inline constexpr const char *const HS_EFFECT_NAMES[] = {
@@ -231,7 +218,7 @@ template <size_t N>
 constexpr int hs_name_count(const char *const (&names)[N], const char *name) {
   int count = 0;
   for (const char *entry : names)
-    count += hs_effect_name_eq(entry, name);
+    count += std::string_view(entry) == name;
   return count;
 }
 
