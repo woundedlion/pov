@@ -88,9 +88,10 @@ class PublicationTests(unittest.TestCase):
         folder.mkdir(parents=True)
         self.blob = folder / "3.bin.gz"
         with gzip.open(self.blob, "wb") as stream:
-            stream.write(struct.pack("<8I", 0, 2, 4, 1, 1, 6, 2, 3))
+            stream.write(struct.pack("<16I", 0, 2, 4, 1, 1, 0, 8, 1, 2, 0, 4, 1, 3, 6, 2, 3))
         expand._write(folder / "3.json", dict(workload="Test", elf=self.elf, frame=3, hash=self.device,
-                                             blob=expand._digest(self.blob), runs=2, selectors=["b", "c"]))
+                                             blob=expand._digest(self.blob), runs=4,
+                                             selectors=["b", "veneer:x", "itcm:y", "c"]))
 
     def publish(self):
         return expand.publish(self.root, self.out, [self.row], self.elf, self.report, self.obs)
@@ -108,11 +109,12 @@ class PublicationTests(unittest.TestCase):
         loaded = expand.lr.TraceRecord.from_dict(expand.at.read_trace_json(path))
         self.assertTrue(loaded.device_validated)
         self.assertEqual([w.anchor_us for w in loaded.windows], [10, 20, 30])
-        self.assertEqual([run.selector for run in loaded.windows[1].runs], ["b", "c"])
+        self.assertEqual([run.selector for run in loaded.windows[1].runs], ["b", "veneer:x", "itcm:y", "c"])
         meta = expand.ls._ensure_compact_trace(path, self.out / "compact")
         rebuilt = expand.ls._ensure_compact_trace(path, self.out / "fresh")
         self.assertEqual(meta.selectors, rebuilt.selectors)
         self.assertEqual(meta.windows, rebuilt.windows)
+        self.assertCountEqual(meta.edges, rebuilt.edges)
         self.assertEqual(dict(((a, b), n) for a, b, n in meta.edges), {("a", "b"): 2, ("b", "c"): 3})
         self.assertEqual(meta.runs_bin_path.read_bytes(), rebuilt.runs_bin_path.read_bytes())
         meta.runs_bin_path.write_bytes(b"changed")
@@ -132,7 +134,7 @@ class PublicationTests(unittest.TestCase):
         plan = expand.plan(rows, [], {"Test": [3]})
         result = expand.publish(self.out, second, rows, elf, plan, {})
         self.assertEqual(result["added"], 0)
-        self.assertEqual(result["ordered_runs"], 6)
+        self.assertEqual(result["ordered_runs"], 8)
         self.assertEqual(expand._library(second, full=True)[0][0]["certified_frames"], [2, 3, 4])
         self.assertEqual(expand._library(self.out, full=True)[0], rows)
         with self.assertRaisesRegex(ValueError, "fresh output"):

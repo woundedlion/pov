@@ -40,6 +40,8 @@ import layout_qualify as lq
 import layout_records as lr
 from teensy_memory import region_for_address
 
+COMPACT_TRACE_SCHEMA = 2
+NON_SECTION_PREFIXES = ("veneer:", "itcm:")
 ZONE_NAMES = ("hot", "warm", "cold")
 ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}
 SOLVER_VERSION = "seeded-local-search-1.0"
@@ -830,7 +832,7 @@ def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta
     if meta_path.is_file() and runs_path.is_file():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         if (
-            meta.get("schema") == 1
+            meta.get("schema") == COMPACT_TRACE_SCHEMA
             and meta.get("source_size") == st.st_size
             and meta.get("source_mtime_ns") == st.st_mtime_ns
         ):
@@ -908,6 +910,8 @@ def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta
                 arr.append(length)
                 arr.append(rep)
                 n_runs += 1
+                if selectors[sid].startswith(NON_SECTION_PREFIXES):
+                    continue
                 if prev_sid is not None and sid != prev_sid:
                     edge_counts[(prev_sid, sid)] += rep
                 prev_sid = sid
@@ -928,7 +932,7 @@ def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta
         [selectors[a], selectors[b], float(w)] for (a, b), w in edge_counts.items()
     ]
     meta_payload = {
-        "schema": 1,
+        "schema": COMPACT_TRACE_SCHEMA,
         "source_size": st.st_size,
         "source_mtime_ns": st.st_mtime_ns,
         "workload_id": str(raw["workload_id"]),

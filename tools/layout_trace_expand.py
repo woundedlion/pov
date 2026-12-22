@@ -282,6 +282,8 @@ def _merge(path, meta, binary, additions):
                 last = None
                 for run in new.runs:
                     raw.extend((ids[run.selector], run.offset, run.length, run.repeat))
+                    if run.selector.startswith(ls.NON_SECTION_PREFIXES):
+                        continue
                     if last is not None and last != run.selector:
                         edges[last, run.selector] += run.repeat
                     last = run.selector
