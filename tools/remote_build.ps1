@@ -465,11 +465,6 @@ try {
             throw 'Select an install or check request.'
         }
         $record = $previous
-        if ($record.job -eq 'test' -and $record.dd -is [pscustomobject] -and @($record.dd.PSObject.Properties).Count -eq 0) {
-            $record.daydream = $null
-            $record.dd = $null
-            if ($record.workerRunId -is [pscustomobject]) { $record.workerRunId = $null }
-        }
         $runDirectory = Join-Path $slotDirectory $record.id
         if ($Action -eq 'install' -and $record.state -eq 'passed') {
             Write-Host 'This request already passed.'
