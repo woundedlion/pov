@@ -479,6 +479,18 @@ inline void test_shader_chain_probability_underlay() {
   const auto lit = run_entry<PB::LayeredFieldSample>(program, ctx, 3, sample);
   HS_EXPECT_TRUE(layered_field_identical(lit, sample));
 
+  PB::LayeredFieldSample shadow{0.0f, 0.0f, math::X_AXIS, 0.25f};
+  shadow.set_underlay(1.0f, 1.0f, 0.8f);
+  shadow.set_underlay2(0.0f, 1.0f);
+  const auto middle =
+      run_entry<PB::LayeredFieldSample>(program, ctx, 3, shadow);
+  HS_EXPECT_TRUE(layered_field_identical(middle, shadow));
+  shadow.set_underlay_caster(0.0f);
+  shadow.set_underlay2(1.0f, 1.0f, 0.8f, 0.5f);
+  const auto bottom =
+      run_entry<PB::LayeredFieldSample>(program, ctx, 3, shadow);
+  HS_EXPECT_TRUE(layered_field_identical(bottom, shadow));
+
   sample.value = 0.5f;
   sample.set_underlay2(0.7f, 0.4f, 0.2f, 0.5f);
   constexpr int PROBES = 512;

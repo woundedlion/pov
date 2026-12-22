@@ -947,6 +947,8 @@ over the shadowed lower strand.
 
 Probability Coverage performs a binary lighting trial per direction per frame,
 multiplying existing coverage while retaining the field value for colorization.
+For layered samples, the topmost layer with nonzero coverage drives a single
+trial shared by all layers.
 Field Min and Field Max map the field to a clamped drive in [0, 1]. Uniform uses
 that drive directly; Poisson uses the probability of at least one event,
 `1 - exp(-rate * drive)`; Normal uses the CDF of a normal threshold distribution

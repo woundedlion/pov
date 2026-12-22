@@ -316,8 +316,12 @@ struct CoverageProbability : ValueStateModel<ProbabilityClockState> {
     }
     const float draw =
         math::hash01(point, prepared.seed + prepared.frame * 0x9e3779b9U);
-    return Kernel::coverage(
-        input, float(draw < probability(input.value, params, prepared)));
+    float value = input.value;
+    if (input.coverage == 0.0f && input.has_underlay())
+      value =
+          input.under_coverage_q16 ? input.under_value() : input.under2_value();
+    return Kernel::coverage(input,
+                            float(draw < probability(value, params, prepared)));
   }
 };
 
