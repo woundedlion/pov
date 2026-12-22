@@ -27,6 +27,7 @@ import layout_cache as lc  # noqa: E402
 import layout_coverage as cov  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
+import layout_relink  # noqa: E402
 import layout_search as ls  # noqa: E402
 import layout_telemetry as telemetry  # noqa: E402
 from test_layout_qualify import make_trace, write_capture, write_sweep_dir  # noqa: E402
@@ -867,34 +868,34 @@ class FinalistRelinkTests(unittest.TestCase):
                 w: {"two_way_refills": 3, "optimal_refills": 2, "accesses": 10} for w in roster
             },
         } for i in range(4)}
-        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "pass")
+        self.assertEqual(layout_relink.relink_qualification(reports, manifest, workloads)["status"], "pass")
         pair = {key: reports[key] for key in ("0", "1")}
-        qualification = ls.relink_qualification(pair, manifest, workloads, expected_finalists=2)
+        qualification = layout_relink.relink_qualification(pair, manifest, workloads, expected_finalists=2)
         self.assertEqual(qualification["status"], "pass")
         self.assertEqual(qualification["verified_finalist_ids"], ["0", "1"])
         failing = {**pair, "0": {**pair["0"], "passed": False}}
-        qualification = ls.relink_qualification(failing, manifest, workloads, expected_finalists=2)
+        qualification = layout_relink.relink_qualification(failing, manifest, workloads, expected_finalists=2)
         self.assertEqual(qualification["status"], "fail")
         self.assertFalse(qualification["roster_reasons"])
         self.assertEqual(qualification["verified_finalist_ids"], ["1"])
-        self.assertEqual(ls.relink_qualification(reports, manifest, [])["status"], "unverified")
+        self.assertEqual(layout_relink.relink_qualification(reports, manifest, [])["status"], "unverified")
         workloads[0] = replace(workloads[0], is_transition=True)
-        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "unverified")
+        self.assertEqual(layout_relink.relink_qualification(reports, manifest, workloads)["status"], "unverified")
         workloads[0] = replace(workloads[0], warmup_runs=(lr.ByteRun("g", 0, 2),))
-        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "pass")
+        self.assertEqual(layout_relink.relink_qualification(reports, manifest, workloads)["status"], "pass")
         del reports["0"]["recomputed_floors"]["Knotwork"]
-        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "unverified")
+        self.assertEqual(layout_relink.relink_qualification(reports, manifest, workloads)["status"], "unverified")
         reports["0"]["passed"] = False
-        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "fail")
+        self.assertEqual(layout_relink.relink_qualification(reports, manifest, workloads)["status"], "fail")
         del reports["0"]
-        self.assertEqual(ls.relink_qualification(reports, manifest, workloads)["status"], "unverified")
+        self.assertEqual(layout_relink.relink_qualification(reports, manifest, workloads)["status"], "unverified")
 
     def test_relinked_gates_count_distinct_physical_lines(self):
         manifest = {"inputs": {s: {} for s in "abc"}, "gates": {"Knotwork.columns": list("abc")}}
         placement = {"a": (0x60000000, 8), "b": (0x60000008, 8), "c": (0x60004000, 8)}
-        self.assertFalse(ls._relink_manifest_issues(manifest, placement))
+        self.assertFalse(layout_relink._relink_manifest_issues(manifest, placement))
         placement["b"] = (0x60008000, 8)
-        self.assertIn("Knotwork.columns", ls._relink_manifest_issues(manifest, placement)[0])
+        self.assertIn("Knotwork.columns", layout_relink._relink_manifest_issues(manifest, placement)[0])
 
     def test_verify_relinked_finalist_updates_veneers_and_recomputes_floor(self) -> None:
         recipe = {
@@ -966,7 +967,7 @@ class FinalistRelinkTests(unittest.TestCase):
             "a": (0x60010020, 32),
             "g": (0x60014000, 32),
         }
-        ver = ls.verify_relinked_finalist(
+        ver = layout_relink.verify_relinked_finalist(
             candidate_id="cand_01",
             reference_image=ref_img,
             reference_manifest=ref_manifest,
@@ -997,40 +998,40 @@ class FinalistRelinkTests(unittest.TestCase):
                 workloads=[ls.SearchWorkload("w_fork", "ForkFest", trace_path=path)],
                 schema2_extra_placement={"veneer:v_stub": placement["veneer:v_stub"]}, model=model,
             )
-            checked = ls.verify_relinked_finalist(**args)
+            checked = layout_relink.verify_relinked_finalist(**args)
             self.assertTrue(checked.passed, checked.reasons)
             floor = checked.recomputed_floors["w_fork"]
             self.assertEqual(floor.two_way_refills, 6)
             self.assertEqual(floor.vs_optimal.two_way_misses, 6)
             warm = replace(args["workloads"][0], is_transition=True, warmup_runs=(lr.ByteRun("a", 0, 32),))
-            checked = ls.verify_relinked_finalist(**dict(args, workloads=[warm]))
+            checked = layout_relink.verify_relinked_finalist(**dict(args, workloads=[warm]))
             self.assertTrue(checked.passed, checked.reasons)
             self.assertEqual(checked.recomputed_floors["w_fork"].two_way_refills, 4)
             previous = replace(warm, warmup_runs=(), warmup_path=path, warmup_frame=3)
-            checked = ls.verify_relinked_finalist(**dict(args, workloads=[previous]))
+            checked = layout_relink.verify_relinked_finalist(**dict(args, workloads=[previous]))
             self.assertTrue(checked.passed, checked.reasons)
             self.assertEqual(checked.recomputed_floors["w_fork"].two_way_refills, 0)
             bad_frame = replace(previous, warmup_frame=99)
-            self.assertFalse(ls.verify_relinked_finalist(**dict(args, workloads=[bad_frame])).passed)
+            self.assertFalse(layout_relink.verify_relinked_finalist(**dict(args, workloads=[bad_frame])).passed)
             bad = replace(warm, warmup_runs=(lr.ByteRun("veneer:deleted", 0, 2),))
-            self.assertFalse(ls.verify_relinked_finalist(**dict(args, workloads=[bad])).passed)
+            self.assertFalse(layout_relink.verify_relinked_finalist(**dict(args, workloads=[bad])).passed)
             missing_hash = {**fin_manifest, "veneers": {"v_stub": {"address": 0x60018040, "size": 8}}}
-            rejected = ls.verify_relinked_finalist(**dict(args, finalist_manifest=missing_hash))
+            rejected = layout_relink.verify_relinked_finalist(**dict(args, finalist_manifest=missing_hash))
             self.assertFalse(rejected.passed)
             self.assertIn("invalid relinked veneer", rejected.reasons[0])
-            drift = ls.verify_relinked_finalist(
+            drift = layout_relink.verify_relinked_finalist(
                 **args, diagnostic_callees={"a": ("b",)}, target_callees={"a": ("g",)}
             )
             self.assertFalse(drift.passed)
             self.assertTrue(any("callees" in r for r in drift.reasons))
-            missing = ls.verify_relinked_finalist(
+            missing = layout_relink.verify_relinked_finalist(
                 **dict(args, reference_manifest={**ref_manifest, "veneers": {}})
             )
             self.assertFalse(missing.passed)
             self.assertTrue(any("missing trace selector" in r for r in missing.reasons))
             args["schema2_extra_placement"] = {"veneer:v_stub": (0x60018000, 8)}
             args["predicted_placement"] = {**placement, "a": (0x60010024, 32)}
-            rejected = ls.verify_relinked_finalist(**args)
+            rejected = layout_relink.verify_relinked_finalist(**args)
             self.assertFalse(rejected.passed)
             self.assertTrue(any("phase" in r for r in rejected.reasons))
             self.assertTrue(any("'a' drifted" in r for r in rejected.reasons))

@@ -22,6 +22,7 @@ import layout_audit  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
+import layout_relink  # noqa: E402
 import layout_search as ls  # noqa: E402
 from test_layout_qualify import make_run, make_slot, make_trace, write_sweep_dir  # noqa: E402
 
@@ -209,7 +210,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             {"schema": 1, "inputs": {}, "intervals": []}, "applied",
             "e" * 64, "m" * 64, "a" * 64, "f" * 64,
         )
-        ver = ls.verify_relinked_finalist(
+        ver = layout_relink.verify_relinked_finalist(
             candidate_id="cand_veneer_clash",
             reference_image=img_ref,
             reference_manifest=base_manifest,

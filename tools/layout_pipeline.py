@@ -30,6 +30,7 @@ import layout_calibration
 import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
+import layout_relink
 import layout_search as ls
 import layout_telemetry as telemetry
 import qualify_phantasm as qp
@@ -2500,7 +2501,7 @@ def _relink_finalists(
                         files=image_files,
                     )
 
-            ver = ls.verify_relinked_finalist(
+            ver = layout_relink.verify_relinked_finalist(
                 candidate_id=cand_id,
                 reference_image=build_audit.image_record,
                 reference_manifest=build_audit.manifest,
@@ -2547,7 +2548,7 @@ def _relink_finalists(
         if rec.get("passed") and rec.get("shortlist_finalist") is not None:
             verified_finalists.append(_deserialize_finalist(rec["shortlist_finalist"]))
 
-    qualification = ls.relink_qualification(
+    qualification = layout_relink.relink_qualification(
         {entry["candidate_id"]: stage.get("relinked_finalists", {}).get(entry["candidate_id"], {})
          for entry in shortlist_entries},
         build_audit.manifest,
@@ -3346,7 +3347,11 @@ def _run_pipeline_pass(
     # Stage 5: relink_finalists (checkpointed per finalist, relinks cached by base image and recipe)
     stage_inputs_unchanged(
         "relink_finalists",
-        lc.digest({"search": checkpoint["stages"]["search"].get("key"), "compiler": config.compiler}),
+        lc.digest({
+            "search": checkpoint["stages"]["search"].get("key"),
+            "compiler": config.compiler,
+            "verification": lc.code_digest(("layout_relink.py",)),
+        }),
     )
     st5 = checkpoint["stages"]["relink_finalists"]
     verified_finalists = _relink_finalists(
