@@ -110,6 +110,9 @@ inline constexpr TopologyGate MUTATING_PALETTE_GATE{
 /// Activation gate for RGB gradient stops.
 inline constexpr TopologyGate GRADIENT_PALETTE_GATE{
     "palette-type", live_values(PaletteType::GRADIENT)};
+/// Activation gate for Journey diversity and contrast.
+inline constexpr TopologyGate JOURNEY_PALETTE_GATE{
+    "palette-mode", live_values(PaletteMode::JOURNEY)};
 
 using Color::PalettePhaseMotion;
 
@@ -140,7 +143,7 @@ struct GeneratedPaletteParams : Color::ColorControls, PaletteSelection {
         Color::ColorControls::FIELDS,
         Color::palette_selection_fields<GeneratedPaletteParams, false>(
             GENERATED_PALETTE_GATE, MUTATING_PALETTE_GATE,
-            GRADIENT_PALETTE_GATE));
+            GRADIENT_PALETTE_GATE, JOURNEY_PALETTE_GATE));
     for (auto &field : fields) {
       if (field.member == &GeneratedPaletteParams::palette_cycle_speed)
         field.topology_gate = CYCLING_GENERATED_PALETTE_GATE;

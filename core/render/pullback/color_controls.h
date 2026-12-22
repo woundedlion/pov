@@ -238,14 +238,13 @@ static_assert(field_defaults_in_range<ColorParams>());
  * @param generated Gate of generated palette controls.
  * @param mutating Gate of cosine mutation strength.
  * @param gradient Gate of RGB gradient stops.
+ * @param journey Gate of Journey diversity and contrast.
  * @return Ordered palette selection fields. */
 template <typename Owner, bool Named>
 constexpr auto palette_selection_fields(TopologyGate generated = {},
                                         TopologyGate mutating = {},
-                                        TopologyGate gradient = {}) {
-  constexpr TopologyGate JOURNEY_GATE =
-      Named ? TopologyGate{}
-            : TopologyGate{"palette-mode", live_values(PaletteMode::JOURNEY)};
+                                        TopologyGate gradient = {},
+                                        TopologyGate journey = {}) {
   return std::array{
       Field<Owner>{"palette-hue", &Owner::palette_hue,
                    Named ? "Palette Hue" : nullptr, 0.0f, 1.0f,
@@ -291,10 +290,10 @@ constexpr auto palette_selection_fields(TopologyGate generated = {},
                    FieldCurve::LERP, FieldGate::ALWAYS, gradient},
       Field<Owner>{"palette-diversity", &Owner::palette_diversity,
                    Named ? "Palette Diversity" : nullptr, 0.0f, 1.0f,
-                   FieldCurve::LERP, FieldGate::ALWAYS, JOURNEY_GATE},
+                   FieldCurve::LERP, FieldGate::ALWAYS, journey},
       Field<Owner>{"palette-contrast", &Owner::palette_contrast,
                    Named ? "Palette Contrast" : nullptr, 0.0f, 1.0f,
-                   FieldCurve::LERP, FieldGate::ALWAYS, JOURNEY_GATE},
+                   FieldCurve::LERP, FieldGate::ALWAYS, journey},
   };
 }
 
