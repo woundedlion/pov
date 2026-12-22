@@ -1382,21 +1382,11 @@ def evaluate_candidate_against_controls(
             if run.board_serial
         }
     )
-    inferred_roster = (
-        list(roster)
-        if roster is not None
-        else [
-            effect
-            for _, effect in sorted(
-                {(w.slot_index, w.effect) for w in policy.workloads}
-            )
-        ]
-    )
     followups: list[ScheduledMeasurement] = []
-    if missing_contexts_map and available_boards and inferred_roster:
+    if missing_contexts_map and available_boards and roster:
         followups = plan_measurements(
             policy,
-            roster=inferred_roster,
+            roster=roster,
             boards=available_boards,
             missing_contexts=tuple(missing_contexts_map.values()),
             control_name="reference" if policy.require_placement_reference else "last_qualified",

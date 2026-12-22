@@ -493,12 +493,12 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             hex_char="2",
         )
 
-        report = lq.evaluate_candidate_against_controls(
-            policy,
-            [cand_half1, cand_half2_from_boot],
-            {name: [ctrl_half1, ctrl_half2_from_boot] for name in lq.REQUIRED_CONTROLS},
-            roster=roster,
-        )
+        candidates = [cand_half1, cand_half2_from_boot]
+        controls = {name: [ctrl_half1, ctrl_half2_from_boot] for name in lq.REQUIRED_CONTROLS}
+        report = lq.evaluate_candidate_against_controls(policy, candidates, controls, roster=roster)
+        unscheduled = lq.evaluate_candidate_against_controls(policy, candidates, controls)
+        self.assertEqual(unscheduled.missing_contexts, report.missing_contexts)
+        self.assertEqual(unscheduled.scheduled_followups, ())
         self.assertFalse(report.passed)
         self.assertFalse(report.recommend)
         self.assertEqual(report.unverified_workloads, ("islamic_from_forkfest",))
