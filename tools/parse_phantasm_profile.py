@@ -10,12 +10,12 @@ from pathlib import Path
 import re
 
 from cpp_roster import playlist_shows
+from parse_profile import DISPLAY_WINDOW_US
 
 SELECTION = re.compile(r"^profile selected index=(\d+) segment=(\d+) role=(\w+) rows=(\d+) rpm=(\d+)$")
 BUILD = re.compile(r"^build idx=(\d+) build=(\d+) ")
 FRAME = re.compile(r"^ft (\d+) (\d+)$")
 PROVENANCE = re.compile(r"^profile provenance: (\w+)=(.*)$", re.M)
-DISPLAY_WINDOW_US = 62_500
 SCREEN_MARKER = "profile screening "
 
 
