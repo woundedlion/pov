@@ -29,7 +29,7 @@ struct FishbowlWhiteBox;
 /** @brief Live-tunable parameters exposed as sliders. */
 struct FishbowlParams {
   float alpha;             /**< Overall trail opacity in [0, 1]. */
-  float cycle_duration;    /**< Motion cycle duration in frames. */
+  int cycle_duration;      /**< Motion cycle duration in frames. */
   float speed;             /**< Noise field evolution speed. */
   float jitter_amp;        /**< Noise displacement amplitude. */
   float noise_freq;        /**< Noise spatial frequency. */
@@ -66,7 +66,7 @@ public:
   /// Preset change snaps.
   static constexpr Segue::Preset::Snap DEPARTURE{};
   /// Snapshot schema version; changes with the `Params` layout.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 2;
   /// Bookkeeping only; the single preset never advances.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 1;
   static constexpr float ALPHA_MIN = 0.0f, ALPHA_MAX = 1.0f;
@@ -74,8 +74,7 @@ public:
    *  @brief Lower bound of `FishbowlParams::alpha`. */
   /** @var ALPHA_MAX
    *  @brief Upper bound of `FishbowlParams::alpha`. */
-  static constexpr float CYCLE_DURATION_MIN = 10.0f,
-                         CYCLE_DURATION_MAX = 200.0f;
+  static constexpr int CYCLE_DURATION_MIN = 10, CYCLE_DURATION_MAX = 200;
   /** @var CYCLE_DURATION_MIN
    *  @brief Lower bound of `FishbowlParams::cycle_duration`, in frames. */
   /** @var CYCLE_DURATION_MAX
@@ -119,7 +118,7 @@ public:
             .member = &Params::alpha,
             .name = "Alpha",
             .spec = {.min = ALPHA_MIN, .max = ALPHA_MAX}},
-        Control::Field<Params, float>{
+        Control::Field<Params, int>{
             .id = "cycle_duration",
             .member = &Params::cycle_duration,
             .name = "Cycle Dur",
@@ -281,18 +280,18 @@ public:
 
     timeline.add(
         0, Animation::RandomWalk<W>(orientation, math::random_vector(), noise));
-    motion = timeline.add_get(0,
-                              Animation::Motion<W, ORIENTATION_SUBSTEPS>(
-                                  node->orientation, path,
-                                  (int)params.cycle_duration, {.repeat = true}),
-                              Timeline::Pin::PINNED);
+    motion = timeline.add_get(
+        0,
+        Animation::Motion<W, ORIENTATION_SUBSTEPS>(
+            node->orientation, path, params.cycle_duration, {.repeat = true}),
+        Timeline::Pin::PINNED);
 
     timeline.add(
         0, Animation::Driver(cycle_phase, &palette_speed, 1.0f).then([this] {
           palette_advance = palette_speed;
         }));
 
-    last_cycle_duration = (int)params.cycle_duration;
+    last_cycle_duration = params.cycle_duration;
   }
 
   /**
@@ -304,7 +303,7 @@ public:
     palette_advance = 0.0f;
     palette_speed = palette_phase_speed(params.cycle_speed, params.scale_factor,
                                         node->trail.length());
-    apply_if_changed((int)params.cycle_duration, last_cycle_duration,
+    apply_if_changed(params.cycle_duration, last_cycle_duration,
                      [&](int cd) HS_HOT_INLINE {
                        if (motion)
                          motion->set_duration(cd);
@@ -680,7 +679,7 @@ private:
       orientation; /**< Random-walk orientation reference frame. */
 
   static constexpr Params PRESET{.alpha = 1.0f,
-                                 .cycle_duration = 80.0f,
+                                 .cycle_duration = 80,
                                  .speed = 0.235f,
                                  .jitter_amp = 2.88f,
                                  .noise_freq = 0.26974f,

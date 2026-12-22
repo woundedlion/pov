@@ -140,6 +140,12 @@ struct FishbowlWhiteBox {
   }
 
   using EffectType = Fishbowl<SMALL_W, SMALL_H>;
+  /** @brief Reads the motion's applied cycle length.
+   * @param fx Effect under test.
+   * @return Frames per loop. */
+  static int applied_cycle_duration(const EffectType &fx) {
+    return fx.last_cycle_duration;
+  }
   template <int W, int H>
   static size_t tween_vertices(const Fishbowl<W, H> &fx) {
     size_t n = 0;
@@ -205,8 +211,11 @@ inline void test_fishbowl_preset_restores_params() {
   HS_EXPECT_GE(fx.getPresetCount(), 1u);
   HS_EXPECT_EQ(fx.getPresetIndex(), 0u);
 
-  HS_EXPECT_EQ(fx.updateParameter("Cycle Dur", 111.0f),
+  HS_EXPECT_EQ(fx.updateParameter("Cycle Dur", 110.75f),
                ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(value("Cycle Dur"), 111.0f);
+  hs_test::run_frames(fx, 1);
+  HS_EXPECT_EQ(WB::applied_cycle_duration(fx), value("Cycle Dur"));
   HS_EXPECT_EQ(fx.updateParameter("Duty Cycle", 0.25f),
                ParamSetResult::APPLIED);
   HS_EXPECT_TRUE(fx.selectPreset(0));
