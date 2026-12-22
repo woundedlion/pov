@@ -1579,10 +1579,11 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
             detail = f"decision={info.get('decision')} shortlist={len(info.get('shortlist_ids', ()))}"
         elif stage == "relink_finalists":
             relinked = info.get("relinked_finalists", {})
-            done_n = sum(1 for v in relinked.values() if isinstance(v, Mapping) and v.get("completed"))
+            completed = [v for v in relinked.values() if isinstance(v, Mapping) and v.get("completed")]
+            passed = sum(1 for record in completed if record.get("passed"))
             total_n = info.get("total_finalists", len(relinked))
             if total_n:
-                detail = f"{done_n}/{total_n} finalists verified"
+                detail = f"{passed}/{total_n} verified, {len(completed)} relinked"
         elif stage == "device_select":
             caps = info.get("captures", {})
             if st == "dry_run_ready":

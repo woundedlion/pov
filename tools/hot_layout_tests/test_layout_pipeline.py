@@ -580,6 +580,9 @@ class LayoutPipelineTests(unittest.TestCase):
         recommendation = json.loads(outcome.recommendation_path.read_bytes())
         self.assertIn("relink verification", recommendation["reason"])
         self.assertEqual(set(recommendation["relink_reasons"]), set(counts["relink"]))
+        checkpoint = json.loads(outcome.checkpoint_path.read_bytes())
+        total = len(counts["relink"])
+        self.assertIn(f"0/{total} verified, {total} relinked", lp.format_status_table(checkpoint, cfg.state_dir))
         for reasons in recommendation["relink_reasons"].values():
             self.assertIn("finalist failed hot-layout gate", reasons)
 
