@@ -3128,6 +3128,7 @@ def _run_pipeline_pass(
     # Stage 6: device_select (checkpointed per finalist/workload capture + persistent ledger)
     measurer_id = "hook" if active_hooks.measure_workload_fn is not None else "profile_one_with_predecessor"
     no_gain_target = not policy.target_min_gains_us
+    finalists_to_measure = () if no_gain_target else verified_finalists
     if not config.dry_run:
         stage_inputs_unchanged(
             "device_select",
@@ -3147,12 +3148,16 @@ def _run_pipeline_pass(
         )
     st6 = checkpoint["stages"]["device_select"]
     if config.dry_run:
+        targets = tuple(policy.target_min_gains_us)
         schedule = lq.plan_measurements(
             policy,
             roster=roster,
             boards=config.ports,
+            high_risk_workloads=[
+                wid for finalist in finalists_to_measure for wid in finalist.ordered_workloads(targets)
+            ],
             audit_diff=build_audit.audit_diff,
-        )
+        ) if finalists_to_measure else []
         schedule_path = state_dir / "schedule.json"
         _atomic_write_json(
             schedule_path,
@@ -3169,7 +3174,7 @@ def _run_pipeline_pass(
                         "repeat_index": item.repeat_index,
                         "image_order": list(item.image_order),
                         "control_name": item.control_name,
-                        "board_serial": item.board_serial,
+                        "port": item.board_serial,
                     }
                     for item in schedule
                 ],
@@ -3322,7 +3327,7 @@ def _run_pipeline_pass(
         try:
             selection = lq.evaluate_device_shortlist(
                 policy,
-                () if no_gain_target else verified_finalists,
+                finalists_to_measure,
                 control_runs=control_runs,
                 capture_ledger=ledger,
                 measurement_provider=checkpointed_provider,

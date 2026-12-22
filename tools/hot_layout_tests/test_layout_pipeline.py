@@ -612,6 +612,8 @@ class LayoutPipelineTests(unittest.TestCase):
             return replace(policy, target_min_gains_us={}), workloads
 
         with mock.patch.object(lp, "_protected_search_inputs", side_effect=floor_all):
+            dry = lp.run_pipeline(replace(cfg, dry_run=True), hooks=hooks, stream=io.StringIO())
+            self.assertEqual(json.loads((dry.state_dir / "schedule.json").read_bytes())["schedule"], [])
             outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(outcome.status, "done")
         self.assertEqual(counts["measure_total"], 0)
@@ -1384,7 +1386,20 @@ class LayoutPipelineTests(unittest.TestCase):
         dry_out = lp.run_pipeline(dry_cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(dry_out.exit_code, lp.EXIT_OK)
         self.assertEqual(dry_out.status, "dry_run_ready")
-        self.assertTrue((state_dir / "schedule.json").is_file())
+        schedule = json.loads((state_dir / "schedule.json").read_bytes())
+        rows = schedule["schedule"]
+        self.assertEqual(schedule["count"], len(rows))
+        self.assertTrue(rows)
+        self.assertEqual(len(rows), len({row["workload_id"] for row in rows}))
+        for row in rows:
+            self.assertIn(row["port"], dry_cfg.ports)
+            self.assertNotIn("board_serial", row)
+        stages = json.loads(dry_out.checkpoint_path.read_bytes())["stages"]
+        relinks = stages["relink_finalists"]["relinked_finalists"]
+        verified = [lp._deserialize_finalist(rec["shortlist_finalist"]) for rec in relinks.values() if rec["passed"]]
+        self.assertTrue(verified)
+        for finalist in verified:
+            self.assertLessEqual(set(finalist.ordered_workloads(("w_fork",))), {row["workload_id"] for row in rows})
         self.assertEqual(counts["measure_total"], 0)
         self.assertEqual(counts["qualify"], 0)
 
