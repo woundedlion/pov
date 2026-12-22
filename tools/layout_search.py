@@ -2829,7 +2829,8 @@ def run_seeded_local_search(
         raise ValueError("elite recipes require population search")
     minimum_margin_us = effective_margin(model, minimum_margin_us)
     calibration = model.calibration_report or {}
-    if model.calibrated and calibration.get("objective") != objective:
+    model_calibrated = model.calibrated
+    if model_calibrated and calibration.get("objective") != objective:
         raise ValueError("calibration objective does not match search objective")
     if (max_added_padding_bytes < 0 or max_episodes_per_window <= 0
             or not math.isfinite(cpsat_time_limit_s) or cpsat_time_limit_s < 0):
@@ -2920,7 +2921,6 @@ def run_seeded_local_search(
         active_policy=active_policy, upper_cost=upper_cost, precomputed_floors=precomputed_floors,
         trace_cache_dir=trace_cache_dir, worker_pool=worker_pool,
     )
-    ref_eval_holder: list[EvaluatedSearchCandidate] = []
     wl_by_id: dict[str, SearchWorkload] = {wl.workload_id: wl for wl in modeled_wls}
 
     def _build_compact_worker_args(
@@ -3029,6 +3029,7 @@ def run_seeded_local_search(
     ) -> EvaluatedSearchCandidate:
         primary_predictions = {} if predictions_out is None else predictions_out
         is_ref = candidate_id == "reference"
+        is_trial = not is_ref and candidate_id != "incumbent"
         changed_sels = resolved.changed_selectors
         changed_lines: set[int] = set()
         for sel in changed_sels:
@@ -3044,16 +3045,14 @@ def run_seeded_local_search(
         total_refills: dict[str, int] = {}
         moved_unknown: set[str] = set()
 
-        effective_refill_calibrated = model.calibrated
         touched_for_alt: list[SearchWorkload] = []
-        ref_eval_cur = ref_eval_holder[0] if ref_eval_holder else None
 
         # Pre-dispatch touched compact workloads across the worker pool in parallel.
         parallel_compact_results: dict[
             str, tuple[list[tuple[int, int, int, int]], frozenset[int], int, int]
         ] = {}
         alternate_counts = {}
-        if candidate_id not in ("reference", "incumbent") and compact_mode:
+        if is_trial and compact_mode:
             compact_jobs: list[Any] = []
             for wl in modeled_wls:
                 if (
@@ -3077,28 +3076,24 @@ def run_seeded_local_search(
         for wl in modeled_wls:
             cmeta = compact_meta_by_id.get(wl.workload_id)
             wl_sels = baseline.trace_selectors_by_wl[wl.workload_id]
-            if (not is_ref and candidate_id != "incumbent" and ref_eval_cur is not None
-                    and changed_sels.isdisjoint(wl_sels)):
+            if is_trial and changed_sels.isdisjoint(wl_sels):
                 # No executed selector of this workload moved: exact reference reuse.
                 cand_evals[wl.workload_id] = replace(
-                    ref_eval_cur.layout.workload_evaluations[wl.workload_id],
+                    ref_eval.layout.workload_evaluations[wl.workload_id],
                     holds_under_alternatives=True,
                 )
                 total_refills[wl.workload_id] = baseline.ref_total_refills[wl.workload_id]
-                conflicting_sets_map[wl.workload_id] = ref_eval_cur.conflicting_sets_by_workload[
+                conflicting_sets_map[wl.workload_id] = ref_eval.conflicting_sets_by_workload[
                     wl.workload_id
                 ]
                 if not compact_mode:
-                    wins_iter = cmeta.windows if cmeta is not None else wl.trace.windows  # type: ignore[union-attr]
-                    for w_obj in wins_iter:
+                    assert wl.trace is not None
+                    for w_obj in wl.trace.windows:
                         frame_replays[(wl.workload_id, w_obj.frame)] = baseline.ref_frame_replays[
                             (wl.workload_id, w_obj.frame)
                         ]
                 continue
 
-            calibrated = (
-                effective_refill_calibrated and wl.calibrated is not False
-            )
             deltas: list[lm.FrameRefillDelta] = []
             w_refills = 0
             w_conflicts: set[int] = set()
@@ -3106,7 +3101,7 @@ def run_seeded_local_search(
             w_jd = 0
 
             if cmeta is not None:
-                if not is_ref and wl.workload_id in parallel_compact_results:
+                if is_trial:
                     win_res_list, par_csets, w_lc, w_jd = parallel_compact_results[wl.workload_id]
                     w_conflicts.update(par_csets)
                     win_by_frame = {cw.frame: cw for cw in cmeta.windows}
@@ -3125,27 +3120,11 @@ def run_seeded_local_search(
                             )
                         )
                 else:
+                    replays = baseline.ref_frame_replays if is_ref else baseline.anchor_replays
+                    locality = baseline.ref_locality if is_ref else baseline.anchor_locality
+                    w_lc, w_jd = locality[wl.workload_id]
                     for cwin in cmeta.windows:
-                        ref_st = baseline.ref_frame_replays[(wl.workload_id, cwin.frame)]
-                        if candidate_id == "incumbent":
-                            cand_st = baseline.anchor_replays[wl.workload_id, cwin.frame]
-                            w_lc, w_jd = baseline.anchor_locality[wl.workload_id]
-                        elif is_ref:
-                            cand_st = ref_st
-                            w_lc, w_jd = baseline.ref_locality[wl.workload_id]
-                        else:
-                            runs_arr = _load_compact_window_runs(cmeta, cwin)
-                            cand_st, win_lc, win_jd = _incremental_replay_compact_two_way(
-                                ref_st,
-                                runs_arr,
-                                cmeta.selectors,
-                                resolved.placement,
-                                changed_selectors=changed_sels,
-                                compute_locality=True,
-                            )
-                            del runs_arr
-                            w_lc += win_lc
-                            w_jd += win_jd
+                        cand_st = replays[wl.workload_id, cwin.frame]
                         w_conflicts.update(_conflicting_sets_from_replay(cand_st))
                         w_refills += cand_st.refills
                         anchor_st = baseline.anchor_replays[wl.workload_id, cwin.frame]
@@ -3208,7 +3187,7 @@ def run_seeded_local_search(
             conflicting_sets_map[wl.workload_id] = frozenset(w_conflicts)
             pred = lm.predict_workload_headroom(
                 deltas,
-                calibrated=calibrated,
+                calibrated=model_calibrated and wl.calibrated is not False,
                 seq_cost_us=model.sequential_refill_cost_us,
                 nonseq_cost_us=model.nonsequential_refill_cost_us,
                 untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
@@ -3368,7 +3347,6 @@ def run_seeded_local_search(
     reference_predictions = {}
     ref_eval = score_resolved("reference", ref_resolved, reference_predictions)
     journal.complete("reference", ref_eval)
-    ref_eval_holder.append(ref_eval)
     ref_rank_single = lm.rank_candidates(
         [ref_eval.layout], quarantined_workloads=quarantine_set, objective=objective,
         minimum_margin_us=minimum_margin_us, required_assumptions=required_assumptions,
@@ -3768,9 +3746,8 @@ def run_seeded_local_search(
                     base.sequential_refills, base.nonsequential_refills,
                     st.sequential_refills, st.nonsequential_refills,
                 )
-                calibrated = model.calibrated and wl.calibrated is not False
                 anchors[wid, win.frame] = lm.predict_workload_headroom(
-                    [delta], calibrated=calibrated,
+                    [delta], calibrated=model_calibrated and wl.calibrated is not False,
                     seq_cost_us=model.sequential_refill_cost_us,
                     nonseq_cost_us=model.nonsequential_refill_cost_us,
                 ).predicted_peak_u_us
@@ -3784,7 +3761,7 @@ def run_seeded_local_search(
             for wid, prediction in reference_predictions.items()
             for i in prediction.target_indices
         }
-        parameters = dict(cost=model.nonsequential_refill_cost_us[0], calibrated=model.calibrated,
+        parameters = dict(cost=model.nonsequential_refill_cost_us[0], calibrated=model_calibrated,
                           objective=objective, target_frames=target_frames)
         options = dict(**parameters, random_seed=random_seed, telemetry=journal)
         ordered = sorted(colors)
