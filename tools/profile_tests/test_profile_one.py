@@ -261,6 +261,35 @@ def attest_toolchains(profile_compiler, phantasm_compiler,
 
 
 class ProfileTreeLock(unittest.TestCase):
+    def test_failed_claim_preserves_the_capture_image(self):
+        profile = REPO / "tools/profile_one.sh"
+        source = profile.read_text(encoding="utf-8")
+        script = (
+            "set -euo pipefail\n"
+            + shell_function("cleanup", profile)
+            + "trap cleanup EXIT\n"
+            "hs_device_release() { :; }; hs_fw_stage_cleanup() { :; }; hs_tree_release() { :; }\n"
+            "hs_device_acquire() { return 7; }\n"
+            "mode=capture; through=; source_sha=stub; index=0; slots=1; segment=0\n"
+            "effect=Fx; timeout=60; HS_PROFILE_OUT=fx.log; HS_FW_IMAGE=.\n"
+            + source[source.index("suffix=full"):]
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "fx.log").write_bytes(b"prior capture")
+            archive = root / "fx_image"
+            archive.mkdir()
+            for ext in ("elf", "hex", "map"):
+                (archive / f"firmware.{ext}").write_bytes(b"old")
+                (root / f"firmware.{ext}").write_bytes(b"new")
+            result = subprocess.run(["bash", "-c", script], cwd=root, capture_output=True,
+                                    text=True, env=isolated_env())
+            self.assertEqual(result.returncode, 7, result.stderr)
+            self.assertEqual((root / "fx.log").read_bytes(), b"prior capture")
+            for ext in ("elf", "hex", "map"):
+                self.assertEqual((archive / f"firmware.{ext}").read_bytes(), b"old")
+            self.assertEqual(list(root.glob("fx_image*")), [archive])
+
     def test_profile_releases_build_checkout_between_flash_and_capture(self):
         source = (REPO / "tools/profile_one.sh").read_text(encoding="utf-8")
         flow = source[source.index('hs_device_acquire "$effect"'):].split("\n{", 1)[0]

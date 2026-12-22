@@ -63,10 +63,12 @@ if [[ $mode == dry-run ]]; then
   exit 0
 fi
 
+pending_image=
 cleanup() {
   hs_device_release
   hs_fw_stage_cleanup
   hs_tree_release
+  if [[ -n $pending_image ]]; then rm -rf -- "$pending_image"; fi
 }
 hs_exit_traps cleanup
 source_dirty=0
@@ -105,13 +107,19 @@ suffix=full
 if [[ -n $through ]]; then suffix=screen_$through; fi
 out=${HS_PROFILE_OUT:-build/prof/${effect,,}${HS_PROFILE_LABEL:+_$HS_PROFILE_LABEL}_$suffix.log}
 artifact=${out%.log}_image
-mkdir -p "$artifact"
+mkdir -p "$(dirname "$artifact")"
+pending_image=$(mktemp -d "$artifact.new.XXXXXXXX")
 for file in firmware.elf firmware.hex firmware.map; do
-  cp "$HS_FW_IMAGE/$file" "$artifact/$file"
+  cp "$HS_FW_IMAGE/$file" "$pending_image/$file"
 done
-image_hash=$(sha256sum "$artifact/firmware.hex" | cut -d ' ' -f1)
+image_hash=$(sha256sum "$pending_image/firmware.hex" | cut -d ' ' -f1)
 echo "Phantasm firmware $image_hash from $source_sha"
+publish_image() {
+  mkdir -p "$artifact"
+  mv -- "$pending_image"/firmware.{elf,hex,map} "$artifact/"
+}
 if [[ $mode == build-only ]]; then
+  publish_image
   exit 0
 fi
 
@@ -133,6 +141,7 @@ hs_tree_release
   printf 'profile provenance: artifact_phantasm_elf=%s\n' "$(hs_native_path "$artifact/firmware.elf")"
   printf 'profile provenance: port=%s\n' "$HS_TEENSY_PORT"
 } >> "$out"
+publish_image
 if [[ -n $started ]]; then
   finished=$EPOCHREALTIME
   printf 'profile_one: elapsed_us=%s\n' "$((${finished/./} - ${started/./}))"
