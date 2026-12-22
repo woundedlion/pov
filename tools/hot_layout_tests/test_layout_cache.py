@@ -70,6 +70,37 @@ class LayoutCacheTests(unittest.TestCase):
         cache.put("search", key, {"decision": "third"}, replace=True)
         self.assertEqual(cache.get("search", key), {"decision": "third"})
 
+    def test_put_refills_incomplete_entry(self) -> None:
+        cache = lc.StageCache(self.tmp / "cache")
+        key = cache.key("relink", {"recipe": {}})
+        entry = cache.entry_dir("relink", key)
+        entry.mkdir(parents=True)
+        (entry / "stale.elf").write_bytes(b"stale")
+        self.assertIsNone(cache.get("relink", key))
+        cache.put("relink", key, {"hex": "new"})
+        self.assertEqual(cache.get("relink", key), {"hex": "new"})
+        self.assertFalse((entry / "stale.elf").exists())
+
+    def test_failed_replacement_restores_entry(self) -> None:
+        cache = lc.StageCache(self.tmp / "cache")
+        key = cache.key("search", {})
+        entry = cache.put("search", key, {"score": 1})
+        rename = lc.os.replace
+        locked = True
+
+        def interrupt(src, dst):
+            nonlocal locked
+            if dst == entry and locked:
+                locked = False
+                raise PermissionError("locked")
+            rename(src, dst)
+
+        with patch.object(lc.os, "replace", side_effect=interrupt):
+            with self.assertRaisesRegex(PermissionError, "locked"):
+                cache.put("search", key, {"score": 2}, replace=True)
+        self.assertEqual(cache.get("search", key), {"score": 1})
+        self.assertEqual(list(entry.parent.iterdir()), [entry])
+
     def test_bypassed_stage_misses_and_overwrites(self) -> None:
         root = self.tmp / "cache"
         warm = lc.StageCache(root)

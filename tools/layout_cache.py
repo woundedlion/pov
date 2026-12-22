@@ -144,15 +144,15 @@ class StageCache:
     ) -> Path:
         """Publish `payload` and copies of `files` (entry-relative name -> source) as `stage`/`key`.
 
-        An existing entry is kept unless `replace` is set or the stage is bypassed.
+        A complete entry is kept unless `replace` is set or the stage is bypassed.
         """
         final = self.entry_dir(stage, key)
         final.parent.mkdir(parents=True, exist_ok=True)
-        tmp = final.parent / f".{key}.tmp.{os.getpid()}"
-        if tmp.exists():
-            shutil.rmtree(tmp)
-        tmp.mkdir()
+        staging = Path(tempfile.mkdtemp(dir=final.parent, prefix=".stage-"))
+        tmp = staging / "new"
+        old = staging / "old"
         try:
+            tmp.mkdir()
             for rel, src in (files or {}).items():
                 dst = tmp / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -165,14 +165,17 @@ class StageCache:
                 json.dumps(body, indent=2, sort_keys=True) + "\n", encoding="utf-8"
             )
             if final.exists():
-                if not replace and stage not in self.bypass:
-                    shutil.rmtree(tmp)
+                if not replace and stage not in self.bypass and (final / "entry.json").is_file():
                     return final
-                shutil.rmtree(final)
-            os.replace(tmp, final)
-        except BaseException:
-            shutil.rmtree(tmp, ignore_errors=True)
-            raise
+                os.replace(final, old)
+            try:
+                os.replace(tmp, final)
+            except OSError:
+                if old.exists() and not final.exists():
+                    os.replace(old, final)
+                raise
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
         return final
 
     def summary(self) -> str:
