@@ -1,5 +1,6 @@
 """Whole-image qualification rejects incomplete, mixed and stale evidence."""
 
+import io
 import json
 from pathlib import Path
 import sys
@@ -136,7 +137,7 @@ class Qualification(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed log"):
             report.load_sweep(self.root)
 
-    def test_report_keeps_repeated_scopes_and_marks_switch_frames(self):
+    def write_hotspot(self, provenance=""):
         log = self.root / "a_ship.log"
         log.write_text(
             "profile harness: effect=A config=ship segments=4 rpm=480 f_cpu=600000000\n"
@@ -147,8 +148,25 @@ class Qualification(unittest.TestCase):
             "  draw 70 us (35%) 1 calls 42000 cyc DUPLICATE-NAME\n"
             "    paint 20 us (10%) 1 calls 12000 cyc\n"
             "  canvas_buffer_wait 10 us (5%) 2 calls 6000 cyc\n"
-            "ISR window=200 us\nprofile provenance: source_sha=" + "d" * 40 + "\n",
-            encoding="utf-8")
+            "ISR window=200 us\n" + provenance, encoding="utf-8")
+        return log
+
+    def test_report_reads_sidecar_only_hotspot(self):
+        log = self.write_hotspot()
+        log.with_suffix(".provenance").write_text(
+            f"profile provenance: source_sha={self.revision}\n", encoding="utf-8")
+        profiles = report.hotspots(self.root, ["A"], self.revision)
+        self.assertEqual(profiles["A"]["source"], self.revision)
+
+    def test_report_warns_about_unattributed_hotspot(self):
+        log = self.write_hotspot()
+        with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(report.hotspots(self.root, ["A"], self.revision), {})
+        self.assertIn(f"Skipping {log}:", errors.getvalue())
+        self.assertIn("source_sha", errors.getvalue())
+
+    def test_report_keeps_repeated_scopes_and_marks_switch_frames(self):
+        log = self.write_hotspot("profile provenance: source_sha=" + "d" * 40 + "\n")
         profile = report.instrumented(log)
         self.assertEqual(profile["switches"], [[2, "2"]])
         window = profile["windows"][0]
