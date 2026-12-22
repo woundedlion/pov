@@ -398,7 +398,7 @@ inline void test_shader_crumble_frozen_grains() {
     StubEffect fx(W, H, {.replaces_frame = true});
     fx.set_margin(1);
     fx.set_clip(band, band + H / 2, 0, W / 2);
-    fx.set_buffer_complete_hook(nullptr, true);
+    fx.fix_display_band();
     Scan::FrozenGrainKeys keys;
     {
       Canvas canvas(fx);

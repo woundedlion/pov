@@ -408,7 +408,7 @@ inline void case_set_clip_mid_frame() {
 /** @brief Death case: set_clip cannot move a fixed latitude band. */
 inline void case_set_clip_fixed_band() {
   DeathEffect fx;
-  fx.set_buffer_complete_hook(nullptr, true);
+  fx.fix_display_band();
   fx.set_clip(opaque(1), fx.height(), 0, fx.width());
 }
 

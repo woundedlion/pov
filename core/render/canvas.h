@@ -355,14 +355,13 @@ public:
    * @brief Installs a callback run after drawing, while the previous buffer is
    * still stable.
    * @param hook Callback to install, or null to disable it.
-   * @param fixed_latitude The driver guarantees that only the current
-   * display rows can ever be scanned for this effect's lifetime.
    */
-  void set_buffer_complete_hook(BufferCompleteHook hook,
-                                bool fixed_latitude = false) {
+  void set_buffer_complete_hook(BufferCompleteHook hook) {
     buffer_complete_hook = hook;
-    fixed_band |= fixed_latitude;
   }
+  /** @brief Guarantees that the driver can scan only the current display
+   * rows for this effect's lifetime. */
+  void fix_display_band() { fixed_band = true; }
   /**
    * @brief Advances the display buffer pointer to the next queued frame.
    * @details The acquire load pairs with `queue_frame()`'s release store; the

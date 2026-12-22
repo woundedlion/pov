@@ -109,8 +109,10 @@ inline void prime_segment_frame(Effect &effect, const SegmentClip &initial_clip,
   effect.set_scheduled_frame(1);
   effect.draw_frame();
   effect.set_buffer_ready_hook(prepare);
-  if (CLIPPED)
-    effect.set_buffer_complete_hook(preserve_segment_half, true);
+  if (CLIPPED) {
+    effect.fix_display_band();
+    effect.set_buffer_complete_hook(preserve_segment_half);
+  }
 }
 
 } // namespace pov

@@ -1018,6 +1018,7 @@ inline void test_segment_half_survives_missed_boundaries() {
             effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
             {
               Canvas canvas(effect);
+              HS_EXPECT_FALSE(canvas.fixed_display_band());
               for (int y = clip.y0; y < clip.y1; ++y)
                 for (int x = 0; x < 8; ++x)
                   canvas(x, y) =
@@ -1289,7 +1290,7 @@ inline void test_pending_frame_publication_predicate() {
   HS_EXPECT_EQ(calls, 1);
 }
 
-/** @brief Segment priming fills both arm halves before preserving queued halves. */
+/** @brief Segment priming fixes the display band and fills both arm halves. */
 inline void test_prime_segment_frame() {
   EffectHandoff<Effect> handoff;
   const PhaseSegmentScope phase(handoff, 0, 4);
@@ -1307,6 +1308,9 @@ inline void test_prime_segment_frame() {
     for (int x = 0; x < 8; ++x)
       HS_EXPECT_EQ(effect.get_pixel(x, y).r, x >= 4 ? 2 : 1);
   effect.set_buffer_ready_hook(nullptr);
+  effect.set_buffer_complete_hook(nullptr);
+  Canvas canvas(effect);
+  HS_EXPECT_TRUE(canvas.fixed_display_band());
 }
 
 /** @brief Payload whose access is ordered only by EffectHandoff. */
