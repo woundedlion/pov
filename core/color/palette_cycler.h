@@ -451,31 +451,31 @@ private:
     HS_CHECK(std::isfinite(speed) && speed >= 0.0f,
              "PaletteCycler speed must be finite and >= 0");
     HS_CHECK(speed <= MAX_SPEED, "PaletteCycler speed exceeds MAX_SPEED");
+    const bool held = (paused != nullptr && *paused) || speed == 0.0f ||
+                      (provider == nullptr && entry_count < 2);
+    if (!held && (speed != 1.0f || sub_frame != 0.0f))
+      return advance_clock_scaled(update_display, speed);
     if (update_display && display_dirty && !fade_active) {
       rebake_current_endpoint();
       display_dirty = false;
     }
-    if ((paused != nullptr && *paused) || speed == 0.0f ||
-        (provider == nullptr && entry_count < 2))
+    if (held)
       return update_display && display_dirty && fade_active;
-    if (speed == 1.0f && sub_frame == 0.0f) {
-      ++frame;
-      if (!fade_active) {
-        if (frame >= dwell) {
-          if (provider == nullptr)
-            begin_fade();
-          fade_active = true;
-          frame = 0;
-        }
-        return false;
+    ++frame;
+    if (!fade_active) {
+      if (frame >= dwell) {
+        if (provider == nullptr)
+          begin_fade();
+        fade_active = true;
+        frame = 0;
       }
-      if (frame >= fade) {
-        finish_fade(update_display);
-        return false;
-      }
-      return true;
+      return false;
     }
-    return advance_clock_scaled(update_display, speed);
+    if (frame >= fade) {
+      finish_fade(update_display);
+      return false;
+    }
+    return true;
   }
 
   HS_FLASH_MEMBER bool advance_clock_scaled(bool update_display, float speed) {
@@ -802,6 +802,20 @@ public:
     return true;
   }
 
+  /** @brief Replaces endpoints at the current clock for the next visible step.
+   * @param cycler Initialized generated cycle.
+   * @param hue Target palette hue in wheel steps.
+   * @param style Endpoint generator settings.
+   * @param chroma Chroma control in [0, 1]. */
+  HS_FLASH_MEMBER static void defer_cycler(PaletteCycler &cycler, uint32_t hue,
+                                           PaletteCycleStyle style,
+                                           float chroma) {
+    const uint32_t target = cycler.generated_clock().next_sequence - 1;
+    cycler.defer_generated_endpoints(
+        style.endpoint(target - 1, hue - HUE_STEP, chroma),
+        style.endpoint(target, hue, chroma));
+  }
+
   /** @brief Rebuilds one generated cycle's endpoints without advancing its clock.
    * @param cycler Initialized generated cycle.
    * @param clock Timeline to restore.
@@ -953,9 +967,7 @@ public:
     if (chroma != this->chroma || style != journey_style) {
       journey_style = style;
       const uint32_t target = journey_cycle.generated_clock().next_sequence - 1;
-      journey_cycle.defer_generated_endpoints(
-          style.endpoint(target - 1, (target - 1) * HUE_STEP, chroma),
-          style.endpoint(target, target * HUE_STEP, chroma));
+      defer_cycler(journey_cycle, target * HUE_STEP, style, chroma);
     }
     if (chroma == this->chroma)
       return;

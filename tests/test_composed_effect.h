@@ -163,6 +163,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_composed_strobe_roster);
   HS_RUN(test_composed_analytic_modulation_sliders);
   HS_RUN(test_composed_authored_palette_sources);
+  HS_RUN(test_composed_palette_style_bakes);
   HS_RUN(test_composed_authored_palette_harmony_clock);
 #if HS_ENABLE_PARAM_GUI_BRIDGE
   HS_RUN(test_composed_cycling_harmony_crossfade);

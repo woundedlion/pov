@@ -72,7 +72,7 @@ struct ComposedFrameWhiteBox {
   template <typename FX> static void advance(FX &effect) {
     effect.advance_runtime();
     effect.update_spatial_frames();
-    effect.palette.update_chroma();
+    effect.palette.step(true);
   }
 
   /** @brief Prepares and captures the current frame.

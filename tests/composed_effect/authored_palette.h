@@ -167,6 +167,33 @@ inline void test_composed_authored_palette_sources() {
   }
 }
 
+/** @brief Cycle style changes bake only the visible step's final palette. */
+inline void test_composed_palette_style_bakes() {
+  reset_globals();
+  AuthoredPaletteProbe effect;
+  effect.init();
+  AuthoredPaletteProbe::Params params{};
+  auto &color = params.template get<"color">();
+  color.palette_cycle_speed = 16.0f;
+  const auto initial = ComposedFrameWhiteBox::palette_generation(effect);
+  color.palette_mode =
+      static_cast<uint8_t>(Pullback::Color::PaletteMode::JOURNEY);
+  ComposedFrameWhiteBox::set_params(effect, params);
+  draw_pinned_frame(effect, 1);
+  HS_EXPECT_EQ(ComposedFrameWhiteBox::palette_generation(effect), initial + 1);
+
+  color.palette_diversity = 0.5f;
+  ComposedFrameWhiteBox::set_params(effect, params);
+  draw_pinned_frame(effect, 2);
+  HS_EXPECT_EQ(ComposedFrameWhiteBox::palette_generation(effect), initial + 2);
+
+  color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::PROCEDURAL);
+  color.palette_mode = 0;
+  ComposedFrameWhiteBox::set_params(effect, params);
+  draw_pinned_frame(effect, 3);
+  HS_EXPECT_EQ(ComposedFrameWhiteBox::palette_generation(effect), initial + 2);
+}
+
 /** @brief Switching cycling harmonies preserves their elapsed fade time. */
 inline void test_composed_authored_palette_harmony_clock() {
   reset_globals();

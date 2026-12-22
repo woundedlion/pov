@@ -178,8 +178,7 @@ public:
     if constexpr (AUTHORED_PALETTE) {
       const auto style = cycling_style();
       if (cycle_style != style || (!style.harmony && chroma != requested)) {
-        GeneratedPaletteBank::restore_cycler(cycler, cycler.generated_clock(),
-                                             hue, style, requested);
+        GeneratedPaletteBank::defer_cycler(cycler, hue, style, requested);
         cycle_style = style;
         chroma = requested;
         return;
@@ -221,9 +220,8 @@ public:
           if (style.harmony)
             fade.target_cycle.defer_generated_chroma(chroma);
           else
-            GeneratedPaletteBank::restore_cycler(
-                fade.target_cycle, fade.target_cycle.generated_clock(),
-                fade.target_hue, style, chroma);
+            GeneratedPaletteBank::defer_cycler(fade.target_cycle,
+                                               fade.target_hue, style, chroma);
         }
         fade.target_cycle.step(speed);
       }
