@@ -766,7 +766,7 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(resumed_out.exit_code, lp.EXIT_OK)
         self.assertEqual(counts["build"], 1)
 
-    def _full_config(self, state_dir: Path, **overrides: Any) -> lp.PipelineConfig:
+    def _full_config(self, state_dir: Path | None, **overrides: Any) -> lp.PipelineConfig:
         settings: dict[str, Any] = {
             "repo_root": TOOLS.parent,
             "state_dir": state_dir,
@@ -1072,6 +1072,34 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("search=1hit/0miss", buf.getvalue())
         rec = json.loads(second.recommendation_path.read_text(encoding="utf-8"))
         self.assertEqual(rec["qualification_source"], self.commit_sha)
+
+    def test_new_default_state_dir_restores_the_search_journal(self) -> None:
+        hooks, _ = self._build_hooks()
+        cfg = self._full_config(None, repo_root=self.tmp, dry_run=True)
+        first = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        journal = first.state_dir / "candidates.jsonl"
+        expected = journal.read_bytes()
+        self.assertTrue(expected)
+        journal.unlink()
+
+        self.tree_sha = "c" * 40
+        self.commit_sha = "d" * 40
+        buf = io.StringIO()
+        second = lp.run_pipeline(cfg, hooks=hooks, stream=buf)
+        self.assertIn("search=1hit/0miss", buf.getvalue())
+        self.assertNotEqual(first.state_dir, second.state_dir)
+        restored = second.state_dir / "candidates.jsonl"
+        self.assertEqual(restored.read_bytes(), expected)
+        trial = json.loads((second.state_dir / "trial_record.json").read_bytes())
+        self.assertEqual(Path(trial["candidate_log"]), restored)
+
+        custom = self.tmp / "custom.jsonl"
+        prior = b'{"schema":1,"event":"start","search_key":"other"}\n'
+        custom.write_bytes(prior + b'{"schema":')
+        lp.run_pipeline(replace(cfg, candidate_log_path=custom), hooks=hooks, stream=io.StringIO())
+        self.assertEqual(custom.read_bytes(), prior + expected)
+        trial = json.loads((second.state_dir / "trial_record.json").read_bytes())
+        self.assertEqual(Path(trial["candidate_log"]), custom)
 
     def test_source_change_during_qualification_supersedes_recommendation(self) -> None:
         state_dir = self.tmp / "opt" / "changed_during_qualification"

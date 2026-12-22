@@ -32,6 +32,7 @@ import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
 import layout_search as ls
+import layout_telemetry as telemetry
 import qualify_phantasm as qp
 import teensy_render_hash as trh
 
@@ -2853,7 +2854,6 @@ def _run_pipeline_pass(
         "elite_recipes": config.elite_recipes,
         "indexed_replay": config.indexed_replay,
         "minimum_margin_us": margin,
-        "candidate_log": str(candidate_log.resolve()),
         **ls.solver_identity(config.solver),
         "max_added_padding_bytes": config.max_added_padding_bytes,
         "cpsat_time_limit_s": config.cpsat_time_limit_s,
@@ -2861,7 +2861,7 @@ def _run_pipeline_pass(
         "workers": config.workers,
         "incumbent": incumbent,
     }
-    stage_inputs_unchanged("search", lc.digest(search_material))
+    stage_inputs_unchanged("search", lc.digest({**search_material, "candidate_log": str(candidate_log.resolve())}))
     st4 = checkpoint["stages"]["search"]
     shortlist_meta_path = state_dir / "shortlist.json"
     if st4.get("status") == "done" and shortlist_meta_path.is_file() and candidate_log.is_file():
@@ -2874,9 +2874,13 @@ def _run_pipeline_pass(
         search_key = cache.key(
             "search", {**search_material, "reference_state": _reference_state_material(ref_state)}
         )
-        search_payload = (cache.get("search", search_key)
-                          if "trg" not in cache.bypass and candidate_log.is_file() else None)
-        if search_payload is None:
+        search_payload = cache.get("search", search_key) if "trg" not in cache.bypass else None
+        cached_log = cache.entry_dir("search", search_key) / "candidates.jsonl"
+        if search_payload is not None and cached_log.is_file():
+            telemetry.restore_journal(cached_log, candidate_log)
+            search_payload["trial_record"]["candidate_log"] = str(candidate_log)
+        else:
+            replace_entry = "trg" in cache.bypass or search_payload is not None
             floors_path = state_dir / "floors.json"
             pre_floors = (
                 _load_json(floors_path).get("floors")
@@ -2952,7 +2956,10 @@ def _run_pipeline_pass(
                     for cand in search_res.shortlist
                 ],
             }
-            cache.put("search", search_key, search_payload, replace="trg" in cache.bypass)
+            cache.put(
+                "search", search_key, search_payload, files={"candidates.jsonl": candidate_log},
+                replace=replace_entry,
+            )
         sl_meta = _write_search_outputs(state_dir, search_payload)
         st4.update(
             {

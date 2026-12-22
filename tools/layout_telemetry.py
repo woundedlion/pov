@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from time import monotonic, perf_counter
 
@@ -41,6 +42,27 @@ def read_events(path: Path) -> list[dict]:
     return rows
 
 
+def _trim_partial_record(path: Path) -> None:
+    with path.open("r+b") as stream:
+        for line in stream:
+            if not line.endswith(b"\n"):
+                stream.truncate(stream.tell() - len(line))
+
+
+def restore_journal(cached: Path, path: Path) -> None:
+    """Restore cached search events without discarding earlier runs at the destination."""
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(cached, path)
+        return
+    rows = read_events(cached)
+    _trim_partial_record(path)
+    if rows != read_events(path):
+        with path.open("ab") as stream:
+            for row in rows:
+                stream.write(json.dumps(row, separators=(",", ":")).encode("utf-8") + b"\n")
+
+
 class CandidateLog:
     """Single-writer journal keyed by frozen search configuration and proposal ID."""
 
@@ -65,11 +87,7 @@ class CandidateLog:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         rows = []
         if self.path.exists():
-            # Only the unterminated suffix is outside the last committed record.
-            with self.path.open("r+b") as stream:
-                for line in stream:
-                    if not line.endswith(b"\n"):
-                        stream.truncate(stream.tell() - len(line))
+            _trim_partial_record(self.path)
             if not rebuild:
                 rows = read_events(self.path)
         if not rows or any(rows[0].get(k) != v for k, v in self.identity.items()):
