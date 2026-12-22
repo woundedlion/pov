@@ -151,6 +151,37 @@ struct FacePoint2D {
   float y; ///< Vertical coordinate.
 };
 
+/** @param p Canonical edge point.
+ * @param rot Edge rotation cosine and sine.
+ * @return Face-local point. */
+HS_HOT_INLINE inline FacePoint2D rotate_edge(FacePoint2D p, FacePoint2D rot) {
+  return {p.x * rot.x - p.y * rot.y, p.x * rot.y + p.y * rot.x};
+}
+
+/** @param p Canonical edge vector.
+ * @param rot Edge rotation cosine and sine.
+ * @return Face-local vector. */
+HS_HOT_INLINE inline math::Vector rotate_edge(math::Vector p, FacePoint2D rot) {
+  const auto xy = rotate_edge(FacePoint2D{p.x, p.y}, rot);
+  return {xy.x, xy.y, p.z};
+}
+
+/** @param p Face-local point.
+ * @param rot Edge rotation cosine and sine.
+ * @return Canonical edge point. */
+HS_HOT_INLINE inline FacePoint2D unrotate_edge(FacePoint2D p, FacePoint2D rot) {
+  return {p.x * rot.x + p.y * rot.y, p.y * rot.x - p.x * rot.y};
+}
+
+/** @param p Face-local vector.
+ * @param rot Edge rotation cosine and sine.
+ * @return Canonical edge vector. */
+HS_HOT_INLINE inline math::Vector unrotate_edge(math::Vector p,
+                                                FacePoint2D rot) {
+  const auto xy = unrotate_edge(FacePoint2D{p.x, p.y}, rot);
+  return {xy.x, xy.y, p.z};
+}
+
 inline constexpr int MIN_POLYGON_SIDES = 3;  ///< Smallest regular face.
 inline constexpr int MAX_POLYGON_SIDES = 10; ///< Largest regular face.
 
@@ -1739,11 +1770,8 @@ struct FaceWeave {
         auto &line = lines[s * shape.bands + b];
         line.segments = src.segments;
         line.corners = src.corners;
-        for (int i = 0; i <= src.segments; ++i) {
-          const auto p = src.points[i];
-          line.points[i] = {p.x * rot.x - p.y * rot.y,
-                            p.x * rot.y + p.y * rot.x};
-        }
+        for (int i = 0; i <= src.segments; ++i)
+          line.points[i] = rotate_edge(src.points[i], rot);
         line.compute_bounds();
       }
     }

@@ -814,9 +814,8 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
     for (int b = 0; b < bands; ++b) {
       math::Vector su[MAX_STRAND_SEGMENTS + 1];
       for (int k = 0; k <= nseg; ++k) {
-        const FacePoint2D p = canonical[b].points[k];
-        su[k] = math::gnomonic_lift(p.x * rot.x - p.y * rot.y,
-                                    p.x * rot.y + p.y * rot.x, h_over_edge);
+        const auto p = rotate_edge(canonical[b].points[k], rot);
+        su[k] = math::gnomonic_lift(p.x, p.y, h_over_edge);
       }
       const auto folds = weave.folds(b);
       int group = s * bands + b;
@@ -1205,9 +1204,7 @@ struct SphereKnotwork {
           };
           for (int side = 0; side < face.sides; ++side) {
             const auto rot = polygon.rotations[side];
-            const FacePoint2D local{
-                vertex_point.x * rot.x + vertex_point.y * rot.y,
-                vertex_point.y * rot.x - vertex_point.x * rot.y};
+            const auto local = unrotate_edge(vertex_point, rot);
             for (int band = 0; band < weave.shape.bands; ++band) {
               const auto &line = weave.canonical[band];
               if (!table->catalan() && line.outside(local, margin))
@@ -1216,8 +1213,7 @@ struct SphereKnotwork {
                                     weave.shape.bands +
                                 band;
               const auto lift = [&](FacePoint2D p) HS_FLASH_INLINE {
-                return ray(
-                    {p.x * rot.x - p.y * rot.y, p.x * rot.y + p.y * rot.x});
+                return ray(rotate_edge(p, rot));
               };
               auto previous = lift(line.points[0]);
               auto p = frame.project(previous);
@@ -1313,10 +1309,9 @@ struct SphereKnotwork {
             (edge + face.sides - (end ? fine.skip[band] : 0)) % face.sides;
         const auto rot = (*table->polygons)[k].rotations[side];
         const auto world = [&](math::Vector v) HS_FLASH_INLINE {
-          return (face.ex * (rot.x * v.x - rot.y * v.y) +
-                  face.ey * (rot.y * v.x + rot.x * v.y)) *
-                     table->side_edge_len[k] +
-                 face.selector * (v.z * table->side_height[k]);
+          const auto p = rotate_edge(v, rot);
+          return (face.ex * p.x + face.ey * p.y) * table->side_edge_len[k] +
+                 face.selector * (p.z * table->side_height[k]);
         };
         const auto &arc = fine.joins[band][end];
         return math::SphericalArc{world(arc.normal),
@@ -2143,10 +2138,8 @@ struct SphereKnotwork {
         total_angle < 1.50f ? h_over_edge * tanf(total_angle) - r_poly : 1.0e6f;
     for (int s = 0; s < sides; ++s) {
       const auto rot = polygon.rotations[s];
-      const FacePoint2D local{q.x * rot.x + q.y * rot.y,
-                              q.y * rot.x - q.x * rot.y};
-      const math::Vector local_u{u_x * rot.x + u_y * rot.y,
-                                 u_y * rot.x - u_x * rot.y, u_z};
+      const auto local = unrotate_edge(q, rot);
+      const auto local_u = unrotate_edge(math::Vector{u_x, u_y, u_z}, rot);
       for (int b = 0; b < bands; ++b) {
         const auto &line = weave.canonical[b];
         if (!cell_glow && line.outside(local, cull_margin_2d))
@@ -2179,6 +2172,36 @@ struct SphereKnotwork {
     }
   }
 
+  /** @brief Projects a ray into a neighboring face.
+   * @param dir Unit sampling direction.
+   * @param table Solid geometry.
+   * @param twin Neighboring half-edge.
+   * @param k Polygon geometry index.
+   * @param unit Face-local unit ray on success.
+   * @param check_sector Reject distant Catalan sectors during corner search.
+   * @return Whether the ray was retained. */
+  HS_HOT_INLINE static bool neighbor_unit(const math::Vector &dir,
+                                          const PolygonSolidTable &table,
+                                          PolygonEdgeTwin twin, int k,
+                                          math::Vector &unit,
+                                          bool check_sector) {
+    using namespace knotwork_detail;
+    if (table.catalan()) {
+      FacePoint2D point{};
+      const FaceSector sector(table, twin.face, twin.edge);
+      const float weight = sector.project(dir, point);
+      if (check_sector && weight <= -1.0f)
+        return false;
+      unit = math::gnomonic_lift(point.x, point.y, table.side_h_over_edge[k]);
+    } else {
+      const auto &face = table.faces[twin.face];
+      const float edge = table.side_edge_len[k];
+      unit = {math::dot(dir, face.ex) * edge, math::dot(dir, face.ey) * edge,
+              math::dot(dir, face.selector) * table.side_height[k]};
+    }
+    return true;
+  }
+
   /** @brief Finds closer strands across the faces incident to a corner.
    * @param dir Unit sampling direction.
    * @param prepared Resolved knotwork.
@@ -2204,22 +2227,12 @@ struct SphereKnotwork {
       const float depth = table.side_h_over_edge[k];
       const float edge = table.side_edge_len[k];
       math::Vector unit;
-      if (table.catalan()) {
-        FacePoint2D point{};
-        const FaceSector sector(table, twin.face, twin.edge);
-        if (sector.project(dir, point) <= -1.0f)
-          continue;
-        unit = math::gnomonic_lift(point.x, point.y, depth);
-      } else {
-        unit = {math::dot(dir, neighbor.ex) * edge,
-                math::dot(dir, neighbor.ey) * edge,
-                math::dot(dir, neighbor.selector) * table.side_height[k]};
-      }
-      const auto [x, y, z] = unit;
+      if (!neighbor_unit(dir, table, twin, k, unit, true))
+        continue;
+      const float z = unit.z;
       const float pad = weave.bend_margin() + 1e-5f;
       for (int s = 0; s < neighbor.sides; ++s) {
-        const auto rot = polygon.rotations[s];
-        const math::Vector u{x * rot.x + y * rot.y, y * rot.x - x * rot.y, z};
+        const auto u = unrotate_edge(unit, polygon.rotations[s]);
         for (int b = 0; b < weave.shape.bands; ++b) {
           const auto &line = weave.canonical[b];
           // Project the bounding box planes, each scaled by at most unit length.
@@ -2319,18 +2332,9 @@ struct SphereKnotwork {
     const int n_sides = other.shape.sides;
     const uint8_t n_side_k = static_cast<uint8_t>(n_sides - MIN_POLYGON_SIDES);
     const auto &neighbor = (*table.polygons)[n_side_k];
-    const PolygonFaceFrame &nface = table.faces[twin.face];
     const float n_h = table.side_h_over_edge[n_side_k];
     math::Vector nu;
-    if (table.catalan()) {
-      FacePoint2D point{};
-      FaceSector(table, twin.face, twin.edge).project(dir, point);
-      nu = math::gnomonic_lift(point.x, point.y, n_h);
-    } else {
-      nu = {math::dot(dir, nface.ex) * table.side_edge_len[n_side_k],
-            math::dot(dir, nface.ey) * table.side_edge_len[n_side_k],
-            math::dot(dir, nface.selector) * table.side_height[n_side_k]};
-    }
+    neighbor_unit(dir, table, twin, n_side_k, nu, false);
     const float shadow_limit_sq = prepared.shadow_limit_sq;
     const auto *fine = grid && grid->side == PrecomputedGrid::Fine::SIDE
                            ? &grid->fine
@@ -2350,9 +2354,7 @@ struct SphereKnotwork {
         if (s_n < 0)
           s_n += n_sides;
       }
-      const auto rot_n = neighbor.rotations[s_n];
-      const math::Vector local_nu{nu.x * rot_n.x + nu.y * rot_n.y,
-                                  nu.y * rot_n.x - nu.x * rot_n.y, nu.z};
+      const auto local_nu = unrotate_edge(nu, neighbor.rotations[s_n]);
       auto arc = fine ? fine->joins[adjacent_band][start]
                       : join_arc(line, segment, n_h);
       float d2;
@@ -2557,10 +2559,8 @@ private:
     if (__builtin_expect(!cell_glow && grid != nullptr && grid->grid_valid,
                          1)) {
       const auto rot_m = polygon.rotations[sector];
-      const FacePoint2D q_eval{q.x * rot_m.x + q.y * rot_m.y,
-                               q.y * rot_m.x - q.x * rot_m.y};
-      u_eval = math::Vector{u_x * rot_m.x + u_y * rot_m.y,
-                            u_y * rot_m.x - u_x * rot_m.y, u_z};
+      const auto q_eval = unrotate_edge(q, rot_m);
+      u_eval = unrotate_edge(unit, rot_m);
       const int cx = hs::clamp(
           static_cast<int>((q_eval.x - grid->grid_min_x) * grid->grid_inv_dx),
           0, grid->side - 1);
