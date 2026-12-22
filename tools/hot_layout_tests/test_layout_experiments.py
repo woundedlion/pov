@@ -127,6 +127,15 @@ class Experiments(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "receipt"):
             self.scan()
 
+    def test_reimport_refreshes_receipt_digest(self):
+        self.write("run", 0, focused=True)
+        self.scan()
+        receipt = self.root / "run/profile.run.log"
+        receipt.write_text(receipt.read_text().replace("location=usb", "location=usb2"))
+        self.assertEqual(self.scan()["reused"], 1)
+        capture, = experiments.captures(self.db)
+        self.assertEqual(capture["receipt_sha256"], experiments.qp.digest(receipt))
+
     def test_missing_frame_rolls_back_import(self):
         self.write("a", 0, focused=True)
         self.write("b", 0, focused=True, frame=4)

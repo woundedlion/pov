@@ -179,8 +179,8 @@ def _import(db, logs, compiler, effects, playlist, groups):
         size = db.execute("SELECT count(*) FROM capture WHERE evidence=?", (group,)).fetchone()[0]
         require(size == len(logs), f"{logs}: partial match to an archived capture group")
         db.executemany(
-            "UPDATE capture SET evidence=?, elf_sha256=?, map_sha256=? WHERE log_sha256=?",
-            ((evidence, proof["image"]["elf"], proof["image"]["map"], proof["log_sha256"])
+            "UPDATE capture SET evidence=?, receipt_sha256=?, elf_sha256=?, map_sha256=? WHERE log_sha256=?",
+            ((evidence, proof["receipt_sha256"], proof["image"]["elf"], proof["image"]["map"], proof["log_sha256"])
              for proof in hashes),
         )
         return False
