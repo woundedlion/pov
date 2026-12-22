@@ -237,7 +237,7 @@ def capture_device_render_hashes(
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", default="COM3")
+    parser.add_argument("--port", default=os.environ.get("HS_TEENSY_PORT") or "COM3")
     parser.add_argument("--restore-image", type=Path, required=True)
     parser.add_argument("--probe-build-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)

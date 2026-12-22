@@ -108,6 +108,17 @@ class RenderHashCaptureTests(unittest.TestCase):
             self.capture()
         self.build.assert_not_called()
 
+    def test_cli_port_precedence(self):
+        args = [
+            "--restore-image", str(self.restore), "--probe-build-dir", str(self.probe),
+            "--output", str(self.root / "out.json"), "--request", "0:Test:2",
+        ]
+        for env, extra, expected in (("COM4", [], "COM4"), ("COM4", ["--port", "COM5"], "COM5"), ("", [], "COM3")):
+            with self.subTest(env=env, extra=extra), patch.dict("os.environ", HS_TEENSY_PORT=env):
+                with patch.object(trh, "capture_device_render_hashes", return_value={}) as capture:
+                    self.assertEqual(trh.main(args + extra), 0)
+                self.assertEqual(capture.call_args.kwargs["port"], expected)
+
     def test_invalid_frames_prevent_probe_build(self):
         self.build.side_effect = AssertionError("unexpected probe build")
         for requests in ([], [(0, "Test", [])], [(0, "Test", [1])], [(0, "Test", [2]), (1, "Other", [1, 16])]):
