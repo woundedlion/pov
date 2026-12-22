@@ -181,7 +181,6 @@ private:
     }
   }
 
-public:
   /**
    * @brief Shades and rasterizes one constructed face.
    * @tparam W Canvas width in pixels.
@@ -687,6 +686,7 @@ public:
         });
   }
 
+public:
   /**
    * @brief Rasterizes a mesh through the type-erased fragment shader path.
    * @tparam W Canvas width in pixels.
