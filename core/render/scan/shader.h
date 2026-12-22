@@ -297,15 +297,8 @@ private:
   HS_HOT_INLINE static decltype(auto)
   sample_column(ShaderFn &shader, float cos_theta, float sin_theta, int y,
                 const Rows &rows = {}) {
-    float sin_phi, cos_phi;
-    if constexpr (requires { rows.source_phi(y); }) {
-      const float phi = rows.source_phi(y);
-      sin_phi = sinf(phi);
-      cos_phi = cosf(phi);
-    } else {
-      sin_phi = rows.sin_phi[y];
-      cos_phi = rows.cos_phi[y];
-    }
+    const float sin_phi = rows.sin_phi[y];
+    const float cos_phi = rows.cos_phi[y];
     if constexpr (std::is_invocable_v<ShaderFn &, float, float>)
       return shader(sin_phi, cos_phi);
     else {
@@ -442,7 +435,9 @@ public:
    * @param prepare Prepares a shader accepting a unit sphere direction or
    * sine and cosine of the row polar angle, and returning Color4 or a Pixel
    * already premultiplied by its alpha.
-   * @tparam Rows Polar angle lookup table.
+   * @tparam Rows Polar angle lookup table. Rows excluded by optional
+   * `contains(y)` render black. Optional `column_stride(y)` sets power-of-two spacing
+   * with interpolation across skipped columns.
    * @param rows Screen row mapping. MeltRows and CrumbleRows require a
    * cleared destination clip. */
   template <int W, int H, typename Prepare, typename Rows = math::TrigLUT<W, H>>
@@ -466,7 +461,9 @@ public:
    * once for whichever of them the clip admits.
    * @param prepare Prepares a column's shader from its time's state; the
    * shader takes what draw_columns()'s does.
-   * @tparam Rows Polar angle lookup table.
+   * @tparam Rows Polar angle lookup table. Rows excluded by optional
+   * `contains(y)` render black. Optional `column_stride(y)` sets power-of-two spacing
+   * with interpolation across skipped columns.
    * @param rows Screen row mapping. MeltRows and CrumbleRows require a
    * cleared destination clip. */
   template <int W, int H, typename PrepareTime, typename Prepare,
