@@ -614,7 +614,7 @@ public:
   }
 
 #if HS_ENABLE_PARAM_GUI_BRIDGE
-  /** @brief Discards the previous endpoint before drawing a preview seek. */
+  /** @brief Discards the retained endpoint of the live and outgoing programs. */
   void clear_history() {
     program.clear_history();
     if (outgoing)

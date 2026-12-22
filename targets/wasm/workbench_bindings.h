@@ -238,11 +238,6 @@ public:
     return set_parameters(caller_entries, false);
   }
 
-  /** @brief Discards the live chain's temporal interval on a preview seek. */
-  void clearShaderChainHistory() {
-    with_effect<ShaderChain>([](auto &chain) { chain.clear_history(); });
-  }
-
   /** @brief Applies a midpoint segue and its endpoint values atomically.
    * @param caller_entries Named preview writes.
    * @param opacity Preview brightness in [0, 1].
@@ -771,8 +766,6 @@ static void bind_workbench_adapters() {
       .function("setShaderChain", &ShaderChainBindings::setShaderChain)
       .function("setShaderChainParameters",
                 &ShaderChainBindings::setShaderChainParameters)
-      .function("clearShaderChainHistory",
-                &ShaderChainBindings::clearShaderChainHistory)
       .function("setShaderChainSegueParameters",
                 &ShaderChainBindings::setShaderChainSegueParameters)
       .function("setShaderChainDepartureParameters",
