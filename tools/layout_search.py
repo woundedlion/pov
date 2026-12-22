@@ -1156,7 +1156,7 @@ def _incremental_replay_compact_two_way(
         dirty_sets_mut.update(lm._selector_sets(sel, new_placement))
     dirty_sets = frozenset(dirty_sets_mut)
 
-    if not dirty_sets:
+    if not dirty_sets and not compute_locality:
         return previous_state, 0, 0
 
     if len(dirty_sets) == lm.CACHE_SETS:

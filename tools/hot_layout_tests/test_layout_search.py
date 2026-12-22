@@ -1634,7 +1634,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             "g2": (0x60018000, 32),
         }
         ref_lm = lm.full_replay_two_way(trace.windows[0].runs, pl_ref, policy="round_robin")
-        ref_cmp, _, _ = ls._full_replay_compact_two_way(
+        ref_cmp, crossings, distance = ls._full_replay_compact_two_way(
             runs_arr, cmeta.selectors, pl_ref, policy="round_robin"
         )
         self.assertEqual(ref_cmp.refills, ref_lm.refills)
@@ -1651,8 +1651,13 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(inc_cmp.refills, inc_lm.refills)
         self.assertEqual(inc_cmp.sequential_refills, inc_lm.sequential_refills)
         window = cmeta.windows[0]
-        args = ("w_fork", str(cmeta.runs_bin_path), ((window.frame, window.byte_offset, window.n_runs),),
-                cmeta.selectors, {window.frame: ref_cmp}, pl_new, frozenset({"s1"}), True, False)
+        inputs = ("w_fork", str(cmeta.runs_bin_path), ((window.frame, window.byte_offset, window.n_runs),),
+                  cmeta.selectors, {window.frame: ref_cmp})
+        unchanged = (*inputs, pl_ref, frozenset(), True, False)
+        replay = ls._score_compact_wl_worker((*unchanged, False))
+        self.assertEqual(replay[3:5], (crossings, distance))
+        self.assertEqual(ls._score_compact_wl_worker((*unchanged, True)), replay)
+        args = (*inputs, pl_new, frozenset({"s1"}), True, False)
         before = ls._window_index.cache_info()
         full = ls._score_compact_wl_worker((*args, False))
         self.assertEqual(ls._score_compact_wl_worker((*args, True)), full)
