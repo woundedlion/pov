@@ -1573,6 +1573,8 @@ cases (`tools/layout_model.py`).
 
 Trace validation and the `replay` and `search` workloads accept an inline
 trace object or a path to a `.json` or `.json.gz` file in the `trace` field.
+For modeled workloads, supply `anchor_us` on each frame or `anchor_peak_us`
+on the workload as a fallback.
 
 For `recommend`, `evidence_dir` supplies the segment 0 sweep. For each nonzero
 segment in `challenge.required_segments`, supply fresh capture logs in the

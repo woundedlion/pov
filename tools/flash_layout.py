@@ -523,15 +523,10 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                         changed_selectors=changed_sels,
                     )
                 )
-                anchor_val = (
-                    float(win.anchor_us)
-                    if win.anchor_us is not None
-                    else float(wl.anchor_peak_us or 0.0)
-                )
                 deltas.append(
                     lm.FrameRefillDelta(
                         frame=win.frame,
-                        anchor_us=anchor_val,
+                        anchor_us=ls._workload_anchor_for_window(wl, win),
                         anchor_seq_refills=ref_st.sequential_refills,
                         anchor_nonseq_refills=ref_st.nonsequential_refills,
                         candidate_seq_refills=cand_st.sequential_refills,

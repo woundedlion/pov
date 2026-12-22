@@ -136,7 +136,7 @@ def _make_validated_trace(
     workload_id: str,
     runs: tuple[lr.ByteRun, ...],
     *,
-    anchor_us: float = 55_000.0,
+    anchor_us: float | None = 55_000.0,
     frame: int = 2,
 ) -> lr.TraceRecord:
     spans = tuple(
@@ -1108,6 +1108,23 @@ class FlashLayoutCliTests(unittest.TestCase):
             "workloads": [{"workload_id": trace.workload_id, "trace": str(path)}],
         })
         self.assertEqual(report["floors"][trace.workload_id]["two_way_refills"], 1)
+
+    def test_replay_requires_frame_or_workload_anchor(self) -> None:
+        trace = _make_validated_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=None)
+        workload = {"workload_id": trace.workload_id, "trace": trace.to_dict()}
+        spec = {"reference": {"a": [0x60010000, 32]}, "workloads": [workload]}
+        replay_in = self.root / "replay.json"
+        replay_out = self.root / "report.json"
+        replay_in.write_text(json.dumps(spec), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main([
+                "replay", "--input", str(replay_in), "--output", str(replay_out)
+            ]), 2)
+        self.assertIn("missing frame or slot anchor_us", stderr.getvalue())
+        self.assertFalse(replay_out.exists())
+
+        workload["anchor_peak_us"] = 51_000
+        self.assertEqual(self.replay(spec)["ranking"]["ranked"][0]["max_u_us"], 51_000)
 
     def test_replay_uses_objective_for_control_allowance(self) -> None:
         reference = {"a": [0x60010000, 32], "b": [0x60014000, 32], "c": [0x60018020, 32]}
