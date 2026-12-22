@@ -960,6 +960,30 @@ def _paired_evidence_digest(
     return hashlib.sha256(json.dumps(evidence).encode("utf-8")).hexdigest()
 
 
+def _group_by_context(
+    matches: Sequence[tuple[HardwareRun, IntervalObservation]],
+) -> tuple[dict[tuple[Any, ...], list[tuple[HardwareRun, IntervalObservation]]], bool]:
+    """Group observations for pairing and flag runs without a board identity."""
+    by_context: dict[tuple[Any, ...], list[tuple[HardwareRun, IntervalObservation]]] = {}
+    missing_board = False
+    for run, obs in matches:
+        if not run.board_serial:
+            missing_board = True
+            continue
+        ctx = (
+            run.board_serial,
+            obs.segment,
+            obs.observed_predecessor,
+            obs.resolved_range,
+            obs.frame_count,
+            run.seed,
+            obs.mode,
+            obs.rpm,
+        )
+        by_context.setdefault(ctx, []).append((run, obs))
+    return by_context, missing_board
+
+
 def evaluate_candidate_against_controls(
     policy: EvaluationPolicy,
     candidate_runs: Sequence[HardwareRun],
@@ -1126,41 +1150,8 @@ def evaluate_candidate_against_controls(
             has_sibling_workload = len(slot_workloads_by_key[(workload.slot_index, workload.effect)]) > 1
             is_subgroup = workload.is_subgroup or has_sibling_workload
 
-            cand_by_ctx: dict[tuple[Any, ...], list[tuple[HardwareRun, IntervalObservation]]] = {}
-            cand_missing_board = False
-            for run, obs in cand_matches:
-                if not run.board_serial:
-                    cand_missing_board = True
-                    continue
-                ctx = (
-                    run.board_serial,
-                    obs.segment,
-                    obs.observed_predecessor,
-                    obs.resolved_range,
-                    obs.frame_count,
-                    run.seed,
-                    obs.mode,
-                    obs.rpm,
-                )
-                cand_by_ctx.setdefault(ctx, []).append((run, obs))
-
-            ctrl_by_ctx: dict[tuple[Any, ...], list[tuple[HardwareRun, IntervalObservation]]] = {}
-            ctrl_missing_board = False
-            for run, obs in ctrl_matches:
-                if not run.board_serial:
-                    ctrl_missing_board = True
-                    continue
-                ctx = (
-                    run.board_serial,
-                    obs.segment,
-                    obs.observed_predecessor,
-                    obs.resolved_range,
-                    obs.frame_count,
-                    run.seed,
-                    obs.mode,
-                    obs.rpm,
-                )
-                ctrl_by_ctx.setdefault(ctx, []).append((run, obs))
+            cand_by_ctx, cand_missing_board = _group_by_context(cand_matches)
+            ctrl_by_ctx, ctrl_missing_board = _group_by_context(ctrl_matches)
 
             if is_required and cand_matches and ctrl_matches:
                 cand_ranges = {obs.resolved_range for _, obs in cand_matches}
