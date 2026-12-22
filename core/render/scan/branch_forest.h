@@ -296,24 +296,14 @@ struct BranchForest {
                                   const Animation::BranchRunHeader &rh,
                                   uint32_t &out_birth_q8, uint8_t &out_noise_u7)
                                   HS_HOT_INLINE -> math::Vector {
-      if (rh.parent_run != 0xFFu && rh.parent_run >= blk.dropped_count &&
-          rh.parent_run < blk.run_count) {
+      out_birth_q8 = forest.run_start_q8(blk, rh);
+      if (rh.parent_run >= blk.dropped_count && rh.parent_run < blk.run_count) {
         const auto pn =
             forest.read_plot_node(blk, rh.parent_run, rh.parent_node);
         out_noise_u7 = static_cast<uint8_t>(pn.noise_and_end & 0x7Fu);
-        out_birth_q8 = forest.run_start_q8(blk, rh);
-        return pn.pos();
-      }
-      const Animation::BranchBlockHeader *pblk = nullptr;
-      if (forest.resolve_block_parent(blk, pblk)) {
-        const auto pn =
-            forest.read_plot_node(*pblk, blk.parent_run, blk.parent_node);
-        out_noise_u7 = static_cast<uint8_t>(pn.noise_and_end & 0x7Fu);
-        out_birth_q8 = forest.run_start_q8(blk, rh);
         return pn.pos();
       }
       out_noise_u7 = 0u;
-      out_birth_q8 = forest.run_start_q8(blk, rh);
       return math::X_AXIS;
     };
 
