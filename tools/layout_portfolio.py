@@ -21,15 +21,10 @@ import layout_replay as replay
 import layout_search as search
 
 
-def targets(frames):
-    peak = max(frames.values())
-    return {frame for frame, value in frames.items() if value == peak}
-
-
 def score_window(frames, rows, model, trust):
     """Credit the measured target in full. All traced frames still have to fit."""
     peak = max(frames.values())
-    goal = targets(frames)
+    goal = peaks.targets(frames)
     if not goal <= rows.keys():
         raise ValueError("missing measured peak")
     limit = min(lm.QUALIFICATION_LIMIT_US, peak + lm.default_allowance_us(peak))
@@ -121,7 +116,7 @@ def screen(proposals, incumbent, controls, metas, cache, predictor, trust, *, fu
             groups[e].append(trial)
     for effect, trials in groups.items():
         meta, frames = metas[effect], controls[effect]["frames"]
-        goal = targets(frames)
+        goal = peaks.targets(frames)
         if not goal <= {w.frame for w in meta.windows}:
             for trial in trials:
                 trial["missing"].append(effect)
@@ -178,7 +173,7 @@ def audit_capture(digest, slots, controls, users, metas, cache):
         effect = slot["effect"]
         base = controls[effect]
         peak = max(base["frames"].values())
-        goal = targets(base["frames"])
+        goal = peaks.targets(base["frames"])
         matched = goal <= slot["frames"].keys() and all(
             base[k] == slot[k] for k in ("segment", "slot_index", "rpm", "mode"))
         after = max(slot["frames"].values())
@@ -408,12 +403,13 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
     coverage, comparisons, candidates = {}, {}, []
     for effect in effects:
         meta, frames = metas[effect], controls[effect]["frames"]
+        goal = peaks.targets(frames)
         pool = list(moves.propose(ref, recipe, incumbent, users, effect, args.scout or args.limit, args.seed,
                                   resolved=resolved, max_effects=args.max_effects))
-        if getattr(args, "prefetch_moves", False) and targets(frames) <= {w.frame for w in meta.windows}:
+        if getattr(args, "prefetch_moves", False) and goal <= {w.frame for w in meta.windows}:
             import layout_prefetch
 
-            reads = layout_prefetch.peak_reads(meta, targets(frames), incumbent, cache.fetch_config)
+            reads = layout_prefetch.peak_reads(meta, goal, incumbent, cache.fetch_config)
             budget = args.scout or args.limit
             preferred = []
             seen = set()
@@ -429,7 +425,7 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
             pool = (preferred + [p for p in pool
                                  if features.projected(meta.selectors, incumbent | p["moved"]) not in seen])[:budget]
         coverage[effect] = dict(Counter(p["operator"] for p in pool))
-        if not pool or not targets(frames) <= {w.frame for w in meta.windows}:
+        if not pool or not goal <= {w.frame for w in meta.windows}:
             continue
         for p in pool:
             p["effect"] = effect
@@ -439,14 +435,14 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
             continue
         sampled = None
         if args.scout:
-            pool, sampled = _scout(ref, recipe, resolved, incumbent, pool, meta, targets(frames), cache.model,
+            pool, sampled = _scout(ref, recipe, resolved, incumbent, pool, meta, goal, cache.model,
                                    args, {placement for name, placement in known if name == effect},
                                    fetch_program=cache.program if getattr(cache, "fetch_stalls", False) else None,
                                    fetch_config=getattr(cache, "fetch_config", None))
 
         def evaluate(batch):
             layouts = [incumbent] + [incumbent | p["moved"] for p in batch]
-            results = cache.compare(meta, layouts, targets(frames))
+            results = cache.compare(meta, layouts, goal)
             for i, trial in enumerate(batch):
                 values = {f: v[i] for f, v in results.items()}
                 trial["target"] = score_window(frames, values, predictor, trust)
@@ -509,7 +505,7 @@ def _component(directory, captures, incumbent, controls, users, *, require_gain=
     for slot in slots:
         effect = slot["effect"]
         base = controls[effect]
-        goal = targets(base["frames"])
+        goal = peaks.targets(base["frames"])
         if not goal <= slot["frames"].keys() or any(
                 slot[k] != base[k] for k in ("mode", "segment", "slot_index", "rpm")):
             continue

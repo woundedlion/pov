@@ -14,6 +14,12 @@ _WORKLOAD = ("compatibility", "slot_index", "segment", "rpm", "mode")
 _CONDITIONS = (*_WORKLOAD, "serial", "predecessor", "kind")
 
 
+def targets(frames, within_us=0):
+    """Frames within the inclusive band below the measured peak."""
+    peak = max(frames.values())
+    return {f for f, us in frames.items() if us >= peak - within_us}
+
+
 def _context(slot):
     return tuple(slot[k] for k in _CONDITIONS) + (frozenset(slot["frames"]),)
 
@@ -135,8 +141,8 @@ def _context_report(control, trials, matched, forecast, min_pairs):
     sample = trials[0]
     peak = max(control["frames"].values())
     allowance = lm.default_allowance_us(peak)
-    targets = {f for f, t in control["frames"].items() if t == peak}
-    pairs = [_pair(matched[s["log_sha256"]], s, allowance, targets)
+    goal = targets(control["frames"])
+    pairs = [_pair(matched[s["log_sha256"]], s, allowance, goal)
              for s in trials if s["log_sha256"] in matched]
     deltas = [p["delta_us"] for p in pairs]
     peaks = [max(s["frames"].values()) for s in trials]
@@ -157,7 +163,7 @@ def _context_report(control, trials, matched, forecast, min_pairs):
     near_deadline = worst >= lm.QUALIFICATION_LIMIT_US - band
     if near_deadline:
         reasons.append("deadline" if worst >= lm.QUALIFICATION_LIMIT_US else "near_deadline")
-    if not targets <= sample["frames"].keys():
+    if not goal <= sample["frames"].keys():
         reasons.append("missing_target")
     if any(not p["within_allowance"] for p in pairs):
         reasons.append("paired_allowance")
