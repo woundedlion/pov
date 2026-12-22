@@ -636,12 +636,12 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 lr.ByteRun("powf_hot", 0, 32, 1, 0x60018000),
             ])
         fork_trace = _make_validated_trace("w_fork", tuple(fork_runs), anchor_us=61_540.0)
-        dev_costs = lm.fit_provisional_refill_costs([(600, 6_944.0), (240, 2_681.0)])
+        dev_costs = (2_681.0 / 240, 6_944.0 / 600)
         model = lr.ModelRecord(
             replacement_policy="lru",
             policy_measured=True,
-            sequential_refill_cost_us=(dev_costs.low_us, dev_costs.high_us),
-            nonsequential_refill_cost_us=(dev_costs.low_us, dev_costs.high_us),
+            sequential_refill_cost_us=dev_costs,
+            nonsequential_refill_cost_us=dev_costs,
             refill_cost_measured=False,
         )
         res_fork = ls.run_seeded_local_search(

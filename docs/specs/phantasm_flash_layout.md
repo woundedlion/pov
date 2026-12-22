@@ -356,7 +356,7 @@ Note that `phantasm_icache_model.json` currently carries
   passing held-out report under Phase 5 before removing the provisional
   multipliers (1.25× on added refills and 0.75× on removed refills).
 - **Objective-aware assumption checks.** Apply
-  `candidate_holds_across_assumptions` to all traced windows and controls
+  `check_assumption_predictions` to all traced windows and controls
   under cold, warmup and adversarial starts. Check LRU, round-robin and
   PLRU until the policy is measured, then use the measured policy. For
   `headroom_value` require candidate value at least equal to the reference
@@ -806,7 +806,7 @@ within `--max-added-padding-bytes` (default `65,536` B; `< 16 KiB` typical):
    through the **exact** `compact_traces/*.runs.bin` 2-way simulator under
    `model.replacement_policy` (`"round_robin"`), classifying sequential
    (`0.4884 µs`) vs non-sequential (`0.8952 µs`) refills and checking
-   objective-aware `candidate_holds_across_assumptions`, checkpointing each
+   objective-aware `check_assumption_predictions`, checkpointing each
    candidate atomically to `search_checkpoint.json`.
 2. Update Schema 2 integration points in `layout_search.py`,
    `layout_pipeline.py`, and `layout_cache.py`:
@@ -1318,4 +1318,4 @@ These cases are required in `tools/hot_layout_tests/` alongside existing
 | A host or instrumented build's trace is offered as ordered evidence | Classify it as sampled and rank nothing with it |
 | A candidate moves an input owned by a workload without a validated trace | Hold the candidate until that workload is measured directly |
 | Replay predicts a gain on a development pair that measured slower | Mark the workload unknown and stop ranking it by prediction |
-| Objective trade-off check (`max_min` vs `headroom_value`, including `candidate_holds_across_assumptions` and `evaluate_device_shortlist`) | Under `max_min`, `+100 µs` on the tightest workload ranks below reference despite `-2 ms` on a 12 ms workload. Under `headroom_value`, `+10 ms` on a 25 ms workload (`-> 35 ms`, below `55 ms` ceiling) for `-1 ms` on a 59 ms workload (`-> 58 ms`) passes `candidate_holds_across_assumptions`, is admissible, and ranks above reference ($\Delta V \approx +0.357 > 0$), whereas pushing the 25 ms workload to `55.2 ms` or regressing a `59 ms` workload by `+200 µs` is rejected |
+| Objective trade-off check (`max_min` vs `headroom_value`, including `check_assumption_predictions` and `evaluate_device_shortlist`) | Under `max_min`, `+100 µs` on the tightest workload ranks below reference despite `-2 ms` on a 12 ms workload. Under `headroom_value`, `+10 ms` on a 25 ms workload (`-> 35 ms`, below `55 ms` ceiling) for `-1 ms` on a 59 ms workload (`-> 58 ms`) passes `check_assumption_predictions`, is admissible, and ranks above reference ($\Delta V \approx +0.357 > 0$), whereas pushing the 25 ms workload to `55.2 ms` or regressing a `59 ms` workload by `+200 µs` is rejected |

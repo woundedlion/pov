@@ -4,16 +4,16 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from pathlib import Path
 import sys
-from types import SimpleNamespace
 import unittest
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import layout_model as lm  # noqa: E402
+import layout_records as lr  # noqa: E402
+from layout_search import SearchWorkload  # noqa: E402
 
 FLASH_BASE = 0x60008000
 
@@ -42,19 +42,11 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
             "sec_b": (FLASH_BASE + 16, 16),
             "sec_comp": (FLASH_BASE + lm.CACHE_WAY_BYTES, 32),
         }
-        static = lm.score_static_workload(
-            [lm.StaticScenario("live", ("sec_a", "sec_b", "sec_comp"))],
-            placement,
-        )
-        self.assertEqual(static.distinct_lines, 2)
-        self.assertEqual(static.sets_over_two, 0)
-        self.assertEqual(static.excess_lines, 0)
-
         runs = [
-            lm.ByteRunSpan("sec_comp", 0, 4),
-            lm.ByteRunSpan("sec_a", 0, 4),
-            lm.ByteRunSpan("sec_b", 4, 4),
-            lm.ByteRunSpan("sec_comp", 0, 4),
+            lr.ByteRun("sec_comp", 0, 4),
+            lr.ByteRun("sec_a", 0, 4),
+            lr.ByteRun("sec_b", 4, 4),
+            lr.ByteRun("sec_comp", 0, 4),
         ]
         ordered = lm.score_ordered_workload(runs, placement)
         self.assertEqual(ordered.first_touches, 2)
@@ -65,11 +57,11 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
         self.assertEqual(replay.refills, 2)
 
     def test_adversarial_two_byte_shift_splits_executed_run_into_new_line(self) -> None:
-        window = lm.FrameTraceWindow(
+        window = lr.FrameTraceWindow(
             frame=7,
             anchor_us=51_000.0,
             runs=(
-                SimpleNamespace(selector="loop_body", offset=0, length=32, repeat=40),
+                lr.ByteRun(selector="loop_body", offset=0, length=32, repeat=40),
             ),
         )
         aligned = {"loop_body": (FLASH_BASE, 32)}
@@ -95,7 +87,7 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
         self.assertEqual(shifted_replay.sequential_refills, 1)
         self.assertEqual(shifted_replay.nonsequential_refills, 1)
 
-    def test_itcm_excluded_and_finalist_veneers_update_from_manifest(self) -> None:
+    def test_itcm_excluded_and_veneers_resolved_from_manifest(self) -> None:
         self.assertEqual(lm.instruction_flash_lines(0x00000100, 8), ())
         manifest = {
             "schema": 1,
@@ -111,30 +103,22 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
             manifest,
             itcm_selectors=("src/Phantasm.ino.cpp.o||.text.itcm.draw",),
         )
-        relinked_manifest = {
-            "schema": 1,
-            "veneers": {
-                "__sinf_veneer": {"address": FLASH_BASE + 256, "size": 8},
-            },
-        }
-        updated = lm.update_veneer_placement(placement, relinked_manifest)
-
         runs = [
-            SimpleNamespace(selector="itcm:fast_entry", offset=0, length=4, repeat=2),
-            SimpleNamespace(
+            lr.ByteRun(selector="itcm:fast_entry", offset=0, length=4, repeat=2),
+            lr.ByteRun(
                 selector="src/Phantasm.ino.cpp.o||.text.itcm.draw",
                 offset=16,
                 length=4,
                 repeat=1,
             ),
-            lm.ByteRunSpan("veneer:__sinf_veneer", 0, 8),
-            lm.ByteRunSpan("libm.a|s_sin.o|.text.sinf", 0, 4),
-            lm.ByteRunSpan("src/isr.o||.text.gpt2_isr", 0, 4),
+            lr.ByteRun("veneer:__sinf_veneer", 0, 8),
+            lr.ByteRun("libm.a|s_sin.o|.text.sinf", 0, 4),
+            lr.ByteRun("src/isr.o||.text.gpt2_isr", 0, 4),
         ]
         self.assertEqual(
-            lm.resolve_run_lines(runs, updated),
+            lm.resolve_run_lines(runs, placement),
             [
-                (FLASH_BASE + 256) // 32,
+                (FLASH_BASE + 96) // 32,
                 FLASH_BASE // 32,
                 (FLASH_BASE + 64) // 32,
             ],
@@ -153,50 +137,6 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
             lm.resolve_run_lines([("sec", 14, 4)], placement)
         with self.assertRaises(ValueError):
             lm.resolve_run_lines([("sec", -2, 4)], placement)
-
-
-class StaticDiagnosticTests(unittest.TestCase):
-    def test_setup_and_mutually_exclusive_scenarios_are_not_co_resident(self) -> None:
-        placement = {
-            "shared": (FLASH_BASE, 32),
-            "branch_a": (FLASH_BASE + lm.CACHE_WAY_BYTES, 32),
-            "branch_b": (FLASH_BASE + 2 * lm.CACHE_WAY_BYTES, 32),
-            "setup_ctor": (FLASH_BASE + 3 * lm.CACHE_WAY_BYTES, 64),
-        }
-        scenarios = [
-            lm.StaticScenario("setup", ("setup_ctor", "shared"), is_setup=True),
-            lm.StaticScenario("preset_a", ("shared", "branch_a")),
-            lm.StaticScenario("preset_b", ("shared", "branch_b")),
-        ]
-        score = lm.score_static_workload(scenarios, placement)
-        self.assertEqual(score.sets_over_two, 0)
-        self.assertEqual(score.excess_lines, 0)
-        self.assertEqual(score.distinct_lines, 2)
-        self.assertEqual(score.setup_distinct_lines, 3)
-
-    def test_static_locality_counts_straddles_crossings_and_flash_jumps(self) -> None:
-        placement = {
-            "a": (FLASH_BASE, 64),
-            "b": (FLASH_BASE + 256, 32),
-            "fast": (0x00000200, 32),
-        }
-        scenario = lm.StaticScenario(
-            name="live",
-            selectors=("a", "b", "fast"),
-            edges=(
-                ("a", 28, "b", 0, 5),
-                ("a", 0, "fast", 0, 20),
-            ),
-            sequential_spans=(
-                ("a", 0, 16, 3),
-                ("a", 30, 4, 3),
-                ("fast", 0, 4, 3),
-                ("b", 0, 4, 3),
-            ),
-        )
-        score = lm.score_static_workload([scenario], placement)
-        self.assertEqual(score.line_crossings, 3)
-        self.assertEqual(score.jump_distance, 5 * ((FLASH_BASE + 256) - (FLASH_BASE + 28)))
 
 
 class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
@@ -236,8 +176,8 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             c=(FLASH_BASE + 2 * lm.CACHE_WAY_BYTES, 32),
         )
 
-        consumer_one = [lm.ByteRunSpan("a", 0, 4), lm.ByteRunSpan("b", 0, 4), lm.ByteRunSpan("c", 0, 4)] * 20
-        consumer_two = [lm.ByteRunSpan("c", 0, 4), lm.ByteRunSpan("a", 0, 4), lm.ByteRunSpan("b", 0, 4)] * 10
+        consumer_one = [lr.ByteRun("a", 0, 4), lr.ByteRun("b", 0, 4), lr.ByteRun("c", 0, 4)] * 20
+        consumer_two = [lr.ByteRun("c", 0, 4), lr.ByteRun("a", 0, 4), lr.ByteRun("b", 0, 4)] * 10
 
         for stream in (consumer_one, consumer_two):
             self.assertEqual(lm.score_ordered_workload(stream, reference).recurrent_conflicts, 0)
@@ -267,14 +207,14 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             split_me=(FLASH_BASE + 98, 32),
         )
         runs = [
-            lm.ByteRunSpan("hot_a", 0, 16, repeat=2),
-            lm.ByteRunSpan("split_me", 0, 32, repeat=3),
-            lm.ByteRunSpan("itcm_step", 0, 16, repeat=4),
-            lm.ByteRunSpan("clean_1", 0, 64, repeat=2),
-            lm.ByteRunSpan("hot_b", 0, 16, repeat=1),
-            lm.ByteRunSpan("clean_2", 0, 16, repeat=1),
-            lm.ByteRunSpan("hot_c", 0, 16, repeat=1),
-            lm.ByteRunSpan("clean_3", 0, 16, repeat=1),
+            lr.ByteRun("hot_a", 0, 16, repeat=2),
+            lr.ByteRun("split_me", 0, 32, repeat=3),
+            lr.ByteRun("itcm_step", 0, 16, repeat=4),
+            lr.ByteRun("clean_1", 0, 64, repeat=2),
+            lr.ByteRun("hot_b", 0, 16, repeat=1),
+            lr.ByteRun("clean_2", 0, 16, repeat=1),
+            lr.ByteRun("hot_c", 0, 16, repeat=1),
+            lr.ByteRun("clean_3", 0, 16, repeat=1),
         ] * 12
 
         warmup = [lm.line_of(FLASH_BASE + 320)]
@@ -315,7 +255,7 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
                     full_state.nonsequential_refills,
                 )
 
-    def test_fast_tracker_matches_materialized_hyperedges_and_cold_lru_refills(self) -> None:
+    def test_fast_tracker_counts_recurrent_conflicts_and_matches_cold_lru_refills(self) -> None:
         placement = {
             "a0": (FLASH_BASE, 32),
             "b0": (FLASH_BASE + lm.CACHE_WAY_BYTES, 32),
@@ -334,18 +274,9 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             ("a0", 0, 4),
             ("b0", 0, 4),
         ] * 15
-        lines = lm.resolve_run_lines(pattern, placement)
-        hyperedges = lm.extract_reuse_hyperedges(lines)
-        self.assertIsInstance(hyperedges, Counter)
-
-        expected_conflicts = sum(
-            count
-            for (target, between), count in hyperedges.items()
-            if sum(1 for other in between if lm.set_of_line(other) == lm.set_of_line(target)) >= 2
-        )
         ordered = lm.score_ordered_workload(pattern, placement)
         two_way = lm.full_replay_two_way(pattern, placement, policy="lru")
-        self.assertEqual(ordered.recurrent_conflicts, expected_conflicts)
+        self.assertEqual(ordered.recurrent_conflicts, 2 + 14 * 3)
         self.assertEqual(ordered.lru_refills, two_way.refills)
 
     def test_adversarial_placement_beats_fa_lru_while_belady_optimal_floor_holds(self) -> None:
@@ -372,118 +303,48 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
 
 
 class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
-    def test_refill_cost_calibration_provisional_fitting_and_multi_assumption_hold(self) -> None:
-        seq_c, nonseq_c, split = lm.calibrate_refill_costs_from_experiment(0.08, 0.19)
-        self.assertTrue(split)
-        self.assertAlmostEqual(seq_c, 0.08)
-        self.assertAlmostEqual(nonseq_c, 0.19)
-
-        same_seq, same_nonseq, same_split = lm.calibrate_refill_costs_from_experiment(0.12, 0.12)
-        self.assertFalse(same_split)
-        self.assertAlmostEqual(same_seq, 0.12)
-        self.assertAlmostEqual(same_nonseq, 0.12)
-
-        low_us, high_us = lm.fit_provisional_refill_costs(
-            [(-10_000, -1200.0), (5_000, 1100.0), {"delta_refills": -4000, "delta_us": -640.0}]
-        )
-        self.assertAlmostEqual(low_us, 0.12)
-        self.assertAlmostEqual(high_us, 0.22)
-
-        ref_placement = {
-            "a": (FLASH_BASE, 32),
-            "b": (FLASH_BASE + lm.CACHE_WAY_BYTES, 32),
-            "c": (FLASH_BASE + 2 * lm.CACHE_WAY_BYTES, 32),
-        }
-        good_placement = dict(ref_placement, c=(FLASH_BASE + 2 * lm.CACHE_WAY_BYTES + 32, 32))
-        runs = [lm.ByteRunSpan("a", 0, 8), lm.ByteRunSpan("b", 0, 8), lm.ByteRunSpan("c", 0, 8)] * 30
-        workloads = {
-            "ForkFest": lm.WorkloadAssumptionSpec(
-                runs=runs,
-                anchor_us=58_000.0,
-                allowance_us=0.0,
-                warmup_lines=(FLASH_BASE // 32,),
-            )
-        }
-        hold_good = lm.candidate_holds_across_assumptions(
-            workloads,
-            ref_placement,
-            good_placement,
-            policy_measured=False,
-            refill_cost_measured=False,
-            seq_cost_us=(low_us, high_us),
-            nonseq_cost_us=(low_us, high_us),
-        )
-        self.assertTrue(bool(hold_good))
-        self.assertEqual(len(hold_good.checked_assumptions), 9)
-
-        hold_bad = lm.candidate_holds_across_assumptions(
-            workloads,
-            good_placement,
-            ref_placement,
-            policy_measured=False,
-            refill_cost_measured=False,
-        )
-        self.assertFalse(bool(hold_bad))
-        self.assertGreater(len(hold_bad.failing_assumptions), 0)
-
     def test_assumptions_use_the_active_objective_and_per_control_allowances(self) -> None:
         """A measured gain near the live limit can justify spending abundant headroom."""
-        ref = {
-            name: (FLASH_BASE + idx * lm.CACHE_WAY_BYTES, 32)
-            for idx, name in enumerate("abcdef")
-        }
-        cand = dict(ref)
-        cand["c"] = (cand["c"][0] + 32, 32)
-        ref["f"] = (ref["f"][0] + 32, 32)
-        gain = [lm.ByteRunSpan(name, 0, 4) for name in "abc"]
-        loss = [lm.ByteRunSpan(name, 0, 4) for name in "def"]
-        costs = dict(
-            seq_cost_us=100 / 3, nonseq_cost_us=100 / 3, refill_cost_measured=True,
-            policy_measured=True, measured_policy="round_robin", initial_states=("cold",),
-        )
-        workloads = {
-            "tight": lm.WorkloadAssumptionSpec(gain * 11, 59_000),
-            "fast": lm.WorkloadAssumptionSpec(loss * 101, 25_000),
-        }
-        report = lm.candidate_holds_across_assumptions(
-            workloads, ref, cand, objective="headroom_value", **costs
-        )
+        def predict(anchor: int, delta: int) -> lm.WorkloadHeadroomPrediction:
+            return lm.predict_workload_headroom(
+                [lm.FrameRefillDelta(0, anchor, 0, max(-delta, 0), 0, max(delta, 0))],
+                calibrated=True, seq_cost_us=1, nonseq_cost_us=1,
+            )
+
+        workloads = {"tight": SearchWorkload("tight", "A"), "fast": SearchWorkload("fast", "B")}
+        predictions = {("round_robin", "cold"): {
+            "tight": predict(59_000, -1_000), "fast": predict(25_000, 10_000),
+        }}
+        report = lm.check_assumption_predictions(predictions, workloads, objective="headroom_value")
         self.assertTrue(report, report.failing_assumptions)
         self.assertAlmostEqual(report.min_headroom_by_assumption[("round_robin", "cold")], 2_000)
-        workloads["fast"] = lm.WorkloadAssumptionSpec(
-            loss * 101, 25_000,
-            allowance_us={"reference": 30_000, "fixed_baseline": 10_000},
+        protected = SearchWorkload(
+            "fast", "B",
+            allowances_us={"reference": 30_000, "fixed_baseline": 10_000},
             control_peaks_us={"fixed_baseline": 24_900},
         )
-        report = lm.candidate_holds_across_assumptions(
-            workloads, ref, cand, objective="headroom_value", **costs
+        report = lm.check_assumption_predictions(
+            predictions, dict(workloads, fast=protected), objective="headroom_value"
         )
         self.assertIn("fixed_baseline", report.failing_assumptions[0])
 
-        workloads = {
-            "tight": lm.WorkloadAssumptionSpec(loss * 2, 59_000),
-            "fast": lm.WorkloadAssumptionSpec(gain * 21, 48_000),
-        }
+        predictions = {("round_robin", "cold"): {
+            "tight": predict(59_000, 100), "fast": predict(48_000, -2_000),
+        }}
         for objective, holds in (("headroom_value", True), ("max_min", False)):
-            report = lm.candidate_holds_across_assumptions(
-                workloads, ref, cand, objective=objective, **costs
-            )
+            report = lm.check_assumption_predictions(predictions, workloads, objective=objective)
             self.assertEqual(report.holds, holds, report.failing_assumptions)
 
     def test_assumption_checks_account_for_peak_frame_changes(self) -> None:
         """A previously faster frame can become the limiting frame."""
-        ref = {
-            name: (FLASH_BASE + idx * lm.CACHE_WAY_BYTES, 32)
-            for idx, name in enumerate("abc")
-        }
-        cand = dict(ref)
-        ref["c"] = (ref["c"][0] + 32, 32)
-        runs = [lm.ByteRunSpan(name, 0, 4) for name in "abc"]
-        workload = lm.WorkloadAssumptionSpec(windows=((runs, 58_000), (runs * 2, 57_900)))
-        report = lm.candidate_holds_across_assumptions(
-            {"tight": workload}, ref, cand, objective="headroom_value",
-            policy_measured=True, measured_policy="round_robin", calibrated=False,
-            seq_cost_us=80, nonseq_cost_us=80,
+        pred = lm.predict_workload_headroom(
+            [lm.FrameRefillDelta(0, 58_000, 0, 0, 0, 0),
+             lm.FrameRefillDelta(1, 57_900, 0, 0, 0, 3)],
+            calibrated=False, seq_cost_us=80, nonseq_cost_us=80,
+        )
+        report = lm.check_assumption_predictions(
+            {("round_robin", state): {"tight": pred} for state in lm.INITIAL_CACHE_STATES},
+            {"tight": SearchWorkload("tight", "A")}, objective="headroom_value",
         )
         self.assertEqual(len(report.checked_assumptions), 3)
         self.assertEqual(report.min_headroom_by_assumption[("round_robin", "cold")], 1_800)
@@ -503,7 +364,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         )
         report = lm.check_assumption_predictions(
             {("lru", "cold"): {"tight": pred, "fast": fast}},
-            {"tight": lm.WorkloadAssumptionSpec(), "fast": lm.WorkloadAssumptionSpec()},
+            {"tight": SearchWorkload("tight", "A"), "fast": SearchWorkload("fast", "B")},
             objective="headroom_value",
         )
         self.assertIn("exceeds allowance 150.00 us", report.failing_assumptions[0])
@@ -535,7 +396,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         self.assertEqual(pred.targeted_frames().predicted_peak_u_us, 39000)
         safety = lm.check_assumption_predictions(
             {("round_robin", "cold"): {"effect": pred}},
-            {"effect": lm.WorkloadAssumptionSpec()}, objective="headroom_value",
+            {"effect": SearchWorkload("effect", "A")}, objective="headroom_value",
         )
         self.assertFalse(safety.holds)
         self.assertIn("live limit", safety.failing_assumptions[0])
@@ -627,14 +488,6 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         self.assertEqual(report.scheduled_measurements, ("ForkFest",))
 
     def test_adversarial_falsified_dev_workload_is_quarantined_and_not_ranked(self) -> None:
-        quarantined = lm.quarantine_falsified_workloads(
-            [
-                ("ForkFest", -1800.0, +450.0),
-                ("AshCloud", -1200.0, -950.0),
-            ]
-        )
-        self.assertEqual(quarantined, frozenset({"ForkFest"}))
-
         reference = lm.CandidateLayout(
             "reference",
             {
@@ -662,7 +515,7 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         )
         report = lm.rank_candidates(
             [reference, cand_fake],
-            quarantined_workloads=quarantined,
+            quarantined_workloads=("ForkFest",),
         )
         self.assertEqual(report.quarantined_workloads, ("ForkFest",))
         self.assertEqual(report.modeled_workloads, ("AshCloud",))

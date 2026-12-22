@@ -4,12 +4,12 @@
 
 from __future__ import annotations
 
-from collections import Counter, OrderedDict
+from collections import OrderedDict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 import heapq
 import math
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAY_BYTES, CACHE_WAYS
 from layout_records import SHIPPING_ORDERED_SOURCES, refill_cost_bounds
@@ -17,7 +17,7 @@ from teensy_memory import MEMORY_MAP, region_for_address
 
 if TYPE_CHECKING:
     from layout_records import TraceRecord
-    from layout_search import CompactTraceMeta
+    from layout_search import CompactTraceMeta, SearchWorkload
 
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
 QUALIFICATION_LIMIT_US = 60_000.0
@@ -34,7 +34,6 @@ Placement = dict[str, tuple[int, int]]
 
 __all__ = [
     "AssumptionHoldReport",
-    "ByteRunSpan",
     "CACHE_LINE_BYTES",
     "CACHE_SETS",
     "CACHE_WAYS",
@@ -50,28 +49,20 @@ __all__ = [
     "FalsificationLayout",
     "FalsificationReport",
     "FrameRefillDelta",
-    "FrameTraceWindow",
     "HyperedgeSummary",
     "INITIAL_CACHE_STATES",
     "OBJECTIVES",
     "OrderedScore",
     "PER_SET_POLICIES",
     "Placement",
-    "ProvisionalRefillCosts",
     "QUALIFICATION_LIMIT_US",
     "RankedCandidate",
     "RankingReport",
-    "ScenarioStaticReport",
-    "StaticScenario",
-    "StaticScore",
     "StrategyFalsificationSummary",
     "TwoWayReplayState",
-    "WorkloadAssumptionSpec",
     "WorkloadEvaluation",
     "WorkloadFloor",
     "WorkloadHeadroomPrediction",
-    "calibrate_refill_costs_from_experiment",
-    "candidate_holds_across_assumptions",
     "check_assumption_predictions",
     "classify_trace_evidence",
     "compute_headroom_value",
@@ -79,8 +70,6 @@ __all__ = [
     "control_allowance_us",
     "default_allowance_us",
     "evaluate_falsification",
-    "extract_reuse_hyperedges",
-    "fit_provisional_refill_costs",
     "full_replay_two_way",
     "identify_replacement_policy_abac",
     "incremental_replay_two_way",
@@ -89,53 +78,12 @@ __all__ = [
     "peak_indices",
     "placement_from_manifest",
     "predict_workload_headroom",
-    "quarantine_falsified_workloads",
     "rank_candidates",
     "residual_weight",
     "resolve_run_lines",
     "score_ordered_workload",
-    "score_static_workload",
     "set_of_line",
-    "update_veneer_placement",
 ]
-
-
-@dataclass(frozen=True)
-class ByteRunSpan:
-    """Contiguous executed byte run keyed by input selector, offset, and repeat."""
-
-    selector: str
-    offset: int
-    length: int
-    repeat: int = 1
-
-    def __post_init__(self) -> None:
-        if self.offset < 0:
-            raise ValueError(f"negative run offset {self.offset}")
-        if self.length <= 0:
-            raise ValueError(f"run length must be positive, got {self.length}")
-        if self.repeat <= 0:
-            raise ValueError(f"run repeat must be positive, got {self.repeat}")
-
-    @property
-    def size(self) -> int:
-        """Byte length alias for span interoperability."""
-        return self.length
-
-
-@dataclass(frozen=True)
-class FrameTraceWindow:
-    """Ordered byte-run recording and measured anchor time for one frame."""
-
-    frame: int
-    runs: tuple[object, ...]
-    anchor_us: float | None = None
-
-    def __post_init__(self) -> None:
-        if self.anchor_us is not None and (
-            not math.isfinite(self.anchor_us) or self.anchor_us < 0
-        ):
-            raise ValueError("anchor_us must be finite and non-negative")
 
 
 @dataclass(frozen=True)
@@ -225,36 +173,6 @@ def placement_from_manifest(
     return placement
 
 
-def update_veneer_placement(
-    placement: Mapping[str, tuple[int, int]],
-    finalist_manifest: Mapping[str, Any],
-) -> Placement:
-    """Replace `"veneer:..."` entries in `placement` with a relinked finalist's stubs."""
-    if "schema" in finalist_manifest and finalist_manifest["schema"] != 1:
-        raise ValueError(
-            f"unsupported layout manifest schema {finalist_manifest['schema']!r}"
-        )
-    updated: Placement = {
-        key: value for key, value in placement.items() if not key.startswith("veneer:")
-    }
-    for name, entry in finalist_manifest.get("veneers", {}).items():
-        address = int(entry["address"])
-        size = int(entry["size"])
-        if size <= 0:
-            raise ValueError(f"manifest veneer {name!r} has non-positive size {size}")
-        key = str(name) if str(name).startswith("veneer:") else f"veneer:{name}"
-        updated[key] = (address, size)
-    return updated
-
-
-def _iter_span_items(spans: object) -> Iterable[object]:
-    if hasattr(spans, "runs") and not hasattr(spans, "selector"):
-        return _iter_run_items(spans.runs)
-    if hasattr(spans, "spans") and not hasattr(spans, "selector"):
-        return spans.spans
-    return spans  # type: ignore[return-value]
-
-
 def _iter_run_items(runs: object) -> Iterable[object]:
     if hasattr(runs, "runs") and not hasattr(runs, "selector"):
         source = runs.runs
@@ -271,23 +189,6 @@ def _iter_run_items(runs: object) -> Iterable[object]:
         else:
             out.append(item)
     return out
-
-
-def _unpack_span(span: object) -> tuple[str, int, int, int | float]:
-    if isinstance(span, tuple):
-        if len(span) == 3:
-            selector, offset, size = span
-            return str(selector), int(offset), int(size), 1
-        if len(span) == 4:
-            selector, offset, size, weight = span
-            return str(selector), int(offset), int(size), weight
-        raise ValueError(f"expected 3- or 4-tuple span, got length {len(span)}")
-    selector = str(getattr(span, "selector"))
-    offset = int(getattr(span, "offset"))
-    raw_len = getattr(span, "length", None)
-    size = int(raw_len if raw_len is not None else getattr(span, "size"))
-    weight = getattr(span, "weight", 1)
-    return selector, offset, size, weight
 
 
 def _unpack_run(item: object) -> tuple[str, int, int, int]:
@@ -358,182 +259,7 @@ def resolve_run_lines(
 
 
 # ---------------------------------------------------------------------------
-# Level 1: Static evidence
-# ---------------------------------------------------------------------------
-@dataclass(frozen=True)
-class StaticScenario:
-    """One mutually exclusive static reachability or setup scenario."""
-
-    name: str
-    selectors: tuple[str, ...]
-    edges: tuple[tuple[str, int, str, int, int], ...] = ()
-    sequential_spans: tuple[object, ...] = ()
-    is_setup: bool = False
-
-
-@dataclass(frozen=True)
-class ScenarioStaticReport:
-    """Occupancy and locality summary for a single `StaticScenario`."""
-
-    name: str
-    is_setup: bool
-    distinct_lines: int
-    sets_over_two: int
-    excess_lines: int
-    line_crossings: int
-    jump_distance: int
-
-
-@dataclass(frozen=True)
-class StaticScore:
-    """Worst live static occupancy, separate setup inventory, and flash locality."""
-
-    distinct_lines: int
-    sets_over_two: int
-    excess_lines: int
-    setup_distinct_lines: int
-    line_crossings: int
-    jump_distance: int
-    worst_live_scenario: str | None = None
-    scenarios: tuple[ScenarioStaticReport, ...] = ()
-
-
-def _occupancy_metrics(distinct_lines: set[int]) -> tuple[int, int, int]:
-    per_set = Counter(set_of_line(line) for line in distinct_lines)
-    sets_over_two = sum(1 for count in per_set.values() if count > CACHE_WAYS)
-    excess_lines = sum(max(0, count - CACHE_WAYS) for count in per_set.values())
-    return len(distinct_lines), sets_over_two, excess_lines
-
-
-def _resolve_endpoint(
-    selector: str,
-    offset: int,
-    placement: Mapping[str, tuple[int, int]],
-) -> int | None:
-    if offset < 0:
-        raise ValueError(f"negative edge offset {offset} for {selector!r}")
-    if selector.startswith("itcm:") and selector not in placement:
-        if offset >= _ITCM_WINDOW_BYTES:
-            raise ValueError(f"ITCM offset {offset} exceeds ITCM window")
-        return None
-    base_addr, sec_size = placement[selector]
-    if offset >= sec_size:
-        raise ValueError(f"edge offset {offset} outside {selector!r} size {sec_size}")
-    address = base_addr + offset
-    region = region_for_address(address)
-    if region == "ITCM":
-        return None
-    if selector.startswith("itcm:"):
-        raise ValueError(f"ITCM selector {selector!r} placed outside ITCM at 0x{address:x}")
-    if region != "FLASH":
-        raise ValueError(f"edge endpoint 0x{address:x} for {selector!r} outside FLASH/ITCM")
-    return address
-
-
-def score_static_workload(
-    scenarios: Sequence[StaticScenario],
-    placement: Mapping[str, tuple[int, int]],
-) -> StaticScore:
-    """Score mutually exclusive live and setup scenarios without merging them."""
-    reports: list[ScenarioStaticReport] = []
-    setup_lines: set[int] = set()
-    worst_live: ScenarioStaticReport | None = None
-    live_crossings = 0
-    live_jumps = 0
-
-    for scenario in scenarios:
-        touched: set[int] = set()
-        for selector in scenario.selectors:
-            if selector.startswith("itcm:") and selector not in placement:
-                continue
-            base_addr, sec_size = placement[selector]
-            if selector.startswith("itcm:") and region_for_address(base_addr) != "ITCM":
-                raise ValueError(
-                    f"ITCM selector {selector!r} placed outside ITCM at 0x{base_addr:x}"
-                )
-            touched.update(instruction_flash_lines(base_addr, sec_size))
-
-        crossings = 0
-        prev_end_line: int | None = None
-        prev_weight: int | float = 1
-        for item in _iter_span_items(scenario.sequential_spans):
-            selector, offset, size, weight = _unpack_span(item)
-            if weight < 0 or not math.isfinite(weight):
-                raise ValueError(f"invalid span weight {weight!r}")
-            mapped = _resolve_single_span(selector, offset, size, placement)
-            if mapped is None:
-                prev_end_line = None
-                continue
-            _, lines = mapped
-            touched.update(lines)
-            if len(lines) > 1:
-                crossings += (len(lines) - 1) * weight
-            if prev_end_line is not None and prev_end_line != lines[0]:
-                crossings += min(prev_weight, weight)
-            prev_end_line = lines[-1]
-            prev_weight = weight
-
-        jumps = 0
-        for src_sel, src_off, dst_sel, dst_off, weight in scenario.edges:
-            if weight < 0 or not math.isfinite(weight):
-                raise ValueError(f"invalid edge weight {weight!r}")
-            src_addr = _resolve_endpoint(src_sel, src_off, placement)
-            dst_addr = _resolve_endpoint(dst_sel, dst_off, placement)
-            if src_addr is not None and dst_addr is not None:
-                jumps += weight * abs(dst_addr - src_addr)
-
-        distinct_count, sets_over_two, excess_lines = _occupancy_metrics(touched)
-        report = ScenarioStaticReport(
-            name=scenario.name,
-            is_setup=scenario.is_setup,
-            distinct_lines=distinct_count,
-            sets_over_two=sets_over_two,
-            excess_lines=excess_lines,
-            line_crossings=crossings,
-            jump_distance=jumps,
-        )
-        reports.append(report)
-        if scenario.is_setup:
-            setup_lines.update(touched)
-        else:
-            live_crossings += crossings
-            live_jumps += jumps
-            if worst_live is None or (
-                report.excess_lines,
-                report.sets_over_two,
-                report.distinct_lines,
-            ) > (
-                worst_live.excess_lines,
-                worst_live.sets_over_two,
-                worst_live.distinct_lines,
-            ):
-                worst_live = report
-
-    if worst_live is None:
-        return StaticScore(
-            distinct_lines=0,
-            sets_over_two=0,
-            excess_lines=0,
-            setup_distinct_lines=len(setup_lines),
-            line_crossings=0,
-            jump_distance=0,
-            worst_live_scenario=None,
-            scenarios=tuple(reports),
-        )
-    return StaticScore(
-        distinct_lines=worst_live.distinct_lines,
-        sets_over_two=worst_live.sets_over_two,
-        excess_lines=worst_live.excess_lines,
-        setup_distinct_lines=len(setup_lines),
-        line_crossings=live_crossings,
-        jump_distance=live_jumps,
-        worst_live_scenario=worst_live.name,
-        scenarios=tuple(reports),
-    )
-
-
-# ---------------------------------------------------------------------------
-# Level 3: Ordered replay, incremental per-set rescoring, and floors
+# Ordered replay, incremental per-set rescoring, and floors
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class HyperedgeSummary:
@@ -622,23 +348,6 @@ class WorkloadFloor:
         if not math.isfinite(min_gain_us) or min_gain_us < 0:
             raise ValueError("min_gain_us must be finite and non-negative")
         return self.recoverable_us < min_gain_us
-
-
-def extract_reuse_hyperedges(
-    lines: Sequence[int],
-) -> Counter[tuple[int, frozenset[int]]]:
-    """Count `(reused_line, frozenset(intervening_other_lines))` with multiplicity."""
-    hyperedges: Counter[tuple[int, frozenset[int]]] = Counter()
-    last_pos: dict[int, int] = {}
-    for index, line in enumerate(lines):
-        if line < 0:
-            raise ValueError(f"negative cache line {line}")
-        prev = last_pos.get(line)
-        if prev is not None:
-            intervening = frozenset(lines[prev + 1 : index])
-            hyperedges[(line, intervening)] += 1
-        last_pos[line] = index
-    return hyperedges
 
 
 def score_ordered_workload(
@@ -1315,13 +1024,6 @@ def compute_workload_floor(
 # ---------------------------------------------------------------------------
 # Model parameter experiments and multi-assumption validation
 # ---------------------------------------------------------------------------
-class ProvisionalRefillCosts(NamedTuple):
-    """Conservative `(low_us, high_us)` provisional µs-per-refill interval."""
-
-    low_us: float
-    high_us: float
-
-
 def identify_replacement_policy_abac(
     refills_per_period: float,
     *,
@@ -1337,79 +1039,6 @@ def identify_replacement_policy_abac(
     if abs(refills_per_period - 3.0) <= tolerance:
         return "round_robin"
     return "other"
-
-
-def calibrate_refill_costs_from_experiment(
-    next_line_us_per_refill: float,
-    elsewhere_us_per_refill: float,
-    *,
-    split_threshold_us: float = 1e-4,
-) -> tuple[float, float, bool]:
-    """Return `(seq_cost_us, nonseq_cost_us, two_costs_needed)` from device timings."""
-    if not math.isfinite(next_line_us_per_refill) or next_line_us_per_refill < 0:
-        raise ValueError("next_line_us_per_refill must be finite and non-negative")
-    if not math.isfinite(elsewhere_us_per_refill) or elsewhere_us_per_refill < 0:
-        raise ValueError("elsewhere_us_per_refill must be finite and non-negative")
-    if not math.isfinite(split_threshold_us) or split_threshold_us < 0:
-        raise ValueError("split_threshold_us must be finite and non-negative")
-    if abs(elsewhere_us_per_refill - next_line_us_per_refill) > split_threshold_us:
-        return float(next_line_us_per_refill), float(elsewhere_us_per_refill), True
-    shared = (float(next_line_us_per_refill) + float(elsewhere_us_per_refill)) / 2.0
-    return shared, shared, False
-
-
-def fit_provisional_refill_costs(
-    development_observations: Iterable[object],
-) -> ProvisionalRefillCosts:
-    """Fit conservative `(low_us, high_us)` refill costs across development pairs."""
-    rates: list[float] = []
-    for obs in development_observations:
-        if isinstance(obs, (int, float)):
-            rate = float(obs)
-        elif isinstance(obs, tuple) and len(obs) == 2:
-            delta_refills, delta_us = int(obs[0]), float(obs[1])
-            if delta_refills == 0:
-                raise ValueError("development observation has zero refill delta")
-            rate = delta_us / delta_refills
-        elif isinstance(obs, Mapping):
-            if "us_per_refill" in obs:
-                rate = float(obs["us_per_refill"])
-            else:
-                delta_refills = int(
-                    obs.get(
-                        "delta_refills",
-                        int(obs.get("delta_seq_refills", 0))
-                        + int(obs.get("delta_nonseq_refills", 0)),
-                    )
-                )
-                if delta_refills == 0:
-                    raise ValueError("development observation has zero refill delta")
-                rate = float(obs["delta_us"]) / delta_refills
-        else:
-            if hasattr(obs, "us_per_refill"):
-                rate = float(getattr(obs, "us_per_refill"))
-            else:
-                delta_refills = int(
-                    getattr(
-                        obs,
-                        "delta_refills",
-                        int(getattr(obs, "delta_seq_refills", 0))
-                        + int(getattr(obs, "delta_nonseq_refills", 0)),
-                    )
-                )
-                if delta_refills == 0:
-                    raise ValueError("development observation has zero refill delta")
-                rate = float(getattr(obs, "delta_us")) / delta_refills
-
-        if not math.isfinite(rate) or rate <= 0:
-            raise ValueError(
-                f"provisional refill cost observation must yield positive µs/refill, got {rate!r}"
-            )
-        rates.append(rate)
-
-    if not rates:
-        raise ValueError("at least one development observation is required")
-    return ProvisionalRefillCosts(low_us=min(rates), high_us=max(rates))
 
 
 # ---------------------------------------------------------------------------
@@ -1561,19 +1190,6 @@ def predict_workload_headroom(
 
 
 @dataclass(frozen=True)
-class WorkloadAssumptionSpec:
-    """Trace runs, anchor peak, allowance, and optional warmup for assumption checks."""
-
-    runs: object = ()
-    anchor_us: float | None = None
-    allowance_us: Mapping[str, float] | float | None = None
-    warmup_lines: tuple[int, ...] = ()
-    untraced_anchor_peak_us: float | None = None
-    windows: tuple[tuple[object, float], ...] = ()
-    control_peaks_us: Mapping[str, float] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
 class AssumptionHoldReport:
     """Multi-policy and initial-state hold evaluation for an uncalibrated model."""
 
@@ -1612,7 +1228,7 @@ def control_allowance_us(
 
 def check_assumption_predictions(
     predictions: Mapping[tuple[str, str], Mapping[str, WorkloadHeadroomPrediction]],
-    workloads: Mapping[str, Any],
+    workloads: Mapping[str, SearchWorkload],
     *,
     objective: str,
 ) -> AssumptionHoldReport:
@@ -1633,8 +1249,8 @@ def check_assumption_predictions(
             spec = workloads[workload_id]
             ev = WorkloadEvaluation.from_prediction(
                 pred,
-                allowances_us=getattr(spec, "allowances_us", getattr(spec, "allowance_us", None)),
-                control_peaks_us=getattr(spec, "control_peaks_us", None),
+                allowances_us=spec.allowances_us,
+                control_peaks_us=spec.control_peaks_us,
             )
             for violation in _check_control_allowances(workload_id, ev, pred.anchor_peak_us, objective):
                 failures.append(f"{policy}/{state}:{violation}")
@@ -1655,71 +1271,8 @@ def check_assumption_predictions(
     )
 
 
-def candidate_holds_across_assumptions(
-    workloads: Mapping[str, WorkloadAssumptionSpec | Any],
-    reference_placement: Mapping[str, tuple[int, int]],
-    candidate_placement: Mapping[str, tuple[int, int]],
-    *,
-    policy_measured: bool = False,
-    measured_policy: str = "lru",
-    refill_cost_measured: bool = False,
-    seq_cost_us: float | tuple[float, float] = (0.05, 0.25),
-    nonseq_cost_us: float | tuple[float, float] = (0.05, 0.25),
-    policies: Sequence[str] = ("lru", "round_robin", "plru"),
-    initial_states: Sequence[str] = ("cold", "warmup", "adversarial"),
-    objective: str = "max_min",
-    calibrated: bool | None = None,
-) -> AssumptionHoldReport:
-    """Replay all workload windows and check controls and the objective under each assumption."""
-    calibrated = refill_cost_measured if calibrated is None else calibrated
-    active_policies = (measured_policy,) if policy_measured else tuple(policies)
-    predictions: dict[tuple[str, str], dict[str, WorkloadHeadroomPrediction]] = {}
-    has_warmup = any(getattr(spec, "warmup_lines", ()) for spec in workloads.values())
-    for policy in active_policies:
-        for state in initial_states:
-            if state == "warmup" and not has_warmup and (policy, "cold") in predictions:
-                predictions[(policy, state)] = predictions[(policy, "cold")]
-                continue
-            by_workload: dict[str, WorkloadHeadroomPrediction] = {}
-            for workload_id, spec in workloads.items():
-                windows = getattr(spec, "windows", ())
-                if not windows:
-                    if spec.anchor_us is None:
-                        raise ValueError(f"{workload_id}: missing anchor for assumption checks")
-                    windows = ((spec.runs, spec.anchor_us),)
-                deltas: list[FrameRefillDelta] = []
-                for frame, (runs, anchor_us) in enumerate(windows):
-                    ref = full_replay_two_way(
-                        runs,
-                        reference_placement,
-                        policy=policy,
-                        warmup_lines=getattr(spec, "warmup_lines", ()),
-                        initial_state=state,
-                    )
-                    cand = incremental_replay_two_way(ref, runs, candidate_placement)
-                    deltas.append(
-                        FrameRefillDelta(
-                            frame=frame,
-                            anchor_us=anchor_us,
-                            anchor_seq_refills=ref.sequential_refills,
-                            anchor_nonseq_refills=ref.nonsequential_refills,
-                            candidate_seq_refills=cand.sequential_refills,
-                            candidate_nonseq_refills=cand.nonsequential_refills,
-                        )
-                    )
-                by_workload[workload_id] = predict_workload_headroom(
-                    deltas,
-                    calibrated=calibrated,
-                    seq_cost_us=seq_cost_us,
-                    nonseq_cost_us=nonseq_cost_us,
-                    untraced_anchor_peak_us=getattr(spec, "untraced_anchor_peak_us", None),
-                )
-            predictions[(policy, state)] = by_workload
-    return check_assumption_predictions(predictions, workloads, objective=objective)
-
-
 # ---------------------------------------------------------------------------
-# Trace classification, development falsification quarantine, and headroom ranking
+# Trace classification and headroom ranking
 # ---------------------------------------------------------------------------
 def trace_device_validated(trace: TraceRecord | CompactTraceMeta) -> bool:
     """Report whether the trace has matching device control flow and render output."""
@@ -1757,43 +1310,6 @@ def classify_trace_evidence(
     if evidence_level == "sampled":
         return "sampled" if validated else "unvalidated_sampled"
     return "static" if validated else "unvalidated_static"
-
-
-def quarantine_falsified_workloads(
-    dev_pair_results: Iterable[object],
-    *,
-    noise_floor_us: float = 0.0,
-) -> frozenset[str]:
-    """Return workloads where replay predicted a gain (`< 0`) yet device measured slower (`> 0`)."""
-    if not math.isfinite(noise_floor_us) or noise_floor_us < 0:
-        raise ValueError("noise_floor_us must be finite and non-negative")
-    quarantined: set[str] = set()
-    for entry in dev_pair_results:
-        if isinstance(entry, tuple) and len(entry) == 3:
-            workload_id, predicted_delta_us, measured_delta_us = (
-                str(entry[0]),
-                float(entry[1]),
-                float(entry[2]),
-            )
-        elif isinstance(entry, Mapping):
-            workload_id = str(entry.get("workload_id", entry.get("workload", "")))
-            predicted_delta_us = float(entry["predicted_delta_us"])
-            measured_delta_us = float(entry["measured_delta_us"])
-        else:
-            raw_id = getattr(entry, "workload_id", None)
-            workload_id = str(
-                raw_id if raw_id is not None else getattr(entry, "workload")
-            )
-            predicted_delta_us = float(getattr(entry, "predicted_delta_us"))
-            measured_delta_us = float(getattr(entry, "measured_delta_us"))
-
-        if not workload_id:
-            raise ValueError("development pair entry missing workload_id")
-        if not math.isfinite(predicted_delta_us) or not math.isfinite(measured_delta_us):
-            raise ValueError(f"non-finite delta in development pair for {workload_id!r}")
-        if predicted_delta_us < -noise_floor_us and measured_delta_us > noise_floor_us:
-            quarantined.add(workload_id)
-    return frozenset(quarantined)
 
 
 @dataclass(frozen=True)
