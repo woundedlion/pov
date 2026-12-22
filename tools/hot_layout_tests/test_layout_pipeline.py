@@ -278,6 +278,7 @@ class LayoutPipelineTests(unittest.TestCase):
                 image_dir=self.tmp / "image",
                 image_record=replace(self.ref_image, source_tree=self.tree_sha, source_commit=self.commit_sha),
                 manifest=dict(self.manifest),
+                audit_diff={"affected": ["ForkFest"]} if _cfg.baseline_manifest else None,
                 affected=("ForkFest", "AshCloud"),
             )
 
@@ -682,6 +683,24 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(rec["status"], "recommend")
         self.assertTrue(rec["recommend"])
         self.assertEqual(lp.SHIPPING_BASELINE_RECIPE.read_bytes(), baseline_before)
+
+    def test_resume_after_removing_baseline_manifest_keeps_completed_stages(self) -> None:
+        hooks, counts = self._build_hooks()
+        cfg = self._full_config(self.tmp / "opt" / "audit")
+        baseline = self.tmp / "baseline.json"
+        baseline.write_text(json.dumps(self.manifest), encoding="utf-8")
+        initial = replace(cfg, baseline_manifest=baseline, dry_run=True)
+        lp.run_pipeline(initial, hooks=hooks, stream=io.StringIO())
+        self.assertTrue((cfg.state_dir / "audit_diff.json").is_file())
+
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(outcome.status, "done")
+        stages = json.loads(outcome.checkpoint_path.read_bytes())["stages"]
+        self.assertEqual(counts["build"], 2)
+        resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(json.loads(resumed.checkpoint_path.read_bytes())["stages"], stages)
+        self.assertEqual(counts["build"], 2)
+        self.assertEqual(counts["qualify"], 1)
 
     def test_mid_stage5_crash_resumes_without_rerunning_prior_stages_or_first_finalist(self) -> None:
         state_dir = self.tmp / "opt" / "crash5"

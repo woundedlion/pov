@@ -2924,6 +2924,7 @@ def _run_pipeline_pass(
 
     # Stage 2: build_and_audit (fw_cache reuses the image; only its inputs are compared here)
     st2 = checkpoint["stages"]["build_and_audit"]
+    audit_diff_path = state_dir / "audit_diff.json"
     build_inputs = lc.digest(
         {
             "image_dir": config.image_dir.resolve() if config.image_dir is not None else None,
@@ -2948,7 +2949,6 @@ def _run_pipeline_pass(
     ):
         manifest = _load_json(state_dir / "manifest.json")
         image_record = lr.ImageRecord.from_dict(_load_json(state_dir / "image_record.json"))
-        audit_diff_path = state_dir / "audit_diff.json"
         audit_diff = _load_json(audit_diff_path) if audit_diff_path.is_file() else None
         build_audit = BuildAuditResult(
             image_dir=Path(str(st2["image_dir"])),
@@ -2965,7 +2965,9 @@ def _run_pipeline_pass(
         _atomic_write_json(state_dir / "manifest.json", build_audit.manifest)
         _atomic_write_json(state_dir / "image_record.json", build_audit.image_record.to_dict())
         if build_audit.audit_diff is not None:
-            _atomic_write_json(state_dir / "audit_diff.json", build_audit.audit_diff)
+            _atomic_write_json(audit_diff_path, build_audit.audit_diff)
+        else:
+            audit_diff_path.unlink(missing_ok=True)
         st2.update(
             {
                 "status": "done",
