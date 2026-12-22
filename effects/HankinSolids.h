@@ -748,8 +748,7 @@ private:
                 handoff.previous_strap_blend = 1.0f;
               }
               handoff.moves |= previous_angle != params.hankin_angle;
-              // Blended strap LUTs and the previous endpoint's mesh live in
-              // scratch_b for this frame only.
+              // Blended strap LUTs and the previous vertices live in scratch_b.
               ScratchScope blend_guard(scratch_arena_b);
               BakedPalette blended[NUM_PALETTES];
               const BakedPalette *star_by_slot[NUM_PALETTES];
@@ -758,17 +757,16 @@ private:
                                                     : cycle_frame,
                                        handoff.moves, blended, star_by_slot,
                                        strap_by_slot, scratch_arena_b);
-              PolyMesh drawn;
+              ArenaVector<math::Vector> drawn;
               if (previous_angle != params.hankin_angle) {
                 HS_PROFILE(hk_update_hankin);
-                MeshOps::update_hankin(compiled_hankin, drawn, scratch_arena_b,
-                                       previous_angle);
+                MeshOps::solve_hankin_vertices(compiled_hankin, drawn,
+                                               scratch_arena_b, previous_angle);
               }
               // Collapse points: strap birth at the opening bookend, strap
               // close at the closing one, star close at the midpoint.
               draw_mesh(c, hankin_mesh, star_by_slot, strap_by_slot, handoff,
-                        drawn.vertices.is_empty() ? nullptr
-                                                  : drawn.vertices.data());
+                        drawn.is_empty() ? nullptr : drawn.data());
             },
             HANKIN_SWEEP_FRAMES + 1),
         &anims_paused);
