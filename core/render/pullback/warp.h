@@ -13,6 +13,7 @@
 #include "core/render/pullback/translation_lattice.h"
 #include "core/math/3dmath.h"
 #include "core/math/projection_patterns.h"
+#include "core/math/scalar_kernels.h"
 #include <iterator>
 #include <limits>
 
@@ -974,11 +975,9 @@ mirror_tile_coords(const math::Complex &input, const Params &params,
   const float x = c * input.re + s * input.im + offset_x;
   const float y = -s * input.re + c * input.im + offset_y;
   const float folded_x =
-      params.cell_x *
-      (1.0f - 2.0f * fabsf(math::wrap_t(x / params.cell_x) - 0.5f));
+      params.cell_x * math::unit_bell(math::wrap_t(x / params.cell_x));
   const float folded_y =
-      params.cell_y *
-      (1.0f - 2.0f * fabsf(math::wrap_t(y / params.cell_y) - 0.5f));
+      params.cell_y * math::unit_bell(math::wrap_t(y / params.cell_y));
   return {c * folded_x - s * folded_y, s * folded_x + c * folded_y};
 }
 

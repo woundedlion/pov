@@ -13,6 +13,7 @@
 #include "core/math/3dmath.h"
 #include <cmath>
 #include "core/math/periodic.h"
+#include "core/math/scalar_kernels.h"
 
 namespace math {
 
@@ -47,14 +48,7 @@ inline auto sin_wave(float from, float to, float freq, float phase) {
  */
 inline auto tri_wave(float from, float to, float freq, float phase) {
   return [=](float t) -> float {
-    // wrap_t folds a negative phase into [0,1), keeping the triangle continuous.
-    float w = math::wrap_t(t * freq + phase);
-    if (w < 0.5f) {
-      w = 2.0f * w;
-    } else {
-      w = 2.0f * (1.0f - w);
-    }
-    return hs::lerp(from, to, w);
+    return hs::lerp(from, to, math::unit_bell(math::wrap_t(t * freq + phase)));
   };
 }
 
