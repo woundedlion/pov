@@ -2348,6 +2348,166 @@ def _auto_trace_workloads(
     return collected_workloads, skipped_below_floor
 
 
+def _search_stage(
+    config: PipelineConfig,
+    build_audit: BuildAuditResult,
+    model: lr.ModelRecord,
+    state_dir: Path,
+    *,
+    hooks: PipelineHooks,
+    cache: lc.StageCache,
+    checkpoint: dict[str, Any],
+    stage_inputs_unchanged: Callable[[str, str], bool],
+    save_cp: Callable[[], None],
+    workloads: Sequence[ls.SearchWorkload],
+    image_digest: str,
+    model_digest: str,
+    margin: float | None,
+    out: Any,
+) -> dict[str, Any]:
+    """Restore or run the search and checkpoint its shortlist."""
+    st3 = checkpoint["stages"]["traces_and_floors"]
+    base_rec = build_audit.image_record
+    incumbent = dict(base_rec.recipe) if base_rec.recipe else None
+    candidate_log = _guard_output_path(config.candidate_log_path or state_dir / "candidates.jsonl")
+    search_material: dict[str, Any] = {
+        "coverage_revision": st3.get("coverage_revision", ""),
+        "coverage_elites": st3.get("coverage_elites", []),
+        "image": image_digest,
+        "workloads": _workloads_material(workloads),
+        "model": model_digest,
+        "seeds": list(config.seeds),
+        "max_candidates": config.max_candidates,
+        "time_limit_s": config.time_limit_s,
+        "min_gain_us": config.min_gain_us,
+        "shortlist_size": config.shortlist_size,
+        "objective": config.objective,
+        "allow_gated": config.allow_gated,
+        "solver": config.solver,
+        "search_variant": config.search_variant,
+        "elite_recipes": config.elite_recipes,
+        "indexed_replay": config.indexed_replay,
+        "minimum_margin_us": margin,
+        **ls.solver_identity(config.solver),
+        "max_added_padding_bytes": config.max_added_padding_bytes,
+        "cpsat_time_limit_s": config.cpsat_time_limit_s,
+        "max_episodes_per_window": config.max_episodes_per_window,
+        "workers": config.workers,
+        "incumbent": incumbent,
+    }
+    stage_inputs_unchanged("search", lc.digest({**search_material, "candidate_log": str(candidate_log.resolve())}))
+    st4 = checkpoint["stages"]["search"]
+    shortlist_meta_path = state_dir / "shortlist.json"
+    if st4.get("status") == "done" and shortlist_meta_path.is_file() and candidate_log.is_file():
+        sl_meta = _load_json(shortlist_meta_path)
+    else:
+        st4["status"] = "in_progress"
+        save_cp()
+        ref_loader = hooks.load_reference_state_fn or _default_load_reference_state
+        ref_state = ref_loader(build_audit, config)
+        search_key = cache.key(
+            "search", {**search_material, "reference_state": _reference_state_material(ref_state)}
+        )
+        search_payload = cache.get("search", search_key) if "trg" not in cache.bypass else None
+        cached_log = cache.entry_dir("search", search_key) / "candidates.jsonl"
+        if search_payload is not None and cached_log.is_file():
+            telemetry.restore_journal(cached_log, candidate_log)
+            search_payload["trial_record"]["candidate_log"] = str(candidate_log)
+        else:
+            replace_entry = "trg" in cache.bypass or search_payload is not None
+            floors_path = state_dir / "floors.json"
+            pre_floors = (
+                _load_json(floors_path).get("floors")
+                if floors_path.is_file()
+                else None
+            )
+            search_res = ls.run_seeded_local_search(
+                ref_state,
+                workloads,
+                model=model,
+                min_gain_us=config.min_gain_us,
+                seeds=config.seeds,
+                budgets=ls.SearchBudgets(
+                    max_candidates=config.max_candidates,
+                    time_limit_s=config.time_limit_s,
+                ),
+                shortlist_size=config.shortlist_size,
+                objective=config.objective,
+                manifest=build_audit.manifest,
+                incumbent_recipe=incumbent,
+                checkpoint_path=state_dir / "search_checkpoint.json",
+                trace_cache_dir=cache.root / "compact_traces",
+                progress_stream=out,
+                precomputed_floors=pre_floors,
+                workers=config.workers,
+                allow_gated=config.allow_gated,
+                solver=config.solver,
+                search_variant=config.search_variant,
+                candidate_log_path=candidate_log,
+                coverage_revision=st3.get("coverage_revision", ""),
+                elite_recipes=(*config.elite_recipes, *st3.get("coverage_elites", ()))
+                if config.search_variant.startswith("population") else config.elite_recipes,
+                indexed_replay=config.indexed_replay,
+                minimum_margin_us=margin,
+                max_added_padding_bytes=config.max_added_padding_bytes,
+                cpsat_time_limit_s=config.cpsat_time_limit_s,
+                max_episodes_per_window=config.max_episodes_per_window,
+                cache=cache,
+                incumbent_placement=fl.incumbent_placement(build_audit.manifest),
+                hex_sha256=base_rec.hex_sha256,
+                manifest_sha256=base_rec.manifest_sha256,
+                flash_bytes=fl.flash_bytes(build_audit.manifest),
+            )
+            search_payload = {
+                "decision": search_res.decision,
+                "extra_placement": ref_state.extra_placement,
+                "cold_selectors": sorted(
+                    {
+                        *(
+                            ref_state.selector_by_key[k]
+                            if k in ref_state.selector_by_key
+                            else str(k)
+                            for k in ref_state.zones.get("cold", ())
+                        ),
+                        *(str(sel) for sel in ref_state.extra_placement),
+                    }
+                ),
+                "trial_record": search_res.trial_record.to_dict(),
+                "candidates": [
+                    {
+                        "candidate_id": cand.candidate_id,
+                        "recipe": cand.resolved.recipe,
+                        "peaks": {
+                            wid: max(ev.frame_predictions_us)
+                            for wid, ev in cand.layout.workload_evaluations.items()
+                            if ev.frame_predictions_us
+                        },
+                        "predicted_placement": {
+                            sel: [int(span[0]), int(span[1])]
+                            for sel, span in cand.resolved.placement.items()
+                        },
+                    }
+                    for cand in search_res.shortlist
+                ],
+            }
+            cache.put(
+                "search", search_key, search_payload, files={"candidates.jsonl": candidate_log},
+                replace=replace_entry,
+            )
+        sl_meta = _write_search_outputs(state_dir, search_payload)
+        st4.update(
+            {
+                "status": "done",
+                "decision": sl_meta["decision"],
+                "shortlist_ids": [e["candidate_id"] for e in sl_meta["candidates"]],
+                "trial_record_path": str(state_dir / "trial_record.json"),
+                "search_key": search_key,
+            }
+        )
+        save_cp()
+    return sl_meta
+
+
 def _relink_finalists(
     config: PipelineConfig,
     build_audit: BuildAuditResult,
@@ -3127,144 +3287,23 @@ def _run_pipeline_pass(
         config, policy, workloads, fixed, st3["skipped_below_floor_workloads"]
     )
 
-    # Stage 4: search (cached by reference state, workloads, model and search parameters)
-    incumbent = dict(base_rec.recipe) if base_rec.recipe else None
-    candidate_log = _guard_output_path(config.candidate_log_path or state_dir / "candidates.jsonl")
-    search_material: dict[str, Any] = {
-        "coverage_revision": st3.get("coverage_revision", ""),
-        "coverage_elites": st3.get("coverage_elites", []),
-        "image": image_digest,
-        "workloads": _workloads_material(workloads),
-        "model": model_digest,
-        "seeds": list(config.seeds),
-        "max_candidates": config.max_candidates,
-        "time_limit_s": config.time_limit_s,
-        "min_gain_us": config.min_gain_us,
-        "shortlist_size": config.shortlist_size,
-        "objective": config.objective,
-        "allow_gated": config.allow_gated,
-        "solver": config.solver,
-        "search_variant": config.search_variant,
-        "elite_recipes": config.elite_recipes,
-        "indexed_replay": config.indexed_replay,
-        "minimum_margin_us": margin,
-        **ls.solver_identity(config.solver),
-        "max_added_padding_bytes": config.max_added_padding_bytes,
-        "cpsat_time_limit_s": config.cpsat_time_limit_s,
-        "max_episodes_per_window": config.max_episodes_per_window,
-        "workers": config.workers,
-        "incumbent": incumbent,
-    }
-    stage_inputs_unchanged("search", lc.digest({**search_material, "candidate_log": str(candidate_log.resolve())}))
-    st4 = checkpoint["stages"]["search"]
-    shortlist_meta_path = state_dir / "shortlist.json"
-    if st4.get("status") == "done" and shortlist_meta_path.is_file() and candidate_log.is_file():
-        sl_meta = _load_json(shortlist_meta_path)
-    else:
-        st4["status"] = "in_progress"
-        save_cp()
-        ref_loader = active_hooks.load_reference_state_fn or _default_load_reference_state
-        ref_state = ref_loader(build_audit, config)
-        search_key = cache.key(
-            "search", {**search_material, "reference_state": _reference_state_material(ref_state)}
-        )
-        search_payload = cache.get("search", search_key) if "trg" not in cache.bypass else None
-        cached_log = cache.entry_dir("search", search_key) / "candidates.jsonl"
-        if search_payload is not None and cached_log.is_file():
-            telemetry.restore_journal(cached_log, candidate_log)
-            search_payload["trial_record"]["candidate_log"] = str(candidate_log)
-        else:
-            replace_entry = "trg" in cache.bypass or search_payload is not None
-            floors_path = state_dir / "floors.json"
-            pre_floors = (
-                _load_json(floors_path).get("floors")
-                if floors_path.is_file()
-                else None
-            )
-            search_res = ls.run_seeded_local_search(
-                ref_state,
-                workloads,
-                model=model,
-                min_gain_us=config.min_gain_us,
-                seeds=config.seeds,
-                budgets=ls.SearchBudgets(
-                    max_candidates=config.max_candidates,
-                    time_limit_s=config.time_limit_s,
-                ),
-                shortlist_size=config.shortlist_size,
-                objective=config.objective,
-                manifest=build_audit.manifest,
-                incumbent_recipe=incumbent,
-                checkpoint_path=state_dir / "search_checkpoint.json",
-                trace_cache_dir=cache.root / "compact_traces",
-                progress_stream=out,
-                precomputed_floors=pre_floors,
-                workers=config.workers,
-                allow_gated=config.allow_gated,
-                solver=config.solver,
-                search_variant=config.search_variant,
-                candidate_log_path=candidate_log,
-                coverage_revision=st3.get("coverage_revision", ""),
-                elite_recipes=(*config.elite_recipes, *st3.get("coverage_elites", ()))
-                if config.search_variant.startswith("population") else config.elite_recipes,
-                indexed_replay=config.indexed_replay,
-                minimum_margin_us=margin,
-                max_added_padding_bytes=config.max_added_padding_bytes,
-                cpsat_time_limit_s=config.cpsat_time_limit_s,
-                max_episodes_per_window=config.max_episodes_per_window,
-                cache=cache,
-                incumbent_placement=fl.incumbent_placement(build_audit.manifest),
-                hex_sha256=base_rec.hex_sha256,
-                manifest_sha256=base_rec.manifest_sha256,
-                flash_bytes=fl.flash_bytes(build_audit.manifest),
-            )
-            search_payload = {
-                "decision": search_res.decision,
-                "extra_placement": ref_state.extra_placement,
-                "cold_selectors": sorted(
-                    {
-                        *(
-                            ref_state.selector_by_key[k]
-                            if k in ref_state.selector_by_key
-                            else str(k)
-                            for k in ref_state.zones.get("cold", ())
-                        ),
-                        *(str(sel) for sel in ref_state.extra_placement),
-                    }
-                ),
-                "trial_record": search_res.trial_record.to_dict(),
-                "candidates": [
-                    {
-                        "candidate_id": cand.candidate_id,
-                        "recipe": cand.resolved.recipe,
-                        "peaks": {
-                            wid: max(ev.frame_predictions_us)
-                            for wid, ev in cand.layout.workload_evaluations.items()
-                            if ev.frame_predictions_us
-                        },
-                        "predicted_placement": {
-                            sel: [int(span[0]), int(span[1])]
-                            for sel, span in cand.resolved.placement.items()
-                        },
-                    }
-                    for cand in search_res.shortlist
-                ],
-            }
-            cache.put(
-                "search", search_key, search_payload, files={"candidates.jsonl": candidate_log},
-                replace=replace_entry,
-            )
-        sl_meta = _write_search_outputs(state_dir, search_payload)
-        st4.update(
-            {
-                "status": "done",
-                "decision": sl_meta["decision"],
-                "shortlist_ids": [e["candidate_id"] for e in sl_meta["candidates"]],
-                "trial_record_path": str(state_dir / "trial_record.json"),
-                "search_key": search_key,
-            }
-        )
-        save_cp()
+    # Stage 4: search
+    sl_meta = _search_stage(
+        config,
+        build_audit,
+        model,
+        state_dir,
+        hooks=active_hooks,
+        cache=cache,
+        checkpoint=checkpoint,
+        stage_inputs_unchanged=stage_inputs_unchanged,
+        save_cp=save_cp,
+        workloads=workloads,
+        image_digest=image_digest,
+        model_digest=model_digest,
+        margin=margin,
+        out=out,
+    )
     shortlist_entries = list(sl_meta.get("candidates", ()))
     if config.adaptive_coverage:
         status = _advance_coverage(
