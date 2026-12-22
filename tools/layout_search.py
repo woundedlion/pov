@@ -2882,28 +2882,17 @@ def run_seeded_local_search(
     unknown_wls: list[SearchWorkload] = []
 
     for wl in workloads:
-        cmeta = compact_meta_by_id.get(wl.workload_id)
-        if wl.trace is None and cmeta is None:
+        source = wl.trace or compact_meta_by_id.get(wl.workload_id)
+        if source is None:
             unknown_wls.append(wl)
             continue
-        if wl.trace is not None:
-            is_valid = lm.trace_device_validated(wl.trace)
-            ev_level = wl.trace.evidence_level
-            tr_src = wl.trace.trace_source
-            has_wins = bool(wl.trace.windows)
-        else:
-            assert cmeta is not None
-            is_valid = lm.trace_device_validated(cmeta)
-            ev_level = cmeta.evidence_level
-            tr_src = cmeta.trace_source
-            has_wins = bool(cmeta.windows)
         eff_class = lm.classify_trace_evidence(
-            ev_level,
-            trace_source=tr_src,
-            validated=is_valid,
+            source.evidence_level,
+            trace_source=source.trace_source,
+            validated=lm.trace_device_validated(source),
             prediction_falsified=(wl.workload_id in quarantine_set),
         )
-        if eff_class == "ordered" and has_wins:
+        if eff_class == "ordered" and source.windows:
             modeled_wls.append(wl)
         else:
             unknown_wls.append(wl)
@@ -3305,7 +3294,8 @@ def run_seeded_local_search(
             if is_affected or touches_shared:
                 moved_unknown.add(wl.workload_id)
 
-            if wl.trace is None:
+            source = wl.trace or compact_meta_by_id.get(wl.workload_id)
+            if source is None:
                 cand_evals[wl.workload_id] = lm.WorkloadEvaluation(
                     evidence_level="missing",
                     validated=False,
@@ -3313,15 +3303,15 @@ def run_seeded_local_search(
                     touches_shared_line=touches_shared,
                 )
             else:
-                is_valid = lm.trace_device_validated(wl.trace)
+                is_valid = lm.trace_device_validated(source)
                 cand_evals[wl.workload_id] = lm.WorkloadEvaluation(
-                    evidence_level=wl.trace.evidence_level,
-                    validated=is_valid and bool(wl.trace.windows),
-                    trace_source=wl.trace.trace_source,
+                    evidence_level=source.evidence_level,
+                    validated=is_valid and bool(source.windows),
+                    trace_source=source.trace_source,
                     prediction_falsified=(wl.workload_id in quarantine_set),
                     affected=is_affected,
                     touches_shared_line=touches_shared,
-                    unknowns=wl.trace.unknowns,
+                    unknowns=source.unknowns,
                 )
 
         locality_cost = int(

@@ -569,6 +569,27 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(result.ranking.unknown_workloads, ("w",))
         self.assertFalse(result.reference_candidate.layout.workload_evaluations["w"].validated)
 
+    def test_sampled_trace_path_preserves_evidence(self):
+        ref = ls.build_reference_zones(
+            {"hot": ["a"], "warm": [], "cold": []}, {"a": 32}, {"a": 32},
+        )
+        trace = make_trace("w", (lr.ByteRun("a", 0, 32),), anchor_us=59000,
+                           evidence_level="sampled", trace_source="host")
+        trace = replace(trace, unknowns=("lost_ticks",))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "w.json"
+            path.write_text(json.dumps(trace.to_dict()))
+            result = ls.run_seeded_local_search(
+                ref, [ls.SearchWorkload("w", "W", trace_path=path)],
+                model=lr.ModelRecord("lru", True, (10, 10), (10, 10), False),
+            )
+        ev = result.reference_candidate.layout.workload_evaluations["w"]
+        self.assertEqual(result.ranking.unknown_workloads, ("w",))
+        self.assertEqual(ev.evidence_level, trace.evidence_level)
+        self.assertEqual(ev.trace_source, trace.trace_source)
+        self.assertTrue(ev.validated)
+        self.assertEqual(ev.unknowns, trace.unknowns)
+
     def test_manifest_anchor_charges_lost_departure_in_reference_and_compact_replay(self):
         ref = ls.build_reference_zones(
             {"hot": ["a", "pad", 16320, "b", 16352, "c"], "warm": [], "cold": []},
