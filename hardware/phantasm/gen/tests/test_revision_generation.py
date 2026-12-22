@@ -21,6 +21,7 @@ import board  # noqa: E402
 import check  # noqa: E402
 import fab  # noqa: E402
 import pcb  # noqa: E402
+import pcb_emit  # noqa: E402
 import pcb_footprints  # noqa: E402
 import pcb_model  # noqa: E402
 import pcb_pack  # noqa: E402
@@ -306,10 +307,26 @@ class PrototypeContractTests(unittest.TestCase):
         mark, = [text for text in F(self.board, "gr_text") if text[1] == "TERM"]
         jumper = footprints_by_ref(self.board)["JP_TERM"]
         self.assertEqual(sexp.val(mark, "layer"), ["B.SilkS"])
-        self.assertEqual(sexp.val(mark, "at")[0], sexp.val(jumper, "at")[0])
+        self.assertEqual(sexp.val(mark, "at")[:2], sexp.val(jumper, "at")[:2])
         legacy = read(committed_board("1.2"))
         self.assertNotIn("TERM=CABLE ENDS", [text[1] for text in F(legacy, "gr_text")])
         self.assertNotIn("TERM", [text[1] for text in F(legacy, "gr_text")])
+
+    def test_jumper_legends_follow_moved_origins(self):
+        ctx = pcb.generation_context("1.3", unplaced=True)
+        fixed = {**ctx.layout.fixed, **ctx.layout.edge_placements}
+        labels = ("ID0", "ID1", "ID2", "SHLD", "TERM")
+        for i, label in enumerate(labels):
+            ref = f"JP_{label}"
+            fixed[ref] = (21 + i, 10 + i, fixed[ref][2])
+        placement = SimpleNamespace(note="", fixed=fixed, positions=fixed)
+        lines = pcb_emit.annotations(ctx, placement, F(self.board, "footprint"))
+        marks = [sexp.parse_one(line) for line in lines]
+        for label in labels:
+            with self.subTest(label=label):
+                mark, = [text for text in marks if text[1] == label]
+                self.assertEqual(sexp.val(mark, "layer"), ["B.SilkS"])
+                self.assertEqual(tuple(map(float, sexp.val(mark, "at")[:2])), fixed[f"JP_{label}"][:2])
 
     def test_usb_keepout_label_tracks_the_teensy(self):
         legacy = read(committed_board("1.2"))

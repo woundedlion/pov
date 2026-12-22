@@ -96,10 +96,10 @@ ROLE_LEGEND = (
 
 
 JUMPER_MARKS = (
-    ("ID0", "JP_ID0", 8.93, 0, "B.SilkS"),
-    ("ID1", "JP_ID1", 8.93, 0, "B.SilkS"),
-    ("ID2", "JP_ID2", 8.93, 0, "B.SilkS"),
-    ("SHLD", "JP_SHLD", 8.93, 0, "B.SilkS"),
+    ("ID0", "JP_ID0"),
+    ("ID1", "JP_ID1"),
+    ("ID2", "JP_ID2"),
+    ("SHLD", "JP_SHLD"),
 )
 
 
@@ -151,9 +151,9 @@ REVISION_LAYOUTS = {
             TEENSY_CUT_MARK,
             (BOARD_ID_LABEL, 14.8, 2.0),
             (silk_revision("1.3"), 31.0, 0.8),
-            ("TERM", 8.93, 0.8),
+            ("TERM", "JP_TERM", 0.8),
         ],
-        back_silk_x={BOARD_ID_LABEL: 20.0, "TERM": "JP_TERM"},
+        back_silk_x={BOARD_ID_LABEL: 20.0},
         sync_marks="ABGH",
         terminal_libids=TERMINAL_LIBIDS,
         terminal_by_ref={
@@ -190,8 +190,8 @@ def terminal_edge_distances(layout):
 def pin_silk_marks(ctx, fixed):
     """Resolve jumper and terminal-pin silkscreen labels."""
     layout = ctx.layout
-    silk_marks = [(label, fixed[x][0] if isinstance(x, str) else x, y, angle, layer)
-                  for label, x, y, angle, layer in layout.jumper_marks]
+    silk_marks = [(label, *fixed[ref][:2], 0, "B.SilkS")
+                  for label, ref in layout.jumper_marks]
     for ref, pin_marks in (("J1", "+-"), ("J2", "DGC"),
                            ("J3A", layout.sync_marks), ("J3B", layout.sync_marks)):
         x, y, rot = fixed[ref]

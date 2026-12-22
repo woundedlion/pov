@@ -125,11 +125,11 @@ def annotations(ctx, placement, foot_nodes):
     teensy_y_offset = teensy_y - layout.fixed["U_MCU"][1]
     for mark in layout.back_silk:
         text, y, size = mark
-        if mark in ROLE_LEGEND or mark == TEENSY_CUT_MARK:
-            y += teensy_y_offset
         text_x = layout.back_silk_x.get(text, legend_x)
-        if isinstance(text_x, str):
-            text_x = fixed[text_x][0]
+        if isinstance(y, str):
+            text_x, y, _ = fixed[y]
+        elif mark in ROLE_LEGEND or mark == TEENSY_CUT_MARK:
+            y += teensy_y_offset
         elif not unplaced and text == BOARD_ID_LABEL:
             text_x = min(text_x, legend_x - DRAFT_BOARD_ID_LEGEND_GAP_MM)
         lines.append(f'\t(gr_text {sexp.quote(text)} (at {fmt(text_x)} {fmt(y)} 0)'

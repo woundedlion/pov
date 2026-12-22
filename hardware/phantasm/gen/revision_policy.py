@@ -39,9 +39,9 @@ class RevisionLayout:
     fixed: dict[str, tuple[float, float, float]]
     local_routes: tuple
     ground_routes: tuple
-    jumper_marks: tuple
-    back_silk: list[tuple[str, float, float]]
-    back_silk_x: dict[str, float | str]
+    jumper_marks: tuple[tuple[str, str], ...]
+    back_silk: list[tuple[str, float | str, float]]
+    back_silk_x: dict[str, float]
     sync_marks: str
     terminal_libids: tuple[str, ...]
     terminal_by_ref: dict[str, str]
