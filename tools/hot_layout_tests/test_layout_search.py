@@ -1444,6 +1444,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         )
         s_rep = json.loads((search_dir / "search_report.json").read_text(encoding="utf-8"))
         self.assertEqual(s_rep["status"], "shortlisted")
+        self.assertIs(s_rep["preserve_baseline"], True)
         best = json.loads((search_dir / s_rep["shortlist_files"][0]).read_text())
         self.assertEqual(best["schema"], 2)
         trial = json.loads((search_dir / "trial_record.json").read_text())

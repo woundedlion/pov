@@ -488,7 +488,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         )
         self.assertEqual(exhausted.status, "unresolved")
         self.assertEqual(exhausted.decision, "unresolved_budget_exhausted")
-        self.assertTrue(exhausted.preserve_baseline)
         self.assertEqual(exhausted.shortlist, ())
 
         with tempfile.TemporaryDirectory() as tmp:

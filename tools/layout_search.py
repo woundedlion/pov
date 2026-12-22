@@ -2062,7 +2062,6 @@ class SearchResult:
 
     status: str
     decision: str
-    preserve_baseline: bool
     reference_candidate: EvaluatedSearchCandidate
     evaluated_candidates: tuple[EvaluatedSearchCandidate, ...]
     ranking: lm.RankingReport
@@ -3428,7 +3427,6 @@ def run_seeded_local_search(
         return SearchResult(
             status="insufficient_evidence",
             decision="retain_incumbent",
-            preserve_baseline=True,
             reference_candidate=ref_eval,
             evaluated_candidates=(),
             ranking=empty_ranking,
@@ -4379,19 +4377,15 @@ def run_seeded_local_search(
     ):
         status = "unresolved"
         decision = "unresolved_budget_exhausted"
-        preserve_baseline = True
     elif shortlist_list:
         status = "shortlisted"
         decision = "evaluate_shortlist_on_device"
-        preserve_baseline = True
     elif held_evals:
         status = "held_for_direct_measurement"
         decision = "measure_unknown_workloads_before_selection"
-        preserve_baseline = True
     else:
         status = "no_gain"
         decision = "retain_incumbent"
-        preserve_baseline = True
 
     best_recipe = shortlist_list[0].resolved.recipe if shortlist_list else {}
     top_intervals = tuple(best_recipe.get("intervals", ()))
@@ -4474,7 +4468,6 @@ def run_seeded_local_search(
     return SearchResult(
         status=status,
         decision=decision,
-        preserve_baseline=preserve_baseline,
         reference_candidate=ref_eval,
         evaluated_candidates=all_evaluated,
         ranking=final_ranking,

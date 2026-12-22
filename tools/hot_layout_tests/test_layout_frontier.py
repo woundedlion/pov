@@ -129,7 +129,6 @@ class RankTests(unittest.TestCase):
         )
         self.assertTrue(result.frontier["empty_tested_pool"])
         self.assertEqual(len(result.reference_candidate.layout.workload_evaluations["x"].assumption_peaks_us), 9)
-        self.assertTrue(result.preserve_baseline)
         self.assertFalse(result.shortlist)
 
     def test_search_separates_targeted_gains_from_untraced_margin(self):
