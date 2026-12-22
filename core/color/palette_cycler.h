@@ -425,6 +425,8 @@ public:
   /** @brief Captures a live generated cycle in an independently owned cycle.
    * @param source Generated cycle to copy. */
   HS_FLASH_MEMBER void copy_generated(const PaletteCycler &source) {
+    HS_CHECK(source.from_slot != nullptr && source.to_slot != nullptr,
+             "PaletteCycler copy needs a generated source");
     restore_generated(source.generated_clock(), *source.from_slot,
                       *source.to_slot);
   }

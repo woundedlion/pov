@@ -188,6 +188,14 @@ inline void init_admitted_generated_cycler(PaletteCycler &cycler) {
               .fade_frames = 4});
 }
 
+/** @brief A generated cycle rejects an uninitialized copy source. */
+inline void case_palette_cycler_copy_without_generated_source() {
+  PaletteCycler destination;
+  init_admitted_generated_cycler(destination);
+  const PaletteCycler source{};
+  destination.copy_generated(source);
+}
+
 /** @brief Restoring generated endpoints rejects incompatible policies. */
 inline void case_palette_cycler_restore_incompatible() {
   PaletteCycler cycler;

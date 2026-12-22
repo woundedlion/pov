@@ -582,6 +582,11 @@ inline const Case *all_cases(int &n) {
                "core/color/palette_cycler.h",
                "(from_slot != nullptr && to_slot != nullptr && morph != nullptr) "
                "PaletteCycler restore needs a generated cycle"},
+              {"palette_cycler_copy_without_generated_source",
+               case_palette_cycler_copy_without_generated_source,
+               "core/color/palette_cycler.h",
+               "(source.from_slot != nullptr && source.to_slot != nullptr) "
+               "PaletteCycler copy needs a generated source"},
               {"palette_cycler_restore_incompatible",
                case_palette_cycler_restore_incompatible,
                "core/color/palette_cycler.h",
