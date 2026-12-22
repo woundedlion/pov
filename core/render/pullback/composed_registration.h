@@ -338,28 +338,21 @@ protected:
     register_resource_kind<ResourceKind::VALUE>();
     register_resource_kind<ResourceKind::LENS>();
     register_resource_kind<ResourceKind::TWIST>();
+    auto &color = effect().params.template get<"color">();
     register_color_field<&ColorParams::palette_chroma>("Palette Chroma");
     register_color_field<&ColorParams::palette_cycle_speed>(
         "Palette Cycle Speed");
     effect().register_animated_param(
-        "Palette Mapping",
-        &effect().params.template get<"color">().palette_mapping,
-        PALETTE_MAPPING_OPTIONS, PALETTE_MAPPING_EXPORT_OPTIONS,
-        std::size(PALETTE_MAPPING_OPTIONS));
+        "Palette Mapping", &color.palette_mapping, PALETTE_MAPPING_OPTIONS,
+        PALETTE_MAPPING_EXPORT_OPTIONS, std::size(PALETTE_MAPPING_OPTIONS));
     set_parameter_stage(ParameterStage::COLORIZE);
     register_color_field<&ColorParams::mapping_frequency>("Mapping Frequency");
     register_color_field<&ColorParams::mapping_phase>("Mapping Phase");
     register_color_field<&ColorParams::mapping_gap>("Mapping Gap");
-    effect().register_animated_enum8_param(
-        "Mapping Gap Mode",
-        &effect().params.template get<"color">().mapping_gap_mode,
-        Color::GAP_MODE_IDS, std::size(Color::GAP_MODE_IDS));
-    set_parameter_stage(ParameterStage::COLORIZE);
-    effect().register_animated_enum8_param(
-        "Mapping Gap Profile",
-        &effect().params.template get<"color">().mapping_gap_profile,
-        Color::GAP_PROFILE_IDS, std::size(Color::GAP_PROFILE_IDS));
-    set_parameter_stage(ParameterStage::COLORIZE);
+    register_color_enum("Mapping Gap Mode", color.mapping_gap_mode,
+                        Color::GAP_MODE_IDS);
+    register_color_enum("Mapping Gap Profile", color.mapping_gap_profile,
+                        Color::GAP_PROFILE_IDS);
     register_color_field<&ColorParams::phase_oscillation_depth>(
         "Phase Oscillation Depth");
     register_color_field<&ColorParams::phase_oscillation_speed>(
@@ -369,37 +362,21 @@ protected:
     register_color_field<&ColorParams::opacity_low>("Opacity at Value 0");
     register_color_field<&ColorParams::opacity_high>("Opacity at Value 1");
     if constexpr (AUTHORED_PALETTE) {
-      auto &color = effect().params.template get<"color">();
-      effect().register_animated_enum8_param(
-          "Phase Motion", &color.phase_motion, Color::PHASE_MOTION_IDS,
-          std::size(Color::PHASE_MOTION_IDS));
-      set_parameter_stage(ParameterStage::COLORIZE);
-      effect().register_animated_enum8_param(
-          "Palette Mode", &color.palette_mode, Color::PALETTE_MODE_IDS,
-          std::size(Color::PALETTE_MODE_IDS));
-      set_parameter_stage(ParameterStage::COLORIZE);
-      effect().register_animated_enum8_param(
-          "Palette Type", &color.palette_type, AUTHORED_PALETTE_TYPE_IDS,
-          std::size(AUTHORED_PALETTE_TYPE_IDS));
-      set_parameter_stage(ParameterStage::COLORIZE);
-      effect().register_animated_enum8_param(
-          "Palette Harmony", &color.palette_harmony,
-          AUTHORED_PALETTE_HARMONY_IDS,
-          std::size(AUTHORED_PALETTE_HARMONY_IDS));
-      set_parameter_stage(ParameterStage::COLORIZE);
-      effect().register_animated_enum8_param(
-          "Palette Lightness Curve", &color.palette_lightness_curve,
-          AUTHORED_PALETTE_LIGHTNESS_CURVE_IDS,
-          std::size(AUTHORED_PALETTE_LIGHTNESS_CURVE_IDS));
-      set_parameter_stage(ParameterStage::COLORIZE);
-      effect().register_animated_enum8_param(
-          "Palette Name", &color.palette_name, AUTHORED_PALETTE_NAME_IDS,
-          std::size(AUTHORED_PALETTE_NAME_IDS));
-      set_parameter_stage(ParameterStage::COLORIZE);
-      effect().register_animated_enum8_param(
-          "Palette Name B", &color.palette_name_b, AUTHORED_PALETTE_NAME_IDS,
-          std::size(AUTHORED_PALETTE_NAME_IDS));
-      set_parameter_stage(ParameterStage::COLORIZE);
+      register_color_enum("Phase Motion", color.phase_motion,
+                          Color::PHASE_MOTION_IDS);
+      register_color_enum("Palette Mode", color.palette_mode,
+                          Color::PALETTE_MODE_IDS);
+      register_color_enum("Palette Type", color.palette_type,
+                          AUTHORED_PALETTE_TYPE_IDS);
+      register_color_enum("Palette Harmony", color.palette_harmony,
+                          AUTHORED_PALETTE_HARMONY_IDS);
+      register_color_enum("Palette Lightness Curve",
+                          color.palette_lightness_curve,
+                          AUTHORED_PALETTE_LIGHTNESS_CURVE_IDS);
+      register_color_enum("Palette Name", color.palette_name,
+                          AUTHORED_PALETTE_NAME_IDS);
+      register_color_enum("Palette Name B", color.palette_name_b,
+                          AUTHORED_PALETTE_NAME_IDS);
       effect().register_animated_param(
           "Brightness Envelope", &color.brightness_envelope,
           Color::BRIGHTNESS_ENVELOPE_IDS, nullptr,
@@ -484,6 +461,18 @@ private:
     static_assert(INDEX < ColorParams::FIELDS.size(),
                   "ColorParams member has no field descriptor");
     return ColorParams::FIELDS[INDEX];
+  }
+
+  /** @brief Registers an animated selection in the colorize stage.
+   * @param name Parameter name.
+   * @param member Live selection.
+   * @param ids Option identifiers in index order. */
+  HS_SIZE_FLASH_MEMBER void
+  register_color_enum(const char *name, uint8_t &member,
+                      std::span<const char *const> ids) {
+    effect().register_animated_enum8_param(name, &member, ids.data(),
+                                           ids.size());
+    set_parameter_stage(ParameterStage::COLORIZE);
   }
 
   /** @brief Registers a colour slider when its topology gate is live or the palette
