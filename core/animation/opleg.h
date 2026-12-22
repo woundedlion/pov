@@ -1083,13 +1083,6 @@ private:
   nearest_prev_face(const math::Vector &c, const PaletteHandoff &handoff);
 
   /**
-   * @brief Index of the point in @p points[0, n) nearest @p c by squared
-   * distance; the first wins a tie.
-   */
-  inline __attribute__((always_inline)) static size_t
-  nearest_point(const math::Vector &c, const math::Vector *points, size_t n);
-
-  /**
    * @brief Crossfade weight at fraction p of the leg (classic_blend's curve).
    */
   inline static float blend_weight(float p);

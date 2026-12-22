@@ -412,6 +412,28 @@ HS_FLASH_MEMBER inline void face_centroids_into(const PolyMesh &m,
   }
 }
 
+/**
+ * @brief Finds the nearest unit point by squared distance.
+ * @param c Unit query point.
+ * @param points Array of unit points.
+ * @param n Point count.
+ * @return First index at minimum distance, or zero for an empty array.
+ */
+inline __attribute__((always_inline)) size_t
+nearest_point(const math::Vector &c, const math::Vector *points, size_t n) {
+  size_t best = 0;
+  float best_d = 1e9f;
+  for (size_t j = 0; j < n; ++j) {
+    const math::Vector d = c - points[j];
+    const float dsq = math::dot(d, d);
+    if (dsq < best_d) {
+      best_d = dsq;
+      best = j;
+    }
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------------------
 // Shared topology helpers
 // ---------------------------------------------------------------------------

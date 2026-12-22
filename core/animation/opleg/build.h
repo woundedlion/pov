@@ -36,8 +36,8 @@ OpLeg::prepare_bridge(const PolyMesh &seed, Arena &arena) {
   for (size_t f = seed.face_counts.size(); f < prepared.topology.size(); ++f) {
     const int slot = MeshPaletteBank::slot_of(prepared.topology[f]);
     if (prepared.hosts[slot] == UINT16_MAX)
-      prepared.hosts[slot] = static_cast<uint16_t>(
-          nearest_point(centroids[f], previous, seed.face_counts.size()));
+      prepared.hosts[slot] = static_cast<uint16_t>(MeshOps::nearest_point(
+          centroids[f], previous, seed.face_counts.size()));
   }
   return prepared;
 }

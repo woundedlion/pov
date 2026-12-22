@@ -79,22 +79,8 @@ OpLeg::face_centroids(const PolyMesh &m, Arena &arena) {
 
 inline HS_FLASH_MEMBER size_t
 OpLeg::nearest_prev_face(const math::Vector &c, const PaletteHandoff &handoff) {
-  return nearest_point(c, handoff.prev_face_centroid, handoff.prev_faces);
-}
-
-inline __attribute__((always_inline)) size_t OpLeg::nearest_point(
-    const math::Vector &c, const math::Vector *points, size_t n) {
-  size_t best = 0;
-  float best_d = 1e9f;
-  for (size_t j = 0; j < n; ++j) {
-    const math::Vector d = c - points[j];
-    const float dsq = math::dot(d, d);
-    if (dsq < best_d) {
-      best_d = dsq;
-      best = j;
-    }
-  }
-  return best;
+  return MeshOps::nearest_point(c, handoff.prev_face_centroid,
+                                handoff.prev_faces);
 }
 
 inline float OpLeg::blend_weight(float p) {
@@ -142,7 +128,7 @@ OpLeg::resolve_target_topology(Transients &tr, const PolyMesh &arrival,
       continue;
     }
     const size_t host =
-        nearest_point(arrival_centroid[f], arrival_centroid, landed);
+        MeshOps::nearest_point(arrival_centroid[f], arrival_centroid, landed);
     tr.target_topo.push_back(bookend.topology[host]);
   }
   return tr.target_topo.data();

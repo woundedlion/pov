@@ -649,16 +649,8 @@ private:
                                                       open_mesh.face_offsets[f],
                                                       open_mesh.face_counts[f])
                                  .normalized();
-      size_t best = 0;
-      float best_d = 1e9f;
-      for (size_t j = 0; j < node_faces; ++j) {
-        const math::Vector d = c - node_face_centroid[j];
-        const float dsq = math::dot(d, d);
-        if (dsq < best_d) {
-          best_d = dsq;
-          best = j;
-        }
-      }
+      const size_t best =
+          MeshOps::nearest_point(c, node_face_centroid, node_faces);
       host_face_palette[f] = node_face_palette[best];
       // Rosettes sharing a host share a class; the first one represents them.
       if (star_rim_palette[best] == NO_RIM)
