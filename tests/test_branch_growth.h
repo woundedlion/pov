@@ -166,6 +166,32 @@ inline void test_planned_fork_overflow_count() {
   HS_EXPECT_GT(owned.sim->stats().dropped_forks, 255u);
 }
 
+/** @brief The live tip limit counts skipped splits and clipped children. */
+inline void test_apical_tip_limit_drops() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.root_layout = BranchRootLayout::SCATTER;
+  p.seeds = 2;
+  p.max_active_tips = 2;
+  p.branches = 3;
+  p.max_depth = 2;
+  p.fork_depth = 0;
+  p.noise_type = BranchNoiseType::NONE;
+  sim.regrow(p);
+  HS_EXPECT_EQ(sim.stats().growing_chains, 2u);
+  HS_EXPECT_EQ(sim.stats().dropped_spawns, 0u);
+
+  p.max_active_tips = 1;
+  sim.set_params(p);
+  for (int frame = 0; frame < 64 && sim.stats().max_generation == 0u; ++frame)
+    sim.advance(1.0f);
+  HS_EXPECT_EQ(sim.stats().max_generation, 1u);
+  HS_EXPECT_EQ(sim.stats().growing_chains, 1u);
+  HS_EXPECT_EQ(sim.stats().dropped_spawns, 3u);
+}
+
 /** @brief Steered side-shoots honor the live tip limit. */
 inline void test_steered_side_shoots_honor_tip_limit() {
   OwnedSim<TestSim> owned;
@@ -2068,6 +2094,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_planned_spawn_requires_event_slot);
   HS_RUN(test_late_chain_end_preserves_recycled_block);
   HS_RUN(test_planned_fork_overflow_count);
+  HS_RUN(test_apical_tip_limit_drops);
   HS_RUN(test_steered_side_shoots_honor_tip_limit);
   HS_RUN(test_steered_side_shoots_reach_frame_end);
   HS_RUN(test_octahedral_round_trip);

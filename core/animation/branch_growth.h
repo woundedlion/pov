@@ -2556,19 +2556,18 @@ private:
         finished.block_slot = 0xFFFFu;
       }
 
-      // End precedes start: room is checked AFTER removing finished tip.
-      const uint16_t room = growing_chain_count < params.max_active_tips
-                                ? static_cast<uint16_t>(params.max_active_tips -
-                                                        growing_chain_count)
-                                : 0u;
-      if (room > 0u) {
-        if (finished.can_apical_split() &&
-            finished.generation + 1u < params.max_depth) {
-          split_tip(finished, room, ev.time_q8);
-        } else if (params.growth_mode == BranchGrowthMode::RELAY &&
-                   finished.is_relay_leader()) {
-          create_relay_graft(finished, ev.time_q8);
-        }
+      const bool split = finished.can_apical_split() &&
+                         finished.generation + 1u < params.max_depth;
+      if (!split && !(params.growth_mode == BranchGrowthMode::RELAY &&
+                      finished.is_relay_leader()))
+        break;
+      if (growing_chain_count >= params.max_active_tips) {
+        ++stats_data.dropped_spawns;
+      } else if (split) {
+        split_tip(finished, params.max_active_tips - growing_chain_count,
+                  ev.time_q8);
+      } else {
+        create_relay_graft(finished, ev.time_q8);
       }
       break;
     }
@@ -2691,9 +2690,9 @@ private:
 
   HS_FLASH_MEMBER void split_tip(const BranchTip &parent, uint16_t room,
                                  uint32_t split_q8) {
-    const uint8_t count = static_cast<uint8_t>(
-        room < params.branches ? room
-                               : (params.branches < 1u ? 1u : params.branches));
+    const uint8_t count =
+        static_cast<uint8_t>(std::min<uint16_t>(room, params.branches));
+    stats_data.dropped_spawns += params.branches - count;
     float local_mod = 0.0f;
     if (params.steering_mode == BranchSteeringMode::MODULATED) {
       local_mod = noise.sample_scalar(parent.pos, params.noise_scale,
