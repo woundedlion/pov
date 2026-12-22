@@ -1850,7 +1850,11 @@ test('Knotwork reads curve registers under a stationary or drifting palette', as
   assert.equal(baroque['colorize.phase-motion'], 'continuous');
   assert.equal(baroque['colorize.palette-name'], 'lavender-lake');
   assert.equal(baroque['colorize.phase-oscillation-speed'], Math.fround(0.0071345028));
-  assert.equal(baroque['colorize.mapping-frequency'], Math.fround(5.8908653));
+  for (const { preset_id, values } of bank.presets) {
+    if (!['progress', 'segment'].includes(values['coordinate.read'])) continue;
+    const frequency = values['colorize.mapping-frequency'];
+    assert.ok(Number.isInteger(frequency) && frequency >= 1, preset_id);
+  }
   const transitions = [
     [12, 'COLLAPSE', 'EASE_IN_OUT_SIN'],
     [80, 'CRUMBLE', 'LINEAR'],

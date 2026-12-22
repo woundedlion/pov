@@ -63,7 +63,7 @@ public:
   /// SHA-256 hex of the shader document's parameter descriptor.
   static constexpr std::string_view DESCRIPTOR_DIGEST = "74c67ff94f6e7f85f43e1f14cd9d19bcfe11d9763818144aa78d3e6121190890";
   /// SHA-256 hex of the shader document's preset bank.
-  static constexpr std::string_view PRESET_BANK_DIGEST = "e7d2fca82f52c1a9d8be15b78414c4cc13aa3a0c7cb456a474726bd405b04920";
+  static constexpr std::string_view PRESET_BANK_DIGEST = "18b29df5c126490c3c07b837e445ac21d764f9452e35a687a43eedfdbe3a2092";
   /// Preset identities, indexed by preset number.
   static constexpr std::array<std::string_view, 11> PRESET_IDS{
       "icosa-gothic",
@@ -234,7 +234,7 @@ public:
       segue = Segue::Preset::Crumble{80, 0.65f};
     }
     if (index == 5) {
-      value.template get<"color">().mapping_frequency = 5.8908653f;
+      value.template get<"color">().mapping_frequency = 6.0f;
       value.template get<"color">().mapping_phase = 0.15204678f;
       value.template get<"color">().palette_name = 14;
       value.template get<"color">().phase_motion = 2;
