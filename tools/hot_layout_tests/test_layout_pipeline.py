@@ -574,7 +574,8 @@ class LayoutPipelineTests(unittest.TestCase):
         cfg = self._full_config(self.tmp / "opt" / "failed_relinks")
         hooks, counts = self._build_hooks()
         relink = hooks.relink_fn
-        hooks.relink_fn = lambda *args: replace(relink(*args), hot_layout_passed=False)
+        failure = "PlatformIO exited with code 2. See relink.log"
+        hooks.relink_fn = lambda *args: replace(relink(*args), hot_layout_passed=False, failure_note=failure)
         outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(counts["measure_total"], 0)
         recommendation = json.loads(outcome.recommendation_path.read_bytes())
@@ -585,6 +586,7 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn(f"0/{total} verified, {total} relinked", lp.format_status_table(checkpoint, cfg.state_dir))
         for reasons in recommendation["relink_reasons"].values():
             self.assertIn("finalist failed hot-layout gate", reasons)
+            self.assertIn(failure, reasons)
 
     def test_no_gain_target_skips_finalist_measurement(self) -> None:
         hooks, counts = self._build_hooks()
@@ -1703,6 +1705,8 @@ class LayoutPipelineTests(unittest.TestCase):
                 fake_repo,
             )
         self.assertFalse(bad.hot_layout_passed)
+        self.assertIn("exit code 1", bad.failure_note)
+        self.assertIn(str(state_dir / "relinks" / "cand-fail" / "relink.log"), bad.failure_note)
 
     @mock.patch.dict("os.environ", HS_UPLOAD_BACKEND="vendor")
     def test_default_measure_workload_pins_candidate_image_and_port(self) -> None:

@@ -222,6 +222,7 @@ class RelinkArtifact:
     hot_layout_passed: bool = True
     memory_gates_passed: bool = True
     numerical_gates_passed: bool = True
+    failure_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -937,7 +938,8 @@ def _default_relink_finalist(
         text=True,
     )
     build_log_text = (proc.stdout or "") + "\n" + (proc.stderr or "")
-    (relink_dir / "relink.log").write_text(build_log_text, encoding="utf-8")
+    relink_log = relink_dir / "relink.log"
+    relink_log.write_text(build_log_text, encoding="utf-8")
     if proc.returncode != 0:
         return RelinkArtifact(
             finalist_image=build_audit.image_record,
@@ -946,6 +948,7 @@ def _default_relink_finalist(
             hot_layout_passed=False,
             memory_gates_passed=False,
             numerical_gates_passed=True,
+            failure_note=f"PlatformIO relink failed with exit code {proc.returncode}. See {relink_log}",
         )
 
     # Locate linked outputs in isolated build dir (PlatformIO writes under `<build_dir>/phantasm`).
@@ -3098,12 +3101,15 @@ def _run_pipeline_pass(
                 trace_cache_dir=cache.root / "compact_traces",
                 objective=config.objective,
             )
+            reasons = list(ver.reasons)
+            if art.failure_note:
+                reasons.append(art.failure_note)
             relinked_map[cand_id] = {
                 "completed": True,
                 "relink_key": rkey,
                 "passed": ver.passed,
                 "recomputed_floors": {wid: asdict(floor) for wid, floor in ver.recomputed_floors.items()},
-                "reasons": list(ver.reasons),
+                "reasons": reasons,
                 "finalist_hex_sha256": art.finalist_image.hex_sha256,
                 "shortlist_finalist": (
                     _serialize_finalist(ver.shortlist_finalist)
