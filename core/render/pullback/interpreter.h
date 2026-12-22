@@ -842,6 +842,8 @@ public:
    *  @param ctx Frame context. */
   void prepare(const FrameContext &ctx) {
     intervals_prepared = false;
+    column_endpoint_mask = 0;
+    column_begin = 0;
     set_prepared_source_progress(1.0f);
     Side &side = sides[active];
     const std::span<const ChainOp> ops(side.ops, side.count);

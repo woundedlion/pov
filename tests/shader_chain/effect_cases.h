@@ -51,6 +51,36 @@ inline void test_shader_chain_late_fragment_cache_binding() {
   HS_EXPECT_EQ(previous, metrics());
 }
 
+/** @brief A full frame restores the paired palette after a split color suffix. */
+inline void test_shader_chain_full_frame_palette_binding() {
+  namespace Op = In::Op;
+  const auto temporal = std::make_unique<TemporalBlocks>();
+  const auto fixture = std::make_unique<ProgramFixture>();
+  auto &program = fixture->program;
+  const In::ChainEntryRequest CHAIN[] = {
+      {"sample", Op::SampleSphericalKnotwork::ID},
+      {"coordinate", Op::TransferFragmentCoordinate::ID},
+      {"colorize", Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  if (!expect_compiled(program.compile(CHAIN)))
+    return;
+  program.bind_temporal_storage(temporal->history, temporal->column);
+  const auto ctx = shared_resources().context();
+  const auto palette = [&] {
+    return In::fragment_binding(program.prepared_block(0)).palette;
+  };
+  program.prepare(ctx);
+  HS_EXPECT_NE(palette(), nullptr);
+  program.capture_history();
+  param_as<Op::ColorizeGeneratedPaletteV4::Params>(program, 2).palette_mode =
+      static_cast<uint8_t>(Op::PaletteMode::COMPLEMENTARY);
+  program.prepare(ctx);
+  program.prepare_column(ctx, ctx, 0.5f);
+  HS_EXPECT_EQ(palette(), nullptr);
+  program.prepare(ctx);
+  HS_EXPECT_NE(palette(), nullptr);
+}
+
 /** @brief Unpaired Knotwork holds its solid until the column interval ends. */
 inline void test_shader_chain_knotwork_solid_snap() {
   using Source = In::Op::SampleSphericalKnotwork;
