@@ -550,8 +550,9 @@ capture_position(const MotionPlan &plan, const ModelPath &path,
  * @tparam W Display width.
  * @tparam H Display height.
  * @tparam Pool Ripple pool exposing active_count() and active_params().
- * @tparam ScanFn Callable () scanning the mesh into the canvas's open window.
- * @param canvas Canvas with column-time state when the plan is active.
+ * @tparam ScanFn Callable () scanning one pass of deform_mesh().
+ * @param canvas Canvas with column-time state and no open render-x window
+ *        when the plan is active.
  * @param mesh Endpoint mesh, overwritten by the captured vertices.
  * @param plan Frame's ripple cache and motion selection.
  * @param path Model-space vertex path; may be null when the plan is inactive.

@@ -473,6 +473,29 @@ struct MovingTriangle {
   Scan::ModelPath path() const { return {mesh.vertices.data(), previous}; }
 };
 
+/** @brief Active deformation rejects an open render-x window. */
+inline void case_scan_deformation_in_window() {
+  MovingTriangle triangle;
+  math::Orientation<> orientation;
+  auto basis = Scan::prepare_column_basis<MovingTriangle::W, MovingTriangle::H>(
+      triangle.frame, orientation, true);
+  Scan::ColumnBasisScope scope(triangle.canvas, basis);
+  const uint16_t COLUMNS[2] = {Scan::HELD_FACE_COLUMN, 0};
+  const uint8_t MOVING[3] = {};
+  const auto deform = [&](bool active) {
+    Scan::deform_mesh<MovingTriangle::W, MovingTriangle::H>(
+        triangle.canvas, triangle.mesh,
+        Scan::VertexCapture{active, COLUMNS, MOVING, nullptr, 0.0f},
+        triangle.frame,
+        [&](size_t i, float) { return triangle.mesh.vertices[i]; }, [] {});
+  };
+  deform(true);
+  TimeWindowScope window(triangle.canvas, 0, MovingTriangle::W / 4);
+  deform(false);
+  death_admitted();
+  deform(true);
+}
+
 /** @brief Moving mesh planning rejects an absent column azimuth table. */
 inline void case_scan_motion_without_azimuth() {
   MovingTriangle triangle;

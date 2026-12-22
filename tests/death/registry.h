@@ -2366,6 +2366,11 @@ inline const Case *all_cases(int &n) {
                "(canvas.column_basis()->azimuth) mesh deformation needs column "
                "azimuth state",
                false, ADMITTED_MARKER},
+              {"scan_deformation_in_window", case_scan_deformation_in_window,
+               "core/render/scan/mesh_capture.h",
+               "(!canvas.time_window().active) mesh deformation opens its own "
+               "render-x windows",
+               false, ADMITTED_MARKER},
               {"scan_motion_without_azimuth", case_scan_motion_without_azimuth,
                "core/render/scan/mesh_motion.h",
                "(canvas.column_basis() && canvas.column_basis()->azimuth) mesh motion "

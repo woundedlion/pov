@@ -869,8 +869,10 @@ struct VertexCapture {
  * @tparam W Display width.
  * @tparam H Display height.
  * @tparam VertexFn Callable (size_t i, float u) evaluating an endpoint-space vertex.
- * @tparam ScanFn Callable () scanning the mesh into the canvas's open window.
- * @param canvas Canvas with column-time state when deformation is active.
+ * @tparam ScanFn Callable () scanning one pass. Active deformation opens
+ *        each pass's window as needed.
+ * @param canvas Canvas with column-time state and no open render-x window
+ *        when deformation is active.
  * @param mesh Endpoint mesh, overwritten by the captured vertices.
  * @param capture Per-frame vertex selection and motion bounds.
  * @param scratch Arena for face selection and vertex placement tables.
@@ -902,6 +904,8 @@ deform_mesh(Canvas &canvas, MeshState &mesh, const VertexCapture &capture,
     callbacks.draw(callbacks.scan_context);
     return;
   }
+  HS_CHECK(!canvas.time_window().active,
+           "mesh deformation opens its own render-x windows");
   HS_CHECK(canvas.column_basis(),
            "mesh deformation needs the frame's column-time state installed");
   HS_CHECK(canvas.column_basis()->azimuth,
