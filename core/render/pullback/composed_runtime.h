@@ -529,9 +529,8 @@ public:
    * @tparam ALLOW_STACK Whether the modulation stack is permitted.
    * @param frame Prepared effect frame.
    * @return Factory mapping a visible column to its bound shader. */
-  template <bool ALLOW_STACK = true, typename Rows>
-  static HS_HOT_INLINE auto bind_column_shaders(const Frame &frame,
-                                                const Rows &) {
+  template <bool ALLOW_STACK = true>
+  static HS_HOT_INLINE auto bind_column_shaders(const Frame &frame) {
     if constexpr (ALLOW_STACK && stacked_columns() &&
                   !requires { Derived::prepare_column_shader(frame, 0); })
       return [&frame,
@@ -596,8 +595,7 @@ public:
                   std::is_same_v<Rows, Scan::CrumbleRows<W, H>> ||
                   std::is_same_v<Rows, Scan::MeltRows<W, H>>) {
       Scan::Shader::draw_columns<W, H>(
-          canvas, bind_column_shaders<SpecT::FIXED_COLUMN_STACK>(frame, rows),
-          rows);
+          canvas, bind_column_shaders<SpecT::FIXED_COLUMN_STACK>(frame), rows);
     } else {
       Scan::Shader::draw_cached<W, H, 1>(canvas,
                                          [&frame](const math::Vector &view) {
@@ -1062,9 +1060,7 @@ private:
                 else
                   return Frame(sampler, fraction);
               },
-              [&](const Frame &frame) {
-                return bind_column_shaders(frame, rows);
-              },
+              [](const Frame &frame) { return bind_column_shaders(frame); },
               rows);
         return;
       }
