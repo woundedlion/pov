@@ -1,27 +1,5 @@
 cmake_minimum_required(VERSION 3.29)
 
-macro(configure_mirror kind)
-  if("${kind}" STREQUAL "screenshots")
-    set(HS_MIRROR_KIND screenshots)
-    set(HS_MIRROR_ENGINE_MARKER ../../CMakeLists.txt)
-    set(HS_MIRROR_SUBDIRECTORY docs/screenshots)
-    set(HS_MIRROR_GLOB GLOB_RECURSE)
-    set(HS_MIRROR_PATTERNS *.png)
-    set(HS_MIRROR_EXCLUDE )
-  else()
-    set(HS_MIRROR_KIND patterns)
-    set(HS_MIRROR_ENGINE_MARKER ../CMakeLists.txt)
-    set(HS_MIRROR_SUBDIRECTORY generated/shader/patterns)
-    set(HS_MIRROR_GLOB GLOB)
-    set(HS_MIRROR_PATTERNS *.shader.json catalog.json)
-    set(HS_MIRROR_EXCLUDE example.shader.json)
-  endif()
-  set(_mirror_options)
-  foreach(_setting IN ITEMS KIND ENGINE_MARKER SUBDIRECTORY GLOB EXCLUDE)
-    list(APPEND _mirror_options "-DHS_MIRROR_${_setting}=${HS_MIRROR_${_setting}}")
-  endforeach()
-endmacro()
-
 if(NOT TEST_ROOT MATCHES "mirrored_prune_fixture$")
   message(FATAL_ERROR "Unsafe or missing TEST_ROOT: ${TEST_ROOT}")
 endif()
@@ -45,7 +23,7 @@ file(WRITE "${_daydream}/docs/screenshots/notes.txt" "unrelated")
 
 set(HS_MIRROR_SOURCE "${_source}")
 set(HS_DAYDREAM_DIR "${_daydream}")
-configure_mirror(screenshots)
+set(HS_MIRROR_KIND screenshots)
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/prune_mirrored.cmake")
 
 foreach(_kept IN ITEMS
@@ -80,7 +58,7 @@ file(WRITE "${_patterns}/catalog.json" "stale catalog")
 file(WRITE "${_patterns}/notes.json" "unrelated")
 set(HS_MIRROR_SOURCE "${_source}")
 set(HS_DAYDREAM_DIR "${_daydream}")
-configure_mirror(patterns)
+set(HS_MIRROR_KIND patterns)
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/prune_mirrored.cmake")
 if(EXISTS "${_patterns}/example.shader.json" OR
    EXISTS "${_patterns}/stale.shader.json" OR
@@ -93,8 +71,16 @@ if(NOT EXISTS "${_patterns}/keep.shader.json" OR
   message(FATAL_ERROR "Prune removed retained pattern files")
 endif()
 
+execute_process(COMMAND "${CMAKE_COMMAND}"
+  "-DHS_MIRROR_SOURCE=${_source}" "-DHS_DAYDREAM_DIR=${_daydream}"
+  -DHS_MIRROR_KIND=invalid
+  -P "${CMAKE_CURRENT_LIST_DIR}/../cmake/prune_mirrored.cmake"
+  RESULT_VARIABLE _kind_result OUTPUT_QUIET ERROR_VARIABLE _kind_error)
+if(_kind_result EQUAL 0 OR NOT _kind_error MATCHES "Invalid mirror kind")
+  message(FATAL_ERROR "Prune accepted an unknown mirror kind")
+endif()
+
 foreach(_kind IN ITEMS screenshots patterns)
-  configure_mirror("${_kind}")
   if(_kind STREQUAL "screenshots")
     set(_empty "${TEST_ROOT}/engine/docs/empty")
     set(_retained "${_daydream}/docs/screenshots/keep.png")
@@ -113,7 +99,7 @@ foreach(_kind IN ITEMS screenshots patterns)
   file(WRITE "${_invalid_file}" "must survive")
   execute_process(COMMAND "${CMAKE_COMMAND}"
     "-DHS_MIRROR_SOURCE=${_valid_source}" "-DHS_DAYDREAM_DIR=${_not_daydream}"
-    ${_mirror_options} "-DHS_MIRROR_PATTERNS=${HS_MIRROR_PATTERNS}"
+    "-DHS_MIRROR_KIND=${_kind}"
     -P "${CMAKE_CURRENT_LIST_DIR}/../cmake/prune_mirrored.cmake"
     RESULT_VARIABLE _invalid_result OUTPUT_QUIET ERROR_VARIABLE _invalid_error)
   if(_invalid_result EQUAL 0 OR NOT _invalid_error MATCHES "destination is not a daydream checkout" OR NOT EXISTS "${_invalid_file}")
@@ -123,7 +109,7 @@ foreach(_kind IN ITEMS screenshots patterns)
   file(MAKE_DIRECTORY "${_not_engine}")
   execute_process(COMMAND "${CMAKE_COMMAND}"
     "-DHS_MIRROR_SOURCE=${_not_engine}" "-DHS_DAYDREAM_DIR=${_daydream}"
-    ${_mirror_options} "-DHS_MIRROR_PATTERNS=${HS_MIRROR_PATTERNS}"
+    "-DHS_MIRROR_KIND=${_kind}"
     -P "${CMAKE_CURRENT_LIST_DIR}/../cmake/prune_mirrored.cmake"
     RESULT_VARIABLE _source_result OUTPUT_QUIET ERROR_VARIABLE _source_error)
   if(_source_result EQUAL 0 OR NOT _source_error MATCHES "Mirror source is not an engine checkout" OR NOT EXISTS "${_retained}")
@@ -132,7 +118,7 @@ foreach(_kind IN ITEMS screenshots patterns)
   file(MAKE_DIRECTORY "${_empty}")
   execute_process(COMMAND "${CMAKE_COMMAND}"
     "-DHS_MIRROR_SOURCE=${_empty}" "-DHS_DAYDREAM_DIR=${_daydream}"
-    ${_mirror_options} "-DHS_MIRROR_PATTERNS=${HS_MIRROR_PATTERNS}"
+    "-DHS_MIRROR_KIND=${_kind}"
     -P "${CMAKE_CURRENT_LIST_DIR}/../cmake/prune_mirrored.cmake"
     RESULT_VARIABLE _empty_result OUTPUT_QUIET ERROR_VARIABLE _empty_error)
   if(_empty_result EQUAL 0 OR NOT _empty_error MATCHES "Mirror source contains no ${_kind}" OR NOT EXISTS "${_retained}")

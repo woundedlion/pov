@@ -1,7 +1,21 @@
 # Prune obsolete engine-owned files from a validated simulator mirror.
-# Required: HS_MIRROR_SOURCE, HS_DAYDREAM_DIR, HS_MIRROR_KIND,
-# HS_MIRROR_ENGINE_MARKER, HS_MIRROR_SUBDIRECTORY, HS_MIRROR_GLOB (GLOB or
-# GLOB_RECURSE), HS_MIRROR_PATTERNS. HS_MIRROR_EXCLUDE names an optional source.
+# Required inputs are HS_MIRROR_SOURCE, HS_DAYDREAM_DIR and HS_MIRROR_KIND.
+
+if(HS_MIRROR_KIND STREQUAL "patterns")
+  set(HS_MIRROR_ENGINE_MARKER ../CMakeLists.txt)
+  set(HS_MIRROR_SUBDIRECTORY generated/shader/patterns)
+  set(HS_MIRROR_GLOB GLOB)
+  set(HS_MIRROR_PATTERNS *.shader.json catalog.json)
+  set(HS_MIRROR_EXCLUDE example.shader.json)
+elseif(HS_MIRROR_KIND STREQUAL "screenshots")
+  set(HS_MIRROR_ENGINE_MARKER ../../CMakeLists.txt)
+  set(HS_MIRROR_SUBDIRECTORY docs/screenshots)
+  set(HS_MIRROR_GLOB GLOB_RECURSE)
+  set(HS_MIRROR_PATTERNS *.png)
+  set(HS_MIRROR_EXCLUDE "")
+else()
+  message(FATAL_ERROR "Invalid mirror kind: ${HS_MIRROR_KIND}")
+endif()
 
 if(NOT IS_DIRECTORY "${HS_MIRROR_SOURCE}")
   message(FATAL_ERROR "Mirror source is not a directory: ${HS_MIRROR_SOURCE}")
