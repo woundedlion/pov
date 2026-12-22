@@ -138,7 +138,8 @@ def run_drc(pcb_path):
             sys.stderr.write((r.stderr or b"").decode(errors="replace"))
             return no_drc(DRC_FAILED)
         violations, unconnected_items = fab_gates.read_drc_report(rpt)
-    except (subprocess.SubprocessError, OSError, fab_gates.DesignRuleError):
+    except (subprocess.SubprocessError, OSError, fab_gates.DesignRuleError) as error:
+        print(f"{pcb_path}: {error}", file=sys.stderr)
         return no_drc(DRC_FAILED)
     finally:
         try:

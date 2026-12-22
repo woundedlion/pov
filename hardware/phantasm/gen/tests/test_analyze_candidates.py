@@ -622,12 +622,15 @@ class RunDrcReportTests(unittest.TestCase):
                                                       encoding="utf-8")
             return subprocess.CompletedProcess(cmd, 0)
 
+        return self.run_drc_with(write_report)
+
+    def run_drc_with(self, side_effect):
         with mock.patch.object(analyze_candidates, "resolve_kicad_cli",
                                return_value="kicad-cli"), \
                 mock.patch.object(analyze_candidates.fab_gates, "validate_project_rules"), \
                 mock.patch.object(analyze_candidates.fab_gates, "validate_zone_geometry"), \
                 mock.patch.object(analyze_candidates.subprocess, "run",
-                                  side_effect=write_report) as run:
+                                  side_effect=side_effect) as run:
             result = analyze_candidates.run_drc("board.kicad_pcb")
         self.assertIn("json", run.call_args.args[0])
         self.assertIn("--refill-zones", run.call_args.args[0])
@@ -696,8 +699,18 @@ class RunDrcReportTests(unittest.TestCase):
         self.assertEqual((report["errors"], report["unconnected"]), (0, 0))
 
     def test_report_without_sections_fails_rather_than_reading_clean(self):
-        self.assertEqual(self.run_drc(json.dumps({"violations": []}))["status"],
-                         analyze_candidates.DRC_FAILED)
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            report = self.run_drc(json.dumps({"violations": []}))
+        self.assertEqual(report["status"], analyze_candidates.DRC_FAILED)
+        self.assertIn("board.kicad_pcb: DRC report has no violations/unconnected_items sections",
+                      errors.getvalue())
+
+    def test_timeout_reports_board_and_reason(self):
+        timeout = subprocess.TimeoutExpired(["kicad-cli"], 120)
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            report = self.run_drc_with(timeout)
+        self.assertEqual(report["status"], analyze_candidates.DRC_FAILED)
+        self.assertIn(f"board.kicad_pcb: {timeout}", errors.getvalue())
 
     def test_drc_refills_empty_pours_without_saving_the_board(self):
         if analyze_candidates.resolve_kicad_cli() is None:
