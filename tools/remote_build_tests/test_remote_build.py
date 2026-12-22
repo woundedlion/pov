@@ -1,5 +1,7 @@
 """Validate the remote controller and its engine archive path checks."""
 
+import hashlib
+import json
 from pathlib import Path
 import shutil
 import stat
@@ -15,7 +17,7 @@ from git_test_env import require_tool
 CONTROLLER = Path(__file__).resolve().parents[1] / "remote_build.ps1"
 
 HARNESS = """
-param([string] $Controller, [string] $Bundle)
+param([string] $Controller, [string] $Bundle, [switch] $Status)
 $ErrorActionPreference = 'Stop'
 $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile(
@@ -23,13 +25,32 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile(
 if ($parseErrors) { throw ($parseErrors -join [Environment]::NewLine) }
 if (!$Bundle) { exit 0 }
 
-foreach ($name in @('New-Directory', 'Expand-Engine')) {
-    $definition = $ast.Find({
-        param($node)
-        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
-    }, $false)
-    if (!$definition) { throw "Function $name is missing" }
-    . ([scriptblock]::Create($definition.Extent.Text))
+foreach ($statement in $ast.EndBlock.Statements) {
+    if ($statement -is [System.Management.Automation.Language.FunctionDefinitionAst]) {
+        . ([scriptblock]::Create($statement.Extent.Text))
+    }
+}
+if ($Status) {
+    $Action = 'status'
+    $failureCode = 1
+    $state = $Bundle
+    function Get-Tree { return @{} }
+    function Get-Pair { return @{slot = 'gram-0123456789abcdef0123'} }
+    function Invoke-Logged { throw 'Unexpected external command' }
+    function Get-SftpFile($Record, $Path, [switch] $Quiet) {
+        $source = Join-Path $state $Path
+        if (!(Test-Path -LiteralPath $source)) { return $false }
+        if ($Path -eq 'engine.zip') {
+            Copy-Item (Join-Path $runDirectory 'request.json') (Join-Path $state 'staging.json') -Force
+        }
+        Copy-Item $source (Join-Path $runDirectory "$Path.part") -Force
+        return $true
+    }
+    $main = $ast.EndBlock.Statements | Where-Object {
+        $_ -is [System.Management.Automation.Language.TryStatementAst]
+    }
+    . ([scriptblock]::Create($main.Extent.Text))
+    exit 0
 }
 Expand-Engine $Bundle
 """
@@ -61,6 +82,53 @@ class RemoteBuildTests(unittest.TestCase):
     def test_controller_parses(self):
         result = self.run_harness()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_status_retries_failed_zip_verification_before_passing_build(self):
+        slot = "gram-0123456789abcdef0123"
+        run_id = "a" * 32
+        directory = self.root / "slots" / slot / run_id
+        directory.mkdir(parents=True)
+        (directory.parent / "latest").write_text(run_id, encoding="utf-8")
+        request = directory / "request.json"
+        request.write_text(json.dumps({
+            "slot": slot, "id": run_id, "workerRunId": run_id, "job": "build",
+            "state": "remote-unknown", "remoteStartedAt": "2026-12-01T00:00:00Z",
+            "exitCodes": {}, "finishedAt": None, "packageStagedAt": None,
+            "hs": "b" * 40, "dd": "c" * 40,
+        }), encoding="utf-8")
+        archive = self.root / "engine.zip"
+        good = b"verified bundle"
+        (self.root / "result.json").write_text(json.dumps({
+            "slot": slot, "run": run_id, "job": "build", "stage": "passed", "exit_code": 0,
+            "engine": "b" * 40, "frontend": "c" * 40, "artifact": archive.name,
+            "sha256": hashlib.sha256(good).hexdigest(),
+        }), encoding="utf-8")
+
+        archive.write_bytes(b"incomplete")
+        for _ in range(2):
+            result = self.run_harness(self.root, "-Status")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("Worker ZIP SHA-256 mismatch", result.stderr)
+            record = json.loads(request.read_text(encoding="utf-8"))
+            self.assertEqual(record["state"], "failed")
+            self.assertIn("Worker ZIP SHA-256 mismatch", record["error"])
+            self.assertFalse((directory / archive.name).exists())
+
+        archive.unlink()
+        result = self.run_harness(self.root, "-Status")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Worker ZIP is unavailable", result.stderr)
+        self.assertEqual(json.loads(request.read_text(encoding="utf-8"))["state"], "failed")
+
+        archive.write_bytes(good)
+        result = self.run_harness(self.root, "-Status")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        staging = json.loads((self.root / "staging.json").read_text(encoding="utf-8"))
+        self.assertEqual(staging["state"], "remote-completed")
+        record = json.loads(request.read_text(encoding="utf-8"))
+        self.assertEqual(record["state"], "passed")
+        self.assertNotIn("error", record)
+        self.assertEqual((directory / archive.name).read_bytes(), good)
 
     def test_extracts_valid_engine_bundle(self):
         path = self.make_bundle("valid", "engine/", "engine/module.wasm")

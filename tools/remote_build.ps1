@@ -185,6 +185,13 @@ function Save-Run($Record) {
     Write-Json (Join-Path $runDirectory 'request.json') $Record
 }
 
+function Save-Failure($Record, $Message) {
+    if ($Record.state -notin @('remote-unknown', 'remote-failed')) { $Record.state = 'failed' }
+    $Record.finishedAt = [DateTime]::UtcNow.ToString('o')
+    $Record | Add-Member -NotePropertyName error -NotePropertyValue $Message -Force
+    Save-Run $Record
+}
+
 function Record-Code($Record, $Stage, $Code) {
     $Record.exitCodes | Add-Member -NotePropertyName $Stage -NotePropertyValue $Code -Force
     Save-Run $Record
@@ -498,18 +505,31 @@ try {
             if ($record.workerRunId) { throw "Worker run $($record.workerRunId) is pending or unknown. Check the same ID again." }
             throw "Native request $($record.id) has no confirmed worker ID. Check worker status (exit $code) and supply -WorkerRunId with -RunId to reconcile it."
         }
-        $interrupted = $record.state -eq 'remote-unknown'
-        if ($remoteCode) { $record.state = 'remote-failed' }
-        elseif ($record.job -in @('test', 'build')) { $record.state = 'passed' }
-        elseif ($record.state -in @('remote-unknown', 'transferring')) { $record.state = 'remote-completed' }
-        if ($interrupted) {
+        $workerOnly = $record.job -in @('test', 'build')
+        if ($workerOnly -or $record.state -eq 'remote-unknown') {
             $record.PSObject.Properties.Remove('error')
-            $record.finishedAt = if ($record.state -in @('passed', 'remote-failed')) { [DateTime]::UtcNow.ToString('o') }
+            $record.finishedAt = if ($remoteCode) { [DateTime]::UtcNow.ToString('o') }
+        }
+        if ($remoteCode) { $record.state = 'remote-failed' }
+        elseif ($workerOnly -or $record.state -in @('remote-unknown', 'transferring')) {
+            $record.state = 'remote-completed'
         }
         Record-Code $record 'remote' $remoteCode
         Save-WorkerLog $record
         if ($remoteCode) { $failureCode = $remoteCode; throw "Worker run $($record.workerRunId) failed. See $runDirectory." }
-        if ($result.artifact) { [void](Stage-Engine $record $result) }
+        try {
+            if ($result.artifact -and !(Stage-Engine $record $result)) {
+                throw "Worker ZIP is unavailable for $($record.workerRunId)."
+            }
+        } catch {
+            if ($Action -eq 'status') { Save-Failure $record $_.Exception.Message }
+            throw
+        }
+        if ($workerOnly) {
+            $record.state = 'passed'
+            $record.finishedAt = [DateTime]::UtcNow.ToString('o')
+            Save-Run $record
+        }
         if ($Action -eq 'status') {
             Get-Content -LiteralPath (Join-Path $runDirectory 'request.json') -Raw | Write-Host
             if ($record.state -ne 'passed') { exit 1 }
@@ -626,10 +646,7 @@ try {
     Write-Host "Passed $Action for $slot. Evidence: $runDirectory"
 } catch {
     if ($record -and $Action -ne 'status') {
-        if ($record.state -notin @('remote-unknown', 'remote-failed')) { $record.state = 'failed' }
-        $record.finishedAt = [DateTime]::UtcNow.ToString('o')
-        $record | Add-Member -NotePropertyName error -NotePropertyValue $_.Exception.Message -Force
-        Save-Run $record
+        Save-Failure $record $_.Exception.Message
     }
     [Console]::Error.WriteLine($_.Exception.Message)
     exit $failureCode
