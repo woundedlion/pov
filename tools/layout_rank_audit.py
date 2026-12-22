@@ -295,6 +295,8 @@ def _sample(protocol):
     for group in itertools.zip_longest(*(rows for rows, _, _ in journals)):
         for index, row in enumerate(group):
             if row is None:
+                if journals[index][2] is None:
+                    raise ValueError(f"incomplete journal: {protocol['logs'][index]}")
                 continue
             sample.setdefault(row["canonical_key"], dict(journal=index, prediction=row))
             if len(sample) == protocol["count"]:

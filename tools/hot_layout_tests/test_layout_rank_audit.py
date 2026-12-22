@@ -119,6 +119,19 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate"):
             audit.score(self.lock)
 
+    def test_short_journal_must_finish_before_later_rounds_can_be_locked(self):
+        self.predictions()
+        short = self.logs[-1]
+        short.write_text("".join(short.read_text().splitlines(keepends=True)[:-1]))
+        self.emit(0, "proposal", proposal_id="20", start_id=0, sampling="random",
+                  canonical_key="100", estimated=observation(100))
+        with self.assertRaisesRegex(ValueError, "incomplete journal"):
+            audit.lock(self.lock, self.plan)
+        self.assertFalse(self.lock.exists())
+        self.emit(4, "shortlist", proposal_ids=[])
+        audit.lock(self.lock, self.plan)
+        self.assertIn("100", audit.score(self.lock)["missing_exact"])
+
     def test_changed_prediction_and_lock_overwrite(self):
         self.predictions()
         audit.lock(self.lock, self.plan)
