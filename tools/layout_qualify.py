@@ -776,13 +776,11 @@ class RegressionReport:
     order_violations: tuple[tuple[str, str], ...]
     unmet_target_gains: tuple[tuple[str, str], ...]
     policy_issues: tuple[str, ...]
-    same_image_noise_us: Mapping[str, int]
     scheduled_followups: tuple[ScheduledMeasurement, ...] = ()
     paired_evidence_sha256: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "controls", MappingProxyType(dict(self.controls)))
-        object.__setattr__(self, "same_image_noise_us", MappingProxyType(dict(self.same_image_noise_us)))
 
 
 def entry_slot_for_workload(workload: ProtectedWorkload, roster: Sequence[str] | None) -> int:
@@ -967,19 +965,10 @@ def evaluate_candidate_against_controls(
     candidate_runs: Sequence[HardwareRun],
     control_runs: Mapping[str, Sequence[HardwareRun]],
     *,
-    same_image_noise_us: Mapping[str, int] | None = None,
     roster: Sequence[str] | None = None,
 ) -> RegressionReport:
     """Compare `candidate_runs` against all three controls using predeclared interval allowances."""
     issues = list(policy.policy_issues())
-    noise_copy: dict[str, int] = {}
-    if same_image_noise_us is not None:
-        for key, value in same_image_noise_us.items():
-            qualify_phantasm.require(
-                isinstance(value, int) and not isinstance(value, bool) and value >= 0,
-                "same_image_noise_us values must be non-negative integers",
-            )
-            noise_copy[str(key)] = value
 
     candidate_hexes = {run.hex_sha256 for run in candidate_runs}
     if len(candidate_hexes) > 1:
@@ -1391,7 +1380,6 @@ def evaluate_candidate_against_controls(
         order_violations=tuple(order_violations),
         unmet_target_gains=tuple(unmet_target_gains),
         policy_issues=tuple(issues),
-        same_image_noise_us=noise_copy,
         scheduled_followups=tuple(followups),
         paired_evidence_sha256=_paired_evidence_digest(candidate_runs, control_runs),
     )
@@ -1926,7 +1914,6 @@ def evaluate_device_shortlist(
     ]
     | None = None,
     device_budget_minutes: float | None = None,
-    anchor_peaks_us: Mapping[str, int] | None = None,
     objective: str = "max_min",
     calibration_digests: frozenset[str] = frozenset(),
     eligible_boards: frozenset[str] = frozenset(),
@@ -1951,13 +1938,7 @@ def evaluate_device_shortlist(
 
     workloads_by_id = {workload.workload_id: workload for workload in policy.workloads}
     anchored_headroom: dict[str, int] = {}
-    if anchor_peaks_us is not None:
-        for workload_id, peak_us in anchor_peaks_us.items():
-            anchored_headroom[str(workload_id)] = PEAK_LIMIT_EXCLUSIVE_US - int(peak_us)
-
     for workload in policy.workloads:
-        if workload.workload_id in anchored_headroom:
-            continue
         for anchor_ctrl in ("reference", "last_qualified", "fixed_baseline"):
             peaks: list[int] = []
             for ctrl_run in control_runs.get(anchor_ctrl, ()):

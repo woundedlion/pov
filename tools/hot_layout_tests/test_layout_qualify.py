@@ -616,7 +616,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         self.assertFalse(rep_retry.absolute_limits_passed)
         self.assertFalse(rep_retry.recommend)
 
-    def test_alternating_repeat_order_target_min_gain_and_noise_invariance(self) -> None:
+    def test_alternating_repeat_order_target_min_gain_and_allowances(self) -> None:
         w_target = lq.ProtectedWorkload("w_target", "ForkFest", 0, "boot")
         w_other = lq.ProtectedWorkload("w_other", "AshCloud", 1, "ForkFest")
         policy = self.make_policy(
@@ -672,20 +672,18 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             policy,
             [pair_run(53_500, 50_050, "2", 1), pair_run(53_600, 50_050, "2", 4)],
             controls(2, 3),
-            same_image_noise_us={"w_other": 5_000},
         )
         self.assertTrue(alternating_report.controls["reference"]["w_target"].order_alternated)
         self.assertTrue(alternating_report.recommend)
         self.assertEqual(set(alternating_report.controls.keys()), set(lq.REQUIRED_CONTROLS))
 
-        noise_cannot_inflate = lq.evaluate_candidate_against_controls(
+        over_allowance = lq.evaluate_candidate_against_controls(
             policy,
             [pair_run(50_000, 50_150, "2", 1), pair_run(50_000, 50_150, "2", 4)],
             controls(2, 3),
-            same_image_noise_us={"w_other": 5_000},
         )
-        self.assertFalse(noise_cannot_inflate.recommend)
-        self.assertTrue(any(v.workload_id == "w_other" for v in noise_cannot_inflate.allowance_violations))
+        self.assertFalse(over_allowance.recommend)
+        self.assertTrue(any(v.workload_id == "w_other" for v in over_allowance.allowance_violations))
 
         weak_second_repeat = lq.evaluate_candidate_against_controls(
             policy,
