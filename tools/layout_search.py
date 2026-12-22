@@ -3316,7 +3316,7 @@ def run_seeded_local_search(
                 is_valid = lm.trace_device_validated(wl.trace)
                 cand_evals[wl.workload_id] = lm.WorkloadEvaluation(
                     evidence_level=wl.trace.evidence_level,
-                    validated=is_valid,
+                    validated=is_valid and bool(wl.trace.windows),
                     trace_source=wl.trace.trace_source,
                     prediction_falsified=(wl.workload_id in quarantine_set),
                     affected=is_affected,
@@ -4841,13 +4841,13 @@ def verify_relinked_finalist(
         if eff_class != "ordered" or not has_wins:
             ref_evals[wl.workload_id] = lm.WorkloadEvaluation(
                 evidence_level=ev_level,
-                validated=is_valid,
+                validated=is_valid and has_wins,
                 trace_source=tr_src,
                 prediction_falsified=(wl.workload_id in quarantine_set),
             )
             fin_evals[wl.workload_id] = lm.WorkloadEvaluation(
                 evidence_level=ev_level,
-                validated=is_valid,
+                validated=is_valid and has_wins,
                 trace_source=tr_src,
                 prediction_falsified=(wl.workload_id in quarantine_set),
                 affected=wl_affected,

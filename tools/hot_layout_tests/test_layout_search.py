@@ -557,6 +557,18 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertIn("requalify", result.incumbent_check.status)
         self.assertNotIn("incumbent", [candidate.candidate_id for candidate in result.evaluated_candidates])
 
+    def test_ordered_trace_without_windows_requires_measurement(self):
+        ref = ls.build_reference_zones(
+            {"hot": ["a"], "warm": [], "cold": []}, {"a": 32}, {"a": 32},
+        )
+        trace = make_trace("w", (lr.ByteRun("a", 0, 32),), anchor_us=59000)
+        result = ls.run_seeded_local_search(
+            ref, [ls.SearchWorkload("w", "W", trace=replace(trace, windows=()))],
+            model=lr.ModelRecord("lru", True, (10, 10), (10, 10), False),
+        )
+        self.assertEqual(result.ranking.unknown_workloads, ("w",))
+        self.assertFalse(result.reference_candidate.layout.workload_evaluations["w"].validated)
+
     def test_manifest_anchor_charges_lost_departure_in_reference_and_compact_replay(self):
         ref = ls.build_reference_zones(
             {"hot": ["a", "pad", 16320, "b", 16352, "c"], "warm": [], "cold": []},

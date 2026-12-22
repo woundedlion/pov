@@ -492,7 +492,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
             if eff != "ordered" or not wl.trace.windows:
                 evals[wl.workload_id] = lm.WorkloadEvaluation(
                     evidence_level=wl.trace.evidence_level,
-                    validated=is_valid,
+                    validated=is_valid and bool(wl.trace.windows),
                     trace_source=wl.trace.trace_source,
                     prediction_falsified=(wl.workload_id in quarantined),
                 )
