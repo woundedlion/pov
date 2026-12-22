@@ -467,19 +467,6 @@ class _OrderSetBucket:
         return False
 
 
-class _OrderSetCache:
-    """Set-associative cache using `OrderedDict` for exact LRU or round-robin."""
-
-    def __init__(self, num_sets: int, num_ways: int, *, update_on_hit: bool) -> None:
-        self.num_sets = num_sets
-        self.sets = [
-            _OrderSetBucket(num_ways, update_on_hit=update_on_hit) for _ in range(num_sets)
-        ]
-
-    def access(self, line: int) -> bool:
-        return self.sets[line % self.num_sets].access(line)
-
-
 class _TreePlruSet:
     """Power-of-two associative set with binary-tree pseudo-LRU replacement."""
 
@@ -528,17 +515,6 @@ class _TreePlruSet:
         return False
 
 
-class _TreePlruCache:
-    """Set-associative cache composed of `_TreePlruSet` instances."""
-
-    def __init__(self, num_sets: int, num_ways: int) -> None:
-        self.num_sets = num_sets
-        self.sets = [_TreePlruSet(num_ways) for _ in range(num_sets)]
-
-    def access(self, line: int) -> bool:
-        return self.sets[line % self.num_sets].access(line)
-
-
 def _make_set_bucket(num_ways: int, policy: str) -> _OrderSetBucket | _TreePlruSet:
     if policy == "lru":
         return _OrderSetBucket(num_ways, update_on_hit=True)
@@ -548,18 +524,6 @@ def _make_set_bucket(num_ways: int, policy: str) -> _OrderSetBucket | _TreePlruS
         return _TreePlruSet(num_ways)
     raise ValueError(
         f"unsupported per-set cache policy {policy!r}; expected one of {PER_SET_POLICIES}"
-    )
-
-
-def _make_cache(num_sets: int, num_ways: int, policy: str) -> _OrderSetCache | _TreePlruCache:
-    if policy == "lru":
-        return _OrderSetCache(num_sets, num_ways, update_on_hit=True)
-    if policy in ("round_robin", "fifo"):
-        return _OrderSetCache(num_sets, num_ways, update_on_hit=False)
-    if policy == "plru":
-        return _TreePlruCache(num_sets, num_ways)
-    raise ValueError(
-        f"unsupported online cache policy {policy!r}; expected one of {PER_SET_POLICIES}"
     )
 
 
@@ -621,10 +585,10 @@ def _replay_online_stream(
     warmup_lines: Sequence[int],
     measured_lines: Sequence[int],
 ) -> list[bool]:
-    cache = _make_cache(num_sets, num_ways, policy)
+    buckets = [_make_set_bucket(num_ways, policy) for _ in range(num_sets)]
     for line in warmup_lines:
-        cache.access(line)
-    return [cache.access(line) for line in measured_lines]
+        buckets[line % num_sets].access(line)
+    return [buckets[line % num_sets].access(line) for line in measured_lines]
 
 
 def _compare_hit_vectors(
