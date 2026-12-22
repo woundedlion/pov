@@ -44,9 +44,11 @@ template <typename Traits> class ComposedPalette {
   using SpecT = typename Traits::Spec;
   static constexpr bool AUTHORED_PALETTE = Traits::AUTHORED_PALETTE;
   static constexpr bool HUE_ROTATION_LUT = Traits::HUE_ROTATION_LUT;
-#if HS_ENABLE_PARAM_GUI_BRIDGE
-  static constexpr bool PALETTE_SOURCE_FADE = AUTHORED_PALETTE;
+  static constexpr bool PALETTE_SOURCE_FADE =
+      HS_ENABLE_PARAM_GUI_BRIDGE && AUTHORED_PALETTE;
 
+  /// Empty fade storage can share an address with the empty cycle style.
+  struct NoSourceFade {};
   struct SourceFade {
     AuthoredPaletteResources target;
     BakedPaletteStorage mixed;
@@ -59,7 +61,6 @@ template <typename Traits> class ComposedPalette {
     uint32_t generation = 0;
     bool initialized = false;
   };
-#endif
 #if HS_ENABLE_TEST_HOOKS
   friend struct hs_test::ComposedFrameWhiteBox;
 #endif
@@ -68,12 +69,10 @@ public:
   /** @brief Persistent byte budget for all lazy palette fade resources.
    * @return Upper bound including the alternate cycle and both baked tables. */
   static constexpr size_t source_fade_arena_bytes() {
-#if HS_ENABLE_PARAM_GUI_BRIDGE
     if constexpr (PALETTE_SOURCE_FADE)
       return sizeof(SourceFade) + alignof(SourceFade) +
              PaletteCycler::generated_arena_bytes() +
              2 * BakedPalette::required_arena_bytes();
-#endif
     return 0;
   }
 
@@ -171,11 +170,7 @@ public:
 
   /** @brief Follows the chroma and authored cycling harmony controls. */
   HS_FLASH_MEMBER void update_chroma() {
-#if HS_ENABLE_PARAM_GUI_BRIDGE
     const float requested = cycling_chroma();
-#else
-    const float requested = color->palette_chroma;
-#endif
     if constexpr (AUTHORED_PALETTE) {
       const auto style = cycling_style();
       if (cycle_style != style || (!style.harmony && chroma != requested)) {
@@ -195,17 +190,9 @@ public:
    * @param held Whether to refresh the display without advancing its phase. */
   HS_O3_FN HS_HOT_INLINE void step(bool held = false) {
     update_chroma();
-#if HS_ENABLE_PARAM_GUI_BRIDGE
     const float speed = held ? 0.0f : cycling_speed();
-#else
-    const float speed = held ? 0.0f : color->palette_cycle_speed;
-#endif
     if constexpr (AUTHORED_PALETTE) {
-#if HS_ENABLE_PARAM_GUI_BRIDGE
       if (!cycling(cycling_controls())) {
-#else
-      if (!cycling(*color)) {
-#endif
         cycler.advance_without_display(speed);
         return;
       }
@@ -283,8 +270,7 @@ private:
   }
 
   /// Bits reserved for the palette source in a hue-table cache key.
-  static constexpr uint32_t PALETTE_TAG_BITS =
-      HS_ENABLE_PARAM_GUI_BRIDGE && AUTHORED_PALETTE ? 2 : 1;
+  static constexpr uint32_t PALETTE_TAG_BITS = PALETTE_SOURCE_FADE ? 2 : 1;
 
   /** @brief Selects the authored or cycling palette and its cache key.
    * @tparam Storage Runtime state holding the authored palette.
@@ -345,6 +331,7 @@ private:
       return false;
     }
   }
+#endif
 
   /** @brief Whether both retained endpoints use different cycling harmonies. */
   bool cycling_harmony_fade() const {
@@ -378,6 +365,7 @@ private:
                                   : cycling_controls().palette_cycle_speed;
   }
 
+#if HS_ENABLE_PARAM_GUI_BRIDGE
   /** @brief Starts or resynchronizes the target harmony at the current clock. */
   HS_FLASH_MEMBER void arm_target_cycle() {
     auto &fade = *source_fade;
@@ -441,13 +429,9 @@ private:
 
   /** @brief Current generated palette settings. @return Endpoint generator settings. */
   HS_FLASH_MEMBER PaletteCycleStyle cycling_style() const {
-    if constexpr (AUTHORED_PALETTE) {
-#if HS_ENABLE_PARAM_GUI_BRIDGE
+    if constexpr (AUTHORED_PALETTE)
       return style_for(cycling_controls());
-#else
-      return style_for(*color);
-#endif
-    } else
+    else
       return {SpecT::HARMONY};
   }
 
@@ -462,15 +446,9 @@ private:
   static void next_palette(void *context, uint32_t sequence,
                            GenerativePalette &out) {
     ComposedPalette &palette = *static_cast<ComposedPalette *>(context);
-#if HS_ENABLE_PARAM_GUI_BRIDGE
     GeneratedPaletteBank::next_palette(palette.hue, sequence,
                                        palette.cycling_style(),
                                        palette.cycling_chroma(), out);
-#else
-    GeneratedPaletteBank::next_palette(palette.hue, sequence,
-                                       palette.cycling_style(),
-                                       palette.color->palette_chroma, out);
-#endif
   }
 
   const ColorFamily *color;                  ///< Live color controls.
@@ -484,11 +462,9 @@ private:
   std::conditional_t<AUTHORED_PALETTE, PaletteCycleStyle, std::monostate>
       cycle_style{};    ///< Cached endpoint settings.
   PaletteCycler cycler; ///< Generated palette cycle.
-#if HS_ENABLE_PARAM_GUI_BRIDGE
   HS_NO_UNIQUE_ADDRESS
-  std::conditional_t<PALETTE_SOURCE_FADE, SourceFade *, std::monostate>
+  std::conditional_t<PALETTE_SOURCE_FADE, SourceFade *, NoSourceFade>
       source_fade{};
-#endif
 };
 
 } // namespace Pullback
