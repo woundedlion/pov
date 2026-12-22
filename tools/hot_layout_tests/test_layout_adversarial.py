@@ -421,7 +421,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             hex_sha="0" * 64,
             run_order=2,
         )
-        ledger = lq.BaselineLedger.from_initial_runs((w_target, w_guard), [initial_run])
 
         promoted_steps = 0
         blocked_step: int | None = None
@@ -436,7 +435,11 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 hex_sha=f"{step:064x}",
                 run_order=1,
             )
-            controls = ledger.as_control_runs(reference_runs=[prev_ref_run])
+            controls = {
+                "reference": [prev_ref_run],
+                "last_qualified": [prev_ref_run],
+                "fixed_baseline": [initial_run],
+            }
             report = lq.evaluate_candidate_against_controls(policy, [cand_run], controls)
             if not report.recommend:
                 blocked_step = step
@@ -446,7 +449,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 self.assertFalse(report.controls["fixed_baseline"]["w_guard"].within_allowance)
                 self.assertEqual(report.controls["fixed_baseline"]["w_guard"].max_delta_us, 300)
                 break
-            ledger.promote_candidate(policy, [cand_run], report)
             prev_ref_run = replace(cand_run, run_order=2)
             promoted_steps += 1
 

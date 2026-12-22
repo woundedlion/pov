@@ -395,7 +395,10 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             ],
             hex_char="0",
         )
-        ledger = lq.BaselineLedger.from_initial_runs([guarded, target], [initial_run])
+        ledger = lq.BaselineLedger()
+        for workload in policy.workloads:
+            ledger.record_initial_acceptance(lq.BaselineEntry.from_runs(workload, [initial_run]))
+        last_qualified = initial_run
 
         outcomes: list[bool] = []
         current_fork_us = 56_000
@@ -419,11 +422,15 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             report = lq.evaluate_candidate_against_controls(
                 policy,
                 [cand_run],
-                ledger.as_control_runs(reference_runs=[ref_run]),
+                {
+                    "reference": [ref_run],
+                    "last_qualified": [last_qualified],
+                    "fixed_baseline": ledger.fixed_baseline_runs(),
+                },
             )
             outcomes.append(report.recommend)
             if report.recommend:
-                ledger.promote_candidate(policy, [cand_run], report)
+                last_qualified = cand_run
                 current_fork_us = next_fork_us
             else:
                 self.assertEqual(report.controls["last_qualified"]["ash_slot"].max_delta_us, 150 * (step - 1))
@@ -435,42 +442,18 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
 
         self.assertEqual(outcomes, [True] + [False] * 9)
 
-    def test_replace_workload_baseline_archives_old_record_and_requires_reason(self) -> None:
-        w1 = lq.ProtectedWorkload("w1", "ForkFest", 0, "boot")
-        w2 = lq.ProtectedWorkload("w2", "AshCloud", 1, "ForkFest")
-        init_run = make_run(
-            [
-                make_slot("ForkFest", 0, "boot", default_us=50_000),
-                make_slot("AshCloud", 1, "ForkFest", default_us=51_000),
-            ],
-            hex_char="1",
-        )
-        ledger = lq.BaselineLedger.from_initial_runs([w1, w2], [init_run])
-        updated_run = make_run([make_slot("ForkFest", 0, "boot", default_us=53_000)], hex_char="2")
-        new_entry = lq.BaselineEntry.from_runs(w1, [updated_run])
-
-        with self.assertRaisesRegex(ValueError, "semantic_change_reason"):
-            ledger.replace_workload_baseline("w1", new_entry, semantic_change_reason="   ")
-
-        ledger.replace_workload_baseline(
-            "w1",
-            new_entry,
-            semantic_change_reason="ForkFest power degree increased",
-        )
-        self.assertEqual(len(ledger.archived_baselines), 1)
-        self.assertEqual(ledger.archived_baselines[0].previous_entry.hex_sha256, "1" * 64)
-        self.assertEqual(ledger.fixed_baseline["w1"].hex_sha256, "2" * 64)
-        self.assertEqual(ledger.fixed_baseline["w2"].hex_sha256, "1" * 64)
+    def test_initial_acceptance_cannot_overwrite_a_fixed_baseline(self) -> None:
+        workload = lq.ProtectedWorkload("fork", "ForkFest", 0, "boot")
+        ledger = lq.BaselineLedger()
+        first = lq.BaselineEntry.from_runs(workload, [make_run([make_slot()], hex_char="1")])
+        second = lq.BaselineEntry.from_runs(workload, [make_run([make_slot()], hex_char="2")])
+        ledger.record_initial_acceptance(first)
+        with self.assertRaisesRegex(ValueError, "fixed baseline already exists"):
+            ledger.record_initial_acceptance(second)
+        self.assertIs(ledger.fixed_baseline["fork"], first)
 
     def test_new_effect_cannot_inherit_another_slots_baseline(self) -> None:
-        existing = lq.ProtectedWorkload("w_existing", "ForkFest", 0, "boot")
         existing_run = make_run([make_slot("ForkFest", 0, "boot", default_us=49_000)], hex_char="1")
-        ledger = lq.BaselineLedger.from_initial_runs([existing], [existing_run])
-
-        added = lq.ProtectedWorkload("w_new", "StarBurst", 1, "ForkFest")
-        with self.assertRaisesRegex(ValueError, "initial acceptance"):
-            lq.require_initial_acceptance_for_new_effects([added], ledger)
-
         with self.assertRaisesRegex(ValueError, "cannot inherit baseline"):
             lq.BaselineEntry(
                 workload_id="w_new",
@@ -479,12 +462,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
                 hex_sha256="1" * 64,
                 source_commit="a" * 40,
                 runs=(existing_run,),
-                initial_acceptance=True,
             )
-
-        accepted_run = make_run([make_slot("StarBurst", 1, "ForkFest", default_us=47_000)], hex_char="2")
-        ledger.record_initial_acceptance(lq.BaselineEntry.from_runs(added, [accepted_run]))
-        lq.require_initial_acceptance_for_new_effects([added, (1, "StarBurst"), "StarBurst"], ledger)
 
     def test_boot_sweep_half_leaves_warm_predecessor_unverified_and_schedules_followup(self) -> None:
         roster = ["Knotwork", "ForkFest", "IslamicStars", "AshCloud"]
@@ -638,17 +616,23 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
                 run_order=order,
             )
 
-        ledger = lq.BaselineLedger.from_initial_runs(
-            [w_target, w_other],
-            [pair_run(55_000, 50_000, "0", 0), pair_run(55_000, 50_000, "0", 0)],
-        )
+        ledger = lq.BaselineLedger()
+        initial = [pair_run(55_000, 50_000, "0", 0), pair_run(55_000, 50_000, "0", 0)]
+        for workload in policy.workloads:
+            ledger.record_initial_acceptance(lq.BaselineEntry.from_runs(workload, initial))
+        fixed = ledger.fixed_baseline_runs()
+
+        def controls(*orders: int):
+            return {
+                "reference": [pair_run(55_000, 50_000, "1", order) for order in orders],
+                "last_qualified": fixed,
+                "fixed_baseline": fixed,
+            }
 
         non_alternating_report = lq.evaluate_candidate_against_controls(
             policy,
             [pair_run(53_500, 50_050, "2", 1), pair_run(53_600, 50_050, "2", 2)],
-            ledger.as_control_runs(
-                reference_runs=[pair_run(55_000, 50_000, "1", 3), pair_run(55_000, 50_000, "1", 4)]
-            ),
+            controls(3, 4),
         )
         self.assertFalse(non_alternating_report.controls["reference"]["w_target"].order_alternated)
         self.assertIn(("w_target", "reference"), non_alternating_report.order_violations)
@@ -659,9 +643,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
                 ambiguous = lq.evaluate_candidate_against_controls(
                     policy,
                     [pair_run(53_500, 50_050, "2", 1), pair_run(53_600, 50_050, "2", 2)],
-                    ledger.as_control_runs(
-                        reference_runs=[pair_run(55_000, 50_000, "1", order) for order in orders]
-                    ),
+                    controls(*orders),
                 )
                 self.assertIn(("w_target", "reference"), ambiguous.order_violations)
                 self.assertFalse(ambiguous.recommend)
@@ -669,9 +651,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         alternating_report = lq.evaluate_candidate_against_controls(
             policy,
             [pair_run(53_500, 50_050, "2", 1), pair_run(53_600, 50_050, "2", 4)],
-            ledger.as_control_runs(
-                reference_runs=[pair_run(55_000, 50_000, "1", 2), pair_run(55_000, 50_000, "1", 3)]
-            ),
+            controls(2, 3),
             same_image_noise_us={"w_other": 5_000},
         )
         self.assertTrue(alternating_report.controls["reference"]["w_target"].order_alternated)
@@ -681,9 +661,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         noise_cannot_inflate = lq.evaluate_candidate_against_controls(
             policy,
             [pair_run(50_000, 50_150, "2", 1), pair_run(50_000, 50_150, "2", 4)],
-            ledger.as_control_runs(
-                reference_runs=[pair_run(55_000, 50_000, "1", 2), pair_run(55_000, 50_000, "1", 3)]
-            ),
+            controls(2, 3),
             same_image_noise_us={"w_other": 5_000},
         )
         self.assertFalse(noise_cannot_inflate.recommend)
@@ -692,9 +670,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         weak_second_repeat = lq.evaluate_candidate_against_controls(
             policy,
             [pair_run(53_500, 50_000, "2", 1), pair_run(54_200, 50_000, "2", 4)],
-            ledger.as_control_runs(
-                reference_runs=[pair_run(55_000, 50_000, "1", 2), pair_run(55_000, 50_000, "1", 3)]
-            ),
+            controls(2, 3),
         )
         self.assertFalse(weak_second_repeat.target_gains_met)
         self.assertFalse(weak_second_repeat.recommend)
@@ -1245,45 +1221,6 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         self.assertEqual(hex_drift.status, "retain_incumbent")
         self.assertFalse(hex_drift.recommend)
         self.assertTrue(hex_drift.preserve_baseline)
-
-    def test_select_rollback_returns_prior_verified_firmware_record_and_recipe_together(self) -> None:
-        first = {
-            "verified": True,
-            "firmware_meta": {"hex_sha256": "1" * 64, "commit": "a" * 40},
-            "layout_record": {"hex_sha256": "1" * 64, "schema": 1},
-            "recipe": {"schema": 1, "intervals": [{"zone": "hot"}]},
-        }
-        unverified = {
-            "verified": False,
-            "firmware_meta": {"hex_sha256": "2" * 64, "commit": "b" * 40},
-            "layout_record": {"hex_sha256": "2" * 64, "schema": 1},
-            "recipe": {"schema": 1, "intervals": []},
-        }
-        current = {
-            "verified": True,
-            "firmware_meta": {"hex_sha256": "3" * 64, "commit": "c" * 40},
-            "layout_record": {"hex_sha256": "3" * 64, "schema": 1},
-            "recipe": {"schema": 1, "intervals": []},
-        }
-
-        selected = lq.select_rollback([first, unverified, current])
-        self.assertEqual(selected["firmware_meta"]["hex_sha256"], "1" * 64)
-        self.assertEqual(selected["layout_record"]["hex_sha256"], "1" * 64)
-        self.assertEqual(selected["recipe"]["intervals"], [{"zone": "hot"}])
-        selected["recipe"]["intervals"].clear()
-        self.assertEqual(len(first["recipe"]["intervals"]), 1)
-
-        with self.assertRaisesRegex(ValueError, "no prior"):
-            lq.select_rollback([first])
-
-        mismatched = {
-            "verified": True,
-            "firmware_meta": {"hex_sha256": "1" * 64},
-            "layout_record": {"hex_sha256": "9" * 64},
-            "recipe": {"schema": 1},
-        }
-        with self.assertRaisesRegex(ValueError, "differs"):
-            lq.select_rollback([mismatched, current])
 
 
 class DeviceShortlistSelectionTests(unittest.TestCase):

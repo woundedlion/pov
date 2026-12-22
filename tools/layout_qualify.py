@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-import copy
 from dataclasses import dataclass, replace
 import hashlib
 import json
@@ -559,7 +558,6 @@ class BaselineEntry:
     hex_sha256: str
     source_commit: str
     runs: tuple[HardwareRun, ...]
-    initial_acceptance: bool = True
 
     def __post_init__(self) -> None:
         qualify_phantasm.require(bool(self.workload_id), "empty workload_id")
@@ -588,8 +586,6 @@ class BaselineEntry:
         cls,
         workload: ProtectedWorkload,
         runs: Sequence[HardwareRun],
-        *,
-        initial_acceptance: bool = True,
     ) -> BaselineEntry:
         """Build an immutable `BaselineEntry` scoped to `workload` from `runs`."""
         matched_runs: list[HardwareRun] = []
@@ -621,7 +617,6 @@ class BaselineEntry:
             hex_sha256=matched_runs[0].hex_sha256,
             source_commit=matched_runs[0].source_sha,
             runs=tuple(matched_runs),
-            initial_acceptance=initial_acceptance,
         )
 
     def scoped_runs(self) -> tuple[HardwareRun, ...]:
@@ -638,162 +633,28 @@ class BaselineEntry:
         return tuple(result)
 
 
-@dataclass(frozen=True)
-class ArchivedBaseline:
-    """Preserved prior baseline entry replaced due to an explicit semantic change."""
-
-    workload_id: str
-    previous_entry: BaselineEntry
-    replacement_entry: BaselineEntry
-    semantic_change_reason: str
-
-
 class BaselineLedger:
-    """Ledger separating advancing `last_qualified` entries from immutable `fixed_baseline` entries."""
+    """Fixed per-workload baselines from initial acceptance."""
 
     def __init__(self) -> None:
         self._fixed_baseline: dict[str, BaselineEntry] = {}
-        self._last_qualified: dict[str, BaselineEntry] = {}
-        self.archived_baselines: list[ArchivedBaseline] = []
 
     @property
     def fixed_baseline(self) -> Mapping[str, BaselineEntry]:
         """Read-only view of approved fixed per-workload baselines."""
         return MappingProxyType(self._fixed_baseline)
 
-    @property
-    def last_qualified(self) -> Mapping[str, BaselineEntry]:
-        """Read-only view of last qualified per-workload observations."""
-        return MappingProxyType(self._last_qualified)
-
     def record_initial_acceptance(self, entry: BaselineEntry) -> None:
         """Register an explicit initial acceptance baseline for a new workload."""
-        qualify_phantasm.require(entry.initial_acceptance, f"{entry.workload_id}: requires initial_acceptance=True")
         qualify_phantasm.require(
             entry.workload_id not in self._fixed_baseline,
-            f"{entry.workload_id}: fixed baseline already exists; use replace_workload_baseline",
+            f"{entry.workload_id}: fixed baseline already exists",
         )
         self._fixed_baseline[entry.workload_id] = entry
-        self._last_qualified[entry.workload_id] = entry
-
-    @classmethod
-    def from_initial_runs(
-        cls,
-        workloads: Sequence[ProtectedWorkload],
-        runs: Sequence[HardwareRun],
-    ) -> BaselineLedger:
-        """Initialize both `fixed_baseline` and `last_qualified` from approved initial runs."""
-        ledger = cls()
-        for workload in workloads:
-            ledger.record_initial_acceptance(BaselineEntry.from_runs(workload, runs, initial_acceptance=True))
-        return ledger
-
-    def promote_candidate(
-        self,
-        policy: EvaluationPolicy,
-        candidate_runs: Sequence[HardwareRun],
-        report: RegressionReport | None = None,
-    ) -> None:
-        """Advance `last_qualified` to the promoted candidate without altering `fixed_baseline`."""
-        if report is not None:
-            qualify_phantasm.require(report.recommend, "cannot promote candidate without recommendation")
-        for workload in policy.workloads:
-            qualify_phantasm.require(
-                workload.workload_id in self._fixed_baseline,
-                f"{workload.workload_id}: missing fixed_baseline entry",
-            )
-        updated: dict[str, BaselineEntry] = {}
-        for workload in policy.workloads:
-            updated[workload.workload_id] = BaselineEntry.from_runs(
-                workload,
-                candidate_runs,
-                initial_acceptance=False,
-            )
-        self._last_qualified.update(updated)
-
-    def replace_workload_baseline(
-        self,
-        workload_id: str,
-        new_entry: BaselineEntry,
-        *,
-        semantic_change_reason: str,
-    ) -> None:
-        """Archive and replace one workload's fixed baseline after a deliberate semantic change."""
-        reason = semantic_change_reason.strip()
-        qualify_phantasm.require(bool(reason), "semantic_change_reason must be non-empty")
-        qualify_phantasm.require(new_entry.workload_id == workload_id, "new_entry workload_id mismatch")
-        qualify_phantasm.require(workload_id in self._fixed_baseline, f"{workload_id}: unknown workload baseline")
-        previous = self._fixed_baseline[workload_id]
-        self.archived_baselines.append(
-            ArchivedBaseline(
-                workload_id=workload_id,
-                previous_entry=previous,
-                replacement_entry=new_entry,
-                semantic_change_reason=reason,
-            )
-        )
-        self._fixed_baseline[workload_id] = new_entry
-        self._last_qualified[workload_id] = new_entry
 
     def fixed_baseline_runs(self) -> tuple[HardwareRun, ...]:
         """Return scoped `HardwareRun` records across all fixed baselines."""
         return tuple(run for entry in self._fixed_baseline.values() for run in entry.scoped_runs())
-
-    def last_qualified_runs(self) -> tuple[HardwareRun, ...]:
-        """Return scoped `HardwareRun` records across all last-qualified baselines."""
-        return tuple(run for entry in self._last_qualified.values() for run in entry.scoped_runs())
-
-    def as_control_runs(
-        self,
-        reference_runs: Sequence[HardwareRun] = (),
-    ) -> dict[str, tuple[HardwareRun, ...]]:
-        """Assemble the three-control run dictionary for `evaluate_candidate_against_controls`."""
-        return {
-            "reference": tuple(reference_runs),
-            "last_qualified": self.last_qualified_runs(),
-            "fixed_baseline": self.fixed_baseline_runs(),
-        }
-
-
-def require_initial_acceptance_for_new_effects(
-    playlist_diff_added: Sequence[ProtectedWorkload | tuple[int, str] | str],
-    ledger: BaselineLedger,
-) -> None:
-    """Verify every newly added effect or playlist occurrence has its own initial acceptance entry."""
-    entries = list(ledger.fixed_baseline.values())
-    for added in playlist_diff_added:
-        if isinstance(added, ProtectedWorkload):
-            entry = ledger.fixed_baseline.get(added.workload_id)
-            qualify_phantasm.require(
-                entry is not None
-                and entry.initial_acceptance
-                and entry.effect == added.effect
-                and entry.slot_index == added.slot_index,
-                f"{added.workload_id}: new effect requires explicit initial acceptance",
-            )
-        elif isinstance(added, tuple) and len(added) == 2:
-            slot_index, effect = added
-            matched = [
-                entry
-                for entry in entries
-                if entry.slot_index == slot_index and entry.effect == effect and entry.initial_acceptance
-            ]
-            qualify_phantasm.require(
-                bool(matched),
-                f"slot {slot_index} ({effect}): new playlist occurrence requires initial acceptance",
-            )
-        elif isinstance(added, str):
-            matched = [
-                entry
-                for entry in entries
-                if (entry.workload_id == added or entry.effect == added) and entry.initial_acceptance
-            ]
-            qualify_phantasm.require(
-                bool(matched),
-                f"{added}: new effect requires explicit initial acceptance",
-            )
-        else:
-            raise ValueError(f"unsupported playlist addition descriptor {added!r}")
 
 
 @dataclass(frozen=True)
@@ -2458,28 +2319,3 @@ def evaluate_device_shortlist(
         policy_issues=policy_issues,
         quarantined_workloads=tuple(sorted(quarantined)),
     )
-
-
-def select_rollback(promotions: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Select the prior verified `(firmware_meta, layout_record, recipe)` promotion bundle."""
-    qualify_phantasm.require(len(promotions) >= 2, "no prior promotion available for rollback")
-    for candidate in reversed(promotions[:-1]):
-        if not candidate.get("verified", True):
-            continue
-        for required_key in ("firmware_meta", "layout_record", "recipe"):
-            qualify_phantasm.require(
-                required_key in candidate and isinstance(candidate[required_key], Mapping),
-                f"rollback bundle missing {required_key}",
-            )
-        firmware_meta = candidate["firmware_meta"]
-        layout_record = candidate["layout_record"]
-        hex_sha = firmware_meta.get("hex_sha256")
-        qualify_phantasm.require(bool(hex_sha), "rollback firmware_meta missing hex_sha256")
-        record_hex = layout_record.get("hex_sha256") or layout_record.get("image", {}).get("hex")
-        if record_hex is not None:
-            qualify_phantasm.require(
-                record_hex == hex_sha,
-                "rollback layout_record hex_sha256 differs from firmware_meta",
-            )
-        return copy.deepcopy(thaw_json_value(dict(candidate)))
-    raise ValueError("no prior verified promotion available for rollback")
