@@ -1465,7 +1465,7 @@ struct SphereKnotwork {
       output = static_cast<KnotworkOutput>(params.output);
       const float max_outer = (profile == KnotworkProfile::CALLIGRAPHIC ||
                                profile == KnotworkProfile::BEADED)
-                                  ? outer * 1.12f
+                                  ? outer * ribbon::MAX_PROFILE_SCALE
                                   : outer;
       const float span = fmaxf(0.01f * table->edge_arc, max_outer * 0.65f);
       inv_span = 1.0f / span;

@@ -57,6 +57,10 @@ struct StrandProfile {
   float scale; ///< Width multiplier.
   float bead;  ///< Bead intensity.
 };
+
+/// Upper bound on the width multiplier returned by `profile`.
+inline constexpr float MAX_PROFILE_SCALE = 1.12f;
+
 /** @brief Local stroke width and bead intensity at curve parameter t.
  * @param style Stroke profile.
  * @param t Curve progress.

@@ -128,6 +128,19 @@ knotwork_identity_count(const Pattern::SphereKnotwork::Metrics &metrics) {
                              values.begin());
 }
 
+/** @brief Ribbon widths stay within the knotwork search radius multiplier. */
+inline void test_ribbon_profile_scale_bound() {
+  for (uint8_t i = 0; i < std::size(KnotworkCatalog::PROFILE_IDS); ++i) {
+    HS_CONTEXT("profile", static_cast<int>(i));
+    const auto style = static_cast<Pattern::KnotworkProfile>(i);
+    for (int step = 0; step <= 256; ++step) {
+      HS_CONTEXT("step", step);
+      const auto stroke = Pattern::ribbon::profile(style, step / 256.0f);
+      HS_EXPECT_LE(stroke.scale, Pattern::ribbon::MAX_PROFILE_SCALE);
+    }
+  }
+}
+
 /** @brief Truchet regions match across cell and quad seams. */
 inline void test_spherical_truchet_region_seams() {
   using Pattern::SphereTruchet;
