@@ -1131,7 +1131,7 @@ def _normalize_cost_bounds(
     return refill_cost_bounds(low, high, calibrated=calibrated)
 
 
-def _unpack_frame_delta(item: object) -> tuple[float, int, int, int, int]:
+def _unpack_frame_delta(item: FrameRefillDelta | tuple) -> tuple[float, int, int, int, int]:
     if isinstance(item, tuple):
         if len(item) == 5:
             anchor_us, a_seq, a_nonseq, c_seq, c_nonseq = item
@@ -1140,20 +1140,14 @@ def _unpack_frame_delta(item: object) -> tuple[float, int, int, int, int]:
             _, anchor_us, a_seq, a_nonseq, c_seq, c_nonseq = item
             return float(anchor_us), int(a_seq), int(a_nonseq), int(c_seq), int(c_nonseq)
         raise ValueError(f"expected 5- or 6-tuple frame refill delta, got length {len(item)}")
-    anchor_us = float(getattr(item, "anchor_us"))
-    a_seq = int(getattr(item, "anchor_seq_refills"))
-    a_nonseq = int(getattr(item, "anchor_nonseq_refills"))
-    raw_c_seq = getattr(item, "candidate_seq_refills", None)
-    c_seq = int(raw_c_seq if raw_c_seq is not None else getattr(item, "cand_seq_refills"))
-    raw_c_nonseq = getattr(item, "candidate_nonseq_refills", None)
-    c_nonseq = int(
-        raw_c_nonseq if raw_c_nonseq is not None else getattr(item, "cand_nonseq_refills")
+    return (
+        float(item.anchor_us), int(item.anchor_seq_refills), int(item.anchor_nonseq_refills),
+        int(item.candidate_seq_refills), int(item.candidate_nonseq_refills),
     )
-    return anchor_us, a_seq, a_nonseq, c_seq, c_nonseq
 
 
 def predict_workload_headroom(
-    traced_frames: Sequence[object],
+    traced_frames: Sequence[FrameRefillDelta | tuple],
     *,
     calibrated: bool,
     seq_cost_us: float | tuple[float, float],
