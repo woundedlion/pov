@@ -60,6 +60,22 @@ static inline ChartPoint azimuthal_project_exact(const math::Vector &p,
 }
 
 /**
+ * @brief Evaluates the azimuthal chart angle, including radii beyond the antipode.
+ * @param radius Chart radius in radians.
+ * @param sin_r Receives the sine.
+ * @param cos_r Receives the cosine.
+ */
+static HS_HOT_INLINE inline void chart_radius_sincos(float radius, float &sin_r,
+                                                     float &cos_r) {
+  if (radius <= math::PI_F) {
+    math::fast_sincosf_0_pi(radius, sin_r, cos_r);
+  } else {
+    sin_r = math::fast_sinf(radius);
+    cos_r = math::fast_cosf(radius);
+  }
+}
+
+/**
  * @brief Inverse azimuthal-equidistant projection from the plane to the sphere.
  * @param px Plane x-coordinate (azimuthal-equidistant).
  * @param py Plane y-coordinate (azimuthal-equidistant).
@@ -76,12 +92,7 @@ static inline math::Vector azimuthal_unproject(float px, float py,
     return basis.v;
   float sin_r;
   float cos_r;
-  if (radius <= math::PI_F) {
-    math::fast_sincosf_0_pi(radius, sin_r, cos_r);
-  } else {
-    sin_r = math::fast_sinf(radius);
-    cos_r = math::fast_cosf(radius);
-  }
+  chart_radius_sincos(radius, sin_r, cos_r);
   const math::Vector radial = (basis.u * px) + (basis.w * py);
   return (basis.v * cos_r) + (radial * (sin_r / radius));
 }
@@ -210,12 +221,7 @@ struct PlanarEdgeSampler {
     const float inv_radius = 1.0f / radius;
     float sin_radius;
     float cos_radius;
-    if (radius <= math::PI_F) {
-      math::fast_sincosf_0_pi(radius, sin_radius, cos_radius);
-    } else {
-      sin_radius = math::fast_sinf(radius);
-      cos_radius = math::fast_cosf(radius);
-    }
+    chart_radius_sincos(radius, sin_radius, cos_radius);
     const math::Vector radial = (basis->u * x) + (basis->w * y);
     const float radial_scale = sin_radius * inv_radius;
     const math::Vector position =
