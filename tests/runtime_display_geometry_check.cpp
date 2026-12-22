@@ -6,6 +6,8 @@
  * @brief Runtime display-geometry and AshCloud runtime-camera checks. */
 #include "core/engine/engine.h"
 #include "core/render/filter/screen_blur.h"
+#include "core/render/filter/world_trails.h"
+#include "core/render/plot/mesh.h"
 #include "core/math/spherical_field.h"
 #include "effects/AshCloud.h"
 #include "effects/MeshFeedback.h"
@@ -113,6 +115,38 @@ template <int W, int H> void check_geometry(float north, float south) {
     HS_EXPECT_GT(lit_endpoint_rows[1], 0);
 }
 
+void check_polar_edge_history() {
+  constexpr int W = 288, H = 144;
+  HS_EXPECT_TRUE(
+      math::set_display_geometry(0.25f * math::PI_F, 0.75f * math::PI_F));
+  math::init_geometry_luts<W, H>();
+  using Trails = Filter::World::Trails<64>;
+  using Orient = Filter::World::Orient;
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  ScratchScope storage(persistent_arena);
+  math::Orientation<> orientation;
+  Pipeline<W, H, Trails, Orient, AA> pipeline{Trails(8), Orient(orientation),
+                                              AA()};
+  pipeline.init_storage(persistent_arena);
+  hs_test::StubEffect effect(W, H);
+  Canvas canvas(effect);
+  ScratchScope scratch(scratch_arena_b);
+  ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_b, 1);
+  edges.push_back({0, 1});
+  const math::Vector vertices[] = {{sinf(0.3f), cosf(0.3f), 0.0f},
+                                   {sinf(0.4f), cosf(0.4f), 0.0f}};
+  const auto shader = [](const math::Vector &, Fragment &f, float) {
+    f.color = Color4(Pixel(65535, 0, 0), 1.0f);
+  };
+  Plot::Mesh::draw_columns<W, H>(pipeline, canvas,
+                                 Plot::Mesh::VertexSpan{vertices}, edges,
+                                 shader, {}, 0.0f);
+  const auto steps =
+      std::lround(0.1f * math::ROWS_PER_RADIAN<H> / Plot::SCREEN_STEP_PX);
+  HS_EXPECT_EQ(pipeline.get<Trails>().records(),
+               static_cast<uint32_t>(steps + 1));
+}
+
 void check_pulled_star_fringe() {
   constexpr int W = 288, H = 144;
   HS_EXPECT_TRUE(
@@ -158,6 +192,7 @@ int run_runtime_display_geometry() {
     check_geometry<96, 48>(north, south);
     check_geometry<288, 144>(north, south);
   }
+  check_polar_edge_history();
   check_pulled_star_fringe();
   HS_EXPECT_TRUE(
       math::set_display_geometry(0.02f * math::PI_F, 0.98f * math::PI_F));

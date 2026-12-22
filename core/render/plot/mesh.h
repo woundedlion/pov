@@ -1024,7 +1024,7 @@ struct Mesh {
   }
 
   /** @brief Draws each spatial copy of a wireframe through the column walk
-   *         unless its swept bound misses the clip.
+   *         with swept clip culling for draws without world history.
    * @tparam W,H Canvas dimensions.
    * @tparam MeshT Mesh storage type.
    * @tparam PipelineT Rendering pipeline type.
@@ -1045,7 +1045,8 @@ struct Mesh {
                const ArenaVector<Edge> &edges, ShaderT shader,
                const GeometryCallback &geometry, float callback_bound) {
     if constexpr (PipelineT::table_world_stages) {
-      if (column_mesh_visible<W, H>(pipeline, canvas, mesh, callback_bound))
+      if (PipelineT::any_3d_history ||
+          column_mesh_visible<W, H>(pipeline, canvas, mesh, callback_bound))
         draw_column_edges<W, H>(pipeline, canvas, mesh, edges, shader, geometry,
                                 callback_bound);
     } else if constexpr (!POSE_WORLD_STAGES<PipelineT>) {
@@ -1063,7 +1064,8 @@ struct Mesh {
       const int copies = pipeline.copy_count();
       for (int copy = 0; copy < copies; ++copy) {
         pipeline.select_copy(copy);
-        if (!column_mesh_visible<W, H>(pipeline, canvas, mesh, callback_bound))
+        if (!PipelineT::any_3d_history &&
+            !column_mesh_visible<W, H>(pipeline, canvas, mesh, callback_bound))
           continue;
         ScratchScope poses_scope(scratch_arena_b);
         draw_column_edges<W, H>(

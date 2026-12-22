@@ -68,7 +68,7 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
   const float bottom_y = setup.bottom_y;
   const float physical_top_y = RECORD_WORLD ? top_y : setup.physical_top_y;
   Spacetime::count_geometry<&Spacetime::GeometryCounters::column_draw_setups>();
-  const SweptEdgeCull<W> &cull = setup.cull;
+  const SweptEdgeCull<W> *cull = RECORD_WORLD ? nullptr : &setup.cull;
   const auto &band = canvas.render_x_clip();
   ScratchScope draw_scope(scratch_arena_a);
   const bool may_reenter =
@@ -81,7 +81,7 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
              "column walk: edge (%d, %d) outside vertex count %d", pair.u,
              pair.v, static_cast<int>(batch.motion.size()));
     if (!frame.prepare<W, H>(batch.motion, pair.u, pair.v, poses, spin,
-                             source_positions, !batch.rigid_lattice, &cull)) {
+                             source_positions, !batch.rigid_lattice, cull)) {
       Spacetime::count_geometry<
           &Spacetime::GeometryCounters::column_edges_culled>();
       continue;

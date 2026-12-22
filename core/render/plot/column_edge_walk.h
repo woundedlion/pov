@@ -284,8 +284,10 @@ HS_HOT_INLINE void walk_edge_columns(const ColumnWalk<W> &state) {
               : k >= count
                   ? EdgeWorldsheet::normalize(b)
                   : newton_unit(sampler.v1 * cosine + sampler.v_perp * sine);
-          if (world.y > state.top_y || world.y < state.bottom_y)
-            continue;
+          if constexpr (!RECORD_WORLD) {
+            if (world.y > state.top_y || world.y < state.bottom_y)
+              continue;
+          }
           Fragment f;
           if constexpr (Cfg.interpolate_registers)
             f = Fragment::lerp_registers(state.points[0], state.points[1], s);
