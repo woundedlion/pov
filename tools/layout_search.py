@@ -2706,16 +2706,20 @@ def _prepare_search_baseline(
             ) | warm_selectors
             win_floors = []
             distinct_all = set()
+            same_placement = anchor_placement == ref_state.reference_placement
+            ref_warmup = incoming if same_placement else _physical_warmup(
+                wl, ref_state.reference_placement, trace_cache_dir
+            )
             for win in wl.trace.windows:
                 st = lm.full_replay_two_way(
                     win.runs,
                     ref_state.reference_placement,
                     policy=active_policy,
-                    warmup_lines=_physical_warmup(wl, ref_state.reference_placement, trace_cache_dir),
+                    warmup_lines=ref_warmup,
                 )
                 result.ref_frame_replays[(wl.workload_id, win.frame)] = st
                 result.anchor_replays[wl.workload_id, win.frame] = (
-                    st if anchor_placement == ref_state.reference_placement else lm.full_replay_two_way(
+                    st if same_placement else lm.full_replay_two_way(
                         win.runs, anchor_placement, policy=active_policy, warmup_lines=incoming
                     )
                 )
@@ -2993,9 +2997,9 @@ def run_seeded_local_search(
                 out_refills.append(baseline.ref_total_refills[target_id])
                 continue
             tot = 0
+            incoming = _physical_warmup(wl, res.placement, trace_cache_dir)
             for win in wl.trace.windows:
                 ref_st = baseline.ref_frame_replays[(target_id, win.frame)]
-                incoming = _physical_warmup(wl, res.placement, trace_cache_dir)
                 cand_st = (lm.incremental_replay_two_way(
                     ref_st, win.runs, res.placement, changed_selectors=res.changed_selectors,
                 ) if incoming == ref_st.warmup_lines else lm.full_replay_two_way(
@@ -3161,9 +3165,9 @@ def run_seeded_local_search(
                 tr_unknowns = cmeta.unknowns
             else:
                 assert wl.trace is not None
+                incoming = _physical_warmup(wl, resolved.placement, trace_cache_dir)
                 for win in wl.trace.windows:
                     ref_st = baseline.ref_frame_replays[(wl.workload_id, win.frame)]
-                    incoming = _physical_warmup(wl, resolved.placement, trace_cache_dir)
                     cand_st = (
                         ref_st
                         if is_ref
