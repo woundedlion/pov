@@ -45,6 +45,16 @@ class FakeSerial:
 
 
 class ProbeBuildTests(unittest.TestCase):
+    def test_rejects_firmware_outside_phantasm_build(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(trh.subprocess, "run"):
+            root = Path(temp)
+            (root / ".pio/libdeps/phantasm/FastLED").mkdir(parents=True)
+            build = root / "build"
+            build.mkdir()
+            (build / "firmware.hex").touch()
+            with self.assertRaisesRegex(RuntimeError, "did not produce firmware.hex"):
+                trh.build_render_hash_probe(root, build)
+
     def test_worktree_copies_cached_fastled_from_its_own_primary_checkout(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

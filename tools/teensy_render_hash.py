@@ -107,9 +107,7 @@ def build_render_hash_probe(
     )
     out_dir = probe_build_dir / "phantasm"
     if not (out_dir / "firmware.hex").is_file():
-        out_dir = probe_build_dir
-    if not (out_dir / "firmware.hex").is_file():
-        raise RuntimeError(f"render_hash probe build did not produce firmware.hex under {probe_build_dir}")
+        raise RuntimeError(f"render_hash probe build did not produce firmware.hex under {out_dir}")
     return out_dir
 
 
