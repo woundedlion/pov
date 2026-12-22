@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 from typing import Any
 
@@ -322,6 +323,8 @@ template <typename E> consteval auto timings() {
     if constexpr (requires { E::INITIAL_DWELL_FRAMES; })
       result[1] = E::INITIAL_DWELL_FRAMES;
     return result;
+  } else if constexpr (requires { E::authored_preset_count(); }) {
+    return std::array<uint32_t, 1>{E::authored_preset_count() > 1 ? UINT32_MAX : 0};
   } else {
     return std::array<uint32_t, 1>{0};
   }
@@ -334,22 +337,25 @@ template <typename E> consteval auto timings() {
 """
 
 
-def _decode_timings(blob: bytes, roster: Sequence[str]) -> dict[str, list[tuple[int, int]]]:
-    """Read the preset counts and dwell/departure pairs from a compiled schedule."""
+def _decode_timings(blob: bytes, roster: Sequence[str]) -> dict[str, list[tuple[int, int]] | None]:
+    """Decode dwell/departure pairs, using None for multi-preset effects without a schedule."""
     sections = {s.name: blob[s.offset:s.offset + s.size] for s in read_sections(blob)
                 if s.kind == SHT_PROGBITS and s.name.startswith(".timing.")}
-    timings = {}
+    timings: dict[str, list[tuple[int, int]] | None] = {}
     for effect in roster:
         data = sections.get(".timing." + effect)
         if data is None:
             raise ValueError(f"{effect}: missing timing section")
+        if data == struct.pack("<I", 0xFFFFFFFF):
+            timings[effect] = None
+            continue
         if len(data) < 4 or len(data) != 4 + 8 * struct.unpack_from("<I", data)[0]:
             raise ValueError(f"{effect}: invalid timing table")
         timings[effect] = list(struct.iter_unpack("<II", data[4:]))
     return timings
 
 
-def authored_timings(root: Path, roster: Sequence[str]) -> dict[str, list[tuple[int, int]]]:
+def authored_timings(root: Path, roster: Sequence[str]) -> dict[str, list[tuple[int, int]] | None]:
     """Read constexpr dwell and departure lengths using the Phantasm compiler flags."""
     with tempfile.TemporaryDirectory() as temp:
         metadata = Path(temp) / "metadata.json"
@@ -431,7 +437,11 @@ def main() -> None:
                         frame = int(line.split()[2]) + 1
                     elif line.startswith("Spawning Shape:"):
                         spawns.append(frame)
-            for p in estimate_phases(effect, slot["frames"] + 1, timings[effect], spawns):
+            schedule = timings[effect]
+            if schedule is None:
+                print(f"{effect}: no static preset schedule, exporting slot coverage only", file=sys.stderr)
+                schedule = []
+            for p in estimate_phases(effect, slot["frames"] + 1, schedule, spawns):
                 rows.append((effect, p.preset_index, p.phase, p.first, p.last, build["hex_sha256"]))
     with args.output.open("x", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
