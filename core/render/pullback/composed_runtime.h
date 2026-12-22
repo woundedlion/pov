@@ -217,8 +217,7 @@ public:
    */
   HS_SIZE_FLASH_MEMBER void init() override {
     static_assert(
-        Traits::template footprint_bytes<State, true>() + circle_bytes() <=
-            DEVICE_PERSISTENT_BUDGET,
+        device_footprint_bytes() <= DEVICE_PERSISTENT_BUDGET,
         "Pullback::ComposedEffect persistent footprint exceeds the device partition");
     static_assert(
         FOOTPRINT_BYTES <= DEFAULT_PERSISTENT_SIZE,
@@ -782,6 +781,11 @@ public:
 #endif
 
 protected:
+  /** @return Device persistent bytes reserved for the composed runtime. */
+  static consteval size_t device_footprint_bytes() {
+    return Traits::template footprint_bytes<State, true>() + circle_bytes();
+  }
+
   /// Descriptors the arena-backed parameter array holds.
   static constexpr size_t PARAM_CAPACITY = Traits::PARAM_CAPACITY;
 

@@ -128,14 +128,26 @@ public:
 
   /** @brief Registers the solid selector and starts the placement rotation. */
   HS_FLASH_MEMBER void after_composed_init() {
+    constexpr size_t VERTICES = Solids::MAX_SOLID_EDGES;
+    constexpr size_t EDGES = Solids::MAX_SOLID_FACE_SLOTS;
+    constexpr size_t WEAVE_BYTES =
+        VERTICES * (sizeof(math::Vector) + sizeof(uint16_t)) +
+        EDGES * (sizeof(Plot::Mesh::Edge) + 2 * sizeof(float)) +
+        alignof(math::Vector) + alignof(uint16_t) + alignof(Plot::Mesh::Edge) +
+        2 * alignof(float);
+    static_assert(
+        Base::device_footprint_bytes() + WEAVE_BYTES +
+                Filter::World::Orient::storage_bytes(W) <=
+            DEVICE_PERSISTENT_BUDGET,
+        "PlacedRingField persistent footprint exceeds the device partition");
     this->template register_effect_params<&PlacedRingField::control_fields>(
         controls);
     filters.init_storage(persistent_arena);
-    weave_vertices.bind(persistent_arena, Solids::MAX_SOLID_EDGES);
-    weave_edges.bind(persistent_arena, Solids::MAX_SOLID_FACE_SLOTS);
-    weave_start_owners.bind(persistent_arena, Solids::MAX_SOLID_EDGES);
-    weave_arc_lengths.bind(persistent_arena, Solids::MAX_SOLID_FACE_SLOTS);
-    weave_fade_fractions.bind(persistent_arena, Solids::MAX_SOLID_FACE_SLOTS);
+    weave_vertices.bind(persistent_arena, VERTICES);
+    weave_edges.bind(persistent_arena, EDGES);
+    weave_start_owners.bind(persistent_arena, VERTICES);
+    weave_arc_lengths.bind(persistent_arena, EDGES);
+    weave_fade_fractions.bind(persistent_arena, EDGES);
     prepare_weave();
     prepare_fades();
 #if HS_ENABLE_PARAM_GUI_BRIDGE
