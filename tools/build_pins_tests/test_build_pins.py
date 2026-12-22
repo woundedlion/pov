@@ -49,6 +49,8 @@ class AuthorityPresence(unittest.TestCase):
                 (bp.check_shared_literals, 'tools/local_ci.sh',
                  'HS_SMOKE_FRAMES=120', 'HS_SMOKE_FRAMES="$frames"'),
                 (bp.check_shared_literals, 'tools/local_ci.sh',
+                 'HS_BUFFER_FREE_WATCHDOG_US=30000000', 'HS_BUFFER_FREE_WATCHDOG_US="$timeout"'),
+                (bp.check_shared_literals, 'tools/local_ci.sh',
                  'WASM_SMOKE_STACK_CEILING=6144', 'WASM_SMOKE_STACK_CEILING="$ceiling"'),
                 (bp.check_doxygen_excludes, 'Doxyfile',
                  'core/color/color_luts.h', 'core/color/other_lut.h'),
@@ -84,6 +86,9 @@ class AuthorityPresence(unittest.TestCase):
         for relative, original, replacement in (
                 ("tools/commit_checks.sh", "blank-at-eol,blank-at-eof", "blank-at-eol"),
                 ("tools/local_ci.sh", "HS_SMOKE_FRAMES=120", "HS_SMOKE_FRAMES=121"),
+                (".github/workflows/ci.yml", "deep_smoke_watchdog 30000000", "deep_smoke_watchdog 1"),
+                ("justfile", 'HS_BUFFER_FREE_WATCHDOG_US="30000000"', 'HS_BUFFER_FREE_WATCHDOG_US="1"'),
+                ("tests/CMakeLists.txt", "HS_BUFFER_FREE_WATCHDOG_US=30000000", "HS_BUFFER_FREE_WATCHDOG_US=1"),
                 ("tools/local_ci.sh", "WASM_SMOKE_STACK_CEILING=6144", "WASM_SMOKE_STACK_CEILING=6145"),
                 ("CMakeLists.txt", '"-ffast-math" "-fno-finite-math-only"',
                  '"-ffast-math" "-ffinite-math-only"'),

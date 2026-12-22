@@ -249,6 +249,7 @@ SHARED_LITERALS = {
     "float-flags-cmake": " ".join(f'"{flag}"' for flag in FLOAT_FLAGS),
     # The per-effect smoke window every CI leg drives.
     "smoke-frames": "120",
+    "buffer-free-watchdog": "30000000",
     "smoke-stack-ceiling-debug": "6144",
 }
 
@@ -270,6 +271,7 @@ SHARED_LITERAL_USES = (
     (r'("-ffast-math" "[^"]+")', "float-flags-cmake"),
     # ci.yml anchor/alias, justfile recipe parameter, CONTRIBUTING prose.
     (r'HS_SMOKE_FRAMES(?:: &\w+ |="?)(\d+)', "smoke-frames"),
+    (r'HS_BUFFER_FREE_WATCHDOG_US(?:: &\w+ |="?)(\d+)', "buffer-free-watchdog"),
     (r'WASM_SMOKE_STACK_CEILING(?:: |=\"?)(\d+)', "smoke-stack-ceiling-debug"),
 )
 
@@ -439,6 +441,17 @@ LITERAL_AUTHORITIES = {
         'justfile',
         'tools/local_ci.sh',
     ),
+    'buffer-free-watchdog': (
+        '.github/workflows/ci.yml',
+        'CONTRIBUTING.md',
+        'justfile',
+        'tests/CMakeLists.txt',
+        'tools/local_ci.sh',
+        'tools/ci/native_suite.sh',
+        'tools/ci/optimized.sh',
+        'tools/ci/p1_plot_scan.sh',
+        'tools/ci/render_hash_report.sh',
+    ),
 }
 
 
@@ -506,7 +519,7 @@ def check_shared_literals() -> list[str]:
     """Validate shared literal values and report patterns with no matches."""
     errors: list[str] = []
     texts = {}
-    for path in INLINE_SCAN:
+    for path in (*INLINE_SCAN, ROOT / "tests/CMakeLists.txt"):
         text = read_scanned(path, errors)
         if text is not None:
             texts[path] = text
