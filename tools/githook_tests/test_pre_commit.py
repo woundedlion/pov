@@ -150,38 +150,14 @@ class PreCommitHook(unittest.TestCase):
         require_tool(self, "node")
         scripts = self.repo / "scripts"
         scripts.mkdir()
-        for name in ["check_profiles.mjs", "effect_roster.mjs", "exit.mjs"]:
+        for name in ["check_profiles.mjs", "shipping_profiles.mjs", "effect_roster.mjs", "exit.mjs"]:
             shutil.copyfile(REPO / "scripts" / name, scripts / name)
         targets = self.repo / "targets"
         (targets / "Phantasm").mkdir(parents=True)
-        (targets / "effects.h").write_text(
-            "#define HS_EFFECT_LIST(X) X(Example) X(Galaxies)\n",
-            encoding="utf-8", newline="\n")
-        (targets / "Phantasm" / "phantasm_playlist.def").write_text(
-            "show(Example, 1)\nshow(Galaxies, 1)\n",
-            encoding="utf-8", newline="\n")
+        for name in ["effects.h", "Phantasm/phantasm_playlist.def"]:
+            shutil.copyfile(REPO / "targets" / name, targets / name)
         profiles = self.repo / "docs" / "profiles"
-        reports = {name: f"profile_{name.lower()}_teensy_2026-09-28.md"
-                   for name in ("Example", "Galaxies")}
-        for timing_set in ["shipping", "O3"]:
-            directory = profiles / timing_set
-            directory.mkdir(parents=True)
-            for name, filename in reports.items():
-                (directory / filename).write_text(
-                    f"# {name} on-device profile (2026-09-28)\n\n"
-                    "## Setup\n\nHardware.\n\n## Frame cadence\n\nCadence.\n\n"
-                    "## Summary ranking\n\nRanking.\n\n## Harness\n\nHarness.\n",
-                    encoding="utf-8", newline="\n")
-            (directory / "README.md").write_text(
-                "Reports covering the 2 effects.\n\n" + "".join(
-                    f"[{name}]({filename})\n" for name, filename in reports.items()),
-                encoding="utf-8", newline="\n")
-        (profiles / "README.md").write_text(
-            "On-device timing for the **2 effects in the Phantasm image**\n\n" + "".join(
-                f"[{timing_set} {name}]({timing_set}/{filename})\n"
-                for timing_set in ("shipping", "O3")
-                for name, filename in reports.items()),
-            encoding="utf-8", newline="\n")
+        shutil.copytree(REPO / "docs" / "profiles", profiles)
         self.git("add", "scripts", "targets", "docs/profiles")
         self.git("commit", "--quiet", "-m", "profile fixture")
         return profiles
@@ -208,7 +184,7 @@ class PreCommitHook(unittest.TestCase):
         index.write_bytes(broken)
         done = self.run_range()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("Profile archive structure checks all 2", done.stdout)
+        self.assertRegex(done.stdout, r"Profile archive structure checks all [1-9]\d* Phantasm effects")
 
     def test_whitespace_errors_fail_before_the_staged_gates(self):
         (self.repo / "README.md").write_bytes(b"trailing  \n")
