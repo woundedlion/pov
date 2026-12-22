@@ -334,6 +334,24 @@ class TestMain(unittest.TestCase):
         self.assertIn("5 lines", printed)
         self.assertTrue(opened.closed)
 
+    def test_unacknowledged_selection_expires_before_the_slot_timeout(self):
+        opened = FakeSerial("COM3", clock=self.clock)
+        with mock.patch.object(opened, "write", create=True) as write, \
+                self.assertRaisesRegex(SystemExit, "selection was not accepted"):
+            self._run(opened, "--profile-start", "0", "--seconds", "3600")
+        write.assert_called_once_with(b"P00m\n")
+        self.assertEqual(self.clock.now, 15)
+        self.assertFalse(Path(self.out).exists())
+        self.assertTrue(opened.closed)
+
+    def test_acknowledged_selection_can_outlast_the_selection_timeout(self):
+        chunks = [b"profile selected index=0 segment=0 role=synchronized rows=46 rpm=480\n"
+                  b"build idx=0 build=100\n", *([b""] * 20), b"build idx=1 build=100\n"]
+        opened = FakeSerial("COM3", chunks, self.clock)
+        with mock.patch.object(opened, "write", create=True):
+            self._run(opened, "--profile-start", "0", "--seconds", "60")
+        self.assertIn("build idx=1", Path(self.out).read_text(encoding="utf-8"))
+
     def test_invalid_screen_selection_rejected_before_serial_open(self):
         for extra in ([], ["--profile-start", "0"], ["--profile-start", "0", "--profile-segment", "1"],
                       ["--profile-start", "0", "--profile-segment", "0", "--profile-slots", "2"]):

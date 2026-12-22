@@ -2,6 +2,7 @@
 
 For a standalone profile image, --seconds sets the capture duration.
 For the full Phantasm image, --profile-start selects the first playlist row.
+The board has 15 seconds to acknowledge a selection.
 Capture ends when the row after the requested slots starts building, or at
 the live frame selected by --screen-through. In this mode, reaching the
 --seconds timeout before completion fails the capture.
@@ -28,6 +29,7 @@ from serial.tools import list_ports
 TEENSY_VID = 0x16C0
 # Host receive queue requested where the driver supports it (Windows).
 RX_BUFFER_BYTES = 1 << 20
+SELECTION_TIMEOUT_S = 15
 PROFILE_SELECTION = re.compile(rb"profile selected index=(\d+) segment=(\d+) role=(\w+) rows=(\d+) rpm=(\d+)")
 PLAYLIST_BUILD = re.compile(rb"build idx=(\d+) ")
 
@@ -192,9 +194,10 @@ def main():
             reader = LineReader(ser)
             if selection:
                 ser.write(selection.request())
+            start = time.monotonic()
             print(f"profile_capture: reading {port} for {args.seconds:.0f} s",
                   flush=True)
-            end = time.monotonic() + args.seconds
+            end = start + args.seconds
             with tempfile.NamedTemporaryFile(
                     mode="w", encoding="utf-8", newline="\n", dir=out.parent,
                     prefix=f".{out.name}.", suffix=".tmp", delete=False) as handle:
@@ -209,6 +212,10 @@ def main():
                         if selection and selection.observe(line):
                             complete = True
                             break
+                    if selection and selection.roster is None and time.monotonic() - start >= SELECTION_TIMEOUT_S:
+                        break
+                if selection and selection.roster is None:
+                    raise SystemExit("Phantasm profile selection was not accepted")
                 if selection and not complete:
                     raise SystemExit(f"Phantasm did not complete {selection.slots} selected slots")
                 if not selection:
