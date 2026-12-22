@@ -66,7 +66,7 @@ public:
         params.black_background ? Pixel(0, 0, 0) : FourStroke::GRAY;
     canvas.fill_display_clip(background);
     for (int i = 0; i < STAR_COUNT; ++i) {
-      const SDF::Star shape(Render::Star(bases[i], RADIUS, 5));
+      const auto shape = star(i);
       constexpr float REFERENCE_TILE_PIXELS = 64;
       const float angular_width =
           params.reference ? 2 * shape.circumradius / REFERENCE_TILE_PIXELS
@@ -93,8 +93,6 @@ private:
   friend struct ::hs_test::effects_tests::FourStrokeStarsWhiteBox;
 
   static constexpr int STAR_COUNT = 18; ///< Number of Fibonacci sites.
-  static constexpr float RADIUS =
-      0.20f; ///< Star radius in hemisphere fractions.
   using Contour =
       Scan::ProjectedStar<W, H>; ///< Static output-pixel star outline.
   std::array<Contour, STAR_COUNT> *contours =
@@ -118,9 +116,15 @@ private:
     return {x * scale, y * scale};
   }
 
+  SDF::Star star(int i) const {
+    constexpr float RADIUS = 0.20f;
+    constexpr int TIPS = 5;
+    return SDF::Star(Render::Star(bases[i], RADIUS, TIPS));
+  }
+
   HS_FLASH_MEMBER void prepare_contours() {
     for (int i = 0; i < STAR_COUNT; ++i)
-      (*contours)[i].prepare(SDF::Star(Render::Star(bases[i], RADIUS, 5)));
+      (*contours)[i].prepare(star(i));
   }
 
   struct Params {
