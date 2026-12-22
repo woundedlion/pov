@@ -193,9 +193,10 @@ Every convention writes a normalized identity to `v3`; the others refine it.
 Knotwork ribbons and Spherical Lissajous supply `CLOSED_CURVE`. Tiling edges, Spherical Cells borders
 and Truchet ribbons supply `CURVE`. Tiling faces, Spherical Cells cells and
 Truchet regions supply `REGION`. Spherical Cells uses the cell inradius as its
-angular span. Knotwork cell glow supplies `REGION` with each
-polygon face as a region and the glow as its depth. Spherical Noise supplies
-nothing, so no material can follow it. A forward edge
+angular span. Knotwork cell glow supplies `REGION` with each polygon face as a
+region and the glow as its depth. The angular span from the ribbon edge to
+full glow is shared across the solid. Spherical Noise supplies nothing, so
+no material can follow it. A forward edge
 shader resolves `CLOSED_CURVE` registers on a copy and passes it to
 `Pipeline::shade` with the display direction and prepared frame. The callback
 retains its edge-local registers and owns the edge fade.

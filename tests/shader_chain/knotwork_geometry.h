@@ -1654,7 +1654,7 @@ inline void test_shader_chain_knotwork_face_cells() {
   }
 }
 
-/** @brief Both sides of a mixed-face edge map strand distance to the same glow. */
+/** @brief Cell glow has one angular scale inside and across mixed faces. */
 inline void test_shader_chain_knotwork_cell_glow_scale() {
   using namespace Pattern;
   using namespace Pattern::knotwork_detail;
@@ -1665,30 +1665,34 @@ inline void test_shader_chain_knotwork_cell_glow_scale() {
   auto cache = std::make_unique<SphereKnotwork::MetricCache>();
   const auto &metrics = cache->prepare(prepared);
   const auto &table = *prepared.table;
-  const auto scale = [&](int face, int edge) {
+  const auto scale = [&](int face, int edge, float inset) {
     const auto &frame = table.faces[face];
     const auto &poly = (*table.polygons)[frame.sides - MIN_POLYGON_SIDES];
     const auto mid = polygon_port(poly, edge, 0, 1);
     const auto n = poly.normals[edge];
     const auto ray =
-        knotwork_face_ray(frame, {mid.x + n.x * 1e-5f, mid.y + n.y * 1e-5f});
-    float denom = 0;
+        knotwork_face_ray(frame, {mid.x + n.x * inset, mid.y + n.y * inset});
+    float span = 0;
     SphereKnotwork::sample(
         ray, prepared, metrics,
         [&](float value, float cell, float distance, float id, float) {
           HS_EXPECT_EQ(id, static_cast<float>(face));
           HS_EXPECT_TRUE(cell > 0 && cell < 1);
           if (cell > 0)
-            denom = (sinf(distance + asinf(prepared.outer)) - prepared.outer) /
-                    cell;
+            span = distance / cell;
           return value;
         });
-    HS_EXPECT_GT(denom, 0.0f);
-    return denom;
+    HS_EXPECT_GT(span, 0.0f);
+    return span;
   };
   const auto twin = table.twins[table.face_he_offset[0]];
   HS_EXPECT_NE(table.faces[0].sides, table.faces[twin.face].sides);
-  HS_EXPECT_NEAR(scale(0, 0), scale(twin.face, twin.edge), 1e-5f);
+  const float span = scale(0, 0, 1e-5f);
+  HS_EXPECT_NEAR(span, scale(twin.face, twin.edge, 1e-5f), 1e-6f);
+  HS_EXPECT_NEAR(span, scale(0, 0, 0.08f), 1e-6f);
+  HS_EXPECT_NEAR(span, scale(twin.face, twin.edge, 0.08f), 1e-6f);
+  HS_EXPECT_NEAR(sinf(span + asinf(prepared.outer)) - prepared.outer,
+                 prepared.cell_denom, 1e-6f);
 }
 
 /** @brief Compares adjacent faces along every shared edge.

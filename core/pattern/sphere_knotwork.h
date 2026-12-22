@@ -2696,12 +2696,12 @@ private:
                              0.0f, 1.0f);
       if constexpr (SHADE)
         if (fragments) {
-          const float edge =
-              asinf(hs::clamp(min_strand_dist, 0.0f, 1.0f)) - asinf(outer);
+          const float span =
+              asinf(fminf(outer + prepared.cell_denom, 1.0f)) - asinf(outer);
           const float face = static_cast<float>(face_idx);
           const float last = static_cast<float>(
               table.face_count > 1 ? table.face_count - 1 : 1);
-          cell = material(cell, cell, fmaxf(edge, 0.0f), face, face / last);
+          cell = material(cell, cell, cell * span, face, face / last);
         }
       return {cell, coverage};
     };
