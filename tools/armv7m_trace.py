@@ -21,7 +21,10 @@ from typing import Any
 from elf32 import SHT_PROGBITS, read_sections
 from layout_model import DataAccessSummary
 import layout_records as lr
-from teensy_memory import region_for_address
+from teensy_memory import MEMORY_MAP, region_for_address
+
+_REGION_BOUNDS = {name: (lo, hi) for name, lo, hi in MEMORY_MAP}
+WRITABLE_RANGES = (_REGION_BOUNDS["DTCM"], _REGION_BOUNDS["OCRAM"])
 
 MASK32 = 0xFFFFFFFF
 SENTINEL_LR = 0xFFFFFFFE
@@ -162,10 +165,7 @@ class MemoryHarness:
         self,
         segments: Mapping[int, bytes | bytearray] | None = None,
         *,
-        writable_ranges: Sequence[tuple[int, int]] = (
-            (0x20000000, 0x20080000),
-            (0x20200000, 0x20280000),
-        ),
+        writable_ranges: Sequence[tuple[int, int]] = WRITABLE_RANGES,
         mmio_reads: Mapping[int, Callable[[int, int], int]] | None = None,
         mmio_writes: Mapping[int, Callable[[int, int, int], None]] | None = None,
     ) -> None:
@@ -201,10 +201,7 @@ class MemoryHarness:
         cls,
         elf_or_bytes: bytes | Path,
         *,
-        writable_ranges: Sequence[tuple[int, int]] = (
-            (0x20000000, 0x20080000),
-            (0x20200000, 0x20280000),
-        ),
+        writable_ranges: Sequence[tuple[int, int]] = WRITABLE_RANGES,
     ) -> MemoryHarness:
         blob = elf_or_bytes.read_bytes() if isinstance(elf_or_bytes, Path) else bytes(elf_or_bytes)
         segments = {address: data for _, address, data in read_alloc_progbits(blob)}
@@ -1866,10 +1863,10 @@ SHF_ALLOC = 0x2
 _UNICORN_STOP_ADDR = 0x0007FFF0
 _ITCM_BASE = 0x00000000
 _ITCM_SIZE = 0x00080000
-_DTCM_BASE = 0x20000000
-_DTCM_SIZE = 0x00080000
-_RAM2_BASE = 0x20200000
-_RAM2_SIZE = 0x00080000
+_DTCM_BASE, _DTCM_END = _REGION_BOUNDS["DTCM"]
+_DTCM_SIZE = _DTCM_END - _DTCM_BASE
+_RAM2_BASE, _RAM2_END = _REGION_BOUNDS["OCRAM"]
+_RAM2_SIZE = _RAM2_END - _RAM2_BASE
 _FLASH_BASE = 0x60000000
 _SCS_BASE = 0xE0000000
 _SCS_SIZE = 0x00100000
