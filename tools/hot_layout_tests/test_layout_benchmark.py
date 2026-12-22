@@ -204,8 +204,12 @@ class PairedBenchmarkTests(unittest.TestCase):
             self.assertEqual(report["runs"][1]["memory_gate"], "unverified")
             self.assertEqual(report["runs"][1]["excess_refills"], 7)
             self.assertEqual(report["rediscovery"]["status"], "unverified")
-            self.assertEqual(bench.read(out / "input.json")["budgets"]["time_limit_s"], 600)
-            self.assertEqual(bench.read(out / "input.json")["shortlist_size"], 4)
+            spec = bench.read(out / "input.json")
+            manifest = bench.read(out / "manifest.json")
+            self.assertEqual(spec["shortlist_size"], 4)
+            self.assertEqual(manifest["time_s"], bench.TIME_LIMIT)
+            self.assertLess(spec["budgets"]["time_limit_s"], manifest["time_s"])
+            self.assertEqual(spec["budgets"]["time_limit_s"], manifest["search_time_s"])
 
 
 if __name__ == "__main__":

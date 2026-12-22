@@ -46,6 +46,7 @@ COMPARISONS = (("seed", "lahc"), ("seed", "global"), ("lahc", "global-lahc"),
                ("legacy", "population"), ("population", "population-global"))
 SEEDS = (1, 2, 3, 4, 5)
 TIME_LIMIT = 600
+SEARCH_TIME_LIMIT = TIME_LIMIT - 60
 RSS_LIMIT = 6_000_000_000
 PILOT_SCORE = 417.421175
 PILOT_FILE = "774a71a76719abd1847ccc1789d66e2cc4109e7ce54d91a81f814f9ed969a5b9"
@@ -266,7 +267,8 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
     return {
         "schema": 1, "search_spec": spec, "digests": inputs, "frames": frames,
         "workloads_digest": lc.digest(workloads), "variants": variants, "seeds": SEEDS,
-        "workers": 8, "cp_s": 120, "time_s": TIME_LIMIT, "rss_bytes": RSS_LIMIT,
+        "workers": 8, "cp_s": 120, "time_s": TIME_LIMIT, "search_time_s": SEARCH_TIME_LIMIT,
+        "rss_bytes": RSS_LIMIT,
         "cold_graph_limit_s": 15, "episodes": 50_000, "padding": 65_536, "target_score": args.target_score,
         "cache": "cold seed then paired warm graphs", "indexed": args.indexed_replay,
         "python": platform.python_version(), "machine": platform.node(),
@@ -447,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
     if not spec.get("workloads") or spec.get("objective", "headroom_value") != "headroom_value":
         parser.error("paired campaign requires workloads and the log-headroom objective")
     spec["shortlist_size"] = 4
-    spec["budgets"] = {**spec.get("budgets", {}), "time_limit_s": TIME_LIMIT}
+    spec["budgets"] = {**spec.get("budgets", {}), "time_limit_s": SEARCH_TIME_LIMIT}
     spec["budgets"].setdefault("max_candidates", 17)
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=False)
