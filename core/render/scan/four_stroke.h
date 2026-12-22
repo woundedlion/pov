@@ -417,11 +417,11 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
         basis = &drifted->view;
       }
       int center = 0;
+      ObjectColumn frame;
       const auto view = [&](float x, float y, uint64_t) {
         const float phi = math::DisplayGeometry<H>::row_to_phi(y);
         if (!basis || !basis->azimuth)
           return math::Vector(math::Spherical(x * (2 * math::PI_F / W), phi));
-        const auto frame = column_frame<W, H>(*basis, center);
         const float d = (x - center) * (2 * math::PI_F / W);
         return (frame.radial * std::cos(d) + frame.tangent * std::sin(d)) *
                    std::sin(phi) +
@@ -431,6 +431,8 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
         center = x;
         if (drifted)
           drifted->reach(x);
+        if (basis && basis->azimuth)
+          frame = column_frame<W, H>(*basis, x);
       };
       rasterize_four_stroke_sdf<W, H>(pipeline, canvas, shape, material, view,
                                       alignment, interval, save_column,
