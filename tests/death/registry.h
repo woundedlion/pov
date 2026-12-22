@@ -1391,6 +1391,9 @@ inline const Case *all_cases(int &n) {
               {"mesh_nonfinite_corner", case_mesh_nonfinite_corner,
                "core/mesh/mesh.h",
                "(hs::finite(angles[corner])) mesh corner angle is nonfinite"},
+              {"mesh_nan_vertex", case_mesh_nan_vertex,
+               "core/mesh/mesh.h",
+               "(hs::finite(angles[corner])) mesh corner angle is nonfinite"},
               {"relax_baked_dimension_mismatch",
                case_relax_baked_dimension_mismatch, "core/mesh/conway.h",
                "(v == bake.vertex_count && f == bake.face_count && i_value == "

@@ -899,11 +899,10 @@ face_corner_angle_deg(const math::Vector &prev, const math::Vector &curr,
   const math::Vector e2 = next - curr;
   const float m1 = math::dot(e1, e1);
   const float m2 = math::dot(e2, e2);
-  float ang = 0.0f;
-  if (m1 > math::EPS_LEN_SQ && m2 > math::EPS_LEN_SQ) {
-    const math::Vector cross = math::cross(e1, e2);
-    ang = atan2f(sqrtf(math::dot(cross, cross)), math::dot(e1, e2));
-  }
+  if (m1 <= math::EPS_LEN_SQ || m2 <= math::EPS_LEN_SQ)
+    return 0.0f;
+  const math::Vector cross = math::cross(e1, e2);
+  const float ang = atan2f(sqrtf(math::dot(cross, cross)), math::dot(e1, e2));
   return ang * 180.0f / math::PI_F;
 }
 

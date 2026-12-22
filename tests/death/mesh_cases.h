@@ -569,6 +569,20 @@ inline void case_mesh_nonfinite_corner() {
   MeshOps::classify_faces_by_topology(mesh, arena, arena, arena);
 }
 
+/** @brief Topology classification rejects a NaN vertex. */
+inline void case_mesh_nan_vertex() {
+  static uint8_t buf[4096];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  constexpr uint8_t COUNTS[] = {3};
+  constexpr uint16_t FACES[] = {0, 1, 2};
+  build_polymesh(mesh, arena, 3, COUNTS, 1, FACES, 3);
+  mesh.vertices[0].x = opaque(std::numeric_limits<float>::quiet_NaN());
+  mesh.vertices[1] = math::Vector(1, 0, 0);
+  mesh.vertices[2] = math::Vector(0, 1, 0);
+  MeshOps::classify_faces_by_topology(mesh, arena, arena, arena);
+}
+
 /**
  * @brief Death case: relax_baked rejects a bake whose vertex count differs from
  *        the source mesh.
