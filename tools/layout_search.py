@@ -2305,10 +2305,13 @@ def _optimal_counts(args):
 _FETCH_EXTENSIONS = (hl.CACHE_LINE_BYTES, 2 * hl.CACHE_LINE_BYTES)
 
 
+def _protected_policies(model: lr.ModelRecord) -> tuple[str, ...]:
+    return (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
+
+
 def _required_assumptions(model: lr.ModelRecord) -> tuple[str, ...]:
     """Enumerate every protected policy and incoming cache state."""
-    policies = (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
-    states = tuple(f"{p}/{s}" for p in policies for s in lm.INITIAL_CACHE_STATES)
+    states = tuple(f"{p}/{s}" for p in _protected_policies(model) for s in lm.INITIAL_CACHE_STATES)
     if model.policy_measured:
         states += tuple(f"{model.replacement_policy}/fetch+{n}" for n in _FETCH_EXTENSIONS)
     return states
@@ -2361,7 +2364,7 @@ def _assumption_worker(args):
     candidate_warm = _physical_warmup(wl, candidate, *cache)
     has_warmup = bool(anchor_warm or candidate_warm)
     calibrated = model.calibrated and wl.calibrated is not False
-    policies = (model.replacement_policy,) if model.policy_measured else ("lru", "round_robin", "plru")
+    policies = _protected_policies(model)
     deltas = defaultdict(list)
     predictions = {}
     if primary and not has_warmup:
