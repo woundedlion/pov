@@ -142,5 +142,3 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     env.Depends("$BUILD_DIR/firmware.elf", _deps)
     if os.environ.get("HS_HOT_LAYOUT_FORCE_PROBE"):
         env.AlwaysBuild("$BUILD_DIR/firmware.elf")
-    if hasattr(env, "Value"):
-        env.Depends("$BUILD_DIR/firmware.elf", env.Value(_recipe_override or ""))

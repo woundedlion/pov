@@ -532,6 +532,7 @@ class TestHotLayoutLink(unittest.TestCase):
             with mock.patch.dict(os.environ, HS_HOT_LAYOUT_RECIPE=str(path)):
                 _, env = _hot_layout_hook()
                 self.assertIn("-Wl,--stub-group-size=-1500000", env["HS_HOT_LAYOUT_FINAL_FLAGS"])
+                self.assertIn(str(path), [dep for _, deps in env.dependencies for dep in deps])
 
     def test_force_probe_rebuilds_the_link(self):
         with mock.patch.dict(os.environ, HS_HOT_LAYOUT_FORCE_PROBE="1"), \
