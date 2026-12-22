@@ -470,13 +470,6 @@ inline void test_pullback_cached_gamut_gate_fallback() {
         }
 }
 
-/** @brief Opaque cached palette endpoints. */
-struct OpaqueLabPaletteProvider : LabPaletteProvider {
-  /** @brief Opacity at the low endpoint. @return One. */
-  static float opacity_low(const PaletteFrame &) { return 1.0f; }
-  /** @brief Opacity at the high endpoint. @return One. */
-  static float opacity_high(const PaletteFrame &) { return 1.0f; }
-};
 /** @brief Field stage with partial coverage and a displacement scalar. */
 struct PartialCoverageStage
     : Pullback::Stage::Contract<PartialCoverageStage, Pullback::SphereSample,

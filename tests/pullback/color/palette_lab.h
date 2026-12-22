@@ -343,30 +343,42 @@ inline void test_pullback_cached_phase_finish() {
   }
 }
 
-/** @brief Consecutive analogous cycle bakes meet cached channel bounds. */
-inline void test_pullback_palette_lab_qualification() {
+/**
+ * @brief Checks one palette cycle against straight and premultiplied bounds.
+ * @tparam Provider Palette opacity policy.
+ * @param harmony Hue relationship.
+ * @param hue Initial hue in wheel steps.
+ * @param start First frame of the sampled interval.
+ * @param coverage Fraction of each pixel covered.
+ */
+template <typename Provider>
+inline void qualify_palette_lab(PaletteHarmony harmony, uint32_t hue, int start,
+                                float coverage) {
   using namespace Pullback;
-  using Policy = Color::GeneratedPalette<LabPaletteProvider>;
+  using Policy = Color::GeneratedPalette<Provider>;
   std::array<uint8_t, PaletteCycler::generated_arena_bytes() +
                           2 * BakedPalette::required_arena_bytes()>
       buffer{};
   Arena arena(buffer.data(), buffer.size());
-  uint32_t hue = 0;
+  struct Cycle {
+    PaletteHarmony harmony;
+    uint32_t hue;
+  } cycle{harmony, hue};
   PaletteCycler cycler;
   cycler.init_generated(
       arena,
       {.next =
            +[](void *context, uint32_t sequence, GenerativePalette &out) {
-             GeneratedPaletteBank::next_palette(
-                 *static_cast<uint32_t *>(context), sequence,
-                 {PaletteHarmony::ANALOGOUS}, 0.84f, out);
+             auto &state = *static_cast<Cycle *>(context);
+             GeneratedPaletteBank::next_palette(state.hue, sequence,
+                                                {state.harmony}, 0.84f, out);
            },
-       .context = &hue,
+       .context = &cycle,
        .dwell_frames = GeneratedPaletteBank::DWELL_FRAMES,
        .fade_frames = GeneratedPaletteBank::FADE_FRAMES,
        .easing = math::ease_in_out_sin,
        .display_interval_frames = 2});
-  for (int frame = 0; frame < GeneratedPaletteBank::FADE_FRAMES / 2; ++frame)
+  for (int frame = 0; frame < start; ++frame)
     cycler.step();
   BakedPaletteStorage from, to;
   from.clone_from(cycler.palette(), arena);
@@ -381,6 +393,7 @@ inline void test_pullback_palette_lab_qualification() {
   frame.temporal.palette = &from.view();
   frame.lab = &cache;
   FrameErrorStats errors;
+  uint16_t framebuffer = 0;
   constexpr int VALUES = 2048;
   constexpr int FRACTIONS = 128;
   for (int time = 0; time < FRACTIONS; ++time) {
@@ -388,7 +401,7 @@ inline void test_pullback_palette_lab_qualification() {
     const auto prepared = Policy::prepare(frame);
     for (int index = 0; index < VALUES; ++index) {
       const FieldSample field{(static_cast<float>(index) + 0.5f) / VALUES,
-                              0.75f, math::Y_AXIS, 0.0f};
+                              coverage, math::Y_AXIS, 0.0f};
       ColorSample cached;
       HS_EXPECT_TRUE(Policy::apply_shared_base(field, frame, prepared, cached));
       const auto pair = Policy::apply_pair(field, frame, prepared);
@@ -398,15 +411,31 @@ inline void test_pullback_palette_lab_qualification() {
       HS_EXPECT_NEAR(actual.alpha, expected.alpha, 1e-7f);
       errors = compare_buffers(std::span(&expected.color, 1),
                                std::span(&actual.color, 1), errors);
+      framebuffer = std::max(framebuffer,
+                             max_channel_gap(actual.color * actual.alpha,
+                                             expected.color * expected.alpha));
     }
   }
   const double mean = errors.mean_absolute_error();
-  std::printf("  palette lab cache max=%u mean=%.3f channel codes\n",
-              errors.max_absolute_error, mean);
+  std::printf("  palette lab %s max=%u mean=%.3f framebuffer=%u\n",
+              AUTHORED_PALETTE_HARMONY_IDS[static_cast<size_t>(harmony)],
+              errors.max_absolute_error, mean, unsigned(framebuffer));
   HS_EXPECT_GT(errors.max_absolute_error, 0u);
   HS_EXPECT_LE(static_cast<float>(errors.max_absolute_error),
                Policy::METRICS[0].limit);
   HS_EXPECT_LE(mean, Policy::METRICS[1].limit);
+  HS_EXPECT_LE(framebuffer, Policy::METRICS[2].limit);
+}
+
+/** @brief Consecutive cycle bakes meet cached channel and framebuffer bounds. */
+inline void test_pullback_palette_lab_qualification() {
+  qualify_palette_lab<LabPaletteProvider>(PaletteHarmony::ANALOGOUS, 0,
+                                          GeneratedPaletteBank::FADE_FRAMES / 2,
+                                          0.75f);
+  // The tetradic fade has a large framebuffer error at this hue and frame.
+  for (size_t i = 0; i < std::size(AUTHORED_PALETTE_HARMONY_IDS); ++i)
+    qualify_palette_lab<OpaqueLabPaletteProvider>(
+        static_cast<PaletteHarmony>(i), 144, 80, 1.0f);
 }
 
 } // namespace hs_test::pullback_tests

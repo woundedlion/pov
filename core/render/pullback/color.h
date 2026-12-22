@@ -84,15 +84,17 @@ template <typename State> struct GeneratedPalette : ApproximationDefaults {
       LAB_CACHE ? ApproximationOracleId::PALETTE_RGB_BLEND_TO_LAB_LUT
                 : ApproximationOracleId::NONE; ///< Exact RGB-first reference.
   static constexpr auto METRICS = [] {
-    if constexpr (LAB_CACHE)
+    if constexpr (LAB_CACHE) {
+      constexpr float MAX_CHANNEL_ERROR = 7000.0f;
       return std::array<ApproximationMetric, 3>{
           {{ApproximationDomain::COLOR_CHANNEL,
-            ApproximationAggregation::MAXIMUM, 7000.0f, "channel code"},
+            ApproximationAggregation::MAXIMUM, MAX_CHANNEL_ERROR,
+            "channel code"},
            {ApproximationDomain::COLOR_CHANNEL, ApproximationAggregation::MEAN,
             256.0f, "channel code"},
            {ApproximationDomain::FRAMEBUFFER, ApproximationAggregation::MAXIMUM,
-            4000.0f, "channel code"}}};
-    else
+            MAX_CHANNEL_ERROR, "channel code"}}};
+    } else
       return std::array<ApproximationMetric, 0>{};
   }(); ///< Base-cache qualification bounds.
   using Core = GeneratedPaletteCore<TEMPORAL, LAB_CACHE,

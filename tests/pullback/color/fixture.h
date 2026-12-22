@@ -222,6 +222,15 @@ struct LabPaletteProvider : TemporalPaletteProvider {
     return frame.lab;
   }
 };
+
+/** @brief Opaque cached palette endpoints. */
+struct OpaqueLabPaletteProvider : LabPaletteProvider {
+  /** @brief Opacity at the low endpoint. @return One. */
+  static float opacity_low(const PaletteFrame &) { return 1.0f; }
+  /** @brief Opacity at the high endpoint. @return One. */
+  static float opacity_high(const PaletteFrame &) { return 1.0f; }
+};
+
 /**
  * @brief Lab palette sampling and fused modulation.
  */
