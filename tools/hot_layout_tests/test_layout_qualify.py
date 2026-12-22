@@ -1382,6 +1382,24 @@ class DeviceShortlistSelectionTests(unittest.TestCase):
             )
             self.assertEqual(result.winner_id, winner)
 
+    def test_shortlist_charges_a_shared_capture_once_across_workloads(self) -> None:
+        finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight", "w_mid"))
+        slots = [
+            make_slot("ForkFest", 0, "boot", end_frame=967, default_us=57_000),
+            make_slot("AshCloud", 1, "ForkFest", end_frame=967, default_us=55_000),
+        ]
+        capture = replace(make_run(slots, hex_char="a"), log_sha256="f" * 64)
+        minutes = lq.estimate_board_minutes(2 * 966)
+        result = lq.evaluate_device_shortlist(
+            self.policy, [finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
+            candidate_runs_by_workload={("a", "w_tight"): [capture], ("a", "w_mid"): [replace(capture)]},
+            device_budget_minutes=minutes,
+        )
+        self.assertFalse(result.budget_exhausted)
+        self.assertEqual(result.winner_id, "a")
+        self.assertAlmostEqual(result.board_minutes_spent, minutes)
+        self.assertAlmostEqual(result.trials_by_id["a"].board_minutes_spent, minutes)
+
     def test_shortlist_budget_uses_a_control_slot_in_the_workload_segment(self) -> None:
         finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight",))
         wrong_segment = make_slot(end_frame=1933, segment=1)

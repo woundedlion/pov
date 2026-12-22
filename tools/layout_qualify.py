@@ -2025,9 +2025,13 @@ def evaluate_device_shortlist(
                 anchored_headroom[workload.workload_id] = PEAK_LIMIT_EXCLUSIVE_US - max(peaks)
                 break
 
-    def runs_minutes(runs: Sequence[HardwareRun], default_rpm: int) -> float:
+    def charge_runs(runs: Sequence[HardwareRun], default_rpm: int, charged: set[str]) -> float:
         total = 0.0
         for run in runs:
+            if run.log_sha256:
+                if run.log_sha256 in charged:
+                    continue
+                charged.add(run.log_sha256)
             for slot in run.slots:
                 total += estimate_board_minutes(len(slot.frames_by_number), rpm=slot.rpm or default_rpm)
         return total
@@ -2047,6 +2051,7 @@ def evaluate_device_shortlist(
         return 0.0
 
     policy_issues = policy.policy_issues()
+    charged_logs: set[str] = set()
     total_board_minutes = 0.0
     budget_exhausted = False
     trials: list[FinalistDeviceTrial] = []
@@ -2080,7 +2085,7 @@ def evaluate_device_shortlist(
                 pre_runs = candidate_runs_by_workload[(finalist.candidate_id, workload_id)]
 
             if pre_runs is not None and len(pre_runs) > 0:
-                projected = runs_minutes(pre_runs, workload.rpm)
+                projected = charge_runs(pre_runs, workload.rpm, charged_logs.copy())
                 if device_budget_minutes is not None and total_board_minutes + projected > device_budget_minutes + 1e-9:
                     budget_exhausted = True
                     status = "budget_exhausted"
@@ -2130,7 +2135,7 @@ def evaluate_device_shortlist(
             for run in live_extra_ctrl:
                 capture_ledger.register_run(run)
 
-            step_minutes = runs_minutes(cand_runs, workload.rpm) + runs_minutes(live_extra_ctrl, workload.rpm)
+            step_minutes = charge_runs((*cand_runs, *live_extra_ctrl), workload.rpm, charged_logs)
             total_board_minutes += step_minutes
             finalist_minutes += step_minutes
             if device_budget_minutes is not None and total_board_minutes > device_budget_minutes + 1e-9:
