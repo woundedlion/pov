@@ -299,10 +299,10 @@ def replay_peaks(
                     seq, nonseq,
                 ))
             calibrated = model.calibrated and wl.calibrated is not False
-            seq_cost, nonseq_cost = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
             out[key][wid] = lm.predict_workload_headroom(
-                deltas[key], calibrated=calibrated, seq_cost_us=seq_cost[0] if calibrated else seq_cost,
-                nonseq_cost_us=nonseq_cost[0] if calibrated else nonseq_cost,
+                deltas[key], calibrated=calibrated,
+                seq_cost_us=model.sequential_refill_cost_us,
+                nonseq_cost_us=model.nonsequential_refill_cost_us,
                 untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
             ).predicted_peak_u_us
     return out

@@ -335,14 +335,6 @@ def verify_relinked_finalist(
             continue
 
         calibrated = model.calibrated and wl.calibrated is not False
-        seq_cost: float | tuple[float, float] = (
-            model.sequential_refill_cost_us[0] if calibrated else model.sequential_refill_cost_us
-        )
-        nonseq_cost: float | tuple[float, float] = (
-            model.nonsequential_refill_cost_us[0]
-            if calibrated
-            else model.nonsequential_refill_cost_us
-        )
 
         ref_deltas: list[lm.FrameRefillDelta] = []
         fin_deltas: list[lm.FrameRefillDelta] = []
@@ -389,15 +381,15 @@ def verify_relinked_finalist(
         r_pred = lm.predict_workload_headroom(
             ref_deltas,
             calibrated=calibrated,
-            seq_cost_us=seq_cost,
-            nonseq_cost_us=nonseq_cost,
+            seq_cost_us=model.sequential_refill_cost_us,
+            nonseq_cost_us=model.nonsequential_refill_cost_us,
             untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
         )
         f_pred = lm.predict_workload_headroom(
             fin_deltas,
             calibrated=calibrated,
-            seq_cost_us=seq_cost,
-            nonseq_cost_us=nonseq_cost,
+            seq_cost_us=model.sequential_refill_cost_us,
+            nonseq_cost_us=model.nonsequential_refill_cost_us,
             untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
         )
         ref_evals[wl.workload_id] = lm.WorkloadEvaluation.from_prediction(

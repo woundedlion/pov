@@ -58,10 +58,11 @@ class _WindowReplay:
         self.policy = policy
         self.expired = expired
         self.cache = trace_cache_dir
-        calibrated = model.calibrated and wl.calibrated is not False
-        seq, nonseq = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
-        self.costs = dict(calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
-                          nonseq_cost_us=nonseq[0] if calibrated else nonseq)
+        self.costs = dict(
+            calibrated=model.calibrated and wl.calibrated is not False,
+            seq_cost_us=model.sequential_refill_cost_us,
+            nonseq_cost_us=model.nonsequential_refill_cost_us,
+        )
         self.windows = []
         if alternates is None:
             alternates = {}

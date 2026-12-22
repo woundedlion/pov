@@ -512,16 +512,6 @@ def _cmd_replay(args: argparse.Namespace) -> int:
             calibrated = (
                 model.calibrated and wl.calibrated is not False
             )
-            seq_cost: float | tuple[float, float] = (
-                model.sequential_refill_cost_us[0]
-                if calibrated
-                else model.sequential_refill_cost_us
-            )
-            nonseq_cost: float | tuple[float, float] = (
-                model.nonsequential_refill_cost_us[0]
-                if calibrated
-                else model.nonsequential_refill_cost_us
-            )
             deltas: list[lm.FrameRefillDelta] = []
             for win in wl.trace.windows:
                 ref_st = ref_replays[(wl.workload_id, win.frame)]
@@ -548,8 +538,8 @@ def _cmd_replay(args: argparse.Namespace) -> int:
             pred = lm.predict_workload_headroom(
                 deltas,
                 calibrated=calibrated,
-                seq_cost_us=seq_cost,
-                nonseq_cost_us=nonseq_cost,
+                seq_cost_us=model.sequential_refill_cost_us,
+                nonseq_cost_us=model.nonsequential_refill_cost_us,
                 untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
             )
             evals[wl.workload_id] = lm.WorkloadEvaluation.from_prediction(

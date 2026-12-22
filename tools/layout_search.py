@@ -2424,15 +2424,14 @@ def _assumption_worker(args):
                 deltas[policy, state].append(lm.FrameRefillDelta(
                     win.frame, _workload_anchor_for_window(wl, win), *cached[key], *current,
                 ))
-    seq = model.sequential_refill_cost_us
-    nonseq = model.nonsequential_refill_cost_us
     result = dict(predictions)
     for key, frames in deltas.items():
         # The wider fetch scenarios are sensitivity checks, never calibrated timings.
         use_fit = calibrated and not key[1].startswith("fetch+")
         result[key] = lm.predict_workload_headroom(
-            frames, calibrated=use_fit, seq_cost_us=seq[0] if use_fit else seq,
-            nonseq_cost_us=nonseq[0] if use_fit else nonseq,
+            frames, calibrated=use_fit,
+            seq_cost_us=model.sequential_refill_cost_us,
+            nonseq_cost_us=model.nonsequential_refill_cost_us,
             untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
         )
     return result, cached
@@ -3100,16 +3099,6 @@ def run_seeded_local_search(
             calibrated = (
                 effective_refill_calibrated and wl.calibrated is not False
             )
-            seq_cost: float | tuple[float, float] = (
-                model.sequential_refill_cost_us[0]
-                if calibrated
-                else model.sequential_refill_cost_us
-            )
-            nonseq_cost: float | tuple[float, float] = (
-                model.nonsequential_refill_cost_us[0]
-                if calibrated
-                else model.nonsequential_refill_cost_us
-            )
             deltas: list[lm.FrameRefillDelta] = []
             w_refills = 0
             w_conflicts: set[int] = set()
@@ -3220,8 +3209,8 @@ def run_seeded_local_search(
             pred = lm.predict_workload_headroom(
                 deltas,
                 calibrated=calibrated,
-                seq_cost_us=seq_cost,
-                nonseq_cost_us=nonseq_cost,
+                seq_cost_us=model.sequential_refill_cost_us,
+                nonseq_cost_us=model.nonsequential_refill_cost_us,
                 untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
             )
             primary_predictions[wl.workload_id] = pred
@@ -3780,10 +3769,10 @@ def run_seeded_local_search(
                     st.sequential_refills, st.nonsequential_refills,
                 )
                 calibrated = model.calibrated and wl.calibrated is not False
-                seq, nonseq = model.sequential_refill_cost_us, model.nonsequential_refill_cost_us
                 anchors[wid, win.frame] = lm.predict_workload_headroom(
-                    [delta], calibrated=calibrated, seq_cost_us=seq[0] if calibrated else seq,
-                    nonseq_cost_us=nonseq[0] if calibrated else nonseq,
+                    [delta], calibrated=calibrated,
+                    seq_cost_us=model.sequential_refill_cost_us,
+                    nonseq_cost_us=model.nonsequential_refill_cost_us,
                 ).predicted_peak_u_us
             peak = ref_eval.layout.workload_evaluations[wid].anchor_peak_us
             assert peak is not None
