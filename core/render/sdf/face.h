@@ -401,9 +401,9 @@ public:
     const int band_len = xc.length(wd);
     const float column_scale = wd / math::TWO_PI_F;
     for (const auto &iv : intervals) {
-      // Match get_horizontal_intervals' radians-to-column rounding.
-      int a = static_cast<int>(floorf((iv.start - pw) * column_scale));
-      int b = static_cast<int>(ceilf((iv.end + pw) * column_scale));
+      const Interval columns = padded_columns(iv, pw, column_scale);
+      const int a = static_cast<int>(columns.start);
+      const int b = static_cast<int>(columns.end);
       int len = b - a;
       if (len <= 0)
         continue;
@@ -664,6 +664,16 @@ public:
                      int *column_sector = nullptr) const;
 
 private:
+  /** @brief Rounds a padded azimuth interval out to whole columns.
+   * @param iv Azimuth interval in radians.
+   * @param pad Angular margin on each side in radians.
+   * @param scale Columns per radian.
+   * @return Unwrapped column interval. */
+  HS_HOT_INLINE static Interval padded_columns(const Interval &iv, float pad,
+                                               float scale) {
+    return {floorf((iv.start - pad) * scale), ceilf((iv.end + pad) * scale)};
+  }
+
   /** @brief Retires the face: no vertices and bounds naming no row. */
   void mark_culled() {
     count = 0;

@@ -546,10 +546,9 @@ inline bool PreparedFace::horizontal_intervals_vary_by_row(int y_lo,
     narrow_pad = std::min(narrow_pad, azimuth_pad_at_row<W, H>(equator_hi));
   const float COLUMN_SCALE = W / math::TWO_PI_F;
   for (const auto &iv : intervals) {
-    if (floorf((iv.start - narrow_pad) * COLUMN_SCALE) !=
-            floorf((iv.start - wide_pad) * COLUMN_SCALE) ||
-        ceilf((iv.end + narrow_pad) * COLUMN_SCALE) !=
-            ceilf((iv.end + wide_pad) * COLUMN_SCALE))
+    const Interval narrow = padded_columns(iv, narrow_pad, COLUMN_SCALE);
+    const Interval wide = padded_columns(iv, wide_pad, COLUMN_SCALE);
+    if (narrow.start != wide.start || narrow.end != wide.end)
       return true;
   }
   return false;
@@ -566,10 +565,9 @@ inline bool PreparedFace::horizontal_intervals_equal_rows(int first_y,
     return first_pad == second_pad;
   const float COLUMN_SCALE = W / math::TWO_PI_F;
   for (const auto &iv : intervals) {
-    if (floorf((iv.start - first_pad) * COLUMN_SCALE) !=
-            floorf((iv.start - second_pad) * COLUMN_SCALE) ||
-        ceilf((iv.end + first_pad) * COLUMN_SCALE) !=
-            ceilf((iv.end + second_pad) * COLUMN_SCALE))
+    const Interval first = padded_columns(iv, first_pad, COLUMN_SCALE);
+    const Interval second = padded_columns(iv, second_pad, COLUMN_SCALE);
+    if (first.start != second.start || first.end != second.end)
       return false;
   }
   return true;
@@ -590,9 +588,8 @@ inline bool PreparedFace::get_horizontal_intervals(int y, OutputIt out) const {
     return false;
   const float COLUMN_SCALE = W / math::TWO_PI_F;
   for (const auto &iv : intervals) {
-    float f_x1 = (iv.start - pad) * COLUMN_SCALE;
-    float f_x2 = (iv.end + pad) * COLUMN_SCALE;
-    out(floorf(f_x1), ceilf(f_x2));
+    const Interval columns = padded_columns(iv, pad, COLUMN_SCALE);
+    out(columns.start, columns.end);
   }
   return true;
 }
