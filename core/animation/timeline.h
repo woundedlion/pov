@@ -163,7 +163,8 @@ public:
   /**
    * @brief Destroys all events, leaving the timeline empty and reusable.
    * @details Traps if called from inside step() (it would free a running
-   * completion callback) or while an uncanceled pinned event is live. Runs the clear hooks first. Does not rewind the global frame cursor;
+   * completion callback) or while an uncanceled pinned event is live. Runs the
+   * clear hooks first. Does not rewind the global frame cursor;
    * only construction and destruction do.
    */
   HS_FLASH_MEMBER void clear() {

@@ -206,6 +206,10 @@ inline void test_needs_full_frame_gate() {
   }
 }
 
+/**
+ * @brief Checks preset wraparound and pausing on valid manual selections.
+ * @tparam EffectT Effect with multiple authored presets.
+ */
 template <typename EffectT> inline void check_manual_preset_navigation() {
   constexpr size_t EXPECTED_COUNT = EffectT::authored_preset_count();
   HS_EXPECT_GT(EXPECTED_COUNT, size_t(1));

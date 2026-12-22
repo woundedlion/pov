@@ -34,7 +34,6 @@ tests/effects/hopf.h
 tests/effects/islamic_stars.h
 tests/effects/mesh_feedback.h
 tests/effects/mobius_rings.h
-tests/effects/parameter_probe.h
 tests/effects/petal_flow.h
 tests/effects/raymarch_cases.h
 tests/effects/reaction_diffusion_bz.h
@@ -43,7 +42,6 @@ tests/effects/reaction_diffusion_gs_whitebox.h
 tests/effects/ring_spin.h
 tests/effects/ring_whitebox.h
 tests/effects/rings_temporal.h
-tests/effects/roster_cases.h
 tests/effects/spherical_harmonics.h
 tests/fastmath_clamp_check.cpp
 tests/fd_capture_util.h

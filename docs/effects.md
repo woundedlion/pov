@@ -915,11 +915,15 @@ geodesic subdivision.
 Spherical Truchet lays arcs and over/under crossings on a polyhedral grid.
 Solid selects the base polyhedron. The cube uses an equiangular grid, and the
 tetrahedron and four Catalan solids use quadrilateral or kite charts. Grid
-Density snaps to 1–16 cells per chart edge. Symmetry selects mirrored face
-layouts or independent tiles. Weave Crossings sets the fraction of crossing
-tiles, and Seed changes their placement and orientation. Line Thickness
-is in cell units. Output selects Ribbons or Regions. Regions
-softens the two-colour boundaries using Line Softness. In both spherical
+Density snaps to 1–16 cells per chart edge. Symmetry selects independent
+tiles or face layouts with quarter-turn symmetry. For independent tiles,
+Weave Crossings sets the expected fraction of crossings and Seed changes
+their placement and orientation. In symmetric layouts, each group of tiles
+related by quarter turns has a rank. Weave Crossings sets the maximum rank
+that gets crossings, from no groups at 0 to all groups at 1. Seed mainly
+changes orientation in these layouts. Line Thickness is in cell units.
+Output selects Ribbons or Regions. Regions softens the two-colour boundaries
+using Line Softness. In both spherical
 Truchet and Knotwork, Line Softness sets the fraction of the ribbon half-width
 used for the quintic fade. At 0 the edge is hard. At 1 the fade spans from
 the centerline to the edge. The Ribbons output shares Knotwork's Profile and

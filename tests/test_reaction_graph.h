@@ -2,7 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  *
- * Integrity tests for core/spatial/reaction_graph.{h,cpp}.
+ * Tests for core/spatial/reaction_graph.{h,cpp} and
+ * core/spatial/excitable_field.h.
  */
 #pragma once
 

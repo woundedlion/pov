@@ -36,7 +36,7 @@ struct PaletteWipe {
   /**
    * @brief Captures the cross-fade endpoints and opens the rebake window.
    * @param from Palette the wipe starts from.
-   * @param to Palette the wipe lands on.
+   * @param to Snapshot the wipe lands on.
    * @param frames Cross-fade duration, in frames.
    * @note Arms the state only; the caller schedules the ColorWipe over
    *       `start` and `target`.

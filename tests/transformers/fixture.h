@@ -32,18 +32,10 @@ static_assert(!std::is_convertible_v<Timeline &, RippleTransformer<8>>);
 static_assert(std::is_constructible_v<BallDropTransformer<8>, Timeline &>);
 static_assert(!std::is_convertible_v<Timeline &, BallDropTransformer<8>>);
 
-// ============================================================================
-// OrientTransformer
-// ============================================================================
-
 static_assert(std::is_constructible_v<OrientTransformer<4>,
                                       const math::Orientation<4> &>);
 static_assert(!std::is_constructible_v<OrientTransformer<4>,
                                        const math::Orientation<4> &&>);
-
-// ============================================================================
-// Ripple step movement bound
-// ============================================================================
 
 /**
  * @brief Angle between two transformed unit directions.
@@ -56,10 +48,6 @@ inline double transformed_angle(const math::Vector &a, const math::Vector &b) {
     return std::numeric_limits<double>::quiet_NaN();
   return chord_angle_between(a, b);
 }
-
-// ============================================================================
-// Transformer<> composition order follows spawn order across slot recycling
-// ============================================================================
 
 /**
  * @brief Params carrying only a spawn-order tag, for the composition-order test.
@@ -100,10 +88,6 @@ struct TagAnim : public Animation::AnimationBase<TagAnim> {
     params.order = order;
   }
 };
-
-// ============================================================================
-// FieldTransformer<> — scalar fields sum; bounds sum; slots recycle
-// ============================================================================
 
 /**
  * @brief Params carrying one scalar contribution, for the field tests.

@@ -1046,7 +1046,7 @@ struct SphereKnotwork {
     /// Crossing tables indexed by face weave (borrowed from FaceWeaveCache).
     std::array<const knotwork_detail::FaceWeave *, knotwork_detail::MAX_WEAVES>
         weaves{};
-    /// Cached Sector-0 grids indexed by weave, null for full-scan weaves.
+    /// Cached Sector-0 grids by weave. Null or !grid_valid means full scan.
     std::array<const knotwork_detail::PrecomputedGrid *,
                knotwork_detail::MAX_WEAVES>
         grids{};

@@ -10,7 +10,9 @@
  * Target: the shipping 4× Teensy 4.0 Phantasm rig, flashed to every board.
  * Runs BenchPattern alone: one colour across the whole canvas, holding on red,
  * green, blue and white with slow ramps between, readable with the sphere at
- * rest. A stable wrong segment ID is invisible under this uniform pattern.
+ * rest. At the end of each colour cycle the output fades out and stays black
+ * for about 0.6 s while the effect is rebuilt. A stable wrong segment ID is
+ * invisible under this uniform pattern.
  */
 
 #include "targets/Phantasm/phantasm_target.h"

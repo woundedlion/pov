@@ -625,8 +625,8 @@ inline constexpr float DRIFT_SETTLE_ARC = 0.1f * math::TWO_PI_F / W;
  * @return True when that one turn stands for the drift at every seeing column
  *         within DRIFT_SETTLE_ARC; otherwise @p basis is unchanged and the
  *         shape needs its drift scanned per column.
- * @details The seeing columns are those that can see the cap lit_cap()
- * re-centres under the frame's turn and the drift, widened by the drift. A
+ * @details The seeing columns are those that can see the cap `lit_cap()`
+ * re-centres under the frame's turn alone, widened by the drift's angle. A
  * shape seen by every column, as one holding a pole or crossing an arm
  * boundary, does not settle.
  */

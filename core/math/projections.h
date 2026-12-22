@@ -123,7 +123,7 @@ struct ProjectionKernelResult {
   /** Distance to the nearest fade-eligible boundary. Bonne uses along-parallel
    *  arc radians. Peirce uses spherical radians to a singularity, fold meridian
    *  or torn equator. Airocean uses plane units and the polyhedral atlas scales
-   *  plane units with the point. Applying a plane scale preserves these units.
+   *  plane units with the point.
    *  NO_EDGE_DISTANCE when skipped or no such boundary exists. */
   float fade_edge_distance = NO_EDGE_DISTANCE;
   /** Kernel-specific per-point flags. */

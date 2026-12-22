@@ -142,13 +142,10 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 self.assertLess(actual.refills, reference.refills)
 
     def test_02_shared_physical_line_counted_once_and_straddling_thumb2_counted_in_both_lines(self) -> None:
-        # `sec_left` [0x60010000, 0x60010010) and `sec_right` [0x60010010, 0x60010024) share line
-        # 0x60010000 // 32; `sec_right` places a 4-byte Thumb-2 instruction (`MOVW r0, #1`) at
-        # byte 30 (offset 14 of `sec_right` => address 0x6001001E..0x60010022), straddling into
-        # the next 32-byte line!
+        # Both sections share the first line. MOVW at [0x6001001E, 0x60010022)
+        # crosses into the second.
         base = 0x60010000
-        left_code = struct.pack("<8H", *([0xBF00] * 8))  # 16 B of NOPs at [0x00, 0x10)
-        # 7 NOPs (14 B -> 0x10..0x1E), MOVW r0, #1 (4 B -> 0x1E..0x22), BX LR (2 B -> 0x22..0x24)
+        left_code = struct.pack("<8H", *([0xBF00] * 8))
         movw_bytes = struct.pack("<HH", 0xF240, 0x0001)
         right_code = struct.pack("<7H", *([0xBF00] * 7)) + movw_bytes + struct.pack("<H", 0x4770)
 
@@ -187,10 +184,8 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         placement = lm.placement_from_manifest(manifest)
         line0 = base // 32
         line1 = line0 + 1
-        # Straddling 4-byte Thumb-2 instruction at [0x6001001E, 0x60010022) touches BOTH lines.
         self.assertEqual(lm.instruction_flash_lines(base + 30, 4), (line0, line1))
 
-        # Both sections occupy `line0`, and `sec_right` crosses into `line1`: total distinct lines = 2!
         replay = lm.full_replay_two_way(frame_res.window.runs, placement)
         self.assertEqual(replay.first_touches, 2)
         self.assertEqual(replay.refills, 2)
@@ -383,8 +378,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             report = lq.evaluate_candidate_against_controls(policy, [cand_run], controls)
             if not report.recommend:
                 blocked_step = step
-                # Adjacent comparison (`last_qualified`) was only +150 us (within 200 us),
-                # while `fixed_baseline` caught +300 us > 200 us!
                 self.assertTrue(report.controls["last_qualified"]["w_guard"].within_allowance)
                 self.assertFalse(report.controls["fixed_baseline"]["w_guard"].within_allowance)
                 self.assertEqual(report.controls["fixed_baseline"]["w_guard"].max_delta_us, 300)
@@ -643,11 +636,8 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 self.assertEqual(inc.first_touches_by_set, cand_full.first_touches_by_set)
 
     def test_12_two_byte_shift_splitting_executed_byte_run_into_next_cache_line_recounted(self) -> None:
-        # Before shift: `sec` starts at 0x60010010 (residue 16 mod 32). A 16-byte ByteRun at
-        # offset 0 spans [0x60010010, 0x60010020), fitting cleanly inside 1 physical line!
-        # After a 2-byte shift: `sec` starts at 0x60010012 (residue 18 mod 32), so the SAME
-        # 16-byte ByteRun spans [0x60010012, 0x60010022), crossing into the next 32-byte line,
-        # where `comp_a` and `comp_b` already occupy set 1!
+        # Shifting [0x60010010, 0x60010020) by two bytes puts the tail in set 1
+        # alongside `comp_a` and `comp_b`.
         run_stream = tuple(
             r
             for _ in range(25)
@@ -677,7 +667,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertEqual(st_before.first_touches, 3)
         self.assertEqual(st_before.refills, 3)
         self.assertEqual(st_shifted.first_touches, 4)
-        # Set 1 now sees 3 distinct lines every iteration (sec's spilled tail + comp_a + comp_b)!
         self.assertGreater(st_shifted.refills, 70)
 
     def test_13_two_way_placement_beating_fully_associative_lru_reported_while_belady_floor_holds(self) -> None:

@@ -556,8 +556,9 @@ public:
    * @param pos Initial position.
    * @param vel Initial velocity.
    * @param seed Color seed for palette offset.
-   * @details A full pool drops the spawn. Logs when the wrapping drop count reaches 1, initially and
-   * after each counter wrap; dropped_spawns() carries that count.
+   * @details A full pool drops the spawn. Logs when the wrapping drop count
+   * reaches 1, initially and after each counter wrap; dropped_spawns()
+   * carries that count.
    */
   void spawn(const math::Vector &pos, const math::Vector &vel, uint16_t seed) {
     HS_CHECK(pool.is_bound(), "ParticleSystem::spawn before init");

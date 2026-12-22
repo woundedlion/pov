@@ -265,7 +265,8 @@ inline void test_mindsplatter_base_mesh_selector() {
   select(MS::BaseMesh::ICOSAHEDRON, 12, 20);
 }
 
-/** @brief The whitebox search and replay retain the selected particle geometry. */
+/** @brief Restoring a captured preset in a fresh effect preserves the base
+ * mesh, emitter count and attractor count. */
 inline void test_mindsplatter_whitebox_geometry_replay() {
   using MS = MindSplatter<SMALL_W, SMALL_H>;
   using WB = MindSplatterWhiteBox;

@@ -16,6 +16,77 @@ campaign=(python tools/layout_campaign.py --input "$INPUT" --db "$DB"
 
 Check `validation.json` for missing control targets. Use `trace_queue.json` with `layout_trace_expand.py` to add missing observed peaks. The search skips untraced targets and rejects proposals whose affected effects lack target coverage. Keep the library fixed when comparing predictions within a round.
 
+## Learning from full and focused hardware runs
+
+Use `just layout-campaign` with the same probe, shipping manifest, measured
+HEX, model and incumbent recipe as isolated search. Use the Python environment
+with NumPy and the native replay library. Keep the experiment database and
+feature cache between runs. Give each campaign a separate output directory.
+
+```sh
+just layout-campaign --input problem.json --db experiments.sqlite \
+  --scan captures --records image-records.json --output-dir pass1 \
+  --traces library/traces_index.json --trace-cache library/compact \
+  --trace-elf library/inputs/firmware.elf --trace-manifest library/inputs/manifest.json \
+  --cache features.sqlite --limit 24 --budget 12 --finalists 6
+```
+
+The scanner verifies the uploaded HEX against the archived ELF, rebuilds the
+layout from the link map, and checks receipts and full sweep completeness.
+A trusted build record binds each HEX to its playlist and input object hashes.
+Use `--scan` and `--records` repeatedly to import more archives. Unknown
+images stay isolated. A rerun reuses unchanged logs. Keep the SQLite files in
+a trusted location. Use `--control-dir` to disambiguate repeated controls.
+
+The default without `--limit` produces just the validation report and
+`trace_queue.json`. Missing measured maxima block the affected proposals.
+Pass this queue to `tools/layout_trace_expand.py plan` with `--library`,
+`--out` and `--queue`. Alternatively supply one or more `--sweep` directories
+to restrict expansion to recent full sweeps. Use the same arguments with
+`generate`, then `publish --observations hashes.json` after collecting device
+hashes for the requested frames. Use `verify --library` on the new library.
+Repeat the campaign using its index. `--within-us` also queues near peaks.
+
+`validation.json` compares demand replay with the learned residual on held-out
+images and effects. Equal placements share weight across frames and repeats.
+The selector compares expected improvement, replay and the expected best
+random choice at the same `--batch` size. Corrections require at least 30%
+lower error in both splits and a win over both selectors. Inspect private
+moves separately. A new global placement can dominate the aggregate error.
+
+`--limit` controls proposals per effect. The default benchmark replays the
+pool, simulates fixed and adaptive allocations at equal `--budget`, and uses
+all passing proposals for refinement. The benchmark reports the first seed
+and the average of `--repeats` paired schedules (32 by default).
+`--allocation adaptive` and
+`--allocation fixed` actually restrict target replay to the budget. Adaptive
+allocation rewards gain per affected effect, explores previously unseen move
+types and can use measured outcomes from earlier `--history portfolio.json`
+files. Keep the same control when loading history. `--refine` points to a
+linked recipe and manifest whose complete, compatible sweep beat the seed.
+Use `--audit-hex` with an imported trial to repeat replay on expanded evidence.
+`audits.json` lists affected effects without matching measurements. Signed
+hardware deltas are trial minus control. Positive model gains mean faster.
+
+To reproduce a joint trial, repeat `--combine DIRECTORY` for two or more
+measured layouts from the same parent. Each directory must have the tested
+`firmware.hex`, `recipe.json` and `manifest.json`. Each image must have an
+imported improvement on at least one affected target. Inspect
+`composition.json` for prior failures, coverage and replay across all users.
+Even a layout with a regression elsewhere can contribute an experimental
+move. Only compatible exchanges with a positive replay score and passing
+stress checks produce `combined.json`. The resulting image needs a fresh
+paired sweep.
+
+Every shortlisted recipe needs a real relink and measurement. Inspect
+`portfolio.json` for the matched peak gains, collateral effects, stressed
+maxima and joint proposals. Use full continuous sweeps for qualification.
+For a screening trial only, `profile_one.sh --screen-through N` ends after
+frame N. Check feasibility first with `tools/layout_screen.py --plan
+--continuous control.log --frames N`. Replace `--plan` with `--screen
+control-prefix.log` to calibrate on that board. Supply a trial prefix with
+`--candidate` only after calibration. Prefix logs cannot qualify a layout.
+
 ## Experimental prediction and flash replay
 
 Set `HS_LAYOUT_NATIVE` to a library built from this checkout and supply the trace ELF and manifest as in the baseline command. The following command ranks proposals for a hypothetical 128-byte forward read. It has no effect on controller registers or shipping firmware.

@@ -723,7 +723,7 @@ With `{.persist = true}`, `Canvas` copies the previous frame's buffer into the n
 
 1. Choose the base: `Effect` for a custom lifecycle, `ChoreographedEffect` for parameters/presets, or `Pullback::ComposedEffect` for a generated chain. A composed promotion starts with a document under `patterns/` and an effect wrapper defining its `Spec`. Bootstrap both `// Generated identity:` and `// Generated params:` marker pairs (including their `clang-format` guards and `// End generated` markers); the placeholder identity section must reference its central `EFFECT_IDENTITY` record and include a `DESCRIPTOR_DIGEST` declaration. The document's `effect_id` must equal the canonical machine ID. Then run `node scripts/generate_composed_presets.mjs` to refresh the wrapper's generated identity and preset sections, composed header includes, and the simulator's shader-document IDs. Use `node scripts/generate_composed_presets.mjs --check` to verify these artifacts. Keep hand-authored documents as the source; generated promotions follow the [source ownership rules](https://github.com/woundedlion/pov/blob/master/patterns/README.md#generated-and-hand-authored-sources).
 2. Add the header under `effects/` and a row in `HS_EFFECT_IDENTITY_LIST` in `core/platform/effect_identity.h`. Declare `EFFECT_IDENTITY` from that row and `EFFECT_ID` as its `machine_id`, as in the example. Register its class in `HS_EFFECT_LIST` in `targets/effects.h`; retain canonical IDs and RNG keys across class renames. Add its stable identity to `IDENTITY_GOLDENS` in `tests/test_effect_factory.h`. The native roster and include tests check registration; `just docs-sync` updates the repository map and counts.
-3. Add a `show(Name, seconds)` row (or `show(Name)` to play one cycle, as the effect's `cycle_frames()` defines it), or an `exclude(Name)` row, to `targets/Phantasm/phantasm_playlist.def`. Compile-time roster assertions check the partition. The full-image sweep reads the show roster from that file. For a shipping effect, update the on-device profile archive after measuring it.
+3. Add a `show(Name, seconds)` row (or `show(Name)` to play one cycle, as the effect's `cycle_frames()` defines it), or an `exclude(Name)` row, to `targets/Phantasm/phantasm_playlist.def`. Compile-time roster assertions check the partition. For each `show` row, add `run Name` to one group in `tools/profile_sweep.sh`. Check the rosters with `bash tools/profile_sweep.sh check`. For a shipping effect, update the on-device profile archive after measuring it.
 4. Optionally add it to the curated favorites in `daydream/src/effects/effect_roster.js`; an effect no list names is still offered at every resolution. Capture its gallery PNG with `node scripts/capture_screenshots.mjs <Name>` and add its section to `docs/effects.md`. Add a capture offset to `scripts/screenshot_capture_config.mjs` if needed. The screenshot and documentation gates check gallery membership, image validity, and documentation structure.
 5. Build Phantasm to check the effect object size budget, then run native tests, the composed generator checks when applicable, and `just teensy-size` for firmware budgets. Add behavior tests appropriate to the effect.
 
@@ -1293,12 +1293,13 @@ content hashes, gate membership, flash veneers and affected owners on both
 sides of the change. Treat inferred ownership as a guide for direct controls.
 Only a measured full image can establish timing.
 
-The Phantasm link applies `tools/phantasm_layout.json` to the reference order.
+The Schema 2 recipe in `tools/phantasm_layout.json` specifies the complete
+order and padding of hot, warm and cold sections for the Phantasm link.
 Each input records the SHA-256 of its normalized object, archive member and
-section name joined by `|`, plus size, alignment and ranked owners. The
-intervals preserve the previous boundary or the original first input's
-alignment gap. An incompatible input, owner, alignment or neighborhood skips
-the entire recipe and records the reason in `hot_layout/final/recipe.txt`.
+section name joined by `|`, plus size, alignment and ranked owners. If an
+input, owner, alignment, partition or cache phase changes, or a gate no
+longer fits, the linker uses the reference layout for the entire image and
+records the reason in `hot_layout/final/recipe.txt`.
 Malformed policies and failed memory or cache gates stop the build. Keep
 new effects in reference order until an exact full image has been measured.
 Check proposed exchanges against a separate clean build and compare final
@@ -1442,76 +1443,8 @@ Measure shortlisted layouts before supplying them as new
 feedback. Use `--measured-private` with the control and all focused trials to
 combine measured winners. Qualify the combined HEX with a full sweep.
 
-**Learning from full and focused hardware runs**
-
-Use `just layout-campaign` with the same probe, shipping manifest, measured
-HEX, model and incumbent recipe as isolated search. Use the Python environment
-with NumPy and the native replay library. Keep the experiment database and
-feature cache between runs. Give each campaign a separate output directory.
-
-```sh
-just layout-campaign --input problem.json --db experiments.sqlite \
-  --scan captures --records image-records.json --output-dir pass1 \
-  --traces library/traces_index.json --trace-cache library/compact \
-  --trace-elf library/inputs/firmware.elf --trace-manifest library/inputs/manifest.json \
-  --cache features.sqlite --limit 24 --budget 12 --finalists 6
-```
-
-The scanner verifies the uploaded HEX against the archived ELF, rebuilds the
-layout from the link map, and checks receipts and full sweep completeness.
-A trusted build record binds each HEX to its playlist and input object hashes.
-Use `--scan` and `--records` repeatedly to import more archives. Unknown
-images stay isolated. A rerun reuses unchanged logs. Keep the SQLite files in
-a trusted location. Use `--control-dir` to disambiguate repeated controls.
-
-The default without `--limit` produces just the validation report and
-`trace_queue.json`. Missing measured maxima block the affected proposals.
-Pass this queue to `tools/layout_trace_expand.py plan` with `--library`,
-`--out` and `--queue`. Alternatively supply one or more `--sweep` directories
-to restrict expansion to recent full sweeps. Use the same arguments with
-`generate`, then `publish --observations hashes.json` after collecting device
-hashes for the requested frames. Use `verify --library` on the new library.
-Repeat the campaign using its index. `--within-us` also queues near peaks.
-
-`validation.json` compares demand replay with the learned residual on held-out
-images and effects. Equal placements share weight across frames and repeats.
-The selector compares expected improvement, replay and the expected best
-random choice at the same `--batch` size. Corrections require at least 30%
-lower error in both splits and a win over both selectors. Inspect private
-moves separately. A new global placement can dominate the aggregate error.
-
-`--limit` controls proposals per effect. The default benchmark replays the
-pool, simulates fixed and adaptive allocations at equal `--budget`, and uses
-all passing proposals for refinement. The benchmark reports the first seed
-and the average of `--repeats` paired schedules (32 by default).
-`--allocation adaptive` and
-`--allocation fixed` actually restrict target replay to the budget. Adaptive
-allocation rewards gain per affected effect, explores previously unseen move
-types and can use measured outcomes from earlier `--history portfolio.json`
-files. Keep the same control when loading history. `--refine` points to a
-linked recipe and manifest whose complete, compatible sweep beat the seed.
-Use `--audit-hex` with an imported trial to repeat replay on expanded evidence.
-`audits.json` lists affected effects without matching measurements. Signed
-hardware deltas are trial minus control. Positive model gains mean faster.
-
-To reproduce a joint trial, repeat `--combine DIRECTORY` for two or more
-measured layouts from the same parent. Each directory must have the tested
-`firmware.hex`, `recipe.json` and `manifest.json`. Each image must have an
-imported improvement on at least one affected target. Inspect
-`composition.json` for prior failures, coverage and replay across all users.
-Even a layout with a regression elsewhere can contribute an experimental
-move. Only compatible exchanges with a positive replay score and passing
-stress checks produce `combined.json`. The resulting image needs a fresh
-paired sweep.
-
-Every shortlisted recipe needs a real relink and measurement. Inspect
-`portfolio.json` for the matched peak gains, collateral effects, stressed
-maxima and joint proposals. Use full continuous sweeps for qualification.
-For a screening trial only, `profile_one.sh --screen-through N` ends after
-frame N. Check feasibility first with `tools/layout_screen.py --plan
---continuous control.log --frames N`. Replace `--plan` with `--screen
-control-prefix.log` to calibrate on that board. Supply a trial prefix with
-`--candidate` only after calibration. Prefix logs cannot qualify a layout.
+See the [layout campaign guide](https://github.com/woundedlion/pov/blob/master/docs/layout_campaign.md)
+for how to use `just layout-campaign` to learn from full and focused hardware runs.
 
 **Coverage and benchmarking**
 
@@ -2338,7 +2271,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── teensy_render_hash.py   Teensy 4.0 framebuffer SHA-256 probe driver for ordered layout-trace validation
 │   ├── flash_layout.py         Offline CLI for flash trace capture, replay, search, selection and acceptance checks
 │   ├── phantasm_icache_model.json  Measured Teensy 4.0 Cortex-M7 I-cache replacement policy and refill costs
-│   ├── phantasm_layout.json    Ordered input exchanges for measured Phantasm draw paths
+│   ├── phantasm_layout.json    Complete hot, warm and cold section order for the Phantasm link
 │   ├── hot_layout_tests/       Hot-code layout planner and gate tests
 │   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, hot-layout gate
 │   ├── profile_one.sh / profile_sweep.sh  Full-image Phantasm capture and playlist sweep
@@ -2557,7 +2490,7 @@ and per-preset source controls.
 │   │   ├── kb_format.js        Byte count to KiB string
 │   │   ├── labels.js           Kebab-case to title case
 │   │   ├── layout.js           Mobile layout breakpoint shared with styles/index.css
-│   │   ├── module_load_guard.js Reports module-load syntax errors through the loading overlay
+│   │   ├── module_load_guard.js Reports entry-module load and syntax failures through the loading overlay
 │   │   ├── page_lifecycle.js   Per-frame scheduler, media-query watch, and page teardown hooks
 │   │   ├── pointer_drag.js     Pointer-capture drag on one element and its padding-box rect
 │   │   ├── slider.js           Labelled range slider with live readout, and a keyboard ARIA proxy for painted sliders

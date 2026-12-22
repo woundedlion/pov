@@ -455,7 +455,8 @@ public:
   /**
    * @brief Computes byte offset of @p run_idx's node/group payload from block start.
    * @param block Owning block.
-   * @param run_idx Absolute run index in `[block.dropped_count, block.run_count)`.
+   * @param run_idx Absolute run index in [dropped_count, run_count].
+   * The end index gives the offset just past the payload.
    * @return Byte offset from `&block`.
    */
   HS_FLASH_MEMBER size_t run_payload_offset(const BranchBlockHeader &block,

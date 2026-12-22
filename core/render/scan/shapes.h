@@ -1394,9 +1394,9 @@ struct SphericalPolygon : detail::PulledBackDraws<SphericalPolygon> {
 
   /**
    * @brief Rasterizes a constant-color solid spherical polygon.
-   * @tparam SineDistance Use edge-plane distance for the AA band.
    * @tparam W Canvas width in pixels.
    * @tparam H Canvas height in pixels.
+   * @tparam SineDistance Use edge-plane distance for the AA band.
    * @tparam PipelineT Plotting pipeline type.
    * @param pipeline Plotting pipeline receiving the final colors.
    * @param canvas Destination canvas.

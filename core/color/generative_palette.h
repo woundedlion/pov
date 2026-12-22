@@ -107,7 +107,7 @@ public:
    * from; untouched on rejection.
    * @param status Receives the verdict and the offending PaletteRecipeField on
    * both outcomes, and the bitmasks of every silent normalization on success;
-   * a rejection clears them along with the recipe they described.
+   * a rejection clears the bitmasks.
    * @return True when @p input compiled.
    */
   static bool try_compile(const PaletteRecipe &input, GenerativePalette &output,

@@ -62,6 +62,9 @@
 //                            counters and adds the "scan totals" window line.
 //                            Every probe pays a non-atomic global increment, so
 //                            read the COUNTS from such a build, not the times.
+//   HS_PROFILE_DEEP_ENABLE   enables per-pixel, per-cell and per-face
+//                            `HS_PROFILE_DEEP` counters. Their overhead
+//                            inflates frame times.
 //   HS_PROBE_BREAKDOWN       compiles in the per-probe stage cycle buckets and
 //                            adds the "probe cycles"/"probe counts" lines. Every
 //                            stage boundary is a cycle-counter read, so read

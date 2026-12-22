@@ -68,7 +68,7 @@
  *   Lerp, the midpoint of a Fade or Collapse, the clear step of a Crumble or
  *   Melt, or the first step of a Circle.
  * - `PRESET_PARAMS`: `Params(size_t)` computes a preset's parameters.
- * - `INITIAL_PARAMS`: `Params()` supplies startup parameters.
+ * - `INITIAL_PARAMS`: static `Params()` supplies startup parameters.
  * - `AFTER_PROFILE_PRESET`: `void()` runs after selecting a profiling preset.
  * @tparam Derived The effect class deriving from this base.
  * @tparam ParamsT The effect's parameter struct.

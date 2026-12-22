@@ -790,7 +790,7 @@ inline constexpr bool all_categories_match_registry() {
   return true;
 }
 static_assert(all_categories_match_registry(),
-              "Category must be Complex on islamic_registry and Simple "
+              "Category must be COMPLEX on islamic_registry and SIMPLE "
               "everywhere else");
 
 /**

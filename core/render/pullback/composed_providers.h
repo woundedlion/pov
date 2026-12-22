@@ -144,7 +144,7 @@ template <typename Params> struct EndpointMorph {
 
   const Params *displacement =
       nullptr;               ///< Endpoint supplying authored path tracking.
-  bool fields_differ = true; ///< Whether the tessellation fields also change.
+  bool fields_differ = true; ///< Whether the source fields also change.
 
   /** @brief Selects the spatial endpoint's recipe during displacement morphs.
    * @param live Sampled modulation recipe.

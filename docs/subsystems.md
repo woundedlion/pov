@@ -153,7 +153,7 @@ struct DistanceResult {
 | Register | Meaning |
 |---|---|
 | `v0` | Path progress (0.0 → 1.0 along the full curve) |
-| `v1` | Cumulative arc length in radians |
+| `v1` | Cumulative arc length in radians. On their column-time route, `Plot::Ring::draw_timed` and `Plot::DistortedRing::draw_timed` set only `v0` and `v2`. |
 | `v2` | Index of the segment's start vertex, interpolated toward the next index across the segment — only the control points land on whole numbers, interior samples are fractional; `Plot::Ring` writes the strided grid index (stride up to W/8), `Plot::Line` has no interior vertices and writes 0 on every sample, and `Plot::Mesh` writes a constant edge index instead |
 | `v3` | Inherited from control-point Fragment (user-defined) |
 
@@ -1018,9 +1018,9 @@ It samples a spherical scalar field ahead and to either side, then returns a uni
 | `MobiusWarpCircular` | Animates `MobiusParams` for a circular warp that stays warped throughout, suitable for repeating effects |
 | `MobiusWarpEvolving` | Modulates `MobiusParams` through independently wrapped double-precision phases at multiple frequencies |
 | `MobiusFlow` | Animates `MobiusParams` for a continuous loxodromic flow |
-| `Noise` | Animates `NoiseParams` along a bounded, smoothly reversing time loop for flowing distortion fields |
+| `Noise` | Animates `NoiseParams` along a bounded, smoothly reversing time loop for flowing distortion fields. Runs indefinitely by default. |
 | `BallDrop` | Animates a `BumpParams` to drop one spherical-cap bump from the north pole to the south along a fixed meridian, ramping the footprint envelope so the bump emerges from and vanishes into the poles |
-| `NoiseProduct` | Animates `NoiseProductParams` along the same bounded time loop to flow a two-octave product-noise field; perpetual |
+| `NoiseProduct` | Animates `NoiseProductParams` along the same bounded time loop to flow a two-octave product-noise field. Runs indefinitely by default. |
 | `OpLeg` | Animates one leg of a mesh operator chain: a Conway-operator parameter sweep along a `ConwayGraph` edge or recipe step, a hankin contact-angle sweep on a fixed seed, a relax or medial slerp, or a gated partition swap. Each frame it compiles the current mesh, checks the compiled face count against the active ramp table, and hands the mesh and pre-blended ramps (`Shading`) to a draw callback — exactly one mesh drawn per frame. Each leg's `.then()` completion handler schedules the next, so a run of legs walks a whole morph path. |
 | `MeshCarousel<SegueT>` | Owns two mesh states and schedules the selected segue. The effect builds the back slot, calls `set_front`, then `schedule_segue`; the schedule forwards the preset pause gate. Coexisting transitions of a stateful overlapping policy (`Segue::PER_TRANSITION_STATE`) each read their own policy copy, taken from `segue()` at schedule time, so overlapping per-face segues and a retarget during an overlap leave the live transition unchanged; a sequential or stateless policy keeps the single instance. Shipping rendering supports `Segue::TerminatorSweep` in IslamicStars and standalone `Segue::Crossfade` in DreamBalls (with zero overlap). The other seven policies are library prototypes without production render consumers: IrisBloom, Lace, Shockwave, Breakdown, SpinFlip, GoldConvergence and Dissolve. Their `warp`, `reorder`, `mask_pair`, and fragment hooks require a matching effect draw path; changing the policy alone does not wire those hooks. |
 
@@ -2013,6 +2013,7 @@ plot, scan, and pullback paths. They do not own a canvas or effect lifecycle.
 | `core/math/periodic.h` | Periodic coordinates and index wrapping. |
 | `core/math/pixel_mapping.h` | Sphere/pixel coordinates using the calibrated LED-center latitude profile. |
 | `core/math/display_geometry.h` | Display latitude profiles, row spacing, and pole-cap geometry. |
+| `core/math/ripple.h` | Spherical ripple wavelet, ordered wave groups, and radial-transfer kernels. |
 | `core/math/spherical.h` | Canonical axes, sphere generators, tangent frames and bases, and parallel transport. |
 | `core/math/projections.h` | Bonne, Peirce quincuncial, Airocean, folded sinusoidal, and equirectangular sphere-to-plane kernels. |
 | `core/math/polyhedral_atlas.h` | Central projection onto a convex solid's faces, laid out as separate tiles. |

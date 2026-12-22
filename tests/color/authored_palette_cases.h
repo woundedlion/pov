@@ -13,7 +13,8 @@
 
 namespace hs_test::color_tests {
 
-/** @brief Inactive source controls preserve every sample without rebaking. */
+/** @brief Inactive controls preserve the bake. Changes to an active control
+ * or chroma trigger a rebake. */
 inline void test_authored_palette_inactive_fields_preserve_bake() {
   using Type = AuthoredPaletteType;
   for (Type type :
