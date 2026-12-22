@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <string_view>
 #include <type_traits>
 #include "core/math/noise_field.h"
 #include "core/render/pullback/composed_descriptors.h"
@@ -36,6 +37,13 @@ template <typename Traits, typename Runtime> class ComposedClocks {
   using ProjectedNoiseBinding = Source::PlanarDetail::FamilyBinding<
       Source::PlanarFamily::PROJECTED_NOISE>;
   static constexpr bool AUTHORED_TOPOLOGY = Traits::AUTHORED_TOPOLOGY;
+
+  template <typename Effect, typename Resource>
+  static consteval std::string_view instance_label() {
+    return AUTHORED_TOPOLOGY
+               ? Effect::authored_instance_label(Resource::KEY.view())
+               : Resource::KEY.view();
+  }
 
   template <typename Resource> static consteval size_t resource_index() {
     constexpr auto keys =
@@ -142,10 +150,7 @@ public:
         }
       }
       if constexpr (Resource::KIND == ResourceKind::ROTATION) {
-        constexpr auto INSTANCE =
-            AUTHORED_TOPOLOGY
-                ? Effect::authored_instance_label(Resource::KEY.view())
-                : Resource::KEY.view();
+        constexpr auto INSTANCE = instance_label<Effect, Resource>();
         constexpr uint32_t SEED = instance_hash(INSTANCE, "sphere.rotate.v2");
         SphereAnimation::init_walk(
             clocks.template get<Resource::KEY>().rotation_walk,
@@ -153,10 +158,7 @@ public:
       }
       if constexpr (std::is_same_v<typename Resource::Family,
                                    SphereAnimation::BurstRippleParams>) {
-        constexpr auto INSTANCE =
-            AUTHORED_TOPOLOGY
-                ? Effect::authored_instance_label(Resource::KEY.view())
-                : Resource::KEY.view();
+        constexpr auto INSTANCE = instance_label<Effect, Resource>();
         owned->template get<Resource::KEY>().ripples.seed = instance_hash(
             INSTANCE, SphereAnimation::BurstRippleParams::OPERATOR_ID);
       }
