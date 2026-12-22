@@ -290,7 +290,7 @@ class GeneratedSchematicTests(SchematicWiringChecks, unittest.TestCase):
                     if sexp.val(node, "lib_id") == ["phantasm:Teensy4.0"])
         self.assertEqual({node[1] for node in F(inst, "pin")}, pad_numbers)
         x, y, rot = map(float, sexp.val(inst, "at"))
-        positions = {number: builder.transform(x, y, rot, None, pin["x"], pin["y"])
+        positions = {number: builder.transform(x, y, rot, pin["x"], pin["y"])
                      for number, pin in pins.items()}
         self.assertEqual(len(set(positions.values())), len(pins))
         markers = {tuple(map(float, sexp.val(node, "at")))

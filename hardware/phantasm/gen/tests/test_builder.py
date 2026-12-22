@@ -19,33 +19,17 @@ SCHEMATIC = committed_project() / "phantasm.kicad_sch"
 ORIGIN = (10.0, 20.0)
 LOCAL = (2.0, 1.0)  # library frame, y up
 
-# Expected globals derived by hand: library (2, 1) flips to screen (2, -1);
-# mirror acts in the screen frame before rotation ("x" vertical, "y"
-# horizontal); rotation is counter-clockwise as displayed, so 90 deg maps
-# screen (x, y) -> (y, -x).
+# Library (2, 1) is (2, -1) on screen before rotation.
 TRANSFORM_CASES = [
-    (0, None, (12.0, 19.0)),
-    (90, None, (9.0, 18.0)),
-    (180, None, (8.0, 21.0)),
-    (270, None, (11.0, 22.0)),
-    (0, "x", (12.0, 21.0)),
-    (90, "x", (11.0, 18.0)),
-    (180, "x", (8.0, 19.0)),
-    (270, "x", (9.0, 22.0)),
-    (0, "y", (8.0, 19.0)),
-    (90, "y", (9.0, 22.0)),
-    (180, "y", (12.0, 21.0)),
-    (270, "y", (11.0, 18.0)),
+    (0, (12.0, 19.0)),
+    (90, (9.0, 18.0)),
+    (180, (8.0, 21.0)),
+    (270, (11.0, 22.0)),
 ]
 
 # Screen stub direction for an unplaced pin: the pin angle points tip->body in
 # the y-up library frame, so outward is angle+180, y-flipped onto the screen.
 OUTWARD = {0: (-1, 0), 90: (0, 1), 180: (1, 0), 270: (0, -1)}
-MIRROR = {
-    None: lambda v: v,
-    "x": lambda v: (v[0], -v[1]),
-    "y": lambda v: (-v[0], v[1]),
-}
 ROTATE = {
     0: lambda v: v,
     90: lambda v: (v[1], -v[0]),
@@ -54,50 +38,46 @@ ROTATE = {
 }
 
 PIN_DIR_HAND_CHECKED = [
-    # (pin angle, rot, mirror, expected stub direction)
-    (0, 0, None, (-1, 0)),   # pin left of body: stub goes left
-    (90, 0, None, (0, 1)),   # pin below body: stub goes down (screen y is down)
-    (0, 90, None, (0, 1)),   # left stub turned a quarter CCW: down
-    (0, 0, "y", (1, 0)),     # horizontal mirror sends the left stub right
-    (270, 0, "x", (0, 1)),   # vertical mirror sends the top stub down
+    # (pin angle, rot, expected stub direction)
+    (0, 0, (-1, 0)),   # pin left of body: stub goes left
+    (90, 0, (0, 1)),   # pin below body: stub goes down (screen y is down)
+    (0, 90, (0, 1)),   # left stub turned a quarter CCW: down
 ]
 
 
-def stub_symbol(angle, rot, mirror):
-    sym = builder.Symbol("Test:Stub", "U1", "stub", 0, 0, rot=rot, mirror=mirror)
+def stub_symbol(angle, rot):
+    sym = builder.Symbol("Test:Stub", "U1", "stub", 0, 0, rot=rot)
     sym._pins = {"1": {"x": 0.0, "y": 0.0, "angle": float(angle), "name": "1"}}
     return sym
 
 
 class TransformMatrixTests(unittest.TestCase):
-    def test_rotation_mirror_matrix(self):
-        for rot, mirror, expected in TRANSFORM_CASES:
-            with self.subTest(rot=rot, mirror=mirror):
-                got = builder.transform(*ORIGIN, rot, mirror, *LOCAL)
+    def test_rotation_matrix(self):
+        for rot, expected in TRANSFORM_CASES:
+            with self.subTest(rot=rot):
+                got = builder.transform(*ORIGIN, rot, *LOCAL)
                 self.assertEqual(got, expected)
 
     def test_symbol_origin_is_a_fixed_point(self):
-        for rot, mirror, _ in TRANSFORM_CASES:
-            with self.subTest(rot=rot, mirror=mirror):
-                got = builder.transform(*ORIGIN, rot, mirror, 0.0, 0.0)
+        for rot, _ in TRANSFORM_CASES:
+            with self.subTest(rot=rot):
+                got = builder.transform(*ORIGIN, rot, 0.0, 0.0)
                 self.assertEqual(got, ORIGIN)
 
 
 class PinDirMatrixTests(unittest.TestCase):
     def test_hand_checked_cases(self):
-        for angle, rot, mirror, expected in PIN_DIR_HAND_CHECKED:
-            with self.subTest(angle=angle, rot=rot, mirror=mirror):
-                self.assertEqual(stub_symbol(angle, rot, mirror).pin_dir("1"),
+        for angle, rot, expected in PIN_DIR_HAND_CHECKED:
+            with self.subTest(angle=angle, rot=rot):
+                self.assertEqual(stub_symbol(angle, rot).pin_dir("1"),
                                  expected)
 
-    def test_full_rotation_mirror_matrix(self):
+    def test_full_rotation_matrix(self):
         for angle, outward in OUTWARD.items():
-            for mirror, flip in MIRROR.items():
-                for rot, turn in ROTATE.items():
-                    with self.subTest(angle=angle, rot=rot, mirror=mirror):
-                        expected = turn(flip(outward))
-                        got = stub_symbol(angle, rot, mirror).pin_dir("1")
-                        self.assertEqual(got, expected)
+            for rot, turn in ROTATE.items():
+                with self.subTest(angle=angle, rot=rot):
+                    got = stub_symbol(angle, rot).pin_dir("1")
+                    self.assertEqual(got, turn(outward))
 
 
 class PlacedPinTests(unittest.TestCase):
@@ -112,19 +92,25 @@ class PlacedPinTests(unittest.TestCase):
                     (pin passive line (at 4 2) (name "two") (number "2")))
                 (symbol "Dual_2_1"
                     (pin passive line (at 6 3) (name "three") (number "3")))))
-            (symbol (lib_id "Test:Dual") (at 10 20 90) (unit 1) (mirror x)
+            (symbol (lib_id "Test:Dual") (at 10 20 90) (unit 1)
                 (property "Reference" "U1"))
             (symbol (lib_id "Test:Dual") (at 30 40)
                 (property "Reference" "U2"))
-            (symbol (lib_id "Test:Dual") (at 50 60 180) (unit 2) (mirror y)
+            (symbol (lib_id "Test:Dual") (at 50 60 180) (unit 2)
                 (property "Reference" "U3")))''')
+
+    def test_mirrored_symbol_is_rejected(self):
+        root = self.fixture()
+        F(root, "symbol")[0].append(["mirror", "x"])
+        with self.assertRaisesRegex(ValueError, "mirrored"):
+            list(placed_pins(root))
 
     def test_placed_pin_coordinates_are_hand_checked_across_units_and_transforms(self):
         root = self.fixture()
         expected = [
-            ("U1", "0", (10.0, 19.0)), ("U1", "1", (11.0, 18.0)), ("U1", "2", (12.0, 16.0)),
+            ("U1", "0", (10.0, 19.0)), ("U1", "1", (9.0, 18.0)), ("U1", "2", (8.0, 16.0)),
             ("U2", "0", (31.0, 40.0)), ("U2", "1", (32.0, 39.0)), ("U2", "2", (34.0, 38.0)),
-            ("U3", "0", (51.0, 60.0)), ("U3", "1", (50.0, 60.0)), ("U3", "3", (56.0, 63.0)),
+            ("U3", "0", (49.0, 60.0)), ("U3", "1", (50.0, 60.0)), ("U3", "3", (44.0, 63.0)),
         ]
         self.assertEqual(list(placed_pins(root)), expected)
         self.assertEqual(pin_positions(root), {(ref, number): point for ref, number, point in expected})
@@ -132,16 +118,16 @@ class PlacedPinTests(unittest.TestCase):
     def test_dangling_pins_respect_anchors_and_coincident_pins(self):
         root = self.fixture()
         root.extend(sexp.parse('''
-            (wire (pts (xy 10 19) (xy 11 18)))
-            (no_connect (at 12 16))
+            (wire (pts (xy 10 19) (xy 9 18)))
+            (no_connect (at 8 16))
             (label "L" (at 31 40))
             (global_label "G" (at 32 39))
             (hierarchical_label "H" (at 34 38))
-            (junction (at 51 60))
+            (junction (at 49 60))
             (symbol (lib_id "Test:Single") (at 50 60) (property "Reference" "U4"))'''))
         F(root, "lib_symbols")[0].append(sexp.parse_one('''(symbol "Test:Single"
             (symbol "Single_0_1" (pin passive line (at 0 0) (name "single") (number "0"))))'''))
-        self.assertEqual(dangling_pins(root), [("U3", "3", (56.0, 63.0))])
+        self.assertEqual(dangling_pins(root), [("U3", "3", (44.0, 63.0))])
 
 
 class DumpsTests(unittest.TestCase):

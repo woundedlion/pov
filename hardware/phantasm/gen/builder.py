@@ -8,15 +8,10 @@ from revision_policy import DEFAULT_REVISION as REVISION
 
 
 # ---------- transform: library local coords -> schematic screen coords ----------
-def transform(sx, sy, rot, mirror, lx, ly):
+def transform(sx, sy, rot, lx, ly):
     """Map a symbol-local pin coord to its global schematic coord."""
     # Library Y is up; schematic Y is down -> flip Y first.
     x, y = lx, -ly
-    # mirror is applied in the symbol (screen) frame, before rotation.
-    if mirror == "x":      # mirror across X axis (flip vertically)
-        y = -y
-    elif mirror == "y":    # mirror across Y axis (flip horizontally)
-        x = -x
     # rotation: KiCad rotates counter-clockwise on screen (y-down frame).
     a = math.radians(rot)
     c, s = math.cos(a), math.sin(a)
@@ -26,7 +21,7 @@ def transform(sx, sy, rot, mirror, lx, ly):
 
 
 class Symbol:
-    def __init__(self, lib_id, ref, value, x, y, rot=0, mirror=None,
+    def __init__(self, lib_id, ref, value, x, y, rot=0,
                  unit=1, footprint="", dnp=False, in_bom=True, properties=None):
         self.lib_id = lib_id
         self.ref = ref
@@ -35,7 +30,6 @@ class Symbol:
         self.x = round(x / 1.27) * 1.27
         self.y = round(y / 1.27) * 1.27
         self.rot = rot
-        self.mirror = mirror
         self.unit = unit
         self.footprint = footprint
         self.dnp = dnp
@@ -49,7 +43,7 @@ class Symbol:
     def pin(self, number):
         """Global (x,y) of pin `number` for this instance's unit."""
         p = self._pins[str(number)]
-        return transform(self.x, self.y, self.rot, self.mirror, p["x"], p["y"])
+        return transform(self.x, self.y, self.rot, p["x"], p["y"])
 
     def pin_dir(self, number):
         """Outward unit axis (dx,dy) in screen coords for a stub.
@@ -60,7 +54,7 @@ class Symbol:
         p = self._pins[str(number)]
         th = math.radians(p["angle"] + 180.0)
         ox, oy = math.cos(th), math.sin(th)
-        sx, sy = transform(0, 0, self.rot, self.mirror, ox, oy)
+        sx, sy = transform(0, 0, self.rot, ox, oy)
         if abs(sx) >= abs(sy):
             return (1 if sx > 0 else -1, 0)
         return (0, 1 if sy > 0 else -1)
@@ -231,8 +225,6 @@ class Builder:
         L.append(f'\t\t(lib_id {sexp.quote(s.lib_id)})')
         rot = s.rot
         L.append(f'\t\t(at {fmt(s.x)} {fmt(s.y)} {rot})')
-        if s.mirror:
-            L.append(f'\t\t(mirror {s.mirror})')
         L.append(f'\t\t(unit {s.unit})')
         L.append('\t\t(exclude_from_sim no)')
         L.append(f'\t\t(in_bom {"yes" if s.in_bom else "no"})')

@@ -15,7 +15,8 @@ def placed_pins(root):
             if isinstance(node, list) and node and node[0] == "symbol"}
     for inst in F(root, "symbol"):
         at = sexp.val(inst, "at")
-        mirror = sexp.val(inst, "mirror")
+        if F(inst, "mirror"):
+            raise ValueError("mirrored schematic symbols are unsupported")
         units = libs[sexp.val(inst, "lib_id")[0]]
         pins = dict(units.get(0, {}))
         pins.update(units.get(int(sexp.val(inst, "unit", [1])[0]), {}))
@@ -24,7 +25,7 @@ def placed_pins(root):
             point = shorts.R(builder.transform(
                 float(at[0]), float(at[1]),
                 float(at[2]) if len(at) > 2 else 0.0,
-                mirror[0] if mirror else None, pin["x"], pin["y"]))
+                pin["x"], pin["y"]))
             yield ref, number, point
 
 
