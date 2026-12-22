@@ -972,6 +972,8 @@ def _cmd_select(args: argparse.Namespace) -> int:
         {
             "policy_id": report.policy_id,
             "policy_sha256": report.policy_sha256,
+            "policy_issues": list(report.policy_issues),
+            "quarantined_workloads": list(report.quarantined_workloads),
             "winner_id": report.winner_id,
             "winner_hex_sha256": report.winner_hex_sha256,
             "winner_min_headroom_us": report.winner_min_headroom_us,

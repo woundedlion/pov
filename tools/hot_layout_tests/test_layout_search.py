@@ -1316,6 +1316,15 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(fl_cli.main(["select", "--input", str(select_spec), "--output", str(select_out)]), 0)
         self.assertEqual(json.loads(select_out.read_text(encoding="utf-8"))["winner_id"], "cand_1")
 
+        untargeted = json.loads(select_spec.read_bytes())
+        del untargeted["policy"]["target_min_gains_us"]
+        select_spec.write_text(json.dumps(untargeted), encoding="utf-8")
+        self.assertEqual(fl_cli.main(["select", "--input", str(select_spec), "--output", str(select_out)]), 0)
+        refused = json.loads(select_out.read_bytes())
+        self.assertIsNone(refused["winner_id"])
+        self.assertEqual(refused["policy_issues"], ["missing predeclared target_min_gains_us"])
+        self.assertEqual(refused["quarantined_workloads"], [])
+
         cmp_spec = self.root / "cmp_spec.json"
         cmp_out = self.root / "cmp_out.json"
         cmp_spec.write_text(

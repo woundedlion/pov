@@ -3323,6 +3323,7 @@ def _run_pipeline_pass(
             "policy_id": selection.policy_id,
             "policy_sha256": selection.policy_sha256,
             "winner_id": selection.winner_id,
+            "policy_issues": list(selection.policy_issues),
             "quarantined_workloads": list(selection.quarantined_workloads),
             "winner_hex_sha256": selection.winner_hex_sha256,
             "winner_min_headroom_us": selection.winner_min_headroom_us,

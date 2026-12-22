@@ -602,6 +602,8 @@ class LayoutPipelineTests(unittest.TestCase):
         recommendation = json.loads(outcome.recommendation_path.read_bytes())
         self.assertEqual(recommendation["status"], "retain_incumbent")
         self.assertIn("no gain target remains", recommendation["reason"])
+        selection = json.loads((outcome.state_dir / "selection_report.json").read_bytes())
+        self.assertIn("missing predeclared target_min_gains_us", selection["policy_issues"])
 
     def test_fixed_ledger_extends_a_subset_without_replacing_the_baseline(self) -> None:
         workloads = [
