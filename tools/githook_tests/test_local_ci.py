@@ -548,7 +548,7 @@ class CommitJobs(unittest.TestCase):
                   "core/render/pullback/contract.h", "core/color/color_space.h",
                   "core/math/fast_math.h", "tests/data/pullback/capture.json",
                   "tests/test_harness.h", "effects/IslamicStars.h",
-                  "workbench/shader/chain_host.h",
+                  "workbench/shader/chain_host.h", "docs/profiles/README.md",
                   "CMakeLists.txt", "README.md", "CONTRIBUTING.md", "LICENSE",
                   "scripts/check_profiles.mjs", "scripts/shipping_profiles.mjs",
                   "scripts/effect_roster.mjs", "scripts/exit.mjs", "ruff.toml", ".gitignore")
