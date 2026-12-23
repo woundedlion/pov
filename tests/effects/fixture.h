@@ -664,7 +664,6 @@ inline void clip_clear_parity_one(
         probe = {},
     bool require_lit_per_segment = false) {
   HS_CONTEXT(name);
-  constexpr int S = H * 2;
 
   auto render = [&](int segment_id, bool full_clear) {
     reset_globals();
@@ -673,11 +672,8 @@ inline void clip_clear_parity_one(
     E<W, H> effect;
     effect.init();
     effect.force_full_buffer_clear = full_clear;
-    const pov::SegmentMap map =
-        pov::segment_map(segment_id, S, PARITY_SEGMENTS);
     for (int f = 0; f < frames; ++f) {
-      const pov::SegmentClip clip =
-          pov::segment_clip(map, (f & 1) == 0, S, PARITY_SEGMENTS, W);
+      const ClipWindow clip = board_window<W, H>(f, segment_id);
       effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
       draw_pinned_frame(effect, f);
       if (probe)

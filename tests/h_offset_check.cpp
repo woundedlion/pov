@@ -25,9 +25,7 @@ void render_offset_effect(const char *name) {
   effect->init();
   for (int frame = 0; frame < hs_test::smoke_frames(); ++frame) {
     HS_CONTEXT("frame", frame);
-    hs_test::pin_frame_clock(frame);
-    effect->draw_frame();
-    effect->advance_display();
+    hs_test::draw_pinned_frame(*effect, frame);
     if (frame > 0)
       HS_EXPECT_GT((hs_test::frame_energy<96, 20>(*effect)), uint64_t{0});
   }

@@ -5,10 +5,10 @@
 /**
  * @file
  * @brief Divergence trace for perturbations of the feedback colour path.
- * @details Drives Filter::Pixel::Feedback::flush over N frames from a fixed
- * seed with sustained emission, then either dumps every frame or compares two
- * dumps frame by frame. A flat or decaying trace means the perturbation is
- * absorbed; a rising one means it compounds.
+ * @details Drives split Filter::Pixel::Feedback frames from a fixed seed with
+ * sustained emission, then either dumps every frame or compares two dumps frame
+ * by frame. A flat or decaying trace means the perturbation is absorbed; a
+ * rising one means it compounds.
  *
  * The compared paths are compile-time choices, so two builds are needed:
  *
@@ -44,17 +44,19 @@ constexpr int CHANS = W * H * 3;
 
 /** @brief One preset's flush driver: fixed seed, deterministic emission. */
 struct Run {
-  hs_test::StubEffect fx{W, H};
+  using Stage = Filter::Pixel::Feedback<W, H>;
+  using Pipe = Pipeline<W, H, Stage>;
+
+  hs_test::StubEffect fx{W, H, pipeline_config<Pipe>()};
   Feedback::Style style;
   Animation::NoiseParams noise;
-  Pipeline<W, H, Filter::Pixel::Feedback<W, H>> pipe{
-      Filter::Pixel::Feedback<W, H>(style)};
+  Pipe pipe{Stage(style)};
 
   explicit Run(const Feedback::Style &s) : style(s) {
     style.noise = &noise;
     style.sync_noise();
     style.sync_hue();
-    pipe.get<Filter::Pixel::Feedback<W, H>>().init_storage(persistent_arena);
+    pipe.get<Stage>().init_storage(persistent_arena);
   }
 
   // Saturated primaries drive the gamut-clip path.
@@ -89,7 +91,11 @@ struct Run {
   }
 
   // Fresh geometry keeps the image from decaying to black.
-  static void emit(Canvas &c, int frame) {
+  template <typename Frame>
+  static void emit(Frame &plotter, Canvas &c, int frame) {
+    static constexpr Pixel PRIMARIES[] = {
+        {65535, 0, 0}, {0, 65535, 0}, {0, 0, 65535}, {65535, 65535, 0}};
+    const Pixel color = PRIMARIES[(frame / 7) % 4];
     const float t = frame * 0.05f;
     const int cx = (int)(W * 0.5f + W * 0.30f * math::fast_cosf(t));
     const int cy = (int)(H * 0.5f + H * 0.30f * math::fast_sinf(t * 0.7f));
@@ -101,20 +107,7 @@ struct Run {
         const int y = cy + dy;
         if (y < 0 || y >= H)
           continue;
-        switch ((frame / 7) % 4) {
-        case 0:
-          c(x, y) = Pixel(65535, 0, 0);
-          break;
-        case 1:
-          c(x, y) = Pixel(0, 65535, 0);
-          break;
-        case 2:
-          c(x, y) = Pixel(0, 0, 65535);
-          break;
-        default:
-          c(x, y) = Pixel(65535, 65535, 0);
-          break;
-        }
+        plotter.plot(c, x, y, color, 0.0f, 1.0f);
       }
   }
 
@@ -122,8 +115,8 @@ struct Run {
     noise.time += 1.0f / 16.0f;
     {
       Canvas c(fx);
-      (void)pipe.begin_frame(c, 1.0f);
-      emit(c, frame);
+      emit(pipe.begin_split_frame(c, 1.0f), c, frame);
+      pipe.finish_frame(c);
     }
     fx.advance_display();
   }
@@ -162,9 +155,16 @@ int dump(const char *path, int frames) {
   std::vector<uint16_t> row(CHANS);
   for (int p = 0; p < NPRESET; ++p) {
     hs_test::reset_globals();
-    constexpr size_t SCRATCH_BYTES = 32 * 1024;
-    configure_arenas(GLOBAL_ARENA_SIZE - 2 * SCRATCH_BYTES, SCRATCH_BYTES,
-                     SCRATCH_BYTES);
+    // The split frame holds its scratch A allocations until finish_frame().
+    constexpr size_t ALIGN = alignof(std::max_align_t);
+    constexpr ArenaSplit SPLIT{(Run::Stage::split_scratch_bytes() +
+                                DEFAULT_SCRATCH_A_SIZE + ALIGN - 1) &
+                                   ~(ALIGN - 1),
+                               DEFAULT_SCRATCH_B_SIZE};
+    static_assert(Run::Stage::transient_scratch_bytes() <=
+                      DEFAULT_SCRATCH_A_SIZE,
+                  "feedback composite exceeds the default scratch_a budget");
+    SPLIT.configure();
     Run r(PRESETS[p].style);
     r.seed();
     for (int i = 0; i < frames; ++i) {

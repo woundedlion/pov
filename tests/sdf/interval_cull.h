@@ -108,8 +108,7 @@ inline CullCoverage expect_cull_covers(const Shape &shape, const char *label,
                                        const char *kind, Predicate predicate,
                                        bool require_cull) {
   HS_CONTEXT(label);
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   std::vector<uint8_t> visited;
   cull_visited<W, H>(shape, visited);
   constexpr float PIXEL_WIDTH = 2.0f * math::PI_F / W;
@@ -782,8 +781,7 @@ inline int expect_face_cull_covers_fringe(int sides, float rho,
   uint16_t idx[8];
   if (build_regular_face(basis, sides, rho, 0.0f, verts3d, idx) == 0)
     return 0;
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   SDF::FaceScratchBuffer scratch;
   SDF::PreparedFace face(std::span<const math::Vector>(verts3d, sides),
                          std::span<const uint16_t>(idx, sides), scratch,
@@ -809,8 +807,7 @@ inline void test_face_hemisphere_clip_covers_fringe() {
   const math::LatitudeGeometry GEOMETRY(H);
   const float PIXEL_WIDTH = math::TWO_PI_F / W;
   const float BOUNDS_MARGIN = Scan::scan_bounds_margin<W>(0.0f);
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   int early_rejects = 0;
   int covered = 0;
   for (int sides : {3, 5, 8})
@@ -1019,8 +1016,7 @@ inline void face_fixed_pad_visited(const SDF::PreparedFace &face,
  */
 template <int W, int H>
 inline std::pair<int, int> face_fringe_misses(const SDF::PreparedFace &face) {
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   std::vector<uint8_t> fixed_visited;
   std::vector<uint8_t> widened_visited;
   face_fixed_pad_visited<W, H>(face, fixed_visited);

@@ -32,9 +32,7 @@ inline void check_feedback_device_budget(Inspect inspect = {}) {
   MeshFeedback<W, H> effect;
   effect.init();
   for (int frame = 0; frame < smoke_frames(); ++frame) {
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame);
   }
   inspect(effect);
   std::printf("  [MeshFeedback %dx%d] arenas %zu/%zu/%zu\n", W, H,

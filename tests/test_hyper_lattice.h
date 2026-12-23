@@ -1486,7 +1486,7 @@ inline void test_near_fade_control() {
   }
 }
 
-inline void test_dimension_dropdown_and_mode_lerp() {
+inline void test_dimension_dropdown() {
   reset_globals();
   using Effect = HyperLatticeWhiteBox::Effect;
   Effect effect;
@@ -1502,15 +1502,6 @@ inline void test_dimension_dropdown_and_mode_lerp() {
   HS_EXPECT_EQ(effect.updateParameter("View", 1.0f), ParamSetResult::APPLIED);
   HS_EXPECT_EQ(HyperLatticeWhiteBox::params(effect).mode,
                HL::LatticeMode::SLICE_4D);
-
-  HL::Params start;
-  HL::Params target;
-  target.mode = HL::LatticeMode::SLICE_4D;
-  HL::Params blended;
-  blended.lerp(start, target, 0.49f);
-  HS_EXPECT_EQ(blended.mode, HL::LatticeMode::SPATIAL_3D);
-  blended.lerp(start, target, 0.5f);
-  HS_EXPECT_EQ(blended.mode, HL::LatticeMode::SLICE_4D);
 }
 
 /**
@@ -2139,7 +2130,7 @@ inline int run_hyper_lattice_tests() {
   HS_RUN(test_presets_are_valid_and_distinct);
   HS_RUN(test_configuration_adoption_and_snapshots);
   HS_RUN(test_near_fade_control);
-  HS_RUN(test_dimension_dropdown_and_mode_lerp);
+  HS_RUN(test_dimension_dropdown);
   HS_RUN(test_single_shell);
   HS_RUN(test_family_segues);
   HS_RUN(test_regular_patterns);

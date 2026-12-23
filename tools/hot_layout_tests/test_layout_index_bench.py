@@ -116,7 +116,7 @@ class IndexBenchmarkTests(unittest.TestCase):
             ({"a": (FLASH + 2, 8), "b": (FLASH + 64, 8)}, "swap", 0),
             ({"a": (FLASH + 64, 8)}, "single", -1),
             ({"a": (FLASH + 64, 8)}, "single", float("nan")),
-            ({"a": (FLASH + 32, 6)}, "single", 1),
+            ({"a": (FLASH + 64, 6)}, "single", 1),
             ({"a": (FLASH + 32, 8)}, "single", 1),
         ):
             with self.assertRaises(ValueError):

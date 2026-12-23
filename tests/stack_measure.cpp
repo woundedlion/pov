@@ -115,11 +115,7 @@ template <typename EffectT> struct DepartingEffect : EffectT {
   static constexpr bool CHOREOGRAPHED =
       requires { EffectT::preset_departure(size_t{0}); };
 
-  void draw(int frame) {
-    hs_test::pin_frame_clock(frame);
-    this->draw_frame();
-    this->advance_display();
-  }
+  void draw(int frame) { hs_test::draw_pinned_frame(*this, frame); }
 
   void depart(size_t index, int frame) {
     HS_CHECK(this->change_preset(index,

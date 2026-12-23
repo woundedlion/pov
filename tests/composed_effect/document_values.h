@@ -1108,7 +1108,9 @@ inline void check_preset_bank(const JsonValue &document,
                 std::get_if<Segue::Preset::Circle>(&departure)) {
           const auto *antialias = edge.find("antialias");
           const auto *freeze = edge.find("freeze_outgoing");
-          HS_EXPECT_EQ(circle->antialias, antialias ? antialias->number : 0.0);
+          HS_EXPECT_EQ(circle->antialias,
+                       antialias ? static_cast<float>(antialias->number)
+                                 : 0.0f);
           HS_EXPECT_EQ(circle->freeze_outgoing, freeze && freeze->boolean);
         }
         if (!std::holds_alternative<Segue::Preset::Snap>(departure)) {

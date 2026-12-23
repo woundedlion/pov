@@ -161,4 +161,21 @@ file(WRITE "${WORK}/tests/pullback/extra.h" "${_part}")
 check_gate("${INCLUDE_GATE}" FALSE "pullback/extra.h: owner must include its section once")
 check_gate("${CALL_GATE}" FALSE "pullback/extra.h: owner must include its section once")
 
+# An off-roster header's drivers must be called from another file.
+hs_gate_workspace("${CALL_GATE}")
+file(WRITE "${WORK}/tests/off_roster_headers.cmake"
+  "set(HS_OFF_ROSTER_HEADER_NAMES \"test_offset.h\")\n")
+foreach(_driver IN ITEMS run_offset_tests run_offset_cases)
+  file(WRITE "${WORK}/tests/test_offset.h" "#pragma once
+${_part}inline int ${_driver}() {
+  HS_RUN(test_guard);
+  return 0;
+}
+")
+  file(WRITE "${WORK}/tests/driver.cpp" "int main() { return ${_driver}(); }\n")
+  check_gate("${CALL_GATE}" TRUE "test case call check: all [12] case definitions")
+  file(WRITE "${WORK}/tests/driver.cpp" "int main() { return 0; }\n")
+  check_gate("${CALL_GATE}" FALSE "test case defined but never reached: test_offset.h:${_driver}")
+endforeach()
+
 message(STATUS "test section controls passed")

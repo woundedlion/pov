@@ -1268,6 +1268,7 @@ inline void test_frozen_blend_and_midpoint() {
         HS_EXPECT_NEAR(probe.envelope, fabsf(1.0f - 2.0f * step / 5), 1e-6f);
         HS_EXPECT_EQ(probe.adoptions, int(step >= 3));
       }
+      HS_EXPECT_EQ(probe.releases, int(edge != 2 && step >= 3));
       if (edge == 2 || step <= 3)
         HS_EXPECT_EQ(probe.ticks, 1);
       if (step == 2) {

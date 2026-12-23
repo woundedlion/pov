@@ -495,9 +495,7 @@ inline void expect_segments_match_single_engine(int draws, auto &&setup) {
     engine.set_clip(0, H, segment.x0, segment.x1);
     engine.set_margin(segment.margin);
     for (int draw = 0; draw < draws; ++draw) {
-      pin_frame_clock(draw);
-      engine.draw_frame();
-      engine.advance_display();
+      draw_pinned_frame(engine, draw);
       inspect(engine, draw);
     }
     hs::clear_mock_time();

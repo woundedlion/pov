@@ -11,7 +11,8 @@
 # column 0 (optionally `inline`/`static`, behind an optional single-line
 # `template <...>`); the name may wrap onto the next line.
 # Indented static void test_* members, headers in off_roster_headers.cmake
-# and HS_CROSS_FILE_CASES drivers resolve across tests/ and tools/.
+# and HS_CROSS_FILE_CASES drivers resolve across tests/ and tools/. The
+# run_*_tests() entry of an off-roster header must itself be called there.
 #
 # Each header is split at its definition heads; a body runs to the first
 # column-0 `}`, and file-scope text after it (dispatch tables, macros) seeds the
@@ -322,9 +323,10 @@ foreach(_hdr IN LISTS _headers)
       list(APPEND _unasserted "${_name}:${_case}")
     endif()
     if(_case IN_LIST _entries)
-      continue()
-    endif()
-    if(_case IN_LIST _reachable)
+      if(NOT _cross_file)
+        continue()
+      endif()
+    elseif(_case IN_LIST _reachable)
       continue()
     endif()
     # Declarations are dropped first so a forward declaration is not a call.

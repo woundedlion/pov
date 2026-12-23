@@ -772,21 +772,23 @@ inline void test_beacon_codec() {
     BeaconParser p;
     BeaconFrame g{};
     bool r = false;
-    BurstSnapshot s1{4, 1000, 1000 + 3 * COL};
-    p.feed(s1, cfg, &g, &r);
+    for (uint32_t head : {1000u, 1000u + 12 * COL}) {
+      const BurstSnapshot partial{4, head, head + 3 * COL};
+      HS_EXPECT_FALSE(p.feed(partial, cfg, &g, &r));
+      HS_EXPECT_FALSE(r);
+    }
+    HS_EXPECT_EQ(p.digit_count(), 2);
     encode_beacon_digits(5, 7, d);
     uint32_t t = 1000 + 200 * COL; // far past the interdigit timeout
     bool got = false;
-    bool any_reject = false;
     for (int i = 0; i < 5; ++i) {
       BurstSnapshot s{static_cast<uint32_t>(d[i]) + 1u, t, t + d[i] * COL};
       bool rr = false;
       got = p.feed(s, cfg, &g, &rr);
-      any_reject = any_reject || (rr && i > 0);
+      HS_EXPECT_EQ(rr, i == 0);
       t += 12 * COL;
     }
     HS_EXPECT_TRUE(got);
-    HS_EXPECT_FALSE(any_reject);
     HS_EXPECT_EQ(g.effect_index, 5);
     HS_EXPECT_EQ(g.rev_count, 7u);
   }

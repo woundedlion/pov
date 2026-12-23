@@ -69,9 +69,7 @@ inline void paused_render_one(const char *name) {
   effect.init();
   HS_EXPECT_TRUE(effect.animations_paused());
   for (int f = 0; f < FRAMES; ++f) {
-    pin_frame_clock(f);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, f);
   }
 
   const uint64_t acc = frame_energy<W, H>(effect);
@@ -115,8 +113,8 @@ inline int run_effects_smoke_tests() {
   int roster_index = 0;
 
   if (effects_full_suite()) {
-    // Full production-resolution roster passes: smoke, then cross-run
-    // determinism under the injected clock.
+    // Full production-resolution roster passes: smoke, cross-run determinism
+    // under the injected clock, then paused presets.
 #define HS_SMOKE_ONE(name)                                                     \
   if (shard.takes(roster_index++))                                             \
     smoke_one<name>(#name);
@@ -128,19 +126,18 @@ inline int run_effects_smoke_tests() {
     determinism_one<name>(#name);
     HS_EFFECT_LIST(HS_DET_ONE)
 #undef HS_DET_ONE
-  } else {
-    std::printf("  [TIER] production-resolution smoke and determinism omitted; "
-                "set HS_EFFECTS_FULL=1\n");
-  }
-  if (shard.sharded) {
     roster_index = 0;
-#define HS_PAUSED_SHARD(name)                                                  \
+#define HS_PAUSED_FULL(name)                                                   \
   if (shard.takes(roster_index++))                                             \
     paused_render_one<name, DEFAULT_W, DEFAULT_H>(#name);
-    HS_EFFECT_LIST(HS_PAUSED_SHARD)
-#undef HS_PAUSED_SHARD
-    return fixture.result();
+    HS_EFFECT_LIST(HS_PAUSED_FULL)
+#undef HS_PAUSED_FULL
+  } else {
+    std::printf("  [TIER] production-resolution smoke, determinism and paused "
+                "renders omitted; set HS_EFFECTS_FULL=1\n");
   }
+  if (shard.sharded)
+    return fixture.result();
 
   // Small-aspect <96,20> roster passes run in every tier.
   std::printf("  -- small-aspect resolution %dx%d --\n", SMALL_W, SMALL_H);
@@ -159,15 +156,6 @@ inline int run_effects_smoke_tests() {
 #undef HS_CLIP_PARITY_ONE
 
   HS_RUN(test_every_effect_renders_while_paused);
-  if (effects_full_suite()) {
-#define HS_PAUSED_FULL(name)                                                   \
-  paused_render_one<name, DEFAULT_W, DEFAULT_H>(#name);
-    HS_EFFECT_LIST(HS_PAUSED_FULL)
-#undef HS_PAUSED_FULL
-  } else {
-    std::printf(
-        "  [TIER] production-resolution paused renders omitted; set HS_EFFECTS_FULL=1\n");
-  }
 
   return fixture.result();
 }

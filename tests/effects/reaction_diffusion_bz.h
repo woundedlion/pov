@@ -126,8 +126,7 @@ struct BZWhiteBox {
     ScratchScope guard(scratch_arena_a);
     auto lattice = bz.orient_lattice();
     math::Vector *world_nodes = lattice.get();
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     CenterError error;
     for (int y = 0; y < H; ++y) {
       for (int x = 0; x < W; ++x) {
@@ -527,8 +526,7 @@ inline void test_bz_raster_matches_reference() {
 
   WhiteBox::BZ bz;
   WhiteBox::set_state(bz, a.data(), b.data(), c.data());
-  if (!math::TrigLUT<SMALL_W, SMALL_H>::initialized)
-    math::TrigLUT<SMALL_W, SMALL_H>::init();
+  math::TrigLUT<SMALL_W, SMALL_H>::ensure();
   WhiteBox::Grid grid;
   const Color4 ca(Pixel(61123, 913, 17771), 1.0f);
   const Color4 cb(Pixel(2819, 59731, 1207), 1.0f);

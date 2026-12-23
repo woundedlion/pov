@@ -148,8 +148,9 @@ class Recipe(unittest.TestCase):
             return hl.steady_blocks(self.program, group, self.align, policy, self.keys)
 
         self.assertEqual(pack(["a", "b"], 20), ({a: 16, b: 4}, [([a, b], [a, b, 8])]))
-        for members, size in [(["a", "c"], 16), (["b", "a"], 16), (["a", "b"], 8)]:
-            with self.assertRaises(hl.RecipeDrift):
+        for members, size, reason in [(["a", "c"], 20, "gate membership"),
+                                      (["b", "a"], 16, "alignment"), (["a", "b"], 8, "alignment")]:
+            with self.assertRaisesRegex(hl.RecipeDrift, reason):
                 pack(members, size)
         with self.assertRaises(hl.LayoutError):
             pack(["a", "a"], 16)
@@ -315,8 +316,13 @@ class CompleteRecipe(unittest.TestCase):
                 ls.resolve_recipe_against_reference(self.ref, policy)
         policy = self.make_recipe(self.ref)
         del policy["inputs"]["filler"]
-        policy["zones"]["cold"] = []
-        with self.assertRaises(hl.RecipeDrift):
+        policy["zones"]["cold"] = [8]
+        with self.assertRaisesRegex(hl.RecipeDrift, "partition"):
+            ls.resolve_recipe_against_reference(self.ref, policy)
+        policy = self.make_recipe(self.ref)
+        policy["zones"]["warm"] = [8]
+        policy["zones"]["cold"] = ["filler", "b", 16376]
+        with self.assertRaisesRegex(hl.RecipeDrift, "non-cold section"):
             ls.resolve_recipe_against_reference(self.ref, policy)
 
     def test_shared_lines_and_column_gate(self):

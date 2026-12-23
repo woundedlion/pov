@@ -72,9 +72,7 @@ double bench(const char *name, bool temporal = true, bool clipped = false) {
                                            effect.persists_pixels()))
     apply_segment_clip(effect);
   for (int i = 0; i < WARM_FRAMES<Effect>; ++i) {
-    hs_test::pin_frame_clock(i);
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::draw_pinned_frame(effect, i);
   }
   auto t0 = std::chrono::steady_clock::now();
   for (int i = 0; i < FRAMES; ++i) {
@@ -136,9 +134,7 @@ struct GalaxiesWhiteBox {
       apply_segment_clip(effect);
     const int warm = WARM_FRAMES<Galaxies<W, H>>;
     for (int i = 0; i < warm; ++i) {
-      hs_test::pin_frame_clock(i);
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::draw_pinned_frame(effect, i);
     }
     double best = 1e30;
     for (int block = 0; block < BLOCKS; ++block) {

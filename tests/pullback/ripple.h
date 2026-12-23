@@ -15,6 +15,7 @@
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
+#include <algorithm>
 #include <limits>
 
 namespace hs_test::pullback_tests {
@@ -81,6 +82,46 @@ inline void test_pullback_ripple_clock_wrap() {
   HS_EXPECT_EQ(clock.waves[wave_slot(UINT32_MAX, 0)].age, 1.0f);
 }
 
+/** @brief Requires bitwise-equal prepared waves.
+ * @param actual Waves under test.
+ * @param expected Reference waves. */
+inline void
+expect_same_waves(const Pullback::SphereAnimation::PreparedRipples &actual,
+                  const Pullback::SphereAnimation::PreparedRipples &expected) {
+  HS_EXPECT_EQ(actual.count, expected.count);
+  for (uint8_t i = 0; i < std::min(actual.count, expected.count); ++i)
+    HS_EXPECT_EQ(std::memcmp(&actual.waves[i], &expected.waves[i],
+                             sizeof(actual.waves[i])),
+                 0);
+}
+
+/** @brief Cached and stale burst centers reproduce the uncached waves.
+ * @param params Random-center ripple controls.
+ * @param state Ripple scheduler state with active waves. */
+inline void expect_cached_centers(
+    const Pullback::SphereAnimation::BurstRippleParams &params,
+    Pullback::SphereAnimation::RippleState state) {
+  using namespace Pullback::SphereAnimation;
+  BurstCenters cache;
+  const auto expect_match = [&] {
+    expect_same_waves(prepare_ripples(params, state, false, &cache),
+                      prepare_ripples(params, state));
+  };
+  const auto expect_refresh = [&] {
+    expect_match();
+    cache.prepare(state);
+    HS_EXPECT_TRUE(cache.matches(state));
+    expect_match();
+  };
+  expect_refresh();
+  ++state.seed;
+  expect_refresh();
+  // The new burst reuses the evicted burst's center slot.
+  state.waves[wave_slot(state.burst_count, 0)] = {2.0f, state.burst_count};
+  ++state.burst_count;
+  expect_refresh();
+}
+
 /** @brief Sparse and stale burst slots retain canonical prepared waves. */
 inline void test_pullback_ripple_burst_centers() {
   using namespace Pullback::SphereAnimation;
@@ -120,11 +161,9 @@ inline void test_pullback_ripple_burst_centers() {
       }
     }
     HS_EXPECT_EQ(actual.count, uint8_t{4});
-    HS_EXPECT_EQ(actual.count, reference.count);
-    for (uint8_t i = 0; i < actual.count; ++i)
-      HS_EXPECT_EQ(std::memcmp(&actual.waves[i], &reference.waves[i],
-                               sizeof(actual.waves[i])),
-                   0);
+    expect_same_waves(actual, reference);
+    if (random)
+      expect_cached_centers(params, state);
     static RadialTables tables;
     prepare_radial_tables(params, state, tables);
     HS_EXPECT_EQ(tables.count, uint8_t{2});

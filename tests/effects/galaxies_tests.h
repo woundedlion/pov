@@ -510,9 +510,7 @@ inline void test_galaxies_share_free_slots() {
       HS_EXPECT_GE(ps.active(), CAPACITY * 9 / 10);
       WB::set_emission_rate(fx, WB::MAX_EMISSION_RATE);
     }
-    pin_frame_clock(frame);
-    fx.draw_frame();
-    fx.advance_display();
+    draw_pinned_frame(fx, frame);
   }
   for (int g = 0; g < WB::NUM_GALAXIES; ++g) {
     int live = 0;

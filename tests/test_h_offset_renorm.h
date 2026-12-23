@@ -151,8 +151,7 @@ inline void test_offset_is_active_and_lut_nondegenerate() {
   HS_EXPECT_EQ(hs::H_OFFSET, 3);
   HS_EXPECT_EQ(H_VIRT, H + 3);
 
-  if (!LUT::initialized)
-    LUT::init();
+  LUT::ensure();
 
   // Last physical row sits short of the south pole: sin(phi) > 0.
   const float sin_last_phys = LUT::sin_phi[H - 1];
@@ -236,8 +235,7 @@ inline void test_boundary_energy_independent_of_x_fraction() {
  */
 template <int W, int H> inline void test_scan_bottom_row_is_a_latitude_ring() {
   using LUT = math::TrigLUT<W, H>;
-  if (!LUT::initialized)
-    LUT::init();
+  LUT::ensure();
 
   constexpr float FULL_SCALE = 60000.0f;
   hs_test::StubEffect fx(W, H);
@@ -295,8 +293,7 @@ template <int W, int H> inline void test_plot_below_last_row_is_clipped() {
 template <int W, int H>
 inline void test_feedback_bottom_row_rotates_in_longitude() {
   using LUT = math::TrigLUT<W, H>;
-  if (!LUT::initialized)
-    LUT::init();
+  LUT::ensure();
   HS_EXPECT_GT(LUT::sin_phi[H - 1], 0.1f);
   hs_test::pole_geometry::check_feedback_ring_centroid<W, H>(H - 1, 50000 / 4);
 }

@@ -213,6 +213,29 @@ inline void test_particle_system_attractor_kill_radius_boundary() {
   HS_EXPECT_TRUE(survives(KR + 0.01f));
 }
 
+/** @brief A resting particle inside the event horizon closes on the attractor
+ *         by one motion cap per step. */
+inline void test_particle_system_event_horizon_approach() {
+  constexpr float START = 0.25f;
+  uint8_t bytes[2048];
+  Arena arena(bytes, sizeof(bytes));
+  Animation::ParticleSystem<288, 1, 1, 1, 1> particles;
+  particles.init(arena, 0.85f, 0.001f, 160.0f);
+  particles.add_attractor(math::X_AXIS, /*strength=*/1.0f,
+                          /*kill_radius=*/1e-4f, /*event_horizon=*/0.3f);
+  particles.spawn({cosf(START), sinf(START), 0.0f}, math::Vector(), 0);
+  const float cap = particles.motion_cap;
+  HS_EXPECT_GT(START, 4.0f * cap);
+  for (float angle = START; angle > cap;) {
+    HS_CONTEXT("angle/cap", static_cast<int>(angle / cap));
+    particles.step(fake_canvas());
+    HS_EXPECT_EQ(particles.active(), 1);
+    angle -= cap;
+    const math::Vector &position = particles.pool[0].position;
+    HS_EXPECT_NEAR(atan2f(position.y, position.x), angle, 1e-5f);
+  }
+}
+
 /** @brief Particle system for signed-axis equivalence checks.
  * @tparam CAPACITY Particle pool capacity.
  * @tparam SIGNED_AXIS Enable signed-axis specialization. */

@@ -111,6 +111,22 @@ inline void test_transformer_live_edit_preserves_instance_phase_and_seed() {
   expected.sync();
   HS_EXPECT_EQ(active.noise.GetNoise(0.3f, 0.7f, 1.2f),
                expected.noise.GetNoise(0.3f, 0.7f, 1.2f));
+  NoiseProductTransformer<1> product(timeline);
+  product.init_storage(persistent_arena);
+  product.template_params.time = 3.0f;
+  HS_EXPECT_TRUE(product.spawn_pinned(0) != nullptr);
+  product.template_params.amplitude = 0.7f;
+  product.template_params.scale1 = 2.5f;
+  product.template_params.scale2 = 6.0f;
+  product.template_params.speed = 0.2f;
+  product.template_params.time = 99.0f;
+  product.prepare_frame();
+  const auto &octaves = product.active_params(0);
+  HS_EXPECT_EQ(octaves.amplitude, 0.7f);
+  HS_EXPECT_EQ(octaves.scale1, 2.5f);
+  HS_EXPECT_EQ(octaves.scale2, 6.0f);
+  HS_EXPECT_EQ(octaves.speed, 0.2f);
+  HS_EXPECT_EQ(octaves.time, 3.0f);
   RippleTransformer<1> ripple(timeline);
   ripple.init_storage(persistent_arena);
   HS_EXPECT_TRUE(ripple.spawn(0, math::Y_AXIS, 0.4f, 24) != nullptr);

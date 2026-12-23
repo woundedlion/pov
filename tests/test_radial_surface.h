@@ -37,6 +37,15 @@ inline auto arrival_ramp(int intervals, bool inverted = false) {
   };
 }
 
+/** @brief Sweep knot at a polar radius and unwrapped phase.
+ * @tparam Knot `RadialSurface` knot type.
+ * @param radius Multiplier magnitude.
+ * @param phase Unwrapped argument, radians.
+ * @return Knot whose components share @p phase. */
+template <typename Knot> inline Knot polar_knot(float radius, float phase) {
+  return {radius * cosf(phase), radius * sinf(phase), phase};
+}
+
 /** @brief Double-precision chart point for the independent intersection oracle. */
 struct ReferencePoint {
   double x, y;
@@ -236,7 +245,7 @@ inline void test_radial_surface_fraction_gradient() {
   for (int i = 0; i <= 8; ++i) {
     const float radius = i / 8.0f;
     const float phase = sinf(math::PI_F * radius + .4f);
-    knots[i] = {radius * cosf(phase), radius * sinf(phase), phase};
+    knots[i] = polar_knot<Surface::Knot>(radius, phase);
   }
   surface.prepare(scratch_arena_a, 7, .382f, knots);
   constexpr float STEP = .002f;
@@ -377,7 +386,7 @@ inline void test_radial_surface_matches_all_edges() {
     for (int i = 0; i <= N; ++i) {
       const float radius = float(i) / N;
       const float phase = direction * sinf(3.0f * radius + .4f);
-      knots[i] = {radius * cosf(phase), radius * sinf(phase), phase};
+      knots[i] = polar_knot<Surface::Knot>(radius, phase);
     }
     surface.set_knots({knots, N + 1});
     for (int angle = 0; angle < 97; ++angle) {
@@ -573,7 +582,7 @@ inline void test_radial_surface_edge_aa() {
   auto *knots = scratch_arena_a.allocate_n<Surface::Knot>(N + 1);
   for (int i = 0; i <= N; ++i) {
     const float r = float(i) / N, p = sinf(3 * r + .4f);
-    knots[i] = {r * cosf(p), r * sinf(p), p};
+    knots[i] = polar_knot<Surface::Knot>(r, p);
   }
   surface.prepare(scratch_arena_a, 7, .382f, {knots, N + 1});
   AA aa;
@@ -644,7 +653,7 @@ inline void test_radial_surface_fold_visibility() {
       const float u = float(i) / N;
       const float r = math::PI_F * Plot::screen_balanced_radius_t(.5f * u);
       const float p = sinf(math::PI_F * u + phase * math::TWO_PI_F / 64);
-      knots[i] = {r * cosf(p), r * sinf(p), p};
+      knots[i] = polar_knot<Surface::Knot>(r, p);
     }
     surface.set_knots({knots, N + 1});
     HS_EXPECT_TRUE(surface.strictly_increasing_radius());
@@ -1081,7 +1090,7 @@ inline void test_radial_surface_footprint_colours() {
 }
 
 /** @brief Runs the generic point and edge-coverage oracles. */
-inline void run_radial_surface_checks() {
+inline void run_radial_surface_cases() {
   HS_RUN(test_radial_surface_tip_sweep);
   HS_RUN(test_radial_surface_descending_root_cancellation);
   HS_RUN(test_radial_surface_fraction_gradient);

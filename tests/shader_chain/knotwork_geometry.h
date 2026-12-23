@@ -2272,10 +2272,8 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
   auto metrics = std::make_unique<SphereKnotwork::MetricSlots<1>>();
   const auto &data = metrics->prepare(prepared);
   const auto &face = prepared.table->faces[0];
-  const auto &poly =
-      (*prepared.table->polygons)[face.sides - MIN_POLYGON_SIDES];
   const auto &fw = *prepared.weaves[prepared.face_weave[0]];
-  const float ring_r = 0.55f * poly.inradius;
+  const float ring_r = fw.center_curve(0).radius;
 
   HS_EXPECT_NE(fw.crosses[0] & (uint32_t{1} << RING_OTHER), 0u);
   HS_EXPECT_EQ(fw.crosses[1], 0u);
@@ -2696,8 +2694,8 @@ inline void test_shader_chain_knotwork_ringed_star_half_width() {
     int checked_rings = 0;
     for (uint8_t f : first_faces_by_size(tbl)) {
       const auto &face = tbl.faces[f];
-      const auto &poly = (*tbl.polygons)[face.sides - MIN_POLYGON_SIDES];
-      const float r_ring = 0.55f * poly.inradius;
+      const float r_ring =
+          prep.weaves[prep.face_weave[f]]->center_curve(0).radius;
       const float h_e = tbl.side_h_over_edge[face.sides - MIN_POLYGON_SIDES];
       const bool found_spoke =
           expect_ring_half_width(prep, params, face, r_ring, h_e, expected_rad);
@@ -2734,7 +2732,7 @@ inline void test_shader_chain_knotwork_center_half_width() {
     const auto &tbl = *prep.table;
     const auto &face = tbl.faces[0];
     const size_t side_k = static_cast<size_t>(face.sides - MIN_POLYGON_SIDES);
-    const auto &poly = (*tbl.polygons)[side_k];
+    const auto &weave = *prep.weaves[prep.face_weave[0]];
     const float h_e = tbl.side_h_over_edge[side_k];
     const float outer_rad = params.line_thickness * tbl.edge_arc;
     const float inner_rad =
@@ -2745,19 +2743,16 @@ inline void test_shader_chain_knotwork_center_half_width() {
         asinf(0.5f * prof_scale * (sinf(inner_rad) + sinf(outer_rad)));
 
     if (center_kind == KnotworkCenter::CONCENTRIC) {
-      for (float frac : {0.32f, 0.73f}) {
+      for (int c : {0, 1}) {
         const bool checked = expect_ring_half_width(
-            prep, params, face, frac * poly.inradius, h_e, expected_rad);
+            prep, params, face, weave.center_curve(c).radius, h_e,
+            expected_rad);
         HS_EXPECT_TRUE(checked);
       }
     } else {
-      const float half = math::PI_F / static_cast<float>(face.sides);
-      const math::Vector sa =
-          knotwork_face_ray(face, {poly.inradius * 0.80f, 0.0f}).value();
-      const math::Vector sb =
-          knotwork_face_ray(face, {poly.inradius * 0.37f * cosf(half),
-                                   poly.inradius * 0.37f * sinf(half)})
-              .value();
+      const auto star = weave.center_curve(0);
+      const math::Vector sa = knotwork_face_ray(face, star.point(0)).value();
+      const math::Vector sb = knotwork_face_ray(face, star.point(1)).value();
       const math::Vector mid = (sa + sb).normalized();
       const math::Vector normal = math::cross(sa, sb).normalized();
       const auto sample_at = [&](float delta) {
@@ -2810,7 +2805,8 @@ inline void test_shader_chain_knotwork_vertex_loop_width_and_seam() {
       fminf(0.72f, sinf(0.061f * tbl.edge_arc) / sinf(outer_rad));
   const float expected_rad =
       asinf(0.5f * vert_scale * (sinf(inner_rad) + sinf(outer_rad)));
-  const float psi_loop = 0.20f * tbl.edge_arc;
+  const auto &loop = prep.vertex_weave->curves[0];
+  const float psi_loop = atan2f(loop.radius, loop.depth);
 
   uint8_t tri_f = 0;
   while (tri_f < tbl.face_count && tbl.faces[tri_f].sides != 3)

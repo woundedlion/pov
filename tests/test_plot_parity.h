@@ -74,9 +74,7 @@ inline ParityRun render_run(bool temporal, WindowFunction window = nullptr) {
       const ClipWindow clip = window(f);
       effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);
     }
-    pin_frame_clock(f);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, f);
     record_frame<PARITY_W, PARITY_H>(run, effect);
   }
   Spacetime::set_flat_surface(false);

@@ -51,9 +51,7 @@ inline void test_mindsplatter_warp_interval() {
     for (int frame = 0; frame < 6; ++frame) {
       HS_CONTEXT("frame", frame);
       Spacetime::set_flat_surface(frame == 2 || frame == 3);
-      pin_frame_clock(frame);
-      effect.draw_frame();
-      effect.advance_display();
+      draw_pinned_frame(effect, frame);
       const auto &placement = WB::warp_placement(effect);
       HS_EXPECT_TRUE(WB::warp_ready(effect));
       HS_EXPECT_EQ(placement.end().b, WB::warp(effect));
@@ -99,9 +97,7 @@ inline void test_mindsplatter_warp_episode_interval() {
   reset_globals();
   MindSplatter<SMALL_W, SMALL_H> effect;
   effect.init();
-  pin_frame_clock(0);
-  effect.draw_frame();
-  effect.advance_display();
+  draw_pinned_frame(effect, 0);
   const auto &placement = WB::warp_placement(effect);
   HS_EXPECT_TRUE(placement.interval().still);
   HS_EXPECT_TRUE(math::mobius_identical(placement.end(), math::MobiusParams()));
@@ -111,9 +107,7 @@ inline void test_mindsplatter_warp_episode_interval() {
   int moving = 0;
   for (int frame = 1; frame <= EPISODE_FRAMES + 4; ++frame) {
     HS_CONTEXT("frame", frame);
-    pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    draw_pinned_frame(effect, frame);
     const math::Complex start =
         math::mobius_translation(placement.interval().from);
     HS_EXPECT_NEAR(start.re, previous.re, 1e-6f);
@@ -208,9 +202,7 @@ std::array<FrameRun, 2> render_toggled(bool flat, Toggle toggle) {
     effect.init();
     toggle(effect, reference != 0);
     for (int frame = 0; frame < FRAMES; ++frame) {
-      hs_test::pin_frame_clock(frame);
-      effect.draw_frame();
-      effect.advance_display();
+      hs_test::draw_pinned_frame(effect, frame);
       run.active.push_back(MindSplatterWhiteBox::active_particles(effect));
       for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x)
@@ -311,9 +303,7 @@ template <int W, int H> inline auto saturated_snapshot() {
   MindSplatter<W, H> effect;
   effect.init();
   for (int frame = 0; frame < SATURATED_WARMUP_FRAMES; ++frame) {
-    hs_test::pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::draw_pinned_frame(effect, frame);
   }
   WB::fill_particle_capacity(effect);
   auto snapshot = WB::capture(effect);

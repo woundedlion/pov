@@ -567,9 +567,7 @@ inline void test_composed_factored_columns_match_pixels() {
     effect.init();
     RenderRun run;
     for (int frame = 0; frame < FRAMES; ++frame) {
-      pin_frame_clock(frame);
-      effect.draw_frame();
-      effect.advance_display();
+      draw_pinned_frame(effect, frame);
       record_frame<W, H>(run, effect);
     }
     return std::move(run.frames);

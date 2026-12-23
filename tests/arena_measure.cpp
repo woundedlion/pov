@@ -64,9 +64,7 @@ template <typename EffectT> void measure(const char *name) {
   effect.init();
   sample();
   for (int f = 0; f < FRAMES; ++f) {
-    hs_test::pin_frame_clock(f);
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::draw_pinned_frame(effect, f);
     sample();
   }
   observe_arena_splits(nullptr, nullptr);

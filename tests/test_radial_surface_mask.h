@@ -60,7 +60,7 @@ inline void check_radial_surface_mask(float pad) {
                                                   : math::TWO_PI_F) *
                    q +
                phase * math::PI_F / 3);
-      knots[i] = {r * cosf(p), r * sinf(p), p};
+      knots[i] = radial_surface_tests::polar_knot<typename Surface::Knot>(r, p);
     }
     float maximum_radius = 0;
     for (const auto &knot : knots)
@@ -136,7 +136,7 @@ inline void test_radial_surface_mask_motion() {
         const float q = float(i) / 24;
         const float r = RADIUS * (1.44f * q - .44f * q * q);
         const float p = sinf(math::PI_F * q + phase * math::PI_F / 4);
-        reference[i] = {r * cosf(p), r * sinf(p), p};
+        reference[i] = radial_surface_tests::polar_knot<Surface::Knot>(r, p);
       }
       Surface surface;
       surface.prepare(scratch_arena_a, 7, .382f, reference);
@@ -156,7 +156,7 @@ inline void test_radial_surface_mask_motion() {
             r *= 1 + DRIFT * t * sinf(i * .7f);
             p = reference[i].phase + DRIFT * t * cosf(i * .8f);
           }
-          moved[i] = {r * cosf(p), r * sinf(p), p};
+          moved[i] = radial_surface_tests::polar_knot<Surface::Knot>(r, p);
         }
         surface.set_knots(moved);
         Boundary::visit_candidates(surface, [&](const auto &candidate) {
@@ -195,7 +195,7 @@ inline void test_radial_surface_candidate_parity() {
     for (int i = 0; i <= 24; ++i) {
       const float q = float(i) / 24, r = math::PI_F * .5f * q;
       const float p = sinf(math::PI_F * q + phase * math::PI_F / 4);
-      knots[i] = {r * cosf(p), r * sinf(p), p};
+      knots[i] = radial_surface_tests::polar_knot<Surface::Knot>(r, p);
     }
     Surface surface;
     surface.prepare(scratch_arena_a, 7, .382f, knots);
@@ -207,7 +207,7 @@ inline void test_radial_surface_candidate_parity() {
       for (int i = 0; i <= 24; ++i) {
         const float q = float(i) / 24, r = math::PI_F * .5f * q;
         const float p = sinf(math::PI_F * q + phase * math::PI_F / 4 + .006f);
-        knots[i] = {r * cosf(p), r * sinf(p), p};
+        knots[i] = radial_surface_tests::polar_knot<Surface::Knot>(r, p);
       }
       surface.set_knots(knots);
     }
@@ -422,7 +422,7 @@ inline void test_radial_surface_area_footprint_first_interval() {
 }
 
 /** @brief Checks conservative interval masks and temporal candidate parity. */
-inline void run_radial_surface_mask_checks() {
+inline void run_radial_surface_mask_cases() {
   HS_RUN((check_radial_surface_mask<64, 32>), .035f);
   HS_RUN((check_radial_surface_mask<64, 32>), .02425f);
   HS_RUN((check_radial_surface_mask<64, 32, 96, MaskProfile::FOLDED>), .02425f);

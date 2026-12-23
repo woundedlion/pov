@@ -766,8 +766,7 @@ inline void test_point_route_curved_cap_enters_clip() {
 /** @brief A polar sample approaching the arm retains its complete AA support. */
 inline void test_point_route_polar_sweep_support() {
   constexpr int W = 288, H = 144;
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   const ScopedTemporalSampling sampling(true);
   for (float velocity : {72.0f, 120.0f}) {
     std::vector<Pixel> actual;

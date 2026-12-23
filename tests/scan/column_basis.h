@@ -900,8 +900,7 @@ inline void check_swept_proxy_covers(const char *label, const ShapeT &shape,
 template <int W, int H>
 inline void check_swept_proxies(const BasisMotion &motion) {
   HS_CONTEXT(W == 96 ? "swept proxies 96" : "swept proxies 288");
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   auto basis = std::make_unique<Scan::ColumnBasisTable<W, H>>();
   const Scan::ColumnBasis time =
       basis->prepare(motion.previous, motion.current);
@@ -1419,8 +1418,7 @@ inline void test_column_basis_follows_history_path() {
   HS_EXPECT_TRUE(time.azimuth != nullptr);
   if (!time.azimuth)
     return;
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   float worst = 0.0f, endpoint = 0.0f, farthest = 0.0f;
   for (int c = 0; c < HALF; ++c) {
     const float u = Spacetime::SamplingSurface<W>::time(c);
@@ -1456,8 +1454,7 @@ inline void test_object_column_basis_matches_rotated_meridian() {
   const BasisMotion motion = tilted_motion();
   auto basis = std::make_unique<Scan::ObjectBasisTable<W, H>>();
   basis->prepare(motion.previous, motion.current);
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   for (const Spacetime::TimeWindow window :
        {Spacetime::TimeWindow{}, Spacetime::TimeWindow{3, 9, true}}) {
     HS_CONTEXT("window", window.begin, window.end);
@@ -1572,8 +1569,7 @@ inline void test_ring_stack_honours_render_window() {
  */
 inline void test_cap_may_touch_window_covers_window_pixels() {
   constexpr int W = 96, H = 48, HALF = W / 2;
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   int rejected = 0;
   for (const Spacetime::TimeWindow window :
        {Spacetime::TimeWindow{0, HALF / 2, true},

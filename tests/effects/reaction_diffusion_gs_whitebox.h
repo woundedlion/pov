@@ -905,8 +905,7 @@ private:
   static void for_each_seeded_pixel(GS &gs, Visit &&visit) {
     ScratchScope guard(scratch_arena_a);
     auto lattice = gs.orient_lattice();
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     Scan::Shader::SsaaGrid<W, H> grid;
     for (int y = 0; y < H; ++y) {
       grid.set_row(y);

@@ -17,7 +17,8 @@ import subprocess
 
 STRING = r'"(?:[^"\\]|\\.)*"'
 CHAR = r"'(?:[^'\\\n]|\\.)+'"
-TOKEN = re.compile(CHAR + "|" + STRING + r"|//[^\n]*|/\*.*?\*/|[(),]|[^(),\"/']+|[/']", re.S)
+NOISE = CHAR + "|" + STRING + r"|//[^\n]*|/\*.*?\*/"
+TOKEN = re.compile(NOISE + r"|[(),]|[^(),\"/']+|[/']", re.S)
 
 
 def literals(text):
@@ -27,8 +28,7 @@ def literals(text):
 
 def blank_comments(text):
     # Blank comments in place so match offsets still index the original text.
-    return re.sub(CHAR + r"|" + STRING + r"|//[^\n]*|/\*.*?\*/",
-                  lambda m: m[0] if m[0][0] in "\"'" else re.sub(r"[^\n]", " ", m[0]),
+    return re.sub(NOISE, lambda m: m[0] if m[0][0] in "\"'" else re.sub(r"[^\n]", " ", m[0]),
                   text, flags=re.S)
 
 
@@ -99,8 +99,7 @@ RAW_ASSERT = re.compile(r"(?<!\w)assert\s*\(|#\s*include\s*<(?:cassert|assert\.h
 
 def raw_assert_lines(text):
     """Line numbers of raw assert() calls and <cassert> includes outside comments and strings."""
-    code = re.sub(CHAR + r"|" + STRING + r"|//[^\n]*|/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m[0]), text,
-                  flags=re.S)
+    code = re.sub(NOISE, lambda m: re.sub(r"[^\n]", " ", m[0]), text, flags=re.S)
     return [code.count("\n", 0, m.start()) + 1 for m in RAW_ASSERT.finditer(code)]
 
 
@@ -121,25 +120,27 @@ PRINTF_EXPANSIONS = {
 }
 
 
-def guard_matches(guard, pin):
-    """Match a literal breadcrumb prefix against a guard's printf message."""
-    pin = compact(pin)
+def split_guard(guard):
+    """Split a guard into (condition, message); unbalanced text is all message."""
     depth = 0
-    message_start = 0
     for token in TOKEN.finditer(guard):
         if token[0] == "(":
             depth += 1
         elif token[0] == ")":
             depth -= 1
             if depth == 0:
-                message_start = token.end()
-                break
+                return guard[:token.end()], guard[token.end():]
+    return "", guard
 
+
+def guard_matches(guard, pin):
+    """Match a literal breadcrumb prefix against a guard's printf message."""
+    pin = compact(pin)
+    literal, message = split_guard(guard)
     pieces = []
-    literal = guard[:message_start]
-    start = message_start
-    for field in PRINTF_FIELD.finditer(guard, message_start):
-        literal += guard[start:field.start()]
+    start = 0
+    for field in PRINTF_FIELD.finditer(message):
+        literal += message[start:field.start()]
         start = field.end()
         conversion = field[1]
         if conversion is None:
@@ -148,7 +149,7 @@ def guard_matches(guard, pin):
         pieces.append(compact(literal))
         pieces.append(PRINTF_EXPANSIONS[conversion])
         literal = ""
-    pieces.append(compact(literal + guard[start:]))
+    pieces.append(compact(literal + message[start:]))
 
     pattern = ""
     for index, piece in enumerate(pieces):
@@ -222,18 +223,9 @@ def renamed_guards(before, after, file):
     for old, new in zip(old_guards, new_guards):
         if (compact(old), compact(new)) not in aliases:
             continue
-        def parts(guard):
-            depth = 0
-            for match in TOKEN.finditer(guard):
-                if match[0] == "(":
-                    depth += 1
-                elif match[0] == ")":
-                    depth -= 1
-                    if depth == 0:
-                        return token.findall(guard[:match.end()]), guard[match.end():]
-            return [], guard
-        old_tokens, old_message = parts(old)
-        new_tokens, new_message = parts(new)
+        old_condition, old_message = split_guard(old)
+        new_condition, new_message = split_guard(new)
+        old_tokens, new_tokens = token.findall(old_condition), token.findall(new_condition)
         if old_message != new_message or len(old_tokens) != len(new_tokens):
             continue
         changes = [(a, b) for a, b in zip(old_tokens, new_tokens) if a != b]

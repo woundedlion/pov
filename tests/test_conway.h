@@ -728,8 +728,7 @@ inline void test_snub_twist_rotates_primary_faces() {
     PolyMesh cube;
     build_solid<Solids::Cube>(cube, temp);
     PolyMesh s0 = MeshOps::snub(cube, target, temp, 0.5f, 0.0f);
-    for (size_t i = 0; i < s0.vertices.size(); ++i)
-      base.push_back(s0.vertices[i]);
+    base = collect_vertices(s0);
 
     // Primary faces are emitted first, one per input face (all well-formed here).
     size_t prim = cube.get_face_counts_size();
@@ -751,8 +750,7 @@ inline void test_snub_twist_rotates_primary_faces() {
     PolyMesh cube;
     build_solid<Solids::Cube>(cube, temp);
     PolyMesh s1 = MeshOps::snub(cube, target, temp, 0.5f, TWIST);
-    for (size_t i = 0; i < s1.vertices.size(); ++i)
-      twisted.push_back(s1.vertices[i]);
+    twisted = collect_vertices(s1);
   }
 
   HS_EXPECT_SIZE_OR_RETURN(twisted, base.size());

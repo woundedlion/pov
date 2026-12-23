@@ -58,9 +58,7 @@ inline void check_preset_render(const FactoryEntry &entry, size_t preset) {
   uint64_t hash = HASH_SEED64;
   bool lit = false;
   for (int f = 0; f < HASH_FRAMES; ++f) {
-    pin_frame_clock(f);
-    effect->draw_frame();
-    effect->advance_display();
+    draw_pinned_frame(*effect, f);
     hash = frame_hash<W, H>(*effect, hash);
     lit = lit || count_lit_region<W, H>(*effect) > 0;
   }

@@ -235,8 +235,7 @@ inline void test_polyline_multi_member_distance_and_bounds() {
     if (bounded) {
       constexpr int W = 96, H = 48;
       using LUT = math::TrigLUT<W, H>;
-      if (!LUT::initialized)
-        LUT::init();
+      LUT::ensure();
       std::vector<uint8_t> visited;
       cull_visited<W, H>(poly.moved(axis, 0.0f), visited);
       int hits = 0;

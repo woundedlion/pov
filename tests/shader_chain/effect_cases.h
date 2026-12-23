@@ -1116,6 +1116,7 @@ inline void test_shader_chain_departure_replay() {
   for (const auto kind : {Kind::CRUMBLE, Kind::MELT, Kind::FADE, Kind::COLLAPSE,
                           Kind::LERP, Kind::CIRCLE}) {
     for (const bool freeze : {false, true}) {
+      HS_CONTEXT("departure kind/freeze", static_cast<int>(kind), freeze);
       ShaderChainDeparture edge{.kind = kind,
                                 .seed = 385,
                                 .control = 0.55f,
@@ -1228,6 +1229,8 @@ inline void test_shader_chain_circle() {
   for (const bool freeze : {false, true}) {
     int previous_blended = -1;
     for (const float antialias : {0.0f, 1.0f, 16.0f}) {
+      HS_CONTEXT("circle freeze/antialias", freeze,
+                 static_cast<int>(antialias));
       const auto circle = render(Kind::CIRCLE, true, freeze, antialias);
       int blended = 0;
       int worst_endpoint = 0;
