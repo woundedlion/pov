@@ -1301,6 +1301,80 @@ inline void test_scan_branch_forest_joined_clip() {
   HS_EXPECT_TRUE(saw_outside);
 }
 
+/** @brief A joined child's single-member first run and its continuation shade
+ *         no pixel twice. */
+inline void test_scan_branch_forest_joined_continuation_split() {
+  constexpr int W = 192, H = 96;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope storage(persistent_arena);
+  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
+  forest->init(persistent_arena, 16.0f);
+  auto p = branch_forest_detail::make_test_params(
+      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
+  p.stroke = Animation::BranchStroke::SCAN;
+  p.max_depth = 2u;
+  p.branch_angle_rad = 1.2f;
+  p.span_arc = 0.8f;
+  p.fork_scale = 1.0f;
+  p.speed_scale = 1.0f;
+  p.subdivisions = 0u;
+  p.fork_depth = 0u;
+  p.jaggedness = 0.0f;
+  p.growth_speed = 2.0f;
+  p.spawn_rate = 0.0f;
+  p.fade_seconds = 10.0f;
+  p.fork_ttl = 1.0f;
+  p.noise_type = Animation::BranchNoiseType::NONE;
+  forest->regrow(p);
+
+  constexpr float NEIGHBORHOOD = 0.15f;
+  int joints = 0;
+  for (int frame = 0; frame < 48; ++frame) {
+    HS_CONTEXT("frame", frame);
+    forest->advance(1.0f);
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    branch_forest_detail::HitRecorder<W, H> hits;
+    branch_forest_detail::draw_scan_color<W, H>(
+        *forest, hits, canvas, {2.4f, 0.0f, 1.0f}, Pixel(60000, 40000, 20000));
+    for (const auto *child = forest->first_block(); child;
+         child = forest->next_block(child)) {
+      const Animation::BranchBlockHeader *parent = nullptr;
+      if (!forest->resolve_block_parent(*child, parent))
+        continue;
+      const auto run = forest->scan_run(*parent, child->parent_run);
+      if (std::none_of(run.joined, run.joined + run.group.joined_cap,
+                       [&](const auto &join) {
+                         return join.is_block_slot() &&
+                                join.index() == child->slot;
+                       }))
+        continue;
+      for (uint8_t r = 1u; r < child->run_count; ++r) {
+        const auto &next = forest->run_header(*child, r);
+        if (!next.is_continuation() || next.parent_run != 0u ||
+            next.node_count == 0u ||
+            forest->run_start_q8(*child, next) >= forest->frame_start_q8())
+          continue;
+        const auto first = forest->scan_run(*child, 0u);
+        const uint8_t last = first.node_count - 1u;
+        bool single = true;
+        for (uint8_t k = 1u; k < last; ++k)
+          single &= !first.node(k).base.member_end();
+        if (!single)
+          continue;
+        ++joints;
+        const auto joint = first.node(last).base.pos();
+        for (int y = 0; y < H; ++y)
+          for (int x = 0; x < W; ++x)
+            if (math::dot(math::pixel_to_vector<W, H>(x, y), joint) >
+                cosf(NEIGHBORHOOD))
+              HS_EXPECT_LE(hits.counts[y * W + x], 1);
+      }
+    }
+  }
+  HS_EXPECT_GT(joints, 0);
+}
+
 /** @brief A folded Levy branch covers every settled member midpoint. */
 inline void test_scan_branch_forest_folded_run_coverage() {
   constexpr int W = 96, H = 48;
