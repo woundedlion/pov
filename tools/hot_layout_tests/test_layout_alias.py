@@ -51,12 +51,15 @@ class AliasModelTests(unittest.TestCase):
             self.assertEqual(zones["hot"], list("abcde"))
             self.assertEqual(zones["warm"], ["x", "y"])
 
-    def make_plan(self):
+    def make_plan(self, gated=False):
         sizes = dict.fromkeys(("fixed", "caller", "x", "y", "other"), 32)
         align = dict.fromkeys(sizes, 4)
         order = ["fixed", 32736, "caller", "other", "x", "y"]
+        gates = ["fixed", "caller"] if gated else ["fixed"]
+        owned = ("caller", "other", "x", "y") if gated else ("caller",)
         ref = search.build_reference_zones(
-            {"hot": order}, sizes, align, gated=["fixed"], owners={"caller": ["test"]},
+            {"hot": order}, sizes, align, gated=gates, owners={name: ["test"] for name in owned},
+            gated_by_effect={"test": gates},
         )
         recipe = {
             "schema": 2, "solver_version": search.SCHEMA2_SOLVER_VERSION,
@@ -92,6 +95,42 @@ class AliasModelTests(unittest.TestCase):
         self.assertEqual(sources(ref, plan, pairs, set(), wl), [ref.key_by_selector["caller"]])
         self.assertFalse(sources(ref, plan, pairs, {"caller"}, wl))
         self.assertFalse(sources(ref, plan, pairs, set(), replace(wl, anchor_peak_us=59000)))
+
+    def test_gated_orders_stop_at_padding_or_a_shared_input(self):
+        ref, plan = self.make_plan(gated=True)
+        caller = ref.key_by_selector["caller"]
+        orders = list(alias._pivot_orders(ref, plan, caller, "test", {"y"}))
+        self.assertEqual(len(orders), 3)
+        for left, order, positions in orders:
+            self.assertEqual(left, 2)
+            self.assertEqual(set(positions), {"caller", "other", "x"})
+            self.assertCountEqual(order, plan.zones["hot"][2:5])
+        self.assertFalse(list(alias._pivot_orders(ref, plan, caller, "test", {"caller"})))
+
+    def test_gated_repair_requires_opt_in_and_reduces_pressure(self):
+        ref, plan = self.make_plan(gated=True)
+        names = ("fixed", "caller")
+        runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1] * 3000)
+        attempts = []
+
+        def check(candidate, **metrics):
+            self.assertTrue(metrics["gated"])
+            self.assertEqual(metrics["switches_after"], 0)
+            self.assertEqual(candidate.placement["fixed"], plan.placement["fixed"])
+            self.assertNotEqual(candidate.placement["caller"], plan.placement["caller"])
+            attempts.append(candidate)
+            return True
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "runs"
+            path.write_bytes(runs.tobytes())
+            window = compact.CompactWindowMeta(111, 75000, 0, len(runs) // 4)
+            trace = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
+            wl = search.SearchWorkload("w", "test", anchor_peak_us=75000)
+            for enabled in (False, True):
+                alias.repair(ref, plan, {"w": trace}, {"w": wl}, set(names),
+                             lambda: False, check, allow_gated=enabled)
+                self.assertEqual(len(attempts), int(enabled))
 
     def test_search_tries_another_donor_after_rejection(self):
         ref, plan = self.make_plan()

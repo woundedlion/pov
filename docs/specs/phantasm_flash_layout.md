@@ -276,12 +276,22 @@ demand model maps to the same set. The score measures repeated interference
 opportunities. It has no calibrated time per switch.
 
 With search budget left after the global pass, `layout_alias` examines
-peak windows at or above 55 ms. It tries up to two repairs per window for
+peak windows at or above 55 ms. It tries up to two exchanges per window for
 pairs with at least 4,096 switches. If both inputs are protected and the
 measured peak reaches 60 ms, it tries the movable input involved in the
 most switches. These bounds limit search work. A private
 ungated hot input can trade places with an equal extent of untraced inputs.
 It screens destinations by traffic and demand refills.
+
+When gated moves are enabled and a pair still alternates at least 4,096
+times in an effect at or above 60 ms, the search can reorder a run of up to
+ten inputs owned only by that effect. Choose which inputs precede the
+conflicting section and keep their relative order on each side. This gives
+at most 512 orders. Screen the most promising orders for demand refills
+and for trailing fetches of 32 and 64 bytes. Reject an increase in any of
+the three counts. Check every gate and every address outside the run before
+scoring the two orders with the fewest switches.
+
 The candidate must reduce total switches in that window and pass the usual
 replay controls before the next exchange can build on it. The journal records
 both counts. Final ranking and on-board qualification retain their original

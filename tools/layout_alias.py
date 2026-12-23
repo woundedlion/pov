@@ -139,7 +139,117 @@ def _sources(ref, plan, pairs, shared, workload):
     return [key for key, _ in totals.most_common(1)]
 
 
-def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *, policy="round_robin"):
+def _pivot_orders(ref, plan, pivot, effect, shared):
+    """Partition a private hot run around a gated input, preserving order on each side."""
+    hot = plan.zones["hot"]
+    at = hot.index(pivot)
+
+    def private(key):
+        return ref.owners.get(key) == {effect} and ref.selector_by_key[key] not in shared
+
+    if not private(pivot):
+        return
+    left, end = at, at + 1
+    while end - left < 10:
+        if left and private(hot[left - 1]):
+            left -= 1
+        elif end < len(hot) and private(hot[end]):
+            end += 1
+        else:
+            break
+    keys = hot[left:end]
+    base = plan.placement[ref.selector_by_key[keys[0]]][0]
+    limit = sum(plan.placement[ref.selector_by_key[keys[-1]]])
+    others = [k for k in keys if k != pivot]
+    for mask in range(1 << len(others)):
+        before, after = [], []
+        for i, key in enumerate(others):
+            (before if mask & (1 << i) else after).append(key)
+        order = before + [pivot] + after
+        if order == keys:
+            continue
+        cursor = base
+        positions = {}
+        for key in order:
+            cursor = hl._align(cursor, ref.alignments[key])
+            size = ref.program.by_key[key].size
+            positions[ref.selector_by_key[key]] = (cursor, size)
+            cursor += size
+        if cursor == limit:
+            yield left, order, positions
+
+
+def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, policy, expired):
+    """Screen private orders by overlap, then stress demand and two trailing fetch lengths."""
+    import layout_native
+    import layout_search as search
+
+    slots = lm.ALIAS_BYTES // hl.CACHE_LINE_BYTES
+    traffic = Counter()
+    local = {}
+    costs = {}
+    options = []
+    for left, order, positions in _pivot_orders(ref, plan, pivot, wl.effect, shared):
+        if expired():
+            return
+        if not local:
+            for owner, offset, length, visits in spans:
+                if owner in positions:
+                    local.setdefault(owner, []).append((offset, length, visits))
+                else:
+                    for line in hl.lines_of(layout[owner][0] + offset, length):
+                        traffic[line % slots] += visits
+        risk = 0
+        for owner, accesses in local.items():
+            addr = positions[owner][0]
+            if (owner, addr) not in costs:
+                hits = Counter()
+                for offset, length, visits in accesses:
+                    for line in hl.lines_of(addr + offset, length):
+                        hits[line] += visits
+                costs[owner, addr] = sum(min(count, traffic[line % slots]) for line, count in hits.items())
+            risk += costs[owner, addr]
+        options.append((risk, left, order, positions))
+
+    options.sort(key=lambda item: item[0])
+    options = options[:32 if layout_native.enabled() else 2]
+    if not options:
+        return
+    layouts = [layout] + [layout | pos for _, _, _, pos in options]
+    for extra in (0, hl.CACHE_LINE_BYTES, 2 * hl.CACHE_LINE_BYTES):
+        if expired():
+            return
+        counts = replay.fetch_footprint_counts(runs, names, layouts, policy=policy, extra_bytes=extra)
+        keep = [i for i in range(1, len(counts)) if sum(counts[i]) <= sum(counts[0])]
+        if not keep:
+            return
+        options = [options[i - 1] for i in keep]
+        layouts = [layout] + [layouts[i] for i in keep]
+
+    candidates = []
+    for _, left, order, positions in options:
+        if expired():
+            return
+        zones = dict(plan.recipe["zones"])
+        hot = zones["hot"].copy()
+        original = plan.zones["hot"][left:left + len(order)]
+        labels = dict(zip(original, hot[left:left + len(order)], strict=True))
+        hot[left:left + len(order)] = [labels[key] for key in order]
+        try:
+            candidate = search.resolve_recipe_against_reference(
+                ref, {**plan.recipe, "zones": {**zones, "hot": hot}},
+            )
+        except (hl.LayoutError, hl.RecipeDrift):
+            continue
+        if any(candidate.placement.get(s) != positions.get(s, span) for s, span in plan.placement.items()):
+            continue
+        updated = lm.alias_switches(runs, names, replay._trace_placement(names, candidate.placement))
+        candidates.append((sum(updated.values()), candidate))
+    yield from sorted(candidates, key=lambda item: item[0])[:2]
+
+
+def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
+           policy="round_robin", allow_gated=False):
     """Repair the measured image in place without rounding every active address.
 
     Only a private, ungated section may trade places with untraced filler.
@@ -202,3 +312,24 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *, po
                         break
                 else:
                     break
+            if (not allow_gated or wl.anchor_peak_us < lm.QUALIFICATION_LIMIT_US
+                    or not pairs or max(pairs.values()) < MIN_SWITCHES):
+                continue
+            pair = max(pairs, key=pairs.get)
+            for name in pair:
+                key = ref.key_by_selector.get(name)
+                if key not in ref.gated or key not in plan.zones["hot"]:
+                    continue
+                for after, candidate in _gated_moves(
+                    ref, plan, key, wl, shared, runs, names, layout, spans, policy, expired,
+                ):
+                    before = sum(pairs.values())
+                    if after >= before or expired():
+                        break
+                    if evaluate(candidate, workload=wid, frame=window.frame, selector=name,
+                                switches_before=before, switches_after=after, gated=True):
+                        plan = candidate
+                        break
+                else:
+                    continue
+                break

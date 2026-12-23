@@ -3596,7 +3596,7 @@ def run_seeded_local_search(
             return False
 
         layout_alias.repair(ref_state, incumbent, traces, wl_by_id, executed, budget_expired, evaluate,
-                            policy=active_policy)
+                            policy=active_policy, allow_gated=allow_gated)
 
     def global_search(temp: Path) -> None:
         """Generate, pack and exactly replay candidates on the measured timing anchor."""
