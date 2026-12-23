@@ -101,6 +101,11 @@ else
   hs_fw_cache_build phantasm
   if [[ -n $HS_FW_ENTRY ]]; then
     hs_fw_stage_image "$HS_FW_ENTRY" phantasm "$HS_FW_KEY"
+  else
+    # An image the cache did not store may span a checkout change.
+    built_sha=$(git rev-parse HEAD)
+    built_status=$(git status --porcelain --untracked-files=normal)
+    if [[ $built_sha != "$source_sha" || -n $built_status ]]; then source_dirty=1; fi
   fi
 fi
 suffix=full

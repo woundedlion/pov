@@ -116,6 +116,69 @@ class ProfileArguments(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
 
 
+class BuildProvenance(unittest.TestCase):
+    STUBS = {
+        "device_lock.sh": """\
+HS_TEENSY_PORT=fixture
+_hs_resolve_python() { _HS_LOCK_PYTHON=$FIXTURE_PYTHON; }
+acquire_tree_lock() { :; }
+hs_tree_release() { :; }
+hs_device_acquire() { :; }
+hs_device_release() { :; }
+hs_exit_traps() { trap "$1" EXIT; }
+hs_native_path() { printf '%s\\n' "$1"; }
+""",
+        "teensy_flash.sh": "hs_teensy_flash() { :; }\n",
+        "fw_cache.sh": """\
+HS_FW_CACHE_VARS=
+HS_FW_CACHE_EXTERNAL_DIRS=
+hs_fw_stage_cleanup() { :; }
+hs_fw_cache_build() {
+  HS_FW_ENTRY=
+  HS_FW_IMAGE=../image
+  eval "$FIXTURE_EDIT"
+}
+""",
+        "cpp_roster.py": "print('Comets')\n",
+        "profile_capture.py": "import sys\nopen(sys.argv[sys.argv.index('--out') + 1], 'w').close()\n",
+    }
+
+    def test_a_checkout_changed_during_an_unstored_build_is_dirty(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            root = Path(directory)
+            (root / "image").mkdir()
+            for ext in ("elf", "hex", "map"):
+                (root / "image" / f"firmware.{ext}").touch()
+            for name, edit, dirty in (
+                    ("unchanged", ":", False),
+                    ("edited", "echo edit >> source.txt", True),
+                    ("committed", "echo edit >> source.txt; git commit --quiet -am edit", True)):
+                with self.subTest(name=name):
+                    tree = root / name
+                    (tree / "tools").mkdir(parents=True)
+                    for stub, text in self.STUBS.items():
+                        (tree / "tools" / stub).write_text(text, encoding="utf-8", newline="\n")
+                    (tree / "source.txt").write_bytes(b"source\n")
+                    git_run(tree, "init", "--quiet")
+                    git_run(tree, "add", ".")
+                    git_run(tree, "commit", "--quiet", "-m", "base")
+                    revision = git_run(tree, "rev-parse", "HEAD").stdout.strip()
+                    log = root / f"{name}.log"
+                    env = dict(isolated_env(), HS_PROFILE_TREE=tree.as_posix(),
+                               HS_PROFILE_OUT=log.as_posix(), HS_PROFILE_PC="0", HS_PROFILE_DEEP="0",
+                               FIXTURE_EDIT=edit, FIXTURE_PYTHON=Path(sys.executable).as_posix())
+                    for unset in ("HS_PROFILE_PINNED_IMAGE", "HS_PROFILE_VALIDATE_ONLY",
+                                  "HS_HOT_LAYOUT_RECIPE"):
+                        env.pop(unset, None)
+                    result = subprocess.run(
+                        ["bash", (REPO / "tools/profile_one.sh").as_posix(), "Comets", "1"],
+                        cwd=tree, env=env, capture_output=True, text=True, timeout=60)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    provenance = log.read_text(encoding="utf-8").splitlines()
+                    self.assertIn(f"profile provenance: source_sha={revision}", provenance)
+                    self.assertEqual("profile provenance: source_dirty=1" in provenance, dirty)
+
+
 class ProfileSweepTests(unittest.TestCase):
     def test_group_rejects_a_shared_output_before_reading_the_roster(self):
         with tempfile.TemporaryDirectory() as directory:
