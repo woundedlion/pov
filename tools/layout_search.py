@@ -2119,7 +2119,7 @@ def _compact_lines(
 
 
 def _optimal_counts(args):
-    """Compute per-frame physical Belady floors for one workload and placement."""
+    """Compute per-frame Belady floors over reachable incoming states for one placement."""
     wl, meta, placement, *cache = args
     warm = _physical_warmup(wl, placement, *cache)
     counts = {}
@@ -2127,13 +2127,15 @@ def _optimal_counts(args):
         lines = (_compact_lines(meta, win, placement) if meta
                  else lm.resolve_run_lines(win.runs, placement))
         distinct = set(lines)
-        if len(distinct.union(warm)) <= lm.FULL_CACHE_LINES:
+        if len(distinct) <= lm.FULL_CACHE_LINES:
             counts[win.frame] = len(distinct.difference(warm))
-        elif layout_native.enabled():
-            counts[win.frame] = layout_native.belady(lines, warm)
+            continue
+        incoming = lm.ideal_incoming_lines(warm, lines)
+        if layout_native.enabled():
+            counts[win.frame] = layout_native.belady(lines, incoming)
         else:
             counts[win.frame] = lm._replay_belady_single_set(
-                lm.FULL_CACHE_LINES, warm, lines
+                lm.FULL_CACHE_LINES, incoming, lines
             ).count(False)
     return counts
 

@@ -104,7 +104,10 @@ class ReplayParity(unittest.TestCase):
                         result = lm.compute_workload_floor(
                             lines, capacity_lines=capacity, warmup_lines=warm
                         )
-                        self.assertEqual(result.optimal_refills, expected.count(False))
+                        incoming = lm.ideal_incoming_lines(warm, lines, capacity)
+                        self.assertEqual(result.optimal_refills, lm._replay_belady_single_set(
+                            capacity, incoming, lines
+                        ).count(False))
 
     def test_empty_and_invalid_runs(self):
         empty = array("I")

@@ -4,7 +4,9 @@
 
 from __future__ import annotations
 
+from itertools import combinations
 from pathlib import Path
+import random
 import sys
 import unittest
 
@@ -278,6 +280,38 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
         two_way = lm.full_replay_two_way(pattern, placement, policy="lru")
         self.assertEqual(ordered.recurrent_conflicts, 2 + 14 * 3)
         self.assertEqual(ordered.lru_refills, two_way.refills)
+
+    def test_warmed_floor_bounds_every_incoming_state(self) -> None:
+        rng = random.Random(17)
+        for _ in range(300):
+            capacity = rng.randrange(1, 4)
+            warm = [rng.randrange(6) for _ in range(rng.randrange(8))]
+            lines = [rng.randrange(6) for _ in range(rng.randrange(1, 9))]
+            reachable = sorted(set(warm))
+            best = min(
+                lm._replay_belady_single_set(capacity, state, lines).count(False)
+                for size in range(min(capacity, len(reachable)) + 1)
+                for state in combinations(reachable, size)
+            )
+            floor = lm.compute_workload_floor(lines, capacity_lines=capacity, warmup_lines=warm)
+            self.assertEqual(floor.optimal_refills, best)
+
+    def test_warmed_two_way_refills_never_fall_below_the_floor(self) -> None:
+        # Line 1 survives in its set while one more line than the cache holds passes through.
+        others = [0, *range(2, lm.FULL_CACHE_LINES)]
+        streams = [([1, *others, lm.FULL_CACHE_LINES, *others], [1])]
+        rng = random.Random(1024)
+        for _ in range(12):
+            span = rng.randrange(1000, 1400)
+            streams.append(([rng.randrange(span) for _ in range(3000)],
+                            [rng.randrange(span) for _ in range(200)]))
+        for warm, lines in streams:
+            for policy in lm.PER_SET_POLICIES:
+                with self.subTest(policy=policy, measured=len(lines)):
+                    floor = lm.compute_workload_floor(
+                        lines, two_way_policy=policy, warmup_lines=warm
+                    )
+                    self.assertGreaterEqual(floor.two_way_refills, floor.optimal_refills)
 
     def test_adversarial_placement_beats_fa_lru_while_belady_optimal_floor_holds(self) -> None:
         cycle = list(range(lm.FULL_CACHE_LINES + 1))

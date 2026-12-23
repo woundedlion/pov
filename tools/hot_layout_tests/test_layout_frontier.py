@@ -120,6 +120,17 @@ class RankTests(unittest.TestCase):
         self.assertEqual(ls._optimal_counts((wl, None, placement)), {2: 2})
         warm = replace(wl, warmup_lines=(0x60010000 >> 5,))
         self.assertEqual(ls._optimal_counts((warm, None, placement)), {2: 1})
+        # The incoming cache can keep `a` although more lines than it holds follow it.
+        line = 0x60010000 >> 5
+        others = range(line + 1, line + 1 + lm.FULL_CACHE_LINES)
+        crowded = replace(wl, warmup_lines=(line, *others, *others))
+        single = replace(crowded, trace=make_trace("x", runs[:1], anchor_us=59_958))
+        self.assertEqual(ls._optimal_counts((single, None, placement)), {2: 0})
+        size = 32 * lm.FULL_CACHE_LINES
+        wide = replace(crowded, trace=make_trace("x", (
+            runs[0], lr.ByteRun("wide", 0, size, 1, 0x60100000)), anchor_us=59_958))
+        self.assertEqual(ls._optimal_counts((wide, None, {**placement, "wide": (0x60100000, size)})),
+                         {2: lm.FULL_CACHE_LINES})
         ref = ls.build_reference_zones(
             {"hot": ["a", "b"], "warm": [], "cold": []}, {"a": 4, "b": 4}, {"a": 4, "b": 4}
         )

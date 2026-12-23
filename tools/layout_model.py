@@ -79,6 +79,7 @@ __all__ = [
     "default_allowance_us",
     "evaluate_falsification",
     "full_replay_two_way",
+    "ideal_incoming_lines",
     "identify_replacement_policy_abac",
     "incremental_replay_two_way",
     "instruction_flash_lines",
@@ -955,6 +956,20 @@ def incremental_replay_two_way(
     )
 
 
+def ideal_incoming_lines(
+    warmup_lines: Iterable[int], lines: Iterable[int], capacity_lines: int = FULL_CACHE_LINES,
+) -> list[int]:
+    """Return the warmed lines whose residency saves the most refills in `lines`.
+
+    They fit in the cache together, so a Belady replay that starts with them
+    bounds every state that `warmup_lines` can leave behind.
+    """
+    warmed = set(warmup_lines)
+    if not warmed:
+        return []
+    return [line for line in dict.fromkeys(lines) if line in warmed][:capacity_lines]
+
+
 def compute_workload_floor(
     lines: Sequence[int],
     *,
@@ -964,7 +979,7 @@ def compute_workload_floor(
     warmup_lines: Sequence[int] = (),
     upper_refill_cost_us: float = 0.0,
 ) -> WorkloadFloor:
-    """Compute unrestricted Belady-optimal floor, FA-LRU target, and recoverable µs."""
+    """Compute the Belady floor over reachable incoming states, FA-LRU target, and recoverable µs."""
     if capacity_lines <= 0:
         raise ValueError(f"capacity_lines must be positive, got {capacity_lines}")
     if not math.isfinite(upper_refill_cost_us) or upper_refill_cost_us < 0:
@@ -985,10 +1000,11 @@ def compute_workload_floor(
     )
     import layout_native
 
+    incoming = ideal_incoming_lines(warmup_lines, lines, capacity_lines)
     optimal_hits = (
-        layout_native.belady_hits(lines, warmup_lines, capacity_lines)
+        layout_native.belady_hits(lines, incoming, capacity_lines)
         if layout_native.enabled()
-        else _replay_belady_single_set(capacity_lines, warmup_lines, lines)
+        else _replay_belady_single_set(capacity_lines, incoming, lines)
     )
     fa_lru_hits = _replay_online_stream(1, capacity_lines, "lru", warmup_lines, lines)
 
@@ -1001,7 +1017,7 @@ def compute_workload_floor(
     optimal_refills = vs_optimal.fully_associative_misses
     fa_lru_refills = vs_fa_lru.fully_associative_misses
 
-    if not warmup_lines and capacity_lines >= FULL_CACHE_LINES and two_way_replay is None:
+    if capacity_lines >= FULL_CACHE_LINES and two_way_replay is None:
         assert two_way_refills >= optimal_refills
 
     above_floor = max(0, two_way_refills - optimal_refills)
