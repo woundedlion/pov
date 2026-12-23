@@ -181,6 +181,12 @@ class OverwriteProtectionTests(unittest.TestCase):
 
 
 class TerminalFootprintTests(unittest.TestCase):
+    def test_terminal_library_follows_first_use_in_layout(self):
+        layout = replace(pcb_layouts.REVISION_LAYOUTS["1.2"], terminal_by_ref={
+            "J1": "Fixture:B", "J2": "Fixture:A", "J3": "Fixture:B",
+        })
+        self.assertEqual(layout.terminal_libids, ("Fixture:B", "Fixture:A"))
+
     def test_teensy_model_is_copied_from_generator_sources(self):
         with tempfile.TemporaryDirectory() as directory:
             pretty = Path(directory) / "phantasm.pretty"

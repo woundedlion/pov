@@ -131,7 +131,6 @@ REVISION_LAYOUTS = {
         ],
         back_silk_x={BOARD_ID_LABEL: 20.0},
         sync_marks="SGH",
-        terminal_libids=TERMINAL_LIBIDS[:2],
         terminal_by_ref={
             "J1": TERMINAL_LIBIDS[0],
             **dict.fromkeys(("J2", "J3A", "J3B"), TERMINAL_LIBIDS[1]),
@@ -154,7 +153,6 @@ REVISION_LAYOUTS = {
         ],
         back_silk_x={BOARD_ID_LABEL: 20.0},
         sync_marks="ABGH",
-        terminal_libids=TERMINAL_LIBIDS,
         terminal_by_ref={
             "J1": TERMINAL_LIBIDS[0],
             "J2": TERMINAL_LIBIDS[1],

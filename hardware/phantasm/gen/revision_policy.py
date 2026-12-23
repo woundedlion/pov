@@ -43,8 +43,11 @@ class RevisionLayout:
     back_silk: list[tuple[str, float, float]]
     back_silk_x: dict[str, float]
     sync_marks: str
-    terminal_libids: tuple[str, ...]
     terminal_by_ref: dict[str, str]
+
+    @property
+    def terminal_libids(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(self.terminal_by_ref.values()))
 
 
 @dataclass(frozen=True)
