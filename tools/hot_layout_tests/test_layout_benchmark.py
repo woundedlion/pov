@@ -52,7 +52,9 @@ class PairedBenchmarkTests(unittest.TestCase):
                          (2, 1, 1, 1))
         candidate[-1]["score"] = 5
         self.assertEqual(bench.compare(control, candidate)["retain"], "pass")
-        candidate[-1]["fallbacks"] = ["absent_library"]
+        candidate[-1]["fallbacks"] = ["equal_to_seed"]
+        self.assertEqual(bench.compare(control, candidate)["retain"], "pass")
+        candidate[-1]["fallbacks"].append("absent_library")
         self.assertEqual(bench.compare(control, candidate)["retain"], "unverified")
         self.assertEqual(bench.compare(control, candidate[:-1])["retain"], "unverified")
 

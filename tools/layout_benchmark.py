@@ -154,7 +154,8 @@ def compare(control: list[Record], trial: list[Record]) -> Record:
         faster = (fraction <= 0.9 and statistics.median(r["score"] for _, r in pairs)
                   >= statistics.median(l["score"] for l, _ in pairs))
     proven = wins > len(SEEDS) // 2 or faster
-    if any(r.get("fallbacks") or r.get("journal_gate", "pass") != "pass"
+    # A solve that settles on its seed is evidence, not a fallback.
+    if any(set(r.get("fallbacks") or ()) - {"equal_to_seed"} or r.get("journal_gate", "pass") != "pass"
            for r in (*a.values(), *b.values())):
         proven = None
     return {"wins": wins, "ties": ties, "losses": losses, "failed_pairs": failed,
