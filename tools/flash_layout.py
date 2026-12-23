@@ -1076,7 +1076,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         current_source_commit=str(spec["current_source_commit"]),
         current_baseline_hex_sha256=str(spec["current_baseline_hex_sha256"]),
         job_interrupted=bool(spec.get("job_interrupted", False)),
-        job_reconciled=bool(spec.get("job_reconciled", True)),
+        job_reconciled=bool(spec.get("job_reconciled", False)),
     )
     write_json(
         args.output,

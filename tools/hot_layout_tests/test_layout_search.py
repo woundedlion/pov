@@ -1129,6 +1129,10 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(fl_cli.main(recommend), 0)
         self.assertEqual(json.loads(rec_out.read_text(encoding="utf-8"))["verified_segments"], [0, 1])
 
+        rec_spec.write_text(json.dumps(dict(challenge_spec, job_interrupted=True)), encoding="utf-8")
+        self.assertEqual(fl_cli.main(recommend), 1)
+        self.assertEqual(json.loads(rec_out.read_text(encoding="utf-8"))["status"], "pending")
+
         challenge_spec["regression"]["candidate_logs"] = [str(sel_log)]
         rec_spec.write_text(json.dumps(challenge_spec), encoding="utf-8")
         with redirect_stderr(io.StringIO()) as stderr:

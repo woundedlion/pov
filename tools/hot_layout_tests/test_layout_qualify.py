@@ -1171,7 +1171,6 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
             current_source_commit=self.commit_sha,
             current_baseline_hex_sha256=self.baseline_hex,
             job_interrupted=True,
-            job_reconciled=False,
         )
         self.assertEqual(pending.status, "pending")
         self.assertFalse(pending.recommend)

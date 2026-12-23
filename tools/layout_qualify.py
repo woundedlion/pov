@@ -1586,7 +1586,7 @@ def verify_acceptance_challenge(
     current_baseline_hex_sha256: str,
     segment_captures: Mapping[int, Sequence[HardwareRun]] | None = None,
     job_interrupted: bool = False,
-    job_reconciled: bool = True,
+    job_reconciled: bool = False,
     candidate_runs: Sequence[HardwareRun] | None = None,
     fresh_controls: Mapping[str, Sequence[HardwareRun]] | None = None,
     calibration_digests: frozenset[str] = frozenset(),
