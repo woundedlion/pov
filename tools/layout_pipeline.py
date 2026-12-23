@@ -813,6 +813,12 @@ def _covers_full_roster(runs: Sequence[lq.HardwareRun], roster: Sequence[str]) -
     return set(roster).issubset(seen)
 
 
+def _on_ports(runs: Sequence[lq.HardwareRun], ports: Sequence[str]) -> bool:
+    """Whether every recorded capture port is one of `ports`."""
+    attached = {qp.normalize_port(port) for port in ports}
+    return all(run.port is None or qp.normalize_port(run.port) in attached for run in runs)
+
+
 def _default_baseline_runs(
     build_audit: BuildAuditResult,
     baseline_root: Path,
@@ -823,7 +829,7 @@ def _default_baseline_runs(
     force_fresh: bool = False,
     max_age_s: float | None = None,
 ) -> list[lq.HardwareRun]:
-    """Reuse a complete paired baseline sweep of this HEX under `baseline_root`, or capture one."""
+    """Reuse a complete paired baseline sweep of this HEX on `ports`, or capture one."""
     expected_hex = build_audit.image_record.hex_sha256
 
     if not force_fresh:
@@ -831,19 +837,20 @@ def _default_baseline_runs(
         if baseline_root.is_dir():
             for cand_dir in [baseline_root, *sorted(baseline_root.glob("attempt_*"), reverse=True)]:
                 cached = _find_matching_sweep_logs(cand_dir, expected_hex, roster, max_age_s=max_age_s)
-                if _covers_full_roster(cached, roster):
+                if _covers_full_roster(cached, roster) and _on_ports(cached, ports):
                     return cached
 
         # 2. Reuse --profile if it is a complete matching-HEX sweep directory or serial log.
         if profile_path is not None:
             if profile_path.is_dir():
                 matched = _find_matching_sweep_logs(profile_path, expected_hex, roster)
-                if _covers_full_roster(matched, roster):
+                if _covers_full_roster(matched, roster) and _on_ports(matched, ports):
                     return matched
             elif profile_path.is_file() and profile_path.suffix.lower() != ".csv":
                 try:
                     run = lq.parse_hardware_capture(profile_path, roster, run_order=1)
-                    if run.hex_sha256 == expected_hex and _covers_full_roster([run], roster):
+                    if (run.hex_sha256 == expected_hex and _covers_full_roster([run], roster)
+                            and _on_ports([run], ports)):
                         return [run]
                 except Exception:
                     pass

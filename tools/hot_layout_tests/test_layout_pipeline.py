@@ -27,7 +27,7 @@ import layout_qualify as lq  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
 import qualify_phantasm as qp  # noqa: E402
-from test_layout_qualify import make_slot, write_sweep_dir  # noqa: E402
+from test_layout_qualify import make_slot, write_capture, write_sweep_dir  # noqa: E402
 
 
 def _make_conflict_zones_and_workloads() -> tuple[
@@ -1458,6 +1458,36 @@ class LayoutPipelineTests(unittest.TestCase):
             sweep.side_effect = None
             with self.assertRaisesRegex(RuntimeError, "incomplete.*attempt_02"):
                 lp._default_baseline_runs(build, cfg.state_dir, cfg.ports, roster)
+
+    def _baseline_sweep(self, directory: Path) -> None:
+        """Write a paired COM3/COM4 sweep of the baseline image."""
+        artifacts = {ext: f"baseline-{ext}".encode() for ext in ("elf", "map", "hex")}
+        write_sweep_dir(directory, {"commit": self.commit_sha}, (56_000, 52_000), artifacts)
+
+    def _baseline_log(self, path: Path) -> Path:
+        """Write one COM3 capture covering the whole roster on the baseline image."""
+        builds = [f"build idx={idx} build=50 window=50 budget=100 margin=50 us\n" for idx in (0, 1, 0)]
+        return write_capture(
+            path, "profile selected index=0 segment=0 role=standalone rows=2 rpm=480\n" + "ft 56000 2\n".join(builds),
+            source_sha=self.commit_sha, hex_sha256=self.ref_image.hex_sha256,
+        )
+
+    def test_baseline_sweep_reuse_requires_its_boards_on_the_configured_ports(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "ports")
+        build = self._build_hooks()[0].build_and_audit_fn(cfg, cfg.state_dir)
+        roster = build.image_record.playlist
+        profile = self.tmp / "sweep"
+        self._baseline_sweep(profile)
+        log = self._baseline_log(self.tmp / "profile.log")
+        cached = cfg.state_dir / "cached"
+        self._baseline_sweep(cached / "attempt_01")
+        for root, source in ((cached, None), (cfg.state_dir / "directory", profile), (cfg.state_dir / "log", log)):
+            with (self.subTest(root=root.name),
+                  mock.patch.object(qp, "run_pair", side_effect=RuntimeError("fresh sweep"))):
+                runs = lp._default_baseline_runs(build, root, ("com4", "COM3"), roster, profile_path=source)
+                self.assertLessEqual({run.port for run in runs}, {"COM3", "COM4"})
+                with self.assertRaisesRegex(RuntimeError, "fresh sweep"):
+                    lp._default_baseline_runs(build, root, ("COM5", "COM6"), roster, profile_path=source)
 
     def test_capture_reuse_requires_matching_controls_and_age(self) -> None:
         state_dir = self.tmp / "opt" / "capture_reuse"
