@@ -41,32 +41,43 @@ inline HS_FLASH_MEMBER PolyMesh OpLeg::run_op(ConwayGraph::MorphOp op,
                                               const PolyMesh &seed,
                                               Arena &target, Arena &temp,
                                               float t, float twist) {
+  ScratchScope temp_guard(temp);
+  const HalfEdgeMesh connectivity(temp, seed);
+  return run_op(op, seed, connectivity, target, temp, t, twist);
+}
+
+inline HS_FLASH_MEMBER PolyMesh OpLeg::run_op(ConwayGraph::MorphOp op,
+                                              const PolyMesh &seed,
+                                              const HalfEdgeMesh &connectivity,
+                                              Arena &target, Arena &temp,
+                                              float t, float twist) {
   switch (op) {
   case ConwayGraph::MorphOp::TRUNCATE:
     // Nudge t = 0.5 off the ambo short-circuit so a far-side leg keeps the
     // truncate topology.
-    return MeshOps::truncate(seed, target, temp,
+    return MeshOps::truncate(seed, connectivity, target, temp,
                              ConwayGraph::truncate_off_pinch(t));
   case ConwayGraph::MorphOp::EXPAND:
-    return MeshOps::expand(seed, target, temp, t);
+    return MeshOps::expand(seed, connectivity, target, temp, t);
   case ConwayGraph::MorphOp::CHAMFER:
-    return MeshOps::chamfer(seed, target, temp, t);
+    return MeshOps::chamfer(seed, connectivity, target, temp, t);
   default:
-    return MeshOps::snub(seed, target, temp, t, twist);
+    return MeshOps::snub(seed, connectivity, target, temp, t, twist);
   }
 }
 
 inline __attribute__((always_inline)) void
-OpLeg::conway_at(const Transients &tr, PolyMesh &out, Arena &target,
-                 Arena &temp, float t, float twist, float settle_alpha) {
-  HS_CHECK(tr.seed_ref, "OpLeg: leg carries no seed mesh");
-  out = run_op(tr.op, *tr.seed_ref, target, temp, t, twist);
+OpLeg::conway_at(const Transients &tr, const HalfEdgeMesh &connectivity,
+                 PolyMesh &out, Arena &target, Arena &temp, float t,
+                 float twist, float settle_alpha) {
+  out = run_op(tr.op, *tr.seed_ref, connectivity, target, temp, t, twist);
   if (settle_alpha > 0.0f)
     settle_toward_relaxed(tr, out, settle_alpha);
 }
 
-inline HS_FLASH_MEMBER void OpLeg::swept_at(const Transients &tr, int frame,
-                                            PolyMesh &out) const {
+inline HS_FLASH_MEMBER void
+OpLeg::swept_at(const Transients &tr, int frame, PolyMesh &out,
+                const HalfEdgeMesh *connectivity) const {
   const SweepPhase phase = phase_at(tr, static_cast<float>(frame));
   float tp = tr.t_start + (tr.t_end - tr.t_start) * phase.k;
   float tw = tr.twist_start + (tr.twist_end - tr.twist_start) * phase.k;
@@ -77,7 +88,7 @@ inline HS_FLASH_MEMBER void OpLeg::swept_at(const Transients &tr, int frame,
   else if (tr.kind == LegKind::MEDIAL_SLERP)
     medial_at(tr, out, scratch_arena_a, tp);
   else
-    conway_at(tr, out, scratch_arena_a, scratch_arena_b, tp, tw,
+    conway_at(tr, *connectivity, out, scratch_arena_a, scratch_arena_b, tp, tw,
               phase.settle_alpha);
 }
 

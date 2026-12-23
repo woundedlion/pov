@@ -722,19 +722,24 @@ private:
   /**
    * @brief Builds a Conway leg's swept mesh at one parameter, slerped toward
    * the relaxed endpoint by @p settle_alpha.
+   * @details @p connectivity describes the leg's seed and may live in @p temp.
    */
   inline __attribute__((always_inline)) static void
-  conway_at(const Transients &tr, PolyMesh &out, Arena &target, Arena &temp,
-            float t, float twist, float settle_alpha);
+  conway_at(const Transients &tr, const HalfEdgeMesh &connectivity,
+            PolyMesh &out, Arena &target, Arena &temp, float t, float twist,
+            float settle_alpha);
 
   /**
    * @brief Builds a swept leg's mesh at one leg frame.
    * @param tr Leg transients.
    * @param frame Leg frame in [0, duration].
    * @param out Output mesh, allocated from scratch_arena_a.
+   * @param connectivity Half-edge mesh of the leg's seed; required by a
+   *   CONWAY_SWEEP leg, null for the others.
    */
   inline HS_FLASH_MEMBER void swept_at(const Transients &tr, int frame,
-                                       PolyMesh &out) const;
+                                       PolyMesh &out,
+                                       const HalfEdgeMesh *connectivity) const;
 
   /** @brief Slerps a swept mesh's vertices toward the relaxed endpoint. */
   inline __attribute__((always_inline)) static void
@@ -933,6 +938,15 @@ private:
                                                 const PolyMesh &seed,
                                                 Arena &target, Arena &temp,
                                                 float t, float twist);
+
+  /**
+   * @brief Runs the edge's operator over seed connectivity the caller holds.
+   * @details @p connectivity describes @p seed and may live in @p temp.
+   */
+  inline HS_FLASH_MEMBER static PolyMesh
+  run_op(ConwayGraph::MorphOp op, const PolyMesh &seed,
+         const HalfEdgeMesh &connectivity, Arena &target, Arena &temp, float t,
+         float twist);
 
   /**
    * @brief Hoists arrival classes or reserves a partial bookend's face slots.

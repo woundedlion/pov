@@ -10,6 +10,7 @@
 #include "core/math/scalar_kernels.h"
 #include "core/animation/opleg.h"
 #include <cstring>
+#include <optional>
 
 namespace Animation {
 
@@ -38,29 +39,36 @@ inline HS_FLASH_MEMBER void OpLeg::draw_frame(Canvas &canvas) {
 
   PolyMesh swept;
   const size_t a_before = scratch_arena_a.get_offset();
-  {
-    HS_PROFILE(hk_conway_sweep);
-    swept_at(tr, frame, swept);
-  }
-  // The swept vertices of the frame drawn last, for the draw to move from;
-  // a leg that sweeps vertex by vertex hands its path instead.
   const bool moved = tr.drawn && tr.drawn_frame != frame;
   const bool per_vertex = tr.kind != LegKind::CONWAY_SWEEP;
+  // The swept vertices of the frame drawn last, for the draw to move from;
+  // a leg that sweeps vertex by vertex hands its path instead.
   math::Vector *drawn = nullptr;
-  if (moved && !per_vertex && swept.vertices.size() == tr.drawn_vertices &&
-      previous_fits(swept.vertices.size(),
-                    scratch_arena_a.get_offset() - a_before)) {
-    HS_PROFILE(hk_conway_previous);
-    drawn = scratch_arena_a.allocate_n<math::Vector>(tr.drawn_vertices);
-    ScratchScope prior_a(scratch_arena_a);
-    ScratchScope prior_b(scratch_arena_b);
-    PolyMesh prior;
-    swept_at(tr, tr.drawn_frame, prior);
-    if (prior.vertices.size() == tr.drawn_vertices)
-      std::memcpy(drawn, prior.vertices.data(),
-                  tr.drawn_vertices * sizeof(math::Vector));
-    else
-      drawn = nullptr;
+  {
+    ScratchScope connectivity_scope(scratch_arena_b);
+    std::optional<HalfEdgeMesh> connectivity;
+    {
+      HS_PROFILE(hk_conway_sweep);
+      if (!per_vertex) {
+        HS_CHECK(tr.seed_ref, "OpLeg: leg carries no seed mesh");
+        connectivity.emplace(scratch_arena_b, *tr.seed_ref);
+      }
+      swept_at(tr, frame, swept, connectivity ? &*connectivity : nullptr);
+    }
+    if (moved && !per_vertex && swept.vertices.size() == tr.drawn_vertices &&
+        previous_fits(swept.vertices.size(),
+                      scratch_arena_a.get_offset() - a_before)) {
+      HS_PROFILE(hk_conway_previous);
+      drawn = scratch_arena_a.allocate_n<math::Vector>(tr.drawn_vertices);
+      ScratchScope prior_a(scratch_arena_a);
+      PolyMesh prior;
+      swept_at(tr, tr.drawn_frame, prior, &*connectivity);
+      if (prior.vertices.size() == tr.drawn_vertices)
+        std::memcpy(drawn, prior.vertices.data(),
+                    tr.drawn_vertices * sizeof(math::Vector));
+      else
+        drawn = nullptr;
+    }
   }
   const int previous_frame = tr.drawn_frame;
   tr.drawn_frame = frame;
