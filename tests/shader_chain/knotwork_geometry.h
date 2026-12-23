@@ -1316,6 +1316,16 @@ inline void test_shader_chain_knotwork_arc_metrics_and_cache_reuse() {
                     atan2f(math::cross(a, q).length(), math::dot(a, q));
                 HS_EXPECT_NEAR(partial.distance, lengths[loop] + arc,
                                1e-4 * data.loops[loop].length);
+                const float chord = math::spherical_arc_chord_param(
+                    math::dot(q, frame.caps.start),
+                    math::dot(q, frame.caps.end));
+                const auto sampled = data.ribbon(
+                    prepared, face, side, band,
+                    data.segments[prepared.face_weave[face]][band].at(
+                        (static_cast<float>(i) + chord) / line.segments,
+                        line.segments));
+                HS_EXPECT_NEAR(sampled.distance, lengths[loop] + arc,
+                               1e-4 * data.loops[loop].length);
               }
               const double segment_arc = arc_between(a, b);
               lengths[loop] += segment_arc;
@@ -1847,10 +1857,8 @@ inline void test_shader_chain_knotwork_folded_exit_join() {
                                        ? fminf(first.dist, joined_first.dist)
                                        : first.dist;
       Model::NearStrand near[Model::MAX_NEAR] = {
-          {first.dist, first.t, weave.sample_z(0, first.t), 0, 0, 0,
-           Model::NO_GRID},
-          {last.dist, last.t, weave.sample_z(0, last.t), 0, 0, 0,
-           Model::NO_GRID}};
+          {first.dist, first.t, weave.sample_z(0, first.t), 0, 0, 0, true},
+          {last.dist, last.t, weave.sample_z(0, last.t), 0, 0, 0, true}};
       Model::Strand attributes[Model::MAX_NEAR]{};
       float min_dist = fminf(first.dist, last.dist);
       int count = 2;

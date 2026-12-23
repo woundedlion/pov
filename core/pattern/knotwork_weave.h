@@ -1372,13 +1372,16 @@ struct RibbonBends {
    * @param dn Signed distance to the reference plane.
    * @param ta Start cap projection.
    * @param tb End cap projection.
+   * @param t Receives the chord coordinate, clamped to the caps.
    * @return Squared distance estimate. */
-  HS_HOT_INLINE float distance_sq(int i, float dn, float ta, float tb) const {
+  HS_HOT_INLINE float distance_sq(int i, float dn, float ta, float tb,
+                                  float &t) const {
     if (ta <= 0.0f || tb <= 0.0f) {
       const float cap = fminf(ta, tb);
+      t = ta <= tb ? 0.0f : 1.0f;
       return dn * dn + cap * cap;
     }
-    const float t = ta / (ta + tb);
+    t = ta / (ta + tb);
     // The port spans ease in with zero curvature so neighboring faces
     // with different motifs meet along their shared tangent.
     const float u = 1.0f - t;
@@ -1400,8 +1403,7 @@ struct RibbonBends {
                               float &t) const {
     const float ta = math::dot(q, arc.caps.start);
     const float tb = math::dot(q, arc.caps.end);
-    t = math::spherical_arc_chord_param(ta, tb);
-    return distance_sq(i, math::dot(q, arc.normal), ta, tb);
+    return distance_sq(i, math::dot(q, arc.normal), ta, tb, t);
   }
 };
 
@@ -1486,6 +1488,21 @@ struct SegmentLengths {
   std::array<float, knotwork_detail::MAX_STRAND_SEGMENTS + 1>
       prefix{};         ///< Ribbon fractions at segment boundaries.
   float inv_length = 0; ///< Reciprocal of the canonical ribbon length.
+  float arc_scale = 0;  ///< Squared ribbon length over six.
+
+  /** @brief Position along the spherical centerline at a chord coordinate.
+   * @param t Curve parameter in [0, 1], uniform per segment.
+   * @param segments Ribbon segment count.
+   * @return Fraction of the ribbon length. */
+  HS_HOT_INLINE float at(float t, int segments) const {
+    const float u = t * static_cast<float>(segments);
+    const int i = std::min(static_cast<int>(u), segments - 1);
+    const float h = u - static_cast<float>(i);
+    const float span = prefix[i + 1] - prefix[i];
+    // Third-order expansion of the arc angle in the chord coordinate.
+    const float ease = h * (1.0f - h) * (1.0f - 2.0f * h);
+    return prefix[i] + span * (h - arc_scale * span * span * ease);
+  }
 
   /** @param a Face-plane start.
    * @param b Face-plane end.

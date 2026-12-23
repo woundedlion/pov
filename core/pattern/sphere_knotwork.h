@@ -1934,7 +1934,9 @@ struct SphereKnotwork {
                 lengths[i] + SegmentLengths::arc(line.points[i],
                                                  line.points[i + 1],
                                                  weave.shape.depth);
-          segments[w][b].inv_length = 1.0f / lengths[line.segments];
+          const float length = lengths[line.segments];
+          segments[w][b].inv_length = 1.0f / length;
+          segments[w][b].arc_scale = length * length * (1.0f / 6.0f);
         }
       }
 
@@ -2023,15 +2025,25 @@ struct SphereKnotwork {
      * @return Strand attributes at the closest point. */
     HS_HOT_INLINE Strand ribbon(const Prepared &p, int face, int side, int band,
                                 knotwork_detail::ArcHit hit) const {
+      const auto &curve = segments[face_weave[face]][band];
+      return ribbon(p, face, side, band,
+                    curve.prefix[hit.segment] + hit.radians * curve.inv_length);
+    }
+
+    /** @param p Prepared geometry.
+     * @param face Source face.
+     * @param side Entry edge.
+     * @param band Entry band.
+     * @param fraction Position along the ribbon in [0, 1].
+     * @return Strand attributes at that position. */
+    HS_HOT_INLINE Strand ribbon(const Prepared &p, int face, int side, int band,
+                                float fraction) const {
       const int w = face_weave[face];
       const int index =
           (p.table->face_he_offset[face] + side) * shapes[w].bands + band;
       const auto &entry = intervals[index];
       const float start = entry.begin * (1.0f / 65536.0f);
       const float end = entry.end ? entry.end * (1.0f / 65536.0f) : 1.0f;
-      const auto &curve = segments[w][band];
-      const float fraction =
-          curve.prefix[hit.segment] + hit.radians * curve.inv_length;
       const float progress = start + fraction * (end - start);
       const float t_loop = progress >= 1.0f ? 0.0f : progress;
       return {t_loop, t_loop * loops[entry.loop].length,
@@ -2158,11 +2170,8 @@ struct SphereKnotwork {
     int8_t strand; ///< Strand slot or negative ornament sentinel.
     uint8_t side;  ///< Local polygon edge or ornament curve index.
     uint8_t band;  ///< Band index in [0, bands).
-    uint8_t grid_ref; ///< Segment to project, or NO_GRID for a resolved hit.
+    bool resolved; ///< Whether the strand attributes are already resolved.
   };
-  /// Candidate whose strand attributes are already resolved.
-  static constexpr uint8_t NO_GRID = 255;
-  static_assert(knotwork_detail::MAX_SECTOR_SEGS <= NO_GRID);
 
   /** @brief Inserts a candidate strand into the bounded closest-strand list.
    * @param near Fixed-capacity array of candidate strands.
@@ -2239,7 +2248,7 @@ struct SphereKnotwork {
    * @param near Output candidates.
    * @param shadow_limit Maximum distance.
    * @param metrics Whether folds separate material coordinates.
-   * @param need_height Whether a lone hit needs a profile or elevation.
+   * @param need_height Whether a lone hit needs its elevation.
    * @return Number of nearby strands. */
   template <bool FINE>
   HS_HOT_INLINE static int
@@ -2255,6 +2264,8 @@ struct SphereKnotwork {
       else
         return grid.coarse;
     }();
+    constexpr uint8_t NONE = 255;
+    static_assert(MAX_SECTOR_SEGS <= NONE);
     const auto *segments = lists.segments;
     const auto *it = lists.refs + lists.offsets[cell];
     const auto *end = lists.refs + lists.offsets[cell + 1];
@@ -2273,7 +2284,7 @@ struct SphereKnotwork {
         group = segments[*it].group;
         fused = (group & (SectorSegHot::LEG - 1)) == held && !separate;
       }
-      uint8_t best_ref = NO_GRID;
+      uint8_t best_ref = NONE;
       float best_d2 = limit_sq;
       if (__builtin_expect(fused, 0)) {
         const float dist = near[near_count - 1].dist;
@@ -2282,7 +2293,7 @@ struct SphereKnotwork {
       } else if constexpr (FINE) {
         held = SectorSegHot::LEG;
       }
-      float best_ta = 0.0f, best_tb = 0.0f;
+      float best_h = 0.0f;
       bool last;
       do {
         const uint8_t packed = *it++;
@@ -2295,26 +2306,23 @@ struct SphereKnotwork {
         const float dn = math::dot(u_eval, seg.arc.normal);
         const float ta = math::dot(u_eval, seg.arc.caps.start);
         const float tb = math::dot(u_eval, seg.arc.caps.end);
+        float h;
         const float d2 =
-            weave.bends[seg.band].distance_sq(seg.seg_idx, dn, ta, tb);
+            weave.bends[seg.band].distance_sq(seg.seg_idx, dn, ta, tb, h);
         if (d2 < best_d2) {
-          best_ta = ta;
-          best_tb = tb;
+          best_h = h;
           best_d2 = d2;
           best_ref = ref;
         }
       } while (!last);
-      if (best_ref == NO_GRID)
+      if (best_ref == NONE)
         continue;
       const auto &seg = segments[best_ref];
-      // A lone solid strand needs neither profile position nor weave height.
-      // Material coordinates come from the winning arc, independently of t.
-      float t = 0.0f, z = 0.0f;
-      if (near_count || it != end || need_height) {
-        const float h = math::spherical_arc_chord_param(best_ta, best_tb);
-        t = (static_cast<float>(seg.seg_idx) + h) * grid.t_step;
-        z = weave.sample_z(seg.band, t);
-      }
+      const float t = (static_cast<float>(seg.seg_idx) + best_h) * grid.t_step;
+      // A lone solid strand needs no weave height.
+      const float z = near_count || it != end || need_height
+                          ? weave.sample_z(seg.band, t)
+                          : 0.0f;
       int s_orig = static_cast<int>(seg.s_local) + sector;
       if (s_orig >= sides)
         s_orig -= sides;
@@ -2324,7 +2332,7 @@ struct SphereKnotwork {
                            static_cast<int8_t>(s_orig * bands + seg.band),
                            static_cast<uint8_t>(s_orig),
                            seg.band,
-                           best_ref};
+                           false};
       if (__builtin_expect(fused, 0)) {
         merge_leg(near[near_count - 1], hit, shadow_limit);
         continue;
@@ -2422,7 +2430,7 @@ struct SphereKnotwork {
                                static_cast<int8_t>(s * bands + b),
                                static_cast<uint8_t>(s),
                                static_cast<uint8_t>(b),
-                               NO_GRID};
+                               true};
           if (separate || previous < 0) {
             previous = push_near(near, near_count, leg);
             if (previous < 0)
@@ -2631,11 +2639,11 @@ struct SphereKnotwork {
       } else {
         const float ta = math::dot(local_nu, arc.caps.start);
         const float tb = math::dot(local_nu, arc.caps.end);
-        if (!keep_cap &&
-            math::spherical_arc_chord_param(ta, tb) == (start ? 1.0f : 0.0f))
-          return;
+        float t;
         d2 = other.bends[adjacent_band].distance_sq(
-            segment, math::dot(local_nu, arc.normal), ta, tb);
+            segment, math::dot(local_nu, arc.normal), ta, tb, t);
+        if (!keep_cap && t == (start ? 1.0f : 0.0f))
+          return;
       }
       if (d2 >= shadow_limit_sq)
         return;
@@ -2652,7 +2660,7 @@ struct SphereKnotwork {
                            strand,
                            static_cast<uint8_t>(side),
                            static_cast<uint8_t>(band),
-                           NO_GRID};
+                           true};
       // Both pieces belong to the same ribbon. Avoid a false crossing.
       int slot = -1;
       for (int i = 0; i < near_count; ++i) {
@@ -2819,7 +2827,6 @@ private:
         prepared.vertex_weave || shape.ornament() != KnotworkCenter::NONE;
     const bool check_neighbor = edge_sin < prepared.join_limit;
     math::Vector u_eval{};
-    const SectorSegHot *segments = nullptr;
     const PrecomputedGrid *grid = prepared.grids[weave_idx];
     if (__builtin_expect(!cell_glow && grid != nullptr && grid->grid_valid,
                          1)) {
@@ -2834,9 +2841,7 @@ private:
           0, grid->side - 1);
       const int cell = cy * grid->side + cx;
       const bool fine = grid->side == PrecomputedGrid::Fine::SIDE;
-      segments = fine ? grid->fine.segments : grid->coarse.segments;
-      const bool need_height = check_neighbor || ornaments ||
-                               prepared.profile != KnotworkProfile::SOLID;
+      const bool need_height = check_neighbor || ornaments;
       near_count = fine ? sample_grid(*grid, cell, u_eval, weave, sector, near,
                                       prepared.shadow_limit, metrics != nullptr,
                                       need_height)
@@ -2926,7 +2931,7 @@ private:
                                VERTEX_STRAND,
                                static_cast<uint8_t>(c),
                                0,
-                               NO_GRID};
+                               true};
               const int slot = push_near(near, near_count, entry);
               if (metrics && slot >= 0)
                 attributes[slot] = metrics->closed(
@@ -2949,7 +2954,7 @@ private:
                            RING_STRAND,
                            static_cast<uint8_t>(c),
                            0,
-                           NO_GRID};
+                           true};
           const int slot = push_near(near, near_count, entry);
           if (metrics && slot >= 0)
             attributes[slot] =
@@ -3038,14 +3043,14 @@ private:
           return field();
         const auto &candidate = near[i];
         Strand hit;
-        if (candidate.grid_ref == NO_GRID) {
+        if (candidate.resolved) {
           hit = attributes[i];
         } else {
-          const auto ref = candidate.grid_ref;
-          const auto &seg = segments[ref];
-          const auto position = ArcHit::project(seg.seg_idx, u_eval, seg.arc);
-          hit = metrics->ribbon(prepared, face_idx, candidate.side,
-                                candidate.band, position);
+          const int band = candidate.band;
+          const auto &lengths = metrics->segments[weave_idx][band];
+          hit = metrics->ribbon(
+              prepared, face_idx, candidate.side, band,
+              lengths.at(candidate.t, weave.canonical[band].segments));
         }
         return material(field(), hit.progress, hit.distance, hit.piece,
                         hit.identity);
