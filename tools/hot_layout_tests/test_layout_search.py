@@ -45,7 +45,7 @@ class ShortlistTests(unittest.TestCase):
         )
         return ls.EvaluatedSearchCandidate(
             candidate_id=name, resolved=recipe, layout=lm.CandidateLayout(name, {}),
-            frame_replays={}, total_refills_by_workload={},
+            total_refills_by_workload={},
             changed_interval_signature=frozenset({("hot", (interval,))} if interval else ()),
         )
 
@@ -1306,7 +1306,6 @@ class FlashLayoutCliTests(unittest.TestCase):
         cp_data = json.loads(cp_path.read_text(encoding="utf-8"))
         self.assertEqual(len(cp_data["candidates"]), len(res1.evaluated_candidates))
         for candidate, entry in zip(res1.evaluated_candidates, cp_data["candidates"], strict=True):
-            self.assertEqual(candidate.frame_replays, {})
             self.assertEqual(ls._candidate_from_checkpoint(entry, candidate.resolved), candidate)
 
         res2 = ls.run_seeded_local_search(

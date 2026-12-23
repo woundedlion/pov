@@ -1874,7 +1874,6 @@ class EvaluatedSearchCandidate:
     candidate_id: str
     resolved: ResolvedRecipe
     layout: lm.CandidateLayout
-    frame_replays: Mapping[tuple[str, int], lm.TwoWayReplayState]
     total_refills_by_workload: Mapping[str, int]
     changed_interval_signature: frozenset[tuple[str, tuple[str, ...]]]
     conflicting_sets_by_workload: Mapping[str, frozenset[int]] = field(default_factory=dict)
@@ -2441,7 +2440,6 @@ def _candidate_from_checkpoint(
         candidate_id=str(entry["candidate_id"]),
         resolved=resolved,
         layout=lay,
-        frame_replays={},
         total_refills_by_workload={
             str(k): int(v)
             for k, v in dict(entry.get("total_refills_by_workload", {})).items()
@@ -2926,7 +2924,6 @@ def run_seeded_local_search(
 
         has_unowned_change = bool(changed_sels & dependencies.unowned_selectors)
         cand_evals: dict[str, lm.WorkloadEvaluation] = {}
-        frame_replays: dict[tuple[str, int], lm.TwoWayReplayState] = {}
         conflicting_sets_map: dict[str, frozenset[int]] = {}
         total_refills: dict[str, int] = {}
         moved_unknown: set[str] = set()
@@ -2972,12 +2969,6 @@ def run_seeded_local_search(
                 conflicting_sets_map[wl.workload_id] = ref_eval.conflicting_sets_by_workload[
                     wl.workload_id
                 ]
-                if not compact_mode:
-                    assert wl.trace is not None
-                    for w_obj in wl.trace.windows:
-                        frame_replays[(wl.workload_id, w_obj.frame)] = baseline.ref_frame_replays[
-                            (wl.workload_id, w_obj.frame)
-                        ]
                 continue
 
             deltas: list[lm.FrameRefillDelta] = []
@@ -3045,7 +3036,6 @@ def run_seeded_local_search(
                             changed_selectors=changed_sels,
                         )
                     )
-                    frame_replays[(wl.workload_id, win.frame)] = cand_st
                     w_conflicts.update(_conflicting_sets_from_replay(cand_st))
                     w_refills += cand_st.refills
                     anchor_st = baseline.anchor_replays[wl.workload_id, win.frame]
@@ -3196,7 +3186,6 @@ def run_seeded_local_search(
             candidate_id=candidate_id,
             resolved=resolved,
             layout=layout,
-            frame_replays={} if compact_mode else frame_replays,
             total_refills_by_workload=total_refills,
             changed_interval_signature=_interval_signature(resolved.recipe),
             conflicting_sets_by_workload=conflicting_sets_map,
@@ -3436,11 +3425,7 @@ def run_seeded_local_search(
         )
         if reopen_all:
             return movable
-        conflicting_sets: set[int] = set(cand.conflicting_sets_by_workload.get(target_id, ()))
-        if not conflicting_sets:
-            for (w_id, _), st in cand.frame_replays.items():
-                if w_id == target_id:
-                    conflicting_sets.update(_conflicting_sets_from_replay(st))
+        conflicting_sets = cand.conflicting_sets_by_workload.get(target_id, frozenset())
         if not conflicting_sets:
             return movable
         focused: set[SectionKey] = set()
