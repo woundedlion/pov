@@ -585,6 +585,9 @@ def run(env: str, budgets_path: str, size_text: str, *,
                 "not a size-budget violation; re-run with teensy_size."], 2
 
     symbols = parse_readelf_symbols(syms_text)
+    if not symbols:
+        return [f"{error}parsed no symbols from the readelf output. "
+                "This is a toolchain/format break, not a size-budget violation."], 2
     sections = parse_readelf_sections(secs_text) if secs_text else {}
     report, code = verdict(env, budgets[env], sizes, symbols, sections,
                            uncalibrated=not from_teensy_size, github=github)

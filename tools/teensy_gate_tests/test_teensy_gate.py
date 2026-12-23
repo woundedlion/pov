@@ -1364,6 +1364,14 @@ class TestToolingFailureExits(unittest.TestCase):
             self.assertNotIn("::", text)
         return rc, text
 
+    def test_empty_symbol_capture_is_cannot_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "symbols.txt"
+            path.touch()
+            code, text = self._run(**{"--readelf-syms": str(path)})
+        self.assertEqual(code, 2, text)
+        self.assertIn("parsed no symbols from the readelf output", text)
+
     def test_calibrated_flash_requires_a_complete_breakdown(self):
         capture = _read("good_teensy_size.txt").replace(
             "code:158788, data:13684, headers:8460   free for files: 1883136",
