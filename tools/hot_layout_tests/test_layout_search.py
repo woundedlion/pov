@@ -803,6 +803,29 @@ class FlashLayoutCliTests(unittest.TestCase):
                 self.assertEqual(ranking["held_candidates"], ["moved"])
                 self.assertEqual(ranking["scheduled_measurements"], ["AshCloud"])
 
+    def test_ranking_report_explains_its_order_and_limit(self) -> None:
+        def layout(name: str, x: int, y: int) -> lm.CandidateLayout:
+            return lm.CandidateLayout(name, {
+                wid: lm.WorkloadEvaluation(
+                    "ordered", predicted_peak_u_us=peak, anchor_peak_us=57_000,
+                    assumption_peaks_us={"lru/warmup": peak + 100},
+                )
+                for wid, peak in (("x", x), ("y", y))
+            })
+
+        report = fl_cli._serialize_ranking(lm.rank_candidates([
+            layout("reference", 57_000, 57_000),
+            layout("even", 55_900, 55_000),
+            layout("lopsided", 56_000, 50_000),
+        ], objective="headroom_value"))
+        rows = report["ranked"]
+        self.assertEqual([row["candidate_id"] for row in rows], ["lopsided", "even", "reference"])
+        self.assertLess(rows[0]["min_headroom_us"], rows[1]["min_headroom_us"])
+        values = [row["headroom_value"] for row in rows]
+        self.assertEqual(values, sorted(values, reverse=True))
+        self.assertEqual((rows[0]["limiting_workload"], rows[0]["limiting_assumption"]),
+                         ("x", "lru/warmup"))
+
     def test_replay_requires_frame_or_workload_anchor(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=None)
         workload = {"workload_id": trace.workload_id, "trace": trace.to_dict()}
