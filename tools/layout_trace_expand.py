@@ -27,7 +27,7 @@ import struct
 import time
 
 import armv7m_trace as at
-from layout_cache import file_digest, file_version
+from layout_cache import file_digest, file_version, write_bytes_atomic
 import layout_compact as compact
 import layout_qualify as lq
 import layout_records as lr
@@ -50,10 +50,7 @@ def _encode(value):
 
 
 def _write(path, value):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".partial")
-    tmp.write_bytes(_encode(value))
-    tmp.replace(path)
+    write_bytes_atomic(path, _encode(value))
 
 
 def _library(root, *, full):

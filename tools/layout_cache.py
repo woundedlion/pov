@@ -24,14 +24,13 @@ CACHE_SCHEMA = 1
 CACHED_STAGES: tuple[str, ...] = ("traces", "render_hashes", "trg", "search", "relink", "baseline", "captures")
 
 
-def write_json_atomic(path: Path, payload: Mapping[str, Any], *, allow_nan: bool = True) -> None:
-    """Flush JSON to a temporary file before replacing its destination."""
-    encoded = (json.dumps(payload, indent=2, sort_keys=True, allow_nan=allow_nan) + "\n").encode("utf-8")
+def write_bytes_atomic(path: Path, data: bytes) -> None:
+    """Flush `data` to a temporary file before replacing its destination."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
     try:
         with tmp:
-            tmp.write(encoded)
+            tmp.write(data)
             tmp.flush()
             os.fsync(tmp.fileno())
         os.replace(tmp.name, path)
@@ -39,6 +38,12 @@ def write_json_atomic(path: Path, payload: Mapping[str, Any], *, allow_nan: bool
         with suppress(OSError):
             os.unlink(tmp.name)
         raise
+
+
+def write_json_atomic(path: Path, payload: Mapping[str, Any], *, allow_nan: bool = True) -> None:
+    """Atomically write `payload` as indented JSON with sorted keys."""
+    encoded = json.dumps(payload, indent=2, sort_keys=True, allow_nan=allow_nan) + "\n"
+    write_bytes_atomic(path, encoded.encode("utf-8"))
 
 
 def canonical(value: Any) -> Any:

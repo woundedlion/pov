@@ -15,7 +15,9 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
+import armv7m_trace as at  # noqa: E402
 import layout_cache as lc  # noqa: E402
+import layout_trace_expand as expand  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -30,15 +32,17 @@ class LayoutCacheTests(unittest.TestCase):
         self.addCleanup(fixture.cleanup)
         self.tmp = Path(fixture.name)
 
-    def test_atomic_json_failure_preserves_checkpoint_and_removes_temporary_file(self) -> None:
-        path = self.tmp / "state" / "checkpoint.json"
-        lc.write_json_atomic(path, {"step": 1})
-        for operation in ("fsync", "replace"):
-            with self.subTest(operation=operation), patch.object(lc.os, operation, side_effect=OSError):
-                with self.assertRaises(OSError):
-                    lc.write_json_atomic(path, {"step": 2})
-                self.assertEqual(json.loads(path.read_bytes()), {"step": 1})
-                self.assertEqual(list(path.parent.iterdir()), [path])
+    def test_interrupted_atomic_writes_preserve_the_file_and_remove_temporaries(self) -> None:
+        for write in (lc.write_json_atomic, at.write_trace_json, expand._write):
+            path = self.tmp / write.__module__ / "checkpoint.json"
+            write(path, {"step": 1})
+            for operation in ("fsync", "replace"):
+                with (self.subTest(module=write.__module__, operation=operation),
+                      patch.object(lc.os, operation, side_effect=KeyboardInterrupt)):
+                    with self.assertRaises(KeyboardInterrupt):
+                        write(path, {"step": 2})
+                    self.assertEqual(json.loads(path.read_bytes()), {"step": 1})
+                    self.assertEqual(list(path.parent.iterdir()), [path])
 
     def test_digest_ignores_mapping_and_set_order(self) -> None:
         a = {"b": [1, 2], "a": {"y": frozenset({3, 1}), "x": 0.5}, ("k", 1): "tuple-key"}

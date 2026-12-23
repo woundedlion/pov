@@ -11,6 +11,7 @@ import csv
 from dataclasses import dataclass, field, replace
 import gzip
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -19,6 +20,7 @@ import time
 from typing import Any
 
 from elf32 import SHT_PROGBITS, read_sections
+from layout_cache import write_bytes_atomic
 from layout_model import DataAccessSummary
 import layout_records as lr
 from teensy_memory import MEMORY_MAP, region_for_address
@@ -1893,22 +1895,13 @@ _BUILD_IDX_RE = re.compile(r"build idx=(\d+)\b")
 
 def write_trace_json(path: Path, payload: Mapping[str, Any]) -> None:
     """Write a trace JSON atomically, using compact gzip when suffix is `.gz`."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = path.with_name(f"{path.name}.tmp.{id(payload)}")
     raw = (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
-    try:
-        if path.suffix.lower() == ".gz":
-            with tmp_path.open("wb") as handle, gzip.GzipFile(
-                filename="", mode="wb", fileobj=handle, compresslevel=5, mtime=0
-            ) as stream:
-                stream.write(raw)
-        else:
-            tmp_path.write_bytes(raw)
-        tmp_path.replace(path)
-    except Exception:
-        if tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
-        raise
+    if path.suffix.lower() == ".gz":
+        buffer = io.BytesIO()
+        with gzip.GzipFile(filename="", mode="wb", fileobj=buffer, compresslevel=5, mtime=0) as stream:
+            stream.write(raw)
+        raw = buffer.getvalue()
+    write_bytes_atomic(path, raw)
 
 
 def read_trace_json(path: Path) -> dict[str, Any]:
