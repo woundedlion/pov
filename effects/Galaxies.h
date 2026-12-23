@@ -189,10 +189,8 @@ private:
       // EmitterFn's inline capture is too small for a Galaxy; index by i.
       particle_system.add_emitter([this, i](ParticleSystem &) {
         Galaxy &galaxy = galaxies[i];
-        galaxy.phase = fmodf(galaxy.phase + params.arm_spin * galaxy.spin,
-                             2.0f * math::PI_F);
-        if (galaxy.phase < 0.0f)
-          galaxy.phase += 2.0f * math::PI_F;
+        galaxy.phase = math::wrap(galaxy.phase + params.arm_spin * galaxy.spin,
+                                  math::TWO_PI_F);
         galaxy.emission_credit += hs::clamp(
             params.emission_rate, MIN_EMISSION_RATE, MAX_EMISSION_RATE);
         const int active = particle_system.active();

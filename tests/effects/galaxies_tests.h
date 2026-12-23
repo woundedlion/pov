@@ -139,6 +139,11 @@ inline void test_galaxies_alternate_orbits_and_arm_spin() {
         0.01f + WB::arm_spin(fx) * direction + math::TWO_PI_F, math::TWO_PI_F);
     HS_EXPECT_NEAR(galaxy.phase, expected_phase, 1e-6f);
   }
+
+  auto &reverse = WB::galaxy(fx, 1);
+  reverse.phase = std::nextafter(WB::arm_spin(fx), 0.0f);
+  ps.emitters[1](ps);
+  HS_EXPECT_EQ(reverse.phase, 0.0f);
 }
 
 /** @brief Every galaxy has the same mix: mostly white stars, sparse accents. */
