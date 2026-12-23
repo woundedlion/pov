@@ -477,7 +477,6 @@ public:
     const float inv_q8_per_sec = 1.0f / q8_per_sec;
     const uint32_t now_q8 = sim->frame_end_q8();
     std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
-    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> parent_births{};
 
     uint32_t count = 0u;
     const auto *b = sim->first_block();
@@ -493,7 +492,7 @@ public:
           const uint32_t start_q8 = sim->run_start_q8(*b, rh);
           if (start_q8 > now_q8)
             continue;
-          sim->decode_run_births(*b, r, births.data());
+          const auto nodes = sim->decode_run_births(*b, r, births.data());
           const uint8_t gen = rh.generation();
           const uint32_t life_q8 = sim->run_life_q8(*b, gen);
           const float life_sec = static_cast<float>(life_q8) * inv_q8_per_sec;
@@ -507,18 +506,16 @@ public:
               rh.parent_run < b->run_count) {
             const auto &prh = sim->run_header(*b, rh.parent_run);
             if (!prh.is_dead() && rh.parent_node < prh.node_count) {
-              sim->decode_run_births(*b, rh.parent_run, parent_births.data());
-              const auto ppn =
-                  sim->read_plot_node(*b, rh.parent_run, rh.parent_node);
+              const auto ppn = sim->read_plot_node(
+                  *b, rh.parent_run, rh.parent_node, prev_birth_q8);
               prev_pos = ppn.pos();
-              prev_birth_q8 = parent_births[rh.parent_node];
               prev_noise = ppn.noise_unit();
               have_prev = true;
             }
           }
 
           for (uint8_t k = 0u; k < rh.node_count && count < max_segments; ++k) {
-            const auto pn = sim->read_plot_node(*b, r, k);
+            const auto pn = nodes.read(k);
             const math::Vector cur_pos = pn.pos();
             const uint32_t cur_birth_q8 = births[k];
             const float cur_noise = pn.noise_unit();
