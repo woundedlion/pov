@@ -87,7 +87,7 @@ fi
 
 PYTHON_BIN="$(hs_find_python)" || PYTHON_BIN=
 if [ -z "$PYTHON_BIN" ]; then
-  echo "[$LABEL] no working Python found; documentation checks need one (set HS_PYTHON)."
+  echo "[$LABEL] no working Python found; these checks need one (set HS_PYTHON)."
   exit 1
 fi
 if ! "$PYTHON_BIN" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
