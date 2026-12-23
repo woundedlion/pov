@@ -551,7 +551,13 @@ def _restore_baseline_boards(
     repo_root: Path,
 ) -> None:
     """Best-effort restore of the approved baseline image onto boards after trials."""
-    if not (build_audit.image_dir / "firmware.hex").is_file():
+    hex_path = build_audit.image_dir / "firmware.hex"
+    if not hex_path.is_file():
+        print(
+            f"warning: baseline restore failed on {' '.join(ports)} (missing {hex_path}); "
+            "boards may still hold a candidate image",
+            file=sys.stderr,
+        )
         return
     script = """
 set -euo pipefail
@@ -3049,6 +3055,7 @@ def _run_pipeline_pass(
         and st2.get("inputs") == build_inputs
         and (state_dir / "manifest.json").is_file()
         and (state_dir / "image_record.json").is_file()
+        and (Path(st2["image_dir"]) / "firmware.hex").is_file()
     ):
         manifest = load_json(state_dir / "manifest.json")
         image_record = lr.ImageRecord.from_dict(load_json(state_dir / "image_record.json"))

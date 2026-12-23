@@ -273,8 +273,11 @@ class LayoutPipelineTests(unittest.TestCase):
 
         def build_and_audit_fn(_cfg: lp.PipelineConfig, _state_dir: Path) -> lp.BuildAuditResult:
             counts["build"] += 1
+            image_dir = self.tmp / "image"
+            image_dir.mkdir(exist_ok=True)
+            (image_dir / "firmware.hex").write_bytes(b"baseline-hex")
             return lp.BuildAuditResult(
-                image_dir=self.tmp / "image",
+                image_dir=image_dir,
                 image_record=replace(self.ref_image, source_tree=self.tree_sha, source_commit=self.commit_sha),
                 manifest=dict(self.manifest),
                 audit_diff={"affected": ["ForkFest"]} if _cfg.baseline_manifest else None,
@@ -659,6 +662,14 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("COM3", errors.getvalue())
         self.assertIn("COM4", errors.getvalue())
         self.assertNotIn("COM5", errors.getvalue())
+
+        (build.image_dir / "firmware.hex").unlink()
+        errors = io.StringIO()
+        with mock.patch.object(lp.subprocess, "run") as run, mock.patch.object(sys, "stderr", errors):
+            lp._restore_baseline_boards(build, ("COM3", "COM4"), self.tmp)
+        run.assert_not_called()
+        self.assertIn("COM3 COM4", errors.getvalue())
+        self.assertIn("may still hold a candidate image", errors.getvalue())
 
     def test_selection_reasons_survive_the_device_checkpoint(self) -> None:
         for status, reason in (
@@ -1187,6 +1198,16 @@ class LayoutPipelineTests(unittest.TestCase):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
             self.assertEqual(counts["build"], builds)
 
+    def test_resume_rebuilds_a_pruned_image(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "pruned", dry_run=True)
+        hooks, counts = self._build_hooks()
+        for expected in (1, 1, 2):
+            if expected == 2:
+                shutil.rmtree(self.tmp / "image")
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+            self.assertEqual(counts["build"], expected)
+        self.assertTrue((self.tmp / "image" / "firmware.hex").is_file())
+
     def test_new_tree_archives_checkpoint_and_reuses_cached_stage_results(self) -> None:
         state_dir = self.tmp / "opt" / "superseded"
         hooks, counts = self._build_hooks()
@@ -1266,9 +1287,7 @@ class LayoutPipelineTests(unittest.TestCase):
     def _baseline_fixture(self, cfg: lp.PipelineConfig) -> tuple[lp.PipelineHooks, lq.HardwareRun]:
         hooks, _ = self._build_hooks(supply_workloads=False)
         build = hooks.build_and_audit_fn(cfg, cfg.state_dir)
-        build.image_dir.mkdir()
         (build.image_dir / "firmware.elf").touch()
-        (build.image_dir / "firmware.hex").touch()
         return hooks, hooks.control_runs_fn(build, None)["reference"][0]
 
     def test_real_run_restores_peaks_deferred_by_dry_run(self) -> None:
