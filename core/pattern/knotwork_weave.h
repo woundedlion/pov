@@ -1249,24 +1249,32 @@ struct RibbonShape {
   }
 };
 
-/** @brief Distance to the rendered polyline.
+/** @brief Nearest point on a planar ribbon centerline. */
+struct PolylineHit {
+  float squared;    ///< Squared distance from the query.
+  FacePoint2D foot; ///< Nearest point in face coordinates.
+  float t;          ///< Curve parameter in [0, 1].
+};
+
+/** @brief Planar distance to the tessellated centerline.
  * @param q Query point.
  * @param line Tessellated strand centerline.
- * @return Minimum distance and curve parameter in [0, 1]. */
-HS_HOT_INLINE inline SegDist dist_polyline(FacePoint2D q,
-                                           const RibbonPolyline &line) {
-  float best_squared = 1.0e18f;
-  float best_seg = 0.0f;
+ * @param inv_segments Reciprocal of the active segment count.
+ * @return Nearest hit, favoring the first segment on ties. */
+HS_HOT_INLINE inline PolylineHit nearest_on_polyline(FacePoint2D q,
+                                                     const RibbonPolyline &line,
+                                                     float inv_segments) {
+  PolylineHit best{1.0e18f, q, 0.0f};
   for (int i = 0; i < line.segments; ++i) {
-    float t;
-    const float squared =
-        dist_segment_squared(q, line.points[i], line.points[i + 1], t);
-    if (squared < best_squared) {
-      best_squared = squared;
-      best_seg = static_cast<float>(i) + t;
-    }
+    const auto a = line.points[i];
+    const auto b = line.points[i + 1];
+    float h;
+    const float squared = dist_segment_squared(q, a, b, h);
+    if (squared < best.squared)
+      best = {squared, lerp_point(a, b, h),
+              (static_cast<float>(i) + h) * inv_segments};
   }
-  return {sqrtf(best_squared), best_seg / static_cast<float>(line.segments)};
+  return best;
 }
 
 /** @brief A clipped great-circle hit. An end cap is the next vertex. */
@@ -2394,33 +2402,18 @@ public:
             const auto &oline = (*lines)[other];
             if (oline.outside(p, min_sep))
               continue;
-            float best_d2 = 1.0e18f;
-            float best_cx = p.x;
-            float best_cy = p.y;
-            float best_t = 0.0f;
-            for (int k = 0; k < oline.segments; ++k) {
-              const FacePoint2D s0 = oline.points[k];
-              const FacePoint2D s1 = oline.points[k + 1];
-              float h;
-              const float d2 = dist_segment_squared(p, s0, s1, h);
-              if (d2 < best_d2) {
-                best_d2 = d2;
-                best_cx = s0.x + (s1.x - s0.x) * h;
-                best_cy = s0.y + (s1.y - s0.y) * h;
-                best_t = (static_cast<float>(k) + h) * inv_nseg;
-              }
-            }
-            if (best_d2 >= min_sep_sq || best_d2 <= 1.0e-10f)
+            const auto hit = nearest_on_polyline(p, oline, inv_nseg);
+            if (hit.squared >= min_sep_sq || hit.squared <= 1.0e-10f)
               continue;
-            const float z_other = sample_z(other % shape.bands, best_t);
+            const float z_other = sample_z(other % shape.bands, hit.t);
             const float dz = (zi - z_other) * z_scale;
-            const float d3_sq = best_d2 + dz * dz;
+            const float d3_sq = hit.squared + dz * dz;
             if (d3_sq < min_sep_sq) {
-              const float dxy = sqrtf(best_d2);
+              const float dxy = sqrtf(hit.squared);
               const float d3 = sqrtf(d3_sq);
               const float push = (min_sep - d3) / dxy;
-              fx += (p.x - best_cx) * push;
-              fy += (p.y - best_cy) * push;
+              fx += (p.x - hit.foot.x) * push;
+              fy += (p.y - hit.foot.y) * push;
             }
           }
 

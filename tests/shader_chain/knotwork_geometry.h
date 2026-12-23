@@ -116,6 +116,15 @@ knotwork_identity_count(const Pattern::SphereKnotwork::Metrics &metrics) {
                              values.begin());
 }
 
+/** @param q Query point in face coordinates.
+ * @param line Active centerline.
+ * @return Nearest planar hit. */
+inline Pattern::knotwork_detail::PolylineHit
+knotwork_nearest(Pattern::knotwork_detail::FacePoint2D q,
+                 const Pattern::knotwork_detail::RibbonPolyline &line) {
+  return nearest_on_polyline(q, line, 1.0f / line.segments);
+}
+
 /** @brief Ribbon widths stay within the knotwork search radius multiplier. */
 inline void test_ribbon_profile_scale_bound() {
   for (uint8_t i = 0; i < std::size(KnotworkCatalog::PROFILE_IDS); ++i) {
@@ -192,7 +201,7 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
                                     static_cast<float>(strands[i].segments);
                     if (t <= 1.0e-5f || t >= 1.0f - 1.0e-5f)
                       continue;
-                    const float other_t = dist_polyline(point, strands[j]).t;
+                    const float other_t = knotwork_nearest(point, strands[j]).t;
                     if (other_t <= 1.0e-5f || other_t >= 1.0f - 1.0e-5f)
                       continue;
                     bool isolated = fabsf(t - other_t) > 1.0e-3f;
@@ -205,8 +214,9 @@ inline void test_shader_chain_spherical_knotwork_crossings_alternate() {
                     }
                     for (int k = 0; k < strand_count; ++k) {
                       if (k != i && k != j)
-                        isolated &= dist_polyline(point, strands[k]).dist >
-                                    face_weave.relax_radius * 1.5f + 0.01f;
+                        isolated &=
+                            sqrtf(knotwork_nearest(point, strands[k]).squared) >
+                            face_weave.relax_radius * 1.5f + 0.01f;
                     }
                     int winner = -1;
                     if (isolated) {
@@ -782,7 +792,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
                 HS_EXPECT_LT(z_self, -0.35f);
 
               const int ob = other % bands;
-              const float t_other = dist_polyline(pt, fstrands[other]).t;
+              const float t_other = knotwork_nearest(pt, fstrands[other]).t;
               const float z_other = fw.sample_z(ob, t_other);
               if (is_over)
                 HS_EXPECT_GT(z_self, z_other + 0.5f);
@@ -2234,8 +2244,8 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
         for (int b = a + 1; b < fw.shape.bands; ++b) {
           float min_d = 1.0e9f;
           for (int k = 1; k < MAX_STRAND_SEGMENTS; ++k) {
-            const float d =
-                dist_polyline(strands[a].points[k], strands[b]).dist;
+            const float d = sqrtf(
+                knotwork_nearest(strands[a].points[k], strands[b]).squared);
             if (d < min_d)
               min_d = d;
           }
