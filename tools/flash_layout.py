@@ -38,9 +38,7 @@ def _guard_output_path(path: Path) -> Path:
 
 def _write_json(path: Path, payload: Mapping[str, Any]) -> None:
     _guard_output_path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
-    path.write_text(text, encoding="utf-8", newline="\n")
+    lc.write_json_atomic(path, payload)
 
 
 def _load_json(path: Path) -> dict[str, Any]:

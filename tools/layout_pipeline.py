@@ -72,12 +72,6 @@ EXIT_USAGE = 2
 EXIT_BLOCKED = 3
 
 
-def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
-    """Preserve the shipping recipe when publishing pipeline state."""
-    _guard_output_path(path)
-    lc.write_json_atomic(path, payload)
-
-
 def _default_git_state(repo_root: Path) -> tuple[str, str]:
     tree = subprocess.check_output(
         ["git", "-C", str(repo_root), "rev-parse", "HEAD^{tree}"],
@@ -100,7 +94,7 @@ def _load_capture_ledger(ledger_path: Path) -> lq.CaptureLedger:
 def _save_capture_ledger(ledger_path: Path, ledger: lq.CaptureLedger) -> None:
     existing = _load_capture_ledger(ledger_path)
     existing.update_from_dict(ledger.to_dict())
-    _atomic_write_json(ledger_path, existing.to_dict())
+    fl._write_json(ledger_path, existing.to_dict())
 
 
 def _serialize_hardware_run(run: lq.HardwareRun) -> dict[str, Any]:
@@ -895,7 +889,7 @@ def _default_relink_finalist(
     relink_dir.mkdir(parents=True, exist_ok=True)
     image_out.mkdir(parents=True, exist_ok=True)
     recipe_path = relink_dir / "recipe.json"
-    _atomic_write_json(recipe_path, recipe)
+    fl._write_json(recipe_path, recipe)
 
     # Isolate PlatformIO build outputs in `relink_dir/pio_build` so `.pio/build/phantasm`
     # is never polluted with an unqualified candidate image.
@@ -990,13 +984,13 @@ def _default_relink_finalist(
 
 def _write_search_outputs(state_dir: Path, payload: Mapping[str, Any]) -> dict[str, Any]:
     """Write `trial_record.json`, candidate recipes and `shortlist.json`; return the shortlist."""
-    _atomic_write_json(state_dir / "trial_record.json", payload["trial_record"])
+    fl._write_json(state_dir / "trial_record.json", payload["trial_record"])
     cand_dir = state_dir / "candidates"
     cand_dir.mkdir(parents=True, exist_ok=True)
     entries: list[dict[str, Any]] = []
     for cand in payload["candidates"]:
         recipe_file = cand_dir / f"{cand['candidate_id']}.json"
-        _atomic_write_json(recipe_file, cand["recipe"])
+        fl._write_json(recipe_file, cand["recipe"])
         entries.append(
             {
                 "candidate_id": cand["candidate_id"],
@@ -1011,7 +1005,7 @@ def _write_search_outputs(state_dir: Path, payload: Mapping[str, Any]) -> dict[s
         "cold_selectors": list(payload["cold_selectors"]),
         "candidates": entries,
     }
-    _atomic_write_json(state_dir / "shortlist.json", sl_meta)
+    fl._write_json(state_dir / "shortlist.json", sl_meta)
     return sl_meta
 
 
@@ -1367,7 +1361,7 @@ def _fixed_ledger(
                 continue
             ledger.record_initial_acceptance(baseline)
         if changed:
-            _atomic_write_json(path, data)
+            fl._write_json(path, data)
     return ledger
 
 
@@ -1658,7 +1652,7 @@ def _start_coverage(
                 del aligned
             state["contexts"][wid] = context
             del trace
-        _atomic_write_json(path, state)
+        fl._write_json(path, state)
 
     updated = []
     if "base_floors" not in st3:
@@ -1703,13 +1697,13 @@ def _start_coverage(
                 )
                 context["warm_revision"] = state["revision"]
             floors[wl.workload_id] = context["warm_floor"]
-        _atomic_write_json(path, state)
+        fl._write_json(path, state)
     st3["coverage_revision"] = state["revision"]
     st3["coverage_elites"] = state.get("elites", [])
     st3["skipped_below_floor_workloads"] = sorted(
         wid for wid, floor in floors.items() if floor["recoverable_us"] < config.min_gain_us
     )
-    _atomic_write_json(state_dir / "floors.json", {
+    fl._write_json(state_dir / "floors.json", {
         "floors": floors, "skipped_below_floor_workloads": st3["skipped_below_floor_workloads"],
         "coverage_revision": state["revision"],
     })
@@ -1769,7 +1763,7 @@ def _expand_coverage(
         except ValueError as exc:
             for row in batch:
                 row.update(status="rejected", reason=str(exc))
-            _atomic_write_json(path, state)
+            fl._write_json(path, state)
             continue
         folder = state_dir / "coverage"
         folder.mkdir(exist_ok=True)
@@ -1784,10 +1778,10 @@ def _expand_coverage(
         state["revision"] = lc.digest([state["revision"], wid, lr.record_digest(merged)])
         for row in batch:
             row["status"] = "certified"
-        _atomic_write_json(path, state)
+        fl._write_json(path, state)
         del merged
     state["status"] = "new"
-    _atomic_write_json(path, state)
+    fl._write_json(path, state)
 
 
 def _advance_coverage(
@@ -1855,12 +1849,12 @@ def _advance_coverage(
                     "predecessor": contexts[wid]["predecessor"], "frame": frame,
                     "trigger": reason, "round": state["rounds"], "status": "pending",
                 })
-        _atomic_write_json(path, state)
+        fl._write_json(path, state)
         _expand_coverage(config, hooks, state_dir, build, workloads, model, state, out)
         return "expanding"
     if state["status"] == "verify":
         state["status"] = "converged"
-    _atomic_write_json(path, state)
+    fl._write_json(path, state)
     return "expanding" if state["status"] == "replay" else state["status"]
 
 
@@ -1977,7 +1971,7 @@ def _auto_trace_workloads(
     traces_dir.mkdir(parents=True, exist_ok=True)
     manifest_for_workers = state_dir / "manifest.json"
     if not manifest_for_workers.is_file():
-        _atomic_write_json(manifest_for_workers, build_audit.manifest)
+        fl._write_json(manifest_for_workers, build_audit.manifest)
 
     trace_code = lc.code_digest(TRACE_CODE)
     tracer_id = "hook" if hooks.trace_effect_fn is not None else "unicorn"
@@ -2189,7 +2183,7 @@ def _auto_trace_workloads(
                     stream=out,
                 )
             device_obs_map = _merge_device_observations(device_obs_map, rhash_obs)
-            _atomic_write_json(cached_obs_path, device_obs_map)
+            fl._write_json(cached_obs_path, device_obs_map)
             cache.put(
                 "render_hashes",
                 rhash_key,
@@ -2337,8 +2331,8 @@ def _auto_trace_workloads(
             }
         )
 
-    _atomic_write_json(state_dir / "traces_index.json", {"workloads": index_entries})
-    _atomic_write_json(
+    fl._write_json(state_dir / "traces_index.json", {"workloads": index_entries})
+    fl._write_json(
         state_dir / "floors.json",
         {
             "floors": floors_out,
@@ -2854,7 +2848,7 @@ def _select_on_device(
     }
     if not policy.target_min_gains_us:
         selection_payload["reason"] = "no gain target remains after applying workload floors"
-    _atomic_write_json(state_dir / "selection_report.json", selection_payload)
+    fl._write_json(state_dir / "selection_report.json", selection_payload)
     stage.update(
         {
             "status": "done",
@@ -2926,7 +2920,7 @@ def _run_pipeline_pass(
                 "source_commit": current_commit,
             }
             archived = state_dir / f"checkpoint.superseded-{old_tree[:12]}.json"
-            _atomic_write_json(archived, checkpoint)
+            fl._write_json(archived, checkpoint)
             print(
                 f"checkpoint for tree {old_tree[:12]} archived to {archived.name}; "
                 f"starting tree {current_tree[:12]} from cached stage results",
@@ -2955,7 +2949,7 @@ def _run_pipeline_pass(
             if traces_old.is_dir():
                 shutil.rmtree(traces_old, ignore_errors=True)
         checkpoint = _empty_checkpoint(current_tree, current_commit)
-        _atomic_write_json(checkpoint_path, checkpoint)
+        fl._write_json(checkpoint_path, checkpoint)
 
     if config.from_stage is not None:
         if config.from_stage not in PIPELINE_STAGES:
@@ -2964,10 +2958,10 @@ def _run_pipeline_pass(
         for st_name in PIPELINE_STAGES[start_idx:]:
             checkpoint["stages"][st_name] = {"status": "pending"}
         checkpoint["status"] = "in_progress"
-        _atomic_write_json(checkpoint_path, checkpoint)
+        fl._write_json(checkpoint_path, checkpoint)
 
     def save_cp() -> None:
-        _atomic_write_json(checkpoint_path, checkpoint)
+        fl._write_json(checkpoint_path, checkpoint)
 
     def stage_inputs_unchanged(name: str, key: str) -> bool:
         """Record `key` for stage `name`; a changed key resets it and every later stage."""
@@ -2993,7 +2987,7 @@ def _run_pipeline_pass(
         st1["status"] = "in_progress"
         save_cp()
         model = lr.ModelRecord.from_dict(_load_json(config.model_path))
-        _atomic_write_json(state_dir / "model.json", model.to_dict())
+        fl._write_json(state_dir / "model.json", model.to_dict())
         st1.update(
             {
                 "status": "done",
@@ -3061,10 +3055,10 @@ def _run_pipeline_pass(
         save_cp()
         build_fn = active_hooks.build_and_audit_fn or _default_build_and_audit
         build_audit = build_fn(config, state_dir)
-        _atomic_write_json(state_dir / "manifest.json", build_audit.manifest)
-        _atomic_write_json(state_dir / "image_record.json", build_audit.image_record.to_dict())
+        fl._write_json(state_dir / "manifest.json", build_audit.manifest)
+        fl._write_json(state_dir / "image_record.json", build_audit.image_record.to_dict())
         if build_audit.audit_diff is not None:
-            _atomic_write_json(audit_diff_path, build_audit.audit_diff)
+            fl._write_json(audit_diff_path, build_audit.audit_diff)
         else:
             audit_diff_path.unlink(missing_ok=True)
         st2.update(
@@ -3238,7 +3232,7 @@ def _run_pipeline_pass(
                 if floors_out[wl.workload_id]["recoverable_us"] < config.min_gain_us:
                     skipped_below_floor.append(wl.workload_id)
 
-            _atomic_write_json(
+            fl._write_json(
                 state_dir / "floors.json",
                 {
                     "floors": floors_out,
@@ -3383,7 +3377,7 @@ def _run_pipeline_pass(
             audit_diff=build_audit.audit_diff,
         ) if finalists_to_measure else []
         schedule_path = state_dir / "schedule.json"
-        _atomic_write_json(
+        fl._write_json(
             schedule_path,
             {
                 "policy_id": policy.policy_id,
@@ -3441,7 +3435,7 @@ def _run_pipeline_pass(
 
     if config.dry_run:
         if st7.get("status") not in ("in_progress", "done"):
-            _atomic_write_json(
+            fl._write_json(
                 recommendation_path,
                 {
                     "status": "dry_run_ready",
@@ -3551,7 +3545,7 @@ def _qualify_and_recommend(
                 recommendation["policy_issues"] = st6["policy_issues"]
             else:
                 recommendation["reason"] = "device selection recorded no winner"
-            _atomic_write_json(recommendation_path, recommendation)
+            fl._write_json(recommendation_path, recommendation)
             st7.update({"status": "done", "decision_status": "retain_incumbent"})
             checkpoint["status"] = "done"
             save_cp()
@@ -3675,11 +3669,11 @@ def _qualify_and_recommend(
             "rejected_reuse": decision.rejected_reuse,
             "verified_segments": list(decision.verified_segments),
         }
-        _atomic_write_json(recommendation_path, rec_payload)
+        fl._write_json(recommendation_path, rec_payload)
 
         if decision.recommend and decision.winner_recipe is not None:
             winner_recipe_path = state_dir / "winner_recipe.json"
-            _atomic_write_json(winner_recipe_path, lq.thaw_json_value(decision.winner_recipe))
+            fl._write_json(winner_recipe_path, lq.thaw_json_value(decision.winner_recipe))
             print(
                 f"RECOMMENDED winner `{winner_finalist.candidate_id}` "
                 f"(hex={decision.winner_hex_sha256}).\n"

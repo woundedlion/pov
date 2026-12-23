@@ -851,6 +851,15 @@ class FlashLayoutCliTests(unittest.TestCase):
                 ]), 2)
                 self.assertIn("require --isolate-effect or --measured-private", stderr.getvalue())
 
+    def test_write_failure_preserves_existing_ledger(self) -> None:
+        ledger = self.root / "ledger.json"
+        original = b'{"log_sha256s": ["a"]}'
+        ledger.write_bytes(original)
+        with patch.object(lc.os, "fsync", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                fl_cli._write_json(ledger, {"log_sha256s": ["a", "b"]})
+        self.assertEqual(ledger.read_bytes(), original)
+
     def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
         shipping = TOOLS / "phantasm_layout.json"
         before = shipping.read_bytes()
