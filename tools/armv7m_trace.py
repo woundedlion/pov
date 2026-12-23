@@ -2403,7 +2403,7 @@ class UnicornPhantasmTracer:
             runs.append(lr.ByteRun(selector=sel, offset=rel_off, length=size))
         window = lr.FrameTraceWindow(
             frame=frame_num,
-            runs=tuple(runs),
+            runs=lr.collapse_repeated_runs(runs),
             phase="live",
         )
         record = FrameExecutionResult(

@@ -7,8 +7,9 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 import copy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import hashlib
+from itertools import groupby
 import json
 import math
 import re
@@ -327,6 +328,18 @@ class ByteRun:
         )
 
 
+def collapse_repeated_runs(runs: Iterable[ByteRun]) -> tuple[ByteRun, ...]:
+    """Combine adjacent runs that differ only in `repeat`, preserving the access order."""
+    collapsed: list[ByteRun] = []
+    for _, group in groupby(runs, key=lambda r: (
+        r.selector, r.offset, r.length, r.diagnostic_address,
+        r.call_targets, r.indirect_targets, r.unresolved_call,
+    )):
+        first, *rest = group
+        collapsed.append(replace(first, repeat=first.repeat + sum(r.repeat for r in rest)) if rest else first)
+    return tuple(collapsed)
+
+
 def compress_executed_pc_runs(
     events: Sequence[tuple[str, int, int, int]],
 ) -> tuple[ByteRun, ...]:
@@ -359,24 +372,7 @@ def compress_executed_pc_runs(
             diagnostic_address=addr,
         ))
 
-    collapsed: list[ByteRun] = []
-    for run in contiguous:
-        if collapsed:
-            prev = collapsed[-1]
-            if (prev.selector == run.selector
-                    and prev.offset == run.offset
-                    and prev.length == run.length
-                    and prev.diagnostic_address == run.diagnostic_address):
-                collapsed[-1] = ByteRun(
-                    selector=prev.selector,
-                    offset=prev.offset,
-                    length=prev.length,
-                    repeat=prev.repeat + run.repeat,
-                    diagnostic_address=prev.diagnostic_address,
-                )
-                continue
-        collapsed.append(run)
-    return tuple(collapsed)
+    return collapse_repeated_runs(contiguous)
 
 
 @dataclass(frozen=True)

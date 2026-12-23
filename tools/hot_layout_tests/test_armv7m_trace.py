@@ -404,6 +404,19 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 with self.assertRaisesRegex(at.TraceValidationError, "frame 3: no device check"):
                     at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
 
+    def test_unicorn_blocks_collapse_multi_block_loops_in_access_order(self) -> None:
+        tracer = object.__new__(at.UnicornPhantasmTracer)
+        tracer.address_map = at.SelectorAddressMap([at.MappedRange(0x60010000, 0x60010080, "a")])
+        blocks = [(0x60010000, 2)] + [(0x60010010, 16), (0x60010020, 8)] * 3 + [(0x60010040, 4)] * 2
+        window, record = tracer._compress_blocks_to_window(2, blocks)
+        self.assertEqual(window.runs, (
+            lr.ByteRun("a", 0, 2), lr.ByteRun("a", 0x10, 24, 3), lr.ByteRun("a", 0x40, 4, 2),
+        ))
+        self.assertEqual([0x60010000 + run.offset + byte for run in window.runs
+                          for _ in range(run.repeat) for byte in range(run.length)],
+                         [addr + byte for addr, size in blocks for byte in range(size)])
+        self.assertEqual(record.step_count, len(blocks))
+
     def test_unicorn_requires_external_branch_and_instruction_counts(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)
         record = at.FrameExecutionResult(
