@@ -31,6 +31,7 @@ void run_reaction_diffusion_gs_cases() {
   HS_RUN(run_case, test_gs_partial_color_palette_rows);
   HS_RUN(run_case, test_gs_reseed_invalidates_shimmer_cache);
   HS_RUN(run_case, test_gs_dissolve_frontier_fades_before_clear);
+  HS_RUN(run_case, test_gs_dissolve_keeps_compose);
   HS_RUN(run_case, test_gs_substep_matches_scalar_reference);
   HS_RUN(run_case, test_gs_inplace_frame_matches_jacobi);
   HS_RUN(run_case, test_gs_hot_flags_match_directed_graph);

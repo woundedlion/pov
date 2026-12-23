@@ -583,19 +583,26 @@ private:
     return phase * (1.0f + DISSOLVE_FADE_FRACTION) - DISSOLVE_FADE_FRACTION;
   }
 
+  /** @brief Dissolve phase already applied to the frame's initial state. */
+  float dissolve_start() const {
+    return static_cast<float>(transition.dissolve_frames - 1) / DISSOLVE_FRAMES;
+  }
+
   /**
-   * @brief Remaining fraction ahead of the dissolve frontier.
+   * @brief Incremental retention since the start of this frame.
    * @param i Node id.
+   * @param previous Fade frontier at the start of the frame.
    * @param frontier Trailing edge of the fade band.
    * @return Fraction of the node's departure from rest to retain.
    */
-  HS_HOT_INLINE float dissolve_keep(int i, float frontier) const {
+  HS_HOT_INLINE float dissolve_keep(int i, float previous,
+                                    float frontier) const {
     const float h =
         math::hash01(static_cast<uint32_t>(i), transition.dissolve_seed);
-    if (h < frontier)
+    if (h <= frontier)
       return 0.0f;
     if (h < frontier + DISSOLVE_FADE_FRACTION)
-      return (h - frontier) * (1.0f / DISSOLVE_FADE_FRACTION);
+      return (h - frontier) / fminf(h - previous, DISSOLVE_FADE_FRACTION);
     return 1.0f;
   }
 
@@ -610,14 +617,16 @@ private:
   /**
    * @brief Fades nodes approaching the dissolve frontier, then holds them at
    * rest.
-   * @param phase Dissolve progress in [0, 1].
+   * @param start Dissolve phase already applied to the field.
+   * @param phase Dissolve progress in [start, 1].
    * @details The swept set is re-cleared every frame because B is
    * autocatalytic and otherwise refills from its neighbors.
    */
-  void convert_below(float phase) {
+  void convert_below(float start, float phase) {
+    const float previous = dissolve_frontier(start);
     const float frontier = dissolve_frontier(phase);
     for (int i = 0; i < RD_N; i++) {
-      const float keep = dissolve_keep(i, frontier);
+      const float keep = dissolve_keep(i, previous, frontier);
       if (keep < 1.0f) {
         state.A[i] = static_cast<uint16_t>(
             65535.0f - (65535.0f - state.A[i]) * keep + 0.5f);
@@ -629,12 +638,14 @@ private:
   /**
    * @brief A node's Q16 B as convert_below() leaves it.
    * @param i Node id.
+   * @param previous Fade frontier at the start of the frame.
    * @param frontier Trailing edge of the fade band.
    * @param b The node's Q16 B before the conversion.
    * @return The converted B.
    */
-  HS_HOT_INLINE uint16_t dissolved_b(int i, float frontier, uint16_t b) const {
-    const float keep = dissolve_keep(i, frontier);
+  HS_HOT_INLINE uint16_t dissolved_b(int i, float previous, float frontier,
+                                     uint16_t b) const {
+    const float keep = dissolve_keep(i, previous, frontier);
     return keep < 1.0f ? fade_b(b, keep) : b;
   }
 
@@ -698,7 +709,7 @@ private:
   void advance_transition(float mean_db) {
     const TransitionPlan plan = plan_transition();
     if (plan.dissolve >= 0.0f)
-      convert_below(plan.dissolve);
+      convert_below(dissolve_start(), plan.dissolve);
     finish_transition(plan, mean_db);
   }
 
@@ -1485,9 +1496,11 @@ private:
     if (dissolve < 0.0f)
       publish([](int, uint16_t q) HS_HOT_INLINE { return q; });
     else {
+      const float previous = dissolve_frontier(dissolve_start());
       const float frontier = dissolve_frontier(dissolve);
-      publish([&](int i, uint16_t q)
-                  HS_HOT_INLINE { return dissolved_b(i, frontier, q); });
+      publish([&](int i, uint16_t q) HS_HOT_INLINE {
+        return dissolved_b(i, previous, frontier, q);
+      });
     }
   }
 
@@ -1591,7 +1604,7 @@ private:
     slab_noise = {};
     const float mean_db = store_fields(cur_a, cur_b, start_b);
     if (plan.dissolve >= 0.0f)
-      convert_below(plan.dissolve);
+      convert_below(dissolve_start(), plan.dissolve);
     finish_transition(plan, mean_db);
   }
 

@@ -183,18 +183,19 @@ struct GSWhiteBox {
   }
   /**
    * @brief Shades a Q16 B field over the whole frame through the lattice
-   *        basis, converted by a dissolve at `phase` (when non-negative), with
+   *        basis, dissolved from `start` to `phase` (when non-negative), with
    *        colour noise blended at `noise_weight` from the previous frame's
    *        table and the given pigment, then restores the state.
    */
   static std::vector<Pixel>
-  shade_slab_field(GS &gs, const std::vector<uint16_t> &b, float phase,
-                   float noise_weight, const std::vector<uint16_t> &pigment) {
+  shade_slab_field(GS &gs, const std::vector<uint16_t> &b, float start,
+                   float phase, float noise_weight,
+                   const std::vector<uint16_t> &pigment) {
     const Snapshot saved = snapshot(gs);
     std::copy(b.begin(), b.end(), gs.state.B);
     std::copy(pigment.begin(), pigment.end(), gs.state.pigment);
     if (phase >= 0.0f)
-      gs.convert_below(phase);
+      gs.convert_below(start, phase);
     gs.slab_noise = {gs.noise_history ? gs.previous_noise_lut : nullptr,
                      noise_weight};
     shade_field(gs, true);
@@ -605,9 +606,9 @@ struct GSWhiteBox {
   static float dissolve_hash(int i, uint32_t seed) {
     return ::math::hash01(static_cast<uint32_t>(i), seed);
   }
-  static void convert(GS &gs, float phase, uint32_t seed) {
+  static void convert(GS &gs, float start, float phase, uint32_t seed) {
     gs.transition.dissolve_seed = seed;
-    gs.convert_below(phase);
+    gs.convert_below(start, phase);
   }
   static void set_node(GS &gs, int i, uint16_t a, uint16_t b) {
     gs.state.A[i] = a;

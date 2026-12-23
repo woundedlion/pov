@@ -768,13 +768,13 @@ inline void test_gs_dissolve_frontier_fades_before_clear() {
   for (int i = 0; i < GSWhiteBox::N; ++i)
     GSWhiteBox::set_node(gs, i, 0, 65535);
 
-  GSWhiteBox::convert(gs, 0.0f, SEED);
+  GSWhiteBox::convert(gs, 0.0f, 0.0f, SEED);
   for (int i = 0; i < GSWhiteBox::N; ++i) {
     HS_EXPECT_EQ(GSWhiteBox::a_field(gs)[i], 0);
     HS_EXPECT_EQ(GSWhiteBox::b_field(gs)[i], 65535);
   }
 
-  GSWhiteBox::convert(gs, 0.5f, SEED);
+  GSWhiteBox::convert(gs, 0.0f, 0.5f, SEED);
   int fading = 0;
   for (int i = 0; i < GSWhiteBox::N; ++i) {
     const float h = GSWhiteBox::dissolve_hash(i, SEED);
@@ -785,10 +785,37 @@ inline void test_gs_dissolve_frontier_fades_before_clear() {
   }
   HS_EXPECT_GT(fading, 0);
 
-  GSWhiteBox::convert(gs, 1.0f, SEED);
+  GSWhiteBox::convert(gs, 0.5f, 1.0f, SEED);
   for (int i = 0; i < GSWhiteBox::N; ++i) {
     HS_EXPECT_EQ(GSWhiteBox::a_field(gs)[i], 65535);
     HS_EXPECT_EQ(GSWhiteBox::b_field(gs)[i], 0);
+  }
+}
+
+/** @brief Two dissolve steps retain the same concentrations as one direct fade. */
+inline void test_gs_dissolve_keeps_compose() {
+  hs_test::reset_globals();
+  GSWhiteBox::GS gs;
+  gs.init();
+  constexpr int FRAMES = GSWhiteBox::DISSOLVE_FRAMES;
+  GSWhiteBox::dissolve_within(gs, FRAMES);
+  auto fill = [&]() {
+    for (int i = 0; i < GSWhiteBox::N; ++i)
+      GSWhiteBox::set_node(gs, i, 10000, 50000);
+  };
+  fill();
+  GSWhiteBox::advance_transition(gs, 0.0f);
+  HS_EXPECT_TRUE(std::any_of(GSWhiteBox::b_field(gs),
+                             GSWhiteBox::b_field(gs) + GSWhiteBox::N,
+                             [](uint16_t b) { return b > 0 && b < 50000; }));
+  GSWhiteBox::advance_transition(gs, 0.0f);
+  const auto stepped = GSWhiteBox::snapshot(gs);
+  fill();
+  GSWhiteBox::convert(gs, 0.0f, 2.0f / FRAMES,
+                      stepped.transition.dissolve_seed);
+  for (int i = 0; i < GSWhiteBox::N; ++i) {
+    HS_EXPECT_NEAR(stepped.a[i], GSWhiteBox::a_field(gs)[i], 1);
+    HS_EXPECT_NEAR(stepped.b[i], GSWhiteBox::b_field(gs)[i], 1);
   }
 }
 
@@ -954,7 +981,7 @@ inline void test_gs_preset_pause_does_not_hold_lifecycle() {
   for (int frame = 0; frame < LEAD_IN; ++frame)
     GSWhiteBox::advance_transition(gs, 0.0f);
   constexpr uint32_t DISSOLVE_SEED = 12345;
-  GSWhiteBox::convert(gs, 0.0f, DISSOLVE_SEED);
+  GSWhiteBox::convert(gs, 0.0f, 0.0f, DISSOLVE_SEED);
   for (int i = 0; i < GSWhiteBox::N; ++i)
     GSWhiteBox::set_node(gs, i, 32768, 16384);
   for (int frame = LEAD_IN + 1; frame <= LEAD_IN + 4; ++frame) {
@@ -1295,7 +1322,7 @@ inline void test_gs_slabs_shade_the_field_after_their_substep() {
         ++reseeded;
         const WhiteBox::Snapshot after = WhiteBox::snapshot(gs);
         for (auto &field : fields)
-          field = WhiteBox::shade_slab_field(gs, after.b, -1.0f, 1.0f,
+          field = WhiteBox::shade_slab_field(gs, after.b, 0.0f, -1.0f, 1.0f,
                                              after.pigment);
       } else if (dissolve >= 0 && dissolve + 1 >= WhiteBox::DISSOLVE_FRAMES) {
         ++black;
@@ -1303,6 +1330,8 @@ inline void test_gs_slabs_shade_the_field_after_their_substep() {
           field.assign(static_cast<size_t>(W) * H, Pixel(0, 0, 0));
       } else {
         masked += dissolve >= 0;
+        const float start =
+            static_cast<float>(dissolve) / WhiteBox::DISSOLVE_FRAMES;
         const WhiteBox::Snapshot after = WhiteBox::snapshot(gs);
         std::vector<float> a(N), b(N), next_a(N), next_b(N);
         for (int i = 0; i < N; ++i) {
@@ -1323,15 +1352,15 @@ inline void test_gs_slabs_shade_the_field_after_their_substep() {
                                         WhiteBox::DISSOLVE_FRAMES
                                   : -1.0f;
           fields[k] = WhiteBox::shade_slab_field(
-              gs, q, phase, ends,
+              gs, q, start, phase, ends,
               2 * (k + 1) <= STEPS ? before.pigment : after.pigment);
           if (2 * (k + 1) <= STEPS)
             earlier_pigment +=
-                WhiteBox::shade_slab_field(gs, q, phase, ends, after.pigment) !=
-                fields[k];
+                WhiteBox::shade_slab_field(gs, q, start, phase, ends,
+                                           after.pigment) != fields[k];
           if (k == 0 && dissolve >= 0)
             earlier_dissolve +=
-                WhiteBox::shade_slab_field(gs, q,
+                WhiteBox::shade_slab_field(gs, q, start,
                                            static_cast<float>(dissolve + 1) /
                                                WhiteBox::DISSOLVE_FRAMES,
                                            ends, before.pigment) != fields[k];
