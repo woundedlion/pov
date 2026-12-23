@@ -66,6 +66,31 @@ template <typename Traits> class ComposedPalette {
 #endif
 
 public:
+  /** @brief Checks whether a discrete authored control changes the source.
+   * @param from Outgoing palette controls.
+   * @param to Incoming palette controls.
+   * @return Whether the controls select different palettes. */
+  static constexpr bool different_selections(const ColorFamily &from,
+                                             const ColorFamily &to) {
+    if (from.palette_type != to.palette_type)
+      return true;
+    using Type = AuthoredPaletteType;
+    switch (static_cast<Type>(from.palette_type)) {
+    case Type::CYCLING_GENERATED:
+      return from.palette_mode != to.palette_mode;
+    case Type::GENERATED:
+      return from.palette_harmony != to.palette_harmony ||
+             from.palette_lightness_curve != to.palette_lightness_curve;
+    case Type::PROCEDURAL:
+      return from.palette_name != to.palette_name;
+    case Type::MUTATING:
+      return from.palette_name != to.palette_name ||
+             from.palette_name_b != to.palette_name_b;
+    default:
+      return false;
+    }
+  }
+
   /** @brief Persistent byte budget for all lazy palette fade resources.
    * @return Upper bound including the alternate cycle and both baked tables. */
   static constexpr size_t source_fade_arena_bytes() {
@@ -308,30 +333,6 @@ private:
     HS_CHECK(mode < std::size(HARMONIES), "invalid cycling palette mode");
     return {HARMONIES[mode]};
   }
-
-#if HS_ENABLE_PARAM_GUI_BRIDGE
-  /** @brief Checks whether a discrete authored control changes the source. */
-  static bool different_selections(const ColorFamily &from,
-                                   const ColorFamily &to) {
-    if (from.palette_type != to.palette_type)
-      return true;
-    using Type = AuthoredPaletteType;
-    switch (static_cast<Type>(from.palette_type)) {
-    case Type::CYCLING_GENERATED:
-      return from.palette_mode != to.palette_mode;
-    case Type::GENERATED:
-      return from.palette_harmony != to.palette_harmony ||
-             from.palette_lightness_curve != to.palette_lightness_curve;
-    case Type::PROCEDURAL:
-      return from.palette_name != to.palette_name;
-    case Type::MUTATING:
-      return from.palette_name != to.palette_name ||
-             from.palette_name_b != to.palette_name_b;
-    default:
-      return false;
-    }
-  }
-#endif
 
   /** @brief Whether both retained endpoints use different cycling harmonies. */
   bool cycling_harmony_fade() const {

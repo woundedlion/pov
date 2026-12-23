@@ -64,6 +64,8 @@ if(GROUP STREQUAL "companions")
     -DHS_EDGE_FADE_DISABLED)
   hs_check_compile_fixture(${RING} ring_columns PASS -DHS_RING_COLUMN_WORLD)
   check_hooks(PASS -DHS_HOOK_CRUMBLE)
+  check_metadata(PASS -DHS_METADATA_PALETTE_CHANGE
+    -DHS_ENABLE_PARAM_GUI_BRIDGE=1)
   message(STATUS "compile contract companions passed")
 elseif(GROUP STREQUAL "edge-fade")
   check_edge_fade("edge-fade coverage requires projection edge distance"
@@ -116,6 +118,8 @@ elseif(GROUP STREQUAL "metadata")
     "composed modulation preset exceeds its source or mechanic capability")
   check_metadata("${modulation_refusal}" -DHS_METADATA_MODULATION_SOURCE_CHANGE)
   check_metadata("${modulation_refusal}" -DHS_METADATA_MODULATION_MECHANIC_CHANGE)
+  check_metadata("preset crossfade changes its palette selection"
+    -DHS_METADATA_PALETTE_CHANGE -DHS_ENABLE_PARAM_GUI_BRIDGE=0)
   message(STATUS "composed metadata contracts passed")
 else()
   message(FATAL_ERROR "unknown compile contract GROUP '${GROUP}'")

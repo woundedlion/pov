@@ -123,4 +123,48 @@ void check_modulation_bank() {
   ModulationBankEffect effect;
   effect.init();
 }
+
+#ifdef HS_METADATA_PALETTE_CHANGE
+/// Pipeline specification for the preset palette bank.
+struct PaletteBankSpec : Pullback::Spec {
+  /** @brief Pipeline colored by an authored palette.
+   * @tparam B Pipeline binding. */
+  template <typename B>
+  using Pipeline = Pullback::Pipeline<
+      B,
+      Pullback::Stage::Project<Pullback::Projection::Equirectangular<
+          Pullback::ProjectionProvider<B>>>,
+      Pullback::Stage::Sample<Pullback::Source::Grid<Pullback::SourceProvider<
+                                  B, Pullback::GridSourceParams>>,
+                              Pullback::Weight::Projection,
+                              Pullback::ProjectionCoverage::WeightSquared>,
+      Pullback::Stage::Colorize<
+          Pullback::Color::GeneratedPalette<Pullback::AuthoredColorProvider<
+              B, Pullback::Color::BrightnessEnvelope::NONE>>>>;
+};
+/// Two-preset effect for palette crossfade checks.
+struct PaletteBankEffect
+    : Pullback::ComposedEffect<8, 8, PaletteBankEffect, PaletteBankSpec,
+                               Control::HookOwnership::INHERITED> {
+  /// Schema version for the test parameters.
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  /// Number of frames before advancing a preset.
+  static constexpr uint16_t PRESET_DWELL_FRAMES = 600;
+  /// Test presets joined by a crossfade between palette types.
+  static constexpr auto PRESETS = [] {
+    std::array<PresetEntry<Params>, 2> rows{};
+    auto &color = rows[1].params.template get<"color">();
+    color.palette_type = static_cast<uint8_t>(AuthoredPaletteType::PROCEDURAL);
+    for (auto &row : rows)
+      row.segue = Segue::Preset::Lerp{24, math::ease_in_out_sin};
+    return rows;
+  }();
+};
+
+/// Instantiates initialization for the test palette bank.
+void check_palette_bank() {
+  PaletteBankEffect effect;
+  effect.init();
+}
+#endif
 #endif

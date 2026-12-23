@@ -235,6 +235,11 @@ public:
                   "a preset crossfade changes its stored source geometry; "
                   "declare SOURCE_MORPH to store both endpoints, or depart by "
                   "Segue::Preset::Fade");
+    static_assert(
+        HS_ENABLE_PARAM_GUI_BRIDGE || crossfades_keep_palette_source(),
+        "a preset crossfade changes its palette selection, which only "
+        "a parameter-bridge build blends; depart by "
+        "Segue::Preset::Fade");
     this->begin_choreography();
     state = persistent_arena.make<State>();
     refresh_source_store();
@@ -1208,6 +1213,21 @@ private:
                 Choreography::preset_row(index).params.template get<"source">(),
                 Choreography::preset_row((index + 1) % count)
                     .params.template get<"source">()))
+          return false;
+    }
+    return true;
+  }
+
+  static consteval bool crossfades_keep_palette_source() {
+    if constexpr (Traits::AUTHORED_PALETTE) {
+      const size_t count = Choreography::authored_preset_count();
+      for (size_t index = 0; count > 1 && index < count; ++index)
+        if (std::holds_alternative<Segue::Preset::Lerp>(
+                Choreography::preset_departure(index)) &&
+            ComposedPalette<Traits>::different_selections(
+                Choreography::preset_row(index).params.template get<"color">(),
+                Choreography::preset_row((index + 1) % count)
+                    .params.template get<"color">()))
           return false;
     }
     return true;
