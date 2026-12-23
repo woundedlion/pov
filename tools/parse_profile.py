@@ -442,16 +442,16 @@ def cmd_windows(windows, scope):
     if short_windows:
         print(f"#   {short_windows} window(s) had incomplete frame telemetry. "
               "Their spill counts are wall-derived.")
+    spill_summary = f"spilled {agg_spill}/{agg_frames} frames"
+    if not exact_run or short_windows:
+        spill_summary += " (wall-derived upper bound)"
     if worst_peak_w is None:
-        print(f"# aggregate: peak render n/a, "
-              f"spilled {agg_spill}/{agg_frames} frames")
+        print(f"# aggregate: peak render n/a, {spill_summary}")
         return 0
     kind = ("peak frame render" if exact_run else
             "peak WINDOW MEAN render (~placeholder, no per-frame telemetry)")
     print(f"# aggregate: {kind} {worst_peak:.2f} ms "
-          f"(frames {worst_peak_w.f_start}-{worst_peak_w.f_end}), "
-          f"spilled {agg_spill}/{agg_frames} frames"
-          f"{'' if exact_run and not short_windows else ' (wall-derived upper bound)'}")
+          f"(frames {worst_peak_w.f_start}-{worst_peak_w.f_end}), {spill_summary}")
     return 0
 
 

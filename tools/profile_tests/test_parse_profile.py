@@ -353,6 +353,13 @@ class RenderIsWall(unittest.TestCase):
         w = self._w([63_000] * 8, wait_scope=False)
         self.assertEqual(pp.spilled_frames(w), 0)
 
+    def test_windows_labels_spill_upper_bound_without_wait_scope(self):
+        window = self._w([125_000] * 4, wait_scope=False)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(pp.cmd_windows([window], "frame"), 0)
+        self.assertIn("peak render n/a, spilled 4/4 frames (wall-derived upper bound)",
+                      output.getvalue())
+
     def test_frames_marks_wall_capture_spills_unavailable(self):
         for wait_scope, expected in ((False, "n/a"), (True, "1")):
             with self.subTest(wait_scope=wait_scope):
