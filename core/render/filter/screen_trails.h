@@ -70,7 +70,7 @@ public:
 
   /** @brief Persistent bytes init_storage() reserves. */
   static constexpr size_t STORAGE_BYTES =
-      Detail::TrailStore<DecayPixel, MAX_PIXELS>::STORAGE_BYTES;
+      Filter::detail::TrailStore<DecayPixel, MAX_PIXELS>::STORAGE_BYTES;
 
   /**
    * @brief Allocates the decay-pixel storage from the persistent arena.
@@ -125,11 +125,11 @@ public:
     HS_CHECK(points, "Screen::Trails::flush: storage missing");
     points.check_storage_alive("Screen::Trails");
     for (const DecayPixel &point : points.live()) {
-      const float t = Detail::trail_progress(point.ttl, lifetime);
+      const float t = Filter::detail::trail_progress(point.ttl, lifetime);
       const Color4 color = trailFn(point.x, point.y, t);
       if (color.alpha > MIN_TRAIL_ALPHA) {
         const float age =
-            Detail::trail_age(point.ttl, static_cast<float>(lifetime));
+            Filter::detail::trail_age(point.ttl, static_cast<float>(lifetime));
         pass(point.x, point.y, color.color, age, alpha * color.alpha);
       }
     }
@@ -144,7 +144,7 @@ private:
   static constexpr float MIN_TRAIL_ALPHA = TRAIL_EMIT_ALPHA_FLOOR;
 
   int lifetime;
-  Detail::TrailStore<DecayPixel, MAX_PIXELS> points;
+  Filter::detail::TrailStore<DecayPixel, MAX_PIXELS> points;
 };
 
 } // namespace Screen

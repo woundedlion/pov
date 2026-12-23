@@ -43,7 +43,7 @@ public:
 
   /** @brief Persistent bytes init_storage() reserves. */
   static constexpr size_t STORAGE_BYTES =
-      Detail::TrailStore<Item, Capacity>::STORAGE_BYTES;
+      Filter::detail::TrailStore<Item, Capacity>::STORAGE_BYTES;
 
   /**
    * @brief Constructs a world trail buffer with the given fade lifetime.
@@ -174,8 +174,9 @@ public:
     items.check_storage_alive("World::Trails");
     for (const Item &item : items.live()) {
       const math::Vector v = decode(item);
-      const float t = Detail::trail_progress(item.ttl, lifetime);
-      const int age = Detail::trail_age(static_cast<int>(item.ttl), lifetime);
+      const float t = Filter::detail::trail_progress(item.ttl, lifetime);
+      const int age =
+          Filter::detail::trail_age(static_cast<int>(item.ttl), lifetime);
       pass(v, t, static_cast<float>(age));
     }
 
@@ -219,7 +220,7 @@ private:
    */
   static constexpr float MIN_TRAIL_ALPHA = TRAIL_EMIT_ALPHA_FLOOR;
 
-  Detail::TrailStore<Item, Capacity> items;
+  Filter::detail::TrailStore<Item, Capacity> items;
   uint32_t recorded_samples =
       0; /**< Source submissions, including expired seeds and replacements. */
   int selected_copy = 0; /**< Spatial copy allowed to record when zero. */

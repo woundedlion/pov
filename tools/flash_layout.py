@@ -25,7 +25,7 @@ import layout_search as ls
 SHIPPING_BASELINE_RECIPE = Path(__file__).resolve().with_name("phantasm_layout.json")
 
 
-def _guard_output_path(path: Path) -> Path:
+def guard_output_path(path: Path) -> Path:
     resolved = path.resolve()
     if resolved == SHIPPING_BASELINE_RECIPE or (
         resolved.name == "phantasm_layout.json" and resolved.parent.name == "tools"
@@ -36,19 +36,19 @@ def _guard_output_path(path: Path) -> Path:
     return path
 
 
-def _write_json(path: Path, payload: Mapping[str, Any]) -> None:
-    _guard_output_path(path)
+def write_json(path: Path, payload: Mapping[str, Any]) -> None:
+    guard_output_path(path)
     lc.write_json_atomic(path, payload)
 
 
-def _load_json(path: Path) -> dict[str, Any]:
+def load_json(path: Path) -> dict[str, Any]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected top-level JSON object")
     return data
 
 
-def _parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
+def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
     workloads = tuple(
         lq.ProtectedWorkload(
             workload_id=str(item["workload_id"]),
@@ -121,7 +121,7 @@ def _parse_trace(raw: str | Mapping[str, Any]) -> lr.TraceRecord:
     return lr.TraceRecord.from_dict(data)
 
 
-def _parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.SearchWorkload]:
+def parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.SearchWorkload]:
     out: list[ls.SearchWorkload] = []
     for raw in items:
         out.append(
@@ -265,8 +265,8 @@ def _parse_itcm_ranges(spec: Mapping[str, Any]) -> dict[str, tuple[int, int]] | 
 
 
 def _cmd_trace(args: argparse.Namespace) -> int:
-    _guard_output_path(args.output)
-    spec = _load_json(args.input)
+    guard_output_path(args.output)
+    spec = load_json(args.input)
     mode = str(spec.get("mode", "emulator"))
 
     if mode == "emulator":
@@ -313,12 +313,12 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             spec.get("device_observation"),
             strict=bool(spec.get("strict_validation", False)),
         )
-        _write_json(args.output, validated.trace.to_dict())
+        write_json(args.output, validated.trace.to_dict())
         return 0
 
     if mode == "unicorn":
         manifest = (
-            _load_json(Path(spec["manifest"]))
+            load_json(Path(spec["manifest"]))
             if isinstance(spec["manifest"], str)
             else dict(spec["manifest"])
         )
@@ -342,7 +342,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             recorded_frame_draw_counts=spec.get("recorded_frame_draw_counts"),
             strict=bool(spec.get("strict_validation", False)),
         )
-        _write_json(args.output, validated.trace.to_dict())
+        write_json(args.output, validated.trace.to_dict())
         return 0
 
     if mode == "debug_monitor":
@@ -367,7 +367,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             recorded_render_hashes=spec.get("recorded_render_hashes"),
             strict=bool(spec.get("strict_validation", False)),
         )
-        _write_json(args.output, validated.trace.to_dict())
+        write_json(args.output, validated.trace.to_dict())
         return 0
 
     if mode == "validate":
@@ -380,7 +380,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             recorded_render_hashes=spec.get("recorded_render_hashes"),
             strict=bool(spec.get("strict_validation", False)),
         )
-        _write_json(args.output, validated.trace.to_dict())
+        write_json(args.output, validated.trace.to_dict())
         return 0
 
     raise ValueError(f"unsupported trace mode: {mode!r}")
@@ -396,8 +396,8 @@ def _extract_placement(manifest_or_placement: Mapping[str, Any]) -> lm.Placement
 
 
 def _cmd_replay(args: argparse.Namespace) -> int:
-    _guard_output_path(args.output)
-    spec = _load_json(args.input)
+    guard_output_path(args.output)
+    spec = load_json(args.input)
     model = lr.ModelRecord.from_dict(spec.get("model", {}))
     active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
@@ -405,7 +405,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     ref_raw = spec["reference"]
     ref_is_manifest = "inputs" in ref_raw
     ref_placement = _extract_placement(ref_raw)
-    workloads = _parse_search_workloads(spec.get("workloads", ()))
+    workloads = parse_search_workloads(spec.get("workloads", ()))
     for wl in workloads:
         if wl.trace_path is not None or wl.warmup_runs or wl.warmup_path is not None or wl.is_transition:
             raise ValueError(f"{wl.workload_id}: replay does not support trace_path, warmup_runs, warmup_path, or transitions")
@@ -555,7 +555,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         quarantined_workloads=quarantined,
         objective=spec.get("objective", "headroom_value"),
     )
-    _write_json(
+    write_json(
         args.output,
         {
             "floors": floors_out,
@@ -628,12 +628,12 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
             trial["eligible"] = False
             continue
         path = out / f"isolated-{len(selected)}.json"
-        _write_json(path, candidate)
+        write_json(path, candidate)
         trial["recipe"] = path.name
         if not selected and args.recipe_out:
-            _write_json(args.recipe_out, candidate)
+            write_json(args.recipe_out, candidate)
         selected.append(path.name)
-    _write_json(out / "search_report.json", {
+    write_json(out / "search_report.json", {
         "effect": args.isolate_effect, "shortlist": selected, "trials": trials,
         "timing_sweep_hex": args.baseline_hex,
         "requires_hardware": True, "stub_group_bytes": group_bytes,
@@ -653,11 +653,11 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if args.feedback_private and not (args.baseline_sweep and args.baseline_hex):
         raise ValueError("private feedback needs --baseline-sweep and --baseline-hex")
     out_dir: Path = args.output_dir
-    _guard_output_path(out_dir)
+    guard_output_path(out_dir)
     if args.recipe_out is not None:
-        _guard_output_path(args.recipe_out)
+        guard_output_path(args.recipe_out)
 
-    spec = _load_json(args.input)
+    spec = load_json(args.input)
     raw_budgets = dict(spec.get("budgets", {}))
     unknown = raw_budgets.keys() - {field.name for field in fields(ls.SearchBudgets)}
     if unknown:
@@ -694,7 +694,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             program, symbols, effects, alignments, incumbent_placement=incumbent
         )
 
-    workloads = _parse_search_workloads(spec.get("workloads", ()))
+    workloads = parse_search_workloads(spec.get("workloads", ()))
     model = lr.ModelRecord.from_dict(spec.get("model", {}))
     if args.max_candidates is not None:
         raw_budgets["max_candidates"] = args.max_candidates
@@ -741,10 +741,10 @@ def _cmd_search(args: argparse.Namespace) -> int:
                 minimum=args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0),
                 margin=args.minimum_margin_us or 0,
             )
-            _write_json(out_dir / "search_report.json", report)
+            write_json(out_dir / "search_report.json", report)
             if selected is None:
                 return 1
-            _write_json(args.recipe_out or out_dir / "measured.json", selected)
+            write_json(args.recipe_out or out_dir / "measured.json", selected)
             return 0
         measured_frames = None
         feedback, diagnostics = [], {}
@@ -783,7 +783,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         return _write_isolated_trials(args, spec, ref_state, incumbent, trials, diagnostics)
 
     log_path = args.candidate_log or out_dir / "candidates.jsonl"
-    _guard_output_path(log_path)
+    guard_output_path(log_path)
     result = ls.run_seeded_local_search(
         ref_state,
         workloads,
@@ -799,7 +799,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         incumbent_placement=incumbent,
         solver=args.solver,
         search_variant=args.search_variant,
-        elite_recipes=tuple(_load_json(path) for path in args.elite_recipe),
+        elite_recipes=tuple(load_json(path) for path in args.elite_recipe),
         candidate_log_path=log_path,
         coverage_revision=str(spec.get("coverage_revision", "")),
         minimum_margin_us=args.minimum_margin_us,
@@ -819,16 +819,16 @@ def _cmd_search(args: argparse.Namespace) -> int:
     )
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    _write_json(out_dir / "trial_record.json", result.trial_record.to_dict())
+    write_json(out_dir / "trial_record.json", result.trial_record.to_dict())
 
     shortlist_paths: list[str] = []
     for idx, cand in enumerate(result.shortlist):
         recipe_file = out_dir / f"shortlist_{idx + 1:02d}_{cand.candidate_id}.json"
-        _write_json(recipe_file, cand.resolved.recipe)
+        write_json(recipe_file, cand.resolved.recipe)
         shortlist_paths.append(recipe_file.name)
 
     if args.recipe_out is not None and result.shortlist:
-        _write_json(args.recipe_out, result.shortlist[0].resolved.recipe)
+        write_json(args.recipe_out, result.shortlist[0].resolved.recipe)
 
     summary = {
         "status": result.status,
@@ -852,23 +852,23 @@ def _cmd_search(args: argparse.Namespace) -> int:
         "frontier": result.trial_record.static_checks.get("frontier", {}),
         "candidate_log": result.trial_record.candidate_log,
     }
-    _write_json(out_dir / "search_report.json", summary)
+    write_json(out_dir / "search_report.json", summary)
     return 0
 
 
 def _cmd_schedule(args: argparse.Namespace) -> int:
-    _guard_output_path(args.output)
-    spec = _load_json(args.input)
-    policy = _parse_policy(spec["policy"])
+    guard_output_path(args.output)
+    spec = load_json(args.input)
+    policy = parse_policy(spec["policy"])
     audit_diff = spec.get("audit_diff")
     if audit_diff is None and "before_manifest" in spec and "after_manifest" in spec:
         before_m = (
-            _load_json(Path(spec["before_manifest"]))
+            load_json(Path(spec["before_manifest"]))
             if isinstance(spec["before_manifest"], str)
             else dict(spec["before_manifest"])
         )
         after_m = (
-            _load_json(Path(spec["after_manifest"]))
+            load_json(Path(spec["after_manifest"]))
             if isinstance(spec["after_manifest"], str)
             else dict(spec["after_manifest"])
         )
@@ -885,7 +885,7 @@ def _cmd_schedule(args: argparse.Namespace) -> int:
         stable_controls=tuple(spec.get("stable_controls", ())),
         control_name=str(spec.get("control_name", "reference")),
     )
-    _write_json(
+    write_json(
         args.output,
         {
             "policy_id": policy.policy_id,
@@ -916,9 +916,9 @@ def _cmd_schedule(args: argparse.Namespace) -> int:
 
 
 def _cmd_select(args: argparse.Namespace) -> int:
-    _guard_output_path(args.output)
-    spec = _load_json(args.input)
-    policy = _parse_policy(spec["policy"])
+    guard_output_path(args.output)
+    spec = load_json(args.input)
+    policy = parse_policy(spec["policy"])
     roster = tuple(spec["roster"])
     finalists = [
         lq.ShortlistFinalist(
@@ -947,7 +947,7 @@ def _cmd_select(args: argparse.Namespace) -> int:
     ledger = lq.CaptureLedger()
     ledger_path = Path(spec["ledger_out"]) if spec.get("ledger_out") else None
     if ledger_path is not None and ledger_path.is_file():
-        ledger.update_from_dict(_load_json(ledger_path))
+        ledger.update_from_dict(load_json(ledger_path))
 
     report = lq.evaluate_device_shortlist(
         policy,
@@ -964,9 +964,9 @@ def _cmd_select(args: argparse.Namespace) -> int:
     )
 
     if ledger_path is not None:
-        _write_json(ledger_path, ledger.to_dict())
+        write_json(ledger_path, ledger.to_dict())
 
-    _write_json(
+    write_json(
         args.output,
         {
             "policy_id": report.policy_id,
@@ -1001,9 +1001,9 @@ def _cmd_select(args: argparse.Namespace) -> int:
 
 
 def _cmd_compare(args: argparse.Namespace) -> int:
-    _guard_output_path(args.output)
-    spec = _load_json(args.input)
-    policy = _parse_policy(spec["policy"])
+    guard_output_path(args.output)
+    spec = load_json(args.input)
+    policy = parse_policy(spec["policy"])
     roster = tuple(spec["roster"])
     cand_runs = _parse_hardware_runs(spec.get("candidate_logs", ()), roster)
     ctrl_runs = {
@@ -1016,13 +1016,13 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         ctrl_runs,
         roster=roster,
     )
-    _write_json(args.output, _serialize_regression(report))
+    write_json(args.output, _serialize_regression(report))
     return 1 if (args.strict and not report.recommend) else 0
 
 
 def _cmd_recommend(args: argparse.Namespace) -> int:
-    _guard_output_path(args.output)
-    spec = _load_json(args.input)
+    guard_output_path(args.output)
+    spec = load_json(args.input)
     roster = tuple(spec["roster"])
 
     challenge: lq.FrozenChallenge | None = None
@@ -1042,12 +1042,12 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
     for log_p in spec.get("prior_capture_logs", ()):
         ledger.register_capture(Path(log_p))
     if spec.get("ledger_file"):
-        ledger.update_from_dict(_load_json(Path(spec["ledger_file"])))
+        ledger.update_from_dict(load_json(Path(spec["ledger_file"])))
 
     reg_report: lq.RegressionReport | None = None
     if spec.get("regression") is not None:
         reg_spec = spec["regression"]
-        policy = _parse_policy(reg_spec["policy"])
+        policy = parse_policy(reg_spec["policy"])
         cand_runs = _parse_hardware_runs(reg_spec.get("candidate_logs", ()), roster)
         ledger.check_fresh_acceptance_logs([run.log_path for run in cand_runs])
         ctrl_runs = {
@@ -1078,7 +1078,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         job_interrupted=bool(spec.get("job_interrupted", False)),
         job_reconciled=bool(spec.get("job_reconciled", True)),
     )
-    _write_json(
+    write_json(
         args.output,
         {
             "status": decision.status,
@@ -1098,8 +1098,8 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
 
 
 def _cmd_falsify(args: argparse.Namespace) -> int:
-    _guard_output_path(args.output)
-    spec = _load_json(args.input)
+    guard_output_path(args.output)
+    spec = load_json(args.input)
     cases: list[lm.FalsificationCase] = []
     for raw_case in spec.get("cases", ()):
         layouts = tuple(
@@ -1159,7 +1159,7 @@ def _cmd_falsify(args: argparse.Namespace) -> int:
         ),
         strategies=tuple(spec.get("strategies", lm.FALSIFICATION_STRATEGIES)),
     )
-    _write_json(
+    write_json(
         args.output,
         {
             "verdict": report.verdict,

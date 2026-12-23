@@ -858,7 +858,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         ledger.write_bytes(original)
         with patch.object(lc.os, "fsync", side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
-                fl_cli._write_json(ledger, {"log_sha256s": ["a", "b"]})
+                fl_cli.write_json(ledger, {"log_sha256s": ["a", "b"]})
         self.assertEqual(ledger.read_bytes(), original)
 
     def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
@@ -1083,7 +1083,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             next_build_us=35,
         )
         fresh_cand_log = self._write_log("fresh_cand.log", build_meta["hex_sha256"], 53_500, 51_800)
-        pol_obj = fl_cli._parse_policy(policy_dict)
+        pol_obj = fl_cli.parse_policy(policy_dict)
         rec_spec = self.root / "rec_spec.json"
         rec_out = self.root / "rec_out.json"
         rec_spec.write_text(

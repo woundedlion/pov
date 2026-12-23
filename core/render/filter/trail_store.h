@@ -12,7 +12,7 @@
 #include <span>
 #include "core/memory.h"
 
-namespace Filter::Detail {
+namespace Filter::detail {
 /**
  * @brief Arena-backed trail slots with a positive remaining lifetime.
  * @tparam Item Sample record with a ttl field.
@@ -101,4 +101,4 @@ HS_HOT_INLINE inline float trail_progress(float ttl, float lifetime) {
 template <typename T> HS_HOT_INLINE inline T trail_age(T ttl, T lifetime) {
   return std::max(T{0}, lifetime - ttl);
 }
-} // namespace Filter::Detail
+} // namespace Filter::detail

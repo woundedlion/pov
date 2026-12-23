@@ -82,7 +82,8 @@ HS_O3_BEGIN
 
 template <int W, int H>
 inline void Feedback<W, H>::flush(Canvas &cv, float alpha) {
-  if (disabled(cv))
+  split_hold.require_unheld();
+  if (clear_if_disabled(cv))
     return;
   ScratchScope scope(scratch_arena_a);
   FlushContext ctx = prepare_flush(cv, alpha, scope.get_arena());
@@ -91,8 +92,8 @@ inline void Feedback<W, H>::flush(Canvas &cv, float alpha) {
 
 HS_O3_END
 
-template <int W, int H> inline bool Feedback<W, H>::disabled(Canvas &cv) {
-  split_hold.require_unheld();
+template <int W, int H>
+inline bool Feedback<W, H>::clear_if_disabled(Canvas &cv) {
   if (enabled)
     return false;
   if (cv.keeps_stale_pixels())
@@ -103,7 +104,8 @@ template <int W, int H> inline bool Feedback<W, H>::disabled(Canvas &cv) {
 template <int W, int H>
 inline HS_FLASH_MEMBER void Feedback<W, H>::flush_split(Canvas &cv,
                                                         float alpha) {
-  if (disabled(cv))
+  split_hold.require_unheld();
+  if (clear_if_disabled(cv))
     return;
   const size_t mark = scratch_arena_a.get_offset();
   FlushContext &ctx = *scratch_arena_a.make<FlushContext>(

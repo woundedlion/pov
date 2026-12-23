@@ -755,7 +755,7 @@ class LayoutPipelineTests(unittest.TestCase):
         hooks, _ = self._build_hooks()
         cfg = self._full_config(self.tmp)
         build = hooks.build_and_audit_fn(cfg, self.tmp)
-        policy = lp.fl._parse_policy(self.policy_dict)
+        policy = lp.fl.parse_policy(self.policy_dict)
         runs = hooks.control_runs_fn(build, policy)["reference"]
         initial = lp._fixed_ledger(path, policy, runs)
         shifted = replace(policy, workloads=tuple(replace(w, slot_index=w.slot_index + 1) for w in policy.workloads))

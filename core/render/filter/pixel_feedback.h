@@ -191,7 +191,7 @@ private:
    * @param cv Target canvas.
    * @return Whether the filter is disabled.
    */
-  bool disabled(Canvas &cv);
+  bool clear_if_disabled(Canvas &cv);
 
   /**
    * @brief Composites a split frame short of the pixels whose sources lie

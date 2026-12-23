@@ -140,7 +140,7 @@ class FeedbackTests(unittest.TestCase):
     def test_cli_requires_verified_control_before_reading_feedback(self):
         base = ["search", "--input", "dummy", "--output-dir", "out"]
         parser = flash_layout.build_parser()
-        with patch.object(flash_layout, "_load_json") as read:
+        with patch.object(flash_layout, "load_json") as read:
             for flags in (["--hill-steps", "2"], ["--isolate-effect", "A", "--feedback-private", "d"]):
                 with self.assertRaises(ValueError):
                     flash_layout._cmd_search(parser.parse_args(base + flags))

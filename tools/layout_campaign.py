@@ -122,8 +122,8 @@ def load_reference(spec, tools, incumbent):
 def refine(spec, captures, directory, control_dirs=()):
     """Start from a measured whole layout only if it beat the previous control."""
     base = spec["manifest"]
-    image = flash._load_json(directory / "manifest.json")
-    recipe = flash._load_json(directory / "recipe.json")
+    image = flash.load_json(directory / "manifest.json")
+    recipe = flash.load_json(directory / "recipe.json")
     if image["playlist"] != base["playlist"] or image["gates"] != base["gates"]:
         raise ValueError("different gate or playlist configuration")
     placement = flash.incumbent_placement(image)
@@ -153,9 +153,9 @@ def refine(spec, captures, directory, control_dirs=()):
 
 def run(args):
     started = time.monotonic()
-    out = flash._guard_output_path(args.output_dir)
+    out = flash.guard_output_path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
-    spec = flash._load_json(args.input)
+    spec = flash.load_json(args.input)
     tools = hl.Toolchain.beside(spec["compiler"])
     if (args.limit or args.combine) and any((out / p).exists() for p in ("portfolio.json", "composition.json", "combined.json")):
         raise ValueError("use a fresh output directory to preserve prior portfolios")
@@ -171,8 +171,8 @@ def run(args):
     incumbent = flash.incumbent_placement(spec["manifest"])
     controls = reference_slots(captures, baseline, incumbent, spec["manifest"]["playlist"],
                               args.control_dir, refining=bool(args.refine))
-    source = flash._load_json(args.traces)["workloads"] if args.traces else spec["workloads"]
-    workloads = flash._parse_search_workloads(source)
+    source = flash.load_json(args.traces)["workloads"] if args.traces else spec["workloads"]
+    workloads = flash.parse_search_workloads(source)
     if any(w.warmup_lines or w.warmup_runs or w.warmup_path or w.is_transition for w in workloads):
         raise ValueError("campaign needs standalone cold traces")
     evidence, users = neighborhood.private_evidence(workloads, args.trace_cache or out / "compact")
@@ -180,11 +180,11 @@ def run(args):
     if set(metas) != set(controls) or len(metas) != len(workloads):
         raise ValueError("expected one trace per control effect")
     missing = trace_queue(captures, metas, args.within_us)
-    flash._write_json(out / "trace_queue.json", missing)
+    flash.write_json(out / "trace_queue.json", missing)
     current = trace_queue(controls.values(), metas)
     program = None
     if args.trace_elf:
-        program = replay.BranchProgram.load(args.trace_elf, flash._load_json(args.trace_manifest), tools)
+        program = replay.BranchProgram.load(args.trace_elf, flash.load_json(args.trace_manifest), tools)
     model = flash.lr.ModelRecord.from_dict(spec["model"])
     fetch_stalls = args.fetch_stalls
     cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers,
@@ -193,18 +193,18 @@ def run(args):
     if args.spacing_study:
         import layout_spacing
 
-        protocol = flash._load_json(args.spacing_study)
+        protocol = flash.load_json(args.spacing_study)
         study = layout_spacing.study(rows, captures, controls, metas, protocol)
-        flash._write_json(out / "spacing.json", dict(baseline_hex=baseline, **study))
+        flash.write_json(out / "spacing.json", dict(baseline_hex=baseline, **study))
     risk = peaks.estimate(captures, controls, metas, args.audit_hex or ())
-    flash._write_json(out / "peak_risk.json", risk)
+    flash.write_json(out / "peak_risk.json", risk)
     validation = learning.evaluate(rows, args.seed, args.batch)
     if args.active or args.audit_hex or fetch_stalls:
         ranking = rank.evaluate(rows, seed=args.seed, budget=args.batch, holdout=args.audit_hex or ())
         if fetch_stalls:
             ranking["prefetch_bytes"] = cache.fetch_config.prefetch_bytes
         ranking["coverage"] = active.coverage(rows, captures, incumbent)
-        flash._write_json(out / "ranking.json", ranking)
+        flash.write_json(out / "ranking.json", ranking)
     report = dict(baseline_hex=baseline, measured_seed_score_gain=score, compatibility=group, slots=len(captures), frames=sum(
         len(r["frames"]) for r in captures), trace_windows=sum(len(m.windows) for m in metas.values()),
         missing_control=current, missing_observed=missing, feature_version=cache.version, rows=len(rows),
@@ -214,30 +214,30 @@ def run(args):
     if fetch_stalls:
         report["experimental_fetch_stalls"] = True
         report["prefetch_bytes"] = cache.fetch_config.prefetch_bytes
-    flash._write_json(out / "validation.json", report)
+    flash.write_json(out / "validation.json", report)
     print(f'{len(rows)} measured comparisons, {len(current)} missing control effects', flush=True)
     if args.audit_hex or args.limit or args.combine:
         import layout_portfolio
 
     if args.audit_hex:
         audits = [layout_portfolio.audit_capture(h, captures, controls, users, metas, cache) for h in args.audit_hex]
-        pairs = flash._load_json(args.repeat_pairs) if args.repeat_pairs else {}
+        pairs = flash.load_json(args.repeat_pairs) if args.repeat_pairs else {}
         if not isinstance(pairs, dict) or pairs.keys() - set(args.audit_hex):
             raise ValueError("expected repeat pairs keyed by audited image")
         repeats = [peaks.repeat_plan(captures, controls, h, forecasts=risk["forecasts"],
                                      pairs=pairs.get(h, ()), min_pairs=args.min_pairs) for h in args.audit_hex]
-        flash._write_json(out / "repeats.json", repeats)
+        flash.write_json(out / "repeats.json", repeats)
         batch = learning.evaluate_batch(rows, args.audit_hex)
-        flash._write_json(out / "audits.json", dict(baseline_hex=baseline, audits=audits, held_out=batch))
+        flash.write_json(out / "audits.json", dict(baseline_hex=baseline, audits=audits, held_out=batch))
     if args.limit or args.combine:
         ref = load_reference(spec, tools, incumbent)
     if args.combine:
         recipe, comparison = layout_portfolio.compose_measured(
             args.combine, ref, spec, captures, controls, users, metas, cache, best_per_effect=args.best_per_effect)
-        flash._write_json(out / "composition.json", comparison)
+        flash.write_json(out / "composition.json", comparison)
         if recipe is None:
             raise ValueError("combined trial failed replay, see composition.json")
-        flash._write_json(out / "combined.json", recipe)
+        flash.write_json(out / "combined.json", recipe)
     if args.limit:
         result = layout_portfolio.run(args, ref, spec, controls, metas, users, cache, rows, validation,
                                       captures=captures)
@@ -246,14 +246,14 @@ def run(args):
         result["search_seconds"] = time.monotonic() - started - report["validation_seconds"]
         if args.active:
             plan = active.plan(result, controls, args.seed)
-            flash._write_json(out / "hardware.json", plan)
+            flash.write_json(out / "hardware.json", plan)
             if args.spacing_study:
                 forecasts = layout_spacing.forecasts(result["experiments"], controls, metas,
                                                      study["records"]["discovery"])
-                flash._write_json(out / "spacing_forecasts.json",
+                flash.write_json(out / "spacing_forecasts.json",
                                   dict(baseline_hex=baseline, schedule_sha256=plan["schedule_sha256"],
                                        diagnostic_only=True, discovery=protocol["discovery"], forecasts=forecasts))
-        flash._write_json(out / "portfolio.json", result)
+        flash.write_json(out / "portfolio.json", result)
 
 
 def main():

@@ -129,8 +129,8 @@ class CampaignTests(unittest.TestCase):
                 dict(self.after, log_path="other/a.log", frames={100: 59000})]
         with TemporaryDirectory() as folder:
             directory = Path(folder)
-            campaign.flash._write_json(directory / "manifest.json", image)
-            campaign.flash._write_json(directory / "recipe.json", recipe)
+            campaign.flash.write_json(directory / "manifest.json", image)
+            campaign.flash.write_json(directory / "recipe.json", recipe)
             with self.assertRaisesRegex(ValueError, "ambiguous control"):
                 campaign.refine(spec, rows, directory)
             with self.assertRaisesRegex(ValueError, "ambiguous control"):
@@ -315,7 +315,7 @@ class CampaignTests(unittest.TestCase):
             (root / "firmware.hex").write_bytes(b"candidate")
             digest = hashlib.sha256(b"candidate").hexdigest()
             measured = dict(self.after, hex=digest)
-            with patch.object(portfolio.flash, "_load_json",
+            with patch.object(portfolio.flash, "load_json",
                               side_effect=lambda p: image if p.name == "manifest.json"
                               else dict(placement_sha256="good")), \
                  patch.object(portfolio.audit, "placement_digest", return_value="good"), \

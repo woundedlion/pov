@@ -396,7 +396,7 @@ def _round(ref, recipe, resolved, incumbent, controls, metas, users, cache, pred
     known = {(r["effect"], r["placement"]) for r in rows if r["target"]}
     history = []
     for path in args.history:
-        previous = flash._load_json(path)
+        previous = flash.load_json(path)
         if previous["baseline_hex"] != next(iter(controls.values()))["hex"]:
             raise ValueError("prior portfolio has a different baseline")
         history.extend(previous["shortlist"])
@@ -490,8 +490,8 @@ def _component(directory, captures, incumbent, controls, users, *, require_gain=
     slots = [r for r in captures if r["hex"] == digest]
     if not slots:
         raise ValueError(f"{directory}: missing verified compatible timings")
-    recipe = flash._load_json(directory / "recipe.json")
-    image = flash._load_json(directory / "manifest.json")
+    recipe = flash.load_json(directory / "recipe.json")
+    image = flash.load_json(directory / "manifest.json")
     placement = slots[0]["placement"]
     if (recipe.get("placement_sha256") != audit.placement_digest(image)
             or flash.incumbent_placement(image) != placement
@@ -685,14 +685,14 @@ def run(args, ref, spec, controls, metas, users, cache, rows, validation, *, cap
     for i, p in enumerate(selected):
         checked = _checked_recipe(ref, spec, incumbent, p, resolved)
         p["path"] = f"trial-{i}.json"
-        flash._write_json(args.output_dir / p["path"], checked)
+        flash.write_json(args.output_dir / p["path"], checked)
 
     for i, p in enumerate(challengers):
         p["path"] = f"experiment-{i}.json"
         p["serial"] = controls[p["effect"]]["serial"]
         p["port"] = controls[p["effect"]]["port"]
         checked = _checked_recipe(ref, spec, incumbent, p, resolved)
-        flash._write_json(args.output_dir / p["path"], checked)
+        flash.write_json(args.output_dir / p["path"], checked)
 
     def summary(p):
         return {k: v for k, v in p.items() if k != "recipe"}

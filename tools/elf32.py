@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 
 SHT_PROGBITS = 1
+SHT_NOBITS = 8
 
 _ELF_MAGIC = b"\x7fELF"
 _ELFCLASS32 = 1

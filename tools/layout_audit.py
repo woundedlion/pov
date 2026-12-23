@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from elf32 import read_sections
+from elf32 import SHT_NOBITS, read_sections
 import hot_layout as hl
 
 
@@ -41,9 +41,9 @@ def manifest(program, hot, symbols, elf, playlist):
     sections = read_sections(blob)
     for s in sections:
         if s.name.startswith((".text.", ".data", ".bss", ".ARM.exidx")):
-            if s.kind != 8 and s.offset + s.size > len(blob):
+            if s.kind != SHT_NOBITS and s.offset + s.size > len(blob):
                 raise hl.LayoutError(f"truncated {s.name}")
-            data = blob[s.offset:s.offset + s.size] if s.kind != 8 else b""
+            data = blob[s.offset:s.offset + s.size] if s.kind != SHT_NOBITS else b""
             regions[s.name] = [s.address, s.size, hashlib.sha256(data).hexdigest()]
     owners = defaultdict(set)
     callers = defaultdict(set)
