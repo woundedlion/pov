@@ -14,7 +14,7 @@ import pcb_model
 import pcb_pack
 import sexp
 from kicad_env import footprints_by_ref, read
-from kicad_common import F
+from kicad_common import F, rotate_point
 from committed_boards import committed_board
 
 
@@ -228,7 +228,7 @@ class MountingKeepoutTests(unittest.TestCase):
 
     BOXES = {
         "J1": (-1.8, -3.0, 1.8, 3.0),
-        "J2": (-1.8, -4.3, 1.8, 4.3),
+        "J2": (-1.8, -1.8, 1.8, 6.8),
         "J3A": (-1.8, -4.3, 1.8, 4.3),
         "J3B": (-1.8, -4.3, 1.8, 4.3),
         "U_MCU": (-24.2, -9.5, 24.2, 9.5),
@@ -240,6 +240,13 @@ class MountingKeepoutTests(unittest.TestCase):
         place, length = pcb.pack(dict(self.BOXES), pcb.PCB_W)
         self.assertEqual(sorted(place), sorted(self.BOXES))
         self.assertEqual(pcb.keepout_clashes(place, self.BOXES, length), [])
+
+    def test_packed_terminal_wire_entries_face_outward(self):
+        place, _ = pcb.pack(self.BOXES, pcb.PCB_W)
+        for ref in pcb_model.HUB_CONNS + pcb_model.FAR_CONNS:
+            with self.subTest(ref=ref):
+                entry_x, _ = rotate_point((-1, 0), place[ref][2])
+                self.assertAlmostEqual(entry_x, 1 if ref in pcb_model.FAR_CONNS else -1)
 
     def test_far_column_has_one_gap_after_the_interior(self):
         gap = 1.2

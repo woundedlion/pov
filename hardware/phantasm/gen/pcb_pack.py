@@ -91,14 +91,14 @@ def _column_height(refs, bxs, gap):
     return sum(heights) + gap * max(0, len(heights) - 1)
 
 
-def _stack(refs, bxs, x0, edge, gap, place, y0=0.0):
-    """Place `refs` as a column stacked along Y from y0 at left edge x0 (rot 0).
+def _stack(refs, bxs, x0, edge, gap, place, y0=0.0, rot=0):
+    """Place `refs` as a column stacked along Y from y0 at left edge x0.
     Return the right edge of the column."""
     y = y0
     w = 0.0
     for ref in refs:
-        rb = rotate_box(bxs[ref], 0)
-        place[ref] = (round(edge + x0 - rb[0], 3), round(edge + y - rb[1], 3), 0)
+        rb = rotate_box(bxs[ref], rot)
+        place[ref] = (round(edge + x0 - rb[0], 3), round(edge + y - rb[1], 3), rot)
         y += (rb[3] - rb[1]) + gap
         w = max(w, rb[2] - rb[0])
     return x0 + w
@@ -214,7 +214,7 @@ def pack(bxs, width, edge=1.0, gap=1.2):
         fgap = gap
         if len(far) > 1:
             fgap = max(0.6, min(gap, (usable - sumh) / (len(far) - 1)))
-        right = _stack(far, bxs, right, edge, fgap, place)
+        right = _stack(far, bxs, right, edge, fgap, place, rot=180)
 
     # length: enough tail for the far-end screw heads to clear every part
     extent = max((x + rotate_box(bxs[ref], rot)[2] for ref, (x, _, rot) in place.items()),
