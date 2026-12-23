@@ -2032,7 +2032,7 @@ def evaluate_device_shortlist(
             )
         if sub_report.order_violations:
             return sub_report, f"{workload_id} failed alternating AB/BA repeat order"
-        if workload_id in policy.target_min_gains_us and sub_report.unmet_target_gains:
+        if any(pair not in sub_report.incomplete_pairs for pair in sub_report.unmet_target_gains):
             return sub_report, (
                 f"target {workload_id} failed minimum gain "
                 f"({policy.target_min_gains_us[workload_id]} us)"

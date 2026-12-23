@@ -1360,6 +1360,30 @@ class DeviceShortlistSelectionTests(unittest.TestCase):
         self.assertEqual(result.winner_min_headroom_us, 3_200)
         self.assertFalse(result.retain_incumbent)
 
+    def test_shortlist_requires_paired_evidence_to_fail_a_target_gain(self) -> None:
+        finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight",))
+        candidate = make_run(
+            [make_slot("ForkFest", 0, "boot", end_frame=967, default_us=57_900)],
+            hex_char="a", board_serial="BOARD-2",
+        )
+
+        def screen():
+            result = lq.evaluate_device_shortlist(
+                self.policy, [finalist], control_runs=self.controls, capture_ledger=lq.CaptureLedger(),
+                candidate_runs_by_workload={("a", "w_tight"): [candidate]},
+            )
+            return result.trials_by_id["a"]
+
+        held = screen()
+        self.assertEqual(held.status, "held_pending_measurement")
+        self.assertEqual(held.missing_workloads, ("w_tight",))
+        self.assertIsNone(held.drop_reason)
+
+        self.controls["reference"] = [replace(self.controls["reference"][0], board_serial="BOARD-2")]
+        dropped = screen()
+        self.assertEqual(dropped.status, "dropped")
+        self.assertIn("failed minimum gain", dropped.drop_reason)
+
     def test_selection_disjointness_margin_and_prediction_falsification(self):
         finalist = lq.ShortlistFinalist("a", "a" * 64, ("w_tight", "w_mid"), {"w_mid": 6_000})
         captures = {
