@@ -605,7 +605,7 @@ A selectable Platonic, Archimedean, or Catalan wireframe rendered with `Plot::Me
 
 ### MindSplatter
 
-Particles spray from emitters at the vertices of a selectable Platonic solid and fall toward attractor wells at the vertices of its dual. Each emitter sweeps its own tangent-plane emission angle. The tetrahedron is self-dual, while the cube pairs with the octahedron and the dodecahedron with the icosahedron. Event-horizon kernels remove particles around each attractor. A random walk tumbles the view and periodic Möbius warps distort the field. Presets can change the base mesh, particle motion, and warp controls.
+Particles spray from emitters at the vertices of a selectable Platonic solid and fall toward attractor wells at the vertices of its dual. Each emitter sweeps its own tangent-plane emission angle. The tetrahedron is self-dual, while the cube pairs with the octahedron and the dodecahedron with the icosahedron. Trails fade out inside each attractor's event horizon; particles are removed separately, within a much smaller kill radius. A random walk tumbles the view and periodic Möbius warps distort the field. Presets can change the base mesh, particle motion, and warp controls.
 
 **Parameters**: Base Mesh, Friction, Well Str, Init Spd, Ang Spd, Warp, Particles
 
