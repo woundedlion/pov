@@ -1739,16 +1739,23 @@ struct FaceWeave {
 
   /** @param q Point in polygon face coordinates.
    * @param sides Number of polygon sides.
-   * @param index Center curve.
-   * @return Smooth 3D height of the center ring in [-1, 1]. */
-  HS_HOT_INLINE float sample_ring_z(FacePoint2D q, int sides,
-                                    int index = 0) const {
+   * @return Angular fraction within one center-ring sector. */
+  HS_HOT_INLINE static float ring_sector_fraction(FacePoint2D q, int sides) {
     float ang = atan2f(q.y, q.x);
     if (ang < 0.0f)
       ang += math::TWO_PI_F;
     const float frac =
         ang * (static_cast<float>(sides) * (1.0f / math::TWO_PI_F));
-    return sample_center_z(frac - floorf(frac), index);
+    return frac - floorf(frac);
+  }
+
+  /** @param q Point in polygon face coordinates.
+   * @param sides Number of polygon sides.
+   * @param index Center curve.
+   * @return Smooth 3D height of the center ring in [-1, 1]. */
+  HS_HOT_INLINE float sample_ring_z(FacePoint2D q, int sides,
+                                    int index = 0) const {
+    return sample_center_z(ring_sector_fraction(q, sides), index);
   }
 
   /** @param u Angular position within the sector.
@@ -1921,8 +1928,7 @@ struct FaceWeave {
         has_ring ? scratch_arena_b.allocate_n<RingHit>(MAX_KNOTS) : nullptr;
     size_t counts[2]{};
     const size_t capacity = has_ring ? MAX_KNOTS / center_count() : 0;
-    const float sector_scale =
-        static_cast<float>(shape.sides) * (1.0f / math::TWO_PI_F);
+    const int sides = shape.sides;
 
     for (int band = 0; band < shape.bands; ++band) {
       size_t kcount = 0;
@@ -1935,11 +1941,7 @@ struct FaceWeave {
         HS_CHECK(kcount + 1 < MAX_KNOTS, "sphere knotwork: knot overflow");
         knots[kcount++] = {t, tz};
         if (has_ring && other >= RING_OTHER) {
-          float ang = atan2f(cy, cx);
-          if (ang < 0.0f)
-            ang += math::TWO_PI_F;
-          const float frac = ang * sector_scale;
-          const float u = frac - floorf(frac);
+          const float u = ring_sector_fraction({cx, cy}, sides);
           const int c = other - RING_OTHER;
           // no death case: supported ring layouts fit each crossing partition.
           HS_CHECK(counts[c] < capacity, "sphere knotwork: ring hit overflow");
