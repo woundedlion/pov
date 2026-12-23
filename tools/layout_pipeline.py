@@ -1414,7 +1414,6 @@ def _build_default_policy(
 ) -> lq.EvaluationPolicy:
     protected: list[lq.ProtectedWorkload] = []
     allowances: dict[tuple[str, str], int] = {}
-    targets: dict[str, int] = {}
     roster_index = {eff: idx for idx, eff in enumerate(roster)}
 
     for wl in workloads:
@@ -1430,20 +1429,12 @@ def _build_default_policy(
         allowances[(wl.workload_id, "*")] = lm.default_allowance_us(
             wl.anchor_peak_us, objective=config.objective
         )
-    # Target the workloads with the least headroom.
-    ranked_targets = sorted(
-        workloads,
-        key=lambda w: float(w.anchor_peak_us or 0.0),
-        reverse=True,
-    )
-    for wl in ranked_targets[: min(3, len(ranked_targets))]:
-        targets[wl.workload_id] = max(1, int(round(config.min_gain_us)))
 
     return lq.EvaluationPolicy(
         policy_id="phantasm-default-policy",
         workloads=tuple(protected),
         allowances_us=allowances,
-        target_min_gains_us=targets,
+        target_min_gains_us={},
         repeat_count=1,
         require_placement_reference=True,
     )

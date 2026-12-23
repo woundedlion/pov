@@ -610,6 +610,7 @@ class LayoutPipelineTests(unittest.TestCase):
         workloads = [ls.SearchWorkload(str(i), f"effect{i}", anchor_peak_us=58_000 - 100 * i)
                      for i in range(5)]
         policy = lp._build_default_policy(cfg, tuple(w.effect for w in workloads), workloads)
+        self.assertFalse(policy.target_min_gains_us)
         protected, _ = lp._protected_search_inputs(cfg, policy, workloads, None, ["0", "1", "2"])
         self.assertEqual(dict(protected.target_min_gains_us), {"3": 250, "4": 250})
 
