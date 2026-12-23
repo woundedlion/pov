@@ -438,7 +438,6 @@ private:
     Spacetime::PathBound bound; ///< Warp and rotation derivative bounds.
     float shift;                ///< Warp translation distance.
     float reach;                ///< Maximum endpoint translation magnitude.
-    float turn;                 ///< Frame orientation angle, radians.
     float motion;               ///< Warp and rotation displacement bound.
     float phase_delta;          ///< Wrapped palette phase advance.
   };
@@ -491,14 +490,12 @@ private:
           (last - first) * (axis == 0 ? CONFORMAL_LOG_RANGE : math::PI_F);
       const auto source_path = Spacetime::PathBound::warped_great_circle(
           source_rate, grid.shift, grid.reach);
-      const float rate = grid.turn +
-                         fabsf(source_rate) * (2.0f + grid.reach * grid.reach) +
-                         2.0f * grid.shift;
-      const Spacetime::PathBound curve_bound{
-          grid.bound.second + 2.0f * source_path.second,
-          grid.bound.third + 4.0f * source_path.third + rate * rate * rate};
       const float curve_displacement =
           grid.motion + fabsf(source_rate) * (2.0f + grid.reach * grid.reach);
+      const Spacetime::PathBound curve_bound{
+          grid.bound.second + 2.0f * source_path.second,
+          grid.bound.third + 4.0f * source_path.third +
+              curve_displacement * curve_displacement * curve_displacement};
       auto ring_basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
       if (axis == 0 && CONFORMAL_LOG_MIN + last * CONFORMAL_LOG_RANGE < 0.0f)
         ring_basis.u = -ring_basis.u;
@@ -599,7 +596,6 @@ private:
     const GridMotion grid{.bound = bound,
                           .shift = shift,
                           .reach = reach,
-                          .turn = turn,
                           .motion = motion,
                           .phase_delta =
                               std::remainder(end.phase - start.phase, 1.0f)};
