@@ -1345,6 +1345,18 @@ def _load_workloads_from_path(traces_path: Path) -> list[ls.SearchWorkload]:
     return []
 
 
+def _require_trace_image(workloads: Sequence[ls.SearchWorkload], elf_sha256: str) -> None:
+    """Reject supplied traces that were not recorded from the ELF being optimized."""
+    for wl in workloads:
+        images = [] if wl.trace is None else [wl.trace.diagnostic_image_sha256]
+        images.extend(at.trace_image(path) for path in (wl.trace_path, wl.warmup_path) if path is not None)
+        for image in images:
+            if image != elf_sha256:
+                raise ValueError(
+                    f"{wl.workload_id}: trace image {image[:12]} does not match firmware.elf {elf_sha256[:12]}"
+                )
+
+
 def _is_valid_ordered_workload(
     wl: ls.SearchWorkload,
     compact_cache_dir: Path,
@@ -3122,6 +3134,7 @@ def _run_pipeline_pass(
     supplied_workloads = active_hooks.workloads_override
     if supplied_workloads is None and config.traces_path is not None:
         supplied_workloads = _load_workloads_from_path(config.traces_path)
+        _require_trace_image(supplied_workloads, build_audit.image_record.elf_sha256)
     stage_inputs_unchanged(
         "traces_and_floors",
         lc.digest(

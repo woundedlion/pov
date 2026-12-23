@@ -447,7 +447,35 @@ class LayoutPipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, "missing indexed trace"):
             lp._load_workloads_from_path(traces)
 
+    def _stamp_traces(self, elf_sha256: str) -> None:
+        self.workloads = [
+            replace(wl, trace=replace(wl.trace, diagnostic_image_sha256=elf_sha256)) for wl in self.workloads
+        ]
+
+    def test_supplied_traces_must_match_the_linked_image(self) -> None:
+        elf = self.ref_image.elf_sha256
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        trace_path, warmup, index = (self.tmp / name for name in ("fork.json", "warmup.json", "index.json"))
+        entry = {"effect": "ForkFest", "workload_id": "w_fork", "trace_path": str(trace_path),
+                 "warmup_path": str(warmup), "warmup_frame": 2}
+        index.write_text(json.dumps({"workloads": [entry]}), encoding="utf-8")
+        trace = self.workloads[0].trace
+        cases = {"inline": (trace_path, "a" * 64, elf), "indexed": (index, "a" * 64, elf),
+                 "warmup": (index, elf, "a" * 64), "matching": (index, elf, elf)}
+        for name, (path, image, warmup_image) in cases.items():
+            with self.subTest(name):
+                at.write_trace_json(trace_path, replace(trace, diagnostic_image_sha256=image).to_dict())
+                at.write_trace_json(warmup, replace(trace, diagnostic_image_sha256=warmup_image).to_dict())
+                cfg = self._full_config(self.tmp / "opt" / name, dry_run=True, traces_path=path, policy_path=None,
+                                        seeds=(1,), max_candidates=12)
+                if name == "matching":
+                    lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+                    continue
+                with self.assertRaisesRegex(ValueError, "w_fork: trace image"):
+                    lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+
     def test_stage3_recomputes_floors_when_indexed_files_change(self) -> None:
+        self._stamp_traces(self.ref_image.elf_sha256)
         index = self.tmp / "traces_index.json"
         warmup = self.tmp / "warmup.json"
         entries = []
