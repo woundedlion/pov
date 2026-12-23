@@ -1869,7 +1869,24 @@ def _advance_coverage(
     winner = lc.digest(recipes[0]) if entries else "reference"
     base = {wl.workload_id: float(wl.anchor_peak_us or 0) for wl in workloads}
     top = peaks[entries[0]["candidate_id"]] if entries else base
-    requests, missing = cov.plan(contexts, workloads, peaks, config.coverage_error_us, config.objective)
+    rejected = {(r["workload_id"], r["frame"]) for r in state["requests"] if r["status"] == "rejected"}
+
+    def plan(trial_peaks: Mapping[str, Mapping[str, float]]) -> tuple[dict[str, dict[int, str]], list[str]]:
+        """Plan the frames that have not failed certification."""
+        planned, missing = cov.plan(
+            contexts, workloads, trial_peaks, config.coverage_error_us, config.objective,
+        )
+        requests = {}
+        for wid, wanted in planned.items():
+            kept = {frame: reason for frame, reason in wanted.items() if (wid, frame) not in rejected}
+            if kept:
+                requests[wid] = kept
+        # Tracing is deterministic, so a rejected frame would fail again.
+        if planned and not requests:
+            missing = sorted({*missing, *planned})
+        return requests, missing
+
+    requests, missing = plan(peaks)
     if not requests and not missing:
         placements = {"reference": fl.incumbent_placement(build.manifest)}
         for entry in entries:
@@ -1877,10 +1894,7 @@ def _advance_coverage(
                 sel: tuple(span) for sel, span in entry["predicted_placement"].items()
             }
         verified = cov.replay_peaks(workloads, contexts, placements, model)
-        requests, missing = cov.plan(
-            contexts, workloads, {**peaks, **{f"replay:{k}": v for k, v in verified.items()}},
-            config.coverage_error_us, config.objective,
-        )
+        requests, missing = plan({**peaks, **{f"replay:{k}": v for k, v in verified.items()}})
         violations = []
         for key, measured in verified.items():
             if key == "reference":

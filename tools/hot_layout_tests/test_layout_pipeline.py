@@ -1125,7 +1125,7 @@ class LayoutPipelineTests(unittest.TestCase):
         entries = [{"candidate_id": "trial", "peaks": peaks, "recipe_path": self.policy_path,
                     "predicted_placement": {}}]
         for reference in (workload.anchor_peak_us, lm.QUALIFICATION_LIMIT_US):
-            state = {"contexts": {}, "revision": "r", "status": "new", "rounds": 0}
+            state = {"contexts": {}, "requests": [], "revision": "r", "status": "new", "rounds": 0}
             trial = replace(workload, control_peaks_us={"reference": reference}, allowances_us=10_000)
             with (
                 mock.patch.object(cov, "plan", return_value=({}, [])),
@@ -1182,11 +1182,17 @@ class LayoutPipelineTests(unittest.TestCase):
             return replace(result, diagnostic_image_sha256="a" * 64) if 2 not in frames else result
 
         hooks.trace_effect_fn = invalid
-        outcome = lp.run_pipeline(replace(cfg, coverage_rounds=1), hooks=hooks, stream=io.StringIO())
-        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
-        self.assertEqual(outcome.status, "blocked")
-        self.assertTrue(all(r["status"] == "rejected" for r in state["requests"]))
-        self.assertEqual(cov.untraced_peak(state["contexts"]["w_fork"]), 55900)
+        for rounds in (1, 4):
+            with self.subTest(rounds=rounds):
+                run = replace(cfg, coverage_rounds=rounds, state_dir=self.tmp / "opt" / f"rejected{rounds}")
+                outcome = lp.run_pipeline(run, hooks=hooks, stream=io.StringIO())
+                state = json.loads((run.state_dir / "coverage.json").read_text(encoding="utf-8"))
+                self.assertEqual(outcome.status, "blocked")
+                self.assertTrue(all(r["status"] == "rejected" for r in state["requests"]))
+                frames = [(r["workload_id"], r["frame"]) for r in state["requests"]]
+                self.assertCountEqual(frames, set(frames))
+                self.assertIn("w_fork", state["missing"])
+                self.assertEqual(cov.untraced_peak(state["contexts"]["w_fork"]), 55900)
 
     def test_adaptive_binding_peak_requests_original_neighbors_before_contender_neighbors(self):
         times = {"99": 51000, "100": 56000, "101": 52500, "109": 54000,
