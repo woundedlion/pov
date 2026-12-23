@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1488,6 +1489,40 @@ class LayoutPipelineTests(unittest.TestCase):
                 self.assertLessEqual({run.port for run in runs}, {"COM3", "COM4"})
                 with self.assertRaisesRegex(RuntimeError, "fresh sweep"):
                     lp._default_baseline_runs(build, root, ("COM5", "COM6"), roster, profile_path=source)
+
+    def test_unusable_profile_is_explained_before_a_fresh_baseline_sweep(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "profile")
+        build = self._build_hooks()[0].build_and_audit_fn(cfg, cfg.state_dir)
+        sweep = self.tmp / "sweep"
+        self._baseline_sweep(sweep)
+        partial = self.tmp / "partial"
+        partial.mkdir()
+        shutil.copy(sweep / "full-sweep-COM3.log", partial)
+        log = self._baseline_log(self.tmp / "profile.log")
+        corrupt = self.tmp / "corrupt.log"
+        corrupt.write_bytes(b"\xff")
+        table = self.tmp / "peaks.csv"
+        table.write_text("Effect,Peak frame\nForkFest,2\n", encoding="utf-8")
+        other = replace(build, image_record=replace(self.ref_image, hex_sha256="f" * 64))
+        for audit, ports, profile, reason in (
+            (build, cfg.ports, corrupt, "can't decode"),
+            (build, cfg.ports, partial, "incomplete roster"),
+            (other, cfg.ports, log, "wrong HEX digest"),
+            (other, cfg.ports, sweep, "full-sweep-COM4.log: wrong HEX digest"),
+            (build, ("COM5", "COM6"), sweep, "other ports than COM5 COM6"),
+            (build, cfg.ports, table, None),
+        ):
+            errors = io.StringIO()
+            with (self.subTest(profile=profile.name, reason=reason), mock.patch.object(sys, "stderr", errors),
+                  mock.patch.object(qp, "run_pair", side_effect=RuntimeError("fresh sweep"))):
+                with self.assertRaisesRegex(RuntimeError, "fresh sweep"):
+                    lp._default_baseline_runs(audit, cfg.state_dir / "cache", ports,
+                                              self.ref_image.playlist, profile_path=profile)
+                if reason is None:
+                    self.assertEqual(errors.getvalue(), "")
+                else:
+                    self.assertIn(reason, errors.getvalue())
+                    self.assertIn(str(profile), errors.getvalue())
 
     def test_capture_reuse_requires_matching_controls_and_age(self) -> None:
         state_dir = self.tmp / "opt" / "capture_reuse"

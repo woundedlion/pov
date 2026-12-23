@@ -754,7 +754,9 @@ def _find_matching_sweep_logs(
     *,
     max_age_s: float | None = None,
     strict: bool = False,
+    rejected: list[str] | None = None,
 ) -> list[lq.HardwareRun]:
+    """Parse the sweep logs of one image, appending the reason for each skipped log to `rejected`."""
     if not directory.is_dir():
         return []
     runs: list[lq.HardwareRun] = []
@@ -766,14 +768,18 @@ def _find_matching_sweep_logs(
             continue
         try:
             run = lq.parse_hardware_capture(log_path, roster, run_order=len(runs) + 1)
-        except Exception as exc:
+        except (OSError, ValueError) as exc:
             if strict:
                 raise RuntimeError(f"invalid sweep {log_path}: {exc}") from exc
+            if rejected is not None:
+                rejected.append(f"{log_path.name}: {exc}")
             continue
         if run.hex_sha256 == expected_hex_sha256:
             runs.append(run)
         elif strict:
             raise RuntimeError(f"sweep {log_path} has the wrong HEX digest")
+        elif rejected is not None:
+            rejected.append(f"{log_path.name}: wrong HEX digest")
     return runs
 
 
@@ -819,6 +825,40 @@ def _on_ports(runs: Sequence[lq.HardwareRun], ports: Sequence[str]) -> bool:
     return all(run.port is None or qp.normalize_port(run.port) in attached for run in runs)
 
 
+def _profile_baseline_runs(
+    profile_path: Path,
+    expected_hex: str,
+    roster: Sequence[str],
+    ports: Sequence[str],
+) -> list[lq.HardwareRun]:
+    """Return the baseline sweep held by `profile_path`, or report why it cannot be used."""
+    rejected: list[str] = []
+    runs: list[lq.HardwareRun] = []
+    if profile_path.is_dir():
+        runs = _find_matching_sweep_logs(profile_path, expected_hex, roster, rejected=rejected)
+    else:
+        try:
+            run = lq.parse_hardware_capture(profile_path, roster, run_order=1)
+            if run.hex_sha256 == expected_hex:
+                runs = [run]
+            else:
+                rejected.append("wrong HEX digest")
+        except (OSError, ValueError) as exc:
+            rejected.append(str(exc))
+    if not _covers_full_roster(runs, roster):
+        rejected = rejected or ["incomplete roster"]
+    elif not _on_ports(runs, ports):
+        rejected.append(f"captured on other ports than {' '.join(ports)}")
+    else:
+        return runs
+    print(
+        f"warning: --profile {profile_path} cannot supply the baseline ({'; '.join(rejected)}); "
+        "capturing a fresh sweep",
+        file=sys.stderr,
+    )
+    return []
+
+
 def _default_baseline_runs(
     build_audit: BuildAuditResult,
     baseline_root: Path,
@@ -841,19 +881,9 @@ def _default_baseline_runs(
                     return cached
 
         # 2. Reuse --profile if it is a complete matching-HEX sweep directory or serial log.
-        if profile_path is not None:
-            if profile_path.is_dir():
-                matched = _find_matching_sweep_logs(profile_path, expected_hex, roster)
-                if _covers_full_roster(matched, roster) and _on_ports(matched, ports):
-                    return matched
-            elif profile_path.is_file() and profile_path.suffix.lower() != ".csv":
-                try:
-                    run = lq.parse_hardware_capture(profile_path, roster, run_order=1)
-                    if (run.hex_sha256 == expected_hex and _covers_full_roster([run], roster)
-                            and _on_ports([run], ports)):
-                        return [run]
-                except Exception:
-                    pass
+        if profile_path is not None and (profile_path.is_dir() or profile_path.suffix.lower() != ".csv"):
+            if matched := _profile_baseline_runs(profile_path, expected_hex, roster, ports):
+                return matched
 
     # 3. Capture a fresh paired baseline sweep in a new attempt directory using the real fw_cache key.
     baseline_root.mkdir(parents=True, exist_ok=True)
