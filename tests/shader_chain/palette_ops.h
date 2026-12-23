@@ -330,6 +330,55 @@ inline void test_shader_chain_palette_cycle_speed() {
   HS_EXPECT_EQ(WB::palette_bank(effect).cycles[0].frame, before_frame + 4u);
 }
 
+/** @brief Frozen previews rebake Journey at the held cycle position. */
+inline void test_shader_chain_frozen_palette() {
+  using WB = ShaderChainWhiteBox;
+  using Kind = ShaderChainDeparture::Kind;
+  constexpr auto MODE = In::Op::PaletteMode::JOURNEY;
+  for (const auto kind : {Kind::CRUMBLE, Kind::LERP}) {
+    HS_CONTEXT("kind", static_cast<int>(kind));
+    reset_globals();
+    WB::FX effect;
+    effect.init();
+    ShaderChainDeparture edge{
+        .kind = kind, .duration = 10, .freeze_outgoing = true};
+    const ShaderChainParameterWrite source[] = {
+        {"colorize.palette-mode", static_cast<float>(MODE)},
+        {"colorize.palette-cycle-speed", 15.5f},
+        {"colorize.palette-chroma", 0.8f}};
+    HS_EXPECT_EQ(effect.update_parameters(source, true, nullptr, {}, nullptr, 1,
+                                          1, edge),
+                 ParamSetResult::APPLIED);
+    draw_pinned_frame(effect, 0);
+    auto held = WB::palette_bank(effect);
+    constexpr float TARGET = 0.25f;
+    held.chroma = TARGET;
+    GeneratedPaletteBank expected;
+    expected.init(persistent_arena, TARGET, math::ease_in_out_sin);
+    expected.restore_snapshot(held);
+    const auto visible = [&]() -> const BakedPalette & {
+      return *WB::frame_context(effect).palettes[static_cast<size_t>(MODE)];
+    };
+    HS_EXPECT_FALSE(visible().same_entries(expected.palette(MODE)));
+
+    edge.evaluation = 7;
+    edge.adopted = kind == Kind::CRUMBLE;
+    const ShaderChainParameterWrite target[] = {
+        {"colorize.palette-chroma", TARGET}};
+    HS_EXPECT_EQ(effect.update_parameters(target, true, nullptr, {}, nullptr, 1,
+                                          1, edge),
+                 ParamSetResult::APPLIED);
+    draw_pinned_frame(effect, edge.evaluation);
+    HS_EXPECT_TRUE(visible().same_entries(expected.palette(MODE)));
+    const auto clock = WB::palette_bank(effect).cycles.front();
+    HS_EXPECT_EQ(clock.frame, held.cycles.front().frame);
+    HS_EXPECT_EQ(clock.sub_frame, held.cycles.front().sub_frame);
+    HS_EXPECT_EQ(clock.fade_active, held.cycles.front().fade_active);
+    HS_EXPECT_EQ(clock.next_sequence, held.cycles.front().next_sequence);
+  }
+  hs::clear_mock_time();
+}
+
 /** @brief Journey restores a held fractional fade after live gradient edits. */
 inline void test_shader_chain_journey() {
   using WB = ShaderChainWhiteBox;

@@ -290,8 +290,7 @@ class ShaderChainEndpoint {
     }
     generated_palettes.set_chroma(chroma, journey->palette_diversity,
                                   journey->palette_contrast);
-    if (advance)
-      generated_palettes.step(mode, second_mode, cycle_speed);
+    generated_palettes.step(mode, second_mode, advance ? cycle_speed : 0.0f);
   }
 
   static bool uses_cycle(const PaletteParams &params) {
