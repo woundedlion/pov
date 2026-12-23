@@ -705,8 +705,9 @@ protected:
 
   /**
    * @brief Adopts the eagerly built endpoint (build_next_seed) as the next
-   * leg's seed, snapshots the palette the finished leg landed on so its
-   * successor departs continuously, and compacts the finished leg's storage.
+   * leg's seed without its face classes, snapshots the palette the finished
+   * leg landed on so its successor departs continuously, and compacts the
+   * finished leg's storage.
    */
   HS_FLASH_MEMBER void carry_landing_to_seed() {
     const size_t landed_faces = build_next_seed.face_counts.size();
@@ -720,6 +721,8 @@ protected:
         host().slot_face_palette[1 - host().carousel.front_index()];
     build_landing->copy_landed_palettes(carry, landed_faces);
     build_landing = nullptr;
+    build_next_seed.topology = ArenaVector<uint16_t>();
+    build_next_seed.topology_key = 0;
 
     {
       Persist<Animation::OpLeg::BridgePreparation> prep(
