@@ -841,10 +841,7 @@ inline void test_mindsplatter_octahedral_hole_alpha_equivalence() {
   const math::Vector AXES[] = {math::X_AXIS,  -math::X_AXIS, math::Y_AXIS,
                                -math::Y_AXIS, math::Z_AXIS,  -math::Z_AXIS};
   for (const math::Vector &axis : AXES) {
-    math::Vector tangent = math::cross(axis, math::Y_AXIS);
-    if (tangent.length() < 0.5f)
-      tangent = math::cross(axis, math::X_AXIS);
-    tangent = tangent.normalized();
+    const math::Vector tangent = math::perpendicular_axis(axis);
     for (int i = 0; i <= 4096; ++i) {
       const float angle =
           (math::PI_F * 0.25f) * static_cast<float>(i) / 4096.0f;
@@ -890,10 +887,7 @@ inline void test_mindsplatter_attractor_hole_alpha_equivalence() {
 
     for (size_t i = 0; i < WB::active_attractors(effect); ++i) {
       const math::Vector attractor = WB::attractor_position(effect, i);
-      math::Vector tangent = math::cross(attractor, math::Y_AXIS);
-      if (tangent.length() < 0.5f)
-        tangent = math::cross(attractor, math::X_AXIS);
-      tangent = tangent.normalized();
+      const math::Vector tangent = math::perpendicular_axis(attractor);
       constexpr float FRACTIONS[] = {0.0f, 0.25f, 0.5f, 0.75f, 1.25f};
       constexpr float EXPECTED[] = {0.0f, 0.103515625f, 0.5f, 0.896484375f,
                                     1.0f};

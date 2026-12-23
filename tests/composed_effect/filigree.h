@@ -182,16 +182,19 @@ inline void test_filigree_band_crossing_rebuilds_the_index() {
                            .edge_view();
     HS_EXPECT_EQ(stored.offsets.empty(),
                  band.outer <= SphereTilingNarrowIndex::OUTER);
+    int covered = 0;
     for (int i = 0; i < 2048; ++i) {
       const auto direction = math::fib_spiral(2048, 0.29f, i);
       const auto a = stored.sample(direction, band);
       const auto b = fresh.sample(direction, band);
+      covered += b.coverage > 0.0f;
       HS_EXPECT_EQ(a.coverage, b.coverage);
       HS_EXPECT_EQ(a.value, b.value);
     }
+    HS_EXPECT_GT(covered, 0);
   };
   for (int round = 0; round < 3; ++round) {
-    for (float thickness : {6.0f, 0.0f}) {
+    for (float thickness : {6.0f, 2.0f}) {
       HS_CONTEXT("thickness", static_cast<int>(thickness));
       HS_EXPECT_EQ(
           probe->effect.updateParameter("Edge Thickness (deg)", thickness),

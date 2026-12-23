@@ -422,6 +422,28 @@ template <int W, int H> struct RotatingFeedbackScene {
                   Spacetime::SamplingSurface<W>::time(x),
               math::pixel_to_vector<W, H>(x, y));
   }
+
+  /** @brief Whether a pixel's content crossed only rows the display holds.
+   *  @param frames Frames the content was carried over.
+   *  @param x Column.
+   *  @param y Row.
+   *  @return False when its path enters a missing polar cap. */
+  bool stays_displayed(int frames, int x, int y) const {
+    using Geometry = math::DisplayGeometry<H>;
+    constexpr int STEPS = 16; ///< Path samples per frame.
+    const math::Vector v = math::pixel_to_vector<W, H>(x, y);
+    for (int k = 0; k <= frames * STEPS; ++k) {
+      const float height =
+          math::rotate(v, math::make_rotation(axis, omega * k / STEPS)).y;
+      const float row =
+          (std::acos(std::clamp(height, -1.0f, 1.0f)) - Geometry::NORTH_PHI) *
+          Geometry::ROWS_PER_RADIAN;
+      if ((!Geometry::HAS_NORTH_POLE && row < 0.0f) ||
+          (!Geometry::HAS_SOUTH_POLE && row > H - 1))
+        return false;
+    }
+    return true;
+  }
 };
 
 /** @brief Feedback style for the analytic rotation oracles.
@@ -468,31 +490,39 @@ struct ColumnTimeOracleError {
 /** @brief Scores a displayed frame against an analytic pixel oracle.
  * @tparam W Canvas width.
  * @tparam Want Analytic pixel callback type.
+ * @tparam Keep Pixel predicate type.
  * @param fx Displayed effect.
  * @param previous Previous displayed frame.
  * @param first_row First compared row.
  * @param end_row One past the final compared row.
  * @param want Expected channel values at a column and row.
+ * @param keep Whether to compare the pixel at a column and row.
  * @return Bulk, cut and seam errors. */
-template <int W, typename Want>
+template <int W, typename Want, typename Keep>
 ColumnTimeOracleError
 column_time_oracle_error(const hs_test::StubEffect &fx,
                          const std::vector<Pixel> &previous, int first_row,
-                         int end_row, Want &&want) {
+                         int end_row, Want &&want, Keep &&keep) {
   constexpr int HALF = W / 2;
   constexpr int NEAR_CUT = 6;
   double bulk = 0.0, cut = 0.0;
   int bulk_count = 0, cut_count = 0;
   for (int x = 0; x < W; ++x) {
     double error = 0.0;
+    int rows = 0;
     for (int y = first_row; y < end_row; ++y) {
+      if (!keep(x, y))
+        continue;
+      ++rows;
       const Pixel p = fx.get_pixel(x, y);
       const auto expected = want(x, y);
       error += (fabs(p.r - expected[0]) + fabs(p.g - expected[1]) +
                 fabs(p.b - expected[2])) /
                (3.0 * 65535.0);
     }
-    error /= end_row - first_row;
+    if (rows == 0)
+      continue;
+    error /= rows;
     if (std::min(x % HALF, HALF - x % HALF) < NEAR_CUT) {
       cut += error;
       ++cut_count;
@@ -502,11 +532,18 @@ column_time_oracle_error(const hs_test::StubEffect &fx,
     }
   }
   double across = 0.0, beside = 0.0;
-  for (int y = first_row; y < end_row; ++y)
+  for (int y = first_row; y < end_row; ++y) {
+    bool keep_cuts = true;
+    for (int offset = -NEAR_CUT; offset < NEAR_CUT; ++offset)
+      for (int start : {0, HALF})
+        keep_cuts = keep_cuts && keep((start + offset + W) % W, y);
+    if (!keep_cuts)
+      continue;
     accumulate_arm_cut_seam_steps<W>(
         [&](int x) { return feedback_oracle_luminance(previous[y * W + x]); },
         [&](int x) { return feedback_oracle_luminance(fx.get_pixel(x, y)); },
         NEAR_CUT - 1, across, beside);
+  }
   return {static_cast<float>(bulk / bulk_count),
           static_cast<float>(cut / cut_count),
           static_cast<float>(across / beside)};
@@ -550,7 +587,8 @@ run_column_time_oracle(const RotatingFeedbackScene<W, H> &scene, int frames,
 
   return column_time_oracle_error<W>(
       fx, previous, first_row, end_row,
-      [&](int x, int y) { return scene.column_basis(frames, x, y); });
+      [&](int x, int y) { return scene.column_basis(frames, x, y); },
+      [&](int x, int y) { return scene.stays_displayed(frames + 1, x, y); });
 }
 
 /**
@@ -667,7 +705,8 @@ SourcedOracleError run_sourced_oracle(const SourcedFeedbackScene<W, H> &scene,
 
   const auto error = column_time_oracle_error<W>(
       fx, previous, first_row, end_row,
-      [&](int x, int y) { return scene.truth(x, y); });
+      [&](int x, int y) { return scene.truth(x, y); },
+      [](int, int) { return true; });
   constexpr int HALF = W / 2;
   constexpr int RAMP_COLUMNS = 12;
   double start = 0.0, end = 0.0;

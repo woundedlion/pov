@@ -9,7 +9,6 @@
 #include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 #include "core/render/canvas.h"
-#include "core/render/sdf/volume.h"
 #include "core/memory.h"
 #include "hardware/pov_segment_map.h"
 #if HS_ENABLE_CHAIN_INTERPRETER

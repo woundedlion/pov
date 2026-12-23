@@ -111,7 +111,7 @@ class FindKicadCliTests(unittest.TestCase):
             run.return_value.stdout = kicad_common.KICAD_VERSION + "-rc1\n"
             self.assertEqual(kicad_common.kicad_cli_version("cli"), kicad_common.KICAD_VERSION + "-rc1")
 
-    def test_major_only_release_is_rejected(self):
+    def test_release_without_a_patch_is_rejected(self):
         with self.assertRaises(SystemExit):
             self.resolve(f"{MAJOR}.{MINOR}")
 

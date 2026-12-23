@@ -699,8 +699,7 @@ inline void test_flat_four_stroke_uses_endpoint_pose() {
   const auto expected =
       render_stub_frame<W, H>([&](auto &pipeline, Canvas &canvas) {
         const auto basis = math::make_basis(turn, PULLED_NORMAL);
-        const auto [normal, tip] = math::get_antipode(basis, 0.3f);
-        const SDF::Star star(Render::Star(normal, tip, 5));
+        const SDF::Star star(Render::Star(basis, 0.3f, 5));
         Scan::rasterize<W, H>(pipeline, canvas, star, material);
       });
   int lit = 0;
@@ -1289,8 +1288,7 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
 
   const math::Basis star_basis =
       math::make_basis(math::Quaternion(), math::Vector(1, 0, 0));
-  const auto star_frame = math::get_antipode(star_basis, 0.2f);
-  const SDF::Star star(Render::Star(star_frame.first, star_frame.second, 5));
+  const SDF::Star star(Render::Star(star_basis, 0.2f, 5));
   check(
       "star",
       [&](auto &pipeline, Canvas &canvas) {
@@ -1397,8 +1395,7 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
           Scan::Star::draw<W, H>(pipeline, canvas, Render::Star(basis, 0.3f, 5),
                                  material);
         });
-    const auto res = math::get_antipode(basis, 0.3f);
-    const SDF::Star star(Render::Star(res.first, res.second, 5));
+    const SDF::Star star(Render::Star(basis, 0.3f, 5));
     auto expected = render_state_oracle<W, H>([&](Pipeline<W, H> &pipeline,
                                                   Canvas &canvas, float u) {
       Scan::rasterize<W, H>(pipeline, canvas,
@@ -1574,8 +1571,7 @@ inline void test_scan_walkers_compose_mobius_with_rigid_stages() {
         0.05f);
   const math::Basis star_basis = math::make_basis(
       math::Quaternion(), math::Vector(-0.3f, 0.5f, 0.8f).normalized());
-  const auto res = math::get_antipode(star_basis, 0.2f);
-  const SDF::Star star(Render::Star(res.first, res.second, 5));
+  const SDF::Star star(Render::Star(star_basis, 0.2f, 5));
   const auto draw = [&](auto &pipeline, Canvas &canvas) {
     Scan::RingGroup::draw<W, H>(pipeline, canvas, group, N, basis_group_shader);
     Scan::Star::draw<W, H>(pipeline, canvas, Render::Star(star_basis, 0.2f, 5),

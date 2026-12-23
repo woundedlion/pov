@@ -1178,13 +1178,9 @@ inline void test_rasterize_gate_bits_pixel_parity() {
         fx.set_clip(cl[0], cl[1], cl[2], cl[3]);
         render(fx, true);
         fx.advance_display();
-        int diff = 0;
-        for (int y = 0; y < H; ++y)
-          for (int x = 0; x < W; ++x) {
-            if (fx.get_pixel(x, y) != ref[static_cast<size_t>(y) * W + x])
-              ++diff;
-          }
-        HS_EXPECT_EQ(diff, 0);
+        std::vector<Pixel> actual;
+        hs_test::capture_frame<W, H>(fx, actual);
+        HS_EXPECT_EQ(compare_buffers(ref, actual).different_pixels, size_t{0});
       }
     }
   }

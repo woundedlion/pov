@@ -79,12 +79,9 @@ inline void test_twist_bounding_inflation() {
  * @param p Position in ray space.
  * @return Normalized central difference. */
 inline math::Vector warped_gradient(const auto &volume, const math::Vector &p) {
-  const auto delta = [&](const math::Vector &axis) {
-    const math::Vector step = axis * 1e-3f;
-    return volume.raw_distance(p + step) - volume.raw_distance(p - step);
-  };
-  return math::Vector(delta(math::X_AXIS), delta(math::Y_AXIS),
-                      delta(math::Z_AXIS))
+  return central_difference(
+             [&](const math::Vector &q) { return volume.raw_distance(q); }, p,
+             1e-3f)
       .normalized();
 }
 

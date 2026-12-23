@@ -19,6 +19,7 @@
 #include "core/render/ray/events.h"
 #include "tests/test_harness.h"
 #include "tests/test_fixture.h"
+#include "tests/vec_test_util.h"
 
 namespace hs_test::sdf_pattern_tests {
 
@@ -26,20 +27,9 @@ namespace hs_test::sdf_pattern_tests {
 template <typename Surface>
 inline void check_distance_normal(const Surface &surface,
                                   const math::Vector &point) {
-  constexpr float DELTA = 1e-4f;
-  const auto derivative = [&](math::Vector offset) {
-    return (surface.distance(point + offset) -
-            surface.distance(point - offset)) /
-           (2 * DELTA);
-  };
-  const math::Vector gradient{derivative({DELTA, 0, 0}),
-                              derivative({0, DELTA, 0}),
-                              derivative({0, 0, DELTA})};
-  const math::Vector expected = gradient.normalized();
-  const math::Vector actual = surface.normal(point);
-  HS_EXPECT_NEAR(actual.x, expected.x, 3e-3f);
-  HS_EXPECT_NEAR(actual.y, expected.y, 3e-3f);
-  HS_EXPECT_NEAR(actual.z, expected.z, 3e-3f);
+  const math::Vector gradient = central_difference(
+      [&](const math::Vector &p) { return surface.distance(p); }, point, 1e-4f);
+  HS_EXPECT_VEC(surface.normal(point), gradient.normalized(), 3e-3f);
 }
 
 /** @brief Lattice distances use the world metric and fourth-axis coordinate. */
@@ -935,21 +925,8 @@ template <typename Surface> void check_periodic_surface() {
     const math::Vector p{0.073f * i, sinf(i * 0.7f), cosf(i * 0.4f)};
     const math::Vector g = surface.gradient(p);
     HS_EXPECT_LE(g.magnitude(), surface.lipschitz() + 1e-5f);
-    HS_EXPECT_NEAR(g.x,
-                   (surface.field(p + math::Vector{DELTA, 0.0f, 0.0f}) -
-                    surface.field(p - math::Vector{DELTA, 0.0f, 0.0f})) /
-                       (2.0f * DELTA),
-                   0.012f);
-    HS_EXPECT_NEAR(g.y,
-                   (surface.field(p + math::Vector{0.0f, DELTA, 0.0f}) -
-                    surface.field(p - math::Vector{0.0f, DELTA, 0.0f})) /
-                       (2.0f * DELTA),
-                   0.012f);
-    HS_EXPECT_NEAR(g.z,
-                   (surface.field(p + math::Vector{0.0f, 0.0f, DELTA}) -
-                    surface.field(p - math::Vector{0.0f, 0.0f, DELTA})) /
-                       (2.0f * DELTA),
-                   0.012f);
+    const auto field = [&](const math::Vector &q) { return surface.field(q); };
+    HS_EXPECT_VEC(g, central_difference(field, p, DELTA), 0.012f);
     HS_EXPECT_NEAR(surface.field(p),
                    surface.field(p + math::Vector{surface.period, 0.0f, 0.0f}),
                    1e-5f);

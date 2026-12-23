@@ -124,6 +124,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_tangent_operator_admission);
   HS_RUN(test_tangent_periodic_samples_are_admissible);
   HS_RUN(test_tangent_admitted_domain);
+  HS_RUN(test_tangent_orientation_polar_continuity);
   HS_RUN(test_tangent_mixed_boundaries);
   HS_RUN(test_tangent_phase_clock);
   HS_RUN(test_potential_invariant_drift_clock);
@@ -168,6 +169,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_affine_interval);
   HS_RUN(test_shader_chain_affine_reads_source_lattice);
   HS_RUN(test_shader_chain_affine_column_lattice);
+  HS_RUN(test_shader_chain_wave_shear_phase_period);
   HS_RUN(test_shader_chain_parity_warp_wave_shear);
   HS_RUN(test_shader_chain_parity_warp_vortex);
   HS_RUN(test_shader_chain_parity_warp_vector_noise);
@@ -306,6 +308,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_operator_state_migration);
   HS_RUN(test_shader_chain_determinism);
   HS_RUN(test_shader_chain_param_names_and_budget);
+  HS_RUN(test_shader_chain_paired_source_budget);
   HS_RUN(test_shader_chain_segue_preview);
   HS_RUN(test_shader_chain_departure_replay);
   HS_RUN(test_shader_chain_circle);

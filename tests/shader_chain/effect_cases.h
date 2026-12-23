@@ -1502,7 +1502,6 @@ inline void test_shader_chain_topology_change_blends_across_the_frame() {
   reset_globals();
   WB::FX chain;
   chain.init();
-  chain.setAnimationsPaused(true);
   for (int draw = 0; draw < 2; ++draw) {
     draw_pinned_frame(chain, draw);
   }

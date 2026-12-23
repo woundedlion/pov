@@ -703,29 +703,21 @@ inline void test_build_chain_provenance_ambiguity() {
                   static_cast<double>(max_prefix_offset), leg_misidentified,
                   static_cast<double>(max_newborn_d1),
                   static_cast<double>(total > prev_faces ? max_ratio : 1.0f));
-      // Corners: vertices of degree three or more; a degree-two vertex's
-      // figure is a digon, not a face.
-      size_t v = 0;
-      for (const auto &[degree, count] :
-           conway_tests::vertex_degree_histogram(seed))
-        if (degree >= 3)
-          v += count;
-      const size_t e = seed.faces.size() / 2;
-      switch (step.op) {
-      case Op::AMBO:
-      case Op::TRUNCATE:
-        HS_EXPECT_EQ(total, prev_faces + v);
-        break;
-      case Op::CHAMFER:
-        HS_EXPECT_EQ(total, prev_faces + e);
-        break;
-      case Op::SNUB:
-        HS_EXPECT_EQ(total, prev_faces + v + 2 * e);
-        break;
-      default:
-        HS_EXPECT_GT(total, prev_faces);
-        break;
-      }
+      const auto newborn_op = [&] {
+        switch (step.op) {
+        case Op::CHAMFER:
+          return ConwayGraph::MorphOp::CHAMFER;
+        case Op::SNUB:
+          return ConwayGraph::MorphOp::SNUB;
+        default: // An ambo leg opens as a truncation.
+          return ConwayGraph::MorphOp::TRUNCATE;
+        }
+      };
+      HS_EXPECT_EQ(
+          total,
+          step.op == Op::HANKIN
+              ? conway_morph_tests::hankin_op_counts(seed).f
+              : conway_morph_tests::morph_op_counts(newborn_op(), seed).f);
       // The prefix identity must also be the geometric nearest, or the
       // newborn-class inheritance is reading the wrong departed face.
       HS_EXPECT_EQ(leg_misidentified, static_cast<size_t>(0));

@@ -13,6 +13,7 @@ namespace hs_test::effects_tests {
 
 void run_galaxies_cases() {
   HS_RUN(run_case, test_galaxies_spawn_along_spiral_with_orbital_velocity);
+  HS_RUN(run_case, test_galaxies_orbit_speed_balances_attractor_pull);
   HS_RUN(run_case, test_galaxies_alternate_orbits_and_arm_spin);
   HS_RUN(run_case, test_galaxies_arm_contrast_and_age_fade);
   HS_RUN(run_case, test_galaxies_arm_sharpness);

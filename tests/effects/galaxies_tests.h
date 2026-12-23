@@ -58,6 +58,12 @@ struct GalaxiesWhiteBox {
                            const math::Vector &outward, float ring) {
     return fx.orbit_speed(pos, outward, ring);
   }
+  template <int W, int H>
+  static float circular_orbit_speed(const Galaxies<W, H> &fx,
+                                    const math::Vector &pos,
+                                    const math::Vector &outward, float ring) {
+    return fx.circular_orbit_speed(pos, outward, ring);
+  }
   template <int W, int H> static void set_arms(Galaxies<W, H> &fx, int arms) {
     fx.params.arms = arms;
   }
@@ -357,6 +363,56 @@ inline void test_galaxies_spawn_along_spiral_with_orbital_velocity() {
   }
   for (const int count : radial_bins)
     HS_EXPECT_GE(count, 100);
+}
+
+/** @brief The circular orbit speed balances the inward pull the particle
+ *  physics applies. */
+inline void test_galaxies_orbit_speed_balances_attractor_pull() {
+  using WB = GalaxiesWhiteBox;
+  reset_globals();
+  Galaxies<SMALL_W, SMALL_H> fx;
+  fx.init();
+  auto &ps = WB::system(fx);
+  ps.emitters.clear();
+  ps.friction = 1.0f;
+  ps.motion_cap = math::RADIANS_PER_COLUMN<SMALL_W>;
+  constexpr int RINGS = 8;
+  struct Launch {
+    math::Vector position;
+    math::Vector outward;
+    float ring;
+  };
+  std::vector<Launch> launches;
+  for (int g = 0; g < WB::NUM_GALAXIES; ++g) {
+    const auto &galaxy = WB::galaxy(fx, g);
+    for (int i = 0; i < RINGS; ++i) {
+      const float target =
+          WB::INNER_RADIUS +
+          (WB::RING_RADIUS - WB::INNER_RADIUS) * i / (RINGS - 1);
+      ps.spawn(WB::at_ring(galaxy, target, 0.7f * i), math::Vector(),
+               static_cast<uint16_t>(g));
+      const math::Vector position = ps.pool[ps.active() - 1].get_position();
+      const float cos_ring = math::dot(position, galaxy.core);
+      launches.push_back({position,
+                          (position * cos_ring - galaxy.core).normalized(),
+                          acosf(cos_ring)});
+    }
+  }
+  {
+    Canvas canvas(fx);
+    ps.step(canvas);
+  }
+  HS_EXPECT_EQ(static_cast<size_t>(ps.active()), launches.size());
+  if (static_cast<size_t>(ps.active()) != launches.size())
+    return;
+  for (size_t i = 0; i < launches.size(); ++i) {
+    HS_CONTEXT("launch", static_cast<int>(i));
+    const auto &[position, outward, ring] = launches[i];
+    const float inward = -math::dot(ps.pool[i].velocity, outward);
+    HS_EXPECT_GT(inward, 0.0f);
+    const float speed = WB::circular_orbit_speed(fx, position, outward, ring);
+    HS_EXPECT_NEAR(speed * speed / (inward * tanf(ring)), 1.0f, 0.01f);
+  }
 }
 
 /** @brief A rotating spiral lights young stars; old and between-arm stars share

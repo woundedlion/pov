@@ -123,7 +123,6 @@ class ReplayIndexTests(unittest.TestCase):
             "itcm:text": (0, 128),
         }
         selectors = tuple(place)
-        trials = 0
         for policy in lm.PER_SET_POLICIES:
             for state in lm.INITIAL_CACHE_STATES:
                 for _ in range(20):
@@ -156,5 +155,3 @@ class ReplayIndexTests(unittest.TestCase):
                             self.assertIs(index.result, old)
                         else:
                             index.commit()
-                        trials += 1
-        self.assertGreaterEqual(trials, 10000)

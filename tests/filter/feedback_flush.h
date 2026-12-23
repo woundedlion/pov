@@ -456,24 +456,53 @@ inline math::Vector animated_cap_rotation_warp(const math::Vector &v,
  * @tparam W Frame width.
  * @tparam H Frame height.
  * @param y Output row.
- * @param downsample Number of dense cap rows at each end.
+ * @param downsample Number of dense cap rows at each end, and columns between
+ * control samples.
  * @param style Feedback warp parameters.
- * @return Expected source latitude at each longitude. */
+ * @param interpolate Whether a north-cap row's targets interpolate its control
+ * samples' cap-plane offsets instead of evaluating the warp at every column.
+ * @return Expected seed_row_ramp() row sampled at each longitude; taps outside
+ * the display are black. */
 template <int W, int H>
 inline std::array<float, W>
 expected_feedback_source_row(int y, int downsample,
-                             const ::Feedback::Style &style) {
+                             const ::Feedback::Style &style,
+                             bool interpolate = false) {
   using Geometry = math::DisplayGeometry<H>;
   const float ROW_RADIANS =
       (Geometry::SOUTH_PHI - Geometry::NORTH_PHI) / (H - 1);
+  const auto sampled_ramp = [](float row) {
+    constexpr float LAST = H - 1;
+    return row <= LAST ? std::max(row, 0.0f)
+                       : std::max(LAST * (LAST + 1.0f - row), 0.0f);
+  };
+  const auto cap_point = [](const math::Vector &v) {
+    const float horizontal = std::hypot(v.x, v.z);
+    const float scale =
+        horizontal > 0.0f ? std::atan2(horizontal, v.y) / horizontal : 0.0f;
+    return std::array{v.x * scale, v.z * scale};
+  };
+  const auto target_angle = [&](int x) {
+    const math::Vector v = math::pixel_to_vector<W, H>(x, y);
+    if (!interpolate)
+      return std::acos(std::clamp(style.space_fn(v, style).y, -1.0f, 1.0f));
+    auto target = cap_point(v);
+    const float mix = static_cast<float>(x % downsample) / downsample;
+    for (int edge : {0, 1}) {
+      const int control = (x / downsample + edge) * downsample % W;
+      const math::Vector from = math::pixel_to_vector<W, H>(control, y);
+      const auto a = cap_point(from),
+                 b = cap_point(style.space_fn(from, style));
+      for (int k : {0, 1})
+        target[k] += (edge ? mix : 1.0f - mix) * (b[k] - a[k]);
+    }
+    return std::hypot(target[0], target[1]);
+  };
   std::array<float, W> source{};
   std::array<float, W> reconstructed{};
   for (int x = 0; x < W; ++x) {
-    const math::Vector target =
-        style.space_fn(math::pixel_to_vector<W, H>(x, y), style);
     source[x] =
-        (std::acos(std::clamp(target.y, -1.0f, 1.0f)) - Geometry::NORTH_PHI) /
-        ROW_RADIANS;
+        sampled_ramp((target_angle(x) - Geometry::NORTH_PHI) / ROW_RADIANS);
   }
   const bool north_infill =
       y < downsample && (!Geometry::HAS_NORTH_POLE || y > 0);
@@ -788,20 +817,30 @@ inline void test_spherical_field_layout_angular_error() {
   double polar_weight = 0.0;
   double equator_weight = 0.0;
 
+  // Shortest pixel offset from (x, y) to the warped position.
+  auto exact_offset = [&](const math::Vector &position, float x, float y) {
+    const math::Spherical warped(style.space_fn(position, style));
+    float dx = warped.theta * W / (2.0f * math::PI_F) - x;
+    if (dx > W * 0.5f)
+      dx -= W;
+    else if (dx < -W * 0.5f)
+      dx += W;
+    return Offset{dx, math::phi_to_y<H>(warped.phi) - y};
+  };
+  auto displace = [](int x, int y, const Offset &offset) {
+    float source_x = std::fmod(x + offset.x, static_cast<float>(W));
+    if (source_x < 0.0f)
+      source_x += W;
+    return math::pixel_to_vector<W, H>(source_x, y + offset.y);
+  };
+
   for (int frame = 0; frame < 8; ++frame) {
     noise.time = 7.0f + frame * 3.25f;
     style.sync_noise();
-    field.populate(
-        0, LAYOUT.ring_count() - 1,
-        [&](const math::Vector &position, const auto &point) {
-          const math::Spherical warped(style.space_fn(position, style));
-          float dx = warped.theta * W / (2.0f * math::PI_F) - point.x;
-          if (dx > W * 0.5f)
-            dx -= W;
-          else if (dx < -W * 0.5f)
-            dx += W;
-          return Offset{dx, math::phi_to_y<H>(warped.phi) - point.y};
-        });
+    field.populate(0, LAYOUT.ring_count() - 1,
+                   [&](const math::Vector &position, const auto &point) {
+                     return exact_offset(position, point.x, point.y);
+                   });
 
     auto circular_lerp = [](const Offset &a, Offset b, float t) {
       if (b.x - a.x > W * 0.5f)
@@ -833,22 +872,11 @@ inline void test_spherical_field_layout_angular_error() {
           circular_lerp(expanded[row0 + coarse_x], expanded[row0 + next_x], fx);
       const Offset upper =
           circular_lerp(expanded[row1 + coarse_x], expanded[row1 + next_x], fx);
-      const Offset offset = circular_lerp(lower, upper, latitude.mix);
-      float source_x = std::fmod(x + offset.x, static_cast<float>(W));
-      if (source_x < 0.0f)
-        source_x += W;
-      return math::pixel_to_vector<W, H>(source_x, y + offset.y);
+      return displace(x, y, circular_lerp(lower, upper, latitude.mix));
     };
 
-    auto exact_offset = [&](int x, int y) {
-      const math::Spherical warped(
-          style.space_fn(math::pixel_to_vector<W, H>(x, y), style));
-      float dx = warped.theta * W / (2.0f * math::PI_F) - x;
-      if (dx > W * 0.5f)
-        dx -= W;
-      else if (dx < -W * 0.5f)
-        dx += W;
-      return Offset{dx, math::phi_to_y<H>(warped.phi) - y};
+    auto pixel_offset = [&](int x, int y) {
+      return exact_offset(math::pixel_to_vector<W, H>(x, y), x, y);
     };
     auto metric_approximate = [&](int x, int y) {
       int y0 = 0;
@@ -865,14 +893,10 @@ inline void test_spherical_field_layout_angular_error() {
       const float fx = static_cast<float>(x - x0) / DOWNSAMPLE;
       const float fy = y1 == y0 ? 0.0f : static_cast<float>(y - y0) / (y1 - y0);
       const Offset lower =
-          circular_lerp(exact_offset(x0, y0), exact_offset(x1, y0), fx);
+          circular_lerp(pixel_offset(x0, y0), pixel_offset(x1, y0), fx);
       const Offset upper =
-          circular_lerp(exact_offset(x0, y1), exact_offset(x1, y1), fx);
-      const Offset offset = circular_lerp(lower, upper, fy);
-      float source_x = std::fmod(x + offset.x, static_cast<float>(W));
-      if (source_x < 0.0f)
-        source_x += W;
-      return math::pixel_to_vector<W, H>(source_x, y + offset.y);
+          circular_lerp(pixel_offset(x0, y1), pixel_offset(x1, y1), fx);
+      return displace(x, y, circular_lerp(lower, upper, fy));
     };
 
     for (int y = 5; y < 88; y += 2)
@@ -980,16 +1004,12 @@ inline void test_feedback_cached_north_cap_clips_share_control_rows() {
     style.sync_noise();
   });
   pipe.get<Filter::Pixel::Feedback<W, H>>().init_storage(persistent_arena);
-  // The reference is the exact target row; the lattice interpolates it.
-  // Column 0 sits on a polar sample; other columns interpolate between the
-  // ring's sparser samples.
   auto expect_rows = [&](int begin, int end) {
     for (int y = begin; y < end; ++y) {
       const auto expected =
-          expected_feedback_source_row<W, H>(y, DOWNSAMPLE, style);
-      HS_EXPECT_NEAR(fx.get_pixel(0, y).r / ROW_SCALE, expected[0], 0.03f);
-      for (int x = DOWNSAMPLE; x < W; x += DOWNSAMPLE)
-        HS_EXPECT_NEAR(fx.get_pixel(x, y).r / ROW_SCALE, expected[x], 0.25f);
+          expected_feedback_source_row<W, H>(y, DOWNSAMPLE, style, true);
+      for (int x = 0; x < W; ++x)
+        HS_EXPECT_NEAR(fx.get_pixel(x, y).r / ROW_SCALE, expected[x], 0.03f);
     }
   };
 
@@ -1011,7 +1031,8 @@ inline void test_feedback_cached_north_cap_clips_share_control_rows() {
  * once through the identity colour path, and decodes where each output pixel
  * sampled from. A strong static twist near the poles moves targets far in
  * longitude between lattice rings. The cap-plane reconstruction must stay
- * within a fraction of the row pitch. Column time is off.
+ * within a fraction of the row pitch. Targets past a missing pole row read
+ * black. Column time is off.
  */
 inline void test_feedback_polar_rows_hit_their_targets() {
   constexpr int W = 288, H = 144;
@@ -1046,25 +1067,46 @@ inline void test_feedback_polar_rows_hit_their_targets() {
   fx.advance_display();
   flush_once(fx, pipe);
 
+  using Geometry = math::DisplayGeometry<H>;
+  constexpr float TOLERANCE = 0.5f * math::PI_F / 180.0f;
+  constexpr float TOLERANCE_ROWS = TOLERANCE * Geometry::ROWS_PER_RADIAN;
   float worst = 0.0f;
   int compared = 0;
+  int outside = 0;
   for (int y = 1; y < H - 1; ++y) {
     if (hs::SphericalFieldLayout<W, H>::latitude_sine(y) >=
         Filter::Pixel::Feedback<W, H>::POLAR_TARGET_SINE)
       continue;
     for (int x = 0; x < W; ++x) {
-      ++compared;
       const Pixel p = fx.get_pixel(x, y);
-      const math::Vector got =
-          math::Vector(decode(p.r), decode(p.g), decode(p.b)).normalized();
       const math::Vector want =
           style.space_fn(math::pixel_to_vector<W, H>(x, y), style).normalized();
+      const float row =
+          (std::acos(hs::clamp(want.y, -1.0f, 1.0f)) - Geometry::NORTH_PHI) *
+          Geometry::ROWS_PER_RADIAN;
+      const float overshoot =
+          std::max(Geometry::HAS_NORTH_POLE ? -1.0f * H : -row,
+                   Geometry::HAS_SOUTH_POLE ? -1.0f * H : row - (H - 1));
+      if (overshoot > 1.0f + TOLERANCE_ROWS) {
+        ++outside;
+        HS_EXPECT_TRUE(is_black(p));
+      }
+      // Within the tolerance of the edge a sample may blend with black.
+      if (overshoot > -TOLERANCE_ROWS)
+        continue;
+      ++compared;
+      const math::Vector got =
+          math::Vector(decode(p.r), decode(p.g), decode(p.b)).normalized();
       worst = std::max(worst,
                        std::acos(hs::clamp(math::dot(got, want), -1.0f, 1.0f)));
     }
   }
+  std::printf("  polar rows: compared=%d outside=%d worst=%.4f rad\n", compared,
+              outside, worst);
   HS_EXPECT_GT(compared, 0);
-  HS_EXPECT_LT(worst * 180.0f / math::PI_F, 0.5f);
+  HS_EXPECT_EQ(outside > 0,
+               !Geometry::HAS_NORTH_POLE || !Geometry::HAS_SOUTH_POLE);
+  HS_EXPECT_LT(worst, TOLERANCE);
 }
 
 /** @brief Cached warp reuse matches uncached rendering. */

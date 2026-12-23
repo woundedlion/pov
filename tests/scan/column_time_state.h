@@ -41,10 +41,9 @@ template <int W, int H> inline void check_timed_shader(float lod) {
   const math::Vector discs[] = {math::Vector(1.0f, 0.1f, 0.05f).normalized(),
                                 math::Vector(-1.0f, -0.2f, 0.05f).normalized(),
                                 math::Vector(0.1f, 1.0f, 0.1f).normalized()};
-  const auto antipode = math::get_antipode(
+  const SDF::Star star(Render::Star(
       math::make_basis(math::Quaternion(), math::Vector(0.05f, -1.0f, 0.1f)),
-      0.2f);
-  const SDF::Star star(Render::Star(antipode.first, antipode.second, 5));
+      0.2f, 5));
   const auto timed = [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
     const auto shader = [](const math::Vector &, Fragment &f, float u) {
       f.color = column_tint(u);

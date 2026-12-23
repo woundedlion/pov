@@ -129,10 +129,14 @@ inline int run_filter_tests() {
   HS_RUN(FeedbackWhiteBox::test_uncached_scratch_budget);
   HS_RUN(test_feedback_translucent_flush_matches_opaque_blend);
   HS_RUN(test_feedback_custom_color_receives_elapsed_fade);
+#if HS_DISPLAY_PROFILE == 0
   HS_RUN(test_feedback_x_clips_match_full_frame);
+#endif
   HS_RUN(test_feedback_clipped_half_res_keeps_own_lanes);
+#if HS_DISPLAY_PROFILE == 0
   HS_RUN(test_feedback_north_pole_uses_single_physical_sample);
   HS_RUN(test_feedback_south_pole_uses_single_physical_sample);
+#endif
   HS_RUN(test_feedback_polar_rows_use_spherical_footprint);
   HS_RUN(test_feedback_infill_rows_filter_within_arms);
   HS_RUN(test_feedback_half_res_rows_interpolate_across_cuts);
@@ -140,8 +144,10 @@ inline int run_filter_tests() {
   HS_RUN(test_feedback_flush_melt_warp_displaces_south);
   HS_RUN(test_feedback_north_cap_uses_exact_control_rows);
   HS_RUN(test_feedback_animated_cap_controls_match_compositor_lattice);
+#if HS_DISPLAY_PROFILE == 0
   HS_RUN(test_feedback_poles_resolve_one_source_longitude);
   HS_RUN(test_feedback_antipodal_poles);
+#endif
   HS_RUN(test_feedback_half_res_warp_uses_pair_midpoint);
   HS_RUN(test_feedback_spherical_ring_control_rows);
   HS_RUN(test_feedback_init_storage_matches_storage_bytes);

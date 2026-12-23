@@ -109,6 +109,20 @@ inline float max_component_delta(const math::Vector &a, const math::Vector &b) {
       hs_test::fold_worst(std::abs(a.y - b.y), std::abs(a.z - b.z)));
 }
 
+/** @brief Central-difference gradient of a scalar field.
+ * @param field Callable `float(const math::Vector &)`.
+ * @param p Point to differentiate at.
+ * @param step Offset along each axis on both sides of @p p.
+ * @return Gradient, not normalized. */
+inline math::Vector central_difference(const auto &field, const math::Vector &p,
+                                       float step) {
+  const auto derivative = [&](const math::Vector &axis) {
+    return (field(p + axis * step) - field(p - axis * step)) / (2.0f * step);
+  };
+  return {derivative(math::X_AXIS), derivative(math::Y_AXIS),
+          derivative(math::Z_AXIS)};
+}
+
 /**
  * @brief Angle between non-zero vectors using double-precision endpoint chords.
  * @param a First vector (non-zero).

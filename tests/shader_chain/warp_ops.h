@@ -712,7 +712,8 @@ inline void run_wave_shear_variant(In::ChainProgram &program,
   expect_warp_op_parity<Bound>(program, ctx, warp_mirror(program));
 }
 
-inline void test_shader_chain_parity_warp_wave_shear() {
+/** @brief Wave shear repeats after one phase turn. */
+inline void test_shader_chain_wave_shear_phase_period() {
   PB::Warp::WaveShearParams wave;
   wave.frequency = 32.0f;
   const auto rotation = PB::Warp::prepare(wave, 0.0f);
@@ -727,6 +728,9 @@ inline void test_shader_chain_parity_warp_wave_shear() {
       HS_EXPECT_NEAR(a.path_length, b.path_length, 0.001f);
     }
   }
+}
+
+inline void test_shader_chain_parity_warp_wave_shear() {
   for_each_value_set_program([&](In::ChainProgram &program, ValueSet set) {
     if (!arm_warp_op_chain<In::Op::WaveShearWarpParams>(
             program, In::Op::WarpWaveShear::ID, 4, set))

@@ -83,7 +83,7 @@ inline void test_column_chunk_capacity_boundary() {
   }
 }
 
-/** @brief Cap-ring intervals contain every knot inside the cap. */
+/** @brief Wrapped cap-ring intervals contain every knot inside the cap. */
 inline void test_cap_ring_arc_contains_cap_knots() {
   constexpr int N = 96;
   for (int trial = 0; trial < 500; ++trial) {
@@ -94,6 +94,11 @@ inline void test_cap_ring_arc_contains_cap_knots() {
     const float cosine = cosf(radius);
     const auto arc = Plot::cap_ring_arc(cosf(theta), sinf(theta), cosf(polar),
                                         sinf(polar), azimuth, cosine, N, 1e-5f);
+    if (!arc.empty) {
+      HS_EXPECT_GE(arc.first, 0);
+      HS_EXPECT_LT(arc.first, N);
+      HS_EXPECT_LE(arc.count, N);
+    }
     for (int k = 0; k < N; ++k) {
       const float a = 2.0f * math::PI_F * k / N;
       const float product = cosf(theta) * cosf(polar) +
@@ -106,7 +111,8 @@ inline void test_cap_ring_arc_contains_cap_knots() {
   }
 }
 
-/** @brief Swept bump cap-ring arcs contain every sampled footprint knot. */
+/** @brief Swept bump cap-ring arcs are wrapped and contain every sampled
+ *  footprint knot. */
 inline void test_swept_bump_arc_contains_footprint_knots() {
   constexpr int MAX_KNOTS = 288, TIME_STEPS = 128;
   using Point = std::array<double, 3>;
@@ -190,6 +196,11 @@ inline void test_swept_bump_arc_contains_footprint_knots() {
       const auto arc =
           Plot::cap_ring_arc(std::cos(theta), std::sin(theta), axial, radial,
                              azimuth, path.cos_cover, n, 2e-4f);
+      if (!arc.empty) {
+        HS_EXPECT_GE(arc.first, 0);
+        HS_EXPECT_LT(arc.first, n);
+        HS_EXPECT_LE(arc.count, n);
+      }
       empty_arcs += arc.empty;
       whole_arcs += !arc.empty && arc.count == n;
       partial_arcs += !arc.empty && arc.count < n;

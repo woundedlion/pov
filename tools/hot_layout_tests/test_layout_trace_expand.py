@@ -179,16 +179,16 @@ class PublicationTests(unittest.TestCase):
             self.publish()
 
     def test_pending_and_corrupt_do_not_publish(self):
-        for offset in ("invalid", "missing", "wrong", "drift"):
-            with self.subTest(offset=offset):
+        for case in ("invalid", "missing", "wrong", "drift"):
+            with self.subTest(case=case):
                 self.obs["Test"] = dict(source="teensy40_hardware", frames={"3": {"render_hash": self.device}})
-                if offset == "invalid":
+                if case == "invalid":
                     self.obs["Test"]["source"] = "emulator"
-                if offset == "missing":
+                if case == "missing":
                     self.obs["Test"]["frames"] = {}
-                if offset == "wrong":
+                if case == "wrong":
                     self.obs["Test"]["frames"]["3"]["render_hash"] = "b" * 64
-                if offset == "drift":
+                if case == "drift":
                     self.obs["Test"]["frames"]["2"] = {"render_hash": "d" * 64}
                 with self.assertRaises(ValueError):
                     self.publish()

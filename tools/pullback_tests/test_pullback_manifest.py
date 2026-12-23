@@ -35,8 +35,7 @@ def _backend_stream(programs):
     for spec in specs:
         name = spec["name"].encode()
         mapping = spec["mapping"]
-        selected = 256 if (mapping.startswith("CASE_") or mapping.startswith("THROUGH_CLEAR_")
-                           or mapping == "FULL_FRAME") else sum(
+        selected = 256 if mapping.startswith("CASE_") or mapping == "FULL_FRAME" else sum(
             capture._selected_pixel(mapping, x, y, 16, 16)
             for y in range(16) for x in range(16))
         records.append(
@@ -527,7 +526,7 @@ class CaptureBackend(unittest.TestCase):
             path.write_bytes(header + b"".join(records) + b"".join(metrics))
             resolution, _ = capture.load_backend(path, programs, ORACLES)
             self.assertEqual(resolution, (16, 16))
-            for mapping in ("OCTANT_COLUMNS", "FULL_FRAME", "THROUGH_CLEAR_FROM", "CASE_DEFAULT"):
+            for mapping in ("OCTANT_COLUMNS", "FULL_FRAME", "CASE_DEFAULT"):
                 with self.subTest(mapping=mapping):
                     index = next(i for i, spec in enumerate(specs) if spec["mapping"] == mapping)
                     count_at = 6 + len(specs[index]["name"].encode())

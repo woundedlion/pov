@@ -697,6 +697,42 @@ inline void test_shader_chain_determinism() {
   relabeled->program.clear();
 }
 
+/**
+ * @brief Accounts a committed chain's arena footprint from its descriptors.
+ * @param program Committed program.
+ * @param column_bound Whether a column block holds the paired source's cache.
+ * @return Operator blocks, the per-op overhead and the fixed per-field name
+ *         reservation, in layout order.
+ */
+inline size_t accounted_chain_bytes(const In::ChainProgram &program,
+                                    bool column_bound) {
+  size_t bytes = 0;
+  const auto reserve = [&](size_t size, size_t alignment) {
+    bytes = ((bytes + alignment - 1) & ~(alignment - 1)) + size;
+  };
+  const auto ops = program.ops();
+  for (size_t index = 0; index < ops.size(); ++index) {
+    const In::OperatorRuntime &runtime = ops[index].op->runtime;
+    const bool paired =
+        index + 1 < ops.size() &&
+        ops[index + 1].op->fragment_input != PB::FragmentConvention::NONE;
+    if (paired && !column_bound)
+      reserve(runtime.fragments->fixed_cache.size,
+              runtime.fragments->fixed_cache.align);
+    reserve(runtime.param.size, runtime.param.align);
+    if (paired)
+      reserve(sizeof(In::FragmentBinding), alignof(In::FragmentBinding));
+    reserve(std::max(runtime.prepared.size, runtime.interval.size),
+            std::max(runtime.prepared.align, runtime.interval.align));
+    reserve(runtime.state.size, runtime.state.align);
+    reserve(In::PER_OP_OVERHEAD_BYTES, 1);
+    reserve(static_cast<size_t>(ops[index].op->schema_count) *
+                In::PER_PARAM_NAME_BYTES,
+            1);
+  }
+  return bytes;
+}
+
 inline void test_shader_chain_param_names_and_budget() {
   static_assert(In::PER_PARAM_NAME_BYTES ==
                 In::MAX_INSTANCE_ID + 1 + In::MAX_FIELD_ID + 1);
@@ -726,27 +762,33 @@ inline void test_shader_chain_param_names_and_budget() {
   HS_EXPECT_TRUE(names_field(0, "camera.wander"));
   HS_EXPECT_TRUE(names_field(3, "colorize.palette-chroma"));
 
-  // The committed footprint equals the accounted layout: operator blocks,
-  // the per-op overhead, and the fixed per-field name reservation.
-  size_t expected_bytes = 0;
-  const auto align_to = [](size_t offset, size_t alignment) {
-    return (offset + alignment - 1) & ~(alignment - 1);
-  };
-  for (const In::ChainProgram::ChainOp &op : ops) {
-    const In::OperatorRuntime &runtime = op.op->runtime;
-    expected_bytes = align_to(expected_bytes, runtime.param.align);
-    expected_bytes += runtime.param.size;
-    expected_bytes = align_to(expected_bytes, std::max(runtime.prepared.align,
-                                                       runtime.interval.align));
-    expected_bytes += std::max(runtime.prepared.size, runtime.interval.size);
-    expected_bytes = align_to(expected_bytes, runtime.state.align);
-    expected_bytes += runtime.state.size;
-    expected_bytes += In::PER_OP_OVERHEAD_BYTES;
-    expected_bytes +=
-        static_cast<size_t>(op.op->schema_count) * In::PER_PARAM_NAME_BYTES;
-  }
-  HS_EXPECT_EQ(program.used_bytes(), expected_bytes);
+  HS_EXPECT_EQ(program.used_bytes(), accounted_chain_bytes(program, false));
   program.clear();
+}
+
+/** @brief A paired source's committed footprint reserves its fragment binding,
+ *  and its fixed cache only while no column block is bound. */
+inline void test_shader_chain_paired_source_budget() {
+  namespace Op = In::Op;
+  const In::ChainEntryRequest CHAIN[] = {
+      {"sample", Op::SampleSphericalKnotwork::ID},
+      {"coordinate", Op::TransferFragmentCoordinate::ID},
+      {"colorize", Op::ColorizeGeneratedPaletteV4::ID},
+  };
+  const auto temporal = std::make_unique<TemporalBlocks>();
+  for (const bool column_bound : {false, true}) {
+    HS_CONTEXT("column bound", column_bound);
+    const auto fixture = std::make_unique<ProgramFixture>();
+    auto &program = fixture->program;
+    if (column_bound)
+      program.bind_temporal_storage(temporal->history, temporal->column);
+    if (!expect_compiled(program.compile(CHAIN)))
+      return;
+    HS_EXPECT_GT(program.ops()[0].op->runtime.fragments->fixed_cache.size,
+                 size_t{0});
+    HS_EXPECT_EQ(program.used_bytes(),
+                 accounted_chain_bytes(program, column_bound));
+  }
 }
 
 /** @brief Stateful operators sample clocks or retain complete color endpoints. */

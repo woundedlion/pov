@@ -266,6 +266,7 @@ inline int run_color_tests() {
   HS_RUN(test_generative_palette_gray_keys_use_neighbor_hue);
   HS_RUN(test_generative_palette_snapshot_key_clamps_count);
   HS_RUN(test_generative_palette_morph_compatible);
+  HS_RUN(test_generative_palette_morph_requires_equal_policy);
   HS_RUN(test_generative_palette_custom_loop_closure);
   HS_RUN(test_generative_palette_harmony_loop_closure);
   HS_RUN(test_generative_palette_lerp_mixed_curves_continuous);

@@ -388,16 +388,10 @@ inline void test_noise_field_analytic_gradient() {
       math::Vector gradient;
       noise.GetNoiseGradientSingle(point.x, point.y, point.z, gradient.x,
                                    gradient.y, gradient.z);
-      const auto derivative = [&](const math::Vector &axis) {
-        const math::Vector low = point - STEP * axis;
-        const math::Vector high = point + STEP * axis;
-        return (noise.GetNoiseSingle(high.x, high.y, high.z) -
-                noise.GetNoiseSingle(low.x, low.y, low.z)) /
-               (2.0f * STEP);
+      const auto field = [&](const math::Vector &p) {
+        return noise.GetNoiseSingle(p.x, p.y, p.z);
       };
-      HS_EXPECT_NEAR(gradient.x, derivative(math::X_AXIS), 8e-3f);
-      HS_EXPECT_NEAR(gradient.y, derivative(math::Y_AXIS), 8e-3f);
-      HS_EXPECT_NEAR(gradient.z, derivative(math::Z_AXIS), 8e-3f);
+      HS_EXPECT_VEC(gradient, central_difference(field, point, STEP), 8e-3f);
     }
   }
 }

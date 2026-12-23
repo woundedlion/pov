@@ -940,7 +940,7 @@ inline void test_world_mobius_pipeline_parity() {
                 transformed = o;
               });
   constexpr int W = 32, H = 16;
-  std::array<Pixel, W * H> expected;
+  std::vector<Pixel> expected, actual;
   {
     hs_test::StubEffect fx(W, H);
     Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipe;
@@ -950,9 +950,7 @@ inline void test_world_mobius_pipeline_parity() {
     }
     fx.advance_display();
     HS_EXPECT_GT(count_lit_canvas(fx), size_t{0});
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x)
-        expected[y * W + x] = fx.get_pixel(x, y);
+    capture_frame<W, H>(fx, expected);
   }
   {
     hs_test::StubEffect fx(W, H);
@@ -963,12 +961,10 @@ inline void test_world_mobius_pipeline_parity() {
       pipe.plot(canvas, v, Pixel(40000, 20000, 10000), 0.0f, 0.7f);
     }
     fx.advance_display();
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x) {
-        const Pixel &pixel = expected[y * W + x];
-        HS_EXPECT_PIXEL(fx.get_pixel(x, y), pixel.r, pixel.g, pixel.b);
-      }
+    capture_frame<W, H>(fx, actual);
   }
+  for (size_t i = 0; i < expected.size(); ++i)
+    HS_EXPECT_EQ(actual[i], expected[i]);
 }
 
 /** @brief A Mobius stage forces full-frame segment rendering. */

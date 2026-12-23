@@ -323,20 +323,16 @@ inline void test_octet_prepared_projection() {
                               const Raycast::ShadedTrace &expected) {
     HS_EXPECT_EQ(actual.trace.status, expected.trace.status);
     HS_EXPECT_NEAR(actual.color.alpha, expected.color.alpha, 3e-4f);
-    HS_EXPECT_NEAR((actual.color.color * actual.color.alpha).r,
-                   (expected.color.color * expected.color.alpha).r, 2);
-    HS_EXPECT_NEAR((actual.color.color * actual.color.alpha).g,
-                   (expected.color.color * expected.color.alpha).g, 2);
-    HS_EXPECT_NEAR((actual.color.color * actual.color.alpha).b,
-                   (expected.color.color * expected.color.alpha).b, 2);
+    HS_EXPECT_LE(max_channel_gap(actual.color.color * actual.color.alpha,
+                                 expected.color.color * expected.color.alpha),
+                 2);
   };
   const auto expect_premultiplied = [](const SDF::OctetTrace::Sample &actual,
                                        const Raycast::ShadedTrace &expected) {
     HS_EXPECT_EQ(actual.status, expected.trace.status);
-    const Pixel premultiplied = expected.color.color * expected.color.alpha;
-    HS_EXPECT_NEAR(actual.color.r, premultiplied.r, 1);
-    HS_EXPECT_NEAR(actual.color.g, premultiplied.g, 1);
-    HS_EXPECT_NEAR(actual.color.b, premultiplied.b, 1);
+    HS_EXPECT_LE(max_channel_gap(actual.color,
+                                 expected.color.color * expected.color.alpha),
+                 1);
   };
   size_t lit = 0, compared = 0;
   for (Domain domain : {Domain::SPATIAL_3D, Domain::SLICE_4D}) {
@@ -395,9 +391,7 @@ inline void test_octet_prepared_projection() {
               HS_EXPECT_EQ(shaded.status, traced.status);
               // The canonical 4D sum can cross one pixel quantum.
               if (domain == Domain::SLICE_4D) {
-                HS_EXPECT_NEAR(shaded.color.r, traced.color.r, 1);
-                HS_EXPECT_NEAR(shaded.color.g, traced.color.g, 1);
-                HS_EXPECT_NEAR(shaded.color.b, traced.color.b, 1);
+                HS_EXPECT_LE(max_channel_gap(shaded.color, traced.color), 1);
               } else {
                 HS_EXPECT_EQ(shaded.color, traced.color);
               }

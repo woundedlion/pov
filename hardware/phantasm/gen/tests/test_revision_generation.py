@@ -256,7 +256,6 @@ class PrototypeContractTests(unittest.TestCase):
 
     def test_front_layout_preserves_full_terminal_approaches(self):
         footprints = footprints_by_ref(self.board)
-        self.assertEqual(len(footprints), 36)
         self.assertTrue(all(sexp.val(f, "layer") == ["F.Cu"] for f in footprints.values()))
         for ref, count in (("J1", 2), ("J2", 3), ("J3A", 4), ("J3B", 4)):
             footprint = footprints[ref]

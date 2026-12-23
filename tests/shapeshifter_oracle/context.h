@@ -694,14 +694,11 @@ render_timed_contours(const OracleState &state,
     const math::Quaternion end_pose =
         math::make_rotation(axis, 0.03f) * start_pose;
     ShapeShifterWhiteBox::set_twist(effect, state.phase, step);
-    if (timed) {
-      ShapeShifterWhiteBox::orientation(effect).set(start_pose);
-      ShapeShifterWhiteBox::orientation(effect).push(end_pose);
-    } else {
+    ShapeShifterWhiteBox::orientation(effect).set(start_pose);
+    ShapeShifterWhiteBox::orientation(effect).push(end_pose);
+    if (!timed) {
       ShapeShifterWhiteBox::set_twist(
           effect, state.phase - step * (1.0f - fraction), 0.0f);
-      ShapeShifterWhiteBox::orientation(effect).set(start_pose);
-      ShapeShifterWhiteBox::orientation(effect).push(end_pose);
       const math::Quaternion pose =
           ShapeShifterWhiteBox::orientation(effect).sample(fraction);
       ShapeShifterWhiteBox::orientation(effect).set(

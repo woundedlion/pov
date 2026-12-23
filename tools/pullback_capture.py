@@ -183,7 +183,7 @@ def load_backend(
 
     def pixel_count(mapping):
         if mapping not in expected_counts:
-            if mapping.startswith(("CASE_", "THROUGH_CLEAR_")) or mapping == "FULL_FRAME":
+            if mapping.startswith("CASE_") or mapping == "FULL_FRAME":
                 expected_counts[mapping] = width * height
             else:
                 expected_counts[mapping] = sum(

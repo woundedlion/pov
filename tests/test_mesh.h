@@ -1202,6 +1202,36 @@ inline void test_meshstate_set_borrowed_empty_offsets() {
   HS_EXPECT_TRUE(m.get_face_offsets_data() == nullptr);
 }
 
+/** @brief One triangle with a face offset and topology, installed as views. */
+struct BorrowedTriangle {
+  static constexpr uint32_t TOPOLOGY_KEY = 19; /**< Key install() sets. */
+
+  ArenaVector<uint8_t> counts;    /**< Vertex count of the one face. */
+  ArenaVector<uint16_t> faces;    /**< Vertex indices. */
+  ArenaVector<uint16_t> offsets;  /**< First index of the face. */
+  ArenaVector<uint16_t> topology; /**< Topology class of the face. */
+
+  /** @brief Fills the arrays.
+   * @param arena Storage; outlives the fixture and the installed views. */
+  explicit BorrowedTriangle(Arena &arena)
+      : counts(arena, 1), faces(arena, 3), offsets(arena, 1),
+        topology(arena, 1) {
+    counts.push_back(3);
+    for (uint16_t i = 0; i < 3; ++i)
+      faces.push_back(i);
+    offsets.push_back(0);
+    topology.push_back(2);
+  }
+
+  /** @brief Installs the arrays as borrowed views.
+   * @param mesh Mesh to set. */
+  void install(MeshState &mesh) const {
+    mesh.set_borrowed(ArenaSpan<uint8_t>(counts), ArenaSpan<uint16_t>(faces),
+                      ArenaSpan<uint16_t>(offsets),
+                      ArenaSpan<uint16_t>(topology), TOPOLOGY_KEY);
+  }
+};
+
 /**
  * @brief Verifies set_owned() drops the borrowed views so they cannot shadow
  *        the owned arrays.
@@ -1210,21 +1240,10 @@ inline void test_meshstate_set_borrowed_empty_offsets() {
 inline void test_meshstate_set_owned_drops_views() {
   Arena arena(mesh_arena_a, sizeof(mesh_arena_a));
 
-  ArenaVector<uint8_t> view_counts(arena, 1);
-  view_counts.push_back(3);
-  ArenaVector<uint16_t> view_faces(arena, 3);
-  for (uint16_t i = 0; i < 3; ++i)
-    view_faces.push_back(i);
-  ArenaVector<uint16_t> view_offsets(arena, 1);
-  view_offsets.push_back(0);
-  ArenaVector<uint16_t> view_topology(arena, 1);
-  view_topology.push_back(2);
+  const BorrowedTriangle views(arena);
 
   MeshState m;
-  m.set_borrowed(ArenaSpan<uint8_t>(view_counts),
-                 ArenaSpan<uint16_t>(view_faces),
-                 ArenaSpan<uint16_t>(view_offsets),
-                 ArenaSpan<uint16_t>(view_topology), 19u);
+  views.install(m);
   HS_EXPECT_EQ(m.num_faces(), (size_t)1);
   HS_EXPECT_EQ(m.topology_key, 19u);
 
@@ -1250,29 +1269,18 @@ inline void test_meshstate_set_owned_drops_views() {
 inline void test_meshstate_move_clears_source_views() {
   Arena arena(mesh_arena_a, sizeof(mesh_arena_a));
 
-  ArenaVector<uint8_t> view_counts(arena, 1);
-  view_counts.push_back(3);
-  ArenaVector<uint16_t> view_faces(arena, 3);
-  for (uint16_t i = 0; i < 3; ++i)
-    view_faces.push_back(i);
-  ArenaVector<uint16_t> view_offsets(arena, 1);
-  view_offsets.push_back(0);
-  ArenaVector<uint16_t> view_topology(arena, 1);
-  view_topology.push_back(2);
+  const BorrowedTriangle views(arena);
 
   MeshState src;
-  src.set_borrowed(ArenaSpan<uint8_t>(view_counts),
-                   ArenaSpan<uint16_t>(view_faces),
-                   ArenaSpan<uint16_t>(view_offsets),
-                   ArenaSpan<uint16_t>(view_topology), 19u);
+  views.install(src);
 
   MeshState moved(std::move(src));
   HS_EXPECT_EQ(moved.topology_key, 19u);
   HS_EXPECT_EQ(src.topology_key, 0u);
-  HS_EXPECT_TRUE(moved.get_face_counts_data() == view_counts.data());
-  HS_EXPECT_TRUE(moved.get_faces_data() == view_faces.data());
-  HS_EXPECT_TRUE(moved.get_face_offsets_data() == view_offsets.data());
-  HS_EXPECT_TRUE(moved.get_topology_data() == view_topology.data());
+  HS_EXPECT_TRUE(moved.get_face_counts_data() == views.counts.data());
+  HS_EXPECT_TRUE(moved.get_faces_data() == views.faces.data());
+  HS_EXPECT_TRUE(moved.get_face_offsets_data() == views.offsets.data());
+  HS_EXPECT_TRUE(moved.get_topology_data() == views.topology.data());
   HS_EXPECT_EQ(moved.num_faces(), (size_t)1);
   HS_EXPECT_EQ(src.get_face_counts_size(), (size_t)0);
   HS_EXPECT_EQ(src.get_faces_size(), (size_t)0);
@@ -1284,8 +1292,8 @@ inline void test_meshstate_move_clears_source_views() {
   assigned = std::move(moved);
   HS_EXPECT_EQ(assigned.topology_key, 19u);
   HS_EXPECT_EQ(moved.topology_key, 0u);
-  HS_EXPECT_TRUE(assigned.get_faces_data() == view_faces.data());
-  HS_EXPECT_TRUE(assigned.get_topology_data() == view_topology.data());
+  HS_EXPECT_TRUE(assigned.get_faces_data() == views.faces.data());
+  HS_EXPECT_TRUE(assigned.get_topology_data() == views.topology.data());
   HS_EXPECT_EQ(assigned.num_faces(), (size_t)1);
   HS_EXPECT_EQ(moved.get_face_counts_size(), (size_t)0);
   HS_EXPECT_EQ(moved.get_faces_size(), (size_t)0);

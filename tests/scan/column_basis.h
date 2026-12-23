@@ -652,9 +652,8 @@ inline void test_column_shader_inputs_reload_per_column() {
         Scan::Mesh::draw_specialized<W, H>(pipeline, canvas, mesh, shader,
                                            scratch_arena_b, nullptr, setup);
       } else {
-        const auto antipode =
-            math::get_antipode(math::make_basis(q, centre), 0.35f);
-        const SDF::Star star(Render::Star(antipode.first, antipode.second, 5));
+        const SDF::Star star(
+            Render::Star(math::make_basis(q, centre), 0.35f, 5));
         if (typed) {
           const auto timed = [&](const math::Vector &p, Fragment &f, float u) {
             shader(p, f, u);
@@ -694,8 +693,7 @@ inline void test_typed_column_shader_time() {
   const BasisMotion motion{math::make_rotation(math::X_AXIS, -0.05f),
                            math::Quaternion()};
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
-  const auto star_frame = math::get_antipode(basis, 0.45f);
-  const SDF::Star star(Render::Star(star_frame.first, star_frame.second, 5));
+  const SDF::Star star(Render::Star(basis, 0.45f, 5));
   const SDF::Ring ring(Render::Ring(basis, 0.55f), 0.06f);
   const auto check = [&](const auto &shape) {
     for (bool temporal : {false, true}) {
@@ -771,8 +769,7 @@ inline void draw_lit_cap_shapes(Pipeline<W, H> &pipeline, Canvas &canvas,
     return math::rotate(b, placement);
   };
   for (size_t i = 0; i < bases.size(); ++i) {
-    const auto star_basis = math::get_antipode(place(bases[i]), 0.04f);
-    const SDF::Star star(Render::Star(star_basis.first, star_basis.second, 5));
+    const SDF::Star star(Render::Star(place(bases[i]), 0.04f, 5));
     const SDF::Ring disc(
         Render::Ring(place(bases[(i * 7) % bases.size()]), 0.0f), 0.03f);
     if (lit) {
@@ -1032,8 +1029,7 @@ template <int W, int H> inline void check_swept_cap_clip() {
     HS_CONTEXT("shape", i);
     const math::Basis b =
         math::make_basis(math::Quaternion(), math::fib_spiral(SHAPES, 0.5f, i));
-    const auto star_basis = math::get_antipode(b, 0.06f);
-    const SDF::Star star(Render::Star(star_basis.first, star_basis.second, 5));
+    const SDF::Star star(Render::Star(b, 0.06f, 5));
     const SDF::Ring disc(Render::Ring(b, 0.0f), 0.05f);
     const auto check = [&](const auto &shape) {
       math::Vector axis;
@@ -1089,8 +1085,7 @@ inline void test_moved_proxy_intervals_follow_centre() {
   };
   const auto basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
   check(SDF::Ring(Render::Ring(basis, 0.2f), 0.03f));
-  const auto star_basis = math::get_antipode(basis, 0.2f);
-  check(SDF::Star(Render::Star(star_basis.first, star_basis.second, 5)));
+  check(SDF::Star(Render::Star(basis, 0.2f, 5)));
   const SDF::PolylineMember member{
       SDF::Line(math::Vector(0.06f, 1.0f, 0.02f).normalized(),
                 math::Vector(-0.06f, 1.0f, 0.02f).normalized(), 0.03f)};

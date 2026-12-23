@@ -1082,6 +1082,58 @@ inline void test_generative_palette_morph_compatible() {
   HS_EXPECT_FALSE(loop_one.morph_compatible(GenerativePalette(two_turn)));
 }
 
+/** @brief Palettes that differ in one evaluation-policy field are not
+ *  morph-compatible in either direction. */
+inline void test_generative_palette_morph_requires_equal_policy() {
+  const auto expect_incompatible = [](const PaletteRecipe &from,
+                                      const PaletteRecipe &to) {
+    const GenerativePalette a(from), b(to);
+    HS_EXPECT_FALSE(a.morph_compatible(b));
+    HS_EXPECT_FALSE(b.morph_compatible(a));
+  };
+
+  PaletteRecipe baseline = PaletteRecipes::balanced_analogous(0.0f);
+  baseline.domain = PaletteDomain::FALLOFF;
+  baseline.easing = SegmentEase::COSINE;
+  baseline.color_path = ColorPath::OKLCH_ARC;
+  baseline.falloff_start = 0.9f;
+  baseline.input = {.offset = 0.0f, .span = 0.5f};
+  // ABSOLUTE canonicalizes headroom to 1.
+  baseline.chroma.basis = ChromaBasis::LOCAL_GAMUT;
+  baseline.chroma.headroom = 1.0f;
+  HS_EXPECT_TRUE(GenerativePalette(baseline).morph_compatible(
+      GenerativePalette(baseline)));
+
+  struct PolicyChange {
+    const char *field;
+    void (*apply)(PaletteRecipe &);
+  };
+  const PolicyChange CHANGES[] = {
+      {"easing", [](PaletteRecipe &r) { r.easing = SegmentEase::LINEAR; }},
+      {"color_path",
+       [](PaletteRecipe &r) { r.color_path = ColorPath::OKLAB_CARTESIAN; }},
+      {"chroma_basis",
+       [](PaletteRecipe &r) { r.chroma.basis = ChromaBasis::ABSOLUTE; }},
+      {"falloff_start", [](PaletteRecipe &r) { r.falloff_start = 0.8f; }},
+      {"input_offset", [](PaletteRecipe &r) { r.input.offset = 0.25f; }},
+      {"input_span", [](PaletteRecipe &r) { r.input.span = 0.75f; }},
+  };
+  for (const PolicyChange &change : CHANGES) {
+    HS_CONTEXT(change.field);
+    PaletteRecipe changed = baseline;
+    change.apply(changed);
+    expect_incompatible(baseline, changed);
+  }
+
+  HS_CONTEXT("complementary_harmony");
+  const PaletteRecipe complementary = PaletteRecipes::harmony(
+      PaletteDomain::STRAIGHT, PaletteHarmony::COMPLEMENTARY, 0.0f);
+  PaletteRecipe half_turn = complementary;
+  half_turn.hue.mode = HueMode::SWEEP;
+  half_turn.hue.sweep_turns = 0.5f;
+  expect_incompatible(complementary, half_turn);
+}
+
 /** @brief Shifting custom keys a whole turn apart preserves the loop seam. */
 inline void test_generative_palette_custom_loop_closure() {
   PaletteRecipe recipe;
