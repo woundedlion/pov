@@ -1840,7 +1840,6 @@ def _advance_coverage(
                 if base[wid] < lm.QUALIFICATION_LIMIT_US <= min(reference, measured[wid]):
                     violations.append(f"{wid}: live limit")
         if not requests and violations:
-            state["violations"] = violations
             missing.extend(violations)
         state["replay_peaks"] = verified
         top = {**top, **{f"replay:{k}": v for k, v in verified[next(iter(peaks), "reference")].items()}}
