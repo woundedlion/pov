@@ -1384,6 +1384,34 @@ class FlashLayoutCliTests(unittest.TestCase):
         )
         self.assertTrue(has_cross_zone, "expected Move 2 distant cross-zone swap under quotas")
 
+    def test_local_moves_keep_every_section_when_slot_width_and_contents_differ(self) -> None:
+        for sizes, hot, cold in (
+            ({"t": 64, "a": 32, "b": 32}, ("t",), ("a", "b")),
+            ({"p": 32, "q": 32, "a": 32, "b": 4, "c": 28}, ("p", "q"), ("a", "b", "c")),
+        ):
+            with self.subTest(hot=hot, cold=cold):
+                ref = ls.build_reference_zones(
+                    {"hot": hot, "cold": cold}, sizes,
+                    {name: 32 if size >= 32 else 4 for name, size in sizes.items()},
+                )
+                hot_slot, cold_slot = ("hot", 0, len(hot)), ("cold", 0, len(cold))
+                keys = {zone: tuple(ref.key_by_selector[n] for n in names)
+                        for zone, names in (("hot", hot), ("cold", cold))}
+                active = {hot_slot: (keys["cold"], "previous_end"),
+                          cold_slot: (keys["hot"], "previous_end")}
+                for seed in range(8):
+                    proposals = ls.propose_neighbor_moves(ref, active, rng=random.Random(seed))
+                    self.assertTrue(proposals)
+                    for proposal in proposals:
+                        placed = []
+                        for zone in ("hot", "cold"):
+                            entries = list(ref.zones[zone])
+                            for (z, start, end), (after, _) in sorted(proposal.items(), reverse=True):
+                                if z == zone:
+                                    entries[start:end] = after
+                            placed += entries
+                        self.assertCountEqual(placed, ref.selector_by_key)
+
     def test_cold_swap_prefers_a_free_cache_set(self) -> None:
         names = ("hot_section", "cold_conflict", "cold_free")
         ref = ls.build_reference_zones(

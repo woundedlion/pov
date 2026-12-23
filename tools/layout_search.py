@@ -1530,7 +1530,7 @@ def propose_neighbor_moves(
                     span.start_index + rel_i + win_len,
                 )
                 cur_keys = _extract_slot_keys(ref_state, active, slot, allow_gated=allow_gated)
-                if cur_keys is None:
+                if cur_keys is None or len(cur_keys) < 2:
                     continue
                 if focus_keys and not (set(cur_keys) & focus_keys):
                     continue
@@ -1538,13 +1538,13 @@ def propose_neighbor_moves(
                     ref_state.zones[span.zone][slot[1] : slot[2]]  # type: ignore[misc]
                 )
                 candidate_orders: list[tuple[SectionKey, ...]] = []
-                if win_len == 2:
+                if len(cur_keys) == 2:
                     candidate_orders.append((cur_keys[1], cur_keys[0]))
                 else:
-                    cut = rng.randint(1, win_len - 1)
+                    cut = rng.randint(1, len(cur_keys) - 1)
                     candidate_orders.append(cur_keys[cut:] + cur_keys[:cut])
                     candidate_orders.append(cur_keys[-1:] + cur_keys[:-1])
-                    if win_len >= 4:
+                    if len(cur_keys) >= 4:
                         candidate_orders.append(cur_keys[-2:] + cur_keys[:-2])
                     if edge_weights:
                         tsp = tuple(cache_directed_chain_order(cur_keys, sizes, edge_weights))
