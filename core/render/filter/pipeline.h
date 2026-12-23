@@ -485,7 +485,7 @@ public:
   }
 
   /** @brief Sum of the motion bounds of the stages that define `sweep_arc()`;
-   * excludes the motion of non-rigid stages.
+   * a stage without one contributes nothing.
    * @return Angular bound in radians. */
   float sweep_arc() const { return pipeline().sweep_arc(); }
 
@@ -1470,7 +1470,7 @@ public:
   }
 
   /** @brief Sum of the motion bounds of the stages that define `sweep_arc()`;
-   * excludes the motion of non-rigid stages.
+   * a stage without one contributes nothing.
    * @return Angular bound in radians. */
   HS_HOT_FLASH_MEMBER float sweep_arc() const {
     float bound = next.sweep_arc();

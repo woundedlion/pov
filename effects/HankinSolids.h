@@ -169,7 +169,8 @@ private:
   static constexpr int NUM_PALETTES = MeshPaletteBank::N;
   /** Largest node base-mesh face count (snub_dodecahedron, F = 92). */
   static constexpr size_t MAX_NODE_FACES = 92;
-  /** Largest hankin mesh face count (star faces plus rosette/strap faces). */
+  /** Capacity of the per-hankin-face palette table (star faces plus
+   * rosettes). */
   static constexpr size_t MAX_HANKIN_FACES = 256;
   /** Frames over which the terminal rosette sliver fades out. */
   static constexpr int STRAP_TERMINAL_FRAMES = 3;

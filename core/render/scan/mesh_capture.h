@@ -768,7 +768,8 @@ struct FaceCaptureInterval {
 
 /**
  * @brief Bounds a face after unwrapping azimuths about its first vertex.
- * @param angles Signed vertex azimuths in half turns, one per face vertex.
+ * @param angles Vertex azimuths in half turns, on any periodic branch, one per
+ *        face vertex.
  * @param count Number of face vertices.
  * @param reach Its fastest vertex's reach (vertex_reach()); 0 when none
  *        moves.

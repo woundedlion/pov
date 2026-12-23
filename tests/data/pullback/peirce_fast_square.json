@@ -15,7 +15,7 @@
       "sampling": "pixel centers",
       "aggregation": "maximum absolute premultiplied linear-u16 channel delta",
       "exact_callable": "tools/pullback_capture_native.cpp exact_shade(PEIRCE_FAST_SQUARE), same preset-4 snapshot with hue-modulation amounts held at zero before prepare",
-      "optimized_callable": "ShaderChain compiled preset-4 shade callable with hue-modulation amounts held at zero before prepare",
+      "optimized_callable": "ShaderChain program.evaluate on the preset-4 oracle fixtures with hue-modulation amounts held at zero before prepare",
       "probes": [
         {
           "preset": 4,

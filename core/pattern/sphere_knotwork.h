@@ -712,7 +712,7 @@ inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
   grid.side = SIDE;
 }
 
-/** @brief Lifts a segment into the neighboring face's spherical frame.
+/** @brief Builds the great-circle arc of one canonical strand segment.
  * @param line Canonical strand polyline.
  * @param segment Index of the start point.
  * @param h Face height in edge units.

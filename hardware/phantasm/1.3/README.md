@@ -230,8 +230,10 @@ the board-edge silk margin are retained on the fab layer rather than printed
 off-board; their pads and courtyards are unchanged.
 
 Route J3A to J3B as an uninterrupted pair over a continuous ground plane.
-Keep the connector-to-transceiver branch at most 20 mm and untwisted cable
-ends at most 10 mm as layout targets. Put the TVS at the connector branch,
+Keep the connector-to-transceiver branch at most 30 mm of copper per
+conductor, measured from J3B through the TVS and R_A/R_B pads to U_SYNC,
+with A and B length-matched, and untwisted cable ends at most 10 mm as
+layout targets. Put the TVS at the connector branch,
 with a short, wide return and adjacent ground vias. Put R_A/R_B between that
 protected trunk and the IC. Keep both paths symmetric; do not add a common-mode
 choke or bus capacitors without measurements showing a need. Specify the

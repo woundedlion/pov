@@ -1,8 +1,9 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Unit tests for mesh storage, topology and triangular bitsets.
+ */
+/** @file
+ * @brief Unit tests for mesh storage, topology and triangular bitsets.
  */
 #pragma once
 
@@ -21,8 +22,11 @@
 namespace hs_test {
 namespace mesh_tests {
 
+/// First block of test arena storage.
 inline uint8_t mesh_arena_a[1024 * 1024];
+/// Second block of test arena storage.
 inline uint8_t mesh_arena_b[1024 * 1024];
+/// Third block of test arena storage.
 inline uint8_t mesh_arena_c[1024 * 1024];
 
 // ---------------------------------------------------------------------------
@@ -228,6 +232,13 @@ inline int count_paired_edges(const HalfEdgeMesh &he) {
   return edges;
 }
 
+/**
+ * @brief Checks a solid's half-edge counts and Euler characteristic.
+ * @tparam Solid Solid to build.
+ * @param vertices Expected vertex count.
+ * @param edges Expected undirected edge count.
+ * @param faces Expected face count.
+ */
 template <typename Solid>
 inline void check_half_edge_euler(int vertices, int edges, int faces) {
   Arena arena(mesh_arena_a, sizeof(mesh_arena_a));
@@ -393,6 +404,10 @@ inline void test_clone_polymesh_deep_copies() {
 // MeshOps::classify_faces_by_topology
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief Checks that every face of a solid falls in topology class zero.
+ * @tparam Solid Solid to build.
+ */
 template <typename Solid> inline void check_uniform_topology() {
   Arena geom(mesh_arena_a, sizeof(mesh_arena_a));
   auto [scratch_a, scratch_b] = HalvedArena(mesh_arena_b);
@@ -657,6 +672,11 @@ struct FaceTopoRecord {
 /**
  * @brief Recomputes a face's canonical key and asks the classifier for its base
  *        topology hash.
+ * @param mesh Mesh that owns the face.
+ * @param idx The face's vertex indices.
+ * @param count Side count, at most MAX_TOPO_SIDES.
+ * @param class_starts Ascending least angle of each angle class, in degrees.
+ * @return The key and its base hash.
  */
 inline FaceTopoRecord face_topo_record(const PolyMesh &mesh,
                                        const uint16_t *idx, int count,
@@ -682,6 +702,8 @@ inline FaceTopoRecord face_topo_record(const PolyMesh &mesh,
 
 /**
  * @brief Reference identity of a face's canonical key (count + sorted angles).
+ * @param rec Face record to identify.
+ * @return 64-bit identity of the key.
  */
 inline uint64_t topo_key_id(const FaceTopoRecord &rec) {
   const uint64_t h = hs_test::fnv1a64_bytes(&rec.count, sizeof(rec.count));
@@ -703,10 +725,10 @@ inline constexpr size_t MAX_SWEEP_FACES = 8192;
  *          collision that merges two distinct topologies into one class.
  */
 struct TopoHashTable {
-  uint32_t hashes[TOPO_HASH_SLOTS] = {};
-  uint64_t keys[TOPO_HASH_SLOTS] = {};
-  bool used[TOPO_HASH_SLOTS] = {};
-  int n = 0; /**< Occupied slots. */
+  uint32_t hashes[TOPO_HASH_SLOTS] = {}; /**< Classifier hash per slot. */
+  uint64_t keys[TOPO_HASH_SLOTS] = {};   /**< Reference key per slot. */
+  bool used[TOPO_HASH_SLOTS] = {};       /**< Whether a slot is occupied. */
+  int n = 0;                             /**< Occupied slots. */
 
   /** @brief Empties the table so a repeated module run starts clean. */
   void clear() {
@@ -715,7 +737,11 @@ struct TopoHashTable {
     n = 0;
   }
 
-  /** @brief Records one (classifier hash, reference key) pair. */
+  /**
+   * @brief Records one (classifier hash, reference key) pair.
+   * @param hash Classifier hash.
+   * @param key Reference key.
+   */
   void insert(uint32_t hash, uint64_t key) {
     HS_EXPECT_TRUE(n < TOPO_HASH_SLOTS);
     if (n >= TOPO_HASH_SLOTS)

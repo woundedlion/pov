@@ -841,7 +841,7 @@ writes atomically. A refusal returns a `ParamSetResult` and commits no writes.
 | `synchronizePreset(index)` → `bool` | Select a preset **without touching the pause state** — the call for following engine-driven advancement, which `selectPreset` would freeze. The call succeeds without changing anything only when the requested index is both committed and displayed. Otherwise, a successful call snaps to the preset and cancels the transition. Returns `false` when no effect is set, the index is malformed (non-integral, NaN, negative) or out of range, or the effect refused the preset |
 | `settlePresetBlend()` | Snap an active, unpaused Lerp to the target preset before copying parameters. Paused blends, manual edits and other departures are unchanged. |
 | `nextPreset()` / `previousPreset()` → `bool` | Step one preset forward/back with wraparound, pausing animations like `selectPreset`; `false` when no effect is set, the effect has no presets, or it refused the preset |
-| `setPoleLod(aggressiveness)` | Set near-pole azimuthal shading decimation (the GUI "Pole LOD" slider, `[0, 2]`); NaN and negative inputs clamp to 0; positive infinity clamps to 8, and the value saturates at 8. The setting is a module-global of the WASM instance it is called on, and each worker loads its own instance — a segmented pool needs it re-sent to every worker (§7.7) |
+| `setPoleLod(aggressiveness)` | Set near-pole azimuthal shading decimation (the GUI "Pole LOD (next frame)" slider, `[0, 2]`); NaN and negative inputs clamp to 0; positive infinity clamps to 8, and the value saturates at 8. The setting is a module-global of the WASM instance it is called on, and each worker loads its own instance — a segmented pool needs it re-sent to every worker (§7.7) |
 | `getPoleLod()` → `float` | Current decimation aggressiveness |
 | `getParameterDefinitions()` | Return the parameter list; each entry is `{name, value, requestedValue, acceptedValue, animated, readonly, preset}`, and every non-bool param carries `{min, max}` (bool params omit `min`/`max` and return values as JS booleans). `value` is the displayed/rendered state and `requestedValue` is the writable target copied to another renderer. `acceptedValue` is the value the effect admitted for rendering and equals `requestedValue` unless the effect overrides `accepted_parameter_value()`; no current effect overrides it. An entry whose requested value cannot safely render also carries an actionable `warning` string; other valid edits continue to apply while that value stays requested. Whole-number targets — enum and integer params — additionally carry `step: 1`, absent on a float one, so the GUI knows which controls admit only whole values. `preset` is a bool, `false` only for a param the effect excluded from preset exports (`mark_global`), so an export tool skips those alongside the readonly ones. Composed parameters also carry `group: {name, title, order}` from their C++ resource role; the panel uses that metadata for folders. Enum params (registered with option labels) also carry `options`, an array of label strings; optional `optionValues` gives their numeric IDs in the same order, while absent `optionValues` means dense zero-based indices, which the GUI renders as a dropdown; an enum registered with export literals carries `exportOptions` as well — the C++ enum literals aligned with the labels, which the export formatter emits in place of a numeric literal. `exportOptions` is absent on an enum registered without them, and on every non-enum param |
 | `getParamValues()` | Return current parameter values (including animation-driven updates), as raw floats in definition order, as a zero-copy view over WASM linear memory on the same lifetime contract as `getPixels()`: consume it before the next call into the module, since heap growth detaches it. A bool param streams as `0.0`/`1.0` here even though `getParameterDefinitions()` reports its `value` as a JS boolean, so a consumer reads the type off the definition and thresholds this stream at 0.5 rather than testing `typeof` on it |
@@ -1175,9 +1175,9 @@ just test-target mobiusrings effects
 
 The native suite defaults to latitude profile 0. Run
 `bash tools/ci/p1_plot_scan.sh` to build `test_engine` in its own
-`build/tests-p1` tree and run the `scan`, `plot_scan` and `sdf` modules under
-physical latitude profile 1, as in CI's `thread-sanitizer` job. Other modules
-are qualified under profile 0.
+`build/tests-p1` tree and run the `scan`, `plot_scan`, `sdf` and `filter`
+modules under physical latitude profile 1, as in CI's `thread-sanitizer` job.
+Other modules are qualified under profile 0.
 
 
 On Windows, the executables have an `.exe` suffix. With no module arguments, a local runner executes all its own tests; `--list` shows its modules. The per-effect white-box runners expose their portion of the existing `effects` module, including its `HS_EFFECTS_FULL` tier.
@@ -2276,7 +2276,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── flash_layout.py         Offline CLI for flash trace capture, replay, search, selection and acceptance checks
 │   ├── phantasm_icache_model.json  Measured Teensy 4.0 Cortex-M7 I-cache replacement policy and refill costs
 │   ├── phantasm_layout.json    Complete hot, warm and cold section order for the Phantasm link
-│   ├── hot_layout_tests/       Hot-code layout planner and gate tests
+│   ├── hot_layout_tests/       Hot-code planner and gate, offline layout optimizer, trace, render-hash and C++ placement-annotation tests
 │   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, hot-layout gate
 │   ├── profile_one.sh / profile_sweep.sh  Full-image Phantasm capture and playlist sweep
 │   ├── profile_standalone_legacy.sh      Historical single-effect build diagnostics

@@ -142,7 +142,7 @@ inline float temporal_frame_error_limit(float endpoint_error, float share) {
 }
 
 /** @brief Tests the whole-frame temporal error against the endpoint budget.
- * @param error Summed luminance error over the frame.
+ * @param error Summed mean-channel error over the frame.
  * @param endpoint_error Summed endpoint-render error over the frame.
  * @param share Fraction of the twentieth-error limit the frame may use.
  * @return Whether the temporal frame satisfies the scaled limit. */
@@ -158,7 +158,8 @@ struct SeamCompareOptions {
   bool bidirectional = false; ///< Compare both displacement directions.
   /// Requires endpoint error above 0.01 and applies the whole-frame budget.
   bool require_motion = true;
-  /// Optional wider budget for (column, fraction, frozen luminance, budget).
+  /// Optional wider budget for (column, fraction, frozen mean channels,
+  /// budget).
   std::function<float(int, float, std::span<const float>, float)>
       widen_budget{};
 };
@@ -167,7 +168,7 @@ struct SeamCompareOptions {
 struct SeamCompareResult {
   float total;          ///< Temporal rendering error.
   float endpoint_total; ///< Endpoint rendering error.
-  float energy;         ///< Frozen-reference luminance.
+  float energy;         ///< Summed frozen-reference mean channel.
 };
 
 /** @brief Compares columns and whole-frame error with frozen geometry.

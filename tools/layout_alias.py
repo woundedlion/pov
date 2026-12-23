@@ -252,7 +252,9 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
            policy="round_robin", allow_gated=False):
     """Repair the measured image in place without rounding every active address.
 
-    Only a private, ungated section may trade places with untraced filler.
+    Private ungated sections trade places with untraced filler. allow_gated
+    also permits reordering private gated sections of a workload whose anchor
+    peak is at or above the qualification limit.
     Each proposal must still survive the full replay and all control checks.
     """
     import layout_search as search

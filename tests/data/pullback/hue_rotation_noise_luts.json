@@ -3,7 +3,7 @@
   "kind": "pullback-oracle",
   "oracle_id": "HUE_ROTATION_AND_NOISE_LUTS",
   "exact_callable": "unit_pullback ColorModulation::apply and procedural endpoint-pair hue modulation; framebuffer exact_shade(HUE_ROTATION_AND_NOISE_LUTS) in tools/pullback_capture_native.cpp",
-  "optimized_callable": "unit_pullback finish_color_sample after prepared hue modulation; ShaderChain compiled framebuffer shade callables",
+  "optimized_callable": "unit_pullback finish_color_sample after prepared hue modulation; ShaderChain program.evaluate on the preset-6/7/10 oracle fixtures",
   "non_floating_fields_exact": true,
   "corpus": {
     "generator": "unit-pullback-hue-grids-and-preset-framebuffer",
@@ -28,7 +28,7 @@
       "sampling": "pixel centers",
       "aggregation": "maximum absolute premultiplied linear-u16 channel delta",
       "exact_callable": "tools/pullback_capture_native.cpp exact_shade(HUE_ROTATION_AND_NOISE_LUTS), using hs_test::shader_chain_tests::ShaderChainWhiteBox",
-      "optimized_callable": "ShaderChain compiled preset-6/7/10 shade callables",
+      "optimized_callable": "ShaderChain program.evaluate on the preset-6/7/10 oracle fixtures",
       "probes": [
         {
           "preset": 6,

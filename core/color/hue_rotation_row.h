@@ -52,8 +52,8 @@ template <int CELLS> struct HueRotationRow {
    * @brief Counts the knots a sample in [0, @p max_amount] can read.
    * @param max_amount Largest hue offset (turns) any sample asks for.
    * @return Knots 0..count - 1 are the only ones sample() reads.
-   * @details A wrapping lookup that can reach the bound domain, or a domain that
-   * is not positive, reads anywhere.
+   * @details Returns KNOTS for a wrapping lookup that can reach the bound domain
+   * and for any domain that is not positive.
    */
   HS_NOINLINE_NOCLONE int knots_through(float max_amount) const {
     if (!(domain > 0.0f) || (cyclic && max_amount >= domain))

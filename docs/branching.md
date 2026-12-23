@@ -219,9 +219,9 @@ camera. The **View** controls match the shader workbench.
 | **Show Axes** | Labels the sphere's coordinate axes. |
 | **Cull Back Sphere** | Hides the far hemisphere so rear branches cannot obscure the front. |
 | **Show PiP** | Adds a small view of the opposite hemisphere when space permits. |
-| **POV fidelity** | Samples columns at their emission times during a sweep and simulates visual persistence. Switch it off to see the whole frame at a single instant. |
+| **POV fidelity (16 Hz)** | Samples columns at their emission times during a sweep and simulates visual persistence. Switch it off to see the whole frame at a single instant. |
 | **Response timescale** | Sets how long the simulated visual response persists in POV mode, from 0.5× to 2×. |
 | **Show arm positions** | Marks the next opposing columns in the POV sweep. |
 | **No black columns** | Fills the horizontal gaps between displayed LED dots. This can change the apparent thickness of a Plot line. |
-| **Pole LOD** | Adjusts how aggressively the engine reduces shading samples near the poles, from 0 to 2. |
-| **Top cap (%)**, **Bottom cap (%)** | Leave a gap at each pole, each from 0 to 25% of the pole-to-pole arc. Changing display geometry restarts growth. |
+| **Pole LOD (next frame)** | Adjusts how aggressively the engine reduces shading samples near the poles, from 0 to 2. An edit made while paused waits for **Step** or resume. |
+| **Top cap (%, next frame)**, **Bottom cap (%, next frame)** | Leave a gap at each pole, each from 0 to 25% of the pole-to-pole arc. Changing display geometry restarts growth. An edit made while paused waits for **Step** or resume. |

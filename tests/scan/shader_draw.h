@@ -583,7 +583,8 @@ inline void test_shader_melt_flow() {
   check_shader_melt_flow<288, 144>();
 }
 
-/** @brief Fine detail survives on both pixel parities and across clip boundaries. */
+/** @brief Melt samples each covered pixel once, and both shader forms and every
+ *  clip band draw the same frame. */
 inline void test_melt_interior_sampling() {
   constexpr int W = 16, H = 144;
   using Lut = math::TrigLUT<W, H>;

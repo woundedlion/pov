@@ -375,7 +375,8 @@ public:
   /** @return Current maximum joined children per Scan group. */
   uint8_t scan_join_limit_value() const { return scan_join_limit; }
 
-  /** @return Side-shoot join slots added to the steered Scan apical reserve. */
+  /** @return Minimum side-shoot join slots in a steered Scan chain's end runs,
+   *  before the apical slots are added. */
   uint8_t scan_sideshoot_reserve_value() const {
     return scan_sideshoot_reserve;
   }
@@ -631,7 +632,10 @@ public:
    * @brief Sets the Scan run and join reservation limits.
    * @param run_limit Maximum nodes per run, in [2, 64]. Values outside this range trap.
    * @param join_limit Maximum joined children per run. Values above 32 trap.
-   * @param sideshoot_reserve Side-shoot join slots added to the apical reserve.
+   * @param sideshoot_reserve Minimum side-shoot join slots in a steered
+   *        chain's end runs, before the apical slots are added. Those runs
+   *        already reserve one slot per side-shoot opportunity, up to
+   *        join_limit.
    */
   void set_scan_limits(
       uint8_t run_limit, uint8_t join_limit,
@@ -1831,7 +1835,8 @@ private:
     }
   }
 
-  // Writes a planned build (main run + BFS forks) in one call using scratch_arena_a.
+  // Writes a planned build (main run + BFS forks) in one call: plan storage in
+  // scratch_arena_a, task stack and packing buffers in scratch_arena_b.
   HS_FLASH_MEMBER uint16_t write_planned_block(
       const math::Vector &start_p, const math::Vector &end_p, uint32_t base_q8,
       uint32_t serial, uint8_t generation, float energy, float speed_scale,

@@ -257,9 +257,9 @@ inline Quaternion make_rotation(const Vector &from, const Vector &to) {
  * @param cy Image of the body +Y axis (must be unit, orthogonal to cx).
  * @param cz Image of the body +Z axis (must be unit, = cross(cx, cy)).
  * @return The unit quaternion q with rotate(X_AXIS, q) == cx, etc.
- * @details Uses Shepperd's method with the largest quaternion component.
- * Orthonormality is an unchecked caller precondition; degenerate inputs need
- * not trap.
+ * @details Uses Shepperd's method; the component it divides by has magnitude at
+ * least 1/2. Orthonormality is an unchecked caller precondition; degenerate
+ * inputs need not trap.
  */
 inline Quaternion quaternion_from_basis(const Vector &cx, const Vector &cy,
                                         const Vector &cz) {

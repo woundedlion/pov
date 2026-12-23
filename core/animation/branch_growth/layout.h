@@ -173,7 +173,8 @@ inline constexpr uint8_t BRANCH_PLOT_RUN_NODES = 64u;
 inline constexpr uint8_t BRANCH_DEFAULT_SCAN_RUN = 16u;
 /// Default maximum joined children per Scan group.
 inline constexpr uint8_t BRANCH_DEFAULT_SCAN_JOIN_LIMIT = 8u;
-/// Default side-shoot join slots added to a steered Scan chain's apical reserve.
+/// Default minimum side-shoot join slots in a steered Scan chain's end runs,
+/// before the apical slots are added.
 inline constexpr uint8_t BRANCH_DEFAULT_SCAN_SIDESHOOT_RESERVE = 1u;
 /// Maximum spatial deviation (radians, ~0.25 px at 144 rows) allowed when merging Scan hops.
 inline constexpr float BRANCH_SCAN_SIMPLIFY_ARC_TOL =

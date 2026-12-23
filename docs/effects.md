@@ -4,7 +4,7 @@ Section 6.6 of the [Holosphere README](https://github.com/woundedlion/pov/blob/m
 
 For current shader preset settings, see the [authored shader documents](../patterns/README.md).
 
-The screenshots come from the [live WebAssembly simulator](https://woundedlion.github.io/daydream/) at the largest display resolution each effect supports.
+The screenshots come from the [live WebAssembly simulator](https://woundedlion.github.io/daydream/) at the largest display resolution the simulator offers for each effect.
 
 ## Contents
 

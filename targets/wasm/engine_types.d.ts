@@ -188,7 +188,11 @@ export interface PaletteCompileStatus {
   code: EnumValue;
   /** Which recipe field an error names. */
   field: EnumValue;
-  /** Bitmask over the recipe fields the compiler wrapped into range. */
+  /**
+   * Bitmask over the recipe fields the compiler wrapped into range. Bit
+   * positions are `PaletteRecipeField` ordinals and extend past 31, so 32-bit
+   * bitwise operators truncate the mask.
+   */
   wrappedFields: number;
   /** The fields it clamped, in the same bit positions. */
   clampedFields: number;

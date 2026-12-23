@@ -586,8 +586,9 @@ inline void test_rasterize_register_copy_follows_interpolate_registers() {
 }
 
 /**
- * @brief rasterize_scratch_a_bytes bounds the scratch_arena_a peak of a
- *        geodesic draw under each step-cache configuration.
+ * @brief rasterize_scratch_a_bytes bounds the scratch_arena_a peak of geodesic
+ *        draws under each step-cache configuration and of a planar draw's
+ *        per-segment caches.
  */
 inline void test_rasterize_scratch_bound_covers_step_caches() {
   constexpr int W = 128, H = 64;

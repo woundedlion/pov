@@ -909,8 +909,8 @@ arenas.
 `tests/test_radial_surface.h` checks the query and coverage against
 independent swept-edge oracles, `tests/test_radial_surface_mask.h` checks that
 static and moving masks cover every boundary, and
-`tests/test_shapeshifter_surface.h` pins P1's column-time seams and image
-parity.
+`tests/test_shapeshifter_surface.h` pins the planar star's column-time seams
+and image parity.
 
 ## The Curve Rasterizer (`plot.h`)
 
@@ -948,7 +948,7 @@ Balanced sampling stretches each adaptive step by `BALANCED_SCREEN_STEP_PX / SCR
 
 `ShapeShifter` reaches balanced adaptive sampling on its stationary route: `Plot::FlatContourStack`'s sampled draw enables it for spherical stars at `DENSE_CONTOUR_COUNT` (32) or more contours, and `Plot::PlanarChords` hands stationary dense planar-star pole intervals to `rasterize` with balanced sampling. The planar pole intervals can reuse their step; spherical-star edges are geodesic.
 
-Authored sine-driven presets P2 through P9 instead carry contour twist and orientation to column time. Moving planar contours capture start, middle and end anchors, cull intervals from their motion bounds, and use coherent screen chords where their physical curvature permits. Other intervals use `Plot::PolarWalk`: quadratic trajectories in the display pole's equidistant chart intersect each column at its own time, with radial AA taps and the adaptive rasterizer's minimum physical pitch. Spherical contours use the shared column edge walk with their local lattice pitch. P1 renders through the [continuous radial surface](#continuous-radial-surfaces); it samples no contours unless its parameters are edited off the surface route. Custom non-sine waveforms retain frame-end twist under column-time orientation.
+The authored sine-driven presets, the second through the ninth, instead carry contour twist and orientation to column time. Moving planar contours capture start, middle and end anchors, cull intervals from their motion bounds, and use coherent screen chords where their physical curvature permits. Other intervals use `Plot::PolarWalk`: quadratic trajectories in the display pole's equidistant chart intersect each column at its own time, with radial AA taps and the adaptive rasterizer's minimum physical pitch. Spherical contours use the shared column edge walk with their local lattice pitch. ShapeShifter's first preset (the planar star) renders through the [continuous radial surface](#continuous-radial-surfaces); it samples no contours unless its parameters are edited off the surface route. Custom non-sine waveforms retain frame-end twist under column-time orientation.
 
 `Plot::GeometryCallback::uniform_color` declares a color-only shader whose color is constant along each edge throughout the frame. The column walk shades that color once per edge, using the shader's world or source coordinates at the frame end. Age and material registers retain their per-sample interpolation, including taps across an arm cut.
 

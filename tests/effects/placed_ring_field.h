@@ -710,7 +710,7 @@ inline void test_placed_ring_field_material_wraps() {
   HS_EXPECT_TRUE(next_frame != whole_frame);
 }
 
-/// The catalog preset renders colored strands at simulator resolution.
+/// The catalog preset renders colored strands at Holosphere resolution (96x20).
 inline void test_placed_ring_field_material_renders() {
   constexpr int W = 96, H = 20;
   using FX = PlacedRingField<W, H>;

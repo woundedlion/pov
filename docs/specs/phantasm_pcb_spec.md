@@ -437,7 +437,8 @@ electrical contracts remain independently usable.
   common-mode/fault range, and is not rated for sustained ±70 V faults.
   Target each bus pin within -5 V to +10 V relative to every local ground and
   settled differential magnitude of at least 1.0 V under operating disturbances.
-  Keep local branches at most 20 mm and connector untwist at most 10 mm;
+  Keep each local branch at most 30 mm of copper per conductor, with A and B
+  length-matched, and connector untwist at most 10 mm;
   establish trace geometry from the actual fabricator stackup.
 
 See the [prototype workflow](../../hardware/phantasm/1.3/README.md) for generation,

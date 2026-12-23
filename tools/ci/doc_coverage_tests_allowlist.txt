@@ -133,7 +133,6 @@ tests/test_hyper_lattice.h
 tests/test_kaleidoscope_melt.h
 tests/test_kaleidoscope_smooth.h
 tests/test_memory.h
-tests/test_mesh.h
 tests/test_mesh_raster.h
 tests/test_mindsplatter.h
 tests/test_noise.h

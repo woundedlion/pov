@@ -3,7 +3,11 @@
 For an env linked by tools/phantasm.ld, the link becomes: a probe link with
 empty tools/hot_layout.py fragments, the layout plan written from the probe, the
 final link with those fragments, and the hot-layout gate on the final image. The
-probe never reads a previous plan, so one source tree always yields one layout.
+probe never reads a previous plan, so one source tree always yields one layout
+for a given recipe.
+
+HS_HOT_LAYOUT_RECIPE names a recipe file that replaces tools/phantasm_layout.json.
+HS_HOT_LAYOUT_FORCE_PROBE, when non-empty, relinks an up-to-date image.
 """
 
 import json

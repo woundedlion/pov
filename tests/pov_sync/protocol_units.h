@@ -296,17 +296,16 @@ inline void test_config_validation() {
   ne.epoch_repeats = 0;
   HS_EXPECT_STREQ(ne.valid(), nullptr);
 
-  // The EPOCH dedup window must outlast the whole redundancy train, or the
-  // train's own last repeat re-arms the commit it just deduped. Boundary is
-  // exclusive.
+  // The EPOCH dedup window must outlast the commit countdown, which spans the
+  // whole redundancy train. Boundary is exclusive.
   Config rf = test_config();
   rf.refractory_revs = rf.commit_revs + static_cast<uint32_t>(rf.epoch_repeats);
   expect_rejects(rf, "refractory_revs > commit_revs + epoch_repeats");
   ++rf.refractory_revs;
   HS_EXPECT_STREQ(rf.valid(), nullptr);
 
-  // An effect shorter than the dedup window would advance before the window
-  // that protects its own commit closes. Boundary is exclusive.
+  // Every effect must last longer than the EPOCH dedup window. Boundary is
+  // exclusive.
   Config re = test_config();
   re.revs_per_effect = re.refractory_revs;
   expect_rejects(re, "revolutions_for_effect(i) > refractory_revs");
@@ -323,8 +322,8 @@ inline void test_config_validation() {
   variable_revolutions[2] = vr.refractory_revs;
   expect_rejects(vr, "revolutions_for_effect(i) > refractory_revs");
 
-  // A beacon cadence inside the construction window would land identity
-  // traffic on the commit boundary. Boundary is exclusive.
+  // The beacon cadence must exceed the construction window. Boundary is
+  // exclusive.
   Config bc = test_config();
   bc.beacon_period_revs = bc.commit_revs;
   expect_rejects(bc, "beacon_period_revs > commit_revs");
