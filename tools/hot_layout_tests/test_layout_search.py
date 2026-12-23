@@ -215,6 +215,34 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertTrue(ev.validated)
         self.assertEqual(ev.unknowns, trace.unknowns)
 
+    def test_locality_does_not_depend_on_how_a_trace_is_supplied(self):
+        ref = ls.build_reference_zones(
+            {"hot": ["a", "pad", "b"]}, {"a": 64, "pad": 96, "b": 64}, {"a": 32, "pad": 32, "b": 32},
+        )
+        runs = (lr.ByteRun("a", 16, 40, 3), lr.ByteRun("itcm:helper", 0, 4), lr.ByteRun("b", 4, 8),
+                lr.ByteRun("a", 0, 4), lr.ByteRun("b", 0, 64, 2))
+        trace = make_trace("w", runs, anchor_us=59000)
+        window = trace.windows[0]
+        trace = replace(trace, windows=(window, replace(window, frame=3, runs=runs[:3])))
+        reordered = [ref.key_by_selector[name] for name in ("pad", "a", "b")]
+        incumbent = ls.build_recipe_from_intervals(
+            ref, {("hot", 0, 3): (tuple(reordered), "previous_end")})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "w.json"
+            at.write_trace_json(path, trace.to_dict())
+            locality = []
+            for workload in (ls.SearchWorkload("w", "W", trace=trace),
+                             ls.SearchWorkload("w", "W", trace_path=path)):
+                result = ls.run_seeded_local_search(
+                    ref, [workload], model=lr.ModelRecord("lru", True, (10, 10), (10, 10), True),
+                    incumbent_recipe=incumbent, budgets=ls.SearchBudgets(max_candidates=1),
+                )
+                scored = (result.reference_candidate, *result.evaluated_candidates)
+                evs = [item.layout.workload_evaluations["w"] for item in scored]
+                locality.append([(ev.line_crossings, ev.jump_distance) for ev in evs])
+        self.assertEqual(locality[0], locality[1])
+        self.assertEqual(len(set(locality[0])), 2)
+
     def test_manifest_anchor_charges_lost_departure_in_reference_and_compact_replay(self):
         ref = ls.build_reference_zones(
             {"hot": ["a", "pad", 16320, "b", 16352, "c"], "warm": [], "cold": []},

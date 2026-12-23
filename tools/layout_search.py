@@ -2456,6 +2456,12 @@ def _candidate_from_checkpoint(
     )
 
 
+def _trace_locality(trace: lr.TraceRecord, placement: lm.Placement) -> tuple[int, int]:
+    """Sum line crossings and jump distance over independently replayed windows."""
+    scores = [lm.score_ordered_workload(window, placement) for window in trace.windows]
+    return sum(s.line_crossings for s in scores), sum(s.jump_distance for s in scores)
+
+
 @dataclass(frozen=True)
 class _SearchBaseline:
     """Reference and measured-image replay results for the modeled workloads."""
@@ -2582,8 +2588,7 @@ def _prepare_search_baseline(
                         )
                     )
             result.ref_total_refills[wl.workload_id] = tot_refills
-            ord_ref = lm.score_ordered_workload(wl.trace.windows, ref_state.reference_placement)
-            result.ref_locality[wl.workload_id] = (ord_ref.line_crossings, ord_ref.jump_distance)
+            result.ref_locality[wl.workload_id] = _trace_locality(wl.trace, ref_state.reference_placement)
             if pre_fl is not None:
                 result.floors[wl.workload_id] = _floor_from_precomputed_dict(
                     pre_fl, upper_cost=upper_cost
@@ -3058,9 +3063,7 @@ def run_seeded_local_search(
                 if is_ref:
                     w_lc, w_jd = baseline.ref_locality[wl.workload_id]
                 else:
-                    ord_score = lm.score_ordered_workload(wl.trace.windows, resolved.placement)
-                    w_lc = ord_score.line_crossings
-                    w_jd = ord_score.jump_distance
+                    w_lc, w_jd = _trace_locality(wl.trace, resolved.placement)
                 tr_source = wl.trace.trace_source
                 tr_unknowns = wl.trace.unknowns
 

@@ -311,7 +311,11 @@ class HyperedgeSummary:
 
 @dataclass(frozen=True)
 class OrderedScore:
-    """LRU reuse refills, first touches, locality, and separate data/DMA counts."""
+    """LRU reuse refills, first touches, locality, and separate data/DMA counts.
+
+    `line_crossings` counts line changes within runs. `jump_distance` sums the
+    line distance from the end of each flash pass to the start of the next.
+    """
 
     total_accesses: int
     first_touches: int
@@ -412,8 +416,7 @@ def score_ordered_workload(
     lines: list[int] = []
     crossings = 0
     jumps = 0
-    prev_end_addr: int | None = None
-    prev_end_line: int | None = None
+    prev_last_line: int | None = None
 
     for item in _iter_run_items(spans):
         selector, offset, size, repeat = _unpack_run(item)
@@ -421,20 +424,15 @@ def score_ordered_workload(
             raise ValueError(f"run repeat must be positive, got {repeat} for {selector!r}")
         mapped = _resolve_single_span(selector, offset, size, placement)
         if mapped is None:
-            prev_end_addr = None
-            prev_end_line = None
             continue
-        address, span_lines = mapped
-        for _ in range(repeat):
-            lines.extend(span_lines)
-            if len(span_lines) > 1:
-                crossings += len(span_lines) - 1
-            if prev_end_line is not None and prev_end_line != span_lines[0]:
-                crossings += 1
-            if prev_end_addr is not None and address != prev_end_addr:
-                jumps += abs(address - prev_end_addr)
-            prev_end_addr = address + size
-            prev_end_line = span_lines[-1]
+        _, span_lines = mapped
+        lines.extend(span_lines * repeat)
+        first, last = span_lines[0], span_lines[-1]
+        crossings += (last - first) * repeat
+        if prev_last_line is not None:
+            jumps += abs(first - prev_last_line)
+        jumps += (last - first) * (repeat - 1)
+        prev_last_line = last
 
     # In each set, a previously seen line has >= 2 distinct intervening same-set
     # competitors iff it is neither of that set's two most recently touched lines.
