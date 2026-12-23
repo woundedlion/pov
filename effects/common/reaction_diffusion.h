@@ -519,7 +519,6 @@ protected:
     }
   }
 
-private:
 #if HS_ENABLE_TEST_ORACLES
   /**
    * @brief compact biweight kernel walk over `center` and its neighbors.
@@ -545,7 +544,6 @@ private:
   }
 #endif
 
-protected:
   math::Orientation<>
       orientation; /**< Current view orientation on the sphere. */
   /// World-to-lattice rotation: conjugate of `orientation`.

@@ -415,14 +415,14 @@ private:
    */
   inline void advance_buffer() {
     int c = cur.load(std::memory_order_relaxed) ? 0 : 1;
-    // Holds only if buffer_free() gated the advance.
+    // no death case: Canvas rejects nesting and waits for a free buffer.
     HS_CHECK(c != prev.load(std::memory_order_relaxed),
              "advance_buffer: new write buffer is the one the display ISR is "
              "scanning out");
     cur.store(c, std::memory_order_relaxed);
     if (persist_pixels) {
-      // Trail base is the last completed frame (next == prev after the gate).
       int last = next.load(std::memory_order_relaxed);
+      // no death case: the buffer wait ensures next == prev before advance.
       HS_CHECK(last == prev.load(std::memory_order_relaxed),
                "advance_buffer: trail base is not the last completed frame");
       memcpy(bufs[c], bufs[last], sizeof(Pixel) * frame_width * frame_height);
@@ -774,6 +774,7 @@ private:
 #endif
     const uint32_t wait_start = static_cast<uint32_t>(micros());
     while (!effect.buffer_free()) {
+      // no death case: requires a display stall past the test watchdog bound.
       HS_CHECK(static_cast<uint32_t>(micros()) - wait_start < WATCHDOG_US,
                "buffer_free watchdog timeout — display ISR stalled");
 #if HS_ENABLE_TEST_HOOKS

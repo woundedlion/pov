@@ -58,12 +58,11 @@ inline void check_pairwise_vertex_cover(const PolyMesh &got,
 
 /**
  * @brief Checks identical topology and nearest-vertex index correspondence.
- * @return False when mesh sizes differ; true when all comparisons ran.
  */
-inline bool check_vertex_order_identity(const PolyMesh &got,
+inline void check_vertex_order_identity(const PolyMesh &got,
                                         const PolyMesh &src) {
   if (!expect_same_connectivity(got, src))
-    return false;
+    return;
 
   for (size_t i = 0; i < got.vertices.size(); ++i) {
     size_t nearest = src.vertices.size();
@@ -78,7 +77,6 @@ inline bool check_vertex_order_identity(const PolyMesh &got,
     HS_CONTEXT("got vertex", static_cast<long long>(i));
     HS_EXPECT_EQ(nearest, i);
   }
-  return true;
 }
 
 /** Corner-match radius at a truncate's T_EPS end, where each seed corner has

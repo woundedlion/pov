@@ -502,20 +502,27 @@ set_tests_properties(unit_color_luts PROPERTIES SKIP_RETURN_CODE 77)
 # Pin core/color/gamut_lut.h against its generator, the generator's copies of the
 # OKLab matrices and the gamut slack against core/color/color_space.h, and its
 # diamond angle against core/math/fast_math.h.
+set(_gamut_inputs
+    "${HS_ROOT}/core/color/color_space.h"
+    "${HS_ROOT}/core/math/fast_math.h"
+    "${HS_ROOT}/core/color/gamut_lut.h")
 add_test(NAME unit_gamut_lut COMMAND ${CMAKE_COMMAND}
     -DPYTHON_EXE=${Python3_EXECUTABLE}
+    -DNAME=gamut_lut
     -DGENERATOR=${HS_ROOT}/tools/gen_gamut_lut.py
+    "-DINPUTS=${_gamut_inputs}"
     -DCACHE_FILE=${CMAKE_CURRENT_BINARY_DIR}/gamut_lut_check.sha256
     -DSKIP_CODE=77 -DREQUIRE_GENERATORS=${HS_REQUIRE_GENERATORS}
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_gamut_lut.cmake)
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_numpy_generator.cmake)
 set_tests_properties(unit_gamut_lut PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 
 add_test(NAME unit_tangent_field_constants
     COMMAND ${CMAKE_COMMAND}
     -DPYTHON_EXE=${Python3_EXECUTABLE}
+    -DNAME=tangent_field_constants
     -DGENERATOR=${HS_ROOT}/tools/gen_tangent_field_constants.py
     -DSKIP_CODE=77 -DREQUIRE_GENERATORS=${HS_REQUIRE_GENERATORS}
-    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_tangent_field_constants.cmake)
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_numpy_generator.cmake)
 set_tests_properties(unit_tangent_field_constants PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 add_executable(dodecahedral_group_gen ${HS_ROOT}/tools/gen_dodecahedral_group.cpp)

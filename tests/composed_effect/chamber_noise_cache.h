@@ -210,7 +210,7 @@ struct ChamberNoiseEndpointFixture : FreshGlobals {
     using namespace Pullback;
     using Patch = DodecahedralPatch;
     effect.init();
-    from = ComposedFrameWhiteBox::frame(effect);
+    from = effect.frame_for_test();
     to = from;
     config = from.params.template get<"modulation">().modulation;
     config.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, .25f};
@@ -538,7 +538,7 @@ inline void test_chamber_noise_cache_runtime_history() {
   if (!b.patch)
     return;
   const auto saved_b = patch_of(b)->values;
-  const auto same = ComposedFrameWhiteBox::frame(effect);
+  const auto same = effect.frame_for_test();
   HS_EXPECT_TRUE(
       same.resources.template get<"modulation">().phase_noise_current.patch ==
       b.patch);

@@ -86,7 +86,7 @@ void verify_export(size_t preset, int channel_tolerance, float alpha_tolerance,
                                       effects_tests::preset_params<FX>(preset));
   for (int frame = 0; frame < 3; ++frame)
     ComposedFrameWhiteBox::advance(effect);
-  auto own = ComposedFrameWhiteBox::frame(effect);
+  auto own = effect.frame_for_test();
   before_compare(own);
   for (size_t index = 0; index < program.ops().size(); ++index) {
     const auto &op = program.ops()[index];

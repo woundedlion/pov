@@ -211,9 +211,7 @@ inline void test_ring_draw_accepts_direct_sink() {
 inline void expect_supplied_basis_samples(const Fragments &points,
                                           const math::Basis &b, float radius,
                                           float origin, int grid, float tol) {
-  HS_EXPECT_GE(points.size(), size_t{2});
-  if (points.size() < 2)
-    return;
+  HS_EXPECT_MIN_SIZE_OR_RETURN(points, 2);
   const size_t close = points.size() - 1;
   for (size_t i = 0; i < close; ++i) {
     HS_CONTEXT("radius (x100) / sample", int(radius * 100), int(i));
@@ -234,7 +232,7 @@ inline void expect_supplied_basis_samples(const Fragments &points,
  *         below, at and above radius 1, with an asymmetric phase origin. */
 inline void test_ring_samplers_follow_supplied_basis() {
   constexpr int W = 96, H = 48, N = 40;
-  const math::Basis b = oblique_ring_basis();
+  const math::Basis b = oblique_basis();
   for (float origin : {0.0f, 2.3f, -1.1f})
     for (float radius : {0.35f, 1.0f, 1.65f}) {
       ScratchScope scope(plot_arena());
@@ -254,7 +252,7 @@ inline void test_ring_samplers_follow_supplied_basis() {
 /** @brief Quarter-turn samples land on u, w, −u and −w about the supplied axis,
  *         starting from the phase origin, on both sides of the equator. */
 inline void test_ring_quarter_turns_start_at_phase_origin() {
-  const math::Basis b = oblique_ring_basis();
+  const math::Basis b = oblique_basis();
   for (float radius : {0.5f, 1.5f}) {
     const float theta = radius * (math::PI_F / 2.0f);
     const math::Vector axis = b.v * cosf(theta);
@@ -283,7 +281,7 @@ inline void test_ring_quarter_turns_start_at_phase_origin() {
 /** @brief Collapsed rings at radius 0 and 2 sample only their axis point. */
 inline void test_ring_collapsed_endpoints_sample_axis_point() {
   constexpr int W = 64, H = 32;
-  const math::Basis b = oblique_ring_basis();
+  const math::Basis b = oblique_basis();
   for (float radius : {0.0f, 2.0f}) {
     const math::Vector expected = radius == 0.0f ? b.v : -b.v;
     ScratchScope scope(plot_arena());

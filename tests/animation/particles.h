@@ -139,10 +139,7 @@ inline void test_particle_system_attractor_kills_within_radius() {
 }
 
 /**
- * @brief Verifies spawn() initializes a particle's fields and that one step
- * advances it (life decrements, trail records) without dropping it.
- * @details Checks the spawned position, velocity, seed, max_life and empty
- *          trail, then one step: alive, life decremented and one trail point.
+ * @brief Verifies particle initialization, friction, lifetime and trail after one step.
  */
 inline void test_particle_system_spawn_initializes_and_steps() {
   static uint8_t buf[256 * 1024];
@@ -165,6 +162,7 @@ inline void test_particle_system_spawn_initializes_and_steps() {
 
   ps.step(fake_canvas());
   HS_EXPECT_EQ(static_cast<int>(ps.active()), 1);
+  HS_EXPECT_NEAR(ps.pool[0].velocity.length(), 0.85f * VEL.length(), 1e-7f);
   HS_EXPECT_EQ(static_cast<int>(ps.pool[0].life), 119); // life-- per step
   HS_EXPECT_GT(static_cast<int>(ps.pool[0].history_length()), 0);
 }

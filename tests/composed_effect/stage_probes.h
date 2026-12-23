@@ -577,7 +577,7 @@ inline void test_composed_repeated_instances() {
   });
   for (int step = 0; step < 7; ++step)
     ComposedFrameWhiteBox::advance(effect);
-  const auto frame = ComposedFrameWhiteBox::frame(effect);
+  const auto frame = effect.frame_for_test();
   HS_EXPECT_NEAR(frame.resources.template get<"warp_a">().phase, 0.021f, 1e-6f);
   HS_EXPECT_NEAR(frame.resources.template get<"warp_b">().phase, 0.063f, 1e-6f);
   HS_EXPECT_NEAR(frame.resources.template get<"warp_c">().phase,
@@ -623,8 +623,7 @@ inline void test_composed_repeated_instances() {
       changed.params);
   const auto render = [&](const typename FX::Params &params) {
     ComposedFrameWhiteBox::set_params(effect, params);
-    const auto prepared =
-        FX::RenderPipeline::prepare(ComposedFrameWhiteBox::frame(effect));
+    const auto prepared = FX::RenderPipeline::prepare(effect.frame_for_test());
     std::array<Color4, 16> pixels{};
     for (size_t i = 0; i < pixels.size(); ++i)
       pixels[i] = FX::RenderPipeline::shade(

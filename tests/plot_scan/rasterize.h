@@ -101,13 +101,10 @@ inline void test_rasterize_open_segment_gap_free() {
   }
   fx.advance_display();
 
-  HS_EXPECT_GT(pipe.plotted.size(), (size_t)10);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(pipe.plotted, 11);
   // Adaptive sub-stepping caps each advance at ~base_step (slack for quantization).
   HS_EXPECT_LE(max_consecutive_gap(pipe.plotted, /*wrap=*/false),
                1.5f * math::RADIANS_PER_COLUMN<W>);
-  HS_EXPECT_TRUE(!pipe.plotted.empty());
-  if (pipe.plotted.empty())
-    return;
   HS_EXPECT_NEAR(math::angle_between(pipe.plotted.front(), ends[0]), 0.0f,
                  1e-3f);
   HS_EXPECT_NEAR(math::angle_between(pipe.plotted.back(), ends[1]), 0.0f,
@@ -222,9 +219,7 @@ inline void test_rasterize_planar_segment_gap_free_arclength() {
   }
   fx.advance_display();
 
-  HS_EXPECT_GT(pipe.plotted.size(), (size_t)10);
-  if (pipe.plotted.empty())
-    return;
+  HS_EXPECT_MIN_SIZE_OR_RETURN(pipe.plotted, 11);
   HS_EXPECT_LE(max_consecutive_gap(pipe.plotted, /*wrap=*/false),
                1.5f * math::RADIANS_PER_COLUMN<W>);
   // Endpoints land within PlanarEdgeSampler's project/unproject round-trip error.
@@ -273,7 +268,8 @@ inline void test_rasterize_planar_arc_registers_track_drawn_arc() {
   }
   fx.advance_display();
 
-  HS_EXPECT_GT(v1s.size(), (size_t)10);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(v1s, 11);
+  HS_EXPECT_SIZE_OR_RETURN(v0s, v1s.size());
 
   for (size_t i = 1; i < v1s.size(); ++i) {
     HS_EXPECT_GE(v1s[i], v1s[i - 1] - 1e-6f);
@@ -299,9 +295,6 @@ inline void test_rasterize_planar_arc_registers_track_drawn_arc() {
   HS_EXPECT_GT(bow, 1e-3);
   HS_EXPECT_LT(bow, 5e-3);
   HS_EXPECT_NEAR(planar, rendered, 2e-3f);
-  HS_EXPECT_TRUE(!v1s.empty() && !v0s.empty());
-  if (v1s.empty() || v0s.empty())
-    return;
   HS_EXPECT_NEAR(v1s.front(), 0.0f, 1e-3f);
   HS_EXPECT_NEAR(v1s.back(), planar, 1e-3f);
   HS_EXPECT_GT(v1s.back(), planar - bow * 0.5);

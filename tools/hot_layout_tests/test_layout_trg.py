@@ -55,7 +55,7 @@ class TrgTests(unittest.TestCase):
         windows, seed = lt.build_trg(ref, {"A:s0": meta}, workers=2)
         self.assertEqual(set(seed), {"a", "b", "gated"})
         self.assertEqual(seed["b"] % 2, 0)
-        for graph, win in zip(windows, meta.windows):
+        for graph, win in zip(windows, meta.windows, strict=True):
             self.assertEqual(set(graph.lines), {("a", 0), ("a", 1), ("b", 0), (0, 0x60004000 >> 5)})
             for a, b in [(0, 0), (1, 0), (511, 0), (0, 8)]:
                 placement = dict(extra, a=(0x60010000 + a * 32, 64), b=(0x60018000 + b * 32, 64))

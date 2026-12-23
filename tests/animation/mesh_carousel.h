@@ -218,10 +218,8 @@ inline void test_dissolve_segue_overlaps_the_full_fade_window() {
 }
 
 /**
- * @brief Verifies Breakdown's degenerate-input guards: a single-class mesh
- * fades as one unit instead of dividing by a zero rank span, an out-of-range
- * class id resolves through rank[0] rather than reading past the array, and
- * face_phase saturates outside a class's window.
+ * @brief Breakdown folds topology classes into palette slots, guards invalid
+ * ranks and saturates face phases.
  */
 inline void test_breakdown_guards_degenerate_class_inputs() {
   const hs_test::ScopedRng saved_rng;
@@ -245,6 +243,10 @@ inline void test_breakdown_guards_degenerate_class_inputs() {
     HS_EXPECT_NEAR(bd.face_phase(0.0f, o), 0.0f, 1e-6f);
     HS_EXPECT_EQ(bd.face_phase(1.0f, o), 1.0f);
   }
+
+  bd.reorder(std::vector<uint8_t>{0, MeshPaletteBank::N + 1});
+  HS_EXPECT_EQ(bd.num_classes, 2);
+  HS_EXPECT_EQ(bd.rank[0] + bd.rank[1], 1);
 }
 
 /**

@@ -330,9 +330,7 @@ inline void test_point_route_oracle_rejects_missing_pass() {
         .normalized();
   };
   const auto passes = point_route_true_passes(position);
-  HS_EXPECT_EQ(passes.size(), size_t{2});
-  if (passes.size() != 2)
-    return;
+  HS_EXPECT_SIZE_OR_RETURN(passes, 2);
   HS_EXPECT_EQ(passes[0].arm, passes[1].arm);
   const auto want = point_route_oracle(position);
   std::vector<Pixel> got(want.size());

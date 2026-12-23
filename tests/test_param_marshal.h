@@ -300,7 +300,7 @@ inline void test_integer_float_endpoints() {
 
 /** @brief Convenience registrations set their flags, ranges and values. */
 inline void test_convenience_registrations() {
-  struct LegacyHost : ParamHost {
+  struct RegistrationHost : ParamHost {
     using ParamHost::register_animated_param;
     using ParamHost::register_animated_param_preserving_value;
     using ParamHost::register_readonly_param;

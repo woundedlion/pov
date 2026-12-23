@@ -1727,6 +1727,72 @@ inline void test_pullback_warp_phase_loop() {
   HS_EXPECT_NEAR(affine_0.affine.shear, affine_1.affine.shear, 1e-6f);
 }
 
+/** @brief Mirror cells fold continuously at twice the input slope in lattice space. */
+inline void test_pullback_mirror_tile() {
+  using namespace Pullback::Warp;
+  MirrorParams params;
+  params.cell_x = 1.5f;
+  params.cell_y = 0.75f;
+  const auto aligned = prepare(params, 0.0f);
+  const auto fold = [&](float x, float y) {
+    return mirror_tile_coords({x, y}, params, aligned);
+  };
+  for (float fraction : {0.0f, 0.125f, 0.375f, 0.5f}) {
+    const float x = fraction * params.cell_x;
+    const float y = (0.5f - fraction) * params.cell_y;
+    const auto rising = fold(x, y);
+    const auto falling = fold(params.cell_x - x, params.cell_y - y);
+    HS_EXPECT_NEAR(rising.re, 2.0f * x, 1e-6f);
+    HS_EXPECT_NEAR(rising.im, 2.0f * y, 1e-6f);
+    HS_EXPECT_NEAR(falling.re, rising.re, 1e-6f);
+    HS_EXPECT_NEAR(falling.im, rising.im, 1e-6f);
+  }
+  constexpr float EPS = 1e-4f;
+  const auto left = fold(params.cell_x - EPS, -EPS);
+  const auto right = fold(params.cell_x + EPS, EPS);
+  HS_EXPECT_NEAR(left.re, right.re, 1e-6f);
+  HS_EXPECT_NEAR(left.im, right.im, 1e-6f);
+
+  params.rotation = 0.7f;
+  const math::Complex rotation(std::cos(params.rotation),
+                               std::sin(params.rotation));
+  const math::Complex input(-1.3f, 2.4f);
+  const auto local = input * rotation.conjugate();
+  const math::Complex folded(
+      2.0f * std::abs(std::remainder(local.re, params.cell_x)),
+      2.0f * std::abs(std::remainder(local.im, params.cell_y)));
+  const auto expected = folded * rotation;
+  const auto actual = mirror_tile_coords(input, params, prepare(params, 0.0f));
+  HS_EXPECT_NEAR(actual.re, expected.re, 2e-6f);
+  HS_EXPECT_NEAR(actual.im, expected.im, 2e-6f);
+}
+
+/** @brief A sine shear displaces points perpendicular to the field axis. */
+inline void test_pullback_wave_shear() {
+  using namespace Pullback::Warp;
+  WaveShearParams params;
+  params.field_angle = 0.6f;
+  params.frequency = 2.5f;
+  constexpr float PHASE = 0.125f;
+  constexpr float AMPLITUDE = 0.75f;
+  const auto prepared = prepare(params, PHASE);
+  const float c = std::cos(params.field_angle);
+  const float s = std::sin(params.field_angle);
+  for (const math::Complex input :
+       {math::Complex(0.4f, -0.7f), math::Complex(-1.2f, 0.2f),
+        math::Complex(0.8f, 1.3f)}) {
+    const auto step =
+        wave_shear(input, params, PHASE, AMPLITUDE, prepared, true);
+    const auto delta = step.coords - input;
+    const float along = c * input.re + s * input.im;
+    const float expected =
+        AMPLITUDE * std::sin(params.frequency * along + math::TWO_PI_F * PHASE);
+    HS_EXPECT_NEAR(c * delta.re + s * delta.im, 0.0f, 1e-6f);
+    HS_EXPECT_NEAR(-s * delta.re + c * delta.im, expected, AMPLITUDE * 1.7e-3f);
+    HS_EXPECT_NEAR(step.path_length, std::abs(expected), AMPLITUDE * 1.7e-3f);
+  }
+}
+
 /** @brief The vortex fixes its center and halves the twist at its radius. */
 inline void test_pullback_vortex_twist() {
   using namespace Pullback::Warp;
@@ -2226,6 +2292,8 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_hexagonal_edges);
   HS_RUN(test_pullback_displacement_overflow);
   HS_RUN(test_pullback_warp_phase_loop);
+  HS_RUN(test_pullback_mirror_tile);
+  HS_RUN(test_pullback_wave_shear);
   HS_RUN(test_pullback_vortex_twist);
   HS_RUN(test_pullback_polar_charts);
   HS_RUN(test_pullback_curl_midpoint);

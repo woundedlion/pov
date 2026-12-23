@@ -156,13 +156,11 @@ inline void test_rasterize_single_pass_planar_matches_two_pass() {
   }
   fx.advance_display();
 
-  HS_EXPECT_GT(single.plotted.size(), (size_t)10);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(single.plotted, 11);
   HS_EXPECT_LE(max_consecutive_gap(single.plotted, /*wrap=*/false),
                1.5f * math::RADIANS_PER_COLUMN<W>);
   for (const math::Vector &p : single.plotted)
     HS_EXPECT_NEAR(p.length(), 1.0f, 1e-3f);
-  if (single.plotted.empty())
-    return;
   HS_EXPECT_NEAR(math::angle_between(single.plotted.front(), ends[0]), 0.0f,
                  1e-2f);
   HS_EXPECT_NEAR(math::angle_between(single.plotted.back(), ends[1]), 0.0f,
@@ -211,15 +209,13 @@ inline void test_rasterize_single_pass_closed_loop_matches_two_pass() {
   }
   fx.advance_display();
 
-  HS_EXPECT_GT(single.plotted.size(), (size_t)20);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(single.plotted, 21);
   HS_EXPECT_LE(max_consecutive_gap(single.plotted, /*wrap=*/true),
                1.5f * math::RADIANS_PER_COLUMN<W>);
   for (const math::Vector &p : single.plotted)
     HS_EXPECT_NEAR(p.length(), 1.0f, 1e-3f);
   HS_EXPECT_LE(single.plotted.size(), cached.plotted.size() + points.size());
   HS_EXPECT_GE(single.plotted.size() + points.size(), cached.plotted.size());
-  if (single.plotted.empty())
-    return;
   HS_EXPECT_LE(
       math::angle_between(single.plotted.front(), single.plotted.back()),
       1.5f * math::RADIANS_PER_COLUMN<W>);
@@ -320,9 +316,7 @@ inline void test_rasterize_step_budget_backstop_finishes_segment() {
   // Both endpoints drawn, no hole in between, and the emitted count still bound
   // by the budget rather than by the unstretched cadence.
   for (const Capture *capture : {&single, &cached}) {
-    HS_EXPECT_GT(capture->plotted.size(), size_t{0});
-    if (capture->plotted.empty())
-      return;
+    HS_EXPECT_MIN_SIZE_OR_RETURN(capture->plotted, 1);
     HS_EXPECT_NEAR(math::angle_between(capture->plotted.front(), ends[0]), 0.0f,
                    1e-3f);
     HS_EXPECT_NEAR(math::angle_between(capture->plotted.back(), ends[1]), 0.0f,
@@ -586,9 +580,8 @@ inline void test_rasterize_balanced_sampling_density_and_alpha() {
   const float default_step = Plot::screen_step<W, H>(
       first.pos, first.tan, math::RADIANS_PER_COLUMN<W>);
   const float candidate_step = balanced_candidate_step<W>(default_step);
-  HS_EXPECT_TRUE(!standard.alphas.empty() && !balanced.alphas.empty());
-  if (standard.alphas.empty() || balanced.alphas.empty())
-    return;
+  HS_EXPECT_MIN_SIZE_OR_RETURN(standard.alphas, 1);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(balanced.alphas, 1);
   HS_EXPECT_NEAR(standard.alphas.front(), 0.4f, 1e-6f);
   HS_EXPECT_NEAR(
       balanced.alphas.front(),
@@ -686,9 +679,8 @@ inline void test_rasterize_balanced_geodesic_density_and_alpha() {
   const float default_step = geodesic_first_step<W, H>(ends[0], ends[1]);
   const float candidate_step = balanced_candidate_step<W>(default_step);
   HS_EXPECT_GT(candidate_step, default_step);
-  HS_EXPECT_TRUE(!standard.alphas.empty() && !balanced.alphas.empty());
-  if (standard.alphas.empty() || balanced.alphas.empty())
-    return;
+  HS_EXPECT_MIN_SIZE_OR_RETURN(standard.alphas, 1);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(balanced.alphas, 1);
   HS_EXPECT_NEAR(standard.alphas.front(), 0.4f, 1e-6f);
   HS_EXPECT_NEAR(
       balanced.alphas.front(),

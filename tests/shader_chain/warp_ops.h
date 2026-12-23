@@ -43,7 +43,9 @@ struct AffineMirrorProvider {
     return PB::Warp::prepare(frame.affine, frame.phase, frame.rotation,
                              frame.lattice);
   }
-  static bool path_length_required(const FrameState &) { return true; }
+  static bool path_length_required(const FrameState &frame) {
+    return frame.affine.path_length != 0;
+  }
 };
 
 struct WaveShearMirrorProvider {
@@ -191,7 +193,10 @@ inline void test_shader_chain_parity_warp_affine_mirror() {
     using BoundAffine =
         typename PB::Stage::Warp<PB::Warp::AffineFrame<AffineMirrorProvider>>::
             template Bind<WarpMirrorBinding>;
-    expect_warp_op_parity<BoundAffine>(program, ctx, warp_mirror(program));
+    for (uint8_t path_length : {1, 0}) {
+      param_as<In::Op::AffineWarpParams>(program, 2).path_length = path_length;
+      expect_warp_op_parity<BoundAffine>(program, ctx, warp_mirror(program));
+    }
     program.clear();
 
     if (!arm_warp_op_chain<In::Op::MirrorWarpParams>(

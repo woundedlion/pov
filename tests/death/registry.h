@@ -1686,6 +1686,9 @@ inline const Case *all_cases(int &n) {
                "(y0 >= 0 && y0 <= y1 && y1 <= clip_region.h && x0 >= 0 && x0 <= x1 "
                "&& x1 <= clip_region.w) set_clip band must be non-inverted and "
                "within canvas bounds"},
+              {"canvas_nested", case_canvas_nested,
+               "core/render/canvas.h",
+               "(!effect.canvas_active) Canvas already active for this Effect"},
               {"set_clip_mid_frame", case_set_clip_mid_frame,
                "core/render/canvas.h",
                "(!canvas_active) clip cannot change while a frame is active"},
@@ -2115,6 +2118,40 @@ inline const Case *all_cases(int &n) {
                "core/render/filter/pixel_feedback/frame.h",
                "(downsample > 0 && W % downsample == 0) feedback downsample 5 must "
                "be > 0 and divide width 32"},
+              {"feedback_canvas_width", case_feedback_canvas_width,
+               "core/render/filter/pixel_feedback/frame.h",
+               "(cv.width() == W) feedback canvas width 16 must equal template W 32"},
+              {"feedback_canvas_height", case_feedback_canvas_height,
+               "core/render/filter/pixel_feedback/frame.h",
+               "(cv.height() == H) feedback canvas height 8 must equal template H 16"},
+              {"feedback_stale_amplitude", case_feedback_stale_amplitude,
+               "core/render/filter/pixel_feedback/frame.h",
+               "(!bound || (bound->amplitude == feedback_style->amplitude && "
+               "bound->frequency == feedback_style->frequency && "
+               "bound->speed == feedback_style->speed && "
+               "bound->scale == feedback_style->scale)) "
+               "feedback style scalars never reached the bound NoiseParams"},
+              {"feedback_stale_frequency", case_feedback_stale_frequency,
+               "core/render/filter/pixel_feedback/frame.h",
+               "(!bound || (bound->amplitude == feedback_style->amplitude && "
+               "bound->frequency == feedback_style->frequency && "
+               "bound->speed == feedback_style->speed && "
+               "bound->scale == feedback_style->scale)) "
+               "feedback style scalars never reached the bound NoiseParams"},
+              {"feedback_stale_speed", case_feedback_stale_speed,
+               "core/render/filter/pixel_feedback/frame.h",
+               "(!bound || (bound->amplitude == feedback_style->amplitude && "
+               "bound->frequency == feedback_style->frequency && "
+               "bound->speed == feedback_style->speed && "
+               "bound->scale == feedback_style->scale)) "
+               "feedback style scalars never reached the bound NoiseParams"},
+              {"feedback_stale_scale", case_feedback_stale_scale,
+               "core/render/filter/pixel_feedback/frame.h",
+               "(!bound || (bound->amplitude == feedback_style->amplitude && "
+               "bound->frequency == feedback_style->frequency && "
+               "bound->speed == feedback_style->speed && "
+               "bound->scale == feedback_style->scale)) "
+               "feedback style scalars never reached the bound NoiseParams"},
               {"feedback_uncached_scratch_budget",
                case_feedback_uncached_scratch_budget,
                "core/render/filter/pixel_feedback/frame.h",
@@ -2166,6 +2203,10 @@ inline const Case *all_cases(int &n) {
                case_screen_trails_plot_without_storage,
                "core/render/filter/screen_trails.h",
                "(points) Screen::Trails::plot: storage missing"},
+              {"screen_trails_flush_without_storage",
+               case_screen_trails_flush_without_storage,
+               "core/render/filter/screen_trails.h",
+               "(points) Screen::Trails::flush: storage missing"},
               {"world_trails_plot_without_storage",
                case_world_trails_plot_without_storage,
                "core/render/filter/world_trails.h",
@@ -2932,6 +2973,21 @@ inline const Case *all_cases(int &n) {
               {"solids_unknown_name", case_solids_unknown_name,
                "core/mesh/solids.h",
                "(entry) Solids::get_by_name: unknown solid name"},
+              {"apply_step_truncate_no_depth", case_apply_step_truncate_no_depth,
+               "core/mesh/solids.h",
+               "(step.param > 0.0f) apply_step: TRUNCATE step has no depth"},
+              {"apply_step_expand_no_amount", case_apply_step_expand_no_amount,
+               "core/mesh/solids.h",
+               "(step.param > 0.0f) apply_step: EXPAND step has no amount"},
+              {"apply_step_snub_no_inset", case_apply_step_snub_no_inset,
+               "core/mesh/solids.h",
+               "(step.param > 0.0f) apply_step: SNUB step has no inset"},
+              {"apply_step_chamfer_no_thickness", case_apply_step_chamfer_no_thickness,
+               "core/mesh/solids.h",
+               "(step.param > 0.0f) apply_step: CHAMFER step has no thickness"},
+              {"apply_step_relax_no_iterations", case_apply_step_relax_no_iterations,
+               "core/mesh/solids.h",
+               "(step.param >= 1.0f && step.param < 0x1p31f) apply_step: bake-less RELAX step has no valid iteration count"},
               {"apply_step_relax_iterations_oob", case_apply_step_relax_iterations_oob,
                "core/mesh/solids.h",
                "(step.param >= 1.0f && step.param < 0x1p31f) apply_step: bake-less RELAX step has no valid iteration count"},

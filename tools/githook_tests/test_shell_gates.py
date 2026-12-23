@@ -177,6 +177,7 @@ class ShellGateTests(unittest.TestCase):
         self.stub("shellcheck", "printf '%s\\n' \"$*\"; exit 9")
         bad = self.gate("shellcheck_gate.sh")
         self.assertNotEqual(bad.returncode, 0)
+        self.assertNotIn("no composite actions selected", bad.stderr)
         self.assertIn("selected.sh", bad.stdout)
         self.assertIn("café.sh", bad.stdout)
 

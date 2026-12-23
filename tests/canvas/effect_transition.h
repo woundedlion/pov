@@ -267,7 +267,7 @@ inline void test_effect_transition_fences_hold() {
   }
 }
 
-/** @brief Replacement requests preserve pause and restore state. */
+/** @brief Replacement requests preserve pause and fade back after rollback. */
 inline void test_effect_transition_replacement_pause_and_restore() {
   TransitionAdapter adapter;
   hs::EffectTransitionController controller(adapter);
@@ -309,6 +309,10 @@ inline void test_effect_transition_replacement_pause_and_restore() {
   controller.tick();
   HS_EXPECT_EQ(controller.current_state(),
                hs::EffectTransitionState::STEADY_OUT);
+  HS_EXPECT_MIN_SIZE_OR_RETURN(adapter.envelopes, 3);
+  HS_EXPECT_EQ(adapter.envelopes[adapter.envelopes.size() - 3], 0.0f);
+  HS_EXPECT_EQ(adapter.envelopes[adapter.envelopes.size() - 2], 0.5f);
+  HS_EXPECT_EQ(adapter.envelopes.back(), 1.0f);
 }
 
 /** @brief Missing restore capability enters failsafe and permits a later retry. */

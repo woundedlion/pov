@@ -375,7 +375,7 @@ inline void test_growing_ring_progress_follows_supplied_basis() {
   using AA = Filter::Screen::AntiAlias<W, H>;
   using Hole = Filter::World::Hole;
   constexpr float ORIGIN = 2.3f;
-  const math::Basis basis = oblique_ring_basis();
+  const math::Basis basis = oblique_basis();
   struct Span {
     float start; ///< Frame-start radius.
     float end;   ///< Frame-end radius.

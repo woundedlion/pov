@@ -20,7 +20,7 @@ inline void test_dodecahedral_matrix_cache_lifetime() {
   pin_frame_clock(0);
   AshCloud<96, 20> effect;
   effect.init();
-  const auto first = ComposedFrameWhiteBox::frame(effect);
+  const auto first = effect.frame_for_test();
   const auto *matrices = first.dodecahedral_matrices;
   HS_EXPECT_TRUE(matrices != nullptr);
   if (!matrices)
@@ -120,7 +120,7 @@ inline void test_dodecahedral_face_cache_lifetime() {
   pin_frame_clock(0);
   AshCloud<96, 20> effect;
   effect.init();
-  const auto first = ComposedFrameWhiteBox::frame(effect);
+  const auto first = effect.frame_for_test();
   const auto *faces = first.dodecahedral_faces;
   HS_EXPECT_TRUE(faces != nullptr);
   if (!faces)

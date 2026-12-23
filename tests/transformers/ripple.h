@@ -29,47 +29,6 @@ inline void test_ripple_center_point_is_identity() {
 }
 
 /**
- * @brief Exercises the sync() fast-reject band.
- * @details The in-band point rotates; points nearer than d_min or farther
- *          than d_max return unchanged.
- */
-inline void test_ripple_threshold_reject_path() {
-  Animation::RippleParams p;
-  p.center =
-      math::Vector(0, 1, 0); // north pole, so cos_d == dot(v, center) == v.y
-  p.amplitude = 0.5f;
-  p.phase = math::PI_F * 0.5f; // wavelet peak at d == 90°
-  p.decay = 0.0f;
-  p.thickness = 0.4f; // band ≈ [phase - 0.4, phase + 0.4] rad
-  p.sync();
-
-  HS_EXPECT_LT(p.cos_near, 1.0f);
-  HS_EXPECT_GT(p.cos_far, -1.0f);
-
-  // In-band: at the peak.
-  const math::Vector IN_BAND = math::Vector(1, 0, 0);
-  const math::Vector r_in = ripple_transform(IN_BAND, p);
-  HS_EXPECT_TRUE(finite_vec(r_in));
-  HS_EXPECT_NEAR(r_in.length(), 1.0f, 1e-4f);
-  const float moved_in = manhattan_delta(r_in, IN_BAND);
-  HS_EXPECT_GT(moved_in, 1e-2f);
-
-  // Out-of-band toward the center (d < d_min): cos_d > cos_near leg.
-  const float d_near = p.phase - p.thickness - 0.05f;
-  const math::Vector near_c =
-      math::Vector(std::sin(d_near), std::cos(d_near), 0.0f);
-  const math::Vector r_near = ripple_transform(near_c, p);
-  HS_EXPECT_TRUE(vec_identical(r_near, near_c));
-
-  // Out-of-band away from the center (d > d_max): cos_d < cos_far leg.
-  const float d_far = p.phase + p.thickness + 0.05f;
-  const math::Vector far_c =
-      math::Vector(std::sin(d_far), std::cos(d_far), 0.0f);
-  const math::Vector r_far = ripple_transform(far_c, p);
-  HS_EXPECT_TRUE(vec_identical(r_far, far_c));
-}
-
-/**
  * @brief Verifies the decay parameter attenuates the ripple's rotation with
  *        angular distance from the center.
  * @details The same peak point (d == 90° from the center) is transformed at
@@ -119,6 +78,8 @@ inline void test_ripple_threshold_boundary() {
   p.thickness = 0.4f; // band edges at phase ± thickness
   p.sync();
 
+  HS_EXPECT_LT(p.cos_near, 1.0f);
+  HS_EXPECT_GT(p.cos_far, -1.0f);
   const float d_min = p.phase - p.thickness;
   const float d_max = p.phase + p.thickness;
   const float EPS = 0.02f;
@@ -126,17 +87,16 @@ inline void test_ripple_threshold_boundary() {
   auto pt = [](float d) {
     return math::Vector(std::sin(d), std::cos(d), 0.0f);
   };
-  auto moved = [&](const math::Vector &src) {
-    math::Vector r = ripple_transform(src, p);
-    return manhattan_delta(r, src);
-  };
-
-  // Just inside each edge: wavelet tail is small but nonzero.
-  HS_EXPECT_GT(moved(pt(d_max - EPS)), 1e-4f);
-  HS_EXPECT_GT(moved(pt(d_min + EPS)), 1e-4f);
-  // Just outside each edge: fast-rejected → returned exactly unchanged.
-  HS_EXPECT_EQ(moved(pt(d_max + EPS)), 0.0f);
-  HS_EXPECT_EQ(moved(pt(d_min - EPS)), 0.0f);
+  for (float d : {d_max - EPS, d_min + EPS}) {
+    const auto src = pt(d);
+    const auto result = ripple_transform(src, p);
+    HS_EXPECT_NEAR(result.length(), 1.0f, 1e-4f);
+    HS_EXPECT_GT(manhattan_delta(result, src), 1e-4f);
+  }
+  for (float d : {d_max + EPS, d_min - EPS}) {
+    const auto src = pt(d);
+    HS_EXPECT_TRUE(vec_identical(ripple_transform(src, p), src));
+  }
 }
 
 /** @brief Neutral endpoint groups preserve mixed-center spawn order. */

@@ -377,6 +377,8 @@ inline void test_authored_dynamic_modulation_storage() {
  */
 template <Pullback::ProjectionKind Kind, typename Operator>
 inline void verify_authored_projection() {
+  HS_CONTEXT(Operator::ID);
+  HS_CONTEXT("kind", static_cast<int>(Kind));
   using namespace Pullback;
   using Params = ComposedDetail::ParameterSet<
       ComposedDetail::ResourceList<ParameterResource<
@@ -419,6 +421,7 @@ inline void verify_authored_projection() {
                                                           : 1;
   for (int layout = 0; layout < LAYOUTS; ++layout)
     for (int hemisphere = 0; hemisphere < HEMISPHERES; ++hemisphere) {
+      HS_CONTEXT("layout, hemisphere", layout, hemisphere);
       params.layout = static_cast<uint8_t>(layout);
       params.hemisphere = static_cast<uint8_t>(hemisphere);
       HS_EXPECT_TRUE(valid_projection_topology(Kind, params));

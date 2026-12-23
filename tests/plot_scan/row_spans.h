@@ -260,9 +260,7 @@ template <int CHUNKS> inline void check_chunk_spans(int lut_n, uint32_t mask) {
       lut_n, mask,
       [&](int begin, int end) { spans.push_back({begin, end, true}); },
       [&](int begin, int end) { spans.push_back({begin, end, false}); });
-  HS_EXPECT_EQ(static_cast<int>(spans.size()), CHUNKS);
-  if (static_cast<int>(spans.size()) != CHUNKS)
-    return;
+  HS_EXPECT_SIZE_OR_RETURN(spans, CHUNKS);
   for (int c = 0; c < CHUNKS; ++c) {
     const int begin = (c * lut_n + CHUNKS - 1) / CHUNKS;
     HS_EXPECT_EQ(spans[c].begin, begin);

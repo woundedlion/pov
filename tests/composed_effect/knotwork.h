@@ -23,7 +23,7 @@ inline void test_knotwork_fragment_edits() {
   constexpr float CELL = static_cast<float>(Pattern::KnotworkOutput::CELL_GLOW);
   constexpr float RIBBONS =
       static_cast<float>(Pattern::KnotworkOutput::RIBBONS);
-  const FreshGlobals globals;
+  reset_globals();
   auto effect = std::make_unique<FX>();
   effect->init();
   const auto write = [&](const char *key, float value, bool allowed = true) {
@@ -51,7 +51,7 @@ inline void test_knotwork_fragment_edits() {
 /** @brief Knotwork scales latitude and switches solids at the eased midpoint. */
 inline void test_knotwork_collapse() {
   using FX = Knotwork<SMALL_W, SMALL_H>;
-  const FreshGlobals globals;
+  reset_globals();
   pin_frame_clock(0);
   auto effect = std::make_unique<FX>();
   effect->init();
@@ -110,7 +110,7 @@ inline void test_knotwork_collapse() {
 /** @brief Knotwork prepares a single geometry across a weave edit. */
 inline void test_knotwork_frame_geometry() {
   using FX = Knotwork<SMALL_W, SMALL_H>;
-  const FreshGlobals globals;
+  reset_globals();
   FX::FrameState from{};
   auto to = from;
   from.params.template get<"source">().weave = 0.0f;

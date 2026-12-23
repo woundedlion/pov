@@ -23,6 +23,7 @@
 #include "tests/mesh_test_util.h"
 #include "tests/pixel_test_util.h"
 #include "tests/prepared_face_test_access.h"
+#include "tests/scan/context.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/vec_test_util.h"
@@ -107,18 +108,14 @@ inline void test_wireframe_reuses_geodesic_cull_span() {
     uint32_t span_builds;
   };
   auto render = [&](bool rebuild_cull_span) {
-    hs_test::StubEffect fx(W, H);
-    fx.set_clip(1, H - 1, 0, W);
     Plot::g_rebuild_mesh_cull_span = rebuild_cull_span;
     Plot::g_geodesic_edge_span_builds = 0;
-    {
-      Canvas canvas(fx);
-      Pipeline<W, H> pipeline;
-      Plot::Mesh::draw<W, H>(pipeline, canvas, mesh, edges, white);
-    }
-    fx.advance_display();
     Frame frame;
-    capture_frame<W, H>(fx, frame.pixels);
+    frame.pixels = scan_tests::render_stub_frame<W, H>(
+        [](StubEffect &fx) { fx.set_clip(1, H - 1, 0, W); },
+        [&](auto &pipe, Canvas &canvas) {
+          Plot::Mesh::draw<W, H>(pipe, canvas, mesh, edges, white);
+        });
     frame.span_builds = Plot::g_geodesic_edge_span_builds;
     return frame;
   };
@@ -164,8 +161,8 @@ inline void test_wide_face_preserves_near_horizon_interior() {
     SDF::FaceScratchBuffer scratch;
     SDF::PreparedFace face(std::span<const math::Vector>(verts, 4),
                            std::span<const uint16_t>(INDICES, 4), scratch,
-                           H + hs::H_OFFSET, H, &canvas.clip(), nullptr,
-                           SDF::BOUNDS_MARGIN);
+                           math::LatitudeGeometry(H), H, &canvas.clip(),
+                           nullptr, SDF::BOUNDS_MARGIN);
     const float cosine = math::dot(probe, face.centroid());
     HS_EXPECT_GT(cosine, 0.0f);
     HS_EXPECT_LT(cosine, 0.01f);
@@ -200,22 +197,15 @@ inline void test_face_shader_setup_matches_face_index() {
                              static_cast<uint16_t>(7000 + i * 3000)),
                        1.0f);
 
-  std::vector<Pixel> ref;
-  {
-    hs_test::StubEffect indexed(W, H);
-    auto shader = [&](const math::Vector &, Fragment &frag) {
-      const size_t i = static_cast<size_t>(frag.v2);
-      HS_EXPECT_LT(i, std::size(colors));
-      frag.color = i < std::size(colors) ? colors[i] : Color4{};
-    };
-    {
-      Canvas c(indexed);
-      Pipeline<W, H> pipe;
-      Scan::Mesh::draw<W, H>(pipe, c, mesh, shader, arenas.scratch);
-    }
-    indexed.advance_display();
-    capture_frame<W, H>(indexed, ref);
-  }
+  const auto ref =
+      scan_tests::render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
+        auto shader = [&](const math::Vector &, Fragment &frag) {
+          const size_t i = static_cast<size_t>(frag.v2);
+          HS_EXPECT_LT(i, std::size(colors));
+          frag.color = i < std::size(colors) ? colors[i] : Color4{};
+        };
+        Scan::Mesh::draw<W, H>(pipe, c, mesh, shader, arenas.scratch);
+      });
 
   hs_test::StubEffect selected(W, H);
   const Color4 *face_color = nullptr;
@@ -370,17 +360,10 @@ inline void test_clip_band_matches_full() {
   MeshState mesh;
   MeshOps::compile(poly, mesh, arenas.geom, scratch_arena_a);
 
-  std::vector<Pixel> ref;
-  {
-    hs_test::StubEffect full(W, H);
-    {
-      Canvas c(full);
-      Pipeline<W, H> pipe;
-      Scan::Mesh::draw<W, H>(pipe, c, mesh, white, arenas.scratch);
-    }
-    full.advance_display();
-    capture_frame<W, H>(full, ref);
-  }
+  const auto ref =
+      scan_tests::render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
+        Scan::Mesh::draw<W, H>(pipe, c, mesh, white, arenas.scratch);
+      });
 
   struct Band {
     int y0, y1, x0, x1;
@@ -640,26 +623,16 @@ check_class_lut_render_matches_exact(const MeshState &mesh,
   constexpr int W = 288, H = 144;
   Arena scratch(mr_scratch, sizeof(mr_scratch));
 
-  std::vector<Pixel> ref;
-  {
-    hs_test::StubEffect exact(W, H);
-    {
-      Canvas c(exact);
-      Pipeline<W, H> pipe;
-      Scan::Mesh::draw<W, H>(pipe, c, mesh, shade_by_distance, scratch);
-    }
-    exact.advance_display();
-    capture_frame<W, H>(exact, ref);
-  }
+  const auto ref =
+      scan_tests::render_stub_frame<W, H>([&](auto &pipe, Canvas &c) {
+        Scan::Mesh::draw<W, H>(pipe, c, mesh, shade_by_distance, scratch);
+      });
 
   hs::g_scan_metrics.reset();
-  hs_test::StubEffect lutted(W, H);
-  {
-    Canvas c(lutted);
-    Pipeline<W, H> pipe;
+  const auto lutted_frame = scan_tests::render_stub_frame<W, H>([&](auto &pipe,
+                                                                    Canvas &c) {
     Scan::Mesh::draw<W, H>(pipe, c, mesh, shade_by_distance, scratch, &bake);
-  }
-  lutted.advance_display();
+  });
 
   // The LUT path actually served probes.
   const uint32_t lut_hits = hs::g_scan_metrics.lut_hits;
@@ -669,8 +642,6 @@ check_class_lut_render_matches_exact(const MeshState &mesh,
               exact_hits,
               100.0f * lut_hits / std::max(1u, lut_hits + exact_hits));
 
-  std::vector<Pixel> lutted_frame;
-  capture_frame<W, H>(lutted, lutted_frame);
   const FrameErrorStats error = compare_buffers(ref, lutted_frame);
   const double mean = error.mean_absolute_error();
   std::printf("  [%s] delta mean=%.1f max=%u (of 60000)\n", label, mean,
@@ -976,8 +947,8 @@ inline void check_face_concavity_agrees(size_t islamic_idx) {
   size_t checked = 0, concave_seen = 0, convex_seen = 0;
   for (size_t f = 0; f < f_value; ++f) {
     SDF::PreparedFace face(verts, std::span<const uint16_t>(fi + fo[f], fc[f]),
-                           face_scratch, H + hs::H_OFFSET, H, nullptr, nullptr,
-                           SDF::BOUNDS_MARGIN);
+                           face_scratch, math::LatitudeGeometry(H), H, nullptr,
+                           nullptr, SDF::BOUNDS_MARGIN);
     // A culled face never reached the turn test.
     if (face.vertex_count() == 0)
       continue;

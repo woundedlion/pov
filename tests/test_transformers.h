@@ -38,7 +38,6 @@ inline int run_transformers_tests() {
   HS_RUN(test_gnomonic_mobius_signed_zero_equator);
   HS_RUN(test_ripple_zero_amplitude_is_identity);
   HS_RUN(test_ripple_center_point_is_identity);
-  HS_RUN(test_ripple_threshold_reject_path);
   HS_RUN(test_ripple_decay_attenuates);
   HS_RUN(test_ripple_threshold_boundary);
   HS_RUN(test_ripple_kernel_endpoint_order);

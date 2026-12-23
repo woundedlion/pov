@@ -309,11 +309,13 @@ inline void test_palette_mapping_gap() {
                                          ColorControls::MAX_MAPPING_GAP),
                0.0f);
 
-  // Seamless across the 0 <-> 1 loop boundary for every gap and phase offset.
+  // Seamless across the 0 <-> 1 loop boundary inside the lit run.
   for (const float gap : {0.5f, 1.0f, 3.0f, ColorControls::MAX_MAPPING_GAP}) {
-    const auto at_zero = palette_mapping_sample(0.0f, BELL, 1.0f, 0.29f, gap);
+    const float offset = 0.29f / (1.0f + gap);
+    const auto at_zero = palette_mapping_sample(0.0f, BELL, 1.0f, offset, gap);
     const auto at_end =
-        palette_mapping_sample(1.0f - 1e-4f, BELL, 1.0f, 0.29f, gap);
+        palette_mapping_sample(1.0f - 1e-4f, BELL, 1.0f, offset, gap);
+    HS_EXPECT_EQ(at_zero.alpha, 1.0f);
     HS_EXPECT_NEAR(at_zero.coordinate, at_end.coordinate, 2e-3f);
     HS_EXPECT_NEAR(at_zero.alpha, at_end.alpha, 2e-2f);
   }

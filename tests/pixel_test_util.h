@@ -114,9 +114,7 @@ inline void expect_baked_equal(const BakedPalette &a, const BakedPalette &b) {
     const float t = static_cast<float>(i) / (BakedPalette::LUT_SIZE - 1);
     const Color4 ca = a.get(t);
     const Color4 cb = b.get(t);
-    HS_EXPECT_LE(channel_gap(ca.color.r, cb.color.r), FAST_MATH_CODE_SLACK);
-    HS_EXPECT_LE(channel_gap(ca.color.g, cb.color.g), FAST_MATH_CODE_SLACK);
-    HS_EXPECT_LE(channel_gap(ca.color.b, cb.color.b), FAST_MATH_CODE_SLACK);
+    HS_EXPECT_LE(max_channel_gap(ca.color, cb.color), FAST_MATH_CODE_SLACK);
     HS_EXPECT_NEAR(ca.alpha, cb.alpha, 0.0);
   }
 }
@@ -154,18 +152,28 @@ inline size_t count_lit(std::span<const Pixel> pixels) {
   return n;
 }
 
+/** @brief Counts lit pixels in a rectangle starting at the canvas origin.
+ * @tparam Fx Effect type.
+ * @param fx Effect whose framebuffer is scanned.
+ * @param width Region width in pixels.
+ * @param height Region height in pixels.
+ * @return Number of non-black pixels. */
+template <typename Fx>
+inline size_t count_lit_region(const Fx &fx, int width, int height) {
+  size_t n = 0;
+  for (int y = 0; y < height; ++y)
+    for (int x = 0; x < width; ++x)
+      n += !is_black(fx.get_pixel(x, y));
+  return n;
+}
+
 /**
  * @brief Counts the non-black pixels across the effect's reported canvas.
  * @param fx Effect whose framebuffer is scanned, fx.width() by fx.height().
  * @return Number of lit (non-black) pixels.
  */
 template <typename Fx> inline size_t count_lit_canvas(const Fx &fx) {
-  size_t n = 0;
-  for (int y = 0; y < fx.height(); ++y)
-    for (int x = 0; x < fx.width(); ++x)
-      if (!is_black(fx.get_pixel(x, y)))
-        ++n;
-  return n;
+  return count_lit_region(fx, fx.width(), fx.height());
 }
 
 /**
@@ -177,12 +185,20 @@ template <typename Fx> inline size_t count_lit_canvas(const Fx &fx) {
  */
 template <int W, int H, typename Fx>
 inline size_t count_lit_region(const Fx &fx) {
-  size_t n = 0;
+  return count_lit_region(fx, W, H);
+}
+
+/** @brief Copies displayed pixels through the effect's display transform.
+ * @tparam W Frame width in pixels.
+ * @tparam H Frame height in pixels.
+ * @tparam Fx Effect type.
+ * @param fx Effect whose displayed frame is read.
+ * @param out Row-major destination with space for W * H pixels. */
+template <int W, int H, typename Fx>
+inline void copy_displayed_frame(const Fx &fx, std::span<Pixel> out) {
   for (int y = 0; y < H; ++y)
     for (int x = 0; x < W; ++x)
-      if (!is_black(fx.get_pixel(x, y)))
-        ++n;
-  return n;
+      out[static_cast<size_t>(y) * W + x] = fx.get_pixel(x, y);
 }
 
 /**
@@ -198,9 +214,7 @@ inline size_t count_lit_region(const Fx &fx) {
 template <int W, int H, typename Fx>
 inline void capture_frame(const Fx &fx, std::vector<Pixel> &out) {
   out.resize(static_cast<size_t>(W) * H);
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x)
-      out[static_cast<size_t>(y) * W + x] = fx.get_pixel(x, y);
+  copy_displayed_frame<W, H>(fx, out);
 }
 
 /** @brief Folds a displayed frame into a running channel hash.
@@ -295,9 +309,7 @@ inline void record_frame(RenderRun &run, const Fx &fx) {
   run.frames.resize(start + PIXELS);
   const std::span<Pixel> frame(run.frames.data() + start, PIXELS);
   if (fx.overrides_get_pixel() || fx.width() != W || fx.height() != H) {
-    for (int y = 0; y < H; ++y)
-      for (int x = 0; x < W; ++x)
-        frame[static_cast<size_t>(y) * W + x] = fx.get_pixel(x, y);
+    copy_displayed_frame<W, H>(fx, frame);
   } else {
     std::memcpy(frame.data(), fx.display_buffer(), PIXELS * sizeof(Pixel));
   }

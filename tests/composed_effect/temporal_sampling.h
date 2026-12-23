@@ -588,7 +588,6 @@ inline void test_composed_factored_columns_match_pixels() {
 
 /** @brief Both arms use absolute column timing through clock rollover. */
 inline void test_temporal_clock_sampling() {
-  HS_CONTEXT("temporal clock sampling");
   for (int x = 0; x < 144; ++x) {
     HS_EXPECT_NEAR(Spacetime::SamplingSurface<288>::time(x), x / 144.0f, 0.0f);
     HS_EXPECT_NEAR(Spacetime::surface_time(x + 144, 288), x / 144.0f, 0.0f);
@@ -743,7 +742,6 @@ inline void test_temporal_clock_sampling() {
 
 /** @brief Affine scales and shear follow the periodic warp cycle. */
 inline void test_temporal_affine_cycle() {
-  HS_CONTEXT("temporal affine cycle");
   for (float phase : {0.0f, 0.25f, 0.5f, 0.99f, 1.01f}) {
     Pullback::AffineParams warp;
     for (const auto &params :
@@ -768,7 +766,6 @@ inline void test_temporal_affine_cycle() {
 
 /** @brief Nested sampling guards each restore the mode they entered with. */
 inline void test_scoped_temporal_sampling_restores_entering_mode() {
-  HS_CONTEXT("scoped temporal sampling restores entering mode");
   Spacetime::set_flat_surface(true);
   {
     const ScopedTemporalSampling outer(false);
@@ -790,7 +787,6 @@ inline void test_scoped_temporal_sampling_restores_entering_mode() {
 
 /** @brief Custom shading and row masks apply on fixed and column-time frames. */
 inline void test_temporal_custom_shade_is_authoritative() {
-  HS_CONTEXT("temporal custom shade is authoritative");
   const auto check = []<typename Spec>() {
     reset_globals();
     TemporalShadeProbe<Spec> custom;
@@ -810,7 +806,6 @@ inline void test_temporal_custom_shade_is_authoritative() {
 
 /** @brief Endpoints with equal palette tables colour as the current one. */
 inline void test_temporal_equal_palettes_color_as_current() {
-  HS_CONTEXT("temporal equal palettes");
   reset_globals();
   using FX = GridSpace<96, 20>;
   FX effect;
@@ -853,7 +848,6 @@ inline void test_temporal_equal_palettes_color_as_current() {
 /** @brief Column samples interpolate parameters as the whole set does when
  *  only some families move. */
 inline void test_temporal_moving_families_interpolate() {
-  HS_CONTEXT("temporal moving families");
   reset_globals();
   using FX = GridSpace<96, 20>;
   FX effect;
@@ -943,7 +937,6 @@ inline void test_modulation_interpolate_retains_target_topology() {
 
 /** @brief Retained resources survive subsequent live bakes. */
 inline void test_temporal_owned_resources() {
-  HS_CONTEXT("temporal owned resources");
   reset_globals();
   using FX = GridSpace<96, 20>;
   FX effect;
@@ -1131,7 +1124,6 @@ inline void test_temporal_modulation_bake_generation() {
 
 /** @brief Factored meridians retain the canonical projection-local geometry. */
 inline void test_gridspace_column_basis_geometry() {
-  HS_CONTEXT("GridSpace column basis geometry");
   reset_globals();
   using FX = GridSpace<288, 144>;
   using Pipeline = FX::RenderPipeline;
@@ -1213,7 +1205,6 @@ inline void bind_retained_lab_reference(Frame &current, const Frame &previous,
 
 /** @brief Product columns preserve canonical colors through gamut boundaries. */
 inline void test_gridspace_canonical_columns() {
-  HS_CONTEXT("GridSpace canonical columns");
   reset_globals();
   HS_EXPECT_FALSE(GridSpaceSpec::FACTORED_COLUMNS);
   using FX = GridSpace<288, 144>;
@@ -1265,7 +1256,6 @@ inline constexpr uint16_t TEMPORAL_PIXEL_TOLERANCE = 2;
 
 /** @brief GridSpace shades each clipped column at its own sweep time. */
 inline void test_gridspace_temporal_pixels() {
-  HS_CONTEXT("GridSpace column-time pixels");
   reset_globals();
   constexpr int W = 96;
   constexpr int H = 20;
@@ -1724,8 +1714,7 @@ inline void test_millefiori_palette_lab_lifetime() {
   HS_EXPECT_EQ(std::memcmp(third_nodes.data(), third_cache->nodes.data(),
                            sizeof(third_nodes)),
                0);
-  HS_EXPECT_TRUE(ComposedFrameWhiteBox::frame(effect).palette_lab_lut ==
-                 nullptr);
+  HS_EXPECT_TRUE(effect.frame_for_test().palette_lab_lut == nullptr);
 }
 
 /** @brief Millefiori retains ripple endpoints and samples wave ages continuously. */
@@ -1736,7 +1725,7 @@ inline void test_millefiori_ripple_endpoints() {
   FX effect;
   effect.init();
   ComposedFrameWhiteBox::advance(effect);
-  const auto from = ComposedFrameWhiteBox::frame(effect);
+  const auto from = effect.frame_for_test();
   const auto &first = from.resources.template get<"displace">();
   HS_EXPECT_EQ(first.frames, 1u);
   HS_EXPECT_EQ(first.burst_count, 1u);
@@ -1748,7 +1737,7 @@ inline void test_millefiori_ripple_endpoints() {
   HS_EXPECT_NEAR(first.waves[last].age, 1.0f - RIPPLE_STAGGER_FRAMES * last,
                  0.0f);
   ComposedFrameWhiteBox::advance(effect);
-  const auto to = ComposedFrameWhiteBox::frame(effect);
+  const auto to = effect.frame_for_test();
   const Pullback::FrameInterval interval(from, to);
   const auto quarter = interval.at(0.25f);
   HS_EXPECT_NEAR(quarter.resources.template get<"displace">().waves[0].age,
@@ -1756,7 +1745,7 @@ inline void test_millefiori_ripple_endpoints() {
   const auto launch = 1 + static_cast<uint32_t>(RIPPLE_STAGGER_FRAMES) * last;
   for (uint32_t frame = 2; frame < launch; ++frame)
     ComposedFrameWhiteBox::advance(effect);
-  const auto later = ComposedFrameWhiteBox::frame(effect);
+  const auto later = effect.frame_for_test();
   HS_EXPECT_EQ(later.resources.template get<"displace">().frames, launch);
   HS_EXPECT_NEAR(later.resources.template get<"displace">().waves[last].age,
                  1.0f, 0.0f);
@@ -1847,7 +1836,7 @@ inline void test_temporal_constant_families_are_exact() {
   reset_globals();
   FX effect;
   effect.init();
-  auto from = ComposedFrameWhiteBox::frame(effect);
+  auto from = effect.frame_for_test();
   from.params.template get<"color">().mapping_frequency = 3.1f;
   auto to = from;
   for (bool mixed : {false, true}) {

@@ -66,6 +66,7 @@ void copy_numeric(To &to, const From &from) {
  * @tparam Family Authored family.
  * @tparam Model Catalog operator model. */
 template <typename Family, typename Model> void check_warp() {
+  HS_CONTEXT(Model::ID);
   using Fixture = StageFrame<Family, Pullback::ResourceKind::WARP>;
   using Policy =
       typename Pullback::WarpPolicyFor<Family, typename Fixture::Binding,
@@ -120,6 +121,9 @@ template <typename Family, typename Model> void check_warp() {
         for (int harmonic = 0; harmonic < HARMONIC_COUNT; ++harmonic)
           for (int integrator = 0; integrator < INTEGRATOR_COUNT;
                ++integrator) {
+            HS_CONTEXT("basis, envelope", basis, envelope);
+            HS_CONTEXT("mode, harmonic", mode, harmonic);
+            HS_CONTEXT("integrator", integrator);
             typename Model::Params expected_params{};
             copy_numeric(expected_params, params);
             if constexpr (requires { params.basis; })
@@ -377,6 +381,7 @@ inline void test_authored_warp_catalog_parity() {
  * @tparam Family Source family.
  * @tparam Model Catalog operator model. */
 template <typename Family, typename Model> void check_source() {
+  HS_CONTEXT(Model::ID);
   using Fixture = StageFrame<Family, Pullback::ResourceKind::SOURCE, "source">;
   using Policy =
       typename Pullback::SourcePolicyFor<Family,
@@ -405,6 +410,7 @@ template <typename Family, typename Model> void check_source() {
   constexpr int BASIS_COUNT =
       requires { params.basis; } ? std::size(math::NOISE_BASIS_IDS) : 1;
   for (int basis = 0; basis < BASIS_COUNT; ++basis) {
+    HS_CONTEXT("basis", basis);
     typename Model::Params expected_params{};
     copy_numeric(expected_params, params);
     if constexpr (requires { expected_params.weight_mode; }) {
@@ -448,6 +454,16 @@ template <typename Family, typename Model> void check_source() {
   }
 }
 
+/** @brief Compares a fixed tessellation with its catalog model.
+ * @tparam Kind Cell shape.
+ * @tparam Fill Cell or edge fill. */
+template <Pattern::TessellationKind Kind, Pattern::TessellationFill Fill>
+void check_tessellation_source() {
+  HS_CONTEXT("kind, fill", static_cast<int>(Kind), static_cast<int>(Fill));
+  check_source<Pullback::Source::FixedTessellationParams<Kind, Fill>,
+               Op::SampleTessellation>();
+}
+
 /** @brief Authored planar sources match the catalog's sampled values. */
 inline void test_authored_source_catalog_parity() {
   check_source<Pullback::GridSourceParams, Op::SampleGridV4>();
@@ -456,19 +472,12 @@ inline void test_authored_source_catalog_parity() {
   check_source<Pullback::SpiralSourceParams, Op::SampleSpiralV3>();
   using K = Pattern::TessellationKind;
   using F = Pattern::TessellationFill;
-  using Pullback::Source::FixedTessellationParams;
-  check_source<FixedTessellationParams<K::TRIANGULAR, F::CELLS>,
-               Op::SampleTessellation>();
-  check_source<FixedTessellationParams<K::SQUARE, F::CELLS>,
-               Op::SampleTessellation>();
-  check_source<FixedTessellationParams<K::HEXAGONAL, F::CELLS>,
-               Op::SampleTessellation>();
-  check_source<FixedTessellationParams<K::TRIANGULAR, F::EDGES>,
-               Op::SampleTessellation>();
-  check_source<FixedTessellationParams<K::SQUARE, F::EDGES>,
-               Op::SampleTessellation>();
-  check_source<FixedTessellationParams<K::HEXAGONAL, F::EDGES>,
-               Op::SampleTessellation>();
+  check_tessellation_source<K::TRIANGULAR, F::CELLS>();
+  check_tessellation_source<K::SQUARE, F::CELLS>();
+  check_tessellation_source<K::HEXAGONAL, F::CELLS>();
+  check_tessellation_source<K::TRIANGULAR, F::EDGES>();
+  check_tessellation_source<K::SQUARE, F::EDGES>();
+  check_tessellation_source<K::HEXAGONAL, F::EDGES>();
   check_source<Pullback::Source::AuthoredProjectedNoiseSourceParams,
                Op::SampleProjectedNoise>();
 }

@@ -211,6 +211,11 @@ inline void test_sin_wave_amplitude_period_symmetry() {
  *          across multiple periods.
  */
 inline void test_tri_wave_shape() {
+  const auto scaled = math::tri_wave(2.0f, 5.0f, 1.0f, 0.0f);
+  HS_EXPECT_NEAR(scaled(0.0f), 2.0f, 1e-6f);
+  HS_EXPECT_NEAR(scaled(0.25f), 3.5f, 1e-6f);
+  HS_EXPECT_NEAR(scaled(0.5f), 5.0f, 1e-6f);
+
   const auto fast = math::tri_wave(0.0f, 1.0f, 2.0f, 0.0f);
   HS_EXPECT_NEAR(fast(.25f), 1.0f, 1e-6f);
   HS_EXPECT_NEAR(fast(.5f), 0.0f, 1e-6f);
@@ -238,6 +243,10 @@ inline void test_tri_wave_shape() {
  *          the remainder low.
  */
 inline void test_square_wave_binary() {
+  const auto scaled = math::square_wave(2.0f, 5.0f, 1.0f, 0.5f, 0.0f);
+  HS_EXPECT_EQ(scaled(0.25f), 5.0f);
+  HS_EXPECT_EQ(scaled(0.75f), 2.0f);
+
   const auto fast = math::square_wave(0.0f, 1.0f, 2.0f, 0.5f, 0.125f);
   HS_EXPECT_EQ(fast(.2f), 0.0f);
   HS_EXPECT_EQ(fast(.45f), 1.0f);

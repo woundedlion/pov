@@ -485,7 +485,7 @@ inline void test_noise_product_field_bound_is_conservative() {
 // Animation::BallDrop — pole-to-pole traversal, envelope, slot reclaim
 // ============================================================================
 
-/** @brief BallDrop tracks the moving pole, settles its first step, and releases the slot after traversal. */
+/** @brief BallDrop follows its azimuth, tracks the moving pole and releases its slot. */
 inline void test_ball_drop_traverses_and_reclaims() {
   Timeline tl;
   hs_test::StubEffect fx(8, 8);
@@ -552,12 +552,17 @@ inline void test_ball_drop_traverses_and_reclaims() {
   balls.prepare_frame();
   HS_EXPECT_EQ(balls.field_bound(), 0.0f);
   HS_EXPECT_EQ(balls.active_count(), 0);
-  HS_EXPECT_TRUE(balls.spawn(0, ori, POLE, 1.0f, DURATION) != nullptr);
+  constexpr float AZIMUTH = 1.0f;
+  HS_EXPECT_TRUE(balls.spawn(0, ori, POLE, AZIMUTH, DURATION) != nullptr);
   tl.step(cv);
   ori.set(math::make_rotation(math::X_AXIS, math::PI_F * 0.5f));
   tl.step(cv);
   balls.prepare_frame();
   HS_EXPECT_VEC(balls.active_params(0).axis, math::Z_AXIS, 1e-5f);
+  const float PHI = 2.0f * math::PI_F / DURATION;
+  const math::Vector expected(std::sin(PHI) * std::cos(AZIMUTH), std::cos(PHI),
+                              std::sin(PHI) * std::sin(AZIMUTH));
+  HS_EXPECT_VEC(balls.active_params(0).center, expected, 1e-6f);
 }
 
 } // namespace hs_test::transformers_tests

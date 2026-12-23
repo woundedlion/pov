@@ -486,11 +486,6 @@ inline void test_relax_open_mesh_partial() {
   PolyMesh r = MeshOps::relax(strip, target, temp, /*iterations*/ 5);
 
   HS_EXPECT_EQ(r.vertices.size(), strip.vertices.size());
-  for (size_t i = 0; i < r.vertices.size(); ++i) {
-    HS_EXPECT_TRUE(std::isfinite(r.vertices[i].x));
-    HS_EXPECT_TRUE(std::isfinite(r.vertices[i].y));
-    HS_EXPECT_TRUE(std::isfinite(r.vertices[i].z));
-  }
   check_all_unit_vertices(r, 1e-5f);
 
   // Vertices 0 and 1 span the one interior edge and are the only two with a

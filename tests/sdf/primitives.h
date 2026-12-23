@@ -989,7 +989,7 @@ inline void test_flower_petal_tip_on_boundary() {
   HS_EXPECT_NEAR(r.raw_dist, OUTER, 5e-4f);
 }
 
-/** @brief Verifies the solid-shape unit-vector and no-UV distance paths. */
+/** @brief Verifies solid-shape distances and progress with and without UVs. */
 inline void test_solid_shape_unit_angle_and_no_uv_paths() {
   math::Basis b = math::make_basis(
       math::Quaternion(), math::Vector(0.3f, 0.8f, -0.5f).normalized());
@@ -997,23 +997,29 @@ inline void test_solid_shape_unit_angle_and_no_uv_paths() {
   float azimuth = -1.17f;
   math::Vector p = basis_point(b, polar, azimuth);
 
-  auto check = [&](const auto &shape, float expected_raw) {
+  auto check = [&](const auto &shape, float expected_raw, float expected_t,
+                   float t_tolerance = 2e-4f) {
     SDF::DistanceResult with_uv;
     SDF::DistanceResult no_uv;
     shape.template distance<true>(p, with_uv);
     shape.template distance<false>(p, no_uv);
     HS_EXPECT_NEAR(no_uv.dist, with_uv.dist, 1e-6f);
     HS_EXPECT_NEAR(no_uv.raw_dist, expected_raw, 2e-4f);
+    HS_EXPECT_NEAR(with_uv.t, expected_t, t_tolerance);
     HS_EXPECT_EQ(no_uv.t, 0.0f);
   };
 
-  check(SDF::PlanarPolygon(Render::Polygon(b, 0.8f, 7, 2.4f)),
-        math::angle_between(p, b.v));
-  check(SDF::SphericalPolygon(Render::Polygon(b, 0.8f, 7, 2.4f)),
-        math::angle_between(p, b.v));
-  check(SDF::Star(Render::Star(b, 0.8f, 7, 2.4f)), math::angle_between(p, b.v));
-  check(SDF::Flower(Render::Flower(b, 0.8f, 7, 2.4f)),
-        math::angle_between(p, -b.v));
+  constexpr float RADIUS = 0.8f, ORIGIN = 2.4f;
+  constexpr float CIRCUMRADIUS = RADIUS * (math::PI_F / 2.0f);
+  const float POLAR = math::angle_between(p, b.v);
+  const float SCAN_DIST = math::angle_between(p, -b.v);
+  const Render::Polygon polygon(b, RADIUS, 7, ORIGIN);
+  check(SDF::PlanarPolygon(polygon), POLAR, POLAR / CIRCUMRADIUS);
+  check(SDF::SphericalPolygon(polygon), POLAR, POLAR / CIRCUMRADIUS);
+  check(SDF::Star(Render::Star(b, RADIUS, 7, ORIGIN)), POLAR,
+        math::wrap_t((azimuth - ORIGIN) / math::TWO_PI_F), 7e-4f);
+  check(SDF::Flower(Render::Flower(b, RADIUS, 7, ORIGIN)), SCAN_DIST,
+        SCAN_DIST / CIRCUMRADIUS);
 }
 
 // ============================================================================

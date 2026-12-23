@@ -99,7 +99,7 @@ inline void test_azimuthal_unproject_hits_great_circle_point() {
 
 /** @brief Short radial edges retain their length through both arc tables. */
 inline void test_planar_arc_length_preserves_short_chords() {
-  const math::Basis basis = oblique_ring_basis();
+  const math::Basis basis = oblique_basis();
   for (int i = 1; i <= 10; ++i) {
     const float radius = i * 5e-5f;
     for (float azimuth : {0.0f, 0.5f, 1.0f, 1.5f}) {

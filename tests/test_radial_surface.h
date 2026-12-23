@@ -272,9 +272,7 @@ inline void test_radial_surface_fraction_gradient() {
       HS_EXPECT_NEAR(hit.gradient.y, -hit.normal.y / hit.derivative,
                      1e-5f * std::max(1.0f, fabsf(hit.gradient.y)));
     }
-  HS_EXPECT_GT(errors.size(), size_t{100});
-  if (errors.empty())
-    return;
+  HS_EXPECT_MIN_SIZE_OR_RETURN(errors, 101);
   std::sort(errors.begin(), errors.end());
   std::printf("  fraction gradient median %.8g p99 %.8g samples %zu\n",
               errors[errors.size() / 2], errors[errors.size() * 99 / 100],

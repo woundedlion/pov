@@ -137,7 +137,7 @@ inline void test_millefiori_column_color_phase() {
   reset_globals();
   FX effect;
   effect.init();
-  auto from = ComposedFrameWhiteBox::frame(effect);
+  auto from = effect.frame_for_test();
   auto to = from;
   auto config = from.params.template get<"field">().modulation;
   config.enabled = true;
@@ -281,7 +281,7 @@ inline void test_axial_sources_column_phase() {
     reset_globals();
     FX effect;
     effect.init();
-    auto from = ComposedFrameWhiteBox::frame(effect);
+    auto from = effect.frame_for_test();
     auto to = from;
     const auto config = axial_recipe(Source, Evaluation);
     HS_EXPECT_TRUE(Modulation::valid(config));
@@ -350,7 +350,7 @@ inline void test_grid_worms_sine_column_phase() {
   reset_globals();
   FX effect;
   effect.init();
-  auto from = ComposedFrameWhiteBox::frame(effect);
+  auto from = effect.frame_for_test();
   auto to = from;
   auto config = from.params.template get<"modulation">().modulation;
   HS_EXPECT_TRUE(config.source == Pattern::SourceKind::DIRECTIONAL_SINE);
@@ -771,7 +771,7 @@ inline void test_temporal_direct_noise_endpoint_reuse() {
   reset_globals();
   FX effect;
   effect.init();
-  auto from = ComposedFrameWhiteBox::frame(effect);
+  auto from = effect.frame_for_test();
   auto to = from;
   auto config = from.params.template get<"modulation">().modulation;
   Modulation::Resources<false> previous, current;
@@ -816,7 +816,7 @@ inline void test_octave_noise_column_phase() {
   reset_globals();
   FX effect;
   effect.init();
-  auto from = ComposedFrameWhiteBox::frame(effect);
+  auto from = effect.frame_for_test();
   auto to = from;
   auto config = from.params.template get<"modulation">().modulation;
   config.enabled = true;
@@ -1081,7 +1081,7 @@ inline void test_ash_cloud_noise_column_phase() {
   reset_globals();
   FX effect;
   effect.init();
-  auto from = ComposedFrameWhiteBox::frame(effect);
+  auto from = effect.frame_for_test();
   auto to = from;
   auto config = from.params.template get<"modulation">().modulation;
   config.enabled = true;
@@ -1175,7 +1175,7 @@ inline void test_baked_cube_column_phase() {
   reset_globals();
   FX effect;
   effect.init();
-  auto from = ComposedFrameWhiteBox::frame(effect);
+  auto from = effect.frame_for_test();
   auto to = from;
   auto config = from.params.template get<"modulate1">().modulation;
   HS_EXPECT_TRUE(config.evaluation == Pattern::Evaluation::BAKED_CUBE);

@@ -14,14 +14,6 @@
 namespace hs_test {
 namespace plot_scan_tests {
 
-/** @brief Oblique frame shared by the shape-definition tests.
- * @return A basis whose axes are all oblique to the canvas axes. */
-inline math::Basis oblique_shape_basis() {
-  return math::make_basis(
-      math::make_rotation(math::Vector(-0.6f, 0.2f, 0.7f).normalized(), 1.3f),
-      math::Vector(0.5f, -0.3f, 0.8f).normalized());
-}
-
 /** @brief Chart-plane SDF distance error at a corner from the fast acos and
  *         cosine approximations, radians. */
 inline constexpr float CHART_DISTANCE_TOL = 1e-2f;
@@ -41,7 +33,7 @@ inline float expected_corner_frame(const math::Basis &b, float radius,
 /** @brief The corner frame folds to the antipodal basis past radius 1 and
  *         keeps the supplied basis up to it. */
 inline void test_regular_shape_corner_frame_folds_past_equator() {
-  const math::Basis b = oblique_shape_basis();
+  const math::Basis b = oblique_basis();
   for (float radius : {0.0f, 0.4f, 1.0f, 1.0001f, 1.6f, 2.0f}) {
     HS_CONTEXT("radius (x10000)", int(radius * 10000));
     math::Basis frame;
@@ -59,7 +51,7 @@ inline void test_regular_shape_corner_frame_folds_past_equator() {
 
 /** @brief Polygon samples, fills and the planar chart follow the folded frame. */
 inline void test_polygon_corners_follow_definition() {
-  const math::Basis b = oblique_shape_basis();
+  const math::Basis b = oblique_basis();
   for (int sides : {3, 5})
     for (float origin : {0.0f, 0.9f, -2.2f})
       for (float radius : {0.3f, 0.95f, 1.05f, 1.7f}) {
@@ -133,7 +125,7 @@ inline void expect_star_corners(const Fragments &points,
  *         passes through each tip with progress k/n there. */
 inline void test_star_corners_follow_definition() {
   using Star = Plot::Star<Plot::PlanarProjection>;
-  const math::Basis b = oblique_shape_basis();
+  const math::Basis b = oblique_basis();
   for (float origin : {0.0f, 0.7f, -1.9f})
     for (float radius : {0.4f, 0.98f, 1.3f, 1.8f}) {
       HS_CONTEXT("origin (x10) / radius (x100)", int(origin * 10),
@@ -176,7 +168,7 @@ inline void test_star_corners_follow_definition() {
 /** @brief Continuous Star levels keep the supplied basis past radius 1: tips at
  *         colatitude radius·π/2 and azimuth origin + 2πk/n about basis.v. */
 inline void test_star_continuous_tips_follow_supplied_basis() {
-  const math::Basis b = oblique_shape_basis();
+  const math::Basis b = oblique_basis();
   constexpr int SIDES = 6;
   for (float origin : {0.0f, 1.1f})
     for (float radius : {0.6f, 1.4f}) {
@@ -201,7 +193,7 @@ inline void test_star_continuous_tips_follow_supplied_basis() {
  *         corner_polar() from the centre −corner_basis().v, with progress
  *         i/(2n); the filled flower's petal tips sit at origin + 2πk/n. */
 inline void test_flower_vertices_and_petals_follow_definition() {
-  const math::Basis b = oblique_shape_basis();
+  const math::Basis b = oblique_basis();
   constexpr int SIDES = 5;
   for (float origin : {0.0f, 0.8f})
     for (float radius : {0.5f, 1.4f}) {
@@ -269,7 +261,7 @@ inline math::Vector distorted_reference_point(const math::Basis &b,
  *         agree with the analytic centreline and report its progress. */
 inline void test_distorted_ring_shift_lands_at_progress() {
   constexpr int W = 96, H = 48, KNOTS = 48;
-  const math::Basis b = oblique_shape_basis();
+  const math::Basis b = oblique_basis();
   for (float origin : {0.0f, 1.3f, -2.6f})
     for (float radius : {0.4f, 1.0f, 1.6f}) {
       HS_CONTEXT("origin (x10) / radius (x10)", int(origin * 10),
@@ -315,7 +307,7 @@ inline void test_distorted_ring_shift_lands_at_progress() {
  *         direction in v0, below and above radius 1. */
 inline void test_scan_star_v0_is_corner_progress() {
   constexpr int W = 96, H = 48;
-  const math::Basis b = oblique_shape_basis();
+  const math::Basis b = oblique_basis();
   for (float radius : {0.45f, 1.4f}) {
     HS_CONTEXT("radius (x100)", int(radius * 100));
     constexpr float ORIGIN = 0.9f;

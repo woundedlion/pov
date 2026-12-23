@@ -83,14 +83,6 @@ struct ComposedFrameWhiteBox {
     effect.palette.step(true);
   }
 
-  /** @brief Prepares and captures the current frame.
-   * @tparam FX Composed effect type.
-   * @param effect Effect to sample.
-   * @return Frame snapshot. */
-  template <typename FX> static typename FX::FrameState frame(FX &effect) {
-    return effect.frame_for_test();
-  }
-
   /** @brief Projection walk's initialized noise field.
    * @tparam FX Composed effect type with an animated projection.
    * @param effect Initialized composed effect.

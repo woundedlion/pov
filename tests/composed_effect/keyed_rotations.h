@@ -78,7 +78,7 @@ inline void test_keyed_rotation_runtime_parity() {
                        Interp::instance_hash("second", Model::ID)});
   size_t preset = 0;
   for (int step = 0; step < 48; ++step) {
-    const auto before = ComposedFrameWhiteBox::frame(effect);
+    const auto before = effect.frame_for_test();
     const auto previous_first = first;
     const auto previous_second = second;
     if (step == 12 || step == 29) {
@@ -93,7 +93,7 @@ inline void test_keyed_rotation_runtime_parity() {
     Model::advance(first, first_params);
     Model::advance(second, second_params);
     ComposedFrameWhiteBox::advance(effect);
-    const auto after = ComposedFrameWhiteBox::frame(effect);
+    const auto after = effect.frame_for_test();
     HS_EXPECT_NEAR(after.resources.template get<"first">().spin_phase,
                    first.spin_phase, 0.0f);
     HS_EXPECT_NEAR(after.resources.template get<"second">().spin_phase,
@@ -129,7 +129,7 @@ inline void test_keyed_rotation_runtime_parity() {
       HS_EXPECT_NEAR(actual.path_length, 0.17f, 0.0f);
     }
   }
-  const auto final = ComposedFrameWhiteBox::frame(effect);
+  const auto final = effect.frame_for_test();
   HS_EXPECT_TRUE(final.resources.template get<"first">().spin_phase !=
                  final.resources.template get<"second">().spin_phase);
 }

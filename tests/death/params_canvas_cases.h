@@ -399,6 +399,13 @@ inline void case_set_clip_out_of_bounds() {
   fx.set_clip(0, H, 0, opaque(W + 1));
 }
 
+/** @brief Two canvases cannot share an active frame. */
+inline void case_canvas_nested() {
+  DeathEffect fx;
+  Canvas first(fx);
+  Canvas second(fx);
+}
+
 /** @brief Death case: clip state cannot change after a frame begins. */
 inline void case_set_clip_mid_frame() {
   DeathEffect fx;

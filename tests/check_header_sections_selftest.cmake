@@ -27,6 +27,14 @@ endfunction()
 
 check_gate("${INCLUDE_GATE}" TRUE "includes match the roster")
 check_gate("${CALL_GATE}" TRUE "all 1 case definitions")
+file(APPEND "${WORK}/tests/alpha/guards.h" [=[// tests/*.h
+inline void test_uncalled() {
+  HS_EXPECT_TRUE(true);
+}
+/** */
+]=])
+check_gate("${CALL_GATE}" FALSE "test case defined but never reached")
+file(WRITE "${WORK}/tests/alpha/guards.h" "${_part}")
 file(APPEND "${WORK}/tests/alpha/guards.h" [=[struct Probe {
   static void test_member() {
     HS_EXPECT_TRUE(true);

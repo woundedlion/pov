@@ -37,7 +37,6 @@ inline SDF::FaceScratchBuffer probe_face_scratch; /**< Face setup scratch. */
 /** Canvas rows the shipping mesh raster uses; SDF::PreparedFace's cull decision is
  * taken against this geometry. */
 inline constexpr int PROBE_H = 144;
-inline constexpr int PROBE_HV = PROBE_H + hs::H_OFFSET;
 
 using Solids::Op;
 using Solids::OpStep;
@@ -69,8 +68,8 @@ inline bool face_is_culled(const PolyMesh &m, size_t off, int n) {
   SDF::PreparedFace face(
       std::span<const math::Vector>(m.vertices.data(), m.vertices.size()),
       std::span<const uint16_t>(m.faces.data() + off, static_cast<size_t>(n)),
-      probe_face_scratch, PROBE_HV, PROBE_H, nullptr, nullptr,
-      SDF::BOUNDS_MARGIN);
+      probe_face_scratch, math::LatitudeGeometry(PROBE_H), PROBE_H, nullptr,
+      nullptr, SDF::BOUNDS_MARGIN);
   return face.culled();
 }
 
@@ -452,10 +451,6 @@ inline void test_truncate50d_far_side_sweep_holds_topology() {
           break;
         opening.expect_same(swept);
       }
-      int nonfinite = 0;
-      for (size_t i = 0; i < swept.vertices.size(); ++i)
-        nonfinite += !std::isfinite(swept.vertices[i].length());
-      HS_EXPECT_EQ(nonfinite, 0);
 
       // Positive area holds only on the near side of the pinch.
       if (t <= FAR_SIDE_NEAR_LIMIT) {
@@ -774,8 +769,6 @@ inline bool check_manifold_landing(const PolyMesh &m, Arena &a, Arena &b,
     const math::Vector c = face_centroid_unit(m, off[f], m.face_counts[f]);
     min_area = std::min(min_area, math::dot(n, c));
   }
-  for (size_t v = 0; v < m.vertices.size(); ++v)
-    HS_EXPECT_TRUE(std::isfinite(m.vertices[v].length()));
   HS_EXPECT_GT(min_area, 0.0f);
   MeshState compiled;
   MeshOps::compile(m, compiled, a, b);

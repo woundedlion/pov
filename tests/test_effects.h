@@ -11,9 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "targets/effects.h"
 #include "tests/effects/fixture.h"
-#include "tests/probe_test_util.h"
 #include "tests/effects/case_runners.h"
 #include "tests/effects/mesh_capture_cases.h"
 

@@ -39,7 +39,7 @@ inline void test_grid_worms_twist_clocks() {
     effect.draw_frame();
     effect.advance_display();
     if (frame == 1 || frame == 9 || frame == 241) {
-      const auto now = ComposedFrameWhiteBox::frame(effect);
+      const auto now = effect.frame_for_test();
       const auto &clock = now.resources.template get<"lens1">();
       HS_EXPECT_NEAR(clock.phi,
                      fmod(frame * double(params.speed), double(math::TWO_PI_F)),
@@ -49,10 +49,10 @@ inline void test_grid_worms_twist_clocks() {
                      5e-5);
     }
   }
-  auto from = ComposedFrameWhiteBox::frame(effect);
+  auto from = effect.frame_for_test();
   const auto saved_clock = from.resources.template get<"lens1">();
   HS_EXPECT_TRUE(effect.restore_parameters(captured));
-  const auto restored = ComposedFrameWhiteBox::frame(effect);
+  const auto restored = effect.frame_for_test();
   HS_EXPECT_EQ(restored.resources.template get<"lens1">().phi, saved_clock.phi);
   HS_EXPECT_EQ(restored.resources.template get<"lens1">().lambda,
                saved_clock.lambda);
@@ -100,7 +100,7 @@ inline void test_grid_worms_document_pipeline() {
         shader_chain_tests::param_as<In::Op::TwistChainParams>(program, 0);
     In::Op::LensTwist::advance(twist, twist_params);
     ComposedFrameWhiteBox::advance(effect);
-    auto next = ComposedFrameWhiteBox::frame(effect);
+    auto next = effect.frame_for_test();
     next.outer_conjugate = own.outer_conjugate;
     const auto &clock = next.resources.template get<"lens1">();
     HS_EXPECT_EQ(twist.phi, clock.phi);

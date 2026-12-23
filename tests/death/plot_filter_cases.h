@@ -406,6 +406,62 @@ inline void case_feedback_downsample_indivisible() {
   pipe.begin_frame(c, 1.0f);
 }
 
+/** @brief Begins a 32x16 feedback frame with invalid input.
+ * @param style Frame settings.
+ * @param width Actual canvas width.
+ * @param height Actual canvas height. */
+inline void run_invalid_feedback(::Feedback::Style &style, int width,
+                                 int height) {
+  DeathEffect fx(width, height);
+  Canvas canvas(fx);
+  using Terminal = Filter::Pixel::Feedback<32, 16>;
+  Pipeline<32, 16, Terminal> pipe{Terminal(style)};
+  pipe.begin_frame(canvas, 1.0f);
+}
+
+/** @brief Feedback rejects a mismatched canvas width. */
+inline void case_feedback_canvas_width() {
+  ::Feedback::Style style{};
+  run_invalid_feedback(style, opaque(16), 16);
+}
+
+/** @brief Feedback rejects a mismatched canvas height. */
+inline void case_feedback_canvas_height() {
+  ::Feedback::Style style{};
+  run_invalid_feedback(style, 32, opaque(8));
+}
+
+/** @brief Changes one noise setting after synchronization.
+ * @param scalar Style member to change. */
+inline void run_stale_feedback_noise(auto scalar) {
+  Animation::NoiseParams noise{};
+  ::Feedback::Style style{};
+  style.noise = &noise;
+  style.sync_noise();
+  style.*scalar += opaque(0.25f);
+  run_invalid_feedback(style, 32, 16);
+}
+
+/** @brief Feedback rejects a stale noise amplitude. */
+inline void case_feedback_stale_amplitude() {
+  run_stale_feedback_noise(&::Feedback::Style::amplitude);
+}
+
+/** @brief Feedback rejects a stale noise frequency. */
+inline void case_feedback_stale_frequency() {
+  run_stale_feedback_noise(&::Feedback::Style::frequency);
+}
+
+/** @brief Feedback rejects a stale noise speed. */
+inline void case_feedback_stale_speed() {
+  run_stale_feedback_noise(&::Feedback::Style::speed);
+}
+
+/** @brief Feedback rejects a stale noise scale. */
+inline void case_feedback_stale_scale() {
+  run_stale_feedback_noise(&::Feedback::Style::scale);
+}
+
 /** @brief Uncached feedback rejects a scratch arena smaller than its working set. */
 inline void case_feedback_uncached_scratch_budget() {
   DeathEffect fx;
@@ -525,6 +581,16 @@ inline void case_screen_trails_plot_without_storage() {
   Filter::Screen::Trails<8> trails(4); // no init_storage() -> HS_CHECK
   trails.plot(1.0f, 1.0f, Pixel(1, 1, 1), 0.0f, 1.0f,
               [](float, float, const Pixel &, float, float) {});
+}
+
+/** @brief A screen trail flush requires initialized storage. */
+inline void case_screen_trails_flush_without_storage() {
+  DeathEffect fx;
+  Canvas canvas(fx);
+  Filter::Screen::Trails<8> trails(4);
+  const auto shader = [](float, float, float) { return Color4{}; };
+  trails.flush(canvas, ScreenTrailRef(shader), 1.0f,
+               [](float, float, const Pixel &, float, float) {});
 }
 
 /** @brief Death case: seeding a world trail before init_storage() must trap. */

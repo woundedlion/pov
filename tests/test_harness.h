@@ -189,14 +189,6 @@ inline bool approx(double a, double b, double tol) {
 }
 
 /**
- * @brief Tests finite floats with a tolerance relative to their magnitude.
- */
-inline bool approx_rel(float a, float b, float rel_tol) {
-  return std::isfinite(a) && std::isfinite(b) &&
-         std::abs(a - b) <= rel_tol * std::max(std::abs(a), std::abs(b));
-}
-
-/**
  * @brief Tests finite doubles with a tolerance relative to their magnitude.
  */
 inline bool approx_rel(double a, double b, double rel_tol) {

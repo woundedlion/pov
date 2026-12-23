@@ -413,7 +413,7 @@ void check_composed_frame_parity(typename FX::Params params) {
     for (size_t frame = 0; frame < references.size(); ++frame) {
       pin_frame_clock(static_cast<int>(frame) + 1);
       ComposedFrameWhiteBox::advance(composed);
-      references[frame] = ComposedFrameWhiteBox::frame(composed);
+      references[frame] = composed.frame_for_test();
     }
   }
 

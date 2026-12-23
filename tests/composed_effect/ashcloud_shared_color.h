@@ -310,7 +310,7 @@ inline void test_composed_default_gradient_preparation() {
   reset_globals();
   FX effect;
   effect.init();
-  auto frame = ComposedFrameWhiteBox::frame(effect);
+  auto frame = effect.frame_for_test();
   auto noise = *frame.resources.template get<"surface">().noise;
   frame.resources.template get<"surface">().noise = &noise;
   const auto &params = frame.params.template get<"surface">();

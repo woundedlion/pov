@@ -442,7 +442,7 @@ static_assert(ComposedFrameWhiteBox::footprint_bytes<OversizedSolidsMorph>() >
 /// The outgoing wide band stays available through the first post-morph frame.
 inline void test_tiling_morph_retains_wide_index() {
   using namespace Pullback::Source;
-  const FreshGlobals globals;
+  reset_globals();
   auto thin = FiligreeSolidsMorph::preset(0).params.template get<"source">();
   auto wide = thin;
   wide.line_thickness = 6.0f;

@@ -12,9 +12,9 @@
 namespace hs_test {
 namespace plot_scan_tests {
 
-/** @brief Off-axis frame shared by the supplied-basis ring tests.
- * @return A basis whose axes are all oblique to the canvas axes. */
-inline math::Basis oblique_ring_basis() {
+/** @brief Off-axis frame with every axis oblique to the canvas axes.
+ * @return Rotated orthonormal basis. */
+inline math::Basis oblique_basis() {
   return math::make_basis(
       math::make_rotation(math::Vector(0.3f, -0.5f, 0.8f).normalized(), 0.9f),
       math::Vector(0.4f, 0.7f, -0.6f).normalized());
