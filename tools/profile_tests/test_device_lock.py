@@ -413,7 +413,7 @@ def run_lock(script, lock_base, ports=("COM3", "COM4"), env=None, pnp=()):
     """Run a snippet against device_lock.sh with a stubbed board list.
 
     After sourcing, hs_device_ports returns the supplied ports. With
-    ports=None, the real enumerator uses the HS_TEENSY_TOOLS loader stub.
+    ports=None, the real enumerator uses the configured loader stub.
     The pnp argument supplies the "<InstanceId>|<FriendlyName>" rows.
     """
     stub = "_hs_pnp_teensys() { printf '%%s\\n' %s; };" % (
@@ -752,6 +752,14 @@ class PinnedPortEnumeration(unittest.TestCase):
         r = self.run_pinned("hs_device_ports", "COM9")
         self.assertEqual(r.returncode, 0)
         self.assertEqual(r.stdout.split(), ["COM9"])
+
+    def test_relocated_loader_checks_the_pin(self):
+        result = run_lock("hs_device_ports", self.base, ports=None,
+                          env={"PLATFORMIO_CORE_DIR": str(self.base.parent / "core"),
+                               "PLATFORMIO_PACKAGES_DIR": str(self.tools.parent),
+                               "HS_TEENSY_PORT": "COM3"})
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("not attached", result.stderr)
 
     def test_unattached_pin_is_reported(self):
         r = self.run_pinned("hs_device_ports", "COM3")

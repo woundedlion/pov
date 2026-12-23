@@ -403,9 +403,9 @@ def toolchain_tool(name, override):
     """Path of an ARM binutils tool, honoring an explicit override."""
     if override:
         return override
-    core = os.environ.get("PLATFORMIO_CORE_DIR",
-                          str(Path.home() / ".platformio"))
-    base = Path(core) / "packages" / "toolchain-gccarmnoneeabi-teensy" / "bin"
+    core = Path(os.environ.get("PLATFORMIO_CORE_DIR") or (Path.home() / ".platformio"))
+    packages = Path(os.environ.get("PLATFORMIO_PACKAGES_DIR") or (core / "packages"))
+    base = packages / "toolchain-gccarmnoneeabi-teensy" / "bin"
     exe = base / f"arm-none-eabi-{name}.exe"
     return str(exe if exe.exists() else base / f"arm-none-eabi-{name}")
 

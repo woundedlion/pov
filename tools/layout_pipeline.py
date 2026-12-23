@@ -484,7 +484,8 @@ def _resolve_arm_compiler(compiler: str) -> str:
     if found:
         return found
     pio_core = Path(os.environ.get("PLATFORMIO_CORE_DIR") or (Path.home() / ".platformio"))
-    pkg_dir = pio_core / "packages" / "toolchain-gccarmnoneeabi-teensy" / "bin"
+    packages = Path(os.environ.get("PLATFORMIO_PACKAGES_DIR") or (pio_core / "packages"))
+    pkg_dir = packages / "toolchain-gccarmnoneeabi-teensy" / "bin"
     for exe in ("arm-none-eabi-gcc.exe", "arm-none-eabi-gcc"):
         cand = pkg_dir / exe
         if cand.is_file():

@@ -13,7 +13,8 @@ _HS_FLASH_HELPER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/teensy_upload.py
 # hs_teensy_flash <image-dir>: uploads <image-dir>/firmware.hex.
 hs_teensy_flash() {
   local image=$1
-  local teensy_tools=${HS_TEENSY_TOOLS:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages/tool-teensy}
+  local packages=${PLATFORMIO_PACKAGES_DIR:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages}
+  local teensy_tools=${HS_TEENSY_TOOLS:-$packages/tool-teensy}
   [ -n "${_HS_TOKEN:-}" ] || { echo "flash requires a device lock" >&2; return 1; }
   [ -n "${HS_TEENSY_PORT:-}" ] ||
     { echo "device lock did not pin a Teensy port" >&2; return 1; }

@@ -46,7 +46,8 @@ _hs_now() { date +%s; }
 # is checked against it. rc 1 = the pin is not attached (reported unless
 # _HS_PIN_QUIET is set); rc 2 = enumeration failed.
 hs_device_ports() {
-  local tools=${HS_TEENSY_TOOLS:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages/tool-teensy}
+  local packages=${PLATFORMIO_PACKAGES_DIR:-${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages}
+  local tools=${HS_TEENSY_TOOLS:-$packages/tool-teensy}
   local attached="" listing rc=0 enumerated=0
   if [ -x "$tools/teensy_ports.exe" ]; then
     enumerated=1
