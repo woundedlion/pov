@@ -7,6 +7,7 @@ from __future__ import annotations
 from argparse import Namespace
 from contextlib import redirect_stderr
 from dataclasses import replace
+import gc
 import hashlib
 import io
 import json
@@ -16,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import weakref
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -1349,15 +1351,63 @@ class FlashLayoutCliTests(unittest.TestCase):
         unchanged = (*inputs, pl_ref, frozenset(), True, False)
         replay = ls._score_compact_wl_worker((*unchanged, False))
         self.assertEqual(replay[3:5], (crossings, distance))
-        self.assertEqual(ls._score_compact_wl_worker((*unchanged, True)), replay)
+        for _ in range(2):
+            self.assertEqual(ls._score_compact_wl_worker((*unchanged, True)), replay)
         args = (*inputs, pl_new, frozenset({"s1"}), True, False)
-        before = ls._window_index.cache_info()
         full = ls._score_compact_wl_worker((*args, False))
         self.assertEqual(ls._score_compact_wl_worker((*args, True)), full)
-        self.assertEqual(ls._score_compact_wl_worker((*args, True)), full)
-        self.assertGreater(ls._window_index.cache_info().hits, before.hits)
         self.assertEqual(inc_cmp.nonsequential_refills, inc_lm.nonsequential_refills)
         self.assertEqual(inc_cmp.refills_by_set, inc_lm.refills_by_set)
+
+    def test_indexed_replay_reuses_every_window_of_the_current_workload(self) -> None:
+        trace, _, cache_dir = self._compact_trace_fixture()
+        window = trace.windows[0]
+        reference = {"s1": (0x60010000, 32), "g1": (0x60014000, 32), "g2": (0x60018000, 32)}
+
+        def workload(name: str, first_frame: int) -> tuple:
+            frames = tuple(replace(window, frame=frame, runs=window.runs[: 10 * frame])
+                           for frame in range(first_frame, first_frame + 3))
+            source = self.root / f"{name}.json.gz"
+            at.write_trace_json(source, replace(trace, workload_id=name, windows=frames).to_dict())
+            meta = compact.ensure_compact_trace(source, cache_dir)
+            states = {
+                win.frame: ls._full_replay_compact_two_way(
+                    compact.load_compact_window_runs(meta, win), meta.selectors, reference,
+                    policy="round_robin",
+                )[0] for win in meta.windows
+            }
+            return (name, str(meta.runs_bin_path),
+                    tuple((w.frame, w.byte_offset, w.n_runs) for w in meta.windows),
+                    meta.selectors, states)
+
+        def score(source: tuple, address: int, locality: bool) -> None:
+            args = (*source, {**reference, "s1": (address, 32)}, frozenset({"s1"}), locality, False)
+            indexed = ls._score_compact_wl_worker((*args, True))
+            self.assertEqual(indexed, ls._score_compact_wl_worker((*args, False)))
+
+        first, second = workload("first", 2), workload("second", 6)
+        index_type = ls.layout_index.ReplayIndex
+        built = []
+
+        def build(*args, **options):
+            index = index_type(*args, **options)
+            built.append(weakref.ref(index))
+            return index
+
+        with patch.object(ls.layout_index, "ReplayIndex", side_effect=build):
+            for source in (first, second, first):
+                score(source, 0x60010020, True)
+            self.assertEqual(built, [])
+            score(first, 0x60010040, False)
+            self.assertEqual(len(built), 3)
+            score(first, 0x60010020, False)
+            score(first, 0x60010060, True)
+            self.assertEqual(len(built), 3)
+            score(second, 0x60010020, True)
+            score(second, 0x60010040, True)
+            self.assertEqual(len(built), 6)
+        gc.collect()
+        self.assertEqual([index() is None for index in built], [True] * 3 + [False] * 3)
 
     def test_compact_search_checkpoints_resume(self) -> None:
         trace, trace_file, cache_dir = self._compact_trace_fixture()

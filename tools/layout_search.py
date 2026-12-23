@@ -1995,20 +1995,41 @@ def _interval_signature(recipe: Mapping[str, Any]) -> frozenset[tuple[str, tuple
     )
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=1)
+def _workload_indexes(
+    path: str, selectors: tuple[str, ...], spans: tuple[tuple[str, tuple[int, int]], ...],
+    policy: str, initial_state: str, warmup: tuple[int, ...], backend: str,
+) -> dict[tuple[int, int], layout_index.ReplayIndex | None]:
+    """Hold one workload's window indexes per worker, releasing them for the next workload."""
+    return {}
+
+
 def _window_index(
-    path: str, offset: int, count: int, selectors: tuple[str, ...],
-    spans: tuple[tuple[str, tuple[int, int]], ...], policy: str, initial_state: str,
-    warmup: tuple[int, ...], locality: bool, backend: str,
-) -> layout_index.ReplayIndex:
-    """Cache immutable reference indexes for content-addressed compact traces per worker."""
-    runs = array("I")
-    with Path(path).open("rb") as source:
-        source.seek(offset)
-        runs.fromfile(source, count * 4)
-    return layout_index.ReplayIndex(runs, selectors, dict(spans), policy=policy,
-                                    warmup_lines=warmup, initial_state=initial_state,
-                                    compute_locality=locality)
+    path: str, offset: int, count: int, selectors: tuple[str, ...], reference: lm.TwoWayReplayState,
+) -> layout_index.ReplayIndex | None:
+    """Return the immutable `reference` index of one window of a content-addressed compact trace.
+
+    The first request returns None: an index costs several replays, so it is
+    built only for a workload that is scored again before the next one.
+    """
+    indexes = _workload_indexes(
+        path, selectors, tuple(sorted(reference.placement.items())), reference.policy,
+        reference.initial_state, reference.warmup_lines, layout_native.build_digest(),
+    )
+    if (offset, count) not in indexes:
+        indexes[offset, count] = None
+        return None
+    index = indexes[offset, count]
+    if index is None:
+        runs = array("I")
+        with Path(path).open("rb") as source:
+            source.seek(offset)
+            runs.fromfile(source, count * 4)
+        index = indexes[offset, count] = layout_index.ReplayIndex(
+            runs, selectors, reference.placement, policy=reference.policy,
+            warmup_lines=reference.warmup_lines, initial_state=reference.initial_state,
+        )
+    return index
 
 
 def _score_compact_wl_worker(
@@ -2046,20 +2067,18 @@ def _score_compact_wl_worker(
     tot_jd = 0
     for frame, byte_offset, n_runs in win_specs:
         ref_st = ref_states_by_frame[frame]
-        indexed = (use_index and ref_st.placement is not None
-                   and len(changed_sub) * 2 < len(selectors))
+        index = None
+        if use_index and ref_st.placement is not None and len(changed_sub) * 2 < len(selectors):
+            index = _window_index(runs_bin_str, byte_offset, n_runs, selectors, ref_st)
         arr = array("I")
-        if n_runs > 0 and not indexed:
+        if n_runs > 0 and index is None:
             with runs_path.open("rb") as handle:
                 handle.seek(byte_offset)
                 arr.fromfile(handle, n_runs * 4)
-        if indexed:
-            index = _window_index(
-                runs_bin_str, byte_offset, n_runs, selectors, tuple(sorted(ref_st.placement.items())),
-                ref_st.policy, ref_st.initial_state, ref_st.warmup_lines, compute_locality,
-                layout_native.build_digest(),
-            )
+        if index is not None:
             cand_st, w_lc, w_jd = index.fork().apply(sub_placement)
+            if not compute_locality:
+                w_lc = w_jd = 0
         elif len(changed_sub) * 2 >= len(selectors):
             counts = [] if dual else None
             cand_st, w_lc, w_jd = layout_replay.replay(
