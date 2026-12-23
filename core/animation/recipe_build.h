@@ -902,6 +902,7 @@ protected:
                  Animation::OpLeg::PaletteHandoff handoff,
                  Animation::OpLeg::BookendClasses bookend) {
     using Animation::OpLeg;
+    OpLeg::ParamSweepSpec sweep{.t_start = 0.0f, .sweep_frames = frames};
     switch (step.op) {
     case Solids::Op::HANKIN:
       return OpLeg(seed,
@@ -918,38 +919,28 @@ protected:
                            .sweep_frames = frames},
           arena, draw, handoff, bookend);
     case Solids::Op::AMBO:
-      return OpLeg(OpLeg::SweepSeed::borrow(seed),
-                   OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::TRUNCATE,
-                                         .t_start = 0.0f,
-                                         .t_end = 0.5f,
-                                         .sweep_frames = frames},
-                   arena, draw, handoff, bookend);
+      sweep.op = ConwayGraph::MorphOp::TRUNCATE;
+      sweep.t_end = 0.5f;
+      break;
     case Solids::Op::TRUNCATE:
-      return OpLeg(OpLeg::SweepSeed::borrow(seed),
-                   OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::TRUNCATE,
-                                         .t_start = 0.0f,
-                                         .t_end = step.param,
-                                         .sweep_frames = frames},
-                   arena, draw, handoff, bookend);
+      sweep.op = ConwayGraph::MorphOp::TRUNCATE;
+      sweep.t_end = step.param;
+      break;
     case Solids::Op::SNUB:
-      return OpLeg(OpLeg::SweepSeed::borrow(seed),
-                   OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::SNUB,
-                                         .t_start = 0.0f,
-                                         .t_end = step.param,
-                                         .twist_end = step.twist,
-                                         .sweep_frames = frames},
-                   arena, draw, handoff, bookend);
+      sweep.op = ConwayGraph::MorphOp::SNUB;
+      sweep.t_end = step.param;
+      sweep.twist_end = step.twist;
+      break;
     case Solids::Op::CHAMFER:
-      return OpLeg(OpLeg::SweepSeed::borrow(seed),
-                   OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::CHAMFER,
-                                         .t_start = 0.0f,
-                                         .t_end = step.param,
-                                         .sweep_frames = frames},
-                   arena, draw, handoff, bookend);
+      sweep.op = ConwayGraph::MorphOp::CHAMFER;
+      sweep.t_end = step.param;
+      break;
     default:
       HS_CHECK(false, "RecipeBuild: unsweepable primitive op reached a leg");
       __builtin_unreachable();
     }
+    return OpLeg(OpLeg::SweepSeed::borrow(seed), sweep, arena, draw, handoff,
+                 bookend);
   }
 
   /**
