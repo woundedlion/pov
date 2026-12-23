@@ -217,6 +217,15 @@ def parse_one(s):
     return documents[0]
 
 
+def load_one(path):
+    """Read one UTF-8 document and identify the file on parse errors."""
+    with open(path, encoding="utf-8") as source:
+        try:
+            return parse_one(source.read())
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from error
+
+
 def dumps(node, indent=0):
     if isinstance(node, SList) and node.layout is not None:
         rendered = _preserved_list(node)
@@ -315,8 +324,7 @@ def load_lib(libname):
                 "to a share/kicad/symbols directory, or install KiCad in one "
                 "of: " + ", ".join(kicad_data_dir_patterns("symbols")))
         path = os.path.join(KICAD_SHARE, libname + ".kicad_sym")
-        with open(path, "r", encoding="utf-8") as f:
-            _LIB_CACHE[libname] = parse(f.read())[0]
+        _LIB_CACHE[libname] = load_one(path)
     return _LIB_CACHE[libname]
 
 

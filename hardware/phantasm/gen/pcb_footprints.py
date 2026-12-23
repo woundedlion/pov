@@ -42,8 +42,7 @@ def load_mod(libid):
     key = (directory, libid)
     if key not in _MOD_CACHE:
         path = os.path.join(directory, name + ".kicad_mod")
-        with open(path, encoding="utf-8") as f:
-            _MOD_CACHE[key] = sexp.parse(f.read())[0]
+        _MOD_CACHE[key] = sexp.load_one(path)
     return _MOD_CACHE[key]
 
 

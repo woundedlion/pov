@@ -103,6 +103,23 @@ class TerminalBodyChecks:
 
 
 class GeneratorCliTests(unittest.TestCase):
+    def test_loaders_report_the_path_and_document_count(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(sexp, "KICAD_SHARE", str(root)))
+        self.enterContext(mock.patch.object(pcb_footprints, "FOOTPRINT_SOURCE_DIR", str(root)))
+        schematic = root / "sample.kicad_sch"
+        for path, load, arg in (
+            (root / "sample.kicad_sym", sexp.load_lib, "sample"),
+            (root / "sample.kicad_mod", pcb_footprints.load_mod, "phantasm:sample"),
+            (schematic, pcb_model.schematic_components, schematic),
+        ):
+            for source, count in (("", 0), ("(a) (b)", 2)):
+                with self.subTest(path=path, count=count):
+                    path.write_text(source, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, f"expected one document, found {count}") as error:
+                        load(arg)
+                    self.assertIn(str(path), str(error.exception))
+
     def test_missing_symbol_library_reports_the_override_or_file(self):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch("revision_policy.DEFAULT_OUT", directory), \

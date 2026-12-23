@@ -159,8 +159,7 @@ def build_paths(nlroot):
 
 def schematic_components(path=None):
     """Return ordered unique component records, skipping power and flag symbols."""
-    with open(path or SCH, encoding="utf-8") as f:
-        root = sexp.parse(f.read())[0]
+    root = sexp.load_one(path or SCH)
     seen = {}
     order = []
     for c in root:
