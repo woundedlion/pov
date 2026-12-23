@@ -1309,9 +1309,7 @@ struct SphereKnotwork {
             (edge + face.sides - (end ? fine.skip[band] : 0)) % face.sides;
         const auto rot = (*table->polygons)[k].rotations[side];
         const auto world = [&](math::Vector v) HS_FLASH_INLINE {
-          const auto p = rotate_edge(v, rot);
-          return (face.ex * p.x + face.ey * p.y) * table->side_edge_len[k] +
-                 face.selector * (p.z * table->side_height[k]);
+          return table->to_world(face, rotate_edge(v, rot));
         };
         const auto &arc = fine.joins[band][end];
         return math::SphericalArc{world(arc.normal),
@@ -1328,10 +1326,9 @@ struct SphereKnotwork {
           const auto &other = *weaves[w];
           const auto n = (*table->polygons)[k].normals[edge];
           const auto inward =
-              (face.ex * n.x + face.ey * n.y) *
-                  (table->side_cos_inradius[k] * table->side_edge_len[k]) +
-              face.selector *
-                  (table->side_height[k] * table->side_sin_inradius[k]);
+              table->to_world(face, {n.x * table->side_cos_inradius[k],
+                                     n.y * table->side_cos_inradius[k],
+                                     table->side_sin_inradius[k]});
           for (int band = 0; band < other.shape.bands; ++band) {
             for (int end = 0; end < 2; ++end) {
               const auto remote = port_frame(twin.face, twin.edge, band, end);

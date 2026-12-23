@@ -287,6 +287,17 @@ struct PolygonSolidTable {
       false;          ///< Unlike faces disagree at their shared corners.
   bool ready = false; ///< Whether this table has been built.
 
+  /** @brief Maps an edge-normalized face-local vector to the world.
+   * @param face Frame of a face of this solid.
+   * @param v Local vector with z along the face normal.
+   * @return World vector at the solid's scale. */
+  HS_SIZE_FLASH_MEMBER math::Vector to_world(const PolygonFaceFrame &face,
+                                             math::Vector v) const {
+    const int k = face.sides - knotwork_detail::MIN_POLYGON_SIDES;
+    return (face.ex * v.x + face.ey * v.y) * side_edge_len[k] +
+           face.selector * (v.z * side_height[k]);
+  }
+
   /** @return Whether to index the selectors by cube cell. */
   bool uses_face_cells() const { return face_count >= 20; }
 
@@ -634,9 +645,8 @@ build_polygon_solid_table(KnotworkSolid solid, PolygonSolidTable &table,
                                 int corner) HS_SIZE_FLASH_MEMBER {
       const int k = face.sides - MIN_POLYGON_SIDES;
       const auto pt = polygons[k].vertices[corner];
-      const auto u = math::gnomonic_lift(pt.x, pt.y, table.side_h_over_edge[k]);
-      return (face.ex * u.x + face.ey * u.y) * table.side_edge_len[k] +
-             face.selector * (u.z * table.side_height[k]);
+      return table.to_world(
+          face, math::gnomonic_lift(pt.x, pt.y, table.side_h_over_edge[k]));
     };
     for (size_t f = 0; f < num_faces && !table.misaligned_mixed_edges; ++f) {
       const auto &face = table.faces[f];
