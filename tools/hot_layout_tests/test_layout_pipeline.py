@@ -1246,6 +1246,38 @@ class LayoutPipelineTests(unittest.TestCase):
             self.assertGreater(workload["untraced_anchor_peak_us"], 0)
             self.assertEqual(workload["control_peaks_us"]["reference"], workload["anchor_peak_us"])
 
+    def test_cached_traces_refresh_only_observed_window_timings(self) -> None:
+        path = self.tmp / "observations.json"
+        cfg = self._full_config(
+            self.tmp / "opt" / "observed", dry_run=True, trace_frames=(2, 3),
+            device_observations_path=path, seeds=(1,), max_candidates=12,
+        )
+        trace = self.workloads[0].trace
+        windows = (trace.windows[0], replace(trace.windows[0], frame=3))
+        self.workloads[0] = replace(self.workloads[0], trace=replace(trace, windows=windows))
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        calls = {}
+        hooks.trace_effect_fn, observe = self._unvalidated_trace_hooks(calls)
+        requests = [(i, wl.effect, cfg.trace_frames) for i, wl in enumerate(self.workloads)]
+        observations = observe(cfg.repo_root, "COM3", self.tmp, self.tmp, requests)
+        observations["w_fork"]["frames"]["2"]["anchor_us"] = 56_000
+        path.write_text(json.dumps(observations), encoding="utf-8")
+        first = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(first.status, "dry_run_ready")
+
+        update = {"w_fork": {"frames": {"2": {"anchor_us": 57_000}}}}
+        path.write_text(json.dumps(update), encoding="utf-8")
+        resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(resumed.status, "dry_run_ready")
+        self.assertEqual(calls["trace"], 2)
+        stage = json.loads(resumed.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
+        meta = stage["traced_effects"]["ForkFest"]
+        trace = at.read_trace_json(Path(meta["trace_path"]))
+        self.assertTrue(trace["device_validated"])
+        self.assertEqual([w["anchor_us"] for w in trace["windows"]], [57_000, 56_000])
+        self.assertEqual(meta["frame_anchors_us"], {"2": 57_000, "3": 56_000})
+        self.assertEqual(meta["anchor_peak_us"], 57_000)
+
     def test_cached_traces_use_window_timings_from_the_current_sweep(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "refresh", workers=1, trace_frames=(2,))
         hooks, control = self._baseline_fixture(cfg)

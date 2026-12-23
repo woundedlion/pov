@@ -1885,16 +1885,20 @@ def run_pipeline(
         config = replace(config, from_stage=None, reset=False)
 
 
-def _refresh_trace_anchors(meta: dict[str, Any], slot: lq.SlotCapture) -> None:
-    """Align a local certified trace with the current sweep, leaving the shared cache intact."""
-    anchors = {str(f): slot.frames_by_number.get(int(f)) for f in meta["traced_frames"]}
-    if anchors == meta.get("frame_anchors_us"):
+def _refresh_trace_anchors(meta: dict[str, Any], timings: Mapping[str, float | None]) -> None:
+    """Update local certified windows without changing the shared cache."""
+    previous = meta.get("frame_anchors_us", {})
+    updates = {str(f): timings[str(f)] for f in meta["traced_frames"] if str(f) in timings}
+    if updates.items() <= previous.items():
         return
     path = Path(meta["trace_path"])
     trace = at.read_trace_json(path)
+    anchors = {}
     for window in trace["windows"]:
-        duration = slot.frames_by_number.get(window["frame"])
-        window["anchor_us"] = float(duration) if duration is not None else None
+        frame = str(window["frame"])
+        if frame in updates:
+            window["anchor_us"] = updates[frame]
+        anchors[frame] = window.get("anchor_us")
     at.write_trace_json(path, trace)
     meta["frame_anchors_us"] = anchors
     meta["anchor_peak_us"] = max((t for t in anchors.values() if t is not None), default=None)
@@ -2214,8 +2218,6 @@ def _auto_trace_workloads(
         ):
             wl_id = str(meta["workload_id"])
             traced_set = {int(f) for f in meta["traced_frames"]}
-            if sl_cap is not None:
-                _refresh_trace_anchors(meta, sl_cap)
             trace_obj: lr.TraceRecord | None = None
         else:
             trace_obj = lr.TraceRecord.from_dict(at.read_trace_json(trace_file))
@@ -2259,6 +2261,20 @@ def _auto_trace_workloads(
                     else:
                         save_cp()
 
+        obs = device_obs_map.get(wl_id) or device_obs_map.get(eff, {})
+        timings = (
+            {str(f): t for f, t in sl_cap.frames_by_number.items() if f >= 2}
+            if sl_cap else {
+                str(f): float(data["anchor_us"]) for f, data in obs.get("frames", {}).items()
+                if int(f) >= 2 and data.get("anchor_us") is not None
+            }
+        )
+        if meta.get("validated") and not refresh_hashes:
+            if sl_cap is not None:
+                _refresh_trace_anchors(meta, {str(f): sl_cap.frames_by_number.get(f) for f in traced_set})
+            elif timings:
+                _refresh_trace_anchors(meta, timings)
+
         floors_out[wl_id] = fl_dict
         if float(fl_dict.get("recoverable_us", 0.0)) < config.min_gain_us:
             skipped_below_floor.append(wl_id)
@@ -2279,21 +2295,13 @@ def _auto_trace_workloads(
                 "reference": anchor_peak_us,
                 "last_qualified": anchor_peak_us,
             }
+        elif traced_effects[eff].get("anchor_peak_us") is not None:
+            anchor_peak_us = float(traced_effects[eff]["anchor_peak_us"])
         elif trace_obj is not None and trace_obj.windows:
             win_anchors = [w.anchor_us for w in trace_obj.windows if w.anchor_us is not None]
             if win_anchors:
                 anchor_peak_us = float(max(win_anchors))
-        elif meta.get("anchor_peak_us") is not None:
-            anchor_peak_us = float(meta["anchor_peak_us"])
 
-        obs = device_obs_map.get(wl_id) or device_obs_map.get(eff, {})
-        timings = (
-            {str(f): t for f, t in sl_cap.frames_by_number.items() if f >= 2}
-            if sl_cap else {
-                str(f): float(data["anchor_us"]) for f, data in obs.get("frames", {}).items()
-                if int(f) >= 2 and data.get("anchor_us") is not None
-            }
-        )
         if not sl_cap and config.adaptive_coverage and timings:
             pred_name = obs.get("predecessor", pred_name)
             anchor_peak_us = max(timings.values())
