@@ -81,13 +81,8 @@ inline PreparedTrace prepare(const Settings &settings, const math::Vec4 &origin,
       result.world_to_lattice.m[i][j] *= inv_cell;
   return result;
 }
-/** @brief One ray's covered plane crossings, sorted by distance. */
-struct CrossingList {
-  /// Maximum crossings: one per shell on every axis.
-  static constexpr int CAPACITY = DIMENSIONS * MAX_SHELLS;
-  std::array<float, CAPACITY> distances; ///< Crossing ray distances.
-  std::array<float, CAPACITY> coverages; ///< Coverage of each crossing.
-};
+/** @brief One ray's covered plane crossings, one per shell on every axis. */
+using CrossingList = Raycast::CrossingStorage<DIMENSIONS * MAX_SHELLS>;
 
 /** @brief Frame state for composite_crossings(). */
 struct PreparedShading {

@@ -89,6 +89,14 @@ struct TraceSample {
   TraceStatus status = TraceStatus::RANGE_COMPLETE; ///< Traversal status.
 };
 
+/** @brief Backing storage for one ray's CoveredCrossings; the caller owns it.
+ *  @tparam N Maximum crossings per ray. */
+template <int N> struct CrossingStorage {
+  static constexpr int CAPACITY = N;     ///< Maximum crossings per ray.
+  std::array<float, CAPACITY> distances; ///< Ray distance of each crossing.
+  std::array<float, CAPACITY> coverages; ///< Coverage of each crossing.
+};
+
 /** @brief Covered crossings sorted and composited in first-distance merge groups.
  *  @tparam N Maximum crossings in the borrowed storage.
  *  @tparam Storage Borrowed array reference or float pointer. */

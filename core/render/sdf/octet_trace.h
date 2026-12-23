@@ -22,12 +22,8 @@
 /** @brief Front-to-back ray traces of the 3D and 4D octet trusses. */
 namespace SDF::OctetTrace {
 
-/** @brief One ray's covered plane crossings; the caller owns it. */
-struct CrossingStorage {
-  static constexpr int CAPACITY = 64;    ///< Maximum crossings per ray.
-  std::array<float, CAPACITY> distances; ///< Ray distance of each crossing.
-  std::array<float, CAPACITY> coverages; ///< Coverage of each crossing.
-};
+/** @brief One ray's covered plane crossings. */
+using CrossingStorage = Raycast::CrossingStorage<64>;
 
 /** @brief Premultiplied ray color and how its traversal ended. */
 using Sample = Raycast::TraceSample;
