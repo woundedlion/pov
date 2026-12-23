@@ -603,7 +603,7 @@ def resolve_recipe_against_reference(
         affected = {name: gate for name, gate in ref_state.gated_by_effect.items()
                     if not moved.isdisjoint(gate)}
         addresses = {k: placement[ref_state.selector_by_key[k]][0] for k in ref_state.gated}
-        hl.check_gate_lines(affected, addresses, ref_state.program, hl.LayoutError)
+        hl.check_gate_lines(affected, addresses, ref_state.program)
     moved_bytes = sum(placement[sel][1] for sel in changed)
     return ResolvedRecipe(
         recipe=copy.deepcopy(dict(recipe)),

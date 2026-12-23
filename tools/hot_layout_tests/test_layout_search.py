@@ -1437,7 +1437,6 @@ class FlashLayoutCliTests(unittest.TestCase):
         with self.assertRaises(hl.RecipeDrift):
             ls.resolve_recipe_against_reference(ref_state, no_gate_recipe)
 
-        # Unsafe swap: g3 <-> s_bad puts g1, g2, g3 all on set 0 (3 > 2 lines/set) -> LayoutError.
         bad_recipe = ls.build_recipe_from_intervals(
             ref_state,
             {
@@ -1445,8 +1444,11 @@ class FlashLayoutCliTests(unittest.TestCase):
                 ("hot", s_bad_idx, s_bad_idx + 1): ((g3_key,), "previous_end"),
             },
         )
-        with self.assertRaises(hl.LayoutError):
+        with self.assertRaises(hl.RecipeDrift):
             ls.resolve_recipe_against_reference(ref_state, bad_recipe)
+        check = ls.check_incumbent_recipe(ref_state, bad_recipe)
+        self.assertFalse(check.compatible)
+        self.assertIn("requalify", check.status)
 
     def test_warm_start_from_pruned_checkpoint_reconstructs_intervals_and_avoids_id_collision(
         self,
