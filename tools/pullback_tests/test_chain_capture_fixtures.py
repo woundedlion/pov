@@ -117,6 +117,18 @@ class ChainCaptureFixtureTests(unittest.TestCase):
                     "Pattern::PhaseState{" + generator.float_cpp(clock["state"]["phaseTurns"])
                     + "}", out)
 
+    def test_palette_clock_sub_frame_round_trips_through_cpp(self):
+        record = copy.deepcopy(self.records[0])
+        clock = record["snapshot"]["paletteBank"]["cycles"][1]
+        fields = "{" + ",".join([
+            str(clock["frame"]), str(clock["nextSequence"]),
+            str(clock["fadeActive"]).lower(), str(clock["displayDirty"]).lower(),
+        ]) + ","
+        clock.pop("subFrame", None)
+        self.assertIn(fields + generator.float_cpp(0.0) + "}", generator.generate([record]))
+        clock["subFrame"] = 0.25
+        self.assertIn(fields + generator.float_cpp(0.25) + "}", generator.generate([record]))
+
     def test_unknown_pattern_and_retired_runtime_are_rejected(self):
         self.assertIn("ColorModulation::Config", generator.generate([self.records[0]]))
         record = copy.deepcopy(self.records[0])

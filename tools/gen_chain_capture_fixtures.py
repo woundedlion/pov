@@ -150,6 +150,7 @@ def snapshot_cpp(snapshot):
                 str(clock["nextSequence"]),
                 str(clock["fadeActive"]).lower(),
                 str(clock["displayDirty"]).lower(),
+                float_cpp(clock.get("subFrame", 0.0)),
             ]
         )
         + "}"
