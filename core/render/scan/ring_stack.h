@@ -324,7 +324,8 @@ private:
    * @param slot_by_ring Ring index to slot map.
    * @param table Candidate map storage.
    * @param shader Per-ring fragment shader; receives the pulled-back
-   *        direction, with distances scaled by the stages' stretch.
+   *        direction; coverage and Fragment::size are in screen arcs, while
+   *        Fragment::v1 stays in ring-space arcs.
    * @details The canvas's column-time rotation applies, its birth fraction
    * and drift do not.
    */

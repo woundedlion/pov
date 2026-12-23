@@ -332,10 +332,6 @@ inline void test_transforms_nonfinite_passes_through_identity() {
   }
 }
 
-// ============================================================================
-// ripple_transform
-// ============================================================================
-
 /**
  * @brief Verifies zero amplitude short-circuits the ripple to a no-op.
  */

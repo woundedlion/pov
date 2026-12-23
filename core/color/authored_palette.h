@@ -169,7 +169,7 @@ private:
       return false;
     }
   }
-  /** @brief Named cosine coefficients in roster order. */
+  /** @brief Cosine coefficients of one named palette. */
   struct Coefficients {
     std::array<float, 3> a; ///< Bias.
     std::array<float, 3> b; ///< Amplitude.
@@ -214,6 +214,7 @@ private:
                {HS_PALETTE_VEC3 B},                                            \
                {HS_PALETTE_VEC3 C},                                            \
                {HS_PALETTE_VEC3 D}},
+  /** @brief Named cosine coefficients in roster order. */
   inline static constexpr Coefficients COEFFICIENTS[] = {
       HS_PROCEDURAL_PALETTE_LIST(HS_SHADER_PALETTE_COEFFICIENTS)};
 #undef HS_SHADER_PALETTE_COEFFICIENTS

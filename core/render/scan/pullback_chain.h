@@ -942,7 +942,8 @@ template <typename Shape> struct StretchedShape {
    * @tparam ComputeUVs Whether to compute shader registers.
    * @param p Pulled-back unit direction.
    * @param res Receives the stretched distance and stroke half-width.
-   *        Solid reference size and the far sentinel stay as reported.
+   *        Solid reference size, the far sentinel and `raw_dist` stay as
+   *        reported, in shape-space arcs.
    */
   template <bool ComputeUVs>
   void distance(const math::Vector &p, SDF::DistanceResult &res) const {

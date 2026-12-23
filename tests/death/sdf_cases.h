@@ -191,7 +191,7 @@ inline void case_sdf_class_lut_too_few_vertices() {
 }
 
 /**
- * @brief Death case: baking a class LUT on a single-cell grid must trap.
+ * @brief Death case: baking a class LUT with one sample per axis must trap.
  */
 inline void case_sdf_class_lut_grid_too_small() {
   static const float POLY_XY[6] = {-0.5f, -0.5f, 0.5f, -0.5f, 0.0f, 0.5f};

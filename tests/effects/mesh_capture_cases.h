@@ -130,7 +130,8 @@ inline constexpr int PROFILE_REPLAY_FRAMES = 280;
  * Speed, initialized, pinned and paused at @p preset, primed full width over
  * the segment's rows, then drawn over one alternating half of the columns per
  * frame.
- * Frame and window numbers match the image's `f` lines and windows. Run with
+ * Frame numbers match the image's `f` lines. Windows are 16 frames, matching
+ * an image built with `HS_PROFILE_WINDOW=16`. Run with
  * HS_MESH_CAPTURE_ONLY=3 (HS_REPLAY_PRESET, HS_REPLAY_TRANS_SPEED and
  * HS_REPLAY_FRAMES override 6, 4 and PROFILE_REPLAY_FRAMES).
  * HS_FACE_AUDIT_PIX names a binary output of native uint32_t records:

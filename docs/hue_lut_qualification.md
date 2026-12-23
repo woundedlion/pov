@@ -277,7 +277,8 @@ travel with the module generated from that source.
 
 Windows Clang 23 exact-node probes retain a separate known limitation:
 `test_palette_rgb_cache_matches_hue_rotation_table` has three one-code equality
-failures at `-O2` and seven at `-Os`, with fast-math and finite-math-only disabled.
+failures at `-O2` and seven at `-Os`, with fast-math enabled and
+finite-math-only disabled (`-ffast-math -fno-finite-math-only`).
 The same failures reproduce in the original pre-review `0ba616d4fe71` and
 pre-fix source `503de9323`. The accurate and optimized `-Os` controls add none.
 Assertions and tolerances remain unchanged. The canonical Linux Clang 22

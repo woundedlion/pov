@@ -206,7 +206,9 @@ public:
   /** @brief Arms an authored edge before its first draw.
    * @param from Origin preset index.
    * @param to Destination preset index.
-   * @return True when the authored timed edge is armed. */
+   * @return True when the authored timed edge is armed.
+   * @details A refused arming can leave `from` selected and preset advancement
+   * paused; an invalid edge changes nothing. */
   bool start_document_transition(size_t from, size_t to) {
     if (authored_preset_count() < 2 || from >= authored_preset_count() ||
         to != (from + 1) % authored_preset_count() ||

@@ -282,8 +282,7 @@ struct NoiseSourceParams {
 
   float noise_scale = 1.0f;    /**< Spatial scale of the sampled field. */
   float noise_contrast = 0.0f; /**< Contour sharpening applied to the sample. */
-  float noise_time_rate = 0.0f; /**< Per-frame advance of the noise time
-                                     coordinate. */
+  float noise_time_rate = 0.0f; /**< Loop advance in turns per update. */
 };
 
 /** @brief Cell shape of a `PlaneTessellation`. */

@@ -182,7 +182,8 @@ pixels, negative inside. `v2` is per-tap coverage and `v3` is signed outward ali
 
 A source can feed a material immediately after it. Its output chooses which
 geometry is lit, and the fragment it supplies follows a `FragmentConvention`.
-Every convention writes a normalized identity to `v3`; the others refine it.
+`IDENTITY` supplies only a normalized identity in `v3`; the conventions below
+supply it too and add:
 
 | Convention | `v0` | `v1` | `v2` |
 |---|---|---|---|
@@ -945,7 +946,7 @@ Balanced sampling stretches each adaptive step by `BALANCED_SCREEN_STEP_PX / SCR
 - **Emitted alpha changes.** Sparser samples lay down less coverage per unit arc, so each fragment's alpha is scaled by `balanced_sample_alpha()` — gain `1 + (ratio - 1) * (0.88 - 0.20 * alpha)`, saturating at 1, with `ratio` the balanced step over the default step. The gain shrinks as alpha rises because opaque samples compound less; it is a linear fit to source-over accumulation, close to exact below alpha 0.4 and over-boosting above it, so a stroke past alpha ~0.85 saturates at 1 and loses its soft edge. A balanced draw is not pixel-identical to a default one.
 - **Step evaluation is reused, on planar edges only.** Where the walk is locally straight and clear of the poles (tangent dot > 0.995, step change under 10%, step under 0.9 base steps), the next sample recomputes position only and carries the previous step forward, skipping the tangent and the screen-velocity step. The reuse needs the monotonic position-only entry that only `PlanarEdgeSampler` exposes; a geodesic edge takes the sparser steps and the alpha gain without it.
 
-`ShapeShifter` reaches balanced adaptive sampling on its stationary route: its own sampled draw enables it for spherical stars at 32 or more contours, and `Plot::PlanarChords` hands stationary dense planar-star pole intervals to `rasterize` with balanced sampling. The planar pole intervals can reuse their step; spherical-star edges are geodesic.
+`ShapeShifter` reaches balanced adaptive sampling on its stationary route: `Plot::FlatContourStack`'s sampled draw enables it for spherical stars at `DENSE_CONTOUR_COUNT` (32) or more contours, and `Plot::PlanarChords` hands stationary dense planar-star pole intervals to `rasterize` with balanced sampling. The planar pole intervals can reuse their step; spherical-star edges are geodesic.
 
 Authored sine-driven presets P2 through P9 instead carry contour twist and orientation to column time. Moving planar contours capture start, middle and end anchors, cull intervals from their motion bounds, and use coherent screen chords where their physical curvature permits. Other intervals use `Plot::PolarWalk`: quadratic trajectories in the display pole's equidistant chart intersect each column at its own time, with radial AA taps and the adaptive rasterizer's minimum physical pitch. Spherical contours use the shared column edge walk with their local lattice pitch. P1 renders through the [continuous radial surface](#continuous-radial-surfaces); it samples no contours unless its parameters are edited off the surface route. Custom non-sine waveforms retain frame-end twist under column-time orientation.
 
@@ -962,6 +963,8 @@ Authored sine-driven presets P2 through P9 instead carry contour twist and orien
 | `Plot::Multiline` | Connected line strip from a sequence of fragments |
 | `Plot::Polyline` | Shared geodesic polyline stroke for frame-time and column-time plotting |
 | `Plot::BranchForest` | Frame-time and column-time strokes over `Animation::BranchGrowth` forests |
+| `Plot::FlatContourStack` | Concentric contours at the frame-end orientation |
+| `Plot::TimedContourStack` | Concentric twisting contours at column times |
 | `Plot::Ring` | Circle rasterized as a plotted polyline |
 | `Plot::Polygon<Plot::PlanarProjection>` | Regular N-gon in the tangent plane |
 | `Plot::Polygon<Plot::GeodesicProjection>` | Regular N-gon with geodesic (great-circle) edges |
@@ -1689,7 +1692,7 @@ Automatic transitions follow the departing preset's policy — `Segue::Preset::L
 
 `Segue::Preset::Crumble` drains grains toward the south pole, and `Segue::Preset::Melt` stretches the outgoing image along meridians as it drains. Both adopt the target on the clear frame at one-based step `(frames + 3) / 2` and bring it in over the remaining steps. A timed Crumble or Melt requires at least five frames, a control in [0, 1] (`noise` or `viscosity`), a `PRESET_OPACITY` binding, `PRESET_IDS` and renderer support through `supports_departure`. Both freeze the outgoing simulation by default. Lerp, Fade and Collapse can opt in with `freeze_outgoing` and renderer support.
 
-`Segue::Preset::Circle` adopts the target on the first step and reveals it inside a cap growing from +Z. It requires renderer support through `supports_departure`. Composed effects enable it with `CIRCLE_DEPARTURES` in their spec.
+`Segue::Preset::Circle` adopts the target on the first step and reveals it inside a cap growing from +Z. It requires renderer support through `supports_departure`. Composed effects enable it with `CIRCLE_DEPARTURES` in their spec. `freeze_outgoing` holds the source pose during the reveal; it defaults to false.
 
 `choreography_hooks()` declares a type-only `Control::HookSet` of `Control::HookBinding` entries. Each entry binds a customization point to its static or member function pointer; exact signatures, duplicate entries, fallback bindings, and declaration ownership are checked at construction. Composed effects extend their base list with `extend<Derived, ...>()`, or explicitly select `Control::HookOwnership::INHERITED` when using only composed defaults. Bound hooks specialize the mechanics: a member `preset_params(index)` overrides the entry's parameters when the effect patches them at runtime, e.g. re-binding a noise pointer; `initial_params()` overrides the first preset as the startup default; binding `adopt_params(target)` re-derives dependent state after a snap; `TRANSITION_ADMITTED` binds a static `bool(const Params &from, const Params &to)` function that can refuse an automatic timed departure; `transition_armed(target)` fires once as a crossfade arms, capturing the endpoint state the blend interpolates alongside the parameters; `blend_params(progress)` writes an in-flight Lerp; `finish_blend(target)` can specialize automatic target adoption at a Lerp endpoint, the midpoint of a Fade or Collapse, the clear step of a Crumble or Melt, or the first step of a Circle, retaining fields owned by independent animations. `set_preset_opacity(value)` receives the opacity of a Fade, Crumble or Melt. Collapse requires `set_preset_height(value)` to receive the visible latitude fraction. Required hooks are checked at compile time. The base also carries schema-versioned parameter snapshots: `serialize_parameters()` tags the live set with `PARAMETER_SCHEMA_VERSION`, and `restore_parameters()` rejects a snapshot taken under a different schema or failing `valid_params()`.
 
@@ -2001,7 +2004,7 @@ The construction window is identical (K revolutions) on every board because cons
 | Board reboots mid-show | re-acquires phase from next valid symbol | resumes flipping once LOCKED | rejoins correct effect via beacon, ≤ 25 revs (~3.1 s); dark until then |
 | Sync wire severed (out of scope) | free-runs on own crystal; precesses ≥ 1 col in ~10–20 s | keeps flipping locally | holds the current effect through fade-out, then stays dark while the master continues its playlist |
 
-The flywheel ISR maintains telemetry counters (symbols accepted / gate-rejected / discarded, beacons ok / rejected, index corrections, epochs refractory-ignored, lock transitions, flips, emissions censored / aborted, longest coast) that the foreground reports behind `hs::debug` at ≤ 1 Hz — so any degradation the protocol absorbs silently is still visible at a glance.
+The flywheel ISR maintains telemetry counters (symbols accepted / gate-rejected / discarded, beacons ok / rejected, index corrections, epochs refractory-ignored, lock transitions, flips, emissions censored / aborted, longest coast, beacon revolution resyncs, beacons dropped busy / late / overrun, boundary bursts dropped, master stalls) that the foreground reports behind `hs::debug` at ≤ 1 Hz, with a changed DMA overrun count on its own line — so any degradation the protocol absorbs silently is still visible at a glance.
 
 
 ## Mathematical Kernels (`core/math/`)

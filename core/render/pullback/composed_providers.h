@@ -395,8 +395,10 @@ struct WarpProvider {
   }
   /** @brief Per-frame prepared warp state.
    *  @param frame Current frame.
-   *  @return `Pullback::Warp::prepare` of the params and clocks, or
-   *  `Pullback::NoPrepared` for a polar warp. */
+   *  @return `Pullback::Warp::prepare` of the params and clocks,
+   *  `Pullback::NoPrepared` for a polar warp, or, for an affine warp with
+   *  `ENDPOINT_SLOT`, a `Warp::PreparedEndpointAffineSlot` carrying the source
+   *  morph's endpoint data. */
   HS_HOT_INLINE static auto prepare(const FrameState &frame) {
     using WarpT = std::remove_cvref_t<decltype(params(frame))>;
     if constexpr (std::is_base_of_v<AffineParams, WarpT>) {
@@ -918,8 +920,8 @@ struct SourceProvider {
    * @tparam Fill Cell primitives or edge band.
    * @param input Working plane coordinate.
    * @param frame Column frame.
-   * @return Interpolated signed scalar field.
-   * @param offsets Adjustments from the live plane to the two endpoint lattices. */
+   * @param offsets Adjustments from the live plane to the two endpoint lattices.
+   * @return Interpolated signed scalar field. */
   template <Pattern::TessellationKind Kind, Pattern::TessellationFill Fill>
   static HS_HOT_INLINE float
   sample_source_endpoints(const PlaneSample &input, const FrameState &frame,

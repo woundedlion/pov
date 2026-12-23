@@ -1,5 +1,13 @@
 #!/bin/bash
 # Capture one or more authored slots using the full shipping Phantasm image.
+# Env knobs:
+#   HS_PROFILE_TREE=<dir>   checkout to capture (default: this script's).
+#   HS_PROFILE_OUT=<file>   capture log path (default: under build/prof/).
+#   HS_PROFILE_LABEL=<tag>  suffix for the default log name.
+# Set by qualify_phantasm.py and layout_pipeline.py to capture a cached image:
+#   HS_PROFILE_PINNED_IMAGE, HS_PROFILE_PINNED_KEY, HS_PROFILE_PINNED_SOURCE,
+#   HS_PROFILE_EXPECTED_HEX, HS_PROFILE_EXPECTED_ELF, HS_PROFILE_EXPECTED_MAP,
+#   HS_PROFILE_VALIDATE_ONLY=1 (verify the pinned image, then exit).
 set -euo pipefail
 started=${EPOCHREALTIME:-}
 

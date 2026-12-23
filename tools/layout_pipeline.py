@@ -2945,7 +2945,7 @@ def _run_pipeline_pass(
             checkpoint = None
             fresh_run = True
     if checkpoint is None:
-        # Per-run artifacts never outlive their checkpoint; the cache and capture_ledger.json persist.
+        # Remove stage reports and traces from the previous checkpoint.
         if fresh_run:
             for stale_file in (
                 state_dir / "traces_index.json",

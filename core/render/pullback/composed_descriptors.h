@@ -1331,10 +1331,11 @@ template <typename Resource, typename List> consteval bool qualified() {
          resource_names_overlap<Resource>(List{});
 }
 
-/** @brief Whether fixed noise resources distinguish a same-role field set.
+/** @brief Whether two distinct resources of one kind share a field name.
  * @tparam Resource Noise resource.
  * @tparam Other Candidate resource.
- * @return Whether their fixed field labels overlap. */
+ * @return True on any shared name; false for the same resource or across
+ * kinds. */
 template <typename Resource, typename Other>
 consteval bool noise_fields_overlap() {
   if constexpr (Resource::KIND != Other::KIND ||

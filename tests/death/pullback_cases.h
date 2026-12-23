@@ -174,7 +174,6 @@ inline void case_pullback_operator_invalid_brightness_envelope() {
 /**
  * @brief Death case: an operator table whose entry decreases carrier family
  *        rank must trap.
- * @details compile() only matches adjacent carriers.
  */
 inline void case_chain_table_rank_decreases() {
   static Pullback::Interp::ChainProgram program;

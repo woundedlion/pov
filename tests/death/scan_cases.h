@@ -176,8 +176,6 @@ inline void case_scan_clip_rows_out_of_bounds() {
 
 /**
  * @brief Death case: a scan rejects a canvas that is not its <W, H>.
- * @details Direct construction exercises the guard independently of the draw
- *          primitives that call it.
  */
 inline void case_scan_canvas_dim_mismatch() {
   constexpr int W = 32, H = 16;

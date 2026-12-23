@@ -20,7 +20,7 @@ struct GuardSiteCount {
   int sites;        /**< fail-fast sites in it. */
 };
 
-/** Every guard-bearing engine file, in path order. */
+/** Every guard-bearing source file, in path order. */
 inline constexpr GuardSiteCount GUARD_SITE_COUNTS[] = {
 @HS_GUARD_SITE_ROWS@};
 

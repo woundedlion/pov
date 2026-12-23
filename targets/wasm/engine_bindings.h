@@ -694,7 +694,9 @@ public:
   /** @brief Arms a compiled preset edge for frame-by-frame preview.
    * @param from Origin preset index.
    * @param to Destination preset index.
-   * @return True when the authored timed edge starts. */
+   * @return True when the authored timed edge starts.
+   * @details A refused arming can leave `from` selected and preset advancement
+   * paused; an invalid edge changes nothing. */
   bool startPresetTransition(double from, double to) {
     if (!current_effect || !current_factory_entry ||
         !current_factory_entry->start_document_transition ||

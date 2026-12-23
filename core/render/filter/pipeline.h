@@ -484,7 +484,8 @@ public:
     return pipeline().probe(cv, v, t);
   }
 
-  /** @brief Sum of world-stage frame motion bounds.
+  /** @brief Sum of the motion bounds of the stages that define `sweep_arc()`;
+   * excludes the motion of non-rigid stages.
    * @return Angular bound in radians. */
   float sweep_arc() const { return pipeline().sweep_arc(); }
 
@@ -1468,7 +1469,8 @@ public:
       return next.pose_table(cv);
   }
 
-  /** @brief Sum of world-stage frame motion bounds.
+  /** @brief Sum of the motion bounds of the stages that define `sweep_arc()`;
+   * excludes the motion of non-rigid stages.
    * @return Angular bound in radians. */
   HS_HOT_FLASH_MEMBER float sweep_arc() const {
     float bound = next.sweep_arc();

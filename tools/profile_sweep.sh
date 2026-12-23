@@ -4,6 +4,10 @@
 # Each g*_ship invocation checks the combined group roster against the playlist,
 # then captures its effects sequentially and reports failures at the end.
 # check runs the roster check alone (no board).
+# Env knobs:
+#   HS_SWEEP_FIRST=<Effect>  first effect of full-1 (default: Knotwork).
+#   HS_SWEEP_SPLIT=<Effect>  first effect of full-2 (default: IslamicStars).
+#   HS_PROFILE_TREE=<dir>    checkout whose playlist and captures are used.
 set -uo pipefail
 # shellcheck source=tools/find_python.sh
 . "$(dirname "$0")/find_python.sh"

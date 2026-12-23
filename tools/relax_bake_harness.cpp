@@ -9,7 +9,9 @@
  * asserted against the committed payload.
  *
  * New bakes go in core/mesh/relax_bake_specs.h; main() must reach their
- * generator, and RELAX_BAKES_VERIFIED rises by one per added step.
+ * generator, and RELAX_BAKES_VERIFIED must equal the number of relax_baked()
+ * executions in the registry sweep; a bake inside a seed generator runs once
+ * per entry built from it.
  */
 #include <cstdint>
 #include <cstdio>

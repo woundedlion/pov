@@ -369,7 +369,7 @@ inline int pinned_guards_in(const Case *cs, int n, const char *file,
 }
 
 /**
- * @brief Prints what fraction of the engine's fail-fast surface is pinned.
+ * @brief Prints what fraction of the fail-fast sites is pinned.
  * @param cs The case table.
  * @param n Number of cases in it.
  * @param lines Matched source line for each successfully trapped case, or zero.

@@ -149,10 +149,6 @@ inline void test_noise_params_seed_mirrors_generator() {
   HS_EXPECT_TRUE(a.noise.GetNoise(SX, SY, SZ) != b.noise.GetNoise(SX, SY, SZ));
 }
 
-// ============================================================================
-// noise_transform
-// ============================================================================
-
 /**
  * @brief Verifies zero amplitude short-circuits the noise warp to a no-op.
  */

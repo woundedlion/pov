@@ -22,7 +22,8 @@ namespace hs_test::effects_tests {
 struct HopfWhiteBox {
   using HF = HopfFibration<DEFAULT_W, DEFAULT_H>;
 
-  /** @brief Renders a growing production trail or its frozen column reference.
+  /** @brief Renders a full production trail with a retired tail, or its frozen
+   * column reference.
    * @details The frozen pose uses equal column and row displacement.
    * @param timed Selects the production temporal draw.
    * @param fraction Frozen frame fraction.
