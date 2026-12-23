@@ -325,7 +325,8 @@ template <typename FX> constexpr bool gate_open(Pullback::FieldGate gate) {
            FX::Metadata::PROJECTION == Pullback::ProjectionKind::CUBED_SPHERE ||
            Pullback::is_polyhedral_atlas(FX::Metadata::PROJECTION);
   case Pullback::FieldGate::LAYOUT_SCROLL:
-    return FX::Metadata::PROJECTION == Pullback::ProjectionKind::PEIRCE;
+    return FX::Metadata::PROJECTION == Pullback::ProjectionKind::PEIRCE &&
+           FX::Metadata::PROJECTION_LAYOUT_SCROLL;
   case Pullback::FieldGate::STANDARD_PARALLEL:
     return FX::Metadata::PROJECTION == Pullback::ProjectionKind::BONNE;
   case Pullback::FieldGate::AREA_CORRECTION:

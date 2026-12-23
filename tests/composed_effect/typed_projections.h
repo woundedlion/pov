@@ -163,6 +163,21 @@ template <typename FX> inline bool projection_selectors_unregistered() {
   return true;
 }
 
+/** @brief Whether a probe registers the layout scroll slider.
+ * @tparam FX Probe type.
+ * @return True when a parameter targets the layout scroll. */
+template <typename FX> inline bool layout_scroll_registered() {
+  reset_globals();
+  FX effect;
+  effect.init();
+  const auto &family =
+      ComposedFrameWhiteBox::params(effect).template get<"projection">();
+  for (const auto &entry : effect.getParameters())
+    if (entry.target == &family.layout_scroll)
+      return true;
+  return false;
+}
+
 /** @brief A typed policy renders as its authored counterpart.
  * @tparam Typed Typed projection policy.
  * @tparam Kind Authored counterpart kind.
@@ -330,10 +345,14 @@ inline void test_typed_projection_policies_compose() {
   auto vertical = projection;
   vertical.layout = static_cast<uint8_t>(projections::PeirceLayout::VERTICAL);
   verify_typed_projection<TypedPeirceVertical, Kind::PEIRCE>(vertical);
+  HS_EXPECT_TRUE(
+      layout_scroll_registered<ProjectionProbe<TypedPeirceVertical>>());
 
   auto square = projection;
   square.layout = static_cast<uint8_t>(projections::PeirceLayout::SQUARE);
   verify_typed_projection<TypedPeirceSquare, Kind::PEIRCE>(square);
+  HS_EXPECT_FALSE(
+      layout_scroll_registered<ProjectionProbe<TypedPeirceSquare>>());
   square.central_meridian = 0.0f;
   verify_typed_projection<TypedPeirceFast, Kind::PEIRCE_SQUARE_FAST>(square);
   HS_EXPECT_TRUE(

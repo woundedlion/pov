@@ -256,6 +256,8 @@ template <ProjectionKind Kind> struct TypedProjectionKind {
   static constexpr auto VALUE = Kind; ///< Projection kind.
   /// Whether the policy reads the frame, layout and hemisphere selectors.
   static constexpr bool RUNTIME_TOPOLOGY = false;
+  /// Whether the policy reads the layout scroll.
+  static constexpr bool LAYOUT_SCROLL = false;
 };
 /** @brief Stereographic projection. @tparam P Projection provider. */
 template <typename P>
@@ -289,8 +291,13 @@ struct ProjectionKindOf<Projection::Bonne<P, North>>
  * @tparam EdgeDistance Whether cut distances are measured. */
 template <typename P, uint8_t Layout, bool EdgeDistance>
 struct ProjectionKindOf<Projection::Peirce<P, Layout, EdgeDistance>>
-    : TypedProjectionKind<ProjectionKind::PEIRCE> {};
-/** @brief Square Peirce projection; reads the exact Peirce controls.
+    : TypedProjectionKind<ProjectionKind::PEIRCE> {
+  /// Strip layouts read the scroll.
+  static constexpr bool LAYOUT_SCROLL =
+      Layout == static_cast<uint8_t>(projections::PeirceLayout::HORIZONTAL) ||
+      Layout == static_cast<uint8_t>(projections::PeirceLayout::VERTICAL);
+};
+/** @brief Square Peirce projection.
  * @tparam P Projection provider. */
 template <typename P>
 struct ProjectionKindOf<Projection::PeirceSquare<P>>
@@ -327,6 +334,7 @@ struct ProjectionKindOf<AuthoredProjection<Kind, P>> {
   static constexpr auto VALUE = Kind; ///< Projection algorithm.
   /// Reads the frame, layout and hemisphere selectors.
   static constexpr bool RUNTIME_TOPOLOGY = true;
+  static constexpr bool LAYOUT_SCROLL = true; ///< Reads the layout scroll.
 };
 
 /** @brief Transfer kind of a typed policy. @tparam Policy Transfer policy. */
@@ -460,6 +468,14 @@ template <typename Pipeline> struct PipelineMetadata {
     else
       return ProjectionKindOf<
           typename ProjectStage::ProjectionPolicy>::RUNTIME_TOPOLOGY;
+  }();
+  /// Whether the projection policy reads the layout scroll.
+  static constexpr bool PROJECTION_LAYOUT_SCROLL = [] {
+    if constexpr (std::is_void_v<ProjectStage>)
+      return false;
+    else
+      return ProjectionKindOf<
+          typename ProjectStage::ProjectionPolicy>::LAYOUT_SCROLL;
   }();
   /// Whether the projection supplies cut distances.
   static constexpr bool EDGE_DISTANCE_AVAILABLE = [] {
@@ -1126,7 +1142,8 @@ constexpr bool field_gate_open(FieldGate gate) {
            MetadataFor<Spec>::PROJECTION == ProjectionKind::CUBED_SPHERE ||
            is_polyhedral_atlas(MetadataFor<Spec>::PROJECTION);
   case FieldGate::LAYOUT_SCROLL:
-    return MetadataFor<Spec>::PROJECTION == ProjectionKind::PEIRCE;
+    return MetadataFor<Spec>::PROJECTION == ProjectionKind::PEIRCE &&
+           MetadataFor<Spec>::PROJECTION_LAYOUT_SCROLL;
   case FieldGate::STANDARD_PARALLEL:
     return MetadataFor<Spec>::PROJECTION == ProjectionKind::BONNE;
   case FieldGate::AREA_CORRECTION:
