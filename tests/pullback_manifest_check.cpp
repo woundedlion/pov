@@ -23,6 +23,7 @@ using Pullback::ApproximationOracleId;
 constexpr std::array UNQUALIFIED = {
     ApproximationOracleId::PALETTE_RGB_BLEND_TO_LAB_LUT,
     ApproximationOracleId::HEX_CELL_ENDPOINTS,
+    ApproximationOracleId::RIPPLE_WAVE_KERNELS,
 };
 
 constexpr std::string_view oracle_name(ApproximationOracleId oracle) {
@@ -35,6 +36,8 @@ constexpr std::string_view oracle_name(ApproximationOracleId oracle) {
     return "PALETTE_RGB_BLEND_TO_LAB_LUT";
   case ApproximationOracleId::HEX_CELL_ENDPOINTS:
     return "HEX_CELL_ENDPOINTS";
+  case ApproximationOracleId::RIPPLE_WAVE_KERNELS:
+    return "RIPPLE_WAVE_KERNELS";
   case ApproximationOracleId::NONE:
   case ApproximationOracleId::COMPOSITE:
     return {};
@@ -54,6 +57,10 @@ constexpr std::string_view domain_name(Pullback::ApproximationDomain domain) {
     return "FRAMEBUFFER";
   case Pullback::ApproximationDomain::SOURCE_FIELD:
     return "SOURCE_FIELD";
+  case Pullback::ApproximationDomain::DISPLACED_DIRECTION:
+    return "DISPLACED_DIRECTION";
+  case Pullback::ApproximationDomain::DISPLACEMENT_PATH:
+    return "DISPLACEMENT_PATH";
   }
   return {};
 }

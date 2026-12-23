@@ -1828,6 +1828,69 @@ inline void test_millefiori_radial_table_interval() {
   HS_EXPECT_TRUE(Provider::radial_tables(changed_topology) == nullptr);
 }
 
+/** @brief Radial ripple tables keep each frame within the declared framebuffer
+ *         bound of the exact kernels. */
+inline void test_millefiori_radial_table_framebuffer() {
+  using FX = Millefiori<SMALL_W, SMALL_H>;
+  using Pipeline = FX::RenderPipeline;
+  using Policy = Pullback::Surface::BurstRipple<Pullback::SurfaceProvider<
+      FX::Binding, Pullback::SphereAnimation::BurstRippleParams, true,
+      "displace">>;
+  static_assert(Policy::ORACLE ==
+                Pullback::ApproximationOracleId::RIPPLE_WAVE_KERNELS);
+  constexpr auto LIMIT = Policy::METRICS[2];
+  static_assert(LIMIT.domain == Pullback::ApproximationDomain::FRAMEBUFFER &&
+                LIMIT.aggregation == Pullback::ApproximationAggregation::MEAN);
+  reset_globals();
+  ScopedTemporalSampling temporal(true);
+  pin_frame_clock(0);
+  FX effect;
+  effect.set_clip(0, 1, 0, 1);
+  effect.init();
+  effect.draw_frame();
+  effect.advance_display();
+  ComposedHistory<FX> history;
+  constexpr int FRAMES = 72;
+  double worst_mean = 0.0;
+  for (int frame = 1; frame <= FRAMES; ++frame) {
+    const bool sampled = frame % 3 == 0;
+    if (sampled)
+      history.capture(ComposedFrameWhiteBox::current_frame(effect),
+                      persistent_arena);
+    pin_frame_clock(frame);
+    effect.draw_frame();
+    effect.advance_display();
+    if (!sampled)
+      continue;
+    HS_CONTEXT("frame", frame);
+    const auto &current = ComposedFrameWhiteBox::current_frame(effect);
+    FrameErrorStats stats;
+    for (int x = 0; x < SMALL_W; ++x) {
+      const auto table_state =
+          Spacetime::sample_frame(history.previous, current,
+                                  Spacetime::SamplingSurface<SMALL_W>::time(x));
+      auto exact_state = table_state;
+      exact_state.resources.template get<"displace">().radial_tables = nullptr;
+      const auto table = Pipeline::prepare(table_state);
+      const auto exact = Pipeline::prepare(exact_state);
+      for (int y = 0; y < SMALL_H; ++y) {
+        const math::Vector view = math::pixel_to_vector<SMALL_W, SMALL_H>(x, y);
+        const Color4 actual = Pipeline::shade(view, table);
+        const Color4 expected = Pipeline::shade(view, exact);
+        const Pixel actual_pixel = actual.color * actual.alpha;
+        const Pixel expected_pixel = expected.color * expected.alpha;
+        stats = compare_buffers(std::span(&expected_pixel, 1),
+                                std::span(&actual_pixel, 1), stats);
+      }
+    }
+    HS_EXPECT_LE(stats.mean_absolute_error(), LIMIT.limit);
+    worst_mean = std::max(worst_mean, stats.mean_absolute_error());
+  }
+  std::printf("  radial ripple tables worst frame mean=%.3f channel codes\n",
+              worst_mean);
+  HS_EXPECT_GT(worst_mean, 0.0);
+}
+
 /** @brief Constant logarithmic parameter families retain their endpoint bits. */
 inline void test_temporal_constant_families_are_exact() {
   using FX = GridSpace<SMALL_W, SMALL_H>;

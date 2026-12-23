@@ -127,6 +127,7 @@ enum class ApproximationOracleId : uint8_t {
   HUE_ROTATION_AND_NOISE_LUTS,  ///< LUT hue rotation and sphere modulation.
   PALETTE_RGB_BLEND_TO_LAB_LUT, ///< RGB-first temporal palette conversion.
   HEX_CELL_ENDPOINTS, ///< Analytic fixed hex-cell source sampled at both endpoints.
+  RIPPLE_WAVE_KERNELS, ///< Grouped ripple kernels evaluated per sample.
   COMPOSITE ///< Every approximate policy of a stage against its own oracle.
 };
 
@@ -136,7 +137,9 @@ enum class ApproximationDomain : uint8_t {
   PROJECTED_EDGE_DISTANCE, ///< `ProjectionProvenance::fade_edge_distance`.
   COLOR_CHANNEL,           ///< One colour channel.
   FRAMEBUFFER,             ///< One final framebuffer channel.
-  SOURCE_FIELD ///< Signed scalar source value before material weighting.
+  SOURCE_FIELD, ///< Signed scalar source value before material weighting.
+  DISPLACED_DIRECTION, ///< Unit direction after a spherical displacement.
+  DISPLACEMENT_PATH    ///< Angular travel accumulated by a displacement.
 };
 
 /** @brief Reduction of a metric's per-sample errors. */

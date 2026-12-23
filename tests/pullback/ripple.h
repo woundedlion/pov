@@ -1030,6 +1030,11 @@ inline void test_pullback_ripple_lazy_preparation() {
   static_assert(Policy::LAZY_RADIAL_PREPARE);
   static_assert(!Custom::LAZY_RADIAL_PREPARE);
   static_assert(!Generic::LAZY_RADIAL_PREPARE);
+  static_assert(Policy::APPROXIMATE);
+  static_assert(Pullback::Detail::bound_approximation_wellformed<Policy>());
+  static_assert(!Untracked::APPROXIMATE && !Tracked::APPROXIMATE);
+  static_assert(!Custom::APPROXIMATE && !Generic::APPROXIMATE);
+  static_assert(Pullback::Detail::bound_approximation_wellformed<Untracked>());
   static_assert(std::is_same_v<Custom::Prepared, PreparedRipples>);
   static_assert(std::is_same_v<Generic::Prepared, PreparedRipples>);
   RippleTestFrame frame;
@@ -1099,7 +1104,12 @@ inline void test_pullback_ripple_lazy_preparation() {
   clock.radial_tables = nullptr;
   HS_EXPECT_TRUE(Policy::prepare(frame).exact.has_value());
 }
-inline constexpr float RADIAL_PATH_TOLERANCE = 0.02f;
+/// Declared direction bound of the radial tables.
+inline constexpr float RADIAL_DIRECTION_LIMIT =
+    Pullback::Surface::RIPPLE_RADIAL_TABLE_METRICS[0].limit;
+/// Declared path-length bound of the radial tables.
+inline constexpr float RADIAL_PATH_LIMIT =
+    Pullback::Surface::RIPPLE_RADIAL_TABLE_METRICS[1].limit;
 
 /** @brief Cached ripple geometry stays subpixel across column times. */
 inline void test_pullback_radial_ripple_geometry() {
@@ -1132,9 +1142,10 @@ inline void test_pullback_radial_ripple_geometry() {
         HS_EXPECT_TRUE(std::isfinite(result.path_length));
         HS_EXPECT_GE(result.path_length, 0.0f);
         HS_EXPECT_NEAR(math::dot(result.sphere, result.sphere), 1.0f, 1e-5f);
-        HS_EXPECT_LE((result.sphere - expected.sphere).length(), 0.005f);
+        HS_EXPECT_LE((result.sphere - expected.sphere).length(),
+                     RADIAL_DIRECTION_LIMIT);
         HS_EXPECT_NEAR(result.path_length, expected.path_length,
-                       RADIAL_PATH_TOLERANCE);
+                       RADIAL_PATH_LIMIT);
       }
     }
   }
@@ -1223,9 +1234,10 @@ inline void test_pullback_radial_ripple_path_boundary() {
         continue;
       ++admitted;
       const auto expected = grouped_ripples(view, prepared, true);
-      HS_EXPECT_LE((actual.sphere - expected.sphere).length(), 0.005f);
+      HS_EXPECT_LE((actual.sphere - expected.sphere).length(),
+                   RADIAL_DIRECTION_LIMIT);
       HS_EXPECT_NEAR(actual.path_length, expected.path_length,
-                     RADIAL_PATH_TOLERANCE);
+                     RADIAL_PATH_LIMIT);
     }
     HS_EXPECT_GT(admitted, 0);
   }

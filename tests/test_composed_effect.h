@@ -66,6 +66,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_authored_noise_seed_identity);
   HS_RUN(test_authored_identity_projection_frame);
   HS_RUN(test_millefiori_radial_table_interval);
+  HS_RUN(test_millefiori_radial_table_framebuffer);
   HS_RUN(test_product_document_pipelines);
   HS_RUN(test_cross_kind_source_morph);
   HS_RUN(test_same_kind_source_morph);

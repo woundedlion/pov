@@ -709,6 +709,16 @@ struct SurfaceProvider {
 };
 
 namespace Surface {
+/// Error bounds of the interpolated radial ripple transfer curves; the
+/// framebuffer mean is per frame.
+inline constexpr std::array<ApproximationMetric, 3> RIPPLE_RADIAL_TABLE_METRICS{
+    {{ApproximationDomain::DISPLACED_DIRECTION,
+      ApproximationAggregation::MAXIMUM, 0.005f, "chord length"},
+     {ApproximationDomain::DISPLACEMENT_PATH, ApproximationAggregation::MAXIMUM,
+      0.02f, "radians"},
+     {ApproximationDomain::FRAMEBUFFER, ApproximationAggregation::MEAN, 256.0f,
+      "channel code"}}};
+
 /** @brief Sequential spherical ripple bursts.
  * @tparam State Surface provider. */
 template <typename State> struct BurstRipple : ApproximationDefaults {
@@ -728,6 +738,26 @@ template <typename State> struct BurstRipple : ApproximationDefaults {
     requires std::is_same_v<State, typename State::RadialPrepareOwner>;
     requires State::CACHE_SINGLE_CENTER;
   }; ///< Whether the provider caches group support bands.
+  static constexpr bool EAGER_RADIAL = requires(const FrameState &frame) {
+    State::radial_tables(frame);
+    State::radial_fraction(frame);
+  } && !requires {
+    typename State::RadialPrepareOwner;
+  }; ///< Whether samples try the radial tables over eager exact waves.
+  /// Whether samples may interpolate baked radial transfer curves.
+  static constexpr bool APPROXIMATE =
+      !CACHE_SINGLE_CENTER && (LAZY_RADIAL_PREPARE || EAGER_RADIAL);
+  /// Exact kernels behind the radial tables, when enabled.
+  static constexpr auto ORACLE =
+      APPROXIMATE ? ApproximationOracleId::RIPPLE_WAVE_KERNELS
+                  : ApproximationOracleId::NONE;
+  /// Error metrics of the optional radial tables.
+  static constexpr auto METRICS = [] {
+    if constexpr (APPROXIMATE)
+      return RIPPLE_RADIAL_TABLE_METRICS;
+    else
+      return ApproximationDefaults::METRICS;
+  }();
   /// Column-local radial view and exact kernels for rejected samples.
   struct RadialColumn {
     SphereAnimation::RadialBlend blend; ///< Radial interpolation state.
@@ -846,11 +876,7 @@ template <typename State> struct BurstRipple : ApproximationDefaults {
                                               result))
         return result;
       return exact_fallback(input, frame, track_path, waves);
-    } else if constexpr (
-        requires {
-          State::radial_tables(frame);
-          State::radial_fraction(frame);
-        } && !requires { typename State::RadialPrepareOwner; })
+    } else if constexpr (EAGER_RADIAL)
       return SphereAnimation::radial_ripples(input, waves, track_path,
                                              State::radial_tables(frame),
                                              State::radial_fraction(frame));
