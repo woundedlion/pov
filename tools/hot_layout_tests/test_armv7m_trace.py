@@ -439,7 +439,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
     def test_debug_monitor_cli_preserves_named_itcm_ranges_and_lost_events(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             spec_path = Path(tmp) / "trace-spec.json"
-            output_path = Path(tmp) / "trace.json"
+            output_path = Path(tmp) / "trace.json.gz"
             spec_path.write_text(json.dumps({
                 "mode": "debug_monitor",
                 "manifest": {},

@@ -313,7 +313,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             spec.get("device_observation"),
             strict=bool(spec.get("strict_validation", False)),
         )
-        write_json(args.output, validated.trace.to_dict())
+        at.write_trace_json(args.output, validated.trace.to_dict())
         return 0
 
     if mode == "unicorn":
@@ -342,7 +342,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             recorded_frame_draw_counts=spec.get("recorded_frame_draw_counts"),
             strict=bool(spec.get("strict_validation", False)),
         )
-        write_json(args.output, validated.trace.to_dict())
+        at.write_trace_json(args.output, validated.trace.to_dict())
         return 0
 
     if mode == "debug_monitor":
@@ -367,7 +367,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             recorded_render_hashes=spec.get("recorded_render_hashes"),
             strict=bool(spec.get("strict_validation", False)),
         )
-        write_json(args.output, validated.trace.to_dict())
+        at.write_trace_json(args.output, validated.trace.to_dict())
         return 0
 
     if mode == "validate":
@@ -380,7 +380,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             recorded_render_hashes=spec.get("recorded_render_hashes"),
             strict=bool(spec.get("strict_validation", False)),
         )
-        write_json(args.output, validated.trace.to_dict())
+        at.write_trace_json(args.output, validated.trace.to_dict())
         return 0
 
     raise ValueError(f"unsupported trace mode: {mode!r}")

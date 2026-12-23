@@ -704,25 +704,27 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(floor["refills_above_floor"], 0)
         self.assertEqual(floor["recoverable_us"], 0)
 
-    def test_validate_and_replay_read_compressed_traces(self) -> None:
+    def test_validate_and_replay_round_trip_compressed_traces(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=55_000.0)
         path = self.root / "trace.json.gz"
         at.write_trace_json(path, trace.to_dict())
         spec = self.root / "validate.json"
-        out = self.root / "validated.json"
         spec.write_text(json.dumps({
             "mode": "validate",
             "trace": str(path),
             "device_observation": {"frame_draw_counts": {"2": 1}},
             "recorded_frame_draw_counts": {"2": 1},
         }), encoding="utf-8")
-        self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
-        self.assertTrue(json.loads(out.read_text(encoding="utf-8"))["device_validated"])
-        report = self.replay({
-            "reference": {"a": [0x60010000, 32]},
-            "workloads": [{"workload_id": trace.workload_id, "trace": str(path)}],
-        })
-        self.assertEqual(report["floors"][trace.workload_id]["two_way_refills"], 1)
+        for name in ("validated.json", "validated.json.gz"):
+            with self.subTest(output=name):
+                out = self.root / name
+                self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
+                self.assertTrue(at.read_trace_json(out)["device_validated"])
+                report = self.replay({
+                    "reference": {"a": [0x60010000, 32]},
+                    "workloads": [{"workload_id": trace.workload_id, "trace": str(out)}],
+                })
+                self.assertEqual(report["floors"][trace.workload_id]["two_way_refills"], 1)
 
     def test_replay_holds_only_moves_affecting_unknown_workloads(self) -> None:
         base = 0x60010000
@@ -894,7 +896,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             "gates": {},
         }
         trace_spec = self.root / "trace_spec.json"
-        trace_out = self.root / "trace_out.json"
+        trace_out = self.root / "trace_out.json.gz"
         trace_spec.write_text(
             json.dumps({
                 "mode": "emulator",
@@ -910,7 +912,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.assertEqual(fl_cli.main(["trace", "--input", str(trace_spec), "--output", str(trace_out)]), 0)
-        tr_json = json.loads(trace_out.read_text(encoding="utf-8"))
+        tr_json = at.read_trace_json(trace_out)
         self.assertTrue(tr_json["device_validated"])
 
         # 2. `replay`
