@@ -132,6 +132,7 @@ CONSUMERS = {
         "build_pins.py --check-tool clang-format",
         "build_pins.py --check-tool cmake",
         "build_pins.py --check-tool doxygen",
+        "build_pins.py --check-tool emsdk",
         "build_pins.py --check-tool node",
         "build_pins.py --check-tool numpy",
         "build_pins.py --check-tool platformio",

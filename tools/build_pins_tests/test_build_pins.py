@@ -40,6 +40,10 @@ class AuthorityPresence(unittest.TestCase):
             self.assertEqual(bp.check_consumers(), 1)
         self.assertIn(f"justfile: missing {recipe!r}", output.getvalue().splitlines())
 
+    def test_justfile_must_check_every_tool(self):
+        self.assertLessEqual({f"build_pins.py --check-tool {name}" for name in bp.CHECK_TOOLS},
+                             set(bp.CONSUMERS[bp.ROOT / "justfile"]))
+
     def test_missing_spelling_in_one_authority_is_rejected(self):
         for check, relative, original, replacement in (
                 (bp.check_shared_literals, 'tools/commit_checks.sh',
