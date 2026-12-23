@@ -270,21 +270,22 @@ public:
       return;
     if (display_interval > 1 && !display_dirty && frame % display_interval != 0)
       return;
-    const float w = fade_weight();
     if (provider != nullptr) {
-      morph->morph_palettes(*from_slot, *to_slot, w);
-      rebake_display(*morph);
-    } else if ((key_morph_mask & (1u << current)) != 0) {
-      HS_AUDIT_CHECK(
-          entries[current].generative->morph_compatible(
-              *entries[next_of(current)].generative),
-          "PaletteCycler borrowed palette policy changed after init");
-      morph->morph_palettes(*entries[current].generative,
-                            *entries[next_of(current)].generative, w);
-      rebake_display(*morph);
+      rebuild_generated_display();
     } else {
-      display.rebake_crossfade(fade_from, fade_to, w);
-      ++generation;
+      const float w = fade_weight();
+      if ((key_morph_mask & (1u << current)) != 0) {
+        HS_AUDIT_CHECK(
+            entries[current].generative->morph_compatible(
+                *entries[next_of(current)].generative),
+            "PaletteCycler borrowed palette policy changed after init");
+        morph->morph_palettes(*entries[current].generative,
+                              *entries[next_of(current)].generative, w);
+        rebake_display(*morph);
+      } else {
+        display.rebake_crossfade(fade_from, fade_to, w);
+        ++generation;
+      }
     }
     display_dirty = false;
   }
@@ -526,18 +527,13 @@ private:
   }
 
   __attribute__((always_inline)) inline float fade_weight() const {
-    if (display_interval == 1) {
-      const float position = static_cast<float>(frame) + sub_frame;
-      if (position == 0.0f)
-        return 0.0f;
-      const float progress = position / static_cast<float>(fade);
-      return easing != nullptr ? easing(progress) : progress;
-    }
-    const int display_frame = frame - frame % display_interval;
-    if (display_frame == 0)
+    const float position =
+        display_interval == 1
+            ? static_cast<float>(frame) + sub_frame
+            : static_cast<float>(frame - frame % display_interval);
+    if (position == 0.0f)
       return 0.0f;
-    const float progress =
-        static_cast<float>(display_frame) / static_cast<float>(fade);
+    const float progress = position / static_cast<float>(fade);
     return easing != nullptr ? easing(progress) : progress;
   }
 
