@@ -171,31 +171,23 @@ public:
       delta_q8 = static_cast<uint32_t>(std::max(0.0, rounded));
     }
 
-    const float frame_dt_sec = frames / fps_value;
-    if (params.animate_noise && params.noise_speed > 0.0f) {
-      const float step_units =
-          frame_dt_sec * params.noise_speed * (1.0f + params.noise_drift);
-      const float delta_turns =
-          step_units / (math::TWO_PI_F * math::NOISE_LOOP_RADIUS);
-      noise_phase_value = math::wrap_t(noise_phase_value + delta_turns);
-    }
+    const float turns_per_frame =
+        (params.animate_noise && params.noise_speed > 0.0f)
+            ? (params.noise_speed * (1.0f + params.noise_drift)) /
+                  (fps_value * math::TWO_PI_F * math::NOISE_LOOP_RADIUS)
+            : 0.0f;
+    noise_phase_value =
+        math::wrap_t(noise_phase_value + frames * turns_per_frame);
 
     frame_start_ticks = now_q8;
     const uint32_t target_q8 = now_q8 + delta_q8;
 
     retire_before(frame_start_ticks);
 
-    const float phase_rate_per_q8 =
-        (params.animate_noise && params.noise_speed > 0.0f)
-            ? (params.noise_speed * (1.0f + params.noise_drift)) /
-                  (fps_value * static_cast<float>(BRANCH_TIME_SCALE) *
-                   math::TWO_PI_F * math::NOISE_LOOP_RADIUS)
-            : 0.0f;
-
     phase_base_q8 = frame_start_ticks;
+    phase_per_q8 = turns_per_frame / static_cast<float>(BRANCH_TIME_SCALE);
     phase_at_base =
-        noise_phase_value - static_cast<float>(delta_q8) * phase_rate_per_q8;
-    phase_per_q8 = phase_rate_per_q8;
+        noise_phase_value - static_cast<float>(delta_q8) * phase_per_q8;
 
     // Ensure lifecycle spawn/burst triggers exist if tree became idle.
     ensure_lifecycle_event(frame_start_ticks);
