@@ -94,6 +94,10 @@ run() {
 }
 
 if [ "${HS_PROFILE_ROSTER_DUMP:-0}" != 1 ]; then
+  if [[ $GROUP == g*_ship && -n ${HS_PROFILE_OUT:-} ]]; then
+    echo "profile_sweep: unset HS_PROFILE_OUT for $GROUP and use HS_PROFILE_LABEL for per-effect logs." >&2
+    exit 2
+  fi
   check_roster || exit 1
 fi
 

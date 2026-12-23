@@ -332,8 +332,9 @@ full-1` and `full-2` from separate checkouts at the same commit to cover the
 playlist on two boards. Captures use complete authored slots and record the
 full firmware hash. The checkout build lock is released after flashing.
 Concurrent captures of the same effect in one checkout need distinct
-`HS_PROFILE_LABEL` or `HS_PROFILE_OUT` values. Use `tools/parse_profile.py` to
-read archived logs from standalone images.
+`HS_PROFILE_LABEL` or `HS_PROFILE_OUT` values. For `g1_ship` through `g6_ship`,
+leave `HS_PROFILE_OUT` unset and use `HS_PROFILE_LABEL` to label each effect's log.
+Use `tools/parse_profile.py` to read archived logs from standalone images.
 
 Use `tools/parse_phantasm_profile.py` to compare two sweep halves against a
 previous sweep CSV. The parser requires all playlist rows and matching full

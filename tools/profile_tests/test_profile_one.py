@@ -110,6 +110,17 @@ class ProfileArguments(unittest.TestCase):
 
 
 class ProfileSweepTests(unittest.TestCase):
+    def test_group_rejects_a_shared_output_before_reading_the_roster(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                ["bash", "tools/profile_sweep.sh", "g1_ship"], cwd=REPO,
+                env=dict(isolated_env(), HS_PROFILE_TREE=Path(directory).as_posix(),
+                         HS_PROFILE_OUT="capture.log", HS_PROFILE_ROSTER_DUMP="0"),
+                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("HS_PROFILE_OUT", result.stderr)
+        self.assertIn("HS_PROFILE_LABEL", result.stderr)
+
     def test_group_capture_uses_the_default_slot_timeout(self):
         sweep = REPO / "tools" / "profile_sweep.sh"
         run = shell_function("run", sweep)
