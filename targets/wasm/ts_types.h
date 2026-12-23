@@ -62,8 +62,22 @@ HS_TS_PAYLOAD(Float32ViewValue)
 
 #undef HS_TS_PAYLOAD
 
-#define HS_TS_EASING                                                           \
-  R"('LINEAR' | 'EASE_IN_SIN' | 'EASE_OUT_SIN' | 'EASE_IN_OUT_SIN' | 'EASE_IN_CUBIC' | 'EASE_OUT_CUBIC' | 'EASE_IN_OUT_CUBIC' | 'EASE_IN_CIRC' | 'EASE_OUT_CIRC' | 'EASE_OUT_EXPO' | 'EASE_OUT_ELASTIC')"
+/** @brief Pairs each preview easing name with its math function.
+ * @param X Macro accepting the name and function. */
+#define HS_EASING_LIST(X)                                                      \
+  X(LINEAR, ease_linear)                                                       \
+  X(EASE_IN_SIN, ease_in_sin)                                                  \
+  X(EASE_OUT_SIN, ease_out_sin)                                                \
+  X(EASE_IN_OUT_SIN, ease_in_out_sin)                                          \
+  X(EASE_IN_CUBIC, ease_in_cubic)                                              \
+  X(EASE_OUT_CUBIC, ease_out_cubic)                                            \
+  X(EASE_IN_OUT_CUBIC, ease_in_out_cubic)                                      \
+  X(EASE_IN_CIRC, ease_in_circ)                                                \
+  X(EASE_OUT_CIRC, ease_out_circ)                                              \
+  X(EASE_OUT_EXPO, ease_out_expo)                                              \
+  X(EASE_OUT_ELASTIC, ease_out_elastic)
+
+#define HS_TS_EASING(Name, Fn) " | '" #Name "'"
 
 /** @brief Registers structured payload types for TypeScript emission. */
 inline void bind_ts_types() {
@@ -126,8 +140,8 @@ inline void bind_ts_types() {
       R"({name: string; value: number | {from: number; to: number; mix: number}}[])");
   emscripten::register_type<SourceMorphPreviewValue>(
       "SourceMorphPreviewValue",
-      R"({instance: string; from: Record<string, number>; to: Record<string, number>; evaluation: number; duration: number; easing: )" HS_TS_EASING
-      R"(; snap?: boolean})");
+      R"({instance: string; from: Record<string, number>; to: Record<string, number>; evaluation: number; duration: number; easing:)" HS_EASING_LIST(
+          HS_TS_EASING) R"(; snap?: boolean})");
   emscripten::register_type<NullableSourceMorphPreviewValue>(
       "NullableSourceMorphPreviewValue", R"(SourceMorphPreviewValue | null)");
   emscripten::register_type<ModulationMorphsPreviewValue>(
@@ -140,8 +154,8 @@ inline void bind_ts_types() {
       "NullablePaletteMorphPreviewValue", R"(PaletteMorphPreviewValue | null)");
   emscripten::register_type<DeparturePreviewValue>(
       "DeparturePreviewValue",
-      R"({segue: string; from: string; to: string; freeze_outgoing: boolean; adopted: boolean; duration: number; evaluation: number; opacity: number; height_scale: number; noise?: number; viscosity?: number; antialias?: number; easing?: )" HS_TS_EASING
-      R"(; hold?: boolean})");
+      R"({segue: string; from: string; to: string; freeze_outgoing: boolean; adopted: boolean; duration: number; evaluation: number; opacity: number; height_scale: number; noise?: number; viscosity?: number; antialias?: number; easing?:)" HS_EASING_LIST(
+          HS_TS_EASING) R"(; hold?: boolean})");
   emscripten::register_type<ParameterRangesValue>(
       "ParameterRangesValue", R"({name: string; min: number; max: number}[])");
   emscripten::register_type<ChainResultValue>(

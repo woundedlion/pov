@@ -382,28 +382,11 @@ private:
   }
 
   static EasingFn decode_easing(std::string_view name) {
-    if (name == "LINEAR")
-      return math::ease_linear;
-    if (name == "EASE_IN_SIN")
-      return math::ease_in_sin;
-    if (name == "EASE_OUT_SIN")
-      return math::ease_out_sin;
-    if (name == "EASE_IN_OUT_SIN")
-      return math::ease_in_out_sin;
-    if (name == "EASE_IN_CUBIC")
-      return math::ease_in_cubic;
-    if (name == "EASE_OUT_CUBIC")
-      return math::ease_out_cubic;
-    if (name == "EASE_IN_OUT_CUBIC")
-      return math::ease_in_out_cubic;
-    if (name == "EASE_IN_CIRC")
-      return math::ease_in_circ;
-    if (name == "EASE_OUT_CIRC")
-      return math::ease_out_circ;
-    if (name == "EASE_OUT_EXPO")
-      return math::ease_out_expo;
-    if (name == "EASE_OUT_ELASTIC")
-      return math::ease_out_elastic;
+#define HS_DECODE_EASING(Name, Fn)                                             \
+  if (name == #Name)                                                           \
+    return math::Fn;
+    HS_EASING_LIST(HS_DECODE_EASING)
+#undef HS_DECODE_EASING
     return nullptr;
   }
 
