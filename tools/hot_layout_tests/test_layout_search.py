@@ -1445,6 +1445,38 @@ class FlashLayoutCliTests(unittest.TestCase):
                             placed += entries
                         self.assertCountEqual(placed, ref.selector_by_key)
 
+    def test_hole_fills_of_exchanged_slots_preserve_the_reference_interval(self) -> None:
+        for count in (1, 2):
+            with self.subTest(exchanged=count):
+                donors = tuple(f"d{i}" for i in range(3 * count))
+                names = ("wide0", "narrow0", "spacer", "wide1", "narrow1", *donors)
+                ref = ls.build_reference_zones(
+                    {"hot": names},
+                    {**dict.fromkeys(names[:5], 48), "spacer": 4, **dict.fromkeys(donors, 16)},
+                    {**dict.fromkeys(names, 4), "wide0": 16, "wide1": 16},
+                    start=0x60010004,
+                )
+                active = {}
+                for i in range(count):
+                    wide, narrow = (ref.key_by_selector[f"{name}{i}"] for name in ("wide", "narrow"))
+                    active["hot", 3 * i, 3 * i + 1] = (narrow,), "first_input"
+                    active["hot", 3 * i + 1, 3 * i + 2] = (wide,), "previous_end"
+                ls.resolve_recipe_against_reference(ref, ls.build_recipe_from_intervals(ref, active))
+                filled = False
+                for seed in range(4):
+                    for move in ls.propose_neighbor_moves(
+                        ref, active, rng=random.Random(seed), max_proposals=200
+                    ):
+                        ls.resolve_recipe_against_reference(
+                            ref, ls.build_recipe_from_intervals(ref, move)
+                        )
+                        moved = [slot for slot, value in move.items() if active.get(slot) != value]
+                        filled |= len(moved) == count + 1 and all(
+                            len(move.get(("hot", 3 * i, 3 * i + 1), ((),))[0]) > 1
+                            for i in range(count)
+                        )
+                self.assertTrue(filled)
+
     def test_cold_swap_prefers_a_free_cache_set(self) -> None:
         names = ("hot_section", "cold_conflict", "cold_free")
         ref = ls.build_reference_zones(

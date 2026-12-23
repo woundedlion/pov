@@ -1644,8 +1644,9 @@ def propose_neighbor_moves(
             continue
         t_key = t_keys[0]
         t_size = sizes[t_key]
+        old_t = tuple(ref_state.zones[slot_t[0]][slot_t[1] : slot_t[2]])  # type: ignore[misc]
         at_t = _zone_cursor_at(ref_state, slot_t[0], slot_t[1])
-        end_t = hl.planned_end(ref_state.program, [t_key], aligns, at_t)
+        end_t = hl.planned_end(ref_state.program, old_t, aligns, at_t)
 
         # 3a. 1 <-> k contiguous block hole fill (e.g. process_event <-> 3 smaller inputs).
         for span in span_list:
@@ -1686,7 +1687,7 @@ def propose_neighbor_moves(
                         continue
                     for t_anchor in ("previous_end", "first_input"):
                         gap = (
-                            hl._align(at_t, aligns[t_key]) - at_t
+                            hl._align(at_t, aligns[old_t[0]]) - at_t
                             if t_anchor == "first_input"
                             else 0
                         )
@@ -1702,7 +1703,7 @@ def propose_neighbor_moves(
                             ref_state,
                             slot_t[0],
                             slot_t[1],
-                            (t_key,),
+                            old_t,
                             ordered_fill,
                             t_anchor,
                             allow_gated=allow_gated,
@@ -1728,8 +1729,9 @@ def propose_neighbor_moves(
                 continue
             t2_key = t2_keys[0]
             pair_size = t_size + sizes[t2_key]
+            old_t2 = tuple(ref_state.zones[slot_t2[0]][slot_t2[1] : slot_t2[2]])  # type: ignore[misc]
             at_t2 = _zone_cursor_at(ref_state, slot_t2[0], slot_t2[1])
-            end_t2 = hl.planned_end(ref_state.program, [t2_key], aligns, at_t2)
+            end_t2 = hl.planned_end(ref_state.program, old_t2, aligns, at_t2)
 
             for span in span_list:
                 m = len(span.keys)
@@ -1780,13 +1782,13 @@ def propose_neighbor_moves(
 
                         for a1 in ("previous_end", "first_input"):
                             gap1 = (
-                                hl._align(at_t, aligns[t_key]) - at_t
+                                hl._align(at_t, aligns[old_t[0]]) - at_t
                                 if a1 == "first_input"
                                 else 0
                             )
                             for a2 in ("previous_end", "first_input"):
                                 gap2 = (
-                                    hl._align(at_t2, aligns[t2_key]) - at_t2
+                                    hl._align(at_t2, aligns[old_t2[0]]) - at_t2
                                     if a2 == "first_input"
                                     else 0
                                 )
@@ -1817,7 +1819,7 @@ def propose_neighbor_moves(
                                     ref_state,
                                     slot_t[0],
                                     slot_t[1],
-                                    (t_key,),
+                                    old_t,
                                     sub1,
                                     a1,
                                     allow_gated=allow_gated,
@@ -1825,7 +1827,7 @@ def propose_neighbor_moves(
                                     ref_state,
                                     slot_t2[0],
                                     slot_t2[1],
-                                    (t2_key,),
+                                    old_t2,
                                     sub2,
                                     a2,
                                     allow_gated=allow_gated,
