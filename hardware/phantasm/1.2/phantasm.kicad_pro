@@ -16,7 +16,9 @@
       },
       "rule_severities": {
         "silk_over_copper": "error",
-        "hole_to_hole": "error"
+        "hole_to_hole": "error",
+        "pth_inside_courtyard": "error",
+        "npth_inside_courtyard": "error"
       }
     }
   },

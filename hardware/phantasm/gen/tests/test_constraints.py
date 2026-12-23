@@ -71,8 +71,8 @@ class RuleCheckTests(unittest.TestCase):
         checks = rule_checks(self.project(), RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
         self.assertEqual(
             set(checks),
-            {*RULE_MINIMUMS, *NEW_LAYOUT_RULES, "rule_severities.silk_over_copper",
-             "rule_severities.hole_to_hole",
+            {*RULE_MINIMUMS, *NEW_LAYOUT_RULES,
+             *(f"rule_severities.{name}" for name in REQUIRED_SEVERITIES),
              *(f"Default.{field}" for field in DEFAULT_CLASS_MINIMUMS)})
         self.assertTrue(all(met for _, _, met in checks.values()))
         self.assertEqual(rule_shortfalls(self.project(), RULE_MINIMUMS,
@@ -97,6 +97,14 @@ class RuleCheckTests(unittest.TestCase):
             project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS).values()))
         apply_project_floors(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS)
         self.assertEqual(rule_shortfalls(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS), {})
+
+    def test_omitted_drilled_pad_courtyard_severities_are_unmet(self):
+        project = self.project()
+        names = ("pth_inside_courtyard", "npth_inside_courtyard")
+        for name in names:
+            project["board"]["design_settings"]["rule_severities"].pop(name, None)
+        self.assertEqual(rule_shortfalls(project, RULE_MINIMUMS, DEFAULT_CLASS_MINIMUMS),
+                         {f"rule_severities.{name}": (None, "error") for name in names})
 
     def test_only_explicit_severity_downgrades_need_repair(self):
         project = self.project()

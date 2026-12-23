@@ -54,18 +54,21 @@ NEW_LAYOUT_RULES = {
     "solder_mask_to_copper_clearance": 0.1,
 }
 
-# DRC rule severities that `kicad-cli pcb drc --severity-error` must report.
+# DRC rule severities that `kicad-cli pcb drc --severity-error` must report and
+# whose KiCad default is not "error".
 REQUIRED_SEVERITIES = {
     "silk_over_copper": "error",
     "hole_to_hole": "error",
+    "pth_inside_courtyard": "error",
+    "npth_inside_courtyard": "error",
 }
 
 ERROR_IF_PRESENT = (
     "annular_width", "clearance", "copper_edge_clearance", "hole_clearance",
     "shorting_items", "track_width", "tracks_crossing", "zones_intersect",
     "unconnected_items", "starved_thermal", "drill_out_of_range", "solder_mask_bridge",
-    "courtyards_overlap", "malformed_courtyard", "items_not_allowed", "pth_inside_courtyard",
-    "npth_inside_courtyard", "invalid_outline", "through_hole_pad_without_hole",
+    "courtyards_overlap", "malformed_courtyard", "items_not_allowed", "invalid_outline",
+    "through_hole_pad_without_hole",
 )
 
 PARITY_IF_PRESENT = (
