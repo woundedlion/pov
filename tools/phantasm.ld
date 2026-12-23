@@ -207,7 +207,6 @@ SECTIONS
 		*(.text._ZN4math13make_rotationERKNS_6VectorES2_)
 		*(.text._ZN8Pullback19ProjectionWalkStateILb1EEC*)
 		*(.text.set_arm_clock)
-		*(.text._ZN8SPIClass5beginEv)
 		*(.text._ZN8SPIClass16beginTransactionE*)
 		*(.text._ZN12POVSegmentedI*17configure_segmentEv)
 		*(.text._ZN4math18init_geometry_lutsILi288ELi144EEEvv)
