@@ -1011,8 +1011,7 @@ scale_oklab_chroma(const Pixel &color, float scale) {
  */
 inline uint8_t linear_float_to_srgb8(float l) {
   return static_cast<uint8_t>(
-      hs::clamp(linear_to_srgb_float(hs::clamp(l, 0.0f, 1.0f)) * 255.0f + 0.5f,
-                0.0f, 255.0f));
+      linear_to_srgb_float(hs::clamp(l, 0.0f, 1.0f)) * 255.0f + 0.5f);
 }
 
 /**
