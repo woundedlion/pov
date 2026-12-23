@@ -525,11 +525,9 @@ private:
     ScratchScope b_guard(scratch_arena_b);
     const Scan::EndpointCamera camera(orientation);
     Scan::EndpointStart start;
-    const bool started =
-        !path.moves() &&
-        endpoint_history.start_of(&base_state, base_state.vertices.size(),
-                                  canvas.frame_number(), ripple_gen, camera,
-                                  persistent_arena, start);
+    const bool started = endpoint_history.start_of(
+        &base_state, base_state.vertices.size(), canvas.frame_number(),
+        ripple_gen, camera, persistent_arena, start);
     const Scan::MotionPlan plan = Scan::plan_motion<W>(
         canvas, transformed_state, path, bound, ripple_gen, camera,
         scratch_arena_a, scratch_arena_b, started ? &start : nullptr);

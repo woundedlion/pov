@@ -1238,7 +1238,6 @@ private:
     uint32_t cur_birth_q8 = 0u;
     math::Vector cur_pos{};
     uint16_t cur_run_idx = 0u;
-    uint8_t cur_run_nodes = 0u;
     uint8_t max_run_nodes = BRANCH_PLOT_RUN_NODES;
     uint8_t effective_max = 0u;
 

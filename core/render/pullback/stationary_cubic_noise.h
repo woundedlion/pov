@@ -4,6 +4,9 @@
  */
 #pragma once
 
+#include <array>
+#include <optional>
+
 #include "core/memory.h"
 #include "core/render/pullback/modulation.h"
 
@@ -165,7 +168,7 @@ struct StationaryCubicNoise : ImmutableTable {
    * @param retained Endpoint still in use by the retained frame, if any. */
   HS_HOT_FLASH_MEMBER void bind(Prepared &p, const Prepared *retained) {
     if (!supports(p.config) || p.source.index() != NOISE ||
-        (p.evaluate != Detail::DIRECT_SAMPLERS[0] &&
+        (p.evaluate != Detail::DIRECT_SAMPLERS[NOISE] &&
          p.evaluate != Detail::sample_unit_noise_origin)) {
       pending.reset();
       return;

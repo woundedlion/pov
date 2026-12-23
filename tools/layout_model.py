@@ -56,7 +56,6 @@ __all__ = [
     "FalsificationLayout",
     "FalsificationReport",
     "FrameRefillDelta",
-    "HyperedgeSummary",
     "INITIAL_CACHE_STATES",
     "OBJECTIVES",
     "OrderedScore",
@@ -300,19 +299,8 @@ def resolve_run_lines(
 # Ordered replay, incremental per-set rescoring, and floors
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
-class HyperedgeSummary:
-    """Reuse-interval conflict breakdown across an ordered physical line stream."""
-
-    first_touches: int
-    total_reuses: int
-    same_line_reuses: int
-    single_competitor_reuses: int
-    conflicting_reuses: int
-
-
-@dataclass(frozen=True)
 class OrderedScore:
-    """LRU reuse refills, first touches, locality, and separate data/DMA counts.
+    """LRU reuse refills, first touches and locality.
 
     `line_crossings` counts line changes within runs. `jump_distance` sums the
     line distance from the end of each flash pass to the start of the next.
@@ -324,9 +312,6 @@ class OrderedScore:
     recurrent_conflicts: int
     line_crossings: int
     jump_distance: int
-    hyperedges: HyperedgeSummary
-    data_accesses: DataAccessSummary = field(default_factory=DataAccessSummary)
-    dma_stall_events: int = 0
 
     @property
     def lru_refills(self) -> int:
@@ -395,25 +380,8 @@ class WorkloadFloor:
 def score_ordered_workload(
     spans: object,
     placement: Mapping[str, tuple[int, int]],
-    *,
-    data_accesses: DataAccessSummary | None = None,
-    dma_stall_events: int | None = None,
 ) -> OrderedScore:
     """Recompute physical flash lines after `placement` and score 2-way LRU conflicts."""
-    if dma_stall_events is not None and dma_stall_events < 0:
-        raise ValueError("dma_stall_events must be non-negative")
-    if data_accesses is None:
-        summary = DataAccessSummary(dma_stall_events=dma_stall_events or 0)
-    elif dma_stall_events is not None and dma_stall_events != data_accesses.dma_stall_events:
-        summary = DataAccessSummary(
-            dtcm_bytes=data_accesses.dtcm_bytes,
-            ocram_bytes=data_accesses.ocram_bytes,
-            flash_rodata_bytes=data_accesses.flash_rodata_bytes,
-            dma_stall_events=dma_stall_events,
-        )
-    else:
-        summary = data_accesses
-
     lines: list[int] = []
     crossings = 0
     jumps = 0
@@ -441,8 +409,6 @@ def score_ordered_workload(
     mru0 = [-1] * CACHE_SETS
     mru1 = [-1] * CACHE_SETS
     first_touches = 0
-    same_line_reuses = 0
-    single_competitor_reuses = 0
     recurrent_conflicts = 0
 
     for line in lines:
@@ -454,33 +420,19 @@ def score_ordered_workload(
             mru0[cache_set] = line
             continue
         if line == mru0[cache_set]:
-            same_line_reuses += 1
             continue
-        if line == mru1[cache_set]:
-            single_competitor_reuses += 1
-        else:
+        if line != mru1[cache_set]:
             recurrent_conflicts += 1
         mru1[cache_set] = mru0[cache_set]
         mru0[cache_set] = line
 
-    total_reuses = len(lines) - first_touches
-    hyperedge_summary = HyperedgeSummary(
-        first_touches=first_touches,
-        total_reuses=total_reuses,
-        same_line_reuses=same_line_reuses,
-        single_competitor_reuses=single_competitor_reuses,
-        conflicting_reuses=recurrent_conflicts,
-    )
     return OrderedScore(
         total_accesses=len(lines),
         first_touches=first_touches,
-        total_reuses=total_reuses,
+        total_reuses=len(lines) - first_touches,
         recurrent_conflicts=recurrent_conflicts,
         line_crossings=crossings,
         jump_distance=jumps,
-        hyperedges=hyperedge_summary,
-        data_accesses=summary,
-        dma_stall_events=summary.dma_stall_events,
     )
 
 
@@ -974,7 +926,6 @@ def compute_workload_floor(
     lines: Sequence[int],
     *,
     two_way_policy: str = "lru",
-    two_way_replay: TwoWayReplayState | None = None,
     capacity_lines: int = FULL_CACHE_LINES,
     warmup_lines: Sequence[int] = (),
     upper_refill_cost_us: float = 0.0,
@@ -1011,13 +962,11 @@ def compute_workload_floor(
     vs_optimal = _compare_hit_vectors("optimal", len(warmup_lines), two_way_hits, optimal_hits)
     vs_fa_lru = _compare_hit_vectors("lru", len(warmup_lines), two_way_hits, fa_lru_hits)
 
-    two_way_refills = (
-        two_way_replay.refills if two_way_replay is not None else vs_optimal.two_way_misses
-    )
+    two_way_refills = vs_optimal.two_way_misses
     optimal_refills = vs_optimal.fully_associative_misses
     fa_lru_refills = vs_fa_lru.fully_associative_misses
 
-    if capacity_lines >= FULL_CACHE_LINES and two_way_replay is None:
+    if capacity_lines >= FULL_CACHE_LINES:
         assert two_way_refills >= optimal_refills
 
     above_floor = max(0, two_way_refills - optimal_refills)
@@ -1479,7 +1428,6 @@ class CandidateLayout:
     padding_bytes: int = 0
     locality_cost: int = 0
     canonical_recipe_key: tuple[Any, ...] = ()
-    headroom_value: float = 0.0
     moved_unknown_workloads: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:

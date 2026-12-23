@@ -3920,7 +3920,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         config = _pipeline_config(args)
         outcome = run_pipeline(config)
         return outcome.exit_code
-    except (ValueError, TypeError, KeyError, at.TraceValidationError) as exc:
+    except (ValueError, TypeError, KeyError) as exc:
         print(f"layout_pipeline usage/validation error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except (
@@ -3928,7 +3928,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         RuntimeError,
         subprocess.CalledProcessError,
         hl.LayoutError,
-        lr.TraceTransferError,
     ) as exc:
         print(f"layout_pipeline failed: {exc}", file=sys.stderr)
         return EXIT_FAILED

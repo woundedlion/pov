@@ -663,7 +663,6 @@ enum class ProfileEvent : uint8_t {
   SURFACE_DISPLACE, ///< Spherical displacement.
   PROJECTION,       ///< Projection into the source plane.
   PLANAR_WARP,      ///< Planar coordinate warp.
-  MIRROR_TILE,      ///< Mirror tiling.
   SOURCE,           ///< Source field sampling.
   MATERIAL,         ///< Material evaluation.
   COLOR             ///< Palette sampling and color modulation.

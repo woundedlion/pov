@@ -151,7 +151,8 @@ public:
       }
       if constexpr (Resource::KIND == ResourceKind::ROTATION) {
         constexpr auto INSTANCE = instance_label<Effect, Resource>();
-        constexpr uint32_t SEED = instance_hash(INSTANCE, "sphere.rotate.v2");
+        constexpr uint32_t SEED = instance_hash(
+            INSTANCE, SphereAnimation::RotationParams::OPERATOR_ID);
         SphereAnimation::init_walk(
             clocks.template get<Resource::KEY>().rotation_walk,
             static_cast<int32_t>(SEED));

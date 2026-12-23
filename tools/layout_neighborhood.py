@@ -212,8 +212,8 @@ def _joint_move(moves, users, results, limits, objective):
 def propose(
     ref_state, colors, placement, traces, wl_by_id, anchor_replays, limits, model, *,
     objective="headroom_value", policy="round_robin", workers=1, random_seed=1,
-    expired=lambda: False, rounds=4, shared_rounds=1, telemetry=None,
-    pack=None, trace_cache_dir=None,
+    expired=lambda: False, rounds=4, shared_step=True, telemetry=None,
+    trace_cache_dir=None,
 ):
     """Yield private and shared color plans for full packed-layout evaluation."""
     if expired() or not traces:
@@ -234,7 +234,6 @@ def propose(
     probes, width = (12, 6) if native else (3, 2)
     if not native:
         rounds = min(rounds, 1)
-        shared_rounds = min(shared_rounds, 1)
 
     alternates = {wid: {} for wid in traces}
 
@@ -304,61 +303,47 @@ def propose(
                             changed=sum(plan[n] != colors[n] for n in plan))
         if plan != colors and not expired():
             yield dict(colors=plan, operator="exact-private")
-            if shared_rounds and pack and not expired():
-                try:
-                    placement = pack(plan).placement
-                    colors = plan
-                except (hl.LayoutError, hl.RecipeDrift):
-                    pass
+
+    if not shared_step or expired():
+        return
 
     def shared(wid):
         if expired():
             return None
         return replay(wid).inspect(subset(wid), limits[wid])
 
-    for step in range(shared_rounds):
+    states = dict(zip(ordered, parallel(shared, ordered), strict=True))
+    if expired() or not all(states.values()):
+        return
+    cap = _Capacity(ref_state, colors)
+    rng = random.Random(f"{random_seed}:shared:0")
+    moves = []
+    focus = sorted(ordered, key=lambda w: _priority(states[w][0], limits[w]), reverse=True)
+    for wid in focus:
         if expired():
-            break
-        states = dict(zip(ordered, parallel(shared, ordered), strict=True))
-        if expired() or not all(states.values()):
-            break
-        cap = _Capacity(ref_state, colors)
-        rng = random.Random(f"{random_seed}:shared:{step}")
-        moves = []
-        focus = sorted(ordered, key=lambda w: _priority(states[w][0], limits[w]), reverse=True)
-        for wid in focus:
-            if expired():
-                return
-            candidates = [n for n in traces[wid].selectors if n in colors and len(users[n]) > 1]
-            options = _choices(cap, colors, candidates, states[wid][1], rng, probes, width)
-            if options:
-                moves = options[:24 if native else 3]
-                break
-        if not moves:
             return
+        candidates = [n for n in traces[wid].selectors if n in colors and len(users[n]) > 1]
+        options = _choices(cap, colors, candidates, states[wid][1], rng, probes, width)
+        if options:
+            moves = options[:24 if native else 3]
+            break
+    if not moves:
+        return
 
-        def evaluate(wid):
-            choices = [move for move in moves if wid in users[move[0]]]
-            scores = replay(wid).score(subset(wid), choices) if choices and not expired() else {}
-            return states[wid][0], scores
+    def evaluate(wid):
+        choices = [move for move in moves if wid in users[move[0]]]
+        scores = replay(wid).score(subset(wid), choices) if choices and not expired() else {}
+        return states[wid][0], scores
 
-        results = dict(zip(ordered, parallel(evaluate, ordered), strict=True))
-        if expired():
-            break
-        move = _joint_move(moves, users, results, limits, objective)
-        if telemetry:
-            telemetry.event("exact_shared", probes=sum(len(scores) for _, scores in results.values()),
-                            changed=int(move is not None))
-        if not move:
-            break
-        colors = {**colors, move[0]: move[1]}
-        yield dict(colors=colors, operator="exact-shared")
-        if not pack or expired() or step + 1 == shared_rounds:
-            break
-        try:
-            placement = pack(colors).placement
-        except (hl.LayoutError, hl.RecipeDrift):
-            break
+    results = dict(zip(ordered, parallel(evaluate, ordered), strict=True))
+    if expired():
+        return
+    move = _joint_move(moves, users, results, limits, objective)
+    if telemetry:
+        telemetry.event("exact_shared", probes=sum(len(scores) for _, scores in results.values()),
+                        changed=int(move is not None))
+    if move:
+        yield dict(colors={**colors, move[0]: move[1]}, operator="exact-shared")
 
 
 def _private_orders(ref, hot, placement, effect, executed, shared, seed):

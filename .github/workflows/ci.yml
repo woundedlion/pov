@@ -94,7 +94,8 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-sanitizers-${{ github.run_id }}
 
-      - name: ccache stats
+      - &ccache_stats
+        name: ccache stats
         if: always()
         continue-on-error: true
         run: ccache -sv
@@ -160,10 +161,7 @@ jobs:
       - *install_pinned_cmake
       - name: Configure, build and test
         run: bash tools/ci/optimized.sh fastmath-smoke -DCMAKE_CXX_COMPILER=clang++-22
-      - name: ccache stats
-        if: always()
-        continue-on-error: true
-        run: ccache -sv
+      - *ccache_stats
       - name: Save ccache on master
         if: github.ref == 'refs/heads/master'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -206,10 +204,7 @@ jobs:
       - name: Build
         run: cmake --build --preset tests --target test_engine
 
-      - name: ccache stats
-        if: always()
-        continue-on-error: true
-        run: ccache -sv
+      - *ccache_stats
 
       - name: Test
         env:
@@ -269,10 +264,7 @@ jobs:
       - name: Configure, build and test
         run: bash tools/ci/optimized.sh "${{ matrix.flavor }}" -DCMAKE_CXX_COMPILER=clang++-22
 
-      - name: ccache stats
-        if: always()
-        continue-on-error: true
-        run: ccache -sv
+      - *ccache_stats
 
       - name: Save ccache on master
         if: github.ref == 'refs/heads/master'
@@ -421,11 +413,13 @@ jobs:
 
       - *setup_python
 
-      - name: Load build pins
+      - &load_pins
+        name: Load build pins
         id: pins
         run: python tools/build_pins.py --github-output
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - &setup_node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: ${{ steps.pins.outputs.node }}
 
@@ -445,8 +439,7 @@ jobs:
           key: ccache-wasm-${{ matrix.flavor }}-${{ steps.pins.outputs.emsdk }}-${{ github.run_id }}
           restore-keys: ccache-wasm-${{ matrix.flavor }}-${{ steps.pins.outputs.emsdk }}-
 
-      - name: Zero ccache stats
-        run: ccache -z
+      - *ccache_zero
 
       - *install_pinned_cmake
 
@@ -456,10 +449,7 @@ jobs:
           WASM_FLAVOR: ${{ matrix.flavor }}
         run: bash tools/ci/wasm.sh "$RUNNER_TEMP/daydream-install" "$WASM_FLAVOR"
 
-      - name: ccache stats
-        if: always()
-        continue-on-error: true
-        run: ccache -sv
+      - *ccache_stats
 
       - name: Package verified engine bundle
         if: matrix.flavor == 'release'
@@ -552,13 +542,9 @@ jobs:
 
       - *setup_python
 
-      - name: Load build pins
-        id: pins
-        run: python tools/build_pins.py --github-output
+      - *load_pins
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: ${{ steps.pins.outputs.node }}
+      - *setup_node
 
       # --check regenerates owned documents and normalizes line endings.
       - name: Check promoted shader document and composed preset provenance
@@ -573,16 +559,12 @@ jobs:
 
       - *setup_python
 
-      - name: Load build pins
-        id: pins
-        run: python tools/build_pins.py --github-output
+      - *load_pins
 
       - *install_pinned_cmake
 
       # The unit suite uses no npm dependencies.
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: ${{ steps.pins.outputs.node }}
+      - *setup_node
 
       - name: Install script test dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -601,13 +583,9 @@ jobs:
 
       - *setup_python
 
-      - name: Load build pins
-        id: pins
-        run: python tools/build_pins.py --github-output
+      - *load_pins
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: ${{ steps.pins.outputs.node }}
+      - *setup_node
 
       - name: Capture script parses; gallery and profile archive cover every effect
         run: bash tools/ci/screenshot_gallery.sh
@@ -633,9 +611,7 @@ jobs:
 
       - *setup_python
 
-      - name: Load build pins
-        id: pins
-        run: python tools/build_pins.py --github-output
+      - *load_pins
 
       # The exhaustive daydream file map is checked against its committed pin.
       - name: Check out daydream tree-fence target
@@ -693,13 +669,9 @@ jobs:
 
       - *setup_python
 
-      - name: Load build pins
-        id: pins
-        run: python tools/build_pins.py --github-output
+      - *load_pins
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: ${{ steps.pins.outputs.node }}
+      - *setup_node
 
       - name: Install lint tools
         run: |
@@ -816,12 +788,8 @@ jobs:
           -r requirements/numpy.txt -r requirements/ortools.txt
           -r requirements/ruff.txt -r requirements/shellcheck.txt
       - *install_pinned_cmake
-      - name: Load build pins
-        id: pins
-        run: python tools/build_pins.py --github-output
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: ${{ steps.pins.outputs.node }}
+      - *load_pins
+      - *setup_node
       - name: Run all Python suites; check routed candidates and PCB metadata
         run: bash tools/ci/python_tests.sh
       - name: Build and test the native layout backend

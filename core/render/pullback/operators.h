@@ -39,7 +39,7 @@ using RotateChainParams = SphereAnimation::RotationParams;
 
 /** @brief SPHERE endomorphism: the wandering, spinning camera. */
 struct Rotate : ValueStateModel<SpatialWalkState> {
-  static constexpr const char *ID = "sphere.rotate.v2";
+  static constexpr const char *ID = RotateChainParams::OPERATOR_ID;
   static constexpr const char *NAME = "Rotate";
   using Input = SphereSample;
   using Output = SphereSample;

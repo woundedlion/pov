@@ -730,17 +730,16 @@ inline HS_FLASH_INLINE math::SphericalArc join_arc(const RibbonPolyline &line,
  * @param weave Prepared 3D face weave holding relaxed canonical centerlines.
  * @param polygon Canonical face polygon geometry.
  * @param shadow_angle Angular search radius in radians.
- * @param h_over_edge Face plane height divided by edge length.
  */
 inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
                                               const FaceWeave &weave,
                                               const PolygonGeometry &polygon,
-                                              float shadow_angle,
-                                              float h_over_edge) {
+                                              float shadow_angle) {
   grid.grid_valid = false;
   ::new (&grid.coarse) PrecomputedGrid::Coarse;
   grid.side = 8;
   const RibbonShape &shape = weave.shape;
+  const float h_over_edge = shape.depth;
   const int sides = shape.sides;
   const int bands = shape.bands;
   const auto &canonical = weave.canonical;
@@ -931,7 +930,6 @@ template <size_t Endpoints> struct SectorGridSlots {
     RibbonShape shape{};       ///< Strand geometry.
     float relax_radius = 0.0f; ///< Physical warp half-width.
     float shadow_limit = 0.0f; ///< Padded strand query distance.
-    float h_over_edge = 0.0f;  ///< Face height divided by edge length.
     bool valid = false;        ///< Whether this slot is populated.
     bool cell_glow = false;    ///< Cache canonical arcs for cell distances.
     constexpr bool operator==(const Key &) const = default;
@@ -951,18 +949,17 @@ template <size_t Endpoints> struct SectorGridSlots {
    * @param polygon Regular polygon for the shape's side count.
    * @param shadow_limit Maximum relevant spherical sine distance.
    * @param shadow_angle Maximum spherical distance in radians.
-   * @param h_over_edge Face plane height divided by edge length.
    * @param keep Grids reserved by another prepared recipe.
    * @param acquired Grids acquired for the recipe under construction.
    * @param cell_glow Cache canonical arcs for full-distance scans.
    * @return Cached grid or nullptr if all slots are reserved. */
   HS_FLASH_MEMBER const PrecomputedGrid *
   get(const FaceWeave &weave, const PolygonGeometry &polygon,
-      float shadow_limit, float shadow_angle, float h_over_edge,
+      float shadow_limit, float shadow_angle,
       std::span<const PrecomputedGrid *const> keep,
       std::span<const PrecomputedGrid *const> acquired, bool cell_glow) {
-    const Key key{weave.shape, weave.relax_radius, shadow_limit, h_over_edge,
-                  true,        cell_glow};
+    const Key key{weave.shape, weave.relax_radius, shadow_limit, true,
+                  cell_glow};
     size_t victim = SLOTS;
     for (size_t i = 0; i < SLOTS; ++i) {
       if (slots[i].key == key) {
@@ -988,10 +985,10 @@ template <size_t Endpoints> struct SectorGridSlots {
       for (int b = 0; b < weave.shape.bands; ++b) {
         const auto &line = weave.canonical[b];
         for (int i = 0; i < line.segments; ++i)
-          grid.glow.arcs[b][i] = join_arc(line, i, h_over_edge);
+          grid.glow.arcs[b][i] = join_arc(line, i, weave.shape.depth);
       }
     } else {
-      build_sector_grid(dst.grid, weave, polygon, shadow_angle, h_over_edge);
+      build_sector_grid(dst.grid, weave, polygon, shadow_angle);
     }
     return &dst.grid;
   }
@@ -1612,8 +1609,7 @@ struct SphereKnotwork {
           const auto &polygon = (*table->polygons)[side_k];
           grids[w] =
               grid_cache->get(*weaves[w], polygon, shadow_limit, shadow_angle,
-                              table->side_h_over_edge[side_k], keep_grids,
-                              GridPointers{grids}.first(w),
+                              keep_grids, GridPointers{grids}.first(w),
                               output == KnotworkOutput::CELL_GLOW);
           const auto *g = grids[w];
           reach_limit =

@@ -16,6 +16,8 @@ namespace Pullback::SphereAnimation {
 
 /** @brief Controls of one keyed sphere rotation. */
 struct RotationParams {
+  static constexpr char OPERATOR_ID[] =
+      "sphere.rotate.v2"; ///< Canonical operator identity.
   constexpr bool operator==(const RotationParams &) const = default;
 
   float wander = 0.0f;     ///< Fraction of each walk delta absorbed.

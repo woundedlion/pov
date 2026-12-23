@@ -3942,7 +3942,7 @@ def run_seeded_local_search(
                     baseline.anchor_replays, limits, model, objective=objective, policy=active_policy,
                     workers=workers, random_seed=random_seed + state["batch"] // 2,
                     expired=lambda: expired(carried), rounds=0 if shared else 4,
-                    shared_rounds=shared, telemetry=journal, trace_cache_dir=trace_cache_dir,
+                    shared_step=bool(shared), telemetry=journal, trace_cache_dir=trace_cache_dir,
                 )
                 proposal = next(proposals, None)
                 if expired(carried):

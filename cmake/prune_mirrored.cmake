@@ -27,12 +27,6 @@ if(NOT EXISTS "${HS_DAYDREAM_DIR}/src/app/daydream.js")
   message(FATAL_ERROR
     "Mirror destination is not a daydream checkout: ${HS_DAYDREAM_DIR}")
 endif()
-if(NOT HS_MIRROR_GLOB STREQUAL "GLOB" AND NOT HS_MIRROR_GLOB STREQUAL "GLOB_RECURSE")
-  message(FATAL_ERROR "Invalid mirror glob mode: ${HS_MIRROR_GLOB}")
-endif()
-if(NOT HS_MIRROR_SUBDIRECTORY OR NOT HS_MIRROR_PATTERNS)
-  message(FATAL_ERROR "Mirror subdirectory and patterns are required")
-endif()
 
 set(_hs_mirror_destination "${HS_DAYDREAM_DIR}/${HS_MIRROR_SUBDIRECTORY}")
 if(NOT IS_DIRECTORY "${_hs_mirror_destination}")

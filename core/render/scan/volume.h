@@ -313,9 +313,7 @@ struct Volume {
       float floor = bounds_radius *
                     (i < PROBE_NEAR_STEPS ? PROBE_FLOOR_NEAR : PROBE_FLOOR_FAR);
       float step = fmaxf(pd * Raycast::STEP_SAFETY, floor);
-      probe =
-          math::Vector(probe.x + local_vd.x * step, probe.y + local_vd.y * step,
-                       probe.z + local_vd.z * step);
+      probe = Raycast::advance(probe, local_vd, step);
       s += step;
     }
 
@@ -331,9 +329,7 @@ struct Volume {
       if (den < -1e-12f) {
         float ds = -0.5f * (q * q * yb - p * p * ya) / den;
         if (ds > -p && ds < -q) {
-          math::Vector rp(min_pos.x + local_vd.x * ds,
-                          min_pos.y + local_vd.y * ds,
-                          min_pos.z + local_vd.z * ds);
+          const math::Vector rp = Raycast::advance(min_pos, local_vd, ds);
           float rpd = shape.distance(rp);
           if (rpd < min_behind) {
             min_behind = rpd;

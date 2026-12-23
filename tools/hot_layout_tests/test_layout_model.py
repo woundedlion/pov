@@ -186,11 +186,10 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             self.assertEqual(lm.score_ordered_workload(stream, move_one).recurrent_conflicts, 0)
             self.assertEqual(lm.score_ordered_workload(stream, move_two).recurrent_conflicts, 0)
 
-        joint_one = lm.score_ordered_workload(consumer_one, joint, dma_stall_events=2)
+        joint_one = lm.score_ordered_workload(consumer_one, joint)
         joint_two = lm.score_ordered_workload(consumer_two, joint)
         self.assertEqual(joint_one.recurrent_conflicts, 3 * 19)
         self.assertEqual(joint_two.recurrent_conflicts, 3 * 9)
-        self.assertEqual(joint_one.dma_stall_events, 2)
 
     def test_adversarial_incremental_replay_matches_full_replay_across_every_set(self) -> None:
         placement_before = {
