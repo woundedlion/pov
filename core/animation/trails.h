@@ -67,6 +67,26 @@ public:
   }
 
   /**
+   * @brief Visits every snapshot oldest-to-newest with its normalized age.
+   * @param fn Invoked as `void(const T &, float t)`, t running from 0 at the
+   *        oldest snapshot to 1 at the newest; a lone snapshot reads 1.
+   */
+  template <typename F>
+  __attribute__((always_inline)) void for_each_aged(F &&fn) const {
+    const size_t len = snapshots.size();
+    if (len == 0)
+      return;
+    if (len == 1) {
+      fn(snapshots[0], 1.0f);
+      return;
+    }
+    const float denominator = static_cast<float>(len - 1);
+    snapshots.for_each([&](const T &snapshot, uint32_t i) {
+      fn(snapshot, static_cast<float>(i) / denominator);
+    });
+  }
+
+  /**
    * @brief Clears the history.
    */
   void clear() { snapshots.clear(); }
@@ -142,17 +162,8 @@ public:
    * @param callback Invoked as `void(const Vector &, float t)`.
    */
   HS_NOINLINE_NOCLONE void tween(VectorTweenRef callback) const {
-    const size_t len = snapshots.length();
-    if (len == 0)
-      return;
-    if (len == 1) {
-      callback(snapshots.get(0).decode(), 1.0f);
-      return;
-    }
-    const float denominator = static_cast<float>(len - 1);
-    snapshots.for_each([&](const math::Snorm3 &s, uint32_t i) {
-      callback(s.decode(), static_cast<float>(i) / denominator);
-    });
+    snapshots.for_each_aged(
+        [&](const math::Snorm3 &s, float t) { callback(s.decode(), t); });
   }
 
   /**
@@ -200,15 +211,7 @@ void tween(const math::Orientation<CAP> &o, TweenRef callback) {
  */
 template <int CAP>
 void tween(const Animation::VectorTrail<CAP> &trail, VectorTweenRef callback) {
-  size_t len = trail.length();
-  if (len == 0)
-    return;
-
-  for (size_t i = 0; i < len; ++i) {
-    // A lone sample is the newest (head) position → t = 1 (age-neutral).
-    float t = (len > 1) ? static_cast<float>(i) / (len - 1) : 1.0f;
-    callback(trail.get(i), t);
-  }
+  trail.for_each_aged(callback);
 }
 
 /**
