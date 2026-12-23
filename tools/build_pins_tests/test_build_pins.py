@@ -52,6 +52,9 @@ class AuthorityPresence(unittest.TestCase):
                  'core.whitespace=', 'core.whitespace '),
                 (bp.check_shared_literals, 'tools/local_ci.sh',
                  'HS_SMOKE_FRAMES=120', 'HS_SMOKE_FRAMES="$frames"'),
+                *((bp.check_shared_literals, f'tools/ci/{script}.sh',
+                   'HS_SMOKE_FRAMES=120', 'HS_SMOKE_FRAMES="$frames"')
+                  for script in ('native_suite', 'optimized', 'p1_plot_scan', 'render_hash_report')),
                 (bp.check_shared_literals, 'tools/local_ci.sh',
                  'HS_BUFFER_FREE_WATCHDOG_US=30000000', 'HS_BUFFER_FREE_WATCHDOG_US="$timeout"'),
                 (bp.check_shared_literals, 'tools/local_ci.sh',

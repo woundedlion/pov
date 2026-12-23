@@ -441,6 +441,10 @@ LITERAL_AUTHORITIES = {
         'CONTRIBUTING.md',
         'justfile',
         'tools/local_ci.sh',
+        'tools/ci/native_suite.sh',
+        'tools/ci/optimized.sh',
+        'tools/ci/p1_plot_scan.sh',
+        'tools/ci/render_hash_report.sh',
     ),
     'buffer-free-watchdog': (
         '.github/workflows/ci.yml',
