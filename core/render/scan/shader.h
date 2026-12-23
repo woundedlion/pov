@@ -11,7 +11,7 @@
 #include <type_traits>
 #include <utility>
 #include "core/engine/concepts.h"
-#include "core/math/rotation_interpolation.h"
+#include "core/math/fast_math.h"
 #include "core/render/spacetime/field.h"
 #include "core/render/shading.h"
 #include "core/color/color.h"

@@ -1655,10 +1655,10 @@ selected `tests/` files, which the exhaustive check exempts.
 │   │   ├── scalar_kernels.h           Scalar curves and interpolation kernels
 │   │   ├── scalar_noise.h             Scalar hash and value noise
 │   │   ├── vector.h                   Cartesian and spherical vectors with Snorm3 direction packing
-│   │   ├── fast_math.h                Scalar approximations and Cartesian-to-spherical conversion
+│   │   ├── fast_math.h                Scalar exp, trig and root approximations, and Cartesian-to-spherical conversion
 │   │   ├── quaternion_complex.h       Quaternion and complex number types
 │   │   ├── rotation_math.h            Vector and quaternion arithmetic and rotation construction
-│   │   ├── rotation_interpolation.h   Trigonometric kernels and spherical rotation interpolation
+│   │   ├── rotation_interpolation.h   Spherical interpolation of directions and rotations
 │   │   ├── 4dmath.h                Vec4 / Mat4 four-dimensional primitives + coordinate-plane rotation
 │   │   ├── rotate.h                Angle wrapping helpers and canvas-pixel → sphere Projection
 │   │   ├── geometry.h              Umbrella for periodic math, pixel mapping, and spherical helpers

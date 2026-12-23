@@ -4,9 +4,10 @@
  */
 #pragma once
 
-/** @file fast_math.h @brief Scalar approximations and Cartesian-to-spherical conversion. */
+/** @file fast_math.h @brief Scalar exp, trig and root approximations, and Cartesian-to-spherical conversion. */
 
 #include <cstring>
+#include <limits>
 #include "core/math/vector.h"
 
 namespace math {
@@ -263,6 +264,203 @@ __attribute__((always_inline)) inline float fast_acos(float x) {
       sqrtf(1.0f - ax) *
       (1.5707963f + ax * (-0.2132209f + ax * (0.0777570f + ax * -0.0215124f)));
   return x < 0.0f ? PI_F - result : result;
+}
+
+/**
+ * @brief Fast exp for non-positive arguments.
+ * @tparam CheckExponent Saturate out-of-range exponents if true. Otherwise
+ *         x must be finite and in [-87, 0].
+ * @param x Argument; the domain is x <= 0.
+ * @return An approximation of e^x.
+ * @details exp(x) = 2^(x*log2e): an integer power from the exponent bits times
+ * a quartic for the fraction, continuous across exponent boundaries. Peak
+ * relative error ~5.1e-6 over [-30, 0].
+ */
+template <bool CheckExponent>
+HS_HOT_INLINE inline float fast_expf_impl(float x) {
+  HS_AUDIT_CHECK(x <= 0.0f);
+  float y = x * 1.442695041f; // log2(e)
+  float fi = floorf(y);
+  float f = y - fi; // [0, 1)
+  float p =
+      1.0f + f * (0.69303227f +
+                  f * (0.24137937f + f * (0.05203249f + f * 0.01355588f)));
+  // Bounds the packed exponent on both sides so (int)fi cannot overflow; the
+  // negated compare also takes the NaN branch.
+  if constexpr (CheckExponent)
+    if (!(std::fabs(fi) <= 126.0f))
+      return fi > 0.0f ? std::numeric_limits<float>::infinity() : 0.0f;
+  int i = (int)fi;
+  uint32_t bits = (uint32_t)(i + 127) << 23;
+  float scale;
+  std::memcpy(&scale, &bits, sizeof(scale));
+  return p * scale;
+}
+
+/** @brief Approximates exp for non-positive arguments.
+ * @param x Non-positive exponential argument.
+ * @return Approximation of exp(x), or zero on exponent underflow.
+ * @warning With audit checks off, NaN returns zero and positive arguments
+ *          above the supported exponent range return +Inf. */
+inline float fast_expf(float x) { return fast_expf_impl<true>(x); }
+
+/** @brief Evaluates the same polynomial for finite inputs in [-87, 0].
+ * @param x Finite argument in [-87, 0].
+ * @return Approximation of exp(x). */
+HS_HOT_INLINE inline float fast_expf_normal_range(float x) {
+  HS_AUDIT_CHECK(x >= -87.0f && x <= 0.0f);
+  return fast_expf_impl<false>(x);
+}
+
+/**
+ * @brief Bhaskara I sine approximation for an angle in [0, π].
+ * @param x Angle in radians, in [0, π].
+ * @param sign Sign of the half-period `x` was folded out of, +1 or -1.
+ * @return The approximate sine, `sign * sin(x)`.
+ * @details Shared by the fast sine and cosine paths.
+ */
+__attribute__((always_inline)) inline float bhaskara_sinf(float x, float sign) {
+  float xpi = x * (PI_F - x);
+  return sign * (16.0f * xpi) / (5.0f * PI_F * PI_F - 4.0f * xpi);
+}
+
+/**
+ * @brief Fast sine for an angle already reduced into [0, 2π).
+ * @param x Angle in radians, in [0, 2π).
+ * @return The approximate sine of `x`.
+ */
+__attribute__((always_inline)) inline float sinf_0_2pi(float x) {
+  float sign = 1.0f;
+  if (x > PI_F) {
+    x -= PI_F;
+    sign = -1.0f;
+  }
+  return bhaskara_sinf(x, sign);
+}
+
+/**
+ * @brief Fast sine using the Bhaskara I approximation.
+ * @param x Angle in radians (range-reduced internally).
+ * @return The approximate sine of `x`.
+ * @details Absolute error <= 1.7e-3 (~0.1 degrees); relative error is large
+ * near the zeros.
+ * @warning Accuracy degrades for large |x|: the `x - floor(x/2π)·2π` range
+ * reduction loses precision as a float's ULP grows past the period.
+ */
+__attribute__((always_inline)) inline float fast_sinf(float x) {
+  constexpr float INV_2_PI = 1.0f / (2.0f * PI_F);
+  return sinf_0_2pi(x - floorf(x * INV_2_PI) * (2.0f * PI_F));
+}
+
+/**
+ * @brief Fast cosine, equal to fast_sinf(x + π/2).
+ * @param x Angle in radians.
+ * @return The approximate cosine of `x`.
+ * @details Reduces x into [-π/2, 3π/2) and applies the quarter-turn shift
+ * last. On [0, π] it matches fast_sincosf_0_pi bit for bit when
+ * floating-point reassociation is disabled.
+ * @warning Accuracy degrades for large |x|: the `x - floor(x/2π)·2π` range
+ * reduction loses precision as a float's ULP grows past the period.
+ */
+__attribute__((always_inline)) inline float fast_cosf(float x) {
+  constexpr float INV_2_PI = 1.0f / (2.0f * PI_F);
+  float r = x - floorf(x * INV_2_PI + 0.25f) * (2.0f * PI_F);
+  return sinf_0_2pi(r + PI_F * 0.5f);
+}
+
+/**
+ * @brief Fast sine and cosine for an angle in [0, π].
+ * @param x Angle in radians.
+ * @param s Approximate sine of x.
+ * @param c Approximate cosine of x.
+ * @details For positive x or +0.0, outputs match fast_sinf(x) and
+ * fast_cosf(x) bit for bit when floating-point reassociation is disabled.
+ * @warning The sine branch has no range reduction and no sign tracking; for
+ * x outside [0, π] it returns the wrong value, so callers must bound x.
+ */
+__attribute__((always_inline)) inline void fast_sincosf_0_pi(float x, float &s,
+                                                             float &c) {
+  HS_AUDIT_CHECK(x >= 0.0f && x <= PI_F);
+  s = bhaskara_sinf(x, 1.0f);
+  c = sinf_0_2pi(x + PI_F * 0.5f);
+}
+
+/**
+ * @brief Divide-free sine and cosine for an angle in [0, π].
+ * @param x Angle in radians.
+ * @param s Output sine.
+ * @param c Output cosine.
+ * @details Evaluates minimax polynomials of r = x - π/2: degree 8 in r for
+ * the sine and degree 9 for the cosine. Absolute error is below 3e-7 across
+ * the domain.
+ * @warning For x outside [0, π] the error grows with the polynomial tail;
+ * callers must bound x.
+ */
+__attribute__((always_inline)) inline void poly_sincosf_0_pi(float x, float &s,
+                                                             float &c) {
+  HS_AUDIT_CHECK(x >= 0.0f && x <= PI_F);
+  const float r = x - PI_F * 0.5f;
+  const float r2 = r * r;
+  s = 0.99999995329f +
+      r2 * (-0.49999905115f +
+            r2 * (0.041663579924f +
+                  r2 * (-0.0013853672957f + r2 * 2.3153287771e-05f)));
+  c = -r * (0.99999997653f +
+            r2 * (-0.16666647600f +
+                  r2 * (0.0083328993172f +
+                        r2 * (-0.00019800870025f + r2 * 2.5904378421e-06f))));
+}
+
+/**
+ * @brief cos(s) and sin(s)/s of a short arc s, from its square.
+ * @param arc_sq Squared arc, radians squared.
+ * @param cosine Output cos(s).
+ * @param sinc Output sin(s)/s.
+ * @details Both carried to their degree-6 Taylor terms: truncation error is
+ * under ~1e-7 within half a radian and grows as the eighth power of the arc
+ * beyond it. Nothing here clamps the arc; callers must bound it.
+ */
+__attribute__((always_inline)) inline void
+small_arc_cos_sinc(float arc_sq, float &cosine, float &sinc) {
+  cosine =
+      1.0f +
+      arc_sq * (-0.5f + arc_sq * (1.0f / 24.0f + arc_sq * (-1.0f / 720.0f)));
+  sinc = 1.0f + arc_sq * (-1.0f / 6.0f + arc_sq * (1.0f / 120.0f +
+                                                   arc_sq * (-1.0f / 5040.0f)));
+}
+
+/**
+ * @brief Sine of a double, by its Taylor series for a small argument.
+ * @param x Angle, radians.
+ * @return `sin(x)`, well within float rounding.
+ */
+HS_HOT_INLINE inline double series_sin(double x) {
+  if (!(fabs(x) < 0.5))
+    return sin(x);
+  const double x2 = x * x;
+  return x *
+         (1.0 +
+          x2 * (-1.0 / 6.0 +
+                x2 * (1.0 / 120.0 +
+                      x2 * (-1.0 / 5040.0 + x2 * (1.0 / 362880.0 +
+                                                  x2 * (-1.0 / 39916800.0))))));
+}
+
+/**
+ * @brief Cosine of a double, by its Taylor series for a small argument.
+ * @param x Angle, radians.
+ * @return `cos(x)`, well within float rounding.
+ */
+HS_HOT_INLINE inline double series_cos(double x) {
+  if (!(fabs(x) < 0.5))
+    return cos(x);
+  const double x2 = x * x;
+  return 1.0 + x2 * (-1.0 / 2.0 +
+                     x2 * (1.0 / 24.0 +
+                           x2 * (-1.0 / 720.0 +
+                                 x2 * (1.0 / 40320.0 +
+                                       x2 * (-1.0 / 3628800.0 +
+                                             x2 * (1.0 / 479001600.0))))));
 }
 
 inline Spherical::Spherical(const Vector &v) {

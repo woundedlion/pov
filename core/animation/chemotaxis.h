@@ -8,7 +8,7 @@
  * @brief Three-sensor steering on a spherical scalar field.
  */
 
-#include "core/math/rotation_interpolation.h"
+#include "core/math/rotation_math.h"
 #include <algorithm>
 #include <cmath>
 
