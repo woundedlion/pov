@@ -811,10 +811,7 @@ def _observations_and_peaks_from_runs(
             obs_map[wl_id] = entry
             obs_map[slot.effect] = entry
             peak_frame = max(slot.frames_by_number.items(), key=lambda kv: kv[1])[0]
-            peaks = {peak_frame}
-            if peak_frame > 2:
-                peaks.add(peak_frame - 1)
-            peak_map[slot.effect] = tuple(sorted(peaks))
+            peak_map[slot.effect] = at.peak_trace_frames(peak_frame)
     return obs_map, peak_map
 
 

@@ -2550,6 +2550,11 @@ class UnicornPhantasmTracer:
         )
 
 
+def peak_trace_frames(peak: int) -> tuple[int, ...]:
+    """Return the frames to trace for a peak: its live predecessor, if any, then the peak."""
+    return (peak - 1, peak) if peak > 2 else (peak,)
+
+
 def load_peak_frames_from_profile(
     profile_path: Path | str,
     *,
@@ -2590,10 +2595,7 @@ def load_peak_frames_from_profile(
                     continue
                 if peak < 2:
                     continue
-                frames = {peak}
-                if peak > 2:
-                    frames.add(peak - 1)
-                out[effect] = tuple(sorted(frames))
+                out[effect] = peak_trace_frames(peak)
         return out
 
     # Raw serial log with `build idx=<N>` (real Phantasm firmware) or `# effect <name>`.
@@ -2621,8 +2623,5 @@ def load_peak_frames_from_profile(
                     if prev is None or draw_us > prev[0]:
                         best_by_effect[current_effect] = (draw_us, frame_num)
     for effect, (_us, peak) in best_by_effect.items():
-        frames = {peak}
-        if peak > 2:
-            frames.add(peak - 1)
-        out[effect] = tuple(sorted(frames))
+        out[effect] = peak_trace_frames(peak)
     return out
