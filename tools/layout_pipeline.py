@@ -2045,7 +2045,7 @@ def _auto_trace_workloads(
     tracer_id = "hook" if hooks.trace_effect_fn is not None else "unicorn"
     floor_key = lc.digest(
         {
-            "schema": 2,
+            "schema": 3,
             "policy": active_policy,
             "upper_cost": upper_cost,
             "manifest": base_rec.manifest_sha256,
@@ -2257,6 +2257,10 @@ def _auto_trace_workloads(
                         obs,
                         recorded_render_hashes=rec_rhashes_int or None,
                     )
+                    if 0 < len(validated_res.trace.windows) < len(trace_obj.windows):
+                        fl_dict = lm.trace_floor(
+                            validated_res.trace, ref_placement, active_policy, upper_cost,
+                        )
                     trace_obj = validated_res.trace
                     traced_set = {w.frame for w in trace_obj.windows}
                     at.write_trace_json(trace_file, trace_obj.to_dict())
@@ -2269,6 +2273,7 @@ def _auto_trace_workloads(
                         "validated": now_valid,
                         "frame_anchors_us": {str(w.frame): w.anchor_us for w in trace_obj.windows},
                         "traced_frames": sorted(traced_set),
+                        "floor": fl_dict,
                         "anchor_peak_us": (
                             float(max(win_anchors_tmp))
                             if win_anchors_tmp

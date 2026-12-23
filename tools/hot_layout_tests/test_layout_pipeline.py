@@ -1352,6 +1352,31 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(fork.anchor_peak_us, 58_000)
         self.assertEqual(fork.untraced_anchor_peak_us, 58_000)
 
+    def test_floor_excludes_windows_that_device_validation_discarded(self) -> None:
+        path = self.tmp / "observations.json"
+        cfg = self._full_config(
+            self.tmp / "opt" / "discarded", dry_run=True, trace_frames=(2, 3),
+            device_observations_path=path, seeds=(1,), max_candidates=12,
+        )
+        trace = self.workloads[0].trace
+        windows = (trace.windows[0], replace(trace.windows[0], frame=3))
+        self.workloads[0] = replace(self.workloads[0], trace=replace(trace, windows=windows))
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        hooks.trace_effect_fn, observe = self._unvalidated_trace_hooks({})
+        requests = [(i, wl.effect, cfg.trace_frames) for i, wl in enumerate(self.workloads)]
+        observations = observe(cfg.repo_root, "COM3", self.tmp, self.tmp, requests)
+        observations["w_fork"]["frames"]["3"]["render_hash"] = "0" * 64
+        path.write_text(json.dumps(observations), encoding="utf-8")
+        # The second run restores the floor from the trace cache.
+        for run in (cfg, replace(cfg, reset=True)):
+            with self.subTest(reset=run.reset):
+                outcome = lp.run_pipeline(run, hooks=hooks, stream=io.StringIO())
+                self.assertEqual(outcome.status, "dry_run_ready")
+                stage = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]
+                self.assertEqual(stage["traced_effects"]["ForkFest"]["traced_frames"], [2])
+                floor = json.loads((cfg.state_dir / "floors.json").read_bytes())["floors"]["w_fork"]
+                self.assertEqual(floor["vs_optimal"]["accesses"], len(windows[0].runs))
+
     def test_cached_traces_refresh_only_observed_window_timings(self) -> None:
         path = self.tmp / "observations.json"
         cfg = self._full_config(
