@@ -888,7 +888,8 @@ protected:
 
   /** @brief Constructs a swept leg for a lowered primitive step.
    * @param step Lowered primitive step.
-   * @param seed Mesh at the start of the leg.
+   * @param seed Mesh at the start of the leg; must stay alive and unmoved until
+   * the leg completes.
    * @param frames Leg frame budget.
    * @param arena Persistent arena for the leg.
    * @param draw Build-frame draw callback.
@@ -917,21 +918,21 @@ protected:
                            .sweep_frames = frames},
           arena, draw, handoff, bookend);
     case Solids::Op::AMBO:
-      return OpLeg(seed,
+      return OpLeg(OpLeg::SweepSeed::borrow(seed),
                    OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::TRUNCATE,
                                          .t_start = 0.0f,
                                          .t_end = 0.5f,
                                          .sweep_frames = frames},
                    arena, draw, handoff, bookend);
     case Solids::Op::TRUNCATE:
-      return OpLeg(seed,
+      return OpLeg(OpLeg::SweepSeed::borrow(seed),
                    OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::TRUNCATE,
                                          .t_start = 0.0f,
                                          .t_end = step.param,
                                          .sweep_frames = frames},
                    arena, draw, handoff, bookend);
     case Solids::Op::SNUB:
-      return OpLeg(seed,
+      return OpLeg(OpLeg::SweepSeed::borrow(seed),
                    OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::SNUB,
                                          .t_start = 0.0f,
                                          .t_end = step.param,
@@ -939,7 +940,7 @@ protected:
                                          .sweep_frames = frames},
                    arena, draw, handoff, bookend);
     case Solids::Op::CHAMFER:
-      return OpLeg(seed,
+      return OpLeg(OpLeg::SweepSeed::borrow(seed),
                    OpLeg::ParamSweepSpec{.op = ConwayGraph::MorphOp::CHAMFER,
                                          .t_start = 0.0f,
                                          .t_end = step.param,
