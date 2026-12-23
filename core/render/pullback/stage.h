@@ -1164,7 +1164,12 @@ struct Colorize : Contract<Colorize<ColorPolicyT>, FieldSample, ColorSample>,
       ColorPolicyT::apply_shared_base(input, frame, prepared, output);
     }
   {
-    return ColorPolicyT::apply_shared_base(input, frame, prepared, output);
+    using Instrumentation = typename Binding::Instrumentation;
+    const auto start = Instrumentation::mark();
+    const bool supplied =
+        ColorPolicyT::apply_shared_base(input, frame, prepared, output);
+    Instrumentation::template span<ProfileEvent::COLOR>(start);
+    return supplied;
   }
 
   /**
@@ -1335,7 +1340,10 @@ struct Modulate : Contract<Modulate<ColorPolicyT>, ColorSample, ColorSample>,
       ColorPolicyT::apply_phase_in_place(sample, frame, prepared);
     }
   {
+    using Instrumentation = typename Binding::Instrumentation;
+    const auto start = Instrumentation::mark();
     ColorPolicyT::apply_phase_in_place(sample, frame, prepared);
+    Instrumentation::template span<ProfileEvent::COLOR>(start);
   }
   /** @brief Applies a policy's shared-phase operation with tail scratch.
    * @tparam Binding Pipeline binding.
@@ -1353,7 +1361,10 @@ struct Modulate : Contract<Modulate<ColorPolicyT>, ColorSample, ColorSample>,
       ColorPolicyT::apply_phase_in_place(sample, frame, prepared, scratch);
     }
   {
+    using Instrumentation = typename Binding::Instrumentation;
+    const auto start = Instrumentation::mark();
     ColorPolicyT::apply_phase_in_place(sample, frame, prepared, scratch);
+    Instrumentation::template span<ProfileEvent::COLOR>(start);
   }
 
   /**

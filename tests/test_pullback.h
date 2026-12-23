@@ -1062,6 +1062,13 @@ struct CountingFragmentMaterial : Pullback::ApproximationDefaults,
 };
 
 struct CountingEndpointColor : CountingColorPolicy {
+  using SharedBaseOwner = CountingEndpointColor;
+
+  static bool apply_shared_base(const Pullback::FieldSample &,
+                                const TestFrame &, const Pullback::NoPrepared &,
+                                Pullback::ColorSample &) {
+    return true;
+  }
   static Pullback::ColorSample
   apply_endpoint(const Pullback::FieldSample &input, const TestFrame &frame,
                  const Pullback::NoPrepared &, bool) {
@@ -1084,9 +1091,14 @@ struct CountingEndpointModulation {
                                        Pullback::ColorSample &,
                                        const TestFrame &,
                                        const Pullback::NoPrepared &) {}
+  static void apply_phase_in_place(Pullback::ColorSample &, const TestFrame &,
+                                   const Pullback::NoPrepared &) {}
+  static void apply_phase_in_place(Pullback::ColorSample &, const TestFrame &,
+                                   const Pullback::NoPrepared &,
+                                   Pullback::PhaseScratch &) {}
 };
 
-/** @brief Paired source and direct color endpoints record profile spans. */
+/** @brief Paired source and direct color entry points record profile spans. */
 inline void test_pullback_endpoint_instrumentation() {
   using namespace Pullback;
   using EndpointPipeline =
@@ -1126,6 +1138,16 @@ inline void test_pullback_endpoint_instrumentation() {
   expect_color_span([&] {
     Modulation::run_endpoints_in_place<CountingBinding>(previous, current,
                                                         frame, {});
+  });
+  expect_color_span([&] {
+    HS_EXPECT_TRUE(Color::run_shared_base<CountingBinding>(FieldSample{}, frame,
+                                                           {}, current));
+  });
+  expect_color_span(
+      [&] { Modulation::run_phase<CountingBinding>(current, frame, {}); });
+  PhaseScratch scratch{};
+  expect_color_span([&] {
+    Modulation::run_phase<CountingBinding>(current, frame, {}, scratch);
   });
 }
 
