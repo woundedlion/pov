@@ -267,8 +267,8 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
     return {
         "schema": 1, "search_spec": spec, "digests": inputs, "frames": frames,
         "workloads_digest": lc.digest(workloads), "variants": variants, "seeds": SEEDS,
-        "workers": 8, "cp_s": 120, "time_s": TIME_LIMIT, "search_time_s": SEARCH_TIME_LIMIT,
-        "rss_bytes": RSS_LIMIT,
+        "workers": 8, "cp_s": 120, "cp_solver_s": 115,  # leaves room for the solver to stop
+        "time_s": TIME_LIMIT, "search_time_s": SEARCH_TIME_LIMIT, "rss_bytes": RSS_LIMIT,
         "cold_graph_limit_s": 15, "episodes": 50_000, "padding": 65_536, "target_score": args.target_score,
         "cache": "cold seed then paired warm graphs", "indexed": args.indexed_replay,
         "python": platform.python_version(), "machine": platform.node(),
@@ -397,7 +397,7 @@ def run(args: argparse.Namespace, manifest: Record, workloads: list[Record],
         "--solver", "local" if variant == "local" else "cpsat",
         "--search-variant", {"local": "legacy", "pilot": "population"}.get(variant, variant),
         "--candidate-log", str(log), "--seeds", str(seed),
-        "--workers", str(manifest["workers"]), "--cpsat-time-limit-s", str(manifest["cp_s"]),
+        "--workers", str(manifest["workers"]), "--cpsat-time-limit-s", str(manifest["cp_solver_s"]),
         "--max-added-padding-bytes", str(manifest["padding"]),
         "--max-episodes-per-window", str(manifest["episodes"]),
     ]

@@ -167,6 +167,33 @@ class PairedBenchmarkTests(unittest.TestCase):
                 self.assertEqual(bench.read(out / "manifest.json")["code"], before)
                 self.assertNotEqual(bench.lc.code_digest(bench.CAMPAIGN_CODE), before)
 
+    def test_solver_may_overshoot_its_deadline_within_the_budget(self):
+        """Stopping just after the solver limit passes the total CP-SAT budget."""
+        with tempfile.TemporaryDirectory() as temp:
+            args = Namespace(output_dir=Path(temp), indexed_replay=False, target_score=None, pilot=None)
+            workload = {"workload_id": "w", "trace": {"windows": [{"frame": 44}]}}
+            manifest, workloads = bench.freeze({"workloads": [workload]}, args, ("global",))
+            telemetry = mock.Mock()
+
+            def search(command, log):
+                """Expire the solver at the limit it was given."""
+                limit = float(command[command.index("--cpsat-time-limit-s") + 1])
+                telemetry.read_events.return_value = [
+                    {"event": "complete", "proposal_id": "reference"},
+                    {"event": "cp_sat", "duration_s": limit + overshoot},
+                ]
+                (log.parent / "candidates.jsonl").touch()
+                return dict(returncode=0, timeout=False, peak_rss=None, elapsed_s=1)
+
+            with mock.patch.dict(sys.modules, {"layout_telemetry": telemetry}), \
+                    mock.patch.object(bench, "measure", side_effect=search), \
+                    mock.patch.object(bench, "result"):
+                for seed, (overshoot, expected, failure) in enumerate((
+                    (1, "pass", None), (manifest["cp_s"], "fail", "CP-SAT budget exceeded"),
+                )):
+                    data = bench.run(args, manifest, workloads, "global", seed, "warm")
+                    self.assertEqual((data["cp_gate"], data["failure"]), (expected, failure))
+
     def test_runner_isolates_caches_and_records_evidence(self):
         """Only the graph propagates from the cold seed to fresh search directories."""
         with tempfile.TemporaryDirectory() as temp:
