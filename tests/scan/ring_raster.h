@@ -622,18 +622,18 @@ inline void test_scalar_ring_draw_options() {
           options);
     });
   };
-  const auto default_value = render({});
-  const size_t lit = count_lit(default_value);
+  const auto default_frame = render({});
+  const size_t lit = count_lit(default_frame);
   HS_EXPECT_GT(lit, size_t{0});
-  HS_EXPECT_FALSE(compare_buffers(default_value, render({}, .7f)).exact());
+  HS_EXPECT_FALSE(compare_buffers(default_frame, render({}, .7f)).exact());
   HS_EXPECT_FALSE(
-      compare_buffers(default_value, render({.debug_bb = true})).exact());
+      compare_buffers(default_frame, render({.debug_bb = true})).exact());
   const auto suppressed = render({.suppress_pole_fill = true});
   const size_t suppressed_lit = count_lit(suppressed);
   if (fabsf(math::TrigLUT<W, H>::sin_phi[0]) < 1e-8f) {
     HS_EXPECT_LT(suppressed_lit, lit);
     for (int x = 0; x < W; ++x) {
-      HS_EXPECT_FALSE(is_black(default_value[x]));
+      HS_EXPECT_FALSE(is_black(default_frame[x]));
       HS_EXPECT_TRUE(is_black(suppressed[x]));
     }
   } else

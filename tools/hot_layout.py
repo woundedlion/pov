@@ -1138,7 +1138,7 @@ def plan_layout(program: Program, hot_sets: dict[str, EffectHotSet],
     return hot.order, order
 
 
-def render_fragment(program: Program, order: list[tuple[Origin, str] | int], end: int | None,
+def render_fragment(program: Program, order: list[tuple[Origin, str] | int], end: int,
                     subject: str = "hot code layout") -> str:
     """Linker-script statements placing `order`, then an end-address check.
 
@@ -1155,8 +1155,6 @@ def render_fragment(program: Program, order: list[tuple[Origin, str] | int], end
             out.append(f"*{origin.archive}:{origin.member}({section.name})")
         else:
             out.append(f"*{_basename(origin.path)}({section.name})")
-    if end is None:
-        return "\n".join(out) + "\n"
     out.append(f"ASSERT(ABSOLUTE(.) == 0x{end:08x}, "
                f"\"{subject} differs from its plan\");")
     return "\n".join(out) + "\n"

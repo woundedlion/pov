@@ -393,14 +393,12 @@ def _graphic_arc_points(node):
         yield from arc_points(*[(float(value[0]), float(value[1])) for value in values])
 
 
-def fp_bbox(node, pads_only=False, graphic_layers=None, frame_rotation=None):
+def fp_bbox(node, pads_only=False, graphic_layers=None):
     """Footprint bounding box (minx,miny,maxx,maxy) in its local (origin) frame,
     over pads plus (unless `pads_only`) graphic outlines, restricted to
     `graphic_layers` when given. Pads-only and custom-pad bounds follow the copper geometry;
-    the placement envelope uses a max-dimension radius for other pads.
-    `frame_rotation` overrides the placed footprint rotation."""
-    if frame_rotation is None:
-        frame_rotation = footprint_pose(node)[2] if sexp.val(node, "at") else 0.0
+    the placement envelope uses a max-dimension radius for other pads."""
+    frame_rotation = footprint_pose(node)[2] if sexp.val(node, "at") else 0.0
     xs = []; ys = []
     for c in node:
         if not (isinstance(c, list) and c):

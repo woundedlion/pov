@@ -737,7 +737,6 @@ private:
                               });
   }
 
-private:
   ClipRegion::Key<>
       clip_stamp{};         ///< Clip captured by prepare(); zero if absent.
   float north_limit = 1.0f; ///< Northernmost splat latitude in the render rows.

@@ -338,13 +338,13 @@ build_mesh_class_bake(const MeshState &mesh, Arena &scratch, Arena &persistent,
   ScratchScope scratch_guard(scratch);
   const size_t persistent_start = persistent.get_offset();
 
-  const size_t f_value = mesh.get_face_counts_size();
-  const size_t v_value = mesh.vertices.size();
+  const size_t num_faces = mesh.get_face_counts_size();
+  const size_t num_vertices = mesh.vertices.size();
   const uint8_t *fc = mesh.get_face_counts_data();
   const uint16_t *fi = mesh.get_faces_data();
   const uint16_t *fo = mesh.get_face_offsets_data();
   const size_t fi_size = mesh.get_faces_size();
-  HS_CHECK(mesh.get_face_offsets_size() == f_value,
+  HS_CHECK(mesh.get_face_offsets_size() == num_faces,
            "build_mesh_class_bake requires one face offset per face");
 
   // Unbind, not reuse: a rebaked bake's vectors may still name blocks its arena
@@ -352,8 +352,8 @@ build_mesh_class_bake(const MeshState &mesh, Arena &scratch, Arena &persistent,
   // them.
   out = MeshClassBake();
   out.classes.bind(persistent,
-                   std::min<size_t>(MAX_CONGRUENCE_CLASSES, f_value));
-  out.face_recs.bind(persistent, f_value);
+                   std::min<size_t>(MAX_CONGRUENCE_CLASSES, num_faces));
+  out.face_recs.bind(persistent, num_faces);
 
   constexpr int MAX_VERTS = SDF::FaceScratchBuffer::MAX_VERTS;
   const float eps_plane = CONGRUENCE_EPS_PX * pixel_width;
@@ -363,7 +363,7 @@ build_mesh_class_bake(const MeshState &mesh, Arena &scratch, Arena &persistent,
   int *order = scratch.allocate_n<int>(MAX_CONGRUENCE_CLASSES);
   float worst_res_px = 0.0f;
 
-  for (size_t f = 0; f < f_value; ++f) {
+  for (size_t f = 0; f < num_faces; ++f) {
     const int count = fc[f];
     out.face_recs.push_back({NO_CLASS, 0, 0});
     FaceClassRec &rec = out.face_recs[f];
@@ -375,7 +375,7 @@ build_mesh_class_bake(const MeshState &mesh, Arena &scratch, Arena &persistent,
     HS_CHECK(static_cast<size_t>(fo[f]) + count <= fi_size,
              "mesh face span exceeds face index array");
     const uint16_t *idx = fi + fo[f];
-    const float zz = project_bake_face(mesh, idx, count, v_value, zx, zy);
+    const float zz = project_bake_face(mesh, idx, count, num_vertices, zx, zy);
 
     const auto [best_class, best_off, best_refl, best_res_sq, best_alignment] =
         align_bake_face(out, count, zx, zy, zz);
@@ -468,12 +468,13 @@ build_mesh_class_bake(const MeshState &mesh, Arena &scratch, Arena &persistent,
   out.predicted_hit_share =
       out.lut_faces > 0 ? hit_share_acc / out.lut_faces : 0.0f;
   out.lut_face_share =
-      f_value > 0 ? static_cast<float>(out.lut_faces) / f_value : 0.0f;
+      num_faces > 0 ? static_cast<float>(out.lut_faces) / num_faces : 0.0f;
   out.aux_bytes = persistent.get_offset() - persistent_start - out.lut_bytes;
 
   // Device logging supports integer conversions only.
   const int shared_permille =
-      f_value > 0 ? static_cast<int>(1000.0f * out.shared_faces / f_value) : 0;
+      num_faces > 0 ? static_cast<int>(1000.0f * out.shared_faces / num_faces)
+                    : 0;
   const int worst_res_milli_px = static_cast<int>(1000.0f * worst_res_px);
   const int lut_face_permille = static_cast<int>(1000.0f * out.lut_face_share);
   const int pred_hit_permille =
@@ -482,7 +483,7 @@ build_mesh_class_bake(const MeshState &mesh, Arena &scratch, Arena &persistent,
           "overflow=%d faces concave=%d luts=%d/%d lut_faces=%d.%d%% "
           "(dropped %d cls/%d faces, "
           "%d low-quality, %dB left) pred_hit=%d.%d%% aux=%dB",
-          (int)f_value, (int)out.classes.size(), shared_permille / 10,
+          (int)num_faces, (int)out.classes.size(), shared_permille / 10,
           shared_permille % 10, worst_res_milli_px / 1000,
           worst_res_milli_px % 1000, (int)out.overflow_faces,
           (int)out.concave_faces, (int)out.luts_built, n_elig,

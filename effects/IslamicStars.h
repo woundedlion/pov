@@ -158,14 +158,6 @@ public:
 
     add_orientation_walk();
 
-    // Open on a recipe entry so the op-by-op build is the first thing drawn.
-    for (size_t i = 0; i < PRESETS.size(); ++i) {
-      if (PRESETS[i].params->recipe) {
-        preset_index = i;
-        break;
-      }
-    }
-
     spawn_shape();
   }
 

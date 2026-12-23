@@ -3213,7 +3213,7 @@ inline const Case *all_cases(int &n) {
               {"sdf_mesh_bake_missing_offsets",
                case_sdf_mesh_bake_missing_offsets,
                "core/render/sdf/face_class_bake.h",
-               "(mesh.get_face_offsets_size() == f_value) build_mesh_class_bake requires"},
+               "(mesh.get_face_offsets_size() == num_faces) build_mesh_class_bake requires"},
               {"sdf_mesh_bake_bad_span",
                case_sdf_mesh_bake_bad_span,
                "core/render/sdf/face_class_bake.h",

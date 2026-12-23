@@ -181,7 +181,6 @@ class MemoryHarness:
         self.dtcm_bytes = 0
         self.ocram_bytes = 0
         self.flash_rodata_bytes = 0
-        self.dma_stall_events = 0
 
         self._mmio_reads.setdefault(DWT_CYCCNT_ADDR, lambda _a, _w: self.cycle_counter & MASK32)
         self._mmio_reads.setdefault(DEMCR_ADDR, lambda _a, _w: self.demcr & MASK32)
@@ -250,14 +249,12 @@ class MemoryHarness:
             dtcm_bytes=self.dtcm_bytes,
             ocram_bytes=self.ocram_bytes,
             flash_rodata_bytes=self.flash_rodata_bytes,
-            dma_stall_events=self.dma_stall_events,
         )
 
     def reset_data_counters(self) -> None:
         self.dtcm_bytes = 0
         self.ocram_bytes = 0
         self.flash_rodata_bytes = 0
-        self.dma_stall_events = 0
 
     def read_bytes(self, address: int, size: int, *, track_data: bool = True) -> bytes:
         if size <= 0:

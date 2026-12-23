@@ -640,8 +640,7 @@ private:
             // Both arms share a meridian plane. A minor arc stays on the
             // same side if both ends clear the padded tap width.
             using LUT = math::TrigLUT<W, H>;
-            if (!LUT::initialized)
-              LUT::init();
+            LUT::ensure();
             const auto side = [i](const math::Vector &v) {
               return v.x * LUT::sin_theta[i] - v.z * LUT::cos_theta(i);
             };

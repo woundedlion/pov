@@ -496,22 +496,22 @@ inline void check_class_bake_census(size_t islamic_idx) {
   build_islamic_bake(islamic_idx, arenas.seed_a, arenas.seed_b, arenas.geom,
                      mesh, bake);
 
-  const size_t f_value = mesh.num_faces();
-  HS_EXPECT_SIZE_OR_RETURN(bake.face_recs, f_value);
+  const size_t num_faces = mesh.num_faces();
+  HS_EXPECT_SIZE_OR_RETURN(bake.face_recs, num_faces);
   HS_EXPECT_GT(bake.classes.size(), (size_t)0);
 
   // Every face lands in a class, and every class is shared (>= 2 members).
   size_t assigned = 0, member_sum = 0;
-  for (size_t f = 0; f < f_value; ++f)
+  for (size_t f = 0; f < num_faces; ++f)
     if (bake.face_recs[f].class_id != MeshOps::NO_CLASS)
       ++assigned;
   for (size_t c = 0; c < bake.classes.size(); ++c) {
     HS_EXPECT_GT(bake.classes[c].members, (uint16_t)1);
     member_sum += bake.classes[c].members;
   }
-  HS_EXPECT_EQ(assigned, f_value);
-  HS_EXPECT_EQ(member_sum, f_value);
-  HS_EXPECT_EQ(bake.shared_faces, (uint16_t)f_value);
+  HS_EXPECT_EQ(assigned, num_faces);
+  HS_EXPECT_EQ(member_sum, num_faces);
+  HS_EXPECT_EQ(bake.shared_faces, (uint16_t)num_faces);
 
   HS_EXPECT_GT(bake.luts_built, (uint16_t)0);
 }
@@ -934,8 +934,8 @@ inline void check_face_concavity_agrees(size_t islamic_idx) {
                      mesh, bake);
 
   constexpr int H = 144;
-  const size_t f_value = mesh.num_faces();
-  HS_EXPECT_SIZE_OR_RETURN(bake.face_recs, f_value);
+  const size_t num_faces = mesh.num_faces();
+  HS_EXPECT_SIZE_OR_RETURN(bake.face_recs, num_faces);
   const uint8_t *fc = mesh.get_face_counts_data();
   const uint16_t *fi = mesh.get_faces_data();
   const uint16_t *fo = mesh.get_face_offsets_data();
@@ -945,7 +945,7 @@ inline void check_face_concavity_agrees(size_t islamic_idx) {
   static SDF::FaceScratchBuffer face_scratch;
   std::vector<float> xy;
   size_t checked = 0, concave_seen = 0, convex_seen = 0;
-  for (size_t f = 0; f < f_value; ++f) {
+  for (size_t f = 0; f < num_faces; ++f) {
     SDF::PreparedFace face(verts, std::span<const uint16_t>(fi + fo[f], fc[f]),
                            face_scratch, math::LatitudeGeometry(H), H, nullptr,
                            nullptr, SDF::BOUNDS_MARGIN);

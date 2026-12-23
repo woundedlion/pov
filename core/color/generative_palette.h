@@ -252,8 +252,7 @@ public:
       return {};
     index = hs::clamp(index, 0, last);
     return resolve_key(
-        resolve_axes(keys[index], lightness_axis, chroma_axis, index, last),
-        true);
+        resolve_axes(keys[index], lightness_axis, chroma_axis, index, last));
   }
 
   /**
@@ -931,17 +930,8 @@ private:
       relationship[i] += base;
 
     const uint8_t key_count = control_key_count(recipe);
-    for (int i = 0; i < key_count; ++i) {
-      const float position = i / float(key_count - 1);
-      const float scaled = position * (relationship_count - 1);
-      const int left = std::min(static_cast<int>(scaled),
-                                static_cast<int>(relationship_count) - 1);
-      const int right =
-          std::min(left + 1, static_cast<int>(relationship_count) - 1);
-      const float amount = scaled - left;
-      hues[i] = relationship[left] +
-                (relationship[right] - relationship[left]) * amount;
-    }
+    for (int i = 0; i < key_count; ++i)
+      hues[i] = relationship[std::min<int>(i, relationship_count - 1)];
     return closing_delta;
   }
 
@@ -1210,15 +1200,12 @@ private:
     return (chromatic ? key.h : 0.0f) + hue_torsion * (key.L - 0.5f);
   }
 
-  HS_FLASH_MEMBER OKLCH resolve_key(const ControlKey &key,
-                                    bool chromatic) const {
-    const float hue = key_hue(key, chromatic);
-    const float boundary = chromatic && chroma_basis == ChromaBasis::LOCAL_GAMUT
+  HS_FLASH_MEMBER OKLCH resolve_key(const ControlKey &key) const {
+    const float hue = key_hue(key, true);
+    const float boundary = chroma_basis == ChromaBasis::LOCAL_GAMUT
                                ? gamut_continuous_chroma(key.L, hue)
                                : 0.0f;
-    const float c =
-        chromatic ? chroma_from_boundary(key.chroma, boundary) : 0.0f;
-    return {key.L, c, hue};
+    return {key.L, chroma_from_boundary(key.chroma, boundary), hue};
   }
 
   HS_FLASH_MEMBER OKLab key_lab(const ControlKey &key, bool chromatic) const {
