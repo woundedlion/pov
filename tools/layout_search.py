@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 import copy
 from dataclasses import dataclass, field, replace
-from functools import cached_property, lru_cache
+from functools import cached_property, lru_cache, partial
 import hashlib
 from importlib import metadata
 import json
@@ -2679,6 +2679,33 @@ def _search_outcome(
     return "no_gain", "retain_incumbent"
 
 
+def _trial_record(
+    ranking: lm.RankingReport,
+    *,
+    started_at: float,
+    budgets: SearchBudgets,
+    max_added_padding_bytes: int,
+    max_episodes_per_window: int,
+    cpsat_time_limit_s: float,
+    **fields: Any,
+) -> lr.TrialRecord:
+    """Complete a trial's remaining `fields` with its budgets, unknown workloads and elapsed time."""
+    unknowns = (
+        {f"unknown_workload:{w}" for w in ranking.unknown_workloads}
+        | {f"downgraded:{w}" for w in ranking.downgraded_to_sampled_workloads}
+        | {f"quarantined:{w}" for w in ranking.quarantined_workloads}
+        | {f"scheduled_direct:{w}" for w in ranking.scheduled_measurements}
+    )
+    return lr.TrialRecord(
+        budgets={**budgets.to_dict(), "max_added_padding_bytes": max_added_padding_bytes,
+                 "max_episodes_per_window": max_episodes_per_window,
+                 "cpsat_time_limit_s": cpsat_time_limit_s},
+        unknowns=tuple(sorted(unknowns)),
+        timings={"elapsed_s": round(time.monotonic() - started_at, 6)},
+        **fields,
+    )
+
+
 def run_seeded_local_search(
     ref_state: ReferenceState,
     workloads: Sequence[SearchWorkload],
@@ -3255,39 +3282,30 @@ def run_seeded_local_search(
         f"objective={objective}"
     )
 
+    record_trial = partial(
+        _trial_record, started_at=t_start, budgets=budgets,
+        max_added_padding_bytes=max_added_padding_bytes,
+        max_episodes_per_window=max_episodes_per_window, cpsat_time_limit_s=cpsat_time_limit_s,
+        candidate_log=str(candidate_log_path) if candidate_log_path else None,
+        coverage_revision=coverage_revision, policy_version=policy_version, model=model,
+        seeds=tuple(seeds), parent_layout_sha256=ref_state.parent_layout_sha256,
+        solver_version=version, evidence_refs=tuple(evidence_refs),
+    )
+
     if not modeled_wls:
         if worker_pool is not None:
             worker_pool.shutdown()
         empty_ranking = lm.rank_candidates(
             [ref_eval.layout], quarantined_workloads=quarantine_set, objective=objective
         )
-        unknown_tags = tuple(
-            sorted(
-                {f"unknown_workload:{wl.workload_id}" for wl in unknown_wls}
-                | {f"downgraded:{w}" for w in empty_ranking.downgraded_to_sampled_workloads}
-                | {f"quarantined:{w}" for w in empty_ranking.quarantined_workloads}
-            )
-        )
-        trial = lr.TrialRecord(
-            candidate_log=str(candidate_log_path) if candidate_log_path else None,
-            coverage_revision=coverage_revision,
-            policy_version=policy_version,
-            model=model,
-            seeds=tuple(seeds),
-            budgets={**budgets.to_dict(), "max_added_padding_bytes": max_added_padding_bytes,
-                     "max_episodes_per_window": max_episodes_per_window,
-                     "cpsat_time_limit_s": cpsat_time_limit_s},
-            parent_layout_sha256=ref_state.parent_layout_sha256,
+        trial = record_trial(
+            empty_ranking,
             proposed_intervals=(),
             search_order=(),
-            solver_version=version,
             solver_status="insufficient_evidence",
             static_checks={"reference_valid": True, "checked_candidates": 0},
             workload_scores={},
             workload_floors={},
-            unknowns=unknown_tags,
-            timings={"elapsed_s": round(time.monotonic() - t_start, 6)},
-            evidence_refs=tuple(evidence_refs),
             decision="retain_incumbent",
         )
         return SearchResult(
@@ -4295,28 +4313,11 @@ def run_seeded_local_search(
         }
         for w_id, fl in baseline.floors.items()
     }
-    unknown_tags = tuple(
-        sorted(
-            {f"unknown_workload:{w}" for w in final_ranking.unknown_workloads}
-            | {f"downgraded:{w}" for w in final_ranking.downgraded_to_sampled_workloads}
-            | {f"quarantined:{w}" for w in final_ranking.quarantined_workloads}
-            | {f"scheduled_direct:{w}" for w in final_ranking.scheduled_measurements}
-        )
-    )
     journal.event("shortlist", proposal_ids=[candidate.candidate_id for candidate in shortlist_list])
-    trial_record = lr.TrialRecord(
-        candidate_log=str(candidate_log_path) if candidate_log_path else None,
-        coverage_revision=coverage_revision,
-        policy_version=policy_version,
-        model=model,
-        seeds=tuple(seeds),
-        budgets={**budgets.to_dict(), "max_added_padding_bytes": max_added_padding_bytes,
-                     "max_episodes_per_window": max_episodes_per_window,
-                     "cpsat_time_limit_s": cpsat_time_limit_s},
-        parent_layout_sha256=ref_state.parent_layout_sha256,
+    trial_record = record_trial(
+        final_ranking,
         proposed_intervals=top_intervals,
         search_order=tuple(search_order_log),
-        solver_version=version,
         solver_status=status,
         static_checks={
             "frontier": frontier,
@@ -4336,9 +4337,6 @@ def run_seeded_local_search(
         },
         workload_scores=workload_scores_summary,
         workload_floors=workload_floors_summary,
-        unknowns=unknown_tags,
-        timings={"elapsed_s": round(time.monotonic() - t_start, 6)},
-        evidence_refs=tuple(evidence_refs),
         decision=decision,
     )
 
