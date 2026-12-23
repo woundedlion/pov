@@ -1263,7 +1263,7 @@ private:
       if constexpr (requires { Head::plot_at(cv, v, c, age, alpha, t, pass); })
         Head::plot_at(cv, v, c, age, alpha, t, pass);
       else {
-        static_assert(Head::world_transform_is_identity || Head::has_history,
+        static_assert(Head::world_transform_is_identity,
                       "timed world transforms must supply plot_at");
         Head::plot(v, c, age, alpha, pass);
       }
@@ -1400,7 +1400,7 @@ public:
     else if constexpr (requires { Head::at_time(cv, v, t); })
       return next.world_at(cv, Head::at_time(cv, v, t), t);
     else {
-      static_assert(Head::world_transform_is_identity || Head::has_history,
+      static_assert(Head::world_transform_is_identity,
                     "timed world transforms must supply at_time");
       return next.world_at(cv, v, t);
     }
