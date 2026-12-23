@@ -116,7 +116,9 @@ struct SphereCells {
         nearest_distance = distance;
       }
     }
-    float edge_sine = 1.0f;
+    // Border sine as edge_dot / sqrt(edge_length_squared).
+    float edge_dot = 1.0f;
+    float edge_length_squared = 1.0f;
     const bool measure_cell =
         registers != nullptr && prepared.output == SphereCellOutput::CELLS;
     float min_chord_squared = 4.0f;
@@ -130,12 +132,15 @@ struct SphereCells {
         continue;
       if (measure_cell)
         min_chord_squared = std::min(min_chord_squared, length_squared);
-      const float sine = math::dot(point, normal) / sqrtf(length_squared);
-      if (sine < edge_sine) {
-        edge_sine = sine;
+      const float dot = fmaxf(math::dot(point, normal), 0.0f);
+      if (dot * dot * edge_length_squared <
+          edge_dot * edge_dot * length_squared) {
+        edge_dot = dot;
+        edge_length_squared = length_squared;
         neighbor = index;
       }
     }
+    const float edge_sine = edge_dot / sqrtf(edge_length_squared);
     const float border = asinf(hs::clamp(edge_sine, 0.0f, 1.0f));
     if (prepared.output == SphereCellOutput::CELLS) {
       const float center =
