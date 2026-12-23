@@ -3110,6 +3110,9 @@ def _run_pipeline_pass(
     # Stage 3: traces_and_floors (checkpointed per effect, traces cached by image and frames)
     if not config.dry_run and checkpoint["stages"]["traces_and_floors"].get("baseline_deferred"):
         checkpoint["stages"]["traces_and_floors"] = {"status": "pending"}
+    supplied_workloads = active_hooks.workloads_override
+    if supplied_workloads is None and config.traces_path is not None:
+        supplied_workloads = _load_workloads_from_path(config.traces_path)
     stage_inputs_unchanged(
         "traces_and_floors",
         lc.digest(
@@ -3123,9 +3126,7 @@ def _run_pipeline_pass(
                 "device_observations": _path_digest(config.device_observations_path),
                 "traces": _path_digest(config.traces_path),
                 "workloads_override": (
-                    _workloads_material(active_hooks.workloads_override)
-                    if active_hooks.workloads_override is not None
-                    else None
+                    _workloads_material(supplied_workloads) if supplied_workloads is not None else None
                 ),
                 "min_gain_us": config.min_gain_us,
             }
@@ -3145,8 +3146,7 @@ def _run_pipeline_pass(
 
     use_auto_trace = (
         run_stage3
-        and active_hooks.workloads_override is None
-        and config.traces_path is None
+        and supplied_workloads is None
         and (
             active_hooks.trace_effect_fn is not None
             or (at.unicorn_available() and (build_audit.image_dir / "firmware.elf").is_file())
@@ -3166,10 +3166,10 @@ def _run_pipeline_pass(
             shipping_baseline_runs=shipping_baseline_runs,
             out=out,
         )
-    elif active_hooks.workloads_override is not None:
-        workloads = list(active_hooks.workloads_override)
+    elif supplied_workloads is not None:
+        workloads = list(supplied_workloads)
     else:
-        workloads = _load_workloads_from_path(config.traces_path or state_dir / "traces")
+        workloads = _load_workloads_from_path(state_dir / "traces")
 
     if run_stage3:
         compact_traces_dir = cache.root / "compact_traces"

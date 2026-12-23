@@ -443,6 +443,40 @@ class LayoutPipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, "missing indexed trace"):
             lp._load_workloads_from_path(traces)
 
+    def test_stage3_recomputes_floors_when_indexed_files_change(self) -> None:
+        index = self.tmp / "traces_index.json"
+        warmup = self.tmp / "warmup.json"
+        entries = []
+        for wl in self.workloads:
+            path = self.tmp / f"{wl.effect}.json"
+            at.write_trace_json(path, wl.trace.to_dict())
+            entries.append({
+                "effect": wl.effect, "workload_id": wl.workload_id, "trace_path": str(path),
+                "anchor_peak_us": wl.anchor_peak_us, "predecessor": wl.predecessor,
+            })
+        entries[0].update(warmup_path=str(warmup), warmup_frame=2)
+        index.write_text(json.dumps({"workloads": entries}), encoding="utf-8")
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        cfg = self._full_config(
+            self.tmp / "opt" / "indexed", dry_run=True, traces_path=index, seeds=(1,), max_candidates=12,
+        )
+
+        def refills():
+            outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+            self.assertEqual(outcome.status, "dry_run_ready")
+            floors = json.loads((cfg.state_dir / "floors.json").read_bytes())["floors"]
+            return floors["w_fork"]["two_way_refills"]
+
+        trace = self.workloads[0].trace
+        window = trace.windows[0]
+        at.write_trace_json(warmup, self.workloads[1].trace.to_dict())
+        initial = refills()
+        expanded = replace(trace, windows=(window, replace(window, frame=3)))
+        at.write_trace_json(Path(entries[0]["trace_path"]), expanded.to_dict())
+        self.assertEqual(refills(), 2 * initial)
+        at.write_trace_json(warmup, replace(trace, windows=(replace(window, runs=window.runs[:1]),)).to_dict())
+        self.assertEqual(refills(), 2 * (initial - 1))
+
     def test_stage3_sums_comparison_counts_across_windows(self) -> None:
         """Each window has independent compulsory refills."""
         trace = self.workloads[0].trace
