@@ -14,6 +14,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_coactivity as coactivity
+import layout_compact as compact
 import layout_spacing as spacing
 
 
@@ -147,7 +148,7 @@ class SpacingStudy(unittest.TestCase):
         self.protocol = dict(discovery=["1", "2", "3"], followup=["4", "5", "6"])
 
     def evaluate(self):
-        with patch.object(spacing.search, "_load_compact_window_runs", return_value=runs(0, 1, 0)):
+        with patch.object(compact, "load_compact_window_runs", return_value=runs(0, 1, 0)):
             return spacing.study(self.rows, self.slots, self.controls, self.metas, self.protocol)
 
     def test_sibling_exclusion_and_failure_credit(self):
@@ -189,7 +190,7 @@ class SpacingStudy(unittest.TestCase):
         result = self.evaluate()["records"]
         trials = [dict(effect="E", path=s["hex"], placement=s["hex"], moved={"B": s["placement"]["B"]},
                        target=dict(frames=[5]), predictions=dict(mixed=int(s["hex"]))) for s in self.slots[3:]]
-        with patch.object(spacing.search, "_load_compact_window_runs", return_value=runs(0, 1, 0)):
+        with patch.object(compact, "load_compact_window_runs", return_value=runs(0, 1, 0)):
             predictions = spacing.forecasts(trials, self.controls, self.metas, result["discovery"])
             self.assertEqual([r["features"] for r in predictions["E"]],
                              [r["features"] for r in result["followup"]])

@@ -13,6 +13,7 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import layout_cache as lc  # noqa: E402
+import layout_compact as compact  # noqa: E402
 import layout_search as ls  # noqa: E402
 import layout_trg as lt  # noqa: E402
 
@@ -31,9 +32,9 @@ class TrgTests(unittest.TestCase):
         windows = []
         with self.path.open("wb") as out:
             for i, runs in enumerate(frames):
-                windows.append(ls.CompactWindowMeta(i, None, out.tell(), len(runs)))
+                windows.append(compact.CompactWindowMeta(i, None, out.tell(), len(runs)))
                 array("I", (v for run in runs for v in run)).tofile(out)
-        return ls.CompactTraceMeta(
+        return compact.CompactTraceMeta(
             "A:s0", "ordered", "armv7em_emulator", True, True, True, True, False, (),
             tuple(selectors), tuple(windows), (), self.path,
         )
@@ -60,7 +61,7 @@ class TrgTests(unittest.TestCase):
             for a, b in [(0, 0), (1, 0), (511, 0), (0, 8)]:
                 placement = dict(extra, a=(0x60010000 + a * 32, 64), b=(0x60018000 + b * 32, 64))
                 replay, _, _ = ls._full_replay_compact_two_way(
-                    ls._load_compact_window_runs(meta, win), selectors, placement,
+                    compact.load_compact_window_runs(meta, win), selectors, placement,
                     policy="lru", initial_state="cold",
                 )
                 self.assertEqual(graph.lru_refills({"a": a, "b": b}), replay.refills)

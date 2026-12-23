@@ -10,6 +10,7 @@ import flash_layout as flash
 import layout_active as active
 import layout_audit as audit
 import layout_cache as lc
+import layout_compact as compact
 import layout_evolution as evolution
 import layout_features as features
 import layout_learning as learning
@@ -245,7 +246,7 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive
     for window in meta.windows:
         if window.frame not in goal:
             continue
-        runs = search._load_compact_window_runs(meta, window)
+        runs = compact.load_compact_window_runs(meta, window)
         count = len(runs) // 4
         if not count:
             raise ValueError("empty target trace")

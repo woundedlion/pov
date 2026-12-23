@@ -2230,6 +2230,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── layout_records.py       Immutable flash layout records and byte-run trace transfer
 │   ├── layout_model.py         Incremental 512x2 instruction-cache replay, Belady floors and headroom ranker
 │   ├── layout_search.py        Global flash coloring and local interval search
+│   ├── layout_compact.py       Store trace metadata and load binary runs by frame
 │   ├── layout_relink.py        Relinked finalist verification and qualification
 │   ├── layout_measured.py      Selection and joint verification of measured section orders
 │   ├── layout_feedback.py      Residual timing estimates for measured private placements

@@ -12,11 +12,11 @@ import sqlite3
 import numpy as np
 
 from layout_cache import file_version
+import layout_compact as compact
 import layout_model as lm
 import layout_native as native
 import layout_records as records
 import layout_replay as replay
-import layout_search as search
 
 
 def projected(selectors, placement):
@@ -146,7 +146,7 @@ class FeatureCache:
         def calculate(job):
             window, token, runs, missing = job
             if runs is None:
-                runs = search._load_compact_window_runs(meta, window)
+                runs = compact.load_compact_window_runs(meta, window)
             batch = [control, *(views[key] for key in missing)]
             computed = extract(runs, names, batch, self.model, self.program)
             if self.fetch_stalls:
@@ -164,7 +164,7 @@ class FeatureCache:
                 if saved:
                     content = saved[0]
                 else:
-                    runs = search._load_compact_window_runs(meta, window)
+                    runs = compact.load_compact_window_runs(meta, window)
                     content = hashlib.sha256(runs).hexdigest()
                     if ref:
                         stamps.append((ref, content))

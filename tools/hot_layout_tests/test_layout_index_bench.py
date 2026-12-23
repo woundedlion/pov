@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_compact as compact
 import layout_index_bench as bench
 import layout_records as lr
 import layout_search as ls
@@ -62,8 +63,8 @@ class IndexBenchmarkTests(unittest.TestCase):
                 device_validated=True, control_flow_matched=True, render_output_matched=True,
                 unknowns=(), simulator_self_check_only=False,
                 windows=(
-                    ls.CompactWindowMeta(0, 58000, 0, 3),
-                    ls.CompactWindowMeta(1, 59000, len(runs.tobytes()), 3),
+                    compact.CompactWindowMeta(0, 58000, 0, 3),
+                    compact.CompactWindowMeta(1, 59000, len(runs.tobytes()), 3),
                 ),
             )
             moves = [
@@ -77,7 +78,7 @@ class IndexBenchmarkTests(unittest.TestCase):
                 move.update(certified=True, packing_ms=3)
             with (
                 patch.object(bench.lp, "_load_workloads_from_path", return_value=[workload]),
-                patch.object(bench.ls, "_ensure_compact_trace", return_value=meta),
+                patch.object(compact, "ensure_compact_trace", return_value=meta),
             ):
                 report = bench.benchmark(live, moves)
                 self.assertEqual(report["policy"], "round_robin")

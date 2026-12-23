@@ -11,12 +11,10 @@ from concurrent.futures import ProcessPoolExecutor
 import copy
 from dataclasses import dataclass, field, replace
 from functools import cached_property, lru_cache
-import gc
 import hashlib
 from importlib import metadata
 import json
 import math
-import os
 from pathlib import Path
 import random
 import re
@@ -25,9 +23,9 @@ import tempfile
 import time
 from typing import Any
 
-import armv7m_trace as at
 import hot_layout as hl
 import layout_cache as lc
+import layout_compact as compact
 import layout_frontier
 import layout_calibration
 import layout_index
@@ -38,8 +36,6 @@ import layout_model as lm
 import layout_records as lr
 from teensy_memory import region_for_address
 
-COMPACT_TRACE_SCHEMA = 3
-NON_SECTION_PREFIXES = ("veneer:", "itcm:")
 ZONE_NAMES = ("hot", "warm", "cold")
 ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}
 SOLVER_VERSION = "seeded-local-search-1.0"
@@ -47,7 +43,7 @@ SCHEMA2_SOLVER_VERSION = "trg-cpsat-2.0"
 DEFAULT_POLICY_VERSION = "schema1-headroom-v1"
 
 SEARCH_CODE: tuple[str, ...] = (
-    "layout_search.py", "layout_model.py", "layout_records.py", "hot_layout.py",
+    "layout_search.py", "layout_compact.py", "layout_model.py", "layout_records.py", "hot_layout.py",
     "layout_trg.py", "layout_cpsat.py", "layout_pack.py", "layout_polish.py", "layout_replay.py",
     "layout_population.py", "layout_telemetry.py", "layout_calibration.py", "layout_frontier.py",
     "layout_native.py", "layout_index.py", "layout_neighborhood.py",
@@ -784,192 +780,6 @@ class LayoutDependencies:
     shared_line_neighbors: dict[str, frozenset[str]]
 
 
-@dataclass(frozen=True)
-class CompactWindowMeta:
-    """On-disk byte-offset index for one frame window in a compact binary trace."""
-
-    frame: int
-    anchor_us: float | None
-    byte_offset: int
-    n_runs: int
-
-
-@dataclass(frozen=True)
-class CompactTraceMeta:
-    """Lightweight metadata for a workload trace stored as a compact binary array on disk."""
-
-    workload_id: str
-    evidence_level: str
-    trace_source: str
-    device_validated: bool
-    has_device_observation: bool
-    control_flow_matched: bool
-    render_output_matched: bool
-    simulator_self_check_only: bool
-    unknowns: tuple[str, ...]
-    selectors: tuple[str, ...]
-    windows: tuple[CompactWindowMeta, ...]
-    edges: tuple[tuple[str, str, float], ...]
-    runs_bin_path: Path
-
-
-def compact_trace_paths(
-    trace_path: Path, cache_dir: Path, *, source_stat: os.stat_result | None = None
-) -> tuple[Path, Path]:
-    """Return metadata and binary paths for this version of a source trace."""
-    st = source_stat if source_stat is not None else trace_path.stat()
-    key_str = f"{trace_path.resolve()}|{st.st_size}|{st.st_mtime_ns}"
-    digest = hashlib.sha256(key_str.encode("utf-8")).hexdigest()[:16]
-    stem = f"{trace_path.name.split('.')[0]}_{digest}"
-    return cache_dir / f"{stem}.meta.json", cache_dir / f"{stem}.runs.bin"
-
-
-def _compact_meta_from_dict(meta: Mapping[str, Any], runs_path: Path) -> CompactTraceMeta:
-    return CompactTraceMeta(
-        workload_id=str(meta["workload_id"]),
-        evidence_level=str(meta["evidence_level"]),
-        trace_source=str(meta["trace_source"]),
-        device_validated=bool(meta["device_validated"]),
-        has_device_observation=bool(meta["has_device_observation"]),
-        control_flow_matched=bool(meta["control_flow_matched"]),
-        render_output_matched=bool(meta["render_output_matched"]),
-        simulator_self_check_only=bool(meta["simulator_self_check_only"]),
-        unknowns=tuple(str(u) for u in meta.get("unknowns", ())),
-        selectors=tuple(str(s) for s in meta.get("selectors", ())),
-        windows=tuple(
-            CompactWindowMeta(
-                frame=int(w["frame"]),
-                anchor_us=float(w["anchor_us"]) if w.get("anchor_us") is not None else None,
-                byte_offset=int(w["byte_offset"]),
-                n_runs=int(w["n_runs"]),
-            )
-            for w in meta.get("windows", ())
-        ),
-        edges=tuple(
-            (str(e[0]), str(e[1]), float(e[2])) for e in meta.get("edges", ())
-        ),
-        runs_bin_path=runs_path,
-    )
-
-
-def _ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
-    """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`."""
-    st = trace_path.stat()
-    meta_path, runs_path = compact_trace_paths(trace_path, cache_dir, source_stat=st)
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
-    if meta_path.is_file() and runs_path.is_file():
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        if (
-            meta.get("schema") == COMPACT_TRACE_SCHEMA
-            and meta.get("source_size") == st.st_size
-            and meta.get("source_mtime_ns") == st.st_mtime_ns
-        ):
-            return _compact_meta_from_dict(meta, runs_path)
-
-    raw = at.read_trace_json(trace_path)
-    sel_to_id: dict[str, int] = {}
-    selectors: list[str] = []
-
-    def intern_sel(sel: str) -> int:
-        idx = sel_to_id.get(sel)
-        if idx is None:
-            idx = len(selectors)
-            sel_to_id[sel] = idx
-            selectors.append(sel)
-        return idx
-
-    for span in raw.get("spans", ()):
-        if isinstance(span, Mapping) and span.get("selector"):
-            intern_sel(str(span["selector"]))
-    for spath in raw.get("sampled_paths", ()):
-        if isinstance(spath, Mapping):
-            for span in spath.get("spans", ()):
-                if isinstance(span, Mapping) and span.get("selector"):
-                    intern_sel(str(span["selector"]))
-
-    edge_counts: Counter[tuple[int, int]] = Counter()
-    win_metas: list[dict[str, Any]] = []
-    tmp_runs = runs_path.with_name(f".{runs_path.name}.tmp-{os.getpid()}")
-    byte_offset = 0
-
-    with tmp_runs.open("wb") as handle:
-        for win in raw.get("windows", ()):
-            raw_runs = win.get("runs", ())
-            arr = array("I")
-            prev_sid: int | None = None
-            n_runs = 0
-            for item in raw_runs:
-                if isinstance(item, Mapping):
-                    sid = intern_sel(str(item["selector"]))
-                    off = int(item["offset"])
-                    length = int(item["length"])
-                    rep = int(item.get("repeat", 1))
-                else:
-                    sid = intern_sel(str(item[0]))
-                    off = int(item[1])
-                    length = int(item[2])
-                    rep = int(item[3]) if len(item) > 3 else 1
-                arr.append(sid)
-                arr.append(off)
-                arr.append(length)
-                arr.append(rep)
-                n_runs += 1
-                if selectors[sid].startswith(NON_SECTION_PREFIXES):
-                    continue
-                if prev_sid is not None and sid != prev_sid:
-                    edge_counts[(prev_sid, sid)] += 1
-                prev_sid = sid
-            arr.tofile(handle)
-            win_metas.append(
-                {
-                    "frame": int(win["frame"]),
-                    "anchor_us": float(win["anchor_us"]) if win.get("anchor_us") is not None else None,
-                    "byte_offset": byte_offset,
-                    "n_runs": n_runs,
-                }
-            )
-            byte_offset += len(arr) * arr.itemsize
-            del arr
-
-    os.replace(tmp_runs, runs_path)
-    edges_list = [
-        [selectors[a], selectors[b], float(w)] for (a, b), w in edge_counts.items()
-    ]
-    meta_payload = {
-        "schema": COMPACT_TRACE_SCHEMA,
-        "source_size": st.st_size,
-        "source_mtime_ns": st.st_mtime_ns,
-        "workload_id": str(raw["workload_id"]),
-        "evidence_level": str(raw.get("evidence_level", "ordered")),
-        "trace_source": str(raw.get("trace_source", "armv7em_emulator")),
-        "device_validated": bool(raw.get("device_validated", False)),
-        "has_device_observation": bool(raw.get("has_device_observation", False)),
-        "control_flow_matched": bool(raw.get("control_flow_matched", False)),
-        "render_output_matched": bool(raw.get("render_output_matched", False)),
-        "simulator_self_check_only": bool(raw.get("simulator_self_check_only", False)),
-        "unknowns": [str(u) for u in raw.get("unknowns", ())],
-        "selectors": selectors,
-        "windows": win_metas,
-        "edges": edges_list,
-    }
-    lc.write_json_atomic(meta_path, meta_payload)
-    del raw
-    gc.collect()
-
-    return _compact_meta_from_dict(meta_payload, runs_path)
-
-
-def _load_compact_window_runs(meta: CompactTraceMeta, win: CompactWindowMeta) -> array:
-    arr = array("I")
-    if win.n_runs <= 0:
-        return arr
-    with meta.runs_bin_path.open("rb") as handle:
-        handle.seek(win.byte_offset)
-        arr.fromfile(handle, win.n_runs * 4)
-    return arr
-
-
 def _bucket_compact_runs(
     runs_arr: array,
     selectors: Sequence[str],
@@ -1216,7 +1026,7 @@ def build_dependencies(
     *,
     workloads: Sequence[SearchWorkload] = (),
     manifest: Mapping[str, Any] | None = None,
-    compact_meta_by_id: Mapping[str, CompactTraceMeta] | None = None,
+    compact_meta_by_id: Mapping[str, compact.CompactTraceMeta] | None = None,
 ) -> LayoutDependencies:
     """Map sections to consumer workloads and track their shared flash lines."""
     workloads_by_effect: dict[str, set[str]] = defaultdict(set)
@@ -2079,7 +1889,7 @@ def _extract_trace_edges(
     ref_state: ReferenceState,
     workloads: Sequence[SearchWorkload],
     *,
-    compact_meta_by_id: Mapping[str, CompactTraceMeta] | None = None,
+    compact_meta_by_id: Mapping[str, compact.CompactTraceMeta] | None = None,
 ) -> dict[tuple[SectionKey, SectionKey], float]:
     weights: Counter[tuple[SectionKey, SectionKey]] = Counter()
     for wl in workloads:
@@ -2103,7 +1913,7 @@ def _extract_trace_edges(
 
 def _workload_anchor_for_window(
     wl: SearchWorkload,
-    window: lr.FrameTraceWindow | CompactWindowMeta,
+    window: lr.FrameTraceWindow | compact.CompactWindowMeta,
 ) -> float:
     if window.anchor_us is not None:
         return float(window.anchor_us)
@@ -2248,9 +2058,11 @@ def _score_compact_wl_worker(
     return wl_id, win_results, frozenset(conflicts), tot_lc, tot_jd, alternates
 
 
-def _compact_lines(meta: CompactTraceMeta, window: CompactWindowMeta, placement: lm.Placement) -> array:
+def _compact_lines(
+    meta: compact.CompactTraceMeta, window: compact.CompactWindowMeta, placement: lm.Placement,
+) -> array:
     """Expand compact byte runs to physical line numbers for Belady replay."""
-    runs = _load_compact_window_runs(meta, window)
+    runs = compact.load_compact_window_runs(meta, window)
     lines = array("I")
     bases = [
         None if sel.startswith("itcm:") or region_for_address(placement[sel][0]) != "FLASH"
@@ -2321,7 +2133,7 @@ def _verify_window_counts(args) -> int:
     for window, expected in zip(windows, deltas, strict=True):
         if meta is not None:
             state = layout_replay.replay_python(
-                _load_compact_window_runs(meta, window), meta.selectors, placement,
+                compact.load_compact_window_runs(meta, window), meta.selectors, placement,
                 policy=policy, warmup_lines=incoming, compute_locality=False,
             )[0]
         else:
@@ -2344,7 +2156,7 @@ def _baseline_worker(args):
     ref = {s: reference[s] for s in meta.selectors if s in reference}
     inc = {s: incumbent[s] for s in meta.selectors if s in incumbent}
     for win in meta.windows:
-        runs = _load_compact_window_runs(meta, win)
+        runs = compact.load_compact_window_runs(meta, win)
         baseline = layout_replay.replay(runs, meta.selectors, ref, policy=policy, warmup_lines=warmup)
         anchor = baseline if ref == inc and warmup == incoming else layout_replay.replay(
             runs, meta.selectors, inc, policy=policy, warmup_lines=incoming
@@ -2378,7 +2190,7 @@ def _assumption_worker(args):
                     nonlocal runs
                     options = dict(policy=policy, initial_state=state, warmup_lines=warm)
                     if runs is None:
-                        runs = _load_compact_window_runs(meta, win) if meta else win.runs
+                        runs = compact.load_compact_window_runs(meta, win) if meta else win.runs
                     replay = (layout_replay.replay(
                         runs, meta.selectors, pl, compute_locality=False, **options
                     )[0] if meta else lm.full_replay_two_way(runs, pl, **options))
@@ -2399,7 +2211,7 @@ def _assumption_worker(args):
         if model.policy_measured:
             if meta:
                 names = meta.selectors
-                packed = runs if runs is not None else _load_compact_window_runs(meta, win)
+                packed = runs if runs is not None else compact.load_compact_window_runs(meta, win)
             else:
                 indices = {}
                 packed = array("I")
@@ -2433,7 +2245,7 @@ def _assumption_worker(args):
     return result, cached
 
 
-def _compact_raw(wl: SearchWorkload, directory: Path) -> CompactTraceMeta:
+def _compact_raw(wl: SearchWorkload, directory: Path) -> compact.CompactTraceMeta:
     """Provide the same binary run stream for in-memory CLI traces."""
     assert wl.trace is not None
     trace = wl.trace
@@ -2442,12 +2254,12 @@ def _compact_raw(wl: SearchWorkload, directory: Path) -> CompactTraceMeta:
     path = directory / (hashlib.sha256(wl.workload_id.encode()).hexdigest() + ".runs.bin")
     with path.open("wb") as handle:
         for win in trace.windows:
-            windows.append(CompactWindowMeta(win.frame, win.anchor_us, handle.tell(), len(win.runs)))
+            windows.append(compact.CompactWindowMeta(win.frame, win.anchor_us, handle.tell(), len(win.runs)))
             runs = array("I")
             for r in win.runs:
                 runs.extend((selectors.setdefault(r.selector, len(selectors)), r.offset, r.length, r.repeat))
             runs.tofile(handle)
-    return CompactTraceMeta(
+    return compact.CompactTraceMeta(
         wl.workload_id, trace.evidence_level, trace.trace_source, trace.device_validated,
         trace.has_device_observation, trace.control_flow_matched, trace.render_output_matched,
         trace.simulator_self_check_only, trace.unknowns, tuple(selectors), tuple(windows), (), path,
@@ -2632,7 +2444,7 @@ class _SearchBaseline:
 def _prepare_search_baseline(
     ref_state: ReferenceState,
     modeled_wls: Sequence[SearchWorkload],
-    compact_meta_by_id: Mapping[str, CompactTraceMeta],
+    compact_meta_by_id: Mapping[str, compact.CompactTraceMeta],
     anchor_placement: lm.Placement,
     *,
     active_policy: str,
@@ -2664,7 +2476,7 @@ def _prepare_search_baseline(
         incoming = _physical_warmup(wl, anchor_placement, trace_cache_dir)
         warm_selectors = frozenset(run.selector for run in wl.warmup_runs)
         if wl.warmup_path:
-            warm_selectors |= frozenset(_ensure_compact_trace(
+            warm_selectors |= frozenset(compact.ensure_compact_trace(
                 wl.warmup_path, trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
             ).selectors)
         if warm_selectors:
@@ -2886,7 +2698,7 @@ def run_seeded_local_search(
 
     quarantine_set = {str(w) for w in quarantined_workloads}
     quarantine_set.update(calibration.get("quarantined_workloads", ()))
-    compact_meta_by_id: dict[str, CompactTraceMeta] = {}
+    compact_meta_by_id: dict[str, compact.CompactTraceMeta] = {}
     compact_mode = False
     for wl in workloads:
         if wl.trace is None and wl.trace_path is not None and wl.trace_path.is_file():
@@ -2896,7 +2708,7 @@ def run_seeded_local_search(
                 if trace_cache_dir is not None
                 else (wl.trace_path.parent / ".compact_traces")
             )
-            compact_meta_by_id[wl.workload_id] = _ensure_compact_trace(wl.trace_path, cdir)
+            compact_meta_by_id[wl.workload_id] = compact.ensure_compact_trace(wl.trace_path, cdir)
 
     dependencies = build_dependencies(
         ref_state,
@@ -4470,7 +4282,7 @@ def _physical_warmup(
     """Resolve predecessor instructions in the same image as the live trace."""
     if wl.warmup_path is not None:
         cache = trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
-        meta = _ensure_compact_trace(wl.warmup_path, cache)
+        meta = compact.ensure_compact_trace(wl.warmup_path, cache)
         windows = [w for w in meta.windows if w.frame == wl.warmup_frame]
         if (len(windows) != 1 or not lm.trace_device_validated(meta)
                 or meta.unknowns or wl.warmup_runs

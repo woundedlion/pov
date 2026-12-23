@@ -21,6 +21,7 @@ except ImportError:
 
 import layout_replay as br
 import layout_index_bench as bench
+import layout_search as ls
 
 
 class BranchTrace(unittest.TestCase):
@@ -96,7 +97,7 @@ class BranchTrace(unittest.TestCase):
             path = Path(directory) / "trace.json.gz"
             with gzip.open(path, "wt") as f:
                 json.dump({"diagnostic_image_sha256": "a" * 64}, f)
-            work = bench.ls.SearchWorkload(workload_id="test", effect="test", trace_path=path)
+            work = ls.SearchWorkload(workload_id="test", effect="test", trace_path=path)
             with self.assertRaisesRegex(ValueError, "trace image mismatch"):
                 list(bench._branch_windows([work], path.parent, "b" * 64, False))
 

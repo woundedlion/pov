@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_campaign as campaign
+import layout_compact as compact
 import layout_features as features
 import layout_learning as learning
 import layout_peaks as peaks
@@ -144,7 +145,7 @@ class CampaignTests(unittest.TestCase):
                                 sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)
         layouts = [self.before["placement"], self.after["placement"]]
         runs = array("I", [0, 0, 16, 3, 1, 0, 8, 1])
-        with TemporaryDirectory() as folder, patch.object(features.search, "_load_compact_window_runs",
+        with TemporaryDirectory() as folder, patch.object(compact, "load_compact_window_runs",
                                                          return_value=runs):
             cache = features.FeatureCache(Path(folder) / "db", model)
             with patch.object(features, "extract", wraps=features.extract) as calc:
@@ -189,7 +190,7 @@ class CampaignTests(unittest.TestCase):
             first = cache.compare(self.meta, layouts)[100]
             self.assertIn("fetch16_gain_us", first[0])
             self.assertEqual(first[0], first[1])
-            with patch.object(features.search, "_load_compact_window_runs", side_effect=AssertionError):
+            with patch.object(compact, "load_compact_window_runs", side_effect=AssertionError):
                 self.assertEqual(cache.compare(self.meta, layouts)[100], first)
             runs[3] = 7
             path.write_bytes(runs.tobytes())
@@ -211,7 +212,7 @@ class CampaignTests(unittest.TestCase):
             return [(0, 10), (0, 1 if len(starts) <= 4 else 12)]
 
         pool = [dict(moved=self.after["placement"])]
-        with patch.object(portfolio.search, "_load_compact_window_runs", return_value=runs), \
+        with patch.object(compact, "load_compact_window_runs", return_value=runs), \
                 patch.object(portfolio.replay, "fetch_footprint_counts", side_effect=counts):
             portfolio._sample_gains(self.meta, {100, 101}, self.before["placement"], pool, model)
         self.assertEqual(starts, [452, 5452, 10452, 15452] * 2)
@@ -225,7 +226,7 @@ class CampaignTests(unittest.TestCase):
                                       (16384, 8, [0]), (123, 16, [0])):
             runs = array("I", (x for i in range(count) for x in (0, i, 2, 1)))
             with self.subTest(count=count, parts=parts), \
-                    patch.object(portfolio.search, "_load_compact_window_runs", return_value=runs), \
+                    patch.object(compact, "load_compact_window_runs", return_value=runs), \
                     patch.object(portfolio.replay, "fetch_footprint_counts", return_value=[(0, 0), (0, 0)]) as replay:
                 portfolio._sample_gains(self.meta, {100}, self.before["placement"], pool, model, scout_parts=parts)
                 samples = [call.args[0] for call in replay.call_args_list]

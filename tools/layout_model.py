@@ -16,8 +16,9 @@ from layout_records import SHIPPING_ORDERED_SOURCES, refill_cost_bounds
 from teensy_memory import MEMORY_MAP, region_for_address
 
 if TYPE_CHECKING:
+    from layout_compact import CompactTraceMeta
     from layout_records import TraceRecord
-    from layout_search import CompactTraceMeta, SearchWorkload
+    from layout_search import SearchWorkload
 
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
 QUALIFICATION_LIMIT_US = 60_000.0

@@ -9,11 +9,11 @@ import numpy as np
 
 import layout_alignment as alignment
 import layout_coactivity as coactivity
+import layout_compact as compact
 import layout_model as lm
 import layout_peaks as peaks
 import layout_rank as rank
 import layout_replay as replay
-import layout_search as search
 
 
 RING = lm.CACHE_SETS * lm.CACHE_LINE_BYTES
@@ -309,7 +309,7 @@ class TargetGeometry:
         placement = replay._trace_placement(self.selectors, control["placement"])
         self.reference = []
         for window in windows:
-            graph = Geometry(self.selectors, search._load_compact_window_runs(meta, window))
+            graph = Geometry(self.selectors, compact.load_compact_window_runs(meta, window))
             self.reference.append((graph, graph.evaluate(placement), graph.aligned(placement)))
 
     def features(self, candidate, mixed):

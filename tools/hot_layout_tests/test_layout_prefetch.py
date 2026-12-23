@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hot_layout as hl
+import layout_compact as compact
 import layout_moves as moves
 import layout_native as native
 import layout_prefetch as prefetch
@@ -42,7 +43,7 @@ class PrefetchMoves(unittest.TestCase):
         meta = SimpleNamespace(selectors=("a", "veneer:x|call"), windows=[SimpleNamespace(frame=1)])
         runs = array("I", [0, 0, 4, 1, 1, 0, 4, 1])
         placement = {"a": self.base["a"], "veneer:call": self.base["b"]}
-        with patch.object(ls, "_load_compact_window_runs", return_value=runs):
+        with patch.object(compact, "load_compact_window_runs", return_value=runs):
             reads = prefetch.peak_reads(meta, {1}, placement, self.config)
         self.assertGreater(reads.saved({"a": (0x60007fe0, 64)}), 0)
 

@@ -25,6 +25,7 @@ from flash_layout import SHIPPING_BASELINE_RECIPE, _guard_output_path, _load_jso
 import hot_layout as hl
 import layout_audit
 import layout_cache as lc
+import layout_compact as compact
 import layout_coverage as cov
 import layout_calibration
 import layout_model as lm
@@ -1307,11 +1308,11 @@ def _is_valid_ordered_workload(
         return _is_valid_ordered_trace(wl.trace)
     if wl.trace_path is None or not wl.trace_path.is_file():
         return False
-    cmeta = ls._ensure_compact_trace(wl.trace_path, compact_cache_dir)
+    cmeta = compact.ensure_compact_trace(wl.trace_path, compact_cache_dir)
     return _is_valid_ordered_trace(cmeta)
 
 
-def _is_valid_ordered_trace(trace: lr.TraceRecord | ls.CompactTraceMeta | None) -> bool:
+def _is_valid_ordered_trace(trace: lr.TraceRecord | compact.CompactTraceMeta | None) -> bool:
     if trace is None or not trace.windows:
         return False
     is_valid = lm.trace_device_validated(trace)

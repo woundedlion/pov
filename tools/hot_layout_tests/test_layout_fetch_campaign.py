@@ -16,6 +16,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_active as active
 import layout_campaign as campaign
+import layout_compact as compact
 import layout_features as features
 import layout_learning as learning
 import layout_portfolio as portfolio
@@ -71,7 +72,7 @@ class FetchCampaignTests(unittest.TestCase):
         stream.features.return_value = dict(flash_stall_us_saved=42)
         module = SimpleNamespace(__file__=__file__, fetch_window=Mock(return_value=stream))
         with TemporaryDirectory() as folder, patch.dict(sys.modules, layout_fetch=module), \
-                patch.object(features.search, "_load_compact_window_runs", return_value=runs), \
+                patch.object(compact, "load_compact_window_runs", return_value=runs), \
                 patch.object(features, "extract", side_effect=lambda *a: [{}, dict(replay_gain_us=-1)]):
             path = Path(folder) / "features.sqlite"
             with self.assertRaisesRegex(ValueError, "branch"):
@@ -118,7 +119,7 @@ class FetchCampaignTests(unittest.TestCase):
 
         stats = Counter()
         with patch.dict(sys.modules, layout_fetch=SimpleNamespace(fetch_window=window)), \
-                patch.object(portfolio.search, "_load_compact_window_runs", return_value=runs):
+                patch.object(compact, "load_compact_window_runs", return_value=runs):
             portfolio._sample_gains(meta, {10}, base, pool, SimpleNamespace(active_policy="lru"),
                                     adaptive=stats, fetch_program=object())
         self.assertEqual(samples, [4096, 4096, 13653])
@@ -129,7 +130,7 @@ class FetchCampaignTests(unittest.TestCase):
         meta = SimpleNamespace(selectors=["A"], windows=[SimpleNamespace(frame=10)])
         pool = [dict(moved={"A": (offset, 32)}, placement=str(offset), operator="single") for offset in (4, 8)]
         args = SimpleNamespace(scout=2, limit=1, scout_parts=4)
-        with patch.object(portfolio.search, "_load_compact_window_runs", return_value=array("I", [0, 0, 2, 1])), \
+        with patch.object(compact, "load_compact_window_runs", return_value=array("I", [0, 0, 2, 1])), \
                 patch.object(portfolio, "_flash_sample", return_value=[-40, 100]):
             selected, report = portfolio._scout(None, None, None, {"A": (0, 32)}, pool, meta, {10},
                                                 SimpleNamespace(active_policy="lru"), args, set(),

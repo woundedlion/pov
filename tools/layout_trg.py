@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 
 import hot_layout as hl
 import layout_cache as lc
+import layout_compact as compact
 import layout_search as ls
 from teensy_memory import region_for_address
 
@@ -185,13 +186,13 @@ def _episodes(
 
 
 def extract_window(
-    meta: ls.CompactTraceMeta,
-    win: ls.CompactWindowMeta,
+    meta: compact.CompactTraceMeta,
+    win: compact.CompactWindowMeta,
     bases: Sequence[tuple[str | int, int] | None],
     max_episodes_per_window: int,
 ) -> TrgWindow:
     """Extract the most frequent reuses and cycle-normalized clusters across a whole frame."""
-    lines, rows = _episodes(ls._load_compact_window_runs(meta, win), bases)
+    lines, rows = _episodes(compact.load_compact_window_runs(meta, win), bases)
     dropped = 0
     if sum(map(len, rows)) > max_episodes_per_window:
         frequencies = Counter(n for row in rows for n in row.values())
@@ -219,10 +220,10 @@ def extract_window(
                      tuple(tuple(row.items()) for row in rows), clusters, dropped)
 
 
-def repair_window(ref: ls.ReferenceState, meta: ls.CompactTraceMeta,
-                  win: ls.CompactWindowMeta, limit: int) -> TrgWindow:
+def repair_window(ref: ls.ReferenceState, meta: compact.CompactTraceMeta,
+                  win: compact.CompactWindowMeta, limit: int) -> TrgWindow:
     """Sample across the reuse tail when high-frequency episodes missed a peak regression."""
-    lines, rows = _episodes(ls._load_compact_window_runs(meta, win), _bases(ref, meta))
+    lines, rows = _episodes(compact.load_compact_window_runs(meta, win), _bases(ref, meta))
     stride = max(1, (sum(map(len, rows)) + limit - 1) // limit)
     offset = 0
     episodes = []
@@ -233,7 +234,7 @@ def repair_window(ref: ls.ReferenceState, meta: ls.CompactTraceMeta,
     return TrgWindow(meta.workload_id, win.frame, lines, tuple(episodes), {})
 
 
-def _bases(ref: ls.ReferenceState, meta: ls.CompactTraceMeta) -> list[tuple[str | int, int] | None]:
+def _bases(ref: ls.ReferenceState, meta: compact.CompactTraceMeta) -> list[tuple[str | int, int] | None]:
     """Index movable byte offsets and fixed block-physical addresses by compact selector ID."""
     result = []
     for selector in meta.selectors:
@@ -252,14 +253,14 @@ def _bases(ref: ls.ReferenceState, meta: ls.CompactTraceMeta) -> list[tuple[str 
 
 
 def _self_check(
-    ref: ls.ReferenceState, meta: ls.CompactTraceMeta, win: ls.CompactWindowMeta,
+    ref: ls.ReferenceState, meta: compact.CompactTraceMeta, win: compact.CompactWindowMeta,
     window: TrgWindow, seed: Mapping[str, int],
 ) -> None:
     """Compare unpruned reuse counts to physical cold LRU on disjoint pages at the seed colors."""
     bases = _bases(ref, meta)
     if window.unmodeled_reuses:
         window = extract_window(meta, win, bases, 1 << 63)
-    runs = ls._load_compact_window_runs(meta, win)
+    runs = compact.load_compact_window_runs(meta, win)
     placement = {}
     cursor = 0x60200000
     for selector, base in zip(meta.selectors, bases):
@@ -317,7 +318,7 @@ def _load_windows(path: Path) -> list[TrgWindow]:
 
 def build_trg(
     ref_state: ls.ReferenceState,
-    compact_traces: Mapping[str, ls.CompactTraceMeta],
+    compact_traces: Mapping[str, compact.CompactTraceMeta],
     *,
     workers: int,
     max_episodes_per_window: int = 50000,

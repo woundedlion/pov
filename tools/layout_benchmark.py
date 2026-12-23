@@ -28,6 +28,7 @@ import time
 from typing import Any
 
 import layout_cache as lc
+import layout_compact
 import layout_model as lm
 import layout_search as ls
 
@@ -237,7 +238,7 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
                 item[key] = inputs[str(path)] = lc.file_digest(path)
         workloads.append(item)
         if raw.get("trace_path") and raw.get("trace") is None:
-            compact = ls._ensure_compact_trace(Path(raw["trace_path"]), args.output_dir / "compact")
+            compact = layout_compact.ensure_compact_trace(Path(raw["trace_path"]), args.output_dir / "compact")
             numbers = [w.frame for w in compact.windows]
         else:
             trace = raw.get("trace", {})
@@ -245,7 +246,7 @@ def freeze(spec: Record, args: argparse.Namespace, variants: tuple[str, ...]) ->
                 trace = read(Path(trace))
             numbers = [w["frame"] for w in (trace or {}).get("windows", ())]
         if raw.get("warmup_path"):
-            ls._ensure_compact_trace(Path(raw["warmup_path"]), args.output_dir / "compact")
+            layout_compact.ensure_compact_trace(Path(raw["warmup_path"]), args.output_dir / "compact")
         if raw["workload_id"] in frames:
             raise ValueError("duplicate workload in benchmark")
         frames[raw["workload_id"]] = {

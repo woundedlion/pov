@@ -28,9 +28,9 @@ import time
 
 import armv7m_trace as at
 from layout_cache import file_digest, file_version
+import layout_compact as compact
 import layout_qualify as lq
 import layout_records as lr
-import layout_search as ls
 from qualify_phantasm import require
 
 
@@ -83,7 +83,7 @@ def _library(root, *, full):
         if not full:
             continue
         path = root / "traces" / f"{effect}.json.gz"
-        meta, binary = ls.compact_trace_paths(path, root / "compact")
+        meta, binary = compact.compact_trace_paths(path, root / "compact")
         require(path.resolve() == Path(row["trace_path"]).resolve()
                 and path.relative_to(root).as_posix() in files
                 and binary.relative_to(root).as_posix() in files
@@ -250,7 +250,7 @@ def _merge(path, meta, binary, additions):
                 last = None
                 for run in new.runs:
                     raw.extend((ids[run.selector], run.offset, run.length, run.repeat))
-                    if run.selector.startswith(ls.NON_SECTION_PREFIXES):
+                    if run.selector.startswith(compact.NON_SECTION_PREFIXES):
                         continue
                     if last is not None and last != run.selector:
                         edges[last, run.selector] += 1
@@ -275,7 +275,7 @@ def _merge(path, meta, binary, additions):
 def _publish_effect(root, out, row, frames, elf, observations):
     effect = row["effect"]
     source = Path(row["trace_path"])
-    meta_path, binary = ls.compact_trace_paths(source, root / "compact")
+    meta_path, binary = compact.compact_trace_paths(source, root / "compact")
     meta = _read(meta_path)
     anchors = row["live_frames"]
     hashes = _read(root / f"{effect}.device.json")
@@ -303,7 +303,7 @@ def _publish_effect(root, out, row, frames, elf, observations):
     else:
         shutil.copyfile(source, path)
     st = path.stat()
-    new_meta, new_binary = ls.compact_trace_paths(path, out / "compact", source_stat=st)
+    new_meta, new_binary = compact.compact_trace_paths(path, out / "compact", source_stat=st)
     if frames:
         tmp.replace(new_binary)
     else:
@@ -311,7 +311,7 @@ def _publish_effect(root, out, row, frames, elf, observations):
     _write(new_meta, dict(meta, source_size=st.st_size, source_mtime_ns=st.st_mtime_ns))
     observed = out / f"{effect}.device.json"
     _write(observed, hashes)
-    stored = ls._ensure_compact_trace(path, out / "compact")
+    stored = compact.ensure_compact_trace(path, out / "compact")
     certified = sorted(row["certified_frames"] + frames)
     require(stored.device_validated and [w.frame for w in stored.windows] == certified
             and sum(w.n_runs for w in stored.windows) * 16 == new_binary.stat().st_size

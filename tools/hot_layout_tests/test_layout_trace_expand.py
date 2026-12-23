@@ -13,6 +13,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from layout_cache import file_digest
+import layout_compact as compact
+import layout_search as ls
 import layout_trace_expand as expand
 
 
@@ -79,7 +81,7 @@ class PublicationTests(unittest.TestCase):
                 anchor_us=t, phase="live") for f, t in [(2, 10), (4, 30)]))
         with gzip.open(self.trace, "wb") as stream:
             stream.write(expand._encode(original.to_dict()))
-        expand.ls._ensure_compact_trace(self.trace, self.root / "compact")
+        compact.ensure_compact_trace(self.trace, self.root / "compact")
         self.row = dict(effect="Test", workload_id="Test:s0", trace_path=str(self.trace),
                         live_frames={"2": 10, "3": 20, "4": 30, "5": 13},
                         certified_frames=[2, 4], untraced_anchor_peak_us=20)
@@ -111,17 +113,17 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue(loaded.device_validated)
         self.assertEqual([w.anchor_us for w in loaded.windows], [10, 20, 30])
         self.assertEqual([run.selector for run in loaded.windows[1].runs], ["b", "veneer:x", "itcm:y", "c"])
-        meta = expand.ls._ensure_compact_trace(path, self.out / "compact")
-        rebuilt = expand.ls._ensure_compact_trace(path, self.out / "fresh")
+        meta = compact.ensure_compact_trace(path, self.out / "compact")
+        rebuilt = compact.ensure_compact_trace(path, self.out / "fresh")
         self.assertEqual(meta.selectors, rebuilt.selectors)
         self.assertEqual(meta.windows, rebuilt.windows)
         self.assertCountEqual(meta.edges, rebuilt.edges)
         self.assertEqual(dict(((a, b), n) for a, b, n in meta.edges), {("a", "b"): 2, ("b", "c"): 1})
-        ref = expand.ls.build_reference_zones(
+        ref = ls.build_reference_zones(
             {"hot": ["a", "b", "c"], "warm": [], "cold": []},
             dict.fromkeys("abc", 32), dict.fromkeys("abc", 32),
         )
-        inline = expand.ls._extract_trace_edges(ref, [expand.ls.SearchWorkload("Test:s0", "Test", trace=loaded)])
+        inline = ls._extract_trace_edges(ref, [ls.SearchWorkload("Test:s0", "Test", trace=loaded)])
         self.assertEqual(inline, {
             (ref.key_by_selector[a], ref.key_by_selector[b]): n for a, b, n in meta.edges
         })

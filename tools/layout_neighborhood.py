@@ -10,6 +10,7 @@ import math
 import random
 
 import hot_layout as hl
+import layout_compact as compact
 import layout_feedback
 import layout_model as lm
 import layout_native
@@ -72,7 +73,7 @@ class _WindowReplay:
                 self.windows.clear()
                 return
             anchor = anchors[wl.workload_id, win.frame]
-            arr = ls._load_compact_window_runs(meta, win)
+            arr = compact.load_compact_window_runs(meta, win)
             if win.frame not in alternates:
                 alternates[win.frame] = _counts(arr, self.names, [anchor.placement], policy, ())[0][1]
             self.windows.append((arr, win.frame, ls._workload_anchor_for_window(wl, win), (
@@ -224,7 +225,7 @@ def propose(
         active = set(meta.selectors) | {run.selector for run in wl.warmup_runs}
         if wl.warmup_path:
             cache = trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
-            active.update(ls._ensure_compact_trace(wl.warmup_path, cache).selectors)
+            active.update(compact.ensure_compact_trace(wl.warmup_path, cache).selectors)
         names[wid] = sorted(active)
         for name in active:
             users[name].add(wid)
@@ -453,7 +454,7 @@ def _private_scores(wl, meta, layouts, model, workers, measured_frames=None):
 
     with ThreadPoolExecutor(max_workers=min(workers, len(scenarios))) as pool:
         for window, anchor in zip(meta.windows, anchors, strict=True):
-            runs = ls._load_compact_window_runs(meta, window)
+            runs = compact.load_compact_window_runs(meta, window)
             for j, values in enumerate(pool.map(predict, scenarios)):
                 for i, value in enumerate(values):
                     peaks[j][i] = max(peaks[j][i], value)
@@ -514,7 +515,7 @@ def private_evidence(workloads, cache):
     for other in workloads:
         if other.trace_path is None:
             raise ValueError(f"{other.workload_id}: missing trace file")
-        meta = ls._ensure_compact_trace(other.trace_path, cache)
+        meta = compact.ensure_compact_trace(other.trace_path, cache)
         if not meta.windows or lm.classify_trace_evidence(
                 meta.evidence_level, trace_source=meta.trace_source,
                 validated=lm.trace_device_validated(meta)) != "ordered":
@@ -525,7 +526,7 @@ def private_evidence(workloads, cache):
         names = set(meta.selectors)
         names.update(run.selector for run in other.warmup_runs)
         if other.warmup_path:
-            names.update(ls._ensure_compact_trace(other.warmup_path, cache).selectors)
+            names.update(compact.ensure_compact_trace(other.warmup_path, cache).selectors)
         for name in names:
             users[name].add(other.effect)
     return metas, users

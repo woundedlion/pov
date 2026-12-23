@@ -22,6 +22,7 @@ import armv7m_trace as at  # noqa: E402
 import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
+import layout_compact as compact  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_relink  # noqa: E402
@@ -1186,10 +1187,10 @@ class FlashLayoutCliTests(unittest.TestCase):
 
     def test_compact_trace_replay_matches_reference(self) -> None:
         trace, trace_file, cache_dir = self._compact_trace_fixture()
-        cmeta = ls._ensure_compact_trace(trace_file, cache_dir)
+        cmeta = compact.ensure_compact_trace(trace_file, cache_dir)
         self.assertEqual(cmeta.workload_id, "w_fork")
         self.assertEqual(len(cmeta.windows), 1)
-        runs_arr = ls._load_compact_window_runs(cmeta, cmeta.windows[0])
+        runs_arr = compact.load_compact_window_runs(cmeta, cmeta.windows[0])
 
         pl_ref = {
             "s1": (0x60010000, 32),

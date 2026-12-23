@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_compact as compact
 import layout_portfolio as portfolio
 
 
@@ -40,7 +41,7 @@ class AdaptiveScoutTests(unittest.TestCase):
                                        self.base | self.pool[4]["moved"]])
             return [(0, 40), (0, 60), (0, 20)]
 
-        with patch.object(portfolio.search, "_load_compact_window_runs", return_value=runs(40960)), \
+        with patch.object(compact, "load_compact_window_runs", return_value=runs(40960)), \
                 patch.object(portfolio.replay, "fetch_footprint_counts", side_effect=replay):
             portfolio._sample_gains(self.meta, {10}, self.base, self.pool, self.model,
                                     scout_parts=2, adaptive=stats)
@@ -54,7 +55,7 @@ class AdaptiveScoutTests(unittest.TestCase):
         for count, n, lengths in ((123, 5, [123]), (40959, 5, [8192, 8192]), (65536, 3, [8192, 8192])):
             stats = Counter()
             with self.subTest(count=count, n=n), \
-                    patch.object(portfolio.search, "_load_compact_window_runs", return_value=runs(count)), \
+                    patch.object(compact, "load_compact_window_runs", return_value=runs(count)), \
                     patch.object(portfolio.replay, "fetch_footprint_counts", return_value=[(0, 1)] * (n + 1)) as replay:
                 portfolio._sample_gains(self.meta, {10}, self.base, self.pool[:n], self.model,
                                         scout_parts=2, adaptive=stats)
@@ -69,7 +70,7 @@ class AdaptiveScoutTests(unittest.TestCase):
             spent.append(len(sample) // 4 * len(layouts))
             return [(0, 20 - sum(layout[k] != self.base[k] for k in layout)) for layout in layouts]
 
-        with patch.object(portfolio.search, "_load_compact_window_runs", return_value=runs(60000)), \
+        with patch.object(compact, "load_compact_window_runs", return_value=runs(60000)), \
                 patch.object(portfolio.replay, "fetch_footprint_counts", side_effect=replay), \
                 patch.object(portfolio.moves, "compose", return_value={"recipe": {}}) as compose:
             chosen, info = portfolio._scout(None, None, None, self.base, self.pool[:4], self.meta,

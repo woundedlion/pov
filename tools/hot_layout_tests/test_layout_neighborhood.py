@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_compact as compact
 import layout_neighborhood as ln
 import layout_replay
 import layout_search as ls
@@ -40,7 +41,7 @@ class ExactNeighborhoodTests(unittest.TestCase):
         runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1, 2, 0, 2, 1] * count)
         path = self.path / wid
         path.write_bytes(runs.tobytes())
-        window = ls.CompactWindowMeta(100, peak, 0, len(runs) // 4)
+        window = compact.CompactWindowMeta(100, peak, 0, len(runs) // 4)
         self.traces[wid] = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
         self.workloads[wid] = ls.SearchWorkload(wid, wid, untraced_anchor_peak_us=peak - 1)
         self.anchors[wid, 100] = layout_replay.replay(
@@ -122,7 +123,7 @@ class ExactNeighborhoodTests(unittest.TestCase):
 
     def test_overtaking_contender_is_a_risk_but_ties_stay_targets(self):
         self.workload("A", 0, 10, 59000)
-        self.traces["A"].windows.append(ls.CompactWindowMeta(101, 58999, 0, 1))
+        self.traces["A"].windows.append(compact.CompactWindowMeta(101, 58999, 0, 1))
         self.anchors["A", 101] = layout_replay.replay(
             array("I", [0, 0, 2, 1]), self.traces["A"].selectors, self.placement, policy="round_robin"
         )[0]
@@ -133,7 +134,7 @@ class ExactNeighborhoodTests(unittest.TestCase):
         move = "a", 256
         self.assertEqual(workload.score(self.placement, [move])[move], (58973, 58999))
         self.assertEqual(self.proposals()[0]["colors"], {"a": 256})
-        self.traces["A"].windows[1] = ls.CompactWindowMeta(101, 59000, 0, 1)
+        self.traces["A"].windows[1] = compact.CompactWindowMeta(101, 59000, 0, 1)
         self.assertEqual(self.proposals(), [])
 
     def test_shared_focus_repairs_overruns_before_maximizing_target_gain(self):
@@ -144,13 +145,13 @@ class ExactNeighborhoodTests(unittest.TestCase):
     def test_repair_uses_a_conflicting_contender_without_target_pressure(self):
         self.workload("A", 0, 10, 59000)
         meta = self.traces["A"]
-        runs = ls._load_compact_window_runs(meta, meta.windows[0])
-        meta.windows[:] = [ls.CompactWindowMeta(100, 59000, 0, 1),
-                           ls.CompactWindowMeta(101, 58999, 0, len(runs) // 4)]
+        runs = compact.load_compact_window_runs(meta, meta.windows[0])
+        meta.windows[:] = [compact.CompactWindowMeta(100, 59000, 0, 1),
+                           compact.CompactWindowMeta(101, 58999, 0, len(runs) // 4)]
         anchor = {**self.placement, "a": (0x60012000, 32)}
         for win in meta.windows:
             self.anchors["A", win.frame] = layout_replay.replay(
-                ls._load_compact_window_runs(meta, win), meta.selectors, anchor, policy="round_robin",
+                compact.load_compact_window_runs(meta, win), meta.selectors, anchor, policy="round_robin",
             )[0]
         self.assertEqual(self.proposals(), [])
         self.limits["A"] = 59005

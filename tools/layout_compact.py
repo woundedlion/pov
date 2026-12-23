@@ -1,0 +1,208 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""On-disk compact trace metadata and binary window runs."""
+
+from __future__ import annotations
+
+from array import array
+from collections import Counter
+from collections.abc import Mapping
+from dataclasses import dataclass
+import gc
+import hashlib
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import armv7m_trace as at
+import layout_cache as lc
+
+COMPACT_TRACE_SCHEMA = 3
+NON_SECTION_PREFIXES = ("veneer:", "itcm:")
+
+
+@dataclass(frozen=True)
+class CompactWindowMeta:
+    """On-disk byte-offset index for one frame window in a compact binary trace."""
+
+    frame: int
+    anchor_us: float | None
+    byte_offset: int
+    n_runs: int
+
+
+@dataclass(frozen=True)
+class CompactTraceMeta:
+    """Lightweight metadata for a workload trace stored as a compact binary array on disk."""
+
+    workload_id: str
+    evidence_level: str
+    trace_source: str
+    device_validated: bool
+    has_device_observation: bool
+    control_flow_matched: bool
+    render_output_matched: bool
+    simulator_self_check_only: bool
+    unknowns: tuple[str, ...]
+    selectors: tuple[str, ...]
+    windows: tuple[CompactWindowMeta, ...]
+    edges: tuple[tuple[str, str, float], ...]
+    runs_bin_path: Path
+
+
+def compact_trace_paths(
+    trace_path: Path, cache_dir: Path, *, source_stat: os.stat_result | None = None
+) -> tuple[Path, Path]:
+    """Return metadata and binary paths for this version of a source trace."""
+    st = source_stat if source_stat is not None else trace_path.stat()
+    key_str = f"{trace_path.resolve()}|{st.st_size}|{st.st_mtime_ns}"
+    digest = hashlib.sha256(key_str.encode("utf-8")).hexdigest()[:16]
+    stem = f"{trace_path.name.split('.')[0]}_{digest}"
+    return cache_dir / f"{stem}.meta.json", cache_dir / f"{stem}.runs.bin"
+
+
+def _compact_meta_from_dict(meta: Mapping[str, Any], runs_path: Path) -> CompactTraceMeta:
+    return CompactTraceMeta(
+        workload_id=str(meta["workload_id"]),
+        evidence_level=str(meta["evidence_level"]),
+        trace_source=str(meta["trace_source"]),
+        device_validated=bool(meta["device_validated"]),
+        has_device_observation=bool(meta["has_device_observation"]),
+        control_flow_matched=bool(meta["control_flow_matched"]),
+        render_output_matched=bool(meta["render_output_matched"]),
+        simulator_self_check_only=bool(meta["simulator_self_check_only"]),
+        unknowns=tuple(str(u) for u in meta.get("unknowns", ())),
+        selectors=tuple(str(s) for s in meta.get("selectors", ())),
+        windows=tuple(
+            CompactWindowMeta(
+                frame=int(w["frame"]),
+                anchor_us=float(w["anchor_us"]) if w.get("anchor_us") is not None else None,
+                byte_offset=int(w["byte_offset"]),
+                n_runs=int(w["n_runs"]),
+            )
+            for w in meta.get("windows", ())
+        ),
+        edges=tuple(
+            (str(e[0]), str(e[1]), float(e[2])) for e in meta.get("edges", ())
+        ),
+        runs_bin_path=runs_path,
+    )
+
+
+def ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
+    """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`."""
+    st = trace_path.stat()
+    meta_path, runs_path = compact_trace_paths(trace_path, cache_dir, source_stat=st)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    if meta_path.is_file() and runs_path.is_file():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if (
+            meta.get("schema") == COMPACT_TRACE_SCHEMA
+            and meta.get("source_size") == st.st_size
+            and meta.get("source_mtime_ns") == st.st_mtime_ns
+        ):
+            return _compact_meta_from_dict(meta, runs_path)
+
+    raw = at.read_trace_json(trace_path)
+    sel_to_id: dict[str, int] = {}
+    selectors: list[str] = []
+
+    def intern_sel(sel: str) -> int:
+        idx = sel_to_id.get(sel)
+        if idx is None:
+            idx = len(selectors)
+            sel_to_id[sel] = idx
+            selectors.append(sel)
+        return idx
+
+    for span in raw.get("spans", ()):
+        if isinstance(span, Mapping) and span.get("selector"):
+            intern_sel(str(span["selector"]))
+    for spath in raw.get("sampled_paths", ()):
+        if isinstance(spath, Mapping):
+            for span in spath.get("spans", ()):
+                if isinstance(span, Mapping) and span.get("selector"):
+                    intern_sel(str(span["selector"]))
+
+    edge_counts: Counter[tuple[int, int]] = Counter()
+    win_metas: list[dict[str, Any]] = []
+    tmp_runs = runs_path.with_name(f".{runs_path.name}.tmp-{os.getpid()}")
+    byte_offset = 0
+
+    with tmp_runs.open("wb") as handle:
+        for win in raw.get("windows", ()):
+            raw_runs = win.get("runs", ())
+            arr = array("I")
+            prev_sid: int | None = None
+            n_runs = 0
+            for item in raw_runs:
+                if isinstance(item, Mapping):
+                    sid = intern_sel(str(item["selector"]))
+                    off = int(item["offset"])
+                    length = int(item["length"])
+                    rep = int(item.get("repeat", 1))
+                else:
+                    sid = intern_sel(str(item[0]))
+                    off = int(item[1])
+                    length = int(item[2])
+                    rep = int(item[3]) if len(item) > 3 else 1
+                arr.append(sid)
+                arr.append(off)
+                arr.append(length)
+                arr.append(rep)
+                n_runs += 1
+                if selectors[sid].startswith(NON_SECTION_PREFIXES):
+                    continue
+                if prev_sid is not None and sid != prev_sid:
+                    edge_counts[(prev_sid, sid)] += 1
+                prev_sid = sid
+            arr.tofile(handle)
+            win_metas.append(
+                {
+                    "frame": int(win["frame"]),
+                    "anchor_us": float(win["anchor_us"]) if win.get("anchor_us") is not None else None,
+                    "byte_offset": byte_offset,
+                    "n_runs": n_runs,
+                }
+            )
+            byte_offset += len(arr) * arr.itemsize
+            del arr
+
+    os.replace(tmp_runs, runs_path)
+    edges_list = [
+        [selectors[a], selectors[b], float(w)] for (a, b), w in edge_counts.items()
+    ]
+    meta_payload = {
+        "schema": COMPACT_TRACE_SCHEMA,
+        "source_size": st.st_size,
+        "source_mtime_ns": st.st_mtime_ns,
+        "workload_id": str(raw["workload_id"]),
+        "evidence_level": str(raw.get("evidence_level", "ordered")),
+        "trace_source": str(raw.get("trace_source", "armv7em_emulator")),
+        "device_validated": bool(raw.get("device_validated", False)),
+        "has_device_observation": bool(raw.get("has_device_observation", False)),
+        "control_flow_matched": bool(raw.get("control_flow_matched", False)),
+        "render_output_matched": bool(raw.get("render_output_matched", False)),
+        "simulator_self_check_only": bool(raw.get("simulator_self_check_only", False)),
+        "unknowns": [str(u) for u in raw.get("unknowns", ())],
+        "selectors": selectors,
+        "windows": win_metas,
+        "edges": edges_list,
+    }
+    lc.write_json_atomic(meta_path, meta_payload)
+    del raw
+    gc.collect()
+
+    return _compact_meta_from_dict(meta_payload, runs_path)
+
+
+def load_compact_window_runs(meta: CompactTraceMeta, win: CompactWindowMeta) -> array:
+    arr = array("I")
+    if win.n_runs <= 0:
+        return arr
+    with meta.runs_bin_path.open("rb") as handle:
+        handle.seek(win.byte_offset)
+        arr.fromfile(handle, win.n_runs * 4)
+    return arr

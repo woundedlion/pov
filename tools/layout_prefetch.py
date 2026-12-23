@@ -6,8 +6,8 @@ from collections import Counter, defaultdict
 import heapq
 
 import hot_layout as hl
+import layout_compact as compact
 import layout_replay as replay
-import layout_search as search
 
 
 def miss_edges(runs, selectors, placement, config):
@@ -86,6 +86,6 @@ def peak_reads(meta, targets, placement, config):
     edges = Counter()
     for window in meta.windows:
         if window.frame in targets:
-            runs = search._load_compact_window_runs(meta, window)
+            runs = compact.load_compact_window_runs(meta, window)
             edges.update(miss_edges(runs, meta.selectors, placement, config))
     return ForwardReads(placement, edges, config)

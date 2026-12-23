@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_compact as compact
 import layout_measured as measured
 import layout_neighborhood as neighborhood
 from layout_records import ModelRecord
@@ -60,7 +61,7 @@ class MeasuredTests(unittest.TestCase):
         def score(frames):
             return neighborhood._private_scores(wl, meta, [{}, {}], model, 1, frames)
 
-        with patch.object(measured.ls, "_load_compact_window_runs", side_effect=lambda m, w: w.frame), \
+        with patch.object(compact, "load_compact_window_runs", side_effect=lambda m, w: w.frame), \
                 patch.object(neighborhood.layout_replay, "fetch_footprint_counts", side_effect=counts):
             control, candidate = score(timings)
             self.assertEqual(control, ([0, 0, 0], 58700))

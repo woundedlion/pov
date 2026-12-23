@@ -12,6 +12,7 @@ from typing import Any
 
 import hot_layout as hl
 import layout_audit
+import layout_compact
 import layout_model as lm
 import layout_qualify as lq
 import layout_records as lr
@@ -222,7 +223,7 @@ def verify_relinked_finalist(
         if wl.trace is None:
             if wl.trace_path is not None and wl.trace_path.is_file():
                 cdir = trace_cache_dir or wl.trace_path.parent / ".compact_traces"
-                meta = ls._ensure_compact_trace(wl.trace_path, cdir)
+                meta = layout_compact.ensure_compact_trace(wl.trace_path, cdir)
                 compact[wl.workload_id] = meta
                 for sel in meta.selectors:
                     if sel.startswith("itcm:"):
@@ -350,7 +351,7 @@ def verify_relinked_finalist(
             )
         for win in (cmeta or wl.trace).windows:
             if cmeta:
-                runs = ls._load_compact_window_runs(cmeta, win)
+                runs = layout_compact.load_compact_window_runs(cmeta, win)
                 r_st, f_st = (
                     layout_replay.replay(runs, cmeta.selectors, pl, compute_locality=False,
                                          policy=active_policy, warmup_lines=warmup)[0]
