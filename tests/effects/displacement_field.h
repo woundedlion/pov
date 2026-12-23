@@ -257,25 +257,35 @@ struct DisplacementFieldWhiteBox {
     for (size_t i = 0; i < N; ++i) {
       const auto &ball = balls[i];
       effect.ball_cache.params[i] = &ball;
-      effect.ball_cache.local[i] = static_cast<int>(i);
       effect.ball_cache.cache_frame(static_cast<int>(i), basis, ball.center,
                                     ball.field_bound(), ball.radius);
     }
+    float band = 0.0f;
+    float feature = 0.0f;
+    const int selected = effect.ball_cache.select_ring(theta, N, band, feature);
+    HS_EXPECT_EQ(selected, static_cast<int>(N));
+    HS_EXPECT_GT(band, 0.0f);
+    HS_EXPECT_GT(feature, 0.0f);
     std::array<float, W> shifts{};
     const float STEP = math::TWO_PI_F / W;
     effect.knot_baker.bake_balls(
         effect.ball_cache, effect.noise_field, basis,
         {cosf(theta), sinf(theta), cosf(STEP), sinf(STEP)}, theta, W,
-        effect.CHUNK_MASK, N, shifts.data());
+        effect.CHUNK_MASK, selected, shifts.data());
     int displaced = 0;
     for (int x = 0; x < W; ++x) {
       const float expected =
-          effect.ball_cache.field(effect.knot_baker.knot_pos[x], N, theta) +
+          effect.ball_cache.field(effect.knot_baker.knot_pos[x], selected,
+                                  theta) +
           effect.noise_field.field(effect.knot_baker.knot_pos[x]);
       HS_EXPECT_NEAR(shifts[x], expected, 1e-6f);
       displaced += std::abs(expected) > 1e-5f;
     }
     HS_EXPECT_GT(displaced, 0);
+
+    HS_EXPECT_EQ(effect.ball_cache.select_ring(theta, 0, band, feature), 0);
+    HS_EXPECT_EQ(band, 0.0f);
+    HS_EXPECT_EQ(feature, 0.0f);
   }
 
   template <int W, int H>

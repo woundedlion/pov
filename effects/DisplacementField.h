@@ -629,10 +629,10 @@ private:
       float radius = 2.0f / (n_rings + 1) * (i + 1);
       float theta = radius * (math::PI_F / 2.0f);
 
-      int n_local = 0;
-      float band = 0.0f;
-      float ball_feature = 0.0f;
-      n_local = ball_cache.select_ring(theta, n_balls, band, ball_feature);
+      float band;
+      float ball_feature;
+      const int n_local =
+          ball_cache.select_ring(theta, n_balls, band, ball_feature);
 
       if (try_cull && !Plot::cap_may_touch_clip<H>(clip(), basis.v,
                                                    theta + band + noise_bound +
@@ -1133,6 +1133,8 @@ private:
      */
     HS_HOT_INLINE int select_ring(float theta, int n_balls, float &band,
                                   float &feature) {
+      band = 0.0f;
+      feature = 0.0f;
       int n_local = 0;
       for (int b = 0; b < n_balls; ++b) {
         if (std::fabs(theta - colat[b]) < reach[b] + BALL_TOUCH_EPS) {
