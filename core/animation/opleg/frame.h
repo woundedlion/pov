@@ -38,7 +38,6 @@ inline HS_FLASH_MEMBER void OpLeg::draw_frame(Canvas &canvas) {
 
   PolyMesh swept;
   const size_t a_before = scratch_arena_a.get_offset();
-  const size_t b_before = scratch_arena_b.get_offset();
   {
     HS_PROFILE(hk_conway_sweep);
     swept_at(tr, frame, swept);
@@ -50,8 +49,7 @@ inline HS_FLASH_MEMBER void OpLeg::draw_frame(Canvas &canvas) {
   math::Vector *drawn = nullptr;
   if (moved && !per_vertex && swept.vertices.size() == tr.drawn_vertices &&
       previous_fits(swept.vertices.size(),
-                    scratch_arena_a.get_offset() - a_before,
-                    scratch_arena_b.get_offset() - b_before)) {
+                    scratch_arena_a.get_offset() - a_before)) {
     HS_PROFILE(hk_conway_previous);
     drawn = scratch_arena_a.allocate_n<math::Vector>(tr.drawn_vertices);
     ScratchScope prior_a(scratch_arena_a);
@@ -74,15 +72,12 @@ inline HS_FLASH_MEMBER void OpLeg::draw_frame(Canvas &canvas) {
                 .current_frame = frame});
 }
 
-inline HS_FLASH_MEMBER bool
-OpLeg::previous_fits(size_t vertices, size_t sweep_a, size_t sweep_b) {
+inline HS_FLASH_MEMBER bool OpLeg::previous_fits(size_t vertices,
+                                                 size_t sweep_a) {
   const size_t need_a =
       vertices * sizeof(math::Vector) + 2 * sweep_a + PREVIOUS_SLACK;
-  const size_t need_b = sweep_b + PREVIOUS_SLACK;
   return scratch_arena_a.get_capacity() - scratch_arena_a.get_offset() >=
-             need_a &&
-         scratch_arena_b.get_capacity() - scratch_arena_b.get_offset() >=
-             need_b;
+         need_a;
 }
 
 inline HS_FLASH_MEMBER void OpLeg::arrival_mesh(const Landing &landing,

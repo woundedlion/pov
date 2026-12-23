@@ -535,22 +535,19 @@ private:
 
   inline HS_FLASH_MEMBER void draw_frame(Canvas &canvas);
 
-  /// Bytes an arena keeps free beyond a sweep's own share for alignment.
+  /// Alignment slack in scratch_arena_a for the previous frame.
   static constexpr size_t PREVIOUS_SLACK = 256;
 
   /**
-   * @brief Whether the scratch arenas hold the frame drawn last beside this
-   *        frame's sweep.
+   * @brief Checks the space for the previous frame in scratch_arena_a.
    * @param vertices Swept vertex count.
-   * @param sweep_a scratch_arena_a bytes this frame's sweep holds.
-   * @param sweep_b scratch_arena_b bytes this frame's sweep holds.
-   * @return True when scratch_arena_a has room for the previous vertices, a
-   * second sweep and the compiled mesh, which a sweep's share bounds, and
-   * scratch_arena_b for a second sweep's scratch; a leg whose frames do not
-   * fit draws without its previous vertices.
+   * @param sweep_a Bytes held in scratch_arena_a by the current sweep.
+   * @return True if the previous vertices, a second sweep and the compiled
+   * mesh fit alongside the current sweep.
+   * @details The second sweep reuses the space released in scratch_arena_b.
    */
-  inline HS_FLASH_MEMBER static bool
-  previous_fits(size_t vertices, size_t sweep_a, size_t sweep_b);
+  inline HS_FLASH_MEMBER static bool previous_fits(size_t vertices,
+                                                   size_t sweep_a);
 
   /**
    * @brief One vertex of a per-vertex leg's swept mesh at a fractional leg
