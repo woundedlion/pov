@@ -631,7 +631,7 @@ try {
     Record-Code $record 'remote' $remoteCode
     Save-WorkerLog $record
     if ($remoteCode) { $failureCode = $remoteCode }
-    if ($result.artifact) { [void](Stage-Engine $record $result) }
+    $zipUnavailable = $result.artifact -and !(Stage-Engine $record $result)
     $localError = $null
     if ($localJob) {
         try { Complete-LocalChecks $localJob $record }
@@ -639,6 +639,7 @@ try {
     }
     if ($remoteCode) { throw ("BABUINO failed (exit $remoteCode). See $runDirectory. " + $localError).TrimEnd() }
     if ($localError) { throw $localError }
+    if ($zipUnavailable) { throw "Worker ZIP is unavailable for $($record.workerRunId)." }
     if ($Action -in @('install', 'check')) { Install-Result $record $pointer $result }
     $record.state = 'passed'
     $record.finishedAt = [DateTime]::UtcNow.ToString('o')

@@ -17,7 +17,7 @@ from git_test_env import require_tool
 CONTROLLER = Path(__file__).resolve().parents[1] / "remote_build.ps1"
 
 HARNESS = """
-param([string] $Controller, [string] $Bundle, [switch] $Status)
+param([string] $Controller, [string] $Bundle, [switch] $Status, [switch] $Build)
 $ErrorActionPreference = 'Stop'
 $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile(
@@ -30,13 +30,24 @@ foreach ($statement in $ast.EndBlock.Statements) {
         . ([scriptblock]::Create($statement.Extent.Text))
     }
 }
-if ($Status) {
-    $Action = 'status'
+if ($Status -or $Build) {
+    $Action = if ($Build) { 'build' } else { 'status' }
     $failureCode = 1
     $state = $Bundle
     function Get-Tree { return @{} }
-    function Get-Pair { return @{slot = 'gram-0123456789abcdef0123'} }
+    function Get-Pair { return @{slot = 'gram-0123456789abcdef0123'; daydream = @{root = $state}} }
     function Invoke-Logged { throw 'Unexpected external command' }
+    if ($Build) {
+        function Read-CleanCommit { return 'b' * 40 }
+        function Send-Commit {}
+        function Confirm-Inputs {}
+        function Start-Job { return @{State = 'Completed'} }
+        function Remove-Job {}
+        function Read-JobOutput($Job, $Record) { Record-Code $Record 'ssh' 0 }
+        function Read-Result {
+            return @{stage = 'passed'; exit_code = 0; artifact = 'engine.zip'; sha256 = 'a' * 64}
+        }
+    }
     function Get-SftpFile($Record, $Path, [switch] $Quiet) {
         $source = Join-Path $state $Path
         if (!(Test-Path -LiteralPath $source)) { return $false }
@@ -82,6 +93,16 @@ class RemoteBuildTests(unittest.TestCase):
     def test_controller_parses(self):
         result = self.run_harness()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_build_fails_when_worker_zip_is_unavailable(self):
+        result = self.run_harness(self.root, "-Build")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Worker ZIP is unavailable", result.stderr)
+        slot = self.root / "slots" / "gram-0123456789abcdef0123"
+        run_id = (slot / "latest").read_text(encoding="utf-8")
+        record = json.loads((slot / run_id / "request.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["state"], "failed")
+        self.assertIn(f"Worker ZIP is unavailable for {run_id}", record["error"])
 
     def test_status_retries_failed_zip_verification_before_passing_build(self):
         slot = "gram-0123456789abcdef0123"
