@@ -228,7 +228,9 @@ HS_HOT_INLINE inline int8_t encode_sphere_lut_sample(float value) {
 }
 
 /** @brief Bakes a typed source into signed-byte cube storage.
- * @tparam Source Sphere pattern source policy.
+ * @tparam Source Sphere pattern source policy. May provide `configured_single`,
+ *        `shift_coordinate` and `sample_coordinate` together. Each output axis
+ *        of `shift_coordinate` must depend only on the corresponding input axis.
  * @param output Destination storage.
  * @param prepared Immutable prepared source inputs. */
 template <class Source>

@@ -2894,7 +2894,7 @@
   "document_id": "elemental-circle",
   "effect_id": "elemental-circle",
   "effect_metadata": {
-    "description": "A circular reveal between the four Elemental presets.",
+    "description": "Waves warp a field of spherical noise beneath layered hue, lightness and opacity modulation.",
     "display_name": "Elemental"
   },
   "preset_bank": {

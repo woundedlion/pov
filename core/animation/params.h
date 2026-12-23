@@ -1030,9 +1030,9 @@ class Ripple : public AnimationBase<Ripple> {
 public:
   /**
    * @brief Constructs a Ripple animation.
-   * @param params Reference to the params struct to animate. `params.amplitude`
-   *        is captured here as the ripple's peak and then reset to 0; set it
-   *        before constructing, as later writes are ignored.
+   * @param params Ripple parameters to animate. The initial `params.amplitude`
+   *        scales the attack/decay envelope. Construction resets it to zero
+   *        and subsequent steps overwrite it.
    * @param center Direction the ripple radiates from; normalized here. A zero
    *        center traps.
    * @param speed How fast the waves travel.
@@ -1093,7 +1093,7 @@ public:
 private:
   std::reference_wrapper<RippleParams> params; /**< Ripple params to animate. */
   float speed;          /**< Wave travel speed (phase increment per frame). */
-  float peak_amplitude; /**< Peak wave height captured at construction. */
+  float peak_amplitude; /**< Attack/decay envelope scale. */
 };
 
 /**

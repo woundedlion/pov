@@ -5,15 +5,11 @@
 #pragma once
 
 /** @file
- * @brief Parameter schema test cases and fixtures. */
+ * @brief Parameter layout hash and schema pins. */
 
 #include "tests/composed_effect/context.h"
 
 namespace hs_test::composed_effect_tests {
-
-// ============================================================================
-// Parameter layout hash and schema pins
-// ============================================================================
 
 /** @brief
  * FNV-1a accumulator over parameter family and member layout metadata.

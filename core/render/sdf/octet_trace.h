@@ -241,12 +241,12 @@ trace_3d(const math::Vector &direction, const Raycast::PreparedCamera &camera,
   return covered.composite<true, Sample>(appearance, limits);
 }
 
-/** @brief A coordinate pair and its complementary free coordinates. */
+/** @brief Strut and transverse axes of an octet line class. */
 struct OctetPair4 {
-  uint8_t i; ///< First constrained coordinate.
-  uint8_t j; ///< Second constrained coordinate.
-  uint8_t k; ///< First free coordinate.
-  uint8_t l; ///< Second free coordinate.
+  uint8_t i; ///< First strut axis.
+  uint8_t j; ///< Second strut axis.
+  uint8_t k; ///< First transverse axis.
+  uint8_t l; ///< Second transverse axis.
 };
 
 /** @brief Ranks ambient coordinate magnitudes with stable index ties.
@@ -334,7 +334,7 @@ struct OctetWalk4 {
 
 /** @brief Evaluates the exact owned-class distance of a surviving crossing.
  * @param state Canonical walk constants.
- * @param sign Constrained coordinate sign.
+ * @param sign Sign s in the strut direction e_i + s e_j.
  * @param pairs Owned line classes.
  * @param bounds Integer distance bounds.
  * @param threshold Support threshold in fixed-point units.
@@ -401,7 +401,7 @@ retain_octet_crossing(const OctetWalk4 &state, float sign,
 /** @brief Walks one canonical octet plane family through its candidate budget.
  * @param state Canonical walk constants and retained crossings.
  * @param flipped Flipped coordinate, or minus one for all positive.
- * @param sign Constrained coordinate sign.
+ * @param sign Sign s in the strut direction e_i + s e_j.
  * @param pairs Owned line classes.
  * @return Whether the candidate budget was sufficient.
  * @tparam CLASSES Retained crossing class count.
@@ -463,7 +463,7 @@ walk_octet_family(const OctetWalk4 &state, int flipped, float sign,
       squares[m] = static_cast<uint32_t>(residual_value * residual_value);
     }
     // Each class's line lies no nearer than half its squared across
-    // residual plus its free coordinates' squared residuals.
+    // residual plus its transverse coordinates' squared residuals.
     const uint32_t threshold = static_cast<uint32_t>(
         fminf(support2 * threshold_scale + THRESHOLD_MARGIN, 4294967040.0f));
     uint32_t free_nearest = UINT32_MAX;

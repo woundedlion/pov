@@ -2,8 +2,7 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  *
- * Per-module fixture that resets process-global state (arena split, shared
- * Timeline, RNG, mock clock) to a known baseline.
+ * Per-module fixture that restores process-global state via `reset_globals()`.
  */
 #pragma once
 

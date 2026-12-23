@@ -271,9 +271,9 @@ public:
       frame_scope.record(begin.cycles, end.cycles);
       dt = end.wall_us - begin.wall_us;
     }
-    // Per-frame render = wall minus this frame's display-sync wait, read as
-    // the effect's *_buffer_wait counter delta. The counter self-registers on
-    // the first draw_frame, so the lookup retries until it appears.
+    // Render is wall time minus this frame's `canvas_buffer_wait` delta.
+    // The counter registers on the first Canvas, so the lookup retries
+    // until it appears.
     if (!buffer_wait)
       buffer_wait = hs::CycleCounter::find_suffix("_buffer_wait");
     const uint64_t bw1 = buffer_wait ? buffer_wait->cycles : 0;
@@ -652,7 +652,7 @@ private:
       0; /**< Summed render (wall − sync wait) this window (µs). */
   unsigned long render_max = 0; /**< Slowest render this window (µs). */
   hs::CycleCounter *buffer_wait =
-      nullptr; /**< The effect's *_buffer_wait counter. */
+      nullptr; /**< Canvas display-sync wait counter. */
   unsigned long window_start = micros(); /**< Window wall-clock start (µs). */
   hs::ProfileIsrWindow isr_window;
 };

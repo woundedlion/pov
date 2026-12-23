@@ -20,8 +20,8 @@ namespace hs_test::pov_sync_tests {
  * @brief Steps the sim for @p revs, the §9.1 artifact probe.
  * @param sim The simulation to advance.
  * @param revs Number of revolutions to step.
- * @return The worst locked-board phase error (columns vs the master) observed
- *         at any step.
+ * @return Worst downstream phase error in columns relative to the master,
+ *         or infinity if any downstream board is unlocked at any step.
  */
 inline double max_err_over(Sim &sim, double revs) {
   const uint64_t until =
@@ -133,8 +133,8 @@ inline void test_budget_emi_accepted_seam() {
 
 /**
  * @brief Verifies the §9.1 "mis-snap despite the gate / corrupted timebase"
- *        budget row: R gate rejections drop a corrupted board to ACQUIRE and
- *        it re-snaps within the row's recovery budget.
+ *        budget row. After `reject_fallback` gate rejections, a corrupted
+ *        board enters ACQUIRE and re-snaps within the recovery budget.
  * @details Each real symbol is held as a suspect and counts as a gate
  *          rejection only after the interdigit window (§5.3 fallback).
  */

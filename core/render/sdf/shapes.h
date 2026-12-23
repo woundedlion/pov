@@ -222,8 +222,6 @@ struct SphericalPolygon : CapBoundedLeaf<SphericalPolygon> {
 
     const float local = sectors.fold(sectors.azimuth(p, basis));
 
-    // Angular distance to the nearest great circle edge via precomputed normal
-    // cos(local) is even, so sector folding works automatically
     float sin_p = sqrtf(fmaxf(0.0f, 1.0f - cos_p * cos_p));
     float dp = edge_nv * cos_p + edge_nu * math::fast_cosf(local) * sin_p;
     float dist_edge =

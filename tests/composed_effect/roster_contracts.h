@@ -14,10 +14,6 @@
 
 namespace hs_test::composed_effect_tests {
 
-// ============================================================================
-// Roster-wide slider, snapshot, choreography, interpolation and document contracts
-// ============================================================================
-
 /** @brief Sweeps the registered slider set over every specialization. */
 inline void test_composed_slider_registration() {
 #define HS_COMPOSED_SLIDERS(name) check_slider_registration<name>(#name);

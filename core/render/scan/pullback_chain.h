@@ -1087,8 +1087,8 @@ public:
    * @param q Unit screen direction.
    * @param p Receives the pulled-back direction.
    * @return False where the column precedes the state's birth, or a stage
-   *         selecting copies by position does not send @p p through the
-   *         selected copy.
+   *         selecting copies by position does not send its own input point
+   *         through the selected copy.
    */
   HS_HOT_INLINE bool pull(int c, const math::Vector &q, math::Vector &p) {
     if (c < birth)

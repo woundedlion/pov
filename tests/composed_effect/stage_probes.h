@@ -5,15 +5,11 @@
 #pragma once
 
 /** @file
- * @brief Stage probes test cases and fixtures. */
+ * @brief Stage probes on hand-built composed specs. */
 
 #include "tests/composed_effect/context.h"
 
 namespace hs_test::composed_effect_tests {
-
-// ============================================================================
-// Stage probes on hand-built composed specs
-// ============================================================================
 
 /** @brief Direct analytic modulation on the GridSpace stage pipeline. */
 struct AnalyticModulationSpec : Pullback::Spec {

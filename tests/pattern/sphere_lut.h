@@ -18,8 +18,6 @@
 
 namespace hs_test::pattern_tests {
 
-// Scalar cube storage and source-reference tests.
-
 /** @brief Compares cube bakes with direct noise over the same face directions. */
 inline void test_sphere_bakes_match_reference() {
   static std::array<int8_t, Pattern::SphereLutView::SIZE> actual, reference;
@@ -84,19 +82,19 @@ inline void test_sphere_bakes_match_reference() {
 }
 
 /**
- * @brief Verifies the cube-map hue-noise LUT agrees across a shared face edge
+ * @brief Verifies a cube-map scalar LUT agrees across a shared face edge
  *        and at a three-face corner, where the face tie-break picks different
  *        faces for neighbouring directions.
  */
 inline void test_sphere_lut_seamless_across_faces() {
-  static std::array<int8_t, Pattern::SphereLutView::SIZE> hue_noise;
+  static std::array<int8_t, Pattern::SphereLutView::SIZE> table;
   FastNoiseLite noise;
   noise.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
   noise.SetSeed(1301);
   noise.SetFrequency(1.0f);
   Pattern::prepare_sphere_lut<Pattern::SphereNoise>(
-      hue_noise, Pattern::SphereNoise::prepare({.scale = 3.0f}, {0.0f}, noise));
-  const Pattern::SphereLutView view{hue_noise.data(), true};
+      table, Pattern::SphereNoise::prepare({.scale = 3.0f}, {0.0f}, noise));
+  const Pattern::SphereLutView view{table.data(), true};
 
   constexpr float NUDGE = 1e-4f;
   float edge_low = 1.0f;

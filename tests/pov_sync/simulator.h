@@ -308,9 +308,9 @@ public:
   }
 
   /**
-   * @brief Computes the largest circular column distance of any locked board
-   *        from the master.
-   * @return Worst phase error, or infinity if a required board is unlocked.
+   * @brief Computes the largest circular column distance of any downstream
+   *        board from the master.
+   * @return Worst phase error, or infinity if any downstream board is unlocked.
    */
   double max_phase_err() const {
     const double master_phase = board_phase(0);

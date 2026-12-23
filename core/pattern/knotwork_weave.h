@@ -703,10 +703,10 @@ template <size_t Endpoints> struct PolygonSolidSlots {
 using PolygonSolidCache =
     PolygonSolidSlots<2>; ///< Retained and incoming solids.
 
-/** @brief Distance and segment parameter from point q to segment ab. */
+/** @brief Nearest distance to a polyline and position along it. */
 struct SegDist {
-  float dist; ///< Euclidean distance to segment.
-  float t;    ///< Parameter along segment in [0, 1].
+  float dist; ///< Distance in the metric of the returning function.
+  float t;    ///< Normalized position along the whole polyline in [0, 1].
 };
 
 /** @brief Computes squared point-to-segment distance.

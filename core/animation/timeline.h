@@ -106,7 +106,7 @@ struct TimelineEvent {
 
 /** @brief Event capacity of the process-wide timeline. */
 inline constexpr int TIMELINE_MAX_EVENTS = 64;
-/** @brief Process-wide timeline storage shared by all template instances. */
+/** @brief Process-wide timeline event storage. */
 extern DMAMEM TimelineEvent global_timeline_events[TIMELINE_MAX_EVENTS];
 /// True while a Timeline instance is alive.
 extern bool global_timeline_live;

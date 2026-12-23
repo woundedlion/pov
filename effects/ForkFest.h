@@ -88,7 +88,8 @@ inline constexpr std::array<StopPaletteSource, 6> PALETTE_SOURCES{{
 
 /**
  * @brief Animated spherical branching forest effect backed by
- *        Animation::BranchGrowth and Plot::BranchForest.
+ *        `Animation::BranchGrowth`, `Plot::BranchForest` and
+ *        `Scan::BranchForest`.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  */

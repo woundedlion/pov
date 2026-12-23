@@ -2070,11 +2070,12 @@ start and end of a moving sample. Clipping affects rendering only, so
 each segment simulates the same paths and consumes the same random draws.
 
 `ReactionDiffusionBase` (`effects/common/reaction_diffusion.h`) can either
-build canonical positions in its persistent arena or bind the flash array
-when the derived effect sets `FLASH_NODES`, which both `init_lattice()` and the
-arena budget read; with temporal sampling disabled the oriented positions remain a
-per-frame scratch allocation. GS uses flash positions, releasing 92,160 bytes of
-persistent storage for its palette cache. BZ keeps the arena copy.
+copy the generated positions into its persistent arena or bind the flash
+array when the derived effect sets `FLASH_NODES`. Both `init_lattice()` and the
+arena budget read this flag. With temporal sampling disabled, the oriented
+positions remain a per-frame scratch allocation. GS uses flash positions,
+releasing 92,160 bytes of persistent storage for its palette cache. BZ keeps
+the arena copy.
 
 With temporal sampling enabled, BZ prepares the frame's lattice basis, a
 `Scan::ObjectBasisTable` of its view orientation, and shades from the

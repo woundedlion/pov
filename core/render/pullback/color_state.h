@@ -231,7 +231,7 @@ identity_palette_controls(const GeneratedPaletteState &state) {
          state.opacity_low == 1.0f && state.opacity_high == 1.0f;
 }
 
-/** @brief Share one copy of the mapping curves and gap profiles across layers.
+/** @brief Maps one strand value to its palette coordinate and gap opacity.
  * @param value Raw strand value.
  * @param state Shared palette controls.
  * @return Palette coordinate and opacity from the gap window. */

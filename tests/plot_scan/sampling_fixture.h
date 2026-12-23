@@ -114,7 +114,10 @@ inline math::Vector random_hop(const math::Vector &from, float lo, float hi) {
   return (from * cosf(hop) + step.normalized() * sinf(hop)).normalized();
 }
 
-/** @brief Random planar disk edge with the cull sweep's angular limits. */
+/** @brief Draws two points at one random colatitude (0.2 to 1.4 rad)
+ * about `basis.v`, 0.3 to 2.3 rad apart in azimuth.
+ * @param basis Local frame of the disk.
+ * @param[out] a,b Edge endpoints on the unit sphere. */
 inline void random_disk_edge(const math::Basis &basis, math::Vector &a,
                              math::Vector &b) {
   const float radius = hs::rand_f(0.2f, 1.4f);

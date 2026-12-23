@@ -16,7 +16,7 @@
 #include <type_traits> // std::remove_cvref_t
 #include <utility>     // std::forward
 #include "core/math/3dmath.h"
-#include "core/color/pixel.h"       // Pixel
+#include "core/color/pixel.h"       // Color4
 #include "core/platform/platform.h" // Fn
 
 namespace math {

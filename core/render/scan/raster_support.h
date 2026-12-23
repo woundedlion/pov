@@ -5,7 +5,8 @@
 #pragma once
 
 /** @file
- * @brief Scan admission, shape certificates and shader validation. */
+ * @brief Scan admission, shape certificates, pole-LOD block settlement
+ * and shader validation. */
 
 #include <type_traits>
 #include "core/render/sdf.h"

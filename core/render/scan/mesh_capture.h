@@ -549,9 +549,11 @@ moving_face_columns(const Canvas &canvas, const MeshState &mesh, float reach,
  * endpoint. Call before drop_held_faces(); optionally
  * tighten the reach with moving_face_columns() before deform_mesh(). The caller
  * owns the moving-vertex flags, column pairs and optional radii; the function
- * borrows them only for this call. Keep flags and columns alive through
- * deform_mesh(), and radii through moving_face_columns(), including their arena
- * scopes. The mesh and installed column-time state must describe the same draw.
+ * borrows them only for this call. Before passing the flags as
+ * `VertexCapture::moving`, replace each nonzero flag with `vertex_flags()`
+ * for that vertex's reach. Keep flags and columns alive through deform_mesh()
+ * and radii through moving_face_columns(), including their arena scopes.
+ * The mesh and installed column-time state must describe the same draw.
  */
 template <int W>
 HS_HOT_FLASH_MEMBER size_t pick_moving_faces(const Canvas &canvas,

@@ -22,8 +22,8 @@
 
 /**
  * @file raster.h
- * @brief The shared scanline kernel: pole LOD, the per-pixel body, interval and
- * row-span assembly, scan_region and the rasterize/rasterize_solid entry points.
+ * @brief Shared scanline kernel for prepared distance probes, per-pixel
+ * shading, interval and row-span assembly, and direct and pulled-back scans.
  */
 /**
  * @brief The Scan namespace contains area-filling scanline drawing primitives.

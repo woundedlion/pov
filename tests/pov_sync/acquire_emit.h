@@ -18,9 +18,9 @@ namespace hs_test::pov_sync_tests {
 
 /**
  * @brief Verifies the snap acceptance gate and ACQUIRE/LOCKED transitions:
- *        small corrections accepted, an implied W/2 correction rejected, R
- *        consecutive rejections fall back to ACQUIRE (no deadlock), and a hard
- *        snap relocks.
+ *        small corrections pass, an implied W/2 correction fails,
+ *        `reject_fallback` consecutive rejections trigger ACQUIRE,
+ *        and a hard snap relocks.
  * @details Exercised for both a forged boundary and a fully corrupted
  *          timebase.
  */
@@ -60,7 +60,7 @@ inline void test_snap_gate() {
     HS_EXPECT_EQ(err, 2);
     HS_EXPECT_EQ(f.position(1000000u + PERIOD - 2 * COL), 144);
 
-    // Forged ZERO at the HALF position: W/2 correction → reject ×R → ACQUIRE.
+    // Forged ZERO at HALF triggers ACQUIRE after `reject_fallback` rejections.
     uint32_t t = 1000000u + PERIOD - 2 * COL;
     Flywheel::SnapOutcome last = Flywheel::SnapOutcome::ACCEPTED;
     for (int i = 0; i < cfg.reject_fallback; ++i) {
@@ -77,8 +77,8 @@ inline void test_snap_gate() {
     HS_EXPECT_EQ(f.position(t), 0);
   }
 
-  // Corrupted timebase: a board whose epoch is garbage rejects good symbols
-  // but re-acquires via the fallback within R symbols (spec §12).
+  // A corrupted timebase triggers ACQUIRE after `reject_fallback` good
+  // symbols are rejected (spec §12).
   {
     Flywheel f(cfg);
     // Corrupt: hard-snap to a bogus mid-rev edge (simulates a forged burst
@@ -99,7 +99,8 @@ inline void test_snap_gate() {
       t += PERIOD;
       b = opposite(b);
     }
-    HS_EXPECT_EQ(accepted_at, cfg.reject_fallback); // R rejections, then snap
+    // The first symbol after `reject_fallback` rejections snaps.
+    HS_EXPECT_EQ(accepted_at, cfg.reject_fallback);
     HS_EXPECT_EQ(f.lock(), LockState::LOCKED);
     HS_EXPECT_EQ(f.position(t), boundary_column(b, 288));
   }

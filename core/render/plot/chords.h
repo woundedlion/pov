@@ -51,9 +51,9 @@ inline constexpr RasterConfig PLANAR_CHORD_RASTER_CONFIG{
  * with no per-sample tangent or pole scaling. Chord-walk edges and samples
  * that cannot reach the clip band are skipped without moving any drawn sample.
  * An edge enters pole handling when an anchor reaches within POLE_GUARD_ROWS
- * plus the row margin of a pole. Its intervals within POLE_PIECE_ROWS of the
- * pole go to Plot::rasterize under PLANAR_CHORD_RASTER_CONFIG. Under a column
- * clip, Plot::PlanarBandSplit splits pole runs against the band.
+ * plus the row margin of a pole. Intervals within POLE_PIECE_ROWS plus the
+ * row margin of a pole go to Plot::rasterize under PLANAR_CHORD_RASTER_CONFIG.
+ * Under a column clip, Plot::PlanarBandSplit splits pole runs against the band.
  */
 template <int W, int H> class PlanarChords {
 public:
@@ -95,9 +95,9 @@ public:
   /** @brief Rows from a pole, past the anchor gap, that send an edge to the
    *  pole split. */
   static constexpr float POLE_GUARD_ROWS = 3.0f;
-  /** @brief Rows from a pole within which an anchor interval of a pole edge
-   *  goes to the still path's rasterizer or the timed path's polar chart walk;
-   *  the rest of the edge keeps the chord walk. */
+  /** @brief Anchor intervals within POLE_PIECE_ROWS plus the row margin
+   *  of a pole use the still path's rasterizer on pole edges or the timed
+   *  path's polar chart walk. */
   static constexpr float POLE_PIECE_ROWS = 11.0f;
   /** @brief Chart pieces a pole run is split into against the clip band. */
   static constexpr int POLE_RUN_PIECES = 8;
@@ -1000,7 +1000,11 @@ private:
         });
   }
 
-  /** @brief Emits a static chart segment on its screen lattice. */
+  /** @brief Emits a static chart segment on its screen lattice.
+   * @tparam PipelineT Screen plotting pipeline type.
+   * @param pipeline,canvas Plotting pipeline and destination canvas.
+   * @param color Segment color and base alpha.
+   * @param from,to Screen endpoints with unwrapped columns. */
   template <typename PipelineT>
   HS_O3_FN HS_HOT_INLINE void
   walk_static_segment(PipelineT &pipeline, Canvas &canvas, const Color4 &color,

@@ -152,7 +152,8 @@ inline bool valid_sample(const QuerySample &sample) {
 }
 
 /**
- * @brief Whether a footprint's radius and start are finite and nonnegative.
+ * @brief Whether a footprint's angular span and radial start are finite and
+ * nonnegative.
  * @param footprint Footprint to test.
  * @return True for a usable footprint.
  */

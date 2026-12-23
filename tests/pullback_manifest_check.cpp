@@ -2,7 +2,7 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
-// Gates generated pullback manifest topology and metric contracts.
+// Checks generated oracle metrics against the core approximation metrics.
 #include "pullback_manifest.generated.h"
 
 #include <algorithm>

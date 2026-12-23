@@ -3,8 +3,6 @@
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
 
-// Based on https://easings.net/
-
 #pragma once
 
 /**
@@ -17,9 +15,6 @@
 #include "core/math/3dmath.h"
 
 namespace math {
-
-// Time outside [0, 1] extrapolates unless guarded by the easing.
-// ease_out_elastic can overshoot within that time interval.
 
 /**
  * @brief Easing function: Cubic Interpolation (In-Out).
@@ -110,7 +105,7 @@ inline float ease_out_cubic(float t) {
 }
 
 /**
- * @brief Easing function: Elastic easing out.
+ * @brief Elastic easing out. Overshoots 1 within the interval.
  * @param t The time factor (0.0 to 1.0).
  * @return The eased factor.
  */

@@ -203,9 +203,9 @@ struct FrozenGrains {
 };
 
 /** @brief Identity of the two acquired back-buffer strips.
- * @details Canvas opens alternate buffers. Keys include the transition,
- * phase, arm and latitude band, so repeated or changed clips reinitialize
- * their own strips. A discontinuity invalidates both keys. */
+ * @details Each buffer's key tracks the transition, phase, arm and latitude
+ * band. On a discontinuity, assign a default-constructed `FrozenGrainKeys`
+ * to invalidate both strips. */
 struct FrozenGrainKeys {
   uint32_t keys[2]{}; ///< Identifies the contents of each back buffer.
 

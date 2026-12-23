@@ -57,8 +57,8 @@ public:
     register_described_params<&RingSpin::parameter_fields>(params);
 
     // Inset the source into the middle band, then fade alpha at the edges.
-    // Wrap=false so the top edge resolves to the source's last stop
-    // (wrap_t(1)==0 would fold it to black).
+    // Wrap=false keeps the top band on the source's last stop.
+    // `wrap_t(1)` would fold it to the first.
     InsetModifier inset;
     EdgeAlphaShade edge_fade;
     const ProceduralPalette SOURCES[NUM_PALETTES] = {

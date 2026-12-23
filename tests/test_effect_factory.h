@@ -366,7 +366,10 @@ inline void check_entry_preset_ids(size_t &with_preset_ids) {
   }
 }
 
-/** @brief Checks registry-owned stable preset identities without Effect vtable cost. */
+/**
+ * @brief Checks registry preset counts and IDs for every roster effect,
+ *        and SphericalHarmonics IDs against their decoded modes.
+ */
 inline void test_fixed_preset_ids() {
   size_t with_preset_ids = 0;
 #define HS_CHECK_PRESET_IDS(name)                                              \

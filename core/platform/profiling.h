@@ -99,12 +99,14 @@ inline PullbackProjectionCounts g_pullback_projection_counts;
 #endif
 
 #ifdef HS_PLOT_COUNTS
-/** @brief Count-only Plot rasterizer workload attribution. */
+/** @brief Count-only Plot rasterizer workload attribution.
+ * @details Sampler counts exclude culled edges and those handled by the
+ * early one-dot test. */
 struct PlotCounts {
   uint32_t rings = 0;          /**< Paths submitted to `Plot::rasterize()`. */
   uint32_t edges = 0;          /**< Polyline edges submitted. */
-  uint32_t planar = 0;         /**< Planar edges submitted. */
-  uint32_t geodesic = 0;       /**< Geodesic edges submitted. */
+  uint32_t planar = 0;         /**< Edges sent to the planar sampler. */
+  uint32_t geodesic = 0;       /**< Edges sent to the geodesic sampler. */
   uint32_t degenerate = 0;     /**< Degenerate edges handled. */
   uint32_t one_dot = 0;        /**< Single-sample edges. */
   uint32_t cull_tests = 0;     /**< Edge cull tests. */
@@ -115,8 +117,8 @@ struct PlotCounts {
   uint32_t planar_arc_samples = 0; /**< Samples on planar arcs. */
   uint32_t normalizations = 0;     /**< Vector normalizations. */
   uint32_t shader_calls = 0;       /**< Fragment-shader invocations. */
-  uint32_t plotted_samples = 0;    /**< Samples reaching the framebuffer. */
-  uint32_t steps_peak = 0;         /**< Peak cached path steps. */
+  uint32_t plotted_samples = 0;    /**< Samples passed to the pipeline. */
+  uint32_t steps_peak = 0;         /**< Peak steps walked in one segment. */
   uint32_t backstops = 0;          /**< Capacity backstop trips. */
 
   /** @brief Zeroes every count. */

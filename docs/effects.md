@@ -1086,7 +1086,8 @@ declared dependencies; there is no blanket cut-topology exclusion for noise.
 Controls use their parameter declarations and catalog `gated_by` conditions.
 For example, projection spin/wander require a spin-wander frame, edge width
 requires edge-fade or edge-fade-squared coverage, or an edge-fade warp envelope, and brightness
-endpoints require a brightness envelope. Deactivation dims the controls without removing their stored values.
+endpoints require a brightness envelope. A closed gate hides its controls
+without removing their stored values.
 The exact fields and ranges come from the selected operator instances.
 
 The color card selects the palette source and its family-gated controls, plus palette mapping, brightness and value opacity. Add
@@ -1097,7 +1098,7 @@ They can be added, removed, disabled and reordered independently.
 **Displacement** uses accumulated path length supplied by displacement and warp
 operators. Opposing warps contribute both traveled distances rather than canceling
 as a net offset. With **Hue rotation**, amount is turns per unit of traveled
-distance. This replaces the separate Hue Shift Mode control.
+distance.
 
 Noise, sine, interference and smooth-grid sources sample the sphere direction
 carried through the chain. Each layer chooses hue rotation, opacity or positive
