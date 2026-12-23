@@ -3128,6 +3128,42 @@ inline void test_shader_chain_knotwork_preset_interiors() {
   }
 }
 
+/** @brief A hollow core shades lower strands however many of them are lit. */
+inline void test_shader_chain_knotwork_unlit_caster_shadow() {
+  using namespace Pattern;
+  constexpr int SIDES = 6;
+  SphereKnotwork::Params params{};
+  params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_OCTAHEDRON);
+  params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
+  params.profile = static_cast<uint8_t>(KnotworkProfile::HOLLOW);
+  params.weave = 1.0f;
+  params.line_thickness = 0.25f;
+  params.line_softness = 0.6f;
+  const auto prepared = SphereKnotwork::prepare(params);
+  const auto *faces = prepared.table->faces.data();
+  const auto *face =
+      std::find_if(faces, faces + prepared.table->face_count,
+                   [](const auto &f) { return f.sides == SIDES; });
+  HS_EXPECT_TRUE(face != faces + prepared.table->face_count);
+  // Circles through the cores of six strands and the edges of their neighbors.
+  for (int hundredths = 9; hundredths <= 14; ++hundredths) {
+    HS_CONTEXT("hundredths", hundredths);
+    const float radius = 0.01f * hundredths;
+    float greatest = 0.0f;
+    for (int side = 0; side < SIDES; ++side) {
+      const auto opacity = [&](float t) {
+        const float angle = (side + t) * math::TWO_PI_F / SIDES;
+        return knotwork_opacity(SphereKnotwork::sample(
+            knotwork_face_ray(*face,
+                              {radius * cosf(angle), radius * sinf(angle)}),
+            prepared));
+      };
+      greatest = fmaxf(greatest, greatest_arc_jump(opacity, 1000));
+    }
+    HS_EXPECT_LT(greatest, 0.06f);
+  }
+}
+
 /** @brief Authored ribbons retain coverage when moved to mixed-face solids. */
 inline void test_shader_chain_knotwork_preset_seams() {
   using namespace Pattern;

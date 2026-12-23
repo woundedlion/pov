@@ -3284,6 +3284,20 @@ private:
           }
           return t;
         };
+        // Strands without coverage here still shade the strands below them.
+        uint16_t casters = 0u;
+        for (int j = 0; j < near_count; ++j) {
+          if ((lit_mask & (1u << j)) != 0u)
+            continue;
+          if constexpr (!std::is_same_v<Visible, std::nullptr_t>) {
+            if (!visible(strand_value(j, profiles[j])))
+              continue;
+          }
+          casters = static_cast<uint16_t>(casters | (1u << j));
+        }
+        if (casters != 0u)
+          for (int pos = 0; pos < order_len; ++pos)
+            raw_alpha[order_idx[pos]] *= layer_trans(order_idx[pos], casters);
         // The faintest strands give way when the layers overflow.
         constexpr int RANKS = 4;
         float shade[RANKS][RANKS]; // Transmission of the highest pairs.
@@ -3331,7 +3345,10 @@ private:
             }
           }
           if (match >= 0) {
-            const float transmitted = a * layer_trans(i, mask[match]);
+            // Layers packed between the equal values shade this strand too.
+            const float transmitted =
+                a * layer_trans(
+                        i, static_cast<uint16_t>(mask[0] | mask[1] | mask[2]));
             cov[match] += transmitted * (1.0f - cov[match]);
             mask[match] = static_cast<uint16_t>(mask[match] | (1u << i));
             if (order_len > 3)
