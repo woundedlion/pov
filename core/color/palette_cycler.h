@@ -879,27 +879,18 @@ public:
                             float (*easing)(float)) {
     journey_style = {};
     this->chroma = chroma;
-    journey_cycle.init_generated(arena, {.next = next_journey,
-                                         .context = this,
-                                         .dwell_frames = DWELL_FRAMES,
-                                         .fade_frames = FADE_FRAMES,
-                                         .easing = easing});
-    triadic.init_generated(arena, {.next = next<PaletteHarmony::TRIADIC>,
-                                   .context = this,
-                                   .dwell_frames = DWELL_FRAMES,
-                                   .fade_frames = FADE_FRAMES,
-                                   .easing = easing});
-    complementary.init_generated(arena,
-                                 {.next = next<PaletteHarmony::COMPLEMENTARY>,
-                                  .context = this,
-                                  .dwell_frames = DWELL_FRAMES,
-                                  .fade_frames = FADE_FRAMES,
-                                  .easing = easing});
-    analogous.init_generated(arena, {.next = next<PaletteHarmony::ANALOGOUS>,
-                                     .context = this,
-                                     .dwell_frames = DWELL_FRAMES,
-                                     .fade_frames = FADE_FRAMES,
-                                     .easing = easing});
+    const auto start = [&](PaletteCycler &cycler,
+                           PaletteCycler::NextPaletteFn provider) {
+      cycler.init_generated(arena, {.next = provider,
+                                    .context = this,
+                                    .dwell_frames = DWELL_FRAMES,
+                                    .fade_frames = FADE_FRAMES,
+                                    .easing = easing});
+    };
+    start(journey_cycle, next_journey);
+    start(triadic, next<PaletteHarmony::TRIADIC>);
+    start(complementary, next<PaletteHarmony::COMPLEMENTARY>);
+    start(analogous, next<PaletteHarmony::ANALOGOUS>);
   }
 
   /**
