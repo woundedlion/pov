@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <set>
 #include <vector>
 
 #include "core/animation/animation.h"
@@ -1806,7 +1807,7 @@ inline void test_strap_close_dissolve() {
  * @brief Pins the mid-sweep star dissolve: the star's last sliver carries the
  *        rosette rim color it is closing into, not its own interior color.
  * @details At mid-sweep the star face shuts to zero area and the rosettes
- *          hosted inside it fill its place, so the sliver resolves toward that
+ *          around it fill its place, so the sliver resolves toward that
  *          rim.
  */
 inline void test_star_midpoint_dissolve() {
@@ -1891,6 +1892,56 @@ inline void test_star_midpoint_dissolve() {
   HS_EXPECT_LE(worst, 2);
 }
 
+/**
+ * @brief Every star face's rim is the palette of a rosette sharing one of its
+ *        edge midpoints, on nodes that mix polygon sizes.
+ */
+inline void test_star_rim_belongs_to_adjacent_rosette() {
+  reset_globals();
+  using Probe = conway_soak_tests::HankinWalkProbe;
+  HankinSolids<96, 20> fx;
+  fx.init();
+
+  constexpr int ARRIVALS = 24;
+  std::set<int> mixed_nodes;
+  size_t distinct_rims = 0;
+  for (int arrival = 0; arrival < ARRIVALS; ++arrival) {
+    if (!Probe::advance_to_arrival(fx))
+      return;
+    const MeshState &mesh = Probe::mesh(fx);
+    const size_t stars = Probe::node_faces(fx);
+    const size_t midpoints = Probe::star_point_base(fx);
+    const uint8_t *own = Probe::node_face_palette(fx);
+    const uint8_t *rim = Probe::star_rim_palette(fx);
+    const auto &slot_palette = Probe::palette_idx(fx);
+    HS_CONTEXT("node", Probe::node(fx));
+    if (std::any_of(mesh.face_counts.data(), mesh.face_counts.data() + stars,
+                    [&](auto n) { return n != mesh.face_counts[0]; }))
+      mixed_nodes.insert(Probe::node(fx));
+
+    const auto shares_midpoint = [&](size_t a, size_t b) {
+      const auto *fa = mesh.faces.data() + mesh.face_offsets[a];
+      const auto *fb = mesh.faces.data() + mesh.face_offsets[b];
+      return std::any_of(fa, fa + mesh.face_counts[a], [&](auto v) {
+        return v < midpoints && std::find(fb, fb + mesh.face_counts[b], v) !=
+                                    fb + mesh.face_counts[b];
+      });
+    };
+    for (size_t j = 0; j < stars; ++j) {
+      bool adjacent = false;
+      for (size_t f = stars; f < mesh.face_counts.size() && !adjacent; ++f)
+        adjacent = slot_palette[MeshPaletteBank::slot_of(mesh.topology[f])] ==
+                       rim[j] &&
+                   shares_midpoint(j, f);
+      HS_CONTEXT("star face", j);
+      HS_EXPECT_TRUE(adjacent);
+      distinct_rims += rim[j] != own[j];
+    }
+  }
+  HS_EXPECT_GE(mixed_nodes.size(), 4u);
+  HS_EXPECT_GT(distinct_rims, 0u);
+}
+
 // ---------------------------------------------------------------------------
 // Runner
 // ---------------------------------------------------------------------------
@@ -1924,6 +1975,7 @@ inline int run_conway_continuity_tests() {
   HS_RUN(test_strap_open_fade);
   HS_RUN(test_strap_close_dissolve);
   HS_RUN(test_star_midpoint_dissolve);
+  HS_RUN(test_star_rim_belongs_to_adjacent_rosette);
 
   return fixture.result();
 }

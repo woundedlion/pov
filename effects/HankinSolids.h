@@ -169,16 +169,13 @@ private:
   static constexpr int NUM_PALETTES = MeshPaletteBank::N;
   /** Largest node base-mesh face count (snub_dodecahedron, F = 92). */
   static constexpr size_t MAX_NODE_FACES = 92;
-  /** Largest hankin mesh face count (star faces plus the rosette/strap faces
-   * born inside them). */
+  /** Largest hankin mesh face count (star faces plus rosette/strap faces). */
   static constexpr size_t MAX_HANKIN_FACES = 256;
   /** Frames over which the terminal rosette sliver fades out. */
   static constexpr int STRAP_TERMINAL_FRAMES = 3;
   /** Frames shaping a face into or out of its neighbor at strap birth/close
    * and the midpoint star collapse. */
   static constexpr int SHAPE_FRAMES = 6;
-  /** star_rim_palette sentinel: no rosette resolved for this star face yet. */
-  static constexpr uint8_t NO_RIM = 0xFF;
   /** Strap-crossfade window: frames of the hankin sweep over which a reborn
    * strap slot glides from its previous color to the fresh target. */
   static constexpr int STRAP_BLEND_FRAMES = 20;
@@ -624,10 +621,11 @@ private:
   }
 
   /**
-   * @brief Resolves, per hankin-added face, the palette of the base face it
-   * lives inside — the rim it opens from and collapses back onto.
-   * @details The host is the base face whose centroid is nearest the
-   * rosette's unit centroid at the sweep peak (angle PI_F / 2).
+   * @brief Resolves each rosette's host palette and each star face's rim
+   * palette.
+   * @details Both match unit centroids at the sweep peak (angle PI_F / 2): a
+   * rosette takes the palette of its nearest base face, a star face that of
+   * its nearest rosette.
    */
   HS_FLASH_MEMBER void resolve_host_faces() {
     const size_t faces = compiled_hankin.face_counts.size();
@@ -635,33 +633,31 @@ private:
              "HankinSolids: hankin face count exceeds the host-palette table");
     HS_CHECK(faces <= hankin_mesh.topology.size(),
              "HankinSolids: topology classification omitted hankin faces");
-    for (size_t j = 0; j < MAX_NODE_FACES; ++j)
-      star_rim_palette[j] = NO_RIM;
-    // At the sweep peak every rosette is fully open inside its face. Shared
-    // vertices do not discriminate: hankin builds on edge midpoints.
+    // Shared vertices do not discriminate: hankin builds on edge midpoints.
     ScratchScope host_guard(scratch_arena_a);
     MeshState open_mesh;
     MeshOps::update_hankin(compiled_hankin, open_mesh, scratch_arena_a,
                            math::PI_F / 2.0f);
-    for (size_t f = node_faces; f < faces; ++f) {
-      const math::Vector c = MeshOps::face_vertex_sum(open_mesh.vertices.data(),
-                                                      open_mesh.faces.data(),
-                                                      open_mesh.face_offsets[f],
-                                                      open_mesh.face_counts[f])
-                                 .normalized();
-      const size_t best =
-          MeshOps::nearest_point(c, node_face_centroid, node_faces);
-      host_face_palette[f] = node_face_palette[best];
-      // Rosettes sharing a host share a class; the first one represents them.
-      if (star_rim_palette[best] == NO_RIM)
-        star_rim_palette[best] = static_cast<uint8_t>(
-            palette_idx[MeshPaletteBank::slot_of(hankin_mesh.topology[f])]);
+    const size_t rosettes = faces - node_faces;
+    math::Vector *rosette_centroid =
+        scratch_arena_a.allocate_n<math::Vector>(rosettes);
+    for (size_t r = 0; r < rosettes; ++r) {
+      const size_t f = node_faces + r;
+      rosette_centroid[r] = MeshOps::face_vertex_sum(open_mesh.vertices.data(),
+                                                     open_mesh.faces.data(),
+                                                     open_mesh.face_offsets[f],
+                                                     open_mesh.face_counts[f])
+                                .normalized();
+      host_face_palette[f] = node_face_palette[MeshOps::nearest_point(
+          rosette_centroid[r], node_face_centroid, node_faces)];
     }
-    // A star face with no rosette inside it keeps its own color at the
-    // midpoint (it has nothing to dissolve into).
-    for (size_t j = 0; j < node_faces; ++j)
-      if (star_rim_palette[j] == NO_RIM)
-        star_rim_palette[j] = node_face_palette[j];
+    for (size_t j = 0; j < node_faces; ++j) {
+      const size_t f =
+          node_faces + MeshOps::nearest_point(node_face_centroid[j],
+                                              rosette_centroid, rosettes);
+      star_rim_palette[j] = static_cast<uint8_t>(
+          palette_idx[MeshPaletteBank::slot_of(hankin_mesh.topology[f])]);
+    }
   }
 
   /**
@@ -976,11 +972,11 @@ private:
   uint8_t node_face_palette[MAX_NODE_FACES] =
       {}; /**< Displayed palette per node base face. */
   uint8_t star_rim_palette[MAX_NODE_FACES] =
-      {}; /**< Per star face, the palette of the rosettes hosted inside it —
-             the rim color it dissolves into at the sweep's midpoint. */
+      {}; /**< Per star face, the palette of the rosettes closing over it — the
+             rim color it dissolves into at the sweep's midpoint. */
   uint8_t host_face_palette[MAX_HANKIN_FACES] =
-      {}; /**< Per hankin-added face, the palette of the base face it lives
-             inside — the rim color it collapses onto. */
+      {}; /**< Per hankin-added face, the palette of its nearest base face —
+             the rim color it collapses onto. */
   math::Vector node_face_centroid[MAX_NODE_FACES] =
       {};                /**< Unit centroid per node base face (geometric
                              palette provenance). */

@@ -230,12 +230,18 @@ struct HankinWalkProbe {
     return fx.node_face_palette;
   }
   /**
-   * @brief Per star face, the palette of the rosettes hosted inside it — the
+   * @brief Per star face, the palette of the rosettes closing over it — the
    * ramp it cross-fades onto as it closes at the sweep's midpoint.
    */
   template <int W, int H>
   static const uint8_t *star_rim_palette(const HankinSolids<W, H> &fx) {
     return fx.star_rim_palette;
+  }
+  /** @brief First dynamic star-point index in the hankin mesh's faces; the
+   * indices before it are edge midpoints. */
+  template <int W, int H>
+  static size_t star_point_base(const HankinSolids<W, H> &fx) {
+    return static_cast<size_t>(fx.compiled_hankin.static_offset);
   }
   /**
    * @brief Live class-slot -> palette assignment the hankin cycle draws with.
