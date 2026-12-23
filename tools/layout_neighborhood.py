@@ -388,7 +388,7 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
             addresses = {}
             cursor = at
             for key in after:
-                address = ls._align_up(cursor, ref.alignments[key])
+                address = hl._align(cursor, ref.alignments[key])
                 addresses[key] = address
                 cursor = address + ref.program.by_key[key].size
             if cursor != end:

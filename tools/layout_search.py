@@ -77,10 +77,6 @@ SectionKey = tuple[hl.Origin, str]
 ZoneEntry = SectionKey | int
 
 
-def _align_up(address: int, alignment: int) -> int:
-    return (address + alignment - 1) // alignment * alignment
-
-
 @dataclass(frozen=True)
 class SyntheticProgram:
     """Minimal `hot_layout.Program` stand-in for offline recipe resolution and tests."""
@@ -171,7 +167,7 @@ def compute_zones_placement(
                 padding_bytes += entry
                 cursor += entry
                 continue
-            aligned = _align_up(cursor, alignments[entry])
+            aligned = hl._align(cursor, alignments[entry])
             padding_bytes += aligned - cursor
             size = int(program.by_key[entry].size)
             sel = selector_by_key[entry]
@@ -191,7 +187,7 @@ def compute_zones_placement(
             padding_bytes += entry
             cursor += entry
             continue
-        aligned = _align_up(cursor, alignments[entry])
+        aligned = hl._align(cursor, alignments[entry])
         padding_bytes += aligned - cursor
         size = int(program.by_key[entry].size)
         sel = selector_by_key[entry]
@@ -245,19 +241,19 @@ def _reference_extras(program, incumbent, movable, alignments, start, probe_inte
         if sel not in extras:
             continue
         if sec.key in inter:
-            at = _align_up(middle, alignments[sec.key])
+            at = hl._align(middle, alignments[sec.key])
             middle = at + sec.size
         else:
             if sec.name == ".init":
-                tail = _align_up(tail, 4)
-            at = _align_up(tail, alignments[sec.key])
+                tail = hl._align(tail, 4)
+            at = hl._align(tail, alignments[sec.key])
             tail = at + sec.size
         extras[sel] = (at, sec.size)
 
     # The trailing stub island follows .fini, ahead of preinit/init arrays.
     fini = [addr + size for sel, (addr, size) in extras.items() if sel.endswith("|.fini")]
     if fini:
-        shift = _align_up(max(fini), 8) - _align_up(max(
+        shift = hl._align(max(fini), 8) - hl._align(max(
             addr + size for sel, (addr, size) in incumbent.items() if sel.endswith("|.fini")), 8)
         for sel, (addr, size) in incumbent.items():
             if sel.startswith("veneer:") or sel.endswith(("|.preinit_array", "|.init_array")):
@@ -1329,7 +1325,7 @@ def _interval_fits(
     at = _zone_cursor_at(ref_state, zone, start_index)
     trial: list[ZoneEntry] = list(new_keys)
     if anchor == "first_input":
-        gap = _align_up(at, ref_state.alignments[old_keys[0]]) - at
+        gap = hl._align(at, ref_state.alignments[old_keys[0]]) - at
         if gap:
             trial.insert(0, gap)
     elif anchor != "previous_end":
@@ -1376,7 +1372,7 @@ def find_aligned_hole_fill(
     def sim_end(seq: Sequence[SectionKey], at: int) -> int:
         cur = at
         for k in seq:
-            cur = _align_up(cur, alignments[k]) + sizes[k]
+            cur = hl._align(cur, alignments[k]) + sizes[k]
         return cur
 
     if require_all:
@@ -1436,7 +1432,7 @@ def find_aligned_hole_fill(
         for idx in range(n):
             if (used_mask >> idx) & 1:
                 continue
-            nxt = _align_up(cursor, raw_aligns[idx]) + raw_sizes[idx]
+            nxt = hl._align(cursor, raw_aligns[idx]) + raw_sizes[idx]
             if nxt > target_end:
                 continue
             tail = dfs(used_mask | (1 << idx), nxt, rem_sum - raw_sizes[idx])
@@ -1628,7 +1624,7 @@ def propose_neighbor_moves(
             cursor = _zone_cursor_at(ref_state, zone, index)
         score = 0
         for key in moving_keys:
-            addr = _align_up(cursor, aligns[key])
+            addr = hl._align(cursor, aligns[key])
             size = sizes[key]
             first_l = addr >> 5
             last_l = (addr + max(1, size) - 1) >> 5
@@ -1851,7 +1847,7 @@ def propose_neighbor_moves(
                         continue
                     for t_anchor in ("previous_end", "first_input"):
                         gap = (
-                            _align_up(at_t, aligns[t_key]) - at_t
+                            hl._align(at_t, aligns[t_key]) - at_t
                             if t_anchor == "first_input"
                             else 0
                         )
@@ -1945,13 +1941,13 @@ def propose_neighbor_moves(
 
                         for a1 in ("previous_end", "first_input"):
                             gap1 = (
-                                _align_up(at_t, aligns[t_key]) - at_t
+                                hl._align(at_t, aligns[t_key]) - at_t
                                 if a1 == "first_input"
                                 else 0
                             )
                             for a2 in ("previous_end", "first_input"):
                                 gap2 = (
-                                    _align_up(at_t2, aligns[t2_key]) - at_t2
+                                    hl._align(at_t2, aligns[t2_key]) - at_t2
                                     if a2 == "first_input"
                                     else 0
                                 )

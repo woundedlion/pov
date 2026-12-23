@@ -113,7 +113,7 @@ def _changes(ref, placement, edits):
             if isinstance(key, int):
                 at += key
                 continue
-            at = ls._align_up(at, ref.alignments[key])
+            at = hl._align(at, ref.alignments[key])
             size = ref.program.by_key[key].size
             selector = ref.selector_by_key[key]
             if placement[selector][0] != at:

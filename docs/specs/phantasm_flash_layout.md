@@ -272,7 +272,7 @@ $f \in \mathcal{F}_{\text{active}}$ at a **32-byte-aligned** address
    $\ell \in \{\lfloor a / 32 \rfloor \dots \lfloor (a + \text{length} - 1) / 32 \rfloor\}$.
    Adjacent veneers sharing line $\ell$ share **one** virtual-line ID with
    constant cache set $\ell \bmod 512$. Requiring `warm_end` and `cold_end` to
-   advance past `_align_up(last_active_end, 32)` ensures no active section ever
+   advance past `hot_layout._align(last_active_end, 32)` ensures no active section ever
    shares its trailing 32 B line with the next fixed block.
 
 Under any non-overlapping 32-byte-aligned placement with zone-boundary line
@@ -768,7 +768,7 @@ within `--max-added-padding-bytes` (default `65,536` B; `< 16 KiB` typical):
    (eligible in `hot`, `warm`, **or** `cold` per Schema 2 Rule 1!).
 2. **Depth-first greedy ring sweep (`hot` from `hs_hot_layout_start`, `warm`
    from `hot_end`, `cold` from simulated `cold_start`):**
-   - At cursor `at`, let `next_32 = _align_up(at, 32)` and
+   - At cursor `at`, let `next_32 = hot_layout._align(at, 32)` and
      `s_cur = (next_32 >> 5) & 511`.
    - If `bucket[s_cur]` has legal-alignment active sections, pop one —
      **prioritizing buckets with highest remaining page depth** (preventing a
@@ -782,13 +782,13 @@ within `--max-added-padding-bytes` (default `65,536` B; `< 16 KiB` typical):
      `target_addr - at` only for the residual sub-filler byte gap.
    - At zone end:
      - `hot`: pack any remaining non-`.text.unlikely*` `ref_hot` fillers.
-     - `warm`: first advance `at` to `_align_up(last_active_warm_end, 32)` (via
+     - `warm`: first advance `at` to `hot_layout._align(last_active_warm_end, 32)` (via
        filler or pad so no active `warm` section shares a 32 B line with the
        intermediate block), pack remaining non-`.text.unlikely*` `ref_warm`
        fillers, then fill/pad `at` to `at % 16384 == ref_warm_end % 16384`.
        Compute exact `cold_start` via the intermediate-block simulator.
      - `cold`: after all active `cold` sections are placed, advance `at` past
-       `_align_up(last_active_cold_end, 32)`, pack **all** remaining unplaced
+       `hot_layout._align(last_active_cold_end, 32)`, pack **all** remaining unplaced
        `ref_cold` `.text.unlikely*` fillers (guaranteeing `100%` `ref_cold`
        coverage across `hot ∪ warm ∪ cold`), and pad `at` to
        `at % 16384 == ref_cold_end % 16384`.
