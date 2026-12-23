@@ -91,14 +91,6 @@ public:
     return !active || (t >= start && t <= hi);
   }
   /**
-   * @brief True when a sample at @p t lies strictly outside an active window.
-   * @param t Arc fraction.
-   * @return Whether @p t is excluded.
-   */
-  HS_HOT_INLINE bool excludes(float t) const {
-    return active && (t < start || t > hi);
-  }
-  /**
    * @brief True when the segment's start vertex, t = 0, is plotted.
    * @return Whether t = 0 lies in the window.
    */
@@ -769,7 +761,7 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
         const bool terminal = !omit_last && j == loop_limit - 1;
         float t = replay_t(terminal, current_dist, total_dist);
 
-        if (window.excludes(t))
+        if (!window.contains(t))
           continue;
 
         // `t` follows the rendered arc length. Under a planar basis
