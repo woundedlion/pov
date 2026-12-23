@@ -326,15 +326,20 @@ def _publish_effect(root, out, row, frames, elf, observations):
 
 
 def _ready_effects(rows, missing, out, wait_seconds):
-    """Publish completed effects while long emulator jobs are still warming up."""
+    """Yield completed effects while long emulator jobs are still warming up.
+
+    The deadline applies only after a scan that found no completed effect.
+    """
     pending = {row["effect"]: row for row in rows}
     deadline = time.monotonic() + wait_seconds
     while pending:
+        idle = True
         for effect in list(pending):
             frames = missing.get(effect, [])
             if all((out / "raw" / effect / f"{f}.json").is_file() for f in frames):
+                idle = False
                 yield pending.pop(effect), frames
-        if pending:
+        if pending and idle:
             require(time.monotonic() < deadline, "missing generated windows: " + ", ".join(pending))
             time.sleep(2)
 

@@ -147,6 +147,24 @@ class PublicationTests(unittest.TestCase):
             self.publish()
         self.assertFalse((self.out / "traces_index.json").exists())
 
+    def test_frames_finished_during_publication_beat_the_deadline(self):
+        rows = [dict(effect="Late"), dict(effect="Ready")]
+        window = self.out / "raw/Late/3.json"
+        with patch.object(expand, "time") as clock:
+            clock.monotonic.return_value = 0
+            ready = expand._ready_effects(rows, {"Late": [3]}, self.out, 10)
+            self.assertEqual(next(ready), (rows[1], []))
+            expand._write(window, {})
+            clock.monotonic.return_value = 11
+            self.assertEqual(list(ready), [(rows[0], [3])])
+            clock.sleep.assert_not_called()
+
+            window.unlink()
+            expired = expand._ready_effects(rows, {"Late": [3]}, self.out, 0)
+            next(expired)
+            with self.assertRaisesRegex(ValueError, "missing generated windows: Late"):
+                next(expired)
+
     def test_second_expansion_reuses_parent_without_mutation(self):
         self.publish()
         rows, elf = expand._library(self.out, full=True)
