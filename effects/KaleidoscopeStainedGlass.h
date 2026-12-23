@@ -103,17 +103,6 @@ public:
   /// Params layout version; snapshots tagged with another are rejected.
   static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 8;
 
-  /**
-   * @brief Shades one pixel through the render pipeline.
-   * @param view Unit view direction for the pixel.
-   * @param frame Per-frame transforms, params and LUTs from the runtime.
-   * @return The pixel colour.
-   */
-  static HS_HOT_FLASH_MEMBER Color4
-  shade(const math::Vector &view,
-        const typename KaleidoscopeStainedGlass::Frame &frame) {
-    return KaleidoscopeStainedGlass::RenderPipeline::shade(view, frame);
-  }
   // Generated params: scripts/generate_composed_presets.mjs
   // clang-format off
   /**
