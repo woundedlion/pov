@@ -1301,6 +1301,65 @@ inline void test_scan_branch_forest_joined_clip() {
   HS_EXPECT_TRUE(saw_outside);
 }
 
+/** @brief A folded Levy branch covers every settled member midpoint. */
+inline void test_scan_branch_forest_folded_run_coverage() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope storage(persistent_arena);
+  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
+  forest->init(persistent_arena, 16.0f);
+  auto p = branch_forest_detail::make_test_params(
+      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
+  p.stroke = Animation::BranchStroke::SCAN;
+  p.max_depth = 1u;
+  p.branches = 1u;
+  p.fork_depth = 0u;
+  p.midpoint_mode = Animation::BranchMidpointMode::LEVY;
+  p.noise_type = Animation::BranchNoiseType::NONE;
+  p.subdivisions = 5u;
+  p.jaggedness = 0.5f;
+  p.roughness = 1.0f;
+  p.smoothing = 1.0f;
+  p.interval_jitter = 0.0f;
+  p.span_arc = 0.75f;
+  p.growth_speed = 8.0f;
+  p.spawn_rate = 0.0f;
+  forest->regrow(p);
+  forest->advance(36.0f);
+  forest->advance(1.0f);
+
+  StubEffect effect(W, H);
+  Canvas canvas(effect);
+  branch_forest_detail::HitRecorder<W, H> hits;
+  const auto stats = branch_forest_detail::draw_scan_color<W, H>(
+      *forest, hits, canvas, {1.0f, 0.0f, 0.0f}, Pixel(60000, 40000, 20000));
+  HS_EXPECT_GT(stats.groups_drawn, 1u);
+  HS_EXPECT_EQ(stats.growing_draws, 0u);
+  uint32_t checked = 0u;
+  for (const auto *block = forest->first_block(); block;
+       block = forest->next_block(block)) {
+    for (uint8_t r = block->retired_count; r < block->run_count; ++r) {
+      HS_CONTEXT("run", r);
+      const auto run = forest->scan_run(*block, r);
+      auto start = run.node(0u).base.pos();
+      for (uint8_t k = 1u; k < run.node_count; ++k) {
+        const auto node = run.node(k).base;
+        if (!node.member_end())
+          continue;
+        HS_CONTEXT("member end", k);
+        const auto mid = (start + node.pos()).normalized();
+        const auto pc = math::vector_to_pixel<W, H>(mid);
+        const int x = math::fast_wrap(static_cast<int>(std::lroundf(pc.x)), W);
+        const int y = std::clamp<int>(std::lroundf(pc.y), 0, H - 1);
+        HS_EXPECT_GT(hits.counts[y * W + x], 0);
+        ++checked;
+        start = node.pos();
+      }
+    }
+  }
+  HS_EXPECT_EQ(checked, stats.expanded_members);
+}
+
 /** @brief Scan::BranchForest: zero double-shading per group, clip cull skips outside groups, stale joins ignored, and both strokes visible during a transition. */
 inline void test_scan_branch_forest_group_invariants() {
   constexpr int W = 96, H = 48;

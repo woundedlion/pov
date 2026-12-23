@@ -792,30 +792,29 @@ struct BranchForest {
           prev_lat_rad = cur_lat_rad;
         }
 
-        // Apply group-level boundary clip planes on the group's settled members.
+        // A distant member can fold back across the joint's bisector.
+        const auto clip_settled = [&](const math::Vector &plane,
+                                      bool at_tail) HS_HOT_INLINE {
+          float remaining = 2.0f * gen_glow;
+          for (uint8_t i = 0u; i < settled_count && remaining > 0.0f; ++i) {
+            auto &member = members[at_tail ? settled_count - 1u - i : i];
+            detail::maybe_attach_clip_plane(member, plane, at_tail);
+            remaining -= member.line.len;
+          }
+        };
         if (settled_count > 0u) {
           if (has_parent_split_plane) {
-            for (uint8_t m = 0u; m < settled_count; ++m) {
-              detail::maybe_attach_clip_plane(members[m], parent_split_plane,
-                                              false);
-            }
+            clip_settled(parent_split_plane, false);
           } else if (has_prev_draw_plane) {
             bool valid_prev = false;
             const math::Vector n_from_prev = detail::branch_turn_bisector(
                 prev_draw_before_p, prev_draw_anchor_p, first_settled_next_end,
                 valid_prev);
-            if (valid_prev) {
-              for (uint8_t m = 0u; m < settled_count; ++m) {
-                detail::maybe_attach_clip_plane(members[m], n_from_prev, false);
-              }
-            }
+            if (valid_prev)
+              clip_settled(n_from_prev, false);
           }
-          if (has_settled_tail_plane) {
-            for (uint8_t m = 0u; m < settled_count; ++m) {
-              detail::maybe_attach_clip_plane(members[m], -settled_tail_plane,
-                                              true);
-            }
-          }
+          if (has_settled_tail_plane)
+            clip_settled(-settled_tail_plane, true);
         }
 
         // Forks can separate a run and its continuation in death order.
@@ -843,8 +842,7 @@ struct BranchForest {
                 detail::maybe_attach_clip_plane(members[growing_begin], -plane,
                                                 true);
               } else {
-                for (uint8_t m = 0u; m < settled_count; ++m)
-                  detail::maybe_attach_clip_plane(members[m], -plane, true);
+                clip_settled(-plane, true);
               }
             }
             break;
