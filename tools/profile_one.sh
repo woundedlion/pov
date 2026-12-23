@@ -4,7 +4,7 @@ set -euo pipefail
 started=${EPOCHREALTIME:-}
 
 usage() {
-  echo "usage: $0 [--dry-run|--build-only] [--slots N] [--segment N|--synchronized] [--screen-through N] Effect [timeout_seconds]" >&2
+  echo "usage: $0 [--dry-run|--build-only] [--slots N] [--segment 0-3|--synchronized] [--screen-through N] Effect [timeout_seconds]" >&2
   exit 2
 }
 
@@ -28,7 +28,7 @@ effect=$1
 timeout=${2:-3600}
 [[ $effect =~ ^[A-Za-z][A-Za-z0-9]*$ ]] || usage
 [[ $slots =~ ^[1-9][0-9]*$ && $timeout =~ ^[1-9][0-9]*$ ]] || usage
-[[ -z $segment || $segment =~ ^[0-7]$ ]] || usage
+[[ -z $segment || $segment =~ ^[0-3]$ ]] || usage
 if [[ -n $through ]]; then
   [[ $segment == 0 && $slots == 1 && $through =~ ^([2-9]|[1-9][0-9]+)$ ]] || usage
 fi

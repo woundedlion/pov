@@ -35,6 +35,13 @@ def write_firmware_entry(entry):
 
 
 class ProfileArguments(unittest.TestCase):
+    def test_dry_run_rejects_a_segment_outside_the_shipping_image(self):
+        result = subprocess.run(
+            ["bash", "tools/profile_one.sh", "--dry-run", "--segment", "4", "Comets"],
+            cwd=REPO, env=isolated_env(), capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("usage:", result.stderr)
+
     def test_shipping_build_overrides_rejected_only_for_unpinned_images(self):
         env = isolated_env()
         env["HS_PROFILE_TREE"] = REPO.as_posix()
