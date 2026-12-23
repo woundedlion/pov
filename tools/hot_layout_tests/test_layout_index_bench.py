@@ -23,6 +23,24 @@ FLASH = 0x60010000
 class IndexBenchmarkTests(unittest.TestCase):
     """Exercise complete transactions on a small multi-window corpus."""
 
+    def test_rejects_non_cold_workloads(self):
+        for options in (
+            dict(warmup_lines=(FLASH,)), dict(warmup_runs=(lr.ByteRun("a", 0, 8),)),
+            dict(warmup_path=Path("warmup")), dict(is_transition=True),
+        ):
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError, "cold windows"):
+                workload = ls.SearchWorkload("sample", "sample", **options)
+                bench._load_windows(Path("."), {"sample": workload}, {}, "lru", 512)
+
+    def test_workload_can_disable_calibrated_prediction(self):
+        model = SimpleNamespace(calibrated=True, sequential_refill_cost_us=(1, 1),
+                                nonsequential_refill_cost_us=(2, 2))
+        state = SimpleNamespace(sequential_refills=1, nonsequential_refills=0)
+        window = bench._Window(0, 58000, SimpleNamespace(result=(state,)), state)
+        for flag in (None, True, False):
+            workload = ls.SearchWorkload("sample", "sample", calibrated=flag)
+            self.assertEqual(bench._prediction([window], workload, model).provisional, flag is False)
+
     def test_certified_fixture(self):
         """Audit indexed counts and guard against claiming success on partial data."""
         with tempfile.TemporaryDirectory() as tmp:

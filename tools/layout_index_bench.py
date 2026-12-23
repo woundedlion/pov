@@ -58,6 +58,8 @@ def _load_windows(live, specs, placement, policy, crossover):
     windows = defaultdict(list)
     digest = hashlib.sha256()
     for wid, workload in specs.items():
+        if workload.warmup_lines or workload.warmup_runs or workload.warmup_path or workload.is_transition:
+            raise ValueError(f"{wid}: local move benchmarks require cold windows")
         meta = ls._ensure_compact_trace(workload.trace_path, live.parent / "cache" / "compact_traces")
         if meta.workload_id != wid or not meta.windows:
             raise ValueError(f"missing or mismatched trace for {wid}")
@@ -66,8 +68,6 @@ def _load_windows(live, specs, placement, policy, crossover):
             raise ValueError(f"uncertified trace for {wid}")
         if len(set(w.frame for w in meta.windows)) != len(meta.windows):
             raise ValueError(f"duplicate window for {wid}")
-        if workload.warmup_lines:
-            raise ValueError("local move benchmarks require candidate-specific warmup histories")
         sub = {key: placement[key] for key in meta.selectors if not key.startswith("itcm:")}
         for frame in meta.windows:
             if frame.anchor_us is None:
@@ -77,7 +77,7 @@ def _load_windows(live, specs, placement, policy, crossover):
             digest.update(runs)
             index = li.ReplayIndex(
                 runs, meta.selectors, sub, policy=policy,
-                warmup_lines=workload.warmup_lines, crossover=crossover,
+                crossover=crossover,
             )
             windows[wid].append(_Window(frame.frame, frame.anchor_us, index, index.result[0]))
     return windows, digest.hexdigest()
@@ -122,7 +122,7 @@ def _prediction(windows, workload, model):
             state.sequential_refills, state.nonsequential_refills,
         ))
     return lm.predict_workload_headroom(
-        deltas, calibrated=model.calibrated,
+        deltas, calibrated=model.calibrated and workload.calibrated is not False,
         seq_cost_us=model.sequential_refill_cost_us,
         nonseq_cost_us=model.nonsequential_refill_cost_us,
         untraced_anchor_peak_us=workload.untraced_anchor_peak_us, targeted=True,
