@@ -307,6 +307,13 @@ private:
     bool flip;     ///< Reflect the horizontal cell coordinate.
   };
 
+  /** @param cell_key Packed cell coordinates.
+   * @param seed Pattern seed.
+   * @return Hash rank for crossing selection. */
+  HS_HOT_INLINE static float weave_hash(uint32_t cell_key, uint32_t seed) {
+    return math::hash01(cell_key ^ 0x9e3779b9u, seed ^ 0x517cc1b7u);
+  }
+
   /** @param cell Projected face cell.
    * @param prepared Immutable Truchet controls.
    * @return Tile connectivity and orientation. */
@@ -317,9 +324,8 @@ private:
                                 (static_cast<uint32_t>(cell.cell_y) << 8u) |
                                 static_cast<uint32_t>(cell.cell_x);
       const float orient_hash = math::hash01(cell_key, prepared.seed);
-      const float weave_hash =
-          math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
-      return {weave_hash < prepared.weave, orient_hash > 0.5f};
+      return {weave_hash(cell_key, prepared.seed) < prepared.weave,
+              orient_hash > 0.5f};
     }
 
     // Fold cell orbits under quarter turns about the face center.
@@ -329,22 +335,20 @@ private:
     int qx = x;
     int qy = y;
     int rot = 0;
-    if (n > 1) {
-      const float cx = static_cast<float>(x) - 0.5f * static_cast<float>(n - 1);
-      const float cy = static_cast<float>(y) - 0.5f * static_cast<float>(n - 1);
-      if (cx >= 0.0f && cy < 0.0f) {
-        rot = 1;
-        qx = y;
-        qy = n - 1 - x;
-      } else if (cx > 0.0f && cy >= 0.0f) {
-        rot = 2;
-        qx = n - 1 - x;
-        qy = n - 1 - y;
-      } else if (cx <= 0.0f && cy > 0.0f) {
-        rot = 3;
-        qx = n - 1 - y;
-        qy = x;
-      }
+    const float cx = static_cast<float>(x) - 0.5f * static_cast<float>(n - 1);
+    const float cy = static_cast<float>(y) - 0.5f * static_cast<float>(n - 1);
+    if (cx >= 0.0f && cy < 0.0f) {
+      rot = 1;
+      qx = y;
+      qy = n - 1 - x;
+    } else if (cx > 0.0f && cy >= 0.0f) {
+      rot = 2;
+      qx = n - 1 - x;
+      qy = n - 1 - y;
+    } else if (cy > 0.0f) {
+      rot = 3;
+      qx = n - 1 - y;
+      qy = x;
     }
 
     const uint32_t cell_key =
@@ -355,11 +359,8 @@ private:
       return {true, flip};
     if (prepared.weave <= 0.0f)
       return {false, flip};
-    if (prepared.style == SphereTruchetStyle::SEEDED) {
-      const float rank =
-          math::hash01(cell_key ^ 0x9e3779b9u, prepared.seed ^ 0x517cc1b7u);
-      return {rank <= prepared.weave, flip};
-    }
+    if (prepared.style == SphereTruchetStyle::SEEDED)
+      return {weave_hash(cell_key, prepared.seed) <= prepared.weave, flip};
 
     const int sx = std::min(x, n - 1 - x);
     const int sy = std::min(y, n - 1 - y);
