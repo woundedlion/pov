@@ -635,6 +635,7 @@ class LayoutPipelineTests(unittest.TestCase):
     def test_restore_warns_per_failed_port_and_continues_headless(self) -> None:
         hooks, _ = self._build_hooks()
         build = hooks.build_and_audit_fn(self._full_config(self.tmp), self.tmp)
+        build = replace(build, image_dir=self.tmp / "image $probe `baseline`")
         build.image_dir.mkdir()
         (build.image_dir / "firmware.hex").touch()
         errors = io.StringIO()
@@ -645,6 +646,12 @@ class LayoutPipelineTests(unittest.TestCase):
             mock.patch.object(sys, "stderr", errors),
         ):
             lp._restore_baseline_boards(build, ("COM3", "COM4", "COM5"), self.tmp)
+        for call in run.call_args_list:
+            command = call.args[0]
+            self.assertEqual(command[:2], ["bash", "-c"])
+            self.assertEqual(command[3:], ["restore_baseline", build.image_dir.as_posix()])
+            self.assertNotIn(build.image_dir.as_posix(), command[2])
+            self.assertIn('hs_teensy_flash "$1"', command[2])
         envs = [call.kwargs["env"] for call in run.call_args_list]
         self.assertEqual([env["HS_TEENSY_PORT"] for env in envs], ["COM3", "COM4", "COM5"])
         self.assertTrue(all(env["HS_UPLOAD_BACKEND"] == "headless" for env in envs))

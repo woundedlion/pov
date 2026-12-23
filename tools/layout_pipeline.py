@@ -552,18 +552,19 @@ def _restore_baseline_boards(
     """Best-effort restore of the approved baseline image onto boards after trials."""
     if not (build_audit.image_dir / "firmware.hex").is_file():
         return
-    command = (
-        "set -euo pipefail; "
-        "source tools/device_lock.sh; "
-        "source tools/teensy_flash.sh; "
-        "trap hs_device_release EXIT; "
-        "hs_device_acquire restore_baseline phantasm 300; "
-        f'hs_teensy_flash "{build_audit.image_dir.as_posix()}"'
-    )
+    script = """
+set -euo pipefail
+source tools/device_lock.sh
+source tools/teensy_flash.sh
+hs_exit_traps hs_device_release
+hs_device_acquire restore_baseline phantasm 300
+hs_teensy_flash "$1"
+"""
+    command = ["bash", "-c", script, "restore_baseline", build_audit.image_dir.as_posix()]
     for port in ports:
         env = dict(os.environ, HS_TEENSY_PORT=str(port), HS_UPLOAD_BACKEND="headless")
         try:
-            result = subprocess.run(["bash", "-lc", command], cwd=str(repo_root), env=env, check=False)
+            result = subprocess.run(command, cwd=str(repo_root), env=env, check=False)
             result.check_returncode()
         except (OSError, subprocess.CalledProcessError) as exc:
             print(
