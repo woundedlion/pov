@@ -100,7 +100,10 @@ def _sweep(directory, roster):
 
 
 def plan(rows, sweeps, queue, band_us=0):
-    """Collect all tied peaks and optional near peaks, always using original anchors."""
+    """Collect all tied peaks and optional near peaks, always using original anchors.
+
+    Sweeps of one image merge their frames and keep each frame's slowest time.
+    """
     require(band_us >= 0, "negative peak band")
     missing = {}
     targets = {}
@@ -116,8 +119,11 @@ def plan(rows, sweeps, queue, band_us=0):
             times = slot.frames_by_number
             peak = max(times.values())
             wanted = sorted(f for f, us in times.items() if us >= peak - band_us)
-            targets.setdefault(image, {})[effect] = wanted
-            observed.setdefault(image, {})[effect] = {str(f): times[f] for f in wanted}
+            merged = targets.setdefault(image, {})
+            merged[effect] = sorted({*merged.get(effect, ()), *wanted})
+            slowest = observed.setdefault(image, {}).setdefault(effect, {})
+            for f in wanted:
+                slowest[str(f)] = max(times[f], slowest.get(str(f), times[f]))
             frames.update(wanted)
         require(all(type(f) is int and f >= 2 and str(f) in row["live_frames"] for f in frames),
                 f"{effect}: missing original live timing")

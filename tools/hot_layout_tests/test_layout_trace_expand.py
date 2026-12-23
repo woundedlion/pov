@@ -37,6 +37,15 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(expand.plan([self.row], sweeps, {}, 1)["missing"], {"Test": [2, 4]})
         self.assertEqual(expand.plan([self.row], [], {"Test": [3]})["windows"], 0)
 
+    def test_repeated_sweeps_of_one_image_merge(self):
+        sweeps = [("a", {"Test": _slot({2: 40, 3: 51, 4: 50})}),
+                  ("a", {"Test": _slot({2: 52, 3: 51, 4: 40})}),
+                  ("a", {"Test": _slot({2: 50, 3: 40, 4: 30})})]
+        report = expand.plan([self.row], sweeps, {})
+        self.assertEqual(report["targets"], {"a": {"Test": [2, 3]}})
+        self.assertEqual(report["observed_us"], {"a": {"Test": {"2": 52, "3": 51}}})
+        self.assertEqual(report["missing"], {"Test": [2]})
+
     def test_rejects_bad_anchors_frames_and_segments(self):
         for queue in ({"Test": [1]}, {"Test": [5]}, {"Unknown": [2]}):
             with self.assertRaises(ValueError):
