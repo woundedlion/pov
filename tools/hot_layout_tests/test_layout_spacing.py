@@ -180,12 +180,6 @@ class SpacingStudy(unittest.TestCase):
         self.rows.pop()
         self.assertEqual(self.evaluate()["missing_labels"], ["6"])
 
-    def test_predictions_need_no_outcomes_and_ignore_same_effect_training(self):
-        results = self.evaluate()["records"]
-        offered = [dict(features=r["features"]) for r in results["followup"]]
-        scores = spacing.predict("E", offered, results["discovery"])
-        np.testing.assert_array_equal(scores["mixed+alignment"], scores["mixed"])
-
     def test_forecast_features_reproduce_measured_features(self):
         result = self.evaluate()["records"]
         trials = [dict(effect="E", path=s["hex"], placement=s["hex"], moved={"B": s["placement"]["B"]},
@@ -194,6 +188,8 @@ class SpacingStudy(unittest.TestCase):
             predictions = spacing.forecasts(trials, self.controls, self.metas, result["discovery"])
             self.assertEqual([r["features"] for r in predictions["E"]],
                              [r["features"] for r in result["followup"]])
+            for row in predictions["E"]:
+                self.assertEqual(row["scores"]["mixed+alignment"], row["scores"]["mixed"])
             training = [dict(r, effect="Other", features=dict(r["features"], entry_8_loss=i / 10))
                         for i, r in enumerate(result["discovery"])]
             trials[-1]["moved"] = {"B": (36, 4)}

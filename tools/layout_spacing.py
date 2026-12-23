@@ -253,11 +253,6 @@ def _predictions(effect, design, training, *, alignment_terms=None):
     return predictions
 
 
-def predict(effect, candidates, discovery):
-    """Score an offered set before hardware timings exist. Candidates need only features."""
-    return _predictions(effect, _design(candidates), _cohort(discovery))
-
-
 def _measure(test, training):
     effect, design, reward, i, j, direction = test
     rows = {}
