@@ -414,15 +414,19 @@ private:
       build_points();
   }
 
+  /** @brief Bake identity of the hue-noise table at the live controls. */
+  HS_FLASH_MEMBER math::NoiseFieldSpec hue_noise_key() const {
+    return {.seed = Pullback::HUE_NOISE_SEED,
+            .scale = params.hue_noise_scale,
+            .phase = hue_noise_phase};
+  }
+
   HS_FLASH_MEMBER void refresh_hue_noise() {
-    const math::NoiseFieldSpec key{.seed = Pullback::HUE_NOISE_SEED,
-                                   .scale = params.hue_noise_scale,
-                                   .phase = hue_noise_phase};
     const Pattern::NoiseParams inputs{.scale = params.hue_noise_scale};
     const auto prepared = Pattern::SphereNoise::prepare(
         inputs, {hue_noise_phase}, palette_state->noise);
     palette_state->hue_noise_bake.template refresh<Pattern::SphereNoise>(
-        palette_state->hue_noise_lut, key, prepared);
+        palette_state->hue_noise_lut, hue_noise_key(), prepared);
   }
 
   /**
@@ -434,11 +438,8 @@ private:
     hue_noise_phase = math::wrap_t(hue_noise_phase + params.hue_noise_speed);
     PaletteState &state = *palette_state;
     hue_noise_moved = !Spacetime::flat_surface() &&
-                      !state.hue_noise_bake.holds(
-                          state.hue_noise_lut.data(),
-                          math::NoiseFieldSpec{.seed = Pullback::HUE_NOISE_SEED,
-                                               .scale = params.hue_noise_scale,
-                                               .phase = hue_noise_phase});
+                      !state.hue_noise_bake.holds(state.hue_noise_lut.data(),
+                                                  hue_noise_key());
     if (hue_noise_moved)
       state.drawn_hue_noise_lut = state.hue_noise_lut;
     refresh_hue_noise();
