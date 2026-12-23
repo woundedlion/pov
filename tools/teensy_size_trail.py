@@ -7,7 +7,8 @@ per-worktree staging lives at `$(git rev-parse --absolute-git-dir)/teensy-size-t
 
 `record` parses linked ELFs before committing.
 The post-commit `commit` phase stamps pending sizes with HEAD, date and subject,
-appends one row per environment and removes the pending record.
+appends one row per environment and removes the pending record. A commit that
+touches no build input leaves a capture of other inputs pending.
 Subcommand failures report warnings and non-zero statuses that hooks swallow.
 """
 
@@ -471,6 +472,10 @@ def cmd_commit(args) -> int:
         if _git(
                 ["diff-tree", "--no-commit-id", "--name-only", "-r", tree,
                  f"{sha}^{{tree}}", "--", *BUILD_INPUTS], args.repo):
+            if not _git(
+                    ["diff-tree", "--root", "-m", "--no-commit-id", "--name-only", "-r",
+                     sha, "--", *BUILD_INPUTS], args.repo):
+                return 0  # no build input committed: the measured edits are still pending
             _warn(f"{pending} does not match the committed tree; discarding it.")
             pending.unlink(missing_ok=True)
             return 1

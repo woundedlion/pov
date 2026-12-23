@@ -604,6 +604,24 @@ class PendingCapture(unittest.TestCase):
                 self.assertFalse(self.pending.exists())
                 self.assertEqual(self.trail.exists(), matches)
 
+    def test_capture_survives_a_commit_without_build_inputs(self):
+        self.enterContext(git_fixture(self.dir))
+        firmware = self.dir / "platformio.ini"
+        firmware.write_text("original", encoding="utf-8")
+        init_and_commit(self.dir, "platformio.ini")
+        firmware.write_text("measured", encoding="utf-8")
+        self.pending.write_text(json.dumps({
+            "tree": tst.working_tree(self.dir), "envs": {"phantasm": self.sizes}}), encoding="utf-8")
+        (self.dir / "README.md").write_text("unrelated", encoding="utf-8")
+        for name, kept, rows in (("README.md", True, 0), ("platformio.ini", False, 1)):
+            with self.subTest(name=name):
+                tst._git(["add", "--", name], self.dir)
+                tst._git(["commit", "-m", name], self.dir)
+                self.assertEqual(self.commit(), 0)
+                self.assertEqual(self.pending.exists(), kept)
+                trail = tst.read_trail(self.trail) if self.trail.exists() else []
+                self.assertEqual([row.subject for row in trail], ["platformio.ini"] * rows)
+
     def prepare_scratch_index(self):
         self.enterContext(git_fixture(self.dir))
         (self.dir / "platformio.ini").write_text("[platformio]\n", encoding="utf-8")
