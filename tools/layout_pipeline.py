@@ -1202,27 +1202,38 @@ def _trace_effect_worker(
         _WORKER_TRACER = at.UnicornPhantasmTracer(Path(elf_path_str), manifest)
         _WORKER_TRACER_KEY = key
     cap = _WORKER_TRACER.trace_effect(effect, frames=frames)
-    trace_file = Path(trace_file_str)
-    at.write_trace_json(trace_file, cap.trace.to_dict())
+    return _write_trace_result(
+        cap.trace, cap.frame_records, cap.wall_seconds, slot_idx, frames, Path(trace_file_str),
+        fl.incumbent_placement(manifest), active_policy, upper_cost,
+    )
 
-    render_hashes = {
-        str(rec.frame): rec.render_hash
-        for rec in cap.frame_records
-        if rec.render_hash is not None
-    }
+
+def _write_trace_result(
+    trace: lr.TraceRecord,
+    frame_records: Sequence[at.FrameExecutionResult],
+    wall_seconds: float,
+    slot_idx: int,
+    frames: tuple[int, ...],
+    trace_file: Path,
+    placement: lm.Placement,
+    active_policy: str,
+    upper_cost: float,
+) -> dict[str, Any]:
+    """Persist one trace and return its checkpoint metadata."""
+    at.write_trace_json(trace_file, trace.to_dict())
     return {
         "completed": True,
-        "effect": effect,
         "slot_index": slot_idx,
-        "workload_id": cap.workload_id,
+        "workload_id": trace.workload_id,
         "trace_path": str(trace_file),
         "traced_frames": list(frames),
-        "wall_seconds": round(float(cap.wall_seconds), 3),
-        "render_hashes": render_hashes,
-        "validated": False,
-        "floor": lm.trace_floor(
-            cap.trace, fl.incumbent_placement(manifest), active_policy, upper_cost
-        ),
+        "wall_seconds": round(float(wall_seconds), 3),
+        "render_hashes": {
+            str(rec.frame): rec.render_hash for rec in frame_records if rec.render_hash is not None
+        },
+        "validated": _is_valid_ordered_trace(trace),
+        "frame_anchors_us": {str(w.frame): w.anchor_us for w in trace.windows},
+        "floor": lm.trace_floor(trace, placement, active_policy, upper_cost),
     }
 
 
@@ -2041,6 +2052,17 @@ def _auto_trace_workloads(
         save_cp()
         print(f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} cached", file=out)
 
+    def finish_trace(pos: int, eff: str, tkey: str, meta: dict[str, Any]) -> None:
+        traced_effects[eff] = meta
+        store_trace(eff, tkey)
+        floor = meta["floor"]
+        print(
+            f"[{pos}/{len(target_effects)}] {eff} frames={meta['traced_frames']} "
+            f"wall={meta['wall_seconds']:.2f}s 2way={floor['two_way_refills']} "
+            f"opt={floor['optimal_refills']} recov={floor['recoverable_us']:.1f}us",
+            file=out,
+        )
+
     # Run Unicorn tracing (parallel across CPU cores when workers > 1 and no custom hook).
     if (
         pending_traces
@@ -2067,18 +2089,7 @@ def _auto_trace_workloads(
             }
             for fut in as_completed(fut_map):
                 pos, eff, tkey = fut_map[fut]
-                res_meta = fut.result()
-                traced_effects[eff] = {
-                    k: v for k, v in res_meta.items() if k != "effect"
-                }
-                store_trace(eff, tkey)
-                fl_m = res_meta["floor"]
-                print(
-                    f"[{pos}/{len(target_effects)}] {eff} frames={res_meta['traced_frames']} "
-                    f"wall={res_meta['wall_seconds']:.2f}s 2way={fl_m['two_way_refills']} "
-                    f"opt={fl_m['optimal_refills']} recov={fl_m['recoverable_us']:.1f}us",
-                    file=out,
-                )
+                finish_trace(pos, eff, tkey, fut.result())
     else:
         unicorn_tracer: at.UnicornPhantasmTracer | None = None
         for pos, slot_idx, eff, frames, tkey in pending_traces:
@@ -2093,42 +2104,14 @@ def _auto_trace_workloads(
                 raw_cap = unicorn_tracer.trace_effect(eff, frames=frames)
 
             if isinstance(raw_cap, at.UnicornTraceCapture):
-                trace_obj = raw_cap.trace
-                wall_s = float(raw_cap.wall_seconds)
-                rec_rhashes = {
-                    str(rec.frame): rec.render_hash
-                    for rec in raw_cap.frame_records
-                    if rec.render_hash is not None
-                }
+                trace, records, wall_seconds = raw_cap.trace, raw_cap.frame_records, raw_cap.wall_seconds
             else:
-                trace_obj = raw_cap
-                wall_s = 0.0
-                rec_rhashes = {}
-
-            wl_id = trace_obj.workload_id
-            trace_file = traces_dir / f"{eff}.json.gz"
-            at.write_trace_json(trace_file, trace_obj.to_dict())
-
-            fl_dict = lm.trace_floor(trace_obj, ref_placement, active_policy, upper_cost)
-            traced_effects[eff] = {
-                "completed": True,
-                "slot_index": slot_idx,
-                "workload_id": wl_id,
-                "trace_path": str(trace_file),
-                "traced_frames": list(frames),
-                "wall_seconds": round(wall_s, 3),
-                "render_hashes": rec_rhashes,
-                "validated": _is_valid_ordered_trace(trace_obj),
-                "frame_anchors_us": {str(w.frame): w.anchor_us for w in trace_obj.windows},
-                "floor": fl_dict,
-            }
-            store_trace(eff, tkey)
-            print(
-                f"[{pos}/{len(target_effects)}] {eff} frames={list(frames)} "
-                f"wall={wall_s:.2f}s 2way={fl_dict['two_way_refills']} "
-                f"opt={fl_dict['optimal_refills']} recov={fl_dict['recoverable_us']:.1f}us",
-                file=out,
+                trace, records, wall_seconds = raw_cap, (), 0.0
+            meta = _write_trace_result(
+                trace, records, wall_seconds, slot_idx, frames, traces_dir / f"{eff}.json.gz",
+                ref_placement, active_policy, upper_cost,
             )
+            finish_trace(pos, eff, tkey, meta)
 
     # Validate framebuffer hashes against the Teensy 4.0.
     probe_hashes = not config.dry_run and config.device_observations_path is None

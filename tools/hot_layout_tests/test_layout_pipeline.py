@@ -2118,6 +2118,22 @@ class LayoutPipelineTests(unittest.TestCase):
 
         return fake_unvalidated, fake_rhash
 
+    def test_trace_worker_preserves_validation_anchors_and_hashes(self) -> None:
+        manifest = self.tmp / "manifest.json"
+        manifest.write_text(json.dumps(self.manifest), encoding="utf-8")
+        path = self.tmp / "effect.json.gz"
+        capture, _ = self._unvalidated_trace_hooks({})
+        cap = replace(capture("ForkFest", 0, None, (2,)), trace=self.workloads[0].trace)
+        with (
+            mock.patch.object(lp, "_WORKER_TRACER_KEY", ("elf", str(manifest))),
+            mock.patch.object(lp, "_WORKER_TRACER") as tracer,
+        ):
+            tracer.trace_effect.return_value = cap
+            meta = lp._trace_effect_worker("elf", str(manifest), "ForkFest", 0, (2,), str(path), "lru", 1.0)
+        self.assertTrue(meta["validated"])
+        self.assertEqual(meta["frame_anchors_us"], {"2": 56_000})
+        self.assertEqual(meta["render_hashes"], {"2": cap.frame_records[0].render_hash})
+
     def test_stage3_auto_render_hash_hook_validates_unvalidated_traces(self) -> None:
         state_dir = self.tmp / "opt" / "auto_rhash"
         hooks, _ = self._build_hooks(supply_workloads=False)
