@@ -1422,6 +1422,25 @@ inline void test_shader_chain_knotwork_ornament_ids() {
   }
 }
 
+/** @brief Every point well within a trefoil's inner radius is inside it. */
+inline void test_shader_chain_knotwork_trefoil_containment() {
+  using namespace Pattern::knotwork_detail;
+  constexpr Ornament TREFOIL{0.18f, 1.0f, 3, 0.061f, 8};
+  constexpr float INNER = TREFOIL.radius - TREFOIL.amplitude;
+  HS_EXPECT_TRUE(TREFOIL.nearest({-0.5f * INNER, 0.0f}).inside);
+  for (int axis = 0; axis < 2 * TREFOIL.lobes; ++axis) {
+    HS_CONTEXT("axis", axis);
+    const float angle = math::PI_F * axis / TREFOIL.lobes;
+    const float x = cosf(angle), y = sinf(angle);
+    for (int step = 1; step <= 64; ++step) {
+      const float r = INNER * step / 80.0f;
+      HS_EXPECT_TRUE(TREFOIL.nearest({r * x, r * y}).inside);
+    }
+    const float beyond = 1.5f * (TREFOIL.radius + TREFOIL.amplitude);
+    HS_EXPECT_FALSE(TREFOIL.nearest({beyond * x, beyond * y}).inside);
+  }
+}
+
 /** @brief Reset clears the solid identity and vertex topology. */
 inline void test_shader_chain_knotwork_solid_reset() {
   using namespace Pattern;

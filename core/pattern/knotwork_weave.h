@@ -1573,7 +1573,8 @@ struct Ornament {
         segment = i - 1;
         foot = {a.x + fraction * (b.x - a.x), a.y + fraction * (b.y - a.y)};
       }
-      if (a.x * local.y >= a.y * local.x && b.x * local.y <= b.y * local.x)
+      if (a.x * local.y >= a.y * local.x &&
+          (i == steps / 2 || b.x * local.y <= b.y * local.x))
         inside = (b.x - a.x) * (local.y - a.y) > (b.y - a.y) * (local.x - a.x);
       a = b;
     }
