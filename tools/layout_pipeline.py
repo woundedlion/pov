@@ -2302,7 +2302,7 @@ def _auto_trace_workloads(
             if win_anchors:
                 anchor_peak_us = float(max(win_anchors))
 
-        if not sl_cap and config.adaptive_coverage and timings:
+        if not sl_cap and timings:
             pred_name = obs.get("predecessor", pred_name)
             anchor_peak_us = max(timings.values())
             untraced_peak_us = max((v for k, v in timings.items() if int(k) not in traced_set), default=None)

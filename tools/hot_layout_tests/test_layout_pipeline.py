@@ -1246,6 +1246,20 @@ class LayoutPipelineTests(unittest.TestCase):
             self.assertGreater(workload["untraced_anchor_peak_us"], 0)
             self.assertEqual(workload["control_peaks_us"]["reference"], workload["anchor_peak_us"])
 
+    def test_nonadaptive_observations_include_untraced_peak(self) -> None:
+        cfg, hooks, _ = self._adaptive_fixture()
+        cfg = replace(cfg, adaptive_coverage=False)
+        path = cfg.device_observations_path
+        observations = json.loads(path.read_bytes())
+        observations["w_fork"]["frames"]["90"] = {"anchor_us": 58_000}
+        path.write_text(json.dumps(observations), encoding="utf-8")
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        self.assertEqual(outcome.status, "dry_run_ready")
+        workloads = lp._load_workloads_from_path(cfg.state_dir / "traces_index.json")
+        fork = next(wl for wl in workloads if wl.workload_id == "w_fork")
+        self.assertEqual(fork.anchor_peak_us, 58_000)
+        self.assertEqual(fork.untraced_anchor_peak_us, 58_000)
+
     def test_cached_traces_refresh_only_observed_window_timings(self) -> None:
         path = self.tmp / "observations.json"
         cfg = self._full_config(
