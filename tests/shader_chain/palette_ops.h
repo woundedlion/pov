@@ -590,6 +590,36 @@ inline void test_shader_chain_palette_gap_layers() {
                ctx.palettes[0]->get(equal_gap_top.under_value() * 2.0f).color);
 }
 
+/** @brief Ribbons at equal height keep their opacity as their values meet. */
+inline void test_shader_chain_palette_equal_height_opacity() {
+  using WB = ShaderChainWhiteBox;
+  constexpr float TOP_VALUE = 0.6f;
+  reset_globals();
+  WB::FX effect;
+  prepare_palette_gap(effect);
+  const ShaderChainParameterWrite translucent[] = {
+      {"colorize.mapping-gap", 0.0f},
+      {"colorize.value-opacity-low", 0.5f},
+      {"colorize.value-opacity-high", 0.5f}};
+  HS_EXPECT_EQ(effect.update_parameters(translucent), ParamSetResult::APPLIED);
+  const auto index = WB::colorize_index(effect);
+  const auto ctx = WB::frame_context(effect);
+  WB::program(effect).prepare(ctx);
+  const auto alpha_at = [&](float bottom_value, float bottom_coverage) {
+    const auto layers = PB::Source::ribbon_layers(
+        {math::X_AXIS, 0.0f},
+        Pattern::ribbon::compose(TOP_VALUE, 1.0f, bottom_value, bottom_coverage,
+                                 0.0f));
+    return run_entry<Color4>(WB::program(effect), ctx, index, layers).alpha;
+  };
+  for (const float coverage : {0.5f, 1.0f}) {
+    const float apart = alpha_at(TOP_VALUE - 0.01f, coverage);
+    HS_EXPECT_GT(apart, 0.5f);
+    for (const float separation : {1.0e-3f, 2.0e-4f, 5.0e-5f, 0.0f})
+      HS_EXPECT_NEAR(alpha_at(TOP_VALUE - separation, coverage), apart, 0.01f);
+  }
+}
+
 /** @brief Knotwork gaps reveal unshadowed strands at crossings. */
 inline void test_shader_chain_palette_gap_knotwork() {
   using WB = ShaderChainWhiteBox;

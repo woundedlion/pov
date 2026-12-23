@@ -172,8 +172,6 @@ inline Sample compose(float top_val, float top_a, float bot_val, float bot_a,
     return Sample{bot_val, bot_a};
   }
   const float z_blend = math::smooth_ramp(0.0f, 0.25f, fabsf(dz));
-  if (z_blend < 1.0f && fabsf(top_val - bot_val) <= 1.0e-4f)
-    return {top_val, top_a + bot_a * transmission * (1.0f - top_a)};
   return {top_val, top_a, bot_val, bot_a, transmission,
           0.0f,    0.0f,  1.0f,    1.0f,  z_blend};
 }
