@@ -7,9 +7,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <type_traits>
 #include <utility>
-#include "core/memory.h"
+#include "core/engine/concepts.h"
+#include "core/math/rotation_interpolation.h"
+#include "core/render/spacetime/field.h"
 #include "core/render/shading.h"
 #include "core/color/color.h"
 #include "core/render/canvas.h"
@@ -28,47 +31,65 @@ namespace Scan {
    * @tparam W Screen width.
    * @tparam H Screen height. */
 template <int W, int H> struct CollapseRows {
-  ScratchScope storage{scratch_arena_a}; ///< Temporary latitude samples.
-  const float *sin_phi = nullptr;        ///< Sine of source polar angle.
-  const float *cos_phi = nullptr;        ///< Cosine of source polar angle.
-  int first = H;                         ///< First visible row.
-  int end = 0;                           ///< Exclusive end of visible rows.
+  float start;  ///< Height at the beginning of the sweep.
+  float finish; ///< Height at the end of the sweep.
 
-  /** @brief Expands destination latitudes into source coordinates.
-     * @param scale Fraction of the sphere covered by the image. */
-  HS_SIZE_FLASH_MEMBER explicit CollapseRows(float scale) {
-    if (scale >= 1.0f) {
-      using Lut = math::TrigLUT<W, H>;
-      if (!Lut::initialized)
-        Lut::init();
-      first = 0;
-      end = H;
-      sin_phi = Lut::sin_phi.data();
-      cos_phi = Lut::cos_phi.data();
+  /** @param scale Visible fraction of the sphere. */
+  explicit CollapseRows(float scale) : start(scale), finish(scale) {}
+
+  /** @brief Interpolates centered height samples with a closed preset handoff.
+   * @param scale Eased height of the current step.
+   * @param step Current step in [0, frames].
+   * @param frames Departure duration.
+   * @param easing Transition curve.
+   * @param incoming Whether the new preset has been adopted. */
+  HS_SIZE_FLASH_MEMBER CollapseRows(float scale, int step, int frames,
+                                    EasingFn easing, bool incoming)
+      : CollapseRows(scale) {
+    if (Spacetime::flat_surface() || step <= 0 || step >= frames ||
+        scale <= 0.0f)
       return;
-    }
-    constexpr float EQUATOR = math::PI_F * 0.5f;
-    if (scale <= 0.0f)
-      return;
-    float *const sine = scratch_arena_a.allocate_n<float>(2 * H);
-    float *const cosine = sine + H;
-    sin_phi = sine;
-    cos_phi = cosine;
-    for (int y = 0; y < H; ++y) {
-      const float screen = math::y_to_phi<H>(y);
-      const float phi = EQUATOR + (screen - EQUATOR) / scale;
-      if (phi < 0.0f || phi > math::PI_F)
-        continue;
-      first = std::min(first, y);
-      end = y + 1;
-      sine[y] = sinf(phi);
-      cosine[y] = cosf(phi);
-    }
+    const auto boundary = [&](int neighbor) {
+      const float progress =
+          hs::clamp(easing(float(neighbor) / frames), 0.0f, 1.0f);
+      const float adjacent =
+          incoming ? 2.0f * progress - 1.0f : 1.0f - 2.0f * progress;
+      return adjacent <= 0.0f ? 0.0f : 0.5f * (scale + adjacent);
+    };
+    start = step == 1 ? 1.0f : boundary(step - 1);
+    finish = step + 1 == frames ? 1.0f : boundary(step + 1);
   }
 
-  /** @param y Screen row.
+  /** @brief Inverse latitude scale at one sweep time. */
+  struct Column {
+    float inverse; ///< Reciprocal height, or zero at the blackout.
+
+    /** @param y Screen row.
+     * @param sine Sine of the source polar angle when visible.
+     * @param cosine Cosine of the source polar angle when visible.
      * @return Whether this row samples the source. */
-  bool contains(int y) const { return y >= first && y < end; }
+    HS_HOT_INLINE bool latitude(int y, float &sine, float &cosine) const {
+      if (inverse == 1.0f) {
+        sine = math::TrigLUT<W, H>::sin_phi[y];
+        cosine = math::TrigLUT<W, H>::cos_phi[y];
+        return true;
+      }
+      constexpr float EQUATOR = math::PI_F * 0.5f;
+      const float phi =
+          EQUATOR + (math::PhiLUT<H>::data[y] - EQUATOR) * inverse;
+      if (inverse == 0.0f || phi < 0.0f || phi > math::PI_F)
+        return false;
+      math::poly_sincosf_0_pi(phi, sine, cosine);
+      return true;
+    }
+  };
+
+  /** @param x Absolute canvas column.
+   * @return Latitude map when the column is lit. */
+  HS_HOT_INLINE Column column(int x) const {
+    const float scale = start + (finish - start) * Spacetime::column_time<W>(x);
+    return {scale >= std::numeric_limits<float>::min() ? 1.0f / scale : 0.0f};
+  }
 };
 
 /**
@@ -291,13 +312,10 @@ private:
     }
   }
 
-  template <int W, int H, bool TEMPORARY = false, typename ShaderFn,
-            typename Rows = math::TrigLUT<W, H>>
+  template <bool TEMPORARY = false, typename ShaderFn>
   HS_HOT_INLINE static decltype(auto)
-  sample_column(ShaderFn &shader, float cos_theta, float sin_theta, int y,
-                const Rows &rows = {}) {
-    const float sin_phi = rows.sin_phi[y];
-    const float cos_phi = rows.cos_phi[y];
+  sample_latitude(ShaderFn &shader, float cos_theta, float sin_theta,
+                  float sin_phi, float cos_phi) {
     if constexpr (std::is_invocable_v<ShaderFn &, float, float>)
       return shader(sin_phi, cos_phi);
     else {
@@ -307,6 +325,15 @@ private:
       else
         return shader(std::as_const(view));
     }
+  }
+
+  template <int W, int H, bool TEMPORARY = false, typename ShaderFn,
+            typename Rows = math::TrigLUT<W, H>>
+  HS_HOT_INLINE static decltype(auto)
+  sample_column(ShaderFn &shader, float cos_theta, float sin_theta, int y,
+                const Rows &rows = {}) {
+    return sample_latitude<TEMPORARY>(shader, cos_theta, sin_theta,
+                                      rows.sin_phi[y], rows.cos_phi[y]);
   }
 
   static Pixel displayed(const Pixel &pixel) { return pixel; }
@@ -357,6 +384,24 @@ private:
                 start.lerp16(right, frac_to_q16(float(j - left) / (x - left)));
         }
       }
+    }
+  }
+
+  template <int W, int H, typename ShaderFn>
+  HS_HOT_INLINE static void shade_column(Canvas &canvas, int x,
+                                         ShaderFn &&shader,
+                                         const CollapseRows<W, H> &rows) {
+    using Lut = math::TrigLUT<W, H>;
+    const auto column = rows.column(x);
+    const auto &clip = canvas.clip();
+    const float ct = Lut::cos_theta(x), st = Lut::sin_theta[x];
+    Pixel *const pixels = canvas.data();
+    for (int y = clip.render_y_start(); y < clip.render_y_end(); ++y) {
+      float sine, cosine;
+      pixels[y * W + x] =
+          column.latitude(y, sine, cosine)
+              ? displayed(sample_latitude(shader, ct, st, sine, cosine))
+              : Pixel{};
     }
   }
 

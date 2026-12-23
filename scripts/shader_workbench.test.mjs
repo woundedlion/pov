@@ -1499,6 +1499,7 @@ test('authored segues round-trip and switch endpoints without blending parameter
     const saved = JSON.parse(exportShaderDocumentJson(document));
     assert.equal(saved.preset_bank.edges.find(item => item.from === edge.from).segue, segue);
     assert.equal(sample(2).segue, segue);
+    if (segue === 'COLLAPSE') assert.equal(sample(2).easing, edge.easing);
     assert.ok(Math.abs(sample(2).opacity - (segue === 'FADE' ? Math.SQRT1_2 : 1)) < 1e-7);
     assert.ok(Math.abs(sample(2).height_scale - (segue === 'COLLAPSE' ? Math.SQRT1_2 : 1)) < 1e-7);
     if (segue === 'LERP') {

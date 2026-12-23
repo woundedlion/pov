@@ -569,11 +569,18 @@ public:
         math::TrigLUT<W, H>::sin_theta[x]);
   }
 
-  /** @return Polar samples shared by the frame's columns. */
+  /** @return Screen latitude mapping for this draw. */
   auto screen_rows() const {
     if constexpr (has_departure<Segue::Preset::Collapse>()) {
       static_assert(supports_departure(Segue::Preset::Collapse{}),
                     "Collapse requires column shading with built-in rows");
+      if (transition.active && transition.collapses &&
+          !this->animations_paused())
+        return Scan::CollapseRows<W, H>(
+            preset_height, transition.elapsed_frames, transition.frames,
+            Segue::Preset::easing(
+                Choreography::preset_departure(transition.from_index)),
+            transition.adopted);
       return Scan::CollapseRows<W, H>(preset_height);
     } else if constexpr (requires { typename Derived::ScreenRows; })
       return typename Derived::ScreenRows(params);

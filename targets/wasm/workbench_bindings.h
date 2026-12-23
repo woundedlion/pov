@@ -433,7 +433,8 @@ private:
     if (circle && (edge.adopted != (edge.evaluation == edge.duration) ||
                    opacity != 1.0f || height != 1.0f))
       return ParamSetResult::INADMISSIBLE;
-    if ((edge.polar() || circle) && !value["easing"].isUndefined()) {
+    if ((edge.polar() || circle || edge.kind == Kind::COLLAPSE) &&
+        !value["easing"].isUndefined()) {
       if (!value["easing"].isString())
         return ParamSetResult::MALFORMED_PAYLOAD;
       edge.easing = decode_easing(value["easing"].as<std::string>());

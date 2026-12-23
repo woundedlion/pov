@@ -1754,6 +1754,7 @@ export function evaluateTransition(descriptor, bank, fromId, toId, evaluation, c
     const envelope = Math.fround(Math.abs(1 - 2 * eased));
     return {
       ...sample, adopted, eased_progress: eased,
+      ...(segue === 'COLLAPSE' ? { easing: edge.easing } : {}),
       opacity: segue === 'FADE' ? envelope : 1,
       height_scale: segue === 'COLLAPSE' ? envelope : 1,
       values: { ...(adopted ? to : from) },

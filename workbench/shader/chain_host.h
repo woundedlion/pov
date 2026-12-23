@@ -88,8 +88,7 @@ struct ShaderChainDeparture {
   bool adopted = false; ///< The target has replaced the outgoing preset.
   bool hold = false;    ///< Keep the final evaluation still during a seek.
 
-  EasingFn easing =
-      math::ease_linear; ///< Curve for polar descent or circle radius.
+  EasingFn easing = math::ease_linear; ///< Curve for the departure geometry.
 
   /// @return Whether this edge drains toward the south pole.
   bool polar() const { return kind == Kind::CRUMBLE || kind == Kind::MELT; }
@@ -594,6 +593,11 @@ public:
       else
         mapped(Scan::CrumbleRows<W, H>(t, departure.control, departure.seed,
                                        departure.adopted));
+    } else if (departure.kind == ShaderChainDeparture::Kind::COLLAPSE &&
+               departure.duration) {
+      mapped(Scan::CollapseRows<W, H>(preview_height, departure.evaluation,
+                                      departure.duration, departure.easing,
+                                      departure.adopted));
     } else if (preview_height < 1.0f) {
       mapped(Scan::CollapseRows<W, H>(preview_height));
     } else if (temporal) {

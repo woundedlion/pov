@@ -59,7 +59,7 @@ inline void test_knotwork_collapse() {
       std::get<Segue::Preset::Collapse>(FX::preset_departure(0));
   const int frames = collapse.frames;
   HS_EXPECT_GT(frames, 0);
-  const int quarter = (frames + 2) / 4;
+  float previous = 1.0f;
   draw_pinned_frame(*effect, 0);
   HS_EXPECT_TRUE(effect->start_document_transition(0, 1));
   for (int tick = 1; tick <= frames; ++tick) {
@@ -73,33 +73,49 @@ inline void test_knotwork_collapse() {
     HS_EXPECT_EQ(source.solid, FX::preset(progress < 0.5f ? 0 : 1)
                                    .params.template get<"source">()
                                    .solid);
-    if (tick != quarter && tick != frames - quarter && !closed && !full)
-      continue;
     const auto rows = effect->screen_rows();
+    HS_EXPECT_NEAR(rows.start, previous, 1e-6f);
+    previous = rows.finish;
+    if (closed)
+      HS_EXPECT_EQ(rows.finish, 0.0f);
+    else if (!full && tick <= frames / 2)
+      HS_EXPECT_LT(rows.finish, rows.start);
+    else if (!full)
+      HS_EXPECT_GT(rows.finish, rows.start);
+    else
+      HS_EXPECT_EQ(rows.finish, 1.0f);
+
     bool lit = false;
     bool outer_lit = false;
     constexpr float EQUATOR = 0.5f * math::PI_F;
-    for (int y = 0; y < SMALL_H; ++y) {
-      const float phi = math::y_to_phi<SMALL_H>(y);
-      const float offset = phi - EQUATOR;
-      const bool outer = fabsf(offset) > 0.5f * EQUATOR;
-      if (closed || full) {
-        HS_EXPECT_EQ(rows.contains(y), full);
-      } else {
-        const float source_offset = offset / height;
-        if (fabsf(fabsf(source_offset) - EQUATOR) > 1e-5f)
-          HS_EXPECT_EQ(rows.contains(y), fabsf(source_offset) < EQUATOR);
-        if (rows.contains(y))
-          HS_EXPECT_NEAR(rows.cos_phi[y], cosf(EQUATOR + source_offset), 1e-5f);
-      }
-      for (int x = 0; x < SMALL_W; ++x) {
+    for (int x = 0; x < SMALL_W; ++x) {
+      const auto column = rows.column(x);
+      const float time = float(x % (SMALL_W / 2)) / (SMALL_W / 2);
+      const float scale = rows.start + time * (rows.finish - rows.start);
+      for (int y = 0; y < SMALL_H; ++y) {
+        const float offset = math::y_to_phi<SMALL_H>(y) - EQUATOR;
+        float sine, cosine;
+        const bool visible = column.latitude(y, sine, cosine);
+        if (fabsf(fabsf(offset) - scale * EQUATOR) > 1e-5f || closed || full)
+          HS_EXPECT_EQ(visible, full || fabsf(offset) < scale * EQUATOR);
+        if (visible && scale > 0.0f) {
+          const float phi = EQUATOR + offset / scale;
+          HS_EXPECT_NEAR(sine, sinf(phi), 1e-5f);
+          HS_EXPECT_NEAR(cosine, cosf(phi), 1e-5f);
+        }
         const Pixel pixel = effect->display_buffer()[y * SMALL_W + x];
         if (pixel.r || pixel.g || pixel.b) {
-          HS_EXPECT_TRUE(rows.contains(y));
+          HS_EXPECT_TRUE(visible);
           lit = true;
-          outer_lit |= outer;
+          outer_lit |= fabsf(offset) > 0.5f * EQUATOR;
         }
       }
+    }
+    {
+      const ScopedTemporalSampling flat(false);
+      const auto fixed = effect->screen_rows();
+      HS_EXPECT_NEAR(fixed.start, height, 1e-6f);
+      HS_EXPECT_NEAR(fixed.finish, height, 1e-6f);
     }
     HS_EXPECT_EQ(lit, !closed);
     if (full)
