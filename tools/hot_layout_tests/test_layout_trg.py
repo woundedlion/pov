@@ -111,11 +111,11 @@ class TrgTests(unittest.TestCase):
         self.assertEqual(long.lru_refills({"a": 0}), 1025 + 3 * 16)
 
     def test_extractor_edits_invalidate_cached_graphs(self):
-        """Changes to either extractor input invalidate a cached graph."""
+        """Changes to any extractor input invalidate a cached graph."""
         ref = ls.build_reference_zones({"hot": ["a"]}, {"a": 4}, {"a": 4})
         traces = {"A:s0": self.trace("a", [[(0, 0, 4, 1)]])}
         cache = lc.StageCache(self.path.parent / "cache")
-        files = [self.path.parent / name for name in ("hot_layout.py", "layout_trg.py")]
+        files = [self.path.parent / name for name in ("hot_layout.py", "layout_trg.py", "teensy_memory.py")]
         for path in files:
             path.write_text("original", encoding="utf-8")
         with patch.object(lc, "TOOLS_DIR", self.path.parent):
@@ -123,7 +123,7 @@ class TrgTests(unittest.TestCase):
             for path in files:
                 path.write_text("edited", encoding="utf-8")
                 lt.build_trg(ref, traces, workers=1, cache=cache)
-        self.assertEqual(cache.summary(), "cache: trg=0hit/3miss")
+        self.assertEqual(cache.summary(), "cache: trg=0hit/4miss")
 
     def test_late_reuses_survive_top_m_and_cache_identity(self):
         """Frequent late reuses survive truncation, and changed runs or budgets miss the cache."""
