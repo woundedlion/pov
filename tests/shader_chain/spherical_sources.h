@@ -1279,6 +1279,39 @@ inline void test_shader_chain_spherical_tiling_legacy_output_restore() {
                ChainSnapshotRestoreResult::INVALID_VALUE);
 }
 
+/** @brief Restoring drops the retired Material parameter of the spherical
+ *         ribbon sources and refuses it on any other source. */
+inline void test_shader_chain_spherical_ribbon_legacy_material_restore() {
+  using WB = ShaderChainWhiteBox;
+  using Result = ChainSnapshotRestoreResult;
+  const auto restore = [](const char *source, const char *parameter) {
+    HS_CONTEXT(source);
+    reset_globals();
+    auto effect = std::make_unique<WB::FX>();
+    effect->init();
+    const In::ChainEntryRequest chain[] = {
+        {"source", source},
+        {"colorize", In::Op::ColorizeGeneratedPaletteV4::ID},
+    };
+    if (!expect_compiled(effect->set_chain(chain)))
+      return Result::INVALID_CHAIN;
+    ChainSnapshot snapshot = effect->snapshot();
+    const size_t current = snapshot.parameters.size();
+    snapshot.parameters.push_back({parameter, 1.0f});
+    const Result result = effect->restore_snapshot(snapshot);
+    HS_EXPECT_EQ(effect->snapshot().parameters.size(), current);
+    return result;
+  };
+  for (const char *ribbon : {In::Op::SampleSphericalKnotwork::ID,
+                             In::Op::SampleSphericalTruchet::ID}) {
+    HS_EXPECT_EQ(restore(ribbon, "source.material"), Result::APPLIED);
+    HS_EXPECT_EQ(restore(ribbon, "other.material"), Result::INVALID_VALUE);
+    HS_EXPECT_EQ(restore(ribbon, "source.unknown"), Result::INVALID_VALUE);
+  }
+  HS_EXPECT_EQ(restore(In::Op::SampleSphericalCells::ID, "source.material"),
+               Result::INVALID_VALUE);
+}
+
 /** @brief A spherical source reaches cutout and palette without a projection. */
 inline void test_shader_chain_spherical_source_pipeline() {
   auto fixture = std::make_unique<ProgramFixture>();

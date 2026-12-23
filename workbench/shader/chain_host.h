@@ -9,6 +9,7 @@
 
 #if HS_ENABLE_CHAIN_INTERPRETER
 
+#include <algorithm>
 #include <bit>
 #include <memory>
 #include <optional>
@@ -991,6 +992,25 @@ private:
     return selected;
   }
 
+  /** @brief Whether a saved name is a spherical ribbon source's retired
+   * Material parameter, which carries no current field.
+   * @param ops Compiled chain.
+   * @param name Saved parameter name. */
+  static bool
+  retired_material(std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
+                   std::string_view name) {
+    using namespace Pullback::Interp;
+    constexpr std::string_view SUFFIX = ".material";
+    if (!name.ends_with(SUFFIX))
+      return false;
+    name.remove_suffix(SUFFIX.size());
+    return std::any_of(ops.begin(), ops.end(), [&](const auto &op) {
+      const std::string_view id = op.op->operator_id;
+      return name == op.instance && (id == Op::SampleSphericalKnotwork::ID ||
+                                     id == Op::SampleSphericalTruchet::ID);
+    });
+  }
+
   static bool apply_snapshot_parameters(
       std::span<const Pullback::Interp::ChainProgram::ChainOp> ops,
       uint8_t *base, const ChainSnapshot &snapshot) {
@@ -1025,7 +1045,7 @@ private:
           write_field_value(*op.op, base + op.param_offset, field, value);
           found = true;
         }
-      if (!found)
+      if (!found && !retired_material(ops, write.name))
         return false;
     }
     return true;
