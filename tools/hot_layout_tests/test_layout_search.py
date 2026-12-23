@@ -966,6 +966,41 @@ class FlashLayoutCliTests(unittest.TestCase):
                 self.assertIn("refusing to overwrite shipping baseline recipe", stderr.getvalue())
                 self.assertEqual(shipping.read_bytes(), before)
 
+    def test_compare_reports_the_missing_predecessor_and_its_follow_up(self) -> None:
+        def capture(name: str, digit: str) -> dict:
+            payload = (
+                "profile selected index=1 segment=0 role=standalone rows=2 rpm=480\n"
+                "build idx=1 build=40 window=50 budget=100 margin=50 us\n"
+                "ft 52000 2\n"
+                "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
+            )
+            path = write_capture(self.root / name, payload, hex_sha256=digit * 64, serial="SER-1")
+            return {"path": str(path), "run_order": int(digit)}
+
+        spec, out = self.root / "spec.json", self.root / "regression.json"
+        spec.write_text(json.dumps({
+            "policy": {
+                "policy_id": "boot-entry",
+                "workloads": [{"workload_id": "w_ash", "effect": "AshCloud", "slot_index": 1,
+                               "required_predecessor": "ForkFest"}],
+                "allowances_us": [["w_ash", "*", 200]],
+            },
+            "roster": ["ForkFest", "AshCloud"],
+            "candidate_logs": [capture("candidate.log", "1")],
+            "control_logs": {name: [capture(f"{name}.log", "2")]
+                             for name in ("reference", "last_qualified", "fixed_baseline")},
+        }), encoding="utf-8")
+        self.assertEqual(fl_cli.main(["compare", "--input", str(spec), "--output", str(out)]), 0)
+        report = json.loads(out.read_text(encoding="utf-8"))
+        self.assertFalse(report["passed"])
+        (missing,) = report["missing_contexts"]
+        self.assertEqual(missing["workload_id"], "w_ash")
+        self.assertEqual(missing["required_predecessor"], "ForkFest")
+        self.assertEqual(missing["observed_predecessors"], ["boot"])
+        self.assertTrue(report["scheduled_followups"])
+        for item in report["scheduled_followups"]:
+            self.assertEqual((item["workload_id"], item["entry_slot_index"]), ("w_ash", 0))
+
     def test_cli_all_eight_subcommands_end_to_end(self) -> None:
         # 1. `trace`
         code_bytes = _pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
