@@ -517,14 +517,15 @@ private:
     bool snap;
     if (!decode_snap(entry, snap))
       return ParamSetResult::MALFORMED_PAYLOAD;
-    const double evaluation = entry["evaluation"].as<double>();
-    const double duration = entry["duration"].as<double>();
-    if (!std::isfinite(evaluation) || !std::isfinite(duration))
+    const double evaluation_value = entry["evaluation"].as<double>();
+    const double duration_value = entry["duration"].as<double>();
+    if (!std::isfinite(evaluation_value) || !std::isfinite(duration_value))
       return ParamSetResult::NON_FINITE;
     const auto easing = decode_easing(entry["easing"].as<std::string>());
-    if (duration < 1.0 || duration > UINT32_MAX || evaluation < 0.0 ||
-        evaluation > duration || evaluation != std::floor(evaluation) ||
-        duration != std::floor(duration) || !easing)
+    uint32_t evaluation, duration;
+    if (!hs_wasm::exact_integer(evaluation_value, evaluation) ||
+        !hs_wasm::exact_integer(duration_value, duration) || duration == 0 ||
+        evaluation > duration || !easing)
       return ParamSetResult::INADMISSIBLE;
     const auto endpoints = decode_instance_and_endpoints(entry, decoded);
     if (endpoints != ParamSetResult::APPLIED)
@@ -532,8 +533,7 @@ private:
     write = {decoded.instance,
              decoded.from.writes,
              decoded.to.writes,
-             {static_cast<uint32_t>(evaluation),
-              static_cast<uint32_t>(duration), easing, snap}};
+             {evaluation, duration, easing, snap}};
     return ParamSetResult::APPLIED;
   }
 
