@@ -1679,14 +1679,14 @@ private:
   };
 
   struct ScanPackScratch {
-    float *seg_arcs = nullptr;
-    int16_t *seg_az = nullptr;
-    uint8_t *seg_turn = nullptr;
-    int16_t *node_lat = nullptr;
-    uint8_t *mandatory = nullptr;
-    math::Vector *p_arr = nullptr;
-    uint32_t *birth_arr = nullptr;
-    uint8_t *member_end_arr = nullptr;
+    float seg_arcs[BRANCH_PLOT_RUN_NODES];
+    int16_t seg_az[BRANCH_PLOT_RUN_NODES];
+    uint8_t seg_turn[BRANCH_PLOT_RUN_NODES];
+    int16_t node_lat[BRANCH_PLOT_RUN_NODES];
+    uint8_t mandatory[BRANCH_PLOT_RUN_NODES];
+    math::Vector p_arr[BRANCH_PLOT_RUN_NODES];
+    uint32_t birth_arr[BRANCH_PLOT_RUN_NODES];
+    uint8_t member_end_arr[BRANCH_PLOT_RUN_NODES];
   };
 
   HS_FLASH_MEMBER void
@@ -1694,7 +1694,7 @@ private:
                 const detail::PlanBuildScratch::RunDesc &sr,
                 const BranchRunHeader &dr, const uint8_t *hops,
                 uint16_t final_runs, uint8_t join_reserved, uint8_t *blk_ptr,
-                size_t &write_off, const ScanPackScratch &pack) const {
+                size_t &write_off, ScanPackScratch &pack) const {
     auto *grp = reinterpret_cast<BranchScanGroupRecord *>(blk_ptr + write_off);
     auto *jents = reinterpret_cast<BranchJoinedEntry *>(
         blk_ptr + write_off + sizeof(BranchScanGroupRecord));
@@ -1710,7 +1710,7 @@ private:
     write_off += detail::scan_group_bytes(join_reserved);
 
     // Identify mandatory member-end nodes and simplify collinear/linear spans.
-    std::memset(pack.mandatory, 0, BRANCH_PLOT_RUN_NODES);
+    std::memset(pack.mandatory, 0, sizeof(pack.mandatory));
     pack.mandatory[0] = 1u;
     if (sr.node_count > 0u)
       pack.mandatory[sr.node_count - 1u] = 1u;
@@ -1723,7 +1723,7 @@ private:
       }
     }
 
-    std::memset(pack.member_end_arr, 0, BRANCH_PLOT_RUN_NODES);
+    std::memset(pack.member_end_arr, 0, sizeof(pack.member_end_arr));
     uint32_t run_cum_units = 0u;
     const uint32_t r_unit = dr.time_unit_q8();
     float lat_min = 1e9f, lat_max = -1e9f;
@@ -1741,9 +1741,9 @@ private:
       lat_max = plat;
     }
 
-    std::memset(pack.seg_arcs, 0, BRANCH_PLOT_RUN_NODES * sizeof(float));
-    std::memset(pack.seg_az, 0, BRANCH_PLOT_RUN_NODES * sizeof(int16_t));
-    std::memset(pack.seg_turn, 0, BRANCH_PLOT_RUN_NODES);
+    std::memset(pack.seg_arcs, 0, sizeof(pack.seg_arcs));
+    std::memset(pack.seg_az, 0, sizeof(pack.seg_az));
+    std::memset(pack.seg_turn, 0, sizeof(pack.seg_turn));
 
     for (uint8_t k = 0u; k < sr.node_count; ++k) {
       const uint16_t ni = sr.first_node + k;
@@ -2148,25 +2148,8 @@ private:
 
     ScratchScope pack_guard(scratch_arena_b);
     uint8_t *hops = scratch_arena_b.allocate_n<uint8_t>(BRANCH_PLOT_RUN_NODES);
-    ScanPackScratch scan_pack{};
-    if (is_scan) {
-      scan_pack.seg_arcs =
-          scratch_arena_b.allocate_n<float>(BRANCH_PLOT_RUN_NODES);
-      scan_pack.seg_az =
-          scratch_arena_b.allocate_n<int16_t>(BRANCH_PLOT_RUN_NODES);
-      scan_pack.seg_turn =
-          scratch_arena_b.allocate_n<uint8_t>(BRANCH_PLOT_RUN_NODES);
-      scan_pack.node_lat =
-          scratch_arena_b.allocate_n<int16_t>(BRANCH_PLOT_RUN_NODES);
-      scan_pack.mandatory =
-          scratch_arena_b.allocate_n<uint8_t>(BRANCH_PLOT_RUN_NODES);
-      scan_pack.p_arr =
-          scratch_arena_b.allocate_n<math::Vector>(BRANCH_PLOT_RUN_NODES);
-      scan_pack.birth_arr =
-          scratch_arena_b.allocate_n<uint32_t>(BRANCH_PLOT_RUN_NODES);
-      scan_pack.member_end_arr =
-          scratch_arena_b.allocate_n<uint8_t>(BRANCH_PLOT_RUN_NODES);
-    }
+    auto *scan_pack =
+        is_scan ? scratch_arena_b.allocate_n<ScanPackScratch>(1) : nullptr;
 
     for (uint16_t i = 0u; i < final_runs; ++i) {
       const uint8_t old_r = scratch->run_order[i];
@@ -2190,7 +2173,7 @@ private:
         const uint8_t join_reserved =
             scan_joins_for_run(old_r, keep_runs, max_allowed_fork);
         pack_scan_run(*scratch, old_r, sr, dr, hops, final_runs, join_reserved,
-                      blk_ptr, write_off, scan_pack);
+                      blk_ptr, write_off, *scan_pack);
       } else {
         for (uint8_t k = 0u; k < sr.node_count; ++k) {
           const uint16_t ni = sr.first_node + k;
