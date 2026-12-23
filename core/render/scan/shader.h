@@ -55,8 +55,8 @@ template <int W, int H> struct CollapseRows {
           incoming ? 2.0f * progress - 1.0f : 1.0f - 2.0f * progress;
       return adjacent <= 0.0f ? 0.0f : 0.5f * (scale + adjacent);
     };
-    start = step == 1 ? 1.0f : boundary(step - 1);
-    finish = step + 1 == frames ? 1.0f : boundary(step + 1);
+    start = step == 1 && !incoming ? 1.0f : boundary(step - 1);
+    finish = step + 1 == frames && incoming ? 1.0f : boundary(step + 1);
   }
 
   /** @brief Inverse latitude scale at one sweep time. */

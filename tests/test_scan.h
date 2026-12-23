@@ -60,6 +60,7 @@ inline int run_scan_tests() {
   HS_RUN(test_shader_positional_maps_latitude);
   HS_RUN(test_shader_respects_clip_band);
   HS_RUN(test_shader_polar_segments);
+  HS_RUN(test_shader_collapse_handoff_closed);
   HS_RUN(test_shader_crumble_splat);
   HS_RUN(test_shader_crumble_frozen_grains);
   HS_RUN(test_shader_crumble_coverage);

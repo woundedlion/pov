@@ -336,6 +336,34 @@ inline void test_shader_polar_segments() {
     }
 }
 
+/** @brief Timed Collapse rows close on both sides of the preset handoff for
+ *         every easing and duration. */
+inline void test_shader_collapse_handoff_closed() {
+  using Rows = Scan::CollapseRows<32, 16>;
+  const ScopedTemporalSampling timed(true);
+  constexpr EasingFn EASINGS[] = {math::ease_linear, math::ease_in_out_sin,
+                                  math::ease_in_circ, math::ease_out_circ,
+                                  math::ease_out_expo};
+  for (size_t curve = 0; curve < std::size(EASINGS); ++curve)
+    for (int frames = 2; frames <= 12; ++frames) {
+      HS_CONTEXT("curve, frames", static_cast<int>(curve), frames);
+      const auto easing = EASINGS[curve];
+      const auto rows = [&](int step) {
+        const float progress = easing(static_cast<float>(step) / frames);
+        return Rows(fabsf(1.0f - 2.0f * progress), step, frames, easing,
+                    progress >= 0.5f);
+      };
+      int adopted = 1;
+      while (adopted < frames &&
+             easing(static_cast<float>(adopted) / frames) < 0.5f)
+        ++adopted;
+      if (adopted > 1)
+        HS_EXPECT_EQ(rows(adopted - 1).finish, 0.0f);
+      if (adopted < frames)
+        HS_EXPECT_EQ(rows(adopted).start, 0.0f);
+    }
+}
+
 /** @brief Clipped Crumble taps match a full source scan at every band edge. */
 inline void test_shader_crumble_splat() {
   constexpr int W = 32, H = 24;
