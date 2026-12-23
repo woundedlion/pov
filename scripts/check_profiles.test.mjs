@@ -13,7 +13,7 @@ import {
   reportsIn,
   validateReport,
 } from './check_profiles.mjs';
-import { checkProfilerBundle } from './shipping_profiles.mjs';
+import { checkProfilerBundle, shippingViews } from './shipping_profiles.mjs';
 import { loadPhantasmEffectRoster } from './effect_roster.mjs';
 
 
@@ -455,6 +455,19 @@ test('only named legacy captures may lack timestamp metadata; their date format 
   const newer = link.replace('2026-09-25', '2026-09-26');
   checkIndexCells(index.replaceAll(link, newer), newer, report, 'current', errors);
   assert.ok(errors.some(error => error.includes('no capture timestamp metadata')));
+});
+
+test('shipping pages omit the frame delta only when the slot ended before the prior peak', async () => {
+  const table = 'Header\nSeparator\n| [A](shipping/a.md) | [scope](shipping/profile_a_teensy_2026-12-20.md) |' +
+    ' 1 | 2 | 3 | 4 | 5 | 6 | 7 | COM3 | 8 | ship 2026-12-20 |';
+  const render = (priorFrame, delta) => shippingViews(PROFILES_DIR, table, table,
+    'phantasm-full-image-2026-12-22.csv', '2026-12-22',
+    [['A', 'COM3', '2', '3', '3', '-1', '2', '-1', '4', '0', '2', '0', priorFrame, delta]]);
+  const page = 'profile_a_full_image_teensy_2026-12-22.md';
+  assert.match((await render('4', 'n/a')).pages.get(page), /ended before the previous peak frame/);
+  assert.match((await render('3', '-1')).pages.get(page), /changed by -1 ms/);
+  await assert.rejects(render('3', 'n/a'), /incomplete full-image data/);
+  await assert.rejects(render('4', '-1'), /incomplete full-image data/);
 });
 
 test('Daydream Profiler matches the published firmware, comparison and live frames', () => {
