@@ -9,6 +9,7 @@ Run:  python -m unittest discover -s tools/teensy_gate_tests
 
 import contextlib
 import io
+import runpy
 import sys
 import unittest
 from unittest import mock
@@ -125,6 +126,24 @@ class Main(unittest.TestCase):
         rc, err = self._run(log, 3)
         self.assertEqual(rc, 3)
         self.assertIn("unparsable teensy_size output", err)
+
+    def test_each_build_line_reaches_a_redirected_stdout_before_the_next(self):
+        raw = io.BytesIO()
+        pio = self._FakePio([], 0)
+
+        def lines():
+            for index in range(3):
+                yield f"compiling {index}\n"
+                self.assertIn(f"compiling {index}\n".encode(), raw.getvalue())
+
+        pio.stdout = lines()
+        with (mock.patch.object(tst.shutil, "which", return_value="pio"),
+              mock.patch.object(tst.subprocess, "Popen", return_value=pio),
+              mock.patch.object(sys, "argv", [tst.__file__, "holosphere"]),
+              mock.patch.object(sys, "stdout", io.TextIOWrapper(raw, encoding="utf-8", newline="")),
+              self.assertRaises(SystemExit) as done):
+            runpy.run_path(tst.__file__, run_name="__main__")
+        self.assertEqual(done.exception.code, 0)
 
     def test_a_clean_run_returns_the_pio_exit_code(self):
         log = _env_chunk("holosphere", "good_teensy_size.txt")
