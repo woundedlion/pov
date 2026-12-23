@@ -1,59 +1,59 @@
 # Shipping profiles
 
-[Full Phantasm sweep](../phantasm-full-image-2026-12-22-ce8b6862a.md) · [CSV](../phantasm-full-image-2026-12-22-ce8b6862a.csv) · [Shipping/O3 comparison](../README.md#shippingo3-captures)
+[Full Phantasm sweep](../phantasm-full-image-2026-12-22-5dfc6014d.md) · [CSV](../phantasm-full-image-2026-12-22-5dfc6014d.csv) · [Shipping/O3 comparison](../README.md#shippingo3-captures)
 
-Captured 2026-12-22 at ce8b6862a on Teensy 4.0 at 480 RPM in segment 0.
+Captured 2026-12-22 at 5dfc6014d on Teensy 4.0 at 480 RPM in segment 0.
 Rows are sorted by live peak. Changes compare the two full images in the linked report.
 Setup includes the first draw. Spills count live draws over 62.5 ms.
 
 | Effect | Peak steady ms | Peak frame | p99 ms | Setup frame 1 ms | Spilled | Board | Captured |
 |---|---:|---:|---:|---:|---:|---|---|
-| [AlienOcean](profile_alienocean_full_image_teensy_2026-12-22.md) | 🔴 75.331 (Δ +43.479) | 111 | 74.877 | 140.185 | 🔴 423/423 (100.00%) | COM4 | 2026-12-22 |
-| [Knotwork](profile_knotwork_full_image_teensy_2026-12-22.md) | 🔴 63.199 (Δ +8.658) | 2029 | 54.708 | 87.878 | 🔴 1/3166 (0.03%) | COM3 | 2026-12-22 |
-| [AshCloud](profile_ashcloud_full_image_teensy_2026-12-22.md) | 🟢 62.332 (Δ +4.469) | 908 | 59.721 | 95.805 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [AlienBrain](profile_alienbrain_full_image_teensy_2026-12-22.md) | 🟢 59.750 (Δ +18.880) | 2773 | 58.567 | 108.151 | 🟢 0/3846 (0.00%) | COM3 | 2026-12-22 |
-| [HyperLattice](profile_hyperlattice_full_image_teensy_2026-12-22.md) | 🟢 58.100 (Δ +1.303) | 3209 | 49.735 | 49.857 | 🟢 0/4806 (0.00%) | COM4 | 2026-12-22 |
-| [JewelMelt](profile_jewelmelt_full_image_teensy_2026-12-22.md) | 🟢 57.570 (Δ +2.293) | 319 | 56.959 | 93.052 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [Filigree](profile_filigree_full_image_teensy_2026-12-22.md) | 🟢 57.529 (Δ +2.076) | 602 | 56.881 | 140.560 | 🟢 0/1254 (0.00%) | COM3 | 2026-12-22 |
-| [Millefiori](profile_millefiori_full_image_teensy_2026-12-22.md) | 🟢 57.469 (Δ +2.407) | 393 | 56.814 | 92.813 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [ShapeShifter](profile_shapeshifter_full_image_teensy_2026-12-22.md) | 🟢 57.203 (Δ +0.300) | 436 | 54.481 | 85.802 | 🟢 0/4310 (0.00%) | COM3 | 2026-12-22 |
-| [MeshFeedback](profile_meshfeedback_full_image_teensy_2026-12-22.md) | 🟢 57.089 (Δ +0.161) | 2651 | 54.434 | 37.927 | 🟢 0/2902 (0.00%) | COM3 | 2026-12-22 |
-| [RiverStones](profile_riverstones_full_image_teensy_2026-12-22.md) | 🟢 56.582 (Δ -0.473) | 971 | 55.892 | 102.713 | 🟢 0/1686 (0.00%) | COM3 | 2026-12-22 |
-| [GridWarp](profile_gridwarp_full_image_teensy_2026-12-22.md) | 🟢 55.319 (Δ +2.870) | 249 | 55.078 | 87.983 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [IslamicStars](profile_islamicstars_full_image_teensy_2026-12-22.md) | 🟢 54.927 (Δ -0.074) | 2481 | 46.852 | 21.514 | 🟢 0/4894 (0.00%) | COM4 | 2026-12-22 |
-| [CurlFlow](profile_curlflow_full_image_teensy_2026-12-22.md) | 🟢 54.504 (Δ +3.213) | 920 | 54.065 | 95.884 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [KaleidoscopeHexOil](profile_kaleidoscopehexoil_full_image_teensy_2026-12-22.md) | 🟢 54.128 (Δ +1.980) | 854 | 53.471 | 84.602 | 🟢 0/1686 (0.00%) | COM4 | 2026-12-22 |
-| [Raymarch](profile_raymarch_full_image_teensy_2026-12-22.md) | 🟢 54.111 (Δ -0.498) | 10 | 53.436 | 105.865 | 🟢 0/486 (0.00%) | COM3 | 2026-12-22 |
-| [KaleidoscopeMelt](profile_kaleidoscopemelt_full_image_teensy_2026-12-22.md) | 🟢 54.106 (Δ +1.196) | 191 | 53.419 | 87.890 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [HopfFibration](profile_hopffibration_full_image_teensy_2026-12-22.md) | 🟢 53.564 (Δ -2.861) | 824 | 52.091 | 2.718 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [ChromaticLichen](profile_chromaticlichen_full_image_teensy_2026-12-22.md) | 🟢 53.133 (Δ +0.976) | 325 | 52.927 | 93.508 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [CosmicEyeball](profile_cosmiceyeball_full_image_teensy_2026-12-22.md) | 🟢 52.259 (Δ +23.229) | 740 | 50.503 | 88.593 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [MindSplatter](profile_mindsplatter_full_image_teensy_2026-12-22.md) | 🟢 52.107 (Δ -1.626) | 1003 | 46.305 | 2.969 | 🟢 0/1286 (0.00%) | COM3 | 2026-12-22 |
-| [RingSpin](profile_ringspin_full_image_teensy_2026-12-22.md) | 🟢 51.290 (Δ +0.479) | 259 | 49.440 | 5.626 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [KaleidoscopeFlowers](profile_kaleidoscopeflowers_full_image_teensy_2026-12-22.md) | 🟢 50.858 (Δ +3.273) | 1960 | 47.970 | 78.052 | 🟢 0/2774 (0.00%) | COM3 | 2026-12-22 |
-| [DreamBalls](profile_dreamballs_full_image_teensy_2026-12-22.md) | 🟢 50.798 (Δ -0.097) | 2743 | 47.819 | 63.239 | 🟢 0/3206 (0.00%) | COM3 | 2026-12-22 |
-| [ForkFest](profile_forkfest_full_image_teensy_2026-12-22.md) | 🟢 50.611 (Δ +3.977) | 498 | 42.700 | 7.576 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [MermaidSkin](profile_mermaidskin_full_image_teensy_2026-12-22.md) | 🟢 49.759 (Δ +1.272) | 249 | 49.224 | 79.797 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [Iridescence](profile_iridescence_full_image_teensy_2026-12-22.md) | 🟢 49.758 (Δ +0.663) | 311 | 49.526 | 100.208 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [BZReactionDiffusion](profile_bzreactiondiffusion_full_image_teensy_2026-12-22.md) | 🟢 49.329 (Δ +0.071) | 604 | 49.258 | 136.939 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [Involution](profile_involution_full_image_teensy_2026-12-22.md) | 🟢 48.658 (Δ +0.749) | 12 | 48.424 | 99.154 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [KaleidoscopeHexBright](profile_kaleidoscopehexbright_full_image_teensy_2026-12-22.md) | 🟢 48.316 (Δ +2.553) | 397 | 47.389 | 75.151 | 🟢 0/1686 (0.00%) | COM4 | 2026-12-22 |
-| [GSReactionDiffusion](profile_gsreactiondiffusion_full_image_teensy_2026-12-22.md) | 🟢 48.058 (Δ +0.374) | 816 | 47.685 | 132.875 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [LiquidWindows](profile_liquidwindows_full_image_teensy_2026-12-22.md) | 🟢 47.886 (Δ +1.271) | 259 | 47.365 | 76.776 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [KaleidoscopeSmooth](profile_kaleidoscopesmooth_full_image_teensy_2026-12-22.md) | 🟢 46.273 (Δ -4.981) | 303 | 45.041 | 75.699 | 🟢 0/3846 (0.00%) | COM4 | 2026-12-22 |
-| [DisplacementField](profile_displacementfield_full_image_teensy_2026-12-22.md) | 🟢 45.315 (Δ +0.691) | 743 | 44.539 | 20.662 | 🟢 0/1942 (0.00%) | COM4 | 2026-12-22 |
-| [GridWorms](profile_gridworms_full_image_teensy_2026-12-22.md) | 🟢 45.021 (Δ +3.541) | 303 | 42.890 | 65.743 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [Galaxies](profile_galaxies_full_image_teensy_2026-12-22.md) | 🟢 43.511 (Δ +0.007) | 947 | 43.171 | 4.631 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [MobiusGrid](profile_mobiusgrid_full_image_teensy_2026-12-22.md) | 🟢 39.038 (Δ -0.638) | 700 | 38.567 | 68.415 | 🟢 0/1686 (0.00%) | COM4 | 2026-12-22 |
-| [GridSpace](profile_gridspace_full_image_teensy_2026-12-22.md) | 🟢 37.725 (Δ +1.732) | 413 | 36.594 | 60.071 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
-| [AlienCore](profile_aliencore_full_image_teensy_2026-12-22.md) | 🟢 37.394 (Δ -2.691) | 381 | 37.226 | 63.879 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [NeuralStorm](profile_neuralstorm_full_image_teensy_2026-12-22.md) | 🟢 34.895 (Δ -0.933) | 435 | 33.676 | 102.250 | 🟢 0/1158 (0.00%) | COM4 | 2026-12-22 |
-| [Comets](profile_comets_full_image_teensy_2026-12-22.md) | 🟢 33.307 (Δ +1.290) | 647 | 28.019 | 8.090 | 🟢 0/1926 (0.00%) | COM4 | 2026-12-22 |
-| [GnomonicStars](profile_gnomonicstars_full_image_teensy_2026-12-22.md) | 🟢 32.818 (Δ +0.555) | 787 | 26.239 | 17.637 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [HankinSolids](profile_hankinsolids_full_image_teensy_2026-12-22.md) | 🟢 31.505 (Δ -0.154) | 1907 | 28.861 | 22.823 | 🟢 0/2726 (0.00%) | COM4 | 2026-12-22 |
-| [Fishbowl](profile_fishbowl_full_image_teensy_2026-12-22.md) | 🟢 28.860 (Δ -0.027) | 215 | 26.707 | 3.658 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
-| [PetalFlow](profile_petalflow_full_image_teensy_2026-12-22.md) | 🟢 25.678 (Δ -0.197) | 307 | 25.356 | 21.352 | 🟢 0/486 (0.00%) | COM4 | 2026-12-22 |
-| [SphericalHarmonics](profile_sphericalharmonics_full_image_teensy_2026-12-22.md) | 🟢 12.709 (Δ +0.097) | 1133 | 12.690 | 22.535 | 🟢 0/1542 (0.00%) | COM4 | 2026-12-22 |
+| [AshCloud](profile_ashcloud_full_image_teensy_2026-12-22.md) | 🟢 59.252 (Δ -3.080) | 922 | 57.796 | 93.904 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [HyperLattice](profile_hyperlattice_full_image_teensy_2026-12-22.md) | 🟢 58.091 (Δ -0.009) | 3209 | 49.693 | 49.799 | 🟢 0/4806 (0.00%) | COM4 | 2026-12-22 |
+| [JewelMelt](profile_jewelmelt_full_image_teensy_2026-12-22.md) | 🟢 57.500 (Δ -0.070) | 319 | 57.017 | 93.114 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [Filigree](profile_filigree_full_image_teensy_2026-12-22.md) | 🟢 57.432 (Δ -0.097) | 601 | 56.841 | 140.614 | 🟢 0/1254 (0.00%) | COM3 | 2026-12-22 |
+| [Millefiori](profile_millefiori_full_image_teensy_2026-12-22.md) | 🟢 57.409 (Δ -0.060) | 393 | 56.828 | 92.858 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [ShapeShifter](profile_shapeshifter_full_image_teensy_2026-12-22.md) | 🟢 57.338 (Δ +0.135) | 436 | 54.441 | 85.842 | 🟢 0/4310 (0.00%) | COM3 | 2026-12-22 |
+| [MeshFeedback](profile_meshfeedback_full_image_teensy_2026-12-22.md) | 🟢 57.175 (Δ +0.086) | 2651 | 54.422 | 37.977 | 🟢 0/2902 (0.00%) | COM3 | 2026-12-22 |
+| [RiverStones](profile_riverstones_full_image_teensy_2026-12-22.md) | 🟢 56.714 (Δ +0.132) | 971 | 55.918 | 102.668 | 🟢 0/1686 (0.00%) | COM3 | 2026-12-22 |
+| [Knotwork](profile_knotwork_full_image_teensy_2026-12-22.md) | 🟢 55.457 (Δ -7.742) | 1835 | 54.602 | 85.481 | 🟢 0/3166 (0.00%) | COM3 | 2026-12-22 |
+| [GridWarp](profile_gridwarp_full_image_teensy_2026-12-22.md) | 🟢 55.296 (Δ -0.023) | 261 | 55.059 | 88.074 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [IslamicStars](profile_islamicstars_full_image_teensy_2026-12-22.md) | 🟢 54.884 (Δ -0.043) | 2481 | 46.836 | 21.547 | 🟢 0/4894 (0.00%) | COM4 | 2026-12-22 |
+| [CurlFlow](profile_curlflow_full_image_teensy_2026-12-22.md) | 🟢 54.411 (Δ -0.093) | 922 | 54.137 | 95.849 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [KaleidoscopeMelt](profile_kaleidoscopemelt_full_image_teensy_2026-12-22.md) | 🟢 54.107 (Δ +0.001) | 191 | 53.459 | 87.791 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [Raymarch](profile_raymarch_full_image_teensy_2026-12-22.md) | 🟢 54.104 (Δ -0.007) | 10 | 53.431 | 105.770 | 🟢 0/486 (0.00%) | COM3 | 2026-12-22 |
+| [KaleidoscopeHexOil](profile_kaleidoscopehexoil_full_image_teensy_2026-12-22.md) | 🟢 54.050 (Δ -0.078) | 850 | 53.505 | 84.561 | 🟢 0/1686 (0.00%) | COM4 | 2026-12-22 |
+| [HopfFibration](profile_hopffibration_full_image_teensy_2026-12-22.md) | 🟢 53.645 (Δ +0.081) | 822 | 52.247 | 2.713 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [ChromaticLichen](profile_chromaticlichen_full_image_teensy_2026-12-22.md) | 🟢 53.110 (Δ -0.023) | 325 | 52.989 | 93.473 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [CosmicEyeball](profile_cosmiceyeball_full_image_teensy_2026-12-22.md) | 🟢 52.883 (Δ +0.624) | 742 | 50.793 | 89.084 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [MindSplatter](profile_mindsplatter_full_image_teensy_2026-12-22.md) | 🟢 52.018 (Δ -0.089) | 1003 | 46.513 | 2.958 | 🟢 0/1286 (0.00%) | COM3 | 2026-12-22 |
+| [RingSpin](profile_ringspin_full_image_teensy_2026-12-22.md) | 🟢 51.285 (Δ -0.005) | 259 | 49.427 | 5.633 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [KaleidoscopeFlowers](profile_kaleidoscopeflowers_full_image_teensy_2026-12-22.md) | 🟢 50.816 (Δ -0.042) | 1964 | 47.923 | 78.271 | 🟢 0/2774 (0.00%) | COM3 | 2026-12-22 |
+| [DreamBalls](profile_dreamballs_full_image_teensy_2026-12-22.md) | 🟢 50.767 (Δ -0.031) | 2743 | 47.819 | 63.426 | 🟢 0/3206 (0.00%) | COM3 | 2026-12-22 |
+| [ForkFest](profile_forkfest_full_image_teensy_2026-12-22.md) | 🟢 50.386 (Δ -0.225) | 498 | 42.443 | 7.588 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [MermaidSkin](profile_mermaidskin_full_image_teensy_2026-12-22.md) | 🟢 49.831 (Δ +0.072) | 261 | 49.194 | 79.730 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [Iridescence](profile_iridescence_full_image_teensy_2026-12-22.md) | 🟢 49.673 (Δ -0.085) | 311 | 49.516 | 100.176 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [BZReactionDiffusion](profile_bzreactiondiffusion_full_image_teensy_2026-12-22.md) | 🟢 49.300 (Δ -0.029) | 604 | 49.266 | 136.478 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [Involution](profile_involution_full_image_teensy_2026-12-22.md) | 🟢 48.707 (Δ +0.049) | 12 | 48.417 | 99.014 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [KaleidoscopeHexBright](profile_kaleidoscopehexbright_full_image_teensy_2026-12-22.md) | 🟢 48.283 (Δ -0.033) | 395 | 47.372 | 74.838 | 🟢 0/1686 (0.00%) | COM4 | 2026-12-22 |
+| [GSReactionDiffusion](profile_gsreactiondiffusion_full_image_teensy_2026-12-22.md) | 🟢 48.046 (Δ -0.012) | 816 | 47.660 | 133.387 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [LiquidWindows](profile_liquidwindows_full_image_teensy_2026-12-22.md) | 🟢 47.853 (Δ -0.033) | 257 | 47.326 | 76.794 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [KaleidoscopeSmooth](profile_kaleidoscopesmooth_full_image_teensy_2026-12-22.md) | 🟢 46.124 (Δ -0.149) | 307 | 45.007 | 75.761 | 🟢 0/3846 (0.00%) | COM4 | 2026-12-22 |
+| [DisplacementField](profile_displacementfield_full_image_teensy_2026-12-22.md) | 🟢 45.333 (Δ +0.018) | 747 | 44.552 | 20.662 | 🟢 0/1942 (0.00%) | COM4 | 2026-12-22 |
+| [GridWorms](profile_gridworms_full_image_teensy_2026-12-22.md) | 🟢 44.915 (Δ -0.106) | 303 | 42.980 | 65.408 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [Galaxies](profile_galaxies_full_image_teensy_2026-12-22.md) | 🟢 43.475 (Δ -0.036) | 947 | 43.191 | 4.717 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [AlienBrain](profile_alienbrain_full_image_teensy_2026-12-22.md) | 🟢 43.101 (Δ -16.649) | 2186 | 42.124 | 68.695 | 🟢 0/3846 (0.00%) | COM3 | 2026-12-22 |
+| [MobiusGrid](profile_mobiusgrid_full_image_teensy_2026-12-22.md) | 🟢 39.181 (Δ +0.143) | 700 | 38.579 | 68.417 | 🟢 0/1686 (0.00%) | COM4 | 2026-12-22 |
+| [GridSpace](profile_gridspace_full_image_teensy_2026-12-22.md) | 🟢 37.839 (Δ +0.114) | 413 | 36.613 | 59.949 | 🟢 0/966 (0.00%) | COM3 | 2026-12-22 |
+| [AlienCore](profile_aliencore_full_image_teensy_2026-12-22.md) | 🟢 37.442 (Δ +0.048) | 778 | 37.187 | 64.237 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [NeuralStorm](profile_neuralstorm_full_image_teensy_2026-12-22.md) | 🟢 34.891 (Δ -0.004) | 435 | 33.685 | 101.510 | 🟢 0/1158 (0.00%) | COM4 | 2026-12-22 |
+| [Comets](profile_comets_full_image_teensy_2026-12-22.md) | 🟢 33.361 (Δ +0.054) | 647 | 28.047 | 8.013 | 🟢 0/1926 (0.00%) | COM4 | 2026-12-22 |
+| [GnomonicStars](profile_gnomonicstars_full_image_teensy_2026-12-22.md) | 🟢 32.810 (Δ -0.008) | 787 | 26.231 | 17.600 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [AlienOcean](profile_alienocean_full_image_teensy_2026-12-22.md) | 🟢 32.756 (Δ -42.575) | 457 | 32.644 | 63.739 | 🟢 0/486 (0.00%) | COM4 | 2026-12-22 |
+| [HankinSolids](profile_hankinsolids_full_image_teensy_2026-12-22.md) | 🟢 31.368 (Δ -0.137) | 1907 | 28.845 | 22.852 | 🟢 0/2726 (0.00%) | COM4 | 2026-12-22 |
+| [Fishbowl](profile_fishbowl_full_image_teensy_2026-12-22.md) | 🟢 29.043 (Δ +0.183) | 215 | 26.707 | 3.660 | 🟢 0/966 (0.00%) | COM4 | 2026-12-22 |
+| [PetalFlow](profile_petalflow_full_image_teensy_2026-12-22.md) | 🟢 25.656 (Δ -0.022) | 309 | 25.352 | 21.416 | 🟢 0/486 (0.00%) | COM4 | 2026-12-22 |
+| [SphericalHarmonics](profile_sphericalharmonics_full_image_teensy_2026-12-22.md) | 🟢 12.711 (Δ +0.002) | 1118 | 12.688 | 22.546 | 🟢 0/1542 (0.00%) | COM4 | 2026-12-22 |
 
 ## Historical standalone profiles
 
