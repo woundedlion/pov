@@ -834,9 +834,7 @@ private:
     if (!chain.admits(in))
       return;
     Pixel color = c;
-    const float t = Spacetime::flat_surface()
-                        ? 1.0f
-                        : Spacetime::SamplingSurface<W>::time(x);
+    const float t = Spacetime::column_time<W>(x);
     if (chain.shade(cv, in, color, age, alpha, t))
       out(color, age, alpha);
   }
@@ -867,9 +865,7 @@ template <int W, typename Chain, typename Tail> struct PulledBackPixel {
   HS_HOT_INLINE void plot(Canvas &cv, int x, int y, const Pixel &c, float age,
                           float alpha) {
     Pixel color = c;
-    const float t = Spacetime::flat_surface()
-                        ? 1.0f
-                        : Spacetime::SamplingSurface<W>::time(x);
+    const float t = Spacetime::column_time<W>(x);
     if (chain.shade(cv, in, color, age, alpha, t))
       tail.plot(cv, x, y, color, age, alpha);
   }
