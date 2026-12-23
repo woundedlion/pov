@@ -468,7 +468,7 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
   /// Activation of the random-face seed slider.
   static constexpr TopologyGate RANDOM_GATE{
       "symmetry", live_values(Pattern::KnotworkSymmetry::RANDOM)};
-  /// Activation of the ribbon border control.
+  /// Activation of the ribbon-only controls.
   static constexpr TopologyGate RIBBON_GATE{
       "output", live_values(Pattern::KnotworkOutput::RIBBONS)};
   /// Numeric source controls.
@@ -532,7 +532,8 @@ struct SphericalKnotworkSourceParams : Pattern::SphereKnotworkParams {
           static_cast<uint8_t>(Pattern::KnotworkOutput::RIBBONS)},
       TopologyField<SphericalKnotworkSourceParams>{
           "identity", &SphericalKnotworkSourceParams::identity, IDENTITY_IDS,
-          static_cast<uint8_t>(Pattern::KnotworkIdentity::STRAND)},
+          static_cast<uint8_t>(Pattern::KnotworkIdentity::STRAND), false,
+          RIBBON_GATE},
       TopologyField<SphericalKnotworkSourceParams>{
           "small-motif", &SphericalKnotworkSourceParams::small_motif,
           FACE_MOTIF_IDS.ids, 0},
