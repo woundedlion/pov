@@ -303,8 +303,10 @@ class LayoutPipelineTests(unittest.TestCase):
             fin_manifest = json.loads(json.dumps(ba.manifest))
             for sel, (addr, size) in resolved.placement.items():
                 if sel in fin_manifest["inputs"]:
-                    fin_manifest["inputs"][sel]["address"] = addr
-                    fin_manifest["inputs"][sel]["size"] = size
+                    entry = fin_manifest["inputs"][sel]
+                    if entry["address"] != addr:
+                        entry["sha256"] = hashlib.sha256(f"{sel}@{addr:#x}".encode()).hexdigest()
+                    entry.update(address=addr, size=size)
 
             hex_blob = f"winner-{cand_id}".encode("utf-8")
             fin_hex = hashlib.sha256(hex_blob).hexdigest()

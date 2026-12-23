@@ -393,6 +393,21 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
                 target_alignments={sel: 8},
             )
 
+    def test_transfer_trace_accepts_relocated_bytes_only_in_a_relinked_finalist(self):
+        diag, relocated = _sample_manifests()
+        sel = "src/ForkFest.cpp.o||.text.hot.step"
+        trace = _trace(spans=(lr.InstructionSpan(sel, 0, 4, 0x60001000),))
+        relocated["inputs"][sel]["sha256"] = "relocated"
+        transferred = lr.transfer_trace(trace, diag, relocated, relinked_finalist=True)
+        self.assertEqual(transferred.shipping_addresses[(sel, 0)], 0x60002000)
+        with self.assertRaisesRegex(lr.TraceTransferError, "instruction sha256 changed"):
+            lr.transfer_trace(trace, diag, relocated)
+        for field, value in (("size", 68), ("sha256", "")):
+            invalid = copy.deepcopy(relocated)
+            invalid["inputs"][sel][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(lr.TraceTransferError, f"{field} changed"):
+                lr.transfer_trace(trace, diag, invalid, relinked_finalist=True)
+
     def test_transfer_trace_rejects_changed_callees_displaced_veneers_and_itcm_drift(self):
         diag, targ = _sample_manifests()
         sel = "src/ForkFest.cpp.o||.text.hot.step"

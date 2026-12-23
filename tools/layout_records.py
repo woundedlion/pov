@@ -759,7 +759,9 @@ def transfer_trace(
             assert diag_entry is not None and targ_entry is not None
             if diag_entry.get("size") != targ_entry.get("size"):
                 raise TraceTransferError(f"size changed for {selector!r}")
-            if not diag_entry.get("sha256") or diag_entry.get("sha256") != targ_entry.get("sha256"):
+            before, after = diag_entry.get("sha256"), targ_entry.get("sha256")
+            # Relinking rewrites branch displacements and address literals in unchanged objects.
+            if not before or not after or (before != after and not relinked_finalist):
                 raise TraceTransferError(f"instruction sha256 changed for {selector!r}")
             if diagnostic_alignments is not None and target_alignments is not None:
                 diag_align = diagnostic_alignments.get(selector, diagnostic_alignments.get(diag_key))
