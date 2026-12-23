@@ -338,8 +338,9 @@ leave `HS_PROFILE_OUT` unset and use `HS_PROFILE_LABEL` to label each effect's l
 Use `tools/parse_profile.py` to read archived logs from standalone images.
 
 Use `tools/parse_phantasm_profile.py` to compare two sweep halves against a
-previous sweep CSV. The parser requires all playlist rows and matching full
-firmware hashes. It ranks the new peaks from highest to lowest.
+previous sweep CSV. The parser requires all playlist rows, matching full
+firmware hashes, and one segment and timing role. It ranks the new peaks from
+highest to lowest.
 
 The default uploader uses the verified headless TyTools release
 when installed. Install the pinned Windows executable once with:

@@ -19,10 +19,11 @@ class FullPlaylistReportTests(unittest.TestCase):
         self.addCleanup(fixture.cleanup)
         self.directory = Path(fixture.name)
 
-    def make_log(self, index, following, render, image='b', frame=2, dirty=False):
+    def make_log(self, index, following, render, image='b', frame=2, dirty=False,
+                 segment=0, role='standalone'):
         path = self.directory / f'capture-{index}.log'
         path.write_text(
-            f'profile selected index={index} segment=0 role=standalone rows=2 rpm=480\n'
+            f'profile selected index={index} segment={segment} role={role} rows=2 rpm=480\n'
             f'build idx={index} build=73000 window=74000 budget=250000\n'
             f'ft {render} {frame}\n'
             f'build idx={following} build=5000 window=8000 budget=250000\n'
@@ -74,7 +75,9 @@ class FullPlaylistReportTests(unittest.TestCase):
         first = self.directory / 'first.csv'
         self.run_report(previous, first, self.make_log(0, 1, 50000, dirty=True),
                         self.make_log(1, 0, 63500, dirty=True))
-        self.assertIn('with uncommitted changes', first.with_suffix('.md').read_text(encoding='utf-8'))
+        markdown = first.with_suffix('.md').read_text(encoding='utf-8')
+        self.assertIn('with uncommitted changes', markdown)
+        self.assertIn('segment 0 (standalone)', markdown)
         second = self.directory / 'second.csv'
         logs = (self.make_log(0, 1, 50000), self.make_log(1, 0, 63500, frame=4))
         self.run_report(previous, first, *logs)
@@ -92,3 +95,11 @@ class FullPlaylistReportTests(unittest.TestCase):
         second = self.make_log(1, 0, 63500, image='c')
         with self.assertRaisesRegex(ValueError, 'firmware hashes differ'):
             profile.compare(['A', 'B'], [first, second], {'A': {}, 'B': {}})
+
+    def test_rejects_mixed_segments_and_timing_roles(self):
+        first = self.make_log(0, 1, 50000)
+        for changed in ({'segment': 2}, {'role': 'synchronized'}):
+            with self.subTest(changed=changed):
+                second = self.make_log(1, 0, 63500, **changed)
+                with self.assertRaisesRegex(ValueError, 'segments or timing roles differ'):
+                    profile.compare(['A', 'B'], [first, second], {'A': {}, 'B': {}})

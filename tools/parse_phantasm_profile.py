@@ -30,6 +30,8 @@ class Slot:
     """Draws in one completed show slot."""
     effect: str
     build_us: int
+    segment: int
+    role: str
     frames: list[tuple[int, int]] = field(default_factory=list)
     source_dirty: bool = False
 
@@ -69,6 +71,7 @@ def capture(log, roster):
             if index is not None or int(found[4]) != len(roster) or int(found[5]) != 480:
                 raise ValueError(f'{log}: unexpected playlist selection')
             index = int(found[1])
+            segment, role = int(found[2]), found[3]
             if index >= len(roster):
                 raise ValueError(f'{log}: selected an out-of-range index')
         elif found := BUILD.match(line):
@@ -79,7 +82,7 @@ def capture(log, roster):
                 if not current.frames:
                     raise ValueError(f'{log}: {current.effect} has no live draw records')
                 completed.append(current)
-            current = Slot(roster[index], build_us, source_dirty=source_dirty)
+            current = Slot(roster[index], build_us, segment, role, source_dirty=source_dirty)
             index = (index + 1) % len(roster)
         elif found := FRAME.fullmatch(line):
             if current is None:
@@ -95,6 +98,8 @@ def compare(roster, logs, previous):
     captures = [capture(log, roster) for log in logs]
     if len({metadata for metadata, _ in captures}) != 1:
         raise ValueError('Capture revisions or full firmware hashes differ')
+    if len({(slot.segment, slot.role) for _, captured in captures for slot in captured}) != 1:
+        raise ValueError('Capture segments or timing roles differ')
     slots = {}
     for _, captured in captures:
         for slot in captured:
@@ -126,7 +131,8 @@ def main():
     source_state = ' (with uncommitted changes)' if any(slot.source_dirty for slot in slots) else ''
     lines = [
         '# Full Phantasm sweep', '',
-        f'Source `{source}`{source_state} and full firmware SHA-256 `{image}`.', '',
+        f'Source `{source}`{source_state} and full firmware SHA-256 `{image}`, '
+        f'segment {slots[0].segment} ({slots[0].role}).', '',
         'Rows are ordered by new peak render time.', '',
     ]
     for slot in slots:
