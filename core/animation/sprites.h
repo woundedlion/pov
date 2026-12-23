@@ -302,7 +302,9 @@ particle_step_start(const math::Vector &position, const math::Vector &velocity,
 struct Attractor {
   math::Vector position; /**< World-space center of the attractor. */
   float strength;        /**< Attractive force multiplier. */
-  float kill_radius;     /**< Radius within which particles are killed. */
+  float kill_radius;     /**< Radius within which particles are killed. With an
+                              event horizon, at least half the motion cap, or
+                              a particle can step back and forth over it. */
   float event_horizon;   /**< Radius within which steering becomes radial. */
   float softening_sq;    /**< Squared radius added to the force denominator. */
 };

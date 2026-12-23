@@ -257,6 +257,28 @@ inline void test_mindsplatter_base_mesh_selector() {
   select(MS::BaseMesh::ICOSAHEDRON, 12, 20);
 }
 
+/** @brief A particle inside an event horizon dies on reaching the attractor,
+ *         whatever its arrival distance. */
+inline void test_mindsplatter_captured_particles_die() {
+  using WB = MindSplatterWhiteBox;
+  constexpr float STEP = Animation::MAX_ROTATION_STEP<288>;
+  for (size_t preset = 0; preset < WB::MS::authored_preset_count(); ++preset) {
+    HS_CONTEXT("preset", static_cast<int>(preset));
+    reset_globals();
+    WB::MS effect;
+    effect.init();
+    WB::select_preset(effect, preset);
+    WB::step_state_without_render(effect);
+    effect.advance_display();
+    for (int phase = 0; phase < 64; ++phase) {
+      HS_CONTEXT("phase", phase);
+      const float distance = STEP * (2.0f + phase / 64.0f);
+      HS_EXPECT_LE(WB::captured_lifetime(effect, distance), 8);
+      effect.advance_display();
+    }
+  }
+}
+
 /** @brief Restoring a captured preset in a fresh effect preserves the base
  * mesh, emitter count and attractor count. */
 inline void test_mindsplatter_whitebox_geometry_replay() {
@@ -971,6 +993,7 @@ inline int run_mindsplatter_tests() {
   HS_RUN(test_mindsplatter_base_mesh_selector);
   HS_RUN(test_mindsplatter_whitebox_geometry_replay);
   HS_RUN(test_mindsplatter_replay_snapshot_exact);
+  HS_RUN(test_mindsplatter_captured_particles_die);
   HS_RUN(test_mindsplatter_saturated_quadrant_sink_parity);
   HS_RUN(test_mindsplatter_octahedral_hole_alpha_equivalence);
   HS_RUN(test_mindsplatter_attractor_hole_alpha_equivalence);

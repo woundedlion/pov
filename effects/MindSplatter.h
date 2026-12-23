@@ -323,7 +323,8 @@ private:
   static constexpr float EVENT_HORIZON = 0.2f;
   static constexpr float GRAVITY = 0.001f;
   static constexpr float PARTICLE_LIFETIME_FRAMES = 160.0f;
-  static constexpr float ATTRACTOR_KILL_RADIUS = 0.003f;
+  static constexpr float ATTRACTOR_KILL_RADIUS =
+      std::max(0.003f, 0.5f * Animation::MAX_ROTATION_STEP<W>);
 
   template <size_t N>
   static consteval bool

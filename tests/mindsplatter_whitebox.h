@@ -272,6 +272,28 @@ struct MindSplatterWhiteBox {
     ms.params.active_count = static_cast<float>(ms.particle_system.active());
   }
 
+  /** @brief Steps a lone particle released at rest near the first attractor.
+   * @param ms Configured effect; loses its emitters and particles.
+   * @param distance Release distance from the attractor, in radians.
+   * @return Frames until the particle dies, at most its lifetime. */
+  static int captured_lifetime(MS &ms, float distance) {
+    auto &system = ms.particle_system;
+    Canvas canvas(ms);
+    system.emitters.clear();
+    for (int i = 0; i < system.active(); ++i)
+      system.pool[i].life = 0;
+    system.step(canvas);
+    HS_CHECK(system.active() == 0);
+    const math::Vector well = system.attractors[0].position;
+    const math::Vector tangent = math::perpendicular_axis(well);
+    system.spawn(well * cosf(distance) + tangent * sinf(distance),
+                 math::Vector(), 0);
+    int frames = 0;
+    for (; system.active() > 0 && frames < system.max_life; ++frames)
+      system.step(canvas);
+    return frames;
+  }
+
   template <int W, int H>
   static void select_preset(MindSplatter<W, H> &ms, size_t index) {
     HS_CHECK(ms.selectPreset(index),
