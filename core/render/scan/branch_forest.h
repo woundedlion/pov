@@ -610,10 +610,10 @@ struct BranchForest {
           if (gb.y_max < clip_y_lo || gb.y_min > clip_y_hi) {
             bool joined_reaches = false;
             if (grp.joined_cap > 0u) {
-              // A joined child can reach one simplified member plus its glow
-              // past the group.
+              // A joined child can reach one simplified member plus the widest
+              // stroke's glow past the group.
               const float reach_pad =
-                  Animation::BRANCH_SCAN_SIMPLIFY_MAX_ARC + gen_glow;
+                  Animation::BRANCH_SCAN_SIMPLIFY_MAX_ARC + glow_radius[0];
               const SDF::Bounds jgb = SDF::phi_bounds_to_rows<H>(
                   fmaxf(0.0f, g_phi_lo - reach_pad),
                   fminf(math::PI_F, g_phi_hi + reach_pad));

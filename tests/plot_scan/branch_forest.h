@@ -1375,6 +1375,71 @@ inline void test_scan_branch_forest_joined_continuation_split() {
   HS_EXPECT_GT(joints, 0);
 }
 
+/** @brief A full-width relay graft keeps its rows when its thinner parent run
+ *         misses the clip band. */
+inline void test_scan_branch_forest_wide_graft_clip() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope storage(persistent_arena);
+  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
+  forest->init(persistent_arena, 16.0f);
+  auto p = branch_forest_detail::make_test_params(
+      Animation::BranchGrowthMode::RELAY, Animation::BranchRootLayout::SINGLE);
+  p.stroke = Animation::BranchStroke::SCAN;
+  p.max_depth = 9u;
+  p.branches = 1u;
+  p.branch_angle_rad = 0.1f;
+  p.span_arc = 0.4f;
+  p.fork_scale = 1.0f;
+  p.speed_scale = 1.0f;
+  p.subdivisions = 0u;
+  p.fork_depth = 0u;
+  p.jaggedness = 0.0f;
+  p.growth_speed = 1.5f;
+  p.fade_seconds = 10.0f;
+  p.fork_ttl = 1.0f;
+  p.noise_type = Animation::BranchNoiseType::NONE;
+  forest->regrow(p);
+
+  const Scan::BranchScanStyle style{5.0f, 0.78f, 1.5f};
+  const auto draw = [&](int lo, int hi) {
+    StubEffect effect(W, H);
+    effect.set_margin(0);
+    effect.set_clip(lo, hi, 0, W);
+    Canvas canvas(effect);
+    branch_forest_detail::HitRecorder<W, H> hits;
+    branch_forest_detail::draw_scan_color<W, H>(*forest, hits, canvas, style,
+                                                Pixel(60000, 40000, 20000));
+    return hits.counts;
+  };
+
+  int grafts = 0;
+  for (int frame = 1; frame <= 64; ++frame) {
+    forest->advance(1.0f);
+    if (frame < 44 || frame % 4 != 0)
+      continue;
+    HS_CONTEXT("frame", frame);
+    for (const auto *block = forest->first_block(); block;
+         block = forest->next_block(block)) {
+      const Animation::BranchBlockHeader *parent = nullptr;
+      if (block->retired_count == 0u &&
+          forest->resolve_block_parent(*block, parent) &&
+          block->parent_run >= parent->retired_count)
+        grafts += forest->run_header(*block, 0u).generation() <
+                  forest->run_header(*parent, block->parent_run).generation();
+    }
+    const auto full = draw(0, H);
+    for (int y = 0; y < H; ++y) {
+      HS_CONTEXT("row", y);
+      const auto band = draw(y, y + 1);
+      HS_EXPECT_TRUE(std::equal(full.begin() + y * W,
+                                full.begin() + (y + 1) * W,
+                                band.begin() + y * W));
+    }
+  }
+  HS_EXPECT_GT(grafts, 0);
+}
+
 /** @brief A folded Levy branch covers every settled member midpoint. */
 inline void test_scan_branch_forest_folded_run_coverage() {
   constexpr int W = 96, H = 48;

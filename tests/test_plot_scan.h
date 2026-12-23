@@ -309,6 +309,7 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_branch_forest_column_time_gates_midframe_birth);
   HS_RUN(test_forward_polyline_vertex_taps_cover_both_arms);
   HS_RUN(test_scan_branch_forest_joined_continuation_split);
+  HS_RUN(test_scan_branch_forest_wide_graft_clip);
   HS_RUN(test_scan_branch_forest_folded_run_coverage);
   HS_RUN(test_scan_branch_forest_group_invariants);
   HS_RUN(test_scan_branch_forest_thin_profile_through_mobius);
