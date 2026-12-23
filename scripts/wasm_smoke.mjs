@@ -664,6 +664,23 @@ async function main(probe) {
           }
           engine.drawFrame();
         }
+
+        if (name === 'Raymarch') {
+          const fill = definitions.find((d) => d.name === 'Fill');
+          if (!fill || engine.setParameter('Twist', 1) !== Module.ParamSetResult.APPLIED ||
+              engine.getParameterDefinitions().find((d) => d.name === 'Twist')?.value !== 1) {
+            fail(`Raymarch: cannot sweep Fill at Twist 1 at ${w}x${h}`);
+            continue;
+          }
+          for (let i = 0; i <= 20; ++i) {
+            const value = fill.min + (fill.max - fill.min) * i / 20;
+            if (engine.setParameter('Fill', value) !== Module.ParamSetResult.APPLIED) {
+              fail(`Raymarch: rejected Fill ${value} at ${w}x${h}`);
+              break;
+            }
+            engine.drawFrame();
+          }
+        }
       }
     }
 

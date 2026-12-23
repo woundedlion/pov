@@ -3148,8 +3148,7 @@ inline const Case *all_cases(int &n) {
               {"twisted_torus_mismatched_minor_radius",
                case_twisted_torus_mismatched_minor_radius,
                "core/render/sdf/volume.h",
-               "(warp.twist != 1 || warp.two_over_r == 2.0f / (base.R - base.r)) "
-               "WarpedVolume Torus minor radius must match its warp",
+               "(warp.r == base.r) WarpedVolume Torus minor radius must match its warp",
                false, ADMITTED_MARKER},
               {"sdf_mesh_bake_aliased_arena",
                case_sdf_mesh_bake_aliased_arena,

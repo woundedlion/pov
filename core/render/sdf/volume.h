@@ -330,6 +330,8 @@ struct Twist {
 
 /** @brief Twist around a torus with a calibrated single-twist trace cap. */
 struct TorusTwist : Twist {
+  float r; /**< Minor radius of the torus used to construct the warp. */
+
   /**
    * @brief Builds the warp and its radial reciprocal cap.
    * @param oscillations Number of oscillations around the torus.
@@ -337,7 +339,7 @@ struct TorusTwist : Twist {
    * @param torus Torus with minor radius at most half its major radius.
    */
   TorusTwist(int oscillations, float displacement, const Torus &torus)
-      : Twist(oscillations, displacement, torus.R) {
+      : Twist(oscillations, displacement, torus.R), r(torus.r) {
     if (oscillations == 1) {
       // At s < R/2, min(1/s, 2/I) bounds 2/(s+I), where I is the inner radius.
       two_over_r = 2.0f / (torus.R - torus.r);
@@ -459,7 +461,7 @@ template <typename Shape, typename WarpT> struct WarpedVolume {
       HS_CHECK(warp.R == base.R,
                "WarpedVolume Torus major radius must match its warp");
       if constexpr (std::is_same_v<WarpT, ::SDF::Warp::TorusTwist>)
-        HS_CHECK(warp.twist != 1 || warp.two_over_r == 2.0f / (base.R - base.r),
+        HS_CHECK(warp.r == base.r,
                  "WarpedVolume Torus minor radius must match its warp");
     }
   }

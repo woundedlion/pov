@@ -326,8 +326,11 @@ inline constexpr TwistedTorusCase TWISTED_TORUS_COMMON_CASES[] = {
 inline void test_warped_volume_distance_is_sphere_trace_safe() {
   using CalibratedTorus = SDF::WarpedVolume<SDF::Torus, SDF::Warp::TorusTwist>;
   static_assert(!CalibratedTorus::CORRECT_AXIS);
-  static_assert(sizeof(CalibratedTorus) ==
-                sizeof(SDF::Torus) + sizeof(SDF::Warp::Twist) + sizeof(float));
+  static_assert(sizeof(SDF::Warp::TorusTwist) ==
+                sizeof(SDF::Warp::Twist) + sizeof(float));
+  static_assert(sizeof(CalibratedTorus) == sizeof(SDF::Torus) +
+                                               sizeof(SDF::Warp::TorusTwist) +
+                                               sizeof(float));
   constexpr TwistedTorusCase EXTRA_CASES[] = {
       {"wide tube", 1.0, 0.5, 0.5, 2}, {"wide max twist", 1.0, 0.5, 0.8, 8}};
   hs::Pcg32 rng(0x51afeu);
