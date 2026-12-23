@@ -29,7 +29,6 @@ esac
 out=${PLATFORMIO_BUILD_DIR:-.pio/build}/$env
 mkdir -p "$out"
 printf 'elf %s %s %s\n' "$env" "$PLATFORMIO_BUILD_FLAGS" "$(cat source.txt)" > "$out/firmware.elf"
-[ -z "${FAKE_PIO_TOKEN:-}" ] || printf 'retry %s\n' "$FAKE_PIO_TOKEN" >> "$out/firmware.elf"
 printf 'hex %s\n' "$env" > "$out/firmware.hex"
 printf 'map %s\n' "$env" > "$out/firmware.map"
 echo "PLATFORM: Teensy (5.2.0)"
@@ -407,27 +406,6 @@ class CacheStore(FirmwareCacheFixture):
         refused = put()
         self.assertEqual(refused.returncode, 1, refused.stderr)
         self.assertIn(f"no longer at tree {tree}", refused.stderr)
-        self.assertEqual(len(self.entries()), 1)
-
-
-    def test_replace_updates_the_cached_firmware_image(self):
-        result = self.fw(
-            'set -e\n'
-            'mkdir -p build; hs_fw_cache_key profile\n'
-            'hs_fw_pio profile > build/build.log\n'
-            'dir=$(hs_fw_build_dir)/profile\n'
-            'hs_fw_cache_store profile "$dir" build/build.log\n'
-            'cp "$HS_FW_ENTRY/firmware.elf" build/before.elf\n'
-            'export FAKE_PIO_TOKEN=new-build\n'
-            'hs_fw_pio profile > build/build.log\n'
-            'hs_fw_cache_store profile "$dir" build/build.log "" 1\n'
-            'cp "$HS_FW_ENTRY/firmware.elf" build/after.elf\n'
-            'hs_fw_cache_check_entry "$HS_FW_ENTRY" "$HS_FW_KEY" profile\n')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        before = (self.repo / "build" / "before.elf").read_bytes()
-        after = (self.repo / "build" / "after.elf").read_bytes()
-        self.assertNotEqual(after, before)
-        self.assertIn(b"new-build", after)
         self.assertEqual(len(self.entries()), 1)
 
 

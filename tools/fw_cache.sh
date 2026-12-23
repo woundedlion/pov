@@ -284,11 +284,11 @@ hs_fw_cache_prune() {
     done
 }
 
-# hs_fw_cache_store <env> <image-dir> <build-log> [envdump] [replace]
+# hs_fw_cache_store <env> <image-dir> <build-log> [envdump]
 # Stores the image of the key HS_FW_MATERIAL describes, provided the checkout
 # still has that tree; sets HS_FW_ENTRY.
 hs_fw_cache_store() {
-  local env=$1 dir=$2 log=$3 envdump=${4:-} replace=${5:-} root tmp tree entry
+  local env=$1 dir=$2 log=$3 envdump=${4:-} root tmp tree entry
   [ "${HS_FW_CACHE:-1}" != 0 ] || return 1
   hs_fw_cache_keep >/dev/null || return 2
   [ -n "$HS_FW_KEY" ] && [ "$(sed -n 's/^env //p' <<<"$HS_FW_MATERIAL")" = "$env" ] ||
@@ -320,7 +320,7 @@ hs_fw_cache_store() {
     fi
   } >"$tmp/meta"
   entry=$root/$HS_FW_KEY
-  if [ -n "$replace" ] || ! hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" "$env"; then
+  if ! hs_fw_cache_check_entry "$entry" "$HS_FW_KEY" "$env"; then
     rm -rf "$entry"
   fi
   if ! mv -T "$tmp" "$entry" 2>/dev/null; then
