@@ -123,8 +123,11 @@ else
     SHELL_SOURCES="$(git -c core.quotePath=false ls-files -- '*.sh' '.githooks/*')"
   fi
   CONFIGS="$(git -c core.quotePath=false ls-files -- .clang-format ruff.toml eslint.config.mjs)"
-  if ! printf '%s\n' "$CONFIGS" "$PRESENT" "$SHELL_SOURCES" | sed '/^$/d' | sort -u \
-      | git checkout-index --stdin --force --prefix="$SNAPSHOT/"; then
+  # One assignment per filter: without pipefail, a pipeline reports only its last stage.
+  if ! SNAPSHOT_PATHS="$(printf '%s\n' "$CONFIGS" "$PRESENT" "$SHELL_SOURCES" | sort -u)" \
+      || ! SNAPSHOT_PATHS="$(printf '%s\n' "$SNAPSHOT_PATHS" | sed '/^$/d')" \
+      || { [ -n "$SNAPSHOT_PATHS" ] && ! printf '%s\n' "$SNAPSHOT_PATHS" \
+        | git checkout-index --stdin --force --prefix="$SNAPSHOT/"; }; then
     echo "[$LABEL] cannot materialize staged snapshot."
     exit 1
   fi

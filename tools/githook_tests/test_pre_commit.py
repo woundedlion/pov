@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end tests for the staged pre-commit gates and the range-only whole-tree gates."""
 
+import os
 import shlex
 import shutil
 import subprocess
@@ -214,7 +215,7 @@ class PreCommitHook(unittest.TestCase):
         directory = self.repo / "linter-bin"
         directory.mkdir()
         for command in ("sh", "git", "dirname", "mktemp", "rm", "mkdir",
-                        "cp", "mv", "grep", "sed"):
+                        "cp", "mv", "grep", "sed", "sort"):
             resolved = subprocess.run(
                 [self.shell, "-c", 'command -v "$1"', "fixture", command],
                 env=self.env, capture_output=True, text=True, check=True).stdout.strip()
@@ -308,6 +309,26 @@ class PreCommitHook(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("cannot materialize staged snapshot",
                       done.stdout + done.stderr)
+
+    def test_a_failed_path_list_fails_the_snapshot(self):
+        (self.repo / "sample.txt").write_bytes(b"x\n")
+        self.git("add", "sample.txt")
+        directory = self.repo / "stub-bin"
+        directory.mkdir()
+        for command, pattern in (("sort", "-u"), ("sed", "/^$/d")):
+            with self.subTest(command=command):
+                resolved = subprocess.run(
+                    [self.shell, "-c", 'command -v "$1"', "fixture", command],
+                    env=self.env, capture_output=True, text=True, check=True).stdout.strip()
+                stub = directory / command
+                stub.write_text(f"#!/bin/sh\n[ \"$1\" != '{pattern}' ] || exit 1\n"
+                                f'exec {shlex.quote(resolved)} "$@"\n',
+                                encoding="utf-8", newline="\n")
+                stub.chmod(0o755)
+                done = self.run_hook(PATH=os.pathsep.join([str(directory), self.env["PATH"]]))
+                stub.unlink()
+                self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIn("cannot materialize staged snapshot", done.stdout + done.stderr)
 
 
 if __name__ == "__main__":
