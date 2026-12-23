@@ -1712,6 +1712,20 @@ def _start_coverage(
     return state, updated
 
 
+def _probe_render_hashes(
+    config: PipelineConfig, hooks: PipelineHooks, build: BuildAuditResult, state_dir: Path,
+    requests: Sequence[tuple[int, str, Sequence[int]]], out: Any,
+) -> dict[str, dict[str, Any]]:
+    """Capture device render hashes for the requested slot frames."""
+    probe_dir = state_dir / "render_hash_probe_build"
+    if hooks.render_hash_fn is not None:
+        return hooks.render_hash_fn(config.repo_root, config.ports[0], build.image_dir, probe_dir, requests)
+    return trh.capture_device_render_hashes(
+        config.repo_root, port=config.ports[0], restore_image_dir=build.image_dir,
+        probe_build_dir=probe_dir, requests=requests, stream=out,
+    )
+
+
 def _expand_coverage(
     config: PipelineConfig, hooks: PipelineHooks, state_dir: Path, build: BuildAuditResult,
     workloads: Sequence[ls.SearchWorkload], model: lr.ModelRecord, state: dict[str, Any], out: Any,
@@ -1732,16 +1746,7 @@ def _expand_coverage(
         ):
             probe.append((ctx["slot"], by_id[wid].effect, tuple(r["frame"] for r in batch)))
     if probe:
-        probe_dir = state_dir / "render_hash_probe_build"
-        if hooks.render_hash_fn:
-            observations = hooks.render_hash_fn(
-                config.repo_root, config.ports[0], build.image_dir, probe_dir, probe,
-            )
-        else:
-            observations = trh.capture_device_render_hashes(
-                config.repo_root, port=config.ports[0], restore_image_dir=build.image_dir,
-                probe_build_dir=probe_dir, requests=probe, stream=out,
-            )
+        observations = _probe_render_hashes(config, hooks, build, state_dir, probe, out)
     tracer = None
     for wid, batch in pending.items():
         wl = by_id[wid]
@@ -2143,23 +2148,7 @@ def _auto_trace_workloads(
                 and (build_audit.image_dir / "firmware.hex").is_file()
             )
         ):
-            if hooks.render_hash_fn is not None:
-                rhash_obs = hooks.render_hash_fn(
-                    config.repo_root,
-                    config.ports[0],
-                    build_audit.image_dir,
-                    state_dir / "render_hash_probe_build",
-                    need_rhash,
-                )
-            else:
-                rhash_obs = trh.capture_device_render_hashes(
-                    config.repo_root,
-                    port=config.ports[0],
-                    restore_image_dir=build_audit.image_dir,
-                    probe_build_dir=state_dir / "render_hash_probe_build",
-                    requests=need_rhash,
-                    stream=out,
-                )
+            rhash_obs = _probe_render_hashes(config, hooks, build_audit, state_dir, need_rhash, out)
             device_obs_map = _merge_device_observations(device_obs_map, rhash_obs)
             fl._write_json(cached_obs_path, device_obs_map)
             cache.put(
