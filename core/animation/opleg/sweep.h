@@ -61,9 +61,12 @@ inline HS_FLASH_MEMBER PolyMesh OpLeg::run_op(ConwayGraph::MorphOp op,
     return MeshOps::expand(seed, connectivity, target, temp, t);
   case ConwayGraph::MorphOp::CHAMFER:
     return MeshOps::chamfer(seed, connectivity, target, temp, t);
-  default:
+  case ConwayGraph::MorphOp::SNUB:
     return MeshOps::snub(seed, connectivity, target, temp, t, twist);
   }
+  // no death case: the switch covers every MorphOp enumerator.
+  HS_CHECK(false, "OpLeg: unknown morph operator");
+  __builtin_unreachable();
 }
 
 inline __attribute__((always_inline)) void
