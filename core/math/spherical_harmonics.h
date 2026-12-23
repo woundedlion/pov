@@ -261,8 +261,7 @@ evaluate_harmonic_unchecked(int l, int m, const math::Vector &p, float scale,
     previous = power;
     power = power * w;
   }
-  const math::Complex derivative =
-      phase * previous * math::Complex(float(m), 0.0f);
+  const math::Complex derivative = phase * previous * static_cast<float>(m);
   const auto [q, dq] = reduced_legendre_and_slope(l, m, p.y);
   const float azimuth = (phase * power).re;
   if (value)

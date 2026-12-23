@@ -321,6 +321,17 @@ struct Complex {
   constexpr Complex operator-(const Complex &b) const {
     return Complex(re - b.re, im - b.im);
   }
+  /** @brief Additive inverse.
+   * @return Both components negated. */
+  constexpr Complex operator-() const { return Complex(-re, -im); }
+
+  /** @brief Scales both components by a real number.
+   * @param scale Real multiplier.
+   * @return Scaled complex number. */
+  constexpr Complex operator*(float scale) const {
+    return Complex(re * scale, im * scale);
+  }
+
   /**
    * @brief Complex multiplication.
    * @param b The right-hand operand.
@@ -352,6 +363,12 @@ struct Complex {
                    (im * b.re - re * b.im) / denom);
   }
 };
+
+/** @brief Scales a complex number by a real number.
+ * @param scale Real multiplier.
+ * @param z Complex operand.
+ * @return Scaled complex number. */
+constexpr Complex operator*(float scale, const Complex &z) { return z * scale; }
 
 /** @brief Principal complex square root.
  * @param z Argument.

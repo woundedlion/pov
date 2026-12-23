@@ -369,7 +369,7 @@ private:
   checked_endpoint(const math::MobiusParams &map) {
     const float peak = PlacedMobius::peak_component(map);
     const bool finite = std::isfinite(peak) && peak > 0.0f;
-    const math::Complex scale(finite ? 1.0f / peak : 0.0f, 0.0f);
+    const float scale = finite ? 1.0f / peak : 0.0f;
     const math::MobiusParams scaled(map.a * scale, map.b * scale, map.c * scale,
                                     map.d * scale);
     const math::Complex det = scaled.a * scaled.d - scaled.b * scaled.c;

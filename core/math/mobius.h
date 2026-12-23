@@ -156,10 +156,9 @@ HS_FLASH_MEMBER inline SphericalCap mobius_cap(const SphericalCap &cap,
       top * inverse.b.squared_magnitude() +
       bottom * inverse.d.squared_magnitude() +
       2.0f * (inverse.b.conjugate() * off * inverse.d).re;
-  const Complex image_off = a_bar * inverse.b * Complex(top, 0.0f) +
-                            off * a_bar * inverse.d +
+  const Complex image_off = a_bar * inverse.b * top + off * a_bar * inverse.d +
                             off.conjugate() * c_bar * inverse.b +
-                            c_bar * inverse.d * Complex(bottom, 0.0f);
+                            c_bar * inverse.d * bottom;
   const float half = 0.5f * (image_top - image_bottom);
   const float scale = 1.0f / sqrtf(image_off.squared_magnitude() + half * half);
   return {Vector(image_off.re * scale, half * scale, image_off.im * scale),
@@ -170,8 +169,7 @@ HS_FLASH_MEMBER inline SphericalCap mobius_cap(const SphericalCap &cap,
  * @param params Nondegenerate transform coefficients.
  * @return Adjugate coefficients of the inverse map. */
 HS_HOT_INLINE inline MobiusParams mobius_inverse(const MobiusParams &params) {
-  const Complex NEGATIVE(-1.0f, 0.0f);
-  return {params.d, params.b * NEGATIVE, params.c * NEGATIVE, params.a};
+  return {params.d, -params.b, -params.c, params.a};
 }
 
 namespace mobius_detail {
@@ -223,23 +221,20 @@ struct MobiusGenerator {
  * @return Determinant-one transform, subject to float rounding. */
 HS_FLASH_MEMBER inline MobiusParams mobius_exp(const MobiusGenerator &generator,
                                                float t = 1.0f) {
-  const Complex t_value(t, 0.0f);
   const Complex square =
       (generator.alpha * generator.alpha + generator.beta * generator.gamma) *
-      Complex(t * t, 0.0f);
+      (t * t);
   Complex cosine, factor;
   if (square.squared_magnitude() < 1e-8f) {
     const Complex fourth = square * square;
-    cosine = Complex(1.0f, 0.0f) + square * Complex(0.5f, 0.0f) +
-             fourth * Complex(1.0f / 24.0f, 0.0f);
-    factor =
-        t_value * (Complex(1.0f, 0.0f) + square * Complex(1.0f / 6.0f, 0.0f) +
-                   fourth * Complex(1.0f / 120.0f, 0.0f));
+    cosine = Complex(1.0f, 0.0f) + square * 0.5f + fourth * (1.0f / 24.0f);
+    factor = t * (Complex(1.0f, 0.0f) + square * (1.0f / 6.0f) +
+                  fourth * (1.0f / 120.0f));
   } else {
     const Complex delta = csqrt(square);
     const auto [hyperbolic_cosine, hyperbolic_sine] = ccosh_csinh(delta);
     cosine = hyperbolic_cosine;
-    factor = t_value * (hyperbolic_sine / delta);
+    factor = t * (hyperbolic_sine / delta);
   }
   const Complex diagonal = factor * generator.alpha;
   return {cosine + diagonal, factor * generator.beta, factor * generator.gamma,
@@ -255,24 +250,22 @@ HS_FLASH_MEMBER inline MobiusGenerator
 mobius_log(const MobiusParams &matrix, Complex &root, Complex &delta) {
   Complex a = matrix.a / root, b = matrix.b / root;
   Complex c = matrix.c / root, d = matrix.d / root;
-  Complex half_trace = (a + d) * Complex(0.5f, 0.0f);
+  Complex half_trace = (a + d) * 0.5f;
   if (half_trace.re < 0.0f || (half_trace.re == 0.0f && half_trace.im < 0.0f)) {
-    const Complex NEGATIVE(-1.0f, 0.0f);
-    root = root * NEGATIVE;
-    a = a * NEGATIVE;
-    b = b * NEGATIVE;
-    c = c * NEGATIVE;
-    d = d * NEGATIVE;
-    half_trace = half_trace * NEGATIVE;
+    root = -root;
+    a = -a;
+    b = -b;
+    c = -c;
+    d = -d;
+    half_trace = -half_trace;
   }
   delta = cacosh(half_trace);
   const Complex square = delta * delta;
-  const Complex factor =
-      square.squared_magnitude() < 1e-8f
-          ? Complex(1.0f, 0.0f) - square * Complex(1.0f / 6.0f, 0.0f) +
-                square * square * Complex(7.0f / 360.0f, 0.0f)
-          : delta / csinh(delta);
-  return {factor * ((a - d) * Complex(0.5f, 0.0f)), factor * b, factor * c};
+  const Complex factor = square.squared_magnitude() < 1e-8f
+                             ? Complex(1.0f, 0.0f) - square * (1.0f / 6.0f) +
+                                   square * square * (7.0f / 360.0f)
+                             : delta / csinh(delta);
+  return {factor * ((a - d) * 0.5f), factor * b, factor * c};
 }
 
 /** @brief Principal projective logarithm of a nondegenerate Mobius matrix.
@@ -372,8 +365,8 @@ struct MobiusArc {
       return from;
     if (angle.squared_magnitude() > 1e-8f) {
       // Cayley-Hamilton form avoids cancellation in exp(step*t) times from.
-      const Complex a = csinh(Complex(1.0f - t, 0) * angle);
-      const Complex b = csinh(Complex(t, 0) * angle);
+      const Complex a = csinh((1.0f - t) * angle);
+      const Complex b = csinh(t * angle);
       return {a * from.a + b * weighted_end.a, a * from.b + b * weighted_end.b,
               a * from.c + b * weighted_end.c, a * from.d + b * weighted_end.d};
     }

@@ -482,7 +482,7 @@ public:
     for (int i = 1; i < order; ++i)
       power = power * w;
     const math::Complex derivative =
-        wave.phase * power * math::Complex(static_cast<float>(order), 0.0f);
+        wave.phase * power * static_cast<float>(order);
     const float azimuth = (wave.phase * (power * w)).re;
     const float slope = 2.0f * order + 1.0f;
     const float scale = wave.scale * (slope * p.y);

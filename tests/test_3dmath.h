@@ -1551,6 +1551,9 @@ inline void test_complex_arithmetic() {
                     1e-6f);
   constexpr math::Complex VALUE(3.0f, -4.0f);
   static_assert(VALUE.squared_magnitude() == 25.0f);
+  static_assert(-VALUE == math::Complex(-3.0f, 4.0f));
+  static_assert(VALUE * 0.5f == math::Complex(1.5f, -2.0f));
+  static_assert(-2.0f * VALUE == math::Complex(-6.0f, 8.0f));
   static_assert(VALUE.conjugate() == math::Complex(3.0f, 4.0f));
   static_assert(VALUE.conjugate().conjugate() == VALUE);
   static_assert(math::Complex(0.0f, -0.0f) == math::Complex(-0.0f, 0.0f));
