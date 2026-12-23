@@ -598,8 +598,7 @@ template <int W, int H>
 inline float PreparedFace::azimuth_pad_at_row(int y) const {
   if (build_azimuth_pads)
     return build_azimuth_pads[y];
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   return face_azimuth_pad(W, math::TrigLUT<W, H>::sin_phi[y]);
 }
 

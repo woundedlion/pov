@@ -1222,8 +1222,7 @@ inline bool emit_padded_cap_row(float sign, float cos_cap, float sin_cap,
                                 OutputIt out) {
   if (sign < 0.0f)
     return false;
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   // Column 1 of the theta LUT is one pixel of azimuth.
   const float cos_pad = math::TrigLUT<W, H>::cos_theta(1);
   // A cap padded past pi covers the sphere; cos turns back up there, so the

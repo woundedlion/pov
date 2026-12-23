@@ -864,8 +864,7 @@ struct Volume {
         };
     if constexpr (!std::is_same_v<PlaceFn, std::nullptr_t>) {
       static_assert(COLUMNS);
-      if (!math::TrigLUT<W, H>::initialized)
-        math::TrigLUT<W, H>::init();
+      math::TrigLUT<W, H>::ensure();
       const float arc = asinf(fminf(bounds_radius, 1.0f));
       const float *ct = math::TrigLUT<W, H>::cos_theta_data();
       const float *st = math::TrigLUT<W, H>::sin_theta.data();

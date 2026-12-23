@@ -398,8 +398,7 @@ public:
    *  radians. */
   void prepare(const Canvas &canvas, float motion) {
     prepare(canvas.clip());
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     reach = motion;
     motion_prepared = true;
   }

@@ -62,8 +62,7 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
   const float full_sine = setup.full_sine;
   const float full_cosine = setup.full_cosine;
 
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   const float top_y = setup.top_y;
   const float bottom_y = setup.bottom_y;
   const float physical_top_y = RECORD_WORLD ? top_y : setup.physical_top_y;

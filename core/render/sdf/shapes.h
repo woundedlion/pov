@@ -733,8 +733,7 @@ public:
     if (!cap_horiz_valid)
       return false;
 
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     float cos_phi = math::TrigLUT<W, H>::cos_phi[y];
     float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
 
@@ -860,8 +859,7 @@ template <size_t MAX_LINES> struct PolylineSweptProxy {
   HS_HOT_FLASH_MEMBER bool get_horizontal_intervals(int y, OutputIt out) const {
     if (count == 0u)
       return true;
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const float cos_phi = math::TrigLUT<W, H>::cos_phi[y];
     const float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
     if (single_cap) {
@@ -1035,8 +1033,7 @@ template <size_t MAX_LINES> struct Polyline {
       return true;
     if (count == 1u && members[0].weight > 0.0f)
       return members[0].line.template get_horizontal_intervals<W, H>(y, out);
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     return detail::polyline_horizontal_intervals<W, H, MAX_LINES, false>(
         members, count, y, math::TrigLUT<W, H>::cos_phi[y],
         math::TrigLUT<W, H>::sin_phi[y], 0.0f, 1.0f, 0.0f, out);

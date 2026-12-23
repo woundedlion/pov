@@ -440,8 +440,7 @@ public:
                                    math::Vector &axis) {
     static_assert(!pulls_back_per_pixel<P>,
                   "a per-pixel inverse does not fold into a column basis");
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
     const float *sin_theta = math::TrigLUT<W, H>::sin_theta.data();
     const bool turned = time && time->azimuth;

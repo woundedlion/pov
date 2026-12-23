@@ -145,8 +145,7 @@ select_mesh_visibility(const ClipRegion &clip, const MeshState &mesh,
   auto *vertex_bits = arena.allocate_n<uint8_t>((vertices + 7) / 8);
   std::fill_n(face_bits, (faces + 7) / 8, uint8_t(0));
   std::fill_n(vertex_bits, (vertices + 7) / 8, uint8_t(0));
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   const float pad =
       reach + time.sweep_arc + SDF::BOUNDS_MARGIN_WIDE + SDF::MOVED_AXIS_SLACK;
   const FaceClipPlanes<W, H> planes(clip, pad);

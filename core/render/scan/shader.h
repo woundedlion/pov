@@ -190,8 +190,7 @@ private:
   HS_SIZE_FLASH_MEMBER static const ClipRegion &
   begin_traversal(Canvas &canvas) {
     check_canvas_dims<W, H>(canvas);
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const auto &clip = canvas.clip();
     check_lut_domain<W, H>(clip);
     return clip;

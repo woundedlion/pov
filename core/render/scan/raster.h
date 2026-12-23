@@ -1080,8 +1080,7 @@ scan_region_body(int y_min, int y_max, IntervalFn &get_intervals,
                  PixelFn &pixel_fn, ClipRegion::XClip xc,
                  const Scan::ColumnBasis *time, Arena &scratch,
                  ReachFn reach = {}) {
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
 
   // Scratch arena owns row intervals; seam splitting needs twice their capacity.
   ScratchScope scope(scratch);
@@ -1295,8 +1294,7 @@ template <int W, int H> struct BoundingSphere {
    * @param bounds_radius Bounding radius in world units (sin of angular extent).
    */
   BoundingSphere(const math::Vector &center, float bounds_radius) {
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const auto axis = SDF::project_axis(center);
     ny = axis.ny;
     r_val = axis.r_val;
@@ -1647,8 +1645,7 @@ HS_HOT_INLINE void scan_mapped(Pixels &pixels, const Canvas &canvas,
   int y_lo, y_hi;
   if (!clamp_rows_to_clip(SDF::Bounds{0, H - 1}, canvas.clip(), y_lo, y_hi))
     return;
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
   const float *sin_theta = math::TrigLUT<W, H>::sin_theta.data();
   for (int y = y_lo; y <= y_hi; ++y) {
@@ -1854,8 +1851,7 @@ HS_FLASH_MEMBER void rasterize_mapped(Pixels &pixels, Tail &tail,
   int y_lo, y_hi;
   if (!clamp_rows_to_clip(SDF::Bounds{0, H - 1}, canvas.clip(), y_lo, y_hi))
     return;
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   StretchedShape<ShapeT> stretched{shape, 1.0f};
   auto emit = pixels.sink(tail);
   SDF::DistanceResult result_scratch;

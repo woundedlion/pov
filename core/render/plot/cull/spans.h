@@ -302,8 +302,7 @@ struct ClipCutBounds {
 template <int W, int H>
 static inline ClipCutBounds make_clip_cut_bounds(const ClipRegion &cr,
                                                  const ClipRegion::XClip &xc) {
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
 
   ClipCutBounds cb{};
   cb.cols = xc.active;

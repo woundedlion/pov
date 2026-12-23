@@ -316,8 +316,7 @@ template <int W, int H> struct ColumnBasisTable {
     Scan::ColumnBasis time;
     if (!needed(history, count, state_moves))
       return time;
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
     const float *sin_theta = math::TrigLUT<W, H>::sin_theta.data();
     const math::Quaternion &current = history[count - 1];
@@ -530,8 +529,7 @@ inline bool lit_cap(const math::Vector &axis, float radius,
                     ColumnBasisTable<W, H>::SWEEP_PAD;
   if (!(radius + arc < 0.5f * math::PI_F))
     return false;
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   const math::Vector seen = drifted_direction<W>(axis, -time.drift, m);
   const auto frame = seeing_frame<W, H>(time, m);
   const float a = math::dot(seen, frame.equator);
@@ -734,8 +732,7 @@ template <int W, int H> struct ObjectBasisTable {
    */
   HS_HOT_FLASH_MEMBER void prepare(const math::Quaternion &previous,
                                    const math::Quaternion &current) {
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const float *cos_theta = math::TrigLUT<W, H>::cos_theta_data();
     const float *sin_theta = math::TrigLUT<W, H>::sin_theta.data();
     const math::Quaternion history[] = {previous, current};

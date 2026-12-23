@@ -246,8 +246,7 @@ HS_HOT_INLINE inline void rasterize_face_body(
     if (!clamp_rows_to_clip(bounds, cr, y_lo, y_hi))
       return;
 
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
   }
 
   auto build_runs_body = [&](int y) HS_HOT_INLINE {
@@ -551,8 +550,7 @@ HS_O3_END
  */
 template <int W, int H>
 HS_FLASH_MEMBER void fill_swept_face_pads(float *pads, float sweep) {
-  if (!math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  math::TrigLUT<W, H>::ensure();
   const float reach =
       math::TWO_PI_F / W + 2.0f * SDF::PreparedFace::AZIMUTH_ERROR + sweep;
   for (int y = 0; y < H; ++y) {
@@ -573,8 +571,7 @@ template <int W, int H> HS_O3_FN void fill_face_pads(float *pads, float sweep) {
   if (sweep > 0.0f) {
     fill_swept_face_pads<W, H>(pads, sweep);
   } else {
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     for (int y = 0; y < H; ++y)
       pads[y] = SDF::face_azimuth_pad(W, math::TrigLUT<W, H>::sin_phi[y]);
   }
@@ -674,8 +671,7 @@ template <int W, int H> struct FaceClipPlanes {
    * @param reach Rotation and AA reach in radians.
    */
   FaceClipPlanes(const ClipRegion &clip, float reach) {
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const auto xc = clip.x_clip();
     columns = xc.length(W);
     const int start = math::wrap(xc.rs, W);

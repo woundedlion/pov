@@ -205,8 +205,7 @@ struct Ring {
    */
   template <int W, int H, typename OutputIt>
   bool get_horizontal_intervals(int y, OutputIt out) const {
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     float cos_phi = math::TrigLUT<W, H>::cos_phi[y];
     float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
 
@@ -498,8 +497,7 @@ public:
    */
   template <int W, int H, typename OutputIt>
   bool get_horizontal_intervals(int y, OutputIt out) const {
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     float cos_phi = math::TrigLUT<W, H>::cos_phi[y];
     float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
 

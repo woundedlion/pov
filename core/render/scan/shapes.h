@@ -880,8 +880,7 @@ private:
             RingShaderT &shader, const Scan::ColumnBasis *time,
             const math::Vector *previous_normals,
             Arena &scratch = scratch_arena_b) {
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
 
     [[maybe_unused]] const math::Vector *azimuth = nullptr;
     [[maybe_unused]] const math::Vector *up = nullptr;

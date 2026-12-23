@@ -177,6 +177,11 @@ template <int W, int H> struct TrigLUT {
     HS_AUDIT_CHECK(x >= 0 && x < W);
     return cos_theta_data()[x];
   }
+  /** @brief Fills the theta and phi tables on first use. */
+  static void ensure() {
+    if (!initialized)
+      init();
+  }
   /**
    * @brief Fills the theta and phi tables and marks them initialized.
    * @details Initializes PhiLUT<H> first if needed.
@@ -249,9 +254,7 @@ struct GeometryResolution<Eff<W, H>> {
  * @return Unit vector on the sphere.
  */
 template <int W, int H> Vector pixel_to_vector(int x, int y) {
-  if (!TrigLUT<W, H>::initialized) {
-    TrigLUT<W, H>::init();
-  }
+  TrigLUT<W, H>::ensure();
   // Local avoids the comma in TrigLUT<W, H> inside the check macro.
   [[maybe_unused]] constexpr int H_VIRT = TrigLUT<W, H>::H_VIRT;
   HS_AUDIT_CHECK(x >= 0 && x < W && y >= 0 && y < H_VIRT);

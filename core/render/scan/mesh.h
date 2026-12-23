@@ -260,8 +260,7 @@ private:
                  FaceShaderSetupT &face_shader_setup) {
     check_canvas_dims<W, H>(canvas);
     check_pipeline_prepared(pipeline, canvas);
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     ScratchScope scope(arena);
     SDF::FaceStorage &storage = *new_face_storage(arena);
     const FaceScan<W, H> scan(pipeline, canvas, arena, false);
@@ -398,8 +397,7 @@ private:
     const Scan::ColumnBasis *time = canvas.column_basis();
     if (time)
       check_mesh_pass(time->mesh, mesh.num_faces(), mesh.vertices.size());
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const math::LatitudeGeometry latitude(H, 0.0f, math::PI_F);
     const Spacetime::TimeWindow &window = canvas.time_window();
     const WindowPieces pieces =
@@ -493,8 +491,7 @@ private:
     HS_PROFILE(scan_face_sweep);
     check_canvas_dims<W, H>(canvas);
     check_pipeline_prepared(pipeline, canvas);
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     ScratchScope scope(arena);
     SweptFace<W, H> face(sweep, arena);
 #if HS_ENABLE_TEST_HOOKS && defined(HS_SCAN_METRICS)
@@ -646,8 +643,7 @@ private:
     check_pipeline_prepared(pipeline, canvas);
     ScratchScope scope(scratch_arena);
     auto *storage = new_face_storage(scratch_arena);
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const FaceScan<W, H> scan(pipeline, canvas, scratch_arena, true);
 
     const size_t num_f = mesh.get_face_counts_size();

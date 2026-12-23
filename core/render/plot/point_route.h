@@ -81,8 +81,7 @@ public:
   HS_FLASH_MEMBER void prepare(const Canvas &canvas, float motion) {
     clip_stamp = canvas.clip_key();
     timed = !Spacetime::flat_surface();
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const float reach = timed ? motion : 0.0f;
     const ClipRegion &clip = canvas.clip();
 

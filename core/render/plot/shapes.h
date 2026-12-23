@@ -863,8 +863,7 @@ struct Ring {
     const float STEP = 2.0f * math::PI_F / W;
     const int stride = ring_lut_stride<W>(r_val);
 
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const float cos_phase = cosf(phase);
     const float sin_phase = sinf(phase);
 
@@ -1102,8 +1101,7 @@ struct DistortedRing {
     const float STEP = 2.0f * math::PI_F / NUM_SAMPLES;
 
     // Precompute phase for angle-addition: cos/sin(θ+φ) via TrigLUT
-    if (!math::TrigLUT<W, H>::initialized)
-      math::TrigLUT<W, H>::init();
+    math::TrigLUT<W, H>::ensure();
     const float cos_phase = cosf(shape.centerline.phase_origin);
     const float sin_phase = sinf(shape.centerline.phase_origin);
 

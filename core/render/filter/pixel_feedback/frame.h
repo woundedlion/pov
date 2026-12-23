@@ -417,8 +417,8 @@ Feedback<W, H>::prepare_flush(Canvas &cv, float alpha, Arena &scratch,
   if (ctx.color.column_time)
     ctx.color.fades = fade_table.acquire(*feedback_style, scratch);
   ctx.color.black_skips = hue_fade;
-  if (grid.polar.rows() > 0 && !math::TrigLUT<W, H>::initialized)
-    math::TrigLUT<W, H>::init();
+  if (grid.polar.rows() > 0)
+    math::TrigLUT<W, H>::ensure();
   ctx.frames.previous = cv.prev_data();
   ctx.frames.current = cv.data();
   select_poles(ctx.frames.previous, ctx.poles.previous);
