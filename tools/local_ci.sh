@@ -146,11 +146,16 @@ job_code_coverage() {
   python tools/gen_tangent_field_constants.py --check
 }
 job_srgb_decode_provenance() { bash tools/ci/srgb_decode_provenance.sh; }
+# Hosts other than Linux omit the fastmath flavour.
 job_optimized_tests() {
   local flavor
   for flavor in ieee ndebug-death; do
     HS_CI_BUILD_DIR="build/optimized-$flavor" bash tools/ci/optimized.sh "$flavor"
   done
+  if [ "$(uname -s)" = Linux ]; then
+    HS_CI_BUILD_DIR=build/optimized-fastmath bash tools/ci/optimized.sh fastmath \
+      -DCMAKE_CXX_COMPILER=clang++-22
+  fi
 }
 job_fastmath_smoke() {
   if [ "$(uname -s)" != Linux ]; then

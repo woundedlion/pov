@@ -167,7 +167,8 @@ protected branch's `CI green` status is the authoritative correctness gate.
   GitHub runs the full optimized, WASM, firmware and API documentation jobs.
   Run the full Windows suite, the WASM startup stack and payload checks
   (`wasm-smoke`), or another available job with
-  `bash tools/local_ci.sh --commit <sha> -- <job>...`. The focused Clang 22
+  `bash tools/local_ci.sh --commit <sha> -- <job>...`. Off Linux,
+  `optimized-tests` covers only `ieee` and `ndebug-death`. The focused Clang 22
   fast-math suite is also available as `fastmath-smoke` on Linux.
   By default, each of the PCB and Python suites runs when one of its inputs
   has changed since the merge base with `origin/master` or the diff fails.

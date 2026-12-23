@@ -537,6 +537,21 @@ class CommitJobs(unittest.TestCase):
                                       capture_output=True, text=True, check=True)
                 self.assertEqual(done.stdout.strip(), "ran")
 
+    def test_optimized_job_runs_the_fastmath_flavor_only_on_linux(self):
+        (self.repo / "tools/ci/optimized.sh").write_text(
+            'echo "$HS_CI_BUILD_DIR $*"\n', encoding="utf-8", newline="\n")
+        uname = self.root / "bin/uname"
+        portable = ["build/optimized-ieee ieee", "build/optimized-ndebug-death ndebug-death"]
+        fastmath = ["build/optimized-fastmath fastmath -DCMAKE_CXX_COMPILER=clang++-22"]
+        for host, expected in (("Linux", portable + fastmath), ("Other", portable)):
+            with self.subTest(host=host):
+                uname.write_text(f"#!/bin/sh\necho {host}\n", encoding="utf-8", newline="\n")
+                uname.chmod(0o755)
+                done = subprocess.run([self.bash, "tools/local_ci.sh", "--run-one", "job_optimized_tests"],
+                                      cwd=self.repo, env=self.env, capture_output=True,
+                                      text=True, check=True)
+                self.assertEqual(done.stdout.splitlines(), expected)
+
     def test_python_job_runs_for_external_suite_inputs(self):
         script = self.repo / "tools/ci/python_tests.sh"
         script.write_text('echo ran > build/python-ran\n', encoding="utf-8", newline="\n")
