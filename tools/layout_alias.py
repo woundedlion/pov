@@ -316,6 +316,8 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
                     or not pairs or max(pairs.values()) < MIN_SWITCHES):
                 continue
             pair = max(pairs, key=pairs.get)
+            before = sum(pairs.values())
+            accepted = False
             for name in pair:
                 key = ref.key_by_selector.get(name)
                 if key not in ref.gated or key not in plan.zones["hot"]:
@@ -323,13 +325,14 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
                 for after, candidate in _gated_moves(
                     ref, plan, key, wl, shared, runs, names, layout, spans, policy, expired,
                 ):
-                    before = sum(pairs.values())
-                    if after >= before or expired():
+                    if expired():
+                        return
+                    if after >= before:
                         break
                     if evaluate(candidate, workload=wid, frame=window.frame, selector=name,
                                 switches_before=before, switches_after=after, gated=True):
                         plan = candidate
+                        accepted = True
                         break
-                else:
-                    continue
-                break
+                if accepted:
+                    break

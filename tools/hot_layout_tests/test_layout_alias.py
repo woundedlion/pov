@@ -51,12 +51,15 @@ class AliasModelTests(unittest.TestCase):
             self.assertEqual(zones["hot"], list("abcde"))
             self.assertEqual(zones["warm"], ["x", "y"])
 
-    def make_plan(self, gated=False):
-        sizes = dict.fromkeys(("fixed", "caller", "x", "y", "other"), 32)
+    def make_plan(self, gated=False, order=("fixed", 32736, "caller", "other", "x", "y")):
+        """Build a plan where `fixed` and `caller` alias, with `peer` owned like `caller`."""
+        order = list(order)
+        sizes = {name: 32 for name in order if isinstance(name, str)}
         align = dict.fromkeys(sizes, 4)
-        order = ["fixed", 32736, "caller", "other", "x", "y"]
         gates = ["fixed", "caller"] if gated else ["fixed"]
         owned = ("caller", "other", "x", "y") if gated else ("caller",)
+        if "peer" in sizes:
+            owned += ("fixed", "peer")
         ref = search.build_reference_zones(
             {"hot": order}, sizes, align, gated=gates, owners={name: ["test"] for name in owned},
             gated_by_effect={"test": gates},
@@ -131,6 +134,40 @@ class AliasModelTests(unittest.TestCase):
                 alias.repair(ref, plan, {"w": trace}, {"w": wl}, set(names),
                              lambda: False, check, allow_gated=enabled)
                 self.assertEqual(len(attempts), int(enabled))
+
+    def test_gated_repair_tries_the_second_section_when_the_first_cannot_improve(self):
+        names = ("fixed", "caller", "peer")
+        order = ["fixed", "peer", 32704, "caller", "other", "x", "y"]
+        ref, plan = self.make_plan(gated=True, order=order)
+        # `peer` conflicts with `caller` as much as `fixed` does, so swapping them changes nothing.
+        runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1, 2, 0, 2, 1, 1, 0, 2, 1] * 3000)
+        attempts = []
+
+        def check(candidate, **metrics):
+            self.assertLess(metrics["switches_after"], metrics["switches_before"])
+            attempts.append(metrics["selector"])
+            return True
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "runs"
+            path.write_bytes(runs.tobytes())
+            window = compact.CompactWindowMeta(111, 75000, 0, len(runs) // 4)
+            trace = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
+            wl = search.SearchWorkload("w", "test", anchor_peak_us=75000)
+            layout = replay._trace_placement(names, plan.placement)
+            candidates = [
+                list(alias._gated_moves(
+                    ref, plan, ref.key_by_selector[name], wl, set(), runs, names, layout,
+                    list(alias._hot_lines(runs, names)), "round_robin", lambda: False,
+                )) for name in ("fixed", "caller")
+            ]
+            before = sum(lm.alias_switches(runs, names, layout).values())
+            self.assertTrue(candidates[0])
+            self.assertGreaterEqual(candidates[0][0][0], before)
+            self.assertLess(candidates[1][0][0], before)
+            alias.repair(ref, plan, {"w": trace}, {"w": wl}, set(names),
+                         lambda: False, check, allow_gated=True)
+        self.assertEqual(attempts, ["caller"])
 
     def test_search_tries_another_donor_after_rejection(self):
         ref, plan = self.make_plan()
