@@ -476,6 +476,13 @@ class LayoutPipelineTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "w_fork: trace image"):
                     lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
 
+    def test_missing_traces_path_is_named(self) -> None:
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        missing = self.tmp / "mistyped"
+        cfg = self._full_config(self.tmp / "opt" / "mistyped", dry_run=True, traces_path=missing)
+        with self.assertRaisesRegex(FileNotFoundError, "mistyped"):
+            lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+
     def test_stage3_recomputes_floors_when_indexed_files_change(self) -> None:
         self._stamp_traces(self.ref_image.elf_sha256)
         index = self.tmp / "traces_index.json"

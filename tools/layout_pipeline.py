@@ -3152,6 +3152,8 @@ def _run_pipeline_pass(
         checkpoint["stages"]["traces_and_floors"] = {"status": "pending"}
     supplied_workloads = active_hooks.workloads_override
     if supplied_workloads is None and config.traces_path is not None:
+        if not config.traces_path.exists():
+            raise FileNotFoundError(f"--traces path not found: {config.traces_path}")
         supplied_workloads = _load_workloads_from_path(config.traces_path)
         _require_trace_image(supplied_workloads, build_audit.image_record.elf_sha256)
     stage_inputs_unchanged(
