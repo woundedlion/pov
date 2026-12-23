@@ -1,0 +1,118 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Regression cases for address aliases that fit in a two-way set."""
+
+from array import array
+from dataclasses import replace
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import layout_alias as alias
+import layout_compact as compact
+import layout_model as lm
+import layout_replay as replay
+import layout_search as search
+
+
+class AliasModelTests(unittest.TestCase):
+    def test_alternating_tags_distinguish_equal_demand_counts(self):
+        """The extra address bit matters even when both lines remain resident."""
+        names = ("caller", "shader")
+        runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1] * 5)
+        base = 0x60010000
+        for step, expected in ((0x4000, {}), (0x8000, {names: 8})):
+            placement = dict(zip(names, [(base, 32), (base + step, 32)]))
+            state = replay.replay_python(runs, names, placement, policy="round_robin")[0]
+            self.assertEqual(state.refills, 2)
+            self.assertEqual(lm.alias_switches(runs, names, placement), expected)
+
+    def test_uses_physical_lines_and_excludes_itcm_and_cold_accesses(self):
+        names = ("a", "b", "itcm:helper")
+        layout = {"a": (0x6001001e, 4), "b": (0x60018020, 2)}
+        runs = array("I", [0, 0, 4, 1, 2, 0, 2, 3, 1, 0, 2, 100])
+        self.assertEqual(lm.alias_switches(runs, names, layout), {})
+        runs.extend([0, 0, 4, 1])
+        self.assertEqual(lm.alias_switches(runs, names, layout), {("a", "b"): 1})
+        with self.assertRaises(ValueError):
+            lm.alias_switches(array("I", [3, 0, 2, 1]), names, layout)
+
+    def test_exchanges_preserve_order_and_do_not_mutate_the_parent(self):
+        zones = {"hot": ["a", "b", "c", "d", "e"], "warm": ["x", "y"]}
+        for move, hot in [
+            (alias.Exchange(3, "hot", 0, 2, 0), ["d", "c", "a", "b", "e"]),
+            (alias.Exchange(0, "hot", 3, 2, 0), ["d", "e", "b", "c", "a"]),
+            (alias.Exchange(1, "warm", 0, 2, 0), ["a", "x", "y", "c", "d", "e"]),
+        ]:
+            self.assertEqual(move.apply({"zones": zones})["zones"]["hot"], hot)
+            self.assertEqual(zones["hot"], list("abcde"))
+            self.assertEqual(zones["warm"], ["x", "y"])
+
+    def make_plan(self):
+        sizes = dict.fromkeys(("fixed", "caller", "x", "y", "other"), 32)
+        align = dict.fromkeys(sizes, 4)
+        order = ["fixed", 32736, "caller", "other", "x", "y"]
+        ref = search.build_reference_zones(
+            {"hot": order}, sizes, align, gated=["fixed"], owners={"caller": ["test"]},
+        )
+        recipe = {
+            "schema": 2, "solver_version": search.SCHEMA2_SOLVER_VERSION,
+            "inputs": {name: [ref.digest_by_key[k], 32, 4, sorted(ref.owners.get(k, ()))]
+                       for k, name in ref.selector_by_key.items()},
+            "zones": {"hot": order, "warm": [], "cold": []},
+            "phase_locks": {"hot_start_mod_16k": 0, "warm_end_mod_16k": 128, "cold_end_mod_16k": 128},
+        }
+        plan = search.resolve_recipe_against_reference(ref, recipe)
+        return ref, plan
+
+    def test_restore_linked_islands_only_for_verified_partition(self):
+        ref, plan = self.make_plan()
+        name = "veneer:island|callee"
+        probe = (0x60009000, 8)
+        linked = (probe[0] + 3264, 8)
+        ref = replace(ref, extra_placement={name: probe})
+        measured = {**plan.placement, name: linked}
+        candidate = alias.Exchange(2, "hot", 4, 1, 0).apply(plan.recipe)
+        fixed = search._with_linked_blocks(ref, plan, measured)
+        resolve = search.resolve_recipe_against_reference
+        self.assertEqual(resolve(fixed, candidate).placement[name], linked)
+        different = {**candidate, "stub_group_bytes": 256}
+        self.assertEqual(resolve(fixed, different).placement[name], probe)
+        measured["fixed"] = (0x60002000, 32)
+        self.assertIs(search._with_linked_blocks(ref, plan, measured), ref)
+
+    def test_pinned_pair_can_only_redirect_to_a_private_section_above_the_limit(self):
+        ref, plan = self.make_plan()
+        pairs = {("fixed", "shared"): 8000, ("caller", "fixed"): 800}
+        wl = search.SearchWorkload("w", "test", anchor_peak_us=60000)
+        sources = alias._sources
+        self.assertEqual(sources(ref, plan, pairs, set(), wl), [ref.key_by_selector["caller"]])
+        self.assertFalse(sources(ref, plan, pairs, {"caller"}, wl))
+        self.assertFalse(sources(ref, plan, pairs, set(), replace(wl, anchor_peak_us=59000)))
+
+    def test_search_tries_another_donor_after_rejection(self):
+        ref, plan = self.make_plan()
+        names = ("fixed", "caller")
+        runs = array("I", [0, 0, 2, 1, 1, 0, 2, 1] * 3000)
+        attempts = []
+
+        def check(candidate, **metrics):
+            self.assertEqual(candidate.placement["fixed"], plan.placement["fixed"])
+            self.assertEqual(candidate.placement["other"], plan.placement["other"])
+            self.assertEqual(metrics["switches_before"], 5998)
+            self.assertEqual(metrics["switches_after"], 0)
+            attempts.append(candidate.placement["caller"])
+            return len(attempts) == 2
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "runs"
+            path.write_bytes(runs.tobytes())
+            window = compact.CompactWindowMeta(111, 75000, 0, len(runs) // 4)
+            trace = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
+            wl = search.SearchWorkload("w", "test", anchor_peak_us=75000)
+            for stopped in (True, False):
+                alias.repair(ref, plan, {"w": trace}, {"w": wl}, {*names, "other"}, lambda: stopped, check)
+                self.assertEqual(len(set(attempts)), 0 if stopped else 2)

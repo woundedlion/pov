@@ -239,6 +239,61 @@ depends on the merged chronological stream across sets. The current compact
 incremental path rescans the window to bucket dirty sets. Phase 2 in Section 8
 adds a persistent index and preserves exact full-replay semantics.
 
+### Recurrent flash address aliases
+
+On December 22, 2026 the paired sweep of `ce8b6862a` measured a 75.331 ms
+AlienOcean peak. All 423 draws spilled. In frame 111 the shader at
+`0x600d5374` and the pipeline at `0x600cd378` began four bytes apart modulo
+32 KiB. Their flash lines alternated 86,697 times after first touches.
+Moving only the 312-byte shader to `0x600eacf0` brought the full standalone
+peak to 43.609 ms. Exchanging a second 128-byte section at `0x600ddd38`
+with filler at `0x600967a4` brought it to 32.710 ms. Both placements had
+zero spills over 478 draws. Two-way demand replay priced the first change
+at about 1.04 ms in frame 111 and the second at less than 1 us.
+
+To isolate the effect of branch prediction, we ran each placement through
+frame 125 on the same board at segment 0 and 480 RPM. Each pair used the
+same startup read, OR, write and barriers. We compared all allocated ELF
+PROGBITS sections and verified a single changed byte at `0x60107db2`.
+The control ORs the already-set ACTLR bit 12. The intervention ORs bit 13
+to disable branch target address cache reads.
+
+| Diagnostic placement | Normal prediction, peak of 124 draws | BTAC reads disabled |
+| --- | ---: | ---: |
+| Original | 74.755 ms | 34.433 ms |
+| Both exchanges | 32.368 ms | 32.301 ms |
+
+The placement gap shrank from 42.387 ms to 2.132 ms. This implicates
+branch-target speculation in most of the regression. The experiment does
+not identify a hardware index function. Shipping builds keep the normal
+processor settings.
+
+`layout_model.alias_switches` tracks the last physical flash line and its
+section in each 32-byte slot modulo 32 KiB. Count a switch when the incoming
+line has appeared before, its tag differs and execution crosses sections.
+Skip ITCM. The extra address bit distinguishes offsets that the two-way
+demand model maps to the same set. The score measures repeated interference
+opportunities. It has no calibrated time per switch.
+
+With search budget left after the global pass, `layout_alias` examines
+peak windows at or above 55 ms. It tries up to two repairs per window for
+pairs with at least 4,096 switches. If both inputs are protected and the
+measured peak reaches 60 ms, it tries the movable input involved in the
+most switches. These bounds limit search work. A private
+ungated hot input can trade places with an equal extent of untraced inputs.
+It screens destinations by traffic and demand refills.
+The candidate must reduce total switches in that window and pass the usual
+replay controls before the next exchange can build on it. The journal records
+both counts. Final ranking and on-board qualification retain their original
+timing limits.
+
+When every ordered input matches the linked incumbent, Schema 2 candidates
+with the same partition boundaries and stub group size reuse measured fixed
+addresses. Reconstructing split linker islands from the probe shifted 586
+entries by 3,264 bytes on this image. That error alone predicted a 406 us
+AlienBrain regression for an AlienOcean-only exchange.
+
+
 ### Placement-independent virtual-line conflict hypergraph (TRG)
 
 Full 46-workload compact trace replay takes tens of seconds per candidate,

@@ -2225,6 +2225,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── cpp_roster.py           Shared comment-free X-macro body extraction for roster consumers
 │   ├── elf32.py                Shared little-endian ELF32 section-table reader
 │   ├── hot_layout.py           Instruction-cache layout planner and per-effect set-occupancy gate for hot flash code
+│   ├── layout_alias.py         Private flash exchanges for recurrent address conflicts
 │   ├── layout_audit.py         Final Phantasm layout manifest, image drift and affected effects
 │   ├── armv7m_trace.py         Shipping-object ARMv7E-M Thumb trace harness, DebugMonitor importer and device validator
 │   ├── layout_records.py       Immutable flash layout records and byte-run trace transfer

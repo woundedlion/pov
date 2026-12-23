@@ -46,7 +46,7 @@ SEARCH_CODE: tuple[str, ...] = (
     "layout_search.py", "layout_compact.py", "layout_model.py", "layout_records.py", "hot_layout.py",
     "layout_trg.py", "layout_cpsat.py", "layout_pack.py", "layout_polish.py", "layout_replay.py",
     "layout_population.py", "layout_telemetry.py", "layout_calibration.py", "layout_frontier.py",
-    "layout_native.py", "layout_index.py", "layout_neighborhood.py",
+    "layout_native.py", "layout_index.py", "layout_neighborhood.py", "layout_alias.py",
     "teensy_memory.py", "teensy_budget_schema.py", "teensy_budgets.json",
 )
 
@@ -82,6 +82,15 @@ class SyntheticProgram:
 
 
 @dataclass(frozen=True)
+class LinkedBlocks:
+    """Fixed linker islands observed with a particular partition and stub policy."""
+
+    bounds: tuple[int, int, int]
+    stub_group_bytes: int
+    extras: lm.Placement
+
+
+@dataclass(frozen=True)
 class ReferenceState:
     """Frozen post-grouping reference zones, section metadata and flash placement."""
 
@@ -106,6 +115,8 @@ class ReferenceState:
     hot_sets: dict[str, hl.EffectHotSet] | None = None
     warm: list[SectionKey] | None = None
     warm_sets: dict[str, hl.EffectHotSet] | None = None
+
+    linked_blocks: LinkedBlocks | None = None
 
     @cached_property
     def relocation_index(self) -> dict[str, SectionKey | None]:
@@ -512,6 +523,17 @@ class ResolvedRecipe:
     canonical_key: tuple[Any, ...]
 
 
+def _with_linked_blocks(ref: ReferenceState, plan: ResolvedRecipe, measured: lm.Placement) -> ReferenceState:
+    """Only trust the partition when the recipe reproduces every ordered input."""
+    if plan.recipe.get("schema") != 2 or any(
+        measured.get(name) != plan.placement[name] for name in ref.selector_by_key.values()
+    ):
+        return ref
+    bounds = hl.layout_bounds(ref.program, plan.zones, ref.alignments, ref.start, ref.probe_inter)
+    extras = {s: span for s, span in measured.items() if s not in ref.key_by_selector}
+    return replace(ref, linked_blocks=LinkedBlocks(bounds, hl.stub_group_bytes(plan.recipe), extras))
+
+
 def resolve_recipe_against_reference(
     ref_state: ReferenceState,
     recipe: Mapping[str, Any],
@@ -589,6 +611,13 @@ def resolve_recipe_against_reference(
         cold_offset=ref_state.cold_offset,
         extra_placement=ref_state.extra_placement,
     )
+    # Reconstructing fixed blocks from the probe loses split veneer islands.
+    # At identical boundaries use the measured addresses, including on resume.
+    linked = ref_state.linked_blocks
+    if (linked and recipe["schema"] == 2 and hl.stub_group_bytes(recipe) == linked.stub_group_bytes
+            and hl.layout_bounds(ref_state.program, resolved_zones, ref_state.alignments,
+                                 ref_state.start, ref_state.probe_inter) == linked.bounds):
+        placement.update(linked.extras)
     changed = frozenset(
         sel
         for sel, span in placement.items()
@@ -2733,6 +2762,7 @@ def run_seeded_local_search(
     elif incumbent_check and incumbent_check.resolved:
         anchor_placement = incumbent_check.resolved.placement
     if incumbent_check and incumbent_check.resolved and incumbent_placement:
+        ref_state = _with_linked_blocks(ref_state, incumbent_check.resolved, incumbent_placement)
         changed = frozenset(
             sel for sel, span in anchor_placement.items()
             if ref_state.reference_placement.get(sel) != span
@@ -3529,6 +3559,45 @@ def run_seeded_local_search(
         {ref_state.selector_by_key[key] for key in ref_state.gated}.union(*baseline.trace_selectors_by_wl.values())
     )
 
+    def repair_aliases():
+        """Use spare global search budget on the actual byte-aligned incumbent."""
+        import layout_alias
+
+        incumbent = incumbent_check.resolved if incumbent_check else None
+        if not incumbent or incumbent.recipe.get("schema") != 2 or not compact_meta_by_id:
+            return
+        traces = {wid: meta for wid, meta in compact_meta_by_id.items() if wid in wl_by_id}
+        executed = set().union(*baseline.trace_selectors_by_wl.values())
+        parent = "incumbent" if "incumbent" in search_order_log else "reference"
+
+        def evaluate(candidate, **metrics):
+            nonlocal parent
+            scored = evaluated_by_canon.get(candidate.canonical_key)
+            if scored is None:
+                cid = _next_cand_id(seeds[0] if seeds else 1)
+                journal.propose(cid, parent, "alias-exchange", candidate.canonical_key, **metrics)
+                predictions = {}
+                scored = score_resolved(cid, candidate, predictions)
+                journal.complete(cid, scored, predictions=predictions)
+                evaluated_by_canon[candidate.canonical_key] = scored
+                search_order_log.append(cid)
+                _log(f"[search] {cid} {metrics['workload']} alias switches "
+                     f"{metrics['switches_before']} -> {metrics['switches_after']}")
+                _save_search_checkpoint()
+            ranking = lm.rank_candidates(
+                [ref_eval.layout, scored.layout], quarantined_workloads=quarantine_set,
+                objective=objective, minimum_margin_us=minimum_margin_us,
+                required_assumptions=required_assumptions,
+            )
+            if any(row.candidate_id == scored.candidate_id and row.admissible
+                   and not row.held_for_direct_measurement for row in ranking.ranked):
+                parent = scored.candidate_id
+                return True
+            return False
+
+        layout_alias.repair(ref_state, incumbent, traces, wl_by_id, executed, budget_expired, evaluate,
+                            policy=active_policy)
+
     def global_search(temp: Path) -> None:
         """Generate, pack and exactly replay candidates on the measured timing anchor."""
         nonlocal budget_hit, pending_colors
@@ -3911,6 +3980,8 @@ def run_seeded_local_search(
                 )):
             _log("[search] no global candidate reached replay, trying local interval moves")
             use_local = True
+        if solver == "cpsat" and search_variant == "legacy" and not budget_expired():
+            repair_aliases()
         for seed_idx, seed in enumerate(seeds if use_local else ()):
             if budget_expired():
                 budget_hit = True

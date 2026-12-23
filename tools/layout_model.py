@@ -4,11 +4,12 @@
 
 from __future__ import annotations
 
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 import heapq
 import math
+import struct
 from typing import TYPE_CHECKING, Any
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAY_BYTES, CACHE_WAYS
@@ -20,6 +21,9 @@ if TYPE_CHECKING:
     from layout_records import TraceRecord
     from layout_search import SearchWorkload
 
+# A 32 KiB separation produced more interference than 16 KiB on the board.
+# Model this independently of the two-way demand cache.
+ALIAS_BYTES = 1 << 15
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
 QUALIFICATION_LIMIT_US = 60_000.0
 OBJECTIVES = ("max_min", "headroom_value")
@@ -34,6 +38,8 @@ _MAX_INTRA_RUN_LINES = 1 << 16
 Placement = dict[str, tuple[int, int]]
 
 __all__ = [
+    "ALIAS_BYTES",
+    "alias_switches",
     "AssumptionHoldReport",
     "CACHE_LINE_BYTES",
     "CACHE_SETS",
@@ -107,6 +113,33 @@ class DataAccessSummary:
             or self.dma_stall_events < 0
         ):
             raise ValueError("data access and DMA counts must be non-negative")
+
+
+def alias_switches(runs, selectors: Sequence[str], placement: Placement) -> dict[tuple[str, str], int]:
+    """Count recurrent interleaving by pair of sections, excluding cold touches."""
+    bases = []
+    for name in selectors:
+        addr = None if name.startswith("itcm:") else placement[name][0]
+        bases.append(addr if addr is not None and region_for_address(addr) == "FLASH" else None)
+    previous = {}
+    seen = set()
+    pairs = Counter()
+    for sid, offset, length, repeat in struct.iter_unpack("4I", runs):
+        if sid >= len(bases) or not length or not repeat:
+            raise ValueError("invalid alias replay run")
+        if bases[sid] is None:
+            continue
+        address = bases[sid] + offset
+        lines = range(address // CACHE_LINE_BYTES, (address + length - 1) // CACHE_LINE_BYTES + 1)
+        # Later passes over this run only visit lines of the same section.
+        for line in lines:
+            slot = line % (ALIAS_BYTES // CACHE_LINE_BYTES)
+            prior = previous.get(slot)
+            if prior and prior[0] != line and line in seen and prior[1] != sid:
+                pairs[min(sid, prior[1]), max(sid, prior[1])] += 1
+            previous[slot] = line, sid
+            seen.add(line)
+    return {(selectors[i], selectors[j]): count for (i, j), count in pairs.items()}
 
 
 def line_of(address: int) -> int:
