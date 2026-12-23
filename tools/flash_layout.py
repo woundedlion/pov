@@ -603,12 +603,23 @@ def flash_bytes(manifest: Mapping[str, Any]) -> int:
     return int(addr) + int(size) - hl.FLASH_START
 
 
+def _write_recipe_out(path: Path | None, recipe: Mapping[str, Any] | None) -> None:
+    """Write the selected recipe, or remove an earlier run's file when none was selected."""
+    if path is None:
+        return
+    if recipe is None:
+        guard_output_path(path).unlink(missing_ok=True)
+    else:
+        write_json(path, recipe)
+
+
 def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None):
     """Emit only candidates whose complete recipe reproduces the isolated move."""
     out = args.output_dir
     recipe = spec["incumbent_recipe"]
     group_bytes = hl.stub_group_bytes(recipe, spec)
     selected = []
+    best = None
     minimum = args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0)
     for trial in trials:
         if len(selected) >= int(spec.get("shortlist_size", 4)):
@@ -630,9 +641,9 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
         path = out / f"isolated-{len(selected)}.json"
         write_json(path, candidate)
         trial["recipe"] = path.name
-        if not selected and args.recipe_out:
-            write_json(args.recipe_out, candidate)
+        best = best or candidate
         selected.append(path.name)
+    _write_recipe_out(args.recipe_out, best)
     write_json(out / "search_report.json", {
         "effect": args.isolate_effect, "shortlist": selected, "trials": trials,
         "timing_sweep_hex": args.baseline_hex,
@@ -743,6 +754,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             )
             write_json(out_dir / "search_report.json", report)
             if selected is None:
+                _write_recipe_out(args.recipe_out, None)
                 return 1
             write_json(args.recipe_out or out_dir / "measured.json", selected)
             return 0
@@ -827,8 +839,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         write_json(recipe_file, cand.resolved.recipe)
         shortlist_paths.append(recipe_file.name)
 
-    if args.recipe_out is not None and result.shortlist:
-        write_json(args.recipe_out, result.shortlist[0].resolved.recipe)
+    _write_recipe_out(args.recipe_out, next((c.resolved.recipe for c in result.shortlist), None))
 
     summary = {
         "status": result.status,

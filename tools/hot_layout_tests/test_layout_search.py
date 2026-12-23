@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from argparse import Namespace
 from contextlib import redirect_stderr
 from dataclasses import replace
 import hashlib
@@ -882,6 +883,66 @@ class FlashLayoutCliTests(unittest.TestCase):
                 ]), 2)
                 self.assertIn("require --isolate-effect or --measured-private", stderr.getvalue())
 
+    def _search_spec(self) -> dict:
+        trace = make_trace(
+            "w_fork",
+            tuple(
+                r
+                for _ in range(30)
+                for r in (
+                    lr.ByteRun("s1", 0, 32, 1, 0x60010000),
+                    lr.ByteRun("g1", 0, 32, 1, 0x60014000),
+                    lr.ByteRun("g2", 0, 32, 1, 0x60018000),
+                )
+            ),
+            anchor_us=58_000.0,
+        )
+        return {
+            "zones": {
+                "hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"],
+                "warm": [],
+                "cold": [],
+            },
+            "sizes": {"s1": 32, "s2": 32, "g1": 32, "g2": 32},
+            "alignments": {"s1": 32, "s2": 32, "g1": 32, "g2": 32},
+            "gated": ["g1", "g2"],
+            "model": {
+                "replacement_policy": "lru",
+                "policy_measured": True,
+                "sequential_refill_cost_us": [10.0, 10.0],
+                "nonsequential_refill_cost_us": [10.0, 10.0],
+                "refill_cost_measured": True,
+            },
+            "min_gain_us": 100.0,
+            "workloads": [{"workload_id": "w_fork", "effect": "ForkFest", "trace": trace.to_dict()}],
+        }
+
+    def test_search_leaves_no_recipe_from_an_earlier_run(self) -> None:
+        spec_path = self.root / "spec.json"
+        recipe = self.root / "next.json"
+        spec = self._search_spec()
+
+        def search(changes: dict) -> dict:
+            out = self.root / f"out{len(list(self.root.iterdir()))}"
+            spec_path.write_text(json.dumps(spec | changes), encoding="utf-8")
+            self.assertEqual(fl_cli.main([
+                "search", "--input", str(spec_path), "--output-dir", str(out),
+                "--recipe-out", str(recipe), "--cpsat-time-limit-s", "0",
+            ]), 0)
+            return json.loads((out / "search_report.json").read_text(encoding="utf-8"))
+
+        self.assertTrue(search({})["shortlist_ids"])
+        self.assertTrue(recipe.is_file())
+        self.assertEqual(search({"budgets": {"max_candidates": 0}})["shortlist_ids"], [])
+        self.assertFalse(recipe.exists())
+
+        recipe.write_text("{}", encoding="utf-8")
+        args = Namespace(output_dir=self.root, recipe_out=recipe, min_gain_us=None,
+                         isolate_effect="ForkFest", baseline_hex=None)
+        self.assertEqual(
+            fl_cli._write_isolated_trials(args, {"incumbent_recipe": {}}, None, None, []), 1)
+        self.assertFalse(recipe.exists())
+
     def test_write_failure_preserves_existing_ledger(self) -> None:
         ledger = self.root / "ledger.json"
         original = b'{"log_sha256s": ["a"]}'
@@ -965,43 +1026,9 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(json.loads(replay_out.read_text(encoding="utf-8"))["ranking"]["status"], "ranked")
 
         # 3. `search`
-        hot_trace = make_trace(
-            "w_fork",
-            tuple(
-                r
-                for _ in range(30)
-                for r in (
-                    lr.ByteRun("s1", 0, 32, 1, 0x60010000),
-                    lr.ByteRun("g1", 0, 32, 1, 0x60014000),
-                    lr.ByteRun("g2", 0, 32, 1, 0x60018000),
-                )
-            ),
-            anchor_us=58_000.0,
-        )
         search_spec = self.root / "search_spec.json"
         search_dir = self.root / "search_out"
-        search_spec.write_text(
-            json.dumps({
-                "zones": {
-                    "hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"],
-                    "warm": [],
-                    "cold": [],
-                },
-                "sizes": {"s1": 32, "s2": 32, "g1": 32, "g2": 32},
-                "alignments": {"s1": 32, "s2": 32, "g1": 32, "g2": 32},
-                "gated": ["g1", "g2"],
-                "model": {
-                    "replacement_policy": "lru",
-                    "policy_measured": True,
-                    "sequential_refill_cost_us": [10.0, 10.0],
-                    "nonsequential_refill_cost_us": [10.0, 10.0],
-                    "refill_cost_measured": True,
-                },
-                "min_gain_us": 100.0,
-                "workloads": [{"workload_id": "w_fork", "effect": "ForkFest", "trace": hot_trace.to_dict()}],
-            }),
-            encoding="utf-8",
-        )
+        search_spec.write_text(json.dumps(self._search_spec()), encoding="utf-8")
         self.assertEqual(
             fl_cli.main(["search", "--input", str(search_spec), "--output-dir", str(search_dir),
                          "--cpsat-time-limit-s", "0"]),
