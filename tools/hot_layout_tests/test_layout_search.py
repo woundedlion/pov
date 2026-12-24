@@ -1553,6 +1553,37 @@ class FlashLayoutCliTests(unittest.TestCase):
             self.assertNotIn("resumed", log.getvalue())
             self.assertIn("polishing", log.getvalue())
 
+    def test_interrupted_replay_resumes_under_its_journaled_proposal(self) -> None:
+        _, trace_file, cache_dir = self._compact_trace_fixture()
+        ref_state = ls.build_reference_zones(
+            zones={"hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"], "warm": [], "cold": []},
+            sizes={"s1": 32, "s2": 32, "g1": 32, "g2": 32},
+            alignments={"s1": 32, "s2": 32, "g1": 32, "g2": 32},
+            gated=["g1", "g2"],
+        )
+        model = lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
+        workload = ls.SearchWorkload("w_fork", "ForkFest", trace=None, trace_path=trace_file)
+        for variant in ("legacy", "population"):
+            with self.subTest(variant=variant):
+                events = self.root / f"{variant}.jsonl"
+                options = dict(
+                    model=model, solver="cpsat", search_variant=variant, cpsat_time_limit_s=0,
+                    min_gain_us=100.0, seeds=(1,), budgets=ls.SearchBudgets(max_candidates=3),
+                    checkpoint_path=self.root / f"{variant}.json", candidate_log_path=events,
+                    trace_cache_dir=cache_dir, objective="headroom_value",
+                )
+                with patch.object(ls, "_score_compact_wl_worker", side_effect=RuntimeError("killed")), \
+                        self.assertRaisesRegex(RuntimeError, "killed"):
+                    ls.run_seeded_local_search(ref_state, [workload], **options)
+                ls.run_seeded_local_search(ref_state, [workload], **options)
+                rows = telemetry.read_events(events)
+                outcomes = [r["proposal_id"] for r in rows if r["event"] in ("complete", "rejected")]
+                rejected = {r["proposal_id"] for r in rows if r["event"] == "rejected"}
+                proposals = [r for r in rows if r["event"] == "proposal"]
+                self.assertCountEqual(outcomes, [r["proposal_id"] for r in proposals])
+                keys = [r["canonical_key"] for r in proposals if r["proposal_id"] not in rejected]
+                self.assertEqual(len(keys), len(set(keys)))
+
     def test_move_quotas_allow_distant_swaps_and_conflict_coloring(self) -> None:
         # 12 sections in hot + 4 in warm: Move 1 alone could generate >16 local swaps,
         # so reserved quotas must still emit distant cross-zone swaps into free sets.

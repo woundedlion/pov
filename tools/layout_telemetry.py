@@ -119,6 +119,12 @@ class CandidateLog:
         """Identify unscored proposals independently of rejection and completion order."""
         return digest((self.identity, parent_id, operator, attempt, coloring))
 
+    def unfinished_id(self, parent_id, operator, canonical_key):
+        """Return the first proposal of this packed recipe and lineage without an outcome."""
+        wanted = parent_id, operator, digest(canonical_key)
+        return next((cid for cid, row in self.proposals.items() if cid not in self.results
+                     and (row["parent_id"], row["operator"], row["canonical_key"]) == wanted), None)
+
     def propose(self, cid, parent_id, operator, canonical_key, estimated=None, **metrics):
         """Persist the pre-replay estimates and immutable packing identity."""
         if self.path is None:

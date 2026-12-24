@@ -3486,7 +3486,11 @@ def run_seeded_local_search(
             recipe["stub_group_bytes"] = hl.stub_group_bytes(incumbent_recipe)
         return recipe
 
-    def _next_cand_id(seed_val: int) -> str:
+    def _next_cand_id(seed_val: int, canonical_key: tuple[Any, ...], parent_id: str, operator: str) -> str:
+        """Resume an interrupted replay's proposal or allocate an unused ID."""
+        interrupted = journal.unfinished_id(parent_id, operator, canonical_key)
+        if interrupted is not None:
+            return interrupted
         seq = len(evaluated_by_canon) + 1
         while True:
             cid = f"cand_s{seed_val}_{seq:03d}"
@@ -3603,7 +3607,7 @@ def run_seeded_local_search(
             nonlocal parent
             scored = evaluated_by_canon.get(candidate.canonical_key)
             if scored is None:
-                cid = _next_cand_id(seeds[0] if seeds else 1)
+                cid = _next_cand_id(seeds[0] if seeds else 1, candidate.canonical_key, parent, "alias-exchange")
                 journal.propose(cid, parent, "alias-exchange", candidate.canonical_key, **metrics)
                 predictions = {}
                 scored = score_resolved(cid, candidate, predictions)
@@ -3768,7 +3772,7 @@ def run_seeded_local_search(
                 journal.propose(cid, parent, operator, candidate.canonical_key, **details)
                 journal.reject(cid, "duplicate")
                 return None
-            cid = _next_cand_id(random_seed)
+            cid = _next_cand_id(random_seed, candidate.canonical_key, parent, operator)
             journal.propose(cid, parent, operator, candidate.canonical_key, **details)
             exact = {}
             replay_start = time.monotonic()
@@ -4140,7 +4144,7 @@ def run_seeded_local_search(
                         trial_eval = existing
                     else:
                         t_c0 = time.monotonic()
-                        cand_id = _next_cand_id(seed)
+                        cand_id = _next_cand_id(seed, resolved.canonical_key, current_eval.candidate_id, "local")
                         journal.propose(cand_id, current_eval.candidate_id, "local", resolved.canonical_key)
                         trial_eval = score_resolved(cand_id, resolved)
                         journal.complete(cand_id, trial_eval)
