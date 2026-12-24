@@ -269,9 +269,8 @@ Feedback<W, H>::composite_plain(const FlushContext &ctx, bool finish) {
       ctx.color.column_time ? ctx.color.fades.fades : &ctx.color.fade;
   auto plain = [&](float r, float g, float b, int level) {
     const float fade = fades[level];
-    return ::Pixel(round_linear_channel(r * fade),
-                   round_linear_channel(g * fade),
-                   round_linear_channel(b * fade));
+    return ::Pixel(quantize16(r * fade), quantize16(g * fade),
+                   quantize16(b * fade));
   };
   composite_phase<false>(ctx, finish, plain, plain);
 }
@@ -282,10 +281,9 @@ Feedback<W, H>::composite_general(const FlushContext &ctx, bool finish) {
   const float *fades =
       ctx.color.column_time ? ctx.color.fades.fades : &ctx.color.fade;
   auto general = [&](float r, float g, float b, int level) {
-    return feedback_style->color_fn(::Pixel(round_linear_channel(r),
-                                            round_linear_channel(g),
-                                            round_linear_channel(b)),
-                                    fades[level], *feedback_style);
+    return feedback_style->color_fn(
+        ::Pixel(quantize16(r), quantize16(g), quantize16(b)), fades[level],
+        *feedback_style);
   };
   composite_phase<false>(ctx, finish, general, general);
 }
