@@ -7,6 +7,7 @@ from __future__ import annotations
 from array import array
 from collections import Counter
 from collections.abc import Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 import gc
 import hashlib
@@ -131,46 +132,50 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
     tmp_runs = runs_path.with_name(f".{runs_path.name}.tmp-{os.getpid()}")
     byte_offset = 0
 
-    with tmp_runs.open("wb") as handle:
-        for win in raw.get("windows", ()):
-            raw_runs = win.get("runs", ())
-            arr = array("I")
-            prev_sid: int | None = None
-            n_runs = 0
-            for item in raw_runs:
-                if isinstance(item, Mapping):
-                    sid = intern_sel(str(item["selector"]))
-                    off = int(item["offset"])
-                    length = int(item["length"])
-                    rep = int(item.get("repeat", 1))
-                else:
-                    sid = intern_sel(str(item[0]))
-                    off = int(item[1])
-                    length = int(item[2])
-                    rep = int(item[3]) if len(item) > 3 else 1
-                arr.append(sid)
-                arr.append(off)
-                arr.append(length)
-                arr.append(rep)
-                n_runs += 1
-                if selectors[sid].startswith(NON_SECTION_PREFIXES):
-                    continue
-                if prev_sid is not None and sid != prev_sid:
-                    edge_counts[(prev_sid, sid)] += 1
-                prev_sid = sid
-            arr.tofile(handle)
-            win_metas.append(
-                {
-                    "frame": int(win["frame"]),
-                    "anchor_us": float(win["anchor_us"]) if win.get("anchor_us") is not None else None,
-                    "byte_offset": byte_offset,
-                    "n_runs": n_runs,
-                }
-            )
-            byte_offset += len(arr) * arr.itemsize
-            del arr
-
-    os.replace(tmp_runs, runs_path)
+    try:
+        with tmp_runs.open("wb") as handle:
+            for win in raw.get("windows", ()):
+                raw_runs = win.get("runs", ())
+                arr = array("I")
+                prev_sid: int | None = None
+                n_runs = 0
+                for item in raw_runs:
+                    if isinstance(item, Mapping):
+                        sid = intern_sel(str(item["selector"]))
+                        off = int(item["offset"])
+                        length = int(item["length"])
+                        rep = int(item.get("repeat", 1))
+                    else:
+                        sid = intern_sel(str(item[0]))
+                        off = int(item[1])
+                        length = int(item[2])
+                        rep = int(item[3]) if len(item) > 3 else 1
+                    arr.append(sid)
+                    arr.append(off)
+                    arr.append(length)
+                    arr.append(rep)
+                    n_runs += 1
+                    if selectors[sid].startswith(NON_SECTION_PREFIXES):
+                        continue
+                    if prev_sid is not None and sid != prev_sid:
+                        edge_counts[(prev_sid, sid)] += 1
+                    prev_sid = sid
+                arr.tofile(handle)
+                win_metas.append(
+                    {
+                        "frame": int(win["frame"]),
+                        "anchor_us": float(win["anchor_us"]) if win.get("anchor_us") is not None else None,
+                        "byte_offset": byte_offset,
+                        "n_runs": n_runs,
+                    }
+                )
+                byte_offset += len(arr) * arr.itemsize
+                del arr
+        os.replace(tmp_runs, runs_path)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(tmp_runs)
+        raise
     edges_list = [
         [selectors[a], selectors[b], float(w)] for (a, b), w in edge_counts.items()
     ]

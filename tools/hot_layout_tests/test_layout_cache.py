@@ -17,6 +17,7 @@ sys.path.insert(0, str(TOOLS))
 
 import armv7m_trace as at  # noqa: E402
 import layout_cache as lc  # noqa: E402
+import layout_compact as compact  # noqa: E402
 import layout_trace_expand as expand  # noqa: E402
 
 
@@ -43,6 +44,20 @@ class LayoutCacheTests(unittest.TestCase):
                         write(path, {"step": 2})
                     self.assertEqual(json.loads(path.read_bytes()), {"step": 1})
                     self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_interrupted_trace_conversion_removes_its_temporary(self) -> None:
+        window = {"frame": 2, "runs": [["section", 0, 2]]}
+        for name, windows, patched, error in (
+            ("interrupted", [window], {"side_effect": KeyboardInterrupt}, KeyboardInterrupt),
+            ("malformed", [window, {"frame": 3, "runs": [["section", -1, 2]]}], {}, OverflowError),
+        ):
+            source, cache_dir = self.tmp / f"{name}.json", self.tmp / name
+            at.write_trace_json(source, {"workload_id": "w", "windows": windows})
+            with self.subTest(name), patch.object(compact.os, "replace", **patched) as publish:
+                with self.assertRaises(error):
+                    compact.ensure_compact_trace(source, cache_dir)
+                self.assertEqual(publish.called, name == "interrupted")
+                self.assertEqual(list(cache_dir.iterdir()), [])
 
     def test_digest_ignores_mapping_and_set_order(self) -> None:
         a = {"b": [1, 2], "a": {"y": frozenset({3, 1}), "x": 0.5}, ("k", 1): "tuple-key"}
