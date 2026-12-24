@@ -132,7 +132,8 @@ struct FourStrokeMaterial {
   std::optional<FourStroke::Direction>
       strip_direction{}; ///< Silhouette displacement per band pixel.
   /// Must match the opaque color `base` writes everywhere. Replaces `base`
-  /// for nonzero strength when no boundary shader is set.
+  /// for nonzero strength or under an open TimeWindowScope, when no boundary
+  /// shader is set.
   std::optional<Pixel> constant_base{};
 };
 
@@ -160,7 +161,8 @@ void rasterize_four_stroke_sdf(
   const auto &controls = material.controls;
   const auto boundary_shader = material.boundary;
   const auto constant_base = material.constant_base;
-  if (controls.strength == 0 && !boundary_shader) {
+  if (controls.strength == 0 && !boundary_shader &&
+      !canvas.time_window().active) {
     rasterize<W, H>(pipeline, canvas, shape, material.base);
     return;
   }
@@ -387,7 +389,8 @@ void rasterize(auto &pipeline, Canvas &canvas, const Shape &shape,
       strip_shift->y *= material.controls.width;
     }
     if constexpr (pulls_back_per_pixel<PipelineT>) {
-      if (material.controls.strength == 0 && !material.boundary) {
+      if (material.controls.strength == 0 && !material.boundary &&
+          !canvas.time_window().active) {
         rasterize<W, H>(pipeline, canvas, shape, material.base);
         return;
       }

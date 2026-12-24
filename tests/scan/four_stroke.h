@@ -142,6 +142,44 @@ inline void test_four_stroke_disabled_star() {
   const auto expected = draw(false), actual = draw(true);
   HS_EXPECT_GT(expect_frames_within("disabled star", actual, expected, 0), 0);
 }
+
+/** @brief A disabled four-stroke draw writes only the columns of an open
+ *         window. */
+inline void test_four_stroke_disabled_star_honours_window() {
+  constexpr int W = 96, H = 48;
+  constexpr int BEGIN = 10, END = 24;
+  const auto base = [](const math::Vector &, Fragment &f) {
+    f.color = Color4(179, 62, 93, 0.65f);
+  };
+  const auto basis = math::make_basis(
+      math::Quaternion{}, math::Vector(0.4f, 0.2f, 0.9f).normalized());
+  const auto draw = [&](auto &pipeline, Canvas &canvas) {
+    TimeWindowScope window(canvas, BEGIN, END);
+    Scan::Star::draw<W, H>(pipeline, canvas, Render::Star(basis, 0.5f, 5),
+                           Scan::FourStrokeMaterial{{.strength = 0}, base});
+  };
+  const auto check = [&](const char *label, auto &pipeline) {
+    HS_CONTEXT(label);
+    const auto frame = render_through<W, H>(pipeline, draw);
+    int inside = 0, outside = 0;
+    for (int y = 0; y < H; ++y)
+      for (int x = 0; x < W; ++x) {
+        const int column = x % (W / 2);
+        const bool admitted = column >= BEGIN && column < END;
+        (admitted ? inside : outside) += !is_black(frame[y * W + x]);
+      }
+    HS_EXPECT_GT(inside, 40);
+    HS_EXPECT_EQ(outside, 0);
+  };
+  Pipeline<W, H> plain;
+  check("plain", plain);
+  math::MobiusParams identity{1, 0, 0, 0, 0, 0, 1, 0};
+  Render::MobiusPlacement placement(identity);
+  placement.reset();
+  Pipeline<W, H, Filter::World::Mobius> mapped(placement);
+  check("per-pixel pullback", mapped);
+}
+
 /** @brief Projected star edges track the perimeter with outward normals. */
 inline void test_four_stroke_star_contour_error() {
   constexpr int W = 96, H = 20;
