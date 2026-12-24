@@ -53,6 +53,8 @@ template <int W, int H, int SIDES> class RadialStarSurface {
 public:
   /** @brief Most radial knot intervals per family. */
   static constexpr int MAX_INTERVALS = 240;
+  /** @brief Bins of the radius-to-interval table over [0, pi / 2]. */
+  static constexpr int RADIUS_BINS = 256;
   /** @brief Kernel family queried at each pixel. */
   using Family = RadialSurface<MAX_INTERVALS, 16>;
 
@@ -69,7 +71,7 @@ public:
     return 2 * (RadialSurfaceCandidateMask<>::STORAGE_BYTES + sizeof(Family)) +
            (MAX_INTERVALS + 1) * (sizeof(typename Family::Knot) +
                                   3 * sizeof(float) + sizeof(SurfaceColor)) +
-           257 * sizeof(uint16_t) + 32;
+           (RADIUS_BINS + 1) * sizeof(uint16_t) + 32;
   }
 
   /** @brief Draws the surface.
@@ -117,7 +119,7 @@ public:
     auto *sines = scratch_arena_b.allocate_n<float>(intervals + 1);
     auto *cosines = scratch_arena_b.allocate_n<float>(intervals + 1);
     auto *colors = scratch_arena_b.allocate_n<SurfaceColor>(intervals + 1);
-    auto *first = scratch_arena_b.allocate_n<uint16_t>(257);
+    auto *first = scratch_arena_b.allocate_n<uint16_t>(RADIUS_BINS + 1);
     const float opacity = frame.opacity;
     for (int i = 0; i <= intervals; ++i) {
       const float q = .5f * i / intervals;
@@ -130,8 +132,8 @@ public:
                    color.color.b * color.alpha * opacity};
     }
     int index = 0;
-    for (int i = 0; i <= 256; ++i) {
-      const float radius = i * (.5f * math::PI_F / 256);
+    for (int i = 0; i <= RADIUS_BINS; ++i) {
+      const float radius = i * (.5f * math::PI_F / RADIUS_BINS);
       while (index < intervals - 1 && radii[index + 1] < radius)
         ++index;
       first[i] = uint16_t(index);
@@ -199,7 +201,8 @@ public:
       }
     };
     auto lower_bound = [&](float radius) HS_HOT_INLINE {
-      return int(first[std::min(256, int(radius * (512 / math::PI_F)))]);
+      return int(first[std::min(RADIUS_BINS,
+                                int(radius * (2 * RADIUS_BINS / math::PI_F)))]);
     };
     RadialSurfaceArea<Family, COUNT, MASK> area(near, near_mask, far_mask);
     auto shade = [&](const typename Family::Hit &hit) HS_HOT_INLINE {

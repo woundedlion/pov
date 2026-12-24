@@ -657,8 +657,9 @@ private:
 struct PaletteCycleStyle {
   /// Empty for Journey.
   std::optional<PaletteHarmony> harmony;
-  float diversity = 1.0f; ///< Fraction of the full hue spread.
-  float contrast = 0.75f; ///< Lightness span control.
+  /// Fraction of the full hue spread.
+  float diversity = PALETTE_DEFAULT_DIVERSITY;
+  float contrast = PALETTE_DEFAULT_CONTRAST; ///< Lightness span control.
 
   constexpr bool operator==(const PaletteCycleStyle &) const = default;
 
@@ -837,9 +838,10 @@ public:
    * @param contrast Journey lightness span from the shader parameters.
    * @pre init() has run.
    */
-  HS_FLASH_MEMBER void restore_snapshot(const Snapshot &snapshot,
-                                        float diversity = 1.0f,
-                                        float contrast = 0.75f) {
+  HS_FLASH_MEMBER void
+  restore_snapshot(const Snapshot &snapshot,
+                   float diversity = PALETTE_DEFAULT_DIVERSITY,
+                   float contrast = PALETTE_DEFAULT_CONTRAST) {
     journey_style = {std::nullopt, diversity, contrast};
     chroma = snapshot.chroma;
     const auto restore = [&](PaletteCycler &cycler, size_t index,
@@ -950,8 +952,9 @@ public:
    * @param diversity Journey hue spread.
    * @param contrast Journey lightness span.
    */
-  HS_FLASH_MEMBER void set_chroma(float chroma, float diversity = 1.0f,
-                                  float contrast = 0.75f) {
+  HS_FLASH_MEMBER void set_chroma(float chroma,
+                                  float diversity = PALETTE_DEFAULT_DIVERSITY,
+                                  float contrast = PALETTE_DEFAULT_CONTRAST) {
     const PaletteCycleStyle style{std::nullopt, diversity, contrast};
     if (chroma != this->chroma || style != journey_style) {
       journey_style = style;

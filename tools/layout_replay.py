@@ -137,11 +137,7 @@ def replay_python(
             if newer[index] != line and (promote or older[index] != line):
                 older[index], newer[index] = newer[index], line
 
-    bases = [
-        None if sel.startswith("itcm:") or region_for_address(placement[sel][0]) != "FLASH"
-        else placement[sel][0]
-        for sel in selectors
-    ]
+    bases = lm.flash_bases(selectors, placement)
     events: list[list[tuple[int, int]]] = [[] for _ in range(lm.CACHE_SETS)]
     seen: set[int] = set()
     accesses = step = sequential = crossings = distance = 0

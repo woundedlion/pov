@@ -874,9 +874,7 @@ def _bucket_compact_runs(
                 line_crossings += (line_count - 1) * rep
             if prev_last_line is not None:
                 jump_distance += abs(first_line - prev_last_line)
-                if rep > 1:
-                    jump_distance += abs(first_line - last_line) * (rep - 1)
-            elif rep > 1:
+            if rep > 1:
                 jump_distance += abs(first_line - last_line) * (rep - 1)
             prev_last_line = last_line
 
@@ -1418,6 +1416,11 @@ def _extract_slot_keys(
     return tuple(entries)  # type: ignore[arg-type]
 
 
+def _slots_overlap(a: IntervalSlot, b: IntervalSlot) -> bool:
+    """Return whether two half-open slots share an entry of one zone."""
+    return a[0] == b[0] and a[1] < b[2] and b[1] < a[2]
+
+
 def propose_neighbor_moves(
     ref_state: ReferenceState,
     active: ActiveIntervals,
@@ -1598,7 +1601,7 @@ def propose_neighbor_moves(
         dest_pool = [
             s
             for s in atomic_slots[:128]
-            if not (slot1[0] == s[0] and not (slot1[2] <= s[1] or s[2] <= slot1[1]))
+            if not _slots_overlap(slot1, s)
         ]
         if conflicting_sets or free_sets:
             dest_pool.sort(key=lambda s: _dest_coloring_score(s, keys1), reverse=True)
@@ -1658,9 +1661,7 @@ def propose_neighbor_moves(
                         span.start_index + rel_start,
                         span.start_index + rel_end,
                     )
-                    if donor_slot[0] == slot_t[0] and not (
-                        donor_slot[2] <= slot_t[1] or slot_t[2] <= donor_slot[1]
-                    ):
+                    if _slots_overlap(donor_slot, slot_t):
                         break
                     donor_keys = _extract_slot_keys(
                         ref_state, active, donor_slot, allow_gated=allow_gated
@@ -1720,9 +1721,7 @@ def propose_neighbor_moves(
         for slot_t2 in target_singletons[:8]:
             if slot_t2 == slot_t:
                 continue
-            if slot_t2[0] == slot_t[0] and not (
-                slot_t2[2] <= slot_t[1] or slot_t[2] <= slot_t2[1]
-            ):
+            if _slots_overlap(slot_t2, slot_t):
                 continue
             t2_keys = _extract_slot_keys(ref_state, active, slot_t2, allow_gated=allow_gated)
             if t2_keys is None or len(t2_keys) != 1:
@@ -1742,12 +1741,7 @@ def propose_neighbor_moves(
                             span.start_index + rel_start,
                             span.start_index + rel_end,
                         )
-                        overlaps = any(
-                            donor_slot[0] == s[0]
-                            and not (donor_slot[2] <= s[1] or s[2] <= donor_slot[1])
-                            for s in (slot_t, slot_t2)
-                        )
-                        if overlaps:
+                        if _slots_overlap(donor_slot, slot_t) or _slots_overlap(donor_slot, slot_t2):
                             break
                         donor_keys = _extract_slot_keys(
                             ref_state, active, donor_slot, allow_gated=allow_gated
@@ -2113,11 +2107,7 @@ def _compact_lines(
     """Expand compact byte runs to physical line numbers for Belady replay."""
     runs = compact.load_compact_window_runs(meta, window)
     lines = array("I")
-    bases = [
-        None if sel.startswith("itcm:") or region_for_address(placement[sel][0]) != "FLASH"
-        else placement[sel][0]
-        for sel in meta.selectors
-    ]
+    bases = lm.flash_bases(meta.selectors, placement)
     spans = {}
     for sid, offset, length, repeat in struct.iter_unpack("4I", runs):
         base = bases[sid]

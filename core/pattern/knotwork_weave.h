@@ -1577,9 +1577,9 @@ struct Ornament {
     const float sector =
         roundf(angle * (static_cast<float>(lobes) / math::TWO_PI_F));
     const float offset = math::TWO_PI_F * sector / lobes;
-    const float c = cosf(offset), s = sinf(offset);
-    const float side = q.y * c - q.x * s;
-    const FacePoint2D local{q.x * c + q.y * s, fabsf(side)};
+    FacePoint2D local = unrotate_edge(q, {cosf(offset), sinf(offset)});
+    const float side = local.y;
+    local.y = fabsf(side);
     const auto ray = math::gnomonic_lift(local.x, local.y, depth);
     float best = 1e18f;
     int segment = 0;
@@ -1598,7 +1598,7 @@ struct Ornament {
             fraction * end.z / ((1 - fraction) * start.z + fraction * end.z);
         best = d2;
         segment = i - 1;
-        foot = {a.x + fraction * (b.x - a.x), a.y + fraction * (b.y - a.y)};
+        foot = lerp_point(a, b, fraction);
       }
       if (a.x * local.y >= a.y * local.x &&
           (i == steps / 2 || b.x * local.y <= b.y * local.x))
@@ -1632,13 +1632,10 @@ struct Ornament {
     if (lobes != 0) {
       for (int l = 0; l < lobes; ++l) {
         const float angle = math::TWO_PI_F * l / lobes;
-        const float c = cosf(angle), s = sinf(angle);
-        const auto rotate = [&](FacePoint2D p) {
-          return FacePoint2D{p.x * c - p.y * s, p.y * c + p.x * s};
-        };
-        auto u = rotate(point(0));
+        const FacePoint2D rot{cosf(angle), sinf(angle)};
+        auto u = rotate_edge(point(0), rot);
         for (int i = 1; i <= steps; ++i) {
-          auto v = rotate(point(i));
+          auto v = rotate_edge(point(i), rot);
           const float t = crossing_parameter(a, b, u, v);
           if (t >= 0) {
             const float other = crossing_parameter(u, v, a, b);
@@ -1917,13 +1914,13 @@ struct FaceWeave {
     const auto &a = lines[band];
     const float inv_segs = 1.0f / static_cast<float>(a.segments);
     bool valid = true;
-    const auto push_hit = [&](float ta, float x, float y,
+    const auto push_hit = [&](float ta, FacePoint2D p,
                               int other) HS_FLASH_INLINE {
       if (ta <= 1.0e-5f || ta >= 1.0f - 1.0e-5f)
         return;
       // no death case: supported strand layouts fit the crossing table.
       HS_CHECK(count < MAX_HITS, "sphere knotwork: crossing overflow");
-      hits[count++] = {ta, x, y, other};
+      hits[count++] = {ta, p.x, p.y, other};
     };
     for (int m = 0; m < a.segments; ++m) {
       const auto a0 = a.points[m];
@@ -1946,16 +1943,14 @@ struct FaceWeave {
           const float local_t = crossing_parameter(a0, a1, b0, b1);
           if (local_t >= 0.0f) {
             push_hit((static_cast<float>(m) + local_t) * inv_segs,
-                     a0.x + (a1.x - a0.x) * local_t,
-                     a0.y + (a1.y - a0.y) * local_t, other);
+                     lerp_point(a0, a1, local_t), other);
           }
         }
       }
       for (int c = 0; c < center_count(); ++c)
         valid &= center_curve(c).intersect(a0, a1, [&](float t) {
           push_hit((static_cast<float>(m) + t) * inv_segs,
-                   a0.x + (a1.x - a0.x) * t, a0.y + (a1.y - a0.y) * t,
-                   RING_OTHER + c);
+                   lerp_point(a0, a1, t), RING_OTHER + c);
         });
     }
 

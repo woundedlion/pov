@@ -183,8 +183,6 @@ struct OctetFramework {
   static constexpr float NORMAL_COMPONENT = 0.5773502691896258f;
   /// Plane spacing per unit cell size.
   static constexpr float PLANE_SPACING = 0.8164965809277260f;
-  /// Reciprocal sine of the dihedral angle between plane families.
-  static constexpr float INVERSE_PLANE_SINE = 1.0606601717798213f;
   float cell_size = 1.0f;    ///< Strut length.
   float wire_radius = 0.05f; ///< Strut radius.
   math::Vector origin{};     ///< Lattice origin.
@@ -275,41 +273,6 @@ struct OctetFramework {
     return detail::framework_sample(*this, p);
   }
 };
-
-namespace detail::reference {
-/**
-   * @brief Distance to struts contained in the selected plane through p.
-   * @param framework Octet framework to sample.
-   * @param index Plane family index, below OctetFramework::STREAM_COUNT.
-   * @param p Query point.
-   * @return Signed distance and strut id; clearance is not provided.
-   */
-inline Raycast::QuerySample plane_sample(const OctetFramework &framework,
-                                         size_t index, const math::Vector &p) {
-  const auto families = framework.plane_families();
-  const math::Vector q = p - framework.origin;
-  const float spacing = families[0].spacing;
-  float best = INFINITY;
-  uint32_t feature = 0;
-  uint32_t pair = 0;
-  for (size_t i = 0; i < OctetFramework::STREAM_COUNT; ++i) {
-    for (size_t j = i + 1; j < OctetFramework::STREAM_COUNT; ++j, ++pair) {
-      if (i != index && j != index)
-        continue;
-      const size_t other = i == index ? j : i;
-      const float u = math::dot(q, families[other].normal);
-      const float d = fabsf(u - spacing * roundf(u / spacing));
-      if (d < best) {
-        best = d;
-        feature = pair;
-      }
-    }
-  }
-  const float value =
-      best * OctetFramework::INVERSE_PLANE_SINE - framework.wire_radius;
-  return {value, 0.0f, false, 0, feature};
-}
-} // namespace detail::reference
 
 /** @brief D4 nearest-neighbor struts joining integer vertices of even sum. */
 struct OctetFramework4 {

@@ -2008,11 +2008,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "plan":
             if not args.fragment:
                 parser.error("plan needs --fragment")
-            if args.recipe is None:
-                write_plan(tools, args.elf, args.map, roster(args.root), args.fragment, args.root)
-            else:
-                write_plan(tools, args.elf, args.map, roster(args.root), args.fragment, args.root,
-                           recipe_path=args.recipe)
+            write_plan(tools, args.elf, args.map, roster(args.root), args.fragment, args.root,
+                       recipe_path=args.recipe)
             return 0
         lines, passed = check(tools, args.elf, args.map, roster(args.root), expected,
                               Path(args.elf).stem)

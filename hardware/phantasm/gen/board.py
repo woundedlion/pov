@@ -252,9 +252,9 @@ class Circuit:
         self.enable_net = self.policy.enable_net
         self.teensy, self.teensy_pins, self.unused_teensy_pins = register_symbols(builder, revision)
 
-    def place(self, lib, ref, val, x, y, rot=0, unit=1, fp="", dnp=False, in_bom=True):
+    def place(self, lib, ref, val, x, y, rot=0, unit=1, fp="", in_bom=True):
         symbol = self.b.place(B.Symbol(lib, ref, val, x, y, rot=rot, unit=unit,
-                                 footprint=fp, dnp=dnp, in_bom=in_bom,
+                                 footprint=fp, in_bom=in_bom,
                                  properties=self.policy.part_properties.get(ref)))
         offsets = {**self.policy.property_offsets.get(ref, {}),
                    **self.policy.unit_property_offsets.get((ref, unit), {})}

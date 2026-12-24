@@ -96,6 +96,20 @@ class AshCloud
 
   using Base = Pullback::ComposedEffect<W, H, AshCloud<W, H>, AshCloudSpec>;
 
+  /// Prepared stage positions in the pipeline.
+  enum StageIndex : size_t {
+    ROTATE,
+    RIPPLE,
+    SURFACE,
+    SOURCE,
+    CUTOUT,
+    PALETTE,
+    NOISE_HUE,
+    PATH_HUE,
+    STAGE_COUNT
+  };
+  static_assert(Base::RenderPipeline::NODE_COUNT == STAGE_COUNT);
+
 public:
   /// Parameter block derived from `AshCloudSpec`.
   using Params = AshCloudParams;
@@ -237,8 +251,8 @@ public:
           Stage::ColorPolicy::sample_cached_phase_scalar(field, prepared);
       hue = Pullback::Color::accumulate_hue(hue, scalar, prepared.mechanic);
     };
-    apply_hue.template operator()<6>();
-    apply_hue.template operator()<7>();
+    apply_hue.template operator()<NOISE_HUE>();
+    apply_hue.template operator()<PATH_HUE>();
     return hue;
   }
 
@@ -251,28 +265,28 @@ public:
   shade_shared(const math::Vector &view, const typename Base::Frame &frame,
                bool cached_noise_path = false) {
     using Pipeline = typename Base::RenderPipeline;
-    static_assert(Pipeline::NODE_COUNT == 8);
-    const auto rotated = Pipeline::template NodeAt<0>::run(
+    const auto rotated = Pipeline::template NodeAt<ROTATE>::run(
         Pullback::SphereSample{view, 0.0f}, frame.ctx,
-        std::get<0>(frame.prepared));
-    const auto rippled = Pipeline::template NodeAt<1>::run(
-        rotated, frame.ctx, std::get<1>(frame.prepared));
-    const auto projected = Pipeline::template NodeAt<2>::run(
-        rippled, frame.ctx, std::get<2>(frame.prepared));
-    const auto sampled = Pipeline::template NodeAt<3>::run(
-        projected, frame.ctx, std::get<3>(frame.prepared));
-    const auto covered = Pipeline::template NodeAt<4>::run(
-        sampled, frame.ctx, std::get<4>(frame.prepared));
-    const auto &base = std::get<5>(frame.prepared);
+        std::get<ROTATE>(frame.prepared));
+    const auto rippled = Pipeline::template NodeAt<RIPPLE>::run(
+        rotated, frame.ctx, std::get<RIPPLE>(frame.prepared));
+    const auto projected = Pipeline::template NodeAt<SURFACE>::run(
+        rippled, frame.ctx, std::get<SURFACE>(frame.prepared));
+    const auto sampled = Pipeline::template NodeAt<SOURCE>::run(
+        projected, frame.ctx, std::get<SOURCE>(frame.prepared));
+    const auto covered = Pipeline::template NodeAt<CUTOUT>::run(
+        sampled, frame.ctx, std::get<CUTOUT>(frame.prepared));
+    const auto &base = std::get<PALETTE>(frame.prepared);
     float hue;
     if (cached_noise_path) {
-      const auto &noise = std::get<6>(frame.prepared);
-      const auto &path = std::get<7>(frame.prepared);
+      const auto &noise = std::get<NOISE_HUE>(frame.prepared);
+      const auto &path = std::get<PATH_HUE>(frame.prepared);
       float scalar;
       if (!Pullback::Modulation::sample_chamber_noise(
               covered.sphere, noise.noise_to_chamber, *noise.noise_previous,
               *noise.noise_current, noise.noise_fraction, scalar)) {
-        using NoiseStage = typename Pipeline::template NodeAt<6>::Descriptor;
+        using NoiseStage =
+            typename Pipeline::template NodeAt<NOISE_HUE>::Descriptor;
         scalar = NoiseStage::ColorPolicy::sample_phase_fallback(covered, noise);
       }
       hue = math::wrap_t(noise.mechanic.amount * scalar);
@@ -312,18 +326,18 @@ public:
   static ColumnShader prepare_column_shader(const typename Base::Frame &frame,
                                             int x) {
     using Pipeline = typename Base::RenderPipeline;
-    const auto &base = std::get<5>(frame.prepared);
-    const auto &noise = std::get<6>(frame.prepared);
-    const auto &path = std::get<7>(frame.prepared);
-    const bool shared = base.current.brightness_envelope ==
-                            Pullback::Color::BrightnessEnvelope::NONE &&
-                        Pullback::Color::hue_only(noise) &&
-                        Pullback::Color::hue_only(path) &&
-                        Pullback::Color::cache_tier(base.lab) ==
-                            Pullback::Color::CacheTier::RGB &&
-                        base.fraction > 0.0f && base.fraction < 1.0f &&
-                        Pipeline::template NodeAt<6>::phase_ready(noise) &&
-                        Pipeline::template NodeAt<7>::phase_ready(path);
+    const auto &base = std::get<PALETTE>(frame.prepared);
+    const auto &noise = std::get<NOISE_HUE>(frame.prepared);
+    const auto &path = std::get<PATH_HUE>(frame.prepared);
+    const bool shared =
+        base.current.brightness_envelope ==
+            Pullback::Color::BrightnessEnvelope::NONE &&
+        Pullback::Color::hue_only(noise) && Pullback::Color::hue_only(path) &&
+        Pullback::Color::cache_tier(base.lab) ==
+            Pullback::Color::CacheTier::RGB &&
+        base.fraction > 0.0f && base.fraction < 1.0f &&
+        Pipeline::template NodeAt<NOISE_HUE>::phase_ready(noise) &&
+        Pipeline::template NodeAt<PATH_HUE>::phase_ready(path);
     const bool cached_noise_path =
         shared && Pullback::Color::modulation_active(noise) &&
         noise.source == Pattern::SourceKind::NOISE && noise.noise_previous &&

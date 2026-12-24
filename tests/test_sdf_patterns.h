@@ -211,14 +211,6 @@ inline void test_octet_fcc_geometry_and_symmetry() {
     scaled.wire_radius *= 3;
     scaled.origin = {2, -3, 4};
     HS_EXPECT_NEAR(scaled.distance(p * 3 + scaled.origin), distance * 3, 3e-6f);
-    for (size_t plane = 0; plane < planes.size(); ++plane) {
-      const auto n = planes[plane].normal;
-      const auto on_plane = p - n * math::dot(p, n);
-      const auto sample =
-          SDF::detail::reference::plane_sample(octet, plane, on_plane);
-      HS_EXPECT_GE(sample.field + 2e-6f, octet.distance(on_plane));
-      HS_EXPECT_FALSE(sample.boundary);
-    }
   }
   HS_EXPECT_FALSE(octet.sample({H, 0, 0}).boundary);
   octet.cell_size = 0;

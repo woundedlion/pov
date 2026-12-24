@@ -17,13 +17,19 @@ import subprocess
 import tempfile
 
 import layout_model as lm
-from teensy_memory import region_for_address
 
 _U32 = ct.c_uint32
 _U64 = ct.c_uint64
 _SIZE = ct.c_size_t
 _WORDS = ct.POINTER(_U32)
 _EVENTS = ct.POINTER(_U64)
+
+# Mirror of the flag bits in layout_native.cpp.
+PROMOTE = 1
+ADVERSE = 2
+LOCALITY = 4
+COMPARE = 8
+COUNTS_ONLY = 16
 
 
 class _Counts(ct.Structure):
@@ -92,7 +98,7 @@ def _options(policy, initial_state, warm):
     if policy not in lm.PER_SET_POLICIES:
         raise ValueError(f"unsupported per-set cache policy {policy!r}")
     state = lm._normalize_initial_state(initial_state, warm)
-    flags = int(policy in ("lru", "plru")) | (2 if state == "adversarial" else 0)
+    flags = (PROMOTE if policy in ("lru", "plru") else 0) | (ADVERSE if state == "adversarial" else 0)
     return state, flags, _words(warm if state == "warmup" else ())
 
 
@@ -122,15 +128,13 @@ def replay_batch(
         raise ValueError("incomplete compact run")
     full_warm = tuple(map(int, warmup_lines))
     state, flags, warm = _options(policy, initial_state, full_warm)
-    flags |= 4 if compute_locality else 0
-    flags |= 8 if adversarial_counts is not None else 0
-    flags |= 16 if counts_only else 0
+    flags |= LOCALITY if compute_locality else 0
+    flags |= COMPARE if adversarial_counts is not None else 0
+    flags |= COUNTS_ONLY if counts_only else 0
     placements = tuple(placements)
     bases = _words(
-        placement[sel][0]
-        if not sel.startswith("itcm:") and region_for_address(placement[sel][0]) == "FLASH"
-        else 0xFFFFFFFF
-        for placement in placements for sel in selectors
+        0xFFFFFFFF if base is None else base
+        for placement in placements for base in lm.flash_bases(selectors, placement)
     )
     stats = (_Counts * len(placements))()
     events = _EVENTS()

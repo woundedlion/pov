@@ -38,7 +38,7 @@ def dangling_pins(root):
     _, wires, junctions = shorts.geometry(root)
     anchors = set(junctions)
     anchors.update(shorts.R(sexp.val(node, "at"))
-                   for kind in ("label", "global_label", "hierarchical_label")
+                   for kind in shorts.LABEL_KINDS
                    for node in F(root, kind))
     anchors.update(shorts.R(tuple(map(float, sexp.val(node, "at"))))
                    for node in F(root, "no_connect"))

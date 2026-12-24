@@ -36,9 +36,11 @@ struct AuthoredPaletteSelection {
   float gradient_end_r = 0.1f;          ///< Last stop red, sRGB.
   float gradient_end_g = 0.2f;          ///< Last stop green, sRGB.
   float gradient_end_b = 1.0f;          ///< Last stop blue, sRGB.
-  float palette_diversity = 1.0f;       ///< Journey hue spread.
-  float palette_contrast = 0.75f;       ///< Journey lightness range.
-  uint8_t palette_type = 0;             ///< An AuthoredPaletteType ordinal.
+  /// Journey hue spread.
+  float palette_diversity = PALETTE_DEFAULT_DIVERSITY;
+  /// Journey lightness range.
+  float palette_contrast = PALETTE_DEFAULT_CONTRAST;
+  uint8_t palette_type = 0; ///< An AuthoredPaletteType ordinal.
   /// Perceptual hue relationship.
   uint8_t palette_harmony = static_cast<uint8_t>(PaletteHarmony::TRIADIC);
   uint8_t palette_lightness_curve = 0; ///< Lightness axis profile.

@@ -14,6 +14,12 @@
 /** @brief Neutral chroma shared by authored palette controls. */
 inline constexpr float PALETTE_DEFAULT_CHROMA = 0.62f;
 
+/** @brief Default Journey hue spread. */
+inline constexpr float PALETTE_DEFAULT_DIVERSITY = 1.0f;
+
+/** @brief Default Journey lightness span. */
+inline constexpr float PALETTE_DEFAULT_CONTRAST = 0.75f;
+
 /** @brief Default recipe lightness. */
 inline constexpr float PALETTE_DEFAULT_LIGHTNESS = 0.62f;
 

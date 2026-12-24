@@ -15,7 +15,6 @@ import struct
 import layout_model as lm
 import layout_native
 import layout_replay
-from teensy_memory import region_for_address
 
 INDEX_VERSION = 1
 _ACCESS = struct.Struct("=QI")
@@ -114,15 +113,8 @@ class ReplayIndex:
             self._steps.append(step)
             step += repeat
         self._pending: _Snapshot | None = None
-        self._current = self._build(placement, self._bases(placement), warmup_lines, initial_state)
-
-    def _bases(self, placement: _Placement) -> tuple[int | None, ...]:
-        """Resolve the flash selectors without looking up ITCM symbols."""
-        return tuple(
-            None if name.startswith("itcm:") or region_for_address(placement[name][0]) != "FLASH"
-            else placement[name][0]
-            for name in self._selectors
-        )
+        bases = lm.flash_bases(self._selectors, placement)
+        self._current = self._build(placement, bases, warmup_lines, initial_state)
 
     def _section(self, sid: int, base: int | None) -> _Section:
         """Materialize one selector's physical lines, retaining the global run keys."""
@@ -242,7 +234,7 @@ class ReplayIndex:
             raise RuntimeError("commit or undo the current placement first")
         current = self._current
         old, crossings, distance = current.result
-        bases = self._bases(new_placement)
+        bases = lm.flash_bases(self._selectors, new_placement)
         changed = {i for i, base in enumerate(bases) if base != current.bases[i]}
         warm = old.warmup_lines if warmup_lines is None else tuple(map(int, warmup_lines))
         state = (

@@ -139,7 +139,7 @@ def _audit(windows, changes, native):
             index = window.index
             candidate = dict(window.anchor.placement)
             candidate.update((k, v) for k, v in changes.items() if k in candidate)
-            state, lc, jd = index.result
+            state, crossings, distance = index.result
             kwargs = dict(
                 policy=state.policy, warmup_lines=state.warmup_lines, initial_state=state.initial_state
             )
@@ -149,7 +149,7 @@ def _audit(windows, changes, native):
             normalized = replace(
                 state, replayed_sets=reference[0].replayed_sets, reused_set_count=0,
             )
-            if (normalized, lc, jd) != reference:
+            if (normalized, crossings, distance) != reference:
                 raise ValueError(f"indexed replay mismatch at {wid}/{window.frame}")
             if native:
                 start = perf_counter()

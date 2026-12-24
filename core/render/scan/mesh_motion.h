@@ -431,8 +431,7 @@ struct EndpointHistory {
         endpoint.empty() || endpoint.size() > UINT16_MAX)
       return;
     const size_t bytes = (endpoint.size() + 7) / 8;
-    // Per byte of bits: a rank, then its share of the bits rounded to words.
-    const size_t fixed = bytes + (bytes + 1) / 2;
+    const size_t fixed = header_words(endpoint.size());
     if (!held(arena)) {
       block = nullptr;
       const size_t offset = arena.get_offset() + alignof(uint16_t);
@@ -475,6 +474,16 @@ struct EndpointHistory {
 
 private:
   /**
+   * @param vertex_count Recorded vertex count.
+   * @return uint16_t entries ahead of the packed vertices: a rank per byte of
+   *         bits, then the bits rounded to words.
+   */
+  static size_t header_words(size_t vertex_count) {
+    const size_t bytes = (vertex_count + 7) / 8;
+    return bytes + (bytes + 1) / 2;
+  }
+
+  /**
    * @param arena The arena the block came from.
    * @return Whether the block is bound and the arena has not rewound below
    *         its end.
@@ -490,8 +499,7 @@ private:
 
   /** @return The packed vertices, after the bits. */
   math::Snorm3 *vertices() const {
-    const size_t bytes = (count + 7) / 8;
-    return reinterpret_cast<math::Snorm3 *>(block + bytes + (bytes + 1) / 2);
+    return reinterpret_cast<math::Snorm3 *>(block + header_words(count));
   }
 
   uint16_t *block = nullptr;   ///< Ranks, bits, then vertices; null unbound.

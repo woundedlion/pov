@@ -77,6 +77,7 @@ __all__ = [
     "control_allowance_us",
     "default_allowance_us",
     "evaluate_falsification",
+    "flash_bases",
     "full_replay_two_way",
     "ideal_incoming_lines",
     "identify_replacement_policy_abac",
@@ -115,12 +116,20 @@ class DataAccessSummary:
             raise ValueError("data access and DMA counts must be non-negative")
 
 
+def flash_bases(
+    selectors: Iterable[str], placement: Mapping[str, tuple[int, int]],
+) -> tuple[int | None, ...]:
+    """Return each selector's flash address, or `None` for ITCM names and other regions."""
+    return tuple(
+        None if name.startswith("itcm:") or region_for_address(placement[name][0]) != "FLASH"
+        else placement[name][0]
+        for name in selectors
+    )
+
+
 def alias_switches(runs, selectors: Sequence[str], placement: Placement) -> dict[tuple[str, str], int]:
     """Count recurrent interleaving by pair of sections, excluding cold touches."""
-    bases = []
-    for name in selectors:
-        addr = None if name.startswith("itcm:") else placement[name][0]
-        bases.append(addr if addr is not None and region_for_address(addr) == "FLASH" else None)
+    bases = flash_bases(selectors, placement)
     previous = {}
     seen = set()
     pairs = Counter()

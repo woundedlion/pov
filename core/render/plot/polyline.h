@@ -74,11 +74,10 @@ struct Polyline {
    * @return True when at least one edge is visible.
    */
   template <int W, int H, bool HoistableCull, typename PipelineT>
-  static HS_HOT_INLINE bool
-  prepare_trail_visibility(PipelineT &pipeline, Canvas &canvas,
-                           const CartesianQuadrantClip &cartesian_clip,
-                           Fragments &trail, std::span<const uint8_t> &vis,
-                           PointProjections &projections) {
+  static HS_HOT_INLINE bool prepare_trail_visibility(
+      PipelineT &pipeline, Canvas &canvas,
+      const CartesianQuadrantClip &cartesian_clip, const Fragments &trail,
+      std::span<const uint8_t> &vis, PointProjections &projections) {
     const auto &cr = canvas.clip();
     const auto xc = cr.x_clip();
 

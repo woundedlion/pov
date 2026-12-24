@@ -1413,17 +1413,14 @@ struct SphereKnotwork {
                 if (d <= bound * bound) {
                   bool valid = true;
                   const auto record = [&](float h) HS_FLASH_MEMBER {
-                    const auto along = [&](float t) {
-                      return FacePoint2D{p.x + (q.x - p.x) * t,
-                                         p.y + (q.y - p.y) * t};
-                    };
-                    const auto hit = curve.nearest(along(h));
+                    const auto hit = curve.nearest(lerp_point(p, q, h));
                     if (h < 1e-5f || h > 1.0f - 1e-5f) {
                       valid = false;
                       return;
                     }
                     // A new closed contour reverses the checkerboard inside it.
-                    const bool inside = curve.nearest(along(h - 1e-5f)).inside;
+                    const bool inside =
+                        curve.nearest(lerp_point(p, q, h - 1e-5f)).inside;
                     bool ribbon_over = ((band & 1) == 0) != inside;
                     const float x = h * math::dot(previous, frame.axis);
                     const float y = (1 - h) * math::dot(current, frame.axis);

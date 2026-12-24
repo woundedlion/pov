@@ -22,7 +22,7 @@ def transform(sx, sy, rot, lx, ly):
 
 class Symbol:
     def __init__(self, lib_id, ref, value, x, y, rot=0,
-                 unit=1, footprint="", dnp=False, in_bom=True, properties=None):
+                 unit=1, footprint="", in_bom=True, properties=None):
         self.lib_id = lib_id
         self.ref = ref
         self.value = value
@@ -32,7 +32,6 @@ class Symbol:
         self.rot = rot
         self.unit = unit
         self.footprint = footprint
-        self.dnp = dnp
         self.in_bom = in_bom
         self.properties = dict(properties or {})
         self.property_positions = {}
@@ -229,7 +228,7 @@ class Builder:
         L.append('\t\t(exclude_from_sim no)')
         L.append(f'\t\t(in_bom {"yes" if s.in_bom else "no"})')
         L.append('\t\t(on_board yes)')
-        L.append(f'\t\t(dnp {"yes" if s.dnp else "no"})')
+        L.append('\t\t(dnp no)')
         L.append(f'\t\t(uuid "{s.uuid}")')
         refx, refy = s.property_positions.get("Reference", (s.x, s.y - 5.08))
         valx, valy = s.property_positions.get("Value", (s.x, s.y + 5.08))

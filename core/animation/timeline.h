@@ -552,8 +552,8 @@ public:
           // cancel() (or finish()); complete the event now.
           if (anim->done() && !anim->repeats()) {
             anim->post_callback();
-            if (!retire(e, anim, false))
-              continue;
+            retire(e, anim, false);
+            continue;
           }
         }
         keep(e, i);

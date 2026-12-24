@@ -9,6 +9,8 @@ from kicad_common import F, property_value, title_block_revision
 # Power flags mark a rail as driven for ERC; they adopt whatever net they sit on
 # and never form one, so they are removed before counting nets in a group.
 FLAG_NET = "PWR_FLAG"
+# Label nodes that name the net at their point.
+LABEL_KINDS = ("label", "global_label", "hierarchical_label")
 
 
 def R(v):
@@ -31,7 +33,7 @@ def named_points(root):
     short on its own, with no wire between them.
     """
     named = {}
-    for kind in ("label", "global_label", "hierarchical_label"):
+    for kind in LABEL_KINDS:
         for c in F(root, kind):
             at = sexp.val(c, "at", [])
             if len(c) < 2 or len(at) < 2:
@@ -110,7 +112,7 @@ def analyze(root):
         find(p)
 
     bridges = []
-    label_points = {R(at) for kind in ("label", "global_label", "hierarchical_label")
+    label_points = {R(at) for kind in LABEL_KINDS
                     for node in F(root, kind)
                     if len(at := sexp.val(node, "at", [])) >= 2}
     junction_set = set(junctions)

@@ -8,6 +8,7 @@
  * @brief Scan admission, shape certificates, pole-LOD block settlement
  * and shader validation. */
 
+#include <concepts>
 #include <type_traits>
 #include "core/render/sdf.h"
 #include "core/render/shading.h"
@@ -107,67 +108,27 @@ __attribute__((always_inline)) inline float pole_lod_arc(int run,
   return static_cast<float>(run - 1) * (2.0f * math::PI_F / W) * sin_phi;
 }
 
+/** @brief Shapes, or shapes derived from them, whose distance() reports
+ *         radians. */
+template <typename Shape>
+concept ReportsRadians = std::derived_from<Shape, SDF::Ring> ||
+                         std::derived_from<Shape, SDF::DistortedRing> ||
+                         std::derived_from<Shape, SDF::FlatDistortedRing> ||
+                         std::derived_from<Shape, SDF::PlanarPolygon> ||
+                         std::derived_from<Shape, SDF::SphericalPolygon> ||
+                         std::derived_from<Shape, SDF::Star> ||
+                         std::derived_from<Shape, SDF::Flower> ||
+                         std::derived_from<Shape, SDF::Line>;
+
 /**
  * @brief Factor from an angular step to the units a shape's distance() reports.
+ * @tparam Shape Shape reporting in radians.
  * @details A block probe's slack is an arc, so a shape reporting in another
  * unit scales it. A shape without an overload does not compile.
- * @return 1 for SDF::Ring (no rescaling).
- */
-__attribute__((always_inline)) inline float report_stretch(const SDF::Ring &) {
-  return 1.0f;
-}
-/**
- * @brief Report stretch of an SDF::DistortedRing.
  * @return 1 (no rescaling).
  */
-__attribute__((always_inline)) inline float
-report_stretch(const SDF::DistortedRing &) {
-  return 1.0f;
-}
-/**
- * @brief Report stretch of an SDF::FlatDistortedRing.
- * @return 1 (no rescaling).
- */
-__attribute__((always_inline)) inline float
-report_stretch(const SDF::FlatDistortedRing &) {
-  return 1.0f;
-}
-/**
- * @brief Report stretch of an SDF::PlanarPolygon.
- * @return 1 (no rescaling).
- */
-__attribute__((always_inline)) inline float
-report_stretch(const SDF::PlanarPolygon &) {
-  return 1.0f;
-}
-/**
- * @brief Report stretch of an SDF::SphericalPolygon.
- * @return 1 (no rescaling).
- */
-__attribute__((always_inline)) inline float
-report_stretch(const SDF::SphericalPolygon &) {
-  return 1.0f;
-}
-/**
- * @brief Report stretch of an SDF::Star.
- * @return 1 (no rescaling).
- */
-__attribute__((always_inline)) inline float report_stretch(const SDF::Star &) {
-  return 1.0f;
-}
-/**
- * @brief Report stretch of an SDF::Flower.
- * @return 1 (no rescaling).
- */
-__attribute__((always_inline)) inline float
-report_stretch(const SDF::Flower &) {
-  return 1.0f;
-}
-/**
- * @brief Report stretch of an SDF::Line.
- * @return 1 (no rescaling).
- */
-__attribute__((always_inline)) inline float report_stretch(const SDF::Line &) {
+template <ReportsRadians Shape>
+__attribute__((always_inline)) inline float report_stretch(const Shape &) {
   return 1.0f;
 }
 /**
