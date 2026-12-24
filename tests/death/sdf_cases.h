@@ -268,6 +268,16 @@ inline void case_sdf_line_from_scan_stored_negative_thickness() {
 }
 
 /**
+ * @brief Death case: from_scan_rotated rejects a negative stroke half-width.
+ */
+inline void case_sdf_line_from_scan_rotated_negative_thickness() {
+  const math::Vector a(1, 0, 0), b = math::Vector(1, 0, 0.1f).normalized();
+  SDF::Line line =
+      SDF::Line::from_scan_rotated(a, b, opaque(-0.05f), 1.0f, 0.0f, 0.1f);
+  (void)line;
+}
+
+/**
  * @brief Death case: Polyline::finalize rejects member count past MAX_LINES.
  */
 inline void case_sdf_polyline_too_many_members() {

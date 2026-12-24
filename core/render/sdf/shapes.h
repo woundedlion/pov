@@ -564,7 +564,6 @@ struct Line : CapBoundedLeaf<Line> {
                    float cos_th_pad, float sin_th_pad, float lat_a_rad,
                    float lat_b_rad, float lat_quantum, float cap_az_rad,
                    float arc_len, bool turned) {
-    HS_CHECK(th >= 0.0f, "Line: negative stroke half-width");
     return from_scan<false>(start, end, th, cos_th_pad, sin_th_pad, arc_len,
                             lat_a_rad, lat_b_rad, lat_quantum, cap_az_rad,
                             turned);
@@ -593,6 +592,7 @@ private:
             float lat_a_rad = 0.0f, float lat_b_rad = 0.0f,
             float lat_quantum = 0.0f, float cap_az_rad = 0.0f,
             bool turned = false) {
+    HS_CHECK(th >= 0.0f, "Line: negative stroke half-width");
     const math::Vector cr = math::cross(start, end);
     const float cr2 = cr.x * cr.x + cr.y * cr.y + cr.z * cr.z;
     const float dot_ab = hs::clamp(math::dot(start, end), -1.0f, 1.0f);
