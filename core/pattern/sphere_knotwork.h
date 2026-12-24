@@ -93,6 +93,28 @@ struct SphereKnotworkParams {
 
 namespace knotwork_detail {
 
+/** @brief Map from edge-normalized face coordinates to outward rays. */
+struct FacePlaneLift {
+  math::Vector origin; ///< Unsigned ray through the face origin.
+  math::Vector x;      ///< Unsigned ray change per unit x.
+  math::Vector y;      ///< Unsigned ray change per unit y.
+  bool inward;         ///< The unsigned rays point into the sphere.
+
+  /** @param face Polygon face frame with tangent axes. */
+  HS_HOT_INLINE explicit FacePlaneLift(const PolygonFaceFrame &face)
+      : origin(math::cross(face.ex, face.ey)),
+        x(math::cross(face.ey, face.selector)),
+        y(math::cross(face.selector, face.ex)),
+        inward(math::dot(origin, face.selector) < 0) {}
+
+  /** @param p Point in edge-normalized face coordinates.
+   * @return Outward ray through the point, not normalized. */
+  HS_HOT_INLINE math::Vector lift(FacePoint2D p) const {
+    const auto ray = origin + x * p.x + y * p.y;
+    return inward ? ray * -1.0f : ray;
+  }
+};
+
 /** @brief Gnomonic frame common to all incident faces. */
 struct VertexFrame {
   math::Vector axis; ///< Outward vertex direction.
@@ -110,13 +132,9 @@ struct VertexFrame {
     if (table.catalan()) {
       axis = table.vertices[vertex];
     } else {
-      const auto v = (*table.polygons)[side_k].vertices[owner.edge];
-      axis = math::cross(face.ex, face.ey) +
-             math::cross(face.ey, face.selector) * v.x +
-             math::cross(face.selector, face.ex) * v.y;
-      if (math::dot(axis, face.selector) < 0)
-        axis = axis * -1.0f;
-      axis = axis.normalized();
+      axis = FacePlaneLift(face)
+                 .lift((*table.polygons)[side_k].vertices[owner.edge])
+                 .normalized();
     }
     const math::Vector pole =
         fabsf(axis.y) < 0.95f ? math::Vector{0, 1, 0} : math::Vector{1, 0, 0};
@@ -1361,16 +1379,13 @@ struct SphereKnotwork {
           const float height =
               table->side_height[face.sides - MIN_POLYGON_SIDES];
           const float margin = table->catalan() ? 0.0f : bound / height;
-          const auto a = math::cross(face.ex, face.ey);
-          const auto b = math::cross(face.ey, face.selector);
-          const auto c = math::cross(face.selector, face.ex);
-          const float sign = math::dot(a, face.selector) > 0 ? 1.0f : -1.0f;
+          const FacePlaneLift plane(face);
           const auto ray = [&](FacePoint2D p) HS_FLASH_INLINE {
             if (table->catalan())
               return FaceSector(*table, corner.face,
                                 math::angular_sector(p.x, p.y, face.sides))
                   .lift(p);
-            return (a + b * p.x + c * p.y) * sign;
+            return plane.lift(p);
           };
           for (int side = 0; side < face.sides; ++side) {
             const auto rot = polygon.rotations[side];
