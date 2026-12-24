@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 import flash_layout
@@ -69,7 +70,8 @@ def _records(paths, playlist):
 
 
 def _groups(roots):
-    profiles, sweeps = set(), set()
+    profiles, sweeps, named = set(), set(), set()
+    files = {Path(root).resolve() for root in roots}
     for root in roots:
         root = Path(root).resolve()
         # Focused captures may have per-effect names. Keep the original
@@ -89,7 +91,13 @@ def _groups(roots):
                 elif path.name.startswith("full-sweep-"):
                     sweeps.add(path.parent)
                     found = True
+                else:
+                    log = path.with_name(path.name.removesuffix(pattern[1:]) + ".log")
+                    if log.is_file() and log not in files:
+                        named.add(log)
         require(found, f"{root}: no profiles or sweeps found, pass named focused logs as files")
+    if named:
+        print("skipped named focused logs, pass them as files:", *map(str, sorted(named)), file=sys.stderr)
     for directory in sorted(profiles | sweeps):
         if directory in profiles:
             yield [directory / "profile.log"]

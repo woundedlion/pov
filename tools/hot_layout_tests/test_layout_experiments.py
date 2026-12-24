@@ -2,6 +2,8 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Hardware evidence import, replay isolation and cache invalidation."""
 
+from contextlib import redirect_stderr
+import io
 import json
 from pathlib import Path
 import shutil
@@ -66,6 +68,24 @@ class Experiments(unittest.TestCase):
         self.assertEqual(list(experiments.captures(self.db))[0]["log_path"], str(log))
         with self.assertRaisesRegex(ValueError, "expected a focused log"):
             experiments.scan(self.db, [receipt], "gcc")
+
+    def test_named_capture_beside_a_sweep_is_reported_until_passed_as_a_file(self):
+        for index in range(2):
+            self.write("mixed", index)
+        self.write("mixed", 0, focused=True, firmware="two")
+        path = self.root / "mixed"
+        for suffix in (".log", ".run.log", "_image"):
+            (path / ("profile" + suffix)).rename(path / ("A" + suffix))
+        log = path / "A.log"
+        receipt = path / "A.run.log"
+        receipt.write_text(receipt.read_text().replace("profile.log", "A.log"))
+        with redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(experiments.scan(self.db, [path], "gcc")["imported"], 2)
+        self.assertEqual(errors.getvalue().count(str(log)), 1)
+        self.assertEqual(len(errors.getvalue().splitlines()), 1)
+        with redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(experiments.scan(self.db, [path, log], "gcc")["imported"], 1)
+        self.assertEqual(errors.getvalue(), "")
 
     def test_preserve_failed_sweeps_and_deduplicate_copies(self):
         for index in range(2):
