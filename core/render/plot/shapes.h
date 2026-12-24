@@ -1097,19 +1097,15 @@ struct DistortedRing {
     const float r_val = sinf(theta_eq);
     const float d_val = cosf(theta_eq);
 
-    const int NUM_SAMPLES = W;
-    const float STEP = 2.0f * math::PI_F / NUM_SAMPLES;
-
     // Precompute phase for angle-addition: cos/sin(θ+φ) via TrigLUT
     math::TrigLUT<W, H>::ensure();
     const float cos_phase = cosf(shape.centerline.phase_origin);
     const float sin_phase = sinf(shape.centerline.phase_origin);
 
-    sample_closed_ring(points, NUM_SAMPLES, [&](int i) {
-      float theta = i * STEP;
+    sample_closed_ring(points, W, [&](int i) {
       math::Vector u_temp = ring_tangent<W, H>(i, u, w, cos_phase, sin_phase);
 
-      float shift = shape.shift(theta / (2.0f * math::PI_F));
+      float shift = shape.shift(static_cast<float>(i) / W);
       float cos_shift = cosf(shift);
       float sin_shift = sinf(shift);
 
