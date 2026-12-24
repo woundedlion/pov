@@ -404,6 +404,21 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 with self.assertRaisesRegex(at.TraceValidationError, "frame 3: no device check"):
                     at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
 
+    def test_recorded_frame_hash_stands_for_the_workload_only_when_it_covers_the_whole_trace(self) -> None:
+        single = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
+        window = single.windows[0]
+        double = replace(single, windows=(window, replace(window, frame=window.frame + 1)))
+        obs = {"render_hash": "a" * 64}
+        for trace, frame, kept in ((single, window.frame, single.windows), (double, window.frame, ()),
+                                   (single, window.frame + 1, ())):
+            with self.subTest(windows=len(trace.windows), frame=frame):
+                result = at.validate_ordered_trace_against_device(
+                    trace, obs, recorded_render_hashes={frame: "a" * 64})
+                self.assertEqual(result.kept_windows, kept)
+                self.assertEqual(result.trace.device_validated, bool(kept))
+                self.assertEqual(
+                    result.reasons, () if kept else ("workload render_hash diverged from device",))
+
     def test_unicorn_blocks_collapse_multi_block_loops_in_access_order(self) -> None:
         tracer = object.__new__(at.UnicornPhantasmTracer)
         tracer.address_map = at.SelectorAddressMap([at.MappedRange(0x60010000, 0x60010080, "a")])

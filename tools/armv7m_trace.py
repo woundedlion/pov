@@ -1729,8 +1729,8 @@ def validate_ordered_trace_against_device(
             reasons.append("workload block_counts diverged from device")
     if obs.render_hash is not None:
         candidate_hash = workload_render
-        if candidate_hash is None and len(rec_renders) == 1:
-            candidate_hash = next(iter(rec_renders.values()))
+        if candidate_hash is None and len(trace.windows) == 1:
+            candidate_hash = rec_renders.get(trace.windows[0].frame)
         if candidate_hash != obs.render_hash:
             render_ok_global = False
             reasons.append("workload render_hash diverged from device")
