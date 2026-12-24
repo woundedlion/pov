@@ -355,7 +355,8 @@ def build(output: Path) -> None:
         command = [compiler, "/nologo", "/LD", "/EHsc", "/O2", "/std:c++17",
                    source, "/link", "/OUT:" + target, "/IMPLIB:layout_native.lib"]
     else:
-        command = [compiler, "-shared", "-fPIC", "-std=c++17", "-O3", source, "-o", target]
+        pic = [] if os.name == "nt" else ["-fPIC"]
+        command = [compiler, "-shared", *pic, "-std=c++17", "-O3", source, "-o", target]
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(command, cwd=tmp, check=True)
 

@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import random
 import sys
+import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -33,6 +35,24 @@ class BackendSelection(unittest.TestCase):
             with self.assertLogs(native.__name__, level="WARNING"):
                 self.assertFalse(native.enabled())
             self.assertEqual(native.build_digest(), "python")
+
+
+class Build(unittest.TestCase):
+    """A GNU-style CXX compiles for the host platform."""
+
+    def test_position_independence_is_requested_off_windows_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name, pic in (("nt", False), ("posix", True)):
+                with (
+                    self.subTest(name=name),
+                    patch.dict(os.environ, CXX="clang++"),
+                    patch.object(native, "os", SimpleNamespace(name=name, environ=os.environ)),
+                    patch.object(native.subprocess, "run") as run,
+                ):
+                    native.build(Path(directory) / "native")
+                    command = run.call_args.args[0]
+                    self.assertEqual(command[0], "clang++")
+                    self.assertEqual("-fPIC" in command, pic)
 
 
 @unittest.skipUnless(native.enabled(), "set HS_LAYOUT_NATIVE to a compiled library")
