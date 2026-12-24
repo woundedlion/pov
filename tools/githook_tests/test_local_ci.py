@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_pins import INLINE_PINS
 from git_test_env import git_run, isolated_env, require_tool
+from teensy_size_trail import BUILD_INPUTS
 
 REPO = Path(__file__).resolve().parents[2]
 LOCAL_CI = REPO / "tools" / "local_ci.sh"
@@ -236,10 +237,7 @@ class CommitJobs(unittest.TestCase):
             ("cmake/engine_sources.ini", platform_jobs),
             ("targets/Phantasm/phantasm_playlist.def", {"teensy-phantasm"}),
             ("tools/pio_ccache.py", {"teensy-phantasm"}),
-            ("tools/hot_layout.py", {"teensy-phantasm"}),
-            ("tools/cpp_roster.py", {"teensy-phantasm"}),
-            ("tools/elf32.py", {"teensy-phantasm"}),
-            ("tools/layout_audit.py", {"teensy-phantasm"}),
+            *((entry, {"teensy-phantasm"}) for entry in BUILD_INPUTS if entry.endswith(".py")),
             ("tools/phantasm_layout.json", {"teensy-phantasm"}),
             ("core/render/scan/plot.h", platform_jobs),
             ("core/color/pixel.h", platform_jobs),
