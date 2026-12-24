@@ -417,6 +417,46 @@ struct BranchForest {
       return out_weight > 0.0f;
     };
 
+    // Child run a joined entry names, or a null block for a stale entry.
+    struct JoinedRun {
+      const Animation::BranchBlockHeader *block = nullptr;
+      uint8_t run = 0u;
+    };
+
+    auto resolve_joined = [&](const Animation::BranchBlockHeader &blk,
+                              uint8_t run_idx,
+                              const Animation::BranchJoinedEntry &entry)
+                              HS_HOT_FLASH_MEMBER -> JoinedRun {
+      const uint8_t node_count = forest.run_header(blk, run_idx).node_count;
+      if (!entry.is_block_slot()) {
+        const uint8_t child = static_cast<uint8_t>(entry.index());
+        if (child < blk.retired_count || child >= blk.run_count)
+          return {};
+        const auto &crh = forest.run_header(blk, child);
+        if (crh.is_dead() || crh.is_continuation() ||
+            crh.parent_run != run_idx || crh.parent_node >= node_count)
+          return {};
+        return {&blk, child};
+      }
+      const uint16_t cslot = entry.index();
+      if (cslot >= static_cast<uint16_t>(ForestT::BLOCK_CAPACITY) ||
+          forest.handle(cslot).state == 0u)
+        return {};
+      const auto *cblk =
+          forest.block_by_slot(cslot, forest.handle(cslot).generation);
+      if (!cblk || !cblk->is_scan() || cblk->parent_slot != blk.slot ||
+          cblk->parent_gen != forest.handle(blk.slot).generation ||
+          cblk->parent_run != run_idx || cblk->parent_node >= node_count)
+        return {};
+      for (uint8_t child = cblk->retired_count; child < cblk->run_count;
+           ++child) {
+        const auto &crh = forest.run_header(*cblk, child);
+        if (crh.parent_run == 0xFFu && !crh.is_dead() && !crh.is_continuation())
+          return {cblk, child};
+      }
+      return {};
+    };
+
     auto is_joined_to_parent =
         [&](const Animation::BranchBlockHeader &cblk, uint8_t crun_idx,
             math::Vector &out_split_plane_world, bool &out_has_split_plane)
@@ -427,47 +467,35 @@ struct BranchForest {
 
       const Animation::BranchBlockHeader *pblk = nullptr;
       uint8_t prun_idx = 0xFFu;
-      uint8_t pnode_idx = 0xFFu;
-      bool in_same_block = false;
+      uint16_t entry_index = cblk.slot;
       if (crh.parent_run != 0xFFu) {
         if (crh.parent_run < cblk.retired_count ||
             crh.parent_run >= cblk.run_count)
           return false;
         pblk = &cblk;
         prun_idx = crh.parent_run;
-        pnode_idx = crh.parent_node;
-        in_same_block = true;
+        entry_index = crun_idx;
       } else {
         if (!forest.resolve_block_parent(cblk, pblk))
           return false;
         prun_idx = cblk.parent_run;
-        pnode_idx = cblk.parent_node;
       }
       if (!pblk->is_scan() || prun_idx < pblk->retired_count ||
           prun_idx >= pblk->run_count)
         return false;
       const auto &prh = forest.run_header(*pblk, prun_idx);
-      if (prh.is_dead() || pnode_idx >= prh.node_count ||
-          forest.run_start_q8(*pblk, prh) >= frame_end_q8)
+      if (prh.is_dead() || forest.run_start_q8(*pblk, prh) >= frame_end_q8)
         return false;
 
       const auto parent = forest.scan_run(*pblk, prun_idx);
       const auto &pgrp = parent.group;
       const auto *jents = parent.joined;
       bool found = false;
-      for (uint8_t j = 0u; j < pgrp.joined_cap; ++j) {
-        if (jents[j].is_empty())
+      for (uint8_t j = 0u; j < pgrp.joined_cap && !found; ++j) {
+        if (jents[j].is_empty() || jents[j].index() != entry_index)
           continue;
-        if (in_same_block && !jents[j].is_block_slot() &&
-            jents[j].index() == crun_idx) {
-          found = true;
-          break;
-        }
-        if (!in_same_block && jents[j].is_block_slot() &&
-            jents[j].index() == cblk.slot) {
-          found = true;
-          break;
-        }
+        const JoinedRun child = resolve_joined(*pblk, prun_idx, jents[j]);
+        found = child.block == &cblk && child.run == crun_idx;
       }
       if (!found)
         return false;
@@ -860,50 +888,11 @@ struct BranchForest {
         uint8_t joined_added = 0u;
         if (grp.joined_cap > 0u) {
           const auto *jents = run.joined;
-          const uint16_t this_slot_gen = forest.handle(b->slot).generation;
           for (uint8_t j = 0u; j < grp.joined_cap; ++j) {
             if (jents[j].is_empty())
               continue;
-            const Animation::BranchBlockHeader *cblk = nullptr;
-            uint8_t crun_idx = 0u;
-            bool stale = false;
-            if (!jents[j].is_block_slot()) {
-              crun_idx = static_cast<uint8_t>(jents[j].index());
-              if (crun_idx < b->retired_count || crun_idx >= b->run_count) {
-                stale = true;
-              } else {
-                const auto &crh = forest.run_header(*b, crun_idx);
-                if (crh.is_dead() || crh.is_continuation() ||
-                    crh.parent_run != r || crh.parent_node >= rh.node_count)
-                  stale = true;
-                else
-                  cblk = b;
-              }
-            } else {
-              const uint16_t cslot = jents[j].index();
-              if (cslot >= static_cast<uint16_t>(ForestT::BLOCK_CAPACITY) ||
-                  forest.handle(cslot).state == 0u) {
-                stale = true;
-              } else {
-                const uint8_t cgen = forest.handle(cslot).generation;
-                const auto *cand = forest.block_by_slot(cslot, cgen);
-                if (cand && cand->is_scan() && cand->parent_slot == b->slot &&
-                    cand->parent_gen == this_slot_gen &&
-                    cand->parent_run == r &&
-                    cand->parent_node < rh.node_count) {
-                  for (crun_idx = cand->retired_count;
-                       crun_idx < cand->run_count; ++crun_idx) {
-                    const auto &crh = forest.run_header(*cand, crun_idx);
-                    if (crh.parent_run == 0xFFu && !crh.is_dead() &&
-                        !crh.is_continuation()) {
-                      cblk = cand;
-                      break;
-                    }
-                  }
-                }
-              }
-            }
-            if (stale || !cblk) {
+            const auto [cblk, crun_idx] = resolve_joined(*b, r, jents[j]);
+            if (!cblk) {
               if (out_stats)
                 ++out_stats->stale_joins_skipped;
               continue;
