@@ -1916,7 +1916,7 @@ _MMIO_BASE = 0x40000000
 _MMIO_END = 0x40500000
 # Pixel is 3 x uint16_t (6 bytes); 288 x 144 x 6 = 248,832 B.
 _CANVAS_BYTES = 288 * 144 * 6
-_DEFAULT_MAX_INSNS_PER_CALL = 100_000_000
+_DEFAULT_CALL_TIMEOUT_S = 120.0
 DEFAULT_TRACE_FRAMES: tuple[int, ...] = (2, 16, 48)
 _BUILD_IDX_RE = re.compile(r"build idx=(\d+)\b")
 
@@ -2220,7 +2220,7 @@ class UnicornPhantasmTracer:
         )
         systick_hit = _find_symbol(self.symbols, exact=("systick_millis_count",))
         self._sym_systick_millis = systick_hit[1] if systick_hit is not None else None
-        self._max_insns_per_call = _DEFAULT_MAX_INSNS_PER_CALL
+        self._call_timeout_s = _DEFAULT_CALL_TIMEOUT_S
         self.roster_count = self._factories_size // 4 if self._factories_size >= 4 else len(self.playlist)
 
     def _read_u32(self, addr: int) -> int:
@@ -2321,7 +2321,10 @@ class UnicornPhantasmTracer:
         uc.reg_write(arm.UC_ARM_REG_R3, r3 & MASK32)
         uc.reg_write(arm.UC_ARM_REG_LR, (_UNICORN_STOP_ADDR | 1) & MASK32)
         try:
-            uc.emu_start(fn_addr | 1, _UNICORN_STOP_ADDR, count=self._max_insns_per_call)
+            # A nonzero `count` hooks every instruction; `timeout` is in microseconds.
+            uc.emu_start(
+                fn_addr | 1, _UNICORN_STOP_ADDR, timeout=round(self._call_timeout_s * 1_000_000)
+            )
         except Exception as exc:
             if self._fatal_error:
                 raise TraceCaptureError(self._fatal_error) from exc
@@ -2336,7 +2339,7 @@ class UnicornPhantasmTracer:
         end_pc = int(uc.reg_read(arm.UC_ARM_REG_PC)) & ~1
         if end_pc != _UNICORN_STOP_ADDR:
             raise TraceCaptureError(
-                f"Unicorn call exceeded instruction cap ({self._max_insns_per_call}) at pc=0x{end_pc:08x}"
+                f"Unicorn call exceeded its {self._call_timeout_s:g} s time limit at pc=0x{end_pc:08x}"
             )
         return int(uc.reg_read(arm.UC_ARM_REG_R0))
 

@@ -12,7 +12,7 @@ import struct
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -416,6 +416,46 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                           for _ in range(run.repeat) for byte in range(run.length)],
                          [addr + byte for addr, size in blocks for byte in range(size)])
         self.assertEqual(record.step_count, len(blocks))
+
+    def _call_tracer(self, uc, arm) -> at.UnicornPhantasmTracer:
+        tracer = object.__new__(at.UnicornPhantasmTracer)
+        tracer._uc, tracer._arm = uc, arm
+        tracer._fatal_error = tracer._sym_systick_millis = None
+        tracer._sim_us = 0
+        return tracer
+
+    def test_unicorn_call_is_limited_by_time_and_not_by_instruction_count(self) -> None:
+        for end_pc in (at._UNICORN_STOP_ADDR, 0x60010000):
+            with self.subTest(end_pc=hex(end_pc)):
+                uc = MagicMock()
+                uc.reg_read.return_value = end_pc
+                tracer = self._call_tracer(uc, MagicMock())
+                tracer._call_timeout_s = 2.5
+                if end_pc == at._UNICORN_STOP_ADDR:
+                    tracer._call(0x60010000)
+                else:
+                    with self.assertRaisesRegex(
+                            at.TraceCaptureError, "2.5 s time limit at pc=0x60010000"):
+                        tracer._call(0x60010000)
+                limits = uc.emu_start.call_args.kwargs
+                self.assertEqual(limits.get("timeout"), 2_500_000)
+                self.assertEqual(limits.get("count", 0), 0)
+
+    @unittest.skipUnless(at.unicorn_available(), "Unicorn is optional")
+    def test_unicorn_stops_a_runaway_call(self) -> None:
+        unicorn, arm = at._import_unicorn()
+        base = 0x60010000
+        uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_THUMB)
+        uc.mem_map(base, 0x1000)
+        uc.mem_map(at._ITCM_BASE, at._ITCM_SIZE)
+        uc.mem_map(at._SCS_BASE, at._SCS_SIZE)
+        uc.mem_write(base, _pack_thumb16(0xE7FE, 0x4770))  # b .; bx lr
+        tracer = self._call_tracer(uc, arm)
+        tracer._call_timeout_s = 0.05
+        with self.assertRaisesRegex(at.TraceCaptureError, "0.05 s time limit at pc=0x60010000"):
+            tracer._call(base)
+        tracer._call_timeout_s = 60.0
+        self.assertEqual(tracer._call(base + 2, r0=7), 7)
 
     def test_unicorn_requires_external_branch_and_instruction_counts(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)
