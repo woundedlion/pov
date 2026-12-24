@@ -127,8 +127,6 @@ def run_drc(pcb_path):
     cli = resolve_kicad_cli()
     if not cli:
         return no_drc(DRC_MISSING)
-    # Unique report per call + returncode check: a shared fixed path lets a
-    # kicad-cli early-exit leave a stale neighbor's report to be misattributed.
     fd, rpt = tempfile.mkstemp(suffix=".json", prefix="cand_drc_")
     os.close(fd)
     try:
@@ -221,8 +219,6 @@ def _analyze_routing(path, root, revision):
     except fab_gates.ViaGeometryError as error:
         via_error = str(error)
 
-    # Every SI figure is keyed on the critical net NAMES; a board that carries
-    # none of them would score a perfect 10.
     if not any(n in netlen or n in netvias for n in CRIT):
         raise ValueError(
             f"no critical net ({', '.join(CRIT)}) resolved by name in {path}; "

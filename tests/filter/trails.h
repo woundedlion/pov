@@ -270,8 +270,6 @@ inline void test_world_trails_midbuffer_expiry_reclaims_slot() {
 
 /**
  * @brief Verifies the Screen::Trails store / emit / decay lifecycle.
- * @details Screen::Trails stores float DecayPixels with no int16 quantization
- *          (that path is World::Trails-specific).
  */
 inline void test_screen_trails_store_emit_decay() {
   constexpr int W = 32, MAXP = 16;

@@ -1980,7 +1980,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │           ├── kicad_common.py             KiCad discovery and shared geometry helpers
 │           ├── kicad_environment.py        Production generation prerequisites for CLI setup and tests
 │           ├── parts_rev13.py              Differential-sync component properties
-│           ├── pcb.py                      PCB generation orchestration and compatibility exports
+│           ├── pcb.py                      PCB generation orchestration
 │           ├── pcb_emit.py                 Deterministic board serialization
 │           ├── pcb_model.py                Board generation data and shared stackup constants
 │           ├── pcb_pack.py                 Pure placement packing and board reservation geometry

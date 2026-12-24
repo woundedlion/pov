@@ -173,8 +173,8 @@ inline void case_timeline_pinned_after_cancelled_perpetual() {
 
 /**
  * @brief Death case: dropping a pinned add on a full timeline must trap.
- * @details The capacity guard returns nullptr, which an
- *          add_get(Pin::PINNED) caller would retain across frames.
+ * @details A full timeline returns nullptr for an unpinned add and traps a
+ *          pinned one.
  */
 inline void case_timeline_pinned_add_on_full_timeline() {
   Timeline tl;

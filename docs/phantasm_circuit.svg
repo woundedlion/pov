@@ -606,7 +606,7 @@
 <rect x="40" y="980" width="1740" height="266" fill="#f7f9fc" stroke="#ccd" stroke-width="1.5" rx="10"/>
 <text x="60" y="1008" font-size="14" text-anchor="start" fill="#2b3a55" font-weight="bold" font-family="Segoe UI, Arial, sans-serif" font-style="normal">NETS</text>
 <line x1="60" y1="1028" x2="100" y2="1028" stroke="#d11" stroke-width="4"/>
-<text x="110" y="1032" font-size="11.5" text-anchor="start" fill="#223" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">+5 V — HEAVY run: PSU → slip ring → busbar → each strip 5V (injection);  LIGHT tap → each card VIN</text>
+<text x="110" y="1032" font-size="11.5" text-anchor="start" fill="#223" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">+5 V — HEAVY run: PSU → slip ring → busbar → each strip 5V (injection);  LIGHT tap → each card J1 → F1/Q_REV/FB → VIN + U1 Vcc</text>
 <line x1="60" y1="1058" x2="100" y2="1058" stroke="#111" stroke-width="4"/>
 <text x="110" y="1062" font-size="11.5" text-anchor="start" fill="#223" font-weight="normal" font-family="Segoe UI, Arial, sans-serif" font-style="normal">GND — heavy LED return + quiet logic ground; card SIG_GND ties strip GND at the strip (load-end star)</text>
 <line x1="60" y1="1088" x2="100" y2="1088" stroke="#0a8a3a" stroke-width="4"/>

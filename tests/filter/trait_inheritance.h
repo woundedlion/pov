@@ -184,8 +184,6 @@ inline void test_segment_margin_sums() {
 /** @brief Pipeline folds preserve the stages’ ordering contracts. */
 inline void test_ordering_trait_folds() {
   constexpr int W = 32, H = 16;
-  // Ordering traits: a misspelled override silently inherits the FilterTraits
-  // default, so pin both the stage value and the pipeline fold.
   HS_EXPECT_TRUE((Filter::Screen::AntiAlias<W, H>::emits_pixel_centers));
   HS_EXPECT_TRUE((Filter::Screen::Blur<W, H>::emits_pixel_centers));
   HS_EXPECT_FALSE((Filter::Pixel::ChromaticShift<W>::emits_pixel_centers));

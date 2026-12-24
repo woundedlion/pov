@@ -81,7 +81,7 @@ enum class BranchColorMode : uint8_t {
   DEPTH,   ///< Palette lookup by normalized hierarchy depth.
   AGE,     ///< Palette lookup by normalized age.
   NOISE,   ///< Palette lookup by local noise value.
-  LINEAGE, ///< Palette depth blended with root lineage hue.
+  LINEAGE, ///< Palette lookup by root hue, advanced per generation and wrapped.
 };
 
 /** @brief Workbench palette identifier. */
@@ -1229,7 +1229,7 @@ HS_FLASH_MEMBER inline void adaptive_subdivision_info(BranchMidpointMode mode,
   out_max = levels;
 }
 
-/// Scratch layout used during one single-call plan build inside 16 KB.
+/// Scratch layout for one plan build.
 struct PlanBuildScratch {
   static constexpr size_t MAX_NODES = 960u; ///< Node scratch capacity.
   static constexpr size_t MAX_RUNS = 255u;  ///< Run scratch capacity.
@@ -1279,7 +1279,7 @@ struct PlanBuildScratch {
 };
 
 static_assert(sizeof(PlanBuildScratch) <= DEFAULT_SCRATCH_A_SIZE,
-              "PlanBuildScratch must fit inside 16 KB scratch arena A");
+              "PlanBuildScratch must fit inside the default scratch arena A");
 
 /// Iterative span/fork task frame kept in scratch_arena_b instead of recursion.
 struct MidpointTask {

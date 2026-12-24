@@ -98,9 +98,8 @@ void check_cubic(const SDF::Lattice::PreparedShading &prepared,
 
 /**
  * @brief Verifies the cubic crossing compositor matches Events tracing.
- * @details The generic path runs for every case; each specialization runs on
- * the domain/shell pairs where `HyperLattice` dispatches to the matching
- * `HyperLatticeDetail::Renderer` instantiation.
+ * @details The generic path runs for every case; the `<true, 2>`, `<true, 0>`
+ * and `<false, 2>` specializations run on their own domain and shell counts.
  */
 inline void test_cubic_compositor_matches_event_shading() {
   DepthPaletteFixture fixture;

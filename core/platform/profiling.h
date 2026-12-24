@@ -44,8 +44,9 @@ inline ScanMetrics g_scan_metrics;
  * @brief Per-probe cycle buckets splitting one Face::distance probe into its
  *        stages, plus the event counts each bucket divides by.
  * @details Raw cycle-counter deltas, one read per stage boundary; `tick` sums
- * a back-to-back read pair per probe to measure the read cost. Report ratios,
- * not absolute times.
+ * a back-to-back read pair per probe to measure the read cost. A true-edge
+ * bucket (convex, sector, exact) includes the class-LUT fetch that refused the
+ * probe. Report ratios, not absolute times.
  */
 struct ProbeBreakdown {
   uint32_t point = 0;       /**< Cycles: probe entry through the radial cull. */

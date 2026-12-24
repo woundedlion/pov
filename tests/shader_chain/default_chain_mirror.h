@@ -182,7 +182,8 @@ void expect_parity(In::ChainProgram &program, const In::FrameContext &ctx) {
       program, ctx, mirror_from(program, ctx));
 }
 
-/** Compiles the default chain and steps it @p frames times. */
+/** Compiles the default chain and steps it @p frames times. MAXIMUMS caps the
+ * palette mapping gap at 1. */
 inline bool arm_default_chain(In::ChainProgram &program, int frames,
                               ValueSet set) {
   if (!arm_chain<In::Op::RotateChainParams, In::Op::ProjectChainParams,

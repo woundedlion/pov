@@ -640,8 +640,6 @@ using GroupedPipeline = Pullback::Pipeline<
 
 /** @brief Placement wrappers preserve semantic stages and output. */
 inline void test_pullback_placement_transparency() {
-  // Placement wrappers are invisible to the semantic leaf view: identical
-  // leaves, validation and output; only the execution-node view differs.
   static_assert(TestPipeline::STAGE_COUNT == 6);
   static_assert(GroupedPipeline::STAGE_COUNT == 6);
   static_assert(std::is_same_v<GroupedPipeline::StageAt<1>, CrossingStage>);
@@ -2110,8 +2108,6 @@ struct SkyGradientStage
 
 /** @brief A direct sphere-to-color stage can cross intermediate ranks. */
 inline void test_pullback_rank_skip_crossing() {
-  // A SPHERE -> COLOR crossing is admitted by the rules alone: a one-stage
-  // chain over a consumer-authored descriptor validates and runs.
   using SkyPipeline = Pullback::Pipeline<TestBinding, SkyGradientStage>;
   static_assert(SkyPipeline::STAGE_COUNT == 1);
   static_assert(SkyPipeline::Validation::MONOTONE);

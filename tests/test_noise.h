@@ -7,7 +7,7 @@
  *
  * Capture: cmake --build --preset tests --target noise_golden_gen, then run
  * build/tests/tests/noise_golden_gen to print candidate grid arrays. Goldens
- * are from vendored FastNoiseLite 1.1.1 plus the patches in
+ * are from vendored FastNoiseLite 1.1.1 plus the patches recorded in
  * core/vendor/FastNoiseLite_config.h, under cmake/toolchain-native-clang.cmake.
  */
 #pragma once

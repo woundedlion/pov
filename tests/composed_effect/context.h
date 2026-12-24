@@ -404,7 +404,7 @@ inline void visit_untabled_members(Visit &&visit, const Family &family,
   }
 }
 
-/** @brief Compares nonnumeric fields and bitwise-compares floating values.
+/** @brief Compares one member: a float by bit pattern, a recipe by value.
  * @tparam Value Member type.
  * @param actual Observed member.
  * @param expected Reference member. */
@@ -454,7 +454,8 @@ inline void verify_family_equal(const Family &actual, const Family &expected) {
       actual, expected);
 }
 
-/** @brief Bitwise-compares a whole parameter set, family by family.
+/** @brief Compares a whole parameter set, family by family.
+ * @details Tabled floats compare by bit pattern, modulation recipes by value.
  * @tparam Params Composed parameter block type.
  * @param actual Observed composed parameter set.
  * @param expected Reference composed parameter set.

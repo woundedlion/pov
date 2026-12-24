@@ -29,7 +29,8 @@ constexpr int PARITY_W = 288;
 constexpr int PARITY_H = 144;
 /** @brief Default frame count for each parity scenario. */
 constexpr int PARITY_FRAMES = 48;
-/** @brief Trail parity run length past the default particle lifetime. */
+/** @brief Frame count for the trail effects; outlasts MindSplatter's particle
+ * lifetime. */
 constexpr int TRAIL_PARITY_FRAMES = 192;
 
 /** @brief Largest relative energy gap between temporal and frame-end runs. */

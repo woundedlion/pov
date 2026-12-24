@@ -134,9 +134,7 @@ inline void test_pipeline_get_returns_correct_filter() {
   // get<T>() on an absent stage is a hard compile error, not SFINAE-detectable.
   using Absent = Filter::Pixel::Feedback<W, H>;
 
-  // A duplicated stage type makes get<T>() ambiguous; stage_count is what the
-  // guard in get<T>() reads. The ambiguous case is a hard compile error, so
-  // only the count itself can be asserted here.
+  // A duplicated stage type makes get<T>() ambiguous.
   static_assert(Pipeline<W, H, AA, Blur, CS>::stage_count<Blur> == 1);
   static_assert(Pipeline<W, H, AA, Blur, CS>::stage_count<Absent> == 0);
   static_assert(Pipeline<W, H, Blur, Blur, CS>::stage_count<Blur> == 2);

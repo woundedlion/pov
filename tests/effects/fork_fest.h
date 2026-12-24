@@ -192,7 +192,7 @@ inline void test_fork_fest_capacities_zero_drops() {
     HS_EXPECT_EQ(load_stats.dropped_events, 0u);
   }
 
-  // Structural switch to a burst preset must keep respawning bursts cleanly.
+  // Structural switch to a burst configuration must keep respawning bursts cleanly.
   sim->regrow(DeviceForkFest::STORM_PARAMS);
   for (int f = 0; f < 4; ++f)
     sim->advance(1.0f);

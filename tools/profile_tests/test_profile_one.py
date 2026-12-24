@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Host tests for profile_standalone_legacy.sh verification, sweep rosters, and tree locks."""
+"""Host tests for the profiling shell scripts: profile_one.sh, profile_standalone_legacy.sh,
+profile_sweep.sh and upload_one.sh."""
 
 import hashlib
 import os

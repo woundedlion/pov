@@ -278,7 +278,8 @@ private:
   /** @brief A timed trail vertex's source motion and shading inputs. */
   struct TrailVertex {
     math::Vector origin; /**< Pre-warp position at the frame end. */
-    math::Vector back;   /**< Unit direction the head turned back along. */
+    math::Vector back;   /**< Unit tangent of the head's last step, pointing
+                            forward; zero at rest. */
     float turn;          /**< Head turn over the frame, radians; 0 at rest. */
     float progress; /**< Trail progress, 0 at the tail and 1 at the head. */
     float fade;     /**< Life times the event-horizon falloff. */

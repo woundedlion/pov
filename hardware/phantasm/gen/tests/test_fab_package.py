@@ -235,9 +235,10 @@ def fixture_export(stage, args, revision="1.1", gerbers=ZipMembershipTests.EXPOR
 
 
 def patch_fab_run(stack, out, export, **overrides):
-    """Stub every `fab.main` gate, export through `export`, and write into `out`.
+    """Stub the `FAB_GATES` gates, export through `export`, and write into `out`.
 
-    `overrides` replace individual gate return values.
+    `overrides` replace individual gate return values. The netlist revision,
+    assembly-exclusion and rev 1.2 buffer checks stay live.
     """
     unknown = set(overrides) - set(FAB_GATES)
     assert not unknown, f"not a stubbed gate: {sorted(unknown)}"

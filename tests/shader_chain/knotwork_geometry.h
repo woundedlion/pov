@@ -3056,10 +3056,10 @@ inline float knotwork_opacity(const Pattern::SphereKnotwork::Sample &layers) {
 }
 
 /**
- * @brief Finds the largest discontinuity along a great-circle arc.
- * @tparam Sample Callable returning a value for an arc position in radians.
+ * @brief Finds the largest discontinuity over a coordinate in [0, 1].
+ * @tparam Sample Callable returning a value for a coordinate.
  * @param sample Value sampler.
- * @param steps Samples per radian.
+ * @param steps Sample count over the range.
  * @return Largest step left after bisecting to the coordinate resolution.
  */
 template <typename Sample>
@@ -3090,7 +3090,8 @@ inline float greatest_arc_jump(Sample &&sample, int steps) {
   return greatest;
 }
 
-/** @brief Crossings inside a face change opacity continuously. */
+/** @brief Preset opacity is continuous along great-circle arcs, including across
+ * face edges. */
 inline void test_shader_chain_knotwork_preset_interiors() {
   using namespace Pattern;
   using Effect = ::Knotwork<96, 20>;

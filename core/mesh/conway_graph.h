@@ -175,7 +175,8 @@ inline constexpr float TWIST_JITTERBUG_OCTA = -math::PI_F / 3.0f;
 /**
  * @brief One bidirectional graph edge: a single operator sweep on one seed.
  * @details Nodes and seed_solid are simple-registry indices. `settle` means
- * the to_node end uses the simple-registry canonical form.
+ * the to_node end is the operator output relaxed for up to
+ * SETTLE_RELAX_ITERATIONS passes.
  * `bridge` marks a symmetry-family crossing.
  */
 struct EdgeSpec {
@@ -188,7 +189,7 @@ struct EdgeSpec {
   float t_to;   /**< Parameter at to_node. */
   float twist_from; /**< Snub twist at from_node (snub legs only). */
   float twist_to;   /**< Snub twist at to_node (snub legs only). */
-  bool settle;      /**< to_node end uses the simple-registry canonical form. */
+  bool settle;      /**< Relaxes the operator output at the to_node end. */
   Reseed reseed;    /**< Reseed primitive tabled for this row. */
   bool bridge;      /**< Crosses symmetry families. */
 };

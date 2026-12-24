@@ -738,7 +738,8 @@ def cmd_probe(windows):
     measured counter-read cost (read = tick / probes; each stage carries
     one read), and its share of the per-probe total. Ratios are meaningful;
     absolute times are not. Project excludes radial culls; pack counts the
-    lut, convex, sector and exact paths that reach it.
+    lut, convex, sector and exact paths that reach it. A convex, sector or exact
+    probe includes the class-LUT fetch that refused it.
     """
     have = [w for w in windows if w.probe and "n_probe" in w.probe
             and "point" in w.probe]

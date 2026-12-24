@@ -370,8 +370,6 @@ class ManifestValidation(unittest.TestCase):
                 contextlib.redirect_stderr(stderr),
             ):
                 code = capture.main()
-            # rc 1, not argparse's rc 2, and no usage dump over the diagnostic:
-            # the manifest is wrong, the command line is not.
             self.assertEqual(code, 1)
             self.assertIn("FRAMEBUFFER/MAXIMUM", stderr.getvalue())
             self.assertNotIn("usage:", stderr.getvalue())

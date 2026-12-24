@@ -1168,8 +1168,8 @@ inline void check_preset_bank(const JsonValue &document,
  * @tparam E Composed effect class template.
  * @param name Effect name, for the failure context.
  * @details Every preset in the effect's shader document is rebuilt into a
- * Params through the engine's field tables and compared bit-exactly both
- * ways.
+ * Params through the engine's field tables, starting from NaN in the addressed
+ * fields, and compared with the compiled preset.
  */
 template <template <int, int> class E>
 inline void check_document_values(const char *name) {

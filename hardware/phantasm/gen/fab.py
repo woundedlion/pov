@@ -509,8 +509,7 @@ KNOWN_PARITY_WARNING_COUNTS = {
     for ref in ("R_D1", "R2", "R_D2", "U1", "R_PD", "U_MCU", "C_DEC2",
                 "D_BUS", "R_S", "J4", "R1")
 }
-# JLCPCB part assignments (LCSC #) keyed by reference. R_D1/R_D2 use an 0805
-# 33R (C17634) to match their 0805 land pattern.
+# JLCPCB part assignments (LCSC #) keyed by reference.
 LCSC_BY_REF = {
     "C_DEC1": "C14663", "C_DEC2": "C14663",
     "C_LF": "C12891", "C_SYNC": "C1603",

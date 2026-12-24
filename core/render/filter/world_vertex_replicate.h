@@ -32,8 +32,9 @@ public:
   static constexpr bool rigid_world_transform = true; ///< Preserves geodesics.
   /**
    * @brief Builds from a vertex array, precomputing rotations vertices[0] → each.
-   * @tparam VertexArray Indexable container of N unit vectors.
-   * @param vertices Vertex positions; rotations map vertices[0] onto each vertex.
+   * @tparam VertexArray Sized, indexable container of at least N unit vectors.
+   * @param vertices Vertex positions; rotations map vertices[0] onto each
+   * vertex. The first N are used; traps when shorter or not unit length.
    */
   template <typename VertexArray> VertexReplicate(const VertexArray &vertices) {
     set_vertices(vertices);
@@ -41,8 +42,9 @@ public:
 
   /**
    * @brief Rebuilds the rotations from a new vertex array.
-   * @tparam VertexArray Indexable container of N unit vectors.
-   * @param vertices Vertex positions; rotations map vertices[0] onto each vertex.
+   * @tparam VertexArray Sized, indexable container of at least N unit vectors.
+   * @param vertices Vertex positions; rotations map vertices[0] onto each
+   * vertex. The first N are used; traps when shorter or not unit length.
    */
   template <typename VertexArray>
   void set_vertices(const VertexArray &vertices) {

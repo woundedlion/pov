@@ -32,8 +32,7 @@ inline constexpr uint64_t HS_PHANTASM_EFFECT_SEEDS[] = {
 #include "targets/Phantasm/phantasm_playlist_rows.h"
 };
 
-/** @brief Roster names the playlist excludes. Dynamo, MobiusRings and
- *  Thrusters are low-resolution only; other exclusions are product curation. */
+/** @brief Roster names the playlist excludes. */
 inline constexpr const char *const HS_PHANTASM_EXCLUDED_NAMES[] = {
 #define HS_PHANTASM_EXCLUDED_ROW(name) #name,
 #include "targets/Phantasm/phantasm_playlist_rows.h"
