@@ -45,6 +45,11 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(report["targets"], {"a": {"Test": [2, 3]}})
         self.assertEqual(report["observed_us"], {"a": {"Test": {"2": 52, "3": 51}}})
         self.assertEqual(report["missing"], {"Test": [2]})
+        sweeps = [("a", {"Test": _slot({2: 40, 3: 51})}), ("a", {"Test": _slot({2: 60, 3: 55})})]
+        for order in (sweeps, sweeps[::-1]):
+            report = expand.plan([self.row], order, {})
+            self.assertEqual(report["targets"], {"a": {"Test": [2, 3]}})
+            self.assertEqual(report["observed_us"], {"a": {"Test": {"2": 60, "3": 55}}})
 
     def test_rejects_bad_anchors_frames_and_segments(self):
         for queue in ({"Test": [1]}, {"Test": [5]}, {"Unknown": [2]}):

@@ -122,9 +122,11 @@ def plan(rows, sweeps, queue, band_us=0):
             merged = targets.setdefault(image, {})
             merged[effect] = sorted({*merged.get(effect, ()), *wanted})
             slowest = observed.setdefault(image, {}).setdefault(effect, {})
-            for f in wanted:
-                slowest[str(f)] = max(times[f], slowest.get(str(f), times[f]))
+            for f, us in times.items():
+                slowest[f] = max(us, slowest.get(f, us))
             frames.update(wanted)
+        for image, merged in targets.items():
+            observed[image][effect] = {str(f): observed[image][effect][f] for f in merged[effect]}
         require(all(type(f) is int and f >= 2 and str(f) in row["live_frames"] for f in frames),
                 f"{effect}: missing original live timing")
         todo = sorted(frames.difference(row["certified_frames"]))
