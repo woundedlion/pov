@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from array import array
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 import copy
 from dataclasses import dataclass, field, replace
@@ -30,10 +30,13 @@ import layout_frontier
 import layout_calibration
 import layout_index
 import layout_native
+import layout_polish
+import layout_population
 from layout_population import VARIANTS as SEARCH_VARIANTS
 import layout_replay
 import layout_model as lm
 import layout_records as lr
+from layout_telemetry import CandidateLog
 from teensy_memory import region_for_address
 
 ZONE_NAMES = ("hot", "warm", "cold")
@@ -2744,6 +2747,1819 @@ def _shortlist_trial(
     )
 
 
+@dataclass(frozen=True)
+class _SearchOptions:
+    """Caller-selected strategy, limits and acceptance thresholds of one search."""
+
+    model: lr.ModelRecord
+    objective: str
+    min_gain_us: float
+    minimum_margin_us: float | None
+    shortlist_size: int
+    temperature_us: float
+    seeds: Sequence[int]
+    budgets: SearchBudgets
+    solver: str
+    variant: str
+    incumbent_recipe: Mapping[str, Any] | None
+    elite_recipes: Sequence[Mapping[str, Any]]
+    allow_gated: bool
+    workers: int
+    indexed_replay: bool
+    max_added_padding_bytes: int
+    flash_bytes: int
+    cpsat_time_limit_s: float
+    max_episodes_per_window: int
+
+    @property
+    def version(self) -> str:
+        return SOLVER_VERSION if self.solver == "local" else SCHEMA2_SOLVER_VERSION
+
+    @property
+    def uses_cpsat(self) -> bool:
+        return self.solver == "cpsat" and self.variant not in (
+            "seed", "lahc", "population", "population-exact",
+        )
+
+    @property
+    def is_population(self) -> bool:
+        return self.variant.startswith("population")
+
+    @property
+    def random_seed(self) -> int:
+        return self.seeds[0] if self.seeds else 1
+
+    def validated(self) -> _SearchOptions:
+        """Reject unusable options and tighten the margin to the calibrated one."""
+        if not math.isfinite(self.min_gain_us) or self.min_gain_us < 0:
+            raise ValueError("min_gain_us must be finite and non-negative")
+        if self.shortlist_size <= 0:
+            raise ValueError("shortlist_size must be positive")
+        if self.objective not in lm.OBJECTIVES:
+            raise ValueError(f"unsupported objective {self.objective!r}; expected one of {lm.OBJECTIVES}")
+        if self.workers < 1:
+            raise ValueError("workers must be positive")
+        if self.solver not in ("local", "cpsat", "local-trg"):
+            raise ValueError(f"unsupported solver {self.solver!r}")
+        if self.variant not in SEARCH_VARIANTS or (self.solver == "local" and self.variant != "legacy"):
+            raise ValueError("unsupported solver and search variant combination")
+        if self.elite_recipes and not self.is_population:
+            raise ValueError("elite recipes require population search")
+        margin = effective_margin(self.model, self.minimum_margin_us)
+        if self.model.calibrated and (self.model.calibration_report or {}).get("objective") != self.objective:
+            raise ValueError("calibration objective does not match search objective")
+        if (self.max_added_padding_bytes < 0 or self.max_episodes_per_window <= 0
+                or not math.isfinite(self.cpsat_time_limit_s) or self.cpsat_time_limit_s < 0):
+            raise ValueError("invalid global solver budget")
+        return replace(self, minimum_margin_us=margin)
+
+    def identity(self) -> dict[str, Any]:
+        """Return the options that a resumed search must share; budgets may grow."""
+        return {
+            **solver_identity(self.solver), "version": self.version, "solver": self.solver,
+            "variant": self.variant, "model": self.model, "objective": self.objective,
+            "minimum_margin_us": self.minimum_margin_us, "floor": self.min_gain_us,
+            "seeds": self.seeds if self.solver != "local" else None, "workers": self.workers,
+            "incumbent": self.incumbent_recipe, "elite_recipes": self.elite_recipes,
+            "gated": self.allow_gated, "indexed_replay": self.indexed_replay,
+            "flash_bytes": self.flash_bytes, "padding": self.max_added_padding_bytes,
+            "time": self.cpsat_time_limit_s, "episodes": self.max_episodes_per_window,
+        }
+
+
+@dataclass(frozen=True)
+class _RankingRules:
+    """Objective, quarantine and evidence demands shared by every ranking of one search."""
+
+    objective: str
+    quarantined: Collection[str]
+    minimum_margin_us: float | None
+    required_assumptions: tuple[str, ...]
+
+    def rank(self, layouts: Sequence[lm.CandidateLayout]) -> lm.RankingReport:
+        return lm.rank_candidates(
+            layouts, quarantined_workloads=self.quarantined, objective=self.objective,
+            minimum_margin_us=self.minimum_margin_us, required_assumptions=self.required_assumptions,
+        )
+
+
+@dataclass(frozen=True)
+class _SearchCorpus:
+    """Workloads split by whether an ordered trace can score them."""
+
+    modeled: Sequence[SearchWorkload]
+    unknown: Sequence[SearchWorkload]
+    compact_traces: Mapping[str, compact.CompactTraceMeta]
+    dependencies: LayoutDependencies
+
+    @cached_property
+    def by_id(self) -> dict[str, SearchWorkload]:
+        """Modeled workloads by ID."""
+        return {wl.workload_id: wl for wl in self.modeled}
+
+
+def _compact_workload_traces(
+    workloads: Sequence[SearchWorkload], trace_cache_dir: Path | None,
+) -> dict[str, compact.CompactTraceMeta]:
+    """Compact every trace supplied as a file instead of in memory."""
+    return {
+        wl.workload_id: compact.ensure_compact_trace(
+            wl.trace_path,
+            trace_cache_dir if trace_cache_dir is not None else wl.trace_path.parent / ".compact_traces",
+        )
+        for wl in workloads
+        if wl.trace is None and wl.trace_path is not None and wl.trace_path.is_file()
+    }
+
+
+def _split_by_evidence(
+    workloads: Sequence[SearchWorkload],
+    compact_traces: Mapping[str, compact.CompactTraceMeta],
+    quarantined: Collection[str],
+) -> tuple[list[SearchWorkload], list[SearchWorkload]]:
+    """Separate workloads with validated ordered windows from those needing direct measurement."""
+    modeled: list[SearchWorkload] = []
+    unknown: list[SearchWorkload] = []
+    for wl in workloads:
+        source = wl.trace or compact_traces.get(wl.workload_id)
+        ordered = source is not None and lm.classify_trace_evidence(
+            source.evidence_level,
+            trace_source=source.trace_source,
+            validated=lm.trace_device_validated(source),
+            prediction_falsified=(wl.workload_id in quarantined),
+        ) == "ordered"
+        (modeled if ordered and source.windows else unknown).append(wl)
+    return modeled, unknown
+
+
+def _measured_anchor(
+    ref_state: ReferenceState,
+    incumbent: IncumbentCheckResult | None,
+    incumbent_placement: lm.Placement | None,
+    manifest: Mapping[str, Any] | None,
+) -> tuple[ReferenceState, IncumbentCheckResult | None, lm.Placement]:
+    """Locate the measured image and pin the incumbent and its linked blocks to it."""
+    anchor = dict(ref_state.reference_placement)
+    if incumbent_placement is None and manifest and manifest.get("inputs"):
+        incumbent_placement = lm.placement_from_manifest(manifest)
+    plan = incumbent.resolved if incumbent else None
+    if incumbent_placement:
+        anchor.update(incumbent_placement)
+    elif plan:
+        anchor = plan.placement
+    if plan and incumbent_placement:
+        ref_state = _with_linked_blocks(ref_state, plan, incumbent_placement)
+        changed = frozenset(
+            sel for sel, span in anchor.items() if ref_state.reference_placement.get(sel) != span
+        )
+        incumbent = replace(incumbent, resolved=replace(
+            plan, placement=anchor, changed_selectors=changed,
+            moved_bytes=sum(anchor[sel][1] for sel in changed),
+            canonical_key=(0, plan.canonical_key),
+        ))
+    return ref_state, incumbent, anchor
+
+
+@dataclass(frozen=True)
+class _WorkloadReplay:
+    """One workload's refills under one plan, paired per window with the measured image."""
+
+    deltas: tuple[lm.FrameRefillDelta, ...]
+    refills: int
+    conflicts: frozenset[int]
+    line_crossings: int
+    jump_distance: int
+
+
+class _CandidateScorer:
+    """Replays plans over the corpus; owns the worker pool, the baseline and the replay caches."""
+
+    def __init__(
+        self,
+        ref_state: ReferenceState,
+        corpus: _SearchCorpus,
+        options: _SearchOptions,
+        rules: _RankingRules,
+        anchor_placement: lm.Placement,
+        *,
+        precomputed_floors: Mapping[str, Mapping[str, Any]] | None = None,
+        trace_cache_dir: Path | None = None,
+    ) -> None:
+        self.ref_state = ref_state
+        self.corpus = corpus
+        self.options = options
+        self.model = options.model
+        self.rules = rules
+        self.anchor_placement = anchor_placement
+        self.trace_cache_dir = trace_cache_dir
+        self.policy = self.model.active_policy
+        self.upper_cost = self.model.upper_refill_cost_us()
+        self.calibrated = self.model.calibrated
+        self.pool = (
+            ProcessPoolExecutor(max_workers=options.workers)
+            if corpus.compact_traces and options.workers > 1 else None
+        )
+        self.baseline = _prepare_search_baseline(
+            ref_state, corpus.modeled, corpus.compact_traces, anchor_placement,
+            active_policy=self.policy, upper_cost=self.upper_cost,
+            precomputed_floors=precomputed_floors, trace_cache_dir=trace_cache_dir,
+            worker_pool=self.pool,
+        )
+        self.reference: EvaluatedSearchCandidate | None = None
+        self.reference_predictions: dict[str, lm.WorkloadHeadroomPrediction] = {}
+        self._reference_assumptions: dict[str, Any] = {}
+        self._assumption_anchors: dict[str, dict] = defaultdict(dict)
+        self._refill_floors: dict[tuple, dict[int, int]] = {}
+
+    def close(self) -> None:
+        if self.pool is not None:
+            self.pool.shutdown(wait=True)
+
+    def run_jobs(self, worker: Callable[[Any], Any], jobs: Sequence[Any]) -> Iterable[Any]:
+        """Yield results in job order, across the pool when there is one."""
+        return self.pool.map(worker, jobs) if self.pool else map(worker, jobs)
+
+    def resolve(self, recipe: dict[str, Any]) -> ResolvedRecipe:
+        """Resolve a proposal under the stub grouping the incumbent was linked with."""
+        incumbent = self.options.incumbent_recipe
+        if incumbent and "stub_group_bytes" in incumbent:
+            recipe["stub_group_bytes"] = hl.stub_group_bytes(incumbent)
+        return resolve_recipe_against_reference(self.ref_state, recipe)
+
+    def score_reference(self, resolved: ResolvedRecipe) -> EvaluatedSearchCandidate:
+        """Score the probe layout, which untouched workloads of later plans reuse."""
+        self.reference = self.score("reference", resolved, self.reference_predictions)
+        return self.reference
+
+    def score(
+        self,
+        candidate_id: str,
+        resolved: ResolvedRecipe,
+        predictions: dict[str, lm.WorkloadHeadroomPrediction] | None = None,
+    ) -> EvaluatedSearchCandidate:
+        """Replay every touched workload, filling `predictions` with their primary estimates."""
+        predictions = {} if predictions is None else predictions
+        is_trial = candidate_id not in ("reference", "incumbent")
+        touched = [
+            wl for wl in self.corpus.modeled
+            if not is_trial or self.touches(resolved, wl.workload_id)
+        ]
+        compact_replays = self._replay_compact(resolved, touched) if is_trial else {}
+        replays = {}
+        for wl in touched:
+            wid = wl.workload_id
+            replays[wid] = (self._pair_with_anchor(wl, *compact_replays[wid][:4]) if wid in compact_replays
+                            else self._replay_states(candidate_id, resolved, wl))
+            predictions[wid] = lm.predict_workload_headroom(
+                replays[wid].deltas,
+                calibrated=self.calibrated and wl.calibrated is not False,
+                seq_cost_us=self.model.sequential_refill_cost_us,
+                nonseq_cost_us=self.model.nonsequential_refill_cost_us,
+                untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
+            )
+
+        evaluations: dict[str, lm.WorkloadEvaluation] = {}
+        refills: dict[str, int] = {}
+        conflicts: dict[str, frozenset[int]] = {}
+        for wl in self.corpus.modeled:
+            wid = wl.workload_id
+            if wid in replays:
+                evaluations[wid] = self._modeled_evaluation(resolved, wl, replays[wid], predictions[wid])
+                refills[wid] = replays[wid].refills
+                conflicts[wid] = replays[wid].conflicts
+            else:
+                evaluations[wid] = replace(
+                    self.reference.layout.workload_evaluations[wid], holds_under_alternatives=True,
+                )
+                refills[wid] = self.baseline.ref_total_refills[wid]
+                conflicts[wid] = self.reference.conflicting_sets_by_workload[wid]
+        alternates = {wid: result[4] for wid, result in compact_replays.items()}
+        self._check_assumptions(candidate_id, resolved, touched, predictions, alternates, evaluations)
+        unknown = self._unknown_evaluations(candidate_id, resolved)
+        evaluations.update(unknown)
+
+        layout = lm.CandidateLayout(
+            candidate_id=candidate_id,
+            workload_evaluations=evaluations,
+            moved_bytes=resolved.moved_bytes,
+            padding_bytes=resolved.padding_bytes,
+            locality_cost=int(sum(ev.line_crossings + ev.jump_distance for ev in evaluations.values())),
+            canonical_recipe_key=resolved.canonical_key,
+            moved_unknown_workloads=tuple(sorted(
+                wid for wid, ev in unknown.items() if ev.affected or ev.touches_shared_line
+            )),
+        )
+        return EvaluatedSearchCandidate(
+            candidate_id=candidate_id,
+            resolved=resolved,
+            layout=layout,
+            total_refills_by_workload=refills,
+            changed_interval_signature=_interval_signature(resolved.recipe),
+            conflicting_sets_by_workload=conflicts,
+        )
+
+    def touches(self, resolved: ResolvedRecipe, workload_id: str) -> bool:
+        """Whether the plan moves a section that the workload executes."""
+        return not resolved.changed_selectors.isdisjoint(self.baseline.trace_selectors_by_wl[workload_id])
+
+    def target_refills(self, target_id: str, plans: Sequence[ResolvedRecipe]) -> list[int]:
+        """Replay only one workload under each plan."""
+        totals = [self.baseline.ref_total_refills[target_id]] * len(plans)
+        touched = [i for i, plan in enumerate(plans) if self.touches(plan, target_id)]
+        if target_id in self.corpus.compact_traces:
+            jobs = [self._compact_job(target_id, plans[i], compute_locality=False) for i in touched]
+            dispatch = self.run_jobs if len(jobs) >= 2 else map
+            for i, (_, windows, *_) in zip(touched, dispatch(_score_compact_wl_worker, jobs), strict=True):
+                totals[i] = sum(refills for _, refills, _, _ in windows)
+        else:
+            for i in touched:
+                totals[i] = sum(st.refills for st in self._replay_trace(self.corpus.by_id[target_id], plans[i]))
+        return totals
+
+    def _compact_job(self, workload_id: str, resolved: ResolvedRecipe, *, compute_locality: bool) -> tuple:
+        """Build the arguments that `_score_compact_wl_worker` needs for one workload."""
+        meta = self.corpus.compact_traces[workload_id]
+        states = {w.frame: self.baseline.ref_frame_replays[workload_id, w.frame] for w in meta.windows}
+        changed = frozenset(resolved.changed_selectors & set(meta.selectors))
+        incoming = _physical_warmup(self.corpus.by_id[workload_id], resolved.placement, self.trace_cache_dir)
+        if any(st.warmup_lines != incoming for st in states.values()):
+            changed = frozenset(meta.selectors)
+            states = {f: replace(st, warmup_lines=incoming) for f, st in states.items()}
+        if len(changed) * 2 >= len(meta.selectors):
+            # A full replay only needs the policy and initial state. Avoid copying
+            # every reference miss through the process queue for every proposal.
+            states = {f: replace(st, refill_events_by_set=(), placement=None) for f, st in states.items()}
+        return (
+            workload_id,
+            str(meta.runs_bin_path),
+            tuple((w.frame, w.byte_offset, w.n_runs) for w in meta.windows),
+            meta.selectors,
+            states,
+            {sel: resolved.placement[sel] for sel in meta.selectors if sel in resolved.placement},
+            changed,
+            compute_locality,
+            compute_locality and self.model.policy_measured,
+            self.options.indexed_replay,
+        )
+
+    def _replay_compact(
+        self, resolved: ResolvedRecipe, touched: Sequence[SearchWorkload],
+    ) -> dict[str, tuple]:
+        """Replay the touched compact workloads together, longest first."""
+        jobs = [
+            self._compact_job(wl.workload_id, resolved, compute_locality=True)
+            for wl in touched if wl.workload_id in self.corpus.compact_traces
+        ]
+        if not jobs:
+            return {}
+        jobs.sort(key=lambda job: -sum(spec[2] for spec in job[2]))
+        return {wid: tuple(result) for wid, *result in self.run_jobs(_score_compact_wl_worker, jobs)}
+
+    def _replay_trace(self, wl: SearchWorkload, resolved: ResolvedRecipe) -> list[lm.TwoWayReplayState]:
+        """Replay an in-memory trace, reusing the reference while its incoming lines match."""
+        assert wl.trace is not None
+        incoming = _physical_warmup(wl, resolved.placement, self.trace_cache_dir)
+        states = []
+        for win in wl.trace.windows:
+            reference = self.baseline.ref_frame_replays[wl.workload_id, win.frame]
+            states.append(
+                lm.incremental_replay_two_way(
+                    reference, win.runs, resolved.placement, changed_selectors=resolved.changed_selectors,
+                ) if incoming == reference.warmup_lines else lm.full_replay_two_way(
+                    win.runs, resolved.placement, policy=self.policy, warmup_lines=incoming,
+                )
+            )
+        return states
+
+    def _replay_states(
+        self, candidate_id: str, resolved: ResolvedRecipe, wl: SearchWorkload,
+    ) -> _WorkloadReplay:
+        """Replay an in-memory trace, or reuse the baseline of the reference and measured images."""
+        wid = wl.workload_id
+        baseline = self.baseline
+        is_ref = candidate_id == "reference"
+        windows = (self.corpus.compact_traces.get(wid) or wl.trace).windows
+        if is_ref or wid in self.corpus.compact_traces:
+            replays = baseline.ref_frame_replays if is_ref else baseline.anchor_replays
+            states = [replays[wid, win.frame] for win in windows]
+            locality = (baseline.ref_locality if is_ref else baseline.anchor_locality)[wid]
+        else:
+            states = self._replay_trace(wl, resolved)
+            locality = _trace_locality(wl.trace, resolved.placement)
+        return self._pair_with_anchor(
+            wl,
+            [(win.frame, st.refills, st.sequential_refills, st.nonsequential_refills)
+             for win, st in zip(windows, states, strict=True)],
+            frozenset().union(*map(_conflicting_sets_from_replay, states)),
+            *locality,
+        )
+
+    def _pair_with_anchor(
+        self,
+        wl: SearchWorkload,
+        rows: Sequence[tuple[int, int, int, int]],
+        conflicts: frozenset[int],
+        line_crossings: int,
+        jump_distance: int,
+    ) -> _WorkloadReplay:
+        """Pair each window's (frame, refills, sequential, nonsequential) row with the measured image."""
+        windows = (self.corpus.compact_traces.get(wl.workload_id) or wl.trace).windows
+        deltas = []
+        for window, (frame, _, sequential, nonsequential) in zip(windows, rows, strict=True):
+            anchor = self.baseline.anchor_replays[wl.workload_id, frame]
+            deltas.append(lm.FrameRefillDelta(
+                frame=frame,
+                anchor_us=_workload_anchor_for_window(wl, window),
+                anchor_seq_refills=anchor.sequential_refills,
+                anchor_nonseq_refills=anchor.nonsequential_refills,
+                candidate_seq_refills=sequential,
+                candidate_nonseq_refills=nonsequential,
+            ))
+        return _WorkloadReplay(
+            tuple(deltas), sum(row[1] for row in rows), conflicts, line_crossings, jump_distance,
+        )
+
+    def _modeled_evaluation(
+        self,
+        resolved: ResolvedRecipe,
+        wl: SearchWorkload,
+        replay: _WorkloadReplay,
+        prediction: lm.WorkloadHeadroomPrediction,
+    ) -> lm.WorkloadEvaluation:
+        """Describe a replayed workload before the alternative assumptions are checked."""
+        dependencies = self.corpus.dependencies
+        changed = resolved.changed_selectors
+        source = self.corpus.compact_traces.get(wl.workload_id) or wl.trace
+        prediction = prediction.targeted_frames()
+        used = {s for s, users in dependencies.section_workloads.items() if wl.workload_id in users}
+        return lm.WorkloadEvaluation(
+            evidence_level="ordered",
+            validated=True,
+            predicted_peak_u_us=prediction.predicted_peak_u_us,
+            anchor_peak_us=prediction.anchor_peak_us,
+            allowances_us=wl.allowances_us,
+            control_peaks_us=wl.control_peaks_us,
+            trace_source=source.trace_source,
+            prediction_falsified=False,
+            provisional=prediction.provisional,
+            affected=bool(changed & dependencies.unowned_selectors) or bool(changed & used),
+            touches_shared_line=any(
+                neighbor in used
+                for sel in changed for neighbor in dependencies.shared_line_neighbors.get(sel, ())
+            ),
+            holds_under_alternatives=True,
+            untraced_frames_unverified=prediction.untraced_frames_unverified,
+            line_crossings=replay.line_crossings,
+            jump_distance=replay.jump_distance,
+            unknowns=source.unknowns,
+            window_deltas=replay.deltas,
+            frame_predictions_us=prediction.frame_predictions_us,
+        )
+
+    def _check_assumptions(
+        self,
+        candidate_id: str,
+        resolved: ResolvedRecipe,
+        touched: Sequence[SearchWorkload],
+        predictions: Mapping[str, lm.WorkloadHeadroomPrediction],
+        alternates: Mapping[str, dict],
+        evaluations: dict[str, lm.WorkloadEvaluation],
+    ) -> None:
+        """Record the peaks under every protected assumption and flag plans that fail one.
+
+        A plan that already exceeds a control allowance is left unchecked.
+        """
+        objective = self.rules.objective
+        is_ref = candidate_id == "reference"
+        if not self.corpus.modeled or not (is_ref or all(
+            not lm._check_control_allowances(wid, ev, ev.anchor_peak_us, objective)
+            for wid, ev in evaluations.items()
+        )):
+            return
+        jobs = [
+            (wl, self.corpus.compact_traces.get(wl.workload_id), self.anchor_placement,
+             resolved.placement, self.model, predictions[wl.workload_id],
+             self._assumption_anchors[wl.workload_id], alternates.get(wl.workload_id, {}),
+             self.trace_cache_dir)
+            for wl in touched
+        ]
+        by_workload = dict(self._reference_assumptions)
+        for wl, (predicted, cached) in zip(touched, self.run_jobs(_assumption_worker, jobs), strict=True):
+            self._assumption_anchors[wl.workload_id] = cached
+            by_workload[wl.workload_id] = predicted
+        if is_ref:
+            self._reference_assumptions = by_workload
+        by_assumption = defaultdict(dict)
+        for wid, alternatives in by_workload.items():
+            for key, value in alternatives.items():
+                by_assumption[key][wid] = value
+            evaluations[wid] = replace(evaluations[wid], assumption_peaks_us={
+                f"{policy}/{state}": prediction.predicted_peak_u_us
+                for (policy, state), prediction in alternatives.items()
+            })
+        if not lm.check_assumption_predictions(by_assumption, self.corpus.by_id, objective=objective).holds:
+            for wid, ev in evaluations.items():
+                evaluations[wid] = replace(ev, holds_under_alternatives=False)
+
+    def _unknown_evaluations(
+        self, candidate_id: str, resolved: ResolvedRecipe,
+    ) -> dict[str, lm.WorkloadEvaluation]:
+        """Mark the unmodeled workloads whose sections or flash lines the plan disturbs."""
+        dependencies = self.corpus.dependencies
+        changed = resolved.changed_selectors
+        is_ref = candidate_id == "reference"
+        changed_lines = _flash_lines(self.ref_state.reference_placement, changed)
+        changed_lines |= _flash_lines(resolved.placement, changed)
+        evaluations = {}
+        for wl in self.corpus.unknown:
+            used = {
+                s for s, users in dependencies.section_workloads.items()
+                if wl.workload_id in users or wl.effect in users
+            }
+            affected = not is_ref and bool(changed & dependencies.unowned_selectors or changed & used)
+            shared = not is_ref and bool(_flash_lines(resolved.placement, used - changed) & changed_lines)
+            source = wl.trace or self.corpus.compact_traces.get(wl.workload_id)
+            evaluations[wl.workload_id] = lm.WorkloadEvaluation(
+                evidence_level="missing", validated=False, affected=affected, touches_shared_line=shared,
+            ) if source is None else lm.WorkloadEvaluation(
+                evidence_level=source.evidence_level,
+                validated=lm.trace_device_validated(source) and bool(source.windows),
+                trace_source=source.trace_source,
+                prediction_falsified=(wl.workload_id in self.rules.quarantined),
+                affected=affected,
+                touches_shared_line=shared,
+                unknowns=source.unknowns,
+            )
+        return evaluations
+
+    def exact_layout(self, scored: EvaluatedSearchCandidate) -> lm.CandidateLayout:
+        """Attach each window's refills above the optimum of the candidate's own placement."""
+        placement = scored.resolved.placement
+        keys = {}
+        jobs = []
+        missing = []
+        for wid, wl in self.corpus.by_id.items():
+            subset = placement if wl.warmup_runs or wl.warmup_path else {
+                sel: placement[sel] for sel in self.baseline.trace_selectors_by_wl[wid] if sel in placement
+            }
+            keys[wid] = key = wid, tuple(sorted(subset.items()))
+            if key not in self._refill_floors:
+                jobs.append((wl, self.corpus.compact_traces.get(wid), subset, self.trace_cache_dir))
+                missing.append(key)
+        self._refill_floors.update(zip(missing, self.run_jobs(_optimal_counts, jobs), strict=True))
+        evaluations = dict(scored.layout.workload_evaluations)
+        for wid, key in keys.items():
+            ev = evaluations[wid]
+            counts = self._refill_floors[key]
+            if len(counts) != len(ev.window_deltas):
+                raise ValueError(f"{wid}: incomplete physical replay")
+            evaluations[wid] = replace(ev, window_refill_gaps=tuple(
+                max(0, d.candidate_seq_refills + d.candidate_nonseq_refills - counts[d.frame])
+                for d in ev.window_deltas
+            ))
+        return replace(scored.layout, workload_evaluations=evaluations)
+
+    def rank(
+        self, candidates: Iterable[EvaluatedSearchCandidate], rules: _RankingRules | None = None,
+    ) -> lm.RankingReport:
+        """Rank the reference and `candidates`, resolving objective ties by exact refill gaps."""
+        rules = rules or self.rules
+        pool = [self.reference, *candidates]
+        initial = rules.rank([c.layout for c in pool])
+        groups = defaultdict(list)
+        for row in initial.ranked:
+            if row.admissible and not row.held_for_direct_measurement:
+                groups[row.objective_pair(rules.objective)].append(row.candidate_id)
+        tied = {cid for ids in groups.values() if len(ids) > 1 for cid in ids}
+        if not tied:
+            return initial
+        return rules.rank([self.exact_layout(c) if c.candidate_id in tied else c.layout for c in pool])
+
+    def verify(self, candidates: Iterable[EvaluatedSearchCandidate]) -> int:
+        """Check candidates against an independent replay and return the windows covered."""
+        windows = 0
+        for candidate in candidates:
+            jobs = [
+                (wl, self.corpus.compact_traces.get(wid), candidate.resolved.placement, self.policy,
+                 candidate.layout.workload_evaluations[wid].window_deltas, self.trace_cache_dir)
+                for wid, wl in self.corpus.by_id.items()
+            ]
+            windows += sum(self.run_jobs(_verify_window_counts, jobs))
+        return windows
+
+
+def _flash_lines(placement: lm.Placement, selectors: Iterable[str]) -> set[int]:
+    """Return the physical flash lines that the placed `selectors` cover."""
+    lines: set[int] = set()
+    for sel in selectors:
+        if sel in placement and not sel.startswith("itcm:"):
+            lines.update(lm.instruction_flash_lines(*placement[sel]))
+    return lines
+
+
+@dataclass(frozen=True)
+class _SearchCheckpoint:
+    """Saved search progress, readable only by a search with the same `identity`."""
+
+    path: Path | None
+    identity: Mapping[str, Any]
+
+    def save(self, **progress: Any) -> None:
+        if self.path is not None:
+            lc.write_json_atomic(self.path, {"schema": 1, **self.identity, **progress})
+
+    def load(self) -> dict[str, Any] | None:
+        """Return the saved progress, or None when it is absent or belongs to another search."""
+        if self.path is None or not self.path.is_file():
+            return None
+        saved = json.loads(self.path.read_text(encoding="utf-8"))
+        expected = {"schema": 1, **self.identity}
+        return saved if all(saved.get(k) == v for k, v in expected.items()) else None
+
+
+class _SearchSession:
+    """Scored candidates, pending work and budget shared by every search strategy."""
+
+    def __init__(
+        self,
+        options: _SearchOptions,
+        scorer: _CandidateScorer,
+        journal: CandidateLog,
+        checkpoint: _SearchCheckpoint,
+        incumbent: IncumbentCheckResult | None = None,
+        *,
+        started_at: float,
+        progress_stream: Any = None,
+    ) -> None:
+        self.options = options
+        self.scorer = scorer
+        self.journal = journal
+        self.checkpoint = checkpoint
+        self.incumbent = incumbent
+        self.started_at = started_at
+        self.progress_stream = progress_stream
+        self.reference_headroom = 0.0
+        self.evaluated: dict[tuple[Any, ...], EvaluatedSearchCandidate] = {}
+        self.order: list[str] = []
+        self.pending: list[dict[str, Any]] | dict[str, Any] | None = None
+        self.budget_hit = False
+        ref_state = scorer.ref_state
+        self.active_selectors = set(ref_state.key_by_selector).intersection(
+            {ref_state.selector_by_key[key] for key in ref_state.gated}.union(
+                *scorer.baseline.trace_selectors_by_wl.values()))
+
+    def log(self, msg: str) -> None:
+        if self.progress_stream is not None:
+            print(msg, file=self.progress_stream, flush=True)
+
+    def elapsed(self) -> float:
+        return time.monotonic() - self.started_at
+
+    def expired(self) -> bool:
+        """Whether the candidate or wall-clock budget is spent."""
+        budgets = self.options.budgets
+        return len(self.evaluated) >= budgets.max_candidates or (
+            budgets.time_limit_s is not None and self.elapsed() >= budgets.time_limit_s
+        )
+
+    def out_of_budget(self) -> bool:
+        """Check the budget and record that it stopped the search."""
+        if self.expired():
+            self.budget_hit = True
+            return True
+        return False
+
+    def candidate_id(self, seed: int, key: tuple[Any, ...], parent: str, operator: str) -> str:
+        """Resume an interrupted replay's proposal or allocate an unused ID."""
+        interrupted = self.journal.unfinished_id(parent, operator, key)
+        if interrupted is not None:
+            return interrupted
+        used = {c.candidate_id for c in self.evaluated.values()}.union(self.journal.proposals)
+        seq = len(self.evaluated) + 1
+        while (cid := f"cand_s{seed}_{seq:03d}") in used:
+            seq += 1
+        return cid
+
+    def score_reference(self, resolved: ResolvedRecipe) -> EvaluatedSearchCandidate:
+        """Journal and score the probe layout that every candidate is compared with."""
+        self.journal.propose("reference", None, "reference", resolved.canonical_key)
+        reference = self.scorer.score_reference(resolved)
+        self.journal.complete("reference", reference)
+        ranked = self.scorer.rules.rank([reference.layout]).ranked
+        self.reference_headroom = ranked[0].headroom_value if ranked else 0.0
+        self.log(
+            f"[search] reference scored in {self.elapsed():.1f}s: "
+            f"modeled={len(self.scorer.corpus.modeled)} hval={self.reference_headroom:.4f} "
+            f"min_h={ranked[0].min_headroom_us if ranked else 0.0:.1f}us "
+            f"objective={self.options.objective}"
+        )
+        return reference
+
+    def replay(
+        self,
+        cid: str,
+        parent: str,
+        operator: str,
+        resolved: ResolvedRecipe,
+        *,
+        order_entry: str | None = None,
+        predictions: dict[str, lm.WorkloadHeadroomPrediction] | None = None,
+        **metrics: Any,
+    ) -> EvaluatedSearchCandidate:
+        """Journal, score and keep one proposal."""
+        self.journal.propose(cid, parent, operator, resolved.canonical_key, **metrics)
+        scored = self.scorer.score(cid, resolved, predictions)
+        self.journal.complete(cid, scored, predictions=predictions)
+        self.keep(scored, order_entry)
+        return scored
+
+    def keep(self, scored: EvaluatedSearchCandidate, order_entry: str | None = None) -> None:
+        self.evaluated[scored.resolved.canonical_key] = scored
+        self.order.append(order_entry or scored.candidate_id)
+
+    def rank_evaluated(self) -> lm.RankingReport:
+        return self.scorer.rank(self.evaluated.values())
+
+    def save(self) -> None:
+        self.checkpoint.save(
+            max_candidates=self.options.budgets.max_candidates,
+            search_order=list(self.order),
+            pending_colors=self.pending,
+            candidates=[_candidate_to_checkpoint(c) for c in self.evaluated.values()],
+        )
+
+    def restore(self) -> None:
+        """Adopt the checkpoint, or start empty when it is unreadable."""
+        try:
+            saved = self.checkpoint.load()
+            if saved is not None:
+                self._adopt(saved)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            self.log(f"[search] ignoring incomplete checkpoint: {exc}")
+            self.evaluated.clear()
+            self.order.clear()
+            self.pending = None
+
+    def _adopt(self, saved: Mapping[str, Any]) -> None:
+        """Restore the candidates that still resolve; keep pending work only if all of them do."""
+        entries = saved.get("candidates", ())
+        for entry in entries:
+            if (self.journal.path is not None
+                    and self.journal.results.get(entry["candidate_id"], {}).get("event") != "complete"):
+                raise ValueError("checkpoint candidate has no complete journal entry")
+            try:
+                if entry["candidate_id"] == "incumbent":
+                    if not self.incumbent or not self.incumbent.resolved:
+                        continue
+                    resolved = self.incumbent.resolved
+                else:
+                    resolved = resolve_recipe_against_reference(self.scorer.ref_state, entry["recipe"])
+            except (hl.RecipeDrift, hl.LayoutError, KeyError, ValueError):
+                continue
+            self.evaluated[resolved.canonical_key] = _candidate_from_checkpoint(entry, resolved)
+        self.order.extend(str(x) for x in saved.get("search_order", ()))
+        if len(self.evaluated) == len(entries):
+            self.pending = saved.get("pending_colors")
+        if self.evaluated:
+            self.log(
+                f"[search] resumed {len(self.evaluated)}/{self.options.budgets.max_candidates} "
+                f"candidates from {self.checkpoint.path.name}"
+            )
+
+    def replay_incumbent(self) -> None:
+        """Score a compatible incumbent that differs from the reference."""
+        plan = self.incumbent.resolved if self.incumbent and self.incumbent.compatible else None
+        if (plan is None or plan.canonical_key == self.scorer.reference.resolved.canonical_key
+                or plan.canonical_key in self.evaluated or self.expired()):
+            return
+        started = time.monotonic()
+        self.replay("incumbent", "reference", "incumbent", plan)
+        self.save()
+        self.log(
+            f"[search {len(self.evaluated)}/{self.options.budgets.max_candidates}] incumbent "
+            f"dt={time.monotonic() - started:.1f}s"
+        )
+
+
+ScoredPlan = tuple[EvaluatedSearchCandidate, ActiveIntervals]
+LocalMove = tuple[ActiveIntervals, ResolvedRecipe]
+
+
+def _warm_starts(session: _SearchSession) -> list[ScoredPlan]:
+    """Pick kept candidates that beat the reference, those with new intervals first.
+
+    With several seeds, the last one always starts from the reference.
+    """
+    if not session.evaluated:
+        return []
+    by_id = {c.candidate_id: c for c in session.evaluated.values()}
+    starts: list[ScoredPlan] = []
+    deferred: list[ScoredPlan] = []
+    covered: set[tuple[str, tuple[str, ...]]] = set()
+    for row in session.rank_evaluated().ranked:
+        if row.candidate_id == "reference":
+            break
+        if not row.admissible or row.held_for_direct_measurement:
+            continue
+        candidate = by_id[row.candidate_id]
+        if candidate.resolved.recipe.get("departure"):
+            continue
+        active = _active_intervals_from_recipe(session.scorer.ref_state, candidate.resolved.recipe)
+        if not active:
+            continue
+        if candidate.changed_interval_signature <= covered:
+            deferred.append((candidate, active))
+        else:
+            starts.append((candidate, active))
+            covered.update(candidate.changed_interval_signature)
+    seeds = len(session.options.seeds)
+    return [*starts, *deferred][:1 if seeds == 1 else max(0, seeds - 1)]
+
+
+@dataclass
+class _LocalWalk:
+    """One seed's current plan and the workloads that stopped improving."""
+
+    rng: random.Random
+    current: EvaluatedSearchCandidate
+    active: ActiveIntervals
+    saturated: set[str] = field(default_factory=set)
+    stagnant: Counter[str] = field(default_factory=Counter)
+
+    def stall(self, target_id: str) -> None:
+        """Count a step without progress; the second one in a row saturates the workload."""
+        self.stagnant[target_id] += 1
+        if self.stagnant[target_id] >= 2:
+            self.saturated.add(target_id)
+
+    def move(self, candidate: EvaluatedSearchCandidate, active: ActiveIntervals, target_id: str) -> None:
+        self.current = candidate
+        self.active = active
+        self.stagnant[target_id] = 0
+
+
+def _accepts_loss(
+    rng: random.Random,
+    current: lm.RankedCandidate,
+    proposed: lm.RankedCandidate,
+    objective: str,
+    temperature_us: float,
+) -> bool:
+    """Anneal: accept an admissible plan ranked below the current one with probability exp(-loss/T)."""
+    if not proposed.admissible or proposed.held_for_direct_measurement or temperature_us <= 0:
+        return False
+    if objective == "headroom_value":
+        scale_us = max(1_000.0, current.min_headroom_us)
+        loss_us = (current.headroom_value - proposed.headroom_value) * scale_us
+    else:
+        loss_us = current.min_headroom_us - proposed.min_headroom_us
+    return loss_us >= 0 and rng.random() < math.exp(-loss_us / temperature_us)
+
+
+class _LocalSearch:
+    """Walks over section intervals, improving the tightest workloads in turn."""
+
+    def __init__(
+        self,
+        session: _SearchSession,
+        eligible: Sequence[str],
+        edges: Mapping[tuple[SectionKey, SectionKey], float],
+    ) -> None:
+        self.session = session
+        self.scorer = session.scorer
+        self.options = session.options
+        self.eligible = eligible
+        self.edges = edges
+
+    def run(self, warm_starts: Sequence[ScoredPlan]) -> None:
+        """Walk once per seed, taking the warm starts in order before the reference."""
+        for index, seed in enumerate(self.options.seeds):
+            if self.session.out_of_budget() or not self.eligible:
+                break
+            candidate, active = self.scorer.reference, {}
+            if index < len(warm_starts):
+                candidate, active = warm_starts[index]
+                self.session.log(
+                    f"[search] seed={seed} warm-starting from {candidate.candidate_id} "
+                    f"(intervals={len(active)})"
+                )
+            walk = _LocalWalk(random.Random(seed), candidate, dict(active))
+            for step in range(self.options.budgets.max_steps_per_seed):
+                if self.session.out_of_budget():
+                    break
+                targets = self.targets(walk)
+                if not targets:
+                    break
+                self.step(walk, seed, step, targets[step % len(targets)])
+
+    def step(self, walk: _LocalWalk, seed: int, step: int, target_id: str) -> None:
+        """Propose, screen and replay moves for one workload, then accept or reject the best."""
+        moves = self.propose(walk, target_id, reopen=step % 4 == 3)
+        if not moves:
+            walk.stall(target_id)
+            return
+        if len(self.scorer.corpus.modeled) > 3:
+            moves = self.screen(walk, seed, step, target_id, moves)
+        trials = self.replay(walk, seed, target_id, moves)
+        if trials:
+            self.advance(walk, target_id, trials)
+
+    def targets(self, walk: _LocalWalk) -> list[str]:
+        """Order the unsaturated workloads by headroom, then by recoverable time."""
+        evaluations = walk.current.layout.workload_evaluations
+        return sorted(
+            (wid for wid in self.eligible if wid not in walk.saturated),
+            key=lambda wid: (
+                lm.QUALIFICATION_LIMIT_US - float(evaluations[wid].predicted_peak_u_us or 0.0),
+                -self.scorer.baseline.floors[wid].recoverable_us,
+                wid,
+            ),
+        )
+
+    def focus_keys(
+        self, candidate: EvaluatedSearchCandidate, target_id: str, *, reopen: bool,
+    ) -> frozenset[SectionKey]:
+        """Return the workload's movable sections, narrowed to its conflicting sets unless reopened."""
+        ref_state = self.scorer.ref_state
+        dependencies = self.scorer.corpus.dependencies
+        used = set(self.scorer.baseline.trace_selectors_by_wl.get(target_id, ())) or {
+            s for s, users in dependencies.section_workloads.items() if target_id in users
+        }
+        nearby = used.union(*(dependencies.shared_line_neighbors.get(s, ()) for s in used))
+        movable = frozenset(
+            key for s in nearby
+            if (key := ref_state.key_by_selector.get(s)) is not None
+            and (self.options.allow_gated or key not in ref_state.gated)
+        )
+        conflicts = candidate.conflicting_sets_by_workload.get(target_id, frozenset())
+        if reopen or not conflicts:
+            return movable
+        focused = frozenset(
+            key for key in movable
+            if any(line % lm.CACHE_SETS in conflicts for line in lm.instruction_flash_lines(
+                *candidate.resolved.placement[ref_state.selector_by_key[key]]))
+        )
+        return focused or movable
+
+    def propose(
+        self, walk: _LocalWalk, target_id: str, *, reopen: bool,
+    ) -> list[LocalMove]:
+        """Resolve distinct neighbor moves, dropping those that no longer fit."""
+        ref_state = self.scorer.ref_state
+        neighbors = propose_neighbor_moves(
+            ref_state,
+            walk.active,
+            focus_keys=self.focus_keys(walk.current, target_id, reopen=reopen),
+            edge_weights=self.edges,
+            rng=walk.rng,
+            max_proposals=28 if reopen else 16,
+            conflicting_sets=walk.current.conflicting_sets_by_workload.get(target_id, frozenset()),
+            free_sets=self.scorer.baseline.free_sets_by_wl.get(target_id, frozenset()),
+            allow_gated=self.options.allow_gated,
+        )
+        moves: dict[tuple[Any, ...], LocalMove] = {}
+        for active in neighbors:
+            recipe = build_recipe_from_intervals(ref_state, active)
+            if not recipe["intervals"]:
+                continue
+            try:
+                resolved = self.scorer.resolve(recipe)
+            except (hl.RecipeDrift, hl.LayoutError):
+                continue
+            moves.setdefault(resolved.canonical_key, (active, resolved))
+        return list(moves.values())
+
+    def screen(
+        self,
+        walk: _LocalWalk,
+        seed: int,
+        step: int,
+        target_id: str,
+        moves: Sequence[LocalMove],
+    ) -> list[LocalMove]:
+        """Keep the three new moves that most reduce the target's refills, replaying only that workload."""
+        started = time.monotonic()
+        upper_cost = self.scorer.upper_cost
+        current = walk.current.total_refills_by_workload[target_id]
+        fresh = [move for move in moves if move[1].canonical_key not in self.session.evaluated]
+        refills = self.scorer.target_refills(target_id, [resolved for _, resolved in fresh])
+        threshold = max(4, int(round(25.0 / max(upper_cost, 1e-6)))) if upper_cost > 0 else 1
+        improving = sorted(
+            ((count, move) for move, count in zip(fresh, refills, strict=True) if current - count >= threshold),
+            key=lambda item: item[0],
+        )
+        label = (f"[screen] s{seed} step={step} target={target_id} "
+                 f"{len(improving)}/{len(fresh)} >= {threshold} refills")
+        if not improving:
+            walk.stall(target_id)
+            best_drop = max((current - count for count in refills), default=0)
+            self.session.log(f"{label} (best -{best_drop}) in {time.monotonic() - started:.1f}s "
+                             f"(stagnant={walk.stagnant[target_id]}/2)")
+            return []
+        self.session.log(f"{label} (best -{current - improving[0][0]} refills) "
+                         f"in {time.monotonic() - started:.1f}s")
+        return [move for _, move in improving[:3]]
+
+    def replay(
+        self,
+        walk: _LocalWalk,
+        seed: int,
+        target_id: str,
+        moves: Sequence[LocalMove],
+    ) -> dict[str, ScoredPlan]:
+        """Score moves until the budget runs out, reusing candidates already scored."""
+        session = self.session
+        parent = walk.current.candidate_id
+        trials: dict[str, ScoredPlan] = {}
+        for active, resolved in moves:
+            if session.out_of_budget():
+                break
+            scored = session.evaluated.get(resolved.canonical_key)
+            if scored is None:
+                started = time.monotonic()
+                cid = session.candidate_id(seed, resolved.canonical_key, parent, "local")
+                scored = session.replay(cid, parent, "local", resolved, order_entry=f"{cid}:{target_id}")
+                session.save()
+                if session.progress_stream is not None:
+                    self._log_candidate(scored, target_id, started)
+            if scored.candidate_id != parent:
+                trials[scored.candidate_id] = (scored, active)
+        return trials
+
+    def _log_candidate(self, scored: EvaluatedSearchCandidate, target_id: str, started: float) -> None:
+        session = self.session
+        modeled = self.scorer.corpus.modeled
+        row = next(r for r in self.scorer.rank([scored]).ranked if r.candidate_id == scored.candidate_id)
+        touched = sum(self.scorer.touches(scored.resolved, wl.workload_id) for wl in modeled)
+        session.log(
+            f"[search {len(session.evaluated)}/{self.options.budgets.max_candidates}] "
+            f"{scored.candidate_id} target={target_id} touched={touched}/{len(modeled)} "
+            f"dt={time.monotonic() - started:.1f}s "
+            f"hval={row.headroom_value:.4f} "
+            f"({row.headroom_value - session.reference_headroom:+.4f}) "
+            f"min_h={row.min_headroom_us:.1f}us adm={row.admissible}"
+        )
+
+    def advance(self, walk: _LocalWalk, target_id: str, trials: Mapping[str, ScoredPlan]) -> None:
+        """Move to the best trial if it ranks higher or its loss is accepted."""
+        current = walk.current
+        pool = [] if current is self.scorer.reference else [current]
+        ranked = {row.candidate_id: row for row in self.scorer.rank(
+            [*pool, *(scored for scored, _ in trials.values())]).ranked}
+        order = list(ranked)
+        best_id = next(cid for cid in order if cid in trials)
+        improves = order.index(best_id) < order.index(current.candidate_id)
+        if not improves and not _accepts_loss(
+            walk.rng, ranked[current.candidate_id], ranked[best_id],
+            self.options.objective, self.options.temperature_us,
+        ):
+            walk.stall(target_id)
+            return
+        walk.move(*trials[best_id], target_id)
+        above_floor = max(
+            0,
+            walk.current.total_refills_by_workload[target_id]
+            - self.scorer.baseline.floors[target_id].optimal_refills,
+        )
+        if above_floor * self.scorer.upper_cost < self.options.min_gain_us:
+            walk.saturated.add(target_id)
+
+
+def _repair_aliases(session: _SearchSession) -> None:
+    """Use spare global search budget on the actual byte-aligned incumbent."""
+    import layout_alias
+
+    scorer = session.scorer
+    incumbent = session.incumbent.resolved if session.incumbent else None
+    if not incumbent or incumbent.recipe.get("schema") != 2 or not scorer.corpus.compact_traces:
+        return
+    traces = {
+        wid: meta for wid, meta in scorer.corpus.compact_traces.items() if wid in scorer.corpus.by_id
+    }
+    executed = set().union(*scorer.baseline.trace_selectors_by_wl.values())
+    parent = "incumbent" if "incumbent" in session.order else "reference"
+
+    def evaluate(candidate: ResolvedRecipe, **metrics: Any) -> bool:
+        """Replay an exchange and continue from it when it is admissible."""
+        nonlocal parent
+        scored = session.evaluated.get(candidate.canonical_key)
+        if scored is None:
+            cid = session.candidate_id(
+                session.options.random_seed, candidate.canonical_key, parent, "alias-exchange")
+            scored = session.replay(cid, parent, "alias-exchange", candidate, predictions={}, **metrics)
+            session.log(f"[search] {cid} {metrics['workload']} alias switches "
+                        f"{metrics['switches_before']} -> {metrics['switches_after']}")
+            session.save()
+        ranking = scorer.rules.rank([scorer.reference.layout, scored.layout])
+        if not any(row.candidate_id == scored.candidate_id and row.admissible
+                   and not row.held_for_direct_measurement for row in ranking.ranked):
+            return False
+        parent = scored.candidate_id
+        return True
+
+    layout_alias.repair(scorer.ref_state, incumbent, traces, scorer.corpus.by_id, executed,
+                        session.expired, evaluate, policy=scorer.policy,
+                        allow_gated=session.options.allow_gated)
+
+
+@dataclass(frozen=True)
+class _ColoringModel:
+    """Conflict graph and measured limits that estimate a ring coloring before replay."""
+
+    windows: Sequence[Any]
+    colors: dict[str, int]
+    anchors: dict[tuple[str, int], float]
+    limits: dict[str, float]
+    untraced: dict[str, float]
+    parameters: Mapping[str, Any]
+
+    def estimate(self, coloring: Mapping[str, int]) -> dict[str, Any]:
+        return layout_polish.estimate(
+            self.windows, self.colors, coloring, self.anchors, self.limits, self.untraced,
+            **self.parameters,
+        )
+
+    def polish(
+        self, ref_state: ReferenceState, starts: Sequence[dict[str, int]], **options: Any,
+    ) -> list[dict[str, int]]:
+        return layout_polish.polish(
+            ref_state, self.windows, self.colors, self.anchors, self.limits, self.untraced, starts,
+            **self.parameters, **options,
+        )
+
+
+def _build_ring_graph(
+    session: _SearchSession,
+    traces: Mapping[str, compact.CompactTraceMeta],
+    edges: Sequence[tuple[str, str, float]],
+    graph_inputs: Mapping[str, Any],
+) -> tuple[Sequence[Any], dict[str, int], lm.Placement] | None:
+    """Build the conflict windows, a repaired seed coloring and the seed's placement."""
+    import layout_pack
+    import layout_trg
+
+    options = session.options
+    ref_state = session.scorer.ref_state
+    started = time.monotonic()
+    windows, colors = layout_trg.build_trg(
+        ref_state, traces, workers=options.workers,
+        max_episodes_per_window=options.max_episodes_per_window, **graph_inputs,
+    )
+    unmodeled = sum(w.unmodeled_reuses for w in windows)
+    session.journal.event("graph", duration_s=time.monotonic() - started,
+                          active=len(colors), unmodeled_reuses=unmodeled)
+    session.active_selectors = set(colors)
+    if not colors:
+        return None
+    session.log(f"[search] TRG windows={len(windows)} active={len(colors)} unmodeled_reuses={unmodeled}")
+    colors = layout_polish.repair_seed(ref_state, colors, options.random_seed)
+    try:
+        recipe = layout_pack.pack_colored_zones(
+            ref_state, colors, max_added_padding_bytes=2_031_616, edges=edges,
+        )
+        return windows, colors, resolve_recipe_against_reference(ref_state, recipe).placement
+    except (hl.LayoutError, hl.RecipeDrift) as exc:
+        session.log(f"[search] cannot place aligned seed: {exc}")
+        return None
+
+
+def _coloring_model(
+    scorer: _CandidateScorer,
+    traces: Mapping[str, compact.CompactTraceMeta],
+    windows: Sequence[Any],
+    colors: dict[str, int],
+    seed_placement: lm.Placement,
+) -> _ColoringModel:
+    """Predict every window under the seed and set each workload's peak limit."""
+    model = scorer.model
+    by_id = scorer.corpus.by_id
+    objective = scorer.rules.objective
+    anchors = {}
+    limits = {}
+    untraced = {}
+    jobs = [(meta, by_id[wid], scorer.policy, seed_placement, seed_placement, scorer.trace_cache_dir)
+            for wid, meta in traces.items()]
+    for (wid, meta), states in zip(traces.items(), scorer.run_jobs(_baseline_worker, jobs), strict=True):
+        wl = by_id[wid]
+        for win, ((state, _, _), _) in zip(meta.windows, states, strict=True):
+            measured = scorer.baseline.anchor_replays[wid, win.frame]
+            delta = lm.FrameRefillDelta(
+                win.frame, _workload_anchor_for_window(wl, win),
+                measured.sequential_refills, measured.nonsequential_refills,
+                state.sequential_refills, state.nonsequential_refills,
+            )
+            anchors[wid, win.frame] = lm.predict_workload_headroom(
+                [delta], calibrated=scorer.calibrated and wl.calibrated is not False,
+                seq_cost_us=model.sequential_refill_cost_us,
+                nonseq_cost_us=model.nonsequential_refill_cost_us,
+            ).predicted_peak_u_us
+        peak = scorer.reference.layout.workload_evaluations[wid].anchor_peak_us
+        assert peak is not None
+        limits[wid] = _peak_limit(wl, peak, objective)
+        untraced[wid] = wl.untraced_anchor_peak_us or 0.0
+    target_frames = {
+        (wid, traces[wid].windows[i].frame)
+        for wid, prediction in scorer.reference_predictions.items() for i in prediction.target_indices
+    }
+    return _ColoringModel(windows, colors, anchors, limits, untraced, dict(
+        cost=model.nonsequential_refill_cost_us[0], calibrated=scorer.calibrated,
+        objective=objective, target_frames=target_frames,
+    ))
+
+
+class _RingReplay:
+    """Packs ring colorings and replays them exactly, pacing replays against the deadline."""
+
+    def __init__(
+        self,
+        session: _SearchSession,
+        coloring: _ColoringModel,
+        traces: Mapping[str, compact.CompactTraceMeta],
+        edges: Sequence[tuple[str, str, float]],
+        *,
+        replay_s: float = 0.0,
+    ) -> None:
+        self.session = session
+        self.scorer = session.scorer
+        self.options = session.options
+        self.coloring = coloring
+        self.traces = traces
+        self.edges = edges
+        self.replay_s = replay_s
+        self.active = sorted(coloring.colors)
+        self._active_digest = lc.digest(self.active)
+        self._frames = {wid: [w.frame for w in meta.windows] for wid, meta in traces.items()}
+
+    def pack(self, coloring: Mapping[str, int]) -> ResolvedRecipe:
+        import layout_pack
+
+        return self.scorer.resolve(layout_pack.pack_colored_zones(
+            self.scorer.ref_state, coloring,
+            max_added_padding_bytes=self.options.max_added_padding_bytes,
+            flash_bytes=self.options.flash_bytes, edges=self.edges,
+        ))
+
+    def expired(self, carried_s: float = 0.0) -> bool:
+        """Whether the time left only covers a final replay of the shortlist at the measured rate.
+
+        `carried_s` is the time that earlier interrupted runs already spent.
+        """
+        limit = self.options.budgets.time_limit_s
+        return self.session.expired() or (
+            limit is not None and carried_s + time.monotonic() - self.session.started_at
+            + (1 + self.options.shortlist_size) * self.replay_s >= limit
+        )
+
+    def replay(
+        self, item: Mapping[str, Any], batch: int, attempt: int, revision: int,
+    ) -> dict[str, Any] | None:
+        """Log raw and corrected estimates, then replay a coloring that packs into a new recipe."""
+        session = self.session
+        journal = session.journal
+        coloring, parent, operator = item["colors"], item["parent"], item["operator"]
+        raw = self.coloring.estimate(coloring)
+        details = dict(estimated=item.get("estimate", raw), raw_estimated=raw, start_id=item["start"],
+                       trajectory=item["start"], sampling=item["sampling"],
+                       random_draw=item["sampling"] == "random", batch=batch,
+                       surrogate_revision=revision, origin=item.get("origin", operator),
+                       active_colors=[coloring[name] for name in self.active],
+                       active_keys_digest=self._active_digest)
+        started = time.monotonic()
+        try:
+            candidate = self.pack(coloring)
+        except (hl.LayoutError, hl.RecipeDrift) as exc:
+            cid = journal.proposal_id(coloring, parent, operator, attempt)
+            journal.propose(cid, parent, operator, None, **details)
+            journal.reject(cid, "packing", error=str(exc), packing_s=time.monotonic() - started)
+            session.log(f"[search] rejected packing: {exc}")
+            return None
+        details["packing_s"] = time.monotonic() - started
+        if candidate.canonical_key in session.evaluated:
+            cid = journal.proposal_id(coloring, parent, operator, attempt)
+            journal.propose(cid, parent, operator, candidate.canonical_key, **details)
+            journal.reject(cid, "duplicate")
+            return None
+        cid = session.candidate_id(self.options.random_seed, candidate.canonical_key, parent, operator)
+        journal.propose(cid, parent, operator, candidate.canonical_key, **details)
+        predictions = {}
+        started = time.monotonic()
+        scored = self.scorer.score(cid, candidate, predictions)
+        duration = time.monotonic() - started
+        self.replay_s = 0.75 * self.replay_s + 0.25 * duration if self.replay_s else duration
+        session.keep(scored)
+        for wid in self.traces.keys() - predictions.keys():
+            predictions[wid] = self.scorer.reference_predictions[wid]
+        journal.complete(cid, scored, predictions=predictions, windows=self._frames,
+                         limits=self.coloring.limits)
+        session.log(f"[search] {cid} padding={candidate.padding_bytes} elapsed={session.elapsed():.1f}s")
+        observed = {
+            wid: {str(frame): value for frame, value in
+                  zip(self._frames[wid], prediction.frame_predictions_us, strict=True)}
+            for wid, prediction in predictions.items()
+        }
+        return dict(**item, observed=observed, raw=raw["windows"], id=cid)
+
+    def corrected(
+        self,
+        repairs: Sequence[Sequence[Any]],
+        anchor: Mapping[str, Any] | None,
+        sampled: dict[tuple[str, int], Any],
+    ) -> _ColoringModel:
+        """Re-anchor the estimates on an exact replay, resampling the reuse tail of `repairs`.
+
+        `sampled` keeps resampled windows between calls.
+        """
+        import layout_trg
+
+        if not anchor:
+            return self.coloring
+        windows = []
+        for window in self.coloring.windows:
+            wid, frame = key = window.workload_id, window.frame
+            if window.unmodeled_reuses and [wid, frame] in repairs:
+                if key not in sampled:
+                    meta = self.traces[wid]
+                    sampled[key] = layout_trg.repair_window(
+                        self.scorer.ref_state, meta, next(w for w in meta.windows if w.frame == frame),
+                        self.options.max_episodes_per_window)
+                window = sampled[key]
+            windows.append(window)
+        anchors = {(wid, frame): anchor["windows"].get(wid, {}).get(str(frame), value)
+                   for (wid, frame), value in self.coloring.anchors.items()}
+        return replace(self.coloring, windows=windows, colors=anchor["colors"], anchors=anchors)
+
+
+def _replay_finalists(ring: _RingReplay, starts: Sequence[dict[str, int]]) -> None:
+    """Polish the starting colorings and replay them in order, refining once on exact feedback."""
+    session = ring.session
+    options = session.options
+    ref_state = session.scorer.ref_state
+    polish_options = dict(random_seed=options.random_seed, telemetry=session.journal)
+    refined = session.pending is not None
+    if session.pending is None:
+        finalists = starts
+        if options.variant not in ("seed", "global"):
+            session.log(f"[search] polishing {len(starts)} coloring(s)")
+            finalists = ring.coloring.polish(ref_state, starts, **polish_options)
+        session.pending = [
+            dict(colors=c, start=0, parent="reference", operator=options.variant, sampling="leader")
+            for c in finalists
+        ]
+        session.save()
+    while session.pending:
+        if ring.expired():
+            session.budget_hit = True
+            break
+        observation = ring.replay(session.pending.pop(0), 1, len(session.pending), int(refined))
+        session.save()
+        if (not observation or options.variant != "legacy" or refined
+                or not session.pending or session.expired()):
+            continue
+        observed = observation["observed"]
+        if observed.keys() != ring.traces.keys():
+            continue
+        refined = True
+        repairs = [[wid, int(frame)] for wid, values in observed.items()
+                   for frame, value in values.items() if value > ring.coloring.limits[wid]]
+        if not repairs:
+            continue
+        model = ring.corrected(repairs, dict(windows=observed, colors=observation["colors"]), {})
+        session.log(f"[search] refining {len(repairs)} windows above control limits")
+        repaired = [
+            dict(colors=c, start=0, parent=observation["id"], operator="repair",
+                 estimate=model.estimate(c), sampling="leader")
+            for c in model.polish(ref_state, [model.colors], moves=12000, **polish_options)
+        ]
+        session.pending = (repaired + session.pending)[:len(session.pending)]
+        session.save()
+
+
+class _PopulationSearch:
+    """Improves several ring trajectories from the exact replays of their proposals."""
+
+    def __init__(self, ring: _RingReplay, starts: Sequence[dict[str, int]]) -> None:
+        """Resume the pending trajectories, or found them on the elites, incumbent and `starts`."""
+        self.ring = ring
+        self.session = ring.session
+        self.scorer = ring.scorer
+        self.options = ring.options
+        if self.session.pending is None:
+            self.session.pending = self._found(starts)
+        self.state = self.session.pending
+        self.carried_s = self.state["elapsed_s"]
+
+    def _found(self, starts: Sequence[dict[str, int]]) -> dict[str, Any]:
+        """Create the population state from distinct feasible starts."""
+        ref_state = self.scorer.ref_state
+        journal = self.session.journal
+        colors = self.ring.coloring.colors
+        sources = []
+        for document in self.options.elite_recipes:
+            try:
+                checked = check_incumbent_recipe(ref_state, document)
+                if checked.resolved is None:
+                    journal.event("elite_rejected", reason=checked.reason)
+                    continue
+                sources.append(("elite", self.placement_colors(checked.resolved.placement)))
+            except (hl.LayoutError, hl.RecipeDrift, KeyError, ValueError) as exc:
+                journal.event("elite_rejected", reason=str(exc))
+        sources.append(("incumbent", self.placement_colors(self.scorer.anchor_placement)))
+        sources.extend(("cpsat", c) for c in starts if c != colors)
+        trajectories = layout_population.starts(
+            ref_state, colors, sources, self.options.random_seed,
+            prioritize_solver=self.options.variant == "population-global-exact",
+        )
+        archive = layout_population.result_values(self.session.rank_evaluated(), self.options.objective)
+        return layout_population.make_state(trajectories, self.options.random_seed, archive)
+
+    def placement_colors(self, placement: lm.Placement) -> dict[str, int]:
+        """Round placed offsets down to a legal ring alignment."""
+        ref_state = self.scorer.ref_state
+        colors = {}
+        for name in self.ring.active:
+            stride = max(hl.CACHE_LINE_BYTES, ref_state.alignments[ref_state.key_by_selector[name]])
+            colors[name] = ((placement[name][0] // stride * stride) // hl.CACHE_LINE_BYTES
+                            % hl.CACHE_SETS)
+        return colors
+
+    def save(self) -> None:
+        """Persist trajectory state with exactly the candidates that produced it."""
+        state = self.state
+        budgets = self.options.budgets
+        state["elapsed_s"] = self.carried_s + time.monotonic() - self.session.started_at
+        state["replay_s"] = self.ring.replay_s
+        state["remaining_candidates"] = budgets.max_candidates - len(self.session.evaluated)
+        state["remaining_s"] = (None if budgets.time_limit_s is None
+                                else max(0.0, budgets.time_limit_s - state["elapsed_s"]))
+        self.session.save()
+
+    def out_of_budget(self) -> bool:
+        """Check the budget, recording and saving where it stopped the search."""
+        if self.ring.expired(self.carried_s):
+            self.session.budget_hit = True
+            self.save()
+            return True
+        return False
+
+    def run(self) -> None:
+        """Improve until the budget runs out or two consecutive batches gain nothing."""
+        finished = (self.replay_starts() and self.improve_exactly()
+                    if self.options.variant in ("population-exact", "population-global-exact")
+                    else self.evolve())
+        if finished:
+            self.state["finished"] = True
+            self.save()
+
+    def replay_starts(self) -> bool:
+        """Replay the elites, or the incumbent and seed, after any CP-SAT solutions.
+
+        Returns False when the budget ran out.
+        """
+        state = self.state
+        trajectories = state["trajectories"]
+        initial = ([t for t in trajectories if t["origin"] == "elite"]
+                   or [t for t in trajectories if t["origin"] in ("incumbent", "seed")])
+        if self.options.variant == "population-global-exact":
+            solved = [t for t in trajectories if t["origin"] == "cpsat"]
+            self.session.log(f"[search] exact starts: {len(solved)} distinct CP-SAT, "
+                             f"{len(initial)} comparison")
+            initial = solved + initial
+        while state["attempt"] < len(initial):
+            if self.out_of_budget():
+                return False
+            i = state["attempt"]
+            source = initial[i]
+            self.ring.replay(dict(colors=source["colors"], operator="exact-start", origin=source["origin"],
+                                  parent="reference", start=i, sampling="leader"), 0, i, 0)
+            state["attempt"] += 1
+            self.save()
+        return True
+
+    def improve_exactly(self) -> bool:
+        """Alternate private and shared exact neighbors of the best line-aligned ring plan.
+
+        Returns False when the budget ran out.
+        """
+        state = self.state
+        while state["batch"] < self.options.budgets.max_steps_per_seed and state["stale"] < 2:
+            if self.out_of_budget():
+                return False
+            parent = self._best_aligned()
+            if parent is None:
+                break
+            proposal = self._exact_neighbor(parent)
+            if self.out_of_budget():
+                return False
+            observation = None
+            if proposal:
+                state["attempt"] += 1
+                observation = self.ring.replay(
+                    dict(**proposal, parent=parent.candidate_id, start=0, sampling="leader"),
+                    state["batch"] + 1, state["attempt"], 0)
+            state["batch"] += 1
+            state["stale"] = 0 if observation else state["stale"] + 1
+            self.save()
+        return True
+
+    def _best_aligned(self) -> EvaluatedSearchCandidate | None:
+        """Return the top-ranked ring plan whose active sections all start on a cache line."""
+        aligned = {
+            c.candidate_id: c for c in self.session.evaluated.values()
+            if c.resolved.recipe.get("schema") == 2
+            and all(c.resolved.placement[n][0] % hl.CACHE_LINE_BYTES == 0 for n in self.ring.active)
+        }
+        return next((aligned[row.candidate_id] for row in self.session.rank_evaluated().ranked
+                     if row.candidate_id in aligned), None)
+
+    def _exact_neighbor(self, parent: EvaluatedSearchCandidate) -> dict[str, Any] | None:
+        """Propose one private or shared recoloring of `parent`, alternating by batch."""
+        import layout_neighborhood
+
+        scorer = self.scorer
+        batch = self.state["batch"]
+        shared = bool(batch % 2)
+        placement = parent.resolved.placement
+        self.session.log(
+            f"[search] exact {'shared' if shared else 'private'} neighbors of {parent.candidate_id}")
+        return next(layout_neighborhood.propose(
+            scorer.ref_state, self.placement_colors(placement), placement, self.ring.traces,
+            scorer.corpus.by_id, scorer.baseline.anchor_replays, self.ring.coloring.limits, scorer.model,
+            objective=self.options.objective, policy=scorer.policy, workers=self.options.workers,
+            random_seed=self.options.random_seed + batch // 2,
+            expired=lambda: self.ring.expired(self.carried_s), rounds=0 if shared else 4,
+            shared_step=shared, telemetry=self.session.journal, trace_cache_dir=scorer.trace_cache_dir,
+        ), None)
+
+    def evolve(self) -> bool:
+        """Propose batches from corrected estimates and credit the operators by exact gain.
+
+        Returns False when the budget ran out.
+        """
+        state = self.state
+        journal = self.session.journal
+        sampled = {}
+        while state["stale"] < 2 and state["trajectories"]:
+            if self.out_of_budget():
+                return False
+            if not state["pending"] and not state["observations"]:
+                model = self.ring.corrected(state["repairs"], state["anchor"], sampled)
+                layout_population.propose(
+                    state, self.scorer.ref_state, model.windows, model.colors, model.anchors,
+                    model.limits, model.untraced, model.parameters, journal)
+                self.save()
+            while state["pending"] and len(state["observations"]) < 8:
+                if self.out_of_budget():
+                    return False
+                self._replay_pending()
+                self.save()
+            layout_population.update(
+                state, self.session.rank_evaluated(), self.options.objective, journal)
+            self.save()
+        return True
+
+    def _replay_pending(self) -> None:
+        """Replay the next proposal, charging its cost to its operator when it is unusable."""
+        state = self.state
+        item = state["pending"].pop(0)
+        state["attempt"] += 1
+        item["origin"] = state["trajectories"][item["start"]]["origin"]
+        started = time.monotonic()
+        observation = self.ring.replay(item, state["batch"], state["attempt"], state["revision"])
+        duration = time.monotonic() - started + item["duration_s"]
+        if observation:
+            observation["duration_s"] = duration
+            state["observations"].append(observation)
+        else:
+            stats = state["operators"][item["operator"]]
+            stats["reward"] *= 0.75
+            stats["failed_s"] = stats.get("failed_s", 0) + duration
+            layout_population.reserve_alternative(state, item)
+
+
+def _search_ring_colorings(
+    session: _SearchSession,
+    eligible: Sequence[str],
+    edges: Mapping[tuple[SectionKey, SectionKey], float],
+    graph_inputs: Mapping[str, Any],
+    temp: Path,
+) -> None:
+    """Generate, pack and exactly replay ring colorings on the measured timing anchor."""
+    import layout_cpsat
+
+    options = session.options
+    scorer = session.scorer
+    label = scorer.ref_state.selector_by_key
+    labelled_edges = [(label[a], label[b], weight) for (a, b), weight in edges.items()]
+    if session.pending is not None:
+        session.log("[search] resuming exact replay")
+        if not session.pending or (options.is_population and session.pending.get("finished")):
+            return
+    traces = {
+        wl.workload_id: scorer.corpus.compact_traces.get(wl.workload_id) or _compact_raw(wl, temp)
+        for wl in scorer.corpus.modeled
+    }
+    graph = _build_ring_graph(session, traces, labelled_edges, graph_inputs)
+    if graph is None:
+        return
+    coloring = _coloring_model(scorer, traces, *graph)
+    solver_time_s = options.cpsat_time_limit_s
+    if options.budgets.time_limit_s is not None:
+        solver_time_s = min(solver_time_s, max(0.0, options.budgets.time_limit_s - session.elapsed()))
+    starts = [coloring.colors]
+    if session.pending is None and options.uses_cpsat and not session.expired():
+        starts = layout_cpsat.solve(
+            scorer.ref_state, coloring.windows, coloring.colors, coloring.anchors, coloring.limits,
+            coloring.untraced, set(eligible), workers=options.workers, time_limit_s=solver_time_s,
+            lns=options.variant not in ("global", "global-lahc"),
+            diversify=options.variant == "population-global-exact",
+            random_seed=options.random_seed, telemetry=session.journal, **coloring.parameters,
+        )
+    if session.out_of_budget():
+        return
+    if options.is_population:
+        replay_s = session.pending.get("replay_s", 0.0) if session.pending else 0.0
+        ring = _RingReplay(session, coloring, traces, labelled_edges, replay_s=replay_s)
+        _PopulationSearch(ring, starts).run()
+    else:
+        _replay_finalists(_RingReplay(session, coloring, traces, labelled_edges), starts)
+
+
+def _explore(
+    session: _SearchSession,
+    eligible: Sequence[str],
+    edges: Mapping[tuple[SectionKey, SectionKey], float],
+    warm_starts: Sequence[ScoredPlan],
+    graph_inputs: Mapping[str, Any],
+) -> None:
+    """Run the selected solver, trying local moves when legacy CP-SAT replays no ring plan."""
+    options = session.options
+    use_local = options.solver == "local"
+    legacy_cpsat = options.solver == "cpsat" and options.variant == "legacy"
+    if not use_local and eligible and not session.expired():
+        with tempfile.TemporaryDirectory() as temp:
+            _search_ring_colorings(session, eligible, edges, graph_inputs, Path(temp))
+    if (legacy_cpsat and eligible and not session.expired() and not any(
+            c.resolved.recipe.get("schema") == 2 and c.candidate_id != "incumbent"
+            for c in session.evaluated.values())):
+        session.log("[search] no global candidate reached replay, trying local interval moves")
+        use_local = True
+    if legacy_cpsat and not session.expired():
+        _repair_aliases(session)
+    if use_local:
+        _LocalSearch(session, eligible, edges).run(warm_starts)
+
+
+@dataclass(frozen=True)
+class _VerifiedShortlist:
+    """Final ranking with an independently replayed shortlist."""
+
+    ranking: lm.RankingReport
+    candidates: tuple[EvaluatedSearchCandidate, ...]
+    held: tuple[EvaluatedSearchCandidate, ...]
+    frontier: dict[str, Any]
+    verified_windows: int
+
+
+def _verify_shortlist(session: _SearchSession) -> _VerifiedShortlist:
+    """Shortlist admissible candidates above the reference and incumbent and replay them independently."""
+    scorer = session.scorer
+    rules = scorer.rules
+    unconstrained = scorer.rank(session.evaluated.values(), replace(rules, minimum_margin_us=None))
+    frontier = layout_frontier.frontier_report(unconstrained, minimum_margin_us=rules.minimum_margin_us)
+    ranking = unconstrained if rules.minimum_margin_us is None else session.rank_evaluated()
+    by_id = {c.candidate_id: c for c in session.evaluated.values()}
+    baselines = [scorer.reference, *(c for cid, c in by_id.items() if cid == "incumbent")]
+    first_baseline = min(
+        i for i, row in enumerate(ranking.ranked) if row.candidate_id in ("reference", "incumbent")
+    )
+    beating = [
+        by_id[row.candidate_id] for row in ranking.ranked[:first_baseline]
+        if row.admissible and not row.held_for_direct_measurement
+    ]
+    held = tuple(
+        by_id[row.candidate_id] for row in ranking.ranked
+        if row.candidate_id != "reference" and row.held_for_direct_measurement
+    )
+    shortlist = _select_shortlist(beating, session.options.shortlist_size, session.active_selectors)
+
+    verified_windows = scorer.verify(shortlist)
+    session.journal.event("independent_replay", layouts=len(shortlist), windows=verified_windows)
+    opportunities = {}
+    for candidate in [*baselines, *shortlist]:
+        exact = scorer.exact_layout(candidate)
+        opportunities[candidate.candidate_id] = {
+            wid: layout_frontier.opportunity(
+                exact.workload_evaluations[wid], wl.untraced_anchor_peak_us, scorer.model
+            ) for wid, wl in scorer.corpus.by_id.items()
+        }
+    frontier["opportunities"] = opportunities
+    frontier["required_assumptions"] = list(rules.required_assumptions)
+    frontier["residual_weights"] = {
+        wid: lm.residual_weight(scorer.reference.layout.workload_evaluations[wid].anchor_peak_us)
+        for wid in scorer.corpus.by_id
+    }
+    return _VerifiedShortlist(ranking, tuple(shortlist), held, frontier, verified_windows)
+
+
+def _insufficient_evidence_result(
+    session: _SearchSession, record_trial: Callable[..., lr.TrialRecord],
+) -> SearchResult:
+    """Keep the incumbent when no workload has an ordered trace to score."""
+    scorer = session.scorer
+    ranking = lm.rank_candidates(
+        [scorer.reference.layout], quarantined_workloads=scorer.rules.quarantined,
+        objective=scorer.rules.objective,
+    )
+    trial = record_trial(
+        ranking,
+        proposed_intervals=(),
+        search_order=(),
+        solver_status="insufficient_evidence",
+        static_checks={"reference_valid": True, "checked_candidates": 0},
+        workload_scores={},
+        workload_floors={},
+        decision="retain_incumbent",
+    )
+    return SearchResult(
+        status="insufficient_evidence",
+        decision="retain_incumbent",
+        reference_candidate=scorer.reference,
+        evaluated_candidates=(),
+        ranking=ranking,
+        shortlist=(),
+        held_candidates=(),
+        workload_floors=scorer.baseline.floors,
+        skipped_below_floor_workloads=(),
+        wider_moves_candidates=(),
+        incumbent_check=session.incumbent,
+        trial_record=trial,
+    )
+
+
+def _search_result(
+    session: _SearchSession,
+    verified: _VerifiedShortlist,
+    skipped: tuple[str, ...],
+    record_trial: Callable[..., lr.TrialRecord],
+    cache: lc.StageCache | None,
+) -> SearchResult:
+    """Decide the outcome and record the trial."""
+    options = session.options
+    scorer = session.scorer
+    floors = scorer.baseline.floors
+    evaluated = tuple(session.evaluated.values())
+    by_id = {c.candidate_id: c for c in evaluated}
+    schema1_pool = [scorer.reference, *(
+        by_id[row.candidate_id] for row in verified.ranking.ranked
+        if row.candidate_id != "reference" and row.admissible
+        and by_id[row.candidate_id].resolved.recipe.get("schema", 1) == 1
+    )]
+    wider_moves = _wider_move_diagnostics(
+        schema1_pool, scorer.corpus.modeled, floors, scorer.upper_cost, options.min_gain_us
+    )
+    exhausted_without_trial = not any(cid != "incumbent" for cid in by_id) and (
+        session.budget_hit or session.expired() or options.budgets.max_steps_per_seed == 0
+    )
+    status, decision = _search_outcome(exhausted_without_trial, verified.candidates, verified.held)
+    session.journal.event("shortlist", proposal_ids=[c.candidate_id for c in verified.candidates])
+    trial = _shortlist_trial(
+        record_trial, verified.ranking, verified.candidates, floors,
+        search_order=tuple(session.order),
+        solver_status=status,
+        static_checks={
+            "frontier": verified.frontier,
+            "checked_candidates": len(evaluated),
+            "search_variant": options.variant,
+            "cp_sat_enabled": options.uses_cpsat,
+            "indexed_replay": options.indexed_replay,
+            "verified_windows": verified.verified_windows,
+            "minimum_margin_us": options.minimum_margin_us,
+            "native_backend": layout_native.build_digest(),
+            "trg_hits": cache.hits.get("trg", 0) if cache else 0,
+            "trg_misses": cache.misses.get("trg", 0) if cache else 0,
+            "shortlisted_candidates": len(verified.candidates),
+            "held_candidates": len(verified.held),
+            "skipped_below_floor": list(skipped),
+            "wider_moves_workloads": [item.workload_id for item in wider_moves],
+        },
+        decision=decision,
+    )
+    return SearchResult(
+        status=status,
+        decision=decision,
+        reference_candidate=scorer.reference,
+        evaluated_candidates=evaluated,
+        ranking=verified.ranking,
+        shortlist=verified.candidates,
+        held_candidates=verified.held,
+        workload_floors=floors,
+        skipped_below_floor_workloads=skipped,
+        wider_moves_candidates=wider_moves,
+        incumbent_check=session.incumbent,
+        trial_record=trial,
+    )
+
+
 def run_seeded_local_search(
     ref_state: ReferenceState,
     workloads: Sequence[SearchWorkload],
@@ -2784,1584 +4600,89 @@ def run_seeded_local_search(
     indexed_replay: bool = False,
 ) -> SearchResult:
     """Search local intervals or global ring colorings against a common measured image."""
-    if not math.isfinite(min_gain_us) or min_gain_us < 0:
-        raise ValueError("min_gain_us must be finite and non-negative")
-    if shortlist_size <= 0:
-        raise ValueError("shortlist_size must be positive")
-    if objective not in lm.OBJECTIVES:
-        raise ValueError(f"unsupported objective {objective!r}; expected one of {lm.OBJECTIVES}")
-    if workers < 1:
-        raise ValueError("workers must be positive")
-    if solver not in ("local", "cpsat", "local-trg"):
-        raise ValueError(f"unsupported solver {solver!r}")
-    if search_variant not in SEARCH_VARIANTS or (solver == "local" and search_variant != "legacy"):
-        raise ValueError("unsupported solver and search variant combination")
-    if elite_recipes and not search_variant.startswith("population"):
-        raise ValueError("elite recipes require population search")
-    minimum_margin_us = effective_margin(model, minimum_margin_us)
-    calibration = model.calibration_report or {}
-    model_calibrated = model.calibrated
-    if model_calibrated and calibration.get("objective") != objective:
-        raise ValueError("calibration objective does not match search objective")
-    if (max_added_padding_bytes < 0 or max_episodes_per_window <= 0
-            or not math.isfinite(cpsat_time_limit_s) or cpsat_time_limit_s < 0):
-        raise ValueError("invalid global solver budget")
-    version = SOLVER_VERSION if solver == "local" else SCHEMA2_SOLVER_VERSION
-    cp_enabled = solver == "cpsat" and search_variant not in (
-        "seed", "lahc", "population", "population-exact",
-    )
-    t_start = time.monotonic()
+    options = _SearchOptions(
+        model=model, objective=objective, min_gain_us=min_gain_us, minimum_margin_us=minimum_margin_us,
+        shortlist_size=shortlist_size, temperature_us=temperature_us, seeds=seeds, budgets=budgets,
+        solver=solver, variant=search_variant, incumbent_recipe=incumbent_recipe,
+        elite_recipes=elite_recipes, allow_gated=allow_gated, workers=workers,
+        indexed_replay=indexed_replay, max_added_padding_bytes=max_added_padding_bytes,
+        flash_bytes=flash_bytes, cpsat_time_limit_s=cpsat_time_limit_s,
+        max_episodes_per_window=max_episodes_per_window,
+    ).validated()
+    started_at = time.monotonic()
 
-    def _log(msg: str) -> None:
-        if progress_stream is not None:
-            print(msg, file=progress_stream, flush=True)
-
-    quarantine_set = {str(w) for w in quarantined_workloads}
-    quarantine_set.update(calibration.get("quarantined_workloads", ()))
-    compact_meta_by_id: dict[str, compact.CompactTraceMeta] = {}
-    compact_mode = False
-    for wl in workloads:
-        if wl.trace is None and wl.trace_path is not None and wl.trace_path.is_file():
-            compact_mode = True
-            cdir = (
-                trace_cache_dir
-                if trace_cache_dir is not None
-                else (wl.trace_path.parent / ".compact_traces")
-            )
-            compact_meta_by_id[wl.workload_id] = compact.ensure_compact_trace(wl.trace_path, cdir)
-
+    quarantined = {str(w) for w in quarantined_workloads}
+    quarantined.update((model.calibration_report or {}).get("quarantined_workloads", ()))
+    compact_traces = _compact_workload_traces(workloads, trace_cache_dir)
     dependencies = build_dependencies(
-        ref_state,
-        workloads=workloads,
-        manifest=manifest,
-        compact_meta_by_id=compact_meta_by_id,
+        ref_state, workloads=workloads, manifest=manifest, compact_meta_by_id=compact_traces,
     )
-    active_policy = model.active_policy
-    upper_cost = model.upper_refill_cost_us()
-
-    incumbent_check = (
-        check_incumbent_recipe(ref_state, incumbent_recipe)
-        if incumbent_recipe is not None
-        else None
-    )
-
-    anchor_placement = dict(ref_state.reference_placement)
-    if incumbent_placement is None and manifest and manifest.get("inputs"):
-        incumbent_placement = lm.placement_from_manifest(manifest)
-    if incumbent_placement:
-        anchor_placement.update(incumbent_placement)
-    elif incumbent_check and incumbent_check.resolved:
-        anchor_placement = incumbent_check.resolved.placement
-    if incumbent_check and incumbent_check.resolved and incumbent_placement:
-        ref_state = _with_linked_blocks(ref_state, incumbent_check.resolved, incumbent_placement)
-        changed = frozenset(
-            sel for sel, span in anchor_placement.items()
-            if ref_state.reference_placement.get(sel) != span
-        )
-        incumbent_check = replace(incumbent_check, resolved=replace(
-            incumbent_check.resolved, placement=anchor_placement, changed_selectors=changed,
-            moved_bytes=sum(anchor_placement[sel][1] for sel in changed),
-            canonical_key=(0, incumbent_check.resolved.canonical_key),
-        ))
-
-    modeled_wls: list[SearchWorkload] = []
-    unknown_wls: list[SearchWorkload] = []
-
-    for wl in workloads:
-        source = wl.trace or compact_meta_by_id.get(wl.workload_id)
-        if source is None:
-            unknown_wls.append(wl)
-            continue
-        eff_class = lm.classify_trace_evidence(
-            source.evidence_level,
-            trace_source=source.trace_source,
-            validated=lm.trace_device_validated(source),
-            prediction_falsified=(wl.workload_id in quarantine_set),
-        )
-        if eff_class == "ordered" and source.windows:
-            modeled_wls.append(wl)
-        else:
-            unknown_wls.append(wl)
-
-    ref_resolved = resolve_recipe_against_reference(
-        ref_state, {"schema": 1, "inputs": {}, "intervals": []}
+    incumbent = check_incumbent_recipe(ref_state, incumbent_recipe) if incumbent_recipe is not None else None
+    ref_state, incumbent, anchor_placement = _measured_anchor(
+        ref_state, incumbent, incumbent_placement, manifest)
+    modeled, unknown = _split_by_evidence(workloads, compact_traces, quarantined)
+    corpus = _SearchCorpus(modeled, unknown, compact_traces, dependencies)
+    rules = _RankingRules(objective, quarantined, options.minimum_margin_us, _required_assumptions(model))
+    ref_resolved = resolve_recipe_against_reference(ref_state, {"schema": 1, "inputs": {}, "intervals": []})
+    scorer = _CandidateScorer(
+        ref_state, corpus, options, rules, anchor_placement,
+        precomputed_floors=precomputed_floors, trace_cache_dir=trace_cache_dir,
     )
 
-    worker_pool = ProcessPoolExecutor(max_workers=workers) if compact_mode and workers > 1 else None
-    baseline = _prepare_search_baseline(
-        ref_state, modeled_wls, compact_meta_by_id, anchor_placement,
-        active_policy=active_policy, upper_cost=upper_cost, precomputed_floors=precomputed_floors,
-        trace_cache_dir=trace_cache_dir, worker_pool=worker_pool,
-    )
-    wl_by_id: dict[str, SearchWorkload] = {wl.workload_id: wl for wl in modeled_wls}
-
-    def _build_compact_worker_args(
-        wl_id: str,
-        resolved: ResolvedRecipe,
-        *,
-        compute_locality: bool,
-    ) -> tuple[
-        str,
-        str,
-        tuple[tuple[int, int, int], ...],
-        tuple[str, ...],
-        dict[int, lm.TwoWayReplayState],
-        dict[str, tuple[int, int]],
-        frozenset[str],
-        bool,
-        bool,
-        bool,
-    ]:
-        cmeta = compact_meta_by_id[wl_id]
-        win_specs = tuple((cw.frame, cw.byte_offset, cw.n_runs) for cw in cmeta.windows)
-        ref_by_frame = {cw.frame: baseline.ref_frame_replays[(wl_id, cw.frame)] for cw in cmeta.windows}
-        sub_pl = {sel: resolved.placement[sel] for sel in cmeta.selectors if sel in resolved.placement}
-        changed_sub = frozenset(resolved.changed_selectors & set(cmeta.selectors))
-        incoming = _physical_warmup(wl_by_id[wl_id], resolved.placement, trace_cache_dir)
-        if any(st.warmup_lines != incoming for st in ref_by_frame.values()):
-            changed_sub = frozenset(cmeta.selectors)
-            ref_by_frame = {f: replace(st, warmup_lines=incoming) for f, st in ref_by_frame.items()}
-        if len(changed_sub) * 2 >= len(cmeta.selectors):
-            # A full replay only needs the policy and initial state. Avoid copying
-            # every reference miss through the process queue for every proposal.
-            ref_by_frame = {f: replace(st, refill_events_by_set=(), placement=None)
-                            for f, st in ref_by_frame.items()}
-        return (
-            wl_id,
-            str(cmeta.runs_bin_path),
-            win_specs,
-            cmeta.selectors,
-            ref_by_frame,
-            sub_pl,
-            changed_sub,
-            compute_locality,
-            compute_locality and model.policy_measured,
-            indexed_replay,
-        )
-
-    def _screen_target_refills(
-        target_id: str,
-        resolved_items: list[tuple[ActiveIntervals, ResolvedRecipe]],
-    ) -> list[int]:
-        """Fast target-only refill screening across a step's proposals (parallel when pooled)."""
-        if not resolved_items:
-            return []
-        cmeta = compact_meta_by_id.get(target_id)
-        if cmeta is not None:
-            wl_sels = baseline.trace_selectors_by_wl[target_id]
-            jobs: list[tuple[int, Any]] = []
-            results = [baseline.ref_total_refills[target_id]] * len(resolved_items)
-            for idx, (_, res) in enumerate(resolved_items):
-                if res.changed_selectors.isdisjoint(wl_sels):
-                    continue
-                jobs.append(
-                    (idx, _build_compact_worker_args(target_id, res, compute_locality=False))
-                )
-            if not jobs:
-                return results
-            if worker_pool is not None and len(jobs) >= 2:
-                mapped = list(worker_pool.map(_score_compact_wl_worker, [j[1] for j in jobs]))
-                for (idx, _), (_, win_res, _, _, _, _) in zip(jobs, mapped, strict=True):
-                    results[idx] = sum(item[1] for item in win_res)
-            else:
-                for idx, arg in jobs:
-                    _, win_res, _, _, _, _ = _score_compact_wl_worker(arg)
-                    results[idx] = sum(item[1] for item in win_res)
-            return results
-
-        wl = wl_by_id[target_id]
-        assert wl.trace is not None
-        wl_sels = baseline.trace_selectors_by_wl[target_id]
-        out_refills: list[int] = []
-        for _, res in resolved_items:
-            if res.changed_selectors.isdisjoint(wl_sels):
-                out_refills.append(baseline.ref_total_refills[target_id])
-                continue
-            tot = 0
-            incoming = _physical_warmup(wl, res.placement, trace_cache_dir)
-            for win in wl.trace.windows:
-                ref_st = baseline.ref_frame_replays[(target_id, win.frame)]
-                cand_st = (lm.incremental_replay_two_way(
-                    ref_st, win.runs, res.placement, changed_selectors=res.changed_selectors,
-                ) if incoming == ref_st.warmup_lines else lm.full_replay_two_way(
-                    win.runs, res.placement, policy=active_policy, warmup_lines=incoming,
-                ))
-                tot += cand_st.refills
-            out_refills.append(tot)
-        return out_refills
-
-    assumption_anchors = defaultdict(dict)
-    reference_assumptions = {}
-    required_assumptions = _required_assumptions(model)
-
-    def score_resolved(
-        candidate_id: str,
-        resolved: ResolvedRecipe,
-        predictions_out: dict[str, lm.WorkloadHeadroomPrediction] | None = None,
-    ) -> EvaluatedSearchCandidate:
-        primary_predictions = {} if predictions_out is None else predictions_out
-        is_ref = candidate_id == "reference"
-        is_trial = not is_ref and candidate_id != "incumbent"
-        changed_sels = resolved.changed_selectors
-        changed_lines: set[int] = set()
-        for sel in changed_sels:
-            for pl in (ref_state.reference_placement, resolved.placement):
-                if sel in pl and not sel.startswith("itcm:"):
-                    addr, size = pl[sel]
-                    changed_lines.update(lm.instruction_flash_lines(addr, size))
-
-        has_unowned_change = bool(changed_sels & dependencies.unowned_selectors)
-        cand_evals: dict[str, lm.WorkloadEvaluation] = {}
-        conflicting_sets_map: dict[str, frozenset[int]] = {}
-        total_refills: dict[str, int] = {}
-        moved_unknown: set[str] = set()
-
-        touched_for_alt: list[SearchWorkload] = []
-
-        # Pre-dispatch touched compact workloads across the worker pool in parallel.
-        parallel_compact_results: dict[
-            str, tuple[list[tuple[int, int, int, int]], frozenset[int], int, int]
-        ] = {}
-        alternate_counts = {}
-        if is_trial and compact_mode:
-            compact_jobs: list[Any] = []
-            for wl in modeled_wls:
-                if (
-                    wl.workload_id in compact_meta_by_id
-                    and not changed_sels.isdisjoint(baseline.trace_selectors_by_wl[wl.workload_id])
-                ):
-                    compact_jobs.append(
-                        _build_compact_worker_args(
-                            wl.workload_id, resolved, compute_locality=True
-                        )
-                    )
-            if compact_jobs:
-                compact_jobs.sort(key=lambda job: -sum(spec[2] for spec in job[2]))
-                dispatch = worker_pool.map if worker_pool else map
-                for w_id, win_res, csets, w_lc_p, w_jd_p, alt in dispatch(
-                    _score_compact_wl_worker, compact_jobs
-                ):
-                    alternate_counts[w_id] = alt
-                    parallel_compact_results[w_id] = (win_res, csets, w_lc_p, w_jd_p)
-
-        for wl in modeled_wls:
-            cmeta = compact_meta_by_id.get(wl.workload_id)
-            wl_sels = baseline.trace_selectors_by_wl[wl.workload_id]
-            if is_trial and changed_sels.isdisjoint(wl_sels):
-                # No executed selector of this workload moved: exact reference reuse.
-                cand_evals[wl.workload_id] = replace(
-                    ref_eval.layout.workload_evaluations[wl.workload_id],
-                    holds_under_alternatives=True,
-                )
-                total_refills[wl.workload_id] = baseline.ref_total_refills[wl.workload_id]
-                conflicting_sets_map[wl.workload_id] = ref_eval.conflicting_sets_by_workload[
-                    wl.workload_id
-                ]
-                continue
-
-            deltas: list[lm.FrameRefillDelta] = []
-            w_refills = 0
-            w_conflicts: set[int] = set()
-            w_lc = 0
-            w_jd = 0
-
-            if cmeta is not None:
-                if is_trial:
-                    win_res_list, par_csets, w_lc, w_jd = parallel_compact_results[wl.workload_id]
-                    w_conflicts.update(par_csets)
-                    win_by_frame = {cw.frame: cw for cw in cmeta.windows}
-                    for fr, rf_n, seq_n, nonseq_n in win_res_list:
-                        w_refills += rf_n
-                        anchor_st = baseline.anchor_replays[wl.workload_id, fr]
-                        anchor_val = _workload_anchor_for_window(wl, win_by_frame[fr])
-                        deltas.append(
-                            lm.FrameRefillDelta(
-                                frame=fr,
-                                anchor_us=anchor_val,
-                                anchor_seq_refills=anchor_st.sequential_refills,
-                                anchor_nonseq_refills=anchor_st.nonsequential_refills,
-                                candidate_seq_refills=seq_n,
-                                candidate_nonseq_refills=nonseq_n,
-                            )
-                        )
-                else:
-                    replays = baseline.ref_frame_replays if is_ref else baseline.anchor_replays
-                    locality = baseline.ref_locality if is_ref else baseline.anchor_locality
-                    w_lc, w_jd = locality[wl.workload_id]
-                    for cwin in cmeta.windows:
-                        cand_st = replays[wl.workload_id, cwin.frame]
-                        w_conflicts.update(_conflicting_sets_from_replay(cand_st))
-                        w_refills += cand_st.refills
-                        anchor_st = baseline.anchor_replays[wl.workload_id, cwin.frame]
-                        anchor_val = _workload_anchor_for_window(wl, cwin)
-                        deltas.append(
-                            lm.FrameRefillDelta(
-                                frame=cwin.frame,
-                                anchor_us=anchor_val,
-                                anchor_seq_refills=anchor_st.sequential_refills,
-                                anchor_nonseq_refills=anchor_st.nonsequential_refills,
-                                candidate_seq_refills=cand_st.sequential_refills,
-                                candidate_nonseq_refills=cand_st.nonsequential_refills,
-                            )
-                        )
-                tr_source = cmeta.trace_source
-                tr_unknowns = cmeta.unknowns
-            else:
-                assert wl.trace is not None
-                incoming = _physical_warmup(wl, resolved.placement, trace_cache_dir)
-                for win in wl.trace.windows:
-                    ref_st = baseline.ref_frame_replays[(wl.workload_id, win.frame)]
-                    cand_st = (
-                        ref_st
-                        if is_ref
-                        else lm.full_replay_two_way(
-                            win.runs, resolved.placement, policy=active_policy, warmup_lines=incoming
-                        ) if incoming != ref_st.warmup_lines
-                        else lm.incremental_replay_two_way(
-                            ref_st,
-                            win.runs,
-                            resolved.placement,
-                            changed_selectors=changed_sels,
-                        )
-                    )
-                    w_conflicts.update(_conflicting_sets_from_replay(cand_st))
-                    w_refills += cand_st.refills
-                    anchor_st = baseline.anchor_replays[wl.workload_id, win.frame]
-                    anchor_val = _workload_anchor_for_window(wl, win)
-                    deltas.append(
-                        lm.FrameRefillDelta(
-                            frame=win.frame,
-                            anchor_us=anchor_val,
-                            anchor_seq_refills=anchor_st.sequential_refills,
-                            anchor_nonseq_refills=anchor_st.nonsequential_refills,
-                            candidate_seq_refills=cand_st.sequential_refills,
-                            candidate_nonseq_refills=cand_st.nonsequential_refills,
-                        )
-                    )
-                if is_ref:
-                    w_lc, w_jd = baseline.ref_locality[wl.workload_id]
-                else:
-                    w_lc, w_jd = _trace_locality(wl.trace, resolved.placement)
-                tr_source = wl.trace.trace_source
-                tr_unknowns = wl.trace.unknowns
-
-            total_refills[wl.workload_id] = w_refills
-            conflicting_sets_map[wl.workload_id] = frozenset(w_conflicts)
-            pred = lm.predict_workload_headroom(
-                deltas,
-                calibrated=model_calibrated and wl.calibrated is not False,
-                seq_cost_us=model.sequential_refill_cost_us,
-                nonseq_cost_us=model.nonsequential_refill_cost_us,
-                untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
-            )
-            primary_predictions[wl.workload_id] = pred
-            pred = pred.targeted_frames()
-            w_sels = {
-                s for s, users in dependencies.section_workloads.items() if wl.workload_id in users
-            }
-            is_affected = has_unowned_change or bool(changed_sels & w_sels)
-            touches_shared = any(
-                (n in w_sels)
-                for sel in changed_sels
-                for n in dependencies.shared_line_neighbors.get(sel, ())
-            )
-            cand_evals[wl.workload_id] = lm.WorkloadEvaluation(
-                evidence_level="ordered",
-                validated=True,
-                predicted_peak_u_us=pred.predicted_peak_u_us,
-                anchor_peak_us=pred.anchor_peak_us,
-                allowances_us=wl.allowances_us,
-                control_peaks_us=wl.control_peaks_us,
-                trace_source=tr_source,
-                prediction_falsified=False,
-                provisional=pred.provisional,
-                affected=is_affected,
-                touches_shared_line=touches_shared,
-                holds_under_alternatives=True,
-                untraced_frames_unverified=pred.untraced_frames_unverified,
-                line_crossings=w_lc,
-                jump_distance=w_jd,
-                unknowns=tr_unknowns,
-                window_deltas=tuple(deltas),
-                frame_predictions_us=pred.frame_predictions_us,
-            )
-            touched_for_alt.append(wl)
-
-        if modeled_wls and (is_ref or all(
-            not lm._check_control_allowances(wid, ev, ev.anchor_peak_us, objective)
-            for wid, ev in cand_evals.items()
-        )):
-            jobs = [
-                (wl, compact_meta_by_id.get(wl.workload_id), anchor_placement,
-                 resolved.placement, model, primary_predictions[wl.workload_id],
-                 assumption_anchors[wl.workload_id], alternate_counts.get(wl.workload_id, {}),
-                 trace_cache_dir)
-                for wl in touched_for_alt
-            ]
-            results = worker_pool.map(_assumption_worker, jobs) if worker_pool else map(
-                _assumption_worker, jobs
-            )
-            by_workload = dict(reference_assumptions)
-            for wl, (predicted, cached) in zip(touched_for_alt, results, strict=True):
-                assumption_anchors[wl.workload_id] = cached
-                by_workload[wl.workload_id] = predicted
-            if is_ref:
-                reference_assumptions.update(by_workload)
-            predictions = defaultdict(dict)
-            for wid, alternatives in by_workload.items():
-                for key, value in alternatives.items():
-                    predictions[key][wid] = value
-                cand_evals[wid] = replace(cand_evals[wid], assumption_peaks_us={
-                    f"{p}/{state}": pred.predicted_peak_u_us
-                    for (p, state), pred in alternatives.items()
-                })
-            hold_report = lm.check_assumption_predictions(
-                predictions, wl_by_id, objective=objective
-            )
-            if not hold_report.holds:
-                for w_id, ev in list(cand_evals.items()):
-                    cand_evals[w_id] = replace(ev, holds_under_alternatives=False)
-
-        for wl in unknown_wls:
-            w_sels = {
-                s
-                for s, users in dependencies.section_workloads.items()
-                if wl.workload_id in users or wl.effect in users
-            }
-            is_affected = (not is_ref) and (has_unowned_change or bool(changed_sels & w_sels))
-            w_lines: set[int] = set()
-            for sel in w_sels - changed_sels:
-                if sel in resolved.placement and not sel.startswith("itcm:"):
-                    addr, size = resolved.placement[sel]
-                    w_lines.update(lm.instruction_flash_lines(addr, size))
-            touches_shared = (not is_ref) and bool(w_lines & changed_lines)
-            if is_affected or touches_shared:
-                moved_unknown.add(wl.workload_id)
-
-            source = wl.trace or compact_meta_by_id.get(wl.workload_id)
-            if source is None:
-                cand_evals[wl.workload_id] = lm.WorkloadEvaluation(
-                    evidence_level="missing",
-                    validated=False,
-                    affected=is_affected,
-                    touches_shared_line=touches_shared,
-                )
-            else:
-                is_valid = lm.trace_device_validated(source)
-                cand_evals[wl.workload_id] = lm.WorkloadEvaluation(
-                    evidence_level=source.evidence_level,
-                    validated=is_valid and bool(source.windows),
-                    trace_source=source.trace_source,
-                    prediction_falsified=(wl.workload_id in quarantine_set),
-                    affected=is_affected,
-                    touches_shared_line=touches_shared,
-                    unknowns=source.unknowns,
-                )
-
-        locality_cost = int(
-            sum(ev.line_crossings + ev.jump_distance for ev in cand_evals.values())
-        )
-        layout = lm.CandidateLayout(
-            candidate_id=candidate_id,
-            workload_evaluations=cand_evals,
-            moved_bytes=resolved.moved_bytes,
-            padding_bytes=resolved.padding_bytes,
-            locality_cost=locality_cost,
-            canonical_recipe_key=resolved.canonical_key,
-            moved_unknown_workloads=tuple(sorted(moved_unknown)),
-        )
-        return EvaluatedSearchCandidate(
-            candidate_id=candidate_id,
-            resolved=resolved,
-            layout=layout,
-            total_refills_by_workload=total_refills,
-            changed_interval_signature=_interval_signature(resolved.recipe),
-            conflicting_sets_by_workload=conflicting_sets_map,
-        )
-
-    from layout_telemetry import CandidateLog
-
-    checkpoint_key = lc.digest({
-        "minimum_margin_us": minimum_margin_us, "indexed_replay": indexed_replay,
+    search_key = lc.digest({
+        **options.identity(), "workloads": workloads, "quarantine": quarantined,
+        "anchor": anchor_placement, "floors": precomputed_floors,
+        "traces": {wid: meta.runs_bin_path.name for wid, meta in compact_traces.items()},
         "warmup_digests": {w.workload_id: lc.file_digest(w.warmup_path) for w in workloads if w.warmup_path},
-        **solver_identity(solver), "flash_bytes": flash_bytes, "floors": precomputed_floors,
-        "version": version, "solver": solver, "model": model, "anchor": anchor_placement,
-        "manifest": manifest_sha256, "hex": hex_sha256, "padding": max_added_padding_bytes,
-        "time": cpsat_time_limit_s, "episodes": max_episodes_per_window, "gated": allow_gated,
-        "quarantine": quarantine_set, "workloads": workloads, "floor": min_gain_us,
-        "incumbent": incumbent_recipe, "seeds": seeds if solver != "local" else None, "workers": workers,
-        "traces": {wid: meta.runs_bin_path.name for wid, meta in compact_meta_by_id.items()},
-        "variant": search_variant, "elite_recipes": elite_recipes, "objective": objective,
+        "manifest": manifest_sha256, "hex": hex_sha256,
         "journal": str(candidate_log_path), "coverage_revision": coverage_revision,
     })
-
-    rebuild = cache is not None and not cache.bypass.isdisjoint({"trg", "search"})
-    journal = CandidateLog(candidate_log_path, checkpoint_key, seeds[0] if seeds else 1,
-                           coverage_revision, rebuild=(rebuild or checkpoint_path is None
-                                                       or not checkpoint_path.is_file()),
-                           objective=objective,
-                           started_at=t_start, quarantined_workloads=quarantine_set,
-                           minimum_margin_us=minimum_margin_us, required_assumptions=required_assumptions)
-    if candidate_log_path is not None and "reference" not in journal.results:
-        rebuild = True
-    journal.propose("reference", None, "reference", ref_resolved.canonical_key)
-    reference_predictions = {}
-    ref_eval = score_resolved("reference", ref_resolved, reference_predictions)
-    journal.complete("reference", ref_eval)
-    ref_rank_single = lm.rank_candidates(
-        [ref_eval.layout], quarantined_workloads=quarantine_set, objective=objective,
-        minimum_margin_us=minimum_margin_us, required_assumptions=required_assumptions,
+    checkpoint = _SearchCheckpoint(checkpoint_path, {
+        "parent_layout_sha256": ref_state.parent_layout_sha256, "objective": objective,
+        "model_policy": model.active_policy, "search_key": search_key,
+    })
+    bypassed = cache is not None and not cache.bypass.isdisjoint({"trg", "search"})
+    journal = CandidateLog(
+        candidate_log_path, search_key, options.random_seed, coverage_revision,
+        rebuild=bypassed or checkpoint_path is None or not checkpoint_path.is_file(),
+        objective=objective, started_at=started_at, quarantined_workloads=quarantined,
+        minimum_margin_us=options.minimum_margin_us, required_assumptions=rules.required_assumptions,
     )
-    ref_hval = ref_rank_single.ranked[0].headroom_value if ref_rank_single.ranked else 0.0
-    ref_min_h = ref_rank_single.ranked[0].min_headroom_us if ref_rank_single.ranked else 0.0
-    _log(
-        f"[search] reference scored in {time.monotonic() - t_start:.1f}s: "
-        f"modeled={len(modeled_wls)} hval={ref_hval:.4f} min_h={ref_min_h:.1f}us "
-        f"objective={objective}"
+    resumable = not bypassed and (candidate_log_path is None or "reference" in journal.results)
+    session = _SearchSession(
+        options, scorer, journal, checkpoint, incumbent,
+        started_at=started_at, progress_stream=progress_stream,
     )
-
+    session.score_reference(ref_resolved)
     record_trial = partial(
-        _trial_record, started_at=t_start, budgets=budgets,
+        _trial_record, started_at=started_at, budgets=budgets,
         max_added_padding_bytes=max_added_padding_bytes,
         max_episodes_per_window=max_episodes_per_window, cpsat_time_limit_s=cpsat_time_limit_s,
         candidate_log=str(candidate_log_path) if candidate_log_path else None,
         coverage_revision=coverage_revision, policy_version=policy_version, model=model,
         seeds=tuple(seeds), parent_layout_sha256=ref_state.parent_layout_sha256,
-        solver_version=version, evidence_refs=tuple(evidence_refs),
+        solver_version=options.version, evidence_refs=tuple(evidence_refs),
     )
+    if not modeled:
+        scorer.close()
+        return _insufficient_evidence_result(session, record_trial)
 
-    if not modeled_wls:
-        if worker_pool is not None:
-            worker_pool.shutdown()
-        empty_ranking = lm.rank_candidates(
-            [ref_eval.layout], quarantined_workloads=quarantine_set, objective=objective
-        )
-        trial = record_trial(
-            empty_ranking,
-            proposed_intervals=(),
-            search_order=(),
-            solver_status="insufficient_evidence",
-            static_checks={"reference_valid": True, "checked_candidates": 0},
-            workload_scores={},
-            workload_floors={},
-            decision="retain_incumbent",
-        )
-        return SearchResult(
-            status="insufficient_evidence",
-            decision="retain_incumbent",
-            reference_candidate=ref_eval,
-            evaluated_candidates=(),
-            ranking=empty_ranking,
-            shortlist=(),
-            held_candidates=(),
-            workload_floors=baseline.floors,
-            skipped_below_floor_workloads=(),
-            wider_moves_candidates=(),
-            incumbent_check=incumbent_check,
-            trial_record=trial,
-        )
-
-    combined_edges = dict(
-        _extract_trace_edges(ref_state, modeled_wls, compact_meta_by_id=compact_meta_by_id)
-    )
-    if edge_weights:
-        for pair, w in edge_weights.items():
-            combined_edges[pair] = combined_edges.get(pair, 0.0) + float(w)
-
-    skipped_below_floor = tuple(
-        sorted(
-            w_id
-            for w_id, fl in baseline.floors.items()
-            if fl.skip_below_min_gain(min_gain_us)
-        )
-    )
-    eligible_workloads = [
-        wl.workload_id
-        for wl in modeled_wls
-        if not baseline.floors[wl.workload_id].skip_below_min_gain(min_gain_us)
-    ]
-
-    evaluated_by_canon: dict[tuple[Any, ...], EvaluatedSearchCandidate] = {}
-    search_order_log: list[str] = []
-    budget_hit = False
-
-    pending_colors: list[dict[str, int]] | dict[str, Any] | None = None
-
-    def _save_search_checkpoint() -> None:
-        if checkpoint_path is None:
-            return
-        payload = {
-            "schema": 1,
-            "parent_layout_sha256": ref_state.parent_layout_sha256,
-            "objective": objective,
-            "model_policy": active_policy,
-            "search_key": checkpoint_key,
-            "max_candidates": budgets.max_candidates,
-            "search_order": list(search_order_log),
-            "pending_colors": pending_colors,
-            "candidates": [
-                _candidate_to_checkpoint(c) for c in evaluated_by_canon.values()
-            ],
-        }
-        lc.write_json_atomic(checkpoint_path, payload)
-
-    if not rebuild and checkpoint_path is not None and checkpoint_path.is_file():
-        try:
-            cp_raw = json.loads(checkpoint_path.read_text(encoding="utf-8"))
-            if (
-                cp_raw.get("schema") == 1
-                and cp_raw.get("parent_layout_sha256") == ref_state.parent_layout_sha256
-                and cp_raw.get("objective") == objective
-                and cp_raw.get("model_policy") == active_policy
-                and cp_raw.get("search_key") == checkpoint_key
-            ):
-                for entry in cp_raw.get("candidates", ()):
-                    if (candidate_log_path is not None
-                            and journal.results.get(entry["candidate_id"], {}).get("event") != "complete"):
-                        raise ValueError("checkpoint candidate has no complete journal entry")
-                    try:
-                        if entry["candidate_id"] == "incumbent":
-                            if not incumbent_check or not incumbent_check.resolved:
-                                continue
-                            res = incumbent_check.resolved
-                        else:
-                            res = resolve_recipe_against_reference(ref_state, entry["recipe"])
-                    except (hl.RecipeDrift, hl.LayoutError, KeyError, ValueError):
-                        continue
-                    evaluated_by_canon[res.canonical_key] = _candidate_from_checkpoint(entry, res)
-                search_order_log.extend(str(x) for x in cp_raw.get("search_order", ()))
-                if len(evaluated_by_canon) == len(cp_raw.get("candidates", ())):
-                    pending_colors = cp_raw.get("pending_colors")
-                if evaluated_by_canon:
-                    _log(
-                        f"[search] resumed {len(evaluated_by_canon)}/{budgets.max_candidates} "
-                        f"candidates from {checkpoint_path.name}"
-                    )
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
-            _log(f"[search] ignoring incomplete checkpoint: {exc}")
-            evaluated_by_canon.clear()
-            search_order_log.clear()
-            pending_colors = None
-
-    def budget_expired() -> bool:
-        if len(evaluated_by_canon) >= budgets.max_candidates:
-            return True
-        if budgets.time_limit_s is not None and (time.monotonic() - t_start) >= budgets.time_limit_s:
-            return True
-        return False
-
-    if incumbent_check is not None and incumbent_check.compatible and incumbent_check.resolved is not None:
-        if (
-            incumbent_check.resolved.canonical_key != ref_resolved.canonical_key
-            and incumbent_check.resolved.canonical_key not in evaluated_by_canon
-            and not budget_expired()
-        ):
-            t_c0 = time.monotonic()
-            journal.propose("incumbent", "reference", "incumbent", incumbent_check.resolved.canonical_key)
-            inc_cand = score_resolved("incumbent", incumbent_check.resolved)
-            journal.complete("incumbent", inc_cand)
-            evaluated_by_canon[inc_cand.resolved.canonical_key] = inc_cand
-            search_order_log.append("incumbent")
-            _save_search_checkpoint()
-            _log(
-                f"[search {len(evaluated_by_canon)}/{budgets.max_candidates}] incumbent "
-                f"dt={time.monotonic() - t_c0:.1f}s"
-            )
-
-    def target_priority(
-        cand: EvaluatedSearchCandidate,
-        saturated: set[str],
-    ) -> list[str]:
-        active_targets = [w_id for w_id in eligible_workloads if w_id not in saturated]
-        active_targets.sort(
-            key=lambda w_id: (
-                lm.QUALIFICATION_LIMIT_US
-                - float(cand.layout.workload_evaluations[w_id].predicted_peak_u_us or 0.0),
-                -baseline.floors[w_id].recoverable_us,
-                w_id,
-            )
-        )
-        return active_targets
-
-    def focus_keys_for_target(
-        target_id: str,
-        cand: EvaluatedSearchCandidate,
-        reopen_all: bool,
-    ) -> frozenset[SectionKey]:
-        exec_sels = baseline.trace_selectors_by_wl.get(target_id, frozenset())
-        sels = (
-            set(exec_sels)
-            if exec_sels
-            else {s for s, users in dependencies.section_workloads.items() if target_id in users}
-        )
-        expanded = set(sels)
-        for s in sels:
-            expanded.update(dependencies.shared_line_neighbors.get(s, ()))
-        movable = frozenset(
-            key for s in expanded
-            if (key := ref_state.key_by_selector.get(s)) is not None
-            and (allow_gated or key not in ref_state.gated)
-        )
-        if reopen_all:
-            return movable
-        conflicting_sets = cand.conflicting_sets_by_workload.get(target_id, frozenset())
-        if not conflicting_sets:
-            return movable
-        focused: set[SectionKey] = set()
-        for key in movable:
-            addr, size = cand.resolved.placement[ref_state.selector_by_key[key]]
-            lines = lm.instruction_flash_lines(addr, size)
-            if any((line % lm.CACHE_SETS) in conflicting_sets for line in lines):
-                focused.add(key)
-        return frozenset(focused) if focused else movable
-
-    used_cand_ids: set[str] = {"reference", *(c.candidate_id for c in evaluated_by_canon.values())}
-    used_cand_ids.update(journal.proposals)
-
-    def preserve_stub_group(recipe):
-        """Relink proposals with the same stub grouping used for replay."""
-        if incumbent_recipe and "stub_group_bytes" in incumbent_recipe:
-            recipe["stub_group_bytes"] = hl.stub_group_bytes(incumbent_recipe)
-        return recipe
-
-    def _next_cand_id(seed_val: int, canonical_key: tuple[Any, ...], parent_id: str, operator: str) -> str:
-        """Resume an interrupted replay's proposal or allocate an unused ID."""
-        interrupted = journal.unfinished_id(parent_id, operator, canonical_key)
-        if interrupted is not None:
-            return interrupted
-        seq = len(evaluated_by_canon) + 1
-        while True:
-            cid = f"cand_s{seed_val}_{seq:03d}"
-            if cid not in used_cand_ids:
-                used_cand_ids.add(cid)
-                return cid
-            seq += 1
-
-    floor_cache = {}
-
-    def exact_layout(layout: lm.CandidateLayout) -> lm.CandidateLayout:
-        """Resolve physical OPT only for tied or reported candidates."""
-        scored = (ref_eval if layout.candidate_id == "reference"
-                  else evaluated_by_canon[layout.canonical_recipe_key])
-        placement = scored.resolved.placement
-        keys = {}
-        jobs = []
-        missing = []
-        for wid, wl in wl_by_id.items():
-            subset = {sel: placement[sel] for sel in baseline.trace_selectors_by_wl[wid] if sel in placement}
-            if getattr(wl, "warmup_runs", ()) or getattr(wl, "warmup_path", None):
-                subset = placement
-            key = wid, tuple(sorted(subset.items()))
-            keys[wid] = key
-            if key not in floor_cache:
-                jobs.append((wl, compact_meta_by_id.get(wid), subset, trace_cache_dir))
-                missing.append(key)
-        results = worker_pool.map(_optimal_counts, jobs) if worker_pool else map(_optimal_counts, jobs)
-        floor_cache.update(zip(missing, results, strict=True))
-        evaluations = dict(layout.workload_evaluations)
-        for wid, key in keys.items():
-            ev = evaluations[wid]
-            counts = floor_cache[key]
-            if len(counts) != len(ev.window_deltas):
-                raise ValueError(f"{wid}: incomplete physical replay")
-            gaps = tuple(
-                max(0, d.candidate_seq_refills + d.candidate_nonseq_refills - counts[d.frame])
-                for d in ev.window_deltas
-            )
-            evaluations[wid] = replace(ev, window_refill_gaps=gaps)
-        return replace(layout, workload_evaluations=evaluations)
-
-    def rank_pool(layouts: Sequence[lm.CandidateLayout], *, margin=minimum_margin_us):
-        """Resolve exact objective ties before byte and locality costs."""
-        options = dict(
-            quarantined_workloads=quarantine_set, objective=objective,
-            minimum_margin_us=margin, required_assumptions=required_assumptions,
-        )
-        initial = lm.rank_candidates(layouts, **options)
-        groups = defaultdict(list)
-        for row in initial.ranked:
-            if row.admissible and not row.held_for_direct_measurement:
-                groups[row.objective_pair(objective)].append(row.candidate_id)
-        tied = {cid for ids in groups.values() if len(ids) > 1 for cid in ids}
-        if not tied:
-            return initial
-        return lm.rank_candidates(
-            [exact_layout(c) if c.candidate_id in tied else c for c in layouts], **options
-        )
-
-    # Build diverse warm-start states from any retained admissible checkpoint candidates
-    # that already beat reference, so resumed/pruned runs stack multi-effect gains on top.
-    warm_starts: list[tuple[EvaluatedSearchCandidate, ActiveIntervals]] = []
-    if evaluated_by_canon:
-        init_rank = rank_pool([ref_eval.layout, *(c.layout for c in evaluated_by_canon.values())])
-        init_ids = [item.candidate_id for item in init_rank.ranked]
-        ref_pos_init = init_ids.index("reference")
-        by_id_init = {c.candidate_id: c for c in evaluated_by_canon.values()}
-        warm_covered: set[tuple[str, tuple[str, ...]]] = set()
-        warm_deferred: list[tuple[EvaluatedSearchCandidate, ActiveIntervals]] = []
-        for idx_r, r_item in enumerate(init_rank.ranked):
-            if (
-                idx_r >= ref_pos_init
-                or r_item.candidate_id == "reference"
-                or not r_item.admissible
-                or r_item.held_for_direct_measurement
-            ):
-                continue
-            cand_obj = by_id_init[r_item.candidate_id]
-            if cand_obj.resolved.recipe.get("departure"):
-                continue
-            act_rec = _active_intervals_from_recipe(ref_state, cand_obj.resolved.recipe)
-            if act_rec is None or not act_rec:
-                continue
-            if not (cand_obj.changed_interval_signature <= warm_covered):
-                warm_starts.append((cand_obj, act_rec))
-                warm_covered.update(cand_obj.changed_interval_signature)
-            else:
-                warm_deferred.append((cand_obj, act_rec))
-        warm_starts.extend(warm_deferred)
-
-    max_warm_seeds = (
-        1
-        if len(seeds) == 1 and warm_starts
-        else min(len(warm_starts), max(0, len(seeds) - 1))
-    )
-
-    active_selectors = set(ref_state.key_by_selector).intersection(
-        {ref_state.selector_by_key[key] for key in ref_state.gated}.union(*baseline.trace_selectors_by_wl.values())
-    )
-
-    def repair_aliases():
-        """Use spare global search budget on the actual byte-aligned incumbent."""
-        import layout_alias
-
-        incumbent = incumbent_check.resolved if incumbent_check else None
-        if not incumbent or incumbent.recipe.get("schema") != 2 or not compact_meta_by_id:
-            return
-        traces = {wid: meta for wid, meta in compact_meta_by_id.items() if wid in wl_by_id}
-        executed = set().union(*baseline.trace_selectors_by_wl.values())
-        parent = "incumbent" if "incumbent" in search_order_log else "reference"
-
-        def evaluate(candidate, **metrics):
-            nonlocal parent
-            scored = evaluated_by_canon.get(candidate.canonical_key)
-            if scored is None:
-                cid = _next_cand_id(seeds[0] if seeds else 1, candidate.canonical_key, parent, "alias-exchange")
-                journal.propose(cid, parent, "alias-exchange", candidate.canonical_key, **metrics)
-                predictions = {}
-                scored = score_resolved(cid, candidate, predictions)
-                journal.complete(cid, scored, predictions=predictions)
-                evaluated_by_canon[candidate.canonical_key] = scored
-                search_order_log.append(cid)
-                _log(f"[search] {cid} {metrics['workload']} alias switches "
-                     f"{metrics['switches_before']} -> {metrics['switches_after']}")
-                _save_search_checkpoint()
-            ranking = lm.rank_candidates(
-                [ref_eval.layout, scored.layout], quarantined_workloads=quarantine_set,
-                objective=objective, minimum_margin_us=minimum_margin_us,
-                required_assumptions=required_assumptions,
-            )
-            if any(row.candidate_id == scored.candidate_id and row.admissible
-                   and not row.held_for_direct_measurement for row in ranking.ranked):
-                parent = scored.candidate_id
-                return True
-            return False
-
-        layout_alias.repair(ref_state, incumbent, traces, wl_by_id, executed, budget_expired, evaluate,
-                            policy=active_policy, allow_gated=allow_gated)
-
-    def global_search(temp: Path) -> None:
-        """Generate, pack and exactly replay candidates on the measured timing anchor."""
-        nonlocal budget_hit, pending_colors
-        import layout_cpsat
-        import layout_pack
-        import layout_polish
-        import layout_trg
-        import layout_population as population
-
-        edges = [
-            (ref_state.selector_by_key[a], ref_state.selector_by_key[b], weight)
-            for (a, b), weight in combined_edges.items()
-        ]
-
-        def pack(coloring: dict[str, int]) -> ResolvedRecipe:
-            recipe = layout_pack.pack_colored_zones(
-                ref_state, coloring, max_added_padding_bytes=max_added_padding_bytes,
-                flash_bytes=flash_bytes, edges=edges,
-            )
-            return resolve_recipe_against_reference(ref_state, preserve_stub_group(recipe))
-
-        random_seed = seeds[0] if seeds else 1
-        adaptive = search_variant.startswith("population")
-        if pending_colors is not None:
-            _log("[search] resuming exact replay")
-            if not pending_colors or (adaptive and pending_colors.get("finished")):
-                return
-        traces = {
-            wl.workload_id: compact_meta_by_id.get(wl.workload_id) or _compact_raw(wl, temp)
-            for wl in modeled_wls
-        }
-        before_graph = time.monotonic()
-        windows, colors = layout_trg.build_trg(
-            ref_state, traces, workers=workers, max_episodes_per_window=max_episodes_per_window,
-            cache=cache, hex_sha256=hex_sha256, manifest_sha256=manifest_sha256,
-        )
-        journal.event("graph", duration_s=time.monotonic() - before_graph,
-                      active=len(colors), unmodeled_reuses=sum(w.unmodeled_reuses for w in windows))
-        active_selectors.clear()
-        active_selectors.update(colors)
-        if not colors:
-            return
-        _log(f"[search] TRG windows={len(windows)} active={len(colors)} "
-             f"unmodeled_reuses={sum(w.unmodeled_reuses for w in windows)}")
-        colors = layout_polish.repair_seed(ref_state, colors, random_seed)
-        try:
-            seed_recipe = layout_pack.pack_colored_zones(
-                ref_state, colors, max_added_padding_bytes=2_031_616, edges=edges,
-            )
-            seed_placement = resolve_recipe_against_reference(ref_state, seed_recipe).placement
-        except (hl.LayoutError, hl.RecipeDrift) as exc:
-            _log(f"[search] cannot place aligned seed: {exc}")
-            return
-        jobs = [(meta, wl_by_id[wid], active_policy, seed_placement, seed_placement, trace_cache_dir)
-                for wid, meta in traces.items()]
-        results = worker_pool.map(_baseline_worker, jobs) if worker_pool else map(_baseline_worker, jobs)
-        anchors = {}
-        limits = {}
-        untraced = {}
-        for (wid, meta), states in zip(traces.items(), results, strict=True):
-            wl = wl_by_id[wid]
-            for win, ((st, _, _), _) in zip(meta.windows, states, strict=True):
-                base = baseline.anchor_replays[wid, win.frame]
-                delta = lm.FrameRefillDelta(
-                    win.frame, _workload_anchor_for_window(wl, win),
-                    base.sequential_refills, base.nonsequential_refills,
-                    st.sequential_refills, st.nonsequential_refills,
-                )
-                anchors[wid, win.frame] = lm.predict_workload_headroom(
-                    [delta], calibrated=model_calibrated and wl.calibrated is not False,
-                    seq_cost_us=model.sequential_refill_cost_us,
-                    nonseq_cost_us=model.nonsequential_refill_cost_us,
-                ).predicted_peak_u_us
-            peak = ref_eval.layout.workload_evaluations[wid].anchor_peak_us
-            assert peak is not None
-            limits[wid] = _peak_limit(wl, peak, objective)
-            untraced[wid] = wl.untraced_anchor_peak_us or 0.0
-
-        target_frames = {
-            (wid, traces[wid].windows[i].frame)
-            for wid, prediction in reference_predictions.items()
-            for i in prediction.target_indices
-        }
-        parameters = dict(cost=model.nonsequential_refill_cost_us[0], calibrated=model_calibrated,
-                          objective=objective, target_frames=target_frames)
-        options = dict(**parameters, random_seed=random_seed, telemetry=journal)
-        ordered = sorted(colors)
-        active_digest = lc.digest(ordered)
-        frames = {wid: [w.frame for w in meta.windows] for wid, meta in traces.items()}
-        remaining = cpsat_time_limit_s
-        if budgets.time_limit_s is not None:
-            remaining = min(remaining, max(0.0, budgets.time_limit_s - (time.monotonic() - t_start)))
-        starts = [colors]
-        if pending_colors is None and cp_enabled and not budget_expired():
-            starts = layout_cpsat.solve(
-                ref_state, windows, colors, anchors, limits, untraced, set(eligible_workloads),
-                workers=workers, time_limit_s=remaining,
-                lns=search_variant not in ("global", "global-lahc"),
-                diversify=search_variant == "population-global-exact", **options,
-            )
-        if budget_expired():
-            budget_hit = True
-            return
-
-        replay_s = pending_colors.get("replay_s", 0.0) if adaptive and pending_colors else 0.0
-
-        def expired(carried=0.0):
-            """Reserve measured throughput for a final replay of the full shortlist."""
-            return budget_expired() or (budgets.time_limit_s is not None and
-                                        carried + time.monotonic() - t_start
-                                        + (1 + shortlist_size) * replay_s >= budgets.time_limit_s)
-
-        def evaluate(item, batch, attempt, revision):
-            """Log raw and corrected estimates before independent ordered replay."""
-            nonlocal replay_s
-            coloring = item["colors"]
-            parent, operator = item["parent"], item["operator"]
-            raw = layout_polish.estimate(
-                windows, colors, coloring, anchors, limits, untraced, **parameters)
-            estimate = item.get("estimate", raw)
-            details = dict(estimated=estimate, raw_estimated=raw, start_id=item["start"],
-                           trajectory=item["start"], sampling=item["sampling"],
-                           random_draw=item["sampling"] == "random", batch=batch,
-                           surrogate_revision=revision, origin=item.get("origin", operator),
-                           active_colors=[coloring[name] for name in ordered],
-                           active_keys_digest=active_digest)
-            start = time.monotonic()
-            try:
-                candidate = pack(coloring)
-            except (hl.LayoutError, hl.RecipeDrift) as exc:
-                cid = journal.proposal_id(coloring, parent, operator, attempt)
-                journal.propose(cid, parent, operator, None, **details)
-                journal.reject(cid, "packing", error=str(exc), packing_s=time.monotonic() - start)
-                _log(f"[search] rejected packing: {exc}")
-                return None
-            details["packing_s"] = time.monotonic() - start
-            if candidate.canonical_key in evaluated_by_canon:
-                cid = journal.proposal_id(coloring, parent, operator, attempt)
-                journal.propose(cid, parent, operator, candidate.canonical_key, **details)
-                journal.reject(cid, "duplicate")
-                return None
-            cid = _next_cand_id(random_seed, candidate.canonical_key, parent, operator)
-            journal.propose(cid, parent, operator, candidate.canonical_key, **details)
-            exact = {}
-            replay_start = time.monotonic()
-            scored = score_resolved(cid, candidate, exact)
-            duration = time.monotonic() - replay_start
-            replay_s = 0.75 * replay_s + 0.25 * duration if replay_s else duration
-            evaluated_by_canon[candidate.canonical_key] = scored
-            search_order_log.append(cid)
-            for wid in traces.keys() - exact.keys():
-                exact[wid] = reference_predictions[wid]
-            journal.complete(cid, scored, predictions=exact, windows=frames, limits=limits)
-            _log(f"[search] {cid} padding={candidate.padding_bytes} "
-                 f"elapsed={time.monotonic() - t_start:.1f}s")
-            observed = {}
-            for wid, prediction in exact.items():
-                observed[wid] = {str(frame): value for frame, value in
-                                 zip(frames[wid], prediction.frame_predictions_us, strict=True)}
-            return dict(**item, observed=observed, raw=raw["windows"], id=cid)
-
-        def archive_ranking():
-            """Rank exact replays including the incumbent independently of surrogate order."""
-            return rank_pool([ref_eval.layout, *(c.layout for c in evaluated_by_canon.values())])
-
-        def correction(repairs, anchor, repaired):
-            """Refresh only windows whose residuals justify sampling the reuse tail."""
-            if not anchor:
-                return windows, colors, anchors
-            revised = []
-            for window in windows:
-                wid, frame = window.workload_id, window.frame
-                if window.unmodeled_reuses and [wid, frame] in repairs:
-                    key = wid, frame
-                    if key not in repaired:
-                        meta = traces[wid]
-                        win = next(w for w in meta.windows if w.frame == frame)
-                        repaired[key] = layout_trg.repair_window(
-                            ref_state, meta, win, max_episodes_per_window)
-                    window = repaired[key]
-                revised.append(window)
-            adjusted = {(wid, frame): anchor["windows"].get(wid, {}).get(str(frame), value)
-                        for (wid, frame), value in anchors.items()}
-            return revised, anchor["colors"], adjusted
-
-        if not adaptive:
-            repaired = pending_colors is not None
-            if pending_colors is None:
-                finalists = starts
-                if search_variant not in ("seed", "global"):
-                    _log(f"[search] polishing {len(starts)} coloring(s)")
-                    finalists = layout_polish.polish(
-                        ref_state, windows, colors, anchors, limits, untraced, starts, **options,
-                    )
-                pending_colors = [
-                    dict(colors=c, start=0, parent="reference", operator=search_variant,
-                         sampling="leader") for c in finalists
-                ]
-                _save_search_checkpoint()
-            while pending_colors:
-                if expired():
-                    budget_hit = True
-                    break
-                observation = evaluate(pending_colors.pop(0), 1, len(pending_colors), int(repaired))
-                _save_search_checkpoint()
-                if (not observation or search_variant != "legacy" or repaired
-                        or not pending_colors or budget_expired()):
-                    continue
-                observed = observation["observed"]
-                if observed.keys() != traces.keys():
-                    continue
-                repaired = True
-                repairs = [[wid, int(frame)] for wid, values in observed.items()
-                           for frame, value in values.items() if value > limits[wid]]
-                if not repairs:
-                    continue
-                revised, coloring, adjusted = correction(
-                    repairs, dict(windows=observed, colors=observation["colors"]), {})
-                _log(f"[search] refining {len(repairs)} windows above control limits")
-                refined = layout_polish.polish(
-                    ref_state, revised, coloring, adjusted, limits, untraced, [coloring],
-                    moves=12000, **options,
-                )
-                new = [dict(colors=c, start=0, parent=observation["id"], operator="repair",
-                            estimate=layout_polish.estimate(
-                                revised, coloring, c, adjusted, limits, untraced, **parameters),
-                            sampling="leader") for c in refined]
-                pending_colors = (new + pending_colors)[:len(pending_colors)]
-                _save_search_checkpoint()
-            return
-
-        def placement_colors(placement):
-            """Round incumbent offsets down to a legal ring alignment."""
-            result = {}
-            for name in ordered:
-                stride = max(hl.CACHE_LINE_BYTES, ref_state.alignments[ref_state.key_by_selector[name]])
-                result[name] = ((placement[name][0] // stride * stride) // hl.CACHE_LINE_BYTES
-                                % hl.CACHE_SETS)
-            return result
-
-        if pending_colors is None:
-            sources = []
-            for document in elite_recipes:
-                try:
-                    checked = check_incumbent_recipe(ref_state, document)
-                    if checked.resolved is None:
-                        journal.event("elite_rejected", reason=checked.reason)
-                        continue
-                    sources.append(("elite", placement_colors(checked.resolved.placement)))
-                except (hl.LayoutError, hl.RecipeDrift, KeyError, ValueError) as exc:
-                    journal.event("elite_rejected", reason=str(exc))
-            sources.append(("incumbent", placement_colors(anchor_placement)))
-            sources.extend(("cpsat", c) for c in starts if c != colors)
-            trajectories = population.starts(
-                ref_state, colors, sources, random_seed,
-                prioritize_solver=search_variant == "population-global-exact",
-            )
-            pending_colors = population.make_state(
-                trajectories, random_seed, population.result_values(archive_ranking(), objective))
-        state = pending_colors
-        carried = state["elapsed_s"]
-        sampled = {}
-
-        def save():
-            """Persist trajectory state with exactly the candidates that produced it."""
-            state["elapsed_s"] = carried + time.monotonic() - t_start
-            state["replay_s"] = replay_s
-            state["remaining_candidates"] = budgets.max_candidates - len(evaluated_by_canon)
-            state["remaining_s"] = (None if budgets.time_limit_s is None
-                                    else max(0.0, budgets.time_limit_s - state["elapsed_s"]))
-            _save_search_checkpoint()
-
-        if search_variant in ("population-exact", "population-global-exact"):
-            import layout_neighborhood
-
-            initial = [t for t in state["trajectories"] if t["origin"] == "elite"]
-            if not initial:
-                initial = [t for t in state["trajectories"] if t["origin"] in ("incumbent", "seed")]
-            if search_variant == "population-global-exact":
-                solved = [t for t in state["trajectories"] if t["origin"] == "cpsat"]
-                initial = solved + initial
-                _log(f"[search] exact starts: {len(solved)} distinct CP-SAT, "
-                     f"{len(initial) - len(solved)} comparison")
-            while state["attempt"] < len(initial):
-                if expired(carried):
-                    budget_hit = True
-                    save()
-                    return
-                i = state["attempt"]
-                source = initial[i]
-                evaluate(dict(colors=source["colors"], operator="exact-start", origin=source["origin"],
-                              parent="reference", start=i, sampling="leader"), 0, i, 0)
-                state["attempt"] += 1
-                save()
-
-            while state["batch"] < budgets.max_steps_per_seed and state["stale"] < 2:
-                if expired(carried):
-                    budget_hit = True
-                    save()
-                    return
-                packed = {c.candidate_id: c.resolved for c in evaluated_by_canon.values()
-                          if c.resolved.recipe.get("schema") == 2
-                          and all(c.resolved.placement[n][0] % hl.CACHE_LINE_BYTES == 0 for n in ordered)}
-                parent = next((r.candidate_id for r in archive_ranking().ranked
-                               if r.candidate_id in packed), None)
-                if parent is None:
-                    break
-                placement = packed[parent].placement
-                shared = state["batch"] % 2
-                _log(f"[search] exact {'shared' if shared else 'private'} neighbors of {parent}")
-                proposals = layout_neighborhood.propose(
-                    ref_state, placement_colors(placement), placement, traces, wl_by_id,
-                    baseline.anchor_replays, limits, model, objective=objective, policy=active_policy,
-                    workers=workers, random_seed=random_seed + state["batch"] // 2,
-                    expired=lambda: expired(carried), rounds=0 if shared else 4,
-                    shared_step=bool(shared), telemetry=journal, trace_cache_dir=trace_cache_dir,
-                )
-                proposal = next(proposals, None)
-                if expired(carried):
-                    budget_hit = True
-                    save()
-                    return
-                observation = None
-                if proposal:
-                    state["attempt"] += 1
-                    observation = evaluate(
-                        dict(**proposal, parent=parent, start=0, sampling="leader"),
-                        state["batch"] + 1, state["attempt"], 0)
-                state["batch"] += 1
-                state["stale"] = 0 if observation else state["stale"] + 1
-                save()
-            state["finished"] = True
-            save()
-            return
-
-        while state["stale"] < 2 and state["trajectories"]:
-            if expired(carried):
-                budget_hit = True
-                save()
-                return
-            if not state["pending"] and not state["observations"]:
-                revised, base, adjusted = correction(state["repairs"], state["anchor"], sampled)
-                population.propose(
-                    state, ref_state, revised, base, adjusted, limits, untraced, parameters, journal)
-                save()
-            while state["pending"] and len(state["observations"]) < 8:
-                if expired(carried):
-                    budget_hit = True
-                    save()
-                    return
-                item = state["pending"].pop(0)
-                state["attempt"] += 1
-                item["origin"] = state["trajectories"][item["start"]]["origin"]
-                before = time.monotonic()
-                observation = evaluate(item, state["batch"], state["attempt"], state["revision"])
-                duration = time.monotonic() - before + item["duration_s"]
-                if observation:
-                    observation["duration_s"] = duration
-                    state["observations"].append(observation)
-                else:
-                    stats = state["operators"][item["operator"]]
-                    stats["reward"] *= 0.75
-                    stats["failed_s"] = stats.get("failed_s", 0) + duration
-                    population.reserve_alternative(state, item)
-                save()
-            population.update(state, archive_ranking(), objective, journal)
-            save()
-        state["finished"] = True
-        save()
-
+    edges = dict(_extract_trace_edges(ref_state, modeled, compact_meta_by_id=compact_traces))
+    for pair, weight in (edge_weights or {}).items():
+        edges[pair] = edges.get(pair, 0.0) + float(weight)
+    skipped = {wid for wid, fl in scorer.baseline.floors.items() if fl.skip_below_min_gain(min_gain_us)}
+    eligible = [wl.workload_id for wl in modeled if wl.workload_id not in skipped]
+    if resumable:
+        session.restore()
+    session.replay_incumbent()
+    warm_starts = _warm_starts(session)
     try:
-        if solver != "local" and eligible_workloads and not budget_expired():
-            with tempfile.TemporaryDirectory() as temp:
-                global_search(Path(temp))
-        use_local = solver == "local"
-        if (solver == "cpsat" and search_variant == "legacy" and eligible_workloads
-                and not budget_expired() and not any(
-                    c.resolved.recipe.get("schema") == 2 and c.candidate_id != "incumbent"
-                    for c in evaluated_by_canon.values()
-                )):
-            _log("[search] no global candidate reached replay, trying local interval moves")
-            use_local = True
-        if solver == "cpsat" and search_variant == "legacy" and not budget_expired():
-            repair_aliases()
-        for seed_idx, seed in enumerate(seeds if use_local else ()):
-            if budget_expired():
-                budget_hit = True
-                break
-            if not eligible_workloads:
-                break
-            rng = random.Random(seed)
-            if seed_idx < max_warm_seeds:
-                warm_cand, warm_act = warm_starts[seed_idx]
-                current_active: ActiveIntervals = dict(warm_act)
-                current_eval = warm_cand
-                _log(
-                    f"[search] seed={seed} warm-starting from {warm_cand.candidate_id} "
-                    f"(intervals={len(current_active)})"
-                )
-            else:
-                current_active = {}
-                current_eval = ref_eval
-            saturated_workloads: set[str] = set()
-            stagnant_steps: Counter[str] = Counter()
-
-            for step in range(budgets.max_steps_per_seed):
-                if budget_expired():
-                    budget_hit = True
-                    break
-                targets = target_priority(current_eval, saturated_workloads)
-                if not targets:
-                    break
-                target_id = targets[step % len(targets)]
-                reopen_shared = (step % 4 == 3)
-                focus = focus_keys_for_target(target_id, current_eval, reopen_shared)
-                target_conflicts = current_eval.conflicting_sets_by_workload.get(
-                    target_id, frozenset()
-                )
-                target_free = baseline.free_sets_by_wl.get(target_id, frozenset())
-
-                neighbor_actives = propose_neighbor_moves(
-                    ref_state,
-                    current_active,
-                    focus_keys=focus,
-                    edge_weights=combined_edges,
-                    rng=rng,
-                    max_proposals=16 if not reopen_shared else 28,
-                    conflicting_sets=target_conflicts,
-                    free_sets=target_free,
-                    allow_gated=allow_gated,
-                )
-                if not neighbor_actives:
-                    stagnant_steps[target_id] += 1
-                    if stagnant_steps[target_id] >= 2:
-                        saturated_workloads.add(target_id)
-                    continue
-
-                # Resolve proposals up front; deduplicate against already-scored candidates.
-                resolved_batch: list[tuple[ActiveIntervals, ResolvedRecipe]] = []
-                seen_batch_keys: set[tuple[Any, ...]] = set()
-                for prop_active in neighbor_actives:
-                    recipe = build_recipe_from_intervals(ref_state, prop_active)
-                    if not recipe["intervals"]:
-                        continue
-                    try:
-                        resolved = resolve_recipe_against_reference(ref_state, preserve_stub_group(recipe))
-                    except (hl.RecipeDrift, hl.LayoutError):
-                        continue
-                    if resolved.canonical_key in seen_batch_keys:
-                        continue
-                    seen_batch_keys.add(resolved.canonical_key)
-                    resolved_batch.append((prop_active, resolved))
-
-                if not resolved_batch:
-                    stagnant_steps[target_id] += 1
-                    if stagnant_steps[target_id] >= 2:
-                        saturated_workloads.add(target_id)
-                    continue
-
-                # Two-stage target-first screening for multi-workload runs (> 3 modeled workloads):
-                # quickly screen all proposals on `target_id` only, then run exact full-corpus
-                # scoring only on the top proposals that strictly reduce `target_id` refills.
-                to_score = resolved_batch
-                if len(modeled_wls) > 3:
-                    t_scr = time.monotonic()
-                    cur_target_refills = current_eval.total_refills_by_workload[target_id]
-                    new_items = [
-                        item for item in resolved_batch if item[1].canonical_key not in evaluated_by_canon
-                    ]
-                    screened_refills = _screen_target_refills(target_id, new_items)
-                    min_step_refills = (
-                        max(4, int(round(25.0 / max(upper_cost, 1e-6))))
-                        if upper_cost > 0
-                        else 1
-                    )
-                    improving: list[tuple[int, ActiveIntervals, ResolvedRecipe]] = []
-                    for (pa, res), rf_val in zip(new_items, screened_refills, strict=True):
-                        if cur_target_refills - rf_val >= min_step_refills:
-                            improving.append((rf_val, pa, res))
-                    improving.sort(key=lambda t: t[0])
-                    if not improving:
-                        stagnant_steps[target_id] += 1
-                        best_drop = (
-                            max((cur_target_refills - r for r in screened_refills), default=0)
-                        )
-                        _log(
-                            f"[screen] s{seed} step={step} target={target_id} "
-                            f"0/{len(new_items)} >= {min_step_refills} refills "
-                            f"(best -{best_drop}) in {time.monotonic() - t_scr:.1f}s "
-                            f"(stagnant={stagnant_steps[target_id]}/2)"
-                        )
-                        if stagnant_steps[target_id] >= 2:
-                            saturated_workloads.add(target_id)
-                        continue
-                    _log(
-                        f"[screen] s{seed} step={step} target={target_id} "
-                        f"{len(improving)}/{len(new_items)} >= {min_step_refills} refills "
-                        f"(best -{cur_target_refills - improving[0][0]} refills) "
-                        f"in {time.monotonic() - t_scr:.1f}s"
-                    )
-                    to_score = [(pa, res) for _, pa, res in improving[:3]]
-
-                trials: dict[str, tuple[EvaluatedSearchCandidate, ActiveIntervals]] = {}
-                for prop_active, resolved in to_score:
-                    if budget_expired():
-                        budget_hit = True
-                        break
-
-                    existing = evaluated_by_canon.get(resolved.canonical_key)
-                    if existing is not None:
-                        trial_eval = existing
-                    else:
-                        t_c0 = time.monotonic()
-                        cand_id = _next_cand_id(seed, resolved.canonical_key, current_eval.candidate_id, "local")
-                        journal.propose(cand_id, current_eval.candidate_id, "local", resolved.canonical_key)
-                        trial_eval = score_resolved(cand_id, resolved)
-                        journal.complete(cand_id, trial_eval)
-                        evaluated_by_canon[resolved.canonical_key] = trial_eval
-                        search_order_log.append(f"{cand_id}:{target_id}")
-                        _save_search_checkpoint()
-                        if progress_stream is not None:
-                            c_rank = rank_pool([ref_eval.layout, trial_eval.layout])
-                            c_item = next(
-                                r for r in c_rank.ranked if r.candidate_id == cand_id
-                            )
-                            touched_n = sum(
-                                1
-                                for wl in modeled_wls
-                                if not resolved.changed_selectors.isdisjoint(
-                                    baseline.trace_selectors_by_wl[wl.workload_id]
-                                )
-                            )
-                            _log(
-                                f"[search {len(evaluated_by_canon)}/{budgets.max_candidates}] "
-                                f"{cand_id} target={target_id} touched={touched_n}/{len(modeled_wls)} "
-                                f"dt={time.monotonic() - t_c0:.1f}s "
-                                f"hval={c_item.headroom_value:.4f} "
-                                f"({c_item.headroom_value - ref_hval:+.4f}) "
-                                f"min_h={c_item.min_headroom_us:.1f}us adm={c_item.admissible}"
-                            )
-
-                    if trial_eval.candidate_id != current_eval.candidate_id:
-                        trials[trial_eval.candidate_id] = (trial_eval, prop_active)
-
-                if not trials:
-                    continue
-
-                pool = {ref_eval.candidate_id: ref_eval.layout, current_eval.candidate_id: current_eval.layout}
-                pool.update((cid, trial.layout) for cid, (trial, _) in trials.items())
-                step_rank = rank_pool(list(pool.values()))
-                ranked_by_id = {item.candidate_id: item for item in step_rank.ranked}
-                order_ids = list(ranked_by_id)
-                best_id = next(cid for cid in order_ids if cid in trials)
-                best_step_cand, best_step_active = trials[best_id]
-                cur_r = ranked_by_id[current_eval.candidate_id]
-                nxt_r = ranked_by_id[best_id]
-
-                accept = False
-                if order_ids.index(best_id) < order_ids.index(current_eval.candidate_id):
-                    accept = True
-                elif nxt_r.admissible and not nxt_r.held_for_direct_measurement and temperature_us > 0:
-                    if objective == "headroom_value":
-                        scale_us = max(1_000.0, cur_r.min_headroom_us)
-                        loss_us = (cur_r.headroom_value - nxt_r.headroom_value) * scale_us
-                    else:
-                        loss_us = cur_r.min_headroom_us - nxt_r.min_headroom_us
-                    if loss_us >= 0 and rng.random() < math.exp(-loss_us / temperature_us):
-                        accept = True
-
-                if accept:
-                    current_active = best_step_active
-                    current_eval = best_step_cand
-                    stagnant_steps[target_id] = 0
-                    rem_above_floor = max(
-                        0,
-                        current_eval.total_refills_by_workload[target_id]
-                        - baseline.floors[target_id].optimal_refills,
-                    )
-                    if rem_above_floor * upper_cost < min_gain_us:
-                        saturated_workloads.add(target_id)
-                else:
-                    stagnant_steps[target_id] += 1
-                    if stagnant_steps[target_id] >= 2:
-                        saturated_workloads.add(target_id)
-        all_evaluated = tuple(evaluated_by_canon.values())
-        layouts = [ref_eval.layout, *(item.layout for item in all_evaluated)]
-        unconstrained = rank_pool(layouts, margin=None)
-        frontier = layout_frontier.frontier_report(unconstrained, minimum_margin_us=minimum_margin_us)
-        final_ranking = unconstrained if minimum_margin_us is None else rank_pool(layouts)
-        eval_by_id = {item.candidate_id: item for item in all_evaluated}
-        ranked_ids = [item.candidate_id for item in final_ranking.ranked]
-        ref_rank_pos = min(ranked_ids.index(name) for name in ("reference", "incumbent") if name in ranked_ids)
-
-        beating_ref = [
-            eval_by_id[item.candidate_id]
-            for idx, item in enumerate(final_ranking.ranked)
-            if idx < ref_rank_pos
-            and item.candidate_id != "reference"
-            and item.admissible
-            and not item.held_for_direct_measurement
-        ]
-        held_evals = tuple(
-            eval_by_id[item.candidate_id]
-            for item in final_ranking.ranked
-            if item.candidate_id != "reference" and item.held_for_direct_measurement
-        )
-
-        shortlist_list = _select_shortlist(beating_ref, shortlist_size, active_selectors)
-
-        verified_windows = 0
-        for candidate in shortlist_list:
-            checks = [
-                (wl, compact_meta_by_id.get(wid), candidate.resolved.placement, active_policy,
-                 candidate.layout.workload_evaluations[wid].window_deltas, trace_cache_dir)
-                for wid, wl in wl_by_id.items()
-            ]
-            dispatch = worker_pool.map if worker_pool else map
-            verified_windows += sum(dispatch(_verify_window_counts, checks))
-        journal.event("independent_replay", layouts=len(shortlist_list), windows=verified_windows)
-        opportunities = {}
-        baselines = [ref_eval] + ([eval_by_id["incumbent"]] if "incumbent" in eval_by_id else [])
-        for candidate in [*baselines, *shortlist_list]:
-            exact = exact_layout(candidate.layout)
-            opportunities[candidate.candidate_id] = {
-                wid: layout_frontier.opportunity(
-                    exact.workload_evaluations[wid], wl.untraced_anchor_peak_us, model
-                ) for wid, wl in wl_by_id.items()
-            }
-        frontier["opportunities"] = opportunities
-        frontier["required_assumptions"] = list(required_assumptions)
-        frontier["residual_weights"] = {
-            wid: lm.residual_weight(ref_eval.layout.workload_evaluations[wid].anchor_peak_us)
-            for wid in wl_by_id
-        }
+        _explore(session, eligible, edges, warm_starts, dict(
+            cache=cache, hex_sha256=hex_sha256, manifest_sha256=manifest_sha256))
+        verified = _verify_shortlist(session)
     finally:
-        if worker_pool is not None:
-            worker_pool.shutdown(wait=True)
-
-    admissible_pool = [
-        ref_eval,
-        *(
-            eval_by_id[item.candidate_id]
-            for item in final_ranking.ranked
-            if item.candidate_id != "reference" and item.admissible
-            and eval_by_id[item.candidate_id].resolved.recipe.get("schema", 1) == 1
-        ),
-    ]
-    wider_moves = _wider_move_diagnostics(
-        admissible_pool, modeled_wls, baseline.floors, upper_cost, min_gain_us
-    )
-    budget_exhausted_without_trial = not any(c.candidate_id != "incumbent" for c in all_evaluated) and (
-        budget_hit or budget_expired() or budgets.max_steps_per_seed == 0
-    )
-    status, decision = _search_outcome(budget_exhausted_without_trial, shortlist_list, held_evals)
-
-    journal.event("shortlist", proposal_ids=[candidate.candidate_id for candidate in shortlist_list])
-    trial_record = _shortlist_trial(
-        record_trial, final_ranking, shortlist_list, baseline.floors,
-        search_order=tuple(search_order_log),
-        solver_status=status,
-        static_checks={
-            "frontier": frontier,
-            "checked_candidates": len(all_evaluated),
-            "search_variant": search_variant,
-            "cp_sat_enabled": cp_enabled,
-            "indexed_replay": indexed_replay,
-            "verified_windows": verified_windows,
-            "minimum_margin_us": minimum_margin_us,
-            "native_backend": layout_native.build_digest(),
-            "trg_hits": cache.hits.get("trg", 0) if cache else 0,
-            "trg_misses": cache.misses.get("trg", 0) if cache else 0,
-            "shortlisted_candidates": len(shortlist_list),
-            "held_candidates": len(held_evals),
-            "skipped_below_floor": list(skipped_below_floor),
-            "wider_moves_workloads": [item.workload_id for item in wider_moves],
-        },
-        decision=decision,
-    )
-
-    return SearchResult(
-        status=status,
-        decision=decision,
-        reference_candidate=ref_eval,
-        evaluated_candidates=all_evaluated,
-        ranking=final_ranking,
-        shortlist=tuple(shortlist_list),
-        held_candidates=held_evals,
-        workload_floors=baseline.floors,
-        skipped_below_floor_workloads=skipped_below_floor,
-        wider_moves_candidates=wider_moves,
-        incumbent_check=incumbent_check,
-        trial_record=trial_record,
-    )
+        scorer.close()
+    return _search_result(session, verified, tuple(sorted(skipped)), record_trial, cache)
 
 
 def _physical_warmup(

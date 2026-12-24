@@ -11,6 +11,7 @@ import gc
 import hashlib
 import io
 import json
+import math
 from pathlib import Path
 import random
 import sys
@@ -91,6 +92,324 @@ class ShortlistTests(unittest.TestCase):
         active = set(first.resolved.placement)
         self.assertEqual(ls._select_shortlist([first, near, far], 3, active), [first, far])
         self.assertEqual(ls._select_shortlist([first, far], 2, active - {"0"}), [first])
+
+
+class SearchPhaseTests(unittest.TestCase):
+    """Exercise the phases of a seeded search without running one."""
+
+    MODEL = lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        # `a`, `g1` and `g2` thrash one set; `b` is alone in the next one.
+        names = ("a", "b", "g1", "g2", "idle")
+        self.ref = ls.build_reference_zones(
+            {"hot": ["a", "b", 16_384 - 64, "g1", 16_384 - 32, "g2"], "cold": ["idle"]},
+            dict.fromkeys(names, 32), dict.fromkeys(names, 32), gated=("g1", "g2"),
+            owners={"a": ("Tight",), "b": ("Loose",), "idle": ("Unseen",)},
+        )
+        self.workloads = [self.workload("tight", "Tight", ("a", "g1", "g2") * 20, 58_000.0),
+                          self.workload("loose", "Loose", ("b", "g1") * 20, 50_000.0)]
+
+    def workload(self, wid, effect, order, anchor_us):
+        runs = tuple(lr.ByteRun(n, 0, 32, 1, self.ref.reference_placement[n][0]) for n in order)
+        return ls.SearchWorkload(wid, effect, trace=make_trace(wid, runs, anchor_us=anchor_us))
+
+    def options(self, **changes):
+        settings = dict(
+            model=self.MODEL, objective="headroom_value", min_gain_us=1.0, minimum_margin_us=None,
+            shortlist_size=4, temperature_us=150.0, seeds=(1,), budgets=ls.SearchBudgets(),
+            solver="local", variant="legacy", incumbent_recipe=None, elite_recipes=(),
+            allow_gated=False, workers=1, indexed_replay=False, max_added_padding_bytes=65_536,
+            flash_bytes=0, cpsat_time_limit_s=0.0, max_episodes_per_window=100,
+        )
+        return ls._SearchOptions(**settings | changes)
+
+    def scorer(self, options=None, workloads=None):
+        options = options or self.options()
+        workloads = workloads or self.workloads
+        traces = ls._compact_workload_traces(workloads, self.root / "traces")
+        modeled, unknown = ls._split_by_evidence(workloads, traces, ())
+        corpus = ls._SearchCorpus(modeled, unknown, traces, ls.build_dependencies(
+            self.ref, workloads=workloads, compact_meta_by_id=traces))
+        rules = ls._RankingRules(options.objective, (), None, ls._required_assumptions(options.model))
+        scorer = ls._CandidateScorer(self.ref, corpus, options, rules, self.ref.reference_placement)
+        self.addCleanup(scorer.close)
+        return scorer
+
+    def session(self, *, path=None, identity="search", journal_path=None, workloads=None, **changes):
+        options = self.options(**changes)
+        session = ls._SearchSession(
+            options, self.scorer(options, workloads),
+            telemetry.CandidateLog(journal_path, "key", 1, "", rebuild=False),
+            ls._SearchCheckpoint(path, {"search_key": identity}), started_at=ls.time.monotonic(),
+        )
+        session.score_reference(self.plan({}))
+        return session
+
+    def plan(self, active):
+        return ls.resolve_recipe_against_reference(
+            self.ref, ls.build_recipe_from_intervals(self.ref, active))
+
+    def swap(self):
+        """Exchange `a` and `b`, which cures the tight workload."""
+        keys = self.ref.key_by_selector
+        return {("hot", 0, 2): ((keys["b"], keys["a"]), "previous_end")}
+
+    def retire(self):
+        """Exchange `a` with an unexecuted cold section."""
+        keys = self.ref.key_by_selector
+        return {("hot", 0, 1): ((keys["idle"],), "previous_end"),
+                ("cold", 0, 1): ((keys["a"],), "previous_end")}
+
+    def test_resume_identity_covers_the_strategy_but_not_the_budget(self):
+        base = self.options()
+        self.assertEqual(self.options(budgets=ls.SearchBudgets(max_candidates=9)).identity(), base.identity())
+        self.assertEqual(self.options(seeds=(4, 5)).identity(), base.identity())
+        self.assertNotEqual(self.options(allow_gated=True).identity(), base.identity())
+        ring = self.options(solver="local-trg")
+        self.assertNotEqual(replace(ring, seeds=(4, 5)).identity(), ring.identity())
+
+    def test_options_reject_mismatched_variants(self):
+        for changes, message in ((dict(variant="lahc"), "variant combination"),
+                                 (dict(solver="cpsat", elite_recipes=[{}]), "population search"),
+                                 (dict(workers=0), "workers")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, message):
+                self.options(**changes).validated()
+
+    def test_measured_placement_replaces_the_incumbents_own(self):
+        incumbent = ls.check_incumbent_recipe(self.ref, ls.build_recipe_from_intervals(self.ref, self.swap()))
+        _, same, anchor = ls._measured_anchor(self.ref, incumbent, None, None)
+        self.assertIs(same, incumbent)
+        self.assertEqual(anchor, incumbent.resolved.placement)
+        moved = {"idle": (0x60020000, 32)}
+        _, pinned, anchor = ls._measured_anchor(self.ref, incumbent, moved, None)
+        self.assertEqual(anchor, {**self.ref.reference_placement, **moved})
+        self.assertEqual(pinned.resolved.placement, anchor)
+        self.assertEqual(pinned.resolved.changed_selectors, {"idle"})
+        self.assertEqual(pinned.resolved.moved_bytes, 32)
+        self.assertNotEqual(pinned.resolved.canonical_key, incumbent.resolved.canonical_key)
+
+    def test_scores_match_a_full_replay_however_traces_are_supplied(self):
+        filed = []
+        for wl in self.workloads:
+            path = self.root / f"{wl.workload_id}.json"
+            at.write_trace_json(path, wl.trace.to_dict())
+            filed.append(replace(wl, trace=None, trace_path=path))
+        plans = [self.plan(self.swap()), self.plan(self.retire())]
+        for workloads in (self.workloads, filed):
+            scorer = self.scorer(workloads=workloads)
+            reference = scorer.score_reference(self.plan({}))
+            scored = [scorer.score(f"p{i}", plan) for i, plan in enumerate(plans)]
+            for wl in self.workloads:
+                wid = wl.workload_id
+                replays = [lm.full_replay_two_way(wl.trace.windows[0].runs, c.resolved.placement,
+                                                  policy="round_robin").refills for c in (reference, *scored)]
+                self.assertEqual([c.total_refills_by_workload[wid] for c in (reference, *scored)], replays)
+                self.assertEqual(scorer.target_refills(wid, plans), replays[1:])
+            self.assertFalse(scorer.touches(plans[1], "loose"))
+            self.assertEqual(scored[1].layout.workload_evaluations["loose"].window_deltas,
+                             reference.layout.workload_evaluations["loose"].window_deltas)
+            self.assertEqual(scorer.verify(scored), 4)
+
+    def test_moving_a_section_of_an_untraced_workload_holds_the_candidate(self):
+        scorer = self.scorer(workloads=[*self.workloads, ls.SearchWorkload("unseen", "Unseen")])
+        scorer.score_reference(self.plan({}))
+        kept, moved = scorer.score("kept", self.plan(self.swap())), scorer.score("moved", self.plan(self.retire()))
+        self.assertEqual(kept.layout.moved_unknown_workloads, ())
+        self.assertEqual(moved.layout.moved_unknown_workloads, ("unseen",))
+        self.assertTrue(moved.layout.workload_evaluations["unseen"].affected)
+
+    def test_proposals_adopt_the_incumbents_stub_grouping(self):
+        recipe = ls.build_recipe_from_intervals(self.ref, self.swap())
+        self.assertNotIn("stub_group_bytes", self.scorer().resolve(dict(recipe)).recipe)
+        scorer = self.scorer(self.options(incumbent_recipe={"stub_group_bytes": 4096}))
+        self.assertEqual(scorer.resolve(dict(recipe)).recipe["stub_group_bytes"], 4096)
+
+    def test_only_tied_candidates_are_ranked_by_refills_above_the_optimum(self):
+        scorer = self.scorer()
+        reference = scorer.score_reference(self.plan({}))
+        exact = scorer.exact_layout(reference).workload_evaluations
+        self.assertEqual(exact["loose"].window_refill_gaps, (0,))
+        self.assertGreater(exact["tight"].window_refill_gaps[0], 0)
+        plans = {"swap": self.plan(self.swap()), "retire": self.plan(self.retire())}
+        ranked = scorer.rank([scorer.score(name, plan) for name, plan in plans.items()]).ranked
+        self.assertCountEqual([row.candidate_id for row in ranked[:2]], plans)
+        self.assertEqual([row.weighted_residual for row in ranked], [0, 0, None])
+
+    def test_checkpoint_is_read_only_by_the_same_search(self):
+        path = self.root / "search.json"
+        checkpoint = ls._SearchCheckpoint(path, {"search_key": "one"})
+        self.assertIsNone(checkpoint.load())
+        checkpoint.save(search_order=["x"])
+        self.assertEqual(checkpoint.load()["search_order"], ["x"])
+        self.assertIsNone(ls._SearchCheckpoint(path, {"search_key": "two"}).load())
+        ls._SearchCheckpoint(None, {}).save(search_order=[])
+        self.assertIsNone(ls._SearchCheckpoint(None, {}).load())
+
+    def test_session_restores_candidates_and_keeps_pending_work_only_when_all_resolve(self):
+        path = self.root / "search.json"
+        first = self.session(path=path)
+        for i, active in enumerate((self.swap(), self.retire())):
+            first.replay(f"cand_s1_{i + 1:03d}", "reference", "local", self.plan(active))
+        first.pending = [{"start": 0}]
+        first.save()
+        resumed = self.session(path=path)
+        resumed.restore()
+        self.assertEqual(resumed.evaluated, first.evaluated)
+        self.assertEqual((resumed.order, resumed.pending), (first.order, first.pending))
+        self.assertEqual(resumed.candidate_id(1, ("new",), "reference", "local"), "cand_s1_003")
+
+        saved = json.loads(path.read_text())
+        saved["candidates"][0]["recipe"]["inputs"] = {"missing": ["", 1, 1, []]}
+        path.write_text(json.dumps(saved))
+        drifted = self.session(path=path)
+        drifted.restore()
+        self.assertEqual(list(drifted.evaluated.values()), list(first.evaluated.values())[1:])
+        self.assertIsNone(drifted.pending)
+
+        del saved["candidates"][1]["workload_evaluations"]["tight"]["window_deltas"]
+        path.write_text(json.dumps(saved))
+        damaged = self.session(path=path)
+        damaged.restore()
+        self.assertEqual((damaged.evaluated, damaged.order, damaged.pending), ({}, [], None))
+
+    def test_candidate_ids_skip_journaled_proposals_and_resume_unfinished_ones(self):
+        session = self.session(journal_path=self.root / "search.jsonl")
+        session.journal.propose("cand_s1_001", "reference", "local", ("interrupted",))
+        self.assertEqual(session.candidate_id(1, ("interrupted",), "reference", "local"), "cand_s1_001")
+        self.assertEqual(session.candidate_id(1, ("other",), "reference", "local"), "cand_s1_002")
+        self.assertEqual(session.candidate_id(2, ("other",), "reference", "local"), "cand_s2_001")
+
+    def test_budget_ends_on_candidates_or_time_and_records_the_stop(self):
+        session = self.session(budgets=ls.SearchBudgets(max_candidates=1))
+        self.assertFalse(session.out_of_budget())
+        self.assertFalse(session.budget_hit)
+        session.replay("one", "reference", "local", self.plan(self.swap()))
+        self.assertTrue(session.expired())
+        self.assertFalse(session.budget_hit)
+        self.assertTrue(session.out_of_budget())
+        self.assertTrue(session.budget_hit)
+        self.assertTrue(self.session(budgets=ls.SearchBudgets(time_limit_s=0)).expired())
+
+    def test_ring_replay_reserves_time_for_the_final_shortlist(self):
+        session = self.session(shortlist_size=3, budgets=ls.SearchBudgets(time_limit_s=100.0))
+        ring = ls._RingReplay(session, ls._ColoringModel([], {}, {}, {}, {}, {}), {}, [])
+        with patch.object(ls.time, "monotonic", return_value=session.started_at + 50.0):
+            self.assertFalse(ring.expired())
+            self.assertTrue(ring.expired(carried_s=50.0))
+            ring.replay_s = 12.0
+            self.assertFalse(ring.expired())
+            ring.replay_s = 13.0
+            self.assertTrue(ring.expired())
+            self.assertFalse(session.expired())
+
+    def test_exact_feedback_reanchors_only_observed_windows(self):
+        windows = [Namespace(workload_id="tight", frame=frame, unmodeled_reuses=frame) for frame in (0, 2, 3)]
+        model = ls._ColoringModel(windows, {"a": 0}, {("tight", 0): 1.0, ("tight", 2): 2.0, ("tight", 3): 3.0},
+                                  {}, {}, {})
+        traces = {"tight": Namespace(windows=[Namespace(frame=frame) for frame in (0, 2, 3)])}
+        ring = ls._RingReplay(self.session(), model, traces, [])
+        self.assertIs(ring.corrected([], None, {}), model)
+        anchor = {"windows": {"tight": {"2": 20.0}}, "colors": {"a": 5}}
+        sampled = {}
+        with patch("layout_trg.repair_window", return_value="resampled") as repair:
+            for _ in range(2):
+                corrected = ring.corrected([["tight", 0], ["tight", 2]], anchor, sampled)
+        repair.assert_called_once()
+        self.assertEqual(corrected.windows, [windows[0], "resampled", windows[2]])
+        self.assertEqual(corrected.colors, {"a": 5})
+        self.assertEqual(corrected.anchors, {("tight", 0): 1.0, ("tight", 2): 20.0, ("tight", 3): 3.0})
+
+    def test_warm_starts_leave_one_seed_for_the_reference(self):
+        for seeds, expected in (((1,), 1), ((1, 2), 1), ((1, 2, 3), 2), ((1, 2, 3, 4), 2)):
+            session = self.session(seeds=seeds)
+            self.assertEqual(ls._warm_starts(session), [])
+            for name, active in (("swap", self.swap()), ("retire", self.retire())):
+                session.replay(name, "reference", "local", self.plan(active))
+            starts = ls._warm_starts(session)
+            self.assertEqual(len(starts), expected)
+            for candidate, active in starts:
+                self.assertEqual(self.plan(active).placement, candidate.resolved.placement)
+
+    def test_warm_starts_try_new_intervals_before_repeated_ones(self):
+        session = self.session(seeds=range(9))
+        swap = session.replay("swap", "reference", "local", self.plan(self.swap()))
+        session.replay("retire", "reference", "local", self.plan(self.retire()))
+        session.keep(replace(
+            swap, candidate_id="again", layout=replace(swap.layout, candidate_id="again"),
+            resolved=replace(swap.resolved, canonical_key=("again",)),
+        ))
+        names = [candidate.candidate_id for candidate, _ in ls._warm_starts(session)]
+        self.assertCountEqual(names, ["swap", "retire", "again"])
+        self.assertIn(names[-1], ("swap", "again"))
+        self.assertIn("retire", names[:2])
+
+    def test_second_stall_in_a_row_saturates_a_workload(self):
+        walk = ls._LocalWalk(random.Random(1), None, {})
+        walk.stall("w")
+        walk.move("better", {"slot": 1}, "w")
+        walk.stall("w")
+        self.assertEqual((walk.current, walk.active, walk.saturated), ("better", {"slot": 1}, set()))
+        walk.stall("w")
+        self.assertEqual(walk.saturated, {"w"})
+
+    def test_annealing_accepts_small_losses_and_never_an_inadmissible_plan(self):
+        def row(headroom, **changes):
+            return Namespace(**dict(admissible=True, held_for_direct_measurement=False,
+                                    min_headroom_us=headroom, headroom_value=headroom / 1000) | changes)
+
+        def rate(proposed, objective="max_min", temperature_us=150.0):
+            rng = random.Random(3)
+            return sum(ls._accepts_loss(rng, row(1000.0), proposed, objective, temperature_us)
+                       for _ in range(2000)) / 2000
+
+        for objective in lm.OBJECTIVES:
+            self.assertEqual(rate(row(1000.0), objective), 1.0)
+            self.assertAlmostEqual(rate(row(850.0), objective), 1 / math.e, delta=0.04)
+            self.assertEqual(rate(row(1100.0), objective), 0.0)
+        self.assertGreater(rate(row(850.0), temperature_us=600.0), rate(row(850.0)))
+        rng = random.Random(3)
+        state = rng.getstate()
+        for proposed, temperature_us in ((row(990.0, admissible=False), 150.0), (row(990.0), 0.0),
+                                         (row(990.0, held_for_direct_measurement=True), 150.0)):
+            self.assertFalse(ls._accepts_loss(rng, row(1000.0), proposed, "max_min", temperature_us))
+        self.assertEqual(rng.getstate(), state)
+
+    def test_local_targets_and_focus_follow_the_tightest_workload(self):
+        session = self.session()
+        search = ls._LocalSearch(session, ["loose", "tight"], {})
+        reference = session.scorer.reference
+        walk = ls._LocalWalk(random.Random(1), reference, {})
+        self.assertEqual(search.targets(walk), ["tight", "loose"])
+        walk.saturated.add("tight")
+        self.assertEqual(search.targets(walk), ["loose"])
+        keys = self.ref.key_by_selector
+        self.assertEqual(search.focus_keys(reference, "tight", reopen=False), {keys["a"]})
+        gated = ls._LocalSearch(self.session(allow_gated=True), ["tight"], {})
+        self.assertEqual(gated.focus_keys(reference, "tight", reopen=True), {keys["a"], keys["g1"], keys["g2"]})
+
+    def test_local_proposals_are_distinct_and_resolvable(self):
+        session = self.session()
+        search = ls._LocalSearch(session, ["tight"], {})
+        walk = ls._LocalWalk(random.Random(1), session.scorer.reference, {})
+        missing = {("hot", 0, 1): ((self.ref.key_by_selector["a"],) * 2, "previous_end")}
+        with patch.object(ls, "propose_neighbor_moves", return_value=[self.swap(), {}, missing, self.swap()]):
+            moves = search.propose(walk, "tight", reopen=False)
+        self.assertEqual([active for active, _ in moves], [self.swap()])
+
+    def test_screening_keeps_moves_that_cut_the_targets_refills(self):
+        session = self.session()
+        search = ls._LocalSearch(session, ["tight", "loose"], {})
+        walk = ls._LocalWalk(random.Random(1), session.scorer.reference, {})
+        moves = [(active, self.plan(active)) for active in (self.swap(), self.retire())]
+        kept = search.screen(walk, 1, 0, "tight", moves)
+        self.assertCountEqual([m[1].canonical_key for m in kept], [m[1].canonical_key for m in moves])
+        self.assertFalse(walk.stagnant)
+        self.assertEqual(search.screen(walk, 1, 0, "loose", moves), [])
+        self.assertEqual(walk.stagnant, {"loose": 1})
 
 
 class AlignmentHoleFillAndSearchTests(unittest.TestCase):
