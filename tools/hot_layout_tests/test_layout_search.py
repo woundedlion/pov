@@ -62,6 +62,28 @@ class ShortlistTests(unittest.TestCase):
         self.assertEqual(ls._select_shortlist(ranked, 2, set()), [first, other])
         self.assertEqual(ls._select_shortlist(ranked, 3, set()), [first, other, same])
 
+    def test_trial_reports_the_leader_against_the_reference(self):
+        rows = [Namespace(candidate_id=name, workload_headrooms_us={"w": us}, workload_u_us={"w": 59_000 - us})
+                for name, us in (("first", 900), ("reference", 400))]
+        ranking = Namespace(ranked=rows, modeled_workloads=("w",))
+        floor = Namespace(two_way_refills=9, optimal_refills=4, fa_lru_refills=6, beats_fa_lru=False,
+                          refills_above_floor=5, recoverable_us=2.5)
+        local = self.candidate("first", interval="a")
+        local.resolved.recipe["intervals"] = [{"zone": "hot"}]
+        ring = self.candidate("first")
+        ring.resolved.recipe["zones"] = {"hot": ["a", 32], "cold": ["b"]}
+        entries = tuple({"zone": zone, "entry": entry} for zone, entry in (("hot", "a"), ("hot", 32), ("cold", "b")))
+        for shortlist, intervals, best in (([local], ({"zone": "hot"},), 900), ([ring], entries, 900), ([], (), 400)):
+            with self.subTest(intervals=intervals):
+                trial = ls._shortlist_trial(
+                    lambda ranking, **fields: fields, ranking, shortlist, {"w": floor}, decision="kept",
+                )
+                self.assertEqual(trial, dict(
+                    proposed_intervals=intervals, decision="kept", workload_floors={"w": vars(floor)},
+                    workload_scores={"w": dict(reference_headroom_us=400, best_headroom_us=best,
+                                               reference_u_us=58_600, best_u_us=59_000 - best)},
+                ))
+
     def test_global_plans_require_sixteen_distinct_active_colors(self):
         first = self.candidate("first")
         near = self.candidate("near", shifted=15)

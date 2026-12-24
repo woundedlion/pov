@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from array import array
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 import copy
 from dataclasses import dataclass, field, replace
@@ -2706,6 +2706,54 @@ def _trial_record(
     )
 
 
+def _shortlist_trial(
+    record_trial: Callable[..., lr.TrialRecord],
+    ranking: lm.RankingReport,
+    shortlist: Sequence[EvaluatedSearchCandidate],
+    floors: Mapping[str, lm.WorkloadFloor],
+    **fields: Any,
+) -> lr.TrialRecord:
+    """Record the leading shortlisted recipe, its headrooms against the reference and the floors."""
+    best_recipe = shortlist[0].resolved.recipe if shortlist else {}
+    top_intervals = tuple(best_recipe.get("intervals", ()))
+    if best_recipe.get("schema") == 2:
+        top_intervals = tuple(
+            {"zone": name, "entry": entry}
+            for name, entries in best_recipe["zones"].items() for entry in entries
+        )
+    ranked_map = {item.candidate_id: item for item in ranking.ranked}
+    ref_ranked = ranked_map["reference"]
+    best_ranked = ranked_map[shortlist[0].candidate_id] if shortlist else ref_ranked
+
+    workload_scores_summary = {
+        w_id: {
+            "reference_headroom_us": ref_ranked.workload_headrooms_us[w_id],
+            "best_headroom_us": best_ranked.workload_headrooms_us[w_id],
+            "reference_u_us": ref_ranked.workload_u_us[w_id],
+            "best_u_us": best_ranked.workload_u_us[w_id],
+        }
+        for w_id in ranking.modeled_workloads
+    }
+    workload_floors_summary = {
+        w_id: {
+            "two_way_refills": fl.two_way_refills,
+            "optimal_refills": fl.optimal_refills,
+            "fa_lru_refills": fl.fa_lru_refills,
+            "beats_fa_lru": fl.beats_fa_lru,
+            "refills_above_floor": fl.refills_above_floor,
+            "recoverable_us": fl.recoverable_us,
+        }
+        for w_id, fl in floors.items()
+    }
+    return record_trial(
+        ranking,
+        proposed_intervals=top_intervals,
+        workload_scores=workload_scores_summary,
+        workload_floors=workload_floors_summary,
+        **fields,
+    )
+
+
 def run_seeded_local_search(
     ref_state: ReferenceState,
     workloads: Sequence[SearchWorkload],
@@ -4286,41 +4334,9 @@ def run_seeded_local_search(
     )
     status, decision = _search_outcome(budget_exhausted_without_trial, shortlist_list, held_evals)
 
-    best_recipe = shortlist_list[0].resolved.recipe if shortlist_list else {}
-    top_intervals = tuple(best_recipe.get("intervals", ()))
-    if best_recipe.get("schema") == 2:
-        top_intervals = tuple(
-            {"zone": name, "entry": entry}
-            for name, entries in best_recipe["zones"].items() for entry in entries
-        )
-    ranked_map = {item.candidate_id: item for item in final_ranking.ranked}
-    ref_ranked = ranked_map["reference"]
-    best_ranked = ranked_map[shortlist_list[0].candidate_id] if shortlist_list else ref_ranked
-
-    workload_scores_summary = {
-        w_id: {
-            "reference_headroom_us": ref_ranked.workload_headrooms_us[w_id],
-            "best_headroom_us": best_ranked.workload_headrooms_us[w_id],
-            "reference_u_us": ref_ranked.workload_u_us[w_id],
-            "best_u_us": best_ranked.workload_u_us[w_id],
-        }
-        for w_id in final_ranking.modeled_workloads
-    }
-    workload_floors_summary = {
-        w_id: {
-            "two_way_refills": fl.two_way_refills,
-            "optimal_refills": fl.optimal_refills,
-            "fa_lru_refills": fl.fa_lru_refills,
-            "beats_fa_lru": fl.beats_fa_lru,
-            "refills_above_floor": fl.refills_above_floor,
-            "recoverable_us": fl.recoverable_us,
-        }
-        for w_id, fl in baseline.floors.items()
-    }
     journal.event("shortlist", proposal_ids=[candidate.candidate_id for candidate in shortlist_list])
-    trial_record = record_trial(
-        final_ranking,
-        proposed_intervals=top_intervals,
+    trial_record = _shortlist_trial(
+        record_trial, final_ranking, shortlist_list, baseline.floors,
         search_order=tuple(search_order_log),
         solver_status=status,
         static_checks={
@@ -4339,8 +4355,6 @@ def run_seeded_local_search(
             "skipped_below_floor": list(skipped_below_floor),
             "wider_moves_workloads": [item.workload_id for item in wider_moves],
         },
-        workload_scores=workload_scores_summary,
-        workload_floors=workload_floors_summary,
         decision=decision,
     )
 
