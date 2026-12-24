@@ -387,6 +387,30 @@ class ProfileTreeLock(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ["claim", "flash", "release", "capture"])
 
+    def test_profile_releases_build_checkout_before_claim_only_for_a_staged_image(self):
+        source = (REPO / "tools/profile_one.sh").read_text(encoding="utf-8")
+        build = source[source.index('acquire_tree_lock "$((timeout'):].split("\nsuffix=full", 1)[0]
+        flash = source[source.index('hs_device_acquire "$effect"'):].split("\nhs_tree_release", 1)[0]
+        for entry, expected in (("cache", ["lock", "stage", "release", "claim", "flash"]),
+                                ("", ["lock", "claim", "flash"])):
+            with self.subTest(entry=entry):
+                script = (
+                    "set -euo pipefail\n"
+                    "effect=Fx; timeout=60; HS_FW_IMAGE=unused; HS_FW_KEY=unused\n"
+                    "git() { :; }\n"
+                    "acquire_tree_lock() { echo lock; }\n"
+                    f"hs_fw_cache_build() {{ HS_FW_ENTRY={entry}; }}\n"
+                    "hs_fw_stage_image() { echo stage; }\n"
+                    "hs_tree_release() { echo release; }\n"
+                    "hs_device_acquire() { echo claim; }\n"
+                    "hs_teensy_flash() { echo flash; }\n"
+                    f"if false; then :; else\n{build}\n{flash}\n"
+                )
+                result = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                                        env=isolated_env())
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), expected)
+
     def test_abandoned_empty_lock_is_recovered(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
