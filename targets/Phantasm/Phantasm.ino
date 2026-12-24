@@ -76,8 +76,14 @@ struct ProfileSelection {
 
 ProfileSelection profiling;
 
-/** @return Selection from `P` + two row digits + segment digit or `m` + LF. */
+/**
+ * @brief Waits for a profile selection while a USB host is attached.
+ * @return Selection from `P` + two row digits + segment digit or `m` + LF, or
+ * the default selection.
+ */
 HS_FLASH_MEMBER ProfileSelection read_profile_selection() {
+  if (usb_configuration == 0)
+    return {};
   char line[4]{};
   size_t length = 0;
   const auto started = millis();
