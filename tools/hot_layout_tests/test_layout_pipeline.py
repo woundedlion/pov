@@ -1513,8 +1513,11 @@ class LayoutPipelineTests(unittest.TestCase):
         def changed(path):
             return "f" * 64 if path.name in edited else digest(path)
 
-        for module in ("layout_relink.py", "layout_qualify.py", "layout_audit.py"):
+        builds = 1
+        for module, relinked in (("layout_relink.py", False), ("layout_qualify.py", False),
+                                 ("layout_audit.py", True), ("teensy_gate.py", True)):
             edited.add(module)
+            builds += relinked
             with (
                 self.subTest(module=module),
                 mock.patch.object(lp.lc, "file_digest", side_effect=changed),
@@ -1524,7 +1527,6 @@ class LayoutPipelineTests(unittest.TestCase):
                 lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
                 self.assertTrue(verify.called)
                 self.assertEqual(counts["ref_state"], 1)
-                builds = 2 if module == "layout_audit.py" else 1
                 self.assertEqual(counts["relink"], {cid: builds * n for cid, n in relinks.items()})
 
     def test_fresh_baseline_reports_invalid_or_incomplete_attempt(self) -> None:
