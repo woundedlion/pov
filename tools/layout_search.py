@@ -4097,14 +4097,14 @@ def _replay_finalists(ring: _RingReplay, starts: Sequence[dict[str, int]]) -> No
     options = session.options
     ref_state = session.scorer.ref_state
     polish_options = dict(random_seed=options.random_seed, telemetry=session.journal)
-    refined = session.pending is not None
     if session.pending is None:
         finalists = starts
         if options.variant not in ("seed", "global"):
             session.log(f"[search] polishing {len(starts)} coloring(s)")
             finalists = ring.coloring.polish(ref_state, starts, **polish_options)
         session.pending = [
-            dict(colors=c, start=0, parent="reference", operator=options.variant, sampling="leader")
+            dict(colors=c, start=0, parent="reference", operator=options.variant, sampling="leader",
+                 refined=False)
             for c in finalists
         ]
         session.save()
@@ -4112,24 +4112,27 @@ def _replay_finalists(ring: _RingReplay, starts: Sequence[dict[str, int]]) -> No
         if ring.expired():
             session.budget_hit = True
             break
-        observation = ring.replay(session.pending.pop(0), 1, len(session.pending), int(refined))
+        item = session.pending.pop(0)
+        observation = ring.replay(item, 1, len(session.pending), int(item["refined"]))
         session.save()
-        if (not observation or options.variant != "legacy" or refined
+        if (not observation or options.variant != "legacy" or item["refined"]
                 or not session.pending or session.expired()):
             continue
         observed = observation["observed"]
         if observed.keys() != ring.traces.keys():
             continue
-        refined = True
+        for remaining in session.pending:
+            remaining["refined"] = True
         repairs = [[wid, int(frame)] for wid, values in observed.items()
                    for frame, value in values.items() if value > ring.coloring.limits[wid]]
         if not repairs:
+            session.save()
             continue
         model = ring.corrected(repairs, dict(windows=observed, colors=observation["colors"]), {})
         session.log(f"[search] refining {len(repairs)} windows above control limits")
         repaired = [
             dict(colors=c, start=0, parent=observation["id"], operator="repair",
-                 estimate=model.estimate(c), sampling="leader")
+                 estimate=model.estimate(c), sampling="leader", refined=True)
             for c in model.polish(ref_state, [model.colors], moves=12000, **polish_options)
         ]
         session.pending = (repaired + session.pending)[:len(session.pending)]

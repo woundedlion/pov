@@ -17,7 +17,7 @@ import random
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import weakref
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -322,6 +322,55 @@ class SearchPhaseTests(unittest.TestCase):
         self.assertEqual(corrected.windows, [windows[0], "resampled", windows[2]])
         self.assertEqual(corrected.colors, {"a": 5})
         self.assertEqual(corrected.anchors, {("tight", 0): 1.0, ("tight", 2): 20.0, ("tight", 3): 3.0})
+
+    def finalist_ring(self, observed_us, *, interrupt_at=None):
+        """Return a ring over the shared checkpoint that logs each replayed (color, revision)."""
+        session = self.session(path=self.root / "finalists.json", variant="legacy")
+        session.restore()
+        coloring = MagicMock(limits={"tight": 10.0}, colors={"a": 0})
+        coloring.polish.side_effect = lambda ref, starts, **options: [dict(c) for c in starts]
+        coloring.estimate.return_value = {}
+        ring = MagicMock(session=session, coloring=coloring, traces={"tight": None}, replayed=[])
+        ring.expired.return_value = False
+        ring.corrected.side_effect = lambda repairs, anchor, sampled: MagicMock(
+            colors=anchor["colors"], polish=ring.repair, estimate=lambda c: {})
+        ring.repair.side_effect = lambda ref, starts, **options: [{"a": 100 + starts[0]["a"]}]
+
+        def replay(item, batch, attempt, revision):
+            if len(ring.replayed) == interrupt_at:
+                raise KeyboardInterrupt
+            ring.replayed.append((item["colors"]["a"], revision))
+            return dict(colors=item["colors"], id="cand", observed={"tight": {"0": observed_us}})
+
+        ring.replay.side_effect = replay
+        return ring
+
+    def test_finalists_are_repaired_once_across_an_interruption(self):
+        starts = [{"a": color} for color in (1, 2, 3, 4)]
+        for observed_us, interrupt_at, first, second in (
+            (20.0, 0, [], [(1, 0), (101, 1), (2, 1), (3, 1)]),
+            (20.0, 1, [(1, 0)], [(101, 1), (2, 1), (3, 1)]),
+            (5.0, 1, [(1, 0)], [(2, 1), (3, 1), (4, 1)]),
+        ):
+            with self.subTest(observed_us=observed_us, interrupt_at=interrupt_at):
+                (self.root / "finalists.json").unlink(missing_ok=True)
+                interrupted = self.finalist_ring(observed_us, interrupt_at=interrupt_at)
+                with self.assertRaises(KeyboardInterrupt):
+                    ls._replay_finalists(interrupted, starts)
+                resumed = self.finalist_ring(observed_us)
+                ls._replay_finalists(resumed, [])
+                self.assertEqual((interrupted.replayed, resumed.replayed), (first, second))
+                repairs = interrupted.repair.call_count + resumed.repair.call_count
+                self.assertEqual(repairs, int(observed_us > 10.0))
+
+    def test_finalists_are_repaired_after_a_first_replay_that_spent_the_budget(self):
+        spent = self.finalist_ring(20.0)
+        spent.expired.side_effect = spent.session.expired = lambda: bool(spent.replayed)
+        ls._replay_finalists(spent, [{"a": color} for color in (1, 2, 3)])
+        self.assertTrue(spent.session.budget_hit)
+        resumed = self.finalist_ring(20.0)
+        ls._replay_finalists(resumed, [])
+        self.assertEqual((spent.replayed, resumed.replayed), ([(1, 0)], [(2, 0), (102, 1)]))
 
     def test_warm_starts_leave_one_seed_for_the_reference(self):
         for seeds, expected in (((1,), 1), ((1, 2), 1), ((1, 2, 3), 2), ((1, 2, 3, 4), 2)):
