@@ -1414,6 +1414,25 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(window["anchor_us"], 55_000)
         self.assertEqual(meta["frame_anchors_us"], {"2": 55_000})
 
+    def test_cached_traces_are_recaptured_by_another_unicorn_version(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "engine", workers=1, trace_frames=(2,), reset=True)
+        hooks, control = self._baseline_fixture(cfg)
+        missing = lp.metadata.PackageNotFoundError("unicorn")
+        with (
+            mock.patch.object(at, "unicorn_available", return_value=True),
+            mock.patch.object(at, "UnicornPhantasmTracer") as tracer,
+            mock.patch.object(lp, "_default_baseline_runs", return_value=[control]),
+            mock.patch.object(lp.metadata, "version") as version,
+        ):
+            capture = tracer.return_value.trace_effect
+            capture.side_effect = [wl.trace for wl in self.workloads] * 3
+            for installed, captures in (("2.1.1", 1), ("2.1.1", 1), ("2.1.2", 2), (missing, 3), ("2.1.2", 3)):
+                with self.subTest(installed=installed):
+                    version.side_effect = missing if installed is missing else None
+                    version.return_value = installed
+                    lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+                    self.assertEqual(capture.call_count, captures * len(self.workloads))
+
     def test_reset_dry_run_defers_the_observed_baseline_context(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "live_then_dry", workers=1, trace_frames=(2,), policy_path=None)
         hooks, control = self._baseline_fixture(cfg)

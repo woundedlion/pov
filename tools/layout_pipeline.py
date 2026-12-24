@@ -9,6 +9,7 @@ import argparse
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field, fields, replace
+from importlib import metadata
 import os
 from pathlib import Path
 import re
@@ -1983,6 +1984,14 @@ def _refresh_trace_anchors(meta: dict[str, Any], timings: Mapping[str, float | N
     meta["anchor_peak_us"] = max((t for t in anchors.values() if t is not None), default=None)
 
 
+def _unicorn_identity() -> str:
+    """Name the installed Unicorn engine, whose version decides which blocks a trace records."""
+    try:
+        return f"unicorn {metadata.version('unicorn')}"
+    except metadata.PackageNotFoundError:
+        return "unicorn"
+
+
 def _auto_trace_workloads(
     config: PipelineConfig,
     build_audit: BuildAuditResult,
@@ -2057,7 +2066,7 @@ def _auto_trace_workloads(
         fl.write_json(manifest_for_workers, build_audit.manifest)
 
     trace_code = lc.code_digest(TRACE_CODE)
-    tracer_id = "hook" if hooks.trace_effect_fn is not None else "unicorn"
+    tracer_id = "hook" if hooks.trace_effect_fn is not None else _unicorn_identity()
     floor_key = lc.digest(
         {
             "schema": 3,
