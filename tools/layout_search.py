@@ -2980,10 +2980,12 @@ class _CandidateScorer:
         return self.pool.map(worker, jobs) if self.pool else map(worker, jobs)
 
     def resolve(self, recipe: dict[str, Any]) -> ResolvedRecipe:
-        """Resolve a proposal under the stub grouping the incumbent was linked with."""
+        """Resolve a proposal under the stub grouping and order the incumbent was linked with."""
         incumbent = self.options.incumbent_recipe
         if incumbent and "stub_group_bytes" in incumbent:
             recipe["stub_group_bytes"] = hl.stub_group_bytes(incumbent)
+        if incumbent and "stub_order" in incumbent:
+            recipe["stub_order"] = incumbent["stub_order"]
         return resolve_recipe_against_reference(self.ref_state, recipe)
 
     def score_reference(self, resolved: ResolvedRecipe) -> EvaluatedSearchCandidate:

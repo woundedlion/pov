@@ -2,7 +2,8 @@
 
 For an env linked by tools/phantasm.ld, the link becomes: a probe link with
 empty tools/hot_layout.py fragments, the layout plan written from the probe, the
-final link with those fragments, and the hot-layout gate on the final image. The
+final link with those fragments, the call stubs moved into the recipe's order,
+and the hot-layout gate on the final image. The
 probe never reads a previous plan, so one source tree always yields one layout
 for a given recipe.
 
@@ -22,6 +23,7 @@ _ROOT = env.subst("$PROJECT_DIR")
 sys.path.insert(0, os.path.join(_ROOT, "tools"))
 import hot_layout  # noqa: E402
 import layout_audit  # noqa: E402
+import stub_order  # noqa: E402
 
 if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
     _DIR = os.path.join(env.subst("$BUILD_DIR"), "hot_layout")
@@ -36,12 +38,14 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
         HS_HOT_LAYOUT_FINAL_FLAGS=["-L" + _FINAL_DIR])
 
     _expected_placement = None
+    _stub_order = None
     if env["PIOENV"] == "phantasm":
         recipe_path = os.environ.get("HS_HOT_LAYOUT_RECIPE") or os.path.join(
             _ROOT, "tools", "phantasm_layout.json")
         with open(recipe_path, encoding="utf-8") as handle:
             recipe = json.load(handle)
         _expected_placement = recipe.get("placement_sha256")
+        _stub_order = recipe.get("stub_order")
         # A negative group size puts the stub island after its callers.
         group_bytes = hot_layout.stub_group_bytes(recipe)
         env.Append(HS_HOT_LAYOUT_FINAL_FLAGS=[f"-Wl,--stub-group-size=-{group_bytes}"])
@@ -99,6 +103,17 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
             return 2
         return 0
 
+    def _order_stubs(target, source, env):
+        if _stub_order is None:
+            return 0
+        try:
+            moved = stub_order.apply(_toolchain(env), str(target[0]), _stub_order)
+        except (hot_layout.LayoutError, stub_order.StubOrderError, OSError) as exc:
+            print(f"::error::hot-layout: {exc}")
+            return 2
+        print(f"[hot-layout] call stubs moved into recipe order: {moved}")
+        return 0
+
     def _gate(target, source, env):
         try:
             options = {}
@@ -134,12 +149,13 @@ if os.path.basename(env.subst("$LDSCRIPT_PATH")) == "phantasm.ld":
         "${TEMPFILE('$LINK -o $TARGET "
         + _LINK_ARGS.format(extra="$HS_HOT_LAYOUT_FINAL_FLAGS")
         + "','$LINKCOMSTR')}",
+        env.Action(_order_stubs, "Ordering call stubs"),
         env.Action(_gate, "Checking hot code layout"),
     ])
     _deps = [os.path.join(_ROOT, "tools", name)
              for name in ("cpp_roster.py", "elf32.py", "hot_layout.py", "layout_audit.py", "teensy_gate.py",
                           "teensy_budget_schema.py", "teensy_memory.py",
-                          "teensy_hot_layout.py", "phantasm_layout.json", "phantasm.ld")]
+                          "teensy_hot_layout.py", "stub_order.py", "phantasm_layout.json", "phantasm.ld")]
     _recipe_override = os.environ.get("HS_HOT_LAYOUT_RECIPE")
     if _recipe_override:
         _deps.append(_recipe_override)

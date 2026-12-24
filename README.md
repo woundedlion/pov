@@ -1298,6 +1298,12 @@ section name joined by `|`, plus size, alignment and ranked owners. If an
 input, owner, alignment, partition or cache phase changes, or a gate no
 longer fits, the linker uses the reference layout for the entire image and
 records the reason in `hot_layout/final/recipe.txt`.
+
+The linker orders the stubs that carry calls from flash to ITCM by a hash that
+unrelated source changes alter. The recipe's `stub_order` lists the stubs of
+each group, and `tools/stub_order.py` moves them into that order after the final
+link; stubs it does not list fill the slots left over. Run
+`python tools/stub_order.py firmware.elf` to print an image's order.
 Malformed policies and failed memory or cache gates stop the build. Keep
 new effects in reference order until an exact full image has been measured.
 Check proposed exchanges against a separate clean build and compare final
@@ -2277,7 +2283,8 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── phantasm_icache_model.json  Measured Teensy 4.0 Cortex-M7 I-cache replacement policy and refill costs
 │   ├── phantasm_layout.json    Complete hot, warm and cold section order for the Phantasm link
 │   ├── hot_layout_tests/       Hot-code planner and gate, offline layout optimizer, trace, render-hash and C++ placement-annotation tests
-│   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, hot-layout gate
+│   ├── teensy_hot_layout.py    PlatformIO hook: probe link, layout plan, final link, stub order, hot-layout gate
+│   ├── stub_order.py           Places the linker's flash call stubs in the recipe's order
 │   ├── profile_one.sh / profile_sweep.sh  Full-image Phantasm capture and playlist sweep
 │   ├── profile_standalone_legacy.sh      Historical single-effect build diagnostics
 │   ├── qualify_phantasm.py     Verify or collect a paired full-image Phantasm qualification

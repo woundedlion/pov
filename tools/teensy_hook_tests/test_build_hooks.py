@@ -501,7 +501,7 @@ class TestHotLayoutLink(unittest.TestCase):
         _, env = _hot_layout_hook()
         steps = env["LINKCOM"]
         self.assertEqual([step[0] == "action" for step in steps],
-                         [True, False, True, False, True])
+                         [True, False, True, False, True, True])
         probe, final = steps[1], steps[3]
         for part in ("$HS_HOT_LAYOUT_PROBE_OUTPUT", "$HS_HOT_LAYOUT_PROBE_FLAGS"):
             self.assertIn(part, probe)
@@ -512,7 +512,7 @@ class TestHotLayoutLink(unittest.TestCase):
         self.assertLessEqual(
             {"cpp_roster.py", "elf32.py", "hot_layout.py", "layout_audit.py", "teensy_gate.py",
              "teensy_budget_schema.py", "teensy_memory.py",
-             "teensy_hot_layout.py", "phantasm_layout.json", "phantasm.ld"}, depends)
+             "teensy_hot_layout.py", "stub_order.py", "phantasm_layout.json", "phantasm.ld"}, depends)
         for target, _ in env.dependencies:
             self.assertEqual(target, "$BUILD_DIR/firmware.elf")
             self.assertNotIn("PROGNAME", target)

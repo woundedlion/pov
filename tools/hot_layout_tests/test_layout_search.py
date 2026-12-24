@@ -445,11 +445,13 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 ref, [ls.SearchWorkload("k", "Knotwork", trace=trace)],
                 model=lr.ModelRecord("round_robin", True, (10, 10), (10, 10), True),
                 solver="cpsat", incumbent_recipe={"schema": 1, "inputs": {}, "intervals": [],
-                                                 "stub_group_bytes": 1164008},
+                                                 "stub_group_bytes": 1164008,
+                                                 "stub_order": [["0011223344"]]},
                 budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
             )
         self.assertTrue(result.shortlist)
         self.assertEqual(result.shortlist[0].resolved.recipe["stub_group_bytes"], 1164008)
+        self.assertEqual(result.shortlist[0].resolved.recipe["stub_order"], [["0011223344"]])
 
     def test_wildcard_and_named_controls_share_solver_and_ranking_limits(self) -> None:
         controls = {"fixed": 56_000}
