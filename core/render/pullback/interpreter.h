@@ -765,8 +765,6 @@ public:
             block_ptr(active, survivor->state_offset), id);
         if (migrated != Status::OK) {
           destroy_states(active ^ 1, index);
-          candidate.count = 0;
-          candidate.used_bytes = 0;
           return {ChainStatus::MIGRATE_FAILED, static_cast<int16_t>(index)};
         }
       } else {
@@ -782,8 +780,6 @@ public:
     if (!initialize(std::span<const ChainOp>(candidate.ops, candidate.count),
                     blocks[active ^ 1])) {
       destroy_states(active ^ 1, candidate.count);
-      candidate.count = 0;
-      candidate.used_bytes = 0;
       return {ChainStatus::MALFORMED_PAYLOAD, -1};
     }
 
@@ -793,18 +789,13 @@ public:
       if (entry.op->fragment_input != FragmentConvention::NONE &&
           entry.op->runtime.validate(params)) {
         destroy_states(active ^ 1, candidate.count);
-        candidate.count = 0;
-        candidate.used_bytes = 0;
         return {ChainStatus::MALFORMED_PAYLOAD, static_cast<int16_t>(index)};
       }
     }
 
     clear_history();
-    Side &loser = sides[active];
     if (has_program)
-      destroy_states(active, loser.count);
-    loser.count = 0;
-    loser.used_bytes = 0;
+      destroy_states(active, sides[active].count);
     active ^= 1;
     for (size_t index = 0; index < candidate.count; ++index) {
       const auto &entry = candidate.ops[index];
@@ -1014,10 +1005,7 @@ public:
     clear_history();
     if (!has_program)
       return;
-    Side &side = sides[active];
-    destroy_states(active, side.count);
-    side.count = 0;
-    side.used_bytes = 0;
+    destroy_states(active, sides[active].count);
     has_program = false;
     clear_source_morph();
     needs_prepare = false;
@@ -1457,13 +1445,17 @@ private:
     }
   }
 
-  /** @brief Destroys a side's constructed instance states.
+  /** @brief Destroys a side's constructed instance states and empties the
+   *         side.
    * @param side Arena side.
    * @param count Number of constructed states. */
   void destroy_states(uint8_t side, size_t count) {
+    Side &target = sides[side];
     for (size_t index = 0; index < count; ++index)
-      sides[side].ops[index].op->runtime.destroy(
-          block_ptr(side, sides[side].ops[index].state_offset));
+      target.ops[index].op->runtime.destroy(
+          block_ptr(side, target.ops[index].state_offset));
+    target.count = 0;
+    target.used_bytes = 0;
   }
 
   void *block_ptr(uint8_t side, uint32_t offset) {
