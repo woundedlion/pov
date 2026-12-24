@@ -49,7 +49,7 @@ public:
    */
   HS_FLASH_MEMBER Dynamo()
       : Effect(W, H, pipeline_config<decltype(filters)>({.strobe = true})),
-        palettes{make_palette()},
+        initial_palette(make_palette()),
         filters(Filter::World::Trails<TRAIL_CAPACITY>(1),
                 Filter::World::Replicate<W>(STRAND_COPIES),
                 Filter::World::Orient(orientation),
@@ -73,7 +73,7 @@ public:
 
     // Allocate the LUT pool once; rebake() refills in place.
     for (auto &bp : baked_palettes)
-      bp.bake(persistent_arena, palettes[0]);
+      bp.bake(persistent_arena, initial_palette);
 
     timeline
         .add(0, Animation::RandomTimer({.min = 4, .max = 64, .repeat = true},
@@ -105,10 +105,6 @@ public:
     }
 
     prepare_wipe_boundaries();
-
-    HS_CHECK(palettes.size() == palette_boundaries.size() + 1,
-             "Dynamo: palettes must stay one ahead of palette_boundaries "
-             "(color_wipe push / reap pop); color() reads [i] and [i+1]");
 
     // Carry the fractional part of |speed| across frames so |speed| < 1 still
     // advances the strand instead of truncating to zero.
@@ -210,9 +206,8 @@ private:
     }
     logged_palettes_full = false;
 
-    palettes.push_front(make_palette());
     palette_boundaries.push_front(-WIPE_BLEND_WIDTH);
-    rotate_and_rebake_front();
+    rotate_and_rebake_front(make_palette());
     prepare_wipe_boundaries();
 
     // Stamp WIPE_COMPLETE on completion (not pop_back): overlapping wipes can
@@ -235,17 +230,17 @@ private:
     while (!palette_boundaries.is_empty() &&
            palette_boundaries.back() >= WIPE_COMPLETE) {
       palette_boundaries.pop_back();
-      palettes.pop_back();
     }
   }
 
   /**
-   * @brief Realigns the LUT pool after a palettes push_front and bakes the new
-   *        front.
-   * @details Slot MAX_PALETTES-1 is free to recycle: palettes holds at most
-   *          MAX_PALETTES-1 entries before its push_front.
+   * @brief Realigns the LUT pool after a palette_boundaries push_front and
+   *        bakes the new front.
+   * @details Slot MAX_PALETTES-1 is free to recycle: palette_boundaries holds
+   *          at most MAX_PALETTES-2 entries before its push_front.
+   * @param palette Palette swept in by the new boundary.
    */
-  void rotate_and_rebake_front() {
+  void rotate_and_rebake_front(const GenerativePalette &palette) {
     BakedPaletteStorage recycled = std::move(baked_palettes[MAX_PALETTES - 1]);
     for (size_t i = MAX_PALETTES - 1; i > 0; --i)
       baked_palettes[i] = std::move(baked_palettes[i - 1]);
@@ -253,7 +248,7 @@ private:
       wipe_starts[i] = wipe_starts[i - 1];
     wipe_starts[0] = -WIPE_BLEND_WIDTH;
     baked_palettes[0] = std::move(recycled);
-    baked_palettes[0].rebake(palettes[0]);
+    baked_palettes[0].rebake(palette);
   }
 
   /** @brief Builds monotone boundary positions for color sampling. */
@@ -569,8 +564,7 @@ private:
    * @details trail_length_ceiling() keeps the live trail inside it.
    */
   static constexpr int TRAIL_CAPACITY = 29000;
-  StaticCircularBuffer<GenerativePalette, MAX_PALETTES>
-      palettes; /**< Live palettes. */
+  GenerativePalette initial_palette; /**< Palette shown before any wipe. */
   StaticCircularBuffer<float, MAX_PALETTES - 1>
       palette_boundaries; /**< Wipe boundary angles. */
   std::array<float, MAX_PALETTES - 1>
@@ -578,7 +572,8 @@ private:
   std::array<float, MAX_PALETTES - 1>
       effective_boundaries{}; /**< Monotone wipe boundaries at frame end. */
   /**
-   * @brief Baked 256-entry LUTs mirroring palettes[] in logical order.
+   * @brief Baked 256-entry LUTs, newest first; palette_boundaries[i] separates
+   *        LUTs i and i+1.
    * @details A wipe push rotates them to match (rotate_and_rebake_front); a
    *          reap pops from the back, which shifts nothing.
    */
