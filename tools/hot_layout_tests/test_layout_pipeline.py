@@ -1758,8 +1758,8 @@ class LayoutPipelineTests(unittest.TestCase):
         schedule = json.loads((state_dir / "schedule.json").read_bytes())
         rows = schedule["schedule"]
         self.assertEqual(schedule["count"], len(rows))
-        for index, row in enumerate(rows):
-            self.assertEqual(row["port"], dry_cfg.ports[index % len(dry_cfg.ports)])
+        for row in rows:
+            self.assertNotIn("port", row)
             self.assertNotIn("board_serial", row)
             self.assertNotIn("image_order", row)
         stages = json.loads(dry_out.checkpoint_path.read_bytes())["stages"]

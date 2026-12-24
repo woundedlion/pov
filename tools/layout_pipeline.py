@@ -2725,9 +2725,8 @@ def _planned_captures(
     rows: list[dict[str, Any]] = []
     for finalist in finalists:
         ordered = finalist.ordered_workloads(targets)
-        first = len(rows) // policy.repeat_count % len(ports)
         for item in lq.plan_measurements(
-            policy, roster=roster, boards=(*ports[first:], *ports[:first]), high_risk_workloads=ordered,
+            policy, roster=roster, boards=ports, high_risk_workloads=ordered,
         ):
             if item.workload_id not in ordered:
                 continue
@@ -2740,7 +2739,6 @@ def _planned_captures(
                 "reason": item.reason,
                 "repeat_index": item.repeat_index,
                 "control_name": item.control_name,
-                "port": item.board_serial,
             }
             if policy.repeat_count > 1:
                 row["image_order"] = list(item.image_order)
