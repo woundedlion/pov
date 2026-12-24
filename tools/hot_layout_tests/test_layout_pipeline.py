@@ -1502,7 +1502,8 @@ class LayoutPipelineTests(unittest.TestCase):
 
         builds = 1
         for module, relinked in (("layout_relink.py", False), ("layout_qualify.py", False),
-                                 ("layout_audit.py", True), ("teensy_gate.py", True)):
+                                 ("layout_audit.py", True), ("teensy_gate.py", True),
+                                 ("stub_order.py", True)):
             edited.add(module)
             builds += relinked
             with (

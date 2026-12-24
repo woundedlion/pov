@@ -26,6 +26,7 @@ PIO_INI = REPO / "platformio.ini"
 
 sys.path.insert(0, str(TOOLS))
 
+import layout_pipeline  # noqa: E402
 import teensy_gate as tg   # noqa: E402
 import teensy_size_trail as size_trail  # noqa: E402
 from git_files import git_nul_list  # noqa: E402
@@ -516,6 +517,11 @@ class TestHotLayoutLink(unittest.TestCase):
         for target, _ in env.dependencies:
             self.assertEqual(target, "$BUILD_DIR/firmware.elf")
             self.assertNotIn("PROGNAME", target)
+
+    def test_relink_cache_key_covers_the_hooks_sources(self):
+        _, env = _hot_layout_hook()
+        depends = {Path(d).name for _, deps in env.dependencies for d in deps}
+        self.assertLessEqual(depends - {"phantasm_layout.json"}, set(layout_pipeline.RELINK_CODE))
 
     def test_link_paths_with_spaces_are_list_arguments(self):
         build = Path("release builds", "phantasm")
