@@ -241,7 +241,8 @@ inline void expect_bounded_with_gaps(const typename Model::Params &params,
 }
 
 /** @brief The edge store admits exactly the solids whose larger build fits,
- *         and each admitted solid's thin build has its narrow index. */
+ *         and an admitted solid's thin build has a narrow index exactly when its
+ *         edge count qualifies. */
 inline void test_shader_chain_tiling_edge_store_admission() {
   using Store = PB::Source::SphereTilingEdgeStore;
   using Indices = PB::Source::SphereTilingGeometry::Indices;

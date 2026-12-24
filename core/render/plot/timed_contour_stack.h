@@ -40,9 +40,10 @@ namespace Plot {
  * @tparam H Canvas height in pixels.
  * @details A sine contour turns rigidly about its axis with linearly advancing
  * twist phase; other waveforms hold their frame-end twist. Planar contours
- * stroke through Plot::PlanarChords; geodesic contours are closed chains the
- * column walk draws, in chunks, once their swept vertices can reach the
- * walk's rows and band.
+ * stroke through Plot::PlanarChords, except flowers whose corners lie at the
+ * chart antipode, which join the geodesic contours. Geodesic contours are
+ * closed chains the column walk draws, in chunks, once their swept vertices
+ * can reach the walk's rows and band.
  */
 template <int W, int H> class TimedContourStack {
 public:

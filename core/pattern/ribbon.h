@@ -12,7 +12,7 @@
 #include "core/platform/platform.h"
 
 namespace Pattern {
-/** @brief Ribbon cross-section and stroke profile of spherical knotwork. */
+/** @brief Ribbon cross-section and stroke profile. */
 enum class KnotworkProfile : uint8_t {
   SOLID,
   HOLLOW,

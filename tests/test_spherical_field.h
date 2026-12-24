@@ -135,7 +135,8 @@ inline void test_longitude_stays_in_ring_at_negative_seam() {
   HS_EXPECT_LT(seam.right, ring.offset + ring.samples);
 }
 
-/** @brief Longitude saturates out of domain input. */
+/** @brief Non-finite longitudes saturate to the ring seam; finite ones wrap
+ *         from any range. */
 inline void test_longitude_saturates_out_of_domain_input() {
   constexpr hs::SphericalFieldLayout<64, 33, 0> LAYOUT(4);
   const auto ring = LAYOUT.ring(4);

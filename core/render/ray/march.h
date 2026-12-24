@@ -72,9 +72,11 @@ HS_O3_BEGIN
  * @param end_t Parameter past which the march stops.
  * @param max_steps Step budget.
  * @param aa_width Anti-aliasing width, in distance units.
- * @param closest_local Receives the local point of the closest approach.
+ * @param closest_local Receives the local point of the closest approach, or
+ * the origin when nothing was sampled.
  * @param overrelaxation Initial step overrelaxation factor.
- * @return Signed distance at the closest sampled approach.
+ * @return Signed distance at the closest sampled approach, or `FLT_MAX` when
+ * nothing was sampled.
  */
 template <typename Shape>
 HS_HOT_INLINE inline float

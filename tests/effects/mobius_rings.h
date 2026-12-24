@@ -236,7 +236,8 @@ struct MobiusRingsWhiteBox {
     }
   }
 
-  /** @brief Device clips preserve displayed pixels within the work budget. */
+  /** @brief Every device clip preserves displayed pixels; board 1's left-arm
+   *         clip stays within the evaluation budget. */
   static void test_device_clip_work() {
     const auto full = render<288, 144>(true, 1.0f, 0.0f, 1.0f);
     for (int segment = 0; segment < 8; ++segment) {

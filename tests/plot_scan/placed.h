@@ -355,8 +355,8 @@ inline void test_placed_ring_shades_local_positions() {
 }
 
 /** @brief A clipped draw through a Mobius-and-rotation pipeline lights only
- *         its render band and the seam column beside it, and matches the
- *         unclipped draw inside it. */
+ *         its display band and the one-column render margin on each side, and
+ *         matches the unclipped draw inside the band. */
 inline void test_placed_ring_respects_clip_band() {
   constexpr int W = 288, H = 144;
   using AA = Filter::Screen::AntiAlias<W, H>;

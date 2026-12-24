@@ -538,8 +538,8 @@ column loops to the half-turn range [begin, end) on both arms, optionally
 restricted to one arm, inside the driver's fixed clip. Windows do not nest;
 closing one admits every column again. `Scan::Shader::walk_grid`,
 `draw_grid` and `walk_object_grid` honour the window through
-`Scan::walk_window_columns`. `Scan::Mesh` face draws and `Scan::DistortedRingStack`
-also honour it. Active `Scan::deform_mesh` opens its own pass windows and
+`Scan::walk_window_columns`. `Scan::Mesh` face draws, `Scan::DistortedRingStack`
+and `Scan::rasterize` with a `FourStrokeMaterial` also honour it. Active `Scan::deform_mesh` opens its own pass windows and
 requires a canvas with no open window. Generic `Scan::rasterize` writes its
 whole clip.
 `Spacetime::time_slab` divides the half-turn into ordered time slabs.
@@ -1571,12 +1571,13 @@ The mesh system uses these headers in `core/mesh/` and `core/render/sdf/`:
 
 ### Conway Operators (`conway.h`)
 
-All Conway *geometry* operators (`dual` through `bevel` below) take `(const PolyMesh& mesh, Arena& target, Arena& temp)` and return a `PolyMesh`; `truncate`, `expand`, `chamfer`, `snub` and `bevel` take a defaulted shape parameter `float t` after the arenas, and `snub` a `float twist` after that. `medial` takes the same two arenas but writes its two outputs through reference parameters — `(const PolyMesh& mesh, PolyMesh& out_a, ArenaVector<Vector>& out_b, Arena& target, Arena& temp)`. `ambo`, `truncate`, `expand`, `chamfer` and `snub` each carry a second overload taking a caller-built `const HalfEdgeMesh&` right after `mesh`: the output topology is the same at every `t`, so one connectivity build serves a whole parameter sweep instead of one per call. The one exception is `truncate` at exactly `t == 0.5`, which short-circuits to `ambo` and its different face census — a sweep that must hold one topology stops short of it (`ConwayGraph::T_EPS_AMBO`). `transform`, `transform_in_place`, `relax`, `relax_baked`, `normalize`, and `reconcile_vertices` are listed in the same table but are mesh utilities with their own signatures. Every operator, primitive or composed, produces its `PolyMesh` into `target` and may use `temp` for intermediate computation; composed operators (`gyro`, `meta`, `needle`, `zip`, `bevel`) reuse the same internal ping-pong as their constituent ops, with an even-length composition starting its first step in `temp` so the last one lands in `target` (see the COMPOSITION POLARITY note in `conway.h`):
+All Conway *geometry* operators (`dual` through `bevel` below) take `(const PolyMesh& mesh, Arena& target, Arena& temp)` and return a `PolyMesh`; `truncate`, `expand`, `chamfer`, `snub` and `bevel` take a defaulted shape parameter `float t` after the arenas, and `snub` a `float twist` after that. `medial` takes the same two arenas but writes its two outputs through reference parameters — `(const PolyMesh& mesh, PolyMesh& out_a, ArenaVector<Vector>& out_b, Arena& target, Arena& temp)`. `ambo`, `truncate`, `expand`, `chamfer` and `snub` each carry a second overload taking a caller-built `const HalfEdgeMesh&` right after `mesh`: the output topology is the same at every `t`, so one connectivity build serves a whole parameter sweep instead of one per call. The one exception is `truncate` at exactly `t == 0.5`, which short-circuits to `ambo` and its different face census — a sweep that must hold one topology stops short of it (`ConwayGraph::T_EPS_AMBO`). `transform`, `transform_in_place`, `transform_selected_in_place`, `relax`, `relax_baked`, `normalize`, and `reconcile_vertices` are listed in the same table but are mesh utilities with their own signatures. Every operator, primitive or composed, produces its `PolyMesh` into `target` and may use `temp` for intermediate computation; composed operators (`gyro`, `meta`, `needle`, `zip`, `bevel`) reuse the same internal ping-pong as their constituent ops, with an even-length composition starting its first step in `temp` so the last one lands in `target` (see the COMPOSITION POLARITY note in `conway.h`):
 
 | Operation | Description |
 |---|---|
 | `MeshOps::transform` | Apply a chain of vertex transformers to produce a new `MeshState` |
 | `MeshOps::transform_in_place` | Apply a chain of vertex transformers to a `MeshState`'s own vertices, leaving topology untouched |
+| `MeshOps::transform_selected_in_place` | Apply a chain of vertex transformers in place to the vertices admitted by a visibility bitset; a null bitset admits all |
 | `MeshOps::dual` | Dual mesh (faces ↔ vertices) |
 | `MeshOps::kis` | Raise a pyramid on each face |
 | `MeshOps::ambo` | Truncate vertices to edge midpoints |

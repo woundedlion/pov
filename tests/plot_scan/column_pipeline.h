@@ -108,7 +108,7 @@ private:
 
 /** @brief Displayed pixels of one frame's draws.
  * @param draw Callable `(Canvas &)`.
- * @param clip Optional `{x0, x1}` render band.
+ * @param clip Optional `{x0, x1}` display columns.
  * @return Row-major pixels. */
 template <int W, int H, typename Draw>
 std::vector<Pixel>

@@ -296,7 +296,7 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             self.assertEqual(floor.optimal_refills, best)
 
     def test_warmed_two_way_refills_never_fall_below_the_floor(self) -> None:
-        # Line 1 survives in its set while one more line than the cache holds passes through.
+        # Line 1 survives in its set while as many other lines as the cache holds pass through.
         others = [0, *range(2, lm.FULL_CACHE_LINES)]
         streams = [([1, *others, lm.FULL_CACHE_LINES, *others], [1])]
         rng = random.Random(1024)

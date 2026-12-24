@@ -97,6 +97,15 @@ with a width from 0 to 16 canvas pixels. A composed pipeline opts in with
 `CIRCLE_DEPARTURES` to retain the outgoing clocks and color resources during
 the reveal.
 
+`choreography.generated_order` lists every preset once in show order.
+`choreography.dwell` gives each preset's hold in ticks (1–65535), lists every
+preset when present and is required for promotion. In a promoted multi-preset
+bank, a preset departs by at most one edge, to its successor in that order, and
+a timed departure is shorter than its dwell. `absent_edge_fallback` sets `SNAP`
+or `REJECT` for each of `manual`, `automatic`, `synchronized`, `restore` and
+`authoring`; promoting a multi-preset bank needs `automatic: SNAP` when a preset
+has no edge.
+
 ## Generated and hand-authored sources
 
 `node scripts/generate_promoted_shader_documents.mjs` rewrites the documents

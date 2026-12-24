@@ -1214,7 +1214,7 @@ inline void test_gs_untimed_band_matches_full_render() {
 /**
  * @brief Each column of a GS frame shaded through the lattice basis matches the
  *        lattice oriented at that column's sweep time and shaded at the fixed
- *        meridian, within a fixed mean channel error.
+ *        meridian, within a fixed maximum and mean channel error.
  * @details The oriented render and the render whose lattice is rotated by an
  * explicit matrix take the same rotation path and agree exactly.
  */

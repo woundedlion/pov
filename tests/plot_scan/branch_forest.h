@@ -274,7 +274,7 @@ inline void test_branch_forest_frame_time_piece_split_parity() {
   HS_EXPECT_EQ(whole, split);
 }
 
-/** @brief Piece splits preserve plot counts and shared pivots and isolated roots plot once. */
+/** @brief Piece splits preserve plot counts; shared pivots and isolated roots plot once. */
 inline void test_branch_forest_every_visible_node_plotted_once() {
   constexpr int W = 144, H = 72;
   const ScopedTemporalSampling sampling(false);
@@ -657,7 +657,7 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
     HS_EXPECT_LE(mismatched_cols, max_mismatched_cols);
   };
 
-  // Spin + settled match against a frozen per-column orientation oracle.
+  // Spinning growth against a frozen per-column orientation oracle.
   {
     math::Orientation<> orient(math::Quaternion{});
     orient.push(math::make_rotation(math::Y_AXIS, 0.25f));

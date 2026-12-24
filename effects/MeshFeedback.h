@@ -356,7 +356,7 @@ private:
 
   MeshState mesh;
   ArenaVector<Plot::Mesh::Edge>
-      edges; /**< Unique edge list (topology is static). */
+      edges; /**< Unique edges of the active base mesh. */
   size_t mesh_storage_mark = 0;
   BaseMesh active_base_mesh = BaseMesh::ICOSAHEDRON;
   bool mesh_ready = false;

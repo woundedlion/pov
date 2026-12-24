@@ -1,8 +1,6 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Shader-chain test fixtures.
  */
 /** @file
  * @brief Shared shader-chain program and effect fixtures.

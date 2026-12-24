@@ -167,7 +167,8 @@ inline void test_palette_cycler_pause_and_static() {
   HS_EXPECT_TRUE(cycler.fading());
 }
 
-/** @brief Standalone palette rotations morph compatible. */
+/** @brief Golden-ratio hue rotations of the liquid and flyby palettes stay
+ *         morph-compatible. */
 inline void test_standalone_palette_rotations_morph_compatible() {
   constexpr float GOLDEN_STEP = 0.618034f;
   float rotation = 0.0f;
@@ -378,7 +379,8 @@ inline void test_palette_cycler_generated_chroma_keeps_morph() {
   HS_EXPECT_GT(provider_calls, 4);
 }
 
-/** @brief Palette cycler roster hidden advance catches up. */
+/** @brief A roster cycler advanced without display matches a displayed one at
+ *         its next step. */
 inline void test_palette_cycler_roster_hidden_advance_catches_up() {
   const GenerativePalette a(PaletteRecipes::balanced_analogous(0.2f));
   const GenerativePalette b(PaletteRecipes::balanced_analogous(0.7f));
@@ -408,7 +410,8 @@ inline void test_palette_cycler_roster_hidden_advance_catches_up() {
   }
 }
 
-/** @brief Palette cycler hidden advance catches up. */
+/** @brief A generated cycler advanced without display matches a displayed one
+ *         and calls its provider as often. */
 inline void test_palette_cycler_hidden_advance_catches_up() {
   alignas(std::max_align_t)
       std::array<uint8_t, PaletteCycler::generated_arena_bytes() + 32>
@@ -441,7 +444,7 @@ inline void test_palette_cycler_hidden_advance_catches_up() {
   HS_EXPECT_EQ(full_provider_calls, hidden_provider_calls);
 }
 
-/** @brief Palette cycler paused hidden advance catches up. */
+/** @brief A paused cycler bakes its hidden advance once, then holds. */
 inline void test_palette_cycler_paused_hidden_advance_catches_up() {
   const GenerativePalette first(PaletteRecipes::balanced_analogous(0.2f));
   const GenerativePalette second(PaletteRecipes::balanced_analogous(0.7f));
@@ -599,7 +602,8 @@ inline void test_palette_cycler_deferred_chroma() {
   }
 }
 
-/** @brief Palette cycler zero dwell chains fades. */
+/** @brief With zero dwell, the next fade starts on the step after a fade
+ *         lands. */
 inline void test_palette_cycler_zero_dwell_chains_fades() {
   const GenerativePalette a(PaletteRecipes::balanced_analogous(0.2f));
   const GenerativePalette b(PaletteRecipes::balanced_analogous(0.7f));

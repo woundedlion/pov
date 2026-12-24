@@ -1,8 +1,6 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Unit tests for core/color/palettes.h: named procedural palettes and the mesh palette bank.
  */
 /** @file test_palettes.h
  * @brief Named procedural palettes and mesh palette bank tests.

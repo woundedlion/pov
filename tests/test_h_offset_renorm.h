@@ -1,12 +1,10 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * South-pole Y-clip renormalization coverage for the H_OFFSET == 3 mapping.
- * Compiled with HS_TEST_H_OFFSET=3.
  */
 /** @file test_h_offset_renorm.h
  * @brief South-pole clipping tests for a virtual height offset of three rows.
+ *        Compiled with HS_TEST_H_OFFSET=3.
  */
 #pragma once
 

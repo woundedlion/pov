@@ -101,14 +101,15 @@ struct TraceCounters {
 
 /** @brief One surface or layer hit along a ray. */
 struct Contribution {
-  float t = 0.0f;              ///< Ray parameter of the hit.
-  float coverage = 1.0f;       ///< Fractional coverage in [0, 1].
-  uint32_t material = 0;       ///< Material identity at the hit.
-  uint32_t feature = 0;        ///< Geometric feature identity at the hit.
-  uint64_t merge_identity = 0; ///< Key under which near-coincident hits merge.
-  bool verified = false;       ///< Boundary membership was verified.
-  bool has_normal = false;     ///< Whether `normal` is set.
-  math::Vector normal;         ///< Unit surface normal when `has_normal`.
+  float t = 0.0f;        ///< Ray parameter of the hit.
+  float coverage = 1.0f; ///< Fractional coverage in [0, 1].
+  uint32_t material = 0; ///< Material identity at the hit.
+  uint32_t feature = 0;  ///< Geometric feature identity at the hit.
+  /// Merges near-coincident hits that also share `material` and `verified`.
+  uint64_t merge_identity = 0;
+  bool verified = false;   ///< Boundary membership was verified.
+  bool has_normal = false; ///< Whether `normal` is set.
+  math::Vector normal;     ///< Unit surface normal when `has_normal`.
 };
 
 /** @brief Trace completion status and optional verified single-surface result. */

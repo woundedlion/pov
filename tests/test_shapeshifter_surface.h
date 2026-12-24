@@ -392,13 +392,14 @@ inline void test_surface_lobe_outliers() {
   std::printf("LOBE_OUTLIERS %zu\n", outliers);
 }
 
-/** @brief Accumulates dense bounds for production AA results. */
+/** @brief Counts production AA pixels darker than their footprint's dense
+ *         minimum. */
 struct SurfaceFootprintAudit {
   using Surface = ShapeShifterWhiteBox::Surface; ///< Production family.
   using AA = Scan::RadialSurfaceEdgeAA<Surface>; ///< Production integrator.
-  size_t count = 0;                              ///< Out-of-range pixels.
-  size_t samples = 0;                            ///< Observed AA pixels.
-  size_t paths[16]{};                            ///< Out-of-range color paths.
+  size_t count = 0;   ///< Pixels below the footprint minimum.
+  size_t samples = 0; ///< Observed AA pixels.
+  size_t paths[16]{}; ///< Color paths of those pixels.
 
   /** @brief Compares an actual production pixel with dense first arrivals.
    * @param sample Prepared family, shader and output.
@@ -437,7 +438,8 @@ struct SurfaceFootprintAudit {
   }
 };
 
-/** @brief Checks production AA across the full natural P1 visit. */
+/** @brief Production AA never falls below the footprint minimum across the full
+ *         natural P1 visit. */
 inline void test_surface_footprint_darkening() {
   using AA = SurfaceFootprintAudit::AA;
   replay_seed();

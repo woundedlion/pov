@@ -122,8 +122,8 @@ public:
    * @details Rejects, changing nothing, a snapshot with a different
    * `PARAMETER_SCHEMA_VERSION` or invalid parameters. On success any
    * transition in progress is cancelled and the dwell restarts; a cancelled
-   * fade that had not reached its midpoint returns to the preset it was
-   * leaving.
+   * departure, other than a Lerp, that had not adopted its target returns to
+   * the preset it was leaving.
    * @param snapshot Snapshot to restore.
    * @return True when the snapshot's schema version matches and its parameters
    *         are valid, false otherwise.
@@ -775,8 +775,8 @@ private:
   }
 
   /** @brief Cancels any running transition and restores full visibility.
-   * @param restore_preset Before a midpoint swap, return to the
-   *        preset it was leaving and call preset_changed().
+   * @param restore_preset Before a non-Lerp departure adopts its target,
+   *        return to the preset it was leaving and call preset_changed().
    */
   HS_FLASH_MEMBER void end_transition(bool restore_preset = true) {
     if constexpr (has_circle_departures()) {

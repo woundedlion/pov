@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Build the release, debug and strict-FP WASM configurations, gate first-party
-# warnings, smoke-test the modules, and exercise the daydream install and
-# provenance path. Needs an activated emsdk.
+# Build the release, debug and strict-FP WASM configurations and gate their
+# first-party warnings, smoke-test the release and debug modules, audit pullback
+# captures from the release and strict-FP builds, and exercise the daydream
+# install and provenance path. Needs an activated emsdk.
 #
 # usage: wasm.sh <daydream-install-dir> [all|release|debug|strict-fp]
 set -euo pipefail

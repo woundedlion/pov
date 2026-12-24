@@ -394,7 +394,8 @@ protected:
     static_assert(ReactionGraph::CubemapLUT::BYTES + STATE_BYTES + NODE_BYTES +
                           ALIGN_SLACK_BYTES + EXTRA_PERSISTENT_BYTES <=
                       PERSISTENT_BYTES,
-                  "RD persistent arena too small for LUT + state + build peak");
+                  "RD persistent arena too small for LUT + state + nodes + "
+                  "extra tenants");
     // Same per-block pad as the persistent side, one per scratch tenant, at the
     // widest alignment allocate() can be asked for.
     constexpr size_t SCRATCH_SLACK_BYTES =

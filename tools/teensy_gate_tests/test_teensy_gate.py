@@ -227,7 +227,7 @@ class DuplicateJsonKeys(unittest.TestCase):
 
 
 class TestAddressClassifier(unittest.TestCase):
-    """The load-bearing replacement for nm — the easiest place for an off-by-one."""
+    """region_for_address buckets a VMA by half-open memory-map ranges."""
 
     def test_region_buckets(self):
         self.assertEqual(tg.region_for_address(0x00000000), "ITCM")

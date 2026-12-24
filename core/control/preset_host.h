@@ -19,8 +19,8 @@
  * @brief Current preset index and preset selection for an effect.
  * @details configure_presets() sets the preset count. Every MANUAL,
  * SYNCHRONIZED and AUTOMATIC change goes through apply_preset(), which may
- * refuse it; a RESTORED change (a cancelled fade) is reported only through
- * preset_changed(). Manual selection pauses preset advancement;
+ * refuse it; a RESTORED change (a cancelled departure) is reported only
+ * through preset_changed(). Manual selection pauses preset advancement;
  * advance_preset() does not.
  */
 class PresetHost : public ParamHost {
@@ -80,8 +80,9 @@ public:
 protected:
   ~PresetHost() = default;
 
-  /** @brief What caused a preset change; RESTORED is a cancelled fade
-      returning to the preset it was leaving. */
+  /** @brief What caused a preset change; RESTORED is a timed departure, other
+      than a Lerp, cancelled before it adopted its target, returning to the
+      preset it was leaving. */
   enum class PresetChangeOrigin : uint8_t {
     AUTOMATIC,
     MANUAL,

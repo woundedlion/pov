@@ -129,8 +129,8 @@ inline bool &child_unhandled_illegal_instruction() {
  * @brief Spawns the test binary as a child running the given death case.
  * @param name Case selector published with the HS_DEATH_CHILD harness marker.
  * @param timeout_ms Maximum child runtime in milliseconds.
- * @return The child's raw status (debugged process on Windows, fork+execv wait status
- *         on POSIX). -1 on a spawn failure, a wait failure, or a timeout
+ * @return The child's process exit code on Windows, its `waitpid` status on
+ *         POSIX. -1 on a spawn failure, a wait failure, or a timeout
  *         (the child is killed).
  * @details Child stdout/stderr are redirected to child_capture_path() and the
  *          tail is loaded into child_output(), so the caller can require the

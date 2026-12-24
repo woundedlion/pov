@@ -1,8 +1,6 @@
 /*
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
- *
- * Unit tests for core/color/color.h and the palette layer built on it.
  */
 /** @file test_color.h
  * @brief Color conversion, blending, and palette tests.

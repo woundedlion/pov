@@ -120,7 +120,7 @@ class RankTests(unittest.TestCase):
         self.assertEqual(ls._optimal_counts((wl, None, placement)), {2: 2})
         warm = replace(wl, warmup_lines=(0x60010000 >> 5,))
         self.assertEqual(ls._optimal_counts((warm, None, placement)), {2: 1})
-        # The incoming cache can keep `a` although more lines than it holds follow it.
+        # The incoming cache can keep `a` although as many other lines as it holds follow it.
         line = 0x60010000 >> 5
         others = range(line + 1, line + 1 + lm.FULL_CACHE_LINES)
         crowded = replace(wl, warmup_lines=(line, *others, *others))
