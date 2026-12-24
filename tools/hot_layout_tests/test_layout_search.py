@@ -26,7 +26,9 @@ import flash_layout as fl_cli  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
+import layout_measured  # noqa: E402
 import layout_model as lm  # noqa: E402
+import layout_neighborhood  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_relink  # noqa: E402
 import layout_search as ls  # noqa: E402
@@ -967,6 +969,37 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(
             fl_cli._write_isolated_trials(args, {"incumbent_recipe": {}}, None, None, []), 1)
         self.assertFalse(recipe.exists())
+
+    def test_measured_search_leaves_no_recipe_from_an_earlier_run(self) -> None:
+        spec_path = self.root / "spec.json"
+        spec_path.write_text(json.dumps({
+            "elf": "probe.elf", "map": "probe.map", "root": ".", "effects": ["ForkFest"],
+            "manifest": {"playlist": ["ForkFest"]}, "incumbent_recipe": {"schema": 1},
+            "workloads": self._search_spec()["workloads"],
+        }), encoding="utf-8")
+        out = self.root / "out"
+        for options, recipe in (([], out / "measured.json"),
+                                (["--recipe-out", str(self.root / "next.json")], self.root / "next.json")):
+            for selected, status in (({"schema": 1}, 0), (None, 1)):
+                with (
+                    self.subTest(options=options, selected=selected),
+                    patch.object(fl_cli, "incumbent_placement", return_value={"s1": (0, 32)}),
+                    patch.object(hl.Toolchain, "beside", return_value=None),
+                    patch.object(hl, "load_program", return_value=(None, None)),
+                    patch.object(hl, "column_range", return_value=None),
+                    patch.object(hl, "flash_keys", return_value=()),
+                    patch.object(hl, "load_alignments", return_value={}),
+                    patch.object(ls, "build_reference_state", return_value=None),
+                    patch.object(layout_neighborhood, "private_evidence", return_value=({}, {})),
+                    patch.object(layout_measured, "select", return_value=(selected, {})),
+                ):
+                    self.assertEqual(fl_cli.main([
+                        "search", "--input", str(spec_path), "--output-dir", str(out),
+                        "--measured-private", str(self.root / "trials"),
+                        "--baseline-sweep", str(self.root / "sweep"), "--baseline-hex", "a" * 64,
+                        *options,
+                    ]), status)
+                    self.assertEqual(recipe.is_file(), selected is not None)
 
     def test_write_failure_preserves_existing_ledger(self) -> None:
         ledger = self.root / "ledger.json"

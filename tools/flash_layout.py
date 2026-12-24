@@ -789,11 +789,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
                 margin=args.minimum_margin_us or 0,
             )
             write_json(out_dir / "search_report.json", report)
-            if selected is None:
-                _write_recipe_out(args.recipe_out, None)
-                return 1
-            write_json(args.recipe_out or out_dir / "measured.json", selected)
-            return 0
+            _write_recipe_out(args.recipe_out or out_dir / "measured.json", selected)
+            return int(selected is None)
         measured_frames = None
         feedback, diagnostics = [], {}
         cache = out_dir / "cache" / "compact_traces"
