@@ -1548,6 +1548,25 @@ def _coerce_frame_obs(frame_num: int, raw: DeviceFrameObservation | Mapping[str,
     )
 
 
+def _workload_counts_for_frame(
+    trace: lr.TraceRecord,
+    frame: int,
+    name: str,
+    observed: Mapping[str, int],
+    workload_counts: Mapping[str, int],
+) -> Mapping[str, int]:
+    """Return workload totals as `frame`'s recorded counts.
+
+    Raises ValueError when nonempty observed counts cover one of several windows.
+    """
+    if observed and len(trace.windows) > 1:
+        raise ValueError(
+            f"frame {frame}: the trace has no per-frame {name}; "
+            f"give them in the workload-level {name} observation"
+        )
+    return workload_counts
+
+
 def validate_ordered_trace_against_device(
     capture_or_trace: EmulatedWorkloadCapture | UnicornTraceCapture | lr.TraceRecord,
     device_observation: DeviceWorkloadObservation | Mapping[str, Any] | None = None,
@@ -1741,12 +1760,24 @@ def validate_ordered_trace_against_device(
             if f_obs.branch_counts is not None:
                 if unicorn and f_obs.branch_counts and recorded_branch_counts is None:
                     raise ValueError(f"frame {f_num}: Unicorn does not record branch_counts")
-                cmp_branches = f_rec.branch_counts if f_rec is not None and not unicorn else rec_branches
+                cmp_branches = (
+                    f_rec.branch_counts
+                    if f_rec is not None and not unicorn
+                    else _workload_counts_for_frame(
+                        trace, f_num, "branch_counts", f_obs.branch_counts, rec_branches
+                    )
+                )
                 if dict(f_obs.branch_counts) != dict(cmp_branches):
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: branch_counts diverged from device")
             if f_obs.block_counts is not None:
-                cmp_blocks = f_rec.block_counts if f_rec is not None else rec_blocks
+                cmp_blocks = (
+                    f_rec.block_counts
+                    if f_rec is not None
+                    else _workload_counts_for_frame(
+                        trace, f_num, "block_counts", f_obs.block_counts, rec_blocks
+                    )
+                )
                 if dict(f_obs.block_counts) != dict(cmp_blocks):
                     win_cf_ok = False
                     reasons.append(f"frame {f_num}: block_counts diverged from device")

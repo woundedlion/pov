@@ -449,6 +449,31 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         )
         self.assertTrue(result.trace.device_validated)
 
+    def test_per_frame_counts_without_a_per_frame_record_are_refused(self) -> None:
+        single = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)
+        trace = replace(single, windows=(*single.windows, replace(single.windows[0], frame=3)))
+        capture = at.UnicornTraceCapture(
+            effect="ForkFest", slot_index=0, workload_id=trace.workload_id, trace=trace,
+            frame_records=(), traced_frames=(2, 3), warmup_frames=0,
+            wall_seconds=0.0, flash_blocks_recorded=0,
+        )
+        kwargs = {"recorded_branch_counts": {"loop": 5}, "recorded_block_counts": {"section+0": 5}}
+        for source, field, count in (
+            (trace, "branch_counts", "loop"),
+            (trace, "block_counts", "section+0"),
+            (capture, "branch_counts", "loop"),
+        ):
+            with self.subTest(source=type(source).__name__, field=field):
+                frames = {frame: {field: {count: n}} for frame, n in ((2, 3), (3, 2))}
+                with self.assertRaisesRegex(ValueError, f"no per-frame {field}.*workload-level {field}"):
+                    at.validate_ordered_trace_against_device(source, {"frames": frames}, **kwargs)
+                result = at.validate_ordered_trace_against_device(
+                    source, {field: {count: 5}}, strict=True, **kwargs)
+                self.assertEqual(tuple(win.frame for win in result.kept_windows), (2, 3))
+        result = at.validate_ordered_trace_against_device(
+            single, {"frames": {2: {"branch_counts": {"loop": 5}}}}, strict=True, **kwargs)
+        self.assertTrue(result.trace.device_validated)
+
     def test_debug_monitor_cli_preserves_named_itcm_ranges_and_lost_events(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             spec_path = Path(tmp) / "trace-spec.json"
