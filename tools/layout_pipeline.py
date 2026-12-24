@@ -1560,7 +1560,7 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
         elif stage == "device_select":
             caps = info.get("captures", {})
             if st == "dry_run_ready":
-                detail = f"schedule={info.get('scheduled_count', 0)} runs"
+                detail = f"schedule=up to {info.get('scheduled_count', 0)} runs"
             elif caps or st == "done":
                 detail = f"captures={len(caps)} winner={info.get('winner_id') or 'none'}"
         elif stage == "qualify_and_recommend" and st != "pending":
@@ -2703,6 +2703,41 @@ def _relink_finalists(
     return verified_finalists
 
 
+def _planned_captures(
+    policy: lq.EvaluationPolicy,
+    finalists: Sequence[lq.ShortlistFinalist],
+    *,
+    roster: Sequence[str],
+    ports: Sequence[str],
+) -> list[dict[str, Any]]:
+    """List the captures device selection requests when every finalist passes each workload."""
+    targets = tuple(policy.target_min_gains_us)
+    rows: list[dict[str, Any]] = []
+    for finalist in finalists:
+        ordered = finalist.ordered_workloads(targets)
+        first = len(rows) // policy.repeat_count % len(ports)
+        for item in lq.plan_measurements(
+            policy, roster=roster, boards=(*ports[first:], *ports[:first]), high_risk_workloads=ordered,
+        ):
+            if item.workload_id not in ordered:
+                continue
+            row = {
+                "candidate_id": finalist.candidate_id,
+                "workload_id": item.workload_id,
+                "effect": item.effect,
+                "slot_index": item.slot_index,
+                "entry_slot_index": item.entry_slot_index,
+                "reason": item.reason,
+                "repeat_index": item.repeat_index,
+                "control_name": item.control_name,
+                "port": item.board_serial,
+            }
+            if policy.repeat_count > 1:
+                row["image_order"] = list(item.image_order)
+            rows.append(row)
+    return rows
+
+
 def _select_on_device(
     config: PipelineConfig,
     build_audit: BuildAuditResult,
@@ -3420,37 +3455,11 @@ def _run_pipeline_pass(
         )
     st6 = checkpoint["stages"]["device_select"]
     if config.dry_run:
-        targets = tuple(policy.target_min_gains_us)
-        schedule = lq.plan_measurements(
-            policy,
-            roster=roster,
-            boards=config.ports,
-            high_risk_workloads=[
-                wid for finalist in finalists_to_measure for wid in finalist.ordered_workloads(targets)
-            ],
-            audit_diff=build_audit.audit_diff,
-        ) if finalists_to_measure else []
+        schedule = _planned_captures(policy, finalists_to_measure, roster=roster, ports=config.ports)
         schedule_path = state_dir / "schedule.json"
         fl.write_json(
             schedule_path,
-            {
-                "policy_id": policy.policy_id,
-                "count": len(schedule),
-                "schedule": [
-                    {
-                        "workload_id": item.workload_id,
-                        "effect": item.effect,
-                        "slot_index": item.slot_index,
-                        "entry_slot_index": item.entry_slot_index,
-                        "reason": item.reason,
-                        "repeat_index": item.repeat_index,
-                        "image_order": list(item.image_order),
-                        "control_name": item.control_name,
-                        "port": item.board_serial,
-                    }
-                    for item in schedule
-                ],
-            },
+            {"policy_id": policy.policy_id, "count": len(schedule), "schedule": schedule},
         )
         if st6.get("status") not in ("in_progress", "done"):
             st6.update(

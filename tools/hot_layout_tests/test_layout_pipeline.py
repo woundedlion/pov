@@ -1757,29 +1757,31 @@ class LayoutPipelineTests(unittest.TestCase):
                 lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
             dry = lp.run_pipeline(replace(cfg, dry_run=True), hooks=hooks, stream=io.StringIO())
         rows = json.loads((dry.state_dir / "schedule.json").read_bytes())["schedule"]
-        self.assertEqual({row["repeat_index"] for row in rows}, {0, 1})
+        self.assertEqual({(row["repeat_index"], *row["image_order"]) for row in rows},
+                         {(0, "candidate", "reference"), (1, "reference", "candidate")})
 
     def test_cli_status_and_dry_run_modes(self) -> None:
         state_dir = self.tmp / "opt" / "dryrun"
         hooks, counts = self._build_hooks()
-        dry_cfg = self._full_config(state_dir, seeds=(1,), max_candidates=16, shortlist_size=1, dry_run=True)
+        dry_cfg = self._full_config(state_dir, seeds=(1,), max_candidates=16, dry_run=True)
         dry_out = lp.run_pipeline(dry_cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(dry_out.exit_code, lp.EXIT_OK)
         self.assertEqual(dry_out.status, "dry_run_ready")
         schedule = json.loads((state_dir / "schedule.json").read_bytes())
         rows = schedule["schedule"]
         self.assertEqual(schedule["count"], len(rows))
-        self.assertTrue(rows)
-        self.assertEqual(len(rows), len({row["workload_id"] for row in rows}))
-        for row in rows:
-            self.assertIn(row["port"], dry_cfg.ports)
+        for index, row in enumerate(rows):
+            self.assertEqual(row["port"], dry_cfg.ports[index % len(dry_cfg.ports)])
             self.assertNotIn("board_serial", row)
+            self.assertNotIn("image_order", row)
         stages = json.loads(dry_out.checkpoint_path.read_bytes())["stages"]
         relinks = stages["relink_finalists"]["relinked_finalists"]
         verified = [lp._deserialize_finalist(rec["shortlist_finalist"]) for rec in relinks.values() if rec["passed"]]
-        self.assertTrue(verified)
-        for finalist in verified:
-            self.assertLessEqual(set(finalist.ordered_workloads(("w_fork",))), {row["workload_id"] for row in rows})
+        self.assertEqual(len(verified), 2)
+        self.assertEqual(
+            sorted((row["candidate_id"], row["workload_id"]) for row in rows),
+            sorted((f.candidate_id, wid) for f in verified for wid in f.ordered_workloads(("w_fork",))),
+        )
         self.assertEqual(counts["measure_total"], 0)
         self.assertEqual(counts["qualify"], 0)
 
