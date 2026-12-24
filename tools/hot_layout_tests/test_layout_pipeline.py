@@ -1829,6 +1829,22 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertTrue((state_dir / "floors.json").is_file())
         self.assertTrue((state_dir / "traces_index.json").is_file())
 
+    def test_changed_native_backend_recomputes_cached_floors_without_retracing(self) -> None:
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        by_effect = {wl.effect: wl.trace for wl in self.workloads}
+        hooks.trace_effect_fn = mock.Mock(side_effect=lambda effect, *_: by_effect[effect])
+        cfg = self._full_config(self.tmp / "opt" / "backend", seeds=(1,), max_candidates=16, dry_run=True)
+        for digest, recomputed in (("old", 2), ("old", 0), ("new", 2)):
+            with (
+                self.subTest(digest=digest, recomputed=recomputed),
+                mock.patch.object(lp.layout_native, "build_digest", return_value=digest),
+                mock.patch.object(lm, "trace_floor", wraps=lm.trace_floor) as floor,
+            ):
+                outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+                self.assertEqual(outcome.status, "dry_run_ready")
+                self.assertEqual(floor.call_count, recomputed)
+                self.assertEqual(hooks.trace_effect_fn.call_count, 2)
+
     def test_stage3_resume_restores_missing_indexed_trace_from_cache(self) -> None:
         state_dir = self.tmp / "opt" / "restore_trace"
         hooks, _ = self._build_hooks(supply_workloads=False)

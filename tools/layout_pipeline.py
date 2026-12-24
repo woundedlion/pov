@@ -29,6 +29,7 @@ import layout_compact as compact
 import layout_coverage as cov
 import layout_calibration
 import layout_model as lm
+import layout_native
 import layout_qualify as lq
 import layout_records as lr
 import layout_relink
@@ -2064,6 +2065,7 @@ def _auto_trace_workloads(
             "upper_cost": upper_cost,
             "manifest": base_rec.manifest_sha256,
             "code": lc.code_digest(FLOOR_CODE),
+            "native_backend": layout_native.build_digest(),
         }
     )
 
@@ -3172,6 +3174,7 @@ def _run_pipeline_pass(
                     _workloads_material(supplied_workloads) if supplied_workloads is not None else None
                 ),
                 "min_gain_us": config.min_gain_us,
+                "native_backend": layout_native.build_digest(),
             }
         ),
     )
