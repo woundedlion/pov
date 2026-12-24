@@ -2320,9 +2320,7 @@ private:
       const uint8_t max_relay =
           params.root_layout == BranchRootLayout::CAGE ? 4u : n;
       if (ev.ordinal > 0u) {
-        const uint8_t total = ev.block_slot != 0xFFFFu && ev.block_slot > 0u
-                                  ? static_cast<uint8_t>(ev.block_slot)
-                                  : n;
+        const uint8_t total = static_cast<uint8_t>(ev.block_slot);
         const uint8_t idx = static_cast<uint8_t>(ev.ordinal - 1u);
         const uint32_t seq = spawn_counter++;
         const uint32_t n_seed = branch_mix_seed(params.seed, seq * 7919u + 17u);
