@@ -2351,6 +2351,10 @@ struct SphereKnotwork {
               const knotwork_detail::FaceWeave &weave, int sector,
               NearStrand *near, float shadow_limit, bool metrics,
               bool need_height) {
+#if defined(__arm__)
+    // Offsets the scan loops within ITCM; the function's entry stays aligned.
+    asm volatile("b.w 1f\n.space 16\n1:");
+#endif
     return scan_cell<true>(grid, cell, u_eval, weave, sector, near,
                            shadow_limit, metrics, need_height);
   }
