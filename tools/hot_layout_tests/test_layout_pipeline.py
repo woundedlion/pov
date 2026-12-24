@@ -1726,6 +1726,12 @@ class LayoutPipelineTests(unittest.TestCase):
         args = lp.build_parser().parse_args(["--ports", "com3", "/dev/ttyACM0"])
         self.assertEqual(lp._pipeline_config(args).ports, ("COM3", "/dev/ttyACM0"))
 
+    def test_cli_optimizes_only_the_checkout_that_holds_the_tool(self) -> None:
+        parser = lp.build_parser()
+        self.assertEqual(lp._pipeline_config(parser.parse_args([])).repo_root, TOOLS.parent)
+        with mock.patch.object(sys, "stderr", new_callable=io.StringIO), self.assertRaises(SystemExit):
+            parser.parse_args(["--repo-root", str(self.tmp)])
+
     def test_cli_reports_missing_or_malformed_elite_recipe(self) -> None:
         recipe = self.tmp / "elite.json"
         for expected in (lp.EXIT_FAILED, lp.EXIT_USAGE):

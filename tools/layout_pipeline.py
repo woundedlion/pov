@@ -3881,13 +3881,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=7.0,
         help="Oldest board capture reused from the cache; 0 disables reuse (default: 7)",
     )
-    parser.add_argument("--repo-root", type=Path, default=TOOLS_DIR.parent)
     return parser
 
 
 def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
     return PipelineConfig(
-        repo_root=args.repo_root.resolve(),
+        repo_root=TOOLS_DIR.parent,
         state_dir=args.state_dir,
         model_path=args.model,
         adaptive_coverage=args.adaptive_coverage or args.coverage_bins is not None,
