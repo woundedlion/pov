@@ -123,6 +123,13 @@ template <typename FX> void check_planar_morph_across_lattices() {
     frame.source_morph = {&from, &to, math::ease_linear, mix, mix};
     return frame;
   };
+  const auto rounded = [&](const typename FX::Params &from,
+                           const typename FX::Params &to) {
+    auto frame = single(from);
+    frame.source_morph = {&from, &to, math::ease_in_out_sin, 1.0f - 1e-5f,
+                          1.0f};
+    return frame;
+  };
   const auto worst_gap = [](const typename FX::FrameState &a,
                             const typename FX::FrameState &b, int &differing) {
     const typename FX::Frame left(a), right(b);
@@ -151,6 +158,8 @@ template <typename FX> void check_planar_morph_across_lattices() {
   HS_EXPECT_LE(
       worst_gap(mixed(grid, bands, 1.0f - EPSILON), single(bands), unused),
       uint16_t{64});
+  HS_EXPECT_LE(worst_gap(rounded(grid, bands), single(bands), unused),
+               uint16_t{64});
 
   using Affine = typename Pullback::WarpPolicyFor<
       Pullback::AffineParams, typename FX::Binding, "affine", true>::Type;
@@ -166,6 +175,7 @@ template <typename FX> void check_planar_morph_across_lattices() {
     HS_EXPECT_NEAR(path(mixed(grid, bands, EPSILON), point), endpoint, 1e-3f);
     HS_EXPECT_NEAR(path(mixed(bands, grid, 1.0f - EPSILON), point), endpoint,
                    1e-3f);
+    HS_EXPECT_NEAR(path(rounded(bands, grid), point), endpoint, 1e-3f);
     live_differs += fabsf(path(single(bands), point) - endpoint) > 1e-3f;
   }
   HS_EXPECT_GT(live_differs, 0);

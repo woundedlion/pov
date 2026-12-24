@@ -167,6 +167,14 @@ template <typename Params> struct EndpointMorph {
   HS_HOT_INLINE bool mixed() const {
     return from && fields_differ && mix > 0.0f && mix < 1.0f;
   }
+
+  /** @brief Whether the column samples the endpoint pair.
+   * @details Holds until the edge ends, including columns whose eased position
+   * rounds to 1 before then.
+   * @return Whether the edge is under way at this column. */
+  HS_HOT_INLINE bool paired() const {
+    return from && fields_differ && mix > 0.0f && linear < 1.0f;
+  }
 };
 
 /** @brief Frame context with a borrowed pair of source endpoints.
@@ -494,13 +502,13 @@ struct WarpProvider {
   /** @brief Adds each endpoint's repeat and translation offset to a live slot.
    * @param frame Column frame carrying the morph state.
    * @param live Prepared affine transform in the live lattice.
-   * @return The live slot, with endpoint data while the morph is mixed. */
+   * @return The live slot, with endpoint data while the morph is paired. */
   static Warp::PreparedEndpointAffineSlot
   endpoint_slot(const FrameState &frame, const Warp::PreparedAffineSlot &live) {
     Warp::PreparedEndpointAffineSlot prepared{};
     static_cast<Warp::PreparedAffineSlot &>(prepared) = live;
     const auto &morph = frame.source_morph;
-    if (!morph.mixed())
+    if (!morph.paired())
       return prepared;
     const auto from = lattice_for(*morph.from);
     const auto to = lattice_for(*morph.to);

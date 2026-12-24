@@ -70,6 +70,7 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_product_document_pipelines);
   HS_RUN(test_cross_kind_source_morph);
   HS_RUN(test_same_kind_source_morph);
+  HS_RUN(test_rounded_easing_keeps_incoming_spiral);
   HS_RUN(test_fixed_hex_source_morph);
   HS_RUN(test_hex_morph_table);
   HS_RUN(test_hex_morph_table_transitions);

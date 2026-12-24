@@ -425,7 +425,7 @@ struct Planar
   static HS_HOT_FLASH_MEMBER Prepared prepare(const FrameState &frame) {
     using PlanarDetail::Endpoint;
     const auto &morph = frame.source_morph;
-    if (morph.mixed())
+    if (morph.paired())
       return {prepare_endpoint<Endpoint::FROM>(
                   frame, morph.from->template get<"source">().source),
               prepare_endpoint<Endpoint::TO>(
@@ -457,7 +457,7 @@ struct Planar
 
   /** @brief Whether the prepared morph samples both endpoints.
    * @param prepared Per-kind prepared inputs.
-   * @return True while the source morph is mixed. */
+   * @return True while the source morph is paired. */
   static HS_HOT_INLINE bool morph_split(const Prepared &prepared) {
     return prepared.second.has_value();
   }

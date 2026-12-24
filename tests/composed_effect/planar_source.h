@@ -265,6 +265,48 @@ inline void test_same_kind_source_morph() {
                  hs::lerp(a, b, mix), 1e-6f);
 }
 
+/** @brief An edge whose easing rounds to 1 before its end samples the incoming
+ *  spiral's snapped arm count. */
+inline void test_rounded_easing_keeps_incoming_spiral() {
+  using namespace Pullback;
+  using FX = PlanarMorphProbe;
+  using Spiral = Source::Spiral<
+      SourceProvider<FX::Binding, SpiralSourceParams, "source_spiral">>;
+  using Planar =
+      Source::Planar<FX::Binding, Source::PlanarKind::GRID,
+                     Source::PlanarKind::SPIRAL, Source::PlanarKind::BANDS>;
+  reset_globals();
+  FX effect;
+  effect.init();
+  HS_EXPECT_TRUE(effect.selectPreset(1));
+  auto from = effect.frame_for_test();
+  from.resources.template get<"source">().snapped = false;
+  auto to = from;
+  to.params.template get<"source_spiral">().arms = 7.0f;
+  const auto a_params = from.params;
+  const auto b_params = to.params;
+  constexpr float LINEAR = 479.0f / 480.0f;
+  from.source_morph = {&a_params, &b_params, math::ease_in_out_sin, LINEAR,
+                       math::ease_in_out_sin(LINEAR)};
+  to.source_morph = {};
+  const auto column = FrameInterval(from, to).at(0.99f);
+  HS_EXPECT_LT(column.source_morph.linear, 1.0f);
+  HS_EXPECT_EQ(column.source_morph.mix, 1.0f);
+  const auto prepared = Planar::prepare(column);
+  int arms_differ = 0;
+  for (const auto point :
+       {math::Complex{0.23f, -0.39f}, math::Complex{-0.71f, 0.18f},
+        math::Complex{0.42f, 0.95f}}) {
+    PlaneSample plane{};
+    plane.coords = point;
+    const float outgoing = Spiral::sample(plane, from, Spiral::prepare(from));
+    const float incoming = Spiral::sample(plane, to, Spiral::prepare(to));
+    HS_EXPECT_NEAR(Planar::sample(plane, column, prepared), incoming, 1e-6f);
+    arms_differ += fabsf(outgoing - incoming) > 1e-3f;
+  }
+  HS_EXPECT_GT(arms_differ, 0);
+}
+
 /** @brief Fixed hex cells blend the two preset scales and softness samples. */
 inline void test_fixed_hex_source_morph() {
   using namespace Pullback;
