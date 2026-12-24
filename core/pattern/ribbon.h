@@ -115,11 +115,19 @@ inline float value(KnotworkProfile style, StrandProfile profile, float norm_d,
   else
     return 1.0f - 0.25f * norm_d;
 }
+/// Shadow strength per unit of elevation difference.
+inline constexpr float SHADOW_GAIN = 1.25f;
+/** @brief Signed shadow strength at a crossing.
+ * @param dz Signed elevation difference.
+ * @return Shadow strength in [-1, 1] with the sign of dz. */
+HS_HOT_INLINE inline float crossing_order(float dz) {
+  return hs::clamp(dz * SHADOW_GAIN, -1.0f, 1.0f);
+}
 /** @brief Shadow strength at a crossing.
  * @param dz Signed elevation difference.
  * @return Shadow strength in [0, 1]. */
 HS_HOT_INLINE inline float transmission_strength(float dz) {
-  return hs::clamp(dz * 1.25f, 0.0f, 1.0f);
+  return hs::clamp(dz * SHADOW_GAIN, 0.0f, 1.0f);
 }
 
 /// Fraction of the shadow span occupied by the underpass fade.

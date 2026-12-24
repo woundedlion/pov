@@ -677,10 +677,6 @@ blended_strands(const FaceWeave &weave, const SectorSegHot *segments,
                 const uint8_t *begin, const uint8_t *end, unsigned turning,
                 FacePoint2D low, FacePoint2D high, float h, float t_step,
                 float limit, float outer, float slack, CellLeg *legs) {
-  const auto order = [](float dz) HS_FLASH_INLINE {
-    return ribbon::transmission_strength(dz) -
-           ribbon::transmission_strength(-dz);
-  };
   const FacePoint2D samples[] = {
       {0.5f * (low.x + high.x), 0.5f * (low.y + high.y)},
       low,
@@ -739,7 +735,8 @@ blended_strands(const FaceWeave &weave, const SectorSegHot *segments,
         for (int k = 0; k < count; ++k)
           if ((k < i || k >= stop) && legs[k].dist < limit + slack &&
               (lit || legs[k].dist < outer + slack) &&
-              fabsf(order(mixed - legs[k].z) - order(z - legs[k].z)) > LEG_STEP)
+              fabsf(ribbon::crossing_order(mixed - legs[k].z) -
+                    ribbon::crossing_order(z - legs[k].z)) > LEG_STEP)
             blended |= 1u << legs[i].strand;
       }
       i = stop;

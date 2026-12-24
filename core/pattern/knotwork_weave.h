@@ -18,6 +18,7 @@
 #include "core/memory.h"
 #include "core/mesh/mesh.h"
 #include "core/mesh/solids.h"
+#include "core/pattern/ribbon.h"
 #include "core/pattern/solid_face_geometry.h"
 
 namespace Pattern {
@@ -1844,9 +1845,8 @@ struct FaceWeave {
         const float z1 =
             sample_z(band, (static_cast<float>(i) + along / out) * scale);
         const auto cross = [&](float z) HS_FLASH_INLINE {
-          step[i] =
-              fmaxf(step[i], fabsf(hs::clamp((z0 - z) * 1.25f, -1.0f, 1.0f) -
-                                   hs::clamp((z1 - z) * 1.25f, -1.0f, 1.0f)));
+          step[i] = fmaxf(step[i], fabsf(ribbon::crossing_order(z0 - z) -
+                                         ribbon::crossing_order(z1 - z)));
         };
         for (int other = 0; other < total; ++other) {
           if (other == band || lines[other].outside(q, reach))
