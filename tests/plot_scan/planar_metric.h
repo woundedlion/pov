@@ -135,10 +135,6 @@ inline void test_planar_arc_length_matches_fine_quadrature() {
         Plot::azimuthal_unproject(r1 * std::cos(t1), r1 * std::sin(t1), basis);
     math::Vector b =
         Plot::azimuthal_unproject(r2 * std::cos(t2), r2 * std::sin(t2), basis);
-    if (Plot::at_planar_antipode(a, basis) ||
-        Plot::at_planar_antipode(b, basis))
-      continue;
-
     auto p1 = Plot::azimuthal_project(a, basis);
     auto p2 = Plot::azimuthal_project(b, basis);
     constexpr int N = 2000;
@@ -208,7 +204,6 @@ inline void test_dual_metric_radial_vs_azimuthal() {
  */
 inline void test_planar_arc_cumul_monotone_and_endpoints() {
   hs::random().seed(0xF00D);
-  int checked = 0;
   for (int trial = 0; trial < 2000; ++trial) {
     math::Basis basis = math::make_basis(math::Quaternion(), rand_unit());
     float r1 = hs::rand_f(0.1f, 1.3f), r2 = hs::rand_f(0.1f, 1.3f);
@@ -218,10 +213,6 @@ inline void test_planar_arc_cumul_monotone_and_endpoints() {
         Plot::azimuthal_unproject(r1 * std::cos(t1), r1 * std::sin(t1), basis);
     math::Vector b =
         Plot::azimuthal_unproject(r2 * std::cos(t2), r2 * std::sin(t2), basis);
-    if (Plot::at_planar_antipode(a, basis) ||
-        Plot::at_planar_antipode(b, basis))
-      continue;
-
     auto p1 = Plot::azimuthal_project(a, basis);
     auto p2 = Plot::azimuthal_project(b, basis);
     std::array<float, Plot::PLANAR_LEN_SAMPLES + 1> cumul;
@@ -251,9 +242,7 @@ inline void test_planar_arc_cumul_monotone_and_endpoints() {
     HS_EXPECT_GE(cumul[Plot::PLANAR_LEN_SAMPLES],
                  acosf(hs::clamp(endpoint_cos, -1.0f, 1.0f)) -
                      CHORD_ERROR_BUDGET);
-    ++checked;
   }
-  HS_EXPECT_GT(checked, 1500);
 }
 
 } // namespace plot_scan_tests

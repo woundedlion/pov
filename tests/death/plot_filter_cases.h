@@ -304,12 +304,29 @@ inline void case_plot_extract_edges_vertex_over_capacity() {
 }
 
 /**
+ * @brief Rasterizes points on a 32-wide canvas with an empty shader.
+ * @param points Polyline to draw.
+ * @param options Raster options under test.
+ * @param height Canvas height.
+ */
+inline void rasterize_points(const Fragments &points,
+                             const Plot::RasterOptions &options = {},
+                             int height = 16) {
+  DeathEffect fx(32, height);
+  Canvas canvas(fx);
+  Pipeline<32, 16> pipeline;
+  Plot::rasterize<32, 16>(
+      pipeline, canvas, points, [](const math::Vector &, Fragment &) {},
+      options);
+}
+
+/**
  * @brief Death case: a plot rejects a canvas that is not its <W, H>.
  * @details The sink strides the framebuffer by its own W, so a canvas of a
  *          different size writes past the row it means to.
  */
 inline void case_plot_canvas_dim_mismatch() {
-  constexpr int W = 32, H = 16;
+  constexpr int H = 16;
   ArenaVector<Fragment> points;
   points.bind(scratch_arena_a, 2);
   Fragment f;
@@ -318,23 +335,14 @@ inline void case_plot_canvas_dim_mismatch() {
   f.pos = math::Vector(0, 1, 0);
   points.push_back(f);
 
-  DeathEffect fx(W, opaque(H + 1));
-  Canvas c(fx);
-  Pipeline<W, H> pipe;
-  Plot::rasterize<W, H>(pipe, c, points,
-                        [](const math::Vector &, Fragment &) {});
+  rasterize_points(points, {}, opaque(H + 1));
 }
 
 /** @brief Default raster sampling rejects a balanced-sampling request. */
 inline void case_raster_default_policy_balanced_sampling() {
   ArenaVector<Fragment> points;
   points.bind(scratch_arena_a, 1);
-  DeathEffect effect;
-  Canvas canvas(effect);
-  Pipeline<32, 16> pipeline;
-  Plot::rasterize<32, 16>(pipeline, canvas, points,
-                          [](const math::Vector &, Fragment &) {},
-                          {.balanced_sampling = opaque(true)});
+  rasterize_points(points, {.balanced_sampling = opaque(true)});
 }
 
 /** @brief Rasterization requires a shader even for an empty path. */
@@ -354,11 +362,7 @@ inline void case_raster_single_nonfinite_point() {
   Fragment point;
   point.pos.x = opaque(std::numeric_limits<float>::quiet_NaN());
   points.push_back(point);
-  DeathEffect fx;
-  Canvas canvas(fx);
-  Pipeline<32, 16> pipe;
-  Plot::rasterize<32, 16>(pipe, canvas, points,
-                          [](const math::Vector &, Fragment &) {});
+  rasterize_points(points);
 }
 
 /**
@@ -366,7 +370,6 @@ inline void case_raster_single_nonfinite_point() {
  * @details The window narrows one segment's arc fraction.
  */
 inline void case_plot_window_multi_segment() {
-  constexpr int W = 32, H = 16;
   ArenaVector<Fragment> points;
   points.bind(scratch_arena_a, 4);
   Fragment f;
@@ -377,12 +380,8 @@ inline void case_plot_window_multi_segment() {
   f.pos = math::Vector(0, 0, 1);
   points.push_back(f); // 2 segments under a window -> HS_CHECK
 
-  DeathEffect fx(W, H);
-  Canvas c(fx);
-  Pipeline<W, H> pipe;
-  Plot::rasterize<W, H>(
-      pipe, c, points, [](const math::Vector &, Fragment &) {},
-      {.plot_t_start = opaque(0.25f), .plot_t_end = opaque(0.75f)});
+  rasterize_points(
+      points, {.plot_t_start = opaque(0.25f), .plot_t_end = opaque(0.75f)});
 }
 
 /** @brief Scratch sizing rejects zero downsample before dividing. */
@@ -622,7 +621,6 @@ inline void case_raster_point_projection_pair_mismatch() {
 
 /** @brief Rasterization rejects a NaN endpoint in a segment. */
 inline void case_raster_nonfinite_point() {
-  constexpr int W = 32, H = 16;
   configure_arenas_default();
   ScratchScope scope(scratch_arena_a);
   Fragments points;
@@ -632,16 +630,11 @@ inline void case_raster_nonfinite_point() {
   points.push_back(point);
   point.pos.x = opaque(std::numeric_limits<float>::quiet_NaN());
   points.push_back(point);
-  DeathEffect effect(W, H);
-  Canvas canvas(effect);
-  Pipeline<W, H> pipeline;
-  Plot::rasterize<W, H>(pipeline, canvas, points,
-                        [](const math::Vector &, Fragment &) {});
+  rasterize_points(points);
 }
 
 /** @brief A closed loop requires a finite seam position. */
 inline void case_raster_nonfinite_seam() {
-  constexpr int W = 32, H = 16;
   configure_arenas_default();
   ScratchScope scope(scratch_arena_a);
   Fragments points;
@@ -653,17 +646,11 @@ inline void case_raster_nonfinite_seam() {
   points.push_back(point);
   Fragment seam = points[0];
   seam.pos.x = opaque(std::numeric_limits<float>::quiet_NaN());
-  DeathEffect effect(W, H);
-  Canvas canvas(effect);
-  Pipeline<W, H> pipeline;
-  Plot::rasterize<W, H>(pipeline, canvas, points,
-                        [](const math::Vector &, Fragment &) {},
-                        {.loop = Plot::RasterLoop::closed(&seam)});
+  rasterize_points(points, {.loop = Plot::RasterLoop::closed(&seam)});
 }
 
 /** @brief Rasterization requires a flag for each segment when edge flags are supplied. */
 inline void case_raster_edge_flags_short() {
-  constexpr int W = 32, H = 16;
   configure_arenas_default();
   ScratchScope scope(scratch_arena_a);
   Fragments points;
@@ -674,12 +661,8 @@ inline void case_raster_edge_flags_short() {
     points.push_back(f);
   }
   uint8_t flags[1] = {Plot::RasterOptions::EDGE_VISIBLE};
-  DeathEffect fx(W, H);
-  Canvas canvas(fx);
-  Pipeline<W, H> pipeline;
-  Plot::rasterize<W, H>(
-      pipeline, canvas, points, [](const math::Vector &, Fragment &) {},
-      {.projection = Plot::RasterProjection::geodesic(flags)});
+  rasterize_points(points,
+                   {.projection = Plot::RasterProjection::geodesic(flags)});
 }
 
 /**
@@ -689,7 +672,6 @@ inline void case_raster_edge_flags_short() {
  *          index.
  */
 inline void case_raster_point_projections_short() {
-  constexpr int W = 32, H = 16;
   configure_arenas_default();
   ScratchScope sc(scratch_arena_a);
   Fragments points;
@@ -701,13 +683,9 @@ inline void case_raster_point_projections_short() {
   }
   float rows[3] = {0.0f, 0.0f, 0.0f};
   float cols[3] = {0.0f, 0.0f, 0.0f};
-  DeathEffect fx(W, H);
-  Canvas c(fx);
-  Pipeline<W, H> pipe;
-  Plot::rasterize<W, H>(
-      pipe, c, points, [](const math::Vector &, Fragment &) {},
-      {.point_projections = Plot::PointProjections::paired(
-           {rows, opaque<size_t>(2)}, {cols, opaque<size_t>(2)})});
+  rasterize_points(points,
+                   {.point_projections = Plot::PointProjections::paired(
+                        {rows, opaque<size_t>(2)}, {cols, opaque<size_t>(2)})});
 }
 
 /**

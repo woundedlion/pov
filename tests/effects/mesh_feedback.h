@@ -358,6 +358,7 @@ inline MeshFeedbackCutSteps meshfeedback_cut_steps(size_t preset,
   // Rows whose step to the row above is scored: the pole caps short of the
   // pole rows and their neighbours' reach.
   constexpr int CAP_ROWS = 26, EDGE = 3;
+  constexpr int INFILL_ROWS = ::Feedback::Style{}.downsample;
   reset_globals();
   if (seed)
     hs::random().seed(seed);
@@ -378,7 +379,9 @@ inline MeshFeedbackCutSteps meshfeedback_cut_steps(size_t preset,
       for (int y = 1; y < H - 1; ++y) {
         const bool polar =
             hs::SphericalFieldLayout<W, H>::latitude_sine(y) < 0.5f;
-        const Band band = !polar ? MIDDLE : y >= 4 && y < H - 4 ? CAP : INFILL;
+        const Band band = !polar                                    ? MIDDLE
+                          : y >= INFILL_ROWS && y < H - INFILL_ROWS ? CAP
+                                                                    : INFILL;
         for (int x = 0; x < W; ++x) {
           const Pixel a = current[y * W + x];
           const Pixel b = x % (W / 2) == 0 ? previous[y * W + (x + W - 1) % W]

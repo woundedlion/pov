@@ -514,8 +514,7 @@ inline void test_chamber_noise_cache_runtime_history() {
   pin_frame_clock(0);
   FX effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   const auto first = ComposedFrameWhiteBox::current_frame(effect);
   const auto a =
       first.resources.template get<"modulation">().phase_noise_current;

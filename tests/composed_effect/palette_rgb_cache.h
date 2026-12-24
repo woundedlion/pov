@@ -194,8 +194,7 @@ inline void test_palette_rgb_cache_runtime_lifetime() {
   pin_frame_clock(0);
   AshCloud<96, 20> effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   draw_pinned_frame(effect, 1);
   const auto first = ComposedFrameWhiteBox::current_frame(effect);
   HS_EXPECT_TRUE(first.palette_lab_lut && first.palette_lab_lut->rgb_nodes);
@@ -416,8 +415,7 @@ inline void test_palette_rgb_cache_any_chroma() {
   pin_frame_clock(0);
   AshCloud<96, 20> effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   auto params = effect.initial_params();
   params.template get<"color">().palette_chroma = .5f;
   ComposedFrameWhiteBox::set_params(effect, params);
@@ -481,8 +479,7 @@ inline void test_palette_lab_cache_color_padding() {
   pin_frame_clock(0);
   FX effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   auto &previous = const_cast<typename FX::FrameState &>(
                        ComposedFrameWhiteBox::previous_frame(effect))
                        .params.template get<"color">();
@@ -584,8 +581,7 @@ inline void test_palette_lab_cache_through_lerp() {
   pin_frame_clock(0);
   FX effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   HS_EXPECT_TRUE(ComposedFrameWhiteBox::advance_preset(effect));
   HS_EXPECT_TRUE(ComposedFrameWhiteBox::transition_active(effect));
   ComposedHistory<FX> history;
@@ -644,8 +640,7 @@ inline void test_palette_lab_cache_palette_control_step() {
   pin_frame_clock(0);
   FX effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   auto params = effect.initial_params();
   const auto draw = [&](int frame) {
     ComposedFrameWhiteBox::set_params(effect, params);

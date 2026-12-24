@@ -86,8 +86,7 @@ inline void test_temporal_stacked_modulation_resources() {
                  nullptr);
   HS_EXPECT_TRUE(effect.getParameters().find("second.Modulation Amount") !=
                  nullptr);
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   const auto current = effect.frame_for_test();
   const auto *a = current.resources.template get<"modulation">().modulation;
   const auto *b = current.resources.template get<"second">().modulation;
@@ -113,10 +112,7 @@ inline void test_temporal_stacked_modulation_resources() {
       StackedModulationProbe::RenderPipeline::prepare(history.previous);
   const auto pixel_before = StackedModulationProbe::shade(
       math::Vector(0.3f, 0.8f, 0.2f).normalized(), before);
-  for (int i = 0; i < 4; ++i) {
-    effect.draw_frame();
-    effect.advance_display();
-  }
+  run_frames(effect, 4);
   HS_EXPECT_EQ(Pullback::Modulation::sample(*old_a, direction), a_value);
   HS_EXPECT_EQ(Pullback::Modulation::sample(*old_b, direction), b_value);
   const auto after =
@@ -448,8 +444,7 @@ inline void check_product_modulation_columns() {
   effect.init();
   ComposedHistory<FX> history;
   history.capture(effect.frame_for_test(), persistent_arena);
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   auto from = history.previous;
   auto to = effect.frame_for_test();
   compare_modulation_columns<FX>(from, to);
@@ -735,8 +730,7 @@ inline void check_single_layer_stack() {
   effect.init();
   ComposedHistory<FX> history;
   history.capture(effect.frame_for_test(), persistent_arena);
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   auto from = history.previous;
   auto to = effect.frame_for_test();
   HS_EXPECT_GT((modulated_pixels<FX, Key>(to)), 0);

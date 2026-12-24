@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from build_pins import INLINE_PINS
 from git_test_env import git_run, isolated_env, require_tool
 
 REPO = Path(__file__).resolve().parents[2]
@@ -546,7 +547,8 @@ class CommitJobs(unittest.TestCase):
             'echo "$HS_CI_BUILD_DIR $*"\n', encoding="utf-8", newline="\n")
         uname = self.root / "bin/uname"
         portable = ["build/optimized-ieee ieee", "build/optimized-ndebug-death ndebug-death"]
-        fastmath = ["build/optimized-fastmath fastmath -DCMAKE_CXX_COMPILER=clang++-22"]
+        fastmath = ["build/optimized-fastmath fastmath "
+                    f"-DCMAKE_CXX_COMPILER=clang++-{INLINE_PINS['clang']}"]
         for host, expected in (("Linux", portable + fastmath), ("Other", portable)):
             with self.subTest(host=host):
                 uname.write_text(f"#!/bin/sh\necho {host}\n", encoding="utf-8", newline="\n")

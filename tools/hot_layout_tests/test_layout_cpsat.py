@@ -204,6 +204,23 @@ class CpSatTests(unittest.TestCase):
         self.assertIsNone(summary.kwargs["fallback_reason"])
         self.assertEqual(summary.kwargs["accepted_colorings"], 1)
 
+    def test_neighborhoods_keep_alignment_and_avoid_the_fixed_set(self):
+        """Repair passes with and without a required change stay feasible after the global pass."""
+        window = SimpleNamespace(workload_id="A", frame=1, lines=(("a", 0), (2, 0), (2, 512)),
+                                 episodes=(((6, 100),), ((5, 100),), ((3, 100),)), clusters={7: 100})
+        for diversify in (False, True):
+            with self.subTest(diversify=diversify):
+                journal = Mock()
+                best = _solve(_reference({"a": 16_384}), [window], {"a": 0}, budget=2,
+                              telemetry=journal, diversify=diversify)[0]
+                self.assertNotEqual(best["a"], 0)
+                self.assertEqual(best["a"] % 2, 0)
+                passes = [call.kwargs for call in journal.event.call_args_list
+                          if call.args == ("cp_neighborhood",)]
+                self.assertTrue(passes)
+                self.assertTrue(any(p["status"] in {"OPTIMAL", "FEASIBLE"} for p in passes))
+                self.assertEqual(passes[0]["minimum_changes"], int(diversify))
+
     def test_seed_fallbacks(self):
         """Construction expiry, zero budget and a solved seed are separate outcomes."""
         window = SimpleNamespace(workload_id="A", frame=1, lines=(("a", 0),), clusters={})

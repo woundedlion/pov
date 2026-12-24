@@ -670,8 +670,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 anchor_us=56_000.0,
                 trace_source=non_shipping,
                 evidence_level="ordered",
-                device_validated=True,
-                has_device_observation=True,
             )
             self.assertEqual(offered.evidence_level, "sampled")
             self.assertEqual(offered.offered_evidence_level, "ordered")

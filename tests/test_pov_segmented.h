@@ -404,9 +404,9 @@ inline void test_commit_adopt_matching_gen() {
 }
 
 /**
- * @brief Commit guard trips on an empty or stale pending slot.
+ * @brief Commit guard rejects a never-published or cleared pending slot.
  */
-inline void test_commit_guard_rejects_empty_and_stale() {
+inline void test_commit_guard_rejects_empty_and_cleared() {
   EffectHandoff<FakeEffect> h;
   const auto empty = h.pending_acquire();
   HS_EXPECT_EQ(empty.effect, nullptr);
@@ -1707,7 +1707,7 @@ inline int run_pov_segmented_tests() {
   HS_RUN(test_release_handshake);
   HS_RUN(test_release_backlog_reconciles);
   HS_RUN(test_commit_adopt_matching_gen);
-  HS_RUN(test_commit_guard_rejects_empty_and_stale);
+  HS_RUN(test_commit_guard_rejects_empty_and_cleared);
   HS_RUN(test_join_adopt_and_gen_gating);
   HS_RUN(test_full_handoff_cycle);
   HS_RUN(test_default_display_window);

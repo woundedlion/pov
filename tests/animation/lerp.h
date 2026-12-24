@@ -51,4 +51,20 @@ inline void test_lerp_midpoint() {
   HS_EXPECT_NEAR(subject.value, 15.0f, 1e-3f);
 }
 
+/** @brief A quadratic easing curve sets the subject at each Lerp step. */
+inline void test_lerp_applies_easing() {
+  constexpr float FROM = 3.0f, TO = 19.0f;
+  constexpr int DURATION = 4;
+  Lerpable subject, start, target;
+  start.value = FROM;
+  target.value = TO;
+  Animation::Lerp l(subject, start, target, DURATION,
+                    [](float t) { return t * t; });
+  for (int step = 1; step <= DURATION; ++step) {
+    l.step(fake_canvas());
+    const float t = static_cast<float>(step) / DURATION;
+    HS_EXPECT_NEAR(subject.value, FROM + (TO - FROM) * t * t, 1e-5f);
+  }
+}
+
 } // namespace hs_test::animation_tests

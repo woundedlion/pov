@@ -40,12 +40,14 @@ inline void build_polymesh(PolyMesh &mesh, Arena &arena, size_t num_verts,
  * @param counts Per-face side counts.
  * @param index_count Length of the flat face list; entry i holds index i.
  * @param offsets Per-face offsets; empty borrows no offsets span.
- * @param topology_key Key borrowed alongside an empty topology span.
+ * @param topology_key Key borrowed with the topology span.
+ * @param topology Per-face topology classes; empty borrows no topology span.
  */
 inline void death_set_borrowed(std::initializer_list<uint8_t> counts,
                                uint16_t index_count,
                                std::initializer_list<uint16_t> offsets,
-                               uint32_t topology_key = 0) {
+                               uint32_t topology_key = 0,
+                               std::initializer_list<uint16_t> topology = {}) {
   static uint8_t buf[1024];
   Arena arena(buf, sizeof(buf));
   ArenaVector<uint8_t> count_list(arena, counts.size());
@@ -62,9 +64,17 @@ inline void death_set_borrowed(std::initializer_list<uint8_t> counts,
       offset_list.push_back(opaque(offset));
     offset_span = ArenaSpan<uint16_t>(offset_list);
   }
+  ArenaVector<uint16_t> topology_list;
+  ArenaSpan<uint16_t> topology_span;
+  if (topology.size() > 0) {
+    topology_list.bind(arena, topology.size());
+    for (uint16_t cls : topology)
+      topology_list.push_back(opaque(cls));
+    topology_span = ArenaSpan<uint16_t>(topology_list);
+  }
   MeshState m;
   m.set_borrowed(ArenaSpan<uint8_t>(count_list), ArenaSpan<uint16_t>(faces),
-                 offset_span, {}, opaque(topology_key));
+                 offset_span, topology_span, opaque(topology_key));
   (void)m.num_faces();
 }
 
@@ -129,6 +139,47 @@ inline void case_hankin_clone_aliases_dst() {
   Arena arena(buf, sizeof(buf));
   CompiledHankin compiled;
   CompiledHankin::clone(compiled, compiled, arena);
+}
+
+/** @brief Death case: CompiledHankin::clone rejects a borrow-mode source. */
+inline void case_hankin_clone_borrowed_source() {
+  static uint8_t geom_buf[16384];
+  static uint8_t scratch_buf[16384];
+  Arena geom(geom_buf, sizeof(geom_buf));
+  Arena scratch(scratch_buf, sizeof(scratch_buf));
+  PolyMesh cube;
+  build_solid<Solids::Cube>(cube, geom);
+  CompiledHankin compiled;
+  MeshOps::compile_hankin(cube, compiled, geom, scratch,
+                          MeshOps::BaseVertices::BORROW);
+  death_admitted();
+  CompiledHankin copy;
+  CompiledHankin::clone(compiled, copy, geom);
+}
+
+/** @brief Death case: MeshOps::transform rejects a borrowed source. */
+inline void case_mesh_transform_borrowed_source() {
+  static uint8_t buf[16384];
+  static uint8_t scratch_buf[16384];
+  Arena arena(buf, sizeof(buf));
+  Arena scratch(scratch_buf, sizeof(scratch_buf));
+  PolyMesh cube;
+  build_solid<Solids::Cube>(cube, arena);
+  MeshState owned, borrowed, again;
+  MeshOps::compile(cube, owned, arena, scratch);
+  MeshOps::transform(owned, borrowed, arena);
+  death_admitted();
+  MeshOps::transform(borrowed, again, arena);
+}
+
+/** @brief Death case: borrowed face counts must span the face list. */
+inline void case_mesh_state_set_borrowed_counts_short_span() {
+  death_set_borrowed({3}, 4, {});
+}
+
+/** @brief Death case: borrowed topology needs one class per face. */
+inline void case_mesh_state_set_borrowed_topology_size_mismatch() {
+  death_set_borrowed({3}, 3, {}, 0, {1, 2});
 }
 
 /**
@@ -450,6 +501,46 @@ inline void case_ambo_aliased_arenas() {
   MeshOps::ambo(mesh, arena, arena);
 }
 
+/** @brief Death case: truncate rejects one arena passed as both target and temp. */
+inline void case_truncate_aliased_arenas() {
+  static uint8_t buf[64];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  MeshOps::truncate(mesh, arena, arena);
+}
+
+/** @brief Death case: expand rejects one arena passed as both target and temp. */
+inline void case_expand_aliased_arenas() {
+  static uint8_t buf[64];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  MeshOps::expand(mesh, arena, arena);
+}
+
+/** @brief Death case: chamfer rejects one arena passed as both target and temp. */
+inline void case_chamfer_aliased_arenas() {
+  static uint8_t buf[64];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  MeshOps::chamfer(mesh, arena, arena);
+}
+
+/** @brief Death case: snub rejects one arena passed as both target and temp. */
+inline void case_snub_aliased_arenas() {
+  static uint8_t buf[64];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  MeshOps::snub(mesh, arena, arena);
+}
+
+/** @brief Death case: meta rejects one arena passed as both target and temp. */
+inline void case_meta_aliased_arenas() {
+  static uint8_t buf[64];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  MeshOps::meta(mesh, arena, arena);
+}
+
 /**
  * @brief Death case: MeshOps::compile rejects one arena passed as both the
  *        geometry arena and the scratch arena.
@@ -490,30 +581,49 @@ inline void case_mesh_transform_aliases_source() {
   MeshOps::transform(mesh, mesh, arena);
 }
 
+/**
+ * @brief Source, target and temp arenas with a source mesh for a Conway case.
+ * @tparam SOURCE Source arena capacity in bytes.
+ * @tparam TARGET Target arena capacity in bytes.
+ * @tparam TEMP Temp arena capacity in bytes.
+ */
+template <size_t SOURCE = 4096, size_t TARGET = 4096, size_t TEMP = 4096>
+struct ConwayArenas {
+  uint8_t source_buf[SOURCE];                   ///< Source storage.
+  uint8_t target_buf[TARGET];                   ///< Target storage.
+  uint8_t temp_buf[TEMP];                       ///< Temp storage.
+  Arena source{source_buf, sizeof(source_buf)}; ///< Source mesh arena.
+  Arena target{target_buf, sizeof(target_buf)}; ///< Output arena.
+  Arena temp{temp_buf, sizeof(temp_buf)};       ///< Operator scratch.
+  PolyMesh mesh;                                ///< Operator input.
+};
+
 /** @brief Death case: chamfer rejects the face-collapse endpoint. */
 inline void case_chamfer_collapsed_endpoint() {
-  static uint8_t source_buf[4096];
-  static uint8_t target_buf[4096];
-  static uint8_t temp_buf[4096];
-  Arena source(source_buf, sizeof(source_buf));
-  Arena target(target_buf, sizeof(target_buf));
-  Arena temp(temp_buf, sizeof(temp_buf));
-  PolyMesh mesh;
-  build_solid<Solids::Tetrahedron>(mesh, source);
-  MeshOps::chamfer(mesh, target, temp, opaque(1.0f));
+  static ConwayArenas<> a;
+  build_solid<Solids::Tetrahedron>(a.mesh, a.source);
+  MeshOps::chamfer(a.mesh, a.target, a.temp, opaque(1.0f));
 }
 
 /** @brief Death case: snub rejects the face-collapse endpoint. */
 inline void case_snub_collapsed_endpoint() {
-  static uint8_t source_buf[4096];
-  static uint8_t target_buf[4096];
-  static uint8_t temp_buf[4096];
-  Arena source(source_buf, sizeof(source_buf));
-  Arena target(target_buf, sizeof(target_buf));
-  Arena temp(temp_buf, sizeof(temp_buf));
-  PolyMesh mesh;
-  build_solid<Solids::Tetrahedron>(mesh, source);
-  MeshOps::snub(mesh, target, temp, opaque(1.0f));
+  static ConwayArenas<> a;
+  build_solid<Solids::Tetrahedron>(a.mesh, a.source);
+  MeshOps::snub(a.mesh, a.target, a.temp, opaque(1.0f));
+}
+
+/** @brief Death case: expand rejects the face-collapse endpoint. */
+inline void case_expand_collapsed_endpoint() {
+  static ConwayArenas<> a;
+  build_solid<Solids::Tetrahedron>(a.mesh, a.source);
+  MeshOps::expand(a.mesh, a.target, a.temp, opaque(1.0f));
+}
+
+/** @brief Death case: truncate rejects a depth past one. */
+inline void case_truncate_depth_over_one() {
+  static ConwayArenas<> a;
+  build_solid<Solids::Tetrahedron>(a.mesh, a.source);
+  MeshOps::truncate(a.mesh, a.target, a.temp, opaque(1.5f));
 }
 
 /** @brief Death case: a Conway morph operator rejects an empty mesh. */
@@ -528,37 +638,18 @@ inline void case_conway_empty_mesh() {
 
 /** @brief Death case: a Conway morph operator rejects an open one-face mesh. */
 inline void case_conway_degenerate_mesh() {
-  static uint8_t source_buf[1024];
-  static uint8_t target_buf[4096];
-  static uint8_t temp_buf[4096];
-  Arena source(source_buf, sizeof(source_buf));
-  Arena target(target_buf, sizeof(target_buf));
-  Arena temp(temp_buf, sizeof(temp_buf));
-  PolyMesh mesh;
-  mesh.vertices.bind(source, 3);
-  mesh.vertices.push_back(math::Vector(1, 0, 0));
-  mesh.vertices.push_back(math::Vector(0, 1, 0));
-  mesh.vertices.push_back(math::Vector(0, 0, 1));
-  mesh.face_counts.bind(source, 1);
-  mesh.face_counts.push_back(3);
-  mesh.faces.bind(source, 3);
-  mesh.faces.push_back(0);
-  mesh.faces.push_back(1);
-  mesh.faces.push_back(2);
-  MeshOps::truncate(mesh, target, temp, opaque(0.25f));
+  static ConwayArenas<1024> a;
+  const uint8_t COUNTS[] = {3};
+  const uint16_t INDICES[] = {0, 1, 2};
+  build_polymesh(a.mesh, a.source, 3, COUNTS, 1, INDICES, 3);
+  MeshOps::truncate(a.mesh, a.target, a.temp, opaque(0.25f));
 }
 
 /** @brief Death case: only the target arena is small enough to exhaust. */
 inline void case_conway_target_exhausted() {
-  static uint8_t source_buf[65536];
-  static uint8_t target_buf[16];
-  static uint8_t temp_buf[65536];
-  Arena source(source_buf, sizeof(source_buf));
-  Arena target(target_buf, sizeof(target_buf));
-  Arena temp(temp_buf, sizeof(temp_buf));
-  PolyMesh mesh;
-  build_solid<Solids::Tetrahedron>(mesh, source);
-  MeshOps::truncate(mesh, target, temp, opaque(0.25f));
+  static ConwayArenas<65536, 16, 65536> a;
+  build_solid<Solids::Tetrahedron>(a.mesh, a.source);
+  MeshOps::truncate(a.mesh, a.target, a.temp, opaque(0.25f));
 }
 
 /** @brief Perturbs a matching mesh and bake before guarded replay.
@@ -687,6 +778,34 @@ inline void case_half_edge_face_counts_long() {
                  opaque<size_t>(3));
   HalfEdgeMesh half_edges(arena, mesh);
   (void)half_edges.faces.size();
+}
+
+/** @brief Death case: HalfEdgeMesh rejects a face index past the vertices. */
+inline void case_half_edge_face_index_out_of_range() {
+  static uint8_t buf[1024];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  constexpr uint8_t COUNTS[] = {3};
+  constexpr uint16_t INDICES[] = {0, 1, 3};
+  build_polymesh(mesh, arena, 3, COUNTS, 1, INDICES, 3);
+  HalfEdgeMesh half_edges(arena, mesh);
+  (void)half_edges.faces.size();
+}
+
+/** @brief Death case: MeshOps::compile rejects a face index past the vertices. */
+inline void case_mesh_compile_face_index_out_of_range() {
+  static uint8_t src_buf[1024];
+  static uint8_t dst_buf[1024];
+  static uint8_t scratch_buf[1024];
+  Arena src_arena(src_buf, sizeof(src_buf));
+  Arena dst_arena(dst_buf, sizeof(dst_buf));
+  Arena scratch(scratch_buf, sizeof(scratch_buf));
+  PolyMesh mesh;
+  MeshState compiled;
+  constexpr uint8_t COUNTS[] = {3};
+  constexpr uint16_t INDICES[] = {0, 1, 3};
+  build_polymesh(mesh, src_arena, 3, COUNTS, 1, INDICES, 3);
+  MeshOps::compile(mesh, compiled, dst_arena, scratch);
 }
 
 /**

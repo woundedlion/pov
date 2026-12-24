@@ -1,11 +1,12 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Tests for authored preset timings."""
+"""Tests for preset timings, schedules and failure reports."""
 
 from __future__ import annotations
 
 from contextlib import redirect_stderr
 import io
+import json
 from pathlib import Path
 import struct
 import sys
@@ -17,6 +18,7 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import hot_layout as hl  # noqa: E402
 import layout_coverage as cov  # noqa: E402
+import layout_records as lr  # noqa: E402
 from test_armv7m_trace import _build_minimal_elf32  # noqa: E402
 
 
@@ -57,6 +59,67 @@ class AuthoredTimingTests(unittest.TestCase):
             self.assertIn("Dynamic: no static preset schedule", errors.getvalue())
             self.assertNotIn("Fixed", errors.getvalue())
             self.assertEqual(cov.read_phases(output, "image")["Dynamic"], [cov.Phase(None, "slot", 2, 9)])
+
+
+class PhaseScheduleTests(unittest.TestCase):
+    def test_preset_schedule_handles_timed_departures_snaps_and_shape_markers(self):
+        self.assertEqual(cov.estimate_phases("Knotwork", 11, [(4, 2), (5, 0)]), [
+            cov.Phase(0, "dwell", 2, 3), cov.Phase(1, "transition", 4, 5),
+            cov.Phase(1, "dwell", 6, 9), cov.Phase(0, "dwell", 10, 11),
+        ])
+        self.assertEqual(cov.estimate_phases("DreamBalls", 6, [(3, 0), (3, 0)]), [
+            cov.Phase(0, "dwell", 2, 3), cov.Phase(1, "dwell", 4, 6),
+        ])
+        self.assertEqual(cov.estimate_phases("IslamicStars", 7, [(4, 0), (4, 0)], [2, 6]), [
+            cov.Phase(0, "shape", 2, 5), cov.Phase(1, "shape", 6, 7),
+        ])
+        with self.assertRaisesRegex(ValueError, "spawn marker"):
+            cov.estimate_phases("IslamicStars", 7, [(4, 0), (4, 0)], [2])
+
+    def test_preset_and_time_guards_preserve_target_predecessor_and_counterexamples(self):
+        times = {str(i): t for i, t in enumerate([40, 42, 13, 34, 33, 22, 10, 16, 50, 25], 2)}
+        phases = [
+            cov.Phase(0, "dwell", 2, 4), cov.Phase(1, "transition", 5, 6),
+            cov.Phase(1, "dwell", 7, 8), cov.Phase(0, "dwell", 9, 11),
+        ]
+        self.assertEqual(cov.required_frames(times, phases, 2, [4, 7, 10]), [
+            (10, "target"), (9, "target_predecessor"), (4, "measured_regression"),
+            (7, "measured_regression"), (5, "transition:1"), (3, "interval_peak"),
+        ])
+        selected = cov.phase_peaks({int(k): v for k, v in times.items()}, phases, 0)
+        self.assertEqual(selected, {10: "dwell:0", 5: "transition:1", 7: "dwell:1"})
+        self.assertEqual(cov.phase_peaks({2: 6, 3: 5, 4: 5, 5: 4}, [], 2), {
+            2: "interval_peak", 4: "interval_peak",
+        })
+        with self.assertRaisesRegex(ValueError, "live timeline"):
+            cov.required_frames(times, phases[:-1], 2, [])
+        with self.assertRaisesRegex(ValueError, "failure frame"):
+            cov.required_frames(times, phases, 2, [1])
+
+    def test_preset_schedule_and_failure_report_reject_mismatch_or_corruption(self):
+        fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        root = Path(fixture.name)
+        path = root / "phases.csv"
+        path.write_text(
+            "effect,preset_index,phase,first,last,baseline_hex\n"
+            "ShapeShifter,0,dwell,2,5,abc\nShapeShifter,1,transition,7,9,abc\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "noncontiguous"):
+            cov.read_phases(path, "abc")
+        with self.assertRaisesRegex(ValueError, "baseline image"):
+            cov.read_phases(path, "def")
+        path = root / "report.json"
+        report = {"baseline_hex": "abc", "retrace_frames": {"ForkFest": [2]}}
+        report["report_sha256"] = lr.record_digest(report)
+        path.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "baseline image"):
+            cov.read_failures(path, "def")
+        report["retrace_frames"]["ForkFest"].append(7)
+        path.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "intact report"):
+            cov.read_failures(path, "abc")
 
 
 if __name__ == "__main__":

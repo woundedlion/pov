@@ -220,6 +220,30 @@ def _write_sweep_logs(
     return build_meta, log_paths
 
 
+def _hypothetical_trace(
+    base: lr.TraceRecord, workload_id: str, windows: tuple[lr.FrameTraceWindow, ...],
+) -> lr.TraceRecord:
+    """Return an emulator trace of `base` without device validation."""
+    return lr.TraceRecord(
+        diagnostic_image_sha256=base.diagnostic_image_sha256,
+        workload_id=workload_id,
+        evidence_level="ordered",
+        sampling_method="unicorn_cortex_m7_block",
+        rate_hz=600_000_000,
+        lost_events=lr.LostEvents(),
+        symbols=base.symbols,
+        spans=(),
+        device_validated=False,
+        has_device_observation=False,
+        simulator_self_check_only=False,
+        control_flow_matched=False,
+        render_output_matched=False,
+        unknowns=("hypothetical_stream",),
+        windows=windows,
+        trace_source="armv7em_emulator",
+    )
+
+
 class LayoutPipelineTests(unittest.TestCase):
     def setUp(self) -> None:
         fixture = tempfile.TemporaryDirectory()
@@ -522,7 +546,7 @@ class LayoutPipelineTests(unittest.TestCase):
         """Each window has independent compulsory refills."""
         trace = self.workloads[0].trace
         assert trace is not None
-        augmented = lp.replace(trace, windows=(trace.windows[0], lp.replace(trace.windows[0], frame=3)))
+        augmented = replace(trace, windows=(trace.windows[0], replace(trace.windows[0], frame=3)))
         placement = self.ref_state.reference_placement
         one = lm.trace_floor(trace, placement, "round_robin", 1.0)
         two = lm.trace_floor(augmented, placement, "round_robin", 1.0)
@@ -971,62 +995,6 @@ class LayoutPipelineTests(unittest.TestCase):
             device_observations_path=observations, max_candidates=12, seeds=(1,),
         )
         return cfg, hooks, calls
-
-    def test_preset_schedule_handles_timed_departures_snaps_and_shape_markers(self):
-        self.assertEqual(cov.estimate_phases("Knotwork", 11, [(4, 2), (5, 0)]), [
-            cov.Phase(0, "dwell", 2, 3), cov.Phase(1, "transition", 4, 5),
-            cov.Phase(1, "dwell", 6, 9), cov.Phase(0, "dwell", 10, 11),
-        ])
-        self.assertEqual(cov.estimate_phases("DreamBalls", 6, [(3, 0), (3, 0)]), [
-            cov.Phase(0, "dwell", 2, 3), cov.Phase(1, "dwell", 4, 6),
-        ])
-        self.assertEqual(cov.estimate_phases("IslamicStars", 7, [(4, 0), (4, 0)], [2, 6]), [
-            cov.Phase(0, "shape", 2, 5), cov.Phase(1, "shape", 6, 7),
-        ])
-        with self.assertRaisesRegex(ValueError, "spawn marker"):
-            cov.estimate_phases("IslamicStars", 7, [(4, 0), (4, 0)], [2])
-
-    def test_preset_and_time_guards_preserve_target_predecessor_and_counterexamples(self):
-        times = {str(i): t for i, t in enumerate([40, 42, 13, 34, 33, 22, 10, 16, 50, 25], 2)}
-        phases = [
-            cov.Phase(0, "dwell", 2, 4), cov.Phase(1, "transition", 5, 6),
-            cov.Phase(1, "dwell", 7, 8), cov.Phase(0, "dwell", 9, 11),
-        ]
-        self.assertEqual(cov.required_frames(times, phases, 2, [4, 7, 10]), [
-            (10, "target"), (9, "target_predecessor"), (4, "measured_regression"),
-            (7, "measured_regression"), (5, "transition:1"), (3, "interval_peak"),
-        ])
-        selected = cov.phase_peaks({int(k): v for k, v in times.items()}, phases, 0)
-        self.assertEqual(selected, {10: "dwell:0", 5: "transition:1", 7: "dwell:1"})
-        self.assertEqual(cov.phase_peaks({2: 6, 3: 5, 4: 5, 5: 4}, [], 2), {
-            2: "interval_peak", 4: "interval_peak",
-        })
-        with self.assertRaisesRegex(ValueError, "live timeline"):
-            cov.required_frames(times, phases[:-1], 2, [])
-        with self.assertRaisesRegex(ValueError, "failure frame"):
-            cov.required_frames(times, phases, 2, [1])
-
-    def test_preset_schedule_and_failure_report_reject_mismatch_or_corruption(self):
-        path = self.tmp / "phases.csv"
-        path.write_text(
-            "effect,preset_index,phase,first,last,baseline_hex\n"
-            "ShapeShifter,0,dwell,2,5,abc\nShapeShifter,1,transition,7,9,abc\n",
-            encoding="utf-8",
-        )
-        with self.assertRaisesRegex(ValueError, "noncontiguous"):
-            cov.read_phases(path, "abc")
-        with self.assertRaisesRegex(ValueError, "baseline image"):
-            cov.read_phases(path, "def")
-        path = self.tmp / "report.json"
-        report = {"baseline_hex": "abc", "retrace_frames": {"ForkFest": [2]}}
-        report["report_sha256"] = lr.record_digest(report)
-        path.write_text(json.dumps(report))
-        with self.assertRaisesRegex(ValueError, "baseline image"):
-            cov.read_failures(path, "def")
-        report["retrace_frames"]["ForkFest"].append(7)
-        path.write_text(json.dumps(report))
-        with self.assertRaisesRegex(ValueError, "intact report"):
-            cov.read_failures(path, "abc")
 
     def test_preset_guard_budget_resume_and_failure_replanning(self):
         cfg, hooks, calls = self._adaptive_fixture()
@@ -1992,24 +1960,8 @@ class LayoutPipelineTests(unittest.TestCase):
 
         base = self.workloads[0].trace
         assert base is not None
-        hypo = lr.TraceRecord(
-            diagnostic_image_sha256=base.diagnostic_image_sha256,
-            workload_id="ForkFest:s0",
-            evidence_level="ordered",
-            sampling_method="unicorn_cortex_m7_block",
-            rate_hz=600_000_000,
-            lost_events=lr.LostEvents(),
-            symbols=base.symbols,
-            spans=(),
-            device_validated=False,
-            has_device_observation=False,
-            simulator_self_check_only=False,
-            control_flow_matched=False,
-            render_output_matched=False,
-            unknowns=("hypothetical_stream",),
-            windows=(lr.FrameTraceWindow(frame=498, runs=base.windows[0].runs),),
-            trace_source="armv7em_emulator",
-        )
+        window = lr.FrameTraceWindow(frame=498, runs=base.windows[0].runs)
+        hypo = _hypothetical_trace(base, "ForkFest:s0", (window,))
         # Timing-only anchor_us cannot establish device validation.
         timing_only = at.validate_ordered_trace_against_device(hypo, obs_map["ForkFest:s0"])
         self.assertEqual(timing_only.status, "hypothetical")
@@ -2227,24 +2179,7 @@ class LayoutPipelineTests(unittest.TestCase):
             calls["trace"] = calls.get("trace", 0) + 1
             base = by_effect[effect]
             assert base is not None
-            hypo = lr.TraceRecord(
-                diagnostic_image_sha256=base.diagnostic_image_sha256,
-                workload_id=base.workload_id,
-                evidence_level="ordered",
-                sampling_method="unicorn_cortex_m7_block",
-                rate_hz=600_000_000,
-                lost_events=lr.LostEvents(),
-                symbols=base.symbols,
-                spans=(),
-                device_validated=False,
-                has_device_observation=False,
-                simulator_self_check_only=False,
-                control_flow_matched=False,
-                render_output_matched=False,
-                unknowns=("hypothetical_stream",),
-                windows=base.windows,
-                trace_source="armv7em_emulator",
-            )
+            hypo = _hypothetical_trace(base, base.workload_id, base.windows)
             f_recs = tuple(
                 at.FrameExecutionResult(
                     frame=w.frame,

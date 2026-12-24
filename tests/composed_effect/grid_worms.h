@@ -36,8 +36,7 @@ inline void test_grid_worms_twist_clocks() {
   const auto captured = effect.serialize_parameters();
   const auto &params = captured.params.template get<"lens1">();
   for (int frame = 1; frame <= 241; ++frame) {
-    effect.draw_frame();
-    effect.advance_display();
+    run_frames(effect, 1);
     if (frame == 1 || frame == 9 || frame == 241) {
       const auto now = effect.frame_for_test();
       const auto &clock = now.resources.template get<"lens1">();

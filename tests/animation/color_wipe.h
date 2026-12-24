@@ -32,6 +32,35 @@ inline GenerativePalette make_palette(CPixel ka, CPixel kb, CPixel kc) {
       PaletteRecipes::from_colors(PaletteDomain::STRAIGHT, ka, kb, kc));
 }
 
+/** @brief A quadratic easing curve sets the morph amount at each wipe step. */
+inline void test_colorwipe_applies_easing() {
+  GenerativePalette from =
+      make_palette(CPixel(10, 20, 30), CPixel(40, 50, 60), CPixel(70, 80, 90));
+  GenerativePalette to =
+      make_palette(CPixel(200, 0, 0), CPixel(0, 200, 0), CPixel(0, 0, 200));
+  GenerativePalette oracle = from;
+  const GenerativePalette::Snapshot start = from.snapshot();
+  const GenerativePalette::Snapshot target = to.snapshot();
+  constexpr int DURATION = 4;
+  Animation::ColorWipe wipe(from, start, target, DURATION,
+                            [](float t) { return t * t; });
+  for (int step = 1; step <= DURATION; ++step) {
+    wipe.step(fake_canvas());
+    const float t = static_cast<float>(step) / DURATION;
+    oracle.morph_snapshots(start, target, t * t);
+    const auto actual = from.snapshot();
+    const auto expected = oracle.snapshot();
+    HS_EXPECT_EQ(actual.key_count, expected.key_count);
+    for (int i = 0; i < expected.key_count; ++i) {
+      const auto got = GenerativePalette::snapshot_key(actual, i);
+      const auto want = GenerativePalette::snapshot_key(expected, i);
+      HS_EXPECT_EQ(got.L, want.L);
+      HS_EXPECT_EQ(got.chroma, want.chroma);
+      HS_EXPECT_EQ(got.h, want.h);
+    }
+  }
+}
+
 /**
  * @brief Verifies ColorWipe lands the source palette's keys exactly on the
  * target keys at completion and reports done() only on the final frame.

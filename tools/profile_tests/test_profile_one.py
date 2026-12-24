@@ -788,11 +788,10 @@ class ToolchainAttestation(unittest.TestCase):
         result = attest_toolchains("GCC 15.2.1", "GCC 15.2.1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_compiler_mismatch_fails_before_flash(self):
+    def test_compiler_mismatch_refuses_attestation(self):
         result = attest_toolchains("GCC 11.3.1", "GCC 15.2.1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("compiler mismatch", result.stdout)
-
 
     def test_abi_and_package_failures_refuse_attestation(self):
         for values, message in [

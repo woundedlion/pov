@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "core/animation/branch_growth.h"
@@ -81,6 +82,29 @@ inline Animation::BranchingParams make_test_params(
   return p;
 }
 
+/** @brief Nearest pixel, as wrapped column and clamped row.
+ * @tparam W Canvas width.
+ * @tparam H Canvas height.
+ * @param pc Subpixel position.
+ * @return Column and row. */
+template <int W, int H>
+inline std::pair<int, int> nearest_pixel(const math::PixelCoords &pc) {
+  return {math::fast_wrap(static_cast<int>(std::lroundf(pc.x)), W),
+          std::clamp(static_cast<int>(std::lroundf(pc.y)), 0, H - 1)};
+}
+
+/** @brief Whether a block slot is among a parent run's joined entries.
+ * @param run Decoded parent Scan run.
+ * @param slot Child block's handle slot.
+ * @return True when a joined entry names the slot. */
+template <typename Run>
+inline bool joined_to_parent(const Run &run, uint16_t slot) {
+  return std::any_of(run.joined, run.joined + run.group.joined_cap,
+                     [&](const auto &join) {
+                       return join.is_block_slot() && join.index() == slot;
+                     });
+}
+
 /// Records plotted samples by wrapped column and clamped row.
 template <int W, int H> struct HitRecorder {
   /// Input points are already in world coordinates.
@@ -93,8 +117,7 @@ template <int W, int H> struct HitRecorder {
    * @param x Sample column before wrapping.
    * @param y Sample row before clamping. */
   void record(float x, float y) {
-    const int ix = math::fast_wrap(static_cast<int>(std::lroundf(x)), W);
-    const int iy = std::clamp(static_cast<int>(std::lroundf(y)), 0, H - 1);
+    const auto [ix, iy] = nearest_pixel<W, H>({x, y});
     ++counts[size_t(iy) * W + ix];
     ++total_plots;
   }
@@ -388,8 +411,7 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
                    births[1] > births[0]);
     const auto pn0 = forest->read_plot_node(*b0, 0u, 0u);
     const math::PixelCoords pc0 = math::vector_to_pixel<W, H>(pn0.pos());
-    const int rx = math::fast_wrap(static_cast<int>(std::lroundf(pc0.x)), W);
-    const int ry = std::clamp(static_cast<int>(std::lroundf(pc0.y)), 0, H - 1);
+    const auto [rx, ry] = branch_forest_detail::nearest_pixel<W, H>(pc0);
 
     HitRec one_rec{};
     {
@@ -1257,11 +1279,7 @@ inline void test_scan_branch_forest_joined_clip() {
           forest->run_header(*parent, block->parent_run).is_dead())
         continue;
       const auto run = forest->scan_run(*parent, block->parent_run);
-      if (std::none_of(run.joined, run.joined + run.group.joined_cap,
-                       [&](const auto &join) {
-                         return join.is_block_slot() &&
-                                join.index() == block->slot;
-                       }))
+      if (!branch_forest_detail::joined_to_parent(run, block->slot))
         continue;
       constexpr float PAD =
           math::PI_F / H + SDF::BOUNDS_MARGIN + Animation::detail::LAT_QUANTUM;
@@ -1287,9 +1305,7 @@ inline void test_scan_branch_forest_joined_clip() {
           if (births[k] > start || start - births[k] >= life)
             break;
           const auto pc = math::vector_to_pixel<W, H>(node.pos());
-          const int y = std::clamp<int>(std::lroundf(pc.y), 0, H - 1);
-          const int x =
-              math::fast_wrap(static_cast<int>(std::lroundf(pc.x)), W);
+          const auto [x, y] = branch_forest_detail::nearest_pixel<W, H>(pc);
           saw_outside |=
               (y < rows.y_min || y > rows.y_max) && full[y * W + x] > 0;
           break;
@@ -1343,11 +1359,7 @@ inline void test_scan_branch_forest_joined_continuation_split() {
       if (!forest->resolve_block_parent(*child, parent))
         continue;
       const auto run = forest->scan_run(*parent, child->parent_run);
-      if (std::none_of(run.joined, run.joined + run.group.joined_cap,
-                       [&](const auto &join) {
-                         return join.is_block_slot() &&
-                                join.index() == child->slot;
-                       }))
+      if (!branch_forest_detail::joined_to_parent(run, child->slot))
         continue;
       for (uint8_t r = 1u; r < child->run_count; ++r) {
         const auto &next = forest->run_header(*child, r);
@@ -1488,8 +1500,7 @@ inline void test_scan_branch_forest_folded_run_coverage() {
         HS_CONTEXT("member end", k);
         const auto mid = (start + node.pos()).normalized();
         const auto pc = math::vector_to_pixel<W, H>(mid);
-        const int x = math::fast_wrap(static_cast<int>(std::lroundf(pc.x)), W);
-        const int y = std::clamp<int>(std::lroundf(pc.y), 0, H - 1);
+        const auto [x, y] = branch_forest_detail::nearest_pixel<W, H>(pc);
         HS_EXPECT_GT(hits.counts[y * W + x], 0);
         ++checked;
         start = node.pos();
@@ -1645,7 +1656,7 @@ inline void test_scan_branch_forest_group_invariants() {
     }
     HS_EXPECT_TRUE(crossed_joint);
     forest->set_scan_limits(Animation::BRANCH_DEFAULT_SCAN_RUN,
-                            Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT, 0u);
+                            Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT);
   }
 
   // Stale joined relay child dies before parent without corrupting draw.

@@ -1566,6 +1566,7 @@ class FlashLayoutCliTests(unittest.TestCase):
         events.unlink()
         ls.run_seeded_local_search(ref_state, [warm], **experiment)
         self.assertIn('"event":"complete"', events.read_text())
+        ls.run_seeded_local_search(ref_state, [wl_lazy], **global_options)
         for stage in ("trg", "search"):
             log = io.StringIO()
             ls.run_seeded_local_search(

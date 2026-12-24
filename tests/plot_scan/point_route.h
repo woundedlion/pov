@@ -369,7 +369,7 @@ inline void test_point_route_matches_column_oracle() {
   std::array<int, 3> passes{};
   PointRouteError interior, rapid, cut, polar;
   float polar_min_mass = 65535.0f;
-  int polar_passes = 0;
+  int polar_renders = 0;
   size_t polar_measurable = 0;
   auto check = [&](const PointRoutePath &path, PointRouteError &worst,
                    bool measure_mass = false) {
@@ -408,7 +408,7 @@ inline void test_point_route_matches_column_oracle() {
         float mass = 0.0f;
         for (const Pixel &pixel : got)
           mass += pixel.r / 65535.0f;
-        ++polar_passes;
+        ++polar_renders;
         polar_min_mass = fminf(polar_min_mass, mass);
         HS_EXPECT_GT(mass, 0.01f);
       }
@@ -449,9 +449,9 @@ inline void test_point_route_matches_column_oracle() {
       check(path, polar, true);
     }
   }
-  std::printf("  polar point passes=%d minimum route mass=%.9f\n", polar_passes,
-              polar_min_mass);
-  HS_EXPECT_GT(polar_passes, 0);
+  std::printf("  polar point renders=%d minimum route mass=%.9f\n",
+              polar_renders, polar_min_mass);
+  HS_EXPECT_GT(polar_renders, 0);
   HS_EXPECT_GT(polar_measurable, size_t{0});
   std::printf("  point route oracle (weight/arc/mass): interior %.4f/%.4f/%.4f "
               "rapid %.4f/%.4f/%.4f cut %.4f/%.4f/%.4f polar %.4f/%.4f/%.4f "

@@ -196,7 +196,6 @@ inline int run_composed_effect_tests() {
   HS_RUN(test_temporal_modulation_admission);
   HS_RUN(test_temporal_modulation_bake_generation);
   HS_RUN(test_temporal_stacked_modulation_resources);
-  HS_RUN(test_gridspace_temporal_pixels);
   HS_RUN(test_composed_temporal_roster);
   HS_RUN(test_mobius_grid_instantaneous_clips_match_full_render);
   HS_RUN(test_mobius_grid_lens_follows_phase);

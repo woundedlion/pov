@@ -31,10 +31,8 @@ def make_trace(
     frame: int = 2,
     trace_source: str = "armv7em_emulator",
     evidence_level: str = "ordered",
-    device_validated: bool = True,
-    has_device_observation: bool = True,
 ) -> lr.TraceRecord:
-    """Build a single-window trace with configurable device evidence."""
+    """Build a single-window device-validated trace."""
     spans = tuple(
         lr.InstructionSpan(
             selector=r.selector,
@@ -53,8 +51,8 @@ def make_trace(
         lost_events=lr.LostEvents(),
         symbols=(workload_id,),
         spans=spans,
-        device_validated=device_validated,
-        has_device_observation=has_device_observation,
+        device_validated=True,
+        has_device_observation=True,
         windows=(lr.FrameTraceWindow(frame=frame, runs=runs, anchor_us=anchor_us),),
         trace_source=trace_source,
     )
@@ -109,9 +107,7 @@ def make_run(
     slots: list[lq.SlotCapture],
     *,
     hex_char: str = "b",
-    source_char: str = "a",
     board_serial: str = "BOARD-1",
-    port: str = "COM3",
     dma_overruns: int = 0,
     seed: int | None = None,
     run_order: int = 0,
@@ -119,10 +115,10 @@ def make_run(
 ) -> lq.HardwareRun:
     """Build a synthetic `HardwareRun`."""
     return lq.HardwareRun(
-        source_sha=source_char * 40,
+        source_sha="a" * 40,
         hex_sha256=hex_char * 64,
         slots=tuple(slots),
-        port=port,
+        port="COM3",
         board_serial=board_serial,
         dma_overruns=dma_overruns,
         seed=seed,
@@ -597,6 +593,31 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
         rep_dma = lq.evaluate_candidate_against_controls(policy, [dma_bad], controls)
         self.assertFalse(rep_dma.absolute_limits_passed)
         self.assertFalse(rep_dma.recommend)
+
+        def slot(**changes) -> lq.SlotCapture:
+            return make_slot("ForkFest", 0, "boot", end_frame=20, default_us=55_000, **changes)
+
+        clean = lq.evaluate_candidate_against_controls(policy, [make_run([slot()], hex_char="2")], controls)
+        self.assertTrue(clean.passed)
+        for name, run in (
+            ("margin", make_run([slot(margin_us=0)], hex_char="2")),
+            ("setup", make_run([slot(setup_us=0)], hex_char="2")),
+            ("slot overruns", make_run([slot(dma_overruns=1)], hex_char="2")),
+            ("incomplete run", make_run([slot()], hex_char="2", complete=False)),
+        ):
+            with self.subTest(limit=name):
+                report = lq.evaluate_candidate_against_controls(policy, [run], controls)
+                self.assertFalse(report.absolute_limits_passed)
+        for changes in ({"rpm": 240}, {"mode": "synchronized"}):
+            run = make_run([slot(**changes)], hex_char="2")
+            same_context = make_run(
+                [make_slot("ForkFest", 0, "boot", end_frame=20, default_us=59_500, **changes)], hex_char="1")
+            for name, control in (("required", ctrl), ("candidate", same_context)):
+                with self.subTest(context=changes, control=name):
+                    report = lq.evaluate_candidate_against_controls(
+                        policy, [run], {key: [control] for key in lq.REQUIRED_CONTROLS})
+                    self.assertTrue(report.absolute_limits_passed)
+                    self.assertFalse(report.passed)
 
         truncated = make_run([make_slot("ForkFest", 0, "boot", end_frame=12, default_us=55_000)], hex_char="2")
         rep_trunc = lq.evaluate_candidate_against_controls(policy, [truncated], controls)
@@ -1134,6 +1155,35 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
             segment_captures={1: [wrong_seg_run]},
         )
         self.assertFalse(wrong_seg.recommend)
+
+        def segment_run(slot_changes: dict, **run_changes) -> lq.HardwareRun:
+            slot = make_slot("ForkFest", 0, "boot", segment=1, default_us=51_000)
+            return replace(make_run([replace(slot, **slot_changes)]),
+                           hex_sha256=challenge.winner_hex_sha256, **run_changes)
+
+        for name, run in (
+            ("incomplete run", segment_run({}, complete=False)),
+            ("run overruns", segment_run({}, dma_overruns=1)),
+            ("margin", segment_run({"margin_us": 0})),
+            ("spill", segment_run({"spills": 1})),
+            ("slot overruns", segment_run({"dma_overruns": 1})),
+            ("peak", segment_run({"frames_by_number": make_frames(10, 51_000, {5: 60_000})})),
+        ):
+            with self.subTest(limit=name):
+                decision = lq.verify_acceptance_challenge(
+                    challenge,
+                    build_meta=self.build_meta,
+                    evidence_dir=fresh_dir,
+                    roster=self.roster,
+                    capture_ledger=ledger,
+                    regression_report=reg_report,
+                    current_source_tree=self.tree_sha,
+                    current_source_commit=self.commit_sha,
+                    current_baseline_hex_sha256=self.baseline_hex,
+                    segment_captures={1: [run]},
+                )
+                self.assertFalse(decision.recommend)
+                self.assertIn("segment 1", decision.reason)
 
         valid_seg1_run = replace(
             make_run([make_slot("ForkFest", 0, "boot", segment=1, default_us=51_000)]),

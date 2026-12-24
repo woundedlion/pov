@@ -498,10 +498,7 @@ inline void write_shard_record(const ShardSpec &shard, int n,
                                const std::vector<bool> &ran,
                                const std::vector<int> &lines) {
   const std::string path = shard_record_path(shard.dir, shard.index);
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-  std::FILE *f = std::fopen(path.c_str(), "w");
-#pragma clang diagnostic pop
+  std::FILE *f = hs_test::open_file(path.c_str(), "w");
   HS_EXPECT_TRUE(f != nullptr);
   if (!f)
     return;
@@ -551,10 +548,7 @@ inline void merge_shard_records(const ShardSpec &shard, const Case *cs, int n,
   int problems = 0;
   for (int k = 0; k < shard.count; ++k) {
     const std::string path = shard_record_path(shard.dir, k);
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    std::FILE *f = std::fopen(path.c_str(), "r");
-#pragma clang diagnostic pop
+    std::FILE *f = hs_test::open_file(path.c_str(), "r");
     if (!f) {
       std::printf("  [FAIL] shard %d/%d left no record at %s\n", k, shard.count,
                   path.c_str());

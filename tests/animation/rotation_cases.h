@@ -88,6 +88,22 @@ inline void test_rotation_applies_final_frame_residual() {
   HS_EXPECT_NEAR(std::atan2(v.y, v.x), ANGLE * CYCLES, 2e-4f);
 }
 
+/** @brief A quadratic easing curve sets the angle at each rotation step. */
+inline void test_rotation_applies_easing() {
+  using Ori = math::Orientation<16>;
+  constexpr float ANGLE = 1.2f;
+  constexpr int DURATION = 4;
+  Ori o; // identity
+  Animation::Rotation<288, 16> rot(o, math::Z_AXIS, ANGLE, DURATION,
+                                   [](float t) { return t * t; });
+  for (int step = 1; step <= DURATION; ++step) {
+    rot.step(fake_canvas());
+    const float t = static_cast<float>(step) / DURATION;
+    const math::Vector v = o.orient(math::X_AXIS, o.length() - 1);
+    HS_EXPECT_NEAR(std::atan2(v.y, v.x), ANGLE * t * t, 2e-4f);
+  }
+}
+
 /** @brief Local and world rotations compose on opposite sides of a nonidentity start. */
 inline void test_rotation_and_motion_local_world_composition() {
   const auto start = math::make_rotation(math::X_AXIS, math::PI_F * 0.5f);

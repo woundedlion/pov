@@ -18,6 +18,7 @@
 #include "tests/mesh_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
+#include "tests/vec_test_util.h"
 
 namespace hs_test {
 namespace conway_tests {
@@ -162,9 +163,7 @@ inline void test_normalize_pushes_to_unit_sphere() {
   const math::Vector expected[] = {
       {0.6f, 0.8f, 0.0f}, {0.0f, 0.0f, 1.0f}, {diagonal, diagonal, diagonal}};
   for (size_t i = 0; i < m.vertices.size(); ++i) {
-    HS_EXPECT_NEAR(m.vertices[i].x, expected[i].x, 1e-3f);
-    HS_EXPECT_NEAR(m.vertices[i].y, expected[i].y, 1e-3f);
-    HS_EXPECT_NEAR(m.vertices[i].z, expected[i].z, 1e-3f);
+    HS_EXPECT_VEC(m.vertices[i], expected[i], 1e-3f);
   }
 }
 
@@ -807,9 +806,7 @@ inline void test_transform_applies_translation_chain() {
   HS_EXPECT_SIZE_OR_RETURN(dst.vertices, src.vertices.size());
   for (size_t i = 0; i < src.vertices.size(); ++i) {
     math::Vector expected = src.vertices[i] * 2.0f + math::Vector(1, 0, 0);
-    HS_EXPECT_NEAR(dst.vertices[i].x, expected.x, 1e-5f);
-    HS_EXPECT_NEAR(dst.vertices[i].y, expected.y, 1e-5f);
-    HS_EXPECT_NEAR(dst.vertices[i].z, expected.z, 1e-5f);
+    HS_EXPECT_VEC(dst.vertices[i], expected, 1e-5f);
   }
 
   // Topology is borrowed (view) from the source; the dst bound no buffer.
@@ -926,9 +923,7 @@ inline void test_face_centroid_for_cube_face_zero() {
   // vertices rotated by one against the flat-index order of the reference;
   // the tolerance covers that reassociation.
   math::Vector expected = face_centroid_pos(cube, 0, 4);
-  HS_EXPECT_NEAR(c.x, expected.x, 1e-6f);
-  HS_EXPECT_NEAR(c.y, expected.y, 1e-6f);
-  HS_EXPECT_NEAR(c.z, expected.z, 1e-6f);
+  HS_EXPECT_VEC(c, expected, 1e-6f);
 }
 
 // ---------------------------------------------------------------------------

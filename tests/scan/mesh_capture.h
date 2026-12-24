@@ -521,7 +521,6 @@ inline void test_ripple_overlapping_motion_plan() {
 /** @brief A recorded endpoint, turned to the next frame's camera, is that
  *  frame's start; any change of owner, mesh, frame or ripple refuses it. */
 inline void test_endpoint_history_start() {
-  constexpr int W = 288, H = 144;
   auto pool = make_ripple_pool(0.024f, 0.35f);
   const auto source = ripple_face_source(0.001f);
   ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
@@ -637,8 +636,13 @@ inline void test_endpoint_history_start() {
   math::Snorm3 cut;
   HS_EXPECT_TRUE(start.at(1, cut));
   HS_EXPECT_FALSE(start.at(2, cut));
+}
 
-  // plan_motion() plans the same from the recorded start.
+/** @brief `Scan::plan_motion` plans the same from a recorded start. */
+inline void test_plan_motion_recorded_start() {
+  constexpr int W = 288, H = 144;
+  const auto source = ripple_face_source(0.001f);
+  ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
   const auto still = make_ripple_pool(0.024f, 0.35f);
   MeshState mesh;
   build_single_face(mesh, 3, [&](size_t i) {

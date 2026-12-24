@@ -255,13 +255,22 @@ inline void test_pullback_fused_cached_modulation() {
   HS_EXPECT_FALSE(fallback.has_cached_lab);
 }
 
+/** @brief Hue rotation that carries `GATE_LAB` across the gamut gate. */
+inline constexpr float GATE_HUE = 0.9814453125f;
+/** @brief Cached Lab base whose hue rotation nears the gamut gate. */
+inline constexpr OKLab GATE_LAB{0.431782782f, 0.00217834837f, -0.24565056f};
+/** @brief First blue endpoint of the gate-crossing palette interval. */
+inline constexpr Pixel GATE_BLUE_A{1626, 1306, 43097};
+/** @brief Second blue endpoint of the gate-crossing palette interval. */
+inline constexpr Pixel GATE_BLUE_B{1451, 1516, 42130};
+
 /** @brief Direct Lab shading reuses endpoint taps through canonical gamut fallback. */
 inline void test_pullback_fused_lab_direct_fallback() {
   using namespace Pullback;
   using Policy = Color::GeneratedPalette<LabPaletteProvider>;
   TemporalPalettes<> palettes;
-  palettes.bake(ConstantPalette{Color4(Pixel(1626, 1306, 43097), 1.0f)},
-                ConstantPalette{Color4(Pixel(1451, 1516, 42130), 1.0f)});
+  palettes.bake(ConstantPalette{Color4(GATE_BLUE_A, 1.0f)},
+                ConstantPalette{Color4(GATE_BLUE_B, 1.0f)});
   auto &a = palettes.a;
   auto &b = palettes.b;
   PaletteLabLut cache;
@@ -272,19 +281,14 @@ inline void test_pullback_fused_lab_direct_fallback() {
   frame.palette = &b.view();
   frame.lab = &cache;
   frame.mechanic = {ColorModulation::Mechanic::HUE_ROTATION, 1.0f};
-  static int calls;
-  const auto source = [](const Modulation::Prepared &,
-                         const Pattern::SphereDirection &) {
-    ++calls;
-    return 0.9814453125f;
-  };
   Modulation::Prepared previous{}, current{};
-  previous.evaluate = current.evaluate = source;
+  previous.evaluate = current.evaluate = PhaseTurnsSource::evaluate;
+  previous.state.phase.phase_turns = current.state.phase.phase_turns = GATE_HUE;
   frame.previous_modulation = &previous;
   frame.modulation = &current;
   const auto modulation = PaletteLayerProvider::prepare(frame);
   for (bool guard : {false, true}) {
-    cache.nodes.fill(guard ? OKLab{0.431782782f, 0.00217834837f, -0.24565056f}
+    cache.nodes.fill(guard ? GATE_LAB
                            : linear_rgb_to_oklab_fast(0.3f, 0.4f, 0.5f));
     for (bool same_base : {false, true}) {
       frame.temporal.palette = same_base ? &b.view() : &a.view();
@@ -298,12 +302,12 @@ inline void test_pullback_fused_lab_direct_fallback() {
             FIELD, frame, prepared, modulation, fraction);
         HS_EXPECT_EQ(carrier.has_cached_lab, !guard);
         const auto expected = finish_color_sample(carrier);
-        calls = 0;
+        PhaseTurnsSource::calls = 0;
         const auto actual = Policy::shade_fused_modulation(
             FIELD, frame, prepared, modulation, fraction);
         HS_EXPECT_EQ(actual.color, expected.color);
         HS_EXPECT_EQ(actual.alpha, expected.alpha);
-        HS_EXPECT_EQ(calls, 2);
+        HS_EXPECT_EQ(PhaseTurnsSource::calls, 2);
         if (guard && same_base)
           HS_EXPECT_EQ(actual.color, hue.front());
       }
@@ -317,7 +321,7 @@ inline void test_pullback_fused_lab_current_endpoint() {
   using Policy = Color::GeneratedPalette<LabPaletteProvider>;
   TemporalPalettes<> palettes;
   palettes.bake(ConstantPalette{Color4(Pixel(10000, 40000, 20000), 1.0f)},
-                ConstantPalette{Color4(Pixel(1451, 1516, 42130), 1.0f)});
+                ConstantPalette{Color4(GATE_BLUE_B, 1.0f)});
   auto &a = palettes.a;
   auto &b = palettes.b;
   PaletteLabLut cache;
@@ -332,8 +336,8 @@ inline void test_pullback_fused_lab_current_endpoint() {
   for (bool guard : {false, true}) {
     cache.bake(a.view(), b.view());
     if (guard)
-      cache.nodes.fill({0.431782782f, 0.00217834837f, -0.24565056f});
-    for (float scalar : {-0.125f, 0.0f, 0.13f, 0.9814453125f}) {
+      cache.nodes.fill(GATE_LAB);
+    for (float scalar : {-0.125f, 0.0f, 0.13f, GATE_HUE}) {
       current.state.phase.phase_turns = scalar;
       const auto modulation = PaletteLayerProvider::prepare(frame);
       const auto prepared = Policy::prepare(frame);
@@ -347,7 +351,7 @@ inline void test_pullback_fused_lab_current_endpoint() {
             PaletteLabLut::sample(prepared.lab, cached.palette_coordinate);
         cached.has_cached_lab = true;
         Color::restore_cached_palette_base_near_gamut_gate(cached, [] {});
-        if (guard && scalar == 0.9814453125f)
+        if (guard && scalar == GATE_HUE)
           HS_EXPECT_FALSE(cached.has_cached_lab);
         const auto cached_value = finish_color_sample(cached);
         PhaseTurnsSource::calls = 0;
@@ -397,10 +401,10 @@ inline void test_pullback_cached_gamut_gate_fallback() {
   HS_EXPECT_TRUE(Color::near_palette_gamut_gate({0.0f, 0.2f, 0.5f}));
   HS_EXPECT_FALSE(Color::near_palette_gamut_gate({0.0f, 0.01f, 0.02f}));
   ColorSample canonical{Color4(Pixel(1582, 1359, 42855), 0.61689651f), {}};
-  canonical.pending_hue = 0.9814453125f;
+  canonical.pending_hue = GATE_HUE;
   auto cached = canonical;
   cached.color.color = Pixel(0, 0, 0);
-  cached.cached_lab = {0.431782782f, 0.00217834837f, -0.24565056f};
+  cached.cached_lab = GATE_LAB;
   cached.has_cached_lab = true;
   const auto reference = finish_color_sample(canonical);
   const auto unguarded = finish_color_sample(cached);
@@ -441,7 +445,7 @@ inline void test_pullback_cached_gamut_gate_fallback() {
       cached, [&] { ++fetches; }));
   HS_EXPECT_EQ(fetches, 0);
   HS_EXPECT_TRUE(cached.has_cached_lab);
-  for (float hue : {0.0f, 0.13f, 0.5f, 0.9814453125f})
+  for (float hue : {0.0f, 0.13f, 0.5f, GATE_HUE})
     for (float lift : {0.0f, 0.4f, 1.0f})
       for (float gain : {0.0f, 0.3f, 1.0f})
         for (auto lab : {linear_rgb_to_oklab_fast(0.3f, 0.4f, 0.5f),
@@ -522,10 +526,9 @@ enum class GateCacheTier : uint8_t { LAB, LAB_RGB, LAB_RGB_MIDPOINT };
 struct CachedGateFixture {
   static constexpr int FRACTIONS = 24; ///< Interior interval columns.
   static constexpr int SCALARS = 129;  ///< Scalars per sweep.
-  static constexpr float GATE_HUE = 0.9814453125f; ///< Gate-crossing hue.
-  TemporalPalettes<> palettes;                     ///< Interval palettes.
-  PaletteLabLut cache;                             ///< LAB tier.
-  PaletteRgbHueLut rgb;                            ///< RGB hue tier.
+  TemporalPalettes<> palettes;         ///< Interval palettes.
+  PaletteLabLut cache;                 ///< LAB tier.
+  PaletteRgbHueLut rgb;                ///< RGB hue tier.
   PaletteRgbHueLutImpl<true> midpoint; ///< RGB hue tier with midpoints.
   PaletteFrame frame;                  ///< Frame over the cached interval.
 
@@ -533,8 +536,8 @@ struct CachedGateFixture {
    * @param lifted Whether a layer lifts lightness, which leaves the interval
    * without RGB hue tables. */
   CachedGateFixture(GateCacheTier tier, bool lifted) {
-    palettes.bake(ConstantPalette{Color4(Pixel(1626, 1306, 43097), 1.0f)},
-                  ConstantPalette{Color4(Pixel(1451, 1516, 42130), 1.0f)});
+    palettes.bake(ConstantPalette{Color4(GATE_BLUE_A, 1.0f)},
+                  ConstantPalette{Color4(GATE_BLUE_B, 1.0f)});
     cache.bake(palettes.a.view(), palettes.b.view());
     if (!lifted && tier == GateCacheTier::LAB_RGB)
       rgb.bake(cache);
@@ -569,7 +572,7 @@ struct GateSweep {
 };
 
 /// Displacement scalar whose unit hue rotation reaches the gate hue.
-inline constexpr float GATE_SCALAR = CachedGateFixture::GATE_HUE - 1.0f;
+inline constexpr float GATE_SCALAR = GATE_HUE - 1.0f;
 
 /** @brief Channel errors of one shading path against canonical colors. */
 struct ModulationErrors {

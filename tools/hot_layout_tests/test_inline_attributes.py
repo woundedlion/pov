@@ -5,7 +5,6 @@
 from bisect import bisect_right
 from pathlib import Path
 import re
-import subprocess
 import sys
 import unittest
 
@@ -14,6 +13,7 @@ ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
 from doc_coverage import CPP_LEXEMES, splice_cpp_lines  # noqa: E402
+from git_files import git_nul_list  # noqa: E402
 
 
 CONDITIONAL = re.compile(r"(?m)^[ \t]*#[ \t]*(if|ifdef|ifndef|elif|elifdef|elifndef|else|endif)\b")
@@ -102,6 +102,17 @@ class InlineAttributeTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertTrue(inline_conflicts(source))
 
+    def test_every_placement_macro_conflicts_with_forced_inlining(self):
+        source, _ = splice_cpp_lines(
+            (ROOT / "core/platform/attributes.h").read_text(encoding="utf-8"))
+        placements = {
+            name for name, body in re.findall(r"(?m)^[ \t]*#[ \t]*define[ \t]+(HS_\w+)(.*)$", source)
+            if re.search(r"noinline|\bcold\b|FASTRUN|FLASHMEM", body)}
+        self.assertTrue(placements)
+        for name in sorted(placements):
+            with self.subTest(name=name):
+                self.assertTrue(inline_conflicts(f"{name} HS_HOT_INLINE void f();"))
+
     def test_conflict_line_keeps_preceding_macro_continuations(self):
         for newline in ("\n", "\r\n"):
             source = newline.join([
@@ -159,13 +170,11 @@ class InlineAttributeTests(unittest.TestCase):
             'void draw();\n'), [2])
 
     def test_first_party_declarations_keep_annotations_exclusive(self):
-        paths = subprocess.check_output(
-            ['git', '-C', str(ROOT), 'ls-files', '-z', '--', '*.h', '*.hpp',
-             '*.cpp', '*.cc', '*.inl', '*.ino'], text=True, encoding='utf-8').split('\0')
-        self.assertTrue(any(paths))
-        for path in filter(None, paths):
-            if path.startswith('core/vendor/'):
-                continue
+        paths = [path for path in git_nul_list(
+                     ROOT, 'ls-files', '-z', '--', '*.h', '*.hpp', '*.cpp', '*.cc', '*.inl', '*.ino')
+                 if not path.startswith('core/vendor/') and (ROOT / path).is_file()]
+        self.assertTrue(paths)
+        for path in paths:
             with self.subTest(path=path):
                 self.assertEqual(inline_conflicts((ROOT / path).read_text(encoding='utf-8')), [])
 

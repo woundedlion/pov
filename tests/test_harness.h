@@ -57,6 +57,21 @@ inline const char *env_var(const char *name) {
 #endif
 }
 
+/** @brief Opens a file.
+ * @param path NUL-terminated file path.
+ * @param mode NUL-terminated `std::fopen` mode.
+ * @return Open stream owned by the caller, or null on failure. */
+inline std::FILE *open_file(const char *path, const char *mode) {
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
+  return std::fopen(path, mode);
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
+}
+
 /** @brief Reports whether a skipped case must fail the run. */
 inline bool skips_are_errors() {
   const char *lever = hs_test::env_var("HS_SKIPS_ARE_ERRORS");

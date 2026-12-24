@@ -390,17 +390,13 @@ inline ChainPeaks replay_build_chain(const char *name,
       MeshOps::compile(built, final_slot, persistent_arena, scratch_arena_a);
     }
     ScratchScope b_guard(scratch_arena_b);
-    MeshOps::classify_faces_by_topology(final_slot, scratch_arena_a,
-                                        scratch_arena_b, persistent_arena);
+    classify_in_scratch(final_slot, persistent_arena);
   }
-  {
-    HS_EXPECT_EQ(landed_faces, final_slot.topology.size());
-  }
+  HS_EXPECT_EQ(landed_faces, final_slot.topology.size());
   if (full_topo.empty())
     full_topo.assign(final_slot.topology.begin(), final_slot.topology.end());
 
   // Variety: distinct palettes on the finished shape.
-  peaks.palettes = 0;
   {
     bool seen[OpLeg::PALETTES] = {};
     for (size_t f = 0; f < landed_faces; ++f)

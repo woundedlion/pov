@@ -757,19 +757,17 @@ inline void test_smooth_union_cull_covers_weld_near_cap_tangency() {
       {math::PI_F - 0.7f, -0.8f, 0.7f, math::PI_F - 0.3f, -0.2f, 0.4f, 7},
       {1.2f, 0.4f, 0.5f, 1.5f, 0.9f, 0.45f, 32},
   };
-  const auto axis_at = [](float colatitude, float azimuth) {
-    return math::Vector(sinf(colatitude) * cosf(azimuth), cosf(colatitude),
-                        sinf(colatitude) * sinf(azimuth));
-  };
   const float PHASES[] = {0.0f, 0.17f};
   const float KS[] = {0.1f, 0.2f, 0.3f, 0.5f};
   constexpr float HEMISPHERE = math::PI_F / 2.0f;
   for (int pose_index = 0; pose_index < std::ssize(POSES); ++pose_index) {
     const Pose &pose = POSES[pose_index];
     const math::Basis basis_a = math::make_basis(
-        math::Quaternion(), axis_at(pose.colatitude_a, pose.azimuth_a));
+        math::Quaternion(),
+        math::Vector::from_spherical(pose.azimuth_a, pose.colatitude_a));
     const math::Basis basis_b = math::make_basis(
-        math::Quaternion(), axis_at(pose.colatitude_b, pose.azimuth_b));
+        math::Quaternion(),
+        math::Vector::from_spherical(pose.azimuth_b, pose.colatitude_b));
     for (int phase_index = 0; phase_index < std::ssize(PHASES); ++phase_index) {
       HS_CONTEXT("pose, phase", pose_index, phase_index);
       const Poly poly_a(

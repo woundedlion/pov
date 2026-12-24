@@ -242,10 +242,8 @@ struct LegFixture {
     Arena ea(morph_temp_buf, HALF);
     Arena eb(morph_temp_buf + HALF, HALF);
     endpoint = Solids::finalize_solid(build_endpoint(seed, ea, eb), leg_arena);
-    MeshOps::classify_faces_by_topology(seed, scratch_arena_a, scratch_arena_b,
-                                        leg_arena);
-    MeshOps::classify_faces_by_topology(endpoint, scratch_arena_a,
-                                        scratch_arena_b, leg_arena);
+    classify_in_scratch(seed, leg_arena);
+    classify_in_scratch(endpoint, leg_arena);
     MeshPaletteBank::shuffle_indices(slots);
     prev_faces = seed.face_counts.size();
     prev_pal = leg_arena.allocate_n<uint8_t>(prev_faces);

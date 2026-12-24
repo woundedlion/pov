@@ -621,26 +621,33 @@ template <typename Pool> inline void commit_stack_ring(Pool &pool) {
   pool.commit(0, 1.0f, 16, Render::Ring(basis, 0.5f), 0.03f, row.shift_row, 16,
               nullptr);
 }
+/** @brief Initialized ring pool holding one committed ring.
+ * @tparam Pool Ring pool type. */
+template <typename Pool> struct RingPoolFixture {
+  alignas(std::max_align_t) uint8_t buf[Pool::BYTES]; ///< Pool storage.
+  Arena arena{buf, sizeof(buf)};                      ///< Pool arena.
+  Pool pool;                                          ///< Pool under test.
+
+  /** @brief Starts a frame and commits the ring. */
+  RingPoolFixture() {
+    pool.init_storage(arena);
+    pool.begin_frame();
+    commit_stack_ring(pool);
+  }
+};
+
 /** @brief A ring pool cannot begin over live rings. */
 inline void case_scan_ring_pool_live_begin() {
   using Pool = Scan::RingStackPool<1, 33>;
-  alignas(std::max_align_t) uint8_t buf[Pool::BYTES];
-  Arena arena(buf, sizeof(buf));
-  Pool pool;
-  pool.init_storage(arena);
-  pool.begin_frame();
-  commit_stack_ring(pool);
+  RingPoolFixture<Pool> fixture;
+  Pool &pool = fixture.pool;
   pool.begin_frame();
 }
 /** @brief A full ring pool has no pending slot. */
 inline void case_scan_ring_pool_full() {
   using Pool = Scan::RingStackPool<1, 33>;
-  alignas(std::max_align_t) uint8_t buf[Pool::BYTES];
-  Arena arena(buf, sizeof(buf));
-  Pool pool;
-  pool.init_storage(arena);
-  pool.begin_frame();
-  commit_stack_ring(pool);
+  RingPoolFixture<Pool> fixture;
+  Pool &pool = fixture.pool;
   static_cast<void>(pool.next());
 }
 
@@ -651,12 +658,8 @@ enum class CommitFailure { NEGATIVE, PAST_END, FULL };
  * @tparam Failure Negative index, one-past-end index, or full pool. */
 template <CommitFailure Failure> inline void ring_pool_commit_bounds() {
   using Pool = Scan::RingStackPool<1, 33>;
-  alignas(std::max_align_t) uint8_t buf[Pool::BYTES];
-  Arena arena(buf, sizeof(buf));
-  Pool pool;
-  pool.init_storage(arena);
-  pool.begin_frame();
-  commit_stack_ring(pool);
+  RingPoolFixture<Pool> fixture;
+  Pool &pool = fixture.pool;
   death_admitted();
   if constexpr (Failure != CommitFailure::FULL) {
     pool.release();
@@ -749,12 +752,8 @@ inline void case_scan_alternates_prefix_overflow() {
 /** @brief Committed ring rows reserve space for their closing entry. */
 inline void case_scan_ring_pool_row_exceeds_capacity() {
   using Pool = Scan::RingStackPool<1, 17>;
-  alignas(std::max_align_t) uint8_t buf[Pool::BYTES];
-  Arena arena(buf, sizeof(buf));
-  Pool pool;
-  pool.init_storage(arena);
-  pool.begin_frame();
-  commit_stack_ring(pool);
+  RingPoolFixture<Pool> fixture;
+  Pool &pool = fixture.pool;
   if (pool.lut_columns(0) == 16)
     death_admitted();
   pool.release();

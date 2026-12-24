@@ -78,6 +78,7 @@ inline int run_animation_tests() {
 
   HS_RUN(test_lerp_drives_subject_to_target);
   HS_RUN(test_lerp_midpoint);
+  HS_RUN(test_lerp_applies_easing);
 
   HS_RUN(test_orientation_trail_index_zero_is_oldest);
   HS_RUN(test_orientation_trail_expire_drops_oldest);
@@ -86,6 +87,7 @@ inline int run_animation_tests() {
   HS_RUN(test_rotation_substeps_shared_and_tight);
   HS_RUN(test_rotation_accumulates_subthreshold_deltas);
   HS_RUN(test_rotation_applies_final_frame_residual);
+  HS_RUN(test_rotation_applies_easing);
   HS_RUN(test_rotation_and_motion_local_world_composition);
   HS_RUN(test_timeline_shared_orientation_composes_motion_blur);
   HS_RUN(test_timeline_pause_changes_during_dispatch);
@@ -202,6 +204,7 @@ inline int run_animation_tests() {
   HS_RUN(test_meshcarousel_compact_drop_all_frees_both_slots);
 
   HS_RUN(test_colorwipe_reaches_target_keys);
+  HS_RUN(test_colorwipe_applies_easing);
   HS_RUN(test_colorwipe_uses_owned_start_snapshot);
   HS_RUN(test_colorwipe_slow_fade_resolves_every_frame);
   HS_RUN(test_colorwipe_paused_holds_keys);

@@ -144,15 +144,6 @@ inline void expect_pole_row_collapsed(hs_test::StubEffect &fx, int w, int y,
 /** @brief Checks a pole row retains a lone sample and leaves its neighbor dark. */
 inline void check_feedback_pole_sample(bool south) {
   constexpr int W = 32, H = 16;
-  const bool has_pole = south ? math::DisplayGeometry<H>::HAS_SOUTH_POLE
-                              : math::DisplayGeometry<H>::HAS_NORTH_POLE;
-  if (!has_pole) {
-    hs_test::skip_case(
-        south ? "test_feedback_south_pole_uses_single_physical_sample"
-              : "test_feedback_north_pole_uses_single_physical_sample",
-        "display profile excludes a pole");
-    return;
-  }
   const int row = south ? H - 1 : 0;
   constexpr Pixel POLE(12000, 30000, 50000);
   hs_test::StubEffect fx(W, H);
@@ -606,12 +597,6 @@ inline void test_feedback_animated_cap_controls_match_compositor_lattice() {
  */
 inline void test_feedback_poles_resolve_one_source_longitude() {
   constexpr int W = 64, H = 64;
-  using Geometry = math::DisplayGeometry<H>;
-  if (!Geometry::HAS_NORTH_POLE && !Geometry::HAS_SOUTH_POLE) {
-    hs_test::skip_case("test_feedback_poles_resolve_one_source_longitude",
-                       "display profile excludes a pole");
-    return;
-  }
   hs_test::StubEffect fx(W, H);
   auto [style, pipe] = feedback_fixture<W, H>([&](::Feedback::Style &style) {
     style.space_fn = &north_cap_rotation_warp;
@@ -627,8 +612,6 @@ inline void test_feedback_poles_resolve_one_source_longitude() {
   flush_once(fx, pipe);
 
   for (int y : {0, H - 1}) {
-    if (y == 0 ? !Geometry::HAS_NORTH_POLE : !Geometry::HAS_SOUTH_POLE)
-      continue;
     const uint16_t expected = fx.get_pixel(0, y).r;
     HS_EXPECT_NEAR(expected, y == 0 ? 32 * 900 + 1000 : 1000, 300.0f);
     for (int x = 4; x < W; x += 4)
@@ -639,12 +622,6 @@ inline void test_feedback_poles_resolve_one_source_longitude() {
 /** @brief An axial warp reads the opposite pole's color. */
 inline void test_feedback_antipodal_poles() {
   constexpr int W = 64, H = 64;
-  using Geometry = math::DisplayGeometry<H>;
-  if (!Geometry::HAS_NORTH_POLE || !Geometry::HAS_SOUTH_POLE) {
-    hs_test::skip_case("test_feedback_antipodal_poles",
-                       "display profile excludes a pole");
-    return;
-  }
   const ScopedTemporalSampling one_frame(false);
   hs_test::StubEffect fx(W, H);
   auto [style, pipe] = feedback_fixture<W, H>([](::Feedback::Style &style) {
@@ -1373,12 +1350,6 @@ inline void test_feedback_custom_color_receives_elapsed_fade() {
  *         rows, which the clips leave unfiltered in longitude. */
 inline void test_feedback_x_clips_match_full_frame() {
   constexpr int W = 64, H = 32;
-  using Geometry = math::DisplayGeometry<H>;
-  if (!Geometry::HAS_NORTH_POLE || !Geometry::HAS_SOUTH_POLE) {
-    hs_test::skip_case("test_feedback_x_clips_match_full_frame",
-                       "display profile excludes a pole");
-    return;
-  }
   constexpr Pixel UNTOUCHED(1234, 5678, 9012);
   struct Frame {
     std::vector<Pixel> pixels;

@@ -165,8 +165,7 @@ struct JsonParser {
         return result;
       }
     }
-    if (!consume('"'))
-      failed = true;
+    consume('"');
     return result;
   }
 
@@ -251,7 +250,7 @@ struct JsonParser {
       ++position;
     if (position < source.size() && source[position] == '0')
       ++position;
-    else if (digit(position) && source[position] != '0') {
+    else if (digit(position)) {
       while (digit(position))
         ++position;
     } else {

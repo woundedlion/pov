@@ -146,6 +146,7 @@ inline int run_scan_tests() {
   HS_RUN(test_flat_four_stroke_uses_endpoint_pose);
   HS_RUN(test_scan_pulls_back_through_prepared_frame);
   HS_RUN(test_scan_pulls_back_mixed_solidity);
+  HS_RUN(test_scan_pulls_back_csg_through_orient);
   HS_RUN(test_scan_walkers_pull_back_through_orient);
   HS_RUN(test_flat_mesh_world_fade);
   HS_RUN(test_mapped_mesh_polar_source);
@@ -201,6 +202,7 @@ inline int run_scan_tests() {
   HS_RUN(test_ripple_displaced_motion_plan);
   HS_RUN(test_ripple_overlapping_motion_plan);
   HS_RUN(test_endpoint_history_start);
+  HS_RUN(test_plan_motion_recorded_start);
   HS_RUN(test_face_capture_interval_polar_reach);
   HS_RUN(test_mesh_capture_reuse);
   HS_RUN(test_mesh_seam_face_copies);

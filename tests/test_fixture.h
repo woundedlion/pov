@@ -427,10 +427,7 @@ template <typename FX> inline void draw_pinned_frame(FX &effect, int frame) {
 
 /** @brief Reads available bytes, or returns empty if the file cannot be opened. */
 inline std::string read_text_file(const std::string &path) {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-  std::FILE *file = std::fopen(path.c_str(), "rb");
-#pragma clang diagnostic pop
+  std::FILE *file = hs_test::open_file(path.c_str(), "rb");
   if (file == nullptr)
     return {};
   std::string text;

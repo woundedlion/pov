@@ -112,12 +112,10 @@ class EncodingCheckTests(unittest.TestCase):
             (root / "untracked.txt").write_text(corrupt, encoding="utf-8")
             (root / "binary.bin").write_bytes(b"\0" + corrupt.encode("utf-8"))
             git_run(root, "add", "--", "tracked.txt", "binary.bin")
-            result = subprocess.run([sys.executable, str(TOOL), "--root", str(root)], capture_output=True,
-                                    env=isolated_env())
+            result = run_gate(root)
             self.assertEqual(result.returncode, 0, result.stderr)
             (root / "tracked.txt").write_text("clean\n" + corrupt, encoding="utf-8")
-            result = subprocess.run([sys.executable, str(TOOL), "--root", str(root)], capture_output=True,
-                                    env=isolated_env())
+            result = run_gate(root)
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn(b"tracked.txt:2:", result.stderr)
             self.assertNotIn(b"untracked.txt", result.stderr)

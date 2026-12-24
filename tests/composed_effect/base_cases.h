@@ -170,14 +170,10 @@ inline void test_alien_brain_preset_dwell() {
   effect.init();
 
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t(0));
-  for (uint16_t frame = 1; frame < FX::PRESET_DWELL_FRAMES; ++frame) {
-    effect.draw_frame();
-    effect.advance_display();
-  }
+  run_frames(effect, FX::PRESET_DWELL_FRAMES - 1);
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t(0));
 
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t(1));
 }
 
@@ -188,27 +184,23 @@ inline void test_mobius_grid_circular_animation() {
   FX effect;
   effect.init();
   const auto authored = effect.serialize_parameters().params;
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   const auto first = effect.frame_for_test().resources.template get<"lens">();
   HS_EXPECT_TRUE(std::isfinite(first.magnitude));
   HS_EXPECT_GT(first.magnitude, 0.0f);
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   const auto second = effect.frame_for_test().resources.template get<"lens">();
   HS_EXPECT_EQ(second.magnitude, first.magnitude);
   HS_EXPECT_NE(first.angle, second.angle);
   verify_params_equal(effect.serialize_parameters().params, authored);
   effect.setAnimationsPaused(true);
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   const auto paused = effect.frame_for_test().resources.template get<"lens">();
   HS_EXPECT_NE(paused.angle, second.angle);
   HS_EXPECT_EQ(paused.magnitude, second.magnitude);
   verify_params_equal(effect.serialize_parameters().params, authored);
   effect.setAnimationsPaused(false);
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   HS_EXPECT_NE(effect.frame_for_test().resources.template get<"lens">().angle,
                paused.angle);
   verify_params_equal(effect.serialize_parameters().params, authored);

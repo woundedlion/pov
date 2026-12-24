@@ -67,8 +67,7 @@ struct RetainedHueFixture : FreshGlobals {
   RetainedHueFixture() {
     using namespace Pullback;
     effect.init();
-    effect.draw_frame();
-    effect.advance_display();
+    run_frames(effect, 1);
     current = effect.frame_for_test();
     history.capture(current, persistent_arena);
     previous = history.previous;

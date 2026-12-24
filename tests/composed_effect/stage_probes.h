@@ -822,8 +822,7 @@ inline void test_composed_noise_source() {
                    nullptr);
     HS_EXPECT_TRUE(effect.getParameters().find("Source Noise Speed") !=
                    nullptr);
-    effect.draw_frame();
-    effect.advance_display();
+    run_frames(effect, 1);
     using Source =
         Pullback::SourcePolicyFor<Pullback::ProjectedNoiseSourceParams,
                                   Projected::Binding>::Type;

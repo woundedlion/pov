@@ -11,38 +11,62 @@
 
 namespace hs_test::composed_effect_tests {
 
-/** @brief Owned matrices retain their exact bytes through history and interval copies. */
-inline void test_dodecahedral_matrix_cache_lifetime() {
-  static_assert(!Pullback::Spec::DODECAHEDRAL_CACHE.matrices);
-  static_assert(sizeof(Pullback::OptionalDodecahedralMatrices<false>) == 1);
-  static_assert(sizeof(Pullback::OptionalDodecahedralMatrices<true>) == 4320);
+/**
+ * @brief Checks a runtime-owned cache's bytes through history and interval copies.
+ * @param member Frame member holding the cache pointer.
+ * @param flash Flash table the cache must not alias.
+ * @param matches_flash Byte check of the cache against flash.
+ */
+inline void expect_cache_lifetime(auto member, const auto *flash,
+                                  auto matches_flash) {
   reset_globals();
   pin_frame_clock(0);
   AshCloud<96, 20> effect;
   effect.init();
   const auto first = effect.frame_for_test();
-  const auto *matrices = first.dodecahedral_matrices;
-  HS_EXPECT_TRUE(matrices != nullptr);
-  if (!matrices)
+  const auto *cache = first.*member;
+  HS_EXPECT_TRUE(cache != nullptr);
+  if (!cache)
     return;
-  HS_EXPECT_TRUE(matrices != lenses::DodecahedralTable::GROUP.values.data());
-  HS_EXPECT_EQ(std::memcmp(matrices,
-                           lenses::DodecahedralTable::GROUP.values.data(),
-                           4320),
-               0);
-  effect.draw_frame();
-  effect.advance_display();
+  HS_EXPECT_TRUE(cache != flash);
+  matches_flash(cache);
+  run_frames(effect, 1);
   const auto previous = ComposedFrameWhiteBox::current_frame(effect);
   draw_pinned_frame(effect, 1);
   const auto current = ComposedFrameWhiteBox::current_frame(effect);
   for (float fraction : {0.0f, .25f, .5f, .75f, 1.0f})
-    HS_EXPECT_TRUE(Pullback::FrameInterval(previous, current)
-                       .at(fraction)
-                       .dodecahedral_matrices == matrices);
-  HS_EXPECT_EQ(std::memcmp(matrices,
-                           lenses::DodecahedralTable::GROUP.values.data(),
-                           4320),
-               0);
+    HS_EXPECT_TRUE(Pullback::FrameInterval(previous, current).at(fraction).*
+                       member ==
+                   cache);
+  matches_flash(cache);
+}
+
+/**
+ * @brief Doubles every element of the dodecahedral group matrices.
+ * @return The doubled matrices.
+ */
+inline auto doubled_matrices() {
+  auto doubled = lenses::DodecahedralTable::GROUP.values;
+  for (auto &matrix : doubled)
+    for (auto &row : matrix)
+      for (float &value : row)
+        value *= 2.0f;
+  return doubled;
+}
+
+/** @brief Owned matrices retain their exact bytes through history and interval copies. */
+inline void test_dodecahedral_matrix_cache_lifetime() {
+  static_assert(!Pullback::Spec::DODECAHEDRAL_CACHE.matrices);
+  static_assert(sizeof(Pullback::OptionalDodecahedralMatrices<false>) == 1);
+  static_assert(sizeof(Pullback::OptionalDodecahedralMatrices<true>) == 4320);
+  expect_cache_lifetime(
+      &AshCloud<96, 20>::FrameState::dodecahedral_matrices,
+      lenses::DodecahedralTable::GROUP.values.data(), [](const auto *matrices) {
+        HS_EXPECT_EQ(std::memcmp(matrices,
+                                 lenses::DodecahedralTable::GROUP.values.data(),
+                                 4320),
+                     0);
+      });
 }
 
 /** @brief Checks a seeded million-direction sweep against flash folding.
@@ -82,12 +106,7 @@ inline void test_dodecahedral_matrix_cache_fold_parity() {
 
 /** @brief Interior lens samples use the supplied matrices and literal endpoints stay canonical. */
 inline void test_dodecahedral_matrix_cache_lens_binding() {
-  std::array<lenses::DodecahedralTable::Matrix, 120> doubled =
-      lenses::DodecahedralTable::GROUP.values;
-  for (auto &matrix : doubled)
-    for (auto &row : matrix)
-      for (float &value : row)
-        value *= 2.0f;
+  auto doubled = doubled_matrices();
   AshCloud<96, 20>::FrameState frame{};
   frame.dodecahedral_matrices = doubled.data();
   frame.temporal.fraction = .5f;
@@ -116,33 +135,15 @@ inline void test_dodecahedral_face_cache_lifetime() {
   static_assert(!Pullback::Spec::DODECAHEDRAL_CACHE.faces);
   static_assert(sizeof(Pullback::OptionalDodecahedralFaces<false>) == 1);
   static_assert(sizeof(Pullback::OptionalDodecahedralFaces<true>) == 24576);
-  reset_globals();
-  pin_frame_clock(0);
-  AshCloud<96, 20> effect;
-  effect.init();
-  const auto first = effect.frame_for_test();
-  const auto *faces = first.dodecahedral_faces;
-  HS_EXPECT_TRUE(faces != nullptr);
-  if (!faces)
-    return;
-  HS_EXPECT_TRUE(faces != lenses::DodecahedralTable::FACES[0]);
-  for (int face = 0; face < 6; ++face)
-    HS_EXPECT_EQ(std::memcmp(faces + face * 4096,
-                             lenses::DodecahedralTable::FACES[face], 4096),
-                 0);
-  effect.draw_frame();
-  effect.advance_display();
-  const auto previous = ComposedFrameWhiteBox::current_frame(effect);
-  draw_pinned_frame(effect, 1);
-  const auto current = ComposedFrameWhiteBox::current_frame(effect);
-  for (float fraction : {0.0f, .25f, .5f, .75f, 1.0f})
-    HS_EXPECT_TRUE(Pullback::FrameInterval(previous, current)
-                       .at(fraction)
-                       .dodecahedral_faces == faces);
-  for (int face = 0; face < 6; ++face)
-    HS_EXPECT_EQ(std::memcmp(faces + face * 4096,
-                             lenses::DodecahedralTable::FACES[face], 4096),
-                 0);
+  expect_cache_lifetime(
+      &AshCloud<96, 20>::FrameState::dodecahedral_faces,
+      lenses::DodecahedralTable::FACES[0], [](const auto *faces) {
+        for (int face = 0; face < 6; ++face)
+          HS_EXPECT_EQ(std::memcmp(faces + face * 4096,
+                                   lenses::DodecahedralTable::FACES[face],
+                                   4096),
+                       0);
+      });
 }
 
 /** @brief One million full-RAM folds match the original flash outputs byte for byte. */
@@ -160,11 +161,7 @@ inline void test_dodecahedral_face_cache_fold_parity() {
 
 /** @brief Face views select the RAM classifiers while null views retain flash lookup. */
 inline void test_dodecahedral_face_cache_lens_binding() {
-  auto doubled = lenses::DodecahedralTable::GROUP.values;
-  for (auto &matrix : doubled)
-    for (auto &row : matrix)
-      for (float &value : row)
-        value *= 2;
+  auto doubled = doubled_matrices();
   std::array<uint8_t, 24576> rejected;
   rejected.fill(255);
   AshCloud<96, 20>::FrameState frame{};

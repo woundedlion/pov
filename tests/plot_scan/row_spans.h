@@ -47,10 +47,6 @@ inline void test_row_span_covers_arc_bulge() {
       basis = math::make_basis(math::Quaternion(), center.normalized());
       pb = &basis;
       random_disk_edge(basis, a, b);
-      // Antipodal-seam edges fall back to the geodesic strategy; skip them.
-      if (Plot::at_planar_antipode(a, basis) ||
-          Plot::at_planar_antipode(b, basis))
-        continue;
     } else {
       math::Vector ra = rand_cube_vector();
       math::Vector rb = rand_cube_vector();

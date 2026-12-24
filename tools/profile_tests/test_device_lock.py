@@ -172,10 +172,9 @@ def is_stale(lock_dir, **overrides):
     return r.returncode == 0
 
 
-def break_lock(lock_dir, expected="stale", prelude=""):
+def break_lock(lock_dir, expected="stale"):
     """Run _hs_break_lock against lock_dir; True = we won the right to evict."""
-    script = (f'. "{LOCK_SH}"; {prelude} '
-              f'_hs_break_lock "{lock_dir}" "{expected}"')
+    script = f'. "{LOCK_SH}"; _hs_break_lock "{lock_dir}" "{expected}"'
     r = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
                        env=clean_device_env())
     return r.returncode == 0

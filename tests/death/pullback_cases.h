@@ -66,53 +66,53 @@ inline void chain_invalid_layout(LayoutDefect variant) {
   program.bind_storage(block_a, block_b, capacity, {&descriptor, 1});
 }
 
-/** @brief Checks both fixed-size source morph blocks at bind time.
- * @tparam PREPARED Whether to enlarge the prepared block. */
-template <bool PREPARED> inline void reject_oversized_source_morph() {
+/**
+ * @brief Binds the first matching operator, then again with one block enlarged.
+ * @param matches Predicate selecting the operator table entry.
+ * @param block Returns the entry's block layout to enlarge.
+ * @param missing Fixture failure text when no entry matches.
+ */
+inline void reject_oversized_block(auto matches, auto block,
+                                   const char *missing) {
   using namespace Pullback::Interp;
   for (auto descriptor : OPERATOR_TABLE) {
-    if (!supports_source_morph(descriptor))
+    if (!matches(descriptor))
       continue;
     alignas(std::max_align_t) uint8_t a[64], b[64];
     ChainProgram valid;
     valid.bind_storage(a, b, sizeof(a), {&descriptor, 1});
     death_admitted();
-    (PREPARED ? descriptor.runtime.prepared : descriptor.runtime.param).size =
-        8192;
+    block(descriptor).size = 8192;
     ChainProgram invalid;
     invalid.bind_storage(a, b, sizeof(a), {&descriptor, 1});
     return;
   }
-  death_fixture_failed("operator table has no source morph");
+  death_fixture_failed(missing);
 }
 
 /** @brief Rejects an oversized source morph parameter block. */
 inline void case_chain_morph_param_size() {
-  reject_oversized_source_morph<false>();
+  reject_oversized_block(
+      [](const auto &d) { return Pullback::Interp::supports_source_morph(d); },
+      [](auto &d) -> auto & { return d.runtime.param; },
+      "operator table has no source morph");
 }
 
 /** @brief Rejects an oversized prepared source morph block. */
 inline void case_chain_morph_prepared_size() {
-  reject_oversized_source_morph<true>();
+  reject_oversized_block(
+      [](const auto &d) { return Pullback::Interp::supports_source_morph(d); },
+      [](auto &d) -> auto & { return d.runtime.prepared; },
+      "operator table has no source morph");
 }
 
 /** @brief Rejects a lattice reader whose prepared block exceeds its
     endpoint storage. */
 inline void case_chain_lattice_reader_prepared_size() {
-  using namespace Pullback::Interp;
-  for (auto descriptor : OPERATOR_TABLE) {
-    if (!descriptor.runtime.prepare_reads_lattice)
-      continue;
-    alignas(std::max_align_t) uint8_t a[64], b[64];
-    ChainProgram valid;
-    valid.bind_storage(a, b, sizeof(a), {&descriptor, 1});
-    death_admitted();
-    descriptor.runtime.prepared.size = 8192;
-    ChainProgram invalid;
-    invalid.bind_storage(a, b, sizeof(a), {&descriptor, 1});
-    return;
-  }
-  death_fixture_failed("operator table has no lattice reader");
+  reject_oversized_block(
+      [](const auto &d) { return d.runtime.prepare_reads_lattice; },
+      [](auto &d) -> auto & { return d.runtime.prepared; },
+      "operator table has no lattice reader");
 }
 
 /** @brief Registered field curves retain their catalog spellings. */

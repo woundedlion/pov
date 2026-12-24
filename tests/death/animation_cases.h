@@ -677,6 +677,13 @@ inline void case_path_append_zero_samples() {
                       [](float t) { return t; }); // samples < 1 -> HS_CHECK
 }
 
+/** @brief Death case: a segment one sample past a Path's capacity must trap. */
+inline void case_path_append_over_capacity() {
+  Path<4> path;
+  path.append_segment([](float s) { return math::Vector(s, 0.0f, 0.0f); }, 1.0f,
+                      opaque(4), [](float t) { return t; });
+}
+
 /**
  * @brief Death case: a RandomTimer with min > max must trap.
  * @details The constructor traps an inverted or negative range.

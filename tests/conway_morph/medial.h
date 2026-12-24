@@ -95,8 +95,7 @@ inline void test_partial_bookend_classification() {
   const PolyMesh seed = build_step_leg_seed(WIDE_TRUNCATED_BRIDGE, persist);
   PolyMesh dual =
       Solids::finalize_solid(MeshOps::dual(seed, aux, temp), persist);
-  MeshOps::classify_faces_by_topology(dual, scratch_arena_a, scratch_arena_b,
-                                      persist);
+  classify_in_scratch(dual, persist);
   const size_t faces = dual.face_counts.size() + dual.vertices.size();
   std::vector<uint8_t> palettes(faces);
   for (size_t f = 0; f < faces; ++f)

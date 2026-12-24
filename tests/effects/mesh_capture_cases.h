@@ -153,19 +153,16 @@ inline size_t replay_islamicstars_profile(size_t preset, float trans_speed,
   effect.profile_select_preset(preset);
   HS_EXPECT_EQ(effect.updateParameter("Trans Speed", trans_speed),
                ParamSetResult::APPLIED);
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
   const char *audit_path =
       report ? hs_test::env_var("HS_FACE_AUDIT_PIX") : nullptr;
   Scan::face_audit_reference =
       report && hs_test::env_var("HS_FACE_AUDIT_REFERENCE") != nullptr;
   const char *image_path =
       report ? hs_test::env_var("HS_FACE_AUDIT_IMAGES") : nullptr;
-  FILE *images = image_path ? std::fopen(image_path, "wb") : nullptr;
-  FILE *audit = audit_path ? std::fopen(audit_path, "wb") : nullptr;
+  FILE *images = image_path ? hs_test::open_file(image_path, "wb") : nullptr;
+  FILE *audit = audit_path ? hs_test::open_file(audit_path, "wb") : nullptr;
   HS_EXPECT(!image_path || images, "image audit path must open");
   HS_EXPECT(!audit_path || audit, "pixel audit path must open");
-#pragma clang diagnostic pop
   struct CaptureOutput {
     FILE *stream;
     bool short_write = false;

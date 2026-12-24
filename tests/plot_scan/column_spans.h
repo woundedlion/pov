@@ -201,10 +201,6 @@ inline void test_col_span_covers_arc() {
     math::Basis basis = math::make_basis(math::Quaternion(), center);
     math::Vector a, b;
     random_disk_edge(basis, a, b);
-    // Antipode-seam segments render geodesic (use_planar is false there).
-    if (Plot::at_planar_antipode(a, basis) ||
-        Plot::at_planar_antipode(b, basis))
-      continue;
 
     int s, len;
     if (!Plot::planar_col_span<TW>(
@@ -341,10 +337,6 @@ inline void test_edge_visible_in_clip_is_conservative() {
       math::Basis basis = math::make_basis(math::Quaternion(), center);
       math::Vector a, b;
       random_disk_edge(basis, a, b);
-      // Antipode-seam segments render geodesic (use_planar is false there).
-      if (Plot::at_planar_antipode(a, basis) ||
-          Plot::at_planar_antipode(b, basis))
-        continue;
 
       const bool got =
           Plot::edge_visible_in_clip<TW, TH>(sink, cr, xc, a, b, &basis);

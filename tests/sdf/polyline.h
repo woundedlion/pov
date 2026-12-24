@@ -60,8 +60,7 @@ inline void test_polyline_single_member_matches_line() {
     const float phi = (static_cast<float>(iy) / 16.0f) * math::PI_F;
     for (int ix = 0; ix < 24; ++ix) {
       const float theta = (static_cast<float>(ix) / 24.0f) * math::TWO_PI_F;
-      const math::Vector p(sinf(phi) * cosf(theta), cosf(phi),
-                           sinf(phi) * sinf(theta));
+      const math::Vector p = math::Vector::from_spherical(theta, phi);
       SDF::DistanceResult lr{}, pr{}, fast{};
       line.distance<false>(p, lr);
       poly.distance<false>(p, pr);
@@ -104,8 +103,7 @@ inline void test_polyline_two_members_agree_with_union() {
     const float phi = (static_cast<float>(iy) / 24.0f) * math::PI_F;
     for (int ix = 0; ix < 48; ++ix) {
       const float theta = (static_cast<float>(ix) / 48.0f) * math::TWO_PI_F;
-      const math::Vector p(sinf(phi) * cosf(theta), cosf(phi),
-                           sinf(phi) * sinf(theta));
+      const math::Vector p = math::Vector::from_spherical(theta, phi);
       SDF::DistanceResult ur{}, pr{};
       uni.distance<false>(p, ur);
       poly.distance<false>(p, pr);
@@ -357,16 +355,14 @@ inline void test_polyline_multi_member_distance_and_bounds() {
                       math::PI_F - 0.04f, math::PI_F - 0.01f}) {
       for (int ix = 0; ix < 24; ++ix) {
         const float theta = (static_cast<float>(ix) / 24.0f) * math::TWO_PI_F;
-        check_probe(math::Vector(sinf(phi) * cosf(theta), cosf(phi),
-                                 sinf(phi) * sinf(theta)));
+        check_probe(math::Vector::from_spherical(theta, phi));
       }
     }
     for (int iy = 1; iy < 24; ++iy) {
       const float phi = (static_cast<float>(iy) / 24.0f) * math::PI_F;
       for (int ix = 0; ix < 36; ++ix) {
         const float theta = (static_cast<float>(ix) / 36.0f) * math::TWO_PI_F;
-        check_probe(math::Vector(sinf(phi) * cosf(theta), cosf(phi),
-                                 sinf(phi) * sinf(theta)));
+        check_probe(math::Vector::from_spherical(theta, phi));
       }
     }
   };

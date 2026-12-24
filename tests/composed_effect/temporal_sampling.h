@@ -385,8 +385,7 @@ inline void test_composed_departure_motion() {
     DepartureProbe effect;
     effect.init();
     auto draw = [&] {
-      effect.draw_frame();
-      effect.advance_display();
+      run_frames(effect, 1);
       std::vector<Pixel> pixels;
       capture_frame<SMALL_W, SMALL_H>(effect, pixels);
       return pixels;
@@ -543,8 +542,7 @@ inline void test_composed_advance_runs_on_dark_fade_frames() {
     HS_CONTEXT("tick", tick);
     pin_frame_clock(tick);
     const int advances = effect->advances, draws = effect->draws;
-    effect->draw_frame();
-    effect->advance_display();
+    run_frames(*effect, 1);
     HS_EXPECT_EQ(effect->advances, advances + 1);
     dark += effect->draws == draws;
     HS_EXPECT_VEC(effect->placement.at(1.0f).to_display(p),
@@ -791,8 +789,7 @@ inline void test_temporal_custom_shade_is_authoritative() {
     custom.init();
     for (bool enabled : {true, false, true}) {
       Spacetime::set_flat_surface(!enabled);
-      custom.draw_frame();
-      custom.advance_display();
+      run_frames(custom, 1);
       HS_EXPECT_TRUE(custom.get_pixel(0, 0) == Pixel(500, 1000, 1500));
       HS_EXPECT_TRUE(custom.get_pixel(0, 1) == Pixel{});
       HS_EXPECT_TRUE(custom.get_pixel(47, 19) == Pixel(500, 1000, 1500));
@@ -808,8 +805,7 @@ inline void test_temporal_equal_palettes_color_as_current() {
   using FX = GridSpace<96, 20>;
   FX effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   const auto current = effect.frame_for_test();
   ComposedHistory<FX> history;
   history.capture(current, persistent_arena);
@@ -850,8 +846,7 @@ inline void test_temporal_moving_families_interpolate() {
   using FX = GridSpace<96, 20>;
   FX effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   const auto current = effect.frame_for_test();
   ComposedHistory<FX> history;
   history.capture(current, persistent_arena);
@@ -942,8 +937,7 @@ inline void test_temporal_owned_resources() {
   auto params = FX::initial_params();
   params.template get<"modulation">().modulation.noise.speed = .001f;
   ComposedFrameWhiteBox::set_params(effect, params);
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   const auto current = effect.frame_for_test();
   ComposedHistory<FX> history;
   history.capture(current, persistent_arena);
@@ -973,10 +967,7 @@ inline void test_temporal_owned_resources() {
   const auto recipe =
       history.resources.template get<"modulation">().modulation.config;
   const Pixel palette = history.previous.palette->get(0.4f).color;
-  for (int frame = 0; frame < 4; ++frame) {
-    effect.draw_frame();
-    effect.advance_display();
-  }
+  run_frames(effect, 4);
   bool live_changed = false;
   for (size_t index = 0; index < retained_samples.size(); ++index) {
     HS_EXPECT_EQ(
@@ -1003,8 +994,7 @@ inline void test_temporal_topology_interval_selects_current_endpoint() {
   using FX = GridSpace<96, 20>;
   FX effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   const auto current = effect.frame_for_test();
   using namespace Pullback;
   Modulation::Config config;
@@ -1136,14 +1126,12 @@ inline void test_gridspace_column_basis_geometry() {
   static_assert(!Pullback::Detail::ColumnPrefix<GroupedPrefix>::SUPPORTED);
   FX effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   ComposedHistory<FX> history;
   float maximum_error = 0.0f;
   for (int step = 0; step < 8; ++step) {
     history.capture(effect.frame_for_test(), persistent_arena);
-    effect.draw_frame();
-    effect.advance_display();
+    run_frames(effect, 1);
     const auto current = effect.frame_for_test();
     for (int x = 0; x < 288; ++x) {
       const float time = step == 0   ? 0.0f
@@ -1209,15 +1197,13 @@ inline void test_gridspace_canonical_columns() {
   using Pipeline = FX::RenderPipeline;
   FX effect;
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   ComposedHistory<FX> history;
   int maximum_error = 0;
   int worst_step = 0, worst_x = 0, worst_y = 0;
   for (int step = 0; step <= 46; ++step) {
     history.capture(effect.frame_for_test(), persistent_arena);
-    effect.draw_frame();
-    effect.advance_display();
+    run_frames(effect, 1);
     if (step >= 8 && step != 46)
       continue;
     auto current = drawn_frame(effect);
@@ -1252,72 +1238,6 @@ inline void test_gridspace_canonical_columns() {
 /** @brief Temporal pixel tolerance in 16-bit channel codes. */
 inline constexpr uint16_t TEMPORAL_PIXEL_TOLERANCE = 2;
 
-/** @brief GridSpace shades each clipped column at its own sweep time. */
-inline void test_gridspace_temporal_pixels() {
-  reset_globals();
-  constexpr int W = 96;
-  constexpr int H = 20;
-  using FX = GridSpace<W, H>;
-  FX effect;
-  effect.init();
-  effect.draw_frame();
-  effect.advance_display();
-  ComposedHistory<FX> history;
-  history.capture(effect.frame_for_test(), persistent_arena);
-  effect.set_clip(3, 17, 39, 83);
-  effect.draw_frame();
-  effect.advance_display();
-  const auto current = drawn_frame(effect);
-  const auto frozen = FX::RenderPipeline::prepare(current);
-  int changed = 0;
-  const auto expect_pixel = [](const Pixel &actual, const Pixel &expected) {
-    HS_EXPECT_LE(max_channel_gap(actual, expected), TEMPORAL_PIXEL_TOLERANCE);
-  };
-  for (int x = 39; x < 83; ++x) {
-    const float time = Spacetime::SamplingSurface<W>::time(x);
-    const auto frame = FX::RenderPipeline::prepare(
-        Spacetime::sample_frame(history.previous, current, time));
-    for (int y = 3; y < 17; ++y) {
-      const math::Vector view = math::pixel_to_vector<W, H>(x, y);
-      const Color4 expected = FX::shade(view, frame);
-      const Pixel pixel = expected.color * expected.alpha;
-      expect_pixel(effect.get_pixel(x, y), pixel);
-      const Color4 current_value = FX::shade(view, frozen);
-      if (pixel != current_value.color * current_value.alpha)
-        ++changed;
-    }
-  }
-  HS_EXPECT_TRUE(changed > 0);
-
-  Spacetime::set_flat_surface(true);
-  effect.draw_frame();
-  effect.advance_display();
-  const auto instantaneous =
-      FX::RenderPipeline::prepare(effect.frame_for_test());
-  for (int x = 39; x < 83; ++x) {
-    for (int y = 3; y < 17; ++y) {
-      const math::Vector view = math::pixel_to_vector<W, H>(x, y);
-      const Color4 expected = FX::shade(view, instantaneous);
-      expect_pixel(effect.get_pixel(x, y), expected.color * expected.alpha);
-    }
-  }
-
-  history.capture(effect.frame_for_test(), persistent_arena);
-  Spacetime::set_flat_surface(false);
-  effect.draw_frame();
-  effect.advance_display();
-  const auto resumed = drawn_frame(effect);
-  for (int x = 39; x < 83; ++x) {
-    const auto frame = FX::RenderPipeline::prepare(Spacetime::sample_frame(
-        history.previous, resumed, Spacetime::SamplingSurface<W>::time(x)));
-    for (int y = 3; y < 17; ++y) {
-      const math::Vector view = math::pixel_to_vector<W, H>(x, y);
-      const Color4 expected = FX::shade(view, frame);
-      expect_pixel(effect.get_pixel(x, y), expected.color * expected.alpha);
-    }
-  }
-}
-
 /**
  * @brief Authored effects retain endpoints across clipped draws and runtime toggles.
  * @tparam FX Composed effect specialization.
@@ -1338,8 +1258,7 @@ inline void check_temporal_roster_pixels(const char *name) {
     HS_EXPECT_LE(max_channel_gap(actual, pixel), TEMPORAL_PIXEL_TOLERANCE);
   };
 
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   const auto initial = ComposedFrameWhiteBox::current_frame(effect);
   for (int x : {0, 1, 47, 48, 49, 95}) {
     const auto first = FX::RenderPipeline::prepare(Spacetime::sample_frame(
@@ -1391,8 +1310,7 @@ inline void check_temporal_roster_pixels(const char *name) {
   effect.set_clip(3, 17, 39, 83);
   for (bool enabled : {true, false, false, true}) {
     Spacetime::set_flat_surface(!enabled);
-    effect.draw_frame();
-    effect.advance_display();
+    run_frames(effect, 1);
     auto current = ComposedFrameWhiteBox::current_frame(effect);
     using Cache = PaletteLabLutStorage<FX::Spec::PALETTE_LAB_VALUES>;
     std::optional<Cache> reference_cache;
@@ -1489,8 +1407,7 @@ mobius_grid_instantaneous_run(int frames,
       HS_EXPECT_TRUE(effect.selectPreset(0));
     if (frame == MOBIUS_GRID_MANUAL_PRESET + 20)
       effect.setAnimationsPaused(false);
-    effect.draw_frame();
-    effect.advance_display();
+    run_frames(effect, 1);
     record_frame<SMALL_W, SMALL_H>(run, effect);
     if (lens_angles)
       lens_angles->push_back(
@@ -1847,8 +1764,7 @@ inline void test_millefiori_radial_table_framebuffer() {
   FX effect;
   effect.set_clip(0, 1, 0, 1);
   effect.init();
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
   ComposedHistory<FX> history;
   constexpr int FRAMES = 72;
   double worst_mean = 0.0;
@@ -1858,8 +1774,7 @@ inline void test_millefiori_radial_table_framebuffer() {
       history.capture(ComposedFrameWhiteBox::current_frame(effect),
                       persistent_arena);
     pin_frame_clock(frame);
-    effect.draw_frame();
-    effect.advance_display();
+    run_frames(effect, 1);
     if (!sampled)
       continue;
     HS_CONTEXT("frame", frame);

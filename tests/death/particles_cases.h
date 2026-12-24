@@ -24,14 +24,17 @@ inline void case_chemotaxis_sensor_angle() {
 }
 
 /**
- * @brief Initializes a particle system with the requested maximum lifetime.
+ * @brief Initializes a particle system on a static arena.
+ * @param friction Friction passed to ParticleSystem::init.
+ * @param gravity Gravity passed to ParticleSystem::init.
  * @param max_life Maximum lifetime passed to ParticleSystem::init.
  */
-inline void init_particle_system_with_lifetime(float max_life) {
+inline void init_particle_system(float friction, float gravity,
+                                 float max_life) {
   static uint8_t buf[4096];
   Arena arena(buf, sizeof(buf));
   Animation::ParticleSystem<32, 1> ps;
-  ps.init(arena, 0.85f, 0.0f, max_life);
+  ps.init(arena, friction, gravity, max_life);
 }
 
 /** @brief Pipeline stub for the particle-render lifetime death case. */
@@ -90,23 +93,19 @@ inline void case_particle_add_non_axis_attractor() {
 
 /** @brief Death case: a zero particle lifetime must trap. */
 inline void case_particle_lifetime_zero() {
-  init_particle_system_with_lifetime(opaque(0.0f));
+  init_particle_system(0.85f, 0.0f, opaque(0.0f));
 }
 
 /** @brief Particle initialization rejects NaN friction. */
 inline void case_particle_friction_nan() {
-  static uint8_t buf[4096];
-  Arena arena(buf, sizeof(buf));
-  Animation::ParticleSystem<32, 1> ps;
-  ps.init(arena, opaque(std::numeric_limits<float>::quiet_NaN()));
+  init_particle_system(opaque(std::numeric_limits<float>::quiet_NaN()), 0.001f,
+                       600.0f);
 }
 
 /** @brief Particle initialization rejects NaN gravity. */
 inline void case_particle_gravity_nan() {
-  static uint8_t buf[4096];
-  Arena arena(buf, sizeof(buf));
-  Animation::ParticleSystem<32, 1> ps;
-  ps.init(arena, 0.85f, opaque(std::numeric_limits<float>::quiet_NaN()));
+  init_particle_system(0.85f, opaque(std::numeric_limits<float>::quiet_NaN()),
+                       600.0f);
 }
 
 /** @brief Death case: a negative attractor softening radius must trap. */
@@ -120,13 +119,13 @@ inline void case_particle_attractor_softening_negative() {
 
 /** @brief Death case: a NaN particle lifetime must trap. */
 inline void case_particle_lifetime_nan() {
-  init_particle_system_with_lifetime(
-      opaque(std::numeric_limits<float>::quiet_NaN()));
+  init_particle_system(0.85f, 0.0f,
+                       opaque(std::numeric_limits<float>::quiet_NaN()));
 }
 
 /** @brief Death case: a particle lifetime above uint16_t must trap. */
 inline void case_particle_lifetime_over_max() {
-  init_particle_system_with_lifetime(opaque(65536.0f));
+  init_particle_system(0.85f, 0.0f, opaque(65536.0f));
 }
 
 /** @brief Death case: a nonempty render with zero max_life must trap. */

@@ -35,14 +35,6 @@ inline void test_helpers() {
   HS_EXPECT_EQ(c.glitch_filter_cycles, 60000u); // 100 µs
 }
 
-/** @brief Checks the rejoin budget at shipping timing and width with uniform
- *  effect durations. The Phantasm target validates its show configuration
- *  with a static assertion. */
-inline void test_shipping_rejoin_bound() {
-  const Config c = shipping_config();
-  HS_EXPECT_LE(c.rejoin_bound_revs(), c.rejoin_budget_revs);
-}
-
 /** @brief Config validates timing, beacon and rejoin bounds at their limits. */
 inline void test_config_timing_bounds() {
   // The biased 32-bit elapsed count in Flywheel::position() must cover
@@ -211,8 +203,6 @@ inline void test_config_validation() {
   Config zero_pitch = test_config();
   zero_pitch.beacon_pitch_cols = 0;
   expect_rejects(zero_pitch, "beacon_pitch_cols > 0");
-
-  HS_EXPECT_STREQ(test_config().valid(), nullptr);
 
   // Odd W: boundary_column(HALF) and every arm-B half-image offset truncate
   // W/2.

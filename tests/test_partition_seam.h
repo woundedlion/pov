@@ -445,10 +445,7 @@ inline void dump_png(const char *name, const std::vector<Pixel> &px) {
   png_chunk(png, "IEND", {});
 
   const std::string path = std::string(dir) + "/" + name + ".png";
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-  FILE *f = std::fopen(path.c_str(), "wb");
-#pragma clang diagnostic pop
+  FILE *f = hs_test::open_file(path.c_str(), "wb");
   if (!f) {
     std::perror(path.c_str());
     return;

@@ -1071,21 +1071,37 @@ inline void check_preset_bank(const JsonValue &document,
         if (duration->number == 0) {
           HS_EXPECT_TRUE(
               std::holds_alternative<Segue::Preset::Snap>(departure));
-        } else if (segue) {
+        } else {
+          bool fades = false;
+          if (const JsonValue *chain = document_chain(document))
+            for (const JsonValue &slot : chain->items) {
+              const JsonValue *op = slot.find("operator");
+              fades =
+                  fades ||
+                  (op != nullptr &&
+                   (op->text == Pullback::Source::SphericalTilingSourceParams::
+                                    OPERATOR_ID ||
+                    op->text ==
+                        Pullback::Source::SphericalKnotworkSourceParams::
+                            OPERATOR_ID));
+            }
+          const std::string_view kind = segue   ? std::string_view(segue->text)
+                                        : fades ? "FADE"
+                                                : "LERP";
           HS_EXPECT_TRUE(
-              (segue->text == "SNAP" &&
+              (kind == "SNAP" &&
                std::holds_alternative<Segue::Preset::Snap>(departure)) ||
-              (segue->text == "LERP" &&
+              (kind == "LERP" &&
                std::holds_alternative<Segue::Preset::Lerp>(departure)) ||
-              (segue->text == "FADE" &&
+              (kind == "FADE" &&
                std::holds_alternative<Segue::Preset::Fade>(departure)) ||
-              (segue->text == "COLLAPSE" &&
+              (kind == "COLLAPSE" &&
                std::holds_alternative<Segue::Preset::Collapse>(departure)) ||
-              (segue->text == "CRUMBLE" &&
+              (kind == "CRUMBLE" &&
                std::holds_alternative<Segue::Preset::Crumble>(departure)) ||
-              (segue->text == "MELT" &&
+              (kind == "MELT" &&
                std::holds_alternative<Segue::Preset::Melt>(departure)) ||
-              (segue->text == "CIRCLE" &&
+              (kind == "CIRCLE" &&
                std::holds_alternative<Segue::Preset::Circle>(departure)));
         }
         HS_EXPECT_EQ(segue && segue->text == "SNAP" ? 0.0 : duration->number,

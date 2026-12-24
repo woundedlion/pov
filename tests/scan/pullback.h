@@ -861,6 +861,88 @@ inline void test_scan_pulls_back_mixed_solidity() {
                40);
 }
 
+/** @brief CSG shapes scan through World::Orient as the same shapes turned by
+ *         its pose. */
+inline void test_scan_pulls_back_csg_through_orient() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  const ScopedTemporalSampling frame_time(false);
+  const math::Quaternion yaw = math::make_rotation(math::Y_AXIS, 0.8f);
+  const math::Quaternion tilt =
+      math::make_rotation(math::Vector(0.4f, 0.8f, -0.2f).normalized(), 0.8f);
+  const auto star = [](const math::Quaternion &q, const math::Vector &normal,
+                       float radius) {
+    return SDF::Star(Render::Star(math::make_basis(q, normal), radius, 5));
+  };
+  const auto scan = [](auto &pipeline, Canvas &canvas, const auto &shape) {
+    Scan::rasterize<W, H, false>(pipeline, canvas, shape, basis_flat_shader);
+  };
+  const auto check = [&](const char *label, const auto &draw) {
+    // A yaw scans exactly the source band's rows; a tilt widens them.
+    for (const bool tilted : {false, true}) {
+      HS_CONTEXT(tilted ? "tilt" : "yaw");
+      const math::Quaternion &turn = tilted ? tilt : yaw;
+      math::Orientation<> fixed(turn);
+      Pipeline<W, H, Filter::World::Orient> oriented(fixed);
+      HS_EXPECT_GT(
+          expect_factored_tolerance<W>(
+              label,
+              render_through<W, H>(oriented,
+                                   [&](auto &pipeline, Canvas &canvas) {
+                                     draw(pipeline, canvas, math::Quaternion());
+                                   }),
+              render_stub_frame<W, H>(
+                  [&](Pipeline<W, H> &pipeline, Canvas &canvas) {
+                    draw(pipeline, canvas, turn);
+                  })),
+          40);
+    }
+  };
+  const math::Vector north = math::Vector(0.6f, 0.6f, -0.5f).normalized();
+
+  check("smooth union", [&](auto &pipeline, Canvas &canvas,
+                            const math::Quaternion &q) {
+    // Coincident outlines weld outward by a sixth of the smoothness, past the
+    // solid pad.
+    constexpr float SMOOTHNESS = 1.8f;
+    static_assert(SMOOTHNESS / 6.0f > 4.0f * math::TWO_PI_F / W);
+    const Render::Polygon outline(math::make_basis(q, PULLED_NORMAL), 0.3f, 12);
+    const SDF::PlanarPolygon a(outline), b(outline);
+    scan(pipeline, canvas,
+         SDF::SmoothUnion<SDF::PlanarPolygon, SDF::PlanarPolygon>(a, b,
+                                                                  SMOOTHNESS));
+  });
+  check("intersection",
+        [&](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
+          const SDF::Star a = star(q, PULLED_NORMAL, 0.5f);
+          const SDF::Star b = star(q, north, 0.5f);
+          scan(pipeline, canvas, SDF::Intersection<SDF::Star, SDF::Star>(a, b));
+        });
+  check("subtract",
+        [&](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
+          const SDF::Star a = star(q, PULLED_NORMAL, 0.5f);
+          const SDF::Star b = star(q, north, 0.2f);
+          scan(pipeline, canvas, SDF::Subtract<SDF::Star, SDF::Star>(a, b));
+        });
+
+  constexpr int COPIES = 3;
+  const auto check_repeat = [&](const char *label, const math::Vector &axis,
+                                const math::Vector &normal) {
+    check(label,
+          [&](auto &pipeline, Canvas &canvas, const math::Quaternion &q) {
+            const SDF::Star child = star(q, normal, 0.2f);
+            SDF::AngularRepeat<SDF::Star> repeat(child, COPIES, axis);
+            repeat.axis = math::rotate(repeat.axis, q);
+            repeat.u = math::rotate(repeat.u, q);
+            repeat.w = math::rotate(repeat.w, q);
+            scan(pipeline, canvas, repeat);
+          });
+  };
+  check_repeat("repeat about Y", math::Y_AXIS, math::Vector(0.8f, 0.6f, 0.0f));
+  check_repeat("repeat about a tilted axis", math::Vector(0.6f, 0.8f, 0.0f),
+               math::Vector(-0.58f, 0.81f, 0.0f).normalized());
+}
+
 /**
  * @brief Checks scans through moving world stages against shapes rotated at
  *        each column's sweep time, using a rotated-basis scan for four-stroke.

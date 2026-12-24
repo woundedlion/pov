@@ -853,8 +853,7 @@ inline void test_baked_spatial_or_path_modulation() {
   const auto [spatial_reads_path, spatial_near] = shade(0.0f);
   HS_EXPECT_FALSE(spatial_reads_path);
   HS_EXPECT_EQ(shade(0.9f).second.color, spatial_near.color);
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
 
   HS_EXPECT_TRUE(effect.selectPreset(1));
   HS_EXPECT_EQ(effect.frame_for_test()
@@ -864,8 +863,7 @@ inline void test_baked_spatial_or_path_modulation() {
   const auto [path_reads_path, path_near] = shade(0.0f);
   HS_EXPECT_TRUE(path_reads_path);
   HS_EXPECT_NE(shade(0.9f).second.color, path_near.color);
-  effect.draw_frame();
-  effect.advance_display();
+  run_frames(effect, 1);
 }
 
 /** @brief Three stationary direct fields competing for the device arena. */
