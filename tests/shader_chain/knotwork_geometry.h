@@ -3128,6 +3128,57 @@ inline void test_shader_chain_knotwork_preset_interiors() {
   }
 }
 
+/** @brief Three layers keep all but the faintest strands' coverage. */
+inline void test_shader_chain_knotwork_layer_overflow() {
+  using namespace Pattern;
+  using Effect = ::Knotwork<96, 20>;
+  using Model = In::Op::SampleSphericalKnotwork;
+  constexpr int SAMPLES = 20000;
+  constexpr float GOLDEN_ANGLE = 2.3999632f;
+  constexpr float GOLDEN_RATIO = 0.6180340f;
+  auto state = std::make_unique<Model::State>();
+  int overflows = 0;
+  for (size_t preset = 0; preset < Effect::PRESET_IDS.size(); ++preset) {
+    HS_CONTEXT("preset", preset);
+    const auto params = Effect::preset(preset).params.template get<"source">();
+    const auto prepared = Model::prepare({}, params, *state);
+    auto slots = std::make_unique<SphereKnotwork::MetricSlots<1>>();
+    const auto &metrics = slots->prepare(prepared);
+    float excess = 0.0f, shortfall = 0.0f;
+    for (int i = 0; i < SAMPLES; ++i) {
+      const float z = 1.0f - (2.0f * i + 1.0f) / SAMPLES;
+      const float r = sqrtf(1.0f - z * z), phi = GOLDEN_ANGLE * i;
+      const auto ray =
+          SphereDirection::admit({r * cosf(phi), r * sinf(phi), z});
+      int lit = 0;
+      const auto kept = SphereKnotwork::sample(
+          ray, prepared, metrics, [&](float, float, float, float piece, float) {
+            ++lit;
+            const float value = floorf(piece) * GOLDEN_RATIO;
+            return value - floorf(value);
+          });
+      // Equal values share one layer, which composites every strand.
+      const float full = knotwork_opacity(SphereKnotwork::sample(
+          ray, prepared, metrics,
+          [](float, float, float, float, float) { return 0.5f; }));
+      const float first = kept.coverage;
+      const float second = kept.under_coverage * kept.under_transmission;
+      const float third =
+          kept.under2_coverage * kept.under2_trans0 * kept.under2_trans1;
+      const float faintest =
+          fminf(first, (1.0f - first) * fminf(second, (1.0f - second) * third));
+      const int dropped = std::max(0, lit - 3);
+      const float lost = full - knotwork_opacity(kept);
+      excess = fmaxf(excess, -lost);
+      shortfall = fmaxf(shortfall, lost - dropped * faintest);
+      overflows += lost > 0.01f;
+    }
+    HS_EXPECT_LT(excess, 1.0e-5f);
+    HS_EXPECT_LT(shortfall, 1.0e-5f);
+  }
+  HS_EXPECT_GT(overflows, 0);
+}
+
 /** @brief A hollow core shades lower strands however many of them are lit. */
 inline void test_shader_chain_knotwork_unlit_caster_shadow() {
   using namespace Pattern;

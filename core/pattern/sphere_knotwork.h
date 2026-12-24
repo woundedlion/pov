@@ -3298,40 +3298,16 @@ private:
         if (casters != 0u)
           for (int pos = 0; pos < order_len; ++pos)
             raw_alpha[order_idx[pos]] *= layer_trans(order_idx[pos], casters);
-        // The faintest strands give way when the layers overflow.
-        constexpr int RANKS = 4;
-        float shade[RANKS][RANKS]; // Transmission of the highest pairs.
-        float visible_alpha[MAX_NEAR];
-        if (order_len > 3) {
-          float through = 1.0f;
-          uint16_t above = 0u;
-          for (int pos = 0; pos < order_len; ++pos) {
-            const int i = order_idx[pos];
-            float t = 1.0f;
-            if (pos < RANKS) {
-              for (int k = 0; k < pos; ++k) {
-                const int upper = order_idx[k];
-                shade[pos][k] = near[upper].z > near[i].z
-                                    ? pair_transmission(i, upper)
-                                    : 1.0f;
-                t *= shade[pos][k];
-              }
-            } else {
-              t = layer_trans(i, above);
-            }
-            const float a = raw_alpha[i] * t;
-            visible_alpha[i] = a * through;
-            through *= 1.0f - a;
-            above = static_cast<uint16_t>(above | (1u << i));
-          }
-        }
         int rep[3]{};
         float val[3]{};
         float cov[3]{};
-        float weight[3]{};
         uint16_t mask[3]{};
-        uint8_t rank[3]{};
+        // Transmission of slot 0 over 1, 0 over 2 and 1 over 2.
+        float t01 = 1.0f, t02 = 1.0f, t12 = 1.0f;
+        float weight[3]; // Visible opacity of each slot.
+        float through = 1.0f;
         uint16_t dropped = 0u;
+        bool ranked = false;
         int n = 0;
         for (int pos = 0; pos < order_len; ++pos) {
           const int i = order_idx[pos];
@@ -3347,62 +3323,104 @@ private:
           if (match >= 0) {
             // Layers packed between the equal values shade this strand too.
             const float transmitted =
-                a * layer_trans(
-                        i, static_cast<uint16_t>(mask[0] | mask[1] | mask[2]));
+                a * layer_trans(i, static_cast<uint16_t>(mask[0] | mask[1] |
+                                                         mask[2] | dropped));
             cov[match] += transmitted * (1.0f - cov[match]);
             mask[match] = static_cast<uint16_t>(mask[match] | (1u << i));
-            if (order_len > 3)
-              weight[match] += visible_alpha[i];
-          } else {
-            if (n == 3) {
-              int faint = 0;
-              for (int k = 1; k < 3; ++k)
-                if (weight[k] < weight[faint])
-                  faint = k;
-              if (visible_alpha[i] <= weight[faint]) {
-                dropped = static_cast<uint16_t>(dropped | (1u << i));
-                continue;
-              }
-              dropped = static_cast<uint16_t>(dropped | mask[faint]);
-              --n;
-              for (int k = faint; k < n; ++k) {
-                rep[k] = rep[k + 1];
-                val[k] = val[k + 1];
-                cov[k] = cov[k + 1];
-                mask[k] = mask[k + 1];
-                rank[k] = rank[k + 1];
-                weight[k] = weight[k + 1];
-              }
+            if (ranked) {
+              weight[match] += transmitted * through;
+              through *= 1.0f - transmitted;
             }
+            continue;
+          }
+          if (n < 3) {
             rep[n] = i;
             val[n] = v;
             cov[n] = a;
             mask[n] = static_cast<uint16_t>(1u << i);
-            rank[n] = static_cast<uint8_t>(pos);
-            weight[n] = order_len > 3 ? visible_alpha[i] : 0.0f;
             ++n;
+            continue;
           }
+          // The faintest layer gives way when a fourth one arrives.
+          if (!ranked) {
+            ranked = true;
+            t01 = layer_trans(rep[1], mask[0]);
+            t02 = layer_trans(rep[2], mask[0]);
+            t12 = layer_trans(rep[2], mask[1]);
+            weight[0] = cov[0];
+            through = 1.0f - cov[0];
+            const float a1 = cov[1] * t01, a2 = cov[2] * t02 * t12;
+            weight[1] = a1 * through;
+            through *= 1.0f - a1;
+            weight[2] = a2 * through;
+            through *= 1.0f - a2;
+          }
+          int faint = weight[1] < weight[0] ? 1 : 0;
+          if (weight[2] < weight[faint])
+            faint = 2;
+          const float least = weight[faint];
+          float shaded = a;
+          float above[3];
+          bool hidden = shaded * through <= least;
+          for (int k = 0; k < 3 && !hidden; ++k) {
+            above[k] = layer_trans(i, mask[k]);
+            shaded *= above[k];
+            hidden = shaded * through <= least;
+          }
+          if (!hidden && dropped != 0u) {
+            const float t = layer_trans(i, dropped);
+            shaded *= t;
+            hidden = shaded * through <= least;
+            above[faint] *= t;
+          }
+          if (hidden) {
+            dropped = static_cast<uint16_t>(dropped | (1u << i));
+            continue;
+          }
+          // A dropped layer still shades the ones below it.
+          dropped = static_cast<uint16_t>(dropped | mask[faint]);
+          if (faint == 0) {
+            cov[1] *= t01;
+            cov[2] *= t02;
+            t01 = t12;
+          } else if (faint == 1) {
+            cov[2] *= t12;
+            t01 = t02;
+          }
+          const float hidden_by = above[faint];
+          for (int k = faint; k < 2; ++k) {
+            rep[k] = rep[k + 1];
+            val[k] = val[k + 1];
+            cov[k] = cov[k + 1];
+            mask[k] = mask[k + 1];
+            weight[k] = weight[k + 1];
+            above[k] = above[k + 1];
+          }
+          t02 = above[0];
+          t12 = above[1];
+          rep[2] = i;
+          val[2] = v;
+          cov[2] = a * hidden_by;
+          mask[2] = static_cast<uint16_t>(1u << i);
+          weight[2] = shaded * through;
+          through *= 1.0f - shaded;
         }
-        if (dropped != 0u)
-          for (int k = 0; k < n; ++k)
-            cov[k] *= layer_trans(rep[k], dropped);
-        const auto kept_trans = [&](int lower, int upper) HS_FLASH_INLINE {
-          return order_len > 3 && rank[lower] < RANKS &&
-                         (mask[upper] & (mask[upper] - 1u)) == 0u
-                     ? shade[rank[lower]][rank[upper]]
-                     : layer_trans(rep[lower], mask[upper]);
-        };
         if (n == 1)
           return {val[0], cov[0]};
-        const float t01 = kept_trans(1, 0);
+        if (!ranked)
+          t01 = layer_trans(rep[1], mask[0]);
         if (n == 2) {
           const float dz = fabsf(near[rep[0]].z - near[rep[1]].z);
           return ribbon::compose(val[0], cov[0], val[1], cov[1], dz, t01);
         }
+        if (!ranked) {
+          t02 = layer_trans(rep[2], mask[0]);
+          t12 = layer_trans(rep[2], mask[1]);
+        }
         const float z_blend = math::smooth_ramp(
             0.0f, 0.25f, fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
-        return {val[0], cov[0], val[1],           cov[1],           t01,
-                val[2], cov[2], kept_trans(2, 0), kept_trans(2, 1), z_blend};
+        return {val[0], cov[0], val[1], cov[1], t01,
+                val[2], cov[2], t02,    t12,    z_blend};
       }
 
       // Cell-glow path: front-to-back max coverage across shadowed lit strands.
