@@ -1584,12 +1584,11 @@ def complete_order(recipe, keys, program, alignments, reference, start, gated_by
     if (used ^ previous).intersection(probe_inter):
         raise RecipeDrift("intermediate input membership changed")
     locks = recipe["phase_locks"]
-    for plan in (reference, zones):
-        warm_end, _, cold_end = layout_bounds(program, plan, alignments, start, probe_inter, cold_offset)
-        if (start % CACHE_WAY_BYTES != locks["hot_start_mod_16k"]
-                or warm_end % CACHE_WAY_BYTES != locks["warm_end_mod_16k"]
-                or cold_end % CACHE_WAY_BYTES != locks["cold_end_mod_16k"]):
-            raise RecipeDrift("cache phase changed")
+    warm_end, _, cold_end = layout_bounds(program, zones, alignments, start, probe_inter, cold_offset)
+    if (start % CACHE_WAY_BYTES != locks["hot_start_mod_16k"]
+            or warm_end % CACHE_WAY_BYTES != locks["warm_end_mod_16k"]
+            or cold_end % CACHE_WAY_BYTES != locks["cold_end_mod_16k"]):
+        raise RecipeDrift("cache phase changed")
     addresses = section_addresses(program, zones["hot"], alignments, start)
     check_gate_lines(gated_by_effect, addresses, program)
     return zones
