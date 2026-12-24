@@ -1,5 +1,6 @@
 import contextlib
 import io
+import re
 import subprocess
 from unittest import mock
 import sys
@@ -55,6 +56,16 @@ class TestExempt(unittest.TestCase):
             "run_sdf_tests()", "function", "hs_test::sdf_tests")))
         self.assertFalse(cov.exempt(item(
             "run_sdf_cases()", "function", "hs_test::sdf_tests")))
+
+    def test_spec_exemption_covers_only_fields_the_base_declares(self):
+        source = (TOOLS.parent / "core/render/pullback/composed_policies.h").read_text(encoding="utf-8")
+        body = source.split("\nstruct Spec {\n", 1)[1].split("\n};", 1)[0]
+        declared = set(re.findall(r"^  static constexpr \w+ (\w+)\b", body, re.M))
+        self.assertIn("SOURCE_MORPH", declared)
+        self.assertLessEqual(cov.SPEC_FIELDS, declared)
+        for name, exempt in (("TEMPORAL", True), ("BRIGHTNESS", False)):
+            self.assertEqual(cov.exempt(item(name, "variable", "Demo::DemoSpec")), exempt)
+        self.assertFalse(cov.exempt(item("TEMPORAL", "variable", "Pullback::Spec")))
 
 
 class TestScaffoldMacros(unittest.TestCase):

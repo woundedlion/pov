@@ -47,9 +47,7 @@ OPERATOR_CONTRACT = frozenset({
 
 # `Pullback::Spec` fields an effect's spec overrides; documented on the base.
 SPEC_FIELDS = frozenset({
-    "PROJECTION", "TRANSFER", "COVERAGE", "FIELD_COVERAGE", "HARMONY", "HUE",
-    "BRIGHTNESS", "PROJECTION_MOTION", "SURFACE_PLACEMENT", "LensPolicy",
-    "MODULATION", "MODULATION_EVALUATION", "TEMPORAL", "DODECAHEDRAL_CACHE",
+    "HARMONY", "PROJECTION_MOTION", "TEMPORAL", "DODECAHEDRAL_CACHE",
 })
 
 CONTAINER_ALIASES = frozenset({
