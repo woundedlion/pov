@@ -3121,11 +3121,10 @@ private:
   }
 
   HS_FLASH_MEMBER bool append_steered_node(BranchTip &tip, uint8_t noise_u7) {
-    if (tip.block_slot >= static_cast<uint16_t>(BLOCK_CAP) ||
-        handles[tip.block_slot].state == 0u) {
-      tip.reserved_nodes = 0u;
-      return false;
-    }
+    // no death case: a growing block keeps its last run live.
+    HS_CHECK(tip.block_slot < static_cast<uint16_t>(BLOCK_CAP) &&
+                 handles[tip.block_slot].state != 0u,
+             "BranchGrowth: growing tip lost its block");
     auto *blk = block_at(tip.block_slot);
     auto *blk_ptr = reinterpret_cast<uint8_t *>(blk);
     const uint8_t run_cap = tip.run_cap;
@@ -3133,11 +3132,9 @@ private:
     math::Vector prev_join_p{};
     if (run_header(*blk, tip.run_index).node_count >= run_cap) {
       // Advance into the next pre-reserved continuation run in the same block.
-      if (tip.run_index + 1u >= blk->run_count) {
-        seal_steered_tip_last_node(tip);
-        tip.reserved_nodes = 0u;
-        return false;
-      }
+      // no death case: launch reserves runs for every node the tip can append.
+      HS_CHECK(tip.run_index + 1u < blk->run_count,
+               "BranchGrowth: steered chain outgrew its reservation");
       seal_steered_tip_last_node(tip);
       const BranchRunHeader &prev_rh = run_header(*blk, tip.run_index);
       const uint32_t prev_end_q8 = run_end_q8(*blk, tip.run_index, prev_rh);
