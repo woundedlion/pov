@@ -1677,6 +1677,9 @@ struct FaceWeave {
       canonical{}; ///< Warped centerlines for edge zero.
   std::array<RibbonBends, MAX_BANDS> bends{}; ///< Projected cubic slopes.
   uint16_t bend_extent = 0; ///< Sine displacement rounded outward in Q16.
+  static constexpr int MAX_LEGS = 8; ///< Largest number of legs per ribbon.
+  /// Vertices starting a new leg, where the inside of a turn joins two heights.
+  std::array<uint16_t, MAX_BANDS> legs{};
 
   /** @param band Canonical band.
    * @return Vertices where a flowing ribbon folds back over itself. */
@@ -1726,6 +1729,7 @@ struct FaceWeave {
     shape = {};
     relax_radius = 0.0f;
     bend_extent = 0;
+    legs.fill(0);
     for (auto &line : canonical)
       line.clear();
     for (auto &row : z_lut)
@@ -1780,6 +1784,78 @@ struct FaceWeave {
     const float z0 = static_cast<float>(ring_z_lut[index][i0]);
     const float z1 = static_cast<float>(ring_z_lut[index][i1]);
     return (z0 + (z1 - z0) * f) * (1.0f / 127.0f);
+  }
+
+  /** @brief Splits a ribbon at the turns that change its order over a crossing.
+   * @details Inside a turn, points on the bisector are equally far from both
+   * sides, which can lie at different heights.
+   * @param band Canonical band.
+   * @param lines Final centerlines of the face.
+   * @return Vertices starting a new leg. */
+  HS_FLASH_MEMBER uint16_t split_legs(int band, const Lines &lines) const {
+    if (shape.faired_interior())
+      return folds(band);
+    constexpr float MIN_STEP = 0.25f; // of the crossing shadow strength
+    constexpr int PROBES = 4;
+    const auto &line = canonical[band];
+    const float scale = 1.0f / static_cast<float>(line.segments);
+    const float reach = relax_radius;
+    const int total = shape.sides * shape.bands;
+    float step[MAX_STRAND_SEGMENTS]{};
+    unsigned split = 0;
+    for (int i = 1; i < line.segments; ++i) {
+      const auto p = line.points[i];
+      const auto toward = [&](int side, float &length) HS_FLASH_INLINE {
+        const auto q = line.points[i + side];
+        const float x = q.x - p.x, y = q.y - p.y;
+        length = fmaxf(sqrtf(x * x + y * y), 1.0e-6f);
+        return FacePoint2D{x / length, y / length};
+      };
+      float in, out;
+      const auto a = toward(-1, in), b = toward(1, out);
+      const float cosine = a.x * b.x + a.y * b.y;
+      if (cosine < -0.9999f)
+        continue;
+      // Distance from both sides per unit distance of their feet.
+      const float rise = sqrtf(fmaxf(0.0f, 1.0f - cosine) / (1.0f + cosine));
+      const float foot =
+          fminf(reach / fmaxf(rise, 1.0e-3f), 2.0f * fminf(in, out));
+      for (int k = 1; k <= PROBES; ++k) {
+        const float along = foot * static_cast<float>(k) / PROBES;
+        const float stretch = along / (1.0f + cosine);
+        const FacePoint2D q{p.x + stretch * (a.x + b.x),
+                            p.y + stretch * (a.y + b.y)};
+        const float z0 =
+            sample_z(band, (static_cast<float>(i) - along / in) * scale);
+        const float z1 =
+            sample_z(band, (static_cast<float>(i) + along / out) * scale);
+        const auto cross = [&](float z) HS_FLASH_INLINE {
+          step[i] =
+              fmaxf(step[i], fabsf(hs::clamp((z0 - z) * 1.25f, -1.0f, 1.0f) -
+                                   hs::clamp((z1 - z) * 1.25f, -1.0f, 1.0f)));
+        };
+        for (int other = 0; other < total; ++other) {
+          if (other == band || lines[other].outside(q, reach))
+            continue;
+          const auto hit = nearest_on_polyline(q, lines[other], scale);
+          if (hit.squared < reach * reach)
+            cross(sample_z(other % shape.bands, hit.t));
+        }
+        for (int c = 0; c < center_count(); ++c)
+          if (center_curve(c).nearest(q).dist * shape.depth < reach)
+            cross(sample_ring_z(q, shape.sides, c));
+      }
+      if (step[i] > MIN_STEP)
+        split |= 1u << i;
+    }
+    while (std::popcount(split) >= MAX_LEGS) {
+      int least = std::countr_zero(split);
+      for (int i = least + 1; i < line.segments; ++i)
+        if ((split & (1u << i)) && step[i] < step[least])
+          least = i;
+      split &= ~(1u << least);
+    }
+    return static_cast<uint16_t>(split);
   }
 
   /** @param polygon Polygon geometry.
@@ -2363,6 +2439,8 @@ public:
           break;
         }
       }
+      for (int b = 0; b < shape.bands; ++b)
+        legs[b] = split_legs(b, *lines);
     };
     if (outer <= 1.0e-5f) {
       finish_centers();

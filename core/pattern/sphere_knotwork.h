@@ -569,13 +569,19 @@ inline constexpr size_t MAX_CELL_REFS = 1280; ///< Shipping grid capacity.
 inline constexpr size_t MAX_CELL_REFS = 1600; ///< Workbench grid capacity.
 #endif
 
+/// Distance over which the heights of two legs blend, in search radii.
+inline constexpr float LEG_BLEND = 0.5f;
+/// Largest change of a crossing's order that a grid cell leaves unblended.
+inline constexpr float LEG_STEP = 0.03f;
+
 /** @brief A sector arc and its strand metadata. */
 struct SectorSegHot {
   static constexpr int LEG = 32; ///< Low five bits identify the strand.
   // mark_corners can flag vertices 3 through segments - 3, inclusive.
   static_assert(MAX_STRANDS <= LEG && MAX_STRAND_SEGMENTS - 5 < 256 / LEG);
+  static_assert(FaceWeave::MAX_LEGS <= 256 / LEG);
   math::SphericalArc arc; ///< Great-circle frame.
-  uint8_t group;          ///< Strand and leg between successive folds.
+  uint8_t group;          ///< Strand and leg between successive splits.
   uint8_t s_local;        ///< Local side index in [0, sides).
   uint8_t band;           ///< Band index in [0, bands).
   uint8_t seg_idx;        ///< Segment index along the strand.
@@ -592,10 +598,11 @@ struct PrecomputedGrid {
   /** @brief Shorter candidate lists for sparse weaves. */
   struct Fine {
     static constexpr int SIDE = 32;        ///< Subdivided grid resolution.
-    static constexpr uint8_t END_LEG = 64; ///< Last span of one hairpin leg.
-    static constexpr uint8_t END_STRAND = 128; ///< Last span of the strand.
-    SectorSegHot segments[END_LEG];            ///< Candidate arcs.
-    uint16_t offsets[SIDE * SIDE + 1];         ///< CSR offsets.
+    static constexpr uint8_t END_LEG = 64; ///< Last span of one leg.
+    /// First span of a leg whose height blends with the leg before it.
+    static constexpr uint8_t BLEND = 128;
+    SectorSegHot segments[END_LEG];         ///< Candidate arcs.
+    uint16_t offsets[SIDE * SIDE + 1];      ///< CSR offsets.
     math::SphericalArc joins[MAX_BANDS][2]; ///< Canonical first and last arcs.
     uint8_t skip[MAX_BANDS];                ///< Entry-to-exit edge strides.
     float join_limit;   ///< Edge distance beyond which both end caps clip.
@@ -623,6 +630,107 @@ struct PrecomputedGrid {
   float t_step = 0.2f;      ///< 1 / seg_count.
 };
 
+/** @brief One strand leg seen from a point of a grid cell. */
+struct CellLeg {
+  int strand; ///< Grid strand, or negative for a center curve.
+  float dist; ///< Distance to the leg.
+  float z;    ///< Height at the nearest point.
+};
+/// Largest number of legs in a grid cell, including the center curves.
+inline constexpr size_t MAX_CELL_LEGS = PrecomputedGrid::Fine::END_LEG + 2;
+
+/** @brief Finds strands whose order over a crossing changes between two legs.
+ * @param weave Prepared ribbon shapes.
+ * @param segments Candidate arcs.
+ * @param begin First reference in the cell.
+ * @param end End of the cell's references.
+ * @param turning Strands with several legs in the cell.
+ * @param low Lower cell corner in face coordinates.
+ * @param high Upper cell corner in face coordinates.
+ * @param h Face height in edge units.
+ * @param t_step Curve parameter per segment.
+ * @param limit Search radius.
+ * @param outer Largest stroke radius.
+ * @param slack Distance error between samples.
+ * @param legs Workspace of MAX_CELL_LEGS entries.
+ * @return Bit per strand whose legs need separate heights. */
+inline HS_FLASH_MEMBER unsigned
+blended_strands(const FaceWeave &weave, const SectorSegHot *segments,
+                const uint8_t *begin, const uint8_t *end, unsigned turning,
+                FacePoint2D low, FacePoint2D high, float h, float t_step,
+                float limit, float outer, float slack, CellLeg *legs) {
+  const auto order = [](float dz) HS_FLASH_INLINE {
+    return ribbon::transmission_strength(dz) -
+           ribbon::transmission_strength(-dz);
+  };
+  const FacePoint2D samples[] = {
+      {0.5f * (low.x + high.x), 0.5f * (low.y + high.y)},
+      low,
+      {high.x, low.y},
+      {low.x, high.y},
+      high};
+  unsigned pending = turning;
+  unsigned blended = 0;
+  for (const auto &q : samples) {
+    if (!pending)
+      break;
+    const auto u = math::gnomonic_lift(q.x, q.y, h);
+    int count = 0;
+    for (const auto *it = begin; it != end;) {
+      float best = 1.0e9f, t = 0.0f;
+      const SectorSegHot *seg = nullptr;
+      uint8_t packed;
+      do {
+        packed = *it++;
+        const auto &candidate =
+            segments[packed & (PrecomputedGrid::Fine::END_LEG - 1)];
+        float along;
+        const float d2 = weave.bends[candidate.band].project(
+            u, candidate.arc, candidate.seg_idx, along);
+        if (d2 < best) {
+          best = d2;
+          seg = &candidate;
+          t = (static_cast<float>(candidate.seg_idx) + along) * t_step;
+        }
+      } while (!(packed & PrecomputedGrid::Fine::END_LEG));
+      legs[count++] = {seg->group & (SectorSegHot::LEG - 1), sqrtf(best),
+                       weave.sample_z(seg->band, t)};
+    }
+    const int grid_legs = count;
+    for (int c = 0; c < weave.center_count(); ++c)
+      legs[count++] = {-1 - c, weave.center_curve(c).nearest(q).dist,
+                       weave.sample_ring_z(q, weave.shape.sides, c)};
+    for (int i = 0; i < grid_legs;) {
+      int stop = i + 1, near = i;
+      for (; stop < grid_legs && legs[stop].strand == legs[i].strand; ++stop)
+        if (legs[stop].dist < legs[near].dist)
+          near = stop;
+      const float span =
+          (pending >> legs[i].strand) & 1u
+              ? fminf(LEG_BLEND * limit, limit - legs[near].dist) + slack
+              : 0.0f;
+      for (int j = i; j < stop && span > 0.0f; ++j) {
+        const float excess = legs[j].dist - legs[near].dist - slack;
+        if (j == near || excess >= span)
+          continue;
+        const float fade = 1.0f - fmaxf(0.0f, excess) / span;
+        const float weight = fade * fade;
+        const float z = legs[near].z;
+        const float mixed = (z + weight * legs[j].z) / (1.0f + weight);
+        const bool lit = legs[near].dist < outer + slack;
+        for (int k = 0; k < count; ++k)
+          if ((k < i || k >= stop) && legs[k].dist < limit + slack &&
+              (lit || legs[k].dist < outer + slack) &&
+              fabsf(order(mixed - legs[k].z) - order(z - legs[k].z)) > LEG_STEP)
+            blended |= 1u << legs[i].strand;
+      }
+      i = stop;
+    }
+    pending &= ~blended;
+  }
+  return blended;
+}
+
 /**
  * @brief Subdivides the sector grid when the finer lists fit.
  * @param grid Coarse grid, replaced only on success.
@@ -630,11 +738,15 @@ struct PrecomputedGrid {
  * @param h Face height in edge units.
  * @param shadow_angle Angular reach of the widest shadow.
  * @param padding Extra sine distance per projected span.
+ * @param weave Prepared ribbon shapes.
+ * @param polygon Canonical face polygon geometry.
+ * @param outer Largest stroke radius.
  */
-inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
-                                               size_t segments, float h,
-                                               float shadow_angle,
-                                               const float *padding) {
+inline HS_FLASH_MEMBER void
+refine_sector_grid(PrecomputedGrid &grid, size_t segments, float h,
+                   float shadow_angle, const float *padding,
+                   const FaceWeave &weave, const PolygonGeometry &polygon,
+                   float outer) {
   using Fine = PrecomputedGrid::Fine;
   if (segments > std::extent_v<decltype(Fine::segments)>)
     return;
@@ -642,12 +754,20 @@ inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
   constexpr int SCALE = SIDE / 8;
   ScratchScope scope(scratch_arena_a);
   auto &fine = *scratch_arena_a.make<Fine>();
+  auto &legs = *scratch_arena_a.make<std::array<CellLeg, MAX_CELL_LEGS>>();
   const float dx = 1.0f / (SCALE * grid.grid_inv_dx);
   const float dy = 1.0f / (SCALE * grid.grid_inv_dy);
   // Gnomonic lift stretches distances by at most 1/h. The cap and
   // normal projections are orthogonal, so their norm is nonexpansive.
   const float radius = 0.5f * sqrtf(dx * dx + dy * dy) / h + 1e-5f;
   const float limit = sinf(shadow_angle);
+  const bool faired = weave.shape.faired_interior();
+  const float leg_span = faired ? limit : LEG_BLEND * limit;
+  const auto v0 = polygon.vertices[0], v1 = polygon.vertices[1];
+  const FacePoint2D edge{v0.x + v1.x, v0.y + v1.y};
+  const float edge_offset = edge.x * v0.x + edge.y * v0.y + 1.0e-3f;
+  // Allowance for points between the samples of a cell.
+  const float slack = 0.125f * radius;
   uint16_t count = 0;
   for (int y = 0; y < SIDE; ++y) {
     for (int x = 0; x < SIDE; ++x) {
@@ -661,47 +781,97 @@ inline HS_FLASH_MEMBER void refine_sector_grid(PrecomputedGrid &grid,
           math::gnomonic_lift(grid.grid_min_x + (x + 0.5f) * dx,
                               grid.grid_min_y + (y + 0.5f) * dy, h);
       // Bound the unbent arc distance over this cell, then allow for the
-      // maximum bow of each span. Only compare spans on the same leg so
-      // both material registers survive at a hairpin.
+      // maximum bow of each span. Compare spans on the same leg, and legs of
+      // the same strand up to their blend distance.
+      const auto group_of = [&](int i) HS_FLASH_INLINE {
+        return grid.coarse.segments[grid.coarse.refs[i]].group;
+      };
       const auto first = count;
-      // A leg is a contiguous subset of one strand.
-      float lower[MAX_STRAND_SEGMENTS];
+      float lower[Fine::END_LEG];
+      float strand_bound[MAX_STRANDS];
+      unsigned turning = 0;
+      int strand = -1;
+      float strand_upper = limit;
+      int previous = -1;
       for (int i = start; i < end;) {
         const int begin = i;
-        const auto group = grid.coarse.segments[grid.coarse.refs[i]].group;
-        float upper = limit;
-        do {
-          const auto ref = grid.coarse.refs[i];
+        const auto group = group_of(i);
+        const auto bound = [&](int j, float &low) HS_FLASH_INLINE {
+          const auto ref = grid.coarse.refs[j];
           const auto &arc = grid.coarse.segments[ref].arc;
           const float dn = math::dot(center, arc.normal);
           const float cap = math::spherical_arc_cap_sin_sq(center, arc.caps);
           const float distance = sqrtf(dn * dn + cap);
           const float margin = radius + padding[ref];
-          lower[i - begin] = distance - margin;
-          upper = fminf(upper, distance + margin);
+          low = distance - margin;
+          return distance + margin;
+        };
+        if ((group & (SectorSegHot::LEG - 1)) != strand) {
+          strand = group & (SectorSegHot::LEG - 1);
+          strand_upper = limit;
+          float low;
+          for (int j = i;
+               j < end && (group_of(j) & (SectorSegHot::LEG - 1)) == strand;
+               ++j)
+            strand_upper = fminf(strand_upper, bound(j, low));
+          strand_bound[strand] = strand_upper;
+        }
+        float upper = fminf(limit, strand_upper + leg_span);
+        do {
+          upper = fminf(upper, bound(i, lower[grid.coarse.refs[i]]));
           ++i;
-        } while (i < end &&
-                 grid.coarse.segments[grid.coarse.refs[i]].group == group);
+        } while (i < end && group_of(i) == group);
         const auto leg = count;
         for (int j = begin; j < i; ++j) {
-          if (lower[j - begin] > upper)
+          if (lower[grid.coarse.refs[j]] > upper)
             continue;
           if (count == std::size(fine.refs))
             return;
           fine.refs[count++] = grid.coarse.refs[j];
         }
         if (count != leg) {
-          if (leg != first) {
-            const auto prev = fine.refs[leg - 1] & (Fine::END_LEG - 1);
-            if ((group ^ grid.coarse.segments[prev].group) &
-                (SectorSegHot::LEG - 1))
-              fine.refs[leg - 1] |= Fine::END_STRAND;
-          }
           fine.refs[count - 1] |= Fine::END_LEG;
+          if (previous == strand) {
+            turning |= 1u << strand;
+            fine.refs[leg] |= Fine::BLEND;
+          }
+          previous = strand;
         }
       }
-      if (count != first)
-        fine.refs[count - 1] |= Fine::END_LEG | Fine::END_STRAND;
+      if (!turning)
+        continue;
+      const float x0 = grid.grid_min_x + x * dx, y0 = grid.grid_min_y + y * dy;
+      // Queries fold into the triangle between the origin and edge zero.
+      const auto beyond = [&](FacePoint2D n, float offset) HS_FLASH_INLINE {
+        return n.x * (n.x > 0.0f ? x0 : x0 + dx) +
+                   n.y * (n.y > 0.0f ? y0 : y0 + dy) >
+               offset;
+      };
+      if (faired || beyond({-v1.y, v1.x}, 1.0e-3f) || beyond(edge, edge_offset))
+        continue;
+      const unsigned blended = blended_strands(
+          weave, grid.coarse.segments, fine.refs + first, fine.refs + count,
+          turning, {x0, y0}, {x0 + dx, y0 + dy}, h, grid.t_step, limit, outer,
+          slack, legs.data());
+      const auto stop = count;
+      count = first;
+      for (int i = first; i < stop; ++i) {
+        const auto ref = fine.refs[i];
+        const auto seg = ref & (Fine::END_LEG - 1);
+        const int id =
+            grid.coarse.segments[seg].group & (SectorSegHot::LEG - 1);
+        if (blended & (1u << id)) {
+          fine.refs[count++] = ref;
+        } else if (lower[seg] <= strand_bound[id]) {
+          if (count != first) {
+            const auto prior = fine.refs[count - 1] & (Fine::END_LEG - 1);
+            if ((grid.coarse.segments[prior].group & (SectorSegHot::LEG - 1)) ==
+                id)
+              fine.refs[count - 1] &= Fine::END_LEG - 1;
+          }
+          fine.refs[count++] = static_cast<uint8_t>(seg | Fine::END_LEG);
+        }
+      }
     }
   }
   fine.offsets[SIDE * SIDE] = count;
@@ -730,11 +900,12 @@ inline HS_FLASH_INLINE math::SphericalArc join_arc(const RibbonPolyline &line,
  * @param weave Prepared 3D face weave holding relaxed canonical centerlines.
  * @param polygon Canonical face polygon geometry.
  * @param shadow_angle Angular search radius in radians.
+ * @param outer Largest stroke radius.
  */
 inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
                                               const FaceWeave &weave,
                                               const PolygonGeometry &polygon,
-                                              float shadow_angle) {
+                                              float shadow_angle, float outer) {
   grid.grid_valid = false;
   ::new (&grid.coarse) PrecomputedGrid::Coarse;
   grid.side = 8;
@@ -816,10 +987,9 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
         const auto p = rotate_edge(canonical[b].points[k], rot);
         su[k] = math::gnomonic_lift(p.x, p.y, h_over_edge);
       }
-      const auto folds = weave.folds(b);
       int group = s * bands + b;
       for (int k = 0; k < nseg; ++k) {
-        if (folds & (1u << k))
+        if (weave.legs[b] & (1u << k))
           group += SectorSegHot::LEG;
         const math::SphericalArc arc =
             math::make_spherical_arc(su[k], su[k + 1]);
@@ -878,7 +1048,8 @@ inline HS_FLASH_MEMBER void build_sector_grid(PrecomputedGrid &grid,
       grid.coarse.refs[write_pos[cell]++] = static_cast<uint8_t>(i);
     }
   }
-  refine_sector_grid(grid, seg_total, h_over_edge, shadow_angle, padding);
+  refine_sector_grid(grid, seg_total, h_over_edge, shadow_angle, padding, weave,
+                     polygon, outer);
   if (grid.side == PrecomputedGrid::Fine::SIDE) {
     const float inv = 1.0f / sqrtf(h_over_edge * h_over_edge +
                                    polygon.inradius * polygon.inradius);
@@ -930,6 +1101,7 @@ template <size_t Endpoints> struct SectorGridSlots {
     RibbonShape shape{};       ///< Strand geometry.
     float relax_radius = 0.0f; ///< Physical warp half-width.
     float shadow_limit = 0.0f; ///< Padded strand query distance.
+    float outer = 0.0f;        ///< Largest stroke radius.
     bool valid = false;        ///< Whether this slot is populated.
     bool cell_glow = false;    ///< Cache canonical arcs for cell distances.
     constexpr bool operator==(const Key &) const = default;
@@ -949,17 +1121,18 @@ template <size_t Endpoints> struct SectorGridSlots {
    * @param polygon Regular polygon for the shape's side count.
    * @param shadow_limit Maximum relevant spherical sine distance.
    * @param shadow_angle Maximum spherical distance in radians.
+   * @param outer Largest stroke radius.
    * @param keep Grids reserved by another prepared recipe.
    * @param acquired Grids acquired for the recipe under construction.
    * @param cell_glow Cache canonical arcs for full-distance scans.
    * @return Cached grid or nullptr if all slots are reserved. */
   HS_FLASH_MEMBER const PrecomputedGrid *
   get(const FaceWeave &weave, const PolygonGeometry &polygon,
-      float shadow_limit, float shadow_angle,
+      float shadow_limit, float shadow_angle, float outer,
       std::span<const PrecomputedGrid *const> keep,
       std::span<const PrecomputedGrid *const> acquired, bool cell_glow) {
-    const Key key{weave.shape, weave.relax_radius, shadow_limit, true,
-                  cell_glow};
+    const Key key{weave.shape, weave.relax_radius, shadow_limit, outer,
+                  true,        cell_glow};
     size_t victim = SLOTS;
     for (size_t i = 0; i < SLOTS; ++i) {
       if (slots[i].key == key) {
@@ -988,7 +1161,7 @@ template <size_t Endpoints> struct SectorGridSlots {
           grid.glow.arcs[b][i] = join_arc(line, i, weave.shape.depth);
       }
     } else {
-      build_sector_grid(dst.grid, weave, polygon, shadow_angle);
+      build_sector_grid(dst.grid, weave, polygon, shadow_angle, outer);
     }
     return &dst.grid;
   }
@@ -1607,10 +1780,10 @@ struct SphereKnotwork {
         for (uint8_t w = 0; w < next; ++w) {
           const int side_k = weaves[w]->shape.sides - MIN_POLYGON_SIDES;
           const auto &polygon = (*table->polygons)[side_k];
-          grids[w] =
-              grid_cache->get(*weaves[w], polygon, shadow_limit, shadow_angle,
-                              keep_grids, GridPointers{grids}.first(w),
-                              output == KnotworkOutput::CELL_GLOW);
+          grids[w] = grid_cache->get(*weaves[w], polygon, shadow_limit,
+                                     shadow_angle, max_outer, keep_grids,
+                                     GridPointers{grids}.first(w),
+                                     output == KnotworkOutput::CELL_GLOW);
           const auto *g = grids[w];
           reach_limit =
               fmaxf(reach_limit, g && g->side == PrecomputedGrid::Fine::SIDE
@@ -2020,45 +2193,104 @@ struct SphereKnotwork {
     return slot;
   }
 
+  /** @brief Excess distance at which another leg stops contributing.
+   * @details The blend ends before the search radius drops the farther leg.
+   * @param distance Distance of the nearest leg.
+   * @param limit Maximum distance of any leg.
+   * @return Blend width. */
+  HS_HOT_INLINE static float leg_span(float distance, float limit) {
+    return fminf(knotwork_detail::LEG_BLEND * limit, limit - distance);
+  }
+
+  /** @brief Folds another leg into its strand's nearest hit.
+   * @details Heights blend as the legs approach the same distance, so the
+   * weave order is continuous where the nearest leg changes.
+   * @param hit Nearest hit on the strand, updated in place.
+   * @param leg Hit on another leg.
+   * @param limit Maximum distance of either hit.
+   * @return Whether @p leg became the nearest hit. */
+  HS_HOT_INLINE static bool merge_leg(NearStrand &hit, const NearStrand &leg,
+                                      float limit) {
+    const bool nearer = leg.dist < hit.dist;
+    const float excess = fabsf(leg.dist - hit.dist);
+    float far_z = leg.z;
+    if (nearer) {
+      far_z = hit.z;
+      hit = leg;
+    }
+    const float span = leg_span(hit.dist, limit);
+    const float overlap = span - excess;
+    if (overlap > 0.0f) {
+      const float near_weight = span * span;
+      const float far_weight = overlap * overlap;
+      hit.z = (near_weight * hit.z + far_weight * far_z) /
+              (near_weight + far_weight);
+    }
+    return nearer;
+  }
+
   /** @brief Finds the nearest arc per strand or material leg in one grid cell.
+   * @tparam FINE Whether the grid is subdivided.
    * @param grid Sector grid with references grouped by strand.
    * @param cell Selected cell.
    * @param u_eval Sector-local query.
    * @param weave Prepared ribbon shapes.
    * @param sector Rotation back to the source sector.
    * @param near Output candidates.
-   * @param shadow_limit_sq Maximum squared distance.
-   * @param metrics Whether a fold separates material coordinates.
+   * @param shadow_limit Maximum distance.
+   * @param metrics Whether folds separate material coordinates.
    * @param need_height Whether a lone hit needs a profile or elevation.
    * @return Number of nearby strands. */
-  HS_HOT_ITCM_MEMBER static int
-  sample_grid(const knotwork_detail::PrecomputedGrid &grid, int cell,
-              const math::Vector &u_eval,
-              const knotwork_detail::FaceWeave &weave, int sector,
-              NearStrand *near, float shadow_limit_sq, bool metrics,
-              bool need_height) {
+  template <bool FINE>
+  HS_HOT_INLINE static int
+  scan_cell(const knotwork_detail::PrecomputedGrid &grid, int cell,
+            const math::Vector &u_eval, const knotwork_detail::FaceWeave &weave,
+            int sector, NearStrand *near, float shadow_limit, bool metrics,
+            bool need_height) {
     using namespace knotwork_detail;
     using Fine = PrecomputedGrid::Fine;
-    const bool fine = grid.side == Fine::SIDE;
-    const auto *offsets = fine ? grid.fine.offsets : grid.coarse.offsets;
-    const auto *refs = fine ? grid.fine.refs : grid.coarse.refs;
-    const auto *segments = fine ? grid.fine.segments : grid.coarse.segments;
-    const auto *it = refs + offsets[cell];
-    const auto *end = refs + offsets[cell + 1];
+    const auto &lists = [&]() -> const auto & {
+      if constexpr (FINE)
+        return grid.fine;
+      else
+        return grid.coarse;
+    }();
+    const auto *segments = lists.segments;
+    const auto *it = lists.refs + lists.offsets[cell];
+    const auto *end = lists.refs + lists.offsets[cell + 1];
     const int sides = weave.shape.sides;
     const int bands = weave.shape.bands;
+    const float limit_sq = shadow_limit * shadow_limit;
+    const bool separate = metrics && weave.shape.faired_interior();
     int near_count = 0;
-    // Fine grids have at most 64 arcs, leaving two bits for group ends.
-    const uint8_t stop = metrics ? Fine::END_LEG : Fine::END_STRAND;
-    const unsigned mask = metrics ? 0xffu : SectorSegHot::LEG - 1;
+    unsigned held = SectorSegHot::LEG; // Strand of the last hit.
     while (it != end) {
-      const unsigned group = fine ? 0 : segments[*it].group & mask;
+      unsigned group;
+      bool fused;
+      if constexpr (FINE) {
+        fused = (*it & Fine::BLEND) && held != SectorSegHot::LEG && !separate;
+      } else {
+        group = segments[*it].group;
+        fused = (group & (SectorSegHot::LEG - 1)) == held && !separate;
+      }
       uint8_t best_ref = NO_GRID;
-      float best_d2 = shadow_limit_sq;
+      float best_d2 = limit_sq;
+      if (__builtin_expect(fused, 0)) {
+        const float dist = near[near_count - 1].dist;
+        const float reach = dist + leg_span(dist, shadow_limit);
+        best_d2 = reach * reach;
+      } else if constexpr (FINE) {
+        held = SectorSegHot::LEG;
+      }
       float best_ta = 0.0f, best_tb = 0.0f;
+      bool last;
       do {
         const uint8_t packed = *it++;
-        const uint8_t ref = fine ? packed & (Fine::END_LEG - 1) : packed;
+        const uint8_t ref = FINE ? packed & (Fine::END_LEG - 1) : packed;
+        if constexpr (FINE)
+          last = (packed & Fine::END_LEG) != 0;
+        else
+          last = it == end || segments[*it].group != group;
         const auto &seg = segments[ref];
         const float dn = math::dot(u_eval, seg.arc.normal);
         const float ta = math::dot(u_eval, seg.arc.caps.start);
@@ -2071,10 +2303,7 @@ struct SphereKnotwork {
           best_d2 = d2;
           best_ref = ref;
         }
-        if (fine ? (packed & stop) != 0
-                 : it == end || (segments[*it].group & mask) != group)
-          break;
-      } while (true);
+      } while (!last);
       if (best_ref == NO_GRID)
         continue;
       const auto &seg = segments[best_ref];
@@ -2089,12 +2318,44 @@ struct SphereKnotwork {
       int s_orig = static_cast<int>(seg.s_local) + sector;
       if (s_orig >= sides)
         s_orig -= sides;
-      push_near(near, near_count,
-                {sqrtf(best_d2), t, z,
-                 static_cast<int8_t>(s_orig * bands + seg.band),
-                 static_cast<uint8_t>(s_orig), seg.band, best_ref});
+      const NearStrand hit{sqrtf(best_d2),
+                           t,
+                           z,
+                           static_cast<int8_t>(s_orig * bands + seg.band),
+                           static_cast<uint8_t>(s_orig),
+                           seg.band,
+                           best_ref};
+      if (__builtin_expect(fused, 0)) {
+        merge_leg(near[near_count - 1], hit, shadow_limit);
+        continue;
+      }
+      const int slot = push_near(near, near_count, hit);
+      held = slot == near_count - 1 ? seg.group & (SectorSegHot::LEG - 1)
+                                    : SectorSegHot::LEG;
     }
     return near_count;
+  }
+
+  /** @copydoc scan_cell */
+  HS_HOT_ITCM_MEMBER static int
+  sample_grid(const knotwork_detail::PrecomputedGrid &grid, int cell,
+              const math::Vector &u_eval,
+              const knotwork_detail::FaceWeave &weave, int sector,
+              NearStrand *near, float shadow_limit, bool metrics,
+              bool need_height) {
+    return scan_cell<true>(grid, cell, u_eval, weave, sector, near,
+                           shadow_limit, metrics, need_height);
+  }
+
+  /** @copydoc scan_cell */
+  HS_SIZE_FLASH_MEMBER static int
+  sample_coarse_grid(const knotwork_detail::PrecomputedGrid &grid, int cell,
+                     const math::Vector &u_eval,
+                     const knotwork_detail::FaceWeave &weave, int sector,
+                     NearStrand *near, float shadow_limit, bool metrics,
+                     bool need_height) {
+    return scan_cell<false>(grid, cell, u_eval, weave, sector, near,
+                            shadow_limit, metrics, need_height);
   }
 
   /** @brief Full-scan fallback evaluating all face polylines on the unit sphere.
@@ -2123,6 +2384,7 @@ struct SphereKnotwork {
     const int sides = weave.shape.sides;
     const int bands = weave.shape.bands;
     const float shadow_limit = prepared.shadow_limit;
+    const bool separate = metrics && weave.shape.faired_interior();
     const float r_poly = polygon.vertices[0].x;
     const float theta_max = atan2f(r_poly, h_over_edge);
     const float total_angle =
@@ -2137,7 +2399,8 @@ struct SphereKnotwork {
         const auto &line = weave.canonical[b];
         if (!cell_glow && line.outside(local, cull_margin_2d))
           continue;
-        unsigned stops = (1u << line.segments) | (metrics ? weave.folds(b) : 0);
+        unsigned stops = (1u << line.segments) | weave.legs[b];
+        int previous = -1;
         int first = 0;
         while (stops) {
           const int end = std::countr_zero(stops);
@@ -2153,13 +2416,23 @@ struct SphereKnotwork {
             min_strand_dist = seg.dist;
           if (seg.dist >= shadow_limit)
             continue;
-          const int slot = push_near(near, near_count,
-                                     {seg.dist, seg.t, weave.sample_z(b, seg.t),
-                                      static_cast<int8_t>(s * bands + b),
-                                      static_cast<uint8_t>(s),
-                                      static_cast<uint8_t>(b), NO_GRID});
-          if (metrics && slot >= 0)
-            attributes[slot] = metrics->ribbon(prepared, face_idx, s, b, hit);
+          const NearStrand leg{seg.dist,
+                               seg.t,
+                               weave.sample_z(b, seg.t),
+                               static_cast<int8_t>(s * bands + b),
+                               static_cast<uint8_t>(s),
+                               static_cast<uint8_t>(b),
+                               NO_GRID};
+          if (separate || previous < 0) {
+            previous = push_near(near, near_count, leg);
+            if (previous < 0)
+              continue;
+          } else if (!merge_leg(near[previous], leg, shadow_limit)) {
+            continue;
+          }
+          if (metrics)
+            attributes[previous] =
+                metrics->ribbon(prepared, face_idx, s, b, hit);
         }
       }
     }
@@ -2528,7 +2801,6 @@ private:
     const float inner = prepared.inner;
     const float outer = prepared.outer;
     const float inv_span = prepared.inv_span;
-    const float shadow_limit_sq = prepared.shadow_limit_sq;
     const bool cell_glow = prepared.output == KnotworkOutput::CELL_GLOW;
     const Metrics *const metrics = cell_glow ? nullptr : fragments;
 
@@ -2563,10 +2835,14 @@ private:
       const int cell = cy * grid->side + cx;
       const bool fine = grid->side == PrecomputedGrid::Fine::SIDE;
       segments = fine ? grid->fine.segments : grid->coarse.segments;
-      near_count = sample_grid(*grid, cell, u_eval, weave, sector, near,
-                               shadow_limit_sq, metrics != nullptr,
-                               check_neighbor || ornaments ||
-                                   prepared.profile != KnotworkProfile::SOLID);
+      const bool need_height = check_neighbor || ornaments ||
+                               prepared.profile != KnotworkProfile::SOLID;
+      near_count = fine ? sample_grid(*grid, cell, u_eval, weave, sector, near,
+                                      prepared.shadow_limit, metrics != nullptr,
+                                      need_height)
+                        : sample_coarse_grid(*grid, cell, u_eval, weave, sector,
+                                             near, prepared.shadow_limit,
+                                             metrics != nullptr, need_height);
     } else {
       sample_full_scan(q, u_x, u_y, u_z, h_over_edge, polygon, weave, prepared,
                        cell_glow, near, near_count, min_strand_dist, face_idx,
@@ -2982,8 +3258,9 @@ private:
                   z_blend};
         }
 
-        // Three or more overlapping lit strands: pack up to 3 distinct layers
-        // front-to-back with deferred pairwise crossing transmission.
+        // Three or more overlapping lit strands: pack the 3 most visible
+        // distinct layers front-to-back with deferred pairwise crossing
+        // transmission.
         if constexpr (!std::is_same_v<Visible, std::nullptr_t>) {
           if (order_len > 3) {
             int count = 0;
@@ -3007,10 +3284,40 @@ private:
           }
           return t;
         };
+        // The faintest strands give way when the layers overflow.
+        constexpr int RANKS = 4;
+        float shade[RANKS][RANKS]; // Transmission of the highest pairs.
+        float visible_alpha[MAX_NEAR];
+        if (order_len > 3) {
+          float through = 1.0f;
+          uint16_t above = 0u;
+          for (int pos = 0; pos < order_len; ++pos) {
+            const int i = order_idx[pos];
+            float t = 1.0f;
+            if (pos < RANKS) {
+              for (int k = 0; k < pos; ++k) {
+                const int upper = order_idx[k];
+                shade[pos][k] = near[upper].z > near[i].z
+                                    ? pair_transmission(i, upper)
+                                    : 1.0f;
+                t *= shade[pos][k];
+              }
+            } else {
+              t = layer_trans(i, above);
+            }
+            const float a = raw_alpha[i] * t;
+            visible_alpha[i] = a * through;
+            through *= 1.0f - a;
+            above = static_cast<uint16_t>(above | (1u << i));
+          }
+        }
         int rep[3]{};
         float val[3]{};
         float cov[3]{};
+        float weight[3]{};
         uint16_t mask[3]{};
+        uint8_t rank[3]{};
+        uint16_t dropped = 0u;
         int n = 0;
         for (int pos = 0; pos < order_len; ++pos) {
           const int i = order_idx[pos];
@@ -3027,33 +3334,58 @@ private:
             const float transmitted = a * layer_trans(i, mask[match]);
             cov[match] += transmitted * (1.0f - cov[match]);
             mask[match] = static_cast<uint16_t>(mask[match] | (1u << i));
-          } else if (n < 3) {
+            if (order_len > 3)
+              weight[match] += visible_alpha[i];
+          } else {
+            if (n == 3) {
+              int faint = 0;
+              for (int k = 1; k < 3; ++k)
+                if (weight[k] < weight[faint])
+                  faint = k;
+              if (visible_alpha[i] <= weight[faint]) {
+                dropped = static_cast<uint16_t>(dropped | (1u << i));
+                continue;
+              }
+              dropped = static_cast<uint16_t>(dropped | mask[faint]);
+              --n;
+              for (int k = faint; k < n; ++k) {
+                rep[k] = rep[k + 1];
+                val[k] = val[k + 1];
+                cov[k] = cov[k + 1];
+                mask[k] = mask[k + 1];
+                rank[k] = rank[k + 1];
+                weight[k] = weight[k + 1];
+              }
+            }
             rep[n] = i;
             val[n] = v;
             cov[n] = a;
             mask[n] = static_cast<uint16_t>(1u << i);
+            rank[n] = static_cast<uint8_t>(pos);
+            weight[n] = order_len > 3 ? visible_alpha[i] : 0.0f;
             ++n;
           }
         }
+        if (dropped != 0u)
+          for (int k = 0; k < n; ++k)
+            cov[k] *= layer_trans(rep[k], dropped);
+        const auto kept_trans = [&](int lower, int upper) HS_FLASH_INLINE {
+          return order_len > 3 && rank[lower] < RANKS &&
+                         (mask[upper] & (mask[upper] - 1u)) == 0u
+                     ? shade[rank[lower]][rank[upper]]
+                     : layer_trans(rep[lower], mask[upper]);
+        };
         if (n == 1)
           return {val[0], cov[0]};
-        const float t01 = layer_trans(rep[1], mask[0]);
+        const float t01 = kept_trans(1, 0);
         if (n == 2) {
           const float dz = fabsf(near[rep[0]].z - near[rep[1]].z);
           return ribbon::compose(val[0], cov[0], val[1], cov[1], dz, t01);
         }
         const float z_blend = math::smooth_ramp(
             0.0f, 0.25f, fmaxf(0.0f, near[rep[0]].z - near[rep[1]].z));
-        return {val[0],
-                cov[0],
-                val[1],
-                cov[1],
-                t01,
-                val[2],
-                cov[2],
-                layer_trans(rep[2], mask[0]),
-                layer_trans(rep[2], mask[1]),
-                z_blend};
+        return {val[0], cov[0], val[1],           cov[1],           t01,
+                val[2], cov[2], kept_trans(2, 0), kept_trans(2, 1), z_blend};
       }
 
       // Cell-glow path: front-to-back max coverage across shadowed lit strands.

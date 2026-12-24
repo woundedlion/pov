@@ -3038,6 +3038,96 @@ inline void test_shader_chain_knotwork_mixed_face_seams() {
   }
 }
 
+/** @param layers Knotwork layers under an opaque palette.
+ * @return Total opacity after crossing shadows. */
+inline float knotwork_opacity(const Pattern::SphereKnotwork::Sample &layers) {
+  return 1.0f - (1.0f - layers.coverage) *
+                    (1.0f - layers.under_coverage * layers.under_transmission) *
+                    (1.0f - layers.under2_coverage * layers.under2_trans0 *
+                                layers.under2_trans1);
+}
+
+/**
+ * @brief Finds the largest discontinuity along a great-circle arc.
+ * @tparam Sample Callable returning a value for an arc position in radians.
+ * @param sample Value sampler.
+ * @param steps Samples per radian.
+ * @return Largest step left after bisecting to the coordinate resolution.
+ */
+template <typename Sample>
+inline float greatest_arc_jump(Sample &&sample, int steps) {
+  constexpr float MIN_JUMP = 0.05f;
+  constexpr float RESOLUTION = 2.0e-6f;
+  float greatest = 0.0f;
+  float previous = sample(0.0f);
+  for (int i = 1; i <= steps; ++i) {
+    float lo = static_cast<float>(i - 1) / steps;
+    float hi = static_cast<float>(i) / steps;
+    float below = previous, above = sample(hi);
+    previous = above;
+    while (hi - lo > RESOLUTION && fabsf(above - below) > MIN_JUMP) {
+      const float mid = 0.5f * (lo + hi);
+      const float value = sample(mid);
+      if (fabsf(value - below) > fabsf(above - value)) {
+        hi = mid;
+        above = value;
+      } else {
+        lo = mid;
+        below = value;
+      }
+    }
+    if (hi - lo <= RESOLUTION)
+      greatest = fmaxf(greatest, fabsf(above - below));
+  }
+  return greatest;
+}
+
+/** @brief Crossings inside a face change opacity continuously. */
+inline void test_shader_chain_knotwork_preset_interiors() {
+  using namespace Pattern;
+  using Effect = ::Knotwork<96, 20>;
+  using Model = In::Op::SampleSphericalKnotwork;
+  constexpr int ARCS = 32;
+  constexpr int STEPS = 800;
+  constexpr float GOLDEN_ANGLE = 2.3999632f;
+  auto state = std::make_unique<Model::State>();
+  for (size_t preset = 0; preset < Effect::PRESET_IDS.size(); ++preset) {
+    HS_CONTEXT("preset", preset);
+    const auto params = Effect::preset(preset).params.template get<"source">();
+    const auto grid = Model::prepare({}, params, *state);
+    const auto scan = SphereKnotwork::prepare(params);
+    float greatest = 0.0f;
+    float greatest_gap = 0.0f;
+    for (int arc = 0; arc < ARCS; ++arc) {
+      const float z = 1.0f - (2.0f * arc + 1.0f) / ARCS;
+      const float r = sqrtf(1.0f - z * z), phi = GOLDEN_ANGLE * arc;
+      const math::Vector start{r * cosf(phi), r * sinf(phi), z};
+      const math::Vector pole{cosf(1.7f * arc), sinf(1.7f * arc), 0.3f};
+      const auto tangent = math::cross(pole, start).normalized();
+      const auto ray = [&](float angle) {
+        return SphereDirection::admit(
+            (start * cosf(angle) + tangent * sinf(angle)).normalized());
+      };
+      greatest =
+          fmaxf(greatest, greatest_arc_jump(
+                              [&](float angle) {
+                                return knotwork_opacity(
+                                    SphereKnotwork::sample(ray(angle), grid));
+                              },
+                              STEPS));
+      for (int i = 0; i < 40; ++i) {
+        const auto at = ray(i * 0.025f);
+        greatest_gap =
+            fmaxf(greatest_gap,
+                  fabsf(knotwork_opacity(SphereKnotwork::sample(at, grid)) -
+                        knotwork_opacity(SphereKnotwork::sample(at, scan))));
+      }
+    }
+    HS_EXPECT_LT(greatest, 0.06f);
+    HS_EXPECT_LT(greatest_gap, 1.0e-3f);
+  }
+}
+
 /** @brief Authored ribbons retain coverage when moved to mixed-face solids. */
 inline void test_shader_chain_knotwork_preset_seams() {
   using namespace Pattern;
