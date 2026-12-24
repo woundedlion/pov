@@ -273,8 +273,7 @@ def require_annotated_export(result, sch):
     Descriptive refs such as U_MCU trigger KiCad's numeric-suffix warning.
     They remain valid project identities; duplicate refs/units do not.
     """
-    with open(sch, encoding="utf-8") as source:
-        root = sexp.parse_one(source.read())
+    root = sexp.load_one(sch)
     seen = set()
     for symbol in root:
         if not isinstance(symbol, list) or symbol[0] != "symbol":
@@ -304,8 +303,7 @@ def export_netlist(kcli, sch):
             sys.exit(f"kicad-cli not found: {kcli}; install KiCad, put kicad-cli on "
                      "PATH, or set KICAD_CLI to its full path")
         require_annotated_export(result, sch)
-        with open(net, encoding="utf-8") as fh:
-            return sexp.parse_one(fh.read())
+        return sexp.load_one(net)
     except subprocess.CalledProcessError as e:
         sys.stderr.write(e.stderr or "")
         sys.exit(f"netlist export failed: kicad-cli exited {e.returncode} on {sch}")

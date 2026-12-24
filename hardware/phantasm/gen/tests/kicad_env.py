@@ -61,7 +61,7 @@ def generate(out, unplaced=False, revision=board.B.REVISION):
 
 
 def read(path):
-    return sexp.parse_one(Path(path).read_text(encoding="utf-8"))
+    return sexp.load_one(path)
 
 
 def footprints_by_ref(root):

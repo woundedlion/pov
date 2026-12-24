@@ -133,8 +133,7 @@ def write_footprint_library(ctx, pretty, mod_path, mod_text, existing_mod_text):
             if not os.path.exists(destination):
                 shutil.copyfile(source, destination)
             continue
-        with open(source, encoding="utf-8") as f:
-            terminal = sexp.parse_one(f.read())
+        terminal = sexp.load_one(source)
         reserve_terminal_wire_access(terminal)
         trim_terminal_silkscreen(terminal, edge_distances[libid])
         atomic_write_text(destination, sexp.dumps(terminal) + "\n")
@@ -181,8 +180,7 @@ def main(unplaced=False, force=False, force_teensy_library=False,
         ctx, force_teensy_library)
     outpath = os.path.join(out, placement.outfile)
     project_path = os.path.splitext(outpath)[0] + ".kicad_pro"
-    with open(sch, encoding="utf-8") as f:
-        root_uuid = sexp.val(sexp.parse_one(f.read()), "uuid", [""])[0]
+    root_uuid = sexp.val(sexp.load_one(sch), "uuid", [""])[0]
     project_data = schematic_generator.project_text(project_path, root_uuid, unplaced=unplaced)
 
     os.makedirs(os.path.dirname(outpath), exist_ok=True)

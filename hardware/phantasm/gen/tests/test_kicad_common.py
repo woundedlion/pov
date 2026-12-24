@@ -190,6 +190,12 @@ class ExportNetlistTests(unittest.TestCase):
             kicad_common.require_annotated_export(
                 subprocess.CompletedProcess([], 0, stdout="", stderr=""), "board.sch")
 
+    def test_parse_failure_names_the_schematic(self):
+        with mock.patch("builtins.open", mock.mock_open(read_data="(kicad_sch")), \
+                self.assertRaisesRegex(ValueError, r"board\.sch: "):
+            kicad_common.require_annotated_export(
+                subprocess.CompletedProcess([], 0, stdout="", stderr=""), "board.sch")
+
     def test_implicit_unit_one_matches_explicit_spellings(self):
         for unit in ("1", "01"):
             schematic = ('(kicad_sch (symbol (property "Reference" "U1")) '
