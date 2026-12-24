@@ -566,7 +566,9 @@ template <int W, int H> inline void check_shader_melt_flow() {
             HS_EXPECT_TRUE(row >= -1e-4f && row <= H - 1 + 1e-4f);
             if (stream.contains(y - 1)) {
               const float stride = row - stream.source_row(y - 1);
-              HS_EXPECT_TRUE(stride > 0.0f && stride < 1.95f);
+              HS_EXPECT_GT(stride, 0.0f);
+              // |lag| <= spread * (H - 1); rim^2 slope <= 4 / (H - 1).
+              HS_EXPECT_LE(fabsf(stride - 1.0f), 4.0f * rows.spread + 1e-4f);
             }
           }
         }

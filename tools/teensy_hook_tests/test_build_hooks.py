@@ -486,7 +486,7 @@ class TestLinkerMap(unittest.TestCase):
 
 
 class TestHotLayoutLink(unittest.TestCase):
-    """teensy_hot_layout.py: a phantasm.ld link becomes probe, plan, link, gate."""
+    """teensy_hot_layout.py: a phantasm.ld link becomes probe, plan, link, stub order, gate."""
 
     HOOK = "pre:tools/teensy_hot_layout.py"
 
@@ -498,11 +498,13 @@ class TestHotLayoutLink(unittest.TestCase):
                 wired = self.HOOK in _option_lines(cfg, f"env:{name}", "extra_scripts")
                 self.assertEqual(wired, script == ["tools/phantasm.ld"])
 
-    def test_link_runs_probe_plan_final_link_and_gate(self):
-        _, env = _hot_layout_hook()
+    def test_link_runs_probe_plan_final_link_stub_order_and_gate(self):
+        hook, env = _hot_layout_hook()
         steps = env["LINKCOM"]
         self.assertEqual([step[0] == "action" for step in steps],
                          [True, False, True, False, True, True])
+        self.assertIs(steps[4][1], hook._order_stubs)
+        self.assertIs(steps[5][1], hook._gate)
         probe, final = steps[1], steps[3]
         for part in ("$HS_HOT_LAYOUT_PROBE_OUTPUT", "$HS_HOT_LAYOUT_PROBE_FLAGS"):
             self.assertIn(part, probe)
@@ -551,6 +553,33 @@ class TestHotLayoutLink(unittest.TestCase):
                     self.assertEqual(hook._plan([], [], env), 0)
                 plan.assert_called_once()
                 self.assertEqual(plan.call_args.kwargs.get("recipe_path"), str(path))
+
+    def _stub_order_hook(self, directory, **recipe):
+        path = Path(directory) / "recipe.json"
+        path.write_text(json.dumps({"stub_group_bytes": 1500000, **recipe}), encoding="utf-8")
+        with mock.patch.dict(os.environ, HS_HOT_LAYOUT_RECIPE=str(path)):
+            return _hot_layout_hook()
+
+    def test_call_stubs_follow_the_recipes_order(self):
+        order = [["00112233"], ["44556677"]]
+        with tempfile.TemporaryDirectory() as directory:
+            hook, env = self._stub_order_hook(directory, stub_order=order)
+            for error, status in ((None, 0), (hook.stub_order.StubOrderError("sentinel"), 2),
+                                  (hook.hot_layout.LayoutError("sentinel"), 2), (OSError("sentinel"), 2)):
+                with self.subTest(error=error), \
+                        mock.patch.object(hook, "_toolchain", return_value="tools"), \
+                        mock.patch.object(hook.stub_order, "apply", return_value=3, side_effect=error) as apply, \
+                        contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(hook._order_stubs(["firmware.elf"], [], env), status)
+                    apply.assert_called_once_with("tools", "firmware.elf", order)
+                    self.assertEqual("sentinel" in output.getvalue(), error is not None)
+
+    def test_recipe_without_a_stub_order_keeps_the_linkers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            hook, env = self._stub_order_hook(directory)
+            with mock.patch.object(hook.stub_order, "apply") as apply:
+                self.assertEqual(hook._order_stubs(["firmware.elf"], [], env), 0)
+            apply.assert_not_called()
 
     def test_force_probe_rebuilds_the_link(self):
         with mock.patch.dict(os.environ, HS_HOT_LAYOUT_FORCE_PROBE="1"), \

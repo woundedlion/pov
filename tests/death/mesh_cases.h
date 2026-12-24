@@ -461,84 +461,85 @@ inline void case_medial_aliases_input() {
   MeshOps::medial(mesh, mesh, mesh.vertices, target, temp);
 }
 
-/** @brief `needle` rejects one arena passed as both target and temp. */
-inline void case_needle_aliased_arenas() {
+/**
+ * @brief Applies an operator to an empty mesh with one shared arena.
+ * @param op Callable taking the mesh and the arena to pass as target and temp.
+ */
+template <typename Op> inline void aliased_arenas_reject(Op op) {
   static uint8_t buf[64];
   Arena arena(buf, sizeof(buf));
   PolyMesh mesh;
-  MeshOps::needle(mesh, arena, arena);
+  op(mesh, arena);
+}
+
+/** @brief `needle` rejects one arena passed as both target and temp. */
+inline void case_needle_aliased_arenas() {
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::needle(mesh, arena, arena);
+  });
 }
 
 /** @brief Death case: zip rejects one arena passed as both target and temp. */
 inline void case_zip_aliased_arenas() {
-  static uint8_t buf[64];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
-  MeshOps::zip(mesh, arena, arena);
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::zip(mesh, arena, arena);
+  });
 }
 
 /** @brief Death case: gyro rejects one arena passed as both target and temp. */
 inline void case_gyro_aliased_arenas() {
-  static uint8_t buf[64];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
-  MeshOps::gyro(mesh, arena, arena);
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::gyro(mesh, arena, arena);
+  });
 }
 
 /** @brief Death case: bevel rejects one arena passed as both target and temp. */
 inline void case_bevel_aliased_arenas() {
-  static uint8_t buf[64];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
-  MeshOps::bevel(mesh, arena, arena);
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::bevel(mesh, arena, arena);
+  });
 }
 
 /** @brief Death case: ambo rejects one arena passed as both target and temp. */
 inline void case_ambo_aliased_arenas() {
-  static uint8_t buf[64];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
-  MeshOps::ambo(mesh, arena, arena);
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::ambo(mesh, arena, arena);
+  });
 }
 
 /** @brief Death case: truncate rejects one arena passed as both target and temp. */
 inline void case_truncate_aliased_arenas() {
-  static uint8_t buf[64];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
-  MeshOps::truncate(mesh, arena, arena);
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::truncate(mesh, arena, arena);
+  });
 }
 
 /** @brief Death case: expand rejects one arena passed as both target and temp. */
 inline void case_expand_aliased_arenas() {
-  static uint8_t buf[64];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
-  MeshOps::expand(mesh, arena, arena);
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::expand(mesh, arena, arena);
+  });
 }
 
 /** @brief Death case: chamfer rejects one arena passed as both target and temp. */
 inline void case_chamfer_aliased_arenas() {
-  static uint8_t buf[64];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
-  MeshOps::chamfer(mesh, arena, arena);
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::chamfer(mesh, arena, arena);
+  });
 }
 
 /** @brief Death case: snub rejects one arena passed as both target and temp. */
 inline void case_snub_aliased_arenas() {
-  static uint8_t buf[64];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
-  MeshOps::snub(mesh, arena, arena);
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::snub(mesh, arena, arena);
+  });
 }
 
 /** @brief Death case: meta rejects one arena passed as both target and temp. */
 inline void case_meta_aliased_arenas() {
-  static uint8_t buf[64];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
-  MeshOps::meta(mesh, arena, arena);
+  aliased_arenas_reject([](const PolyMesh &mesh, Arena &arena) {
+    MeshOps::meta(mesh, arena, arena);
+  });
 }
 
 /**
@@ -792,8 +793,15 @@ inline void case_half_edge_face_index_out_of_range() {
   (void)half_edges.faces.size();
 }
 
-/** @brief Death case: MeshOps::compile rejects a face index past the vertices. */
-inline void case_mesh_compile_face_index_out_of_range() {
+/**
+ * @brief Compiles a one-face mesh whose connectivity must be rejected.
+ * @param num_verts Vertex count.
+ * @param count Side count of the face.
+ * @param indices Flat vertex index list.
+ * @param num_indices Number of entries in @p indices.
+ */
+inline void compile_rejects(size_t num_verts, uint8_t count,
+                            const uint16_t *indices, size_t num_indices) {
   static uint8_t src_buf[1024];
   static uint8_t dst_buf[1024];
   static uint8_t scratch_buf[1024];
@@ -802,10 +810,14 @@ inline void case_mesh_compile_face_index_out_of_range() {
   Arena scratch(scratch_buf, sizeof(scratch_buf));
   PolyMesh mesh;
   MeshState compiled;
-  constexpr uint8_t COUNTS[] = {3};
-  constexpr uint16_t INDICES[] = {0, 1, 3};
-  build_polymesh(mesh, src_arena, 3, COUNTS, 1, INDICES, 3);
+  build_polymesh(mesh, src_arena, num_verts, &count, 1, indices, num_indices);
   MeshOps::compile(mesh, compiled, dst_arena, scratch);
+}
+
+/** @brief Death case: MeshOps::compile rejects a face index past the vertices. */
+inline void case_mesh_compile_face_index_out_of_range() {
+  constexpr uint16_t INDICES[] = {0, 1, 3};
+  compile_rejects(3, 3, INDICES, 3);
 }
 
 /**
@@ -813,18 +825,7 @@ inline void case_mesh_compile_face_index_out_of_range() {
  * list.
  */
 inline void case_mesh_compile_face_counts_short() {
-  static uint8_t src_buf[1024];
-  static uint8_t dst_buf[1024];
-  static uint8_t scratch_buf[1024];
-  Arena src_arena(src_buf, sizeof(src_buf));
-  Arena dst_arena(dst_buf, sizeof(dst_buf));
-  Arena scratch(scratch_buf, sizeof(scratch_buf));
-  PolyMesh mesh;
-  MeshState compiled;
-  constexpr uint8_t COUNTS[] = {3};
-  build_polymesh(mesh, src_arena, 4, COUNTS, 1, MISMATCH_INDICES,
-                 opaque<size_t>(4));
-  MeshOps::compile(mesh, compiled, dst_arena, scratch);
+  compile_rejects(4, 3, MISMATCH_INDICES, opaque<size_t>(4));
 }
 
 /**
@@ -832,18 +833,7 @@ inline void case_mesh_compile_face_counts_short() {
  * list.
  */
 inline void case_mesh_compile_face_counts_long() {
-  static uint8_t src_buf[1024];
-  static uint8_t dst_buf[1024];
-  static uint8_t scratch_buf[1024];
-  Arena src_arena(src_buf, sizeof(src_buf));
-  Arena dst_arena(dst_buf, sizeof(dst_buf));
-  Arena scratch(scratch_buf, sizeof(scratch_buf));
-  PolyMesh mesh;
-  MeshState compiled;
-  constexpr uint8_t COUNTS[] = {4};
-  build_polymesh(mesh, src_arena, 4, COUNTS, 1, MISMATCH_INDICES,
-                 opaque<size_t>(3));
-  MeshOps::compile(mesh, compiled, dst_arena, scratch);
+  compile_rejects(4, 4, MISMATCH_INDICES, opaque<size_t>(3));
 }
 
 /**

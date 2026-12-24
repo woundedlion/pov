@@ -725,6 +725,7 @@ inline void test_shader_chain_palette_gap_restore() {
   auto &lift = WB::modulation_params(effect, "lift").modulation;
   lift.enabled = true;
   lift.source = Pattern::SourceKind::DIRECTIONAL_SINE;
+  lift.sine.frequency = 0.25f; // unit source at the Y axis
   lift.evaluation = Pattern::Evaluation::DIRECT;
   lift.mechanic = {ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT, 1.0f};
   const auto mod_ctx = WB::frame_context(effect);
@@ -733,9 +734,11 @@ inline void test_shader_chain_palette_gap_restore() {
   const auto base_gap = run_entry<PB::ColorSample>(
       WB::program(effect), mod_ctx, mod_index,
       PB::LayeredFieldSample(0.75f, 1.0f, math::Y_AXIS, 0.0f));
-  const auto lifted_gap = PB::finish_color_sample(run_entry<PB::ColorSample>(
-      WB::program(effect), mod_ctx, mod_index + 1, base_gap));
-  HS_EXPECT_EQ(lifted_gap.alpha, 0.0f);
+  HS_EXPECT_EQ(base_gap.color.alpha, 0.0f);
+  const auto lifted_gap = run_entry<PB::ColorSample>(
+      WB::program(effect), mod_ctx, mod_index + 1, base_gap);
+  HS_EXPECT_GT(lifted_gap.pending_lift, 0.0f);
+  HS_EXPECT_EQ(PB::finish_color_sample(lifted_gap).alpha, 0.0f);
 }
 
 } // namespace hs_test::shader_chain_tests

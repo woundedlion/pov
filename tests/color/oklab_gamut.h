@@ -508,7 +508,6 @@ inline void expect_clip_lands_on_first_exit(const char *path) {
     worst_oversat = fold_worst(worst_oversat, got - ref);
     residues += got - ref > OVERSAT_BOUND;
     ++samples;
-    return got - ref;
   };
 
   for (int il = 0; il <= 32; ++il) {

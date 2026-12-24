@@ -428,9 +428,8 @@ inline void test_shader_chain_discrete_change_blends_columns() {
       return;
     const auto render = [&] {
       program.prepare(ctx);
-      std::array<Color4, std::tuple_size_v<decltype(views)>> colors;
-      for (size_t index = 0; index < views.size(); ++index)
-        colors[index] = program.evaluate(views[index], ctx);
+      SweepColors colors;
+      snapshot_render(program, ctx, colors);
       return colors;
     };
     const auto previous = render();
@@ -504,9 +503,8 @@ inline void test_shader_chain_held_field_keeps_one_evaluation() {
   program.prepare(ctx);
   HS_EXPECT_TRUE(program.history_continuous());
   const auto views = sweep_views();
-  std::array<Color4, std::tuple_size_v<decltype(views)>> current;
-  for (size_t index = 0; index < views.size(); ++index)
-    current[index] = program.evaluate(views[index], ctx);
+  SweepColors current;
+  snapshot_render(program, ctx, current);
   program.prepare_column(ctx, ctx, .5f);
   for (size_t index = 0; index < views.size(); ++index) {
     planar_runs = 0;

@@ -384,36 +384,9 @@ inline void check_determinism_for_index(size_t index) {
   check_bitwise_equal_meshes(m1, m2);
 }
 
-/**
- * @brief Verifies determinism on a hardcoded solid (the cube).
- */
-inline void test_determinism_hardcoded_platonic() {
-  const auto *entry = Solids::find_entry("cube");
-  HS_EXPECT_TRUE(entry != nullptr);
-  if (!entry)
-    return;
-  check_determinism_for_index(
-      static_cast<size_t>(entry - Solids::simple_registry));
-}
-
-/**
- * @brief Verifies determinism through a Conway op pipeline (cube -> ambo).
- */
-inline void test_determinism_archimedean_with_conway_ops() {
-  const auto *entry = Solids::find_entry("cuboctahedron");
-  HS_EXPECT_TRUE(entry != nullptr);
-  if (!entry)
-    return;
-  check_determinism_for_index(
-      static_cast<size_t>(entry - Solids::simple_registry));
-}
-
-/**
- * @brief Verifies determinism across the whole Islamic-pattern family.
- */
-inline void test_determinism_complex_islamic() {
-  const size_t base = islamic_base();
-  for (size_t i = base; i < Solids::NUM_ENTRIES; ++i) {
+/** @brief Verifies determinism across every registry entry. */
+inline void test_determinism_registry() {
+  for (int i = 0; i < Solids::NUM_ENTRIES; ++i) {
     HS_CONTEXT(Solids::get_entry(i).name);
     check_determinism_for_index(i);
   }
@@ -643,9 +616,7 @@ inline int run_solids_tests() {
   HS_RUN(test_get_by_name_known_returns_that_solid);
   HS_RUN(test_registry_names_unique_and_roundtrip);
 
-  HS_RUN(test_determinism_hardcoded_platonic);
-  HS_RUN(test_determinism_archimedean_with_conway_ops);
-  HS_RUN(test_determinism_complex_islamic);
+  HS_RUN(test_determinism_registry);
 
   HS_RUN(test_recipe_lowered_replay_matches_authored);
   HS_RUN(test_shipping_recipe_lowering_is_identity);

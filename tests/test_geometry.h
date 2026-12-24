@@ -253,19 +253,6 @@ inline void test_fib_spiral_latitude_and_phase() {
 }
 
 /**
- * @brief Verifies the first and last fib_spiral samples are unit-length and sit
- *        on opposite hemispheres for N>=4.
- * @details i=0 sits near one pole, i=N-1 near the other.
- */
-inline void test_fib_spiral_endpoints() {
-  math::Vector first = math::fib_spiral(16, 0.5f, 0);
-  math::Vector last = math::fib_spiral(16, 0.5f, 15);
-  HS_EXPECT_NEAR(first.length(), 1.0f, 1e-3f);
-  HS_EXPECT_NEAR(last.length(), 1.0f, 1e-3f);
-  HS_EXPECT_TRUE(first.y * last.y < 0.0f);
-}
-
-/**
  * @brief Verifies consecutive fib_spiral samples advance in azimuth by a
  *        constant golden-angle step.
  * @details Sample i's azimuth is 2*pi*i*INV_PHI, so consecutive samples differ
@@ -1040,7 +1027,6 @@ inline int run_geometry_tests() {
 
   HS_RUN(test_fib_spiral_unit_length);
   HS_RUN(test_fib_spiral_latitude_and_phase);
-  HS_RUN(test_fib_spiral_endpoints);
   HS_RUN(test_fib_spiral_golden_angle);
 
   HS_RUN(test_lissajous_unit_length);

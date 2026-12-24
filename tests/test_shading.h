@@ -349,6 +349,24 @@ inline void test_shade_mesh_topology_direct() {
   HS_EXPECT_EQ(out.color.b, 3);
 }
 
+/** @brief Two distinct baked ramps for face shader motion checks. */
+struct FacePaletteTestFixture {
+  alignas(std::max_align_t)
+      uint8_t buffer[2 * BakedPalette::required_arena_bytes()];
+  Arena arena{buffer, sizeof(buffer)};
+  BakedPaletteStorage own;
+  BakedPaletteStorage other;
+
+  FacePaletteTestFixture() {
+    Gradient own_source(
+        {{0.0f, CPixel(0, 0, 0)}, {1.0f, CPixel(255, 255, 255)}});
+    Gradient other_source(
+        {{0.0f, CPixel(255, 0, 0)}, {1.0f, CPixel(0, 0, 255)}});
+    own.bake(arena, own_source);
+    other.bake(arena, other_source);
+  }
+};
+
 /**
  * @brief Verifies FacePaletteShader's rendering defaults and edge-depth lookup.
  * @details A gradient palette makes the lookup visible: `scale` multiplies the
@@ -356,21 +374,16 @@ inline void test_shade_mesh_topology_direct() {
  *          outward (positive v1) fragment clamps to t=0.
  */
 inline void test_face_palette_shader_defaults() {
-  Gradient source({{0.0f, CPixel(0, 0, 0)}, {1.0f, CPixel(255, 255, 255)}});
-  alignas(std::max_align_t) static uint8_t
-      buffer[BakedPalette::required_arena_bytes()];
-  Arena arena(buffer, sizeof(buffer));
-  BakedPaletteStorage palette;
-  palette.bake(arena, source);
+  FacePaletteTestFixture fixture;
 
-  const Pixel dark = palette.get_color_unit(0.0f);
-  const Pixel mid = palette.get_color_unit(0.5f);
-  const Pixel light = palette.get_color_unit(1.0f);
+  const Pixel dark = fixture.own.get_color_unit(0.0f);
+  const Pixel mid = fixture.own.get_color_unit(0.5f);
+  const Pixel light = fixture.own.get_color_unit(1.0f);
   HS_EXPECT_LT(dark.r, mid.r);
   HS_EXPECT_LT(mid.r, light.r);
 
   FacePaletteShader shader;
-  shader.set_palette(&palette.view());
+  shader.set_palette(&fixture.own.view());
   Fragment fragment;
   fragment.v1 = -0.5f;
   shader(math::Vector(), fragment);
@@ -396,24 +409,6 @@ inline void test_face_palette_shader_defaults() {
   shader(math::Vector(), fragment);
   HS_EXPECT_EQ(fragment.color.color.r, dark.r);
 }
-
-/** @brief Two distinct baked ramps for face shader motion checks. */
-struct FacePaletteTestFixture {
-  alignas(std::max_align_t)
-      uint8_t buffer[2 * BakedPalette::required_arena_bytes()];
-  Arena arena{buffer, sizeof(buffer)};
-  BakedPaletteStorage own;
-  BakedPaletteStorage other;
-
-  FacePaletteTestFixture() {
-    Gradient own_source(
-        {{0.0f, CPixel(0, 0, 0)}, {1.0f, CPixel(255, 255, 255)}});
-    Gradient other_source(
-        {{0.0f, CPixel(255, 0, 0)}, {1.0f, CPixel(0, 0, 255)}});
-    own.bake(arena, own_source);
-    other.bake(arena, other_source);
-  }
-};
 
 /**
  * @brief Verifies FacePaletteShader's counterpart blend matches Color4::lerp

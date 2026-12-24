@@ -8,6 +8,7 @@
  * @brief Column-time and edge-mask parity for the continuous star preset. */
 
 #include "tests/shapeshifter_oracle/context.h"
+#include "tests/test_radial_surface.h"
 
 namespace hs_test::shapeshifter_oracle_tests {
 
@@ -209,6 +210,128 @@ inline void test_surface_seams() {
           return surface_kernel_motion(pose, timed, t, displacement);
         },
         pose.name, {.bidirectional = true});
+}
+
+/** @brief Star family swept by the contour definition over one hemisphere. */
+struct ContourSweepReference {
+  /** @brief Knot spans over the hemisphere's radius fractions. */
+  static constexpr int SPANS = 96;
+  using Knot = radial_surface_tests::Surface::Knot; ///< Similarity knot.
+  std::array<Knot, SPANS + 1> knots; ///< Stars ordered from pole to equator.
+  math::Basis corners;               ///< Contour corner frame.
+  bool far;                          ///< Whether the radii pass the equator.
+
+  /** @brief Evaluates the contour definition at every knot.
+   * @param state Waveform, orientation and twist sense.
+   * @param far Whether the hemisphere lies past the equator. */
+  ContourSweepReference(const OracleState &state, bool far)
+      : corners(math::get_antipode(
+                    math::make_basis(state.orientation, math::X_AXIS),
+                    far ? 1.5f : 0.5f)
+                    .first),
+        far(far) {
+    for (int i = 0; i <= SPANS; ++i) {
+      const float q = 0.5f * i / SPANS;
+      const float turn = ShapeShifterWhiteBox::Layout::phase_sign_contour(
+                             state.opposite, far ? 1.5f : 0.5f) *
+                         state.amplitude *
+                         ShapeShifterWhiteBox::evaluate(
+                             state.function, radius_t(q) + state.phase);
+      knots[i] = radial_surface_tests::polar_knot<Knot>(
+          math::PI_F * ShapeShifterWhiteBox::screen_balanced_radius_t(q), turn);
+    }
+  }
+
+  /** @brief Contour radius fraction at a pole distance fraction.
+   * @param q Distance fraction from the nearer pole, in [0, 0.5].
+   * @return Pole-to-pole radius fraction. */
+  float radius_t(float q) const { return far ? 1.0f - q : q; }
+
+  /** @brief Finds the innermost star through a direction.
+   * @param p Unit direction in this hemisphere.
+   * @param sides Star tip count.
+   * @return Pole distance fraction, or -1 for an uncovered direction. */
+  double arrival(const math::Vector &p, int sides) const {
+    const double x = math::dot(p, corners.u), y = math::dot(p, corners.w);
+    const double sine = std::hypot(x, y);
+    const double scale =
+        sine > 0.0 ? std::atan2(sine, double(math::dot(p, corners.v))) / sine
+                   : 1.0;
+    const double hit = radial_surface_tests::reference_hit(
+        {x * scale, y * scale}, knots, sides, Plot::STAR_INNER_RATIO);
+    return hit < 0.0 ? -1.0 : 0.5 * hit / SPANS;
+  }
+};
+
+/** @brief The still surface draws the first contour through each pixel, with
+ *  the contour stack's twist sense in both hemispheres. */
+inline void test_surface_matches_contour_definition() {
+  constexpr float TOLERANCE = 0.005f * 65535.0f;
+  constexpr double MAX_FOOTPRINT_STEP = 0.02;
+  const auto direction = [](float x, float y) {
+    const float theta = x * math::RADIANS_PER_COLUMN<ORACLE_W>;
+    const float phi = y * math::RADIANS_PER_ROW<ORACLE_H>;
+    return math::Vector(sinf(phi) * cosf(theta), cosf(phi),
+                        sinf(phi) * sinf(theta));
+  };
+  const auto pose = surface_fixture_motion();
+  for (bool opposite : {false, true}) {
+    HS_CONTEXT(opposite ? "opposite" : "mirrored");
+    auto state = surface_state();
+    state.phase = pose.phase;
+    state.amplitude = pose.amplitude;
+    state.orientation = pose.end;
+    state.opposite = opposite;
+    auto reversed = state;
+    reversed.opposite = !opposite;
+    const ContourSweepReference hemispheres[]{{state, false}, {state, true}};
+    const ContourSweepReference reversed_far(reversed, true);
+    int compared[2]{}, reversed_differs = 0;
+    render_oracle_frame(state, [&](OracleEffect &effect, Canvas &canvas) {
+      ShapeShifterWhiteBox::surface_kernel(effect, canvas, false);
+      const auto &palette = ShapeShifterWhiteBox::palette(effect);
+      const float opacity =
+          state.alpha * ShapeShifterWhiteBox::preset_opacity(effect);
+      const auto error = [&](const ContourSweepReference &reference, double q,
+                             const Pixel &actual) {
+        const Color4 color =
+            q < 0.0 ? Color4(Pixel(0, 0, 0), 0.0f)
+                    : palette.get(reference.radius_t(static_cast<float>(q)));
+        const float weight = color.alpha * opacity;
+        return std::max({fabsf(actual.r - color.color.r * weight),
+                         fabsf(actual.g - color.color.g * weight),
+                         fabsf(actual.b - color.color.b * weight)});
+      };
+      for (int y = 3; y < ORACLE_H - 2; y += 6)
+        for (int x = 0; x < ORACLE_W; x += 7) {
+          const auto center = direction(x, y);
+          const bool far = math::dot(center, hemispheres[0].corners.v) < 0.0f;
+          const auto &reference = hemispheres[far];
+          const double q = reference.arrival(center, state.sides);
+          bool crosses_edge = false;
+          for (float dx : {-0.5f, 0.5f})
+            for (float dy : {-0.5f, 0.5f}) {
+              const double corner =
+                  reference.arrival(direction(x + dx, y + dy), state.sides);
+              crosses_edge |= (corner < 0.0) != (q < 0.0) ||
+                              std::abs(corner - q) > MAX_FOOTPRINT_STEP;
+            }
+          if (crosses_edge)
+            continue;
+          ++compared[far];
+          HS_EXPECT_LE(error(reference, q, canvas(x, y)), TOLERANCE);
+          if (far)
+            reversed_differs +=
+                error(reversed_far, reversed_far.arrival(center, state.sides),
+                      canvas(x, y)) > TOLERANCE;
+        }
+    });
+    std::printf("  surface contours opposite=%d near=%d far=%d reversed=%d\n",
+                int(opposite), compared[0], compared[1], reversed_differs);
+    HS_EXPECT_GT(compared[0], 100);
+    HS_EXPECT_GT(compared[1], 100);
+    HS_EXPECT_GT(reversed_differs, 100);
+  }
 }
 
 inline void surface_mask_case(OracleEffect &effect, const char *name) {

@@ -567,37 +567,34 @@ template <typename Fn> inline void for_each_shipping_chain(Fn &&fn) {
   }
 }
 
-/** @brief Nearest and second-nearest chord distance from c into `pts`. */
-inline void two_nearest(const math::Vector &c,
-                        const std::vector<math::Vector> &pts, size_t &best,
-                        float &d1, float &d2) {
+/**
+ * @brief Finds the point of `pts` nearest to a query.
+ * @param c Query point.
+ * @param pts Candidate points.
+ * @param best Receives the index of the nearest candidate.
+ * @return Chord distance to it.
+ */
+inline float nearest_point(const math::Vector &c,
+                           const std::vector<math::Vector> &pts, size_t &best) {
   best = 0;
-  d1 = 1e9f;
-  d2 = 1e9f;
+  float nearest_sq = 1e9f;
   for (size_t j = 0; j < pts.size(); ++j) {
     const math::Vector d = c - pts[j];
     const float dsq = math::dot(d, d);
-    if (dsq < d1) {
-      d2 = d1;
-      d1 = dsq;
+    if (dsq < nearest_sq) {
+      nearest_sq = dsq;
       best = j;
-    } else if (dsq < d2) {
-      d2 = dsq;
     }
   }
-  d1 = std::sqrt(d1);
-  d2 = std::sqrt(d2);
+  return std::sqrt(nearest_sq);
 }
 
 /**
  * @brief Each swept leg's start mesh keeps the departed faces as an identity
  *        prefix and emits newborns by its operator's face-count formula.
  */
-inline void test_build_chain_provenance_ambiguity() {
+inline void test_build_chain_prefix_provenance() {
   constexpr float TOL_SQ = Animation::OpLeg::PROVENANCE_TOL_SQ;
-  size_t max_prev_faces = 0;
-  const char *max_prev_name = "";
-  float worst_newborn_ratio = 0.0f;
   float worst_prefix_offset = 0.0f;
   size_t prefix_legs = 0, full_legs = 0, misidentified = 0;
 
@@ -616,10 +613,6 @@ inline void test_build_chain_provenance_ambiguity() {
       std::vector<math::Vector> prev_c;
       face_centroids(seed, prev_c);
       const size_t prev_faces = prev_c.size();
-      if (prev_faces > max_prev_faces) {
-        max_prev_faces = prev_faces;
-        max_prev_name = site.name;
-      }
 
       // The leg's start-parameter mesh, the one provenance is measured against.
       PolyMesh start;
@@ -667,32 +660,16 @@ inline void test_build_chain_provenance_ambiguity() {
       size_t leg_misidentified = 0;
       for (size_t f = 0; f < std::min(prev_faces, total); ++f) {
         size_t best;
-        float d1, d2;
-        two_nearest(start_c[f], prev_c, best, d1, d2);
-        max_prefix_offset = std::max(max_prefix_offset, d1);
+        max_prefix_offset = std::max(max_prefix_offset,
+                                     nearest_point(start_c[f], prev_c, best));
         if (best != f)
           ++leg_misidentified;
       }
       misidentified += leg_misidentified;
       worst_prefix_offset = std::max(worst_prefix_offset, max_prefix_offset);
 
-      // Every newborn bounds production's first-newborn-per-class ambiguity.
-      float max_ratio = 0.0f;
-      float max_newborn_d1 = 0.0f;
-      for (size_t f = prev_faces; f < total; ++f) {
-        size_t best;
-        float d1, d2;
-        two_nearest(start_c[f], prev_c, best, d1, d2);
-        max_newborn_d1 = std::max(max_newborn_d1, d1);
-        if (d2 > 0.0f)
-          max_ratio = std::max(max_ratio, d1 / d2);
-      }
-      if (total > prev_faces)
-        worst_newborn_ratio = std::max(worst_newborn_ratio, max_ratio);
-
       std::printf("  [prov] %-46s leg %zu %-8s: prev=%-4zu total=%-4zu %s "
-                  "prefix_d=%.4f (%zu misidentified) newborn_d=%.4f "
-                  "d1/d2=%.3f\n",
+                  "prefix_d=%.4f (%zu misidentified)\n",
                   site.name, k,
                   step.op == Op::HANKIN    ? "hankin"
                   : step.op == Op::AMBO    ? "ambo"
@@ -700,9 +677,7 @@ inline void test_build_chain_provenance_ambiguity() {
                   : step.op == Op::SNUB    ? "snub"
                                            : "truncate",
                   prev_faces, total, full ? "FULL " : "PREFIX",
-                  static_cast<double>(max_prefix_offset), leg_misidentified,
-                  static_cast<double>(max_newborn_d1),
-                  static_cast<double>(total > prev_faces ? max_ratio : 1.0f));
+                  static_cast<double>(max_prefix_offset), leg_misidentified);
       const auto newborn_op = [&] {
         switch (step.op) {
         case Op::CHAMFER:
@@ -725,11 +700,9 @@ inline void test_build_chain_provenance_ambiguity() {
     }
   });
   std::printf("  [prov] %zu prefix legs, %zu full-correspondence legs, %zu "
-              "misidentified prefix faces; max prev_faces=%zu on %s; "
-              "worst newborn d1/d2=%.3f; worst prefix "
+              "misidentified prefix faces; worst prefix "
               "offset=%.4f (tol %.2f)\n",
-              prefix_legs, full_legs, misidentified, max_prev_faces,
-              max_prev_name, static_cast<double>(worst_newborn_ratio),
+              prefix_legs, full_legs, misidentified,
               static_cast<double>(worst_prefix_offset),
               static_cast<double>(std::sqrt(TOL_SQ)));
   // None of the swept ops scanned here takes the tolerance-checked
@@ -861,7 +834,7 @@ inline int run_opchain_probe_tests() {
 
   HS_RUN(test_needle_partition_lowering_builds_on_hankin);
 
-  HS_RUN(test_build_chain_provenance_ambiguity);
+  HS_RUN(test_build_chain_prefix_provenance);
 
   return fixture.result();
 }

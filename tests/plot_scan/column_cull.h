@@ -322,13 +322,8 @@ inline void test_column_edge_cull_keeps_padded_point_sets() {
           points[i] =
               math::rotate(points[i - 1], math::make_rotation(axis, angle));
         }
-        float reach = 1.0f;
-        for (int i = 0; i < count; ++i)
-          reach = fminf(reach, math::dot(points[count / 2], points[i]));
         const bool rejects = cull.rejects(points, count, pad);
-        const bool cap_rejects =
-            cull.rejects(&points[count / 2], 1,
-                         pad + sqrtf(fmaxf(0.0f, 2.0f - 2.0f * reach)));
+        const bool cap_rejects = cull.rejects_chain(points, count, pad);
         rejected += rejects;
         cap_rejected += cap_rejects;
         bool reaches = false;

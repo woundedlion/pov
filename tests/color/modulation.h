@@ -215,6 +215,39 @@ inline void test_hue_rotation_lut_clamps_out_of_range_value() {
                  Pixel(65535, 0, 0));
 }
 
+/** @brief Unquantized hue-rotation samples match the integer lookup of the
+ *  table they bind. */
+inline void test_hue_rotation_linear_matches_integer_lookup() {
+  constexpr int HUES = HueRotationLutView::HUE_STEPS;
+  constexpr int VALUES = HueRotationLutView::VALUE_STEPS;
+  // Integer lookup rounds each of its two lerp stages.
+  constexpr float ROUNDING = 2.0f;
+  static std::array<Pixel, HueRotationLutView::SIZE> base, linear;
+  for (size_t i = 0; i < base.size(); ++i) {
+    base[i] = Pixel(uint16_t(i * 25717u), uint16_t(i * 40503u + 911u),
+                    uint16_t(i * 9973u + 30011u));
+    linear[i] = Pixel(uint16_t(~base[i].g), base[i].b, uint16_t(~base[i].r));
+  }
+  const HueRotationLutView base_view{base.data(), true};
+  const HueRotationLutView linear_view{linear.data(), true};
+  const HueRotationLutView bound{base.data(), true, linear.data()};
+  const auto expect_match = [&](const math::Vector &actual, const Pixel &want) {
+    HS_EXPECT_NEAR(actual.x, float(want.r), ROUNDING);
+    HS_EXPECT_NEAR(actual.y, float(want.g), ROUNDING);
+    HS_EXPECT_NEAR(actual.z, float(want.b), ROUNDING);
+  };
+  for (int v = 0; v <= 4 * (VALUES - 1); ++v) {
+    const HueRotationValueSample value(v / (4.0f * (VALUES - 1)));
+    for (int h = -3; h <= 5 * HUES; ++h) {
+      const float amount = h / (5.0f * HUES);
+      expect_match(sample_hue_rotation_linear(base_view, value, amount),
+                   sample_hue_rotation_lut(base_view, value, amount));
+      expect_match(sample_hue_rotation_linear(bound, value, amount),
+                   sample_hue_rotation_lut(linear_view, value, amount));
+    }
+  }
+}
+
 /** @brief Mechanic admission pins finite hue and unit-strength boundaries. */
 inline void test_color_modulation_amount_domains() {
   using namespace ColorModulation;

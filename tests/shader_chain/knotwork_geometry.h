@@ -419,6 +419,34 @@ inline void test_shader_chain_spherical_knotwork_strand_and_topology_ids() {
   }
 }
 
+/** @brief Equal-height ring layers keep both identities at full coverage. */
+inline void test_shader_chain_knotwork_equal_height_ring_layers() {
+  using namespace Pattern;
+  SphereKnotwork::Params cube;
+  cube.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
+  cube.curve = static_cast<uint8_t>(KnotworkCurve::ISLAMIC);
+  cube.center = static_cast<uint8_t>(KnotworkCenter::RING);
+  cube.weave = 1.0f / 3.0f;
+  cube.line_thickness = 0.125f;
+  cube.line_softness = 0.01f;
+  const auto view = SphereKnotwork::prepare(cube);
+  auto cube_metrics = std::make_unique<SphereKnotwork::MetricSlots<1>>();
+  const auto &cube_distances = cube_metrics->prepare(view);
+  const auto normal =
+      (*view.table->polygons)[4 - knotwork_detail::MIN_POLYGON_SIDES]
+          .normals[0];
+  for (float delta : {-0.005f, 0.005f}) {
+    const float r = 0.5f * tanf(0.5f * (atanf(0.55f) + atanf(0.8725f)) + delta);
+    const auto hit = knotwork_identity(
+        knotwork_face_ray(view.table->faces[0], {normal.x * r, normal.y * r}),
+        view, cube_distances);
+    HS_EXPECT_NE(hit.value, hit.under_value);
+    HS_EXPECT_NEAR(hit.coverage, 1.0f, 1e-5f);
+    HS_EXPECT_NEAR(hit.under_coverage, 1.0f, 1e-5f);
+    HS_EXPECT_NEAR(hit.top_z_blend, 0.0f, 1e-5f);
+  }
+}
+
 /** @brief Overlapping knotwork strands composite RGB via blend_alpha rather than scalar midpoint. */
 inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
   using Model = In::Op::SampleSphericalKnotwork;
@@ -434,34 +462,6 @@ inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
   const auto prepared = Model::prepare({}, params, *model_state);
   auto metrics = std::make_unique<Pattern::SphereKnotwork::MetricSlots<1>>();
   const auto &distances = metrics->prepare(prepared);
-
-  {
-    using namespace Pattern;
-    SphereKnotwork::Params cube;
-    cube.solid = static_cast<uint8_t>(KnotworkSolid::CUBE);
-    cube.curve = static_cast<uint8_t>(KnotworkCurve::ISLAMIC);
-    cube.center = static_cast<uint8_t>(KnotworkCenter::RING);
-    cube.weave = 1.0f / 3.0f;
-    cube.line_thickness = 0.125f;
-    cube.line_softness = 0.01f;
-    const auto view = SphereKnotwork::prepare(cube);
-    auto cube_metrics = std::make_unique<SphereKnotwork::MetricSlots<1>>();
-    const auto &cube_distances = cube_metrics->prepare(view);
-    const auto normal =
-        (*view.table->polygons)[4 - knotwork_detail::MIN_POLYGON_SIDES]
-            .normals[0];
-    for (float delta : {-0.005f, 0.005f}) {
-      const float r =
-          0.5f * tanf(0.5f * (atanf(0.55f) + atanf(0.8725f)) + delta);
-      const auto hit = knotwork_identity(
-          knotwork_face_ray(view.table->faces[0], {normal.x * r, normal.y * r}),
-          view, cube_distances);
-      HS_EXPECT_NE(hit.value, hit.under_value);
-      HS_EXPECT_NEAR(hit.coverage, 1.0f, 1e-5f);
-      HS_EXPECT_NEAR(hit.under_coverage, 1.0f, 1e-5f);
-      HS_EXPECT_NEAR(hit.top_z_blend, 0.0f, 1e-5f);
-    }
-  }
 
   // Find a sphere ray on a soft crossing fringe between band 0 and band 1.
   PB::LayeredFieldSample overlap{};
@@ -520,21 +520,23 @@ inline void test_shader_chain_knotwork_overlapping_strands_blend_rgb() {
   HS_EXPECT_GT(finished.color.b, uint16_t{0});
 }
 
-/** @brief Crossing diamonds keep a consistent top strand across their core and non-crossing bands cast no shadow. */
+/** @brief Knotwork recipe whose strand crossings are checked. */
+struct KnotworkCrossingCase {
+  Pattern::KnotworkSolid solid; ///< Source solid.
+  Pattern::KnotworkPorts ports; ///< Port arrangement on each edge.
+  Pattern::KnotworkCurve curve; ///< Strand curve family.
+  Pattern::KnotworkMotif motif; ///< Interlacing motif.
+  float weave;                  ///< Star weave order in [0, 1].
+  float thickness;              ///< `Params::line_thickness` value.
+  float softness;               ///< `Params::line_softness` value.
+};
+
+/** @brief Crossing diamonds keep a consistent top strand across their core. */
 inline void test_shader_chain_knotwork_crossing_core_order() {
   using namespace Pattern;
   using namespace Pattern::knotwork_detail;
 
-  struct Case {
-    KnotworkSolid solid;
-    KnotworkPorts ports;
-    KnotworkCurve curve;
-    KnotworkMotif motif;
-    float weave;
-    float thickness;
-    float softness;
-  };
-  const Case cases[] = {
+  const KnotworkCrossingCase CASES[] = {
       {KnotworkSolid::TRUNCATED_OCTAHEDRON, KnotworkPorts::FOUR,
        KnotworkCurve::ISLAMIC, KnotworkMotif::COUNTER_WEAVE, 1.0f, 0.08657895f,
        0.25f},
@@ -547,7 +549,9 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
 
   int checked_diamonds = 0;
   auto metrics = std::make_unique<SphereKnotwork::MetricSlots<1>>();
-  for (const Case &c : cases) {
+  for (size_t index = 0; index < std::size(CASES); ++index) {
+    HS_CONTEXT("case", index);
+    const KnotworkCrossingCase &c = CASES[index];
     SphereKnotwork::Params params{};
     params.solid = static_cast<uint8_t>(c.solid);
     params.ports = static_cast<uint8_t>(c.ports);
@@ -560,6 +564,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
     const auto &distances = metrics->prepare(prepared);
 
     for (uint8_t f : first_faces_by_size(*prepared.table)) {
+      HS_CONTEXT("face", f);
       const auto &face = prepared.table->faces[f];
 
       const auto &polygon =
@@ -662,9 +667,13 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
     }
   }
   HS_EXPECT_GT(checked_diamonds, 20);
+}
 
-  // Adjacent non-crossing strands must not cast an underpass shadow on each
-  // other.
+/** @brief Adjacent non-crossing strands cast no underpass shadow on each
+ *         other. */
+inline void test_shader_chain_knotwork_parallel_strands_cast_no_shadow() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
   SphereKnotwork::Params parallel_params{};
   parallel_params.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
   parallel_params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
@@ -725,16 +734,24 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
     }
   }
   HS_EXPECT_GT(checked_parallel, 0);
+}
 
-  // Crossings at polyline vertices alternate without drops or duplicates.
-  const Case vertex_cases[] = {
+/** @brief Crossings at polyline vertices alternate without drops or
+ *         duplicates. */
+inline void test_shader_chain_knotwork_polyline_vertex_crossings_alternate() {
+  using namespace Pattern;
+  using namespace Pattern::knotwork_detail;
+  const KnotworkCrossingCase CASES[] = {
       {KnotworkSolid::CUBE, KnotworkPorts::FOUR, KnotworkCurve::ISLAMIC,
        KnotworkMotif::PARALLEL, 1.0f, 0.08657895f, 0.25f},
       {KnotworkSolid::TRUNCATED_OCTAHEDRON, KnotworkPorts::FOUR,
        KnotworkCurve::ISLAMIC, KnotworkMotif::COUNTER_WEAVE, 1.0f, 0.08657895f,
        0.25f},
   };
-  for (const Case &c : vertex_cases) {
+  auto metrics = std::make_unique<SphereKnotwork::MetricSlots<1>>();
+  for (size_t index = 0; index < std::size(CASES); ++index) {
+    HS_CONTEXT("case", index);
+    const KnotworkCrossingCase &c = CASES[index];
     int visited = 0;
     SphereKnotwork::Params vp{};
     vp.solid = static_cast<uint8_t>(c.solid);
@@ -747,6 +764,7 @@ inline void test_shader_chain_knotwork_crossing_core_order() {
     const auto vprep = SphereKnotwork::prepare(vp);
     const auto &vdistances = metrics->prepare(vprep);
     for (uint8_t f : first_faces_by_size(*vprep.table)) {
+      HS_CONTEXT("face", f);
       const auto &face = vprep.table->faces[f];
       const auto &poly =
           (*vprep.table->polygons)[face.sides - MIN_POLYGON_SIDES];
@@ -1547,6 +1565,15 @@ inline void test_shader_chain_knotwork_cell_glow_scale() {
                  prepared.cell_denom, 1e-6f);
 }
 
+/** @param layers Knotwork layers under an opaque palette.
+ * @return Total opacity after crossing shadows. */
+inline float knotwork_opacity(const Pattern::SphereKnotwork::Sample &layers) {
+  return 1.0f - (1.0f - layers.coverage) *
+                    (1.0f - layers.under_coverage * layers.under_transmission) *
+                    (1.0f - layers.under2_coverage * layers.under2_trans0 *
+                                layers.under2_trans1);
+}
+
 /** @brief Compares adjacent faces along every shared edge.
  * @param params Knotwork recipe. */
 inline void
@@ -1591,15 +1618,8 @@ check_knotwork_edge_seams(const Pattern::SphereKnotwork::Params &params) {
           }
           HS_EXPECT_NEAR(hit.coverage, ref.coverage, 1e-4f);
           if (prepared.vertex_weave) {
-            const auto opacity = [](const SphereKnotwork::Sample &s) {
-              const float under = s.under_coverage * s.under_transmission;
-              const float back =
-                  s.under2_coverage * s.under2_trans0 * s.under2_trans1;
-              return 1.0f -
-                     (1.0f - s.coverage) * (1.0f - under) * (1.0f - back);
-            };
-            HS_EXPECT_NEAR(opacity(hit), opacity(ref), 1e-4f);
-            return opacity(hit);
+            HS_EXPECT_NEAR(knotwork_opacity(hit), knotwork_opacity(ref), 1e-4f);
+            return knotwork_opacity(hit);
           }
           return hit.coverage;
         };
@@ -2317,12 +2337,7 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
     const FacePoint2D pt{0.1588f + 0.010f, static_cast<float>(i) * 0.001f};
     const auto s =
         SphereKnotwork::sample(knotwork_face_ray(face, pt), prepared);
-    const float a0 = s.coverage;
-    const float a1 = s.under_coverage * s.under_transmission * (1.0f - a0);
-    const float a2 = s.under2_coverage * s.under2_trans0 * s.under2_trans1 *
-                     (1.0f - a0 - a1);
-    const float total_cov = a0 + a1 + a2;
-    HS_EXPECT_GT(total_cov, 0.45f);
+    HS_EXPECT_GT(knotwork_opacity(s), 0.45f);
   }
 
   const auto weight_for = [](const SphereKnotwork::Sample &s, float target) {
@@ -3044,15 +3059,6 @@ inline void test_shader_chain_knotwork_mixed_face_seams() {
       HS_EXPECT_GT(mixed_samples_checked, 0);
     }
   }
-}
-
-/** @param layers Knotwork layers under an opaque palette.
- * @return Total opacity after crossing shadows. */
-inline float knotwork_opacity(const Pattern::SphereKnotwork::Sample &layers) {
-  return 1.0f - (1.0f - layers.coverage) *
-                    (1.0f - layers.under_coverage * layers.under_transmission) *
-                    (1.0f - layers.under2_coverage * layers.under2_trans0 *
-                                layers.under2_trans1);
 }
 
 /**

@@ -163,6 +163,9 @@ inline int run_death_tests() {
       std::printf(
           "      child logged \"%s\" but the case does not require it\n",
           ADMITTED_MARKER);
+    if (line != 0 && !at_guard)
+      std::printf("      child output lacks required \"%s\"\n",
+                  cs[i].output_detail);
     if (!ok)
       std::printf("      expected %s: %s\n      child logged: %s\n",
                   cs[i].guard_file, cs[i].guard_text, child_output());

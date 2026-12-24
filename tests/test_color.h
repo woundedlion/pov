@@ -309,6 +309,7 @@ inline int run_color_tests() {
   HS_RUN(test_reused_midpoint_gamut_mask);
   HS_RUN(test_color_modulation_lift_accuracy);
   HS_RUN(test_color_modulation_hue_rotation_accuracy);
+  HS_RUN(test_hue_rotation_linear_matches_integer_lookup);
   HS_RUN(test_color_modulation_whole_turn_identity);
   HS_RUN(test_color_modulation_amount_domains);
   HS_RUN(test_pattern_modulated_palette);

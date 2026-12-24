@@ -266,6 +266,8 @@ inline void test_swept_ring_stack_boundary_is_conservative() {
 
 /** @brief Sweep times follow half-turn columns within each clamped window. */
 inline void test_sweep_fraction_matches_half_turn_windows() {
+  constexpr double TOLERANCE =
+      math::FAST_ATAN2_MAX_ERROR / std::numbers::pi + 1e-6;
   for (int k = 0; k < 1001; ++k) {
     const double angle = 2.0 * std::numbers::pi * (k + 0.173) / 1001;
     const math::Vector p(static_cast<float>(std::cos(angle)), 0.0f,
@@ -275,7 +277,7 @@ inline void test_sweep_fraction_matches_half_turn_windows() {
           std::atan2(static_cast<double>(p.z), static_cast<double>(p.x)) /
           std::numbers::pi;
       u -= std::floor(u);
-      if (std::fabs(std::fabs(u - middle) - 0.5) < 1.3e-3)
+      if (std::fabs(std::fabs(u - middle) - 0.5) < TOLERANCE)
         continue;
       if (u - middle >= 0.5)
         u -= 1.0;
@@ -283,7 +285,7 @@ inline void test_sweep_fraction_matches_half_turn_windows() {
         u += 1.0;
       const float expected = static_cast<float>(std::clamp(u, 0.0, 1.0));
       const float actual = Scan::SweptRingStack::sweep_fraction(p, middle);
-      HS_EXPECT_NEAR(actual, expected, 1.3e-3f);
+      HS_EXPECT_NEAR(actual, expected, TOLERANCE);
       HS_EXPECT_GE(actual, 0.0f);
       HS_EXPECT_LE(actual, 1.0f);
     }

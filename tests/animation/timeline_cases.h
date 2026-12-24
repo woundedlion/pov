@@ -12,6 +12,7 @@
 #include "tests/test_harness.h"
 #include "tests/animation/canvas_fixture.h"
 #include "tests/fd_capture_util.h"
+#include <array>
 #include <limits>
 
 namespace hs_test::animation_tests {
@@ -1054,6 +1055,51 @@ inline void test_timeline_discard_unpinned_rearms_drop_log() {
   for (int i = 0; i < Timeline::MAX_EVENTS; ++i)
     add_owned();
   HS_EXPECT_EQ(count_timeline_drop_logs(add_owned), 1);
+}
+
+/** @brief Discarding interleaved owned events keeps every other event live. */
+inline void test_timeline_discard_unpinned_compacts_survivors() {
+  Timeline timeline;
+  const int owner = 0;
+  std::array<int, 4> fires{};
+  for (int i = 0; i < 4; ++i)
+    timeline.add_get(
+        0,
+        Animation::PeriodicTimer(1, [&fires, i](Canvas &) { ++fires[i]; },
+                                 {.repeat = true}),
+        Timeline::Pin::UNPINNED, nullptr, i % 2 == 0 ? &owner : nullptr);
+  HS_EXPECT_TRUE(Timeline::has_owner(&owner));
+  HS_EXPECT_TRUE(timeline.discard_unpinned(&owner));
+  HS_EXPECT_EQ(timeline.event_count(), 2);
+  HS_EXPECT_FALSE(Timeline::has_owner(&owner));
+  timeline.step(fake_canvas());
+  HS_EXPECT_TRUE((fires == std::array<int, 4>{0, 1, 0, 1}));
+}
+
+/** @brief A discard that would move a pinned event changes nothing. */
+inline void test_timeline_discard_unpinned_refuses_to_move_pinned() {
+  Timeline timeline;
+  const int owner = 0;
+  int owned_fires = 0, pinned_fires = 0;
+  timeline.add_get(0,
+                   Animation::PeriodicTimer(1, [&](Canvas &) { ++owned_fires; },
+                                            {.repeat = true}),
+                   Timeline::Pin::UNPINNED, nullptr, &owner);
+  auto *pinned = timeline.add_get(
+      0,
+      Animation::PeriodicTimer(1, [&](Canvas &) { ++pinned_fires; },
+                               {.repeat = true}),
+      Timeline::Pin::PINNED);
+  HS_EXPECT_FALSE(timeline.discard_unpinned(&owner));
+  HS_EXPECT_EQ(timeline.event_count(), 2);
+  HS_EXPECT_TRUE(Timeline::has_owner(&owner));
+  pinned->set_period(2);
+  timeline.step(fake_canvas());
+  HS_EXPECT_EQ(owned_fires, 1);
+  HS_EXPECT_EQ(pinned_fires, 0);
+  timeline.step(fake_canvas());
+  HS_EXPECT_EQ(owned_fires, 2);
+  HS_EXPECT_EQ(pinned_fires, 1);
 }
 
 /** @brief Clear hook that counts its invocations through its own ctx.

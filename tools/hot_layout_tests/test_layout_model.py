@@ -690,7 +690,21 @@ class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
         )
         self.assertFalse(report.ranked[1].admissible)
 
-    def test_requires_reference_and_breaks_ties_by_bottom_three_mean_and_moved_bytes(self) -> None:
+    def test_tied_minimum_headrooms_rank_by_the_three_tightest_workloads(self) -> None:
+        def layout(name: str, peaks: tuple[int, ...], moved_bytes: int = 0) -> lm.CandidateLayout:
+            return lm.CandidateLayout(name, {
+                f"w{i}": lm.WorkloadEvaluation("ordered", True, predicted_peak_u_us=float(peak))
+                for i, peak in enumerate(peaks)
+            }, moved_bytes=moved_bytes)
+
+        report = lm.rank_candidates([
+            layout("reference", (58_000, 57_000, 56_000, 50_000)),
+            layout("fast_effect", (57_000, 56_500, 55_500, 40_000), moved_bytes=32),
+            layout("tight_effects", (57_000, 55_000, 55_000, 50_000), moved_bytes=128),
+        ])
+        self.assertEqual([r.candidate_id for r in report.ranked], ["tight_effects", "fast_effect", "reference"])
+
+    def test_requires_reference_and_breaks_ties_by_moved_bytes(self) -> None:
         with self.assertRaises(ValueError):
             lm.rank_candidates(
                 [

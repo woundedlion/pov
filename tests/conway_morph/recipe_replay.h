@@ -10,6 +10,7 @@
 #include <vector>
 #include <array>
 #include <algorithm>
+#include <span>
 
 namespace hs_test::conway_morph_tests {
 
@@ -86,6 +87,67 @@ make_replay_leg(const Solids::OpStep &step, const PolyMesh &cur, int frames,
     return RecipeLegLengths::make_build_leg(step, cur, frames, arena, cb,
                                             handoff, bookend);
   }
+}
+
+/**
+ * @brief Counts the distinct topology classes of a face range.
+ * @param topology Class of each face.
+ * @param first First face counted.
+ * @param last One past the last face counted.
+ * @return Number of distinct classes.
+ */
+inline int distinct_class_count(const uint16_t *topology, size_t first,
+                                size_t last) {
+  int classes = 0;
+  int prev_cls = -1;
+  for (;;) {
+    int cls = -1;
+    for (size_t f = first; f < last; ++f) {
+      const int c = topology[f];
+      if (c > prev_cls && (cls < 0 || c < cls))
+        cls = c;
+    }
+    if (cls < 0)
+      break;
+    ++classes;
+    prev_cls = cls;
+  }
+  return classes;
+}
+
+/**
+ * @brief Counts the distinct bank palettes worn by a shape's faces.
+ * @param face_palette Bank index of each face.
+ * @return Number of distinct in-range palettes.
+ */
+inline int distinct_palette_count(std::span<const uint8_t> face_palette) {
+  bool seen[Animation::OpLeg::PALETTES] = {};
+  for (const uint8_t palette : face_palette)
+    if (palette < Animation::OpLeg::PALETTES)
+      seen[palette] = true;
+  int palettes = 0;
+  for (bool s : seen)
+    palettes += s;
+  return palettes;
+}
+
+/**
+ * @brief Expects any two faces of one topology class to wear one palette.
+ * @param full_topo Full-precision class of each face.
+ * @param sprite_pal Bank index of each face.
+ */
+inline void expect_palette_follows_class(const std::vector<int> &full_topo,
+                                         std::span<const uint8_t> sprite_pal) {
+  const size_t faces = sprite_pal.size();
+  HS_EXPECT_EQ(full_topo.size(), faces);
+  int asymmetric = 0;
+  if (full_topo.size() == faces) {
+    for (size_t f = 0; f < faces; ++f)
+      for (size_t g = f + 1; g < faces; ++g)
+        if (full_topo[f] == full_topo[g] && sprite_pal[f] != sprite_pal[g])
+          ++asymmetric;
+  }
+  HS_EXPECT_EQ(asymmetric, 0);
 }
 
 /**
@@ -305,21 +367,8 @@ inline ChainPeaks replay_build_chain(const char *name,
       // grouping report).
       if (k + 1 == count) {
         const size_t births_from = gated[k] ? 0 : prev_faces;
-        int classes = 0;
-        int prev_cls = -1;
-        for (;;) {
-          int cls = -1;
-          for (size_t f = births_from; f < landing.faces; ++f) {
-            const int c = landing.topology[f];
-            if (c > prev_cls && (cls < 0 || c < cls))
-              cls = c;
-          }
-          if (cls < 0)
-            break;
-          ++classes;
-          prev_cls = cls;
-        }
-        peaks.final_classes = classes;
+        peaks.final_classes =
+            distinct_class_count(landing.topology, births_from, landing.faces);
       }
     }
     peaks.blend_pairs = std::max(peaks.blend_pairs, landing.blend_pairs);
@@ -396,30 +445,9 @@ inline ChainPeaks replay_build_chain(const char *name,
   if (full_topo.empty())
     full_topo.assign(final_slot.topology.begin(), final_slot.topology.end());
 
-  // Variety: distinct palettes on the finished shape.
-  {
-    bool seen[OpLeg::PALETTES] = {};
-    for (size_t f = 0; f < landed_faces; ++f)
-      if (sprite_pal[f] < OpLeg::PALETTES)
-        seen[sprite_pal[f]] = true;
-    for (bool s : seen)
-      peaks.palettes += s;
-  }
-
-  // Symmetry pin: on the finished shape any two faces with the same
-  // full-precision final class wear the same palette — the landed palette
-  // is a function of the final classification alone.
-  {
-    HS_EXPECT_EQ(full_topo.size(), landed_faces);
-    int asymmetric = 0;
-    if (full_topo.size() == landed_faces) {
-      for (size_t f = 0; f < landed_faces; ++f)
-        for (size_t g = f + 1; g < landed_faces; ++g)
-          if (full_topo[f] == full_topo[g] && sprite_pal[f] != sprite_pal[g])
-            ++asymmetric;
-    }
-    HS_EXPECT_EQ(asymmetric, 0);
-  }
+  const std::span<const uint8_t> worn(sprite_pal, landed_faces);
+  peaks.palettes = distinct_palette_count(worn);
+  expect_palette_follows_class(full_topo, worn);
 
   peaks.persistent = persistent_arena.get_high_water_mark();
   peaks.scratch_a = scratch_arena_a.get_high_water_mark();

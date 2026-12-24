@@ -299,6 +299,13 @@ struct ShapeShifterWhiteBox {
     return effect.params.shape;
   }
 
+  /** @brief The bound contour palette.
+   * @param effect Effect.
+   * @return Palette sampled by radius fraction. */
+  static const BakedPalette &palette(const OracleEffect &effect) {
+    return effect.selected_palette();
+  }
+
   static float preset_opacity(const OracleEffect &effect) {
     return effect.preset_opacity;
   }

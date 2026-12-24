@@ -7,6 +7,9 @@
 /** @file rings_temporal.h
  * @brief Frozen-column oracles for growing and warped rings. */
 
+#include <charconv>
+#include <cstring>
+
 #include "tests/effects/fixture.h"
 
 namespace hs_test::effects_tests {
@@ -40,10 +43,21 @@ struct RingTemporalOracle {
   };
   /** @brief Selects a focused scenario when requested by the native runner.
    * @param scenario Scenario number.
-   * @return Whether this scenario is selected. */
+   * @return Whether this scenario is selected; a rejected filter selects all. */
   static bool selected(int scenario) {
     const char *filter = hs_test::env_var("HS_RING_TEMPORAL_SCENARIO");
-    return !filter || std::atoi(filter) == scenario;
+    if (!filter || !*filter)
+      return true;
+    const char *end = filter + std::strlen(filter);
+    int wanted = 0;
+    const auto parsed = std::from_chars(filter, end, wanted);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || wanted < 0 ||
+        wanted > 5) {
+      HS_EXPECT(false, "HS_RING_TEMPORAL_SCENARIO must be a scenario number "
+                       "from 0 to 5");
+      return true;
+    }
+    return wanted == scenario;
   }
 
   /** @brief Displaces geometry along the offset's tangent direction.

@@ -528,8 +528,9 @@ inline void test_noise_field_contracts() {
   HS_EXPECT_GT(evals, 0u);
 }
 
-/** @brief Curl flow rotates the simplex gradient by a positive quarter turn. */
-inline void test_curl_rotates_simplex_gradient() {
+/** @brief Simplex flow matches a central-difference gradient on the heading and
+ *         lateral axes, and curl flow is that gradient a quarter turn on. */
+inline void test_tangent_flow_matches_gradient() {
   BranchingParams p = ForkFestFixture::STORM_PARAMS;
   BranchNoiseField simplex, curl;
   p.noise_type = BranchNoiseType::SIMPLEX;
@@ -537,7 +538,10 @@ inline void test_curl_rotates_simplex_gradient() {
   p.noise_type = BranchNoiseType::CURL;
   curl.configure(p);
 
+  constexpr float STENCIL_TOLERANCE = 0.2f;
+  const float step = math::NOISE_STENCIL_RADIUS / p.noise_scale;
   const auto offset = math::noise_sphere_loop_offset(0.25f);
+  int lateral_points = 0;
   for (const auto &point : {math::X_AXIS, math::Z_AXIS, -math::X_AXIS}) {
     float scalar, grad_h, grad_b, curl_h, curl_b;
     simplex.sample_tangent_field(point, math::Y_AXIS, p.noise_scale, offset,
@@ -546,9 +550,21 @@ inline void test_curl_rotates_simplex_gradient() {
                               scalar, curl_h, curl_b);
     const float length = std::hypot(grad_h, grad_b);
     HS_EXPECT_GT(length, 0.0f);
+    const auto gradient = central_difference(
+        [&](const math::Vector &q) {
+          return simplex.sample_scalar(q, p.noise_scale, offset);
+        },
+        point, step);
+    const float tolerance = STENCIL_TOLERANCE * length;
+    HS_EXPECT_NEAR(grad_h, math::dot(gradient, math::Y_AXIS), tolerance);
+    HS_EXPECT_NEAR(grad_b,
+                   math::dot(gradient, math::cross(point, math::Y_AXIS)),
+                   tolerance);
+    lateral_points += std::fabs(grad_b) > tolerance;
     HS_EXPECT_NEAR(curl_h, -grad_b, 1e-5f * length);
     HS_EXPECT_NEAR(curl_b, grad_h, 1e-5f * length);
   }
+  HS_EXPECT_GT(lateral_points, 0);
 }
 
 /** @brief Regrowing after animated noise yields the same first chain as a fresh simulation. */
@@ -999,6 +1015,50 @@ inline void test_lifecycle_retirement_and_rebase() {
        block = sim.next_block(block))
     respawned |= block->base_time > root_time;
   HS_EXPECT_TRUE(respawned);
+}
+
+/** @brief Idle refills in CONTINUOUS mode leave the periodic spawn timer alone. */
+inline void test_continuous_refill_keeps_spawn_period() {
+  constexpr uint32_t PERIOD_Q8 = 640u;
+  constexpr int FRAMES = 40;
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::CONTINUOUS;
+  p.root_layout = BranchRootLayout::SINGLE;
+  p.seeds = 1u;
+  p.max_depth = 1u;
+  p.subdivisions = 0u;
+  p.fork_depth = 0u;
+  p.interval_jitter = 0.0f;
+  p.span_arc = 0.05f;
+  p.growth_speed = 3.0f;
+  p.fade_seconds = 0.5f;
+  p.noise_type = BranchNoiseType::NONE;
+  p.spawn_rate = sim.frames_per_second() * BRANCH_TIME_SCALE /
+                 static_cast<float>(PERIOD_Q8);
+  sim.regrow(p);
+
+  std::vector<uint32_t> births;
+  for (int frame = 0; frame < FRAMES; ++frame) {
+    sim.advance(1.0f);
+    for (const auto *block = sim.first_block(); block;
+         block = sim.next_block(block))
+      births.push_back(block->base_time);
+  }
+  HS_EXPECT_EQ(sim.stats().dropped_spawns, 0u);
+  HS_EXPECT_EQ(sim.stats().dropped_events, 0u);
+  int refills = 0;
+  for (const uint32_t birth : births) {
+    if (birth % PERIOD_Q8 == 0u)
+      continue;
+    HS_EXPECT_EQ(birth % BRANCH_TIME_SCALE, 0u);
+    ++refills;
+  }
+  HS_EXPECT_GT(refills, 0);
+  for (uint32_t due = PERIOD_Q8; due <= sim.frame_end_q8(); due += PERIOD_Q8)
+    HS_EXPECT_TRUE(std::find(births.begin(), births.end(), due) !=
+                   births.end());
 }
 
 /** @brief Growing steered tips retain their run while every node is past its fade. */
@@ -2217,7 +2277,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_steered_speed_edit);
   HS_RUN(test_steered_continuation_stops_at_time_limit);
   HS_RUN(test_noise_field_contracts);
-  HS_RUN(test_curl_rotates_simplex_gradient);
+  HS_RUN(test_tangent_flow_matches_gradient);
   HS_RUN(test_regrow_resets_noise_phase_mapping);
   HS_RUN(test_steered_frame_rate_invariance);
   HS_RUN(test_motifs_close_loop);
@@ -2227,6 +2287,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_burst_respawn_uses_packed_fade_limit);
   HS_RUN(test_branch_init_caps_active_fade);
   HS_RUN(test_lifecycle_retirement_and_rebase);
+  HS_RUN(test_continuous_refill_keeps_spawn_period);
   HS_RUN(test_growing_tip_keeps_run_during_fade_gap);
   HS_RUN(test_structural_commit_preserves_planned_births);
   HS_RUN(test_structural_commit_and_steered_reclaim);

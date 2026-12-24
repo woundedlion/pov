@@ -1640,22 +1640,18 @@ inline void test_strap_crossfade_across_cycle_start() {
 /** Epoch seeds for the seed-swept strap pin. */
 constexpr uint32_t STRAP_SWEEP_EPOCHS[] = {1, 2, 3, 5, 8, 13, 15};
 
-/** Destination arrivals validated per swept seed. */
-constexpr int STRAP_SWEEP_ARRIVALS[] = {6, 6, 18, 6, 18, 26, 26};
-static_assert(std::size(STRAP_SWEEP_EPOCHS) == std::size(STRAP_SWEEP_ARRIVALS));
-
 /**
  * @brief Seed-swept strap continuity: across STRAP_SWEEP_EPOCHS, every strap
- *        slot of every arrival opens on its previous displayed color and
+ *        slot at every graph node opens on its previous displayed color and
  *        glides in bounded steps.
  */
 inline void test_strap_crossfade_seed_swept() {
   int far = 0;
-  for (size_t i = 0; i < std::size(STRAP_SWEEP_EPOCHS); ++i) {
-    const int want = STRAP_SWEEP_ARRIVALS[i];
+  constexpr int TARGET_ARRIVALS = ConwayGraph::NUM_NODES;
+  for (const uint32_t epoch : STRAP_SWEEP_EPOCHS) {
     const StrapSweepStats st = check_strap_crossfade_arrivals(
-        STRAP_SWEEP_EPOCHS[i], want, DESTINATION_FRAMES * want);
-    HS_EXPECT_EQ(st.arrivals, want);
+        epoch, TARGET_ARRIVALS, DESTINATION_FRAMES * TARGET_ARRIVALS);
+    HS_EXPECT_EQ(st.arrivals, TARGET_ARRIVALS);
     far += st.far_pairs;
   }
   std::printf("  [strap-sweep] %d far pairs (crossfaded to per-frame steps)\n",
