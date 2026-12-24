@@ -273,8 +273,9 @@ protected branch's `CI green` status is the authoritative correctness gate.
   `hardware/phantasm/gen/release.py check-candidates`, then routed PCB metadata
   with `hardware/phantasm/gen/board_metadata.py --check`. Install the same locks as CI first
   (`requirements/numpy.txt`, `requirements/ortools.txt`, `requirements/ruff.txt`,
-  `requirements/shellcheck.txt` and `requirements/cmake.txt`). These tests require
-  neither the ARM toolchain nor KiCad.
+  `requirements/shellcheck.txt`, `requirements/unicorn.txt` and
+  `requirements/cmake.txt`). These tests require neither the ARM toolchain
+  nor KiCad.
 - **PCB:** `pcb-tests` runs the KiCad-backed generation, DRC, parity and
   fabrication suite (`python tools/run_python_tests.py --suite hardware/phantasm/gen/tests`)
   against pinned KiCad 10.0.4; locally it needs that KiCad install.

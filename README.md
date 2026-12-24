@@ -1485,7 +1485,8 @@ run records new baselines for those workloads and keeps the others.
 Regenerate traces and measurements when the shipping HEX changes, including
 after changing the linker stub group size.
 
-When `--traces` is omitted and `unicorn` is installed, Stage 3 traces every
+When `--traces` is omitted and `unicorn` is installed
+(`python -m pip install --require-hashes -r requirements/unicorn.txt`), Stage 3 traces every
 effect in the Phantasm playlist (checkpointing after each effect) using
 `UnicornPhantasmTracer` on the shipping `firmware.elf`, targeting each effect's
 measured peak frames when `--profile` is supplied.
@@ -2351,7 +2352,7 @@ selected `tests/` files, which the exhaustive check exempts.
 ├── Doxyfile                    Doxygen config for the published API reference
 ├── package.json                npm entry points for the scripts/*.mjs tools (ESM; Node 22.15+ in 22.x or Node ≥ 24, CI pinned via tools/build_pins.py)
 ├── package-lock.json           Pinned dependency set behind those entry points
-├── requirements/               Per-tool `*.in` sources and hashed `*.txt` locks installed individually by CI; `dev.txt` combines all but the optional `ortools.txt` lock for `just setup`
+├── requirements/               Per-tool `*.in` sources and hashed `*.txt` locks installed individually by CI; `dev.txt` combines all but the optional `ortools.txt` and `unicorn.txt` locks for `just setup`
 ├── .clangd                     Checkout-local native compilation database for editor diagnostics
 ├── .clang-format               LLVM-derived C++ style; CI enforces it with clang-format 22
 ├── ruff.toml                   Python lint rules (defect classes only, no formatter) — the ci.yml lint job

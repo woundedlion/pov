@@ -85,6 +85,7 @@ INLINE_PINS = {
     "python": "3.12",
     "numpy": requirement_pin("numpy"),
     "ortools": requirement_pin("ortools"),
+    "unicorn": requirement_pin("unicorn"),
     "clang": "22",
     "clang-format": requirement_pin("clang-format"),
     "cmake": requirement_pin("cmake"),
@@ -172,7 +173,7 @@ INLINE_SCAN = (
     # pin, the pip-compile'd .txt repeats it above the hashes.
     *(ROOT / "requirements" / f"{stem}{suffix}"
       for stem in ("actionlint", "clang-format", "cmake", "just", "numpy",
-                   "ortools", "platformio", "ruff", "shellcheck")
+                   "ortools", "platformio", "ruff", "shellcheck", "unicorn")
       for suffix in (".in", ".txt")),
 )
 
@@ -187,6 +188,7 @@ INLINE_USES = (
     (r"""python-version:\s*['"]?([^'"\s]+)['"]?""", "python", lambda v: v),
     (r"\bnumpy==([\w.]+)", "numpy", lambda v: v),
     (r"\bortools==([\w.]+)", "ortools", lambda v: v),
+    (r"\bunicorn==([\w.]+)", "unicorn", lambda v: v),
     (r"\b(?:clang\+\+|clang|llvm)-(\d+)\b", "clang", lambda v: v),
     (r"\bllvm-[\w-]+?-(\d+)\b", "clang", lambda v: v),
     (r"\bClang (\d+)\b", "clang", lambda v: v),
@@ -404,6 +406,10 @@ INLINE_AUTHORITIES = {
     'shellcheck': (
         'requirements/shellcheck.in',
         'requirements/shellcheck.txt',
+    ),
+    'unicorn': (
+        'requirements/unicorn.in',
+        'requirements/unicorn.txt',
     ),
 }
 

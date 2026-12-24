@@ -787,6 +787,7 @@ jobs:
           pip install --require-hashes
           -r requirements/numpy.txt -r requirements/ortools.txt
           -r requirements/ruff.txt -r requirements/shellcheck.txt
+          -r requirements/unicorn.txt
       - *install_pinned_cmake
       - *load_pins
       - *setup_node
