@@ -502,7 +502,7 @@ HS_COLD static PolyMesh kis(const PolyMesh &mesh, Arena &target,
 
     out_mesh.vertices.push_back(
         math::normalized_or(centroid, mesh.vertices[faces[offset]]));
-    int center_idx = narrow_index(out_mesh.vertices.size() - 1);
+    const uint16_t center_idx = narrow_index(out_mesh.vertices.size() - 1);
 
     for (int k = 0; k < count; ++k) {
       uint16_t vi = faces[offset + k];
@@ -510,7 +510,7 @@ HS_COLD static PolyMesh kis(const PolyMesh &mesh, Arena &target,
       out_mesh.face_counts.push_back(3);
       out_mesh.faces.push_back(vi);
       out_mesh.faces.push_back(vj);
-      out_mesh.faces.push_back(static_cast<uint16_t>(center_idx));
+      out_mesh.faces.push_back(center_idx);
     }
     offset += count;
   }

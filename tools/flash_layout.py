@@ -689,6 +689,81 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
     return 0 if selected else 1
 
 
+def _search_private(
+    args: argparse.Namespace,
+    spec: Mapping[str, Any],
+    ref_state: ls.ReferenceState,
+    incumbent: lm.Placement | None,
+    workloads: Sequence[ls.SearchWorkload],
+    model: lr.ModelRecord,
+    budgets: ls.SearchBudgets,
+    seeds: Sequence[int],
+    tools: hl.Toolchain | None,
+) -> int:
+    """Search one effect's private sections, or select measured private moves."""
+    import layout_neighborhood
+
+    if not incumbent or "zones" in spec or not spec.get("incumbent_recipe"):
+        raise ValueError("isolated search needs a probe, measured manifest and incumbent recipe")
+    if spec.get("quarantined_workloads"):
+        raise ValueError("resolve quarantined workloads before isolated search")
+    out_dir, manifest = args.output_dir, spec["manifest"]
+    if set(manifest["playlist"]) != {w.effect for w in workloads}:
+        raise ValueError("isolated search requires full playlist trace coverage")
+    if args.isolate_effect and args.isolate_effect not in manifest["playlist"]:
+        raise ValueError("isolated effect missing from playlist")
+    recipe = spec["incumbent_recipe"]
+    if args.measured_private:
+        import layout_measured
+
+        if not args.baseline_sweep or not args.baseline_hex:
+            raise ValueError("measured search needs --baseline-sweep and --baseline-hex")
+        _, users = layout_neighborhood.private_evidence(workloads, out_dir / "cache" / "compact_traces")
+        selected, report = layout_measured.select(
+            ref_state, spec, tools, users, args.measured_private, args.baseline_sweep, args.baseline_hex,
+            minimum=args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0),
+            margin=args.minimum_margin_us or 0,
+        )
+        write_json(out_dir / "search_report.json", report)
+        _write_recipe_out(args.recipe_out or out_dir / "measured.json", selected)
+        return int(selected is None)
+    measured_frames = None
+    feedback, diagnostics = [], {}
+    cache = out_dir / "cache" / "compact_traces"
+    evidence = layout_neighborhood.private_evidence(workloads, cache)
+    if args.baseline_sweep or args.baseline_hex:
+        import layout_measured
+
+        if not args.baseline_sweep or not args.baseline_hex:
+            raise ValueError("isolated timing anchors need --baseline-sweep and --baseline-hex")
+        if spec.get("hex_sha256") and spec["hex_sha256"] != args.baseline_hex:
+            raise ValueError("timing sweep does not match incumbent HEX")
+        controls = layout_measured.verified_controls(spec, tools, args.baseline_sweep, args.baseline_hex)
+        measured_frames = controls[args.isolate_effect].frames_by_number
+        if args.feedback_private:
+            metas, users = evidence
+            targets = [w for w in workloads if w.effect == args.isolate_effect]
+            if len(targets) != 1:
+                raise ValueError("expected one standalone target workload")
+            wl = targets[0]
+            feedback, _ = layout_measured.verified_trials(
+                ref_state, spec, tools, users, args.feedback_private, controls,
+                effect_filter=args.isolate_effect,
+                target_frames=layout_neighborhood.private_targets(wl, metas[wl.workload_id]),
+                margin=args.minimum_margin_us or 0,
+            )
+    steps = args.hill_steps if args.hill_steps is not None else (2 if feedback else 0)
+    trials = layout_neighborhood.isolated_search(
+        ref_state, workloads, recipe, incumbent, args.isolate_effect, model,
+        cache, limit=budgets.max_candidates, evidence=evidence,
+        workers=args.workers, seed=seeds[0], measured_frames=measured_frames,
+        feedback=feedback, hill_steps=steps, diagnostics=diagnostics,
+        exploration=args.exploration if args.exploration is not None else 0.25,
+        margin=args.minimum_margin_us or 0,
+    )
+    return _write_isolated_trials(args, spec, ref_state, incumbent, trials, diagnostics)
+
+
 def _cmd_search(args: argparse.Namespace) -> int:
     if not args.isolate_effect and (args.feedback_private or args.hill_steps is not None
                                     or args.exploration is not None):
@@ -711,6 +786,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         raise ValueError(f"unsupported search budgets: {', '.join(sorted(unknown))}")
     manifest = spec.get("manifest")
     incumbent = incumbent_placement(manifest) if manifest else None
+    tools = None
     if "zones" in spec:
         extra_pl = {
             str(k): (int(v[0]), int(v[1]))
@@ -759,73 +835,14 @@ def _cmd_search(args: argparse.Namespace) -> int:
         if args.seeds
         else tuple(int(s) for s in spec.get("seeds", [1]))
     )
+    if args.isolate_effect or args.measured_private:
+        return _search_private(args, spec, ref_state, incumbent, workloads, model, budgets, seeds, tools)
+
     min_gain = (
         float(args.min_gain_us)
         if args.min_gain_us is not None
         else float(spec.get("min_gain_us", 250.0))
     )
-
-    if args.isolate_effect or args.measured_private:
-        import layout_neighborhood
-
-        if not incumbent or "zones" in spec or not spec.get("incumbent_recipe"):
-            raise ValueError("isolated search needs a probe, measured manifest and incumbent recipe")
-        if spec.get("quarantined_workloads"):
-            raise ValueError("resolve quarantined workloads before isolated search")
-        if set(manifest["playlist"]) != {w.effect for w in workloads}:
-            raise ValueError("isolated search requires full playlist trace coverage")
-        if args.isolate_effect and args.isolate_effect not in manifest["playlist"]:
-            raise ValueError("isolated effect missing from playlist")
-        recipe = spec["incumbent_recipe"]
-        if args.measured_private:
-            import layout_measured
-
-            if not args.baseline_sweep or not args.baseline_hex:
-                raise ValueError("measured search needs --baseline-sweep and --baseline-hex")
-            _, users = layout_neighborhood.private_evidence(workloads, out_dir / "cache" / "compact_traces")
-            selected, report = layout_measured.select(
-                ref_state, spec, tools, users, args.measured_private, args.baseline_sweep, args.baseline_hex,
-                minimum=args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0),
-                margin=args.minimum_margin_us or 0,
-            )
-            write_json(out_dir / "search_report.json", report)
-            _write_recipe_out(args.recipe_out or out_dir / "measured.json", selected)
-            return int(selected is None)
-        measured_frames = None
-        feedback, diagnostics = [], {}
-        cache = out_dir / "cache" / "compact_traces"
-        evidence = layout_neighborhood.private_evidence(workloads, cache)
-        if args.baseline_sweep or args.baseline_hex:
-            import layout_measured
-
-            if not args.baseline_sweep or not args.baseline_hex:
-                raise ValueError("isolated timing anchors need --baseline-sweep and --baseline-hex")
-            if spec.get("hex_sha256") and spec["hex_sha256"] != args.baseline_hex:
-                raise ValueError("timing sweep does not match incumbent HEX")
-            controls = layout_measured.verified_controls(spec, tools, args.baseline_sweep, args.baseline_hex)
-            measured_frames = controls[args.isolate_effect].frames_by_number
-            if args.feedback_private:
-                metas, users = evidence
-                targets = [w for w in workloads if w.effect == args.isolate_effect]
-                if len(targets) != 1:
-                    raise ValueError("expected one standalone target workload")
-                wl = targets[0]
-                feedback, _ = layout_measured.verified_trials(
-                    ref_state, spec, tools, users, args.feedback_private, controls,
-                    effect_filter=args.isolate_effect,
-                    target_frames=layout_neighborhood.private_targets(wl, metas[wl.workload_id]),
-                    margin=args.minimum_margin_us or 0,
-                )
-        steps = args.hill_steps if args.hill_steps is not None else (2 if feedback else 0)
-        trials = layout_neighborhood.isolated_search(
-            ref_state, workloads, recipe, incumbent, args.isolate_effect, model,
-            cache, limit=budgets.max_candidates, evidence=evidence,
-            workers=args.workers, seed=seeds[0], measured_frames=measured_frames,
-            feedback=feedback, hill_steps=steps, diagnostics=diagnostics,
-            exploration=args.exploration if args.exploration is not None else 0.25,
-            margin=args.minimum_margin_us or 0,
-        )
-        return _write_isolated_trials(args, spec, ref_state, incumbent, trials, diagnostics)
 
     log_path = args.candidate_log or out_dir / "candidates.jsonl"
     guard_output_path(log_path)

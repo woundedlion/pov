@@ -175,8 +175,8 @@ HS_COLD static void emit_hankin_stars(const HalfEdgeMesh &he_mesh,
                 const HalfEdge &curr_he = he_mesh.half_edges[he_idx];
                 uint16_t prev_idx = curr_he.prev;
 
-                int idx_m1 = he_to_midpoint_idx[prev_idx];
-                int idx_m2 = he_to_midpoint_idx[he_idx];
+                const uint16_t idx_m1 = he_to_midpoint_idx[prev_idx];
+                const uint16_t idx_m2 = he_to_midpoint_idx[he_idx];
 
                 const HalfEdge &prev_he = he_mesh.half_edges[prev_idx];
 
@@ -185,14 +185,13 @@ HS_COLD static void emit_hankin_stars(const HalfEdgeMesh &he_mesh,
                 uint16_t i_next = curr_he.vertex;
 
                 compiled.dynamic_instructions.push_back(
-                    {i_corner, i_prev, i_next, narrow_index(idx_m1),
-                     narrow_index(idx_m2)});
+                    {i_corner, i_prev, i_next, idx_m1, idx_m2});
 
                 uint16_t dyn_idx =
                     narrow_index(compiled.dynamic_instructions.size() - 1);
                 he_to_dynamic_idx[he_idx] = dyn_idx;
 
-                compiled.faces.push_back(narrow_index(idx_m1));
+                compiled.faces.push_back(idx_m1);
                 compiled.faces.push_back(
                     narrow_index(compiled.static_offset + dyn_idx));
               });

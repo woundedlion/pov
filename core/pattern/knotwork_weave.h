@@ -2343,11 +2343,8 @@ private:
           const float seg_len = cum[seg + 1] - cum[seg];
           const float u =
               seg_len > 1.0e-6f ? (target - cum[seg]) / seg_len : 0.0f;
-          guide[b].points[i] = {
-              src.points[seg].x +
-                  (src.points[seg + 1].x - src.points[seg].x) * u,
-              src.points[seg].y +
-                  (src.points[seg + 1].y - src.points[seg].y) * u};
+          guide[b].points[i] =
+              lerp_point(src.points[seg], src.points[seg + 1], u);
         }
       }
       for (int b = 0; b < shape.bands; ++b)

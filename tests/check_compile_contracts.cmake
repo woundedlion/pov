@@ -76,7 +76,7 @@ elseif(GROUP STREQUAL "edge-fade")
 elseif(GROUP STREQUAL "hooks")
   check_hooks("preset row is outside its parameter fields"
     -DHS_HOOK_ROW_FIELDS -DHS_HOOK_ROW_OUT_OF_RANGE)
-  check_hooks("preset.index. requires PRESET_IDS"
+  check_hooks("PRESET_ROW hook requires PRESET_IDS"
     -DHS_HOOK_PRESET_ROW -DHS_HOOK_PRESET_ROW_NO_IDS)
   check_hooks("choreography hooks: wrong hook signature" -DHS_HOOK_BOUND_TYPO)
   check_hooks("choreography hooks: wrong hook signature" -DHS_HOOK_BAD_RETURN)

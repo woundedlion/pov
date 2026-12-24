@@ -808,7 +808,7 @@ private:
     static_assert(
         !has_hook<Control::ChoreographyHook::PRESET_ROW>() || requires {
           Derived::PRESET_IDS;
-        }, "preset(index) requires PRESET_IDS naming its rows");
+        }, "a PRESET_ROW hook requires PRESET_IDS naming its rows");
     if constexpr (requires { Derived::PRESET_IDS; }) {
       if constexpr (requires { Derived::PRESETS; })
         static_assert(Derived::PRESET_IDS.size() == Derived::PRESETS.size(),

@@ -39,7 +39,7 @@ struct State {
 inline bool valid(const Config &config) {
   if (config.version != ColorModulation::RECIPE_VERSION ||
       !ColorModulation::valid(config.mechanic) ||
-      static_cast<unsigned>(config.evaluation) > 1)
+      config.evaluation > Pattern::Evaluation::BAKED_CUBE)
     return false;
   bool admitted = false;
   float band = 0.0f;

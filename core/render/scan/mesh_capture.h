@@ -155,9 +155,9 @@ select_mesh_visibility(const ClipRegion &clip, const MeshState &mesh,
   const float inverse_max_length =
       max_length_sq > 0.0f ? 1.0f / sqrtf(max_length_sq) : 0.0f;
   for (size_t f = 0; f < faces; ++f) {
-    const size_t count = mesh.get_face_counts_data()[f];
-    const uint16_t *indices =
-        mesh.get_faces_data() + mesh.get_face_offsets_data()[f];
+    const auto loop = mesh.face_indices(f);
+    const size_t count = loop.size();
+    const uint16_t *indices = loop.data();
     math::Vector axis;
     if (pad < 0.5f * math::PI_F &&
         face_cap_axis(mesh.vertices.data(), indices, count, axis)) {

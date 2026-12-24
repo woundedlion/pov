@@ -76,9 +76,9 @@ constexpr float SWEEP_STEP_AREA = 20.0f;
 HS_HOT_FLASH_MEMBER FaceKind polar_kind(const SweptMesh &d, size_t face,
                                         float span, float *motion_cache) {
   const MeshState &mesh = d.mesh;
-  const size_t count = mesh.get_face_counts_data()[face];
-  const uint16_t *indices =
-      mesh.get_faces_data() + mesh.get_face_offsets_data()[face];
+  const auto loop = mesh.face_indices(face);
+  const size_t count = loop.size();
+  const uint16_t *indices = loop.data();
   float motion = 0.0f, axial = 0.0f;
   for (size_t k = 0; k < count; ++k) {
     const size_t i = indices[k];
@@ -353,9 +353,9 @@ HS_HOT_FLASH_MEMBER FaceKind classify_face(const SweptMesh &d, size_t face,
                                            const FaceTables &tables,
                                            float sweep, float *motion_cache) {
   const MeshState &mesh = d.mesh;
-  const size_t count = mesh.get_face_counts_data()[face];
-  const uint16_t *indices =
-      mesh.get_faces_data() + mesh.get_face_offsets_data()[face];
+  const auto loop = mesh.face_indices(face);
+  const size_t count = loop.size();
+  const uint16_t *indices = loop.data();
   ScratchScope scope(d.scratch);
   float *angles = d.scratch.allocate_n<float>(count);
   float nearest = 1.0f, reach = 0.0f;
@@ -444,9 +444,9 @@ HS_HOT_FLASH_MEMBER void draw_arm_copy(const SweptMesh &d,
                                        const FaceTables &tables, size_t face,
                                        int arm) {
   const MeshState &mesh = d.mesh;
-  const size_t count = mesh.get_face_counts_data()[face];
-  const uint16_t *indices =
-      mesh.get_faces_data() + mesh.get_face_offsets_data()[face];
+  const auto loop = mesh.face_indices(face);
+  const size_t count = loop.size();
+  const uint16_t *indices = loop.data();
   ScratchScope scope(d.scratch);
   math::Vector *vertices = d.scratch.allocate_n<math::Vector>(count);
   uint16_t *order = d.scratch.allocate_n<uint16_t>(count);
@@ -506,9 +506,9 @@ HS_HOT_FLASH_MEMBER void draw_arm_copy(const SweptMesh &d,
  */
 HS_HOT_FLASH_MEMBER void sweep_face(const SweptMesh &d, size_t face) {
   const MeshState &mesh = d.mesh;
-  const size_t count = mesh.get_face_counts_data()[face];
-  const uint16_t *indices =
-      mesh.get_faces_data() + mesh.get_face_offsets_data()[face];
+  const auto loop = mesh.face_indices(face);
+  const size_t count = loop.size();
+  const uint16_t *indices = loop.data();
   ScratchScope scope(d.scratch);
   Spacetime::Worldline *paths =
       d.scratch.allocate_n<Spacetime::Worldline>(count);

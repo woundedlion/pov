@@ -524,7 +524,8 @@ inline void test_galaxies_emission_rate_and_capacity() {
   WB::set_emission_rate(fx, 4.0f);
   ps.emitters[0](ps);
   HS_EXPECT_EQ(ps.active(), 9);
-  WB::set_emission_rate(fx, 10.0f);
+  HS_EXPECT_EQ(fx.updateParameter("Emission Rate", 10.0f),
+               ParamSetResult::APPLIED);
   ps.emitters[0](ps);
   HS_EXPECT_EQ(ps.active(), 13);
   HS_EXPECT_EQ(galaxy.emission_credit, 0.0f);
@@ -545,7 +546,8 @@ inline void test_galaxies_emission_rate_and_capacity() {
   Canvas canvas(fx);
   ps.step(canvas);
   HS_EXPECT_EQ(ps.active(), 0);
-  WB::set_emission_rate(fx, 0.0f);
+  HS_EXPECT_EQ(fx.updateParameter("Emission Rate", 0.0f),
+               ParamSetResult::APPLIED);
   ps.emitters[0](ps);
   HS_EXPECT_EQ(ps.active(), 0);
   HS_EXPECT_NEAR(galaxy.emission_credit, 0.5f + WB::MIN_EMISSION_RATE, 1e-6f);

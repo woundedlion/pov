@@ -553,12 +553,9 @@ protected:
 
   /// Accumulated color adjustments for a time endpoint.
   struct Adjustments {
-    /** @var Adjustments::lift
-     * @brief Accumulated lightness lift. */
-    /** @var Adjustments::alpha
-     * @brief Accumulated opacity. */
-    /// Hue rotation in turns.
-    float hue = 0.0f, lift = 0.0f, alpha;
+    float hue = 0.0f;  ///< Hue rotation in turns.
+    float lift = 0.0f; ///< Accumulated lightness lift.
+    float alpha;       ///< Accumulated opacity.
   };
 
   /** @brief Accumulates the selected layer at the two time endpoints.

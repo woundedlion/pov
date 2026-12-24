@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from array import array
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 import copy
 from dataclasses import dataclass, field, replace
@@ -1424,64 +1424,104 @@ def _slots_overlap(a: IntervalSlot, b: IntervalSlot) -> bool:
     return a[0] == b[0] and a[1] < b[2] and b[1] < a[2]
 
 
-def propose_neighbor_moves(
-    ref_state: ReferenceState,
-    active: ActiveIntervals,
-    *,
-    focus_keys: frozenset[SectionKey] | None = None,
-    edge_weights: Mapping[tuple[SectionKey, SectionKey], float] | None = None,
-    rng: random.Random,
-    max_proposals: int = 24,
-    conflicting_sets: frozenset[int] = frozenset(),
-    free_sets: frozenset[int] = frozenset(),
-    allow_gated: bool = False,
-) -> list[ActiveIntervals]:
-    """Generate conflict-directed swaps, distant cross-zone exchanges and hole fills."""
-    sizes = {k: int(ref_state.program.by_key[k].size) for k in ref_state.selector_by_key}
-    aligns = ref_state.alignments
-    proposals: list[ActiveIntervals] = []
-    seen_sigs: set[tuple[Any, ...]] = set()
+@dataclass(frozen=True)
+class _HoleTarget:
+    """A single-section slot that a block of other sections may fill."""
 
-    def record_proposal(candidate_active: ActiveIntervals) -> bool:
+    slot: IntervalSlot
+    key: SectionKey
+    size: int
+    starts: tuple[tuple[str, int], ...]  # Each anchor with its start address.
+    end: int
+
+
+class _MoveProposals:
+    """Collects distinct neighbors of an interval plan up to a cap."""
+
+    def __init__(
+        self, ref_state: ReferenceState, active: ActiveIntervals, cap: int, *, allow_gated: bool,
+    ) -> None:
+        self.ref_state = ref_state
+        self.active = active
+        self.cap = cap
+        self.allow_gated = allow_gated
+        self.sizes = {k: int(ref_state.program.by_key[k].size) for k in ref_state.selector_by_key}
+        self.proposals: list[ActiveIntervals] = []
+        self._seen: set[tuple[Any, ...]] = set()
+
+    def full(self) -> bool:
+        return len(self.proposals) >= self.cap
+
+    def current_keys(self, slot: IntervalSlot) -> tuple[SectionKey, ...] | None:
+        return _extract_slot_keys(self.ref_state, self.active, slot, allow_gated=self.allow_gated)
+
+    def reference_keys(self, slot: IntervalSlot) -> tuple[SectionKey, ...]:
+        return tuple(self.ref_state.zones[slot[0]][slot[1] : slot[2]])  # type: ignore[misc]
+
+    def anchor(self, slot: IntervalSlot, keys: tuple[SectionKey, ...]) -> str | None:
+        """Return an anchor at which `keys` fit in `slot`."""
+        return find_valid_anchor(
+            self.ref_state, slot[0], slot[1], self.reference_keys(slot), keys, allow_gated=self.allow_gated
+        )
+
+    def fits(self, target: _HoleTarget, keys: tuple[SectionKey, ...], anchor: str) -> bool:
+        return _interval_fits(
+            self.ref_state, target.slot[0], target.slot[1], self.reference_keys(target.slot), keys, anchor,
+            allow_gated=self.allow_gated,
+        )
+
+    def record(self, changes: ActiveIntervals) -> bool:
+        """Keep the plan with `changes` applied and return whether it is new."""
         cleaned: ActiveIntervals = {}
-        for slot, (after_k, anchor) in candidate_active.items():
-            old_k = tuple(ref_state.zones[slot[0]][slot[1] : slot[2]])
-            if old_k == after_k and anchor == "previous_end":
+        for slot, (after_k, anchor) in {**self.active, **changes}.items():
+            if self.reference_keys(slot) == after_k and anchor == "previous_end":
                 continue
             cleaned[slot] = (after_k, anchor)
-        sig = tuple(sorted((slot, val) for slot, val in cleaned.items()))
-        if sig not in seen_sigs:
-            seen_sigs.add(sig)
-            proposals.append(cleaned)
-            return True
-        return False
+        sig = tuple(sorted(cleaned.items()))
+        if sig in self._seen:
+            return False
+        self._seen.add(sig)
+        self.proposals.append(cleaned)
+        return True
 
-    def _dest_coloring_score(dest_slot: IntervalSlot, moving_keys: tuple[SectionKey, ...]) -> int:
-        """Score how well placing `moving_keys` at `dest_slot` avoids `conflicting_sets`."""
-        if not conflicting_sets and not free_sets:
-            return 0
-        zone, index, _ = dest_slot
-        if zone == "cold":
-            entry = ref_state.zones[zone][index]
-            assert not isinstance(entry, int)
-            cursor = ref_state.reference_placement[ref_state.selector_by_key[entry]][0]
-        else:
-            cursor = _zone_cursor_at(ref_state, zone, index)
-        score = 0
-        for key in moving_keys:
-            addr = hl._align(cursor, aligns[key])
-            size = sizes[key]
-            first_l = addr >> 5
-            last_l = (addr + max(1, size) - 1) >> 5
-            for line in range(first_l, last_l + 1):
-                cs = line & 511
-                if cs in free_sets:
-                    score += 2
-                elif cs in conflicting_sets:
-                    score -= 3
-            cursor = addr + size
-        return score
+    def hole_target(self, slot: IntervalSlot) -> _HoleTarget | None:
+        """Describe `slot`, or return None unless it holds one section."""
+        keys = self.current_keys(slot)
+        if keys is None or len(keys) != 1:
+            return None
+        old = self.reference_keys(slot)
+        aligns = self.ref_state.alignments
+        at = _zone_cursor_at(self.ref_state, slot[0], slot[1])
+        return _HoleTarget(
+            slot, keys[0], self.sizes[keys[0]],
+            (("previous_end", at), ("first_input", hl._align(at, aligns[old[0]]))),
+            hl.planned_end(self.ref_state.program, old, aligns, at),
+        )
 
+    def donors(
+        self, spans: Sequence[MovableSpan], targets: Sequence[_HoleTarget], max_block: int,
+    ) -> Iterator[tuple[IntervalSlot, tuple[SectionKey, ...]]]:
+        """Yield disjoint blocks of 2 to `max_block` sections about as large as `targets` together."""
+        size = sum(target.size for target in targets)
+        for span in spans:
+            span_end = span.start_index + len(span.keys)
+            taken = [target.slot for target in targets if target.slot[0] == span.zone]
+            for start in range(span.start_index, span_end):
+                last = min(span_end, start + max_block, *(s for _, s, e in taken if e > start))
+                for end in range(start + 2, last + 1):
+                    slot = (span.zone, start, end)
+                    keys = self.current_keys(slot)
+                    if keys is None:
+                        break
+                    block_size = sum(self.sizes[k] for k in keys)
+                    if block_size > size + 32:
+                        break
+                    if block_size + 32 >= size:
+                        yield slot, keys
+
+
+def _movable_spans(ref_state: ReferenceState, *, allow_gated: bool) -> list[MovableSpan]:
+    """Return the maximal runs of sections that intervals may move."""
     movable_spans: list[MovableSpan] = []
     for zone_name in ZONE_NAMES:
         entries = ref_state.zones[zone_name]
@@ -1498,20 +1538,22 @@ def propose_neighbor_moves(
                 run_keys = []
         if run_start is not None:
             movable_spans.append(MovableSpan(zone_name, run_start, len(entries), tuple(run_keys)))
+    return movable_spans
 
-    # Reserved quotas so local swaps cannot starve distant cross-zone swaps or hole fills.
-    q1_limit = max(2, max_proposals // 4)
-    q2_limit = max(2, (max_proposals - q1_limit) // 2)
 
-    # 1. Contiguous swaps, block rotations and ExtTSP chain seedings (focus-directed).
-    span_list = list(movable_spans)
-    rng.shuffle(span_list)
-    if focus_keys:
-        span_list.sort(key=lambda sp: not bool(set(sp.keys) & focus_keys))
-    move1_count = 0
-    for span in span_list:
-        if move1_count >= q1_limit or len(proposals) >= max_proposals:
-            break
+def _propose_swaps(
+    moves: _MoveProposals,
+    spans: Sequence[MovableSpan],
+    focus_keys: frozenset[SectionKey] | None,
+    edge_weights: Mapping[tuple[SectionKey, SectionKey], float] | None,
+    rng: random.Random,
+    limit: int,
+) -> None:
+    """Record up to `limit` contiguous swaps, block rotations and ExtTSP chain seedings."""
+    stop = min(moves.cap, len(moves.proposals) + limit)
+    if len(moves.proposals) >= stop:
+        return
+    for span in spans:
         n = len(span.keys)
         if n < 2:
             continue
@@ -1525,319 +1567,223 @@ def propose_neighbor_moves(
                 key=lambda ri: not bool(set(span.keys[ri : min(n, ri + max_win)]) & focus_keys)
             )
         for rel_i in starts[:8]:
-            if move1_count >= q1_limit or len(proposals) >= max_proposals:
-                break
             for win_len in (2, min(max_win, n - rel_i)):
-                if win_len < 2 or move1_count >= q1_limit or len(proposals) >= max_proposals:
-                    break
                 slot: IntervalSlot = (
                     span.zone,
                     span.start_index + rel_i,
                     span.start_index + rel_i + win_len,
                 )
-                cur_keys = _extract_slot_keys(ref_state, active, slot, allow_gated=allow_gated)
+                cur_keys = moves.current_keys(slot)
                 if cur_keys is None or len(cur_keys) < 2:
                     continue
                 if focus_keys and not (set(cur_keys) & focus_keys):
                     continue
-                old_keys = tuple(
-                    ref_state.zones[span.zone][slot[1] : slot[2]]  # type: ignore[misc]
-                )
-                candidate_orders: list[tuple[SectionKey, ...]] = []
-                if len(cur_keys) == 2:
-                    candidate_orders.append((cur_keys[1], cur_keys[0]))
-                else:
-                    cut = rng.randint(1, len(cur_keys) - 1)
-                    candidate_orders.append(cur_keys[cut:] + cur_keys[:cut])
-                    candidate_orders.append(cur_keys[-1:] + cur_keys[:-1])
-                    if len(cur_keys) >= 4:
-                        candidate_orders.append(cur_keys[-2:] + cur_keys[:-2])
-                    if edge_weights:
-                        tsp = tuple(cache_directed_chain_order(cur_keys, sizes, edge_weights))
-                        if tsp != cur_keys:
-                            candidate_orders.append(tsp)
-                for new_order in candidate_orders:
+                for new_order in _window_orders(cur_keys, moves.sizes, edge_weights, rng):
                     if new_order == cur_keys:
                         continue
-                    anchor = find_valid_anchor(
-                        ref_state, span.zone, slot[1], old_keys, new_order, allow_gated=allow_gated
-                    )
-                    if anchor is not None:
-                        nxt = dict(active)
-                        nxt[slot] = (new_order, anchor)
-                        if record_proposal(nxt):
-                            move1_count += 1
-                            if move1_count >= q1_limit or len(proposals) >= max_proposals:
-                                break
+                    anchor = moves.anchor(slot, new_order)
+                    if (anchor is not None and moves.record({slot: (new_order, anchor)})
+                            and len(moves.proposals) >= stop):
+                        return
 
-    # Collect atomic non-overlapping candidate slots (active intervals + free singletons).
-    free_singletons: list[IntervalSlot] = []
-    for span in movable_spans:
-        for offset in range(len(span.keys)):
-            idx = span.start_index + offset
-            slot = (span.zone, idx, idx + 1)
-            if _extract_slot_keys(ref_state, active, slot, allow_gated=allow_gated) is not None:
-                free_singletons.append(slot)
 
-    atomic_slots = list(active.keys()) + free_singletons
-    rng.shuffle(atomic_slots)
-    if focus_keys:
-        focus_slots = [
-            s
-            for s in atomic_slots
-            if set(_extract_slot_keys(ref_state, active, s, allow_gated=allow_gated) or ())
-            & focus_keys
-        ]
+def _window_orders(
+    keys: tuple[SectionKey, ...],
+    sizes: Mapping[SectionKey, int],
+    edge_weights: Mapping[tuple[SectionKey, SectionKey], float] | None,
+    rng: random.Random,
+) -> list[tuple[SectionKey, ...]]:
+    """Return the swap of a pair, or rotations and the ExtTSP chain of a longer window."""
+    if len(keys) == 2:
+        return [(keys[1], keys[0])]
+    cut = rng.randint(1, len(keys) - 1)
+    orders = [keys[cut:] + keys[:cut], keys[-1:] + keys[:-1]]
+    if len(keys) >= 4:
+        orders.append(keys[-2:] + keys[:-2])
+    if edge_weights:
+        orders.append(tuple(cache_directed_chain_order(keys, sizes, edge_weights)))
+    return orders
+
+
+def _dest_coloring_score(
+    moves: _MoveProposals,
+    dest_slot: IntervalSlot,
+    moving_keys: tuple[SectionKey, ...],
+    conflicting_sets: frozenset[int],
+    free_sets: frozenset[int],
+) -> int:
+    """Score how well placing `moving_keys` at `dest_slot` avoids `conflicting_sets`."""
+    ref_state = moves.ref_state
+    zone, index, _ = dest_slot
+    if zone == "cold":
+        entry = ref_state.zones[zone][index]
+        assert not isinstance(entry, int)
+        cursor = ref_state.reference_placement[ref_state.selector_by_key[entry]][0]
     else:
-        focus_slots = list(atomic_slots)
+        cursor = _zone_cursor_at(ref_state, zone, index)
+    score = 0
+    for key in moving_keys:
+        addr = hl._align(cursor, ref_state.alignments[key])
+        size = moves.sizes[key]
+        first_l = addr >> 5
+        last_l = (addr + max(1, size) - 1) >> 5
+        for line in range(first_l, last_l + 1):
+            cs = line & 511
+            if cs in free_sets:
+                score += 2
+            elif cs in conflicting_sets:
+                score -= 3
+        cursor = addr + size
+    return score
 
-    # 2. Distant 1-to-1 and active-interval exchanges directed into free/non-conflicting sets.
-    move2_count = 0
+
+def _propose_exchanges(
+    moves: _MoveProposals,
+    focus_slots: Sequence[IntervalSlot],
+    atomic_slots: Sequence[IntervalSlot],
+    conflicting_sets: frozenset[int],
+    free_sets: frozenset[int],
+    limit: int,
+) -> None:
+    """Record up to `limit` distant slot exchanges, preferring destinations in free sets."""
+    stop = min(moves.cap, len(moves.proposals) + limit)
+    if len(moves.proposals) >= stop:
+        return
     for slot1 in focus_slots[:24]:
-        if move2_count >= q2_limit or len(proposals) >= max_proposals:
-            break
-        keys1 = _extract_slot_keys(ref_state, active, slot1, allow_gated=allow_gated)
+        keys1 = moves.current_keys(slot1)
         if keys1 is None:
             continue
-        old1 = tuple(ref_state.zones[slot1[0]][slot1[1] : slot1[2]])  # type: ignore[misc]
-        # Rank candidate destination slots by cache-coloring gain into free_sets.
-        dest_pool = [
-            s
-            for s in atomic_slots[:128]
-            if not _slots_overlap(slot1, s)
-        ]
+        dest_pool = [s for s in atomic_slots[:128] if not _slots_overlap(slot1, s)]
         if conflicting_sets or free_sets:
-            dest_pool.sort(key=lambda s: _dest_coloring_score(s, keys1), reverse=True)
+            dest_pool.sort(
+                key=lambda s: _dest_coloring_score(moves, s, keys1, conflicting_sets, free_sets),
+                reverse=True,
+            )
         for slot2 in dest_pool[:24]:
-            if move2_count >= q2_limit or len(proposals) >= max_proposals:
-                break
-            keys2 = _extract_slot_keys(ref_state, active, slot2, allow_gated=allow_gated)
+            keys2 = moves.current_keys(slot2)
             if keys2 is None:
                 continue
-            old2 = tuple(ref_state.zones[slot2[0]][slot2[1] : slot2[2]])  # type: ignore[misc]
-            anchor1 = find_valid_anchor(
-                ref_state, slot1[0], slot1[1], old1, keys2, allow_gated=allow_gated
-            )
+            anchor1 = moves.anchor(slot1, keys2)
             if anchor1 is None:
                 continue
-            anchor2 = find_valid_anchor(
-                ref_state, slot2[0], slot2[1], old2, keys1, allow_gated=allow_gated
-            )
+            anchor2 = moves.anchor(slot2, keys1)
             if anchor2 is None:
                 continue
-            nxt = dict(active)
-            nxt[slot1] = (keys2, anchor1)
-            nxt[slot2] = (keys1, anchor2)
-            if record_proposal(nxt):
-                move2_count += 1
+            if (moves.record({slot1: (keys2, anchor1), slot2: (keys1, anchor2)})
+                    and len(moves.proposals) >= stop):
+                return
 
-    # 3. Alignment-aware subset-sum multi-input hole fills (1 <-> k and 2 <-> k).
-    target_singletons = [
-        s for s in free_singletons
-        if s[0] != "cold"
-        and (
-            not focus_keys
-            or (set(_extract_slot_keys(ref_state, active, s, allow_gated=allow_gated) or ()) & focus_keys)
-        )
-    ]
-    if not target_singletons:
-        target_singletons = [s for s in free_singletons if s[0] != "cold"]
-    rng.shuffle(target_singletons)
 
-    for slot_t in target_singletons[:8]:
-        t_keys = _extract_slot_keys(ref_state, active, slot_t, allow_gated=allow_gated)
-        if t_keys is None or len(t_keys) != 1:
+def _fill_one_hole(moves: _MoveProposals, spans: Sequence[MovableSpan], target: _HoleTarget) -> bool:
+    """Exchange `target` with contiguous blocks that fill its place, returning True at the cap."""
+    aligns = moves.ref_state.alignments
+    for donor_slot, donor_keys in moves.donors(spans, (target,), 14):
+        donor_anchor = moves.anchor(donor_slot, (target.key,))
+        if donor_anchor is None:
             continue
-        t_key = t_keys[0]
-        t_size = sizes[t_key]
-        old_t = tuple(ref_state.zones[slot_t[0]][slot_t[1] : slot_t[2]])  # type: ignore[misc]
-        at_t = _zone_cursor_at(ref_state, slot_t[0], slot_t[1])
-        end_t = hl.planned_end(ref_state.program, old_t, aligns, at_t)
+        for anchor, start in target.starts:
+            fill = find_aligned_hole_fill(
+                donor_keys, moves.sizes, aligns, start, target.end, require_all=True)
+            if fill is not None and moves.fits(target, fill, anchor):
+                moves.record({target.slot: (fill, anchor), donor_slot: ((target.key,), donor_anchor)})
+                if moves.full():
+                    return True
+                break
+    return False
 
-        # 3a. 1 <-> k contiguous block hole fill (e.g. process_event <-> 3 smaller inputs).
-        for span in span_list:
-            m = len(span.keys)
-            for rel_start in range(m):
-                for rel_end in range(rel_start + 2, min(m, rel_start + 14) + 1):
-                    donor_slot: IntervalSlot = (
-                        span.zone,
-                        span.start_index + rel_start,
-                        span.start_index + rel_end,
-                    )
-                    if _slots_overlap(donor_slot, slot_t):
-                        break
-                    donor_keys = _extract_slot_keys(
-                        ref_state, active, donor_slot, allow_gated=allow_gated
-                    )
-                    if donor_keys is None:
-                        break
-                    acc_size = sum(sizes[k] for k in donor_keys)
-                    if acc_size > t_size + 32:
-                        break
-                    if acc_size + 32 < t_size:
-                        continue
-                    old_donor = tuple(
-                        ref_state.zones[donor_slot[0]][donor_slot[1] : donor_slot[2]]  # type: ignore[misc]
-                    )
-                    donor_anchor = find_valid_anchor(
-                        ref_state,
-                        donor_slot[0],
-                        donor_slot[1],
-                        old_donor,
-                        (t_key,),
-                        allow_gated=allow_gated,
-                    )
-                    if donor_anchor is None:
-                        continue
-                    for t_anchor in ("previous_end", "first_input"):
-                        gap = (
-                            hl._align(at_t, aligns[old_t[0]]) - at_t
-                            if t_anchor == "first_input"
-                            else 0
-                        )
-                        ordered_fill = find_aligned_hole_fill(
-                            donor_keys,
-                            sizes,
-                            aligns,
-                            at_t + gap,
-                            end_t,
-                            require_all=True,
-                        )
-                        if ordered_fill is not None and _interval_fits(
-                            ref_state,
-                            slot_t[0],
-                            slot_t[1],
-                            old_t,
-                            ordered_fill,
-                            t_anchor,
-                            allow_gated=allow_gated,
-                        ):
-                            nxt = dict(active)
-                            nxt[slot_t] = (ordered_fill, t_anchor)
-                            nxt[donor_slot] = ((t_key,), donor_anchor)
-                            record_proposal(nxt)
-                            if len(proposals) >= max_proposals:
-                                return proposals
-                            break
 
-        # 3b. 2 <-> k partitioned subset-sum hole fill (e.g. AshCloud sample + timed <-> cold block).
-        for slot_t2 in target_singletons[:8]:
-            if slot_t2 == slot_t:
-                continue
-            if _slots_overlap(slot_t2, slot_t):
-                continue
-            t2_keys = _extract_slot_keys(ref_state, active, slot_t2, allow_gated=allow_gated)
-            if t2_keys is None or len(t2_keys) != 1:
-                continue
-            t2_key = t2_keys[0]
-            pair_size = t_size + sizes[t2_key]
-            old_t2 = tuple(ref_state.zones[slot_t2[0]][slot_t2[1] : slot_t2[2]])  # type: ignore[misc]
-            at_t2 = _zone_cursor_at(ref_state, slot_t2[0], slot_t2[1])
-            end_t2 = hl.planned_end(ref_state.program, old_t2, aligns, at_t2)
+def _fill_two_holes(
+    moves: _MoveProposals, spans: Sequence[MovableSpan], first: _HoleTarget, second: _HoleTarget,
+) -> bool:
+    """Exchange two targets with blocks partitioned between their places, returning True at the cap."""
+    aligns = moves.ref_state.alignments
+    for donor_slot, donor_keys in moves.donors(spans, (first, second), 16):
+        for pair in ((first.key, second.key), (second.key, first.key)):
+            donor_anchor = moves.anchor(donor_slot, pair)
+            if donor_anchor is not None:
+                break
+        else:
+            continue
+        for anchor1, start1 in first.starts:
+            for anchor2, start2 in second.starts:
+                fill1 = find_aligned_hole_fill(
+                    donor_keys, moves.sizes, aligns, start1, first.end, require_all=False,
+                    complement_check=(start2, second.end),
+                )
+                if fill1 is None:
+                    continue
+                filled = set(fill1)
+                rest = [k for k in donor_keys if k not in filled]
+                fill2 = find_aligned_hole_fill(
+                    rest, moves.sizes, aligns, start2, second.end, require_all=True)
+                if (fill2 is None or not moves.fits(first, fill1, anchor1)
+                        or not moves.fits(second, fill2, anchor2)):
+                    continue
+                moves.record({first.slot: (fill1, anchor1), second.slot: (fill2, anchor2),
+                              donor_slot: (pair, donor_anchor)})
+                if moves.full():
+                    return True
+    return False
 
-            for span in span_list:
-                m = len(span.keys)
-                for rel_start in range(m):
-                    for rel_end in range(rel_start + 2, min(m, rel_start + 16) + 1):
-                        donor_slot = (
-                            span.zone,
-                            span.start_index + rel_start,
-                            span.start_index + rel_end,
-                        )
-                        if _slots_overlap(donor_slot, slot_t) or _slots_overlap(donor_slot, slot_t2):
-                            break
-                        donor_keys = _extract_slot_keys(
-                            ref_state, active, donor_slot, allow_gated=allow_gated
-                        )
-                        if donor_keys is None:
-                            break
-                        d_sum = sum(sizes[k] for k in donor_keys)
-                        if d_sum > pair_size + 32:
-                            break
-                        if d_sum + 32 < pair_size:
-                            continue
-                        old_donor = tuple(
-                            ref_state.zones[donor_slot[0]][donor_slot[1] : donor_slot[2]]  # type: ignore[misc]
-                        )
-                        donor_pair_order: tuple[SectionKey, ...] | None = None
-                        donor_anchor = None
-                        for pair_cand in ((t_key, t2_key), (t2_key, t_key)):
-                            da = find_valid_anchor(
-                                ref_state,
-                                donor_slot[0],
-                                donor_slot[1],
-                                old_donor,
-                                pair_cand,
-                                allow_gated=allow_gated,
-                            )
-                            if da is not None:
-                                donor_pair_order = pair_cand
-                                donor_anchor = da
-                                break
-                        if donor_pair_order is None or donor_anchor is None:
-                            continue
 
-                        for a1 in ("previous_end", "first_input"):
-                            gap1 = (
-                                hl._align(at_t, aligns[old_t[0]]) - at_t
-                                if a1 == "first_input"
-                                else 0
-                            )
-                            for a2 in ("previous_end", "first_input"):
-                                gap2 = (
-                                    hl._align(at_t2, aligns[old_t2[0]]) - at_t2
-                                    if a2 == "first_input"
-                                    else 0
-                                )
-                                sub1 = find_aligned_hole_fill(
-                                    donor_keys,
-                                    sizes,
-                                    aligns,
-                                    at_t + gap1,
-                                    end_t,
-                                    require_all=False,
-                                    complement_check=(at_t2 + gap2, end_t2),
-                                )
-                                if sub1 is None:
-                                    continue
-                                sub1_set = set(sub1)
-                                rem = [k for k in donor_keys if k not in sub1_set]
-                                sub2 = find_aligned_hole_fill(
-                                    rem,
-                                    sizes,
-                                    aligns,
-                                    at_t2 + gap2,
-                                    end_t2,
-                                    require_all=True,
-                                )
-                                if sub2 is None:
-                                    continue
-                                if _interval_fits(
-                                    ref_state,
-                                    slot_t[0],
-                                    slot_t[1],
-                                    old_t,
-                                    sub1,
-                                    a1,
-                                    allow_gated=allow_gated,
-                                ) and _interval_fits(
-                                    ref_state,
-                                    slot_t2[0],
-                                    slot_t2[1],
-                                    old_t2,
-                                    sub2,
-                                    a2,
-                                    allow_gated=allow_gated,
-                                ):
-                                    nxt = dict(active)
-                                    nxt[slot_t] = (sub1, a1)
-                                    nxt[slot_t2] = (sub2, a2)
-                                    nxt[donor_slot] = (donor_pair_order, donor_anchor)
-                                    record_proposal(nxt)
-                                    if len(proposals) >= max_proposals:
-                                        return proposals
+def _propose_hole_fills(
+    moves: _MoveProposals, spans: Sequence[MovableSpan], slots: Sequence[IntervalSlot],
+) -> None:
+    """Record alignment-aware exchanges of one or two of `slots` with contiguous blocks."""
+    targets = [target for slot in slots if (target := moves.hole_target(slot)) is not None]
+    for first in targets:
+        if _fill_one_hole(moves, spans, first):
+            return
+        for second in targets:
+            if not _slots_overlap(second.slot, first.slot) and _fill_two_holes(moves, spans, first, second):
+                return
 
-    return proposals
+
+def propose_neighbor_moves(
+    ref_state: ReferenceState,
+    active: ActiveIntervals,
+    *,
+    focus_keys: frozenset[SectionKey] | None = None,
+    edge_weights: Mapping[tuple[SectionKey, SectionKey], float] | None = None,
+    rng: random.Random,
+    max_proposals: int = 24,
+    conflicting_sets: frozenset[int] = frozenset(),
+    free_sets: frozenset[int] = frozenset(),
+    allow_gated: bool = False,
+) -> list[ActiveIntervals]:
+    """Generate conflict-directed swaps, distant cross-zone exchanges and hole fills."""
+    moves = _MoveProposals(ref_state, active, max_proposals, allow_gated=allow_gated)
+    movable_spans = _movable_spans(ref_state, allow_gated=allow_gated)
+
+    def in_focus(slot: IntervalSlot) -> bool:
+        return not focus_keys or bool(set(moves.current_keys(slot) or ()) & focus_keys)
+
+    # Reserved quotas so local swaps cannot starve distant cross-zone swaps or hole fills.
+    swap_limit = max(2, max_proposals // 4)
+    exchange_limit = max(2, (max_proposals - swap_limit) // 2)
+
+    span_list = list(movable_spans)
+    rng.shuffle(span_list)
+    if focus_keys:
+        span_list.sort(key=lambda sp: not bool(set(sp.keys) & focus_keys))
+    _propose_swaps(moves, span_list, focus_keys, edge_weights, rng, swap_limit)
+
+    free_singletons = [
+        slot
+        for span in movable_spans
+        for idx in range(span.start_index, span.start_index + len(span.keys))
+        if moves.current_keys(slot := (span.zone, idx, idx + 1)) is not None
+    ]
+    atomic_slots = list(active.keys()) + free_singletons
+    rng.shuffle(atomic_slots)
+    focus_slots = [s for s in atomic_slots if in_focus(s)]
+    _propose_exchanges(moves, focus_slots, atomic_slots, conflicting_sets, free_sets, exchange_limit)
+
+    warm_singletons = [s for s in free_singletons if s[0] != "cold"]
+    hole_slots = [s for s in warm_singletons if in_focus(s)] or warm_singletons
+    rng.shuffle(hole_slots)
+    _propose_hole_fills(moves, span_list, hole_slots[:8])
+    return moves.proposals
 
 
 @dataclass(frozen=True)

@@ -211,7 +211,7 @@ private:
    * @param limit Live particle count at which this emitter yields.
    */
   HS_FLASH_MEMBER void emit(Galaxy &g, int index, int limit = NUM_PARTICLES) {
-    const int arms = hs::clamp(params.arms, 1, MAX_ARMS);
+    const int arms = params.arms;
     g.arm = static_cast<uint8_t>((g.arm + 1) % arms);
     if (particle_system.active() >= limit)
       return;
@@ -250,7 +250,7 @@ private:
     const float angle =
         azimuth - galaxy.phase +
         galaxy.spin * winding * logf(fmaxf(ring, KILL_RADIUS) / RING_RADIUS);
-    const float lobe = angle * hs::clamp(params.arms, 1, MAX_ARMS);
+    const float lobe = angle * params.arms;
     const float offset =
         lobe - math::TWO_PI_F * floorf(lobe * (1.0f / math::TWO_PI_F) + 0.5f);
     return fmaxf(math::fast_cosf(fminf(fabsf(offset) * params.arm_sharpness,

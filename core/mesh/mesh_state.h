@@ -11,6 +11,7 @@
  */
 
 #include <cstdint>
+#include <span>
 #include <utility>
 
 #include "core/math/3dmath.h"
@@ -171,6 +172,16 @@ struct MeshState {
   size_t get_face_offsets_size() const {
     return face_offsets.is_bound() ? face_offsets.size()
                                    : face_offsets_view.size();
+  }
+
+  /**
+   * @brief Returns one face's vertex index loop.
+   * @param face Face index.
+   * @return Vertex indices of the face in winding order.
+   */
+  HS_HOT_INLINE std::span<const uint16_t> face_indices(size_t face) const {
+    const size_t count = get_face_counts_data()[face];
+    return {get_faces_data() + get_face_offsets_data()[face], count};
   }
 
   /**

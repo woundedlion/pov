@@ -931,8 +931,6 @@ private:
       return 0.0f;
     };
 
-    HS_CHECK(particle_system.active() <= particle_system.pool.capacity(),
-             "MindSplatter particle index space exceeds pool capacity");
     {
       HS_PROFILE(msp_particle_scan);
 #if HS_ENABLE_TEST_ORACLES

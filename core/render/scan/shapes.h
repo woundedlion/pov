@@ -220,31 +220,13 @@ struct DistortedRing : detail::PulledBackDraws<DistortedRing> {
    * @param canvas Destination canvas.
    * @param args Remaining arguments of the Scan::ScanRef overload.
    */
-  template <int W, int H, bool ComputeUVs, typename P, typename... Args>
+  template <int W, int H, bool ComputeUVs = true, typename P, typename... Args>
     requires pulls_back_world<P>
   static void draw_flat(P &pipeline, Canvas &canvas, const Args &...args) {
     detail::dispatch_pulled_draw<W, H>(
         pipeline, canvas, [&]<typename Target>(Target &target) HS_HOT_INLINE {
           draw_flat<W, H, ComputeUVs, Target>(target, canvas, args...);
         });
-  }
-
-  /**
-   * @brief DistortedRing::draw_flat through a pipeline whose leading world stages move
-   *        points: once per copy of rigid stages under their pulled-back
-   *        column basis (Scan::for_each_pulled_copy), or along each pixel's
-   *        pulled-back direction through a stage with a per-pixel inverse.
-   * @tparam W,H Canvas dimensions.
-   * @tparam P Typed pipeline satisfying Scan::pulls_back_world.
-   * @tparam Args Remaining parameter types of the Scan::ScanRef overload.
-   * @param pipeline Pipeline whose leading world stages move the shape.
-   * @param canvas Destination canvas.
-   * @param args Remaining arguments of the Scan::ScanRef overload.
-   */
-  template <int W, int H, typename P, typename... Args>
-    requires pulls_back_world<P>
-  static void draw_flat(P &pipeline, Canvas &canvas, const Args &...args) {
-    draw_flat<W, H, true>(pipeline, canvas, args...);
   }
 };
 
