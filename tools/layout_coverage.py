@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 import json
 import math
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -22,6 +23,8 @@ from elf32 import SHT_PROGBITS, read_sections
 import layout_model as lm
 import layout_records as lr
 import layout_search as ls
+
+_BUILD_IDX_RE = re.compile(r"build idx=(\d+)\b")
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,83 @@ def read_failures(path: Path, baseline_hex: str) -> dict[str, list[int]]:
     ):
         raise ValueError("expected retrace_frames with live frame IDs per effect")
     return requests
+
+
+def peak_trace_frames(peak: int) -> tuple[int, ...]:
+    """Return the frames to trace for a peak: its live predecessor, if any, then the peak."""
+    return (peak - 1, peak) if peak > 2 else (peak,)
+
+
+def load_peak_frames_from_profile(
+    profile_path: Path | str,
+    *,
+    roster: Sequence[str] | None = None,
+) -> dict[str, tuple[int, ...]]:
+    """Extract per-effect live target frame numbers (>= 2) from a CSV, serial log, or sweep dir.
+
+    Supports:
+    - Profile CSVs (`Effect`, `Peak frame` columns).
+    - Real Phantasm serial logs (`build idx=<N>` mapped via `roster`, or `# effect <name>`)
+      with `ft <us> <frame>` lines.
+    - Sweep directories containing `full-sweep-*.log` files.
+    """
+    path = Path(profile_path)
+    if not path.exists():
+        raise FileNotFoundError(f"profile path not found: {path}")
+
+    if path.is_dir():
+        merged: dict[str, tuple[int, ...]] = {}
+        for log_file in sorted(path.glob("full-sweep-*.log")):
+            if log_file.name.endswith(".run.log"):
+                continue
+            merged.update(load_peak_frames_from_profile(log_file, roster=roster))
+        return merged
+
+    out: dict[str, tuple[int, ...]] = {}
+    if path.suffix.lower() == ".csv":
+        with path.open("r", encoding="utf-8", newline="") as handle:
+            reader = csv.DictReader(handle)
+            for row in reader:
+                effect = (row.get("Effect") or row.get("effect") or "").strip()
+                raw_peak = (row.get("Peak frame") or row.get("peak_frame") or "").strip()
+                if not effect or not raw_peak:
+                    continue
+                try:
+                    peak = int(raw_peak)
+                except ValueError:
+                    continue
+                if peak < 2:
+                    continue
+                out[effect] = peak_trace_frames(peak)
+        return out
+
+    # Raw serial log with `build idx=<N>` (real Phantasm firmware) or `# effect <name>`.
+    current_effect: str | None = None
+    best_by_effect: dict[str, tuple[int, int]] = {}
+    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if line.startswith("effect ") or line.startswith("# effect "):
+            current_effect = line.split()[-1].strip()
+        elif line.startswith("build idx="):
+            match = _BUILD_IDX_RE.match(line)
+            if match is not None and roster is not None:
+                idx = int(match.group(1))
+                current_effect = roster[idx] if 0 <= idx < len(roster) else None
+        elif line.startswith("ft ") and current_effect is not None:
+            parts = line.split()
+            if len(parts) >= 3:
+                try:
+                    draw_us = int(parts[1])
+                    frame_num = int(parts[2])
+                except ValueError:
+                    continue
+                if frame_num >= 2:
+                    prev = best_by_effect.get(current_effect)
+                    if prev is None or draw_us > prev[0]:
+                        best_by_effect[current_effect] = (draw_us, frame_num)
+    for effect, (_us, peak) in best_by_effect.items():
+        out[effect] = peak_trace_frames(peak)
+    return out
 
 
 def phase_peaks(

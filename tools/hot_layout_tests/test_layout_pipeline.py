@@ -1906,7 +1906,7 @@ class LayoutPipelineTests(unittest.TestCase):
     def test_load_peak_frames_from_profile_csv_and_log(self) -> None:
         csv_path = self.tmp / "p.csv"
         csv_path.write_text("Effect,Peak frame\nAshCloud,409\nInvolution,2\n", encoding="utf-8")
-        from_csv = at.load_peak_frames_from_profile(csv_path)
+        from_csv = cov.load_peak_frames_from_profile(csv_path)
         self.assertEqual(from_csv["AshCloud"], (408, 409))
         self.assertEqual(from_csv["Involution"], (2,))
 
@@ -1918,7 +1918,7 @@ class LayoutPipelineTests(unittest.TestCase):
             "ft 43000 499\n",
             encoding="utf-8",
         )
-        from_log = at.load_peak_frames_from_profile(log_path)
+        from_log = cov.load_peak_frames_from_profile(log_path)
         self.assertEqual(from_log["ForkFest"], (497, 498))
 
         # Real Phantasm serial log format (`build idx=<N>` + sweep directory).
@@ -1930,7 +1930,7 @@ class LayoutPipelineTests(unittest.TestCase):
             "ft 55000 498\n",
             encoding="utf-8",
         )
-        from_sweep = at.load_peak_frames_from_profile(sweep_dir, roster=("ForkFest", "AshCloud"))
+        from_sweep = cov.load_peak_frames_from_profile(sweep_dir, roster=("ForkFest", "AshCloud"))
         self.assertEqual(from_sweep["ForkFest"], (497, 498))
 
     def test_observations_and_peaks_from_hardware_runs_validates_unicorn_trace(self) -> None:

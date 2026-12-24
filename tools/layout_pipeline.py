@@ -815,7 +815,7 @@ def _observations_and_peaks_from_runs(
             obs_map[wl_id] = entry
             obs_map[slot.effect] = entry
             peak_frame = max(slot.frames_by_number.items(), key=lambda kv: kv[1])[0]
-            peak_map[slot.effect] = at.peak_trace_frames(peak_frame)
+            peak_map[slot.effect] = cov.peak_trace_frames(peak_frame)
     return obs_map, peak_map
 
 
@@ -2004,7 +2004,7 @@ def _auto_trace_workloads(
     roster_idx = {eff: idx for idx, eff in enumerate(roster)}
     peak_frames_by_effect: dict[str, tuple[int, ...]] = {}
     if config.profile_path is not None:
-        peak_frames_by_effect = at.load_peak_frames_from_profile(
+        peak_frames_by_effect = cov.load_peak_frames_from_profile(
             config.profile_path,
             roster=roster,
         )
