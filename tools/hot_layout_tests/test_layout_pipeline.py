@@ -1910,6 +1910,11 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertTrue((state_dir / "floors.json").is_file())
         self.assertTrue((state_dir / "traces" / "ForkFest.json.gz").is_file())
         self.assertTrue((state_dir / "traces" / "AshCloud.json.gz").is_file())
+        checkpoint = json.loads(out.checkpoint_path.read_bytes())
+        action = lp.format_status_table(checkpoint, state_dir).splitlines()[-1]
+        self.assertIn("without --dry-run", action)
+        self.assertIn("--device-observations", action)
+        self.assertNotIn("--traces", action)
 
         self.assertEqual(calls["trace"], 2)
         obs_path = self.tmp / "dev_obs.json"

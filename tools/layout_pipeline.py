@@ -1572,6 +1572,11 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
         traces = stages.get("traces_and_floors", {})
         if traces.get("status") == "done" and traces.get("coverage_status") == "incomplete":
             lines.append("Next action: review coverage.json and measure directly or increase --coverage-rounds.")
+        elif traces.get("status") == "blocked" and traces.get("traced_effects"):
+            lines.append(
+                "Next action: re-run without --dry-run on connected boards, or supply --device-observations, "
+                "to validate the captured traces."
+            )
         else:
             lines.append("Next action: supply validated shipping ordered traces via --traces and re-run.")
     elif overall == "dry_run_ready":
