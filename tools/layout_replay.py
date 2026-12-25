@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from array import array
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 import hashlib
 import re
@@ -33,32 +33,41 @@ def replay_batch(runs_arr, selectors, placements, **options):
     return [replay_python(runs_arr, selectors, placement, **options) for placement in placements]
 
 
-def _trace_placement(
-    selectors: Sequence[str], placement: Mapping[str, tuple[int, int]],
-) -> lm.Placement:
-    """Resolve a linker island label only when the target has a unique stub."""
-    resolved = {}
-    stubs: dict[str, list[tuple[int, int]]] | None = None
-    for name in selectors:
-        if name.startswith("itcm:"):
-            continue
+def selector_resolver(placement: Mapping[str, tuple[int, int]]) -> Callable[[str], str]:
+    """Map selector names from another link to the names `placement` uses.
+
+    A linker island label is dropped only when `placement` has a unique stub for
+    the symbol. The returned callable raises `ValueError` for any other name.
+    """
+    stubs: dict[str, list[str]] | None = None
+
+    def resolve(name: str) -> str:
+        nonlocal stubs
         if name in placement:
-            resolved[name] = placement[name]
-            continue
+            return name
         if not name.startswith("veneer:"):
             raise ValueError(f"missing trace selector {name!r}")
         target = name.removeprefix("veneer:").rsplit("|", 1)[-1]
         if stubs is None:
             stubs = {}
-            for key, value in placement.items():
+            for key in placement:
                 if key.startswith("veneer:"):
                     symbol = key.removeprefix("veneer:").rsplit("|", 1)[-1]
-                    stubs.setdefault(symbol, []).append(value)
+                    stubs.setdefault(symbol, []).append(key)
         matches = stubs.get(target, [])
         if not target or len(matches) != 1:
             raise ValueError(f"expected a unique relinked veneer for {name!r}")
-        resolved[name] = matches[0]
-    return resolved
+        return matches[0]
+
+    return resolve
+
+
+def _trace_placement(
+    selectors: Sequence[str], placement: Mapping[str, tuple[int, int]],
+) -> lm.Placement:
+    """Resolve the flash selectors of a trace to their spans in `placement`."""
+    resolve = selector_resolver(placement)
+    return {name: placement[resolve(name)] for name in selectors if not name.startswith("itcm:")}
 
 
 def fetch_footprint_counts(

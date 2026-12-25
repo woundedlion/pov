@@ -57,8 +57,43 @@ def reference_slots(captures, baseline, incumbent, effects, control_dirs=(), *, 
     return controls
 
 
+def control_users(users, placement):
+    """Key each trace selector's effects by its name in the control placement.
+
+    Spellings of one stub merge. A flash name the control cannot resolve is kept as is.
+    """
+    resolve = replay.selector_resolver(placement)
+    keyed = defaultdict(set)
+    for name, effects in users.items():
+        if name.startswith("itcm:"):
+            continue
+        try:
+            name = resolve(name)
+        except ValueError:
+            pass
+        keyed[name] |= effects
+    return keyed
+
+
+def _moved_users(users, incumbent, placement):
+    """Selectors whose span differs between two links. An unresolvable name counts as moved."""
+    resolve = replay.selector_resolver(placement)
+    moved = set()
+    for name in users:
+        try:
+            if incumbent[name] == placement[resolve(name)]:
+                continue
+        except (KeyError, ValueError):
+            pass
+        moved.add(name)
+    return moved
+
+
 def measurements(captures, controls, metas, users, cache):
-    """Join by physical effect layout and frame number. Keep failures as negative evidence."""
+    """Join by physical effect layout and frame number. Keep failures as negative evidence.
+
+    `users` is keyed by the control's selector names, as `control_users` returns it.
+    """
     groups = defaultdict(list)
     diagnostics = Counter()
     for slot in captures:
@@ -95,7 +130,7 @@ def measurements(captures, controls, metas, users, cache):
         for index, (signature, group) in enumerate(by_layout.items()):
             for slot in group:
                 observed = slot["frames"]
-                moved = {s for s in users if incumbent.get(s) != slot["placement"].get(s)}
+                moved = _moved_users(users, incumbent, slot["placement"])
                 private = all(users[name] <= {effect} for name in moved)
                 eligible = healthy(slot) and max(observed.values()) <= peak and goal <= observed.keys()
                 failure = not healthy(slot) or max(observed.values()) > peak + lm.default_allowance_us(peak)
@@ -176,6 +211,7 @@ def run(args):
     if any(w.warmup_lines or w.warmup_runs or w.warmup_path or w.is_transition for w in workloads):
         raise ValueError("campaign needs standalone cold traces")
     evidence, users = neighborhood.private_evidence(workloads, args.trace_cache or out / "compact")
+    users = control_users(users, incumbent)
     metas = {w.effect: evidence[w.workload_id] for w in workloads}
     if set(metas) != set(controls) or len(metas) != len(workloads):
         raise ValueError("expected one trace per control effect")

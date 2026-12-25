@@ -116,6 +116,44 @@ class CampaignTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             campaign.reference_slots([dict(self.before, margin_us=0)], "base", self.before["placement"], ["E"])
 
+    def test_shared_stub_moves_are_attributed_across_island_labels(self):
+        """The trace, control and trial links may each label one stub's island differently."""
+        labelled, plain = "veneer:.fini.__stub|call", "veneer:call"
+        home, away = (0x60009000, 8), (0x6000a000, 8)
+        metas = dict(E=self.meta, F=self.meta)
+        cache = SimpleNamespace(compare=lambda m, layouts, frames=None: {100: [sample(4000)]})
+        traced = {"A": {"E"}, labelled: {"E"}, plain: {"F"}, "itcm:text": {"E", "F"}}
+
+        def link(slot, stubs):
+            return dict(slot, placement=slot["placement"] | stubs)
+
+        for control_stubs, trial_stubs, private in (
+            ({plain: home}, {plain: home}, True),
+            ({plain: home}, {plain: away}, False),
+            ({labelled: home}, {plain: home}, True),
+            ({labelled: home}, {plain: away}, False),
+            ({plain: home}, {labelled: home, "veneer:.text.__stub|call": away}, False),
+        ):
+            with self.subTest(control=control_stubs, trial=trial_stubs):
+                control, trial = link(self.before, control_stubs), link(self.after, trial_stubs)
+                users = campaign.control_users(traced, control["placement"])
+                name, = control_stubs
+                self.assertEqual(users, {"A": {"E"}, name: {"E", "F"}})
+                rows, _ = campaign.measurements([trial], {"E": control}, metas, users, cache)
+                self.assertEqual([row["private"] for row in rows], [private])
+
+        control, trial = link(self.before, {plain: home}), link(self.after, {plain: away})
+        result = portfolio.audit_capture("alt", [trial], dict(E=control, F=control),
+                                         campaign.control_users(traced, control["placement"]), metas, cache)
+        self.assertEqual((result["effects"], result["unmeasured"]), (["E", "F"], ["F"]))
+
+    def test_users_the_control_cannot_resolve_count_as_moved(self):
+        users = campaign.control_users({"A": {"E"}, "veneer:gone": {"F"}}, self.before["placement"])
+        self.assertEqual(users["veneer:gone"], {"F"})
+        cache = SimpleNamespace(compare=lambda m, layouts: {100: [sample(4000)]})
+        rows, _ = campaign.measurements([self.after], {"E": self.before}, {"E": self.meta}, users, cache)
+        self.assertFalse(rows[0]["private"])
+
     def test_refine_selects_each_images_control_sweep(self):
         def manifest(row):
             inputs = {key: dict(address=at, size=size) for key, (at, size) in row["placement"].items()}
