@@ -498,7 +498,7 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=None)
         record = at.FrameExecutionResult(
             frame=2, window=trace.windows[0], step_count=1, return_value=0,
-            branch_counts={}, block_counts={"section+0": 1}, data_accesses=lm.DataAccessSummary(),
+            branch_counts={}, block_counts={"section+0": 1}, data_accesses=at.DataAccessSummary(),
             render_hash="a" * 64,
         )
         capture = at.UnicornTraceCapture(

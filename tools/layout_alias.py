@@ -275,7 +275,7 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
                   for s in trace.selectors}
         meta = traces[wid]
         for window in meta.windows:
-            if search._workload_anchor_for_window(wl, window) != wl.anchor_peak_us:
+            if search.workload_anchor_for_window(wl, window) != wl.anchor_peak_us:
                 continue
             runs = compact.load_compact_window_runs(meta, window)
             names = meta.selectors

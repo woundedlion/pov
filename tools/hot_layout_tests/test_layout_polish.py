@@ -131,7 +131,7 @@ class PolisherTests(unittest.TestCase):
         """A wrapped line consumes the second gate way, independently of zone depth."""
         ref = _reference({"A": 16386, "B": 32, "C": 32}, ["AB", "AC"], 64)
         seed = {"A": 0, "B": 2, "C": 4}
-        capacity = lp._Capacity(ref, seed)
+        capacity = lp.Capacity(ref, seed)
         self.assertFalse(capacity.try_move(seed, {"B": 0}))
         self.assertFalse(capacity.try_move(seed, {"C": 1}))
         self.assertTrue(capacity.try_move(seed, {"C": 2}))
@@ -140,7 +140,7 @@ class PolisherTests(unittest.TestCase):
         """Active bytes alone determine the page cap even with large fillers."""
         seed = dict.fromkeys("ABCD", 10)
         ref = _reference({**dict.fromkeys(seed, 32), "filler": 65536})
-        cap = lp._Capacity(ref, seed)
+        cap = lp.Capacity(ref, seed)
         self.assertTrue(cap.repair(seed, random.Random(1)))
         self.assertEqual(max(seed.values()), 11)
         self.assertEqual(min(cap.free[0]), 0)
@@ -149,17 +149,17 @@ class PolisherTests(unittest.TestCase):
         """Each section spans more than half the ring, so the first move cannot clear the gate."""
         colors = dict.fromkeys("ABC", 0)
         ref = _reference(dict.fromkeys(colors, 272 * 32), ["ABC"], 1024)
-        cap = lp._Capacity(ref, colors)
+        cap = lp.Capacity(ref, colors)
         self.assertTrue(cap.repair(colors, random.Random(1)))
         self.assertTrue(all(color % 32 == 0 for color in colors.values()))
-        self.assertEqual(cap.free, lp._Capacity(ref, colors).free)
+        self.assertEqual(cap.free, lp.Capacity(ref, colors).free)
         self.assertTrue(all(min(row) >= 0 for row in cap.free))
 
     def test_repair_rejects_impossible_gate(self):
         """Redistributing a third complete revolution can never satisfy a two-way gate."""
         colors = dict.fromkeys("ABC", 0)
         ref = _reference(dict.fromkeys(colors, 512 * 32), ["ABC"])
-        self.assertFalse(lp._Capacity(ref, colors).repair(colors, random.Random(1)))
+        self.assertFalse(lp.Capacity(ref, colors).repair(colors, random.Random(1)))
 
     def test_fallback_and_diversity(self):
         """Search without CP-SAT separates a fixed conflict and returns distant legal colors."""
@@ -173,6 +173,6 @@ class PolisherTests(unittest.TestCase):
         self.assertGreater(len(winners), 1)
         self.assertLessEqual(len(winners), 16)
         for i, colors in enumerate(winners):
-            self.assertTrue(all(min(row) >= 0 for row in lp._Capacity(ref, colors).free))
+            self.assertTrue(all(min(row) >= 0 for row in lp.Capacity(ref, colors).free))
             for other in winners[:i]:
                 self.assertGreaterEqual(sum(colors[n] != other[n] for n in seed), 16)

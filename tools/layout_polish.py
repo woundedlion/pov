@@ -173,7 +173,7 @@ def worst_sets(windows, seed, colors, anchors, untraced, *, cost, calibrated, co
     return sorted(range(CACHE_SETS), key=losses.__getitem__, reverse=True)[:count]
 
 
-class _Capacity:
+class Capacity:
     """Residual per-set page depth for active zones and independent hot gates."""
 
     def __init__(self, ref: ReferenceState, colors):
@@ -312,7 +312,7 @@ def repair_seed(ref_state: ReferenceState, seed: dict[str, int], random_seed: in
     rng = random.Random(random_seed)
     for _ in range(3):
         colors = seed.copy()
-        if _Capacity(ref_state, colors).repair(colors, rng):
+        if Capacity(ref_state, colors).repair(colors, rng):
             return colors
     return seed.copy()
 
@@ -387,7 +387,7 @@ def polish(
     for index, start in enumerate(starts or [seed]):
         begin = perf_counter()
         colors = start.copy()
-        capacity = _Capacity(ref_state, colors)
+        capacity = Capacity(ref_state, colors)
         if not capacity.repair(colors, rng):
             if telemetry is not None:
                 telemetry.event("polish", start_index=index, random_seed=random_seed,

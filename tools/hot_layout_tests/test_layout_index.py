@@ -10,10 +10,10 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from compact_oracle import full_replay_compact_two_way
 from layout_index import ReplayIndex
 import layout_model as lm
 import layout_replay
-import layout_search as ls
 
 
 FLASH = 0x60010000
@@ -25,7 +25,7 @@ class ReplayIndexTests(unittest.TestCase):
     def assert_replay(self, index, runs, selectors, placement, **kwargs):
         """Exclude only incremental bookkeeping from a full-state comparison."""
         state, lc, jd = index.result
-        expected = ls._full_replay_compact_two_way(runs, selectors, placement, **kwargs)
+        expected = full_replay_compact_two_way(runs, selectors, placement, **kwargs)
         self.assertEqual(lm.CACHE_SETS - len(state.replayed_sets), state.reused_set_count)
         normalized = replace(state, replayed_sets=expected[0].replayed_sets, reused_set_count=0)
         self.assertEqual((normalized, lc, jd), expected)

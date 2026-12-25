@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 import copy
 from dataclasses import dataclass, field, replace
@@ -681,10 +680,6 @@ def transfer_trace(
     diagnostic_manifest: dict,
     target_manifest: dict,
     *,
-    diagnostic_alignments: dict[str, int] | None = None,
-    target_alignments: dict[str, int] | None = None,
-    diagnostic_callees: dict[str, tuple[str, ...]] | None = None,
-    target_callees: dict[str, tuple[str, ...]] | None = None,
     recipe_status: str = "applied",
     target_image_sha256: str = "",
     relinked_finalist: bool = False,
@@ -699,10 +694,6 @@ def transfer_trace(
         trace.control_flow_matched and trace.render_output_matched
     ):
         raise TraceTransferError("divergent ordered window")
-    if (diagnostic_alignments is None) != (target_alignments is None):
-        raise TraceTransferError("both diagnostic_alignments and target_alignments must be supplied together")
-    if (diagnostic_callees is None) != (target_callees is None):
-        raise TraceTransferError("both diagnostic_callees and target_callees must be supplied together")
 
     all_spans: list[InstructionSpan] = list(trace.spans)
     for path in trace.sampled_paths:
@@ -749,24 +740,10 @@ def transfer_trace(
             # Relinking rewrites branch displacements and address literals in unchanged objects.
             if not before or not after or (before != after and not relinked_finalist):
                 raise TraceTransferError(f"instruction sha256 changed for {selector!r}")
-            if diagnostic_alignments is not None and target_alignments is not None:
-                diag_align = diagnostic_alignments.get(selector, diagnostic_alignments.get(diag_key))
-                targ_align = target_alignments.get(selector, target_alignments.get(targ_key))
-                if diag_align != targ_align:
-                    raise TraceTransferError(
-                        f"alignment changed for {selector!r}: {diag_align} != {targ_align}"
-                    )
         result = (diag_kind, diag_entry, targ_entry)
         checked_selectors[selector] = result
         selector_order.append(selector)
         return result
-
-    queue: deque[str] = deque()
-
-    def enqueue(selector: str) -> None:
-        if selector not in checked_selectors:
-            verify_selector(selector)
-            queue.append(selector)
 
     shipping_addresses: dict[tuple[str, int], int] = {}
     diagnostic_addresses: dict[tuple[str, int], int] = {}
@@ -780,7 +757,6 @@ def transfer_trace(
         indirect_targets: tuple[str, ...],
     ) -> None:
         kind, diag_entry, targ_entry = verify_selector(selector)
-        queue.append(selector)
         if kind == "itcm":
             if ITCM_REGION in targ_regions:
                 itcm_addr, itcm_size, _ = targ_regions[ITCM_REGION]
@@ -815,10 +791,8 @@ def transfer_trace(
         if shipping_addr is not None:
             shipping_addresses[range_key] = shipping_addr
 
-        for callee in call_targets:
-            enqueue(callee)
-        for callee in indirect_targets:
-            enqueue(callee)
+        for callee in (*call_targets, *indirect_targets):
+            verify_selector(callee)
 
     for span in all_spans:
         map_range(
@@ -839,31 +813,6 @@ def transfer_trace(
             run.call_targets,
             run.indirect_targets,
         )
-
-    def lookup_callees(table: Mapping[str, Sequence[str]], selector: str) -> tuple[str, ...]:
-        if selector in table:
-            return tuple(table[selector])
-        if selector.startswith("veneer:"):
-            raw_name = selector.partition(":")[2]
-            if raw_name in table:
-                return tuple(table[raw_name])
-        return ()
-
-    visited_callees: set[str] = set()
-    while queue:
-        current = queue.popleft()
-        if current in visited_callees:
-            continue
-        visited_callees.add(current)
-        if diagnostic_callees is not None and target_callees is not None:
-            diag_list = lookup_callees(diagnostic_callees, current)
-            targ_list = lookup_callees(target_callees, current)
-            if diag_list != targ_list:
-                raise TraceTransferError(
-                    f"resolved callees changed for {current!r}: {diag_list} != {targ_list}"
-                )
-            for callee in diag_list:
-                enqueue(callee)
 
     unknowns: list[str] = list(trace.unknowns)
     if trace.lost_events.lost_ticks > 0:

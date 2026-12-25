@@ -110,118 +110,15 @@ def _save_capture_ledger(ledger_path: Path, ledger: lq.CaptureLedger) -> None:
     fl.write_json(ledger_path, existing.to_dict())
 
 
-def _serialize_hardware_run(run: lq.HardwareRun) -> dict[str, Any]:
-    return {
-        "source_sha": run.source_sha,
-        "hex_sha256": run.hex_sha256,
-        "port": run.port,
-        "board_serial": run.board_serial,
-        "dma_overruns": run.dma_overruns,
-        "log_sha256": run.log_sha256,
-        "raw_payload_sha256": run.raw_payload_sha256,
-        "receipt_sha256": run.receipt_sha256,
-        "seed": run.seed,
-        "run_order": run.run_order,
-        "log_path": str(run.log_path) if run.log_path is not None else None,
-        "complete": run.complete,
-        "scoped_workload_ids": (
-            sorted(run.scoped_workload_ids) if run.scoped_workload_ids is not None else None
-        ),
-        "slots": [
-            {
-                "effect": s.effect,
-                "slot_index": s.slot_index,
-                "observed_predecessor": s.observed_predecessor,
-                "segment": s.segment,
-                "rpm": s.rpm,
-                "mode": s.mode,
-                "setup_us": s.setup_us,
-                "margin_us": s.margin_us,
-                "frames_by_number": {str(k): int(v) for k, v in s.frames_by_number.items()},
-                "spills": s.spills,
-                "dma_overruns": s.dma_overruns,
-                "window_us": s.window_us,
-                "budget_us": s.budget_us,
-                "complete": s.complete,
-            }
-            for s in run.slots
-        ],
-    }
-
-
-def _deserialize_hardware_run(data: Mapping[str, Any]) -> lq.HardwareRun:
-    slots = tuple(
-        lq.SlotCapture(
-            effect=str(s["effect"]),
-            slot_index=int(s["slot_index"]),
-            observed_predecessor=str(s["observed_predecessor"]),
-            segment=int(s["segment"]),
-            rpm=int(s["rpm"]),
-            mode=str(s["mode"]),
-            setup_us=int(s["setup_us"]),
-            margin_us=int(s["margin_us"]),
-            frames_by_number={int(k): int(v) for k, v in dict(s["frames_by_number"]).items()},
-            spills=int(s["spills"]),
-            dma_overruns=int(s.get("dma_overruns", 0)),
-            window_us=int(s.get("window_us", 0)),
-            budget_us=int(s.get("budget_us", 0)),
-            complete=bool(s.get("complete", True)),
-        )
-        for s in data.get("slots", ())
-    )
-    scoped_raw = data.get("scoped_workload_ids")
-    return lq.HardwareRun(
-        source_sha=str(data["source_sha"]),
-        hex_sha256=str(data["hex_sha256"]),
-        slots=slots,
-        port=str(data["port"]) if data.get("port") is not None else None,
-        board_serial=str(data["board_serial"]) if data.get("board_serial") is not None else None,
-        dma_overruns=int(data.get("dma_overruns", 0)),
-        log_sha256=str(data.get("log_sha256", "")),
-        raw_payload_sha256=str(data.get("raw_payload_sha256", "")),
-        receipt_sha256=str(data["receipt_sha256"]) if data.get("receipt_sha256") is not None else None,
-        seed=int(data["seed"]) if data.get("seed") is not None else None,
-        run_order=int(data.get("run_order", 0)),
-        log_path=Path(data["log_path"]) if data.get("log_path") else None,
-        complete=bool(data.get("complete", True)),
-        scoped_workload_ids=frozenset(str(x) for x in scoped_raw) if scoped_raw is not None else None,
-    )
-
-
 def _deserialize_capture(
     record: Mapping[str, Any],
 ) -> tuple[list[lq.HardwareRun], dict[str, list[lq.HardwareRun]]]:
-    candidates = [_deserialize_hardware_run(run) for run in record.get("candidate_runs", ())]
+    candidates = [lq.HardwareRun.from_dict(run) for run in record.get("candidate_runs", ())]
     controls = {
-        str(name): [_deserialize_hardware_run(run) for run in runs]
+        str(name): [lq.HardwareRun.from_dict(run) for run in runs]
         for name, runs in dict(record.get("extra_controls", {})).items()
     }
     return candidates, controls
-
-
-def _serialize_finalist(finalist: lq.ShortlistFinalist) -> dict[str, Any]:
-    return {
-        "candidate_id": finalist.candidate_id,
-        "hex_sha256": finalist.hex_sha256,
-        "affected_workloads": list(finalist.affected_workloads),
-        "predicted_headroom_us": {
-            str(k): (None if v is None else float(v))
-            for k, v in finalist.predicted_headroom_us.items()
-        },
-        "required_unknown_workloads": list(finalist.required_unknown_workloads),
-        "recipe": lq.thaw_json_value(finalist.recipe) if finalist.recipe is not None else None,
-    }
-
-
-def _deserialize_finalist(data: Mapping[str, Any]) -> lq.ShortlistFinalist:
-    return lq.ShortlistFinalist(
-        candidate_id=str(data["candidate_id"]),
-        hex_sha256=str(data["hex_sha256"]),
-        affected_workloads=tuple(str(x) for x in data.get("affected_workloads", ())),
-        predicted_headroom_us=dict(data.get("predicted_headroom_us", {})),
-        required_unknown_workloads=tuple(str(x) for x in data.get("required_unknown_workloads", ())),
-        recipe=dict(data["recipe"]) if data.get("recipe") is not None else None,
-    )
 
 
 @dataclass(frozen=True)
@@ -475,7 +372,7 @@ def _cacheable_runs(
     """Serialize `runs` with logs (and `.run.log` receipts) relocated into `entry_dir`."""
     out: list[dict[str, Any]] = []
     for run in runs:
-        data = _serialize_hardware_run(run)
+        data = run.to_dict()
         if run.log_path is not None and run.log_path.is_file():
             rel = f"logs/{len(files)}-{run.log_path.name}"
             files[rel] = run.log_path
@@ -1407,7 +1304,7 @@ def _fixed_ledger(
         for workload in policy.workloads:
             wid = workload.workload_id
             if wid in entries:
-                runs = [_deserialize_hardware_run(raw) for raw in entries[wid]["runs"]]
+                runs = [lq.HardwareRun.from_dict(raw) for raw in entries[wid]["runs"]]
                 baseline = lq.BaselineEntry.from_runs(workload, runs)
             elif approved:
                 baseline = lq.BaselineEntry.from_runs(workload, approved)
@@ -1419,7 +1316,7 @@ def _fixed_ledger(
                         lq.slice_interval(slot, workload.frame_range)
                 entries[wid] = {
                     "context": contexts[wid],
-                    "runs": [_serialize_hardware_run(run) for run in runs],
+                    "runs": [run.to_dict() for run in runs],
                 }
                 changed = True
             else:
@@ -1754,7 +1651,7 @@ def _start_coverage(
                 context["warm_floor"] = lm.trace_floor(
                     cov.read_trace(wl), placement,
                     model.active_policy, model.upper_refill_cost_us(),
-                    warmup_lines=ls._physical_warmup(updated[index], placement, trace_cache_dir),
+                    warmup_lines=ls.physical_warmup(updated[index], placement, trace_cache_dir),
                 )
                 context["warm_revision"] = state["revision"]
             floors[wl.workload_id] = context["warm_floor"]
@@ -2682,7 +2579,7 @@ def _relink_finalists(
                 "reasons": reasons,
                 "finalist_hex_sha256": art.finalist_image.hex_sha256,
                 "shortlist_finalist": (
-                    _serialize_finalist(ver.shortlist_finalist)
+                    ver.shortlist_finalist.to_dict()
                     if ver.shortlist_finalist is not None
                     else None
                 ),
@@ -2697,7 +2594,7 @@ def _relink_finalists(
     for entry in shortlist_entries:
         rec = stage.get("relinked_finalists", {}).get(entry["candidate_id"], {})
         if rec.get("passed") and rec.get("shortlist_finalist") is not None:
-            verified_finalists.append(_deserialize_finalist(rec["shortlist_finalist"]))
+            verified_finalists.append(lq.ShortlistFinalist.from_dict(rec["shortlist_finalist"]))
 
     qualification = layout_relink.relink_qualification(
         {entry["candidate_id"]: stage.get("relinked_finalists", {}).get(entry["candidate_id"], {})
@@ -2871,9 +2768,9 @@ def _select_on_device(
         _save_capture_ledger(ledger_path, ledger)
 
         saved_captures[cap_key] = {
-            "candidate_runs": [_serialize_hardware_run(r) for r in cand_runs],
+            "candidate_runs": [r.to_dict() for r in cand_runs],
             "extra_controls": {
-                k: [_serialize_hardware_run(r) for r in v]
+                k: [r.to_dict() for r in v]
                 for k, v in extra_ctrl.items()
             },
         }
@@ -2991,7 +2888,7 @@ def _supplied_trace_floors(
             ref_placement,
             active_policy,
             upper_cost,
-            warmup_lines=ls._physical_warmup(wl, ref_placement, compact_dir),
+            warmup_lines=ls.physical_warmup(wl, ref_placement, compact_dir),
         )
         del trace_for_floor
         if floors_out[wl.workload_id]["recoverable_us"] < config.min_gain_us:
@@ -3470,7 +3367,7 @@ def _run_pipeline_pass(
             "device_select",
             lc.digest(
                 {
-                    "finalists": [_serialize_finalist(f) for f in verified_finalists],
+                    "finalists": [f.to_dict() for f in verified_finalists],
                     "model": model_digest,
                     "minimum_margin_us": margin,
                     "policy": policy.policy_digest(),

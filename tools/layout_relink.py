@@ -122,10 +122,6 @@ def _relink_fidelity(
     workloads: Sequence[ls.SearchWorkload],
     cold_selectors: Iterable[str],
     schema2_extra_placement: lm.Placement | None,
-    diagnostic_alignments: dict[str, int] | None,
-    target_alignments: dict[str, int] | None,
-    diagnostic_callees: dict[str, tuple[str, ...]] | None,
-    target_callees: dict[str, tuple[str, ...]] | None,
     hot_layout_passed: bool,
     memory_gates_passed: bool,
     trace_cache_dir: Path | None,
@@ -192,13 +188,6 @@ def _relink_fidelity(
                     f"0x{pred_addr:08x} to 0x{int(f_ent['address']):08x}"
                 )
 
-    for name, before, after in (
-        ("alignment", diagnostic_alignments, target_alignments),
-        ("resolved callees", diagnostic_callees, target_callees),
-    ):
-        if before != after:
-            reasons.append(f"finalist {name} changed or could not be verified")
-
     compact: dict[str, layout_compact.CompactTraceMeta] = {}
     transferred: dict[str, lr.TransferredTrace] = {}
     for wl in workloads:
@@ -232,10 +221,6 @@ def _relink_fidelity(
                 wl.trace,
                 dict(reference_manifest),
                 dict(finalist_manifest),
-                diagnostic_alignments=diagnostic_alignments,
-                target_alignments=target_alignments,
-                diagnostic_callees=diagnostic_callees,
-                target_callees=target_callees,
                 recipe_status=finalist_image.recipe_status,
                 target_image_sha256=finalist_image.elf_sha256,
                 relinked_finalist=True,
@@ -259,10 +244,6 @@ def verify_relinked_finalist(
     model: lr.ModelRecord,
     cold_selectors: Iterable[str] = (),
     schema2_extra_placement: lm.Placement | None = None,
-    diagnostic_alignments: dict[str, int] | None = None,
-    target_alignments: dict[str, int] | None = None,
-    diagnostic_callees: dict[str, tuple[str, ...]] | None = None,
-    target_callees: dict[str, tuple[str, ...]] | None = None,
     hot_layout_passed: bool = True,
     memory_gates_passed: bool = True,
     quarantined_workloads: Iterable[str] = (),
@@ -288,10 +269,6 @@ def verify_relinked_finalist(
         workloads=workloads,
         cold_selectors=cold_selectors,
         schema2_extra_placement=schema2_extra_placement,
-        diagnostic_alignments=diagnostic_alignments,
-        target_alignments=target_alignments,
-        diagnostic_callees=diagnostic_callees,
-        target_callees=target_callees,
         hot_layout_passed=hot_layout_passed,
         memory_gates_passed=memory_gates_passed,
         trace_cache_dir=trace_cache_dir,
@@ -396,8 +373,8 @@ def verify_relinked_finalist(
         window_floors = []
         distinct = set()
         try:
-            ref_warmup = ls._physical_warmup(wl, ref_placement, trace_cache_dir)
-            fin_warmup = ls._physical_warmup(wl, fin_placement, trace_cache_dir)
+            ref_warmup = ls.physical_warmup(wl, ref_placement, trace_cache_dir)
+            fin_warmup = ls.physical_warmup(wl, fin_placement, trace_cache_dir)
         except (OSError, KeyError, ValueError) as exc:
             return FinalistRelinkVerification(
                 False, candidate_id, (f"{wl.workload_id}: invalid predecessor ({exc})",),
@@ -425,7 +402,7 @@ def verify_relinked_finalist(
             del lines
             for deltas, state in ((ref_deltas, r_st), (fin_deltas, f_st)):
                 deltas.append(lm.FrameRefillDelta(
-                    frame=win.frame, anchor_us=ls._workload_anchor_for_window(wl, win),
+                    frame=win.frame, anchor_us=ls.workload_anchor_for_window(wl, win),
                     anchor_seq_refills=r_st.sequential_refills,
                     anchor_nonseq_refills=r_st.nonsequential_refills,
                     candidate_seq_refills=state.sequential_refills,

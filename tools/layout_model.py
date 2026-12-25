@@ -38,25 +38,6 @@ _MAX_INTRA_RUN_LINES = 1 << 16
 Placement = dict[str, tuple[int, int]]
 
 
-@dataclass(frozen=True)
-class DataAccessSummary:
-    """Non-instruction data and DMA activity kept separate from I-cache demand."""
-
-    dtcm_bytes: int = 0
-    ocram_bytes: int = 0
-    flash_rodata_bytes: int = 0
-    dma_stall_events: int = 0
-
-    def __post_init__(self) -> None:
-        if (
-            self.dtcm_bytes < 0
-            or self.ocram_bytes < 0
-            or self.flash_rodata_bytes < 0
-            or self.dma_stall_events < 0
-        ):
-            raise ValueError("data access and DMA counts must be non-negative")
-
-
 def flash_bases(
     selectors: Iterable[str], placement: Mapping[str, tuple[int, int]],
 ) -> tuple[int | None, ...]:
@@ -149,16 +130,12 @@ def placement_from_manifest(
 def _iter_run_items(runs: object) -> Iterable[object]:
     if hasattr(runs, "runs") and not hasattr(runs, "selector"):
         source = runs.runs
-    elif hasattr(runs, "spans") and not hasattr(runs, "selector"):
-        source = runs.spans
     else:
         source = runs
     out: list[object] = []
     for item in source:  # type: ignore[union-attr]
         if hasattr(item, "runs") and not hasattr(item, "selector"):
             out.extend(_iter_run_items(item.runs))
-        elif hasattr(item, "spans") and not hasattr(item, "selector"):
-            out.extend(_iter_run_items(item.spans))
         else:
             out.append(item)
     return out
@@ -175,8 +152,7 @@ def _unpack_run(item: object) -> tuple[str, int, int, int]:
         raise ValueError(f"expected 3- or 4-tuple byte run, got length {len(item)}")
     selector = str(getattr(item, "selector"))
     offset = int(getattr(item, "offset"))
-    raw_len = getattr(item, "length", None)
-    length = int(raw_len if raw_len is not None else getattr(item, "size"))
+    length = int(getattr(item, "length"))
     repeat = int(getattr(item, "repeat", 1))
     return selector, offset, length, repeat
 
@@ -652,10 +628,11 @@ def _bucket_events_from_runs(
     return total_accesses, buckets
 
 
-def _normalize_initial_state(
+def normalize_initial_state(
     initial_state: str | None,
     warmup_lines: Sequence[int],
 ) -> str:
+    """Return a checked replay start state, derived from `warmup_lines` when unset."""
     if initial_state is None:
         return "warmup" if warmup_lines else "cold"
     if initial_state not in INITIAL_CACHE_STATES:
@@ -682,7 +659,7 @@ def full_replay_two_way(
     for line in warm_tuple:
         if line < 0:
             raise ValueError(f"negative warmup cache line {line}")
-    effective_state = _normalize_initial_state(initial_state, warm_tuple)
+    effective_state = normalize_initial_state(initial_state, warm_tuple)
 
     warm_by_set: list[list[int]] = [[] for _ in range(CACHE_SETS)]
     for line in warm_tuple:
@@ -1048,23 +1025,8 @@ def _normalize_cost_bounds(
     return refill_cost_bounds(low, high, calibrated=calibrated)
 
 
-def _unpack_frame_delta(item: FrameRefillDelta | tuple) -> tuple[float, int, int, int, int]:
-    if isinstance(item, tuple):
-        if len(item) == 5:
-            anchor_us, a_seq, a_nonseq, c_seq, c_nonseq = item
-            return float(anchor_us), int(a_seq), int(a_nonseq), int(c_seq), int(c_nonseq)
-        if len(item) == 6:
-            _, anchor_us, a_seq, a_nonseq, c_seq, c_nonseq = item
-            return float(anchor_us), int(a_seq), int(a_nonseq), int(c_seq), int(c_nonseq)
-        raise ValueError(f"expected 5- or 6-tuple frame refill delta, got length {len(item)}")
-    return (
-        float(item.anchor_us), int(item.anchor_seq_refills), int(item.anchor_nonseq_refills),
-        int(item.candidate_seq_refills), int(item.candidate_nonseq_refills),
-    )
-
-
 def predict_workload_headroom(
-    traced_frames: Sequence[FrameRefillDelta | tuple],
+    traced_frames: Sequence[FrameRefillDelta],
     *,
     calibrated: bool,
     seq_cost_us: float | tuple[float, float],
@@ -1083,7 +1045,9 @@ def predict_workload_headroom(
     frame_anchors: list[float] = []
     frame_preds: list[float] = []
     for item in traced_frames:
-        anchor_us, a_seq, a_nonseq, c_seq, c_nonseq = _unpack_frame_delta(item)
+        anchor_us = float(item.anchor_us)
+        a_seq, a_nonseq = item.anchor_seq_refills, item.anchor_nonseq_refills
+        c_seq, c_nonseq = item.candidate_seq_refills, item.candidate_nonseq_refills
         if not math.isfinite(anchor_us) or anchor_us < 0:
             raise ValueError(f"invalid frame anchor_us {anchor_us!r}")
         if min(a_seq, a_nonseq, c_seq, c_nonseq) < 0:

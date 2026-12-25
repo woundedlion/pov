@@ -1533,7 +1533,7 @@ private:
         return (m0 * cosf(delta) + binorm * sinf(delta)).normalized();
       };
 
-      // no death case: clamp_params and motif_subdivision_info bound task depth
+      // no death case: clamp_params and adaptive_subdivision_info bound depth
       HS_CHECK(sp + 5u <= task_cap, "midpoint task stack overflow");
 
       auto push_span = [&](const math::Vector &a, const math::Vector &b,

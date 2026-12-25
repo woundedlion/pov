@@ -791,9 +791,4 @@ static inline float screen_step(const math::Vector &pos,
                                       pos.x * tan.z - pos.z * tan.x, base_step);
 }
 
-#if HS_ENABLE_TEST_ORACLES
-/** @brief Caps rasterize()'s per-segment sub-step budget; 0 leaves it alone. */
-inline size_t g_step_budget_override = 0;
-#endif
-
 } // namespace Plot

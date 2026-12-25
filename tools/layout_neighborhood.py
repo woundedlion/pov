@@ -14,7 +14,7 @@ import layout_compact as compact
 import layout_feedback
 import layout_model as lm
 import layout_native
-from layout_polish import _Capacity
+from layout_polish import Capacity
 import layout_replay
 import layout_search as ls
 from teensy_memory import MEMORY_MAP
@@ -67,7 +67,7 @@ class _WindowReplay:
         self.windows = []
         if alternates is None:
             alternates = {}
-        self.target_us = max(ls._workload_anchor_for_window(wl, win) for win in meta.windows)
+        self.target_us = max(ls.workload_anchor_for_window(wl, win) for win in meta.windows)
         for win in meta.windows:
             if expired():
                 self.windows.clear()
@@ -76,7 +76,7 @@ class _WindowReplay:
             arr = compact.load_compact_window_runs(meta, win)
             if win.frame not in alternates:
                 alternates[win.frame] = _counts(arr, self.names, [anchor.placement], policy, ())[0][1]
-            self.windows.append((arr, win.frame, ls._workload_anchor_for_window(wl, win), (
+            self.windows.append((arr, win.frame, ls.workload_anchor_for_window(wl, win), (
                 (anchor.sequential_refills, anchor.nonsequential_refills),
                 alternates[win.frame],
             )))
@@ -90,7 +90,7 @@ class _WindowReplay:
         """Locate repeated refills on the worst violation or the original target."""
         if not self.windows:
             return None
-        warm = ls._physical_warmup(self.wl, layout, self.cache)
+        warm = ls.physical_warmup(self.wl, layout, self.cache)
         peak = adverse = focus = float("-inf")
         pressure = [0] * lm.CACHE_SETS
         for runs, frame, anchor, baseline in self.windows:
@@ -142,7 +142,7 @@ class _WindowReplay:
             if not proposals:
                 continue
             layouts = list(proposals.values())
-            warm = ls._physical_warmup(self.wl, layouts[0], self.cache)
+            warm = ls.physical_warmup(self.wl, layouts[0], self.cache)
             peaks = [(float("-inf"), float("-inf"))] * len(layouts)
             for runs, frame, anchor, baseline in self.windows:
                 if self.expired():
@@ -250,7 +250,7 @@ def propose(
             return [], 0
         rng = random.Random(f"{random_seed}:{wid}")
         local = colors.copy()
-        cap = _Capacity(ref_state, local)
+        cap = Capacity(ref_state, local)
         workload = replay(wid)
         layout = subset(wid)
         path = []
@@ -291,7 +291,7 @@ def propose(
     if rounds:
         batch = parallel(private, ordered)
         plan = colors.copy()
-        cap = _Capacity(ref_state, plan)
+        cap = Capacity(ref_state, plan)
         paths = [path for path, _ in batch if path]
         for path in sorted(paths, key=lambda p: p[-1][0], reverse=True):
             for _, changes in reversed(path):
@@ -315,7 +315,7 @@ def propose(
     states = dict(zip(ordered, parallel(shared, ordered), strict=True))
     if expired() or not all(states.values()):
         return
-    cap = _Capacity(ref_state, colors)
+    cap = Capacity(ref_state, colors)
     rng = random.Random(f"{random_seed}:shared:0")
     moves = []
     focus = sorted(ordered, key=lambda w: _priority(states[w][0], limits[w]), reverse=True)
@@ -399,7 +399,7 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
 
 
 def private_targets(wl, meta):
-    anchors = [ls._workload_anchor_for_window(wl, w) for w in meta.windows]
+    anchors = [ls.workload_anchor_for_window(wl, w) for w in meta.windows]
     if not anchors or max(anchors) != wl.anchor_peak_us:
         raise ValueError(f"{wl.workload_id}: missing original peak")
     return {w.frame for w, a in zip(meta.windows, anchors, strict=True) if a == wl.anchor_peak_us}
@@ -411,7 +411,7 @@ def _private_scores(wl, meta, layouts, model, workers, measured_frames=None):
     nonseq = model.nonsequential_refill_cost_us
     policy = model.active_policy
     target_frames = private_targets(wl, meta)
-    anchors = [ls._workload_anchor_for_window(wl, w) for w in meta.windows]
+    anchors = [ls.workload_anchor_for_window(wl, w) for w in meta.windows]
     if measured_frames is not None:
         missing = {w.frame for w in meta.windows} - measured_frames.keys()
         if missing:
@@ -617,7 +617,7 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
     shared = {name for name, owners in users.items() if owners - {effect}}
     executed = set(target_meta.selectors)
     inputs = layout_replay.trace_placement(target_meta.selectors, placement)
-    ceiling = min(wl.anchor_peak_us, ls._peak_limit(wl, wl.anchor_peak_us, "headroom_value"),
+    ceiling = min(wl.anchor_peak_us, ls.peak_limit(wl, wl.anchor_peak_us, "headroom_value"),
                   lm.QUALIFICATION_LIMIT_US - margin)
     if measured_frames is not None:
         ceiling = min(ceiling, max(measured_frames.values()))

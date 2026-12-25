@@ -9,9 +9,9 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from compact_oracle import full_replay_compact_two_way
 import layout_model as lm
 import layout_replay
-import layout_search as ls
 
 
 class CompactReplayTests(unittest.TestCase):
@@ -47,10 +47,10 @@ class CompactReplayTests(unittest.TestCase):
                     counts = []
                     self.assertEqual(
                         layout_replay.replay(runs, selectors, placement, adversarial_counts=counts, **kwargs),
-                        ls._full_replay_compact_two_way(runs, selectors, placement, **kwargs),
+                        full_replay_compact_two_way(runs, selectors, placement, **kwargs),
                     )
 
-                    adversarial = ls._full_replay_compact_two_way(
+                    adversarial = full_replay_compact_two_way(
                         runs, selectors, placement, policy=policy, initial_state="adversarial"
                     )[0]
                     self.assertEqual(counts, [(adversarial.sequential_refills, adversarial.nonsequential_refills)])

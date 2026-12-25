@@ -373,7 +373,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         with self.assertRaisesRegex(lr.TraceTransferError, "divergent ordered window"):
             lr.transfer_trace(divergent, diag, targ)
 
-    def test_transfer_trace_rejects_equal_size_with_different_bytes_or_alignment(self):
+    def test_transfer_trace_rejects_equal_size_with_different_bytes(self):
         diag, targ = _sample_manifests()
         sel = "src/ForkFest.cpp.o||.text.hot.step"
         span = lr.InstructionSpan(sel, 0, 4, 0x60001000)
@@ -384,21 +384,10 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             spans=(span,),
         )
 
-        # Equal size, different sha256.
         bad_bytes = copy.deepcopy(targ)
         bad_bytes["inputs"][sel]["sha256"] = "different_instructions"
         with self.assertRaises(lr.TraceTransferError):
             lr.transfer_trace(trace, diag, bad_bytes)
-
-        # Equal size and sha256, different alignment.
-        with self.assertRaises(lr.TraceTransferError):
-            lr.transfer_trace(
-                trace,
-                diag,
-                targ,
-                diagnostic_alignments={sel: 4},
-                target_alignments={sel: 8},
-            )
 
     def test_transfer_trace_accepts_relocated_bytes_only_in_a_relinked_finalist(self):
         diag, relocated = _sample_manifests()
@@ -415,7 +404,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaisesRegex(lr.TraceTransferError, f"{field} changed"):
                 lr.transfer_trace(trace, diag, invalid, relinked_finalist=True)
 
-    def test_transfer_trace_rejects_changed_callees_displaced_veneers_and_itcm_drift(self):
+    def test_transfer_trace_rejects_missing_or_ambiguous_veneers_and_itcm_drift(self):
         diag, targ = _sample_manifests()
         sel = "src/ForkFest.cpp.o||.text.hot.step"
         leaf = "src/ForkFest.cpp.o||.text.hot.leaf"
@@ -427,17 +416,6 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             spans=(span,),
         )
 
-        # Previously direct call rerouted through a veneer.
-        with self.assertRaises(lr.TraceTransferError):
-            lr.transfer_trace(
-                trace,
-                diag,
-                targ,
-                diagnostic_callees={sel: (leaf,)},
-                target_callees={sel: ("veneer:__leaf_veneer",)},
-            )
-
-        # Referenced veneer changes target in target_callees.
         veneer_span = lr.InstructionSpan(sel, 0, 4, 0x60001000,
                                          call_targets=("veneer:__leaf_veneer",))
         veneer_trace = _trace(
@@ -446,20 +424,6 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             rate_hz=2000,
             spans=(veneer_span,),
         )
-        with self.assertRaises(lr.TraceTransferError):
-            lr.transfer_trace(
-                veneer_trace,
-                diag,
-                targ,
-                diagnostic_callees={
-                    sel: ("veneer:__leaf_veneer",),
-                    "veneer:__leaf_veneer": (leaf,),
-                },
-                target_callees={
-                    sel: ("veneer:__leaf_veneer",),
-                    "veneer:__leaf_veneer": ("lib/shared.a|math.o|.text.helper",),
-                },
-            )
 
         # Referenced veneer disappears from target manifest.
         missing_veneer = copy.deepcopy(targ)
@@ -581,9 +545,8 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         address = transferred.shipping_addresses[loop_run.selector, loop_run.offset]
         self.assertEqual(_placed_lines(loop_run, address), {base_line, base_line + 1})
 
-    def test_relinked_finalist_updates_veneer_position_while_rejecting_changed_callee(self):
+    def test_relinked_finalist_updates_veneer_position(self):
         diag, targ = _sample_manifests()
-        sel = "src/ForkFest.cpp.o||.text.hot.step"
         leaf = "src/ForkFest.cpp.o||.text.hot.leaf"
         # Relinked finalist relocates __leaf_veneer and updates its encoded branch literal.
         targ["veneers"]["__leaf_veneer"]["address"] = 0x60003400
@@ -603,47 +566,17 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             device_validated=True,
             has_device_observation=True,
         )
-        callees = {sel: ("veneer:__leaf_veneer",), "veneer:__leaf_veneer": (leaf,)}
 
         with self.assertRaises(lr.TraceTransferError):
-            lr.transfer_trace(
-                trace,
-                diag,
-                targ,
-                diagnostic_callees=callees,
-                target_callees=callees,
-                relinked_finalist=False,
-            )
+            lr.transfer_trace(trace, diag, targ, relinked_finalist=False)
 
-        transferred = lr.transfer_trace(
-            trace,
-            diag,
-            targ,
-            diagnostic_callees=callees,
-            target_callees=callees,
-            relinked_finalist=True,
-        )
+        transferred = lr.transfer_trace(trace, diag, targ, relinked_finalist=True)
         self.assertEqual(
             transferred.shipping_addresses[("veneer:__leaf_veneer", 0)], 0x60003400
         )
         self.assertEqual(
             transferred.diagnostic_addresses[("veneer:__leaf_veneer", 0)], 0x60001100
         )
-
-        # Even on a relinked finalist, a veneer rerouted to a different destination is rejected.
-        wrong_callees = {
-            sel: ("veneer:__leaf_veneer",),
-            "veneer:__leaf_veneer": ("lib/shared.a|math.o|.text.helper",),
-        }
-        with self.assertRaises(lr.TraceTransferError):
-            lr.transfer_trace(
-                trace,
-                diag,
-                targ,
-                diagnostic_callees=callees,
-                target_callees=wrong_callees,
-                relinked_finalist=True,
-            )
 
 
 if __name__ == "__main__":

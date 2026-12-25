@@ -1190,27 +1190,6 @@ HS_FLASH_MEMBER inline void seed_scan_group(BranchScanGroupRecord &grp,
 }
 
 /**
- * @brief Resolves subdivision depth and branching factor for a motif.
- * @param mode Midpoint motif.
- * @param requested Requested subdivision depth.
- * @param out_max Effective maximum depth.
- * @param out_base Number of subspans per subdivision.
- */
-inline void motif_subdivision_info(BranchMidpointMode mode, uint8_t requested,
-                                   uint8_t &out_max, uint32_t &out_base) {
-  if (mode == BranchMidpointMode::KOCH) {
-    out_max = requested < 5u ? requested : 5u;
-    out_base = 4u;
-  } else if (mode == BranchMidpointMode::FLOWSNAKE) {
-    out_max = requested < 6u ? requested : 6u;
-    out_base = 3u;
-  } else {
-    out_max = requested;
-    out_base = 2u;
-  }
-}
-
-/**
  * @brief Caps requested subdivision depth so leaf segments stay near or above
  *        BRANCH_MIN_SUBDIV_ARC.
  * @param mode Midpoint motif.
@@ -1224,13 +1203,13 @@ HS_FLASH_MEMBER inline void adaptive_subdivision_info(BranchMidpointMode mode,
                                                       float span_arc,
                                                       uint8_t &out_max,
                                                       uint32_t &out_base) {
-  motif_subdivision_info(mode, requested, out_max, out_base);
+  const bool koch = mode == BranchMidpointMode::KOCH;
+  const bool flowsnake = mode == BranchMidpointMode::FLOWSNAKE;
+  out_max = requested;
+  out_base = koch ? 4u : flowsnake ? 3u : 2u;
   if (out_max == 0u)
     return;
-  const float shrink =
-      mode == BranchMidpointMode::KOCH
-          ? 3.0f
-          : (mode == BranchMidpointMode::FLOWSNAKE ? 2.65f : 2.0f);
+  const float shrink = koch ? 3.0f : flowsnake ? 2.65f : 2.0f;
   float leaf_arc = span_arc;
   uint8_t levels = 0u;
   while (levels < out_max && leaf_arc > BRANCH_MIN_SUBDIV_ARC) {

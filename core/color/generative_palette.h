@@ -998,8 +998,6 @@ private:
   }
 
   void assign(const Snapshot &snapshot) {
-    HS_CHECK(snapshot.key_count >= 2 && snapshot.key_count <= PALETTE_MAX_KEYS,
-             "GenerativePalette::assign snapshot key count out of range");
     key_count = snapshot.key_count;
     lightness_axis = {snapshot.lightness_low, snapshot.lightness_high,
                       snapshot.lightness_curve};

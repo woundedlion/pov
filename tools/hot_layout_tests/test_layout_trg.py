@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
+from compact_oracle import full_replay_compact_two_way  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
 import layout_search as ls  # noqa: E402
@@ -60,7 +61,7 @@ class TrgTests(unittest.TestCase):
             self.assertEqual(set(graph.lines), {("a", 0), ("a", 1), ("b", 0), (0, 0x60004000 >> 5)})
             for a, b in [(0, 0), (1, 0), (511, 0), (0, 8)]:
                 placement = dict(extra, a=(0x60010000 + a * 32, 64), b=(0x60018000 + b * 32, 64))
-                replay, _, _ = ls._full_replay_compact_two_way(
+                replay, _, _ = full_replay_compact_two_way(
                     compact.load_compact_window_runs(meta, win), selectors, placement,
                     policy="lru", initial_state="cold",
                 )

@@ -222,7 +222,7 @@ private:
                        : samples;
   }
 
-  struct HueMode {
+  struct HueSampling {
     bool use_table = false;  ///< Sample the hue table instead of rotating.
     bool precompute = false; ///< Populate table cells before sampling.
     float domain = 0.0f;     ///< Hue-turn span covered by the table.
@@ -238,9 +238,9 @@ private:
    * @details Culled chunks bake no columns, so the precompute decision
    * amortizes the table over the visible chunks' columns rather than lut_n.
    */
-  HS_HOT_INLINE HueMode select_hue_mode(int lut_n, uint32_t visible,
-                                        float hue_extent) {
-    HueMode mode;
+  HS_HOT_INLINE HueSampling select_hue_sampling(int lut_n, uint32_t visible,
+                                                float hue_extent) {
+    HueSampling mode;
     mode.use_table = params.hue_scale != 0.0f && lut_n > 2 * HUE_TABLE_SIZE;
 #if HS_ENABLE_TEST_ORACLES
     mode.use_table = mode.use_table && !force_exact_hue;
@@ -536,7 +536,7 @@ private:
             slut[x] = 0.0f;
         });
 
-    const HueMode mode = select_hue_mode(
+    const HueSampling mode = select_hue_sampling(
         lut_n, visible, (band + noise_bound) * params.hue_scale);
     if constexpr (Bake::CACHED)
       swept.shading.modes[i] = mode;
@@ -1540,9 +1540,9 @@ private:
     };
     /** @brief Second-window hue and opacity state. */
     struct SecondWindowShading {
-      HueMode *modes; ///< Per-ring hue sampling mode.
-      Color4 *colors; ///< Second-window colors.
-      float *alphas;  ///< Second-window fragment alpha.
+      HueSampling *modes; ///< Per-ring hue sampling mode.
+      Color4 *colors;     ///< Second-window colors.
+      float *alphas;      ///< Second-window fragment alpha.
     };
 
     Spacetime::Retained<DrawEndpoint> history; ///< Last ring-stack draw.
@@ -1629,7 +1629,7 @@ private:
     HS_HOT_INLINE void allocate_alternates(Arena &values, Arena &tables) {
       alternates.allocate(values, tables, RING_SLOTS, ALTERNATE_CAPACITY,
                           [&](Arena &arena) {
-                            shading = {arena.make_n<HueMode>(RING_SLOTS),
+                            shading = {arena.make_n<HueSampling>(RING_SLOTS),
                                        arena.allocate_n<Color4>(RING_SLOTS),
                                        arena.allocate_n<float>(RING_SLOTS)};
                           });
@@ -1693,7 +1693,7 @@ private:
         HueTable &hue_table;
         float hue_scale;
         Pixel *hues = nullptr;
-        HueMode mode{};
+        HueSampling mode{};
         HueRotateBase base{};
         Pixel zero_hue{};
         bool zero_ready = false;
@@ -1853,7 +1853,7 @@ private:
     ArenaFootprint values;
     Alternates::add_footprint(values, peak, RING_SLOTS, ALTERNATE_CAPACITY,
                               [](ArenaFootprint &table) {
-                                table.add<HueMode>(RING_SLOTS);
+                                table.add<HueSampling>(RING_SLOTS);
                                 table.add<Color4>(RING_SLOTS);
                                 table.add<float>(RING_SLOTS);
                               });

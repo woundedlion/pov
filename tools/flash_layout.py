@@ -467,32 +467,21 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         )
         if eff != "ordered":
             continue
-        window_floors = []
-        distinct: set[int] = set()
         for win in wl.trace.windows:
-            st = lm.full_replay_two_way(
+            ref_replays[(wl.workload_id, win.frame)] = lm.full_replay_two_way(
                 win.runs,
                 ref_placement,
                 policy=active_policy,
                 warmup_lines=wl.warmup_lines,
             )
-            ref_replays[(wl.workload_id, win.frame)] = st
-            lines = lm.resolve_run_lines(win.runs, ref_placement)
-            distinct.update(lines)
-            window_floors.append(lm.compute_workload_floor(
-                lines,
-                two_way_policy=active_policy,
-                warmup_lines=wl.warmup_lines,
-                upper_refill_cost_us=upper_cost,
-            ))
-        fl = lm.combine_floors(window_floors, len(distinct))
+        floor = lm.trace_floor(
+            wl.trace, ref_placement, active_policy, upper_cost, warmup_lines=wl.warmup_lines,
+        )
         floors_out[wl.workload_id] = {
-            "two_way_refills": fl.two_way_refills,
-            "optimal_refills": fl.optimal_refills,
-            "fa_lru_refills": fl.fa_lru_refills,
-            "beats_fa_lru": fl.beats_fa_lru,
-            "refills_above_floor": fl.refills_above_floor,
-            "recoverable_us": fl.recoverable_us,
+            key: floor[key] for key in (
+                "two_way_refills", "optimal_refills", "fa_lru_refills",
+                "beats_fa_lru", "refills_above_floor", "recoverable_us",
+            )
         }
 
     candidate_layouts: list[lm.CandidateLayout] = []
@@ -569,7 +558,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
                 deltas.append(
                     lm.FrameRefillDelta(
                         frame=win.frame,
-                        anchor_us=ls._workload_anchor_for_window(wl, win),
+                        anchor_us=ls.workload_anchor_for_window(wl, win),
                         anchor_seq_refills=ref_st.sequential_refills,
                         anchor_nonseq_refills=ref_st.nonsequential_refills,
                         candidate_seq_refills=cand_st.sequential_refills,

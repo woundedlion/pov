@@ -42,9 +42,9 @@ import re
 import statistics
 
 from layout_model import (
-    OBJECTIVES, QUALIFICATION_LIMIT_US, default_allowance_us, identify_replacement_policy_abac,
+    OBJECTIVES, QUALIFICATION_LIMIT_US, control_allowance_us, default_allowance_us, identify_replacement_policy_abac,
 )
-from layout_qualify import parse_hardware_capture, slice_interval, verified_sweep
+from layout_qualify import REQUIRED_CONTROLS, parse_hardware_capture, slice_interval, verified_sweep
 from layout_records import ModelRecord, is_sha256, record_digest
 from qualify_phantasm import ROOT, phantasm_playlist, require
 
@@ -125,7 +125,7 @@ def prepare_manifest(plan, provisional=None):
         for cost in (w["last_qualified_us"], w["fixed_baseline_us"]):
             require(finite(cost) and cost > 0, "missing control peak")
         for control, allowance in w.get("allowances_us", {}).items():
-            require(control in ("reference", "last_qualified", "fixed_baseline")
+            require(control in REQUIRED_CONTROLS
                     and finite(allowance) and allowance >= 0, "invalid control allowance")
         for key, frame in w["frames"].items():
             require(str(int(key)) == key and first <= int(key) and (last is None or int(key) <= last)
@@ -216,7 +216,7 @@ def control_limit(w, reference, objective):
     """Return the tightest of the three allowed control peaks."""
     controls = dict(reference=reference, last_qualified=w["last_qualified_us"],
                     fixed_baseline=w["fixed_baseline_us"])
-    return min(peak + w.get("allowances_us", {}).get(key, default_allowance_us(peak, objective=objective))
+    return min(peak + control_allowance_us(key, peak, w.get("allowances_us"), objective)
                for key, peak in controls.items())
 
 

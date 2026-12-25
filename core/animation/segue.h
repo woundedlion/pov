@@ -177,7 +177,7 @@ inline float sweep_phase(float phase, float offset, float band) {
  * — for a per-face policy — the face-local phase of the brightest face.
  * @return Whether drawing at this phase can produce visible output.
  */
-inline bool fades_to_black(float phase) { return phase > 0.005f; }
+inline bool fade_visible(float phase) { return phase > 0.005f; }
 
 /**
  * @brief Identity hooks every segue inherits; a policy shadows only the hooks
@@ -511,7 +511,7 @@ struct Crossfade : Base {
    * @param phase Transition phase in [0, 1].
    * @return False once the mesh has faded to black.
    */
-  bool visible(float phase) const { return fades_to_black(phase); }
+  bool visible(float phase) const { return fade_visible(phase); }
   /**
    * @brief Global alpha: the fade envelope itself.
    * @param phase Transition phase in [0, 1].
@@ -656,7 +656,7 @@ struct TerminatorSweep : Base {
    * @return False once every face has faded to black.
    */
   bool visible(float phase) const {
-    return fades_to_black(face_phase(phase, 0.0f, min_fade_frac()));
+    return fade_visible(face_phase(phase, 0.0f, min_fade_frac()));
   }
   /**
    * @brief Squared phase, for a perceptually even fade in linear light.
@@ -719,7 +719,7 @@ struct Shockwave : Base {
    * @return False once every face has faded to black.
    */
   bool visible(float phase) const {
-    return fades_to_black(face_phase(phase, 0.0f));
+    return fade_visible(face_phase(phase, 0.0f));
   }
   /**
    * @brief Global alpha, applied to the face-local phase: a linear fade.
@@ -799,7 +799,7 @@ struct Breakdown : Base {
    * @return False once every class has faded to black.
    */
   bool visible(float phase) const {
-    return fades_to_black(face_phase(phase, 0.0f));
+    return fade_visible(face_phase(phase, 0.0f));
   }
   /**
    * @brief Global alpha, applied to the face-local phase: a linear fade.

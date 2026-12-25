@@ -134,7 +134,7 @@ def replay_python(
     if policy not in lm.PER_SET_POLICIES:
         raise ValueError(f"unsupported per-set cache policy {policy!r}")
     warm = tuple(int(line) for line in warmup_lines)
-    state = lm._normalize_initial_state(initial_state, warm)
+    state = lm.normalize_initial_state(initial_state, warm)
     # Two-way tree PLRU and LRU have the same victim bit.
     promote = policy in ("lru", "plru")
     adversarial = state == "adversarial"

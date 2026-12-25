@@ -22,9 +22,11 @@ import weakref
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 import armv7m_trace as at  # noqa: E402
+from compact_oracle import full_replay_compact_two_way  # noqa: E402
 import hot_layout as hl  # noqa: E402
 import layout_cache as lc  # noqa: E402
 import layout_compact as compact  # noqa: E402
+import layout_intervals as li  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 import layout_search as ls  # noqa: E402
@@ -537,7 +539,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         controls = {"fixed": 56_000}
         for overrides, limit in (({"*": 200}, 56_200), ({"*": 200, "fixed": 0}, 56_000)):
             wl = ls.SearchWorkload("w", "W", allowances_us=overrides, control_peaks_us=controls)
-            self.assertEqual(ls._peak_limit(wl, 56_100, "max_min"), limit)
+            self.assertEqual(ls.peak_limit(wl, 56_100, "max_min"), limit)
             ev = lm.WorkloadEvaluation("ordered", predicted_peak_u_us=limit,
                                        control_peaks_us=controls, allowances_us=overrides)
             self.assertEqual(lm._check_control_allowances("w", ev, 56_100, "max_min"), [])
@@ -563,9 +565,9 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         k_c = ref.key_by_selector["c"]
         k_cx = ref.key_by_selector["cold_x"]
 
-        self.assertEqual(ls.find_valid_anchor(ref, "hot", 0, (k_a,), (k_b, k_c)), "first_input")
+        self.assertEqual(li.find_valid_anchor(ref, "hot", 0, (k_a,), (k_b, k_c)), "first_input")
         # The cold spans both end at 8 for residue 0 and diverge to 16 and 12 for residue 4.
-        self.assertIsNone(ls.find_valid_anchor(ref, "cold", 0, (k_cx,), (k_b, k_c)))
+        self.assertIsNone(li.find_valid_anchor(ref, "cold", 0, (k_cx,), (k_b, k_c)))
 
         proposals = ls.propose_neighbor_moves(
             ref,
@@ -825,7 +827,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(res_ash.shortlist[0].total_refills_by_workload["w_ash"], 3)
 
     def test_chain_order_keeps_the_heaviest_edge_adjacent(self) -> None:
-        ordered = ls.cache_directed_chain_order(
+        ordered = li.cache_directed_chain_order(
             ["cb_ornament", "cb_common_2", "cb_common_1"],
             {"cb_ornament": 64, "cb_common_1": 64, "cb_common_2": 64},
             {("cb_common_1", "cb_common_2"): 5_000.0, ("cb_common_2", "cb_ornament"): 10.0},
@@ -964,7 +966,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
             "g2": (0x60018000, 32),
         }
         ref_lm = lm.full_replay_two_way(trace.windows[0].runs, pl_ref, policy="round_robin")
-        ref_cmp, crossings, distance = ls._full_replay_compact_two_way(
+        ref_cmp, crossings, distance = full_replay_compact_two_way(
             runs_arr, cmeta.selectors, pl_ref, policy="round_robin"
         )
         self.assertEqual(ref_cmp.refills, ref_lm.refills)
@@ -1025,7 +1027,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
             at.write_trace_json(source, replace(trace, workload_id=name, windows=frames).to_dict())
             meta = compact.ensure_compact_trace(source, cache_dir)
             states = {
-                win.frame: ls._full_replay_compact_two_way(
+                win.frame: full_replay_compact_two_way(
                     compact.load_compact_window_runs(meta, win), meta.selectors, reference,
                     policy="round_robin",
                 )[0] for win in meta.windows
@@ -1366,7 +1368,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
         s2_k = ref_state.key_by_selector["s2"]
         act = {("hot", 0, 2): ((s2_k, s1_k), "previous_end")}
         rec = ls.build_recipe_from_intervals(ref_state, act)
-        reconstructed = ls._active_intervals_from_recipe(ref_state, rec)
+        reconstructed = li.active_intervals_from_recipe(ref_state, rec)
         self.assertEqual(reconstructed, act)
 
         runs = tuple(

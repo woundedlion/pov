@@ -720,7 +720,7 @@ Given `ReferenceState` (`3,502` movable sections on current Phantasm) and the
 3. **Extract & verify TRG:** Run 8-worker window extraction (Section 4) and
    self-check on at least one multi-section window that unpruned
    `V_w + sum(episode_misses)` at `c_seed` equals
-   `_full_replay_compact_two_way(..., policy="lru", initial_state="cold").refills`
+   `full_replay_two_way(lines, policy="lru", initial_state="cold").refills`
    with **zero** discrepancy.
 
 #### Layer 2: Joint OR-Tools CP-SAT ring coloring (`layout_cpsat.py`)
@@ -1357,7 +1357,7 @@ These cases are required in `tools/hot_layout_tests/` alongside existing
 | Challenge | Required outcome |
 |---|---|
 | Two moves each fit with A (`m = 2`) but together put B and C in A's set (`m = 3`) | TRG / CP-SAT assigns `0` conflict penalty at `m = 2` and full 3-way cliff penalty at `m = 3`; joint replay detects the third line for every consumer |
-| Unpruned `V_w + sum(episode_misses)` vs `_full_replay_compact_two_way(..., policy="lru", initial_state="cold").refills` on a 32-byte-aligned layout with 8 B shared-line veneers and `itcm:` spans | Exact `0`-refill discrepancy across every workload and window (`itcm:` excluded; same-line veneers merged into one block-physical virtual line) |
+| Unpruned `V_w + sum(episode_misses)` vs `full_replay_two_way(lines, policy="lru", initial_state="cold").refills` on a 32-byte-aligned layout with 8 B shared-line veneers and `itcm:` spans | Exact `0`-refill discrepancy across every workload and window (`itcm:` excluded; same-line veneers merged into one block-physical virtual line) |
 | A $k$-line inner loop executes $N$ iterations on one cache set ($m = k \ge 3$) | Cycle-normalized cluster frequency $\text{freq} = N$ predicts $N \cdot k$ misses (not $N \cdot k^2$) |
 | Schema 2 adds `+24 KiB` of padding/shifts across `hot + warm + cold` | `--stub-group-size=-2031616` emits a single trailing `.fini.__stub` island (zero mid-fragment `.__stub` injection, `ASSERT(ABSOLUTE(.))` passes on `hot`, `warm`, `cold`) |
 | Schema 2 changes `hot + warm` payload length while pulling `.text.unlikely*` fillers from `ref_cold` into `hot`/`warm` gaps | Intermediate-block simulator predicts `cold_start` (`7,594 B` gap) to the exact byte; `warm_end` and `cold_end` preserve `mod 16 KiB` phase; Stage 5 verifies `0 B` drift across `hot`, `warm`, `cold` and `(fin_addr - ref_addr) % 16384 == 0` on all `extra_placement` flash sections |

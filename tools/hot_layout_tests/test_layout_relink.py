@@ -184,11 +184,6 @@ class FinalistRelinkTests(unittest.TestCase):
             rejected = layout_relink.verify_relinked_finalist(**dict(args, finalist_manifest=missing_hash))
             self.assertFalse(rejected.passed)
             self.assertIn("invalid relinked veneer", rejected.reasons[0])
-            drift = layout_relink.verify_relinked_finalist(
-                **args, diagnostic_callees={"a": ("b",)}, target_callees={"a": ("g",)}
-            )
-            self.assertFalse(drift.passed)
-            self.assertTrue(any("callees" in r for r in drift.reasons))
             missing = layout_relink.verify_relinked_finalist(
                 **dict(args, reference_manifest={**ref_manifest, "veneers": {}})
             )

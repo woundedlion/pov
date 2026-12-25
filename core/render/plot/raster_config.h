@@ -112,6 +112,11 @@ template <int W> inline constexpr size_t rasterize_step_budget() {
   return SWEEP > 64 ? SWEEP : 64;
 }
 
+#if HS_ENABLE_TEST_ORACLES
+/** @brief Caps rasterize()'s per-segment sub-step budget; 0 leaves it alone. */
+inline size_t g_step_budget_override = 0;
+#endif
+
 /**
  * @brief Compile-time rasterize() configuration, passed as one NTTP.
  * @details Every field defaults to the plain cached-replay geodesic polyline.

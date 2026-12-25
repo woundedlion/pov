@@ -10,15 +10,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+from docs_check_types import README_MIRRORED_PREFIXES
 from git_files import git_nul_list
 
 
-# Mirror of the wasm install's docs/ copies in CMakeLists.txt.
-SHIPPED_DOCS = ("docs/screenshots/",)
-
-
 def ships(path: str) -> bool:
-    return not path.startswith(("docs/", "hardware/phantasm/")) or path.startswith(SHIPPED_DOCS)
+    return not path.startswith(("docs/", "hardware/phantasm/")) or path.startswith(README_MIRRORED_PREFIXES)
 
 
 def changed_sources(root: Path) -> list[str]:

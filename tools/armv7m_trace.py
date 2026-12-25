@@ -20,7 +20,6 @@ from typing import Any
 
 from elf32 import SHT_PROGBITS, read_sections
 from layout_cache import write_bytes_atomic
-from layout_model import DataAccessSummary
 import layout_records as lr
 from teensy_memory import MEMORY_MAP, region_for_address
 
@@ -50,6 +49,25 @@ class TraceValidationError(ValueError):
     def __init__(self, message: str, *, divergent_windows: Sequence[int] = ()) -> None:
         super().__init__(message)
         self.divergent_windows = tuple(int(f) for f in divergent_windows)
+
+
+@dataclass(frozen=True)
+class DataAccessSummary:
+    """Non-instruction data and DMA activity kept separate from I-cache demand."""
+
+    dtcm_bytes: int = 0
+    ocram_bytes: int = 0
+    flash_rodata_bytes: int = 0
+    dma_stall_events: int = 0
+
+    def __post_init__(self) -> None:
+        if (
+            self.dtcm_bytes < 0
+            or self.ocram_bytes < 0
+            or self.flash_rodata_bytes < 0
+            or self.dma_stall_events < 0
+        ):
+            raise ValueError("data access and DMA counts must be non-negative")
 
 
 @dataclass(frozen=True)

@@ -1810,7 +1810,7 @@ class LayoutPipelineTests(unittest.TestCase):
             self.assertNotIn("image_order", row)
         stages = json.loads(dry_out.checkpoint_path.read_bytes())["stages"]
         relinks = stages["relink_finalists"]["relinked_finalists"]
-        verified = [lp._deserialize_finalist(rec["shortlist_finalist"]) for rec in relinks.values() if rec["passed"]]
+        verified = [lq.ShortlistFinalist.from_dict(rec["shortlist_finalist"]) for rec in relinks.values() if rec["passed"]]
         self.assertEqual(len(verified), 2)
         self.assertEqual(
             sorted((row["candidate_id"], row["workload_id"]) for row in rows),

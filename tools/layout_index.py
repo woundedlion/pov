@@ -239,7 +239,7 @@ class ReplayIndex:
         warm = old.warmup_lines if warmup_lines is None else tuple(map(int, warmup_lines))
         state = (
             old.initial_state if initial_state is None and warmup_lines is None
-            else lm._normalize_initial_state(initial_state, warm)
+            else lm.normalize_initial_state(initial_state, warm)
         )
         if any(bases[i] is None or current.bases[i] is None for i in changed):
             self._pending = self._build(new_placement, bases, warm, state, "flash membership changed")

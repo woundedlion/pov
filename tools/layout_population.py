@@ -27,7 +27,7 @@ def _rng(state):
 def _perturb(ref, seed, rng, names, donor=None):
     """Preserve alignment and depth while resampling or crossing active colors."""
     colors = seed.copy()
-    capacity = lp._Capacity(ref, colors)
+    capacity = lp.Capacity(ref, colors)
     for name in rng.sample(sorted(names), len(names)):
         if donor:
             target = donor[name]
@@ -66,7 +66,7 @@ def starts(ref, seed, sources, random_seed, *, prioritize_solver=False):
         if colors.keys() != seed.keys() or any(t["colors"] == colors for t in result):
             continue
         colors = colors.copy()
-        if not lp._Capacity(ref, colors).repair(colors, rng):
+        if not lp.Capacity(ref, colors).repair(colors, rng):
             continue
         if not any(t["colors"] == colors for t in result):
             result.append(dict(origin=origin, colors=colors, parent="reference",

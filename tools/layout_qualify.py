@@ -135,6 +135,43 @@ class SlotCapture:
             return False
         return all(duration > 0 for duration in self.frames_by_number.values())
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "effect": self.effect,
+            "slot_index": self.slot_index,
+            "observed_predecessor": self.observed_predecessor,
+            "segment": self.segment,
+            "rpm": self.rpm,
+            "mode": self.mode,
+            "setup_us": self.setup_us,
+            "margin_us": self.margin_us,
+            "frames_by_number": {str(k): int(v) for k, v in self.frames_by_number.items()},
+            "spills": self.spills,
+            "dma_overruns": self.dma_overruns,
+            "window_us": self.window_us,
+            "budget_us": self.budget_us,
+            "complete": self.complete,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> SlotCapture:
+        return cls(
+            effect=str(data["effect"]),
+            slot_index=int(data["slot_index"]),
+            observed_predecessor=str(data["observed_predecessor"]),
+            segment=int(data["segment"]),
+            rpm=int(data["rpm"]),
+            mode=str(data["mode"]),
+            setup_us=int(data["setup_us"]),
+            margin_us=int(data["margin_us"]),
+            frames_by_number={int(k): int(v) for k, v in dict(data["frames_by_number"]).items()},
+            spills=int(data["spills"]),
+            dma_overruns=int(data.get("dma_overruns", 0)),
+            window_us=int(data.get("window_us", 0)),
+            budget_us=int(data.get("budget_us", 0)),
+            complete=bool(data.get("complete", True)),
+        )
+
 
 @dataclass(frozen=True)
 class HardwareRun:
@@ -157,6 +194,46 @@ class HardwareRun:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "slots", tuple(self.slots))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source_sha": self.source_sha,
+            "hex_sha256": self.hex_sha256,
+            "port": self.port,
+            "board_serial": self.board_serial,
+            "dma_overruns": self.dma_overruns,
+            "log_sha256": self.log_sha256,
+            "raw_payload_sha256": self.raw_payload_sha256,
+            "receipt_sha256": self.receipt_sha256,
+            "seed": self.seed,
+            "run_order": self.run_order,
+            "log_path": str(self.log_path) if self.log_path is not None else None,
+            "complete": self.complete,
+            "scoped_workload_ids": (
+                sorted(self.scoped_workload_ids) if self.scoped_workload_ids is not None else None
+            ),
+            "slots": [slot.to_dict() for slot in self.slots],
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> HardwareRun:
+        scoped = data.get("scoped_workload_ids")
+        return cls(
+            source_sha=str(data["source_sha"]),
+            hex_sha256=str(data["hex_sha256"]),
+            slots=tuple(SlotCapture.from_dict(slot) for slot in data.get("slots", ())),
+            port=str(data["port"]) if data.get("port") is not None else None,
+            board_serial=str(data["board_serial"]) if data.get("board_serial") is not None else None,
+            dma_overruns=int(data.get("dma_overruns", 0)),
+            log_sha256=str(data.get("log_sha256", "")),
+            raw_payload_sha256=str(data.get("raw_payload_sha256", "")),
+            receipt_sha256=str(data["receipt_sha256"]) if data.get("receipt_sha256") is not None else None,
+            seed=int(data["seed"]) if data.get("seed") is not None else None,
+            run_order=int(data.get("run_order", 0)),
+            log_path=Path(data["log_path"]) if data.get("log_path") else None,
+            complete=bool(data.get("complete", True)),
+            scoped_workload_ids=frozenset(str(x) for x in scoped) if scoped is not None else None,
+        )
 
 
 @dataclass(frozen=True)
@@ -1115,7 +1192,6 @@ def evaluate_candidate_against_controls(
         return matched, wrong_predecessors
 
     required_set = set(policy.required_controls)
-    all_control_names = REQUIRED_CONTROLS
     controls_table: dict[str, ControlComparison] = {}
     allowance_violations: list[AllowanceViolation] = []
     unverified_set: set[str] = set()
@@ -1133,7 +1209,7 @@ def evaluate_candidate_against_controls(
             record_candidate_limits=True,
         )
 
-    for control_name in all_control_names:
+    for control_name in REQUIRED_CONTROLS:
         is_required = control_name in required_set
         ctrl_runs = tuple(control_runs.get(control_name, ()))
         workload_comparisons: dict[str, WorkloadComparison] = {}
@@ -1819,6 +1895,27 @@ class ShortlistFinalist:
         if self.recipe is not None:
             object.__setattr__(self, "recipe", freeze_json_value(self.recipe))
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "candidate_id": self.candidate_id,
+            "hex_sha256": self.hex_sha256,
+            "affected_workloads": list(self.affected_workloads),
+            "predicted_headroom_us": dict(self.predicted_headroom_us),
+            "required_unknown_workloads": list(self.required_unknown_workloads),
+            "recipe": thaw_json_value(self.recipe) if self.recipe is not None else None,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ShortlistFinalist:
+        return cls(
+            candidate_id=str(data["candidate_id"]),
+            hex_sha256=str(data["hex_sha256"]),
+            affected_workloads=tuple(str(x) for x in data.get("affected_workloads", ())),
+            predicted_headroom_us=dict(data.get("predicted_headroom_us", {})),
+            required_unknown_workloads=tuple(str(x) for x in data.get("required_unknown_workloads", ())),
+            recipe=dict(data["recipe"]) if data.get("recipe") is not None else None,
+        )
+
     def ordered_workloads(self, extra_required: Sequence[str] = ()) -> tuple[str, ...]:
         """Order affected workloads with unmodeled unknowns first, then least predicted headroom first."""
         combined = tuple(
@@ -1924,7 +2021,7 @@ def evaluate_device_shortlist(
     workloads_by_id = {workload.workload_id: workload for workload in policy.workloads}
     anchored_headroom: dict[str, int] = {}
     for workload in policy.workloads:
-        for anchor_ctrl in ("reference", "last_qualified", "fixed_baseline"):
+        for anchor_ctrl in REQUIRED_CONTROLS:
             peaks: list[int] = []
             for ctrl_run in control_runs.get(anchor_ctrl, ()):
                 if ctrl_run.scoped_workload_ids is not None and workload.workload_id not in ctrl_run.scoped_workload_ids:
@@ -1955,7 +2052,7 @@ def evaluate_device_shortlist(
 
     def projected_workload_minutes(workload: ProtectedWorkload) -> float:
         target_minutes = 0.0
-        for ctrl_name in ("reference", "last_qualified", "fixed_baseline"):
+        for ctrl_name in REQUIRED_CONTROLS:
             for ctrl_run in control_runs.get(ctrl_name, ()):
                 for index, slot in enumerate(ctrl_run.slots):
                     if not workload.matches_slot(slot):
