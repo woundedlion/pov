@@ -78,6 +78,17 @@ class PopulationTests(unittest.TestCase):
         self.assertGreaterEqual(sum(row["sampling"] in ("random", "near-limit", "diverse", "rejected")
                                     for row in proposals), 4)
 
+    def test_larger_step_budget_resumes_an_exact_search(self):
+        """A search stopped by its step budget continues when the budget grows."""
+        with tempfile.TemporaryDirectory() as temp:
+            cp = Path(temp) / "checkpoint.json"
+            run = _fixture() | dict(search_variant="population-exact", checkpoint_path=cp)
+            states = []
+            for steps in (1, 2):
+                ls.run_seeded_local_search(**run, budgets=ls.SearchBudgets(max_steps_per_seed=steps))
+                states.append(json.loads(cp.read_text())["pending_colors"])
+        self.assertEqual([state["batch"] for state in states], [1, 2])
+
     def test_false_rejection_is_audited(self):
         """Uniformly pessimistic estimates cannot eliminate the exact winner."""
         original = lp.estimate

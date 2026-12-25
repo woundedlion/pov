@@ -3380,7 +3380,7 @@ class _PopulationSearch:
     def improve_exactly(self) -> bool:
         """Alternate private and shared exact neighbors of the best line-aligned ring plan.
 
-        Returns False when the budget ran out.
+        Returns False when the time, candidate or step budget ran out.
         """
         state = self.state
         while state["batch"] < self.options.budgets.max_steps_per_seed and state["stale"] < 2:
@@ -3388,7 +3388,7 @@ class _PopulationSearch:
                 return False
             parent = self._best_aligned()
             if parent is None:
-                break
+                return True
             proposal = self._exact_neighbor(parent)
             if self.out_of_budget():
                 return False
@@ -3401,7 +3401,7 @@ class _PopulationSearch:
             state["batch"] += 1
             state["stale"] = 0 if observation else state["stale"] + 1
             self.save()
-        return True
+        return state["stale"] >= 2
 
     def _best_aligned(self) -> EvaluatedSearchCandidate | None:
         """Return the top-ranked ring plan whose active sections all start on a cache line."""
