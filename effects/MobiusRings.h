@@ -75,6 +75,7 @@ public:
 
     filters.init_storage(persistent_arena);
     baked_palette.bake(persistent_arena, palette);
+    drawn_palette.bake(persistent_arena, palette);
     curve_directions = persistent_arena.allocate_n<CurveDirection>(CURVE_SIDES);
     for (int vertex = 0; vertex < CURVE_SIDES; ++vertex) {
       const float theta =
@@ -118,8 +119,13 @@ public:
     }
     warp.advance();
 
+    // A wipe rebakes the LUT once per frame after its arming frame.
+    const bool palette_moves =
+        !Spacetime::flat_surface() && wipe.rebakes_this_step();
     {
       HS_PROFILE(mr_wipe_rebake);
+      if (palette_moves)
+        drawn_palette.rebake_copy(baked_palette);
       wipe.step(baked_palette, palette);
     }
 
@@ -145,7 +151,7 @@ public:
     history.capture(end);
     HS_PROFILE(mr_draw_grid);
     if (!Spacetime::flat_surface()) {
-      draw_timed_grid(canvas, start, end);
+      draw_timed_grid(canvas, start, end, palette_moves);
       return;
     }
 
@@ -172,7 +178,7 @@ private:
   static constexpr size_t SCRATCH_B_BYTES = 24 * 1024;
   static constexpr size_t FOOTPRINT_BYTES =
       Filter::World::Orient::storage_bytes(W) +
-      BakedPalette::required_arena_bytes() +
+      2 * BakedPalette::required_arena_bytes() +
       CURVE_SIDES * sizeof(CurveDirection) + alignof(CurveDirection);
   static_assert(
       FOOTPRINT_BYTES <=
@@ -440,6 +446,8 @@ private:
     float reach;                ///< Maximum endpoint translation magnitude.
     float motion;               ///< Warp and rotation displacement bound.
     float phase_delta;          ///< Wrapped palette phase advance.
+    /// Whether colour crosses from `drawn_palette` to `baked_palette`.
+    bool palette_moves;
   };
 
   /** @brief Draws one grid curve, splitting a wrapped phase at its seam.
@@ -545,6 +553,8 @@ private:
                                                   2.0f * math::PI_F),
                                   phase);
         f.color = baked_palette.get(coordinate);
+        if (grid.palette_moves)
+          f.color = drawn_palette.get(coordinate).lerp(f.color, t);
         f.color.alpha *= hs::lerp(first_opacity, opacity, t) *
                          hs::lerp(start.alpha, end.alpha, t);
         const int column =
@@ -574,9 +584,14 @@ private:
 
   /** @brief Draws the warped grid through column-time vertex captures.
    * @param canvas Destination frame.
-   * @param start,end Retained animation endpoints. */
-  HS_HOT_FLASH_MEMBER void
-  draw_timed_grid(Canvas &canvas, const Endpoint &start, const Endpoint &end) {
+   * @param start,end Retained animation endpoints.
+   * @param palette_moves Whether the palette LUT changed since the last frame;
+   *        each column then shades at its sweep time between `drawn_palette`
+   *        and the current LUT. */
+  HS_HOT_FLASH_MEMBER void draw_timed_grid(Canvas &canvas,
+                                           const Endpoint &start,
+                                           const Endpoint &end,
+                                           bool palette_moves) {
     ScratchScope frame_scope(scratch_arena_b);
     auto *north = scratch_arena_b.allocate_n<NorthHole>(W / 2 + 1);
     auto *south = scratch_arena_b.allocate_n<SouthHole>(W / 2 + 1);
@@ -598,7 +613,8 @@ private:
                           .reach = reach,
                           .motion = motion,
                           .phase_delta =
-                              std::remainder(end.phase - start.phase, 1.0f)};
+                              std::remainder(end.phase - start.phase, 1.0f),
+                          .palette_moves = palette_moves};
     for (int axis = 0; axis < 2; ++axis) {
       const int count = static_cast<int>(
           ceilf(fmaxf(start.curve_count(axis), end.curve_count(axis))));
@@ -621,6 +637,8 @@ private:
   PaletteWipe wipe;          /**< Cross-fade state of the palette rollover. */
   BakedPaletteStorage
       baked_palette; /**< LUT-baked copy of `palette` the shaders sample. */
+  BakedPaletteStorage drawn_palette; /**< The LUT the previous frame drew,
+                                        while a wipe rebakes `baked_palette`. */
   CurveDirection *curve_directions =
       nullptr; ///< Timed-curve vertex directions.
   /**

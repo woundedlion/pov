@@ -16,6 +16,7 @@ void run_mobiusrings_cases() {
   HS_RUN(MobiusRingsWhiteBox::test_column_time_oracle);
   HS_RUN(MobiusRingsWhiteBox::test_device_clip_work);
   HS_RUN(MobiusRingsWhiteBox::test_first_frame_hold);
+  HS_RUN(MobiusRingsWhiteBox::test_wipe_shades_at_column_time);
   HS_RUN(MobiusRingsWhiteBox::test_warp_interval);
 }
 

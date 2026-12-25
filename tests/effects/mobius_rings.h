@@ -104,7 +104,7 @@ struct MobiusRingsWhiteBox {
       fx.orientation.set(first_pose);
       fx.orientation.push(last_pose);
       Canvas canvas(fx);
-      fx.draw_timed_grid(canvas, start, end);
+      fx.draw_timed_grid(canvas, start, end, false);
     } else {
       constexpr float DIAGONAL = 0.70710678118f;
       fx.orientation.set(
@@ -317,7 +317,7 @@ struct MobiusRingsWhiteBox {
     const auto end = effect.history.previous;
     {
       Canvas canvas(effect);
-      effect.draw_timed_grid(canvas, end, end);
+      effect.draw_timed_grid(canvas, end, end, false);
     }
     effect.advance_display();
     const auto frozen = capture_mean_channel<W, H>(effect);
@@ -329,6 +329,57 @@ struct MobiusRingsWhiteBox {
     }
     HS_EXPECT_GT(lit, 0u);
   }
+
+  /** @brief Each column of a frame drawn during a palette wipe shades from the
+   *         LUT crossfaded to its sweep time, on both arms. */
+  static void test_wipe_shades_at_column_time() {
+    constexpr int W = 96, H = 20;
+    constexpr int CHANNEL_BOUND = 2;
+    reset_globals();
+    pin_frame_clock(0);
+    MobiusRings<W, H> effect;
+    effect.init();
+    hs_test::run_frames(effect, 24);
+    effect.wipe_palette();
+    hs_test::run_frames(effect, effect.WIPE_FRAMES / 4);
+
+    ScratchScope scope(scratch_arena_b);
+    BakedPaletteStorage saved;
+    saved.clone_from(effect.baked_palette, scratch_arena_b);
+    const auto start = effect.history.previous;
+    hs_test::run_frames(effect, 1);
+    HS_EXPECT_TRUE(effect.drawn_palette.view().same_entries(saved.view()));
+    HS_EXPECT_FALSE(effect.baked_palette.view().same_entries(saved.view()));
+
+    std::vector<Pixel> frame;
+    capture_frame<W, H>(effect, frame);
+    auto end = effect.history.previous;
+    const auto redraw = [&](const auto &first, const auto &last, bool moves) {
+      return draw_captured<W, H>(effect, [&](Canvas &canvas) {
+        effect.draw_timed_grid(canvas, first, last, moves);
+      });
+    };
+    HS_EXPECT_GT(
+        expect_frames_within("wipe frame", redraw(start, end, true), frame, 0),
+        0);
+
+    effect.orientation.collapse();
+    effect.warp.reset();
+    effect.warp.advance();
+    end.alpha = 1.0f;
+    saved.rebake_copy(effect.baked_palette);
+    const auto drawn = redraw(end, end, true);
+    const auto expected = column_time_oracle<W, H>([&](float u) {
+      effect.baked_palette.rebake_crossfade(effect.drawn_palette, saved, u);
+      const auto still = redraw(end, end, false);
+      effect.baked_palette.rebake_copy(saved);
+      return still;
+    });
+    HS_EXPECT_GT(
+        expect_frames_within("wipe columns", drawn, expected, CHANNEL_BOUND),
+        30);
+  }
+
   /** @brief Each frame's warp interval starts at the previous committed
    *         endpoint, follows the translation geodesic, and its prepared
    *         maps round-trip. */
