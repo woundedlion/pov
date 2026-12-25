@@ -13,6 +13,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "core/mesh/base_mesh.h"
+
 namespace MeshOps {
 struct RelaxBake;
 }
@@ -124,6 +126,18 @@ template <size_t N>
 constexpr Recipe make_recipe(uint8_t seed, const OpStep (&steps)[N]) {
   static_assert(N <= UINT8_MAX);
   return {seed, steps, static_cast<uint8_t>(N)};
+}
+
+/**
+ * @brief Builds a recipe on a named base mesh.
+ * @tparam N Step count; at most UINT8_MAX.
+ * @param seed Base solid; must be a simple_registry entry.
+ * @param steps Op chain; must outlive the recipe.
+ * @return Recipe over @p steps.
+ */
+template <size_t N>
+constexpr Recipe make_recipe(BaseMesh seed, const OpStep (&steps)[N]) {
+  return make_recipe(static_cast<uint8_t>(seed), steps);
 }
 
 } // namespace Solids

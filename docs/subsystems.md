@@ -1642,7 +1642,7 @@ inline constexpr Solids::OpStep STAR_STEPS[] = {
     {Solids::Op::AMBO},
     {Solids::Op::HANKIN, 72.0f * IslamicStarPatterns::D2R}};
 inline constexpr Solids::Recipe STAR_RECIPE =
-    Solids::make_recipe(Solids::SEED_DODECAHEDRON, STAR_STEPS);
+    Solids::make_recipe(Solids::BaseMesh::DODECAHEDRON, STAR_STEPS);
 // Inside a Solids::Entry table:
 {"dodecahedron_hk54_ambo_hk72", Solids::generate_recipe<STAR_RECIPE>,
  Solids::Category::COMPLEX, &STAR_RECIPE},

@@ -93,7 +93,7 @@ inline constexpr Solids::OpStep
         {Solids::Op::NEEDLE}};
 inline constexpr Solids::Recipe
     TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_RECIPE =
-        Solids::make_recipe(Solids::SEED_TRUNCATED_ICOSAHEDRON,
+        Solids::make_recipe(Solids::BaseMesh::TRUNCATED_ICOSAHEDRON,
                             TRUNCATED_ICOSAHEDRON_AMBO_RELAX_HK54_NEEDLE_STEPS);
 
 /**

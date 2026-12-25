@@ -499,7 +499,8 @@ inline void test_islamicstars_smooth_recipe_completion() {
         Case{Solids::Op::KIS, 24, 2}, Case{Solids::Op::ZIP, 14, 3}}) {
     reset_globals();
     const Solids::OpStep steps[] = {{c.op}};
-    const Solids::Recipe recipe = Solids::make_recipe(1, steps);
+    const Solids::Recipe recipe =
+        Solids::make_recipe(Solids::BaseMesh::CUBE, steps);
     HS_EXPECT_TRUE(
         std::string_view(Solids::simple_registry[recipe.seed].name) == "cube");
     const Solids::Entry entry = {"cube_bridge", Solids::Platonic::cube,

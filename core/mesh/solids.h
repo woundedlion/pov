@@ -144,7 +144,7 @@ inline constexpr OpStep DODECAHEDRON_HK62_AMBO_HK62_STEPS[] = {
     {Op::HANKIN, 62.0f * IslamicStarPatterns::D2R}};
 /** Authored recipe for dodecahedron_hk62_ambo_hk62. */
 inline constexpr Recipe DODECAHEDRON_HK62_AMBO_HK62_RECIPE =
-    make_recipe(SEED_DODECAHEDRON, DODECAHEDRON_HK62_AMBO_HK62_STEPS);
+    make_recipe(BaseMesh::DODECAHEDRON, DODECAHEDRON_HK62_AMBO_HK62_STEPS);
 
 /** Step table for octahedron_hk17_ambo_hk73. */
 inline constexpr OpStep OCTAHEDRON_HK17_AMBO_HK73_STEPS[] = {
@@ -153,7 +153,7 @@ inline constexpr OpStep OCTAHEDRON_HK17_AMBO_HK73_STEPS[] = {
     {Op::HANKIN, 73.0f * IslamicStarPatterns::D2R}};
 /** Authored recipe for octahedron_hk17_ambo_hk73. */
 inline constexpr Recipe OCTAHEDRON_HK17_AMBO_HK73_RECIPE =
-    make_recipe(SEED_OCTAHEDRON, OCTAHEDRON_HK17_AMBO_HK73_STEPS);
+    make_recipe(BaseMesh::OCTAHEDRON, OCTAHEDRON_HK17_AMBO_HK73_STEPS);
 
 /** Step table for octahedron_hk34_ambo_hk72. */
 inline constexpr OpStep OCTAHEDRON_HK34_AMBO_HK72_STEPS[] = {
@@ -162,7 +162,7 @@ inline constexpr OpStep OCTAHEDRON_HK34_AMBO_HK72_STEPS[] = {
     {Op::HANKIN, 72.0f * IslamicStarPatterns::D2R}};
 /** Authored recipe for octahedron_hk34_ambo_hk72. */
 inline constexpr Recipe OCTAHEDRON_HK34_AMBO_HK72_RECIPE =
-    make_recipe(SEED_OCTAHEDRON, OCTAHEDRON_HK34_AMBO_HK72_STEPS);
+    make_recipe(BaseMesh::OCTAHEDRON, OCTAHEDRON_HK34_AMBO_HK72_STEPS);
 
 /** Step table for dodecahedron_hk54_ambo_hk72. */
 inline constexpr OpStep DODECAHEDRON_HK54_AMBO_HK72_STEPS[] = {
@@ -171,7 +171,7 @@ inline constexpr OpStep DODECAHEDRON_HK54_AMBO_HK72_STEPS[] = {
     {Op::HANKIN, 72.0f * IslamicStarPatterns::D2R}};
 /** Authored recipe for dodecahedron_hk54_ambo_hk72. */
 inline constexpr Recipe DODECAHEDRON_HK54_AMBO_HK72_RECIPE =
-    make_recipe(SEED_DODECAHEDRON, DODECAHEDRON_HK54_AMBO_HK72_STEPS);
+    make_recipe(BaseMesh::DODECAHEDRON, DODECAHEDRON_HK54_AMBO_HK72_STEPS);
 
 /** Step table for icosahedron_ambo_truncate033_hankin59. */
 inline constexpr OpStep ICOSAHEDRON_AMBO_TRUNCATE033_HANKIN59_STEPS[] = {
@@ -182,7 +182,8 @@ inline constexpr OpStep ICOSAHEDRON_AMBO_TRUNCATE033_HANKIN59_STEPS[] = {
  * Authored recipe for icosahedron_ambo_truncate033_hankin59.
  */
 inline constexpr Recipe ICOSAHEDRON_AMBO_TRUNCATE033_HANKIN59_RECIPE =
-    make_recipe(SEED_ICOSAHEDRON, ICOSAHEDRON_AMBO_TRUNCATE033_HANKIN59_STEPS);
+    make_recipe(BaseMesh::ICOSAHEDRON,
+                ICOSAHEDRON_AMBO_TRUNCATE033_HANKIN59_STEPS);
 
 /** Step table for rhombicuboctahedron_hk63_ambo_hk63. */
 inline constexpr OpStep RHOMBICUBOCTAHEDRON_HK63_AMBO_HK63_STEPS[] = {
@@ -191,13 +192,13 @@ inline constexpr OpStep RHOMBICUBOCTAHEDRON_HK63_AMBO_HK63_STEPS[] = {
     {Op::HANKIN, 63.0f * IslamicStarPatterns::D2R}};
 /** Authored recipe for rhombicuboctahedron_hk63_ambo_hk63. */
 inline constexpr Recipe RHOMBICUBOCTAHEDRON_HK63_AMBO_HK63_RECIPE = make_recipe(
-    SEED_RHOMBICUBOCTAHEDRON, RHOMBICUBOCTAHEDRON_HK63_AMBO_HK63_STEPS);
+    BaseMesh::RHOMBICUBOCTAHEDRON, RHOMBICUBOCTAHEDRON_HK63_AMBO_HK63_STEPS);
 
 /** Step table for icosahedron_kis_gyro. */
 inline constexpr OpStep ICOSAHEDRON_KIS_GYRO_STEPS[] = {{Op::KIS}, {Op::GYRO}};
 /** Authored recipe for icosahedron_kis_gyro. */
 inline constexpr Recipe ICOSAHEDRON_KIS_GYRO_RECIPE =
-    make_recipe(SEED_ICOSAHEDRON, ICOSAHEDRON_KIS_GYRO_STEPS);
+    make_recipe(BaseMesh::ICOSAHEDRON, ICOSAHEDRON_KIS_GYRO_STEPS);
 
 /** Step table for dodecahedron_hk72_ambo_dual_hk20. */
 inline constexpr OpStep DODECAHEDRON_HK72_AMBO_DUAL_HK20_STEPS[] = {
@@ -207,7 +208,7 @@ inline constexpr OpStep DODECAHEDRON_HK72_AMBO_DUAL_HK20_STEPS[] = {
     {Op::HANKIN, 20.0f * IslamicStarPatterns::D2R}};
 /** Authored recipe for dodecahedron_hk72_ambo_dual_hk20. */
 inline constexpr Recipe DODECAHEDRON_HK72_AMBO_DUAL_HK20_RECIPE =
-    make_recipe(SEED_DODECAHEDRON, DODECAHEDRON_HK72_AMBO_DUAL_HK20_STEPS);
+    make_recipe(BaseMesh::DODECAHEDRON, DODECAHEDRON_HK72_AMBO_DUAL_HK20_STEPS);
 
 /** Step table for icosidodecahedron_truncate5d_ambo_dual. */
 inline constexpr OpStep ICOSIDODECAHEDRON_TRUNCATE5D_AMBO_DUAL_STEPS[] = {
@@ -216,7 +217,7 @@ inline constexpr OpStep ICOSIDODECAHEDRON_TRUNCATE5D_AMBO_DUAL_STEPS[] = {
     {Op::DUAL}};
 /** Authored recipe for icosidodecahedron_truncate5d_ambo_dual. */
 inline constexpr Recipe ICOSIDODECAHEDRON_TRUNCATE5D_AMBO_DUAL_RECIPE =
-    make_recipe(SEED_ICOSIDODECAHEDRON,
+    make_recipe(BaseMesh::ICOSIDODECAHEDRON,
                 ICOSIDODECAHEDRON_TRUNCATE5D_AMBO_DUAL_STEPS);
 
 /** Step table for snub_dodecahedron_truncate5d_ambo_dual. */
@@ -226,7 +227,7 @@ inline constexpr OpStep SNUB_DODECAHEDRON_TRUNCATE5D_AMBO_DUAL_STEPS[] = {
     {Op::DUAL}};
 /** Authored recipe for snub_dodecahedron_truncate5d_ambo_dual. */
 inline constexpr Recipe SNUB_DODECAHEDRON_TRUNCATE5D_AMBO_DUAL_RECIPE =
-    make_recipe(SEED_SNUB_DODECAHEDRON,
+    make_recipe(BaseMesh::SNUB_DODECAHEDRON,
                 SNUB_DODECAHEDRON_TRUNCATE5D_AMBO_DUAL_STEPS);
 
 /** Step table for dodecahedron_ambo_bevel33_relax_hk66. */
@@ -237,14 +238,15 @@ inline constexpr OpStep DODECAHEDRON_AMBO_BEVEL33_RELAX_HK66_STEPS[] = {
     {Op::HANKIN, 66.0f * IslamicStarPatterns::D2R}};
 /** Authored recipe for dodecahedron_ambo_bevel33_relax_hk66. */
 inline constexpr Recipe DODECAHEDRON_AMBO_BEVEL33_RELAX_HK66_RECIPE =
-    make_recipe(SEED_DODECAHEDRON, DODECAHEDRON_AMBO_BEVEL33_RELAX_HK66_STEPS);
+    make_recipe(BaseMesh::DODECAHEDRON,
+                DODECAHEDRON_AMBO_BEVEL33_RELAX_HK66_STEPS);
 
 /** Step table for truncated_icosahedron_hk58_chamfer63. */
 inline constexpr OpStep TRUNCATED_ICOSAHEDRON_HK58_CHAMFER63_STEPS[] = {
     {Op::HANKIN, 58.0f * IslamicStarPatterns::D2R}, {Op::CHAMFER, 0.63f}};
 /** Authored recipe for truncated_icosahedron_hk58_chamfer63. */
 inline constexpr Recipe TRUNCATED_ICOSAHEDRON_HK58_CHAMFER63_RECIPE =
-    make_recipe(SEED_TRUNCATED_ICOSAHEDRON,
+    make_recipe(BaseMesh::TRUNCATED_ICOSAHEDRON,
                 TRUNCATED_ICOSAHEDRON_HK58_CHAMFER63_STEPS);
 
 /** Step table for truncated_icosahedron_ambo_relax_truncate33_hk64. */
@@ -260,7 +262,7 @@ inline constexpr OpStep
  */
 inline constexpr Recipe
     TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE33_HK64_RECIPE =
-        make_recipe(SEED_TRUNCATED_ICOSAHEDRON,
+        make_recipe(BaseMesh::TRUNCATED_ICOSAHEDRON,
                     TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE33_HK64_STEPS);
 
 /** Step table for dodecahedron_bevel2_relax_gyro. */
@@ -270,7 +272,7 @@ inline constexpr OpStep DODECAHEDRON_BEVEL2_RELAX_GYRO_STEPS[] = {
     {Op::GYRO}};
 /** Authored recipe for dodecahedron_bevel2_relax_gyro. */
 inline constexpr Recipe DODECAHEDRON_BEVEL2_RELAX_GYRO_RECIPE =
-    make_recipe(SEED_DODECAHEDRON, DODECAHEDRON_BEVEL2_RELAX_GYRO_STEPS);
+    make_recipe(BaseMesh::DODECAHEDRON, DODECAHEDRON_BEVEL2_RELAX_GYRO_STEPS);
 
 /** Step table for truncated_icosidodecahedron_bevel5_relax_hk77. */
 inline constexpr OpStep TRUNCATED_ICOSIDODECAHEDRON_BEVEL5_RELAX_HK77_STEPS[] =
@@ -282,7 +284,7 @@ inline constexpr OpStep TRUNCATED_ICOSIDODECAHEDRON_BEVEL5_RELAX_HK77_STEPS[] =
  * Authored recipe for truncated_icosidodecahedron_bevel5_relax_hk77.
  */
 inline constexpr Recipe TRUNCATED_ICOSIDODECAHEDRON_BEVEL5_RELAX_HK77_RECIPE =
-    make_recipe(SEED_TRUNCATED_ICOSIDODECAHEDRON,
+    make_recipe(BaseMesh::TRUNCATED_ICOSIDODECAHEDRON,
                 TRUNCATED_ICOSIDODECAHEDRON_BEVEL5_RELAX_HK77_STEPS);
 
 /** Step table for truncated_cube_hk90_meta. */
@@ -290,14 +292,14 @@ inline constexpr OpStep TRUNCATED_CUBE_HK90_META_STEPS[] = {
     {Op::HANKIN, 90.0f * IslamicStarPatterns::D2R}, {Op::META}};
 /** Authored recipe for truncated_cube_hk90_meta. */
 inline constexpr Recipe TRUNCATED_CUBE_HK90_META_RECIPE =
-    make_recipe(SEED_TRUNCATED_CUBE, TRUNCATED_CUBE_HK90_META_STEPS);
+    make_recipe(BaseMesh::TRUNCATED_CUBE, TRUNCATED_CUBE_HK90_META_STEPS);
 
 /** Truncated-octahedron gyro/kis/Hankin step table. */
 inline constexpr OpStep TRUNCATED_OCTAHEDRON_GYRO_KIS_HK17_STEPS[] = {
     {Op::GYRO}, {Op::KIS}, {Op::HANKIN, 17.0f * IslamicStarPatterns::D2R}};
 /** Authored truncated-octahedron gyro/kis/Hankin recipe outside the registry. */
 inline constexpr Recipe TRUNCATED_OCTAHEDRON_GYRO_KIS_HK17_RECIPE = make_recipe(
-    SEED_TRUNCATED_OCTAHEDRON, TRUNCATED_OCTAHEDRON_GYRO_KIS_HK17_STEPS);
+    BaseMesh::TRUNCATED_OCTAHEDRON, TRUNCATED_OCTAHEDRON_GYRO_KIS_HK17_STEPS);
 
 /** Step table for truncated_icosahedron_ambo_relax_truncate001_hankin59. */
 inline constexpr OpStep
@@ -312,7 +314,7 @@ inline constexpr OpStep
  */
 inline constexpr Recipe
     TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE001_HANKIN59_RECIPE = make_recipe(
-        SEED_TRUNCATED_ICOSAHEDRON,
+        BaseMesh::TRUNCATED_ICOSAHEDRON,
         TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE001_HANKIN59_STEPS);
 
 /** Step table for truncated_icosahedron_ambo_relax_truncate001_hankin73. */
@@ -328,7 +330,7 @@ inline constexpr OpStep
  */
 inline constexpr Recipe
     TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE001_HANKIN73_RECIPE = make_recipe(
-        SEED_TRUNCATED_ICOSAHEDRON,
+        BaseMesh::TRUNCATED_ICOSAHEDRON,
         TRUNCATED_ICOSAHEDRON_AMBO_RELAX_TRUNCATE001_HANKIN73_STEPS);
 
 /** Step table for dodecahedron_hk35_ambo_hk62_ambo_relax_hk42. */
@@ -344,7 +346,7 @@ inline constexpr OpStep DODECAHEDRON_HK35_AMBO_HK62_AMBO_RELAX_HK42_STEPS[] = {
  * Authored recipe for dodecahedron_hk35_ambo_hk62_ambo_relax_hk42.
  */
 inline constexpr Recipe DODECAHEDRON_HK35_AMBO_HK62_AMBO_RELAX_HK42_RECIPE =
-    make_recipe(SEED_DODECAHEDRON,
+    make_recipe(BaseMesh::DODECAHEDRON,
                 DODECAHEDRON_HK35_AMBO_HK62_AMBO_RELAX_HK42_STEPS);
 
 /** Step table for truncated_icosidodecahedron_truncate50d_ambo_dual. */
@@ -358,7 +360,7 @@ inline constexpr OpStep
  */
 inline constexpr Recipe
     TRUNCATED_ICOSIDODECAHEDRON_TRUNCATE50D_AMBO_DUAL_RECIPE =
-        make_recipe(SEED_TRUNCATED_ICOSIDODECAHEDRON,
+        make_recipe(BaseMesh::TRUNCATED_ICOSIDODECAHEDRON,
                     TRUNCATED_ICOSIDODECAHEDRON_TRUNCATE50D_AMBO_DUAL_STEPS);
 
 /** Step table for truncated_icosahedron_hk54_ambo_hk72. */
@@ -368,7 +370,7 @@ inline constexpr OpStep TRUNCATED_ICOSAHEDRON_HK54_AMBO_HK72_STEPS[] = {
     {Op::HANKIN, 72.0f * IslamicStarPatterns::D2R}};
 /** Authored recipe for truncated_icosahedron_hk54_ambo_hk72. */
 inline constexpr Recipe TRUNCATED_ICOSAHEDRON_HK54_AMBO_HK72_RECIPE =
-    make_recipe(SEED_TRUNCATED_ICOSAHEDRON,
+    make_recipe(BaseMesh::TRUNCATED_ICOSAHEDRON,
                 TRUNCATED_ICOSAHEDRON_HK54_AMBO_HK72_STEPS);
 
 /** Step table for truncated_icosahedron_truncate50d_ambo_dual. */
@@ -380,7 +382,7 @@ inline constexpr OpStep TRUNCATED_ICOSAHEDRON_TRUNCATE50D_AMBO_DUAL_STEPS[] = {
  * Authored recipe for truncated_icosahedron_truncate50d_ambo_dual.
  */
 inline constexpr Recipe TRUNCATED_ICOSAHEDRON_TRUNCATE50D_AMBO_DUAL_RECIPE =
-    make_recipe(SEED_TRUNCATED_ICOSAHEDRON,
+    make_recipe(BaseMesh::TRUNCATED_ICOSAHEDRON,
                 TRUNCATED_ICOSAHEDRON_TRUNCATE50D_AMBO_DUAL_STEPS);
 
 /** Step table for icosahedron_snub_relax_truncate033_hankin62. */
@@ -393,7 +395,7 @@ inline constexpr OpStep ICOSAHEDRON_SNUB_RELAX_TRUNCATE033_HANKIN62_STEPS[] = {
  * Authored recipe for icosahedron_snub_relax_truncate033_hankin62.
  */
 inline constexpr Recipe ICOSAHEDRON_SNUB_RELAX_TRUNCATE033_HANKIN62_RECIPE =
-    make_recipe(SEED_ICOSAHEDRON,
+    make_recipe(BaseMesh::ICOSAHEDRON,
                 ICOSAHEDRON_SNUB_RELAX_TRUNCATE033_HANKIN62_STEPS);
 
 /** Step table for icosahedron_truncate25_hk60_ambo_relax100_hk60. */
@@ -408,7 +410,7 @@ inline constexpr OpStep ICOSAHEDRON_TRUNCATE25_HK60_AMBO_RELAX100_HK60_STEPS[] =
  * Authored recipe for icosahedron_truncate25_hk60_ambo_relax100_hk60.
  */
 inline constexpr Recipe ICOSAHEDRON_TRUNCATE25_HK60_AMBO_RELAX100_HK60_RECIPE =
-    make_recipe(SEED_ICOSAHEDRON,
+    make_recipe(BaseMesh::ICOSAHEDRON,
                 ICOSAHEDRON_TRUNCATE25_HK60_AMBO_RELAX100_HK60_STEPS);
 
 /**
