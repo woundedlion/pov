@@ -171,13 +171,12 @@ private:
   HS_FLASH_MEMBER static math::Vector previous_axis(const TrailT &trail,
                                                     size_t record, size_t sub) {
     const auto &frame = trail.get(record);
-    if (record > 0 && frame.length() > 1) {
-      const float fraction = static_cast<float>(sub) / (frame.length() - 1);
-      return math::make_basis(trail.get(record - 1).sample(fraction),
-                              math::Y_AXIS)
-          .v;
-    }
-    return math::make_basis(frame.get(static_cast<int>(sub)), math::Y_AXIS).v;
+    const math::Quaternion q =
+        record > 0 && frame.length() > 1
+            ? trail.get(record - 1)
+                  .sample(static_cast<float>(sub) / (frame.length() - 1))
+            : frame.get(static_cast<int>(sub));
+    return math::rotate(math::Y_AXIS, q).normalized();
   }
 
   /// Frames of orientation history per ring.
