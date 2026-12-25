@@ -100,7 +100,7 @@ export HS_LAYOUT_NATIVE="$RUN/fetch.so"
   --scout 32 --limit 8 --active 1 --output-dir "$RUN/fetch128"
 ```
 
-Use a DLL on Windows. The prefetch choices are 1024 (default with `--fetch-stalls`), 256, 128 and 0 (disabled). Use separate output directories. The feature cache includes the configuration and native binary. Keep the same measured control for offline comparisons. Labels measured at one prefetch setting cannot validate the effect of changing the hardware setting.
+Use a DLL on Windows. The prefetch choices are 1024 (default with `--fetch-stalls`), 256, 128 and 0 (disabled). Use separate output directories. The feature cache key includes the configuration, native binary, memory map and cache geometry. Keep the same measured control for offline comparisons. Labels measured at one prefetch setting cannot validate the effect of changing the hardware setting.
 
 The native model walks compact flash runs in order, including repeats and conditional transfers inside merged spans. It relocates branch PCs and direct destinations in the window's selector map. Direct taken transfers to unknown destinations and the final unknown successor are excluded from prediction. Indirect destinations use the next recorded flash PC and can omit ITCM detours. Static prediction uses a backward-taken approximation. Dynamic prediction adds a tagged table with two-bit direction counters. These are experimental assumptions.
 

@@ -17,6 +17,7 @@ import layout_model as lm
 import layout_native as native
 import layout_records as records
 import layout_replay as replay
+import teensy_memory
 
 
 def projected(selectors, placement):
@@ -112,8 +113,10 @@ class FeatureCache:
             self.fetch_window = layout_fetch.fetch_window
             self.fetch_config = native.FetchConfig(prefetch_bytes=prefetch_bytes)
             sha.update(repr(self.fetch_config).encode())
-        for filename in (__file__, native.__file__, replay.__file__, lm.__file__, records.__file__):
+        for filename in (__file__, native.__file__, replay.__file__, lm.__file__, records.__file__,
+                         teensy_memory.__file__):
             sha.update(Path(filename).read_bytes())
+        sha.update(repr((lm.CACHE_LINE_BYTES, lm.CACHE_SETS, lm.CACHE_WAYS)).encode())
         sha.update(native.build_digest().encode())
         if program is not None:
             for data in (program.pc, program.width, program.kind, program.target):

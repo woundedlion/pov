@@ -171,6 +171,20 @@ class CampaignTests(unittest.TestCase):
                 with patch.dict(os.environ, {"HS_LAYOUT_NATIVE": ""}):
                     self.assertNotEqual(features.FeatureCache(path, None).version, initial)
 
+    def test_feature_cache_versions_memory_map_and_cache_geometry(self):
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {"HS_LAYOUT_NATIVE": ""}):
+            root = Path(folder)
+            memory = root / "teensy_memory.py"
+            memory.write_bytes(Path(features.teensy_memory.__file__).read_bytes())
+            path = root / "db"
+            with patch.object(features.teensy_memory, "__file__", str(memory)):
+                initial = features.FeatureCache(path, None).version
+                for name in ("CACHE_LINE_BYTES", "CACHE_SETS", "CACHE_WAYS"):
+                    with self.subTest(name=name), patch.object(features.lm, name, 2 * getattr(features.lm, name)):
+                        self.assertNotEqual(features.FeatureCache(path, None).version, initial)
+                memory.write_bytes(memory.read_bytes() + b"\n")
+                self.assertNotEqual(features.FeatureCache(path, None).version, initial)
+
     def test_cached_window_checks_file_version_even_with_restored_mtime(self):
         model = SimpleNamespace(active_policy="round_robin",
                                 sequential_refill_cost_us=0.5, nonsequential_refill_cost_us=0.8)
