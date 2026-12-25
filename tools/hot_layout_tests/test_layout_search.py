@@ -31,6 +31,30 @@ import layout_telemetry as telemetry  # noqa: E402
 from test_layout_qualify import make_trace  # noqa: E402
 
 
+def _two_way_conflict() -> tuple[ls.ReferenceState, lr.ModelRecord]:
+    """Reference zones where `s1`, `g1` and `g2` share one cache set, and a round-robin model."""
+    names = ("s1", "s2", "g1", "g2")
+    ref = ls.build_reference_zones(
+        zones={"hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"], "warm": [], "cold": []},
+        sizes=dict.fromkeys(names, 32),
+        alignments=dict.fromkeys(names, 32),
+        gated=("g1", "g2"),
+    )
+    return ref, lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
+
+
+def _provisional_model() -> lr.ModelRecord:
+    """LRU model whose refill costs are estimates."""
+    dev_costs = (2_681.0 / 240, 6_944.0 / 600)
+    return lr.ModelRecord(
+        replacement_policy="lru",
+        policy_measured=True,
+        sequential_refill_cost_us=dev_costs,
+        nonsequential_refill_cost_us=dev_costs,
+        refill_cost_measured=False,
+    )
+
+
 class ShortlistTests(unittest.TestCase):
     @staticmethod
     def candidate(name, *, interval=None, shifted=0):
@@ -559,13 +583,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertTrue(found_first_input)
 
     def test_incompatible_incumbent_rejected_whole_without_blocking_fresh_search(self) -> None:
-        names = ("s1", "s2", "g1", "g2")
-        ref = ls.build_reference_zones(
-            zones={"hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"], "warm": [], "cold": []},
-            sizes=dict.fromkeys(names, 32),
-            alignments=dict.fromkeys(names, 32),
-            gated=("g1", "g2"),
-        )
+        ref, model = _two_way_conflict()
         swapped = (ref.key_by_selector["s2"], ref.key_by_selector["s1"])
         incumbent = ls.build_recipe_from_intervals(ref, {("hot", 0, 2): (swapped, "previous_end")})
         self.assertTrue(ls.check_incumbent_recipe(ref, incumbent).compatible)
@@ -576,8 +594,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result = ls.run_seeded_local_search(
                 ref, [ls.SearchWorkload("w_fork", "ForkFest", trace=trace)],
-                model=lr.ModelRecord("round_robin", True, (10, 10), (10, 10), True),
-                incumbent_recipe=incumbent, checkpoint_path=Path(tmp) / "search.json",
+                model=model, incumbent_recipe=incumbent, checkpoint_path=Path(tmp) / "search.json",
                 budgets=ls.SearchBudgets(max_candidates=2, max_steps_per_seed=4),
             )
         self.assertEqual(result.status, "shortlisted")
@@ -702,7 +719,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
             )
         self.assertEqual(propose.call_args_list[1].args[1], trials[1])
 
-    def test_historical_forkfest_ashcloud_knotwork_and_provisional_costs(self) -> None:
+    def test_search_moves_a_hot_section_off_two_gated_ones(self) -> None:
         # ForkFest's `write_block`, `midpoint` and `powf` share set 0 at offsets 0, 16 and 32 KiB.
         ref_fork = ls.build_reference_zones(
             zones={
@@ -736,18 +753,10 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
                 lr.ByteRun("powf_hot", 0, 32, 1, 0x60018000),
             ])
         fork_trace = make_trace("w_fork", tuple(fork_runs), anchor_us=61_540.0)
-        dev_costs = (2_681.0 / 240, 6_944.0 / 600)
-        model = lr.ModelRecord(
-            replacement_policy="lru",
-            policy_measured=True,
-            sequential_refill_cost_us=dev_costs,
-            nonsequential_refill_cost_us=dev_costs,
-            refill_cost_measured=False,
-        )
         res_fork = ls.run_seeded_local_search(
             ref_fork,
             [ls.SearchWorkload("w_fork", "ForkFest", trace=fork_trace, allowances_us=200.0)],
-            model=model,
+            model=_provisional_model(),
             min_gain_us=500.0,
             seeds=(1, 2),
             budgets=ls.SearchBudgets(max_candidates=20, max_steps_per_seed=8),
@@ -757,6 +766,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(best_fork.total_refills_by_workload["w_fork"], 3)
         self.assertGreater(res_fork.ranking.ranked[0].min_headroom_us, 5_000.0)
 
+    def test_search_exchanges_warm_sections_with_cold_inputs(self) -> None:
         # AshCloud's warm pair `sample` and `timed` exchanges with multiple cold inputs.
         ref_ash = ls.build_reference_zones(
             zones={
@@ -805,7 +815,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         res_ash = ls.run_seeded_local_search(
             ref_ash,
             [ls.SearchWorkload("w_ash", "AshCloud", trace=ash_trace, allowances_us=200.0)],
-            model=model,
+            model=_provisional_model(),
             min_gain_us=500.0,
             seeds=(3, 5),
             budgets=ls.SearchBudgets(max_candidates=32, max_steps_per_seed=10),
@@ -813,7 +823,7 @@ class AlignmentHoleFillAndSearchTests(unittest.TestCase):
         self.assertEqual(res_ash.status, "shortlisted")
         self.assertEqual(res_ash.shortlist[0].total_refills_by_workload["w_ash"], 3)
 
-        # Knotwork callback ExtTSP ordering places hot common callbacks contiguously.
+    def test_chain_order_keeps_the_heaviest_edge_adjacent(self) -> None:
         ordered = ls.cache_directed_chain_order(
             ["cb_ornament", "cb_common_2", "cb_common_1"],
             {"cb_ornament": 64, "cb_common_1": 64, "cb_common_2": 64},
@@ -1039,17 +1049,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
     def test_compact_search_checkpoints_resume(self) -> None:
         trace, trace_file, cache_dir = self._compact_trace_fixture()
         runs = trace.windows[0].runs
-        ref_state = ls.build_reference_zones(
-            zones={
-                "hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"],
-                "warm": [],
-                "cold": [],
-            },
-            sizes={"s1": 32, "s2": 32, "g1": 32, "g2": 32},
-            alignments={"s1": 32, "s2": 32, "g1": 32, "g2": 32},
-            gated=["g1", "g2"],
-        )
-        model = lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
+        ref_state, model = _two_way_conflict()
         wl_lazy = ls.SearchWorkload("w_fork", "ForkFest", trace=None, trace_path=trace_file)
         cp_path = self.root / "search_cp.json"
 
@@ -1150,13 +1150,7 @@ class CompactReplayAndMoveTests(unittest.TestCase):
 
     def test_interrupted_replay_resumes_under_its_journaled_proposal(self) -> None:
         _, trace_file, cache_dir = self._compact_trace_fixture()
-        ref_state = ls.build_reference_zones(
-            zones={"hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"], "warm": [], "cold": []},
-            sizes={"s1": 32, "s2": 32, "g1": 32, "g2": 32},
-            alignments={"s1": 32, "s2": 32, "g1": 32, "g2": 32},
-            gated=["g1", "g2"],
-        )
-        model = lr.ModelRecord("round_robin", True, (10.0, 10.0), (10.0, 10.0), True)
+        ref_state, model = _two_way_conflict()
         workload = ls.SearchWorkload("w_fork", "ForkFest", trace=None, trace_path=trace_file)
         for variant in ("legacy", "population"):
             with self.subTest(variant=variant):

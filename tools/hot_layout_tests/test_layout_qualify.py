@@ -981,6 +981,15 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
             required_segments=required_segments,
         )
 
+    def verify(self, challenge, evidence_dir, ledger, report, **changes) -> lq.AcceptanceDecision:
+        """Verify `challenge` against the class identities, with `changes` replacing arguments."""
+        args = dict(
+            build_meta=self.build_meta, evidence_dir=evidence_dir, roster=self.roster, capture_ledger=ledger,
+            regression_report=report, current_source_tree=self.tree_sha, current_source_commit=self.commit_sha,
+            current_baseline_hex_sha256=self.baseline_hex,
+        )
+        return lq.verify_acceptance_challenge(challenge, **(args | changes))
+
     def test_regression_is_bound_to_fresh_paired_captures_and_calibrated_boards(self):
         ctrl = self.write_sweep_dir("reference", draw_a=55_000, draw_b=52_100, hex_content=b"baseline")
         self.baseline_hex = self.build_meta["hex_sha256"]
@@ -1053,17 +1062,7 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         cert_direct = qp.certificate(copied_dir, self.roster, self.build_meta, self.commit_sha, fresh=False)
         self.assertTrue(cert_direct["passed"])
 
-        decision = lq.verify_acceptance_challenge(
-            challenge,
-            build_meta=self.build_meta,
-            evidence_dir=copied_dir,
-            roster=self.roster,
-            capture_ledger=ledger,
-            regression_report=reg_report,
-            current_source_tree=self.tree_sha,
-            current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex,
-        )
+        decision = self.verify(challenge, copied_dir, ledger, reg_report)
         self.assertEqual(decision.status, "retain_incumbent")
         self.assertFalse(decision.recommend)
         self.assertTrue(decision.preserve_baseline)
@@ -1083,17 +1082,7 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         challenge = self.make_challenge()
         reg_report = self.passing_regression_report(challenge.winner_hex_sha256)
 
-        decision = lq.verify_acceptance_challenge(
-            challenge,
-            build_meta=self.build_meta,
-            evidence_dir=fresh_dir,
-            roster=self.roster,
-            capture_ledger=ledger,
-            regression_report=reg_report,
-            current_source_tree=self.tree_sha,
-            current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex,
-        )
+        decision = self.verify(challenge, fresh_dir, ledger, reg_report)
         self.assertEqual(decision.status, "recommend")
         self.assertTrue(decision.recommend)
         self.assertFalse(decision.preserve_baseline)
@@ -1104,17 +1093,7 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
 
         for port in ("COM3", "COM4"):
             ledger.register_capture(fresh_dir / f"full-sweep-{port}.log")
-        reused_next = lq.verify_acceptance_challenge(
-            challenge,
-            build_meta=self.build_meta,
-            evidence_dir=fresh_dir,
-            roster=self.roster,
-            capture_ledger=ledger,
-            regression_report=reg_report,
-            current_source_tree=self.tree_sha,
-            current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex,
-        )
+        reused_next = self.verify(challenge, fresh_dir, ledger, reg_report)
         self.assertFalse(reused_next.recommend)
         self.assertTrue(reused_next.rejected_reuse)
 
@@ -1124,17 +1103,7 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         reg_report = self.passing_regression_report(challenge.winner_hex_sha256)
         ledger = lq.CaptureLedger()
 
-        missing_seg1 = lq.verify_acceptance_challenge(
-            challenge,
-            build_meta=self.build_meta,
-            evidence_dir=fresh_dir,
-            roster=self.roster,
-            capture_ledger=ledger,
-            regression_report=reg_report,
-            current_source_tree=self.tree_sha,
-            current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex,
-        )
+        missing_seg1 = self.verify(challenge, fresh_dir, ledger, reg_report)
         self.assertFalse(missing_seg1.recommend)
         self.assertIn("segment 1", missing_seg1.reason)
 
@@ -1142,17 +1111,8 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
             make_run([make_slot("ForkFest", 0, "boot", segment=0, default_us=50_000)]),
             hex_sha256=challenge.winner_hex_sha256,
         )
-        wrong_seg = lq.verify_acceptance_challenge(
-            challenge,
-            build_meta=self.build_meta,
-            evidence_dir=fresh_dir,
-            roster=self.roster,
-            capture_ledger=ledger,
-            regression_report=reg_report,
-            current_source_tree=self.tree_sha,
-            current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex,
-            segment_captures={1: [wrong_seg_run]},
+        wrong_seg = self.verify(
+            challenge, fresh_dir, ledger, reg_report, segment_captures={1: [wrong_seg_run]},
         )
         self.assertFalse(wrong_seg.recommend)
 
@@ -1170,18 +1130,7 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
             ("peak", segment_run({"frames_by_number": make_frames(10, 51_000, {5: 60_000})})),
         ):
             with self.subTest(limit=name):
-                decision = lq.verify_acceptance_challenge(
-                    challenge,
-                    build_meta=self.build_meta,
-                    evidence_dir=fresh_dir,
-                    roster=self.roster,
-                    capture_ledger=ledger,
-                    regression_report=reg_report,
-                    current_source_tree=self.tree_sha,
-                    current_source_commit=self.commit_sha,
-                    current_baseline_hex_sha256=self.baseline_hex,
-                    segment_captures={1: [run]},
-                )
+                decision = self.verify(challenge, fresh_dir, ledger, reg_report, segment_captures={1: [run]})
                 self.assertFalse(decision.recommend)
                 self.assertIn("segment 1", decision.reason)
 
@@ -1189,17 +1138,8 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
             make_run([make_slot("ForkFest", 0, "boot", segment=1, default_us=51_000)]),
             hex_sha256=challenge.winner_hex_sha256,
         )
-        passed_seg1 = lq.verify_acceptance_challenge(
-            challenge,
-            build_meta=self.build_meta,
-            evidence_dir=fresh_dir,
-            roster=self.roster,
-            capture_ledger=ledger,
-            regression_report=reg_report,
-            current_source_tree=self.tree_sha,
-            current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex,
-            segment_captures={1: [valid_seg1_run]},
+        passed_seg1 = self.verify(
+            challenge, fresh_dir, ledger, reg_report, segment_captures={1: [valid_seg1_run]},
         )
         self.assertTrue(passed_seg1.recommend)
         self.assertEqual(passed_seg1.verified_segments, (0, 1))
@@ -1210,18 +1150,7 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
         reg_report = self.passing_regression_report(challenge.winner_hex_sha256)
         ledger = lq.CaptureLedger()
 
-        pending = lq.verify_acceptance_challenge(
-            challenge,
-            build_meta=self.build_meta,
-            evidence_dir=fresh_dir,
-            roster=self.roster,
-            capture_ledger=ledger,
-            regression_report=reg_report,
-            current_source_tree=self.tree_sha,
-            current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex,
-            job_interrupted=True,
-        )
+        pending = self.verify(challenge, fresh_dir, ledger, reg_report, job_interrupted=True)
         self.assertEqual(pending.status, "pending")
         self.assertFalse(pending.recommend)
         self.assertTrue(pending.preserve_baseline)
@@ -1231,63 +1160,26 @@ class FreshAcceptanceAndLifecycleTests(unittest.TestCase):
             (self.tree_sha, "f" * 40, self.baseline_hex),
             (self.tree_sha, self.commit_sha, "f" * 64),
         ):
-            superseded = lq.verify_acceptance_challenge(
-                challenge,
-                build_meta=self.build_meta,
-                evidence_dir=fresh_dir,
-                roster=self.roster,
-                capture_ledger=ledger,
-                regression_report=reg_report,
-                current_source_tree=tree,
-                current_source_commit=commit,
-                current_baseline_hex_sha256=baseline,
+            superseded = self.verify(
+                challenge, fresh_dir, ledger, reg_report, current_source_tree=tree,
+                current_source_commit=commit, current_baseline_hex_sha256=baseline,
             )
             self.assertEqual(superseded.status, "superseded")
             self.assertFalse(superseded.recommend)
             self.assertTrue(superseded.preserve_baseline)
 
-        timed_out = lq.verify_acceptance_challenge(
-            None,
-            build_meta=self.build_meta,
-            evidence_dir=fresh_dir,
-            roster=self.roster,
-            capture_ledger=ledger,
-            regression_report=None,
-            current_source_tree=self.tree_sha,
-            current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex,
-        )
+        timed_out = self.verify(None, fresh_dir, ledger, None)
         self.assertEqual(timed_out.status, "retain_incumbent")
         self.assertFalse(timed_out.recommend)
         self.assertTrue(timed_out.preserve_baseline)
 
-        missing_evidence = lq.verify_acceptance_challenge(
-            challenge,
-            build_meta=self.build_meta,
-            evidence_dir=self.root / "nonexistent",
-            roster=self.roster,
-            capture_ledger=ledger,
-            regression_report=reg_report,
-            current_source_tree=self.tree_sha,
-            current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex,
-        )
+        missing_evidence = self.verify(challenge, self.root / "nonexistent", ledger, reg_report)
         self.assertEqual(missing_evidence.status, "retain_incumbent")
         self.assertFalse(missing_evidence.recommend)
         self.assertTrue(missing_evidence.preserve_baseline)
 
         drifted_meta = dict(self.build_meta, hex_sha256="e" * 64)
-        hex_drift = lq.verify_acceptance_challenge(
-            challenge,
-            build_meta=drifted_meta,
-            evidence_dir=fresh_dir,
-            roster=self.roster,
-            capture_ledger=ledger,
-            regression_report=reg_report,
-            current_source_tree=self.tree_sha,
-            current_source_commit=self.commit_sha,
-            current_baseline_hex_sha256=self.baseline_hex,
-        )
+        hex_drift = self.verify(challenge, fresh_dir, ledger, reg_report, build_meta=drifted_meta)
         self.assertEqual(hex_drift.status, "retain_incumbent")
         self.assertFalse(hex_drift.recommend)
         self.assertTrue(hex_drift.preserve_baseline)

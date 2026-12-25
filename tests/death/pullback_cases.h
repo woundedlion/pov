@@ -149,9 +149,10 @@ inline void case_catalog_curve_unknown() {
       static_cast<Control::FieldCurve>(opaque<uint8_t>(0xff)));
 }
 
-/** @brief Prepares a valid palette before rejecting one selector.
- * @tparam Field Palette selector member. */
-template <auto Field> void prepare_palette_with_invalid() {
+/** @brief Prepares a valid palette, then prepares it again after a change.
+ * @param invalidate Called as `invalidate(params, context)` between the two
+ *        prepares. */
+inline void prepare_palette_after(auto invalidate) {
   using Op = Pullback::Interp::Op::ColorizeGeneratedPaletteV4;
   Op::Params params;
   Op::State state;
@@ -159,9 +160,16 @@ template <auto Field> void prepare_palette_with_invalid() {
   Pullback::Interp::FrameContext context;
   context.palettes.fill(&palette);
   (void)Op::prepare(context, params, state);
-  params.*Field = opaque<uint8_t>(0xff);
+  invalidate(params, context);
   death_admitted();
   (void)Op::prepare(context, params, state);
+}
+
+/** @brief Prepares a valid palette before rejecting one selector.
+ * @tparam Field Palette selector member. */
+template <auto Field> void prepare_palette_with_invalid() {
+  prepare_palette_after(
+      [](auto &params, auto &) { params.*Field = opaque<uint8_t>(0xff); });
 }
 
 /** @brief Death case: the generated-palette operator rejects an unknown
@@ -525,16 +533,9 @@ inline void case_pullback_operator_invalid_palette_mapping() {
 
 /** @brief The generated-palette operator rejects a missing palette endpoint. */
 inline void case_pullback_operator_missing_palette_endpoint() {
-  using Op = Pullback::Interp::Op::ColorizeGeneratedPaletteV4;
-  Op::Params params;
-  Op::State state;
-  BakedPalette palette;
-  Pullback::Interp::FrameContext context;
-  context.palettes.fill(&palette);
-  (void)Op::prepare(context, params, state);
-  death_admitted();
-  context.palettes[params.palette_mode] = nullptr;
-  (void)Op::prepare(context, params, state);
+  prepare_palette_after([](auto &params, auto &context) {
+    context.palettes[params.palette_mode] = nullptr;
+  });
 }
 
 /** @brief A field transfer must preserve the normalized value domain. */

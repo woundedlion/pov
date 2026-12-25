@@ -1708,4 +1708,84 @@ inline void test_shader_chain_planar_preview_writes_and_clock_migration() {
   HS_EXPECT_EQ(source.weights().exact, static_cast<uint8_t>(Kind::BANDS));
 }
 
+/** @brief Switching one label between the planar source and each single-kind
+ *         source carries that kind's clock both ways. */
+inline void test_shader_chain_planar_clock_migration_routes() {
+  namespace Op = In::Op;
+  using Planar = Op::PlanarSourceState;
+  using Clock = Op::SourceClockState;
+  const auto fixture = std::make_unique<ProgramFixture>();
+  auto &program = fixture->program;
+  const auto compile = [&](const char *source) {
+    const In::ChainEntryRequest CHAIN[] = {
+        {"project", Op::ProjectStereographic::ID},
+        {"sample", source},
+        {"colorize", Op::ColorizeGeneratedPaletteV4::ID},
+    };
+    return expect_compiled(program.compile(CHAIN));
+  };
+  const auto expect_clock = [](const Clock &actual, const Clock &expected) {
+    HS_EXPECT_EQ(actual.primary, expected.primary);
+    HS_EXPECT_EQ(actual.secondary, expected.secondary);
+    HS_EXPECT_EQ(actual.angle, expected.angle);
+  };
+  const auto noise_value = [](const Op::NoisePhaseState &state) {
+    return state.noise.GetNoise(0.3f, 0.7f, 1.2f);
+  };
+  constexpr Clock MOVED{0.5f, 1.25f, 2.5f};
+  for (const auto &[id, member] :
+       {std::pair{Op::SampleGridV4::ID, &Planar::grid},
+        std::pair{Op::SampleTwinWaveV3::ID, &Planar::twin_wave}}) {
+    HS_CONTEXT(id);
+    const auto other =
+        member == &Planar::grid ? &Planar::twin_wave : &Planar::grid;
+    program.clear();
+    if (!compile(id))
+      return;
+    state_as<Clock>(program, 1) = MOVED;
+    if (!compile(Op::SamplePlanar::ID))
+      return;
+    auto &planar = state_as<Planar>(program, 1);
+    expect_clock(planar.*member, MOVED);
+    expect_clock(planar.*other, Clock{});
+    HS_EXPECT_EQ(planar.noise.phase, 0.0f);
+
+    constexpr Clock RETURNED{0.75f, 1.5f, 2.75f};
+    planar.*member = RETURNED;
+    planar.*other = {3.0f, 3.5f, 4.0f};
+    planar.noise.phase = 0.375f;
+    if (!compile(id))
+      return;
+    expect_clock(state_as<Clock>(program, 1), RETURNED);
+  }
+
+  HS_CONTEXT(Op::SampleProjectedNoise::ID);
+  program.clear();
+  if (!compile(Op::SampleProjectedNoise::ID))
+    return;
+  auto &noise = state_as<Op::NoisePhaseState>(program, 1);
+  noise.phase = 0.625f;
+  noise.noise.SetSeed(923);
+  const float moved = noise_value(noise);
+  if (!compile(Op::SamplePlanar::ID))
+    return;
+  auto &planar = state_as<Planar>(program, 1);
+  HS_EXPECT_EQ(planar.noise.phase, 0.625f);
+  HS_EXPECT_EQ(noise_value(planar.noise), moved);
+  expect_clock(planar.grid, Clock{});
+  expect_clock(planar.twin_wave, Clock{});
+
+  planar.grid = {3.0f, 3.5f, 4.0f};
+  planar.twin_wave = {4.5f, 5.0f, 5.5f};
+  planar.noise.phase = 0.875f;
+  planar.noise.noise.SetSeed(1171);
+  const float returned = noise_value(planar.noise);
+  HS_EXPECT_NE(returned, moved);
+  if (!compile(Op::SampleProjectedNoise::ID))
+    return;
+  const auto &restored = state_as<Op::NoisePhaseState>(program, 1);
+  HS_EXPECT_EQ(restored.phase, 0.875f);
+  HS_EXPECT_EQ(noise_value(restored), returned);
+}
+
 } // namespace hs_test::shader_chain_tests

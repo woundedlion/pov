@@ -124,10 +124,7 @@ column_pipeline_frame(Draw &&draw,
   }
   effect.advance_display();
   std::vector<Pixel> pixels;
-  pixels.reserve(size_t(W) * H);
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x)
-      pixels.push_back(effect.get_pixel(x, y));
+  hs_test::capture_frame<W, H>(effect, pixels);
   return pixels;
 }
 

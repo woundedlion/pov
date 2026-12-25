@@ -330,6 +330,7 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             floor.vs_fa_lru.two_way_misses,
             floor.vs_fa_lru.fully_associative_misses,
         )
+        self.assertGreater(floor.vs_fa_lru.two_way_hit_fa_miss, 0)
 
 
 class ModelParametersAndHeadroomRankingTests(unittest.TestCase):

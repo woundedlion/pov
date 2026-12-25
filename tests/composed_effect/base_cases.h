@@ -177,35 +177,6 @@ inline void test_alien_brain_preset_dwell() {
   HS_EXPECT_EQ(effect.getPresetIndex(), size_t(1));
 }
 
-/** @brief The Möbius lens keeps turning while presets are paused. */
-inline void test_mobius_grid_circular_animation() {
-  using FX = MobiusGrid<SMALL_W, SMALL_H>;
-  reset_globals();
-  FX effect;
-  effect.init();
-  const auto authored = effect.serialize_parameters().params;
-  run_frames(effect, 1);
-  const auto first = effect.frame_for_test().resources.template get<"lens">();
-  HS_EXPECT_TRUE(std::isfinite(first.magnitude));
-  HS_EXPECT_GT(first.magnitude, 0.0f);
-  run_frames(effect, 1);
-  const auto second = effect.frame_for_test().resources.template get<"lens">();
-  HS_EXPECT_EQ(second.magnitude, first.magnitude);
-  HS_EXPECT_NE(first.angle, second.angle);
-  verify_params_equal(effect.serialize_parameters().params, authored);
-  effect.setAnimationsPaused(true);
-  run_frames(effect, 1);
-  const auto paused = effect.frame_for_test().resources.template get<"lens">();
-  HS_EXPECT_NE(paused.angle, second.angle);
-  HS_EXPECT_EQ(paused.magnitude, second.magnitude);
-  verify_params_equal(effect.serialize_parameters().params, authored);
-  effect.setAnimationsPaused(false);
-  run_frames(effect, 1);
-  HS_EXPECT_NE(effect.frame_for_test().resources.template get<"lens">().angle,
-               paused.angle);
-  verify_params_equal(effect.serialize_parameters().params, authored);
-}
-
 /**
  * @brief Pins exact endpoints and weighted coordinates during mapping crossfades.
  */

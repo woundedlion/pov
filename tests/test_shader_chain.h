@@ -202,6 +202,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_planar_morph_across_lattices_through_warp);
   HS_RUN(test_shader_chain_planar_morph_across_lattices_through_affine);
   HS_RUN(test_shader_chain_planar_preview_writes_and_clock_migration);
+  HS_RUN(test_shader_chain_planar_clock_migration_routes);
   HS_RUN(test_shader_chain_spherical_noise_policy);
   HS_RUN(test_shader_chain_spherical_cells_policy);
   HS_RUN(test_shader_chain_spherical_fragments);

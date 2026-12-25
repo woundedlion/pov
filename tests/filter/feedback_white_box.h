@@ -130,6 +130,44 @@ struct FeedbackWhiteBox {
     HS_EXPECT_EQ(prior_y[COLUMNS / 2], 0);
   }
 
+  /** @brief Backward warps scale to their elapsed time and saturate half a turn
+   *         behind the target. */
+  static void test_backward_warp_saturates_at_half_turn() {
+    constexpr int W = 288, H = 32;
+    using Feedback = Filter::Pixel::Feedback<W, H>;
+    const ScopedTemporalSampling sampling(true);
+    for (const auto &[shift, expected] :
+         {std::pair{28.8f, -36.0f}, std::pair{108.0f, -144.0f}}) {
+      HS_CONTEXT("backward columns", static_cast<int>(shift));
+      ScopedArenaSplit split(1u << 20, 1u << 18, DEFAULT_SCRATCH_B_SIZE);
+      StubEffect effect(W, H, pipeline_config<Pipeline<W, H, Feedback>>());
+      ::Feedback::Style style{};
+      style.scale = shift * math::TWO_PI_F / W;
+      style.space_fn = [](const math::Vector &v,
+                          const ::Feedback::Style &params) {
+        const math::Spherical point(v);
+        return math::Vector(
+            math::Spherical(point.theta - params.scale, point.phi));
+      };
+      Feedback feedback(style);
+      filter_tests::publish_solid(effect, Pixel(12000, 24000, 36000));
+      Canvas canvas(effect);
+      ScratchScope scope(scratch_arena_a);
+      const auto ctx = feedback.prepare_flush(canvas, 1.0f, scope.get_arena());
+      const auto &grid = ctx.geometry.grid;
+      const int16_t *offsets = ctx.geometry.end.x_offsets;
+      HS_EXPECT_TRUE(offsets != nullptr);
+      if (!offsets)
+        return;
+      int nodes = 0;
+      for (int y = grid.polar.north_rings; y < grid.polar.south_ring; ++y)
+        for (int x = 0; x < grid.columns; ++x, ++nodes)
+          HS_EXPECT_NEAR(offsets[y * grid.columns + x] / Feedback::WARP_SCALE,
+                         expected, 0.5f);
+      HS_EXPECT_GT(nodes, 0);
+    }
+  }
+
   /** @brief A saturated forward offset holds its infill neighbors on physical-cap rows. */
   static void test_saturated_offset_holds_infill() {
     constexpr int W = 96, H = 20, HALF = W / 2;

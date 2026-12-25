@@ -13,7 +13,8 @@
 #include "tests/effects/fixture.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
-#include <cstdlib>
+#include <cstdint>
+#include <cstdio>
 
 namespace hs_test {
 namespace effects_smoke_tests {

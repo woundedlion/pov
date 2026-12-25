@@ -2,7 +2,8 @@
  * Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
  * Licensed under the PolyForm Noncommercial License 1.0.0
  */
-// Counts operator new calls during effect construction, initialization, and rendering.
+// Counts operator new calls during effect construction, initialization, preset
+// changes, and rendering.
 #include "targets/effects.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
@@ -62,6 +63,9 @@ struct CountAllocations {
   ~CountAllocations() { g_counting = false; }
 };
 
+/** @brief Frames drawn after each preset change. */
+constexpr int FRAMES_PER_PRESET = 3;
+
 template <template <int, int> class E, int W = hs_test::effects_tests::SMALL_W,
           int H = hs_test::effects_tests::SMALL_H>
 void draw_without_heap(const char *name) {
@@ -77,16 +81,32 @@ void draw_without_heap(const char *name) {
     HS_EXPECT_EQ(g_allocations, 1);
   }
   int allocations = 0;
-  for (int frame = 0; frame < hs_test::smoke_frames(); ++frame) {
-    hs_test::pin_frame_clock(frame);
-    CountAllocations count;
-    effect->draw_frame();
-    effect->advance_display();
-    allocations += g_allocations;
+  int frames = 0;
+  const auto draw = [&](int count) {
+    for (const int end = frames + count; frames < end; ++frames) {
+      hs_test::pin_frame_clock(frames);
+      CountAllocations counting;
+      effect->draw_frame();
+      effect->advance_display();
+      allocations += g_allocations;
+    }
+  };
+  draw(hs_test::smoke_frames());
+  Effect &host = *effect;
+  for (size_t preset = 1; preset < host.getPresetCount(); ++preset) {
+    HS_CONTEXT("preset", static_cast<long long>(preset));
+    bool selected = false;
+    {
+      CountAllocations count;
+      selected = host.synchronizePreset(preset);
+      allocations += g_allocations;
+    }
+    HS_EXPECT_TRUE(selected);
+    draw(FRAMES_PER_PRESET);
   }
   if (allocations != 0)
     std::printf("  HEAP %-20s %d allocation(s) over %d frames @ %dx%d\n", name,
-                allocations, hs_test::smoke_frames(), W, H);
+                allocations, frames, W, H);
   HS_EXPECT_EQ(allocations, 0);
 }
 

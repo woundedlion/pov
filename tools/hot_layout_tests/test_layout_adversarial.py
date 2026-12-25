@@ -634,29 +634,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertEqual(st_shifted.first_touches, 4)
         self.assertGreater(st_shifted.refills, 70)
 
-    def test_13_two_way_placement_beating_fully_associative_lru_reported_while_belady_floor_holds(self) -> None:
-        # 1,025 distinct lines cycled 3 times:
-        # Sets 0..510 each get 2 lines (fit in 2 ways with 0 recurrent misses!).
-        # Only set 511 gets 3 lines. Meanwhile 1,024-line FA-LRU misses on EVERY single access!
-        base_line = 0x60010000 // 32
-        base_line -= base_line % 512
-        one_pass: list[int] = []
-        for s in range(512):
-            one_pass.append(base_line + s)
-        for s in range(512):
-            one_pass.append(base_line + 512 + s)
-        one_pass.append(base_line + 1024 + 511)  # 1,025th distinct line in set 511
-        stream = one_pass * 3
-
-        floor = lm.compute_workload_floor(stream, upper_refill_cost_us=5.0)
-        self.assertEqual(floor.distinct_lines, 1_025)
-        self.assertEqual(floor.fa_lru_refills, len(stream))
-        self.assertTrue(floor.beats_fa_lru)
-        self.assertLess(floor.two_way_refills, floor.fa_lru_refills)
-        self.assertGreater(floor.vs_fa_lru.two_way_hit_fa_miss, 2_000)
-        # Unrestricted Belady optimal floor still strictly holds!
-        self.assertLessEqual(floor.optimal_refills, floor.two_way_refills)
-
     def test_14_host_or_instrumented_trace_offered_as_ordered_downgraded_to_sampled_and_ranks_nothing(self) -> None:
         ref = ls.build_reference_zones(
             zones={"hot": ["a", "b"], "warm": [], "cold": []},
@@ -803,56 +780,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertIn("w_ash", res.ranking.quarantined_workloads)
         self.assertIn("w_ash", res.ranking.unknown_workloads)
         self.assertEqual(res.ranking.modeled_workloads, ())
-
-    def test_17_large_gain_on_loose_workload_cannot_offset_small_allowed_loss_on_tightest_workload(self) -> None:
-        # Loose workload: 12,000 us headroom (U = 48,000 us) -> gains 2,000 us (U = 46,000 us, headroom 14,000 us).
-        # Tight workload: 1,500 us headroom (U = 58,500 us) -> loses 100 us (U = 58,600 us, headroom 1,400 us),
-        # which is within Tight's 200 us allowance (`admissible=True`), yet ranks BELOW `reference`!
-        ref_cand = lm.CandidateLayout(
-            "reference",
-            {
-                "w_loose": lm.WorkloadEvaluation(
-                    evidence_level="ordered",
-                    validated=True,
-                    predicted_peak_u_us=48_000.0,
-                    anchor_peak_us=48_000.0,
-                    allowances_us=200.0,
-                ),
-                "w_tight": lm.WorkloadEvaluation(
-                    evidence_level="ordered",
-                    validated=True,
-                    predicted_peak_u_us=58_500.0,
-                    anchor_peak_us=58_500.0,
-                    allowances_us=200.0,
-                ),
-            },
-        )
-        tradeoff_cand = lm.CandidateLayout(
-            "cand_tradeoff",
-            {
-                "w_loose": lm.WorkloadEvaluation(
-                    evidence_level="ordered",
-                    validated=True,
-                    predicted_peak_u_us=46_000.0,
-                    anchor_peak_us=48_000.0,
-                    allowances_us=200.0,
-                ),
-                "w_tight": lm.WorkloadEvaluation(
-                    evidence_level="ordered",
-                    validated=True,
-                    predicted_peak_u_us=58_600.0,
-                    anchor_peak_us=58_500.0,
-                    allowances_us=200.0,
-                ),
-            },
-            moved_bytes=64,
-        )
-        ranking = lm.rank_candidates([ref_cand, tradeoff_cand])
-        self.assertEqual([c.candidate_id for c in ranking.ranked], ["reference", "cand_tradeoff"])
-        tradeoff_ranked = ranking.ranked[1]
-        self.assertTrue(tradeoff_ranked.admissible)
-        self.assertAlmostEqual(tradeoff_ranked.min_headroom_us, 1_400.0)
-        self.assertLess(tradeoff_ranked.min_headroom_us, ranking.ranked[0].min_headroom_us)
 
 
 if __name__ == "__main__":

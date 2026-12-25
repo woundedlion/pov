@@ -365,6 +365,26 @@ inline void test_kdtree_nearest_moved_matches_brute_force() {
   }
 }
 
+/** @brief A subtree beyond a splitting plane exactly at the pruning distance is
+ *         searched. */
+inline void test_kdtree_searches_plane_at_pruning_distance() {
+  const math::Vector target(0, 0, 0);
+  {
+    Arena arena(spatial_buf, sizeof(spatial_buf));
+    math::Vector tied[] = {{-1, 0, 0}, {-1, 5, 0}, {1, 0, 0}};
+    KDTree tree(arena, std::span<math::Vector>(tied));
+    const auto nearest = tree.nearest(target, 1);
+    HS_EXPECT_SIZE_OR_RETURN(nearest, 1);
+    HS_EXPECT_EQ(nearest[0].original_index, 0);
+  }
+  Arena arena(spatial_buf, sizeof(spatial_buf));
+  math::Vector bounded[] = {{-1, 0, 0}, {-1, 5, 0}};
+  KDTree tree(arena, std::span<math::Vector>(bounded));
+  const auto nearest = tree.nearest(target, 1, 1.0f);
+  HS_EXPECT_SIZE_OR_RETURN(nearest, 1);
+  HS_EXPECT_EQ(nearest[0].original_index, 0);
+}
+
 /**
  * @brief Verifies bounded searches return the unbounded result when the bound
  *        is the distance of k known points.
@@ -466,6 +486,7 @@ inline int run_spatial_tests() {
   HS_RUN(test_kdtree_duplicates_and_max_k);
   HS_RUN(test_kdtree_k_nearest_brute_force_random);
   HS_RUN(test_kdtree_nearest_moved_matches_brute_force);
+  HS_RUN(test_kdtree_searches_plane_at_pruning_distance);
   HS_RUN(test_kdtree_bounded_search_matches_unbounded);
 
   return fixture.result();

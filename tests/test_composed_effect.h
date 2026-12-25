@@ -17,6 +17,7 @@
 #include "tests/composed_effect/knotwork.h"
 #include "tests/composed_effect/elemental.h"
 #include "tests/composed_effect/temporal_sampling.h"
+#include "tests/composed_effect/mobius_grid.h"
 #include "tests/composed_effect/modulation_phase.h"
 #include "tests/composed_effect/modulation_stack.h"
 #include "tests/composed_effect/filigree.h"

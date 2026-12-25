@@ -448,6 +448,62 @@ inline void test_four_stroke_projected_star_strips() {
   }
 }
 
+/** @brief Strips drawn through sampled contours keep the projected star's
+ *         polarity. */
+inline void test_four_stroke_sampled_star_strips() {
+  constexpr int W = 96, H = 48;
+  using FourStroke::Direction;
+  const auto basis = math::make_basis(math::Quaternion{}, math::X_AXIS);
+  const Render::Star spec(basis, 0.31f, 5, -0.37f);
+  const SDF::Star star(spec);
+  const UnboundedStrokeStar unbounded(spec);
+  Scan::ProjectedStar<W, H> outline;
+  HS_EXPECT_TRUE(outline.prepare(star));
+  const auto base = [](const auto &, Fragment &) {};
+  const auto boundary = [](const auto &, Fragment &f) {
+    f.color = Color4(Pixel(f.v3 > 0 ? 65535 : 0, f.v3 < 0 ? 65535 : 0,
+                           f.v3 == 0 ? 65535 : 0));
+  };
+  const auto leads = [](const Pixel &p) { return p.r > 65000; };
+  const auto trails = [](const Pixel &p) { return p.g > 65000; };
+  const math::MobiusParams identity{1, 0, 0, 0, 0, 0, 1, 0};
+  Render::MobiusPlacement placement(identity);
+  placement.reset();
+  Pipeline<W, H, Filter::World::Mobius> mapped(placement);
+  for (const auto direction :
+       {Direction{0, 1}, Direction{0, -1}, Direction{-0.8f, -0.6f}}) {
+    HS_CONTEXT("strip direction", static_cast<int>(direction.x * 10),
+               static_cast<int>(direction.y * 10));
+    const Scan::FourStrokeMaterial material{
+        {.width = 2.0f}, base, boundary, {}, direction};
+    const auto projected =
+        render_stub_frame<W, H>([&](auto &sink, Canvas &canvas) {
+          Scan::Star::draw<W, H>(sink, canvas, star, outline, material);
+        });
+    const auto check = [&](const char *label, const std::vector<Pixel> &frame) {
+      HS_CONTEXT(label);
+      int leading = 0, trailing = 0, swapped = 0;
+      for (size_t i = 0; i < frame.size(); ++i) {
+        leading += leads(frame[i]);
+        trailing += trails(frame[i]);
+        swapped += (leads(projected[i]) && trails(frame[i])) ||
+                   (trails(projected[i]) && leads(frame[i]));
+      }
+      HS_EXPECT_GT(leading, 0);
+      HS_EXPECT_GT(trailing, 0);
+      HS_EXPECT_EQ(swapped, 0);
+    };
+    check("projected", projected);
+    check("sampled", render_stub_frame<W, H>([&](auto &sink, Canvas &canvas) {
+            Scan::rasterize<W, H>(sink, canvas, unbounded, material);
+          }));
+    check("per-pixel pullback",
+          render_through<W, H>(mapped, [&](auto &sink, Canvas &canvas) {
+            Scan::rasterize<W, H>(sink, canvas, star, material);
+          }));
+  }
+}
+
 /** @brief The sampled scan preserves pole and seam coverage with fewer field probes. */
 inline void test_four_stroke_sampled_bounds() {
   constexpr int W = 96, H = 20;

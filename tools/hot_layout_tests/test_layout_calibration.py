@@ -180,7 +180,7 @@ class CalibrationTests(unittest.TestCase):
                 if case == "reused":
                     records[4] = records[0]
                 elif case == "wrong_board":
-                    records[0] = records[7]
+                    records[0], records[7] = records[7], records[0]
                 elif case == "missing":
                     records.pop()
                 elif case == "order":
@@ -195,7 +195,7 @@ class CalibrationTests(unittest.TestCase):
                     cert["output_sha256"] = "0"*64
                 elif case == "empty_warmup":
                     cert["warmup_sha256"] = lc.EMPTY_DIGEST
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "wrong board" if case == "wrong_board" else ""):
                     lc.fit_model(manifest, data, self.model, self.base)
 
     def test_training_split_and_rank(self):

@@ -158,6 +158,7 @@ inline int run_filter_tests() {
   HS_RUN(test_feedback_polar_rows_hit_their_targets);
   HS_RUN(test_feedback_flush_straddled_taps_stay_on_branch);
   HS_RUN(FeedbackWhiteBox::test_blended_warp_caps_and_interpolates_offsets);
+  HS_RUN(FeedbackWhiteBox::test_backward_warp_saturates_at_half_turn);
   HS_RUN(test_feedback_column_time_reads);
   HS_RUN(test_feedback_fade_table_entries);
   HS_RUN(test_feedback_fractional_hue_turn);

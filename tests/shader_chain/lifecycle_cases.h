@@ -819,6 +819,32 @@ inline void test_shader_chain_operator_states_sample_clocks() {
   HS_EXPECT_NEAR(std::remainder(source.primary, TWO_PI), 0.0f, 1e-5f);
   HS_EXPECT_NEAR(std::remainder(source.secondary, TWO_PI), 0.0f, 1e-5f);
   HS_EXPECT_NEAR(source.angle, 3.2f, 1e-5f);
+  In::Op::PlanarSourceState planar_from, planar_to;
+  planar_from.grid = source_from;
+  planar_to.grid = source_to;
+  planar_from.twin_wave = {TWO_PI - 0.3f, 0.6f, 1.0f};
+  planar_to.twin_wave = {0.7f, TWO_PI - 0.4f, 1.8f};
+  planar_from.noise.phase = 0.9f;
+  planar_to.noise.phase = 0.2f;
+  In::Op::PlanarSourceState planar = planar_to;
+  In::Op::temporal_sample(planar,
+                          In::Op::temporal_interval(planar_from, planar_to),
+                          In::Op::PlanarSampleParams{}, 0.25f);
+  const auto sampled_alone = [](const auto &from, const auto &to) {
+    auto state = to;
+    In::Op::temporal_sample(state, In::Op::temporal_interval(from, to), 0,
+                            0.25f);
+    return state;
+  };
+  for (const auto clock : {&In::Op::PlanarSourceState::grid,
+                           &In::Op::PlanarSourceState::twin_wave}) {
+    const auto expected = sampled_alone(planar_from.*clock, planar_to.*clock);
+    HS_EXPECT_EQ((planar.*clock).primary, expected.primary);
+    HS_EXPECT_EQ((planar.*clock).secondary, expected.secondary);
+    HS_EXPECT_EQ((planar.*clock).angle, expected.angle);
+  }
+  HS_EXPECT_EQ(planar.noise.phase,
+               sampled_alone(planar_from.noise, planar_to.noise).phase);
   In::Op::WarpPhaseState warp_from{0.9f}, warp_to{0.1f}, warp = warp_to;
   In::Op::temporal_sample(warp, In::Op::temporal_interval(warp_from, warp_to),
                           0, 0.5f);

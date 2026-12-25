@@ -709,7 +709,7 @@ class UnplacedBoardTests(TerminalBodyChecks, TerminalEdgePlacementChecks, unitte
         for ref, (x, y, rot) in fixed.items():
             with self.subTest(ref=ref):
                 self.assertEqual(placed[ref], (float(x), float(y), float(rot)))
-        for ref in (QUILTER_FIXED.keys() & placed.keys()) - fixed.keys():
+        for ref in placed.keys() - locked:
             with self.subTest(staged=ref):
                 self.assertGreater(placed[ref][1], pcb.PCB_W)
 
