@@ -326,16 +326,21 @@ struct Line : detail::PulledBackDraws<Line> {
       return;
     const SDF::Line line(f1.pos, f2.pos, radius);
     const bool have_arc = line.len > 0.0f;
+    // Antipodal endpoints draw a full circle: both halves run f1 to f2.
+    const bool full_circle = line.len > math::PI_F;
+    const float span = std::min(line.len, math::PI_F);
     const auto base = material.base;
     const auto paint = [&](const math::Vector &p, Fragment &f) {
       float arc = 0.0f;
       if (have_arc) {
         const float start_dot = math::dot(p, f1.pos);
         arc = std::atan2(math::dot(p, line.edge_a), start_dot);
-        if (arc < 0.0f || arc > line.len)
-          arc = math::dot(p, f2.pos) > start_dot ? line.len : 0.0f;
+        if (full_circle)
+          arc = fabsf(arc);
+        if (arc < 0.0f || arc > span)
+          arc = math::dot(p, f2.pos) > start_dot ? span : 0.0f;
       }
-      const float u = have_arc ? arc / line.len : 0.0f;
+      const float u = have_arc ? arc / span : 0.0f;
       f = Fragment::lerp(f1, f2, u);
       f.pos = p;
       f.v0 = u;

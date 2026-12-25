@@ -122,6 +122,46 @@ inline void test_four_stroke_line_cap_material_across_seam() {
   HS_EXPECT_GT(sampled, 0);
 }
 
+/** @brief Progress rises continuously from start to end along both halves of an
+ *         antipodal line. */
+inline void test_four_stroke_antipodal_line_progress() {
+  constexpr int W = 96, H = 48;
+  constexpr float RADIUS = 0.1f;
+  StubEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> pipeline;
+  Fragment start, end;
+  start.pos = math::X_AXIS;
+  end.pos = -math::X_AXIS;
+  const SDF::Line line(start.pos, end.pos, RADIUS);
+  std::array<std::vector<std::pair<float, float>>, 2> halves;
+  bool arc_matches = true;
+  const auto base = [&](const math::Vector &p, Fragment &f) {
+    const float side = math::dot(p, line.edge_a);
+    halves[side < 0.0f].emplace_back(
+        std::atan2(fabsf(side), math::dot(p, start.pos)), f.v0);
+    arc_matches &= fabsf(f.v1 - f.v0 * math::PI_F) < 1.0e-5f;
+  };
+  Scan::Line::draw<W, H>(pipeline, canvas, start, end, RADIUS,
+                         Scan::FourStrokeMaterial{{.strength = 0.0f}, base});
+  HS_EXPECT_TRUE(arc_matches);
+  for (auto &half : halves) {
+    HS_CONTEXT("half", static_cast<int>(&half - halves.data()));
+    std::sort(half.begin(), half.end());
+    HS_EXPECT_GT(half.size(), size_t{W / 2});
+    float previous = 0.0f, greatest_step = 0.0f;
+    bool rising = true;
+    for (const auto &[angle, progress] : half) {
+      rising &= progress >= previous;
+      greatest_step = fmaxf(greatest_step, progress - previous);
+      previous = progress;
+    }
+    HS_EXPECT_TRUE(rising);
+    HS_EXPECT_LT(greatest_step, 0.05f);
+    HS_EXPECT_GT(previous, 0.95f);
+  }
+}
+
 /** @brief Disabled four-stroke stars render the ordinary scan bit for bit. */
 inline void test_four_stroke_disabled_star() {
   constexpr int W = 96, H = 20;
