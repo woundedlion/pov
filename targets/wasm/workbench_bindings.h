@@ -240,18 +240,6 @@ public:
     return set_parameters(caller_entries, false);
   }
 
-  /** @brief Applies a midpoint segue and its endpoint values atomically.
-   * @param caller_entries Named preview writes.
-   * @param opacity Preview brightness in [0, 1].
-   * @param height_scale Preview latitude scale in [0, 1].
-   * @return Parameter write result. */
-  ParamSetResult setShaderChainSegueParameters(
-      const TransitionParameterWritesValue &caller_entries, float opacity,
-      float height_scale) {
-    return set_parameters(caller_entries, true, nullptr, nullptr, nullptr,
-                          opacity, height_scale);
-  }
-
   /** @brief Commits one timed edge evaluation and its sampled values.
    * @param caller_entries Named preview writes.
    * @param caller_edge Edge identity, motion, progress and envelope.
@@ -265,28 +253,9 @@ public:
       const NullableSourceMorphPreviewValue &caller_morph,
       const ModulationMorphsPreviewValue &caller_modulations,
       const NullablePaletteMorphPreviewValue &caller_palette) {
-    return set_parameters(caller_entries, true, &caller_morph,
-                          &caller_modulations,
-                          caller_palette.isNull() ? nullptr : &caller_palette,
-                          1.0f, 1.0f, &caller_edge);
-  }
-
-  /** @brief Applies a frame of preview values with animation still running.
-   * @param caller_entries Named writes with numeric values or explicit blends.
-   * @return APPLIED or the first refusal, with no partial writes. */
-  ParamSetResult setShaderChainTransitionParameters(
-      const TransitionParameterWritesValue &caller_entries) {
-    return set_parameters(caller_entries, true);
-  }
-
-  /** @brief Applies an authored planar morph frame without pausing animation.
-   * @param caller_entries Named preview parameter writes.
-   * @param caller_morph Source endpoint values and the authored edge frame.
-   * @return APPLIED or the first refusal, with no partial writes. */
-  ParamSetResult setShaderChainSourceMorphParameters(
-      const TransitionParameterWritesValue &caller_entries,
-      const SourceMorphPreviewValue &caller_morph) {
-    return set_parameters(caller_entries, true, &caller_morph);
+    return set_parameters(
+        caller_entries, true, &caller_morph, &caller_modulations,
+        caller_palette.isNull() ? nullptr : &caller_palette, &caller_edge);
   }
 
   /**
@@ -590,13 +559,11 @@ private:
                  const emscripten::val *caller_morph = nullptr,
                  const emscripten::val *caller_modulations = nullptr,
                  const emscripten::val *caller_palette = nullptr,
-                 float opacity = 1.0f, float height_scale = 1.0f,
                  const emscripten::val *caller_edge = nullptr) {
     const PayloadDecodeGuard decode_guard(&decoding);
     if (!isValid())
       return ParamSetResult::NO_EFFECT;
-    const bool has_morph = caller_morph != nullptr &&
-                           !(caller_modulations && caller_morph->isNull());
+    const bool has_morph = caller_morph != nullptr && !caller_morph->isNull();
     const emscripten::val entries = clone_payload(caller_entries);
     const auto morph =
         has_morph ? clone_payload(*caller_morph) : emscripten::val::undefined();
@@ -611,6 +578,7 @@ private:
     if (!isValid())
       return ParamSetResult::NO_EFFECT;
     ShaderChainDeparture departure;
+    float opacity = 1.0f, height_scale = 1.0f;
     if (caller_edge != nullptr) {
       const auto result =
           decode_departure(edge, departure, opacity, height_scale);
@@ -731,14 +699,8 @@ static void bind_workbench_adapters() {
       .function("setShaderChain", &ShaderChainBindings::setShaderChain)
       .function("setShaderChainParameters",
                 &ShaderChainBindings::setShaderChainParameters)
-      .function("setShaderChainSegueParameters",
-                &ShaderChainBindings::setShaderChainSegueParameters)
       .function("setShaderChainDepartureParameters",
                 &ShaderChainBindings::setShaderChainDepartureParameters)
-      .function("setShaderChainTransitionParameters",
-                &ShaderChainBindings::setShaderChainTransitionParameters)
-      .function("setShaderChainSourceMorphParameters",
-                &ShaderChainBindings::setShaderChainSourceMorphParameters)
       .function("getShaderChainParameterRanges",
                 &ShaderChainBindings::getShaderChainParameterRanges)
       .function("getProgram", &ShaderChainBindings::getProgram)

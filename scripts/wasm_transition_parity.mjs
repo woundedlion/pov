@@ -117,8 +117,8 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
     for (let frame = 1; frame <= edge.duration; ++frame) {
       const sample = evaluateTransition(descriptor, bank, from, to, frame, catalog);
       require(sample.sourceMorph, `Chain source endpoints unavailable at frame ${frame}`);
-      require(bindings.setShaderChainSourceMorphParameters(transitionWrites(descriptor, sample.values),
-        numericSourceMorph(descriptor, sample.sourceMorph)) ===
+      require(bindings.setShaderChainDepartureParameters(transitionWrites(descriptor, sample.values), sample,
+        numericSourceMorph(descriptor, sample.sourceMorph), [], null) ===
         interpreterModule.ParamSetResult.APPLIED, `Chain refused transition frame ${frame}`);
       require(!interpreter.getAnimationsPaused(), `Transition write paused animations at frame ${frame}`);
       interpreter.drawFrame();
@@ -130,7 +130,8 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
     const renderMorph = (easing, evaluation, duration) => {
       require(bindings.restoreSnapshot(snapshot) === interpreterModule.ChainSnapshotRestoreResult.APPLIED,
         'Could not restore the source morph origin');
-      require(bindings.setShaderChainSourceMorphParameters(fixedWrites, { ...morph, easing, evaluation, duration }) ===
+      require(bindings.setShaderChainDepartureParameters(fixedWrites, quarter,
+        { ...morph, easing, evaluation, duration }, [], null) ===
         interpreterModule.ParamSetResult.APPLIED, `Chain refused ${easing} on a source morph`);
       interpreter.drawFrame();
       return interpreter.getPixels().slice();
@@ -145,11 +146,11 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
         require(index === other || peaks[index] < peak,
           `${easing} morph peak ${peaks[index]} is not below ${PRESET_EASINGS[other]} peak ${peak}`);
     }
-    const midpoint = evaluateTransition(descriptor, bank, from, to, Math.floor(edge.duration / 2), catalog).values;
+    const midpoint = evaluateTransition(descriptor, bank, from, to, Math.floor(edge.duration / 2), catalog);
     const originRender = (parameter, value) => {
       require(bindings.restoreSnapshot(snapshot) === interpreterModule.ChainSnapshotRestoreResult.APPLIED,
         'Could not restore the origin clock');
-      require(bindings.setShaderChainTransitionParameters([transitionWrite(parameter, value)]) ===
+      require(bindings.setShaderChainDepartureParameters([transitionWrite(parameter, value)], midpoint, null, [], null) ===
         interpreterModule.ParamSetResult.APPLIED, 'Chain refused an origin test write');
       interpreter.drawFrame();
       return interpreter.getPixels().slice();
@@ -157,7 +158,7 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
     for (const id of [sourceId, mappingId]) {
       const parameter = descriptor.parameters.find(parameter => parameter.id === id);
       const held = originRender(parameter, values[id]);
-      const blended = originRender(parameter, midpoint[id]);
+      const blended = originRender(parameter, midpoint.values[id]);
       const incoming = originRender(parameter, target.values[id]);
       require(peakChannelDifference(blended, held) > DOCUMENT_CHANNEL_TOLERANCE &&
         peakChannelDifference(blended, incoming) > DOCUMENT_CHANNEL_TOLERANCE,
@@ -167,8 +168,8 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
       const preview = { ...bank, edges: [{ ...edge, segue }] };
       for (const frame of [2, 4, 6, 8]) {
         const sample = evaluateTransition(descriptor, preview, from, to, frame, catalog);
-        const result = bindings.setShaderChainSegueParameters(transitionWrites(descriptor, sample.values),
-          sample.opacity, sample.height_scale);
+        const result = bindings.setShaderChainDepartureParameters(
+          transitionWrites(descriptor, sample.values), sample, null, [], null);
         require(result === interpreterModule.ParamSetResult.APPLIED, `Chain refused ${segue} frame ${frame}`);
         interpreter.drawFrame();
         const pixels = interpreter.getPixels();
@@ -225,7 +226,8 @@ export function verifyWasmPresetTransition(compiledModule, interpreterModule, co
     }
     const writes = transitionWrites(descriptor, values);
     for (const [opacity, height] of [[-1, 1], [1, 1.1], [NaN, 1], [1, NaN]])
-      require(bindings.setShaderChainSegueParameters(writes, opacity, height) ===
+      require(bindings.setShaderChainDepartureParameters(writes, { ...quarter, opacity, height_scale: height },
+        null, [], null) ===
         interpreterModule.ParamSetResult.INADMISSIBLE, 'Chain accepted an invalid preview envelope');
     return { frames: edge.duration, originDifference };
   } finally {
