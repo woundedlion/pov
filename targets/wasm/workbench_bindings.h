@@ -22,6 +22,7 @@ static_assert(HS_ENABLE_CHAIN_INTERPRETER);
 #include "targets/wasm/chain_snapshot_codec.h"
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -656,10 +657,16 @@ private:
     }
     ParamSetResult result = ParamSetResult::NO_EFFECT;
     with_effect<ShaderChain>([&]<typename SC>(SC &chain) {
-      result = chain.update_parameters(
-          writes, preview, has_morph ? &source : nullptr, layer_writes,
-          caller_palette ? &palette_write : nullptr, opacity, height_scale,
-          departure);
+      std::optional<ShaderChainPreview> sample;
+      if (preview)
+        sample = ShaderChainPreview{.morph = has_morph ? &source : nullptr,
+                                    .modulations = layer_writes,
+                                    .palette = caller_palette ? &palette_write
+                                                              : nullptr,
+                                    .opacity = opacity,
+                                    .height_scale = height_scale,
+                                    .edge = departure};
+      result = chain.update_parameters(writes, sample);
     });
     if (result == ParamSetResult::APPLIED)
       state->paused = state->effect->animations_paused();

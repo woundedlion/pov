@@ -1202,7 +1202,8 @@ inline void test_shader_chain_spherical_tiling_morph() {
                                                .duration = 4,
                                                .easing = math::ease_in_out_sin,
                                                .snap = true}};
-      const auto result = effect->update_parameters({}, true, &morph);
+      const auto result =
+          effect->update_parameters({}, ShaderChainPreview{.morph = &morph});
       HS_EXPECT_EQ(result, ParamSetResult::APPLIED);
       if (result != ParamSetResult::APPLIED)
         return;

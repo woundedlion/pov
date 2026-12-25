@@ -247,15 +247,17 @@ inline void test_shader_chain_palette_preset_morph() {
     HS_EXPECT_NE(from, to);
     for (float mix : {0.0f, .25f, .5f, .75f, 1.0f}) {
       ShaderChainColorMorphWrite morph{"colorize", manual, target, mix, true};
-      HS_EXPECT_EQ(effect.update_parameters(mix < 1.0f ? manual : target, true,
-                                            nullptr, {}, &morph),
-                   ParamSetResult::APPLIED);
+      HS_EXPECT_EQ(
+          effect.update_parameters(mix < 1.0f ? manual : target,
+                                   ShaderChainPreview{.palette = &morph}),
+          ParamSetResult::APPLIED);
       const Pixel expected = mix == 0.0f   ? from
                              : mix == 1.0f ? to
                                            : from.lerp16(to, frac_to_q16(mix));
       HS_EXPECT_EQ(sample(), expected);
       morph.mix = -1.0f;
-      HS_EXPECT_EQ(effect.update_parameters(target, true, nullptr, {}, &morph),
+      HS_EXPECT_EQ(effect.update_parameters(
+                       target, ShaderChainPreview{.palette = &morph}),
                    ParamSetResult::INADMISSIBLE);
       HS_EXPECT_EQ(sample(), expected);
     }
@@ -322,9 +324,9 @@ inline void test_shader_chain_palette_cycle_speed() {
       {"colorize.palette-cycle-speed", 2.0f},
       {"colorize.palette-name", 3.0f}};
   ShaderChainColorMorphWrite morph{"colorize", cycling, procedural, 0.5f, true};
-  HS_EXPECT_EQ(
-      effect.update_parameters(morph_values, true, nullptr, {}, &morph),
-      ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(morph_values,
+                                        ShaderChainPreview{.palette = &morph}),
+               ParamSetResult::APPLIED);
   const uint32_t before_frame = WB::palette_bank(effect).cycles[0].frame;
   WB::advance_without_render(effect);
   HS_EXPECT_EQ(WB::palette_bank(effect).cycles[0].frame, before_frame + 4u);
@@ -346,9 +348,9 @@ inline void test_shader_chain_frozen_palette() {
         {"colorize.palette-mode", static_cast<float>(MODE)},
         {"colorize.palette-cycle-speed", 15.5f},
         {"colorize.palette-chroma", 0.8f}};
-    HS_EXPECT_EQ(effect.update_parameters(source, true, nullptr, {}, nullptr, 1,
-                                          1, edge),
-                 ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(
+        effect.update_parameters(source, ShaderChainPreview{.edge = edge}),
+        ParamSetResult::APPLIED);
     draw_pinned_frame(effect, 0);
     auto held = WB::palette_bank(effect);
     constexpr float TARGET = 0.25f;
@@ -365,9 +367,9 @@ inline void test_shader_chain_frozen_palette() {
     edge.adopted = kind == Kind::CRUMBLE;
     const ShaderChainParameterWrite target[] = {
         {"colorize.palette-chroma", TARGET}};
-    HS_EXPECT_EQ(effect.update_parameters(target, true, nullptr, {}, nullptr, 1,
-                                          1, edge),
-                 ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(
+        effect.update_parameters(target, ShaderChainPreview{.edge = edge}),
+        ParamSetResult::APPLIED);
     draw_pinned_frame(effect, edge.evaluation);
     HS_EXPECT_TRUE(visible().same_entries(expected.palette(MODE)));
     const auto clock = WB::palette_bank(effect).cycles.front();

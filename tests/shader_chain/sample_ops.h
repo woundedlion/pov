@@ -1688,7 +1688,8 @@ inline void test_shader_chain_planar_preview_writes_and_clock_migration() {
       {"sample.source", 0, In::EnumBlend{GRID, SPIRAL, .5f}},
       {"colorize.palette-mapping", 0, In::EnumBlend{0, 2, .25f}},
   };
-  HS_EXPECT_EQ(effect.update_parameters(morph, true), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(effect.update_parameters(morph, ShaderChainPreview{}),
+               ParamSetResult::APPLIED);
   HS_EXPECT_FALSE(effect.animations_paused());
   const auto &source = param_as<Op::PlanarSampleParams>(program, 2);
   HS_EXPECT_EQ(source.weights().values[SPIRAL], .5f);

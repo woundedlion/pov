@@ -132,8 +132,8 @@ inline void test_shader_chain_segue_preview() {
     return false;
   };
   auto preview = [&](float opacity, float height) {
-    return chain.update_parameters({}, true, nullptr, {}, nullptr, opacity,
-                                   height);
+    return chain.update_parameters(
+        {}, ShaderChainPreview{.opacity = opacity, .height_scale = height});
   };
   HS_EXPECT_EQ(preview(1.0f, 0.5f), ParamSetResult::APPLIED);
   draw();
@@ -830,33 +830,31 @@ inline void test_shader_chain_source_preview_refusals() {
   const ShaderChainParameterWrite WRITES[] = {
       {"colorize.palette-chroma", .73f}};
   const auto refuse = [&](const ShaderChainSourceMorphWrite &morph,
-                          bool preview, ParamSetResult result) {
-    HS_EXPECT_EQ(effect.update_parameters(WRITES, preview, &morph), result);
+                          ParamSetResult result) {
+    HS_EXPECT_EQ(
+        effect.update_parameters(WRITES, ShaderChainPreview{.morph = &morph}),
+        result);
     HS_EXPECT_TRUE(param_bytes() == baseline);
     HS_EXPECT_TRUE(program.history_continuous());
   };
   constexpr In::SourceMorphTime TIME{
       .evaluation = 1, .duration = 4, .snap = false};
   {
-    HS_CONTEXT("committed write");
-    refuse({"sample", {}, {}, TIME}, false, ParamSetResult::INADMISSIBLE);
-  }
-  {
     HS_CONTEXT("empty duration");
-    refuse({"sample", {}, {}, {}}, true, ParamSetResult::INADMISSIBLE);
+    refuse({"sample", {}, {}, {}}, ParamSetResult::INADMISSIBLE);
   }
   {
     HS_CONTEXT("evaluation past end");
     refuse({"sample", {}, {}, {.evaluation = 5, .duration = 4, .snap = false}},
-           true, ParamSetResult::INADMISSIBLE);
+           ParamSetResult::INADMISSIBLE);
   }
   {
     HS_CONTEXT("missing instance");
-    refuse({"missing", {}, {}, TIME}, true, ParamSetResult::UNKNOWN_PARAM);
+    refuse({"missing", {}, {}, TIME}, ParamSetResult::UNKNOWN_PARAM);
   }
   {
     HS_CONTEXT("projection instance");
-    refuse({"project", {}, {}, TIME}, true, ParamSetResult::INADMISSIBLE);
+    refuse({"project", {}, {}, TIME}, ParamSetResult::INADMISSIBLE);
   }
 
   const ShaderChainParameterWrite LARGE_LATTICE[] = {
@@ -866,7 +864,7 @@ inline void test_shader_chain_source_preview_refusals() {
     const std::span<const ShaderChainParameterWrite> large = LARGE_LATTICE;
     const std::span<const ShaderChainParameterWrite> live;
     refuse({"sample", incoming ? live : large, incoming ? large : live, TIME},
-           true, ParamSetResult::INADMISSIBLE);
+           ParamSetResult::INADMISSIBLE);
     HS_EXPECT_TRUE(effect.parameter_warning("sample.pattern-freq") ==
                    In::PLANE_GROWTH_WARNING);
   }
@@ -932,7 +930,9 @@ inline void test_shader_chain_manual_write_ends_preview() {
       {"colorize.palette-chroma", .2f},
   };
   const auto preview = effect.update_parameters(
-      PREVIEW, true, &source_morph, std::span(&modulation, 1), &palette);
+      PREVIEW, ShaderChainPreview{.morph = &source_morph,
+                                  .modulations = std::span(&modulation, 1),
+                                  .palette = &palette});
   HS_EXPECT_EQ(preview, ParamSetResult::APPLIED);
   if (preview != ParamSetResult::APPLIED)
     return;
@@ -1136,11 +1136,14 @@ inline void test_shader_chain_departure_replay() {
                                                                        : 8.0f;
         const ShaderChainParameterWrite values[] = {
             {"sample.pattern-freq", frequency}};
-        HS_EXPECT_EQ(chain.update_parameters(
-                         values, true, nullptr, {}, nullptr,
-                         kind == Kind::FADE || edge.polar() ? gain : 1.0f,
-                         kind == Kind::COLLAPSE ? gain : 1.0f, edge),
-                     ParamSetResult::APPLIED);
+        HS_EXPECT_EQ(
+            chain.update_parameters(
+                values,
+                ShaderChainPreview{
+                    .opacity = kind == Kind::FADE || edge.polar() ? gain : 1.0f,
+                    .height_scale = kind == Kind::COLLAPSE ? gain : 1.0f,
+                    .edge = edge}),
+            ParamSetResult::APPLIED);
       };
       std::array<uint64_t, 11> reference{};
       HS_EXPECT_EQ(chain.restore_snapshot(start),
@@ -1206,9 +1209,9 @@ inline void test_shader_chain_circle() {
       edge.adopted = step == 8;
       const ShaderChainParameterWrite writes[] = {
           {"sample.pattern-freq", target && step ? 4.0f : 8.0f}};
-      HS_EXPECT_EQ(chain.update_parameters(writes, true, nullptr, {}, nullptr,
-                                           1, 1, edge),
-                   ParamSetResult::APPLIED);
+      HS_EXPECT_EQ(
+          chain.update_parameters(writes, ShaderChainPreview{.edge = edge}),
+          ParamSetResult::APPLIED);
       if (seek)
         chain.clear_history();
       draw_pinned_frame(chain, step);
@@ -1393,7 +1396,8 @@ inline void test_shader_chain_discrete_changes_reset_history() {
   draw();
   HS_EXPECT_EQ(current_gap(), 0);
   const ShaderChainParameterWrite PREVIEW[] = {{"sample.pattern-freq", 4.0f}};
-  HS_EXPECT_EQ(chain.update_parameters(PREVIEW, true), ParamSetResult::APPLIED);
+  HS_EXPECT_EQ(chain.update_parameters(PREVIEW, ShaderChainPreview{}),
+               ParamSetResult::APPLIED);
   HS_EXPECT_TRUE(WB::program(chain).history_continuous());
   chain.clear_history();
   draw();

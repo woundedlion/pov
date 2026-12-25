@@ -107,6 +107,19 @@ struct ShaderChainDeparture {
   }
 };
 
+/** @brief Transient state of a sampled preview write. */
+struct ShaderChainPreview {
+  /// Source endpoint values and edge evaluation, or null.
+  const ShaderChainSourceMorphWrite *morph = nullptr;
+  /// Authored spatial/displacement modulation endpoints.
+  std::span<const ShaderChainColorMorphWrite> modulations{};
+  /// Authored palette endpoints and their sample weight, or null.
+  const ShaderChainColorMorphWrite *palette = nullptr;
+  float opacity = 1.0f;        ///< Brightness in [0, 1].
+  float height_scale = 1.0f;   ///< Latitude scale in [0, 1].
+  ShaderChainDeparture edge{}; ///< Timed sample and outgoing motion policy.
+};
+
 /** @brief One independently animated preset in the Shader Workbench. */
 class ShaderChainEndpoint {
   template <int, int> friend class ShaderChain;
@@ -628,21 +641,15 @@ public:
   /**
    * @brief Validates the final parameter state, then commits every write.
    * @param writes Named parameter writes.
-   * @param preview Allows transient enum blends and keeps animation running.
-   * @param morph Optional source endpoint values and edge evaluation.
-   * @param modulations Authored spatial/displacement modulation endpoints.
-   * @param palette Authored palette endpoints and their sample weight.
-   * @param opacity Preview brightness in [0, 1].
-   * @param height_scale Preview latitude scale in [0, 1].
-   * @param edge Timed preview sample, including its outgoing motion policy.
+   * @param preview Transient state to install; allows enum blends and keeps
+   *        animation running. Empty makes a committed write.
    * @return APPLIED, or the first refusal with nothing committed.
    */
   ParamSetResult update_parameters(
-      std::span<const ShaderChainParameterWrite> writes, bool preview = false,
-      const ShaderChainSourceMorphWrite *morph = nullptr,
-      std::span<const ShaderChainColorMorphWrite> modulations = {},
-      const ShaderChainColorMorphWrite *palette = nullptr, float opacity = 1.0f,
-      float height_scale = 1.0f, ShaderChainDeparture edge = {}) {
+      std::span<const ShaderChainParameterWrite> writes,
+      const std::optional<ShaderChainPreview> &preview = std::nullopt) {
+    const auto [morph, modulations, palette, opacity, height_scale, edge] =
+        preview.value_or(ShaderChainPreview{});
     if (!(opacity >= 0.0f && opacity <= 1.0f && height_scale >= 0.0f &&
           height_scale <= 1.0f))
       return ParamSetResult::INADMISSIBLE;
@@ -650,8 +657,6 @@ public:
       return ParamSetResult::TOO_LONG;
     if (modulations.size() > MAX_MODULATION_LAYERS)
       return ParamSetResult::TOO_LONG;
-    if (!preview && (!modulations.empty() || palette))
-      return ParamSetResult::INADMISSIBLE;
     std::array<LayerMorph, MAX_MODULATION_LAYERS> staged_modulations{};
     std::optional<PaletteMorph> staged_palette;
     const auto ops = program.ops();
@@ -659,7 +664,7 @@ public:
     alignas(std::max_align_t) uint8_t source_to[PARAM_BYTES];
     size_t source_index = 0;
     if (morph != nullptr) {
-      if (!preview || !morph->time.easing || morph->time.duration == 0 ||
+      if (!morph->time.easing || morph->time.duration == 0 ||
           morph->time.evaluation > morph->time.duration)
         return ParamSetResult::INADMISSIBLE;
       while (source_index < ops.size() &&
@@ -773,7 +778,8 @@ public:
       std::memcpy(program.param_block(index), candidates[index],
                   ops[index].op->runtime.param.size);
     interrupted |= install_modulation_morphs(
-        std::span(staged_modulations).first(modulations.size()), preview);
+        std::span(staged_modulations).first(modulations.size()),
+        preview.has_value());
     interrupted |= (!preview && resources->palette_morph.has_value()) ||
                    (palette && palette->snap);
     resources->palette_morph = staged_palette;
