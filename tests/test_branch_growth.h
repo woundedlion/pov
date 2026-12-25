@@ -184,6 +184,70 @@ inline void test_late_planned_forks() {
   HS_EXPECT_EQ(sim.stats().dropped_forks, late_forks);
 }
 
+/** @brief A refused fork counts itself and every fork nested under it. */
+inline void test_refused_fork_counts_nested_forks() {
+  OwnedSim<TestSim> owned;
+  auto &sim = *owned.sim;
+  BranchingParams p{};
+  p.growth_mode = BranchGrowthMode::BURST;
+  p.seeds = 1;
+  p.max_active_tips = 1;
+  p.subdivisions = 3;
+  p.fork_depth = 2;
+  p.midpoint_fork = 1.0f;
+  p.termination_chance = 0.0f;
+  p.growth_speed = 0.3f;
+  p.span_arc = 1.0f;
+  p.fade_seconds = 8.0f;
+  p.fork_ttl = 1.0f;
+  p.noise_type = BranchNoiseType::NONE;
+  p.steering_mode = Animation::BranchSteeringMode::DEFLECT;
+  sim.regrow(p);
+
+  const auto *root = sim.first_block();
+  HS_EXPECT_TRUE(root);
+  if (!root)
+    return;
+  const uint32_t serial = root->serial;
+  struct Run {
+    bool fork = false, nested = false, dead = false;
+  };
+  std::vector<Run> runs(root->run_count);
+  HS_EXPECT_EQ(root->retired_count, 0u);
+  for (uint8_t r = root->retired_count; r < root->run_count; ++r) {
+    const auto &run = sim.run_header(*root, r);
+    runs[r] = {!run.is_continuation(), run.generation() > 1u, run.is_dead()};
+  }
+
+  uint32_t refused = 0, nested = 0;
+  uint32_t dropped = sim.stats().dropped_forks;
+  for (int frame = 0; frame < 24; ++frame) {
+    sim.advance(1.0f);
+    root = sim.first_block();
+    HS_EXPECT_TRUE(root && root->serial == serial);
+    if (!root || root->serial != serial)
+      return;
+    uint32_t newly_dead = 0;
+    for (uint8_t r = 0; r < root->run_count; ++r) {
+      // No live run fades out within these frames.
+      const bool dead =
+          r < root->retired_count || sim.run_header(*root, r).is_dead();
+      if (!dead || runs[r].dead)
+        continue;
+      runs[r].dead = true;
+      if (!runs[r].fork)
+        continue;
+      ++newly_dead;
+      nested += runs[r].nested;
+    }
+    HS_EXPECT_EQ(sim.stats().dropped_forks - dropped, newly_dead);
+    dropped = sim.stats().dropped_forks;
+    refused += newly_dead;
+  }
+  HS_EXPECT_GT(refused, nested);
+  HS_EXPECT_GT(nested, 0u);
+}
+
 /** @brief A single planned block can report more than 255 dropped forks. */
 inline void test_planned_fork_overflow_count() {
   OwnedSim<TestSim> owned;
@@ -2355,6 +2419,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_planned_spawn_requires_event_slot);
   HS_RUN(test_late_chain_end_preserves_recycled_block);
   HS_RUN(test_late_planned_forks);
+  HS_RUN(test_refused_fork_counts_nested_forks);
   HS_RUN(test_planned_fork_overflow_count);
   HS_RUN(test_apical_tip_limit_drops);
   HS_RUN(test_side_shoots_honor_tip_limit);

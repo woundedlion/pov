@@ -2281,7 +2281,6 @@ private:
         const BranchRunHeader &rh = run_header(blk, r);
         if (!rh.is_dead() && !rh.is_continuation() && rh.parent_run != 0xFFu) {
           mark_fork_subtree_dead(blk, r);
-          ++stats_data.dropped_forks;
         }
       }
     }
@@ -2424,7 +2423,6 @@ private:
         if (!rh.is_dead()) {
           if (growing_chain_count >= params.max_active_tips) {
             mark_fork_subtree_dead(*blk, ev.ordinal);
-            ++stats_data.dropped_forks;
           } else {
             rh.gen_and_flags |= BRANCH_RUN_COUNTED;
             ++growing_chain_count;
@@ -2459,6 +2457,10 @@ private:
     }
   }
 
+  /** @brief Kills a fork and every run descending from it, counting each fork
+   *         among them as dropped.
+   * @param blk Owning block.
+   * @param root_run Absolute index of the live fork. */
   HS_FLASH_MEMBER void mark_fork_subtree_dead(BranchBlockHeader &blk,
                                               uint8_t root_run) {
     auto *runs = reinterpret_cast<BranchRunHeader *>(
@@ -2466,6 +2468,7 @@ private:
     BranchRunHeader &root = runs[root_run - blk.dropped_count];
     release_fork_count(root);
     root.gen_and_flags |= BRANCH_RUN_DEAD;
+    ++stats_data.dropped_forks;
     bool changed = true;
     while (changed) {
       changed = false;
@@ -2477,6 +2480,8 @@ private:
             runs[rh.parent_run - blk.dropped_count].is_dead()) {
           release_fork_count(rh);
           rh.gen_and_flags |= BRANCH_RUN_DEAD;
+          if (!rh.is_continuation())
+            ++stats_data.dropped_forks;
           changed = true;
         }
       }
