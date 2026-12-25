@@ -3,3 +3,4 @@ A moved header still cited as `core/platform.h` is stale.
 A command span such as `python tools/docs_check.py --root .` is not a path.
 A build artifact under `build/tests/generated.h` is out of scope.
 An untracked path such as `scripts/run-tests.mjs` is stale.
+A renamed script such as `tools/build_remote.ps1` is stale.

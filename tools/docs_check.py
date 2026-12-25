@@ -57,7 +57,7 @@ _SOURCE_SUFFIXES = frozenset({
     ".def", ".diff", ".h", ".hpp", ".html", ".in", ".ini", ".inl", ".jsonl", ".patch",
     ".ino", ".js", ".json", ".kicad_mod", ".kicad_pcb", ".kicad_pro",
     ".kicad_sch", ".kicad_sym", ".ld", ".markdown", ".md", ".mjs", ".png",
-    ".py", ".sh", ".svg", ".toml", ".ts", ".txt", ".wasm", ".wrl", ".yaml",
+    ".ps1", ".py", ".sh", ".svg", ".toml", ".ts", ".txt", ".wasm", ".wrl", ".yaml",
     ".yml",
 })
 # Optional trailing :line or :line-line, citing a source span.

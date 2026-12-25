@@ -158,13 +158,15 @@ class TestDocumentationChecker(unittest.TestCase):
             PurePosixPath("tools/docs_check.py"),
         }
         issues = dc.check_text(PurePosixPath("docs/readme.md"), text, entries)
-        self.assertEqual(len(issues), 3)
+        self.assertEqual(len(issues), 4)
         self.assertEqual(issues[0].line, 1)
         self.assertIn("pins a line number", issues[0].message)
         self.assertEqual(issues[1].line, 2)
         self.assertIn("core/platform.h", issues[1].message)
         self.assertEqual(issues[2].line, 5)
         self.assertIn("scripts/run-tests.mjs", issues[2].message)
+        self.assertEqual(issues[3].line, 6)
+        self.assertIn("tools/build_remote.ps1", issues[3].message)
 
     def test_parent_relative_paths_resolve_from_a_nested_readme(self):
         entries = {
