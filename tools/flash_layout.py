@@ -447,6 +447,8 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     quarantined = {str(w) for w in spec.get("quarantined_workloads", ())}
 
     raw_candidates: dict[str, Mapping[str, Any]] = {"reference": ref_raw}
+    if "reference" in spec.get("candidates", {}):
+        raise ValueError("candidate ID 'reference' is reserved for the baseline")
     for cand_id, cand_payload in dict(spec.get("candidates", {})).items():
         raw_candidates[str(cand_id)] = cand_payload
 

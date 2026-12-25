@@ -235,6 +235,20 @@ class FlashLayoutCliTests(unittest.TestCase):
                 ranking = self.replay({**spec, **options})["ranking"]
                 self.assertEqual(ranking["inadmissible_candidates"], rejected)
 
+    def test_replay_rejects_a_candidate_named_reference(self) -> None:
+        replay_in = self.root / "replay.json"
+        replay_out = self.root / "report.json"
+        replay_in.write_text(json.dumps({
+            "reference": {"a": [0x60010000, 32]},
+            "candidates": {"reference": {"a": [0x60010020, 32]}},
+        }), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main([
+                "replay", "--input", str(replay_in), "--output", str(replay_out)
+            ]), 2)
+        self.assertIn("'reference' is reserved", stderr.getvalue())
+        self.assertFalse(replay_out.exists())
+
     def test_replay_applies_the_requested_and_calibrated_margins(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=59_900)
         spec = {
