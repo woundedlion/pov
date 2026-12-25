@@ -1288,7 +1288,7 @@ inline void test_frame_equality_ignores_padding() {
     for (size_t i = begin; i < end; ++i)
       bytes[i] ^= 0xff;
   };
-  change_padding(offsetof(Params, pattern) + sizeof(to.state.params.pattern),
+  change_padding(offsetof(Params, mode) + sizeof(to.state.params.mode),
                  offsetof(Params, sphere_radius));
   change_padding(offsetof(Params, shells) + sizeof(to.state.params.shells),
                  offsetof(Params, shell_radius));

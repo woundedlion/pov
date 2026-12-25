@@ -55,12 +55,12 @@ struct NeuralStormParams {
   float sensor_angle = .506f;                ///< Side sensor bearing.
   float turn = .42f;        ///< Turn toward a stronger side sample.
   float exploration = .24f; ///< Random heading deviation on open paths.
+  float speed = .021f;      ///< Resting arc per step.
   float diffusion = .32f;   ///< Fraction mixed with neighboring nodes.
   float evaporation = .08f; ///< Fraction of trail density lost per step.
   float threshold = .35f;   ///< Conductivity threshold in deposits.
   float spark_rate = .49f; ///< Spontaneous firings per thousand eligible nodes.
   float refractory = 24;   ///< Recovery steps after a visible pulse.
-  float speed = .021f;     ///< Resting arc per step.
   float surge = .026f;     ///< Additional arc at maximum excitation.
   float hue = 0;           ///< Palette rotation in turns.
   float brightness = 1;    ///< Master emission gain.
@@ -136,7 +136,7 @@ public:
       hs::effect_identities::NeuralStorm::VALUE; ///< Stable effect keys.
   static constexpr auto EFFECT_ID =
       EFFECT_IDENTITY.machine_id;                         ///< Canonical ID.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 2; ///< Snapshot schema.
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 3; ///< Snapshot schema.
   static constexpr uint16_t PRESET_DWELL_FRAMES =
       240; ///< Frames between blends.
   /// Preset names in playback order.
@@ -244,22 +244,22 @@ private:
          .sensor_angle = .69f,
          .turn = .58f,
          .exploration = .28f,
+         .speed = .013f,
          .diffusion = .19f,
          .evaporation = .12f,
          .threshold = .62f,
          .spark_rate = .34f,
-         .speed = .013f,
          .surge = .011f,
          .hue = -.38f},
         BLEND},
        {{.sensor_distance = .119f,
          .sensor_angle = .42f,
          .exploration = .17f,
+         .speed = .016f,
          .diffusion = .45f,
          .threshold = .46f,
          .spark_rate = 1.3f,
          .refractory = 36,
-         .speed = .016f,
          .surge = .019f,
          .hue = -.08f},
         BLEND}}};

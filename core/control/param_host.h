@@ -642,7 +642,7 @@ protected:
   }
 
   /**
-   * @brief Registers a readonly float slider.
+   * @brief Registers a readonly float slider that preset exports skip.
    * @param name Parameter name; must outlive the host.
    * @param ptr Target member.
    * @param min Lower bound.
@@ -651,8 +651,10 @@ protected:
   HS_FLASH_MEMBER void register_readonly_param(const char *name, float *ptr,
                                                float min = 0.0f,
                                                float max = 1.0f) {
-    register_param(name, ptr,
-                   ParamSpec<float>{.min = min, .max = max, .readonly = true});
+    register_param(
+        name, ptr,
+        ParamSpec<float>{
+            .min = min, .max = max, .readonly = true, .preset = false});
   }
 
 private:

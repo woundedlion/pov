@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <string_view>
@@ -327,6 +328,7 @@ inline void test_convenience_registrations() {
   HS_EXPECT_TRUE(flag_def->animated);
   HS_EXPECT_FALSE(flag_def->readonly);
   HS_EXPECT_TRUE(telemetry_def->readonly);
+  HS_EXPECT_FALSE(telemetry_def->preset);
   HS_EXPECT_EQ(telemetry_def->max, 2.0f);
   HS_EXPECT_EQ(host.updateParameter("Telemetry", 1.0f),
                ParamSetResult::READONLY);
@@ -628,6 +630,55 @@ inline void test_authored_field_snapshot_validation() {
   HS_EXPECT_GT(described, size_t{0});
 }
 
+/** @brief Preset parameters register in member declaration order, so a
+ *         positional export initializes `Params`; telemetry is not exported. */
+inline void test_preset_export_matches_params_layout() {
+  size_t exported = 0;
+  auto check = [&]<template <int, int> class E>(const char *name) {
+    using Effect = E<96, 48>;
+    // Composed presets assign resource families by key; chains keep their
+    // parameters in program blocks.
+    if constexpr (
+        !requires { typename Effect::Binding; } &&
+        !requires { &Effect::set_chain; }) {
+      HS_CONTEXT(name);
+      reset_globals();
+      Effect effect;
+      effect.init();
+      uintptr_t previous = 0;
+      for (const auto &def : effect.getParameters()) {
+        if (!def.preset)
+          continue;
+        HS_CONTEXT(def.name);
+        const auto address = reinterpret_cast<uintptr_t>(def.target);
+        HS_EXPECT_GT(address, previous);
+        previous = address;
+        ++exported;
+      }
+    }
+  };
+#define HS_CHECK_EXPORT_LAYOUT(E) check.template operator()<E>(#E);
+  HS_EFFECT_LIST(HS_CHECK_EXPORT_LAYOUT)
+#undef HS_CHECK_EXPORT_LAYOUT
+  HS_EXPECT_GT(exported, size_t{0});
+  const auto telemetry = [&]<typename Effect>(const char *name) {
+    HS_CONTEXT(name);
+    reset_globals();
+    Effect effect;
+    effect.init();
+    const auto *def = effect.getParameters().find(name);
+    HS_EXPECT_TRUE(def != nullptr);
+    if (def == nullptr)
+      return;
+    HS_EXPECT_TRUE(def->readonly);
+    HS_EXPECT_FALSE(def->preset);
+  };
+  telemetry.operator()<HyperLattice<96, 48>>("Unfinished Rays");
+  telemetry.operator()<Dynamo<96, 48>>("Trail Cap");
+  telemetry.operator()<Galaxies<96, 48>>("Particles");
+  telemetry.operator()<MindSplatter<96, 48>>("Particles");
+}
+
 /** @brief MindSplatter interpolates described fields and preserves other members. */
 inline void test_mind_splatter_fields_interpolate_described_members() {
   MindSplatterParams from;
@@ -692,6 +743,7 @@ inline int run_param_marshal_tests() {
   HS_RUN(test_typed_field_invalid_metadata);
   HS_RUN(test_typed_field_domains_and_exclusions);
   HS_RUN(test_authored_field_snapshot_validation);
+  HS_RUN(test_preset_export_matches_params_layout);
   HS_RUN(test_mind_splatter_fields_interpolate_described_members);
   HS_RUN(test_sparse_option_metadata);
   HS_RUN(test_param_generation_tracker);

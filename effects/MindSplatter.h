@@ -207,7 +207,8 @@ public:
             .name = "Particles",
             .spec = {.min = 0.0f,
                      .max = static_cast<float>(NUM_PARTICLES),
-                     .readonly = true},
+                     .readonly = true,
+                     .preset = false},
             .interpolated = false,
             .validated = false}};
   }

@@ -58,10 +58,10 @@ enum class ConfigurationId : uint8_t {
 struct Params {
   bool operator==(const Params &) const = default;
 
-  /// 3D lattice, or a 3D slice of the 4D lattice.
-  LatticeMode mode = LatticeMode::SPATIAL_3D;
   /// Lattice geometry.
   Pattern pattern = Pattern::CUBIC_WIRE;
+  /// 3D lattice, or a 3D slice of the 4D lattice.
+  LatticeMode mode = LatticeMode::SPATIAL_3D;
   /// Ray start distance: lattice cells for CUBIC_WIRE, world units otherwise.
   float sphere_radius = 1.0f;
   /// World edge length of one lattice cell.
@@ -579,7 +579,7 @@ public:
   /// Frames each preset holds before advancing.
   static constexpr uint16_t PRESET_DWELL_FRAMES = 320;
   /// Snapshot schema version; changes with the `Params` layout.
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 16;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 17;
 
   /**
    * @brief The preset at @p index and how it departs.
@@ -1202,8 +1202,10 @@ private:
         .id = "unfinished_rays",
         .member = &HyperLattice::unfinished_rays,
         .name = "Unfinished Rays",
-        .spec = {
-            .min = 0.0f, .max = static_cast<float>(W * H), .readonly = true}}};
+        .spec = {.min = 0.0f,
+                 .max = static_cast<float>(W * H),
+                 .readonly = true,
+                 .preset = false}}};
   }
 #endif
 

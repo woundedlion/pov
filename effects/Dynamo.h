@@ -696,7 +696,8 @@ private:
             .name = "Trail Cap",
             .spec = {.min = 1.0f,
                      .max = static_cast<float>(TRAIL_LEN_MAX),
-                     .readonly = true}},
+                     .readonly = true,
+                     .preset = false}},
         Control::Field<Params, int>{
             .id = "wipe_duration",
             .member = &Params::wipe_duration,
