@@ -475,6 +475,23 @@ inline void test_islamicstars_seed_only_recipe() {
   HS_EXPECT_EQ(P::slot_faces(effect, P::front_slot(effect)), 6u);
 }
 
+/** @brief A whole-solid spawn retains only the spawned shape's mesh. */
+inline void test_islamicstars_whole_solid_spawn_drops_departed_mesh() {
+  using P = IslamicBuildProbe;
+  reset_globals();
+  const Solids::Entry entry{"cube_whole", Solids::Platonic::cube,
+                            Solids::Category::COMPLEX, nullptr};
+  P::IS effect;
+  effect.init();
+  for (int spawn = 0; spawn < 2; ++spawn) {
+    HS_CONTEXT("spawn", spawn);
+    P::spawn_entry(effect, entry);
+    const int front = P::front_slot(effect);
+    HS_EXPECT_EQ(P::slot_faces(effect, front), 6u);
+    HS_EXPECT_EQ(P::slot_faces(effect, 1 - front), 0u);
+  }
+}
+
 /** @brief A Burst edit takes effect at the next spawn. */
 inline void test_islamicstars_burst_size_is_snapshotted_per_spawn() {
   reset_globals();

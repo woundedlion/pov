@@ -867,13 +867,10 @@ private:
 
     const Solids::Recipe *recipe = prepare_spawn_recipe(entry);
 
-    // Sequential segues leave no active sprite; the build rebuilds and selects
-    // the back slot before drawing resumes.
-    auto rebake = [this](Arena &arena) { reclaim_persistent(arena); };
-    if (recipe)
-      carousel.compact_drop_all(rebake);
-    else
-      carousel.compact_keep_front(back, rebake);
+    // Sequential segues leave no active sprite; the back slot is rebuilt and
+    // selected before drawing resumes.
+    carousel.compact_drop_all(
+        [this](Arena &arena) { reclaim_persistent(arena); });
 
     resplit_for_spawn(recipe != nullptr);
 

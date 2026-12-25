@@ -54,6 +54,7 @@ void run_effect_case_islamicstars_cases() {
   HS_RUN(run_case, test_islamicstars_opacity_history);
   HS_RUN(run_case, test_islamicstars_burst_size_is_snapshotted_per_spawn);
   HS_RUN(run_case, test_islamicstars_seed_only_recipe);
+  HS_RUN(run_case, test_islamicstars_whole_solid_spawn_drops_departed_mesh);
   HS_RUN(run_case, test_islamicstars_smooth_recipe_completion);
   HS_RUN(run_case, test_islamicstars_default_cycle_frames);
   HS_RUN(run_case, test_islamicstars_presets_cover_roster);
