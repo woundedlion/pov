@@ -451,12 +451,14 @@ inline constexpr bool IS_C_STRING =
 } // namespace detail
 
 /**
- * @brief Relative slack every near-equality check gets in the fast-math leg.
+ * @brief Relative slack HS_EXPECT_NEAR, HS_EXPECT_NEAR_REL and floating-point
+ *        HS_EXPECT_EQ get in the fast-math leg.
  * @details That leg exists to catch breakage under the shipping float mode:
  * NaN or Inf escaping, wrong branches, blank output. Reassociation legally
- * moves results by rounding amounts that depend on inlining, so tolerances
- * there widen to this fraction of the operands' magnitude; the IEEE legs
- * hold every tolerance as written.
+ * moves results by rounding amounts that depend on inlining, so those
+ * tolerances widen to this fraction of the operands' magnitude. The vector,
+ * quaternion and complex checks, and the IEEE legs, hold every tolerance as
+ * written.
  */
 #if defined(HS_TEST_FAST_MATH)
 inline constexpr double FAST_MATH_REL_SLACK = 1e-3;

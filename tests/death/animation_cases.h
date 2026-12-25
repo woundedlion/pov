@@ -352,8 +352,6 @@ inline void case_opleg_edge_sweep_no_edge() {
 
 /**
  * @brief Death case: a leg with a non-positive sweep length must trap.
- * @details The per-frame sweep parameter divides by the frame
- *          count, and a zero-frame leg would also complete before drawing.
  */
 inline void case_opleg_zero_sweep_frames() {
   death_construct_opleg(Animation::OpLeg::ParamSweepSpec{

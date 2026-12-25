@@ -1357,8 +1357,10 @@ per-effect measurements. Invalid or incomplete evidence returns 2.
 Stage results are also cached in `build/layout_opt/cache/` under a digest of
 each stage's inputs and the tool sources it runs, so a new commit reuses
 everything its inputs leave unchanged. Unicorn traces are keyed by the shipping
-HEX, manifest, effect, slot, frames, tracer and tracer code. Render hashes and
-baseline sweeps depend on the HEX. Search depends on the reference state, traces,
+HEX, manifest, effect, slot, frames, tracer and tracer code. Render hashes depend
+on the HEX. A baseline sweep is reused for the same HEX when it was captured on
+the configured ports and, for a cached sweep, within `--capture-max-age-days`.
+Search depends on the reference state, traces,
 model and search options. Relinks depend on the base image and recipe.
 A Stage 6 selection capture is reused when the finalist HEX, workload,
 baseline controls and board match and the capture is younger
@@ -1487,7 +1489,8 @@ When `--traces` is omitted and `unicorn` is installed
 (`python -m pip install --require-hashes -r requirements/unicorn.txt`), Stage 3 traces every
 effect in the Phantasm playlist (checkpointing after each effect) using
 `UnicornPhantasmTracer` on the shipping `firmware.elf`, targeting each effect's
-measured peak frames when `--profile` is supplied.
+measured peak frames from `--profile` or, on a live run, the baseline sweep.
+`--trace-frames` applies only to effects without measured peaks.
 
 For individual offline stages, `tools/flash_layout.py` drives candidate
 exploration and qualification comparisons directly without modifying
@@ -1500,10 +1503,11 @@ python tools/flash_layout.py recommend --input challenge.json --output decision.
 ```
 
 `trace` records ordered per-frame byte runs from shipping ELF instruction bytes
-through `tools/armv7m_trace.py` (ARMv7E-M Thumb/Thumb-2 execution or on-board
-DebugMonitor single-stepping) and checks control-flow counts and render digests
-against device observations. Unicorn collects FLASH block counts and render
-digests. Branch and instruction count checks in that mode require separate
+through `tools/armv7m_trace.py` or on-board DebugMonitor single-stepping, and
+checks control-flow counts and render digests against device observations. The
+default built-in emulator covers an integer Thumb-2 subset and stops on any
+other instruction; tracing whole effects needs `"mode": "unicorn"`. Unicorn
+collects FLASH block counts and render digests. Branch and instruction count checks in that mode require separate
 `recorded_branch_counts` and `recorded_frame_draw_counts` inputs, respectively.
 `replay` and `search` run incremental 512-set,
 two-way cache replay and unrestricted Belady floors (`tools/layout_records.py`,
@@ -2289,7 +2293,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── profile_one.sh / profile_sweep.sh  Full-image Phantasm capture and playlist sweep
 │   ├── profile_standalone_legacy.sh      Historical single-effect build diagnostics
 │   ├── qualify_phantasm.py     Verify or collect a paired full-image Phantasm qualification
-│   ├── profile_capture.py      Serial capture of the profiling image's readout
+│   ├── profile_capture.py      Serial capture of a profile image or of selected full-image Phantasm slots
 │   ├── profile_envdump.py      Omit host process variables from build captures
 │   ├── profile_clock.h           Interrupt-matched wall and cycle clock samples
 │   ├── profile_isr_window.h      Atomic ISR statistics and elapsed-window snapshots

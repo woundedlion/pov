@@ -342,7 +342,7 @@ inline void test_mobiuswarp_evolving_value_semantics() {
   HS_EXPECT_EQ(completions, 2);
 }
 
-/** @brief Default modulation still moves after the float clock's uptime limit. */
+/** @brief A default-speed step after 2^18 unit-speed frames follows the closed form. */
 inline void test_mobiuswarp_evolving_long_uptime() {
   const hs_test::ScopedRng saved_rng;
   hs::random().seed(1337);

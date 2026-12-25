@@ -696,7 +696,7 @@ class FlashLayoutCliTests(unittest.TestCase):
             0,
         )
 
-        # Recommendation uses sweep logs outside the selection ledger.
+        # 7. `recommend` uses sweep logs outside the selection ledger.
         ev_dir = self.root / "fresh_sweep"
         build_meta = {"commit": "a" * 40, "key": "win"}
         write_sweep_dir(

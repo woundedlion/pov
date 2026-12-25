@@ -100,9 +100,7 @@ inline void test_composed_document_values() {
 #undef HS_COMPOSED_DOCUMENTS
 }
 
-/**
- * @brief Pins color registration and the generator field table.
- */
+/** @brief Color fields have no table labels and each has a slider binding. */
 inline void test_composed_hand_registered_families() {
   for (const auto &field : Pullback::ColorParams::FIELDS) {
     HS_CONTEXT(field.id);

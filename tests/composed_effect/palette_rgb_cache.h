@@ -409,7 +409,7 @@ inline void test_palette_rgb_cache_midpoint_reuse() {
   }
 }
 
-/** @brief Every palette chroma bakes the final RGB cache. */
+/** @brief An edited palette chroma still bakes the final RGB cache. */
 inline void test_palette_rgb_cache_any_chroma() {
   reset_globals();
   pin_frame_clock(0);

@@ -1,6 +1,6 @@
 # Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
 # Licensed under the PolyForm Noncommercial License 1.0.0
-"""Propose fixed-extent moves from ordered demand refills on measured peak frames."""
+"""Estimate forward-read waits between demand refills on measured peak frames."""
 
 from collections import Counter, defaultdict
 import heapq

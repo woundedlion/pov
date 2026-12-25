@@ -1912,7 +1912,8 @@ private:
                           launch.generation, launch.energy, launch.speed_scale,
                           launch.chirality, launch.node_seed, task_stack,
                           TASK_STACK_CAP);
-      ctx.aborted = false; // Main run truncation stops only extra forks.
+      // A truncated main run still builds its queued forks.
+      ctx.aborted = false;
 
       // Record main run completion state before building BFS forks.
       chain.end_q8 = ctx.cur_birth_q8;

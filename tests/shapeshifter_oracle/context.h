@@ -33,8 +33,9 @@ constexpr uint32_t BRIGHT_ENERGY = 12288;
 constexpr uint32_t COVERAGE_ENERGY = 512;
 constexpr uint32_t HIGH_CHANNEL_ERROR = 4096;
 
-/** Measured oracle-matrix energy drift and high-count star error baselines,
- * with headroom multipliers. */
+/** Measured baselines and headroom multipliers: oracle-matrix pixel error and
+ * energy drift, timed-preset energy drift, and high-count star energy drift and
+ * pixel error. The pixel-error limits also bound the timed presets. */
 constexpr double WHOLE_FRAME_HEADROOM = 1.2;
 constexpr double WORST_PIXEL_HEADROOM = 1.5;
 constexpr double MEASURED_MEAN_ABSOLUTE_ERROR = 187.5;

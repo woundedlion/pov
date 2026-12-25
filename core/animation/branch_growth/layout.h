@@ -71,9 +71,11 @@ enum class BranchNoiseType : uint8_t {
 
 /** @brief Coupling between sampled field and branch geometry. */
 enum class BranchSteeringMode : uint8_t {
-  DEFLECT,   ///< Deflect heading or midpoint by scalar / curl driver.
-  ALIGN,     ///< Steer toward local field flow direction.
-  MODULATED, ///< Scale fork probability and amplitude by field magnitude.
+  DEFLECT, ///< Deflect heading or midpoint by scalar / curl driver.
+  ALIGN,   ///< Steer toward local field flow direction.
+  /// As DEFLECT, with endpoint splits and subdivided spans (displacement, fork
+  /// chance and spread) also scaled by field magnitude.
+  MODULATED,
 };
 
 /** @brief Fragment coloring axis. */
@@ -1274,9 +1276,9 @@ static_assert(sizeof(PlanBuildScratch) <= DEFAULT_SCRATCH_A_SIZE,
 /// Iterative span/fork task frame kept in scratch_arena_b instead of recursion.
 struct MidpointTask {
   static constexpr uint8_t KIND_SUBDIVIDE = 0u;  ///< Subdivide this span.
-  static constexpr uint8_t KIND_QUEUE_FORK = 1u; ///< Queue an endpoint fork.
-  math::Vector a;                                ///< First endpoint.
-  math::Vector b;                                ///< Second endpoint.
+  static constexpr uint8_t KIND_QUEUE_FORK = 1u; ///< Queue midpoint forks.
+  math::Vector a;                ///< Span start, or the fork pivot.
+  math::Vector b;                ///< Span end.
   uint32_t seed = 0u;            ///< Deterministic subdivision seed.
   float delta = 0.0f;            ///< Displacement amplitude.
   float local_mag = 0.0f;        ///< Local displacement magnitude.

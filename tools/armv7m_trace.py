@@ -459,7 +459,11 @@ class EmulatedWorkloadCapture:
 
 
 class Armv7mEmulator:
-    """Deterministic Thumb/Thumb-2 instruction-byte executor for shipping objects."""
+    """Deterministic instruction-byte executor for an integer Thumb/Thumb-2 subset.
+
+    Any other instruction, floating point included, raises TraceCaptureError.
+    `UnicornPhantasmTracer` runs whole effects.
+    """
 
     def __init__(
         self,

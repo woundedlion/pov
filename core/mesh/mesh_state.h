@@ -166,6 +166,7 @@ struct MeshState {
    * @brief Returns one face's vertex index loop.
    * @param face Face index.
    * @return Vertex indices of the face in winding order.
+   * @pre `face < num_faces()` and the mesh carries one face offset per face.
    */
   HS_HOT_INLINE std::span<const uint16_t> face_indices(size_t face) const {
     const size_t count = get_face_counts_data()[face];

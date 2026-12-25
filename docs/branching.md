@@ -142,18 +142,19 @@ lateral shoots. Fixed edges trace great-circle arcs. Above zero, the
 | **Lightning Bisect** | 2 | Displace the midpoint by a random amount plus field deflection. |
 | **Dragon Fold** | 2 | Bend the two halves in alternating directions on the next fold. |
 | **Lévy Canopy** | 2 | Repeat the same fold direction on both halves. |
-| **Koch / Cesàro Ridge** | 4 | Raise a pointed ridge between two shoulders. Up to five levels. |
-| **Flowsnake Meander** | 3 | Bend in opposite directions at 35% and 65% of the span to form an S. Up to six levels. |
+| **Koch / Cesàro Ridge** | 4 | Raise a pointed ridge between two shoulders. Up to four levels. |
+| **Flowsnake Meander** | 3 | Bend in opposite directions at 35% and 65% of the span to form an S. Up to five levels. |
 
 At four levels, one Lightning span can contain 16 pieces, Flowsnake 81 and
-Koch 256, before adding any forks. The engine limits detail on short arcs
-and can omit growth when storage fills. If a tree looks crowded or stops
-adding fine branches, reduce **Mid Lvls**, **Branches** or **Fork Depth**.
+Koch 256, before adding any forks. The two-piece rules stop at six levels.
+The engine limits detail on short arcs and can omit growth when storage
+fills. If a tree looks crowded or stops adding fine branches, reduce
+**Mid Lvls**, **Branches** or **Fork Depth**.
 
 | Control | Field | Range | Effect |
 |---|---|---|---|
 | **Fork Depth** | `fork_depth` | 0–5 | Maximum number of nested side branches. Zero disables them. Higher orders can also make nested midpoint forks longer and brighter. |
-| **Mid Fork** | `midpoint_fork` | 0–1 | Base chance of sprouting at an eligible joint. The engine scales it by fork order and field coupling. At Mid Lvls 0, controls lateral shoots along smooth free paths. |
+| **Mid Fork** | `midpoint_fork` | 0–1 | Base chance of sprouting at an eligible joint. The engine scales it by fork order and, on subdivided spans, by field coupling. At Mid Lvls 0, controls lateral shoots along smooth free paths. |
 | **Mid Disp** | `jaggedness` | 0–0.65 | Sideways displacement relative to the local span length. Larger values make taller ridges and sharper bends. |
 | **Roughness** | `roughness` | 0.35–1.15 | Scales relative displacement at each finer level. Below 1, fine bends soften. At 1, they keep their proportions. Above 1, fine detail stands out. |
 | **Mid Bias** | `midpoint_bias` | −0.35–0.35 | Shifts a binary midpoint toward the start (negative) or end (positive). In Koch, positive values widen the ridge. Flowsnake uses fixed positions. |
@@ -176,7 +177,7 @@ does to the geometry.
 |---|---|
 | **Curvature / Midpoint Deflect** | Uses the field to turn a smooth tip or move a subdivision point sideways. |
 | **Flow-Vector Alignment** | Steers smooth tips toward the local flow direction. On subdivided spans the sideways component drives displacement. |
-| **Noise-Gated Forking** | Uses field magnitude to vary midpoint displacement, fork chance and spread, and the length and spread of endpoint children. |
+| **Noise-Gated Forking** | Turns free tips as Deflect does. Field magnitude varies the length and spread of endpoint children, and on subdivided spans also midpoint displacement and the chance and spread of side forks. |
 
 | Control | Field | Range | Effect |
 |---|---|---|---|

@@ -3733,7 +3733,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         nargs="+",
         default=list(at.DEFAULT_TRACE_FRAMES),
-        help="Fallback 1-based frames to trace per effect when not overridden by --profile",
+        help="Fallback 1-based frames to trace for effects without peaks from --profile or the live baseline sweep",
     )
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
     parser.add_argument("--adaptive-coverage", action="store_true", help="Expand certified live peak traces")
