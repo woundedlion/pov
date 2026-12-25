@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from argparse import Namespace
+from array import array
 from dataclasses import replace
 import gc
 import io
@@ -995,6 +996,22 @@ class CompactReplayAndMoveTests(unittest.TestCase):
         self.assertEqual(ls._score_compact_wl_worker((*args, True)), full)
         self.assertEqual(inc_cmp.nonsequential_refills, inc_lm.nonsequential_refills)
         self.assertEqual(inc_cmp.refills_by_set, inc_lm.refills_by_set)
+
+    def test_incremental_replay_excludes_unprefixed_ram_selectors(self) -> None:
+        selectors = ("s1", "ram", "g1", "g2")
+        runs = array("I", (0, 0, 32, 1, 1, 0, 4, 1, 2, 0, 32, 1, 3, 0, 32, 1) * 30)
+        for address in (0x0, 0x20000000):
+            with self.subTest(address=hex(address)):
+                reference = {"s1": (0x60010000, 32), "ram": (address, 32),
+                             "g1": (0x60014000, 32), "g2": (0x60018000, 32)}
+                moved = {**reference, "s1": (0x60010020, 32)}
+                state, _, _ = ls.layout_replay.replay_python(runs, selectors, reference)
+                partial = ls._incremental_replay_compact_two_way(
+                    state, runs, selectors, moved, changed_selectors={"s1"})
+                full = ls.layout_replay.replay_python(runs, selectors, moved)
+                self.assertEqual(partial[1:], full[1:])
+                for name in ("accesses", "first_touches", "refills", "refill_events_by_set"):
+                    self.assertEqual(getattr(partial[0], name), getattr(full[0], name), name)
 
     def test_indexed_replay_reuses_every_window_of_the_current_workload(self) -> None:
         trace, _, cache_dir = self._compact_trace_fixture()

@@ -17,6 +17,7 @@ from tempfile import TemporaryDirectory
 import hot_layout as hl
 import layout_cache as lc
 import layout_compact as compact
+import layout_model as lm
 import layout_search as ls
 from teensy_memory import region_for_address
 
@@ -261,29 +262,26 @@ def _self_check(
     if window.unmodeled_reuses:
         window = extract_window(meta, win, bases, 1 << 63)
     runs = compact.load_compact_window_runs(meta, win)
-    placement = {}
+    addresses = []
     cursor = 0x60200000
     for selector, base in zip(meta.selectors, bases):
         if base is None:
-            placement[selector] = (0, 0)
+            addresses.append(None)
         elif isinstance(base[0], int):
-            placement[selector] = ref.extra_placement[selector]
+            addresses.append(base[1])
         else:
-            size = ref.reference_placement[selector][1]
             address = cursor + seed.get(selector, 0) * hl.CACHE_LINE_BYTES
-            placement[selector] = (address, size)
-            cursor = hl.align_up(address + size, hl.CACHE_WAY_BYTES)
+            addresses.append(address)
+            cursor = hl.align_up(address + ref.reference_placement[selector][1], hl.CACHE_WAY_BYTES)
 
-    filtered = array("I")
+    lines: list[int] = []
     for sid, offset, length, repeat in struct.iter_unpack("=4I", runs):
-        if bases[sid] is None:
+        if addresses[sid] is None:
             continue
-        if repeat > 1 and len(hl.lines_of(placement[meta.selectors[sid]][0] + offset, length)) <= hl.CACHE_SETS:
-            repeat = 1
-        filtered.extend((sid, offset, length, repeat))
-    replay, _, _ = ls._full_replay_compact_two_way(
-        filtered, meta.selectors, placement, policy="lru", initial_state="cold", compute_locality=False,
-    )
+        touched = hl.lines_of(addresses[sid] + offset, length)
+        # Repeats of a run that fits in the cache are hits.
+        lines.extend(touched if len(touched) <= hl.CACHE_SETS else list(touched) * repeat)
+    replay = lm.full_replay_two_way(lines, policy="lru", initial_state="cold")
     predicted = window.lru_refills(seed)
     if predicted != replay.refills:
         raise hl.LayoutError(f"{meta.workload_id} frame {win.frame}: TRG {predicted} != LRU {replay.refills}")

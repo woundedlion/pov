@@ -821,24 +821,16 @@ def _bucket_compact_runs(
     compute_locality: bool = False,
 ) -> tuple[int, dict[int, list[tuple[int, int]]], int, int]:
     """Fast tight-loop bucketing of a compact `array('I')` run stream into 512 cache sets."""
-    n_sels = len(selectors)
-    sel_base = [-1] * n_sels
-    sel_dirty = [False] * n_sels
-    for idx, sel in enumerate(selectors):
-        span = placement.get(sel)
-        if span is None:
-            if sel.startswith("itcm:"):
-                continue
-            raise KeyError(f"missing placement for selector {sel!r}")
-        addr, size = span
-        if sel.startswith("itcm:") and region_for_address(addr) == "ITCM":
+    sel_base = lm.flash_bases(selectors, placement)
+    sel_dirty = [False] * len(selectors)
+    for idx, addr in enumerate(sel_base):
+        if addr is None:
             continue
-        sel_base[idx] = addr
         if target_sets is None:
             sel_dirty[idx] = True
         else:
             first_l = addr >> 5
-            last_l = (addr + max(1, size) - 1) >> 5
+            last_l = (addr + max(1, placement[selectors[idx]][1]) - 1) >> 5
             if last_l - first_l + 1 >= lm.CACHE_SETS:
                 sel_dirty[idx] = True
             else:
@@ -863,7 +855,7 @@ def _bucket_compact_runs(
         sid = runs_arr[i]
         base = sel_base[sid]
         rep = runs_arr[i + 3]
-        if base < 0:
+        if base is None:
             base_rep += rep
             continue
         start_addr = base + runs_arr[i + 1]
