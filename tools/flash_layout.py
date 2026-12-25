@@ -1310,7 +1310,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return int(args.handler(args))
     except (
         OSError,
-        KeyError,
+        LookupError,
         ValueError,
         TypeError,
         hl.LayoutError,

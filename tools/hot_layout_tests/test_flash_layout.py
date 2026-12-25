@@ -486,6 +486,19 @@ class FlashLayoutCliTests(unittest.TestCase):
                 fl_cli.write_json(ledger, {"log_sha256s": ["a", "b"]})
         self.assertEqual(ledger.read_bytes(), original)
 
+    def test_strict_compare_reports_short_policy_rows_as_input_errors(self) -> None:
+        spec = self.root / "cmp.json"
+        workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0, "frame_range": [2]}
+        for field, rows in (("allowances_us", [["w", "reference"]]), ("workloads", [workload])):
+            with self.subTest(field=field), redirect_stderr(io.StringIO()) as stderr:
+                spec.write_text(json.dumps({
+                    "policy": {"policy_id": "p", field: rows}, "roster": ["ForkFest"],
+                }), encoding="utf-8")
+                self.assertEqual(fl_cli.main([
+                    "compare", "--input", str(spec), "--output", str(self.root / "out.json"), "--strict",
+                ]), 2)
+                self.assertIn("flash_layout compare failed", stderr.getvalue())
+
     def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
         shipping = TOOLS / "phantasm_layout.json"
         before = shipping.read_bytes()
