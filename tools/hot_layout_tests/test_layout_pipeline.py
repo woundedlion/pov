@@ -1078,7 +1078,6 @@ class LayoutPipelineTests(unittest.TestCase):
         state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
         self.assertEqual(resumed.status, "dry_run_ready", state)
         self.assertEqual(state["status"], "converged")
-        self.assertEqual(state["stable"], 2)
         self.assertTrue(all(r["status"] == "certified" for r in state["requests"]))
         self.assertEqual(len(calls), 4)
         for ctx in state["contexts"].values():
@@ -1136,6 +1135,13 @@ class LayoutPipelineTests(unittest.TestCase):
         resumed = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
         self.assertEqual(resumed.status, "dry_run_ready")
         self.assertEqual(len(calls), 4)
+
+    def test_adaptive_coverage_converges_on_its_last_allowed_round(self) -> None:
+        cfg, hooks, _ = self._adaptive_fixture()
+        outcome = lp.run_pipeline(replace(cfg, coverage_rounds=1), hooks=hooks, stream=io.StringIO())
+        state = json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(outcome.status, "dry_run_ready", state)
+        self.assertEqual((state["status"], state["rounds"]), ("converged", 1))
 
     def test_adaptive_missing_observed_predecessor_cannot_converge(self) -> None:
         cfg, hooks, _ = self._adaptive_fixture()

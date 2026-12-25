@@ -323,28 +323,20 @@ def plan(
     return dict(sorted(requests.items(), key=lambda item: risk.get(item[0], ()))), sorted(set(missing))
 
 
-def compare_round(
-    state: dict[str, Any], winner: str, peaks: Mapping[str, float],
-    requests: Mapping[str, Any], missing: Sequence[str], round_limit: int,
+def resolve_round(
+    state: dict[str, Any], requests: Mapping[str, Any], missing: Sequence[str], round_limit: int,
 ) -> str:
-    """Require two stable peak comparisons and zero outstanding requests."""
-    last = state.get("last", {})
-    stable = (
-        last.get("winner") == winner and peaks.keys() == last.get("peaks", {}).keys()
-        and all(abs(last["peaks"][k] - v) <= 10 for k, v in peaks.items())
-    )
-    state["stable"] = state.get("stable", 0) + 1 if stable else 0
-    state["last"] = {"winner": winner, "peaks": dict(peaks)}
+    """Converge once nothing is requested or missing, or start an expansion within the limit."""
     state["unresolved"] = requests
     state["missing"] = list(missing)
     if missing:
         return "incomplete"
-    if not requests and state["stable"] >= 2:
-        return "verify"
+    if not requests:
+        return "converged"
     if state["rounds"] >= round_limit:
         return "incomplete"
     state["rounds"] += 1
-    return "expand" if requests else "replay"
+    return "expand"
 
 
 def replay_peaks(

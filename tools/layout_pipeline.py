@@ -1764,9 +1764,7 @@ def _advance_coverage(
 
     peaks = {e["candidate_id"]: e["peaks"] for e in entries}
     recipes = [load_json(Path(e["recipe_path"])) for e in entries]
-    winner = lc.digest(recipes[0]) if entries else "reference"
     base = {wl.workload_id: float(wl.anchor_peak_us or 0) for wl in workloads}
-    top = peaks[entries[0]["candidate_id"]] if entries else base
     rejected = {(r["workload_id"], r["frame"]) for r in state["requests"] if r["status"] == "rejected"}
 
     def plan(trial_peaks: Mapping[str, Mapping[str, float]]) -> tuple[dict[str, dict[int, str]], list[str]]:
@@ -1810,8 +1808,7 @@ def _advance_coverage(
         if not requests and violations:
             missing.extend(violations)
         state["replay_peaks"] = verified
-        top = {**top, **{f"replay:{k}": v for k, v in verified[next(iter(peaks), "reference")].items()}}
-    state["status"] = cov.compare_round(state, winner, top, requests, missing, config.coverage_rounds)
+    state["status"] = cov.resolve_round(state, requests, missing, config.coverage_rounds)
     state["round_limit"] = config.coverage_rounds
     if state["status"] == "expand":
         state["elites"] = recipes
@@ -1826,10 +1823,8 @@ def _advance_coverage(
         fl.write_json(path, state)
         _expand_coverage(config, hooks, state_dir, build, workloads, model, state, out)
         return "expanding"
-    if state["status"] == "verify":
-        state["status"] = "converged"
     fl.write_json(path, state)
-    return "expanding" if state["status"] == "replay" else state["status"]
+    return state["status"]
 
 
 def run_pipeline(

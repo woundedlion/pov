@@ -1152,9 +1152,9 @@ coverage revision and record why each frame was requested.
    floors and rescore surviving layouts on the new coverage revision.
    Reuse only unchanged certified windows. Invalidate dependent scores,
    pending proposals and shortlist decisions. Preserve the baseline ledger.
-4. Repeat until no unresolved contender can set the peak and both the top
-   layout and each protected peak are stable within 10 µs for two consecutive
-   comparisons. Run a final independent full replay on the settled trace set.
+4. Repeat until no unresolved contender can set the peak. Then run an
+   independent full replay on the settled trace set and plan again from its
+   peaks. Coverage converges when that plan requests no frames.
    Default to at most four expansion rounds and eight new frames per workload
    per round. On exhaustion, record unresolved frames and require direct
    measurement for affected decisions. Never mark a capped run converged.
