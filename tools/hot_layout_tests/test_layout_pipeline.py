@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -2347,6 +2348,19 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(out.exit_code, lp.EXIT_OK)
         self.assertEqual(out.status, "done")
         self.assertTrue((state_dir / "device_observations.json").is_file())
+
+    def test_render_hash_key_covers_the_probe_firmware(self) -> None:
+        repo = TOOLS.parent
+        keyed = {(TOOLS / name).resolve() for name in lp.RENDER_HASH_CODE}
+        self.assertEqual([path for path in keyed if not path.is_file()], [])
+        probe = {
+            path.resolve() for folder in ("core", "hardware", "targets") for path in (repo / folder).rglob("*")
+            if path.suffix in (".h", ".cpp", ".ino")
+            and re.search(r"HS_RENDER_HASH_PROBE|pov_render_hash_probe\.h",
+                          path.read_text(encoding="utf-8", errors="replace"))
+        }
+        self.assertTrue(probe)
+        self.assertLessEqual(probe, keyed)
 
     def test_new_tree_with_same_image_reuses_traces_and_render_hashes(self) -> None:
         state_dir = self.tmp / "opt" / "trace_reuse"

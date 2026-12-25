@@ -72,7 +72,11 @@ CAPTURE_CODE: tuple[str, ...] = (
     "qualify_phantasm.py",
     "layout_qualify.py",
 )
-RENDER_HASH_CODE: tuple[str, ...] = ("teensy_render_hash.py", "teensy_flash.sh")
+RENDER_HASH_CODE: tuple[str, ...] = (
+    "teensy_render_hash.py", "teensy_flash.sh",
+    "../hardware/pov_render_hash_probe.h", "../hardware/pov_segmented.h", "../hardware/pov_handoff.h",
+    "../targets/Phantasm/Phantasm.ino",
+)
 
 EXIT_OK = 0
 EXIT_FAILED = 1
