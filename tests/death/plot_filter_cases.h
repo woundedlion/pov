@@ -64,6 +64,19 @@ inline void case_column_chain_missing_composed_poses() {
                                                           canvas, 0.0f);
 }
 
+/// A column chain rejects a pipeline that records world history.
+inline void case_column_chain_world_history() {
+  constexpr int W = 32, H = 16;
+  DeathEffect effect(W, H);
+  Canvas canvas(effect);
+  uint8_t storage[1024];
+  Arena arena(storage, sizeof(storage));
+  using Trails = Filter::World::Trails<8>;
+  Pipeline<W, H, Trails> pipeline{Trails(4)};
+  Plot::ColumnChainDraw<W, H, 2, decltype(pipeline)> draw(arena, pipeline,
+                                                          canvas, 0.0f);
+}
+
 /** @brief Topology shading rejects a face outside its declared table.
  * @param face_index Invalid face index within the fixture's backing storage. */
 inline void mesh_topology_range_fixture(int face_index) {

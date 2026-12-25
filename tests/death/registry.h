@@ -2104,6 +2104,10 @@ inline const Case *all_cases(int &n) {
                "(prepared_poses || PipelineT::table_world_stages || "
                "PipelineT::world_transform_is_identity) "
                "ColumnChainDraw: world stages need prepared poses"},
+              {"column_chain_world_history", case_column_chain_world_history,
+               "core/render/plot/column_chain.h",
+               "(!PipelineT::any_3d_history) "
+               "ColumnChainDraw: world history needs source positions"},
               {"polyline_column_chains_missing_poses",
                case_polyline_column_chains_missing_poses,
                "core/render/plot/polyline.h",

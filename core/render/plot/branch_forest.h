@@ -302,7 +302,8 @@ struct BranchForest {
    * @param shade_sample Shading callback for a vertex at a column time.
    * @param prepared_poses Optional pose table selecting the rigid column-chain
    *        path. Without it, pipelines composing several pose tables
-   *        use forward column evaluation.
+   *        use forward column evaluation, as do all pipelines recording world
+   *        history.
    * @param prepared_sweep Bound on the prepared rotation in radians.
    */
   template <int W, int H, size_t CHUNK_CAP = 256, size_t PIECE_MAX_NODES = 64,
@@ -336,8 +337,10 @@ struct BranchForest {
     const uint32_t frame_start_q8 = forest.frame_start_q8();
     const uint32_t frame_end_q8 = forest.frame_end_q8();
 
-    constexpr bool HAS_POSE_PATH = TimedPipelineT::table_world_stages ||
-                                   TimedPipelineT::world_transform_is_identity;
+    constexpr bool HAS_POSE_PATH =
+        !TimedPipelineT::any_3d_history &&
+        (TimedPipelineT::table_world_stages ||
+         TimedPipelineT::world_transform_is_identity);
 
     ScratchScope block_scope(scratch_arena_a);
     BlockWork work = alloc_block_work();
@@ -461,13 +464,13 @@ struct BranchForest {
       run_rigid();
       return;
     } else {
-      if (prepared_poses != nullptr) {
+      if (!TimedPipelineT::any_3d_history && prepared_poses != nullptr) {
         run_rigid();
         return;
       }
 
-      // World stages beyond rigid pose tables run point-by-point forward column
-      // evaluation.
+      // World history, and world stages beyond rigid pose tables, run
+      // point-by-point forward column evaluation.
       auto *sources = scratch_arena_a.allocate_n<math::Vector>(PIECE_MAX_NODES);
       auto *attrs =
           scratch_arena_a.allocate_n<BranchChainAttr>(PIECE_MAX_NODES);

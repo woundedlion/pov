@@ -26,7 +26,7 @@ namespace Plot {
  * through a point route, the rest batched into column-walk chunks.
  * @tparam W,H Canvas dimensions.
  * @tparam Capacity Chunk vertex capacity.
- * @tparam PipelineT Column-walk pipeline type.
+ * @tparam PipelineT Column-walk pipeline type without world history.
  * @tparam Attributes Per-vertex chunk attribute types.
  * @details The chunk's storage is reclaimed by the caller's scratch scope;
  * the pipeline and canvas outlive the draw.
@@ -60,6 +60,8 @@ public:
           HS_CHECK(prepared_poses || PipelineT::table_world_stages ||
                        PipelineT::world_transform_is_identity,
                    "ColumnChainDraw: world stages need prepared poses");
+          HS_CHECK(!PipelineT::any_3d_history,
+                   "ColumnChainDraw: world history needs source positions");
           return Mesh::column_draw_setup<W, H>(pipeline, canvas, prepared_poses,
                                                prepared_sweep);
         }()),

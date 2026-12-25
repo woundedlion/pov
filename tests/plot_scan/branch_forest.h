@@ -776,6 +776,116 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
   }
 }
 
+/** @brief Column-time strokes record every drawn node into world history at its
+ *         source position, short edges included. */
+inline void test_branch_forest_column_time_records_world_history() {
+  constexpr int W = 144, H = 72;
+  constexpr float TOLERANCE = 1e-3f;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
+  forest->init(persistent_arena, 16.0f);
+  auto p = branch_forest_detail::make_test_params(
+      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::SINGLE);
+  p.subdivisions = 0u;
+  p.fork_depth = 0u;
+  p.branches = 1u;
+  p.max_depth = 1u;
+  p.growth_speed = 0.8f;
+  p.fade_seconds = 16.0f;
+  p.noise_type = Animation::BranchNoiseType::NONE;
+  forest->regrow(p);
+  for (int i = 0; i < 6; ++i)
+    forest->advance(1.0f);
+
+  std::vector<math::Vector> nodes;
+  size_t born = 0;
+  const auto *block = forest->first_block();
+  HS_EXPECT_TRUE(block && forest->next_block(block) == nullptr);
+  if (!block)
+    return;
+  for (uint8_t r = 0; r < block->run_count; ++r) {
+    const auto &run = forest->run_header(*block, r);
+    if (run.is_dead())
+      continue;
+    for (uint8_t n = 0; n < run.node_count; ++n) {
+      uint32_t birth = 0u;
+      nodes.push_back(forest->read_plot_node(*block, r, n, birth).pos());
+      if (birth <= forest->frame_start_q8())
+        born = nodes.size();
+    }
+  }
+  HS_EXPECT_GT(born, size_t{4});
+  const auto edge_distance = [](const math::Vector &v, const math::Vector &a,
+                                const math::Vector &b) {
+    const math::Vector ab = b - a;
+    const float span = math::dot(ab, ab);
+    const float s =
+        span > 0.0f ? hs::clamp(math::dot(v - a, ab) / span, 0.0f, 1.0f) : 0.0f;
+    return (v - (a + ab * s).normalized()).length();
+  };
+
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  using Trails = Filter::World::Trails<4096>;
+  Pipeline<W, H, AA> sink{AA()};
+  const auto expect_recorded = [&]<int STEADY_POINTS>(
+                                   auto &timed,
+                                   const Spacetime::PoseTable *poses,
+                                   float sweep) {
+    timed.init_storage(persistent_arena);
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    Plot::BranchForest::draw_column_time<W, H, 128, 32, STEADY_POINTS, false>(
+        *forest, timed, sink, canvas,
+        [](const Plot::BranchChainAttr &, float, float, float) {
+          return Color4(Pixel(60000, 45000, 20000), 0.5f);
+        },
+        poses, sweep);
+    HS_EXPECT_GT(
+        frame_energy(std::vector<Pixel>(canvas.data(), canvas.data() + W * H)),
+        uint64_t{0});
+
+    std::vector<math::Vector> recorded;
+    timed.template get<Trails>().flush_samples(
+        [&](const math::Vector &v, float, float) { recorded.push_back(v); });
+    for (const math::Vector &v : recorded) {
+      float nearest = 2.0f;
+      for (size_t i = 0; i + 1 < nodes.size(); ++i)
+        nearest = std::min(nearest, edge_distance(v, nodes[i], nodes[i + 1]));
+      HS_EXPECT_LE(nearest, TOLERANCE);
+    }
+    for (size_t i = 0; i < born; ++i) {
+      HS_CONTEXT("node", static_cast<int>(i));
+      float nearest = 2.0f;
+      for (const math::Vector &v : recorded)
+        nearest = std::min(nearest, (v - nodes[i]).length());
+      HS_EXPECT_LE(nearest, TOLERANCE);
+    }
+  };
+
+  {
+    HS_CONTEXT("still world stages");
+    Pipeline<W, H, Trails, AA> timed{Trails(8), AA()};
+    expect_recorded.template operator()<4>(timed, nullptr, 0.0f);
+  }
+  {
+    HS_CONTEXT("prepared poses");
+    constexpr float SWEEP = 0.4f;
+    math::Orientation<> orientation;
+    orientation.push(
+        math::make_rotation(math::Vector(0.6f, 0.0f, 0.8f), SWEEP));
+    Spacetime::PoseTable poses;
+    poses.bind(persistent_arena, W);
+    poses.build(orientation);
+    using Filter::World::Orient;
+    using Timed = Pipeline<W, H, Trails, Orient, AA>;
+    Timed steady{Trails(8), Orient(orientation), AA()};
+    expect_recorded.template operator()<4>(steady, &poses, SWEEP);
+    Timed walked{Trails(8), Orient(orientation), AA()};
+    expect_recorded.template operator()<0>(walked, &poses, SWEEP);
+  }
+}
+
 /** @brief Columns before a mid-frame birth reject its projected root. */
 inline void test_branch_forest_column_time_gates_midframe_birth() {
   constexpr int W = 144, H = 72;
