@@ -2,6 +2,7 @@
 # Licensed under the PolyForm Noncommercial License 1.0.0
 """Search journal recovery, proposal identity and paired improvement attribution."""
 
+from dataclasses import replace
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -61,6 +62,20 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(result["residuals_us"]["A"]["8"], 500)
         self.assertTrue(result["exact"]["admissible"])
         self.assertGreater(result["exact_gain_per_s"], 0)
+
+    def test_unvalidated_candidate_is_journaled_with_its_coverage_gap(self):
+        """A candidate excluded from ranking names the workload that excluded it."""
+        journal = self._open()
+        journal.propose("b", "reference", "shift", (2, "b"))
+        scored = _scored("b", 58000)
+        scored.layout = lm.CandidateLayout("b", {
+            "A": replace(scored.layout.workload_evaluations["A"], validated=False),
+        })
+        journal.complete("b", scored)
+        exact = read_events(self.path)[-1]["exact"]
+        self.assertFalse(exact["admissible"])
+        self.assertEqual(len(exact["reasons"]), 1)
+        self.assertRegex(exact["reasons"][0], "^A: degraded ordered coverage")
 
     def test_rejection_identity_and_changed_coverage(self):
         """The same proposal is rejected once within each coverage revision."""

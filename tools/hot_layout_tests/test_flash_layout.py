@@ -195,6 +195,16 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual((rows[0]["limiting_workload"], rows[0]["limiting_assumption"]),
                          ("x", "lru/warmup"))
 
+    def test_ranking_report_explains_exploratory_candidates(self) -> None:
+        def layout(name: str, validated: bool) -> lm.CandidateLayout:
+            return lm.CandidateLayout(name, {"x": lm.WorkloadEvaluation(
+                "ordered", predicted_peak_u_us=57_000, anchor_peak_us=57_000, validated=validated,
+            )})
+
+        report = fl_cli._serialize_ranking(lm.rank_candidates([layout("reference", True), layout("gap", False)]))
+        self.assertEqual(report["exploratory"], ["gap"])
+        self.assertRegex(report["exploratory_reasons"]["gap"][0], "^x: degraded ordered coverage")
+
     def test_replay_requires_frame_or_workload_anchor(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=None)
         workload = {"workload_id": trace.workload_id, "trace": trace.to_dict()}

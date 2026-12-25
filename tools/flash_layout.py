@@ -174,6 +174,7 @@ def _serialize_ranking(report: lm.RankingReport) -> dict[str, Any]:
         "held_candidates": list(report.held_candidates),
         "inadmissible_candidates": list(report.inadmissible_candidates),
         "exploratory": list(report.exploratory),
+        "exploratory_reasons": {cid: list(reasons) for cid, reasons in report.exploratory_reasons.items()},
         "scheduled_measurements": list(report.scheduled_measurements),
         "ranked": [
             {

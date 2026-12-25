@@ -209,7 +209,8 @@ class CandidateLog:
             admissible=bool(ranked and ranked.admissible and not ranked.held_for_direct_measurement),
             worst_margin_us=ranked.worst_margin_us if ranked else None,
             limiting_workload=ranked.limiting_workload if ranked else None,
-            reasons=ranked.inadmissible_reasons if ranked else (report.status,),
+            reasons=(ranked.inadmissible_reasons if ranked
+                     else report.exploratory_reasons.get(cid, (report.status,))),
             held=bool(ranked and ranked.held_for_direct_measurement),
             slack={wid: limits[wid] - peak for wid, peak in control_peaks.items() if wid in (limits or {})},
         )

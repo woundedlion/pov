@@ -1357,14 +1357,6 @@ class CandidateLayout:
 
 
 @dataclass(frozen=True)
-class ExploratoryCandidate:
-    """Candidate excluded from the main round due to missing or degraded coverage."""
-
-    candidate_id: str
-    reasons: tuple[str, ...]
-
-
-@dataclass(frozen=True)
 class RankedCandidate:
     """Comparable candidate ordered by admissibility, hold status, and µs headroom."""
 
@@ -1411,7 +1403,6 @@ class RankingReport:
     inadmissible_candidates: tuple[str, ...]
     exploratory: tuple[str, ...]
     exploratory_reasons: Mapping[str, tuple[str, ...]]
-    exploratory_details: tuple[ExploratoryCandidate, ...]
     modeled_workloads: tuple[str, ...]
     provisional_workloads: tuple[str, ...]
     unknown_workloads: tuple[str, ...]
@@ -1709,7 +1700,7 @@ def rank_candidates(
     quarantined_tuple = tuple(quarantined_list)
 
     comparable: list[CandidateLayout] = []
-    exploratory_details: list[ExploratoryCandidate] = []
+    exploratory_reasons: dict[str, tuple[str, ...]] = {}
 
     for candidate in candidates:
         if candidate.candidate_id == "reference":
@@ -1718,12 +1709,7 @@ def rank_candidates(
 
         reasons = _coverage_gaps(candidate, benchmark_workloads, ref_classes, quarantine_set)
         if reasons:
-            exploratory_details.append(
-                ExploratoryCandidate(
-                    candidate_id=candidate.candidate_id,
-                    reasons=tuple(reasons),
-                )
-            )
+            exploratory_reasons[candidate.candidate_id] = tuple(reasons)
         else:
             comparable.append(candidate)
 
@@ -1743,8 +1729,6 @@ def rank_candidates(
         if req_tuple and cand.candidate_id != "reference":
             held_ids_prelim.append(cand.candidate_id)
 
-    exploratory_ids = tuple(item.candidate_id for item in exploratory_details)
-    exploratory_reasons = {item.candidate_id: item.reasons for item in exploratory_details}
     scheduled_measurements = tuple(sorted(scheduled_set))
 
     if not modeled_workloads:
@@ -1754,9 +1738,8 @@ def rank_candidates(
             ranked=(),
             held_candidates=tuple(held_ids_prelim),
             inadmissible_candidates=(),
-            exploratory=exploratory_ids,
+            exploratory=tuple(exploratory_reasons),
             exploratory_reasons=exploratory_reasons,
-            exploratory_details=tuple(exploratory_details),
             modeled_workloads=modeled_workloads,
             provisional_workloads=(),
             unknown_workloads=unknown_workloads,
@@ -1808,9 +1791,8 @@ def rank_candidates(
         ranked=ordered_ranked,
         held_candidates=held_candidates,
         inadmissible_candidates=inadmissible_candidates,
-        exploratory=exploratory_ids,
+        exploratory=tuple(exploratory_reasons),
         exploratory_reasons=exploratory_reasons,
-        exploratory_details=tuple(exploratory_details),
         modeled_workloads=modeled_workloads,
         provisional_workloads=tuple(sorted(all_provisional)),
         unknown_workloads=unknown_workloads,
