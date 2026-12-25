@@ -335,7 +335,8 @@ struct Worldline {
    *        axis is `start x end`.
    * @return An ARC path turning less than half a turn, its height and radius
    *         about the axis blended linearly so it meets both captures; a
-   *         CHORD path when either capture lies on the axis.
+   *         CHORD path when either capture lies on the axis or, without an
+   *         axis, when the captures are parallel.
    */
   static Worldline arc(const math::Vector &start, const math::Vector &end,
                        const math::Vector *axis) {

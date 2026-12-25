@@ -419,8 +419,7 @@ walk_octet_family(const OctetWalk4 &state, int flipped, float sign,
   const float first = (plane - position) * inverse;
   if (!Raycast::finite(first) || !Raycast::finite(step) || !(step > 0.0f))
     return true;
-  // The first plane lies at or past the near bound. A crossing within rounding of the far bound
-  // carries no fog-weighted opacity either way.
+  // The first plane lies at or past the near bound.
   if (first > state.span)
     return true;
   const float additional = (state.span - first) * speed;

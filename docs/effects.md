@@ -595,7 +595,7 @@ curve with moving palette gaps. Its controls are independent of this effect.
 
 A selectable Platonic, Archimedean, or Catalan wireframe rendered with `Plot::Mesh`, given a noise-distorted, feedback-loop appearance via `Filter::Pixel::Feedback`. A random walk tumbles the solid. Presets change the base mesh and feedback settings together.
 
-**Parameters**: Base Mesh, Fade, Distort Amp, Distort Freq, Distort Speed, Noise Scale, Hue Shift, Feedback, Pole Half-Res
+**Parameters**: Base Mesh, Fade, Hue Shift, Distort Amp, Distort Freq, Distort Speed, Noise Scale, Feedback, Pole Half-Res
 
 </td></tr></table>
 
@@ -920,8 +920,11 @@ tiles or face layouts with quarter-turn symmetry. For independent tiles,
 Weave Crossings sets the expected fraction of crossings and Seed changes
 their placement and orientation. In symmetric layouts, each group of tiles
 related by quarter turns has a rank. Weave Crossings sets the maximum rank
-that gets crossings, from no groups at 0 to all groups at 1. Seed mainly
-changes orientation in these layouts. Line Thickness is in cell units.
+that gets crossings, from no groups at 0 to all groups at 1. Style sets the
+order: Framed Medallions starts at the face border, Woven Core at the face
+center, Diagonal Braids at the diagonals, and Seeded ranks the groups by Seed.
+In the first three styles, Seed mainly changes orientation. Line Thickness is
+in cell units.
 Output selects Ribbons or Regions. Regions softens the two-colour boundaries
 using Line Softness. In both spherical
 Truchet and Knotwork, Line Softness sets the fraction of the ribbon half-width
@@ -939,7 +942,7 @@ over the shadowed lower strand.
 | **Projection** | Folded Sinusoidal, Stereographic, Gnomonic, Bonne Scaled, Peirce Layout, Peirce Scaled Fast Square, Airocean Scaled, Equirectangular, Tetrahedral Atlas, Cubic Atlas, Octahedral Atlas, Dodecahedral Atlas, Icosahedral Atlas, Cubed Sphere | Sphere → Plane; coordinates, projection provenance, weight and available edge distance; instance-specific frame/layout controls |
 | **Planar warp** | Affine Warp, Wave Shear, Vortex, Vector Noise, Curl Flow, Mirror Tile, Polar Chart | Plane → Plane; independent parameters and clocks for each ordered instance |
 | **Planar source** | Bands, Twin Wave, Spiral, Grid, Projected Noise, Tessellation | Plane → Field; source parameters, signal weighting and coverage choices |
-| **Spherical source** | Spherical Noise, Spherical Lissajous, Spherical Cells, Spherical Truchet, Spherical Knotwork, Tiling | Sphere → Field; noise scale, speed, contrast and basis; Lissajous windings, phase and line controls; cell layout, count, seed, output and border controls; Truchet solid, symmetry, density, weave, seed, output and line controls; knotwork solid, symmetry, weave, seed, output and ribbon controls; tiling solid, edge or face output, line thickness and softness |
+| **Spherical source** | Spherical Noise, Spherical Lissajous, Spherical Cells, Spherical Truchet, Spherical Knotwork, Tiling | Sphere → Field; noise scale, speed, contrast and basis; Lissajous windings, phase and line controls; cell layout, count, seed, output and border controls; Truchet solid, symmetry, style, density, weave, seed, output and line controls; knotwork solid, symmetry, weave, seed, output and ribbon controls; tiling solid, edge or face output, line thickness and softness |
 | **Value transfer** | Ridge, Iso Contour, Smooth Bands, Fragment Coordinate | Field → Field. Fragment Coordinate must immediately follow a source that supplies fragment registers. See [fragments in Pullback](subsystems.md#fragments-in-pullback). |
 | **Coverage** | Value Cutout, Probability Coverage | Field → Field; deterministic cutout or per-frame stochastic coverage; projection-based coverage belongs to planar sources |
 | **Colorize** | Cycling-generated, generated, procedural, gradient, mutating | Field → Color; palette-source selection, family-gated palette controls, mapping, brightness envelope and opacity. Phase Motion selects sine or triangle oscillation scaled by depth, or continuous motion that adds the phase clock even at zero depth. |

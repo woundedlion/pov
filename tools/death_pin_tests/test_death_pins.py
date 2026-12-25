@@ -1,4 +1,4 @@
-"""Controls for literal death breadcrumb uniqueness."""
+"""Tests for the death-pin checker (tests/check_death_pins.py)."""
 
 import contextlib
 import io

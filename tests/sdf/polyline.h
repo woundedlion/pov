@@ -5,7 +5,7 @@
 #pragma once
 /** @file
  * @brief Property tests for `SDF::Polyline`, the `SDF::Line` Scan constructors
- *        and 1 px stroke coverage.
+ *        and one-pixel half-width stroke coverage.
  */
 
 #include <cmath>
@@ -583,8 +583,8 @@ inline void test_from_scan_stored_matches_fresh_line_bounds() {
   }
 }
 
-/** @brief 1 px flat-profile horizontal stroke keeps constant row-summed coverage across fractional shifts. */
-inline void test_flat_one_pixel_row_sum_invariance() {
+/** @brief A quintic stroke of one-pixel half-width keeps constant row-summed coverage across fractional shifts. */
+inline void test_one_pixel_half_width_row_sum_invariance() {
   constexpr int H = 144;
   constexpr float PIXEL_RAD = math::PI_F / static_cast<float>(H);
   const math::LatitudeGeometry geometry(H);

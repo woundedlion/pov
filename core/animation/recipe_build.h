@@ -17,7 +17,8 @@ namespace Animation {
 /**
  * @brief Schedules swept recipe legs and carries mesh palettes across compaction.
  * @tparam Host Owner providing timeline, carousel, palette storage, drawing and
- * persistent-storage reclamation.
+ * persistent-storage reclamation. Its slot_face_palette arrays must lie below
+ * the persistent arena's reset floor, since they carry colors across compaction.
  * @tparam MAX_BUILD_STEPS Maximum lowered primitive count.
  * @tparam MAX_BUILD_FACES Maximum mesh face count.
  */
@@ -715,8 +716,8 @@ protected:
              "RecipeBuild: next seed larger than the leg landing");
     HS_CHECK(landed_faces <= MAX_BUILD_FACES,
              "RecipeBuild: next seed exceeds the slot palette capacity");
-    // The carry lives in the idle slot's face-palette array, whose
-    // same-address re-claim keeps the bytes across compaction.
+    // The carry lives in the idle slot's face-palette array, below the
+    // persistent arena's reset floor, so compaction leaves it intact.
     uint8_t *carry =
         host().slot_face_palette[1 - host().carousel.front_index()];
     build_landing->copy_landed_palettes(carry, landed_faces);
@@ -995,8 +996,8 @@ protected:
         scratch_arena_b.allocate_n<uint16_t>(landed_faces);
     std::copy_n(build_landing->topology, landed_faces, landed_topology);
     const int front = host().carousel.front_index();
-    // Per-face sprite handoff; the compaction's same-address re-claim keeps
-    // the array's bytes.
+    // Per-face sprite handoff; the array sits below the reset floor, so
+    // compaction leaves it intact.
     build_landing->copy_landed_palettes(host().slot_face_palette[front],
                                         landed_faces);
     build_landing = nullptr;

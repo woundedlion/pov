@@ -368,6 +368,8 @@ HS_HOT_INLINE inline float small_circle_sin_dist_planar(float sin_theta,
  * @param y Vertical coordinate.
  * @param sectors Number of equal angular sectors (at least 1).
  * @return Sector index in `[0, sectors)`.
+ * @details A point on a boundary ray may return either adjacent sector, and the
+ * origin may return any sector.
  */
 HS_HOT_INLINE inline int angular_sector(float x, float y, int sectors) {
   if (sectors == 4) {

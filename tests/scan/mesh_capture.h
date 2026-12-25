@@ -1236,8 +1236,8 @@ struct PolarStarMotion {
  * @param notch The notch vertices' polar angle; the tips' is 0.4 radians.
  * @param north Whether the face winds around the north pole.
  * @param turn Camera turn over the frame (radians).
- * @param grow Whether the face grows from a point over the frame, so that
- *        its first build culls and every column pair builds it afresh.
+ * @param grow Whether the face grows from a point over the frame, so that it
+ *        is collapsed, and draws nothing, at the first column pair.
  * @param tilt Arc the face tips off the pole by, about the z axis; a tilted
  *        face reaches the pole (Scan::face_capture_interval()) without
  *        winding around it, so that only the column pairs near it scan.

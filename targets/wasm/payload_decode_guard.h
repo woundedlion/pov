@@ -8,7 +8,7 @@
 
 #include "core/platform/platform.h"
 
-/// True while any caller payload is being decoded.
+/// True while an engine, shader-chain or branch-growth payload is being decoded.
 inline bool payload_decode_active = false;
 
 /// RAII latch on `payload_decode_active`; traps on a re-entrant decode.

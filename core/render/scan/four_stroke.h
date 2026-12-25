@@ -16,7 +16,8 @@ namespace Scan {
 /** @brief Invokes a fragment stage with the resolved contour registers.
  * @details v0 retains producer progress, v1 is signed contour distance in output pixels
  * (negative inside), v2 is tap coverage, and v3 is signed outward alignment.
- * For interior samples, v1 is negative infinity if the sampled three-pixel
+ * Without a strip direction, a projected star reports its interior distance at
+ * any depth; a sampled contour reports negative infinity when its three-pixel
  * halo contains no contour. With a strip direction, v1 is zero in either
  * strip and negative infinity elsewhere in the interior.
  * The base material has already consumed its shape-specific registers.

@@ -423,12 +423,11 @@ public:
    * for Spacetime::Interpolant::ARC, and the chord's for
    * Spacetime::Interpolant::CHORD, which makes it the chord. It lies within
    * |middle - (start + end) / 2| of its chord. Under poses fixed over the
-   * frame the paths are rotated once. A single rotation turning at most spin
-   * radians per frame about a point moving along a path that departs from its
-   * chord by d move a drawn endpoint off its world chord by d plus an eighth
-   * of the second-derivative bound spin (spin + 2 travel), travel bounding
-   * the path's speed by its chord plus 4 d. For arbitrary pose histories
-   * each rotated endpoint can depart from its pose at either end by spin. */
+   * frame the paths are rotated once. When the table holds a single rotation
+   * of at most spin radians, a drawn endpoint whose path departs from its
+   * chord by d stays within d plus an eighth of spin (spin + 2 travel) of its
+   * world chord, where travel bounds the path's speed by its chord plus 4 d.
+   * Under any other pose history the second term is spin. */
   template <int W, int H>
   HS_HOT_FLASH_MEMBER bool
   prepare(const Spacetime::Worldlines<> &motion, uint16_t from, uint16_t to,

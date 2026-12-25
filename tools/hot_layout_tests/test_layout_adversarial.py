@@ -172,7 +172,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         )
         trace = make_trace("w_fork", runs, anchor_us=58_000.0)
 
-        # (a) Equal length with changed alignment -> rejected!
+        # Changed alignment
         with self.assertRaises(lr.TraceTransferError):
             lr.transfer_trace(
                 trace,
@@ -182,7 +182,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 target_alignments={"a": 8, "b": 32},
             )
 
-        # (b) Changed call target -> rejected!
+        # Changed call target
         with self.assertRaises(lr.TraceTransferError):
             lr.transfer_trace(
                 trace,
@@ -192,7 +192,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 target_callees={"veneer:v": ("itcm:fast_b",)},
             )
 
-        # (c) Inactive / unapplied recipe fallback -> rejected!
+        # Unapplied recipe
         with self.assertRaises(lr.TraceTransferError):
             lr.transfer_trace(
                 trace,
@@ -201,8 +201,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 recipe_status="reference layout, requalify: changed neighborhood",
             )
 
-        # (d) Displaced veneer on relink lands in set 0 (0x60018000), forming a 3-way conflict
-        # with `a` (0x60010000) and `b` (0x60014000) -> detected and rejected before measurement!
+        # Displaced veneer shares set 0 with `a` and `b`
         displaced_manifest = json.loads(json.dumps(base_manifest))
         displaced_manifest["veneers"]["v"]["address"] = 0x60018000
         img_ref = lr.ImageRecord(
@@ -277,9 +276,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             {("w_slot", "*"): 200, ("w_sub", "*"): 200},
             {"w_slot": 100},
         )
-        # Control: frame 5 is 59,200 us, subgroup [20..40] is 50,000 us.
         ctrl_slot = make_slot("ForkFest", 0, end_frame=45, default_us=50_000, overrides={5: 59_200})
-        # Candidate: frame 5 improved to 59,000 us (< 60 ms!), but frame 25 jumped to 57,000 us (+7 ms!).
         cand_slot = make_slot("ForkFest", 0, end_frame=45, default_us=50_000, overrides={5: 59_000, 25: 57_000})
 
         ctrl_run = _make_run([ctrl_slot], hex_sha="0" * 64, run_order=2)
@@ -390,14 +387,14 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         )
         controls = {c: [ctrl] for c in lq.REQUIRED_CONTROLS}
 
-        # (a) Exact 60,000 us peak with 0 spills (< 62,500 us spill window!) fails strict < 60,000 us.
+        # Peak at the limit without spills
         slot_60ms = make_slot("ForkFest", 0, "boot", end_frame=40, default_us=50_000, overrides={10: 60_000})
         self.assertEqual(slot_60ms.spills, 0)
         rep_60 = lq.evaluate_candidate_against_controls(policy, [_make_run([slot_60ms])], controls)
         self.assertFalse(rep_60.absolute_limits_passed)
         self.assertFalse(rep_60.passed)
 
-        # (b) Positive DMA overrun count with fast 45 ms peak fails qualification.
+        # DMA overrun with a fast peak
         rep_dma = lq.evaluate_candidate_against_controls(
             policy,
             [_make_run([make_slot("ForkFest", 0, "boot", end_frame=40, default_us=45_000)], dma_overruns=1)],
@@ -406,7 +403,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertFalse(rep_dma.absolute_limits_passed)
         self.assertFalse(rep_dma.passed)
 
-        # (c) Incomplete slot fails qualification.
+        # Incomplete slot
         rep_inc = lq.evaluate_candidate_against_controls(
             policy,
             [_make_run([make_slot("ForkFest", 0, "boot", end_frame=40, default_us=45_000, complete=False)])],
@@ -427,7 +424,6 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             ev_dir = root / "accept"
             write_sweep_dir(ev_dir, build_meta, (53_000, 52_000), artifacts)
 
-            # Copy COM3 log from an earlier tuning location under a different name before acceptance!
             tuning_copy = root / "tuning_trial_01.log"
             tuning_copy.write_text(
                 (ev_dir / "full-sweep-COM3.log").read_text(encoding="utf-8")
@@ -479,7 +475,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             alignments={"a": 32, "b": 32},
         )
         tr = make_trace("w0", (lr.ByteRun("a", 0, 32, 10, 0x60010000),), anchor_us=57_000.0)
-        # (a) Exhausted candidate budget (`max_candidates=0`) -> 0 checked candidates, preserves baseline!
+        # Exhausted candidate budget
         exhausted = ls.run_seeded_local_search(
             ref,
             [ls.SearchWorkload("w0", "ForkFest", trace=tr)],
@@ -493,7 +489,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             missing_dir = Path(tmp) / "nonexistent"
             ledger = lq.CaptureLedger()
-            # No checked candidate (`challenge=None`).
+            # No checked candidate
             d_none = lq.verify_acceptance_challenge(
                 None,
                 build_meta={"commit": "a" * 40},
@@ -509,7 +505,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             self.assertTrue(d_none.preserve_baseline)
 
             ch = lq.FrozenChallenge("f" * 64, {"schema": 1}, "t" * 40, "a" * 40, "0" * 64, "p" * 64)
-            # (b) Missing evidence directory.
+            # Missing evidence directory
             d_missing = lq.verify_acceptance_challenge(
                 ch,
                 build_meta={"commit": "a" * 40, "hex_sha256": "f" * 64},
@@ -524,7 +520,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             self.assertEqual(d_missing.status, "retain_incumbent")
             self.assertTrue(d_missing.preserve_baseline)
 
-            # (c) Newer source commit supersedes winner.
+            # Newer source commit
             d_sup = lq.verify_acceptance_challenge(
                 ch,
                 build_meta={"commit": "a" * 40, "hex_sha256": "f" * 64},
@@ -668,8 +664,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             self.assertEqual(res.ranking.ranked, ())
 
     def test_15_candidate_moving_input_owned_by_untraced_workload_held_for_direct_measurement(self) -> None:
-        # Swapping `fork_hot` with `islamic_partner` cures ForkFest's 3-way set conflict,
-        # but `islamic_partner` is owned by `IslamicStars`, which has no validated ordered trace!
+        # `islamic_partner` belongs to `IslamicStars`, which has no validated ordered trace.
         ref = ls.build_reference_zones(
             zones={
                 "hot": ["fork_hot", "islamic_partner", 16_384 - 64, "g1", 16_384 - 32, "g2"],

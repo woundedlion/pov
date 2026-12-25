@@ -131,10 +131,7 @@ struct Detail::CoordinateOnlyWarp<
 
 /** @brief Authored controls accompanying an explicit typed stage pipeline.
  * @details Derived specs supply `template <typename B> using Pipeline`.
- * `MetadataFor` exposes the stage topology. FACTORED_COLUMNS,
- * FACTORED_SPHERE_COLUMNS, HEX_MORPH_TABLE, INLINE_COLUMN_PREPARATION,
- * RIPPLE_RADIAL_TABLE and VISIBLE_CUBE are opt-in.
- * FIXED_COLUMN_STACK is enabled by default.
+ * `MetadataFor` exposes the stage topology.
  * Optional `parameter_group_title(std::string_view)` supplies a display
  * title for a parameter group, with nullptr preserving the default. Optional
  * `authored_instance(std::string_view)` supplies the authored node label for a

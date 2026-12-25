@@ -101,7 +101,7 @@ class ForkFest
   friend Choreography;
 
 public:
-  /// Simulator identity and compatibility keys.
+  /// Machine/display identity and compatibility keys.
   static constexpr hs::EffectIdentity EFFECT_IDENTITY =
       hs::effect_identities::ForkFest::VALUE;
   /// Canonical machine ID.
@@ -584,7 +584,7 @@ public:
             W, H, pipeline_config<decltype(timed_pipeline)>({.strobe = true})) {
   }
 
-  /// Number of registered parameter descriptors.
+  /// Parameter descriptor capacity: one per described field.
   static constexpr size_t PARAM_CAPACITY =
       std::tuple_size_v<decltype(parameter_fields())>;
 

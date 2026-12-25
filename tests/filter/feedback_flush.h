@@ -1224,9 +1224,10 @@ inline void test_feedback_flush_straddled_taps_stay_on_branch() {
   flush_once(fx, pipe);
 
   // Decode each pixel's sampled longitude and compare with the warp evaluated
-  // directly. Interior rows dodge the pole rows' vertical clamp; the 2px
-  // tolerance covers the coarse-grid bilerp and int16 quantization, while a
-  // cross-branch sweep is off by ~W/4 at the straddle columns.
+  // directly. Interior rows avoid the pole rows, which hold one longitude, and
+  // the polar rows, which use cap-plane offsets; the 2px tolerance covers the
+  // coarse-grid bilerp and int16 quantization, while a cross-branch sweep is
+  // off by ~W/4 at the straddle columns.
   float max_err = 0.0f;
   for (int y = 4; y < 12; ++y)
     for (int x = 0; x < W; ++x) {

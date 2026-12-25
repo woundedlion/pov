@@ -439,7 +439,7 @@ private:
   /**
    * @brief Generator the palette cycler calls for each palette in the cycle.
    * @details Advances the hue on every palette after the first, so the cycle
-   * opens on `hue`, which starts at 0 and moves only here.
+   * opens on `hue`.
    * @param context The ComposedPalette, as registered with the cycler.
    * @param sequence Zero-based index of the palette being generated.
    * @param out Receives the recipe to bake.

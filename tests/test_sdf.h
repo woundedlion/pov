@@ -247,7 +247,7 @@ inline int run_sdf_tests() {
   HS_RUN(test_polyline_multi_member_distance_and_bounds);
   HS_RUN(test_from_scan_stored_matches_fresh_line_bounds);
   HS_RUN(test_from_scan_rotated_retains_interior);
-  HS_RUN(test_flat_one_pixel_row_sum_invariance);
+  HS_RUN(test_one_pixel_half_width_row_sum_invariance);
 
   return fixture.result();
 }

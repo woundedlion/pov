@@ -985,6 +985,7 @@ struct SweptRingStack {
   }
 
   /** @brief Marks knots whose supported geometry can cross an arm boundary.
+   * @tparam W Canvas width in pixels.
    * @param basis Ring frame.
    * @param step Ring and knot-step trigonometry.
    * @param theta Ring colatitude.
