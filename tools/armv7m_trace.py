@@ -2051,6 +2051,8 @@ def _find_symbol(
         if name in symbols:
             addr, size = symbols[name]
             return name, addr, size
+    if not contains:
+        return None
     for name, (addr, size) in symbols.items():
         if any(bad in name for bad in exclude):
             continue

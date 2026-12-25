@@ -441,6 +441,15 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 self.assertEqual(
                     result.reasons, () if kept else ("workload render_hash diverged from device",))
 
+    def test_missing_exact_symbol_does_not_resolve_to_another(self) -> None:
+        tracer = object.__new__(at.UnicornPhantasmTracer)
+        tracer.symbols = {"_stack_end": (0x20050000, 0), "delay_micros": (0x60010001, 8)}
+        self.assertIsNone(at._find_symbol(tracer.symbols, exact=("micros",)))
+        with self.assertRaisesRegex(at.TraceCaptureError, "missing required symbol for _estack"):
+            tracer._must_find("_estack", exact=("_estack",))
+        self.assertEqual(at._find_symbol(tracer.symbols, contains=("delay", "micros")),
+                         ("delay_micros", 0x60010001, 8))
+
     def test_unicorn_blocks_collapse_multi_block_loops_in_access_order(self) -> None:
         tracer = object.__new__(at.UnicornPhantasmTracer)
         tracer.address_map = at.SelectorAddressMap([at.MappedRange(0x60010000, 0x60010080, "a")])
