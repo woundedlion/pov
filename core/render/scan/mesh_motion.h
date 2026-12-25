@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 #include "core/animation/animation.h"
 #include "core/animation/ripple_motion.h"
 #include "core/animation/transformer.h"
@@ -591,6 +592,124 @@ HS_HOT_INLINE void deform_planned(Canvas &canvas, MeshState &mesh,
 }
 
 /**
+ * @brief Adds the bands one vertex stands in to its path bounds.
+ * @param bands The stepping ripples' bands.
+ * @param band_count Number of bands.
+ * @param model The vertex on its model path at the current endpoint.
+ * @param end The deformed vertex at the current endpoint.
+ * @param reach Path length bound, raised by each band's step arc.
+ * @param bend Chord excursion bound, raised by each band's bend arc.
+ */
+HS_HOT_INLINE inline void add_band_arcs(const RippleMotion::RippleBand *bands,
+                                        int band_count,
+                                        const math::Vector &model,
+                                        const math::Vector &end, float &reach,
+                                        float &bend) {
+  // A deformed endpoint can sit outside the band crossed by its model path.
+  for (int b = 0; b < band_count; ++b)
+    if (bands[b].holds(model) || bands[b].holds(end)) {
+      // The same tail holds a vertex whose two positions share a side.
+      const int side = bands[b].crest_side(model);
+      const bool tail = side != 0 && side == bands[b].crest_side(end);
+      reach += tail ? bands[b].tail_step : bands[b].step;
+      bend += tail ? bands[b].tail_bend : bands[b].bend;
+    }
+}
+
+/**
+ * @brief Bound on how far a vertex strays from its endpoint between two
+ *        nearly coincident endpoints.
+ * @param model_arc The vertex's model motion over the frame (radians).
+ * @param length Bound on its path's length.
+ * @param apart Arc between its endpoints.
+ * @param bend Its ripples' summed bend arcs.
+ * @return Radians.
+ * @details A path of length L between endpoints an arc e apart strays from its
+ * end by at most (L + e) / 2. Its rippled part also stays within an eighth of
+ * its largest second derivative of the chord between its endpoints: the
+ * ripples' bends plus their rotations' cross terms.
+ */
+HS_HOT_INLINE inline float interior_reach(float model_arc, float length,
+                                          float apart, float bend) {
+  const float steps = length - model_arc;
+  return fminf(0.5f * (length + apart),
+               2.0f * model_arc + apart + bend + 0.125f * steps * steps);
+}
+
+/**
+ * @brief Whether any vertex of a mesh draw moves too far to deform.
+ * @tparam W Canvas width in pixels.
+ * @tparam Pool Ripple pool exposing active_count() and active_params().
+ * @param path The draw's model path.
+ * @param count Number of vertices.
+ * @param bound motion_bound() of the draw, past MAX_VERTEX_MOTION_PIXELS.
+ * @param ripples The pool deforming the model.
+ * @param arena Arena holding the ripple state for the call.
+ * @return True when a vertex's motion exceeds MAX_VERTEX_MOTION_PIXELS.
+ * @details Reads every vertex, whatever the clip sees, so each clip of a frame
+ * takes the same answer.
+ */
+template <int W, typename Pool>
+HS_HOT_FLASH_MEMBER bool motion_jumps(const ModelPath &path, size_t count,
+                                      float bound, const Pool &ripples,
+                                      Arena &arena) {
+  const float ripple_bound = ripple_arc(ripples);
+  if (ripple_bound == 0.0f)
+    return true;
+  ScratchScope scope(arena);
+  const int waves = ripples.active_count();
+  MotionRipple *during = arena.allocate_n<MotionRipple>(waves);
+  for (int k = 0; k < waves; ++k) {
+    const auto &p = ripples.active_params(k);
+    during[k].prepare(p);
+    during[k].widen(p);
+  }
+  const auto deformed = [&](math::Vector vertex, float u) HS_HOT_INLINE {
+    for (int k = 0; k < waves; ++k)
+      vertex = during[k].transform(vertex, u);
+    return vertex;
+  };
+  int band_count = 0;
+  const RippleMotion::RippleBand *bands = RippleMotion::ripple_bands(
+      ripples, bound - ripple_bound, arena, band_count);
+  // Widened by every displacement, a band also holds each vertex another
+  // ripple carries into it.
+  int wide_count = 0;
+  const RippleMotion::RippleBand *wide = RippleMotion::ripple_bands(
+      ripples, visibility_reach(ripples, bound), arena, wide_count);
+  constexpr float LIMIT = MAX_VERTEX_MOTION_PIXELS * math::TWO_PI_F / W;
+  const float held_cos = cosf(HELD_VERTEX_ARC<W>);
+  const auto start_moment = path.moment(0.0f);
+  const auto end_moment = path.moment(1.0f);
+  for (size_t i = 0; i < count; ++i) {
+    const math::Vector model = path.at(i, end_moment);
+    math::Vector from = model;
+    float model_arc = 0.0f;
+    if (path.moves()) {
+      from = path.at(i, start_moment);
+      model_arc = cosine_arc(math::dot(from, model));
+    }
+    float length = model_arc;
+    float bend = 0.0f;
+    add_band_arcs(wide, wide_count, model, model, length, bend);
+    if (length <= LIMIT)
+      continue;
+    const math::Vector end = deformed(model, 1.0f);
+    const float c = math::dot(deformed(from, 0.0f), end);
+    float reach = cosine_arc(c);
+    if (c >= held_cos) {
+      length = model_arc;
+      bend = 0.0f;
+      add_band_arcs(bands, band_count, model, end, length, bend);
+      reach = interior_reach(model_arc, length, reach, bend);
+    }
+    if (reach > LIMIT)
+      return true;
+  }
+  return false;
+}
+
+/**
  * @brief Plans the vertex deformation of one mesh draw.
  * @tparam W Canvas width in pixels.
  * @tparam Pool Ripple pool exposing active_count() and active_params().
@@ -606,11 +725,11 @@ HS_HOT_INLINE void deform_planned(Canvas &canvas, MeshState &mesh,
  *        caller's scope.
  * @param known The last frame's endpoints when they are this frame's start
  *        (EndpointHistory::start_of()), or null; @p path must hold still.
- * @return Inactive with temporal sampling off, when no visible face moves,
- *         or when measured vertex motion exceeds MAX_VERTEX_MOTION_PIXELS.
- * @details The faces the clip can see with a moving vertex are picked; the
- * largest vertex motion activates deformation. A picked face whose vertices
- * all move at most HELD_VERTEX_ARC draws once. For coincident endpoints,
+ * @return Inactive with temporal sampling off, when no visible face moves, or
+ *         when any vertex, seen or not, moves past MAX_VERTEX_MOTION_PIXELS.
+ * @details The faces the clip can see with a moving vertex are picked; any
+ * non-held motion among them activates deformation. A picked face whose
+ * vertices all move at most HELD_VERTEX_ARC draws once. For coincident endpoints,
  * half the swept ripple bands' path bound covers any excursion between the
  * endpoints. Each candidate vertex is evaluated at the frame's start.
  * The scan captures it from its column there.
@@ -623,7 +742,13 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
   HS_CHECK(!known || !path.moves(),
            "plan_motion: a recorded start needs a still model path");
   MotionPlan plan;
-  if (!mesh_motion_possible<W>(bound))
+  if constexpr (std::is_same_v<Pool, NoRipples>) {
+    if (!mesh_motion_active<W>(bound))
+      return plan;
+  } else if (!mesh_motion_possible<W>(bound) ||
+             (!mesh_motion_active<W>(bound) &&
+              motion_jumps<W>(path, mesh.vertices.size(), bound, ripples,
+                              arena)))
     return plan;
   const float leg_arc = bound - ripple_arc(ripples);
   const size_t count = mesh.vertices.size();
@@ -679,17 +804,9 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
     min_cos = fminf(min_cos, c);
     float reach = model_arc;
     float bend = 0.0f;
-    // A deformed endpoint can sit outside the band crossed by its model path.
     if (band_count != 0) {
       const math::Vector model = camera(path.at(i, end_moment));
-      for (int b = 0; b < band_count; ++b)
-        if (bands[b].holds(model) || bands[b].holds(end)) {
-          // The same tail holds a vertex whose two positions share a side.
-          const int side = bands[b].crest_side(model);
-          const bool tail = side != 0 && side == bands[b].crest_side(end);
-          reach += tail ? bands[b].tail_step : bands[b].step;
-          bend += tail ? bands[b].tail_bend : bands[b].bend;
-        }
+      add_band_arcs(bands, band_count, model, end, reach, bend);
       if (c < held_cos)
         reach = fmaxf(reach, cosine_arc(c));
     }
@@ -698,14 +815,7 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
         plan.moving[i] = 0;
         continue;
       }
-      // A path of length L between endpoints an arc e apart strays from its
-      // end by at most (L + e) / 2. Its rippled part also stays within an
-      // eighth of its largest second derivative of the chord between its
-      // endpoints: the ripples' bends plus their rotations' cross terms.
-      const float apart = cosine_arc(c);
-      const float steps = reach - model_arc;
-      reach = fminf(0.5f * (reach + apart),
-                    2.0f * model_arc + apart + bend + 0.125f * steps * steps);
+      reach = interior_reach(model_arc, reach, cosine_arc(c), bend);
       if (reach <= HELD_VERTEX_ARC<W>) {
         plan.moving[i] = 0;
         continue;
@@ -718,10 +828,9 @@ HS_HOT_FLASH_MEMBER MotionPlan plan_motion(
   const float arc = fmaxf(interior_arc, acosf(hs::clamp(min_cos, -1.0f, 1.0f)));
   if (drop_held_faces(mesh, plan.moving, plan.columns) == 0)
     return plan;
-  plan.active = mesh_motion_active<W>(arc);
-  if (plan.active)
-    moving_face_columns<W>(canvas, mesh, arc + math::TWO_PI_F / W, plan.columns,
-                           radii);
+  plan.active = true;
+  moving_face_columns<W>(canvas, mesh, arc + math::TWO_PI_F / W, plan.columns,
+                         radii);
   return plan;
 }
 

@@ -518,6 +518,75 @@ inline void test_ripple_overlapping_motion_plan() {
   });
 }
 
+/** @brief Every clip of a frame takes the same jump decision, whichever
+ *  vertices it sees. */
+inline void test_motion_plan_jump_ignores_clip() {
+  constexpr int W = 288, H = 144;
+  constexpr float PIXEL = math::TWO_PI_F / W;
+  constexpr float JUMP = Scan::MAX_VERTEX_MOTION_PIXELS;
+  struct Case {
+    const char *label;
+    float fast;            ///< Right triangle's model motion, in pixels.
+    float amplitude;       ///< Ripple displacement.
+    float previous, phase; ///< Ripple front at the frame's endpoints.
+    bool active;
+  };
+  constexpr Case CASES[] = {
+      {"model jump", 1.5f * JUMP, 0.0f, 1.0f, 1.0f, false},
+      {"model jump under a ripple", 1.5f * JUMP, 0.01f, 0.95f, 1.05f, false},
+      {"ripple jump between endpoints", 0.0f, 0.24f, 0.85f, 1.15f, false},
+      {"motions under the limit", 0.75f * JUMP, 0.014f, 0.895f, 1.105f, true}};
+  for (const Case &c : CASES) {
+    HS_CONTEXT(c.label);
+    SingleRipplePool pool;
+    pool.wave.center =
+        math::Vector::from_spherical(1.5f * math::PI_F, 0.5f * math::PI_F - 1);
+    pool.wave.previous_phase = c.previous;
+    pool.wave.phase = c.phase;
+    pool.wave.previous_amplitude = pool.wave.amplitude = c.amplitude;
+    pool.wave.thickness = 0.1f;
+    pool.wave.decay = 0.0f;
+    pool.wave.sync();
+    // A triangle on each half of the canvas, the left one moving half the
+    // limit.
+    std::array<math::Vector, 6> previous, current;
+    for (int i = 0; i < 6; ++i) {
+      const bool right = i >= 3;
+      const float theta = (right ? 1.5f : 0.5f) * math::PI_F;
+      const float moved = (right ? c.fast : 0.5f * JUMP) * PIXEL;
+      const float phi = 0.5f * math::PI_F + (i % 3 == 0 ? -0.01f : 0.01f);
+      const float side = i % 3 == 2 ? 0.01f : -0.01f;
+      previous[i] = math::Vector::from_spherical(theta + side, phi);
+      current[i] = math::Vector::from_spherical(theta + side + moved, phi);
+    }
+    const auto active = [&](int clip_begin, int clip_end) {
+      ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
+      std::array<math::Vector, 6> placed;
+      for (size_t i = 0; i < placed.size(); ++i)
+        placed[i] = ripple_params_transform(current[i], pool.wave);
+      const uint8_t COUNTS[] = {3, 3};
+      const uint16_t INDICES[] = {0, 1, 2, 3, 4, 5};
+      MeshState mesh;
+      build_meshstate(mesh, scratch_arena_a, placed, COUNTS, INDICES);
+      const Scan::ModelPath path{current.data(), previous.data()};
+      const float bound = Scan::motion_bound(path, placed.size(), pool);
+      HS_EXPECT_GT(bound, JUMP * PIXEL);
+      bool result = false;
+      render_window_frame<W, H>(
+          clip_begin, clip_end, [&](Pipeline<W, H> &, Canvas &canvas) {
+            result = Scan::plan_motion<W>(canvas, mesh, path, bound, pool,
+                                          Scan::EndpointCamera::none(),
+                                          scratch_arena_b, scratch_arena_a)
+                         .active;
+          });
+      return result;
+    };
+    HS_EXPECT_EQ(active(0, W), c.active);
+    HS_EXPECT_EQ(active(0, W / 2), c.active);
+    HS_EXPECT_EQ(active(W / 2, W), c.active);
+  }
+}
+
 /** @brief A recorded endpoint, turned to the next frame's camera, is that
  *  frame's start; any change of owner, mesh, frame or ripple refuses it. */
 inline void test_endpoint_history_start() {
