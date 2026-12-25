@@ -14,6 +14,7 @@ from urllib.parse import unquote, urlsplit
 
 from git_files import git_nul_list
 from docs_check_markdown import visible_lines
+from docs_check_types import README_MIRRORED_PREFIXES
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HTML_ROOT = ROOT / "build" / "docs" / "html"
@@ -104,6 +105,10 @@ def verify(repo_root: Path) -> tuple[list[str], int]:
             errors.append(f"{where} resolves outside the repository")
         elif relative not in tracked or not target.is_file():
             errors.append(f"{where} names no file in the repository")
+        elif (source == PurePosixPath("README.md")
+              and not relative.startswith(README_MIRRORED_PREFIXES)):
+            errors.append(f"{where} is not mirrored into daydream with the README; "
+                          f"keep README images under {', '.join(README_MIRRORED_PREFIXES)}")
     return errors, checked
 
 

@@ -158,6 +158,17 @@ class TestDocsImagesVerify(unittest.TestCase):
         self.track("README.md", '<img src="docs/screenshots/A.png" width="640">')
         self.assertEqual(di.verify(self.repo), ([], 1))
 
+    def test_readme_image_outside_the_daydream_mirror_is_rejected(self):
+        self.track("docs/pinout.png", b"pixels")
+        self.track("README.md", '<img src="docs/pinout.png">')
+        self.track("CONTRIBUTING.md", '<img src="docs/pinout.png">')
+        self.track("docs/README.md", '<img src="pinout.png">')
+        errors, checked = di.verify(self.repo)
+        self.assertEqual(checked, 3)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("README.md: "), errors[0])
+        self.assertIn("not mirrored into daydream", errors[0])
+
     def test_wrong_case_image_is_rejected(self):
         self.track("docs/A.png", b"pixels")
         self.track("README.md", '<img src="docs/a.png">')
@@ -167,8 +178,8 @@ class TestDocsImagesVerify(unittest.TestCase):
         self.assertIn("names no file", errors[0])
 
     def test_noncanonical_repository_root_is_resolved(self):
-        self.track("docs/A.png", b"pixels")
-        self.track("README.md", '<img src="docs/A.png">')
+        self.track("docs/screenshots/A.png", b"pixels")
+        self.track("README.md", '<img src="docs/screenshots/A.png">')
         self.assertEqual(di.verify(self.repo / ".." / "repo"), ([], 1))
 
     def test_untracked_image_is_rejected(self):
@@ -225,8 +236,8 @@ class TestDocsImagesVerify(unittest.TestCase):
         self.assertIn("outside the repository", errors[0])
 
     def test_percent_escapes_are_decoded(self):
-        self.track("docs/Ring Spin.png", b"pixels")
-        self.track("README.md", '<img src="docs/Ring%20Spin.png?v=2#top">')
+        self.track("docs/screenshots/Ring Spin.png", b"pixels")
+        self.track("README.md", '<img src="docs/screenshots/Ring%20Spin.png?v=2#top">')
         self.assertEqual(di.verify(self.repo), ([], 1))
 
     def test_root_relative_source_is_rejected(self):

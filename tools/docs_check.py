@@ -29,7 +29,7 @@ from cpp_roster import (PHANTASM_PLAYLIST_SOURCE as _PLAYLIST_PATH, macro_body,
 from doc_coverage import CPP_LEXEMES, doxyfile_entries
 from generated_paths import generated_path_pattern
 from git_files import git_nul_list
-from docs_check_types import Fence, Issue
+from docs_check_types import README_MIRRORED_PREFIXES, Fence, Issue
 from docs_check_markdown import (
     REFERENCE_DEFINITION_RE,
     MARKDOWN_ESCAPE_RE,
@@ -83,7 +83,6 @@ _SELF_REPO_HOSTS = frozenset({"github.com", "www.github.com"})
 # absolute GitHub URLs, validated like repo-relative links.
 _SELF_REPO_PATH_RE = re.compile(
     r"^/woundedlion/pov/(?:blob|tree|raw)/[^/]+/(.+)$")
-_README_MIRRORED_PREFIXES = ("docs/screenshots/",)
 # A sibling repository's GitHub URLs resolve against its --checkout root.
 _CHECKOUT_REPO_PATH_RE = re.compile(
     r"^/woundedlion/(?!pov/)(?P<checkout>[^/]+)/(?:blob|tree|raw)/[^/]+/"
@@ -326,7 +325,7 @@ def _link_issue(source: PurePosixPath, line: int, target: str,
         parsed = urlsplit(MARKDOWN_ESCAPE_RE.sub(r"\1", target.strip()))
         if not parsed.scheme and not parsed.netloc and not any(
                 resolved.as_posix().startswith(prefix)
-                for prefix in _README_MIRRORED_PREFIXES):
+                for prefix in README_MIRRORED_PREFIXES):
             return Issue(
                 source.as_posix(), line,
                 f"README is mirrored into daydream; cite {target!r} with an "

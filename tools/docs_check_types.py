@@ -2,6 +2,9 @@
 
 from dataclasses import dataclass
 
+#: Repository paths installed into daydream beside the README.
+README_MIRRORED_PREFIXES = ("docs/screenshots/",)
+
 
 @dataclass(frozen=True, order=True)
 class Issue:
