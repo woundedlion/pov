@@ -793,6 +793,11 @@ def _cmd_search(args: argparse.Namespace) -> int:
         args.baseline_sweep is not None or args.baseline_hex is not None
     ):
         raise ValueError("--baseline-sweep and --baseline-hex require --isolate-effect or --measured-private")
+    if (args.isolate_effect or args.measured_private) and (
+        args.objective or args.candidate_log or args.elite_recipe or args.indexed_replay
+    ):
+        raise ValueError("--objective, --candidate-log, --elite-recipe and --indexed-replay "
+                         "do not apply to --isolate-effect or --measured-private")
     if args.feedback_private and not (args.baseline_sweep and args.baseline_hex):
         raise ValueError("private feedback needs --baseline-sweep and --baseline-hex")
     out_dir: Path = args.output_dir

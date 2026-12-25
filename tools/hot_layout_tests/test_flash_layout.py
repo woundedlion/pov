@@ -353,6 +353,17 @@ class FlashLayoutCliTests(unittest.TestCase):
                 ]), 2)
                 self.assertIn("require --isolate-effect or --measured-private", stderr.getvalue())
 
+    def test_private_search_rejects_global_options(self) -> None:
+        for private in (["--isolate-effect", "ForkFest"], ["--measured-private", "report.json"]):
+            for options in (["--objective", "max_min"], ["--candidate-log", "events.jsonl"],
+                            ["--elite-recipe", "pilot.json"], ["--indexed-replay"]):
+                with self.subTest(private=private, options=options), redirect_stderr(io.StringIO()) as stderr:
+                    self.assertEqual(fl_cli.main([
+                        "search", "--input", str(self.root / "spec.json"),
+                        "--output-dir", str(self.root / "out"), *private, *options,
+                    ]), 2)
+                    self.assertIn("do not apply to --isolate-effect or --measured-private", stderr.getvalue())
+
     def _search_spec(self) -> dict:
         trace = make_trace(
             "w_fork",
