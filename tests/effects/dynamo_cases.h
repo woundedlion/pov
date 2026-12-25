@@ -163,6 +163,48 @@ struct DynamoWhiteBox {
     return d.points_per_emission;
   }
   static size_t trail_points(D &d) { return d.filters.get<Ring>().size(); }
+
+  /** @brief A one-frame trail lights the live strand, its replay and whole
+   *         frames on the shipped palette. */
+  static void test_single_frame_trail_is_lit() {
+    constexpr int W = SMALL_W, H = SMALL_H;
+    for (const bool timed : {false, true}) {
+      HS_CONTEXT("timed", timed);
+      const ScopedTemporalSampling sampling(timed);
+      reset_globals();
+      Dynamo<W, H> effect;
+      effect.init();
+      {
+        Canvas canvas(effect);
+        ScratchScope pose_storage(scratch_arena_b);
+        typename Dynamo<W, H>::CopyPoses poses;
+        effect.prepare_copy_poses(poses);
+        effect.template draw_nodes<true>(canvas, 0.0f, poses);
+      }
+      effect.advance_display();
+      HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
+      {
+        Canvas canvas(effect);
+        effect.template flush_trail<true>(canvas);
+      }
+      effect.advance_display();
+      HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
+
+      for (const bool capped : {false, true}) {
+        HS_CONTEXT("capped", capped);
+        effect.params.trail_length = capped ? effect.TRAIL_LEN_MAX : 1;
+        for (int frame = 0; frame < 3; ++frame) {
+          if (capped)
+            effect.points_per_emission = effect.TRAIL_CAPACITY;
+          effect.draw_frame();
+          effect.advance_display();
+          if (capped)
+            HS_EXPECT_EQ(effect.params.trail_ceiling, 1.0f);
+          HS_EXPECT_GT((count_lit_region<W, H>(effect)), size_t{0});
+        }
+      }
+    }
+  }
 };
 
 /** @brief Live samples and accepted seeds fit before each steady-load flush. */

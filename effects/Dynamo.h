@@ -95,8 +95,9 @@ public:
     // the cap is published as read-only telemetry.
     const int ceiling = trail_length_ceiling();
     params.trail_ceiling = static_cast<float>(ceiling);
+    const int lifetime = hs::clamp(params.trail_length, 1, ceiling);
     filters.template get<Filter::World::Trails<TRAIL_CAPACITY>>().set_lifetime(
-        hs::clamp(params.trail_length, 1, ceiling));
+        lifetime);
 
     wipe_starts = effective_boundaries;
     {
@@ -106,6 +107,24 @@ public:
 
     prepare_wipe_boundaries();
 
+    if (lifetime == 1)
+      draw_strand<true>(canvas);
+    else
+      draw_strand<false>(canvas);
+    // A completed wipe can still be visible in early columns.
+    reap_completed_wipes();
+  }
+
+private:
+  friend struct ::hs_test::effects_tests::DynamoWhiteBox;
+  friend struct ::hs_test::effects_tests::DynamoTemporalOracle;
+
+  /**
+   * @brief Advances and draws the live strand, then replays its trail.
+   * @tparam SINGLE_FRAME The effective trail lifetime is one frame.
+   * @param canvas Destination frame.
+   */
+  template <bool SINGLE_FRAME> void draw_strand(Canvas &canvas) {
     // Carry the fractional part of |speed| across frames so |speed| < 1 still
     // advances the strand instead of truncating to zero.
     const float effective_speed = params.speed * speed_direction;
@@ -122,35 +141,41 @@ public:
       if (steps == 0) {
         // Re-emit the strand in place; otherwise a Trail Len of 1 blanks it on
         // zero-step frames and sub-unit speeds flicker.
-        draw_nodes(canvas, 0.0f, copy_poses);
+        draw_nodes<SINGLE_FRAME>(canvas, 0.0f, copy_poses);
       } else {
         for (int i = steps - 1; i >= 0; --i) {
           pull(effective_speed);
-          draw_nodes(canvas, static_cast<float>(i) / steps, copy_poses);
+          draw_nodes<SINGLE_FRAME>(canvas, static_cast<float>(i) / steps,
+                                   copy_poses);
         }
       }
     }
     points_per_emission = emitted_points / (steps > 0 ? steps : 1);
 
-    // Trails replays each point with t = its age fraction (newest 0, oldest
-    // 1), so the trail fades along the palette.
     {
       HS_PROFILE(dy_filter_flush);
-      if (Spacetime::flat_surface())
-        filters.flush(
-            canvas,
-            [this](const math::Vector &v, float t) { return color(v, t); },
-            1.0f);
-      else
-        flush_timed(canvas);
+      flush_trail<SINGLE_FRAME>(canvas);
     }
-    // A completed wipe can still be visible in early columns.
-    reap_completed_wipes();
   }
 
-private:
-  friend struct ::hs_test::effects_tests::DynamoWhiteBox;
-  friend struct ::hs_test::effects_tests::DynamoTemporalOracle;
+  /**
+   * @brief Replays the trail's points, then ages them.
+   * @tparam SINGLE_FRAME The effective trail lifetime is one frame.
+   * @param canvas Destination frame.
+   * @details Trails replays each point with t = its age fraction (newest 0,
+   *          oldest 1), so the trail fades along the palette.
+   */
+  template <bool SINGLE_FRAME> void flush_trail(Canvas &canvas) {
+    if (Spacetime::flat_surface())
+      filters.flush(
+          canvas,
+          [this](const math::Vector &v, float t) {
+            return color(v, SINGLE_FRAME ? SINGLE_FRAME_T : t);
+          },
+          1.0f);
+    else
+      flush_timed<SINGLE_FRAME>(canvas);
+  }
 
   /**
    * @brief One point on the strand: grid position (x,y) and per-step velocity.
@@ -301,28 +326,35 @@ private:
   }
 
   static constexpr float STRAND_ALPHA = 0.5f;
+  /** @brief Palette coordinate of a one-frame trail; the palette's ends are
+   *         black. */
+  static constexpr float SINGLE_FRAME_T = 0.5f;
 
   /** @brief Samples the strand palette and opacity.
+   * @tparam SINGLE_FRAME The effective trail lifetime is one frame.
    * @param v Strand direction.
    * @param time Column's frame fraction.
    * @return Strand color. */
+  template <bool SINGLE_FRAME>
   HS_HOT_INLINE Color4 strand_color(const math::Vector &v, float time = 1.0f) {
-    Color4 result = color(v, 0.0f, time);
+    Color4 result = color(v, SINGLE_FRAME ? SINGLE_FRAME_T : 0.0f, time);
     result.alpha *= STRAND_ALPHA;
     return result;
   }
 
   /**
    * @brief Plots the strand for this sub-step.
+   * @tparam SINGLE_FRAME The effective trail lifetime is one frame.
    * @param canvas Target canvas to plot into.
    * @param age Trail age fed to the Trails filter (0 = newest).
    * @param copy_poses Frame's per-copy poses for column-time rendering.
    * @details The head node is a half-alpha point; each following node is a
    *          half-alpha line back to its predecessor.
    */
+  template <bool SINGLE_FRAME>
   void draw_nodes(Canvas &canvas, float age, const CopyPoses &copy_poses) {
     if (!Spacetime::flat_surface()) {
-      draw_nodes_timed(canvas, age, copy_poses);
+      draw_nodes_timed<SINGLE_FRAME>(canvas, age, copy_poses);
       return;
     }
     auto &trails =
@@ -332,7 +364,7 @@ private:
       if (i == 0) {
         auto from = math::pixel_to_vector<W, H>(static_cast<float>(nodes[i].x),
                                                 nodes[i].y);
-        const Color4 c = strand_color(from);
+        const Color4 c = strand_color<SINGLE_FRAME>(from);
         filters.plot(canvas, from, c.color, age, c.alpha);
       } else {
         auto from = math::pixel_to_vector<W, H>(
@@ -340,7 +372,7 @@ private:
         auto to = math::pixel_to_vector<W, H>(static_cast<float>(nodes[i].x),
                                               nodes[i].y);
         auto fragment_shader = [this](const math::Vector &v, Fragment &f) {
-          f.color = strand_color(v);
+          f.color = strand_color<SINGLE_FRAME>(v);
         };
         Fragment f_from;
         f_from.pos = from;
@@ -370,9 +402,11 @@ private:
   }
 
   /** @brief Draws live strands once per selected copy at column time.
+   * @tparam SINGLE_FRAME The effective trail lifetime is one frame.
    * @param canvas Destination frame.
    * @param age Emission's incoming trail age.
    * @param poses Frame's prepared per-copy poses. */
+  template <bool SINGLE_FRAME = false>
   HS_HOT_FLASH_MEMBER void draw_nodes_timed(Canvas &canvas, float age,
                                             const CopyPoses &poses) {
     ScratchScope storage_a(scratch_arena_a);
@@ -391,8 +425,9 @@ private:
     const float sweep = filters.sweep_arc();
     Plot::PointRoute<W, H> point;
     point.prepare(canvas, sweep);
-    auto shader = [this](const math::Vector &v, Fragment &f, float time)
-                      HS_HOT_INLINE { f.color = strand_color(v, time); };
+    auto shader =
+        [this](const math::Vector &v, Fragment &f, float time)
+            HS_HOT_INLINE { f.color = strand_color<SINGLE_FRAME>(v, time); };
     Plot::GeometryCallback geometry;
     geometry.rigid_lattice = true;
     for (int copy = 0; copy < STRAND_COPIES; ++copy) {
@@ -408,7 +443,8 @@ private:
       point.plot(
           filters.template after<Filter::World::Orient>(), canvas, end,
           [&]() HS_HOT_INLINE { return start; },
-          [&](float time) HS_HOT_INLINE { return strand_color(v, time); },
+          [&](float time)
+              HS_HOT_INLINE { return strand_color<SINGLE_FRAME>(v, time); },
           middle - (start + end) * 0.5f);
       trails.record_world_sample(v, age);
     }
@@ -416,13 +452,17 @@ private:
   }
 
   /** @brief Replays each source sample through its selected copy's motion.
+   * @tparam SINGLE_FRAME The effective trail lifetime is one frame.
    * @param canvas Destination frame. */
+  template <bool SINGLE_FRAME = false>
   HS_HOT_FLASH_MEMBER void flush_timed(Canvas &canvas) {
     Plot::PointRoute<W, H> route;
     route.prepare(canvas, filters.sweep_arc());
     const bool wiping = !palette_boundaries.is_empty();
     filters.template get<Filter::World::Trails<TRAIL_CAPACITY>>().flush_samples(
         [&](const math::Vector &source, float t, float) HS_HOT_INLINE {
+          if constexpr (SINGLE_FRAME)
+            t = SINGLE_FRAME_T;
           Color4 fixed;
           if (!wiping) {
             fixed = baked_palettes[0].get(t);
