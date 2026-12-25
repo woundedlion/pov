@@ -24,6 +24,7 @@ import pcb  # noqa: E402
 import pcb_emit  # noqa: E402
 import pcb_footprints  # noqa: E402
 import pcb_pack  # noqa: E402
+import revision_policy  # noqa: E402
 import sexp  # noqa: E402
 import shorts  # noqa: E402
 from kicad_common import F, export_netlist, kicad_cli  # noqa: E402
@@ -439,6 +440,36 @@ class PrototypeContractTests(unittest.TestCase):
 
     def test_board_id_has_large_legible_digits(self):
         assert_board_id_label(self, self.board, (20.0, 14.8))
+
+
+@unittest.skipUnless(GENERATES, GENERATES_REASON)
+class LogicBlockPolicyTests(unittest.TestCase):
+    def draw(self, revision, **changes):
+        policy = replace(revision_policy.circuit_policy(revision), **changes)
+        with mock.patch.dict(revision_policy.CIRCUIT_POLICIES, {revision: policy}):
+            ctx = board.Circuit(board.B.Builder("fixture", revision=revision), revision)
+            board.logic_block(ctx)
+        return ctx.b
+
+    def test_series_resistors_follow_the_channel_order(self):
+        for revision in GENERATION_REVISIONS:
+            for channels in (("DATA", "CLK"), ("CLK", "DATA")):
+                with self.subTest(revision=revision, channels=channels):
+                    drawn = self.draw(revision, channels=channels)
+                    placed = {(s.ref, s.unit): s for s in drawn.symbols}
+                    labels = {(text, at) for at, text, _, _ in drawn.labels}
+                    for unit, output, net in ((1, "3", channels[0]), (2, "6", channels[1])):
+                        driver = placed["U1", unit].pin(output)
+                        resistor = placed[{"DATA": "R_D1", "CLK": "R_D2"}[net], 1]
+                        near, far = sorted((resistor.pin("1"), resistor.pin("2")))
+                        self.assertEqual(near[1], driver[1])
+                        self.assertIn((f"{net}_SRC", driver), labels)
+                        self.assertIn((net, (round(far[0] + 3.81, 4), far[1])), labels)
+
+    def test_enable_net_name_reaches_every_logic_pin(self):
+        original = [text for _, text, _, _ in self.draw("1.2").labels]
+        renamed = [text for _, text, _, _ in self.draw("1.2", enable_net="RENAMED").labels]
+        self.assertEqual(renamed, ["RENAMED" if text == "MASTER_EN" else text for text in original])
 
 
 @unittest.skipUnless(GENERATES, GENERATES_REASON)

@@ -446,9 +446,10 @@ def logic_block(ctx):
 
     # --- U1 buffer units (A/B/C/D) + power unit (E) ---
     ux = 152.4
-    U1A = place(policy.buffer_symbol, "U1", buffer_name, ux, 137.16, unit=1,
+    y_a, y_b = 137.16, 167.64
+    U1A = place(policy.buffer_symbol, "U1", buffer_name, ux, y_a, unit=1,
                 fp=policy.buffer_footprint)
-    U1B = place(policy.buffer_symbol, "U1", buffer_name, ux, 167.64, unit=2,
+    U1B = place(policy.buffer_symbol, "U1", buffer_name, ux, y_b, unit=2,
                 fp=policy.buffer_footprint)
     U1C = place(policy.buffer_symbol, "U1", buffer_name, ux, 198.12, unit=3,
                 fp=policy.buffer_footprint)
@@ -456,23 +457,23 @@ def logic_block(ctx):
                 fp=policy.buffer_footprint)
     U1E = place(policy.buffer_symbol, "U1", buffer_name, 215.9, 137.16, unit=5,
                 fp=policy.buffer_footprint)
-    data_y, clock_y = policy.data_y, policy.clock_y
-    RD1 = place("Device:R", "R_D1", "33R", 177.8, data_y, rot=270, fp=SMD08)
-    RD2 = place("Device:R", "R_D2", "33R", 177.8, clock_y, rot=270, fp=SMD08)
+    channel_a, channel_b = policy.channels
+    rows = {channel_a: y_a, channel_b: y_b}
+    RD1 = place("Device:R", "R_D1", "33R", 177.8, rows["DATA"], rot=270, fp=SMD08)
+    RD2 = place("Device:R", "R_D2", "33R", 177.8, rows["CLK"], rot=270, fp=SMD08)
+    resistors = {"DATA": RD1, "CLK": RD2}
     if not policy.differential:
         RS = place("Device:R", "R_S", "100R", 177.8, 198.12, rot=270, fp=SMD08_HAND)
-    channel_a, channel_b = policy.channels
-    resistor_a, resistor_b = (RD2, RD1) if policy.differential else (RD1, RD2)
     to_label(U1A, "2", f"{channel_a}_IN"); to_power(U1A, "1", GND)
-    series_wire(U1A, "3", resistor_a, channel_a, f"{channel_a}_SRC")
+    series_wire(U1A, "3", resistors[channel_a], channel_a, f"{channel_a}_SRC")
     to_label(U1B, "5", f"{channel_b}_IN"); to_power(U1B, "4", GND)
-    series_wire(U1B, "6", resistor_b, channel_b, f"{channel_b}_SRC")
+    series_wire(U1B, "6", resistors[channel_b], channel_b, f"{channel_b}_SRC")
     for ref, net, y in (("R_DATA_PD", "DATA_IN", 127.0), ("R_CLK_PD", "CLK_IN", 157.48)):
         pull = place("Device:R", ref, "10k", 111.76, y, fp=SMD06)
         to_label(pull, "1", net); to_power(pull, "2", GND)
     # ch C (SYNC)
     if not policy.differential:
-        to_label(U1C, "9", "SYNC_TX"); to_label(U1C, "10", "MASTER_EN"); series_wire(U1C, "8", RS, "SYNC_BUS", "SYNC_SRC")
+        to_label(U1C, "9", "SYNC_TX"); to_label(U1C, "10", enable_net); series_wire(U1C, "8", RS, "SYNC_BUS", "SYNC_SRC")
     else:
         to_power(U1C, "9", GND); to_power(U1C, "10", "+5V_LOGIC")
         b.no_connect(U1C.pin("8"))
@@ -480,8 +481,8 @@ def logic_block(ctx):
     to_label(RTX, "1", "SYNC_TX"); to_power(RTX, "2", policy.tx_idle_power)
     to_power(U1D, "12", GND)
     if not policy.differential:
-        # ch D grounds R_PD while MASTER_EN is low.
-        to_label(U1D, "13", "MASTER_EN")
+        # ch D grounds R_PD while the enable net is low.
+        to_label(U1D, "13", enable_net)
         to_label(U1D, "11", "SYNC_PULLDOWN")
     else:
         to_power(U1D, "13", "+5V_LOGIC")
