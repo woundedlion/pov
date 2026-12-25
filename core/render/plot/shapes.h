@@ -250,55 +250,31 @@ struct Multiline {
     if (it == end)
       return {};
 
-    float total_len = 0.0f;
-    Fragment first = *it;
-    Fragment prev = first;
-    auto len_it = it;
-    ++len_it;
-
-    for (; len_it != end; ++len_it) {
-      const Fragment &curr = *len_it;
-      total_len += unit_arc_length(prev.pos, curr.pos);
-      prev = curr;
-    }
-    if (closed) {
-      total_len += unit_arc_length(prev.pos, first.pos);
-    }
-
-    if (total_len < math::EPS_GEOMETRIC) {
-      // Avoid divide-by-zero on a degenerate path.
-      total_len = 1.0f;
-    }
-
+    const size_t head = points.size();
+    const Fragment first = *it;
+    math::Vector prev = first.pos;
     float current_len = 0.0f;
-    it = std::begin(vertices);
-    prev = *it;
-
-    Fragment f = prev;
-    f.v0 = 0.0f;
-    f.v1 = 0.0f;
-    f.v2 = 0.0f;
-    points.push_back(f);
-
-    ++it;
-    int idx = 1;
+    int idx = 0;
     for (; it != end; ++it) {
-      const Fragment &curr = *it;
-      float dist = unit_arc_length(prev.pos, curr.pos);
-      current_len += dist;
-
-      f = curr;
-      f.v0 = current_len / total_len;
+      Fragment f = *it;
+      if (idx > 0)
+        current_len += unit_arc_length(prev, f.pos);
       f.v1 = current_len;
       f.v2 = static_cast<float>(idx++);
       points.push_back(f);
-      prev = curr;
+      prev = f.pos;
     }
+    if (closed)
+      current_len += unit_arc_length(prev, first.pos);
+
+    // Avoid divide-by-zero on a degenerate path.
+    const float total_len =
+        current_len < math::EPS_GEOMETRIC ? 1.0f : current_len;
+    for (size_t i = head; i < points.size(); ++i)
+      points[i].v0 = points[i].v1 / total_len;
 
     if (closed) {
-      float dist = unit_arc_length(prev.pos, first.pos);
-      current_len += dist;
-      f = first;
+      Fragment f = first;
       f.v0 = 1.0f;
       f.v1 = current_len;
       f.v2 = static_cast<float>(idx);
