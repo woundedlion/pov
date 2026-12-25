@@ -25,12 +25,14 @@ HS_O3_BEGIN
  * @tparam LOCAL_LATTICE Resolve the lattice from each column's arc.
  * @tparam UNIFORM_COLOR Reuse the prepared edge color.
  * @tparam RECORD_WORLD Record samples in source history.
+ * @tparam MEASURE_ARC Measure each column's arc instead of blending the
+ * frame-end lengths.
  * @param state The edge's walk.
  * @details A turning arc walks every planned column; otherwise each pass stops
  * where its lit run ends. */
 template <int W, int H, RasterConfig Cfg, bool SPLIT,
           bool LOCAL_LATTICE = false, bool UNIFORM_COLOR = false,
-          bool RECORD_WORLD = false>
+          bool RECORD_WORLD = false, bool MEASURE_ARC = false>
 HS_HOT_INLINE void walk_edge_columns(const ColumnWalk<W> &state) {
   const auto arm_change = [&](int from) HS_HOT_INLINE {
     const int edge = state.direction > 0 ? math::fast_wrap(from + 1, W) : from;
@@ -81,6 +83,8 @@ HS_HOT_INLINE void walk_edge_columns(const ColumnWalk<W> &state) {
                                           EdgeWorldsheet::normalize(b));
             total = sampler.total_dist;
           } else {
+            if constexpr (MEASURE_ARC)
+              total = EdgeWorldsheet::direction_arc(a, b);
             sampler = EdgeWorldsheet::basis(a, b, total);
           }
           a = sampler.v1;
@@ -369,6 +373,20 @@ HS_HOT_FLASH_MEMBER void walk_split_edge_columns(const ColumnWalk<W> &state) {
   walk_edge_columns<W, H, Cfg, true, false, false, RECORD_WORLD>(state);
 }
 
+/** @brief Walks an edge whose blended length can overrun it, with local
+ * column-time cadence and each column's own arc.
+ * @tparam W,H Canvas dimensions.
+ * @tparam Cfg Register interpolation and column edge-length configuration.
+ * @tparam UNIFORM_COLOR Reuse the prepared edge color.
+ * @tparam RECORD_WORLD Record samples in source history.
+ * @param state Prepared column walk. */
+template <int W, int H, RasterConfig Cfg, bool UNIFORM_COLOR, bool RECORD_WORLD>
+HS_HOT_FLASH_MEMBER void
+walk_measured_edge_columns(const ColumnWalk<W> &state) {
+  walk_edge_columns<W, H, Cfg, false, true, UNIFORM_COLOR, RECORD_WORLD, true>(
+      state);
+}
+
 /** @brief Walks an edge with local column-time cadence.
  * @tparam W,H Canvas dimensions.
  * @tparam Cfg Register interpolation and column edge-length configuration.
@@ -376,6 +394,8 @@ HS_HOT_FLASH_MEMBER void walk_split_edge_columns(const ColumnWalk<W> &state) {
  * @param state Prepared column walk. */
 template <int W, int H, RasterConfig Cfg, bool RECORD_WORLD = false>
 HS_HOT_FLASH_MEMBER void walk_local_edge_columns(const ColumnWalk<W> &state) {
+  if (state.frame.overshoots)
+    return walk_measured_edge_columns<W, H, Cfg, false, RECORD_WORLD>(state);
   walk_edge_columns<W, H, Cfg, false, true, false, RECORD_WORLD>(state);
 }
 
@@ -389,6 +409,9 @@ template <int W, int H, RasterConfig Cfg, bool SPLIT, bool LOCAL,
           bool RECORD_WORLD = false>
 __attribute__((aligned(32))) HS_HOT_FLASH_MEMBER void
 walk_uniform_edge_columns(const ColumnWalk<W> &state) {
+  if constexpr (LOCAL)
+    if (state.frame.overshoots)
+      return walk_measured_edge_columns<W, H, Cfg, true, RECORD_WORLD>(state);
   walk_edge_columns<W, H, Cfg, SPLIT, LOCAL, true, RECORD_WORLD>(state);
 }
 

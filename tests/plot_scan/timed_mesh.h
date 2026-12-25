@@ -424,7 +424,7 @@ inline void test_column_mesh_batch_cull() {
 inline void test_column_single_splat_motion_gate() {
   constexpr int W = 288, H = 144;
   const ScopedTemporalSampling sampling(true);
-  for (float motion : {0.001f, 0.8f}) {
+  for (float motion : {0.001f, 0.3f}) {
     hs_test::StubEffect effect(W, H);
     Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
     Canvas canvas(effect);
@@ -853,6 +853,138 @@ inline void test_column_walk_terminal_on_shrinking_edge() {
     HS_CONTEXT("shrinking edge start", start);
     HS_EXPECT_EQ(ends, 1u);
   }
+}
+
+/** @brief Edges left to the blended arc length stay within its tolerance, and
+ * rigid motion rarely leaves the blend. */
+inline void test_column_blended_length_bound() {
+  constexpr int W = 288;
+  using Frame = Plot::EdgeWorldsheet;
+  constexpr float COLUMN = math::RADIANS_PER_COLUMN<W>;
+  hs::random().seed(20261224u);
+  const auto nudge = [](const math::Vector &v, float reach) {
+    return (v + hs_test::rand_unit() * reach).normalized();
+  };
+  uint32_t blended = 0, flagged = 0, overshooting = 0, needless = 0;
+  uint32_t certified = 0, miscertified = 0;
+  uint32_t rigid = 0, rigid_flagged = 0;
+  float worst = 0.0f;
+  for (int trial = 0; trial < 20000; ++trial) {
+    const float LENGTH[] = {0.01f, 0.05f, 0.2f, 0.8f, 2.0f};
+    const float TRAVEL[] = {0.01f, 0.05f, 0.2f};
+    const float reach = TRAVEL[trial % 3] * hs::rand_f(0.0f, 1.0f);
+    const auto a = hs_test::rand_unit();
+    const auto axis = math::cross(a, hs_test::rand_unit()).normalized();
+    const auto b = math::rotate(
+        a, math::make_rotation(axis, LENGTH[trial % 5] * hs::rand_f(0.2f, 1)));
+    const bool turns = trial % 4 == 0;
+    const auto turn_axis = hs_test::rand_unit();
+    const auto turn = math::make_rotation(turn_axis, reach);
+    const auto half_turn = math::make_rotation(turn_axis, 0.5f * reach);
+    const math::Vector starts[] = {a, b};
+    const math::Vector ends[] = {
+        turns ? math::rotate(a, turn) : nudge(a, reach),
+        turns ? math::rotate(b, turn) : nudge(b, reach)};
+    Frame frame;
+    float sagitta = 0.0f;
+    for (int k = 0; k < 2; ++k) {
+      const auto chord_middle = (starts[k] + ends[k]) * 0.5f;
+      const auto middle = turns       ? math::rotate(starts[k], half_turn)
+                          : trial % 2 ? chord_middle
+                                      : nudge(chord_middle, 0.1f * reach);
+      sagitta = fmaxf(sagitta, math::distance_between(middle, chord_middle));
+      frame.curves[k][0] = starts[k];
+      frame.curves[k][1] = middle * 4.0f - starts[k] * 3.0f - ends[k];
+      frame.curves[k][2] = (starts[k] + ends[k] - middle * 2.0f) * 2.0f;
+    }
+    frame.bases[0] = Frame::arc(starts[0], starts[1]);
+    frame.bases[1] = Frame::arc(ends[0], ends[1]);
+    const float first = frame.bases[0].total_dist;
+    const float change = frame.bases[1].total_dist - first;
+    float excess = 0.0f;
+    for (int i = 1; i < 32; ++i) {
+      const float t = i / 32.0f;
+      const auto arc = Frame::arc(Frame::at(frame.curves[0], t).normalized(),
+                                  Frame::at(frame.curves[1], t).normalized());
+      excess = fmaxf(excess, (first + change * t - arc.total_dist) / COLUMN);
+    }
+    const bool flag = frame.blend_overshoots<W>();
+    const bool certificate = frame.blend_certified<W>(sagitta);
+    certified += certificate;
+    miscertified += certificate && flag;
+    rigid += turns;
+    rigid_flagged += turns && flag;
+    flagged += flag;
+    blended += !flag;
+    overshooting += excess > Frame::BLEND_OVERSHOOT;
+    needless += flag && excess < 0.25f * Frame::BLEND_OVERSHOOT;
+    if (!flag)
+      worst = fmaxf(worst, excess);
+  }
+  std::printf(
+      "  [blended length] blended %u (worst excess %.3f columns), "
+      "certified %u, flagged %u, overshooting %u, needless %u, rigid %u / %u\n",
+      blended, worst, certified, flagged, overshooting, needless, rigid_flagged,
+      rigid);
+  HS_EXPECT_LE(worst, Frame::BLEND_OVERSHOOT);
+  HS_EXPECT_GT(overshooting, 1000u);
+  HS_EXPECT_GT(blended, 10000u);
+  HS_EXPECT_EQ(miscertified, 0u);
+  HS_EXPECT_GT(certified, 1000u);
+  HS_EXPECT_LT(needless, flagged / 4);
+  HS_EXPECT_LT(rigid_flagged, rigid / 50);
+}
+
+/** @brief An edge whose endpoints pass each other lights only its swept arc. */
+inline void test_column_crossing_endpoints_stay_in_swept_arc() {
+  constexpr int W = 288, H = 144;
+  constexpr float SPLAT_REACH = 2.0f;
+  const ScopedTemporalSampling sampling(true);
+  constexpr float SLOPES[][2] = {{1, 0}, {0, 1}, {0.6f, 0.8f}, {0.6f, -0.8f}};
+  uint32_t lit = 0;
+  for (const auto &slope : SLOPES)
+    for (int half : {4, -4, 12, -12})
+      for (float offset : {-6.0f, -1.5f, 0.25f, 1.5f, 6.0f}) {
+        const auto at = [&](size_t i, float t) {
+          const float along = (i == 0 ? -half : half) * (1.0f - 2.0f * t);
+          return math::pixel_to_vector<W, H>(72.0f + offset + slope[0] * along,
+                                             70.0f + slope[1] * along);
+        };
+        hs_test::StubEffect effect(W, H);
+        Pipeline<W, H, Filter::Screen::AntiAlias<W, H>> pipeline;
+        {
+          Canvas canvas(effect);
+          ScratchScope storage(scratch_arena_a), cache(scratch_arena_b);
+          TimedMeshFixture mesh{{at(0, 1.0f), at(1, 1.0f), at(1, 1.0f)}};
+          auto edges = single_edge(scratch_arena_b);
+          const auto shader = [](const math::Vector &, Fragment &f, float) {
+            f.color = Color4(Pixel(65535, 65535, 65535), 0.5f);
+          };
+          Plot::Mesh::draw_timed<W, H>(
+              pipeline, canvas, mesh, edges, shader, {at, {}},
+              2.0f * fabsf(float(half)) * math::RADIANS_PER_COLUMN<W>);
+        }
+        effect.advance_display();
+        float worst = 0.0f;
+        for (int x = 0; x < W; ++x) {
+          const float t = Spacetime::SamplingSurface<W>::time(float(x));
+          const float reach = fabsf(half * (1.0f - 2.0f * t));
+          for (int y = 0; y < H; ++y) {
+            if (effect.get_pixel(x, y).r == 0)
+              continue;
+            ++lit;
+            const float dx = float(x) - 72.0f - offset, dy = float(y) - 70.0f;
+            const float along =
+                hs::clamp(dx * slope[0] + dy * slope[1], -reach, reach);
+            worst = fmaxf(worst,
+                          hypotf(dx - along * slope[0], dy - along * slope[1]));
+          }
+        }
+        HS_CONTEXT("crossing half length", half);
+        HS_CONTEXT("crossing offset, quarter columns", int(4.0f * offset));
+        HS_EXPECT_LE(worst, SPLAT_REACH);
+      }
+  HS_EXPECT_GT(lit, 100u);
 }
 
 /** @brief Directional spacing certificates preserve the full predicate. */

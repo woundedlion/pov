@@ -19,6 +19,10 @@ HS_O3_BEGIN
 /** @brief One moving edge's endpoint paths and frame-end world bases. */
 struct EdgeWorldsheet {
   static constexpr float HULL_PAD = 1e-4f; ///< Swept hull rounding margin.
+  /// Tolerated excess of the blended arc length over the arc, columns.
+  static constexpr float BLEND_OVERSHOOT = 0.25f;
+  /** @brief Edge length, screen steps, that takes the local lattice walk. */
+  static constexpr float LOCAL_PIECES = 1e6f;
 
   math::Vector curves[2][3];  /**< Each endpoint's drawn path as
                                 c0 + c1 t + c2 t^2: its source path, or its
@@ -34,6 +38,8 @@ struct EdgeWorldsheet {
                              chord between its frame-end world positions. */
   Spacetime::LongitudeTrack tracks[2]; /**< Longitude models of both ends. */
   bool known = false; /**< plan() bounded both tracks and the arc's side. */
+  bool overshoots = false; /**< Blending the frame-end arc lengths can overrun
+                              the edge. */
 
   /** @brief Normalizes a near-unit vector.
    * @param value Nonzero vector.
@@ -107,6 +113,15 @@ struct EdgeWorldsheet {
     const auto span = make_geodesic_edge_span(a, b, total);
     return {a, span.have_axis ? math::cross(span.axis, a) : math::Vector{},
             span.total};
+  }
+
+  /** @brief Arc length between the directions of two vectors.
+   * @param a,b Nonzero vectors of any length.
+   * @return The short arc between them, radians.
+   */
+  HS_HOT_FLASH_MEMBER static float direction_arc(const math::Vector &a,
+                                                 const math::Vector &b) {
+    return arc(normalize(a), normalize(b)).total_dist;
   }
 
   /** @brief Lattice intervals the walk spaces along an edge.
@@ -314,6 +329,64 @@ public:
     return basis.total_dist * SCREEN_STEP_PX > SUPPORT * count * step;
   }
 
+  /** @brief Whether blending the frame-end arc lengths can overrun the edge.
+   * @tparam W Display width.
+   * @return True when the blend can exceed the arc at some column's time by
+   * more than BLEND_OVERSHOOT columns.
+   * @details The endpoints' separation s + (m - b) t + b t^2 changes length
+   * from l0 to l1. At any time its length falls short of their blend by at most
+   * (|m|^2 - (l1 - l0)^2 + 2 b.(s or s + m)) / (sqrt(l0) + sqrt(l1))^2, taking
+   * the larger product. The poses preserve length, so the paths are read
+   * before them. */
+  template <int W> HS_HOT_INLINE bool blend_overshoots() const {
+    const math::Vector span = curves[1][0] - curves[0][0];
+    const math::Vector bend = curves[1][2] - curves[0][2];
+    const math::Vector moved = curves[1][1] - curves[0][1] + bend;
+    const float dip =
+        math::dot(moved, moved) +
+        2.0f * (math::dot(span, bend) + fmaxf(0.0f, math::dot(moved, bend)));
+    const float l0 = bases[0].total_dist, l1 = bases[1].total_dist;
+    const float longest = fmaxf(l0, l1), change = l1 - l0;
+    // Arc length grows faster than chord length on a long edge.
+    const float chord_scale = fmaxf(0.0f, 1.0f - 0.25f * longest * longest);
+    // Rounding alone gives a still edge a small dip.
+    constexpr float ROUNDING = 2e-6f;
+    return dip >
+           fmaxf(ROUNDING, chord_scale * chord_scale *
+                               (change * change +
+                                BLEND_OVERSHOOT * math::RADIANS_PER_COLUMN<W> *
+                                    (longest + 3.0f * fminf(l0, l1))));
+  }
+
+  /** @brief Sends the edge to the local lattice walk when its blended length
+   * can overrun it.
+   * @tparam W Display width. */
+  template <int W> HS_HOT_FLASH_MEMBER void mark_overshoot() {
+    overshoots = blend_overshoots<W>();
+    if (overshoots)
+      pieces[1] = LOCAL_PIECES;
+  }
+
+  /** @brief Whether blend_overshoots() is certain to be false.
+   * @tparam W Display width.
+   * @param sagitta Largest distance of a path's middle from its chord's.
+   * @return True when the endpoints' relative displacement is too small for
+   * the blend to overrun the edge.
+   * @details The paths' bends differ by at most 8 sagitta, and the separation
+   * s and its change m satisfy |s| + |m| <= 2 (l0 + l1). */
+  template <int W> HS_HOT_INLINE bool blend_certified(float sagitta) const {
+    // Lower bound on the squared chord scale of edges of at most one radian.
+    constexpr float CHORD_SCALE_SQUARED = 0.5625f;
+    constexpr float ROUNDING_MARGIN = 0.9f;
+    constexpr float SLACK = ROUNDING_MARGIN * CHORD_SCALE_SQUARED *
+                            BLEND_OVERSHOOT * math::RADIANS_PER_COLUMN<W>;
+    const math::Vector moved =
+        curves[1][1] - curves[0][1] + curves[1][2] - curves[0][2];
+    const float reach = bases[0].total_dist + bases[1].total_dist;
+    return reach <= 1.0f &&
+           math::dot(moved, moved) <= reach * (SLACK - 32.0f * sagitta);
+  }
+
   /** @brief Tests the edge's swept hull against a row interval.
    * @tparam W Display width.
    * @param top,bottom Highest and lowest emitted unit-sphere heights.
@@ -404,7 +477,8 @@ public:
       world[1][k] = normalize(end);
     }
     constexpr float CAPTURE_ROUNDING = 3e-5f;
-    deviation = sqrtf(bend) + CAPTURE_ROUNDING;
+    const float sagitta = sqrtf(bend);
+    deviation = sagitta + CAPTURE_ROUNDING;
     if (poses)
       deviation += poses->single_rotation()
                        ? 0.125f * spin *
@@ -420,6 +494,9 @@ public:
       ends[k] = b;
       pieces[k] = measure_pitch ? pieces_of<W, H>(bases[k]) : 0.0f;
     }
+    overshoots = false;
+    if (measure_pitch && !blend_certified<W>(sagitta))
+      mark_overshoot<W>();
     return true;
   }
 

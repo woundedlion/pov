@@ -39,9 +39,10 @@ HS_O3_BEGIN
  * paths at the column's time and rotated by its pose, and walks through unlit
  * gaps when the edge can reenter. Samples sit at arc fractions k/N, where N is the edge's length in
  * screen steps at that time, resolved locally when midpoint spacing exceeds
- * the bilinear footprint. A column plots the lattice points between
- * its two boundary meridians unweighted through the filter chain, so a moving
- * edge samples each column as the frozen edge at that column's time does. The
+ * the bilinear footprint or the blend of the frame-end lengths can overrun
+ * the edge. A column plots the lattice points between its two boundary
+ * meridians unweighted through the filter chain, so a moving edge samples each
+ * column as the frozen edge at that column's time does. The
  * start vertex is lattice point zero; each edge also plots its end vertex
  * unless the batch is chained.
  * Columns strictly inside an edge splat at their own time; the end columns of
@@ -62,6 +63,8 @@ HS_HOT_INLINE void rasterize_column_edges_impl(
   const float full_sine = setup.full_sine;
   const float full_cosine = setup.full_cosine;
 
+  static_assert(EdgeWorldsheet::LOCAL_PIECES > 2 * rasterize_step_budget<W>(),
+                "an overshooting edge must take the local lattice walk");
   math::TrigLUT<W, H>::ensure();
   const float top_y = setup.top_y;
   const float bottom_y = setup.bottom_y;
