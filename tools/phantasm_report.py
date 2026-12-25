@@ -18,7 +18,7 @@ import sys
 import tarfile
 
 from parse_phantasm_profile import capture, PROVENANCE
-from parse_profile import parse_capture
+from parse_profile import marker_group_key, parse_capture
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -135,7 +135,7 @@ def instrumented(path):
         times = [f[1 if wall else 2] for f in window.frame_rows]
         for frame, _, _, owner in window.frame_rows:
             if owner and owner != last_owner:
-                switches.append([frame, owner["name"]])
+                switches.append([frame, marker_group_key(owner)[1]])
             last_owner = owner
         samples.append(dict(start=window.f_start, times=times, wall=wall, rows=rows))
     if samples:

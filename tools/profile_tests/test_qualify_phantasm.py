@@ -137,11 +137,11 @@ class Qualification(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed log"):
             report.load_sweep(self.root)
 
-    def write_hotspot(self, provenance=""):
+    def write_hotspot(self, provenance="", marker="Preset: 2/3"):
         log = self.root / "a_ship.log"
         log.write_text(
             "profile harness: effect=A config=ship segments=4 rpm=480 f_cpu=600000000\n"
-            "f 1 w=90 r=86\nPreset: 2/3\nf 2 w=110 r=104\n"
+            f"f 1 w=90 r=86\n{marker}\nf 2 w=110 r=104\n"
             "=== profile A [288x144] frames 1-2 window=200 us ===\n"
             "frame 200 us (100%) 2 calls 120000 cyc\n"
             "  draw 50 us (25%) 1 calls 30000 cyc DUPLICATE-NAME\n"
@@ -173,6 +173,11 @@ class Qualification(unittest.TestCase):
         self.assertEqual(window["times"], [86, 104])
         self.assertEqual([row[2] for row in window["rows"] if row[1] == "draw"], [30000, 42000])
         self.assertEqual(window["rows"][3][:2], [4, "paint"])
+
+    def test_report_labels_zero_based_presets_like_choreographed_ones(self):
+        log = self.write_hotspot("profile provenance: source_sha=" + "d" * 40 + "\n",
+                                 marker="Profile preset: 1/3")
+        self.assertEqual(report.instrumented(log)["switches"], [[2, "2"]])
 
     def test_preset_holds_consume_timed_arrivals_but_not_cuts(self):
         bank = {"choreography": {"generated_order": ["a", "b", "c", "d", "e"],
