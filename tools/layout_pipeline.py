@@ -1439,7 +1439,11 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
             elif st == "in_progress" and total_eff:
                 detail = f"traced={len(traced_map)}/{total_eff}"
             elif st == "done":
-                detail = f"traced={info.get('traced_count', 0)} skipped_below_floor={len(info.get('skipped_below_floor_workloads', ()))}"
+                detail = (
+                    f"traced={info.get('traced_count', 0)} validated={info.get('validated_count', 0)} "
+                    f"missing={len(info.get('missing_workloads', ()))} "
+                    f"skipped_below_floor={len(info.get('skipped_below_floor_workloads', ()))}"
+                )
         elif stage == "search" and st == "done":
             detail = f"decision={info.get('decision')} shortlist={len(info.get('shortlist_ids', ()))}"
         elif stage == "relink_finalists":
@@ -3249,12 +3253,16 @@ def _run_pipeline_pass(
             skipped_below_floor = _supplied_trace_floors(
                 config, build_audit, model, state_dir, valid_workloads, compact_traces_dir
             )
+        valid_ids = {wl.workload_id for wl in valid_workloads}
+        unvalidated = [wl.workload_id for wl in workloads if wl.workload_id not in valid_ids]
+        if unvalidated:
+            print(f"traces_and_floors: no validated trace for {', '.join(unvalidated)}", file=out)
         st3.update(
             {
                 "status": "done",
-                "traced_count": len(valid_workloads),
+                "traced_count": len(workloads),
                 "validated_count": len(valid_workloads),
-                "missing_workloads": [],
+                "missing_workloads": unvalidated,
                 "skipped_below_floor_workloads": skipped_below_floor,
             }
         )

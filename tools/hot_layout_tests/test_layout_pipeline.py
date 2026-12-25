@@ -956,6 +956,24 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(resumed_out.exit_code, lp.EXIT_OK)
         self.assertEqual(counts["build"], 1)
 
+    def test_partly_validated_traces_name_the_missing_workloads(self) -> None:
+        fork, ash = self.workloads
+        assert ash.trace is not None
+        hooks, _ = self._build_hooks()
+        hooks.workloads_override = [
+            fork, replace(ash, trace=_hypothetical_trace(ash.trace, "w_ash", ash.trace.windows)),
+        ]
+        cfg = self._full_config(self.tmp / "opt" / "partial", seeds=(1,), max_candidates=16, dry_run=True)
+        log = io.StringIO()
+        outcome = lp.run_pipeline(cfg, hooks=hooks, stream=log)
+        checkpoint = json.loads(outcome.checkpoint_path.read_bytes())
+        stage = checkpoint["stages"]["traces_and_floors"]
+        self.assertEqual(stage["status"], "done")
+        self.assertEqual((stage["traced_count"], stage["validated_count"]), (2, 1))
+        self.assertEqual(stage["missing_workloads"], ["w_ash"])
+        self.assertIn("no validated trace for w_ash", log.getvalue())
+        self.assertIn("traced=2 validated=1 missing=1", lp.format_status_table(checkpoint, cfg.state_dir))
+
     def _full_config(self, state_dir: Path | None, **overrides: Any) -> lp.PipelineConfig:
         settings: dict[str, Any] = {
             "repo_root": TOOLS.parent,
