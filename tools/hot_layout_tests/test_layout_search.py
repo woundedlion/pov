@@ -222,6 +222,19 @@ class SearchPhaseTests(unittest.TestCase):
         self.assertEqual(moved.layout.moved_unknown_workloads, ("unseen",))
         self.assertTrue(moved.layout.workload_evaluations["unseen"].affected)
 
+    def test_measured_incumbent_that_moves_an_untraced_section_is_not_held(self):
+        result = ls.run_seeded_local_search(
+            self.ref, [*self.workloads, ls.SearchWorkload("unseen", "Unseen")], model=self.MODEL,
+            objective="headroom_value", min_gain_us=1e6,
+            incumbent_recipe=ls.build_recipe_from_intervals(self.ref, self.retire()),
+        )
+        self.assertEqual([c.candidate_id for c in result.evaluated_candidates], ["incumbent"])
+        self.assertEqual(result.evaluated_candidates[0].layout.moved_unknown_workloads, ())
+        self.assertEqual([row.candidate_id for row in result.ranking.ranked], ["incumbent", "reference"])
+        self.assertEqual((result.status, result.decision), ("no_gain", "retain_incumbent"))
+        self.assertEqual(result.held_candidates, ())
+        self.assertEqual(result.ranking.scheduled_measurements, ())
+
     def test_proposals_adopt_the_incumbents_stub_grouping(self):
         recipe = ls.build_recipe_from_intervals(self.ref, self.swap())
         self.assertNotIn("stub_group_bytes", self.scorer().resolve(dict(recipe)).recipe)

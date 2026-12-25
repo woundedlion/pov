@@ -3212,10 +3212,10 @@ class _CandidateScorer:
     def _unknown_evaluations(
         self, candidate_id: str, resolved: ResolvedRecipe,
     ) -> dict[str, lm.WorkloadEvaluation]:
-        """Mark the unmodeled workloads whose sections or flash lines the plan disturbs."""
+        """Mark the unmodeled workloads whose sections or flash lines a trial plan disturbs."""
         dependencies = self.corpus.dependencies
         changed = resolved.changed_selectors
-        is_ref = candidate_id == "reference"
+        is_trial = candidate_id not in ("reference", "incumbent")
         changed_lines = _flash_lines(self.ref_state.reference_placement, changed)
         changed_lines |= _flash_lines(resolved.placement, changed)
         evaluations = {}
@@ -3224,8 +3224,8 @@ class _CandidateScorer:
                 s for s, users in dependencies.section_workloads.items()
                 if wl.workload_id in users or wl.effect in users
             }
-            affected = not is_ref and bool(changed & dependencies.unowned_selectors or changed & used)
-            shared = not is_ref and bool(_flash_lines(resolved.placement, used - changed) & changed_lines)
+            affected = is_trial and bool(changed & dependencies.unowned_selectors or changed & used)
+            shared = is_trial and bool(_flash_lines(resolved.placement, used - changed) & changed_lines)
             source = wl.trace or self.corpus.compact_traces.get(wl.workload_id)
             evaluations[wl.workload_id] = lm.WorkloadEvaluation(
                 evidence_level="missing", validated=False, affected=affected, touches_shared_line=shared,
