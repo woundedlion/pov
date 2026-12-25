@@ -1598,7 +1598,11 @@ def validate_ordered_trace_against_device(
     recorded_render_hashes: Mapping[int, str] | str | None = None,
     strict: bool = False,
 ) -> TraceValidationResult:
-    """Validate ordered trace windows against real device control-flow and render outputs."""
+    """Validate ordered trace windows against real device control-flow and render outputs.
+
+    With `strict`, raises TraceValidationError unless the device observation checks and
+    matches every window.
+    """
     unicorn = isinstance(capture_or_trace, UnicornTraceCapture)
     if isinstance(capture_or_trace, (EmulatedWorkloadCapture, UnicornTraceCapture)):
         trace = capture_or_trace.trace
@@ -1656,6 +1660,8 @@ def validate_ordered_trace_against_device(
 
     # Non-shipping traces offered as ordered are already downgraded to sampled by TraceRecord.
     if trace.evidence_level != "ordered" or trace.trace_source not in lr.SHIPPING_ORDERED_SOURCES:
+        if strict:
+            raise TraceValidationError("non_shipping_trace_downgraded_to_sampled")
         downgraded = replace(
             trace,
             device_validated=False,
@@ -1671,6 +1677,8 @@ def validate_ordered_trace_against_device(
         )
 
     if device_observation is None:
+        if strict:
+            raise TraceValidationError("missing_device_observation")
         base_unknowns = tuple(dict.fromkeys((*trace.unknowns, "hypothetical_stream")))
         hypo = replace(
             trace,
@@ -1707,6 +1715,8 @@ def validate_ordered_trace_against_device(
 
     # Simulator agreement with its own input never counts as device validation.
     if obs.source.strip().lower() in NON_DEVICE_OBSERVATION_SOURCES:
+        if strict:
+            raise TraceValidationError("simulator_self_check_rejected")
         base_unknowns = tuple(
             dict.fromkeys((*trace.unknowns, "hypothetical_stream", "simulator_self_check_only"))
         )

@@ -404,6 +404,23 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 with self.assertRaisesRegex(at.TraceValidationError, "frame 3: no device check"):
                     at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
 
+    def test_strict_validation_rejects_traces_without_device_evidence(self) -> None:
+        shipping = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
+        sampled = replace(shipping, evidence_level="sampled")
+        device = {"render_hash": "a" * 64}
+        for trace, obs, status, reason in (
+            (sampled, device, "downgraded_to_sampled", "non_shipping_trace_downgraded_to_sampled"),
+            (shipping, None, "hypothetical", "missing_device_observation"),
+            (shipping, {"source": "simulator", **device}, "hypothetical", "simulator_self_check_rejected"),
+        ):
+            with self.subTest(reason=reason):
+                kwargs = {"recorded_render_hashes": "a" * 64}
+                result = at.validate_ordered_trace_against_device(trace, obs, **kwargs)
+                self.assertEqual((result.status, result.reasons), (status, (reason,)))
+                self.assertFalse(result.trace.device_validated)
+                with self.assertRaisesRegex(at.TraceValidationError, reason):
+                    at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
+
     def test_divergent_trace_records_which_check_failed(self) -> None:
         trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         trace = replace(trace, windows=(*trace.windows, replace(trace.windows[0], frame=3)))
