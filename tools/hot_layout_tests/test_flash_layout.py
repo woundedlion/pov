@@ -409,6 +409,18 @@ class FlashLayoutCliTests(unittest.TestCase):
                     ]), status)
                     self.assertEqual(recipe.is_file(), selected is not None)
 
+    def test_reference_rejects_a_link_with_an_empty_column_range(self) -> None:
+        spec = {"elf": "firmware.elf", "map": "firmware.map", "root": ".", "effects": ["ForkFest"]}
+        symbols = dict.fromkeys(hl.COLUMN_RANGE_SYMBOLS, hl.FLASH_START)
+        with (
+            patch.object(hl, "load_program", return_value=(None, symbols)),
+            patch.object(hl, "flash_keys", return_value=()),
+            patch.object(hl, "load_alignments", return_value={}),
+            patch.object(ls, "build_reference_state", return_value=None),
+            self.assertRaisesRegex(hl.LayoutError, "empty column range"),
+        ):
+            fl_cli.load_reference(spec, None, None)
+
     def test_write_failure_preserves_existing_ledger(self) -> None:
         ledger = self.root / "ledger.json"
         original = b'{"log_sha256s": ["a"]}'

@@ -768,6 +768,20 @@ def _search_private(
     return _write_isolated_trials(args, spec, ref_state, incumbent, trials, diagnostics)
 
 
+def load_reference(
+    spec: Mapping[str, Any], tools: hl.Toolchain, incumbent: lm.Placement | None,
+) -> ls.ReferenceState:
+    """Build the reference state from the probe link and sources named in `spec`."""
+    program, symbols = hl.load_program(tools, str(spec["elf"]), str(spec["map"]))
+    column = hl.column_range(symbols)
+    if column and column[0] == column[1]:
+        raise hl.LayoutError("empty column range, expected probe.elf and probe.map")
+    alignments = hl.load_alignments(tools, hl.flash_keys(program), str(spec["root"]))
+    return ls.build_reference_state(
+        program, symbols, list(spec["effects"]), alignments, incumbent_placement=incumbent
+    )
+
+
 def _cmd_search(args: argparse.Namespace) -> int:
     if not args.isolate_effect and (args.feedback_private or args.hill_steps is not None
                                     or args.exploration is not None):
@@ -809,15 +823,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
         )
     else:
         tools = hl.Toolchain.beside(str(spec.get("compiler", "arm-none-eabi-gcc")))
-        program, symbols = hl.load_program(tools, str(spec["elf"]), str(spec["map"]))
-        column = hl.column_range(symbols)
-        if column and column[0] == column[1]:
-            raise hl.LayoutError("empty column range, expected probe.elf and probe.map")
-        effects = list(spec["effects"])
-        alignments = hl.load_alignments(tools, hl.flash_keys(program), str(spec["root"]))
-        ref_state = ls.build_reference_state(
-            program, symbols, effects, alignments, incumbent_placement=incumbent
-        )
+        ref_state = load_reference(spec, tools, incumbent)
 
     workloads = parse_search_workloads(spec.get("workloads", ()))
     model = lr.ModelRecord.from_dict(spec.get("model", {}))

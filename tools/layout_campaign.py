@@ -20,7 +20,6 @@ import layout_neighborhood as neighborhood
 import layout_peaks as peaks
 import layout_rank as rank
 import layout_replay as replay
-import layout_search as search
 
 
 def trace_queue(captures, metas, within_us=0):
@@ -147,13 +146,6 @@ def measurements(captures, controls, metas, users, cache):
                       stationary_max_us=max(stationary, default=None))
 
 
-def load_reference(spec, tools, incumbent):
-    program, symbols = hl.load_program(tools, str(spec["elf"]), str(spec["map"]))
-    alignments = hl.load_alignments(tools, hl.flash_keys(program), str(spec["root"]))
-    return search.build_reference_state(program, symbols, spec["effects"], alignments,
-                                        incumbent_placement=incumbent)
-
-
 def refine(spec, captures, directory, control_dirs=()):
     """Start from a measured whole layout only if it beat the previous control."""
     base = spec["manifest"]
@@ -266,7 +258,7 @@ def run(args):
         batch = learning.evaluate_batch(rows, args.audit_hex)
         flash.write_json(out / "audits.json", dict(baseline_hex=baseline, audits=audits, held_out=batch))
     if args.limit or args.combine:
-        ref = load_reference(spec, tools, incumbent)
+        ref = flash.load_reference(spec, tools, incumbent)
     if args.combine:
         recipe, comparison = layout_portfolio.compose_measured(
             args.combine, ref, spec, captures, controls, users, metas, cache, best_per_effect=args.best_per_effect)
