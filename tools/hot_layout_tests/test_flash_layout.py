@@ -235,6 +235,27 @@ class FlashLayoutCliTests(unittest.TestCase):
                 ranking = self.replay({**spec, **options})["ranking"]
                 self.assertEqual(ranking["inadmissible_candidates"], rejected)
 
+    def test_replay_applies_the_requested_and_calibrated_margins(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=59_900)
+        spec = {
+            "reference": {"a": [0x60010000, 32]},
+            "workloads": [{"workload_id": trace.workload_id, "trace": trace.to_dict()}],
+            "model": {
+                "sequential_refill_cost_us": [1, 1], "nonsequential_refill_cost_us": [1, 1],
+                "refill_cost_measured": True,
+            },
+        }
+        for calibrated, requested, admissible in (
+            (False, None, True), (False, 101, False), (True, None, False), (True, 1, False),
+        ):
+            with (
+                self.subTest(calibrated=calibrated, requested=requested),
+                patch.object(lr.ModelRecord, "calibrated", calibrated),
+                patch.object(ls.layout_calibration, "proposed_margin_us", return_value=101.0),
+            ):
+                row = self.replay({**spec, "minimum_margin_us": requested})["ranking"]["ranked"][0]
+                self.assertEqual(row["admissible"], admissible)
+
     def test_replay_rejects_unsupported_trace_and_warmup_inputs(self) -> None:
         replay_in = self.root / "replay.json"
         replay_out = self.root / "report.json"

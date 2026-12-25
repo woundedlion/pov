@@ -594,6 +594,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         candidate_layouts,
         quarantined_workloads=quarantined,
         objective=spec.get("objective", "headroom_value"),
+        minimum_margin_us=ls.effective_margin(model, spec.get("minimum_margin_us")),
     )
     write_json(
         args.output,
