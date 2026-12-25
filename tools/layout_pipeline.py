@@ -3169,6 +3169,7 @@ def _run_pipeline_pass(
                 ),
                 "min_gain_us": config.min_gain_us,
                 "native_backend": layout_native.build_digest(),
+                "code": lc.code_digest((*TRACE_CODE, *FLOOR_CODE)),
             }
         ),
     )

@@ -1860,15 +1860,20 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertTrue((state_dir / "floors.json").is_file())
         self.assertTrue((state_dir / "traces_index.json").is_file())
 
-    def test_changed_native_backend_recomputes_cached_floors_without_retracing(self) -> None:
+    def test_changed_floor_inputs_recompute_cached_floors_without_retracing(self) -> None:
         hooks, _ = self._build_hooks(supply_workloads=False)
         by_effect = {wl.effect: wl.trace for wl in self.workloads}
         hooks.trace_effect_fn = mock.Mock(side_effect=lambda effect, *_: by_effect[effect])
         cfg = self._full_config(self.tmp / "opt" / "backend", seeds=(1,), max_candidates=16, dry_run=True)
-        for digest, recomputed in (("old", 2), ("old", 0), ("new", 2)):
+        changed_code = (*lp.FLOOR_CODE, "layout_cache.py")
+        for digest, floor_code, recomputed in (
+            ("old", lp.FLOOR_CODE, 2), ("old", lp.FLOOR_CODE, 0),
+            ("new", lp.FLOOR_CODE, 2), ("new", changed_code, 2),
+        ):
             with (
-                self.subTest(digest=digest, recomputed=recomputed),
+                self.subTest(digest=digest, floor_code=floor_code),
                 mock.patch.object(lp.layout_native, "build_digest", return_value=digest),
+                mock.patch.object(lp, "FLOOR_CODE", floor_code),
                 mock.patch.object(lm, "trace_floor", wraps=lm.trace_floor) as floor,
             ):
                 outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
