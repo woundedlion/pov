@@ -351,6 +351,25 @@ inline void case_plot_canvas_dim_mismatch() {
   rasterize_points(points, {}, opaque(H + 1));
 }
 
+/** @brief Rasterization rejects a direct sink not prepared for its canvas. */
+inline void case_plot_raster_sink_unprepared() {
+  ArenaVector<Fragment> points;
+  points.bind(scratch_arena_a, 2);
+  Fragment f;
+  f.pos = math::Vector(1, 0, 0);
+  points.push_back(f);
+  f.pos = math::Vector(0, 1, 0);
+  points.push_back(f);
+  DeathEffect fx(32, 16);
+  Canvas canvas(fx);
+  const auto shader = [](const math::Vector &, Fragment &) {};
+  Filter::Screen::DirectAntiAliasSink<32, 16> prepared, unprepared;
+  prepared.prepare(canvas);
+  Plot::rasterize<32, 16>(prepared, canvas, points, shader);
+  death_admitted();
+  Plot::rasterize<32, 16>(unprepared, canvas, points, shader);
+}
+
 /** @brief Default raster sampling rejects a balanced-sampling request. */
 inline void case_raster_default_policy_balanced_sampling() {
   ArenaVector<Fragment> points;
@@ -959,6 +978,15 @@ inline void case_face_palette_shader_blend_without_palette() {
   static BakedPalette to;
   FacePaletteShader shader;
   shader.set_blend(opaque<const BakedPalette *>(nullptr), &to, 0.5f, 0.25f);
+}
+
+/** @brief A face palette shader rejects a null palette. */
+inline void case_face_palette_shader_null_palette() {
+  static BakedPalette palette;
+  FacePaletteShader shader;
+  shader.set_palette(&palette);
+  death_admitted();
+  shader.set_palette(opaque<const BakedPalette *>(nullptr));
 }
 
 /**

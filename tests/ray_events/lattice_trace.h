@@ -437,10 +437,7 @@ inline void test_octet_4d_canonical_trace() {
     HS_EXPECT_TRUE(prepared.valid);
     const auto &camera = prepared.camera;
     for (int ray = 0; ray < 400; ++ray) {
-      const math::Vector view = math::Vector{rand_uniform(rng, -1.0f, 1.0f),
-                                             rand_uniform(rng, -1.0f, 1.0f),
-                                             rand_uniform(rng, -1.0f, 1.0f)}
-                                    .normalized();
+      const math::Vector view = rand_cube_vector(rng).normalized();
       const SDF::OctetEvents4 events(
           prepared.octet4, prepared.octet4_projection, view,
           camera.radial_start, camera.interval.near, prepared.footprint);
@@ -574,10 +571,7 @@ inline void test_octet_trace_budgets_match_events() {
       budgets[1].max_candidates = 6;
       budgets[2].max_layers = 2;
       for (int ray = 0; ray < 100; ++ray) {
-        const math::Vector view = math::Vector{rand_uniform(rng, -1.0f, 1.0f),
-                                               rand_uniform(rng, -1.0f, 1.0f),
-                                               rand_uniform(rng, -1.0f, 1.0f)}
-                                      .normalized();
+        const math::Vector view = rand_cube_vector(rng).normalized();
         const auto compare = [&](const auto &events) {
           for (int budget = 0; budget < 3; ++budget) {
             prepared.limits = budgets[budget];

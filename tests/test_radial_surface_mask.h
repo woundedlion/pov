@@ -33,6 +33,13 @@ inline constexpr std::array FAR_AREA_KNOTS{
 /** @brief Knot radius profile: monotone expansion or folded radius. */
 enum class MaskProfile { EXPANDING, FOLDED };
 
+/** @brief Knot radius of the expanding profile.
+ * @param q Knot parameter in [0, 1].
+ * @return Radius in radians, from 0 to pi / 2. */
+inline float expanding_radius(float q) {
+  return math::PI_F * .5f * (1.44f * q - .44f * q * q);
+}
+
 /** @brief Checks padded segment coverage independently of mask rectangles. */
 template <int RADIAL, int ANGULAR, int INTERVALS = 24,
           MaskProfile PROFILE = MaskProfile::EXPANDING>
@@ -52,7 +59,7 @@ inline void check_radial_surface_mask(float pad) {
     for (int i = 0; i <= INTERVALS; ++i) {
       const float q = float(i) / INTERVALS;
       const float r = PROFILE == MaskProfile::EXPANDING
-                          ? math::PI_F * .5f * (1.44f * q - .44f * q * q)
+                          ? expanding_radius(q)
                           : .7f + .25f * sinf(math::TWO_PI_F * q);
       const float p =
           (PROFILE == MaskProfile::EXPANDING ? 1 : 3) *
@@ -134,7 +141,7 @@ inline void test_radial_surface_mask_motion() {
       std::array<Surface::Knot, 25> reference, moved;
       for (int i = 0; i <= 24; ++i) {
         const float q = float(i) / 24;
-        const float r = RADIUS * (1.44f * q - .44f * q * q);
+        const float r = expanding_radius(q);
         const float p = sinf(math::PI_F * q + phase * math::PI_F / 4);
         reference[i] = radial_surface_tests::polar_knot<Surface::Knot>(r, p);
       }
@@ -148,7 +155,7 @@ inline void test_radial_surface_mask_motion() {
         const float t = time / 4.0f;
         for (int i = 0; i <= 24; ++i) {
           const float q = float(i) / 24;
-          float r = RADIUS * (1.44f * q - .44f * q * q);
+          float r = expanding_radius(q);
           float p;
           if (fixed)
             p = sinf(math::PI_F * q + phase * math::PI_F / 4 + DRIFT * t);

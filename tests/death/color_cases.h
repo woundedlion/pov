@@ -242,6 +242,141 @@ inline void case_palette_cycler_restore_invalid_sub_frame() {
       from, from);
 }
 
+/** @brief Admits a two-entry roster, then retries with one invalid setting.
+ * @param mutate Callable that invalidates the admitted roster settings. */
+template <typename Mutate> inline void reject_palette_roster(Mutate mutate) {
+  alignas(std::max_align_t) static uint8_t
+      storage[2 * PaletteCycler::required_arena_bytes()];
+  Arena arena(storage, sizeof(storage));
+  const GenerativePalette palette;
+  std::array<PaletteCycler::Entry, PaletteCycler::MAX_ENTRIES + 1> entries;
+  entries.fill(palette);
+  PaletteCycler::RosterSpec spec{.entries = std::span(entries).first(2),
+                                 .dwell_frames = 0,
+                                 .fade_frames = 4};
+  PaletteCycler cycler;
+  cycler.init(arena, spec);
+  death_admitted();
+  mutate(spec, entries);
+  cycler.init(arena, spec);
+}
+
+/** @brief A palette roster cannot exceed its entry capacity. */
+inline void case_palette_cycler_entry_count() {
+  reject_palette_roster([](auto &spec, auto &entries) {
+    spec.entries = std::span(entries).first(opaque(entries.size()));
+  });
+}
+
+/** @brief Each palette roster entry must reference a palette. */
+inline void case_palette_cycler_empty_entry() {
+  reject_palette_roster([](auto &, auto &entries) { entries[opaque(1)] = {}; });
+}
+
+/** @brief A palette cycle rejects a negative dwell. */
+inline void case_palette_cycler_negative_dwell() {
+  reject_palette_roster(
+      [](auto &spec, auto &) { spec.dwell_frames = opaque(-1); });
+}
+
+/** @brief A palette cycle rejects an empty fade. */
+inline void case_palette_cycler_zero_fade() {
+  reject_palette_roster(
+      [](auto &spec, auto &) { spec.fade_frames = opaque(0); });
+}
+
+/** @brief A generated cycle requires a provider. */
+inline void case_palette_cycler_null_provider() {
+  PaletteCycler cycler;
+  init_admitted_generated_cycler(cycler);
+  death_admitted();
+  alignas(std::max_align_t) static uint8_t
+      storage[PaletteCycler::generated_arena_bytes()];
+  Arena arena(storage, sizeof(storage));
+  cycler.init_generated(arena,
+                        {.next = opaque<PaletteCycler::NextPaletteFn>(nullptr),
+                         .dwell_frames = 0,
+                         .fade_frames = 4});
+}
+
+/** @brief Runs a generated cycle whose palette policy changes at one sequence.
+ * @param cycler Cycler under test.
+ * @param arena Backing allocator.
+ * @param mismatch Sequence number of the incompatible palette. */
+inline void init_mismatched_generated_cycler(PaletteCycler &cycler,
+                                             Arena &arena, uint32_t &mismatch) {
+  cycler.init_generated(
+      arena, {.next =
+                  [](void *context, uint32_t sequence, GenerativePalette &out) {
+                    PaletteRecipe recipe;
+                    if (sequence == *static_cast<uint32_t *>(context))
+                      recipe.domain = PaletteDomain::MIRROR;
+                    out = GenerativePalette(recipe);
+                  },
+              .context = &mismatch,
+              .dwell_frames = 0,
+              .fade_frames = 4});
+}
+
+/** @brief A generated cycle rejects incompatible initial palettes. */
+inline void case_palette_cycler_incompatible_initial() {
+  PaletteCycler cycler;
+  init_admitted_generated_cycler(cycler);
+  death_admitted();
+  alignas(std::max_align_t) static uint8_t
+      storage[PaletteCycler::generated_arena_bytes()];
+  Arena arena(storage, sizeof(storage));
+  uint32_t mismatch = opaque(1u);
+  init_mismatched_generated_cycler(cycler, arena, mismatch);
+}
+
+/** @brief A generated cycle rejects an incompatible successor palette. */
+inline void case_palette_cycler_incompatible_retarget() {
+  alignas(std::max_align_t) static uint8_t
+      storage[PaletteCycler::generated_arena_bytes()];
+  Arena arena(storage, sizeof(storage));
+  PaletteCycler cycler;
+  uint32_t mismatch = opaque(3u);
+  init_mismatched_generated_cycler(cycler, arena, mismatch);
+  cycler.step(5.0f);
+  if (cycler.generated_clock().next_sequence != 3u)
+    death_fixture_failed("compatible retarget did not run");
+  death_admitted();
+  cycler.step(5.0f);
+}
+
+/** @brief A chroma change requires a generated cycle. */
+inline void case_palette_cycler_chroma_without_generated_init() {
+  PaletteCycler generated;
+  init_admitted_generated_cycler(generated);
+  generated.defer_generated_chroma(0.5f);
+  death_admitted();
+  PaletteCycler cycler;
+  opaque(&cycler)->defer_generated_chroma(0.5f);
+}
+
+/** @brief A generative palette rejects an invalid recipe. */
+inline void case_generative_palette_rejected_recipe() {
+  PaletteRecipe recipe;
+  (void)GenerativePalette(recipe);
+  death_admitted();
+  recipe.chroma.headroom = opaque(std::numeric_limits<float>::quiet_NaN());
+  (void)GenerativePalette(recipe);
+}
+
+/** @brief A snapshot morph rejects different key counts. */
+inline void case_generative_palette_morph_key_count() {
+  PaletteRecipe recipe;
+  recipe.hue.harmony = PaletteHarmony::TRIADIC;
+  const GenerativePalette three(recipe);
+  recipe.hue.harmony = PaletteHarmony::TETRADIC;
+  const GenerativePalette four(recipe);
+  GenerativePalette palette(three);
+  palette.morph_snapshots(three.snapshot(), three.snapshot(), opaque(0.5f));
+  death_admitted();
+  palette.morph_snapshots(three.snapshot(), four.snapshot(), opaque(0.5f));
+}
+
 /**
  * @brief Death case: GeneratedPaletteBank::palette rejects a mode outside the
  *        harmony enum.

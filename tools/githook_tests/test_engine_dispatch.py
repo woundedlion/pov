@@ -4,14 +4,21 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from git_test_env import require_tool
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class EngineDispatchTests(unittest.TestCase):
+    def setUp(self):
+        self.bash = require_tool(self, "bash")
+
     def run_notification(self, token="", sha="a" * 40, run_id="1234", status=0):
         source = (ROOT / ".github/workflows/notify-daydream.yml").read_text(encoding="utf-8")
         body = textwrap.dedent(source.split("        run: |\n", 1)[1])
@@ -28,7 +35,7 @@ class EngineDispatchTests(unittest.TestCase):
             env = dict(os.environ, GH_TOKEN=token, ENGINE_SHA=sha,
                        ENGINE_RUN_ID=run_id, RUNNER_TEMP=str(root))
             result = subprocess.run(
-                ["bash", "-c", 'export PATH="$PWD/bin:$PATH"; bash -e notify.sh'],
+                [self.bash, "-c", 'export PATH="$PWD/bin:$PATH"; bash -e notify.sh'],
                 cwd=root, env=env, capture_output=True, text=True, timeout=15)
             args = (root / "args.txt").read_text().splitlines() if (root / "args.txt").exists() else []
             payload = root / "supplied-payload.json"

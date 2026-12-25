@@ -33,15 +33,12 @@ struct SampleMirrorBinding {
   using Instrumentation = PB::NoInstrumentation;
 };
 
-struct ClockedSampleMirror {
+struct TwinWaveSampleMirror {
   using Binding = SampleMirrorBinding;
   using FrameState = SampleMirrorFrame;
   static Pattern::PreparedSource prepare(const FrameState &frame) {
     return Pattern::prepare_phases(frame.primary, frame.secondary, frame.angle);
   }
-};
-
-struct TwinWaveSampleMirror : ClockedSampleMirror {
   static const In::Op::TwinWaveSampleParams &
   params(const SampleMirrorFrame &frame) {
     return frame.twin_wave;

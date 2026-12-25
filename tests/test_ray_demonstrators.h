@@ -671,10 +671,7 @@ inline void compare_shell_march(const ShellMarchCase (&cases)[Count],
       const Raycast::TraceLimits limits;
       SDF::ShellLayerStorage layers;
       for (int ray = 0; ray < 200; ++ray) {
-        const float x = rand_uniform(random, -1.0f, 1.0f);
-        const float y = rand_uniform(random, -1.0f, 1.0f);
-        const float z = rand_uniform(random, -1.0f, 1.0f);
-        const math::Vector direction = math::Vector{x, y, z}.normalized();
+        const math::Vector direction = rand_cube_vector(random).normalized();
         const auto cells = SDF::detail::reference::shade_periodic_shells(
             prepared, camera, direction, limits, appearance);
         const auto march =
@@ -1093,10 +1090,7 @@ inline void test_wide_shell_march_matches_neighborhood() {
         limits.max_steps = 256;
         SDF::ShellLayerStorage layers;
         for (int ray = 0; ray < 40; ++ray) {
-          const float x = rand_uniform(random, -1.0f, 1.0f);
-          const float y = rand_uniform(random, -1.0f, 1.0f);
-          const float z = rand_uniform(random, -1.0f, 1.0f);
-          const math::Vector direction = math::Vector{x, y, z}.normalized();
+          const math::Vector direction = rand_cube_vector(random).normalized();
           const auto found = shell_neighborhood(
               camera, direction, settings.cell, settings.radius, footprint);
           const auto traced =

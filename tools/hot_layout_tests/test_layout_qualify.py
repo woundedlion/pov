@@ -604,6 +604,7 @@ class ThreeControlAndBaselineLedgerTests(unittest.TestCase):
             ("setup", make_run([slot(setup_us=0)], hex_char="2")),
             ("slot overruns", make_run([slot(dma_overruns=1)], hex_char="2")),
             ("incomplete run", make_run([slot()], hex_char="2", complete=False)),
+            ("incomplete slot", make_run([slot(complete=False)], hex_char="2")),
         ):
             with self.subTest(limit=name):
                 report = lq.evaluate_candidate_against_controls(policy, [run], controls)

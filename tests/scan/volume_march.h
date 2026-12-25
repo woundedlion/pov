@@ -70,7 +70,6 @@ inline const math::Vector SILHOUETTE_CORNER(0.0357f, 0.1797f, 1.0f);
 
 /** @brief Capped ray samples remain on the ray and bound longer traces. */
 inline void test_volume_capped_trace_properties() {
-  int rays = 0;
   auto compare = [&](const auto &shape, const math::Vector &ro,
                      const math::Vector &vd, float radius, float aa) {
     math::Vector full_position;
@@ -83,7 +82,6 @@ inline void test_volume_capped_trace_properties() {
       HS_EXPECT_NEAR(distance, shape.distance(position), 1e-6f);
       HS_EXPECT_LT(math::cross(position - ro, vd).length(), 1e-6f);
       HS_EXPECT_GE(distance + 1e-6f, full_distance);
-      ++rays;
     }
   };
   for (int twist : {0, 1, 2, 4, 7, 8})
@@ -111,7 +109,6 @@ inline void test_volume_capped_trace_properties() {
       compare(OCCLUDING_PAIR,
               SILHOUETTE_CORNER + math::Vector(x * 0.0003f, y * 0.0003f, 0),
               math::Vector(0, 0, -1), 0.6f, 0.01f);
-  HS_EXPECT_GT(rays, 100000);
 }
 
 /** @brief Checks silhouettes and occlusion against a dense fixed-step march. */

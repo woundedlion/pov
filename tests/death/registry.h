@@ -620,6 +620,66 @@ inline const Case *all_cases(int &n) {
                "clock.sub_frame < 1.0f) "
                "PaletteCycler sub_frame must be finite and in [0, 1)",
                false, ADMITTED_MARKER},
+              {"palette_cycler_entry_count",
+               case_palette_cycler_entry_count,
+               "core/color/palette_cycler.h",
+               "(entry_list != nullptr && count >= 1 && count <= MAX_ENTRIES) "
+               "PaletteCycler entry count must be in [1, MAX_ENTRIES]",
+               false, ADMITTED_MARKER},
+              {"palette_cycler_empty_entry",
+               case_palette_cycler_empty_entry,
+               "core/color/palette_cycler.h",
+               "(entry_list[i].source != nullptr || entry_list[i].baked != nullptr) "
+               "PaletteCycler entry references no palette",
+               false, ADMITTED_MARKER},
+              {"palette_cycler_negative_dwell",
+               case_palette_cycler_negative_dwell,
+               "core/color/palette_cycler.h",
+               "(dwell_frames >= 0 && fade_frames >= 1) "
+               "PaletteCycler dwell must be >= 0 and fade >= 1 frames",
+               false, ADMITTED_MARKER},
+              {"palette_cycler_zero_fade",
+               case_palette_cycler_zero_fade,
+               "core/color/palette_cycler.h",
+               "(dwell_frames >= 0 && fade_frames >= 1) "
+               "PaletteCycler dwell must be >= 0 and fade >= 1 frames",
+               false, ADMITTED_MARKER},
+              {"palette_cycler_null_provider",
+               case_palette_cycler_null_provider,
+               "core/color/palette_cycler.h",
+               "(next_fn != nullptr) PaletteCycler generated cycle needs a provider",
+               false, ADMITTED_MARKER},
+              {"palette_cycler_incompatible_initial",
+               case_palette_cycler_incompatible_initial,
+               "core/color/palette_cycler.h",
+               "(from_slot->morph_compatible(*to_slot)) "
+               "PaletteCycler generated palettes must be morph-compatible",
+               false, ADMITTED_MARKER},
+              {"palette_cycler_incompatible_retarget",
+               case_palette_cycler_incompatible_retarget,
+               "core/color/palette_cycler.h",
+               "(from_slot->morph_compatible(*to_slot)) "
+               "PaletteCycler generated palette breaks morph compatibility",
+               false, ADMITTED_MARKER},
+              {"palette_cycler_chroma_without_generated_init",
+               case_palette_cycler_chroma_without_generated_init,
+               "core/color/palette_cycler.h",
+               "(from_slot != nullptr && to_slot != nullptr && morph != nullptr) "
+               "PaletteCycler chroma needs a generated cycle",
+               false, ADMITTED_MARKER},
+              {"generative_palette_rejected_recipe",
+               case_generative_palette_rejected_recipe,
+               "core/color/generative_palette.h",
+               "(compiled) GenerativePalette recipe error ",
+               false, ADMITTED_MARKER},
+              {"generative_palette_morph_key_count",
+               case_generative_palette_morph_key_count,
+               "core/color/generative_palette.h",
+               "(from.key_count >= 2 && from.key_count <= PALETTE_MAX_KEYS && "
+               "to.key_count >= 2 && to.key_count <= PALETTE_MAX_KEYS && "
+               "from.key_count == to.key_count) "
+               "GenerativePalette::morph_snapshots snapshot key count out of range",
+               false, ADMITTED_MARKER},
               {"baked_palette_rebake_unbaked",
                case_baked_palette_rebake_unbaked, "core/color/baked_palette.h",
                "(table.colors != nullptr && table.alpha_q16 != nullptr) BakedPaletteStorage::rebake "
@@ -2030,6 +2090,12 @@ inline const Case *all_cases(int &n) {
                "core/render/plot/raster.h",
                "(canvas.width() == W && canvas.height() == H) canvas size differs from "
                "the plot's W/H"},
+              {"plot_raster_sink_unprepared",
+               case_plot_raster_sink_unprepared,
+               "core/render/plot/raster.h",
+               "(pipeline.prepared_for(canvas)) "
+               "plot raster pipeline not prepared for this canvas",
+               false, ADMITTED_MARKER},
               {"plot_window_multi_segment", case_plot_window_multi_segment,
                "core/render/plot/raster.h",
                "(!window.is_active() || count == 1) a plot window requires a "
@@ -2057,6 +2123,11 @@ inline const Case *all_cases(int &n) {
                "core/render/shading.h",
                "(from != nullptr && to != nullptr) FacePaletteShader crossfade "
                "requires both palettes"},
+              {"face_palette_shader_null_palette",
+               case_face_palette_shader_null_palette,
+               "core/render/shading.h",
+               "(value != nullptr) FacePaletteShader requires a palette",
+               false, ADMITTED_MARKER},
               {"pipeline_ref_erase_not_prepared",
                case_pipeline_ref_erase_not_prepared,
                "core/render/pipeline_ref.h",

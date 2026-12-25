@@ -498,12 +498,7 @@ inline void test_bump_cover_contains_swept_footprint() {
   }
 
   hs::Pcg32 rng(0x82f7a12u);
-  const auto direction = [&]() {
-    const float x = rand_uniform(rng, -1.0f, 1.0f);
-    const float y = rand_uniform(rng, -1.0f, 1.0f);
-    const float z = rand_uniform(rng, -1.0f, 1.0f);
-    return math::Vector(x, y, z).normalized();
-  };
+  const auto direction = [&]() { return rand_cube_vector(rng).normalized(); };
   for (int trial = 0; trial < 300; ++trial) {
     const auto from = direction();
     auto tangent = math::cross(from, direction()).normalized();

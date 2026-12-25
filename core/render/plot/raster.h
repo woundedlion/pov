@@ -796,6 +796,7 @@ static void rasterize(PipelineT &pipeline, Canvas &canvas,
     const float sim_dist = simulate_steps();
     // scale <= 1 normally (the final step overshoots); > 1 after a backstop
     // break. Either way the replay spans exactly total_dist.
+    // no death case: every cached step is positive
     HS_CHECK(sim_dist > 0.0f,
              "rasterize: simulated segment length is not positive");
     replay_steps(total_dist / sim_dist,

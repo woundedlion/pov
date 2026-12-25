@@ -36,8 +36,7 @@ template <int W, int H> inline void test_face_bounds_use_virtual_height() {
   constexpr float PHI_MIN = 1.2f;
   constexpr float PHI_MAX = math::PI_F * 0.5f;
   const auto point = [](float phi, float theta) {
-    return math::Vector(sinf(phi) * cosf(theta), cosf(phi),
-                        sinf(phi) * sinf(theta));
+    return math::Vector::from_spherical(theta, phi);
   };
   const math::Vector vertices[] = {point(PHI_MAX, -0.2f), point(PHI_MIN, 0.0f),
                                    point(PHI_MAX, 0.2f)};
@@ -77,8 +76,7 @@ template <int W, int H>
 inline void test_face_rejects_only_the_virtual_south_rows() {
   const auto point = [](float row, float theta) {
     const float phi = row * math::PI_F / (H + hs::H_OFFSET - 1);
-    return math::Vector(sinf(phi) * cosf(theta), cosf(phi),
-                        sinf(phi) * sinf(theta));
+    return math::Vector::from_spherical(theta, phi);
   };
   const uint16_t INDICES[] = {0, 1, 2};
   for (bool virtual_only : {false, true}) {

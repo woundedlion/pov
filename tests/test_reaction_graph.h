@@ -359,10 +359,7 @@ inline void test_cubemap_lut_offlattice() {
     math::Vector q;
     float len2;
     do {
-      const float x = rand_uniform(rng, -1.0f, 1.0f);
-      const float y = rand_uniform(rng, -1.0f, 1.0f);
-      const float z = rand_uniform(rng, -1.0f, 1.0f);
-      q = math::Vector(x, y, z);
+      q = rand_cube_vector(rng);
       len2 = q.x * q.x + q.y * q.y + q.z * q.z;
     } while (len2 < 0.01f);
     q = q.normalized();

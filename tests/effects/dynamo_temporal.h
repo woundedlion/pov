@@ -26,13 +26,6 @@ struct DynamoTemporalOracle {
     effect.draw_nodes_timed(canvas, age, poses);
   }
 
-  /** @brief Opaque white palette making fresh samples visible. */
-  struct WhitePalette {
-    /** @brief Constant source color.
-     * @return Opaque white. */
-    Color4 get(float) const { return Color4(Pixel(65535, 65535, 65535), 1.0f); }
-  };
-
   /** @brief A moving palette wipe crosses the arm cut at the adjacent-column rate. */
   static void test_wipe_seam() {
     constexpr int W = 288, H = 144, ROW = H / 2;
@@ -46,12 +39,10 @@ struct DynamoTemporalOracle {
       effect.nodes[i].y = ROW;
     }
     effect.color_wipe();
-    struct Solid {
-      Pixel pixel;
-      Color4 get(float) const { return Color4(pixel, 0.5f); }
-    };
-    effect.baked_palettes[0].rebake(Solid{Pixel(65535, 0, 0)});
-    effect.baked_palettes[1].rebake(Solid{Pixel(0, 0, 65535)});
+    effect.baked_palettes[0].rebake(
+        SolidColorPalette(Color4(Pixel(65535, 0, 0), 0.5f)));
+    effect.baked_palettes[1].rebake(
+        SolidColorPalette(Color4(Pixel(0, 0, 65535), 0.5f)));
     const auto red_share = [&](int column) {
       const Pixel p = effect.get_pixel(column, ROW);
       HS_EXPECT_GT(p.r + p.b, 0);
@@ -101,7 +92,8 @@ struct DynamoTemporalOracle {
     reset_globals();
     Dynamo<W, H> effect;
     effect.init();
-    effect.baked_palettes[0].rebake(WhitePalette{});
+    effect.baked_palettes[0].rebake(
+        SolidColorPalette(Color4(Pixel(65535, 65535, 65535), 1.0f)));
     effect.orientation.set(math::Quaternion());
     effect.orientation.push(math::make_rotation(math::Y_AXIS, 0.018f));
     for (size_t i = 0; i < effect.NUM_NODES; ++i) {
@@ -167,7 +159,8 @@ struct DynamoTemporalOracle {
     reset_globals();
     Dynamo<W, H> effect;
     effect.init();
-    effect.baked_palettes[0].rebake(WhitePalette{});
+    effect.baked_palettes[0].rebake(
+        SolidColorPalette(Color4(Pixel(65535, 65535, 65535), 1.0f)));
     if (clipped) {
       const auto clip = device_segment_clip<W, H>(1);
       effect.set_clip(clip.y0, clip.y1, clip.x0, clip.x1);

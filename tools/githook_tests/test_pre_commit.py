@@ -11,7 +11,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from git_test_env import git_run, isolated_env, require_tool
+from git_test_env import (git_run, isolated_env, require_tool, write_formatter_stub,
+                          write_gate_stubs)
 
 REPO = Path(__file__).resolve().parents[2]
 HOOK = REPO / ".githooks" / "pre-commit"
@@ -27,10 +28,9 @@ class PreCommitHook(unittest.TestCase):
         self.env = isolated_env()
         self.git("init", "--quiet")
 
-        tools = self.repo / "tools"
-        tools.mkdir()
         (self.repo / "README.md").write_bytes(b"valid\n")
-        (tools / "docs_check.py").write_text(
+        write_gate_stubs(self.repo)
+        (self.repo / "tools" / "docs_check.py").write_text(
             "import pathlib, subprocess, sys\n"
             "root = pathlib.Path(sys.argv[sys.argv.index('--root') + 1])\n"
             f"tracked = subprocess.run([{git!r}, '-C', str(root), 'ls-files'],\n"
@@ -38,16 +38,6 @@ class PreCommitHook(unittest.TestCase):
             "print('TRACKED', tracked.stdout.split())\n"
             "raise SystemExit('BROKEN' in (root / 'README.md').read_text())\n",
             encoding="utf-8")
-        (self.repo / "tests").mkdir()
-        gates = [(tools, name) for name in ["docs_images.py", "build_pins.py", "license_check.py",
-                                            "include_paths.py", "encoding_check.py"]]
-        for directory, name in gates + [(self.repo / "tests", "check_death_pins.py")]:
-            (directory / name).write_text(
-                "import os, sys\n"
-                "staged = sys.stdin.read().split() if '--staged' in sys.argv else None\n"
-                f"print('GATE {name}', staged)\n"
-                f"raise SystemExit(int(os.environ.get('FAIL_{name.removesuffix('.py').upper()}', '0')))\n",
-                encoding="utf-8")
         requirements = self.repo / "requirements"
         requirements.mkdir()
         shutil.copyfile(REPO / "requirements" / "ruff.txt", requirements / "ruff.txt")
@@ -74,16 +64,6 @@ class PreCommitHook(unittest.TestCase):
 
     def commit_all(self, message: str):
         self.git("commit", "--quiet", "-m", message)
-
-    def formatter(self):
-        formatter = self.repo / "clang-format"
-        formatter.write_text(
-            "#!/bin/sh\n"
-            "grep -q UNFORMATTED && exit 1\n"
-            "exit 0\n",
-            encoding="utf-8")
-        formatter.chmod(0o755)
-        return formatter
 
     def test_staged_gates_get_the_staged_paths_and_failures_propagate(self):
         (self.repo / "README.md").write_bytes(b"valid updated\n")
@@ -212,7 +192,7 @@ class PreCommitHook(unittest.TestCase):
         self.assertNotIn("GATE", done.stdout)
 
     def test_clang_format_reads_the_index(self):
-        formatter = self.formatter()
+        formatter = write_formatter_stub(self.repo / "clang-format")
         source = self.repo / "sample.cpp"
         source.write_bytes(b"int good;\n")
         self.git("add", "sample.cpp")

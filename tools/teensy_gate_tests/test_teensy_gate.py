@@ -987,7 +987,7 @@ class TestDerivedComponentCeiling(unittest.TestCase):
     @staticmethod
     def _budget():
         # Region + component checks only.
-        budget = copy.deepcopy(BUDGETS["phantasm"])
+        budget = copy.deepcopy(HISTORICAL_BUDGETS["phantasm"])
         budget.pop("symbols", None)
         (budget["regions"]["ram1"]["components"]["code"]
          ["max_banks_from_stack_floor"]["min_headroom_bytes"]) = 0
@@ -1245,11 +1245,15 @@ class TestSizeAFallback(unittest.TestCase):
                                          msg=f"{region}.{field}")
 
     def test_real_holosphere_capture_reaches_an_advisory_verdict(self):
-        rc, out = self._run_main(
-            "--size-a",
-            (REAL_DIR / "holosphere_size_a.txt").read_text(encoding="utf-8"),
-            (REAL_DIR / "holosphere_readelf_syms.txt").read_text(encoding="utf-8"),
-            "holosphere")
+        with tempfile.TemporaryDirectory() as d:
+            budgets = Path(d) / "budgets.json"
+            budgets.write_text(json.dumps({"holosphere": HISTORICAL_BUDGETS["holosphere"]}),
+                               encoding="utf-8")
+            rc, out = self._run_main(
+                "--size-a",
+                (REAL_DIR / "holosphere_size_a.txt").read_text(encoding="utf-8"),
+                (REAL_DIR / "holosphere_readelf_syms.txt").read_text(encoding="utf-8"),
+                "holosphere", budgets)
         self.assertEqual(rc, tg.EXIT_UNCALIBRATED_PASS, msg=out)
         self.assertIn("PASS", out)
         self.assertIn("ADVISORY", out)
@@ -1261,7 +1265,8 @@ class TestSizeAFallback(unittest.TestCase):
         return self._run_main("--teensy-size", _read(teensy_size_fixture),
                               _read(syms_fixture), env)
 
-    def _run_main(self, sizes_flag, sizes_text, syms_text, env):
+    def _run_main(self, sizes_flag, sizes_text, syms_text, env,
+                  budgets=TOOLS / "teensy_budgets.json"):
         with tempfile.TemporaryDirectory() as d:
             sizes = Path(d) / "sizes.txt"
             sizes.write_text(sizes_text, encoding="utf-8")
@@ -1272,7 +1277,7 @@ class TestSizeAFallback(unittest.TestCase):
             with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
                 rc = tg.main([
                     "--env", env,
-                    "--budgets", str(TOOLS / "teensy_budgets.json"),
+                    "--budgets", str(budgets),
                     sizes_flag, str(sizes),
                     "--readelf-syms", str(syms),
                 ])

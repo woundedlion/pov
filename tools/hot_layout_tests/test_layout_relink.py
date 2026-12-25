@@ -62,7 +62,8 @@ class FinalistRelinkTests(unittest.TestCase):
         placement["b"] = (0x60008000, 8)
         self.assertIn("Knotwork.columns", layout_relink._relink_manifest_issues(manifest, placement)[0])
 
-    def test_verify_relinked_finalist_updates_veneers_and_recomputes_floor(self) -> None:
+    def schema1_args(self) -> dict:
+        """Arguments of a schema 1 relink verification that passes."""
         recipe = {
             "schema": 1,
             "inputs": {"a": ["1" * 64, 32, 32, ["ForkFest"]], "b": ["2" * 64, 32, 32, ["ForkFest"]]},
@@ -132,7 +133,7 @@ class FinalistRelinkTests(unittest.TestCase):
             "a": (0x60010020, 32),
             "g": (0x60014000, 32),
         }
-        ver = layout_relink.verify_relinked_finalist(
+        return dict(
             candidate_id="cand_01",
             reference_image=ref_img,
             reference_manifest=ref_manifest,
@@ -143,6 +144,49 @@ class FinalistRelinkTests(unittest.TestCase):
             workloads=[ls.SearchWorkload("w_fork", "ForkFest", trace=trace, allowances_us=200.0)],
             model=model,
         )
+
+    def test_relink_rejects_a_finalist_that_breaks_fidelity(self) -> None:
+        args = self.schema1_args()
+        image, manifest = args["finalist_image"], args["finalist_manifest"]
+        self.assertTrue(layout_relink.verify_relinked_finalist(**args).passed)
+        rebuilt = "relinked from identical objects"
+        cases = [
+            (field, {"finalist_image": replace(image, **{field: value})}, rebuilt)
+            for field, value in (
+                ("source_tree", "u" * 40),
+                ("source_commit", "d" * 40),
+                ("toolchain", "gcc-12"),
+                ("flags", ("-O3",)),
+                ("object_digests", {"ForkFest.o": "e" * 64}),
+                ("playlist", ("ForkFest", "AshCloud")),
+            )
+        ]
+        cases += [
+            ("unapplied recipe",
+             {"finalist_image": replace(image, recipe_status="reference layout, requalify")},
+             "did not apply cleanly"),
+            ("another recipe",
+             {"finalist_image": replace(image, recipe={"schema": 1, "inputs": {}, "intervals": []})},
+             "differs from proposed recipe"),
+            ("memory gate", {"memory_gates_passed": False}, "failed memory or size gate"),
+            ("gate drift", {"finalist_manifest": {**manifest, "gates": {"ForkFest": ["a"]}}},
+             "gate memberships drifted"),
+            ("input set", {"finalist_manifest": {**manifest, "inputs": {
+                **manifest["inputs"], "extra": {**manifest["inputs"]["g"], "address": 0x60014020}}}},
+             "input set differs"),
+        ]
+        for label, changes, reason in cases:
+            with self.subTest(label):
+                result = layout_relink.verify_relinked_finalist(**{**args, **changes})
+                self.assertFalse(result.passed)
+                self.assertTrue(any(reason in r for r in result.reasons), result.reasons)
+
+    def test_verify_relinked_finalist_updates_veneers_and_recomputes_floor(self) -> None:
+        args = self.schema1_args()
+        ref_img, ref_manifest = args["reference_image"], args["reference_manifest"]
+        fin_manifest, model = args["finalist_manifest"], args["model"]
+        fin_img, trace = args["finalist_image"], args["workloads"][0].trace
+        ver = layout_relink.verify_relinked_finalist(**args)
         self.assertTrue(ver.passed)
         self.assertIn("w_fork", ver.recomputed_floors)
         self.assertIsNotNone(ver.shortlist_finalist)

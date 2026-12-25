@@ -950,6 +950,135 @@ inline void test_noise_steering_direction() {
   }
 }
 
+/** @brief Noise displaces a span's midpoint toward the side its sampled driver
+ *         points to. */
+inline void test_noise_midpoint_displacement() {
+  struct Case {
+    BranchNoiseType noise;
+    BranchSteeringMode steering;
+  };
+  for (const auto [noise, steering] :
+       {Case{BranchNoiseType::RIDGED, BranchSteeringMode::MODULATED},
+        Case{BranchNoiseType::CURL, BranchSteeringMode::MODULATED},
+        Case{BranchNoiseType::SIMPLEX, BranchSteeringMode::ALIGN}}) {
+    HS_CONTEXT("noise type", static_cast<int>(noise));
+    HS_CONTEXT("steering", static_cast<int>(steering));
+    const bool needs_flow =
+        steering == BranchSteeringMode::ALIGN || noise == BranchNoiseType::CURL;
+    int left = 0, right = 0;
+    for (uint32_t seed = 1u; seed <= 4u; ++seed) {
+      HS_CONTEXT("seed", static_cast<int>(seed));
+      BranchingParams p{};
+      p.growth_mode = BranchGrowthMode::BURST;
+      p.root_layout = BranchRootLayout::CAGE;
+      p.subdivisions = 1;
+      p.fork_depth = 0;
+      p.interval_jitter = 0.0f;
+      p.animate_noise = false;
+      p.noise_type = noise;
+      p.steering_mode = steering;
+      p.seed = seed;
+
+      struct Span {
+        math::Vector start, mid, end;
+      };
+      math::Vector offset;
+      const auto spans = [&](float strength) {
+        p.noise_strength = strength;
+        OwnedSim<TestSim> owned;
+        auto &sim = *owned.sim;
+        sim.regrow(p);
+        offset = math::noise_sphere_loop_offset(sim.noise_phase());
+        std::vector<Span> result;
+        for (const auto *b = sim.first_block(); b; b = sim.next_block(b)) {
+          const uint8_t last = sim.run_header(*b, 0).node_count - 1u;
+          const Span span{sim.read_plot_node(*b, 0, 0).pos(),
+                          sim.read_plot_node(*b, 0, last / 2u).pos(),
+                          sim.read_plot_node(*b, 0, last).pos()};
+          // Both halves of a bisected span hold equal hop counts.
+          HS_EXPECT_NEAR(math::dot(span.mid, span.start - span.end), 0.0f,
+                         2e-4f);
+          result.push_back(span);
+        }
+        return result;
+      };
+      const auto still = spans(0.0f);
+      const auto driven = spans(1.0f);
+      HS_EXPECT_EQ(still.size(), 12u);
+      HS_EXPECT_EQ(driven.size(), still.size());
+      if (driven.size() != still.size())
+        return;
+
+      BranchNoiseField field;
+      field.configure(p);
+      for (size_t i = 0; i < still.size(); ++i) {
+        HS_CONTEXT("edge", static_cast<int>(i));
+        const auto &[start, still_mid, end] = still[i];
+        const auto mid = (start + end).normalized();
+        const auto normal = math::cross(start, end).normalized();
+        float scalar, flow_h, flow_b;
+        field.sample_tangent_field(mid, math::cross(normal, mid), p.noise_scale,
+                                   offset, needs_flow, scalar, flow_h, flow_b);
+        const float driver = needs_flow ? flow_b : scalar;
+        if (std::fabs(driver) < 0.1f)
+          continue;
+        const float shift = math::dot(driven[i].mid - still_mid, normal);
+        HS_EXPECT_GT(shift * std::copysign(1.0f, driver), 1e-3f);
+        ++(driver > 0.0f ? left : right);
+      }
+    }
+    HS_EXPECT_GT(left, 0);
+    HS_EXPECT_GT(right, 0);
+  }
+}
+
+/** @brief Modulated steering scales midpoint fork chance by field magnitude. */
+inline void test_modulated_fork_chance() {
+  const auto forks = [](BranchSteeringMode steering, BranchNoiseType noise) {
+    std::vector<bool> result;
+    for (uint32_t seed = 1u; seed <= 8u; ++seed) {
+      BranchingParams p{};
+      p.growth_mode = BranchGrowthMode::BURST;
+      p.root_layout = BranchRootLayout::CAGE;
+      p.subdivisions = 1;
+      p.fork_depth = 1;
+      p.midpoint_fork = 0.6f;
+      p.interval_jitter = 0.0f;
+      p.animate_noise = false;
+      p.noise_type = noise;
+      p.steering_mode = steering;
+      p.seed = seed;
+      OwnedSim<TestSim> owned;
+      auto &sim = *owned.sim;
+      sim.regrow(p);
+      for (const auto *b = sim.first_block(); b; b = sim.next_block(b))
+        result.push_back(b->run_count > 1u);
+    }
+    HS_EXPECT_EQ(result.size(), 8u * 12u);
+    return result;
+  };
+  const auto expect_strict_subset = [](const std::vector<bool> &subset,
+                                       const std::vector<bool> &superset) {
+    HS_EXPECT_EQ(subset.size(), superset.size());
+    if (subset.size() != superset.size())
+      return;
+    int shared = 0, extra = 0;
+    for (size_t i = 0; i < subset.size(); ++i) {
+      HS_EXPECT_TRUE(!subset[i] || superset[i]);
+      shared += subset[i];
+      extra += superset[i] && !subset[i];
+    }
+    HS_EXPECT_GT(shared, 0);
+    HS_EXPECT_GT(extra, 0);
+  };
+  const auto quiet =
+      forks(BranchSteeringMode::MODULATED, BranchNoiseType::NONE);
+  expect_strict_subset(
+      quiet, forks(BranchSteeringMode::DEFLECT, BranchNoiseType::NONE));
+  expect_strict_subset(
+      quiet, forks(BranchSteeringMode::MODULATED, BranchNoiseType::RIDGED));
+}
+
 /** @brief Fade curves decrease continuously from full alpha to zero. */
 inline void test_branch_fade_curves() {
   for (auto curve : {BranchFadeCurve::SMOOTH, BranchFadeCurve::LINEAR,
@@ -2438,6 +2567,8 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_root_layouts);
   HS_RUN(test_tropism_direction);
   HS_RUN(test_noise_steering_direction);
+  HS_RUN(test_noise_midpoint_displacement);
+  HS_RUN(test_modulated_fork_chance);
   HS_RUN(test_branch_fade_curves);
   HS_RUN(test_burst_respawn_uses_packed_fade_limit);
   HS_RUN(test_branch_init_caps_active_fade);

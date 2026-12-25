@@ -334,6 +334,18 @@ inline math::Vector rand_cube_vector() {
 }
 
 /**
+ * @brief Draws a vector uniformly from the cube [-1, 1]^3 via a seeded stream.
+ * @param rng Generator, advanced by three draws.
+ * @return The drawn Vector; components are drawn in x, y, z order.
+ */
+inline math::Vector rand_cube_vector(hs::Pcg32 &rng) {
+  const float x = rand_uniform(rng, -1.0f, 1.0f);
+  const float y = rand_uniform(rng, -1.0f, 1.0f);
+  const float z = rand_uniform(rng, -1.0f, 1.0f);
+  return math::Vector(x, y, z);
+}
+
+/**
  * @brief Draws a cube-sampled, normalized random unit vector (not uniform).
  * @return A unit Vector; draws inside a 0.1-radius ball are rejected and
  *         redrawn, so the normalize is well conditioned.

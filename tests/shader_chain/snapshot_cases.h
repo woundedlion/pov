@@ -424,7 +424,7 @@ inline void test_shader_chain_runtime_codec_refusals() {
   refused(color_state, In::ColorClockSnapshot{1.0f});
   In::Op::AffineClockState affine_state;
   refused(affine_state, In::AffineClockSnapshot{1.0f, 0.0f});
-  refused(affine_state, In::AffineClockSnapshot{0.0f, 7.0f});
+  refused(affine_state, In::AffineClockSnapshot{0.25f, 7.0f});
 }
 
 /** @brief Snapshot recipes and typed clocks retain matching source identities. */

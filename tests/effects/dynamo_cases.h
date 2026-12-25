@@ -130,16 +130,12 @@ struct DynamoWhiteBox {
       HS_EXPECT_LE(max_channel_gap(mid, expected), 1);
     }
 
-    struct SolidPalette {
-      Color4 value;
-      Color4 get(float) const { return value; }
-    };
     effect.baked_palettes[0].rebake(
-        SolidPalette{Color4(Pixel(65535, 0, 0), 1.0f)});
+        SolidColorPalette(Color4(Pixel(65535, 0, 0), 1.0f)));
     effect.baked_palettes[1].rebake(
-        SolidPalette{Color4(Pixel(0, 65535, 0), 0.6f)});
+        SolidColorPalette(Color4(Pixel(0, 65535, 0), 0.6f)));
     effect.baked_palettes[2].rebake(
-        SolidPalette{Color4(Pixel(0, 0, 65535), 0.25f)});
+        SolidColorPalette(Color4(Pixel(0, 0, 65535), 0.25f)));
     effect.palette_boundaries[0] = 1.0f;
     effect.palette_boundaries[1] = 1.5f;
     effect.prepare_wipe_boundaries();

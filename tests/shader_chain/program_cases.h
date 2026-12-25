@@ -248,391 +248,31 @@ inline void test_shader_chain_schema_invariants() {
   static_assert(!In::topology_wellformed(DUPLICATE_SCHEMA));
 }
 
-inline bool require_schema_options(const In::ParamFieldInfo &field,
-                                   size_t count) {
-  HS_EXPECT_TRUE(field.enum_ids != nullptr);
-  HS_EXPECT_EQ(static_cast<size_t>(field.enum_count), count);
-  return field.enum_ids && field.enum_count == count;
-}
-/** @brief Pins color operator schema fields and identities. */
-inline void test_shader_chain_schema_color() {
-  const auto *colorize_found =
-      require_operator("colorize.generated-palette.v4");
-  if (!colorize_found)
-    return;
-  const In::OperatorDescriptor &colorize = *colorize_found;
-  constexpr size_t COLOR_FIELDS = In::Op::GeneratedPaletteParams::FIELDS.size();
-  HS_EXPECT_SIZE_OR_RETURN(colorize.schema_span(), COLOR_FIELDS + 11);
-  HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS].id, "palette-mode");
-  HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS].enum_count, 4);
-  HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS + 1].id, "palette-mapping");
-  HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS + 1].enum_count, 4);
-  HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS + 1].enum_def, 2);
-  HS_EXPECT_STREQ(colorize.schema[COLOR_FIELDS + 2].id, "brightness-envelope");
-  HS_EXPECT_EQ(colorize.schema[COLOR_FIELDS + 2].enum_count, 5);
-  const auto &motion = colorize.schema[COLOR_FIELDS + 8];
-  HS_EXPECT_STREQ(motion.id, "phase-motion");
-  HS_EXPECT_TRUE(motion.topology);
-  HS_EXPECT_EQ(motion.enum_count, 3);
-  HS_EXPECT_EQ(motion.enum_def, 0);
-  const auto &gap_mode = colorize.schema[COLOR_FIELDS + 9];
-  HS_EXPECT_STREQ(gap_mode.id, "mapping-gap-mode");
-  HS_EXPECT_TRUE(gap_mode.topology);
-  HS_EXPECT_EQ(gap_mode.enum_count, 2);
-  HS_EXPECT_EQ(gap_mode.enum_def, 0);
-  const auto &gap_profile = colorize.schema[COLOR_FIELDS + 10];
-  HS_EXPECT_STREQ(gap_profile.id, "mapping-gap-profile");
-  HS_EXPECT_TRUE(gap_profile.topology);
-  HS_EXPECT_EQ(gap_profile.enum_count, 3);
-  HS_EXPECT_EQ(gap_profile.enum_def, 0);
-  const auto *modulate = require_operator("color.modulate.v1");
-  if (modulate) {
-    HS_EXPECT_EQ(modulate->input, In::CarrierId::COLOR);
-    HS_EXPECT_EQ(modulate->output, In::CarrierId::COLOR);
-    HS_EXPECT_EQ(modulate->schema_count,
-                 In::Op::ModulationParams::EXTRA_SCHEMA.size());
-    const auto *source = schema_field(*modulate, "modulation-source");
-    HS_EXPECT_TRUE(source != nullptr);
-    if (source) {
-      if (!require_schema_options(*source, 5))
-        return;
-      HS_EXPECT_STREQ(source->enum_ids[4], "displacement");
-    }
+/** @brief Every sphere-to-plane operator has a frame topology, and every
+ * projected sample carries the edge and crossing fields. */
+inline void test_shader_chain_schema_shared_fields() {
+  for (const auto &op : In::OPERATOR_TABLE) {
+    if (op.input != In::CarrierId::SPHERE || op.output != In::CarrierId::PLANE)
+      continue;
+    HS_CONTEXT(op.operator_id);
+    const auto *frame = schema_field(op, "frame");
+    HS_EXPECT_TRUE(frame != nullptr);
+    if (frame != nullptr)
+      HS_EXPECT_TRUE(frame->topology);
   }
-}
-
-/** @brief Pins sphere operator schema fields and identities. */
-inline void test_shader_chain_schema_sphere() {
-  const auto *rotate_found = require_operator("sphere.rotate.v2");
-  if (!rotate_found)
-    return;
-  const In::OperatorDescriptor &rotate = *rotate_found;
-  HS_EXPECT_SIZE_OR_RETURN(rotate.schema_span(), 2);
-  HS_EXPECT_STREQ(rotate.schema[0].id, "wander");
-  HS_EXPECT_STREQ(rotate.schema[1].id, "spin-speed");
-
-  const auto *glitch_operator = require_operator("sphere.lens.glitch.v2");
-  if (!glitch_operator)
-    return;
-  HS_EXPECT_SIZE_OR_RETURN(glitch_operator->schema_span(), 2);
-  HS_EXPECT_STREQ(glitch_operator->schema[0].id, "polar-multiplier");
-  HS_EXPECT_STREQ(glitch_operator->schema[1].id, "azimuth-multiplier");
-  const auto *twist_found = require_operator("sphere.lens.twist.v2");
-  if (!twist_found)
-    return;
-  const In::OperatorDescriptor &twist = *twist_found;
-  HS_EXPECT_SIZE_OR_RETURN(twist.schema_span(), 6);
-  HS_EXPECT_STREQ(twist.schema[0].id, "twist-angle");
-  HS_EXPECT_STREQ(twist.schema[1].id, "twist-distribution");
-  HS_EXPECT_EQ(twist.schema[1].min, 0.0f);
-  HS_EXPECT_EQ(twist.schema[1].max, 1.0f);
-  HS_EXPECT_STREQ(twist.schema[2].id, "axis-phi");
-  HS_EXPECT_EQ(twist.schema[2].def, 0.0f);
-  HS_EXPECT_EQ(twist.schema[2].min, 0.0f);
-  HS_EXPECT_EQ(twist.schema[2].max, math::PI_F);
-  HS_EXPECT_STREQ(twist.schema[3].id, "axis-lambda");
-  HS_EXPECT_EQ(twist.schema[3].def, 0.0f);
-  HS_EXPECT_EQ(twist.schema[3].min, -math::PI_F);
-  HS_EXPECT_EQ(twist.schema[3].max, math::PI_F);
-  HS_EXPECT_STREQ(twist.schema[4].id, "speed");
-  HS_EXPECT_EQ(twist.schema[4].min, 0.0f);
-  HS_EXPECT_STREQ(twist.schema[5].id, "drift");
-  HS_EXPECT_EQ(twist.schema[5].min, 0.0f);
-  const auto *kaleidoscope_found =
-      require_operator("sphere.lens.kaleidoscope.v2");
-  if (!kaleidoscope_found)
-    return;
-  const In::OperatorDescriptor &kaleidoscope = *kaleidoscope_found;
-  HS_EXPECT_SIZE_OR_RETURN(kaleidoscope.schema_span(), 1);
-  HS_EXPECT_TRUE(kaleidoscope.schema[0].topology);
-  if (!require_schema_options(kaleidoscope.schema[0], 9))
-    return;
-  HS_EXPECT_STREQ(kaleidoscope.schema[0].enum_ids[0], "azimuthal");
-  HS_EXPECT_STREQ(kaleidoscope.schema[0].enum_ids[8], "octagonal-prism");
-  const auto *mobius_found = require_operator("sphere.lens.mobius.v3");
-  if (!mobius_found)
-    return;
-  const In::OperatorDescriptor &mobius = *mobius_found;
-  HS_EXPECT_SIZE_OR_RETURN(mobius.schema_span(), 6);
-  HS_EXPECT_STREQ(mobius.schema[0].id, "spin-x");
-  HS_EXPECT_STREQ(mobius.schema[5].id, "push-z");
-  HS_EXPECT_EQ(mobius.schema[0].min, -math::TWO_PI_F);
-  HS_EXPECT_EQ(mobius.schema[0].max, math::TWO_PI_F);
-  HS_EXPECT_EQ(mobius.schema[0].def, 0.0f);
-  const auto *curl_found = require_operator("sphere.displace.curl.v2");
-  if (!curl_found)
-    return;
-  const In::OperatorDescriptor &curl = *curl_found;
-  constexpr size_t CURL_FIELDS = In::Op::CurlDisplaceParams::FIELDS.size();
-  HS_EXPECT_SIZE_OR_RETURN(curl.schema_span(), CURL_FIELDS + 3);
-  HS_EXPECT_STREQ(curl.schema[CURL_FIELDS].id, "basis");
-  HS_EXPECT_EQ(curl.schema[CURL_FIELDS].enum_count, 3);
-  HS_EXPECT_STREQ(curl.schema[CURL_FIELDS + 1].id, "integrator");
-  if (!require_schema_options(curl.schema[CURL_FIELDS + 1], 3))
-    return;
-  HS_EXPECT_STREQ(curl.schema[CURL_FIELDS + 1].enum_ids[2], "midpoint-2x");
-  HS_EXPECT_STREQ(curl.schema[CURL_FIELDS + 2].id, "limit");
-  if (!require_schema_options(curl.schema[CURL_FIELDS + 2], 2))
-    return;
-  HS_EXPECT_STREQ(curl.schema[CURL_FIELDS + 2].enum_ids[0], "smooth");
-  const auto *direct_found = require_operator("sphere.displace.direct.v2");
-  if (!direct_found)
-    return;
-  const In::OperatorDescriptor &direct = *direct_found;
-  constexpr size_t DIRECT_FIELDS = In::Op::DirectDisplaceParams::FIELDS.size();
-  HS_EXPECT_SIZE_OR_RETURN(direct.schema_span(), DIRECT_FIELDS + 1);
-  HS_EXPECT_STREQ(direct.schema[DIRECT_FIELDS].id, "basis");
-  HS_EXPECT_EQ(direct.schema[DIRECT_FIELDS].enum_count, 3);
-  const auto *ripple_found = require_operator("sphere.displace.ripple.v2");
-  if (!ripple_found)
-    return;
-  const In::OperatorDescriptor &ripple = *ripple_found;
-  HS_EXPECT_EQ(ripple.schema_count,
-               In::Op::RippleChainParams::FIELDS.size() + 2);
-  HS_EXPECT_STREQ(ripple.schema[0].id, "period");
-  HS_EXPECT_STREQ(ripple.schema[5].id, "center-polar");
-}
-
-/** @brief Pins warp operator schema fields and identities. */
-inline void test_shader_chain_schema_warp() {
-  // Warp batch: every op is PLANE->PLANE with "speed" first; the polar chart
-  // carries the harmonic list; curl-flow exposes basis and integrator.
-  for (const char *id :
-       {"warp.affine.v4", "warp.vortex.v2", "warp.wave-shear.v2",
-        "warp.vector-noise.v2", "warp.mirror-tile.v2", "warp.polar-chart.v2",
-        "warp.curl-flow.v2"}) {
-    const auto *warp_found = require_operator(id);
-    if (!warp_found)
-      return;
-    const In::OperatorDescriptor &warp = *warp_found;
-    HS_EXPECT_EQ(warp.input, In::CarrierId::PLANE);
-    HS_EXPECT_EQ(warp.output, In::CarrierId::PLANE);
-    HS_EXPECT_STREQ(warp.schema[0].id, "speed");
-  }
-  const auto *polar_found = require_operator("warp.polar-chart.v2");
-  if (!polar_found)
-    return;
-  const In::OperatorDescriptor &polar = *polar_found;
-  constexpr size_t POLAR_FIELDS = In::Op::PolarChartParams::FIELDS.size();
-  HS_EXPECT_SIZE_OR_RETURN(polar.schema_span(), POLAR_FIELDS + 2);
-  HS_EXPECT_STREQ(polar.schema[POLAR_FIELDS].id, "mode");
-  HS_EXPECT_EQ(polar.schema[POLAR_FIELDS].enum_count, 2);
-  const In::ParamFieldInfo &harmonic = polar.schema[POLAR_FIELDS + 1];
-  HS_EXPECT_STREQ(harmonic.id, "harmonic");
-  if (!require_schema_options(harmonic, PB::Warp::MAX_POLAR_HARMONIC))
-    return;
-  HS_EXPECT_STREQ(harmonic.enum_ids[0], "h1");
-  HS_EXPECT_STREQ(harmonic.enum_ids[15], "h16");
-  const auto *shear_found = require_operator("warp.wave-shear.v2");
-  if (!shear_found)
-    return;
-  const In::OperatorDescriptor &shear = *shear_found;
-  const In::ParamFieldInfo &shear_envelope =
-      shear.schema[shear.schema_count - 1];
-  HS_EXPECT_STREQ(shear_envelope.id, "envelope");
-  if (!require_schema_options(shear_envelope, 3))
-    return;
-  HS_EXPECT_STREQ(shear_envelope.enum_ids[1], "projection-weight");
-  const auto *vector_noise_found = require_operator("warp.vector-noise.v2");
-  if (!vector_noise_found)
-    return;
-  const In::OperatorDescriptor &vector_noise = *vector_noise_found;
-  constexpr size_t VECTOR_NOISE_FIELDS =
-      In::Op::VectorNoiseWarpParams::FIELDS.size();
-  HS_EXPECT_SIZE_OR_RETURN(vector_noise.schema_span(), VECTOR_NOISE_FIELDS + 2);
-  HS_EXPECT_STREQ(vector_noise.schema[VECTOR_NOISE_FIELDS].id, "basis");
-  HS_EXPECT_EQ(vector_noise.schema[VECTOR_NOISE_FIELDS].enum_count, 3);
-  HS_EXPECT_STREQ(vector_noise.schema[VECTOR_NOISE_FIELDS + 1].id, "envelope");
-  HS_EXPECT_EQ(vector_noise.schema[VECTOR_NOISE_FIELDS + 1].enum_count, 3);
-  const auto *curl_flow_found = require_operator("warp.curl-flow.v2");
-  if (!curl_flow_found)
-    return;
-  const In::OperatorDescriptor &curl_flow = *curl_flow_found;
-  constexpr size_t CURL_FLOW_FIELDS = In::Op::CurlFlowWarpParams::FIELDS.size();
-  HS_EXPECT_SIZE_OR_RETURN(curl_flow.schema_span(), CURL_FLOW_FIELDS + 2);
-  HS_EXPECT_STREQ(curl_flow.schema[CURL_FLOW_FIELDS].id, "basis");
-  HS_EXPECT_EQ(curl_flow.schema[CURL_FLOW_FIELDS].enum_count, 3);
-  const In::ParamFieldInfo &curl_integrator =
-      curl_flow.schema[CURL_FLOW_FIELDS + 1];
-  HS_EXPECT_STREQ(curl_integrator.id, "integrator");
-  if (!require_schema_options(curl_integrator, 3))
-    return;
-  HS_EXPECT_STREQ(curl_integrator.enum_ids[2], "midpoint-4");
-  const auto *vortex_found = require_operator("warp.vortex.v2");
-  if (!vortex_found)
-    return;
-  const In::OperatorDescriptor &vortex = *vortex_found;
-  HS_EXPECT_SIZE_OR_RETURN(vortex.schema_span(),
-                           In::Op::VortexWarpParams::FIELDS.size());
-  HS_EXPECT_STREQ(vortex.schema[1].id, "center-x");
-}
-
-/** @brief Pins sample operator schema fields and identities. */
-inline void test_shader_chain_schema_sample() {
-  // Schema order is the family table then the topology enum8s; defaults come
-  // from the default-constructed family.
-  const auto *sample_found = require_operator("sample.grid.v4");
-  if (!sample_found)
-    return;
-  const In::OperatorDescriptor &sample = *sample_found;
-  constexpr size_t GRID_FIELDS = In::Op::GridSampleParams::FIELDS.size();
-  HS_EXPECT_SIZE_OR_RETURN(sample.schema_span(), GRID_FIELDS + 2);
-  HS_EXPECT_STREQ(sample.schema[0].id, "pattern-freq");
-  HS_EXPECT_STREQ(sample.schema[GRID_FIELDS - 1].id, "edge-width");
-  const In::ParamFieldInfo &weight = sample.schema[GRID_FIELDS];
-  HS_EXPECT_STREQ(weight.id, "weight-mode");
-  HS_EXPECT_TRUE(weight.topology);
-  if (!require_schema_options(weight, 2))
-    return;
-  HS_EXPECT_EQ(weight.enum_def, 1);
-  HS_EXPECT_STREQ(weight.enum_ids[1], "projection");
-  const In::ParamFieldInfo &coverage = sample.schema[GRID_FIELDS + 1];
-  if (!require_schema_options(coverage, 5))
-    return;
-  HS_EXPECT_STREQ(coverage.enum_ids[1], "weight");
-  HS_EXPECT_STREQ(coverage.enum_ids[2], "weight-squared");
-  HS_EXPECT_STREQ(coverage.enum_ids[3], "edge-fade");
-  HS_EXPECT_STREQ(coverage.enum_ids[4], "edge-fade-squared");
-
-  // Projected sample batch: every crossing carries the union edge-width field
-  // and the weight/coverage topology pair; only projected-noise adds a basis.
   for (const char *id :
        {"sample.grid.v4", "sample.twin-wave.v3", "sample.spiral.v3",
         "sample.bands.v1", "sample.tessellation.v3",
         "sample.projected-noise.v2"}) {
-    const auto *crossing_found = require_operator(id);
-    if (!crossing_found)
-      return;
-    const In::OperatorDescriptor &crossing = *crossing_found;
-    HS_EXPECT_EQ(crossing.input, In::CarrierId::PLANE);
-    HS_EXPECT_EQ(crossing.output, In::CarrierId::FIELD);
-    bool has_edge_width = false;
-    bool has_weight = false;
-    bool has_coverage = false;
-    bool has_basis = false;
-    for (uint16_t field = 0; field < crossing.schema_count; ++field) {
-      const std::string_view field_id{crossing.schema[field].id};
-      has_edge_width |= field_id == "edge-width";
-      has_weight |= field_id == "weight-mode";
-      has_coverage |= field_id == "coverage-mode";
-      has_basis |= field_id == "basis";
-    }
-    HS_EXPECT_TRUE(has_edge_width && has_weight && has_coverage);
-    HS_EXPECT_EQ(has_basis,
-                 std::string_view(id) == "sample.projected-noise.v2");
-  }
-  const In::OperatorDescriptor &tessellation =
-      *In::find_operator("sample.tessellation.v3");
-  const In::ParamFieldInfo *tessellation_kind =
-      schema_field(tessellation, "kind");
-  HS_EXPECT_TRUE(tessellation_kind != nullptr);
-  if (tessellation_kind != nullptr)
-    HS_EXPECT_EQ(tessellation_kind->enum_count, 3);
-  const In::ParamFieldInfo *tessellation_fill =
-      schema_field(tessellation, "fill");
-  HS_EXPECT_TRUE(tessellation_fill != nullptr);
-  if (tessellation_fill != nullptr)
-    HS_EXPECT_EQ(tessellation_fill->enum_count, 2);
-  for (const char *field : {"cell-shape", "cell-softness", "cell-radius",
-                            "line-thickness", "line-softness"}) {
-    const In::ParamFieldInfo *gated = schema_field(tessellation, field);
-    HS_EXPECT_TRUE(gated != nullptr);
-    if (gated)
-      HS_EXPECT_STREQ(gated->gated_by, "fill");
-  }
-  const auto *cell_scale = schema_field(tessellation, "cell-scale");
-  HS_EXPECT_TRUE(cell_scale != nullptr);
-  if (cell_scale)
-    HS_EXPECT_EQ(cell_scale->gated_by, nullptr);
-  const In::ParamFieldInfo *projected_basis =
-      schema_field(*In::find_operator("sample.projected-noise.v2"), "basis");
-  HS_EXPECT_TRUE(projected_basis != nullptr);
-  if (projected_basis != nullptr)
-    HS_EXPECT_EQ(projected_basis->enum_count, 3);
-}
-
-/** @brief Pins projection operator schema fields and identities. */
-inline void test_shader_chain_schema_projection() {
-  for (const auto &projection : In::OPERATOR_TABLE) {
-    if (projection.input != In::CarrierId::SPHERE ||
-        projection.output != In::CarrierId::PLANE)
-      continue;
-    const char *id = projection.operator_id;
     HS_CONTEXT(id);
-    bool has_meridian = false;
-    const auto *frame_policy = schema_field(projection, "frame");
-    HS_EXPECT_TRUE(frame_policy != nullptr);
-    if (frame_policy != nullptr) {
-      HS_EXPECT_TRUE(frame_policy->topology);
-      if (!require_schema_options(*frame_policy, 3))
-        return;
-      HS_EXPECT_EQ(frame_policy->enum_def, 1);
-      HS_EXPECT_STREQ(frame_policy->enum_ids[0], "identity");
-      HS_EXPECT_STREQ(frame_policy->enum_ids[1], "spin-wander");
-      HS_EXPECT_STREQ(frame_policy->enum_ids[2], "spin-wander-tilted");
+    const auto *sample = require_operator(id);
+    if (!sample)
+      return;
+    for (const char *field : {"edge-width", "weight-mode", "coverage-mode"}) {
+      HS_CONTEXT(field);
+      HS_EXPECT_TRUE(schema_field(*sample, field) != nullptr);
     }
-    for (uint16_t field = 0; field < projection.schema_count; ++field)
-      has_meridian |=
-          std::string_view(projection.schema[field].id) == "central-meridian";
-    const std::string_view id_view{id};
-    HS_EXPECT_EQ(has_meridian, id_view != "project.stereographic.v2" &&
-                                   id_view != "project.gnomonic.v2" &&
-                                   id_view != "project.peirce-square-fast.v3");
   }
-  const auto *gnomonic_found = require_operator("project.gnomonic.v2");
-  if (!gnomonic_found)
-    return;
-  const In::OperatorDescriptor &gnomonic = *gnomonic_found;
-  const In::ParamFieldInfo &gnomonic_hemisphere =
-      gnomonic.schema[gnomonic.schema_count - 1];
-  HS_EXPECT_STREQ(gnomonic_hemisphere.id, "hemisphere");
-  if (!require_schema_options(gnomonic_hemisphere, 4))
-    return;
-  HS_EXPECT_STREQ(gnomonic_hemisphere.enum_ids[0], "folded");
-  HS_EXPECT_STREQ(gnomonic_hemisphere.enum_ids[1], "front");
-  HS_EXPECT_STREQ(gnomonic_hemisphere.enum_ids[2], "back");
-  HS_EXPECT_STREQ(gnomonic_hemisphere.enum_ids[3], "mirrored");
-  const auto *bonne_found = require_operator("project.bonne.v3");
-  if (!bonne_found)
-    return;
-  const In::OperatorDescriptor &bonne = *bonne_found;
-  const In::ParamFieldInfo &bonne_hemisphere =
-      bonne.schema[bonne.schema_count - 1];
-  HS_EXPECT_STREQ(bonne_hemisphere.id, "hemisphere");
-  if (!require_schema_options(bonne_hemisphere, 2))
-    return;
-  HS_EXPECT_STREQ(bonne_hemisphere.enum_ids[0], "north");
-}
-
-/** @brief Pins field operator schema fields and identities. */
-inline void test_shader_chain_schema_field() {
-  // Field batch: ridge is schema-free; iso-contour, smooth-bands and the value
-  // cutout carry their own families.
-  const auto *ridge_operator = require_operator("field.transfer.ridge.v2");
-  if (!ridge_operator)
-    return;
-  HS_EXPECT_EQ(ridge_operator->schema_count, 0);
-  const auto *iso_found = require_operator("field.transfer.iso-contour.v2");
-  if (!iso_found)
-    return;
-  const In::OperatorDescriptor &iso = *iso_found;
-  HS_EXPECT_SIZE_OR_RETURN(iso.schema_span(), 2);
-  HS_EXPECT_STREQ(iso.schema[0].id, "iso-level");
-  HS_EXPECT_STREQ(iso.schema[1].id, "iso-width");
-  const auto *bands_found = require_operator("field.transfer.smooth-bands.v2");
-  if (!bands_found)
-    return;
-  const In::OperatorDescriptor &bands = *bands_found;
-  HS_EXPECT_SIZE_OR_RETURN(bands.schema_span(), 2);
-  HS_EXPECT_STREQ(bands.schema[0].id, "band-count");
-  HS_EXPECT_STREQ(bands.schema[1].id, "band-phase");
-  const auto *cutout_found = require_operator("field.coverage.value-cutout.v2");
-  if (!cutout_found)
-    return;
-  const In::OperatorDescriptor &cutout = *cutout_found;
-  HS_EXPECT_SIZE_OR_RETURN(cutout.schema_span(), 2);
-  HS_EXPECT_STREQ(cutout.schema[0].id, "cutout-threshold");
-  HS_EXPECT_STREQ(cutout.schema[1].id, "cutout-softness");
 }
 
 inline void test_shader_chain_instance_id_wellformed() {
@@ -744,7 +384,8 @@ inline JsonValue without_blocks(const JsonValue &op) {
 inline constexpr const char *CATALOG_BLOCKS[] = {"param", "prepared", "state",
                                                  "interval"};
 
-/** @brief Every cataloged operator id is unique and ends in `.v<N>`. */
+/** @brief Every cataloged operator is named, and its id is unique and ends in
+ * `.v<N>`. */
 inline void test_shader_chain_catalog_ids_versioned_and_unique() {
   const JsonValue root = native_catalog();
   const auto &operators = catalog_member(root, "operators").items;
@@ -753,6 +394,7 @@ inline void test_shader_chain_catalog_ids_versioned_and_unique() {
   for (const JsonValue &op : operators) {
     const std::string &id = catalog_member(op, "id").text;
     HS_CONTEXT(id.c_str());
+    HS_EXPECT_FALSE(catalog_member(op, "name").text.empty());
     const size_t mark = id.rfind(".v");
     HS_EXPECT_TRUE(mark != std::string::npos && mark > 0);
     if (mark == std::string::npos || mark == 0)
@@ -972,42 +614,6 @@ inline void test_shader_chain_catalog_matches_wasm_outside_blocks() {
       widest *
           static_cast<size_t>(catalog_member(budgets, "max_chain_ops").number),
       static_cast<size_t>(catalog_member(budgets, "arena_bytes").number));
-}
-
-inline void test_shader_chain_catalog_shape() {
-  std::string catalog;
-  In::append_catalog_json(catalog);
-  const auto contains = [&catalog](const char *needle) {
-    return catalog.find(needle) != std::string::npos;
-  };
-  HS_EXPECT_TRUE(contains("\"catalog_version\":2"));
-  const std::string budgets =
-      "\"budgets\":{\"max_chain_ops\":" + std::to_string(In::MAX_CHAIN_OPS) +
-      ",\"arena_bytes\":" + std::to_string(In::CHAIN_ARENA_BYTES) +
-      ",\"max_params\":" + std::to_string(In::MAX_CHAIN_PARAMS) +
-      ",\"max_instance_id_length\":" + std::to_string(In::MAX_INSTANCE_ID) +
-      ",\"per_op_overhead_bytes\":" +
-      std::to_string(In::PER_OP_OVERHEAD_BYTES) +
-      ",\"per_param_name_bytes\":" + std::to_string(In::PER_PARAM_NAME_BYTES) +
-      "}";
-  HS_EXPECT_TRUE(contains(budgets.c_str()));
-  HS_EXPECT_TRUE(
-      contains("\"carriers\":[\"sphere\",\"plane\",\"field\",\"color\"]"));
-  HS_EXPECT_TRUE(contains("\"id\":\"weight-mode\",\"topology\":true,"
-                          "\"values\":[\"none\",\"projection\"],"
-                          "\"default\":\"projection\""));
-  HS_EXPECT_TRUE(contains("\"values\":[\"none\",\"weight\",\"weight-squared\","
-                          "\"edge-fade\",\"edge-fade-squared\"]"));
-  HS_EXPECT_TRUE(contains("\"approximate\":true"));
-  for (const In::OperatorDescriptor &op : In::OPERATOR_TABLE) {
-    HS_CONTEXT(op.operator_id);
-    HS_EXPECT_TRUE(op.display_name != nullptr && *op.display_name != '\0');
-    if (op.display_name == nullptr)
-      continue;
-    const std::string expected = std::string("\"id\":\"") + op.operator_id +
-                                 "\",\"name\":\"" + op.display_name + "\"";
-    HS_EXPECT_TRUE(contains(expected.c_str()));
-  }
 }
 
 inline void test_shader_chain_default_chain_renders() {

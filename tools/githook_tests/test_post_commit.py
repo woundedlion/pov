@@ -27,7 +27,7 @@ pending.unlink()
 
 class PostCommitHook(unittest.TestCase):
     def setUp(self):
-        require_tool(self, "sh")
+        self.shell = require_tool(self, "sh")
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -52,7 +52,7 @@ class PostCommitHook(unittest.TestCase):
         return git_run(cwd or self.repo, *args, env=self.env)
 
     def run_hook(self, **extra):
-        return subprocess.run(["sh", HOOK.as_posix()], cwd=self.worktree,
+        return subprocess.run([self.shell, HOOK.as_posix()], cwd=self.worktree,
                               env=dict(self.env, **extra), capture_output=True,
                               text=True, check=False)
 

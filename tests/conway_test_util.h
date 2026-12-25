@@ -166,9 +166,9 @@ namespace conway_soak_tests {
  */
 struct HankinWalkProbe {
   template <int W, int H>
-  static bool advance_to_arrival(HankinSolids<W, H> &fx, int limit = 400) {
+  static bool advance_to_arrival(HankinSolids<W, H> &fx) {
     const int before = node(fx);
-    for (int frame = 0; frame < limit && node(fx) == before; ++frame) {
+    for (int frame = 0; frame < ARRIVAL_FRAMES && node(fx) == before; ++frame) {
       fx.draw_frame();
       fx.advance_display();
     }

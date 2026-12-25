@@ -218,7 +218,7 @@ inline void test_ash_cloud_shared_hue_uncached() {
   }
 }
 
-/** @brief Endpoints and unready color caches select the canonical shader exactly. */
+/** @brief Endpoints, unready color caches and lightness layers select the canonical shader exactly. */
 inline void test_ash_cloud_shared_column_fallbacks() {
   using namespace ashcloud_shared_tests;
   reset_globals();
@@ -233,7 +233,7 @@ inline void test_ash_cloud_shared_column_fallbacks() {
   if (!current)
     return;
   HS_EXPECT_TRUE(FX::prepare_column_shader(*current, 0).shared);
-  for (int mode = 0; mode < 7; ++mode) {
+  for (int mode = 0; mode < 9; ++mode) {
     FX::Frame frame(current->ctx);
     auto &base = std::get<5>(frame.prepared);
     if (mode == 0)
@@ -250,6 +250,15 @@ inline void test_ash_cloud_shared_column_fallbacks() {
       std::get<6>(frame.prepared).ready = false;
     if (mode == 6)
       std::get<7>(frame.prepared).ready = false;
+    const auto lift = [](auto &layer) {
+      layer.enabled = true;
+      layer.mechanic = {ColorModulation::Mechanic::POSITIVE_LIGHTNESS_LIFT,
+                        0.5f};
+    };
+    if (mode == 7)
+      lift(std::get<6>(frame.prepared));
+    if (mode == 8)
+      lift(std::get<7>(frame.prepared));
     for (int x = 0; x < 288; x += 18) {
       const auto shader = FX::prepare_column_shader(frame, x);
       HS_EXPECT_FALSE(shader.shared);

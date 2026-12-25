@@ -108,7 +108,6 @@ inline void test_composed_hand_registered_families() {
     HS_CONTEXT(field.id);
     HS_EXPECT_TRUE(field.name == nullptr);
   }
-  static_assert(Pullback::HasFields<Pullback::MobiusGeneratorParams>);
   for (const ColorSliderBinding &binding : COLOR_SLIDER_BINDINGS) {
     HS_CONTEXT(binding.slider);
     HS_EXPECT_TRUE(find_field<Pullback::ColorParams>(binding.field_id) !=

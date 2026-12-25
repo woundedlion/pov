@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import layout_peaks as peaks
+from test_layout_campaign import slot as campaign_slot
 
 
 def slot(log, us, digest="B", **changes):
@@ -131,3 +132,52 @@ class RepeatTests(unittest.TestCase):
             self.plan()
         with self.assertRaises(ValueError):
             peaks.repeat_plan([self.control], self.controls, "A")
+
+
+class ForecastTests(unittest.TestCase):
+    def setUp(self):
+        self.before = campaign_slot("base", {100: 58000, 101: 57500})
+        self.after = campaign_slot("alt", {100: 48000, 101: 57500}, moved=True)
+        self.meta = SimpleNamespace(selectors=["A", "B"], windows=[SimpleNamespace(frame=100)])
+
+    def test_peak_forecast_matches_context_and_uses_each_runs_maximum(self):
+        other = campaign_slot("same", {100: 57700, 101: 58200})
+        samples = [self.before, self.after, other, campaign_slot("short", {100: 59999}),
+                   campaign_slot("shift", {100: 59800, 102: 59900}), dict(other, hex="missing", placement={})]
+        for key, value in dict(predecessor="previous", serial="b", segment=1, compatibility="foreign",
+                               mode="sync", rpm=600, slot_index=1, kind="focused").items():
+            samples.append(dict(other, hex=key, frames={100: 59999, 101: 59998}, **{key: value}))
+        result = peaks.estimate(samples, {"E": self.before}, {"E": self.meta})
+        forecast = result["forecasts"]["E"]
+        self.assertEqual((forecast["images"], forecast["predicted_us"]), (2, 58100))
+        self.assertEqual(forecast["recheck"], ["allowance"])
+        self.assertEqual(peaks.rechecks(result["forecasts"], ["E"]), {})
+        self.assertEqual(peaks.rechecks(result["forecasts"], []), {"E": forecast})
+
+    def test_peak_forecast_weights_images_equally_and_keeps_unsafe_extremes(self):
+        rows = [self.before, campaign_slot("second", {100: 58050, 101: 57000})]
+        rows.extend(campaign_slot("repeat", {100: t, 101: 57000}) for t in (58100, 58100, 58100, 60000))
+        forecast = peaks.estimate(rows, {"E": self.before}, {"E": self.meta})["forecasts"]["E"]
+        self.assertEqual((forecast["images"], forecast["captures"]), (3, 6))
+        self.assertEqual(forecast["predicted_us"], 58050)
+        self.assertEqual(forecast["observed_high_us"], 60000)
+        self.assertEqual(forecast["recheck"], ["allowance", "deadline"])
+
+    def test_peak_forecast_excludes_audited_images_and_all_their_repeats(self):
+        rows = [self.before, campaign_slot("train", {100: 58150, 101: 57100}),
+                campaign_slot("audit", {100: 59000, 101: 57600}), campaign_slot("audit", {100: 58800, 101: 57600}),
+                campaign_slot("other", {100: 59200, 101: 57600})]
+        result = peaks.estimate(rows, {"E": self.before}, {"E": self.meta}, ["audit", "other"])
+        self.assertEqual(result["forecasts"]["E"]["recheck"], [])
+        self.assertEqual(result["held_out"]["comparisons"], 2)
+        self.assertEqual(result["held_out"]["predicted_mae_us"], 975)
+        self.assertEqual(result["leave_one_image_out"]["predicted_mae_us"], 150)
+        self.assertEqual(result["leave_one_image_out"]["comparisons"], 1)
+
+    def test_peak_forecast_reports_sparse_history_near_the_limit(self):
+        result = peaks.estimate([self.before], {"E": self.before}, {"E": self.meta})
+        self.assertIsNone(result["leave_one_image_out"]["predicted_mae_us"])
+        self.assertEqual(result["forecasts"]["E"]["recheck"], ["single_image"])
+        relaxed = campaign_slot("base", {100: 41000, 101: 41001})
+        result = peaks.estimate([relaxed], {"E": relaxed}, {"E": self.meta})
+        self.assertEqual(result["forecasts"]["E"]["recheck"], [])

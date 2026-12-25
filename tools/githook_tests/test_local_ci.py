@@ -181,13 +181,27 @@ class CommitJobs(unittest.TestCase):
                               cwd=self.repo, env=self.env, capture_output=True,
                               text=True, check=False)
 
+    def commit(self, message, *paths):
+        git_run(self.repo, "add", "--", *paths, env=self.env)
+        git_run(self.repo, "commit", "--quiet", "-m", message, env=self.env)
+
+    def run_job(self, job, default=None):
+        env = self.env if default is None else dict(self.env, HS_LOCAL_CI_DEFAULT=str(default))
+        return subprocess.run([self.bash, "tools/local_ci.sh", "--run-one", job],
+                              cwd=self.repo, env=env, capture_output=True,
+                              text=True, check=False)
+
+    def job_output(self, job, default):
+        done = self.run_job(job, default)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done.stdout
+
     def test_failed_install_invalidates_the_previous_lock_stamp(self):
         npm = self.root / "bin/npm"
         npm.write_text('#!/bin/sh\necho "$@"\nexit 17\n', encoding="utf-8", newline="\n")
         npm.chmod(0o755)
         (self.repo / "package-lock.json").write_text('{"name":"other"}\n', encoding="utf-8")
-        git_run(self.repo, "add", "package-lock.json", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "change lock", env=self.env)
+        self.commit("change lock", "package-lock.json")
         done = self.run_ci("HEAD", "--", "lint")
         self.assertEqual(done.returncode, 17, done.stdout + done.stderr)
         self.assertIn("--ignore-scripts", done.stdout.split())
@@ -198,8 +212,7 @@ class CommitJobs(unittest.TestCase):
         tests.mkdir()
         shutil.copyfile(REPO / "tests/check_death_pins.py", tests / "check_death_pins.py")
         (tests / "guard_directories.txt").write_text("core\n", encoding="utf-8")
-        git_run(self.repo, "add", "tests/guard_directories.txt", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "guard fixture", env=self.env)
+        self.commit("guard fixture", "tests/guard_directories.txt")
 
         def check():
             return subprocess.run([self.bash, "tools/local_ci.sh", "--new-guards", "HEAD", "0" * 40],
@@ -252,8 +265,7 @@ class CommitJobs(unittest.TestCase):
                 path = self.repo / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("changed\n", encoding="utf-8")
-                git_run(self.repo, "add", "--", relative, env=self.env)
-                git_run(self.repo, "commit", "--quiet", "-m", "input change", env=self.env)
+                self.commit("input change", relative)
                 done = subprocess.run([self.bash, "tools/local_ci.sh", "--plan"],
                                       cwd=self.repo, env=self.env, capture_output=True,
                                       text=True, check=False)
@@ -270,36 +282,24 @@ class CommitJobs(unittest.TestCase):
         workflow = self.repo / ".github/workflows/ci.yml"
         with workflow.open("a", encoding="utf-8") as out:
             out.write("\n# Workflow change\n")
-        git_run(self.repo, "add", "--", ".github/workflows/ci.yml", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "workflow change", env=self.env)
+        self.commit("workflow change", ".github/workflows/ci.yml")
         (self.repo / "tools/ci/kicad_config.py").write_text("pass\n", encoding="utf-8")
         (self.repo / "tools/run_python_tests.py").write_text(
             'import sys\nprint("ran PCB tests", *sys.argv[1:])\n', encoding="utf-8")
 
-        def run_pcb(default):
-            done = subprocess.run(
-                [self.bash, "tools/local_ci.sh", "--run-one", "job_pcb_tests"],
-                cwd=self.repo, env=dict(self.env, HS_LOCAL_CI_DEFAULT=str(default)),
-                capture_output=True, text=True, check=False)
-            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-            return done.stdout
-
-        self.assertIn("skipping the PCB suite", run_pcb(1))
-        remote_check = run_pcb(0)
+        self.assertIn("skipping the PCB suite", self.job_output("job_pcb_tests", 1))
+        remote_check = self.job_output("job_pcb_tests", 0)
         self.assertIn("ran PCB tests", remote_check)
         self.assertNotIn("--only", remote_check)
         changed_test = self.repo / "hardware/phantasm/gen/tests/test_fixture.py"
         changed_test.parent.mkdir(parents=True)
         changed_test.write_text("pass\n", encoding="utf-8")
-        git_run(self.repo, "add", "--", "hardware/phantasm/gen/tests/test_fixture.py",
-                env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "board test change", env=self.env)
-        self.assertIn("--only test_fixture.py", run_pcb(1))
+        self.commit("board test change", "hardware/phantasm/gen/tests/test_fixture.py")
+        self.assertIn("--only test_fixture.py", self.job_output("job_pcb_tests", 1))
         board = self.repo / "hardware/phantasm/café.kicad_pcb"
         board.write_text("board change\n", encoding="utf-8")
-        git_run(self.repo, "add", "--", "hardware/phantasm/café.kicad_pcb", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "board change", env=self.env)
-        full_check = run_pcb(1)
+        self.commit("board change", "hardware/phantasm/café.kicad_pcb")
+        full_check = self.job_output("job_pcb_tests", 1)
         self.assertIn("ran PCB tests", full_check)
         self.assertNotIn("--only", full_check)
 
@@ -317,66 +317,44 @@ class CommitJobs(unittest.TestCase):
             if __name__ == "__main__":
                 print("regenerate")
             """), encoding="utf-8")
-        git_run(self.repo, "add", "--", "tools/gen_gamut_lut.py", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "gamut fixture", env=self.env)
+        self.commit("gamut fixture", "tools/gen_gamut_lut.py")
         git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
-
-        def run_gamut(default):
-            done = subprocess.run(
-                [self.bash, "tools/local_ci.sh", "--run-one", "job_gamut_lut_provenance"],
-                cwd=self.repo, env=dict(self.env, HS_LOCAL_CI_DEFAULT=str(default)),
-                capture_output=True, text=True, check=False)
-            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-            return done.stdout
 
         color_space = self.repo / "core/color/color_space.h"
         color_space.parent.mkdir(parents=True, exist_ok=True)
         color_space.write_text("mirror fixture\n", encoding="utf-8")
-        git_run(self.repo, "add", "--", "core/color/color_space.h", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "mirror change", env=self.env)
-        mirrors = run_gamut(1)
+        self.commit("mirror change", "core/color/color_space.h")
+        mirrors = self.job_output("job_gamut_lut_provenance", 1)
         self.assertIn("angles", mirrors)
         self.assertIn("core/color/color_space.h core/math/fast_math.h", mirrors)
         self.assertNotIn("regenerate", mirrors)
-        self.assertIn("regenerate", run_gamut(0))
+        self.assertIn("regenerate", self.job_output("job_gamut_lut_provenance", 0))
 
         with generator.open("a", encoding="utf-8") as out:
             out.write("\n# generator change\n")
-        git_run(self.repo, "add", "--", "tools/gen_gamut_lut.py", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "generator change", env=self.env)
-        self.assertIn("regenerate", run_gamut(1))
+        self.commit("generator change", "tools/gen_gamut_lut.py")
+        self.assertIn("regenerate", self.job_output("job_gamut_lut_provenance", 1))
 
     def test_default_code_coverage_job_checks_tangent_constants_when_inputs_change(self):
         generator = self.repo / "tools/gen_tangent_field_constants.py"
         generator.write_text(
             'import sys\nprint("checked", *sys.argv[1:])\n', encoding="utf-8")
-        git_run(self.repo, "add", "--", "tools/gen_tangent_field_constants.py", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "tangent fixture", env=self.env)
+        self.commit("tangent fixture", "tools/gen_tangent_field_constants.py")
         git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
-
-        def run_coverage(default):
-            done = subprocess.run(
-                [self.bash, "tools/local_ci.sh", "--run-one", "job_code_coverage"],
-                cwd=self.repo, env=dict(self.env, HS_LOCAL_CI_DEFAULT=str(default)),
-                capture_output=True, text=True, check=False)
-            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-            return done.stdout
 
         unrelated = self.repo / "docs/note.md"
         unrelated.parent.mkdir(parents=True, exist_ok=True)
         unrelated.write_text("note\n", encoding="utf-8")
-        git_run(self.repo, "add", "--", "docs/note.md", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "unrelated change", env=self.env)
-        skipped = run_coverage(1)
+        self.commit("unrelated change", "docs/note.md")
+        skipped = self.job_output("job_code_coverage", 1)
         self.assertIn("skipping", skipped)
         self.assertNotIn("checked", skipped)
-        self.assertIn("checked --check", run_coverage(0))
+        self.assertIn("checked --check", self.job_output("job_code_coverage", 0))
 
         with generator.open("a", encoding="utf-8") as out:
             out.write("# generator change\n")
-        git_run(self.repo, "add", "--", "tools/gen_tangent_field_constants.py", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "generator change", env=self.env)
-        self.assertIn("checked --check", run_coverage(1))
+        self.commit("generator change", "tools/gen_tangent_field_constants.py")
+        self.assertIn("checked --check", self.job_output("job_code_coverage", 1))
 
     def test_named_jobs_ignore_passed_record_and_fill_missing_libdeps(self):
         self.passed.write_text(self.sha + "\n", encoding="utf-8")
@@ -397,8 +375,7 @@ class CommitJobs(unittest.TestCase):
 
     def test_named_jobs_run_each_commit_without_creating_passed_record(self):
         (self.repo / "marker").write_text("next", encoding="utf-8")
-        git_run(self.repo, "add", "marker", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "next", env=self.env)
+        self.commit("next", "marker")
         tip = git_run(self.repo, "rev-parse", "HEAD", env=self.env).stdout.strip()
         done = self.run_ci(self.sha, tip, "--", "lint")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -443,8 +420,7 @@ class CommitJobs(unittest.TestCase):
         script = self.repo / "tools/local_ci.sh"
         script.write_text(LOCAL_CI.read_text(encoding="utf-8").replace(
             "default_jobs() {", "default_jobs() {\n  return 1"), encoding="utf-8", newline="\n")
-        git_run(self.repo, "add", "tools/local_ci.sh", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "fail planning", env=self.env)
+        self.commit("fail planning", "tools/local_ci.sh")
 
         done = self.run_ci("HEAD")
 
@@ -480,8 +456,7 @@ class CommitJobs(unittest.TestCase):
 
     def test_head_is_resolved_in_the_callers_checkout(self):
         (self.repo / "marker").write_text("next", encoding="utf-8")
-        git_run(self.repo, "add", "marker", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "next", env=self.env)
+        self.commit("next", "marker")
         tip = git_run(self.repo, "rev-parse", "HEAD", env=self.env).stdout.strip()
         done = self.run_ci("HEAD", "--", "lint")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -515,9 +490,7 @@ class CommitJobs(unittest.TestCase):
             'import sys\nfrom pathlib import Path\n'
             'sys.exit(sys.argv[1:] != ["phantasm"] or not Path(".profile-lock/info").is_file())\n',
             encoding="utf-8")
-        git_run(self.repo, "add", "tools/ci", "tools/device_lock.sh", "tools/find_python.sh",
-                "tools/teensy_size_table.py", ".gitignore", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "stubs", env=self.env)
+        self.commit("stubs", "tools/ci", "tools/device_lock.sh", "tools/find_python.sh", "tools/teensy_size_table.py", ".gitignore")
         tip = git_run(self.repo, "rev-parse", "HEAD", env=self.env).stdout.strip()
         for jobs, variant_args in ((("teensy-phantasm", "teensy-size"), "1"),
                                    (("teensy-size", "teensy-warnings"), "0")):
@@ -535,9 +508,8 @@ class CommitJobs(unittest.TestCase):
         git_run(self.repo, "update-ref", "refs/remotes/origin/master", "HEAD", env=self.env)
         for job in ("job_python_tests", "job_pcb_tests"):
             with self.subTest(job=job):
-                done = subprocess.run([self.bash, "tools/local_ci.sh", "--run-one", job],
-                                      cwd=self.repo, env=dict(self.env, HS_LOCAL_CI_DEFAULT="0"),
-                                      capture_output=True, text=True, check=True)
+                done = self.run_job(job, 0)
+                done.check_returncode()
                 self.assertEqual(done.stdout.strip(), "ran")
 
     def test_optimized_job_runs_the_fastmath_flavor_only_on_linux(self):
@@ -551,16 +523,14 @@ class CommitJobs(unittest.TestCase):
             with self.subTest(host=host):
                 uname.write_text(f"#!/bin/sh\necho {host}\n", encoding="utf-8", newline="\n")
                 uname.chmod(0o755)
-                done = subprocess.run([self.bash, "tools/local_ci.sh", "--run-one", "job_optimized_tests"],
-                                      cwd=self.repo, env=self.env, capture_output=True,
-                                      text=True, check=True)
+                done = self.run_job("job_optimized_tests")
+                done.check_returncode()
                 self.assertEqual(done.stdout.splitlines(), expected)
 
     def test_python_job_runs_for_external_suite_inputs(self):
         script = self.repo / "tools/ci/python_tests.sh"
         script.write_text('echo ran > build/python-ran\n', encoding="utf-8", newline="\n")
-        git_run(self.repo, "add", "tools/ci/python_tests.sh", env=self.env)
-        git_run(self.repo, "commit", "--quiet", "-m", "Python fixture", env=self.env)
+        self.commit("Python fixture", "tools/ci/python_tests.sh")
         (self.repo / "build").mkdir()
         inputs = ("targets/effects.h", "targets/Phantasm/phantasm_target.h",
                   "core/platform/effect_identity.h", "core/mesh/solids.h",
@@ -578,14 +548,10 @@ class CommitJobs(unittest.TestCase):
                 path = self.repo / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("changed\n", encoding="utf-8")
-                git_run(self.repo, "add", "--", relative, env=self.env)
-                git_run(self.repo, "commit", "--quiet", "-m", "external input", env=self.env)
+                self.commit("external input", relative)
                 marker = self.repo / "build/python-ran"
                 marker.unlink(missing_ok=True)
-                done = subprocess.run(
-                    [self.bash, "tools/local_ci.sh", "--run-one", "job_python_tests"],
-                    cwd=self.repo, env=dict(self.env, HS_LOCAL_CI_DEFAULT="1"),
-                    capture_output=True, text=True, check=False)
+                done = self.run_job("job_python_tests", 1)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertTrue(marker.is_file(), done.stdout + done.stderr)
 

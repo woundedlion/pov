@@ -19,7 +19,7 @@ ENV = {**isolated_env(), "MSYS": "noglob"}
 
 class RequireTestFiles(unittest.TestCase):
     def setUp(self):
-        require_tool(self, "bash")
+        self.bash = require_tool(self, "bash")
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.tree = Path(tmp.name)
@@ -32,7 +32,7 @@ class RequireTestFiles(unittest.TestCase):
 
     def run_check(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["bash", CHECK.as_posix(), *args], cwd=self.tree, env=ENV,
+            [self.bash, CHECK.as_posix(), *args], cwd=self.tree, env=ENV,
             capture_output=True, text=True, check=False)
 
     def test_a_populated_glob_passes_and_lists_its_matches(self):

@@ -453,7 +453,7 @@ class ProfileTreeResolution(unittest.TestCase):
     def _profile_tree_from(self, script_dir):
         script = f"{shell_function('profile_tree')}\nprofile_tree\n"
         result = subprocess.run(
-            ["bash", "-c", script, str(Path(script_dir) / "profile_one.sh")],
+            ["bash", "-c", script, str(Path(script_dir) / STANDALONE.name)],
             capture_output=True, text=True, encoding="utf-8", env=isolated_env())
         self.assertEqual(result.returncode, 0, result.stderr)
         return Path(result.stdout.strip())

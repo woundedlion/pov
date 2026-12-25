@@ -740,11 +740,8 @@ inline void test_snorm3_roundtrip_bound() {
 
   hs::Pcg32 rng(20260803u);
   for (int i = 0; i < 256; ++i) {
-    const float x = rand_uniform(rng, -1.0f, 1.0f);
-    const float y = rand_uniform(rng, -1.0f, 1.0f);
-    const float z = rand_uniform(rng, -1.0f, 1.0f);
     const math::Vector v =
-        math::normalized_or(math::Vector(x, y, z), math::Vector(1, 0, 0));
+        math::normalized_or(rand_cube_vector(rng), math::Vector(1, 0, 0));
     const math::Vector decoded = math::Snorm3::encode(v).decode();
     HS_EXPECT_LE(std::abs(decoded.x - v.x), COMPONENT_BOUND);
     HS_EXPECT_LE(std::abs(decoded.y - v.y), COMPONENT_BOUND);
@@ -1108,6 +1105,24 @@ inline void test_make_rotation_from_to() {
       math::make_rotation(math::Vector(1, 0, 0), math::Vector(-1, 0, 0));
   HS_EXPECT_VEC(math::rotate(math::Vector(1, 0, 0), qa), math::Vector(-1, 0, 0),
                 1e-5f);
+
+  // Off-axis antipodes, whose float dot need not be exactly -1.
+  const float crossover = std::sqrt(math::EPS_ANTIPARALLEL_SQ);
+  for (const math::Vector &raw :
+       {math::Vector(1, 1, 0), math::Vector(1, 1, 1), math::Vector(1, 2, 3),
+        math::Vector(0.3f, -0.7f, 0.2f), math::Vector(-0.9f, 0.1f, 0.4f),
+        math::Vector(0.05f, 0.99f, -0.13f)}) {
+    const math::Vector v = raw.normalized();
+    HS_EXPECT_VEC(math::rotate(v, math::make_rotation(v, -v)), -v, 1e-5f);
+    const math::Vector side =
+        math::cross(v, math::Vector(0, 0, 1)).normalized();
+    for (float scale : {0.5f, 4.0f}) {
+      const math::Vector near =
+          math::rotate(-v, math::make_rotation(side, scale * crossover))
+              .normalized();
+      HS_EXPECT_VEC(math::rotate(v, math::make_rotation(v, near)), near, 1e-3f);
+    }
+  }
 
   math::Vector from(1, 1, 0);
   from.normalize();
@@ -2325,10 +2340,7 @@ inline void test_tetrahedral_after_dodecahedral() {
         HS_EXPECT_GE(math::dot(actual, normal), -1e-5f);
     };
     for (int sample = 0; sample < 8192; ++sample) {
-      const float x = rand_uniform(rng, -1.0f, 1.0f);
-      const float y = rand_uniform(rng, -1.0f, 1.0f);
-      const float z = rand_uniform(rng, -1.0f, 1.0f);
-      const math::Vector input(x, y, z);
+      const math::Vector input = rand_cube_vector(rng);
       verify(input);
     }
     std::vector<math::Vector> roots(mirrors.begin(), mirrors.end());

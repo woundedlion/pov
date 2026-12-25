@@ -240,8 +240,7 @@ inline void test_surface_matches_contour_definition() {
   const auto direction = [](float x, float y) {
     const float theta = x * math::RADIANS_PER_COLUMN<ORACLE_W>;
     const float phi = y * math::RADIANS_PER_ROW<ORACLE_H>;
-    return math::Vector(sinf(phi) * cosf(theta), cosf(phi),
-                        sinf(phi) * sinf(theta));
+    return math::Vector::from_spherical(theta, phi);
   };
   const auto pose = surface_fixture_motion();
   for (bool opposite : {false, true}) {

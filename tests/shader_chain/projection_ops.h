@@ -651,13 +651,8 @@ inline void test_shader_chain_projection_plane_bound() {
                            near_pole_y * near_pole_y),
                      near_pole_y, 0.0f);
   constexpr int SWEEP = 4096;
-  for (int index = 0; index < SWEEP; ++index) {
-    const float y = 1.0f - 2.0f * (index + 0.5f) / SWEEP;
-    const float radius = sqrtf(fmaxf(0.0f, 1.0f - y * y));
-    const float angle = 2.39996323f * static_cast<float>(index);
-    views.push_back(
-        math::Vector(radius * cosf(angle), y, radius * sinf(angle)));
-  }
+  for (int index = 0; index < SWEEP; ++index)
+    views.push_back(math::fib_spiral(SWEEP, 0.5f, index));
   size_t projections = 0;
   for (const In::OperatorDescriptor &op : In::OPERATOR_TABLE) {
     if (op.input != In::CarrierId::SPHERE || op.output != In::CarrierId::PLANE)

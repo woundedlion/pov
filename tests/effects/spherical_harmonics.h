@@ -100,8 +100,7 @@ inline void test_sh_field_blend_endpoints_and_frame() {
     const float phi = math::PI_F * i / PHI_STEPS;
     for (int j = 0; j < THETA_STEPS; ++j) {
       const float theta = 2.0f * math::PI_F * j / THETA_STEPS;
-      const math::Vector p(sinf(phi) * cosf(theta), cosf(phi),
-                           sinf(phi) * sinf(theta));
+      const auto p = math::Vector::from_spherical(theta, phi);
       const float start = mix_start.sample(p);
       const float end = mix_end.sample(p);
       const float a = pure_a.sample(p);
@@ -157,8 +156,7 @@ inline void test_sh_field_stays_inside_unit_range() {
         const float phi = math::PI_F * i / PHI_STEPS;
         for (int j = 0; j < THETA_STEPS; ++j) {
           const float theta = math::TWO_PI_F * j / THETA_STEPS;
-          const math::Vector point(sinf(phi) * cosf(theta), cosf(phi),
-                                   sinf(phi) * sinf(theta));
+          const auto point = math::Vector::from_spherical(theta, phi);
           peak = hs_test::fold_worst(peak, std::fabs(field.sample(point)));
         }
       }
@@ -198,8 +196,7 @@ inline void test_sh_pullback_matches_direct_colorize() {
           const float phi = math::PI_F * i / PHI_STEPS;
           for (int j = 0; j < THETA_STEPS; ++j) {
             const float theta = math::TWO_PI_F * j / THETA_STEPS;
-            const math::Vector point(sinf(phi) * cosf(theta), cosf(phi),
-                                     sinf(phi) * sinf(theta));
+            const auto point = math::Vector::from_spherical(theta, phi);
             const Color4 direct =
                 WB::shade_direct(fx, direct_field.sample(point), amplitude);
             const Color4 pullback = WB::shade_pipeline(point, frame);

@@ -7,13 +7,14 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from git_test_env import git_run, isolated_env
+from git_test_env import git_run, isolated_env, require_tool
 
 REPO = Path(__file__).resolve().parents[2]
 
 
 class RenderDiffTests(unittest.TestCase):
     def setUp(self):
+        self.bash = require_tool(self, "bash")
         temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -83,7 +84,7 @@ fi
     def compare(self, *args, base="HEAD", configure_args=()):
         base_args = [] if base is None else [base]
         return subprocess.run(
-            ["bash", "-c", 'export PATH="$PWD/stubs:$PATH"; exec bash "$@"',
+            [self.bash, "-c", 'export PATH="$PWD/stubs:$PATH"; exec bash "$@"',
              "fixture", str(REPO / "tools" / "render_diff.sh"), *args, *base_args,
              *configure_args],
             cwd=self.root, env=self.env, capture_output=True, text=True, timeout=120)
@@ -105,7 +106,7 @@ fi
             root = self.root / clone
             for base, expected in (("0" * 40, parent), (remote, remote)):
                 with self.subTest(clone=clone, base=base):
-                    done = subprocess.run(["bash", report.as_posix(), base], cwd=root,
+                    done = subprocess.run([self.bash, report.as_posix(), base], cwd=root,
                                           env=env, capture_output=True, text=True, check=True)
                     self.assertIn(f"render_diff: base {expected}", done.stdout, done.stderr)
                     depth = git_run(root, "rev-parse", "--is-shallow-repository")

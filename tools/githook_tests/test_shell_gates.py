@@ -18,6 +18,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 class ShellGateTests(unittest.TestCase):
     def setUp(self):
+        self.bash = require_tool(self, "bash")
         temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -36,7 +37,7 @@ class ShellGateTests(unittest.TestCase):
 
     def gate(self, name, *args, script=None):
         return subprocess.run(
-            ["bash", "-c", 'export PATH="$PWD/stubs:$PATH"; exec bash "$@"',
+            [self.bash, "-c", 'export PATH="$PWD/stubs:$PATH"; exec bash "$@"',
              "fixture", str(script or REPO / "tools" / name), *args],
             cwd=self.root, env=self.env, capture_output=True, encoding="utf-8", timeout=30)
 

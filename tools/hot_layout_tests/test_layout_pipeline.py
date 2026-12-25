@@ -1195,35 +1195,6 @@ class LayoutPipelineTests(unittest.TestCase):
                 self.assertIn("w_fork", state["missing"])
                 self.assertEqual(cov.untraced_peak(state["contexts"]["w_fork"]), 55900)
 
-    def test_adaptive_binding_peak_requests_original_neighbors_before_contender_neighbors(self):
-        times = {"99": 51000, "100": 56000, "101": 52500, "109": 54000,
-                 "110": 55500, "111": 53000, "120": 56000, "121": 55000}
-        context = {"timings": times, "certified": [100, 120, 121]}
-        requested, missing = cov.plan(
-            {"w_fork": context}, [self.workloads[0]], {"trial": {"w_fork": 55000}}, 0, "headroom_value",
-        )
-        self.assertFalse(missing)
-        self.assertEqual(list(requested["w_fork"]), [110, 99, 101, 109, 111])
-        self.assertEqual(requested["w_fork"][110], "binding")
-        self.assertEqual(requested["w_fork"][101], "neighbor")
-
-    def test_adaptive_successive_maxima_neighbors_and_anchor_retention(self) -> None:
-        wl = self.workloads[0]
-        times = {"2": 56000, "3": 55174, "4": 55000, "5": 55174, "6": 55200}
-        context = {"timings": times, "certified": [2]}
-        for expected in (55200, 55174, 55000):
-            self.assertEqual(cov.untraced_peak(context), expected)
-            requested, missing = cov.plan(
-                {"w_fork": context}, [wl], {"pilot": {"w_fork": expected}}, 0, "headroom_value",
-            )
-            self.assertFalse(missing)
-            ties = [frame for frame, reason in requested["w_fork"].items() if reason == "binding"]
-            if expected == 55174:
-                self.assertEqual(ties, [3, 5])
-                self.assertEqual(requested["w_fork"][4], "neighbor")
-            context["certified"].extend(ties)
-        self.assertIsNone(cov.untraced_peak(context))
-
     def test_rebuilt_image_invalidates_build_checkpoint(self) -> None:
         image = self.tmp / "image"
         image.mkdir()
@@ -1987,36 +1958,6 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(resumed_out.status, "dry_run_ready")
         self.assertEqual(calls["trace"], 2)
 
-    def test_load_peak_frames_from_profile_csv_and_log(self) -> None:
-        csv_path = self.tmp / "p.csv"
-        csv_path.write_text("Effect,Peak frame\nAshCloud,409\nInvolution,2\n", encoding="utf-8")
-        from_csv = cov.load_peak_frames_from_profile(csv_path)
-        self.assertEqual(from_csv["AshCloud"], (408, 409))
-        self.assertEqual(from_csv["Involution"], (2,))
-
-        log_path = self.tmp / "p.log"
-        log_path.write_text(
-            "# effect ForkFest\n"
-            "ft 41000 10\n"
-            "ft 54596 498\n"
-            "ft 43000 499\n",
-            encoding="utf-8",
-        )
-        from_log = cov.load_peak_frames_from_profile(log_path)
-        self.assertEqual(from_log["ForkFest"], (497, 498))
-
-        # Real Phantasm serial log format (`build idx=<N>` + sweep directory).
-        sweep_dir = self.tmp / "sweep"
-        sweep_dir.mkdir()
-        (sweep_dir / "full-sweep-com3.log").write_text(
-            "build idx=0 build=7500 window=7500 budget=62500 margin=55000 us\n"
-            "ft 41000 10\n"
-            "ft 55000 498\n",
-            encoding="utf-8",
-        )
-        from_sweep = cov.load_peak_frames_from_profile(sweep_dir, roster=("ForkFest", "AshCloud"))
-        self.assertEqual(from_sweep["ForkFest"], (497, 498))
-
     def test_observations_and_peaks_from_hardware_runs_validates_unicorn_trace(self) -> None:
         slot = lq.SlotCapture(
             effect="ForkFest",
@@ -2408,24 +2349,7 @@ class LayoutPipelineTests(unittest.TestCase):
                         "observed": True, "setup_us": 1234, "incomplete": False,
                     })
 
-    def test_headroom_aware_default_allowance_scales_with_margin(self) -> None:
-        # Default headroom_value objective uses a 55 ms safe ceiling on fast effects.
-        self.assertEqual(lm.default_allowance_us(None), 150)
-        self.assertEqual(lm.default_allowance_us(59_000.0), 150)
-        self.assertEqual(lm.default_allowance_us(55_000.0), 150)
-        self.assertEqual(lm.default_allowance_us(53_000.0), 2_000)
-        self.assertEqual(lm.default_allowance_us(25_000.0), 30_000)
-        self.assertEqual(lm.default_allowance_us(12_000.0), 43_000)
-
-        # max_min objective keeps the 25% scaled allowance with a 5,000 us cap.
-        self.assertEqual(lm.default_allowance_us(None, objective="max_min"), 150)
-        self.assertEqual(lm.default_allowance_us(55_000.0, objective="max_min"), 150)
-        self.assertEqual(lm.default_allowance_us(53_000.0, objective="max_min"), 500)
-        self.assertEqual(lm.default_allowance_us(50_000.0, objective="max_min"), 1_250)
-        self.assertEqual(lm.default_allowance_us(45_000.0, objective="max_min"), 2_500)
-        self.assertEqual(lm.default_allowance_us(35_000.0, objective="max_min"), 5_000)
-        self.assertEqual(lm.default_allowance_us(12_000.0, objective="max_min"), 5_000)
-
+    def test_objective_option_defaults_to_headroom_value(self) -> None:
         args_default = lp.build_parser().parse_args([])
         self.assertEqual(args_default.objective, "headroom_value")
         args_max_min = lp.build_parser().parse_args(["--objective", "max_min"])

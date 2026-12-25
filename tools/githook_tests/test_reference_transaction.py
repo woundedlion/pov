@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from git_test_env import git_run, isolated_env
+from git_test_env import git_run, isolated_env, require_tool
 
 REPO = Path(__file__).resolve().parents[2]
 HOOK = REPO / ".githooks" / "reference-transaction"
@@ -27,6 +27,7 @@ MASTER = "refs/heads/master"
 
 class ReferenceTransactionHook(unittest.TestCase):
     def setUp(self):
+        self.shell = require_tool(self, "sh")
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name)
@@ -68,7 +69,7 @@ class ReferenceTransactionHook(unittest.TestCase):
         Windows, which leaves a stray CR on the ref name the hook matches.
         """
         done = subprocess.run(
-            ["sh", HOOK.as_posix(), phase], cwd=self.repo,
+            [self.shell, HOOK.as_posix(), phase], cwd=self.repo,
             env=isolated_env(),
             input="".join(f"{line}\n" for line in lines).encode("utf-8"),
             capture_output=True)
@@ -138,7 +139,7 @@ class ReferenceTransactionHook(unittest.TestCase):
         remover.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8", newline="\n")
         remover.chmod(0o755)
         done = subprocess.run(
-            ["sh", "-c", 'PATH="$PWD:$PATH"; exec sh "$1" prepared', "fixture", HOOK.as_posix()],
+            [self.shell, "-c", 'PATH="$PWD:$PATH"; exec sh "$1" prepared', "fixture", HOOK.as_posix()],
             cwd=self.repo, env=isolated_env(), capture_output=True,
             input=f"{self.one} {self.base} {MASTER}\n".encode())
         self.assertEqual(done.returncode, 1)

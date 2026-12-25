@@ -220,6 +220,22 @@ inline void fill_basis_stack(DistortedRingArray<N> &rings, int8_t (&slots)[N],
   }
 }
 
+/** @brief Fills the three-ring group, stepped about X.
+ * @param shapes Destination rings.
+ * @param q Pose applied to the group. */
+template <size_t N>
+inline void
+fill_basis_ring_group(SDF::Ring (&shapes)[N],
+                      const math::Quaternion &q = math::Quaternion()) {
+  for (size_t s = 0; s < N; ++s)
+    shapes[s] = SDF::Ring(
+        Render::Ring(
+            math::make_basis(q * math::make_rotation(math::X_AXIS, 0.15f * s),
+                             math::Vector(0.77f, 0.0f, -0.6f).normalized()),
+            0.35f),
+        0.05f);
+}
+
 /**
  * @brief Builds a scannable octahedron, face offsets included.
  * @param mesh Destination mesh.
@@ -287,13 +303,7 @@ template <int W, int H> inline void with_basis_shapes(auto check) {
   const auto group = [](auto &pipeline, Canvas &canvas,
                         const math::Quaternion &q) {
     SDF::Ring shapes[N];
-    for (int s = 0; s < N; ++s)
-      shapes[s] = SDF::Ring(
-          Render::Ring(
-              math::make_basis(q * math::make_rotation(math::X_AXIS, 0.15f * s),
-                               math::Vector(0.77f, 0.0f, -0.6f).normalized()),
-              0.35f),
-          0.05f);
+    fill_basis_ring_group(shapes, q);
     Scan::RingGroup::draw<W, H>(pipeline, canvas, shapes, N,
                                 basis_group_shader);
   };

@@ -3104,7 +3104,6 @@ inline void test_shader_chain_knotwork_preset_interiors() {
   using Model = In::Op::SampleSphericalKnotwork;
   constexpr int ARCS = 32;
   constexpr int STEPS = 800;
-  constexpr float GOLDEN_ANGLE = 2.3999632f;
   auto state = std::make_unique<Model::State>();
   for (size_t preset = 0; preset < Effect::PRESET_IDS.size(); ++preset) {
     HS_CONTEXT("preset", preset);
@@ -3114,9 +3113,7 @@ inline void test_shader_chain_knotwork_preset_interiors() {
     float greatest = 0.0f;
     float greatest_gap = 0.0f;
     for (int arc = 0; arc < ARCS; ++arc) {
-      const float z = 1.0f - (2.0f * arc + 1.0f) / ARCS;
-      const float r = sqrtf(1.0f - z * z), phi = GOLDEN_ANGLE * arc;
-      const math::Vector start{r * cosf(phi), r * sinf(phi), z};
+      const math::Vector start = math::fib_spiral(ARCS, 0.5f, arc);
       const math::Vector pole{cosf(1.7f * arc), sinf(1.7f * arc), 0.3f};
       const auto tangent = math::cross(pole, start).normalized();
       const auto ray = [&](float angle) {
@@ -3149,7 +3146,6 @@ inline void test_shader_chain_knotwork_layer_overflow() {
   using Effect = ::Knotwork<96, 20>;
   using Model = In::Op::SampleSphericalKnotwork;
   constexpr int SAMPLES = 20000;
-  constexpr float GOLDEN_ANGLE = 2.3999632f;
   constexpr float GOLDEN_RATIO = 0.6180340f;
   auto state = std::make_unique<Model::State>();
   int overflows = 0;
@@ -3161,10 +3157,8 @@ inline void test_shader_chain_knotwork_layer_overflow() {
     const auto &metrics = slots->prepare(prepared);
     float excess = 0.0f, shortfall = 0.0f;
     for (int i = 0; i < SAMPLES; ++i) {
-      const float z = 1.0f - (2.0f * i + 1.0f) / SAMPLES;
-      const float r = sqrtf(1.0f - z * z), phi = GOLDEN_ANGLE * i;
       const auto ray =
-          SphereDirection::admit({r * cosf(phi), r * sinf(phi), z});
+          SphereDirection::admit(math::fib_spiral(SAMPLES, 0.5f, i));
       int lit = 0;
       const auto kept = SphereKnotwork::sample(
           ray, prepared, metrics, [&](float, float, float, float piece, float) {
@@ -3267,7 +3261,7 @@ inline void test_shader_chain_knotwork_two_lit_unlit_casters() {
   }
 }
 
-/** @brief Authored ribbons retain coverage when moved to mixed-face solids. */
+/** @brief Authored ribbons retain opacity when moved to mixed-face solids. */
 inline void test_shader_chain_knotwork_preset_seams() {
   using namespace Pattern;
   using namespace Pattern::knotwork_detail;
@@ -3290,9 +3284,7 @@ inline void test_shader_chain_knotwork_preset_seams() {
       const auto &data = metrics->prepare(prep);
       const auto opacity = [&](const math::Vector &dir) {
         const auto ray = SphereDirection::admit(dir);
-        const auto layer = knotwork_identity(ray, prep, data);
-        return 1.0f - (1.0f - layer.coverage) * (1.0f - layer.under_coverage) *
-                          (1.0f - layer.under2_coverage);
+        return knotwork_opacity(knotwork_identity(ray, prep, data));
       };
       const auto &table = *prep.table;
       float greatest_step = 0.0f;

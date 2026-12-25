@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from git_test_env import git_run, isolated_env, require_tool
+from git_test_env import (git_run, isolated_env, require_tool, write_formatter_stub,
+                          write_gate_stubs)
 
 REPO = Path(__file__).resolve().parents[2]
 CHECKS = REPO / "tools" / "commit_checks.sh"
@@ -16,31 +17,17 @@ CHECKS = REPO / "tools" / "commit_checks.sh"
 
 class CommitRangeChecks(unittest.TestCase):
     def setUp(self):
-        require_tool(self, "sh")
+        self.shell = require_tool(self, "sh")
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name) / "repo"
         self.repo.mkdir()
         self.env = isolated_env()
         self.git("init", "--quiet", "-b", "main")
-        tools = self.repo / "tools"
-        tools.mkdir()
         (self.repo / "README.md").write_bytes(b"valid\n")
-        (tools / "docs_check.py").write_text(
-            "import pathlib, sys\n"
-            "root = pathlib.Path(sys.argv[sys.argv.index('--root') + 1])\n"
-            "raise SystemExit('BROKEN' in (root / 'README.md').read_text())\n",
-            encoding="utf-8")
-        for name in ["docs_images.py", "build_pins.py", "license_check.py", "include_paths.py", "encoding_check.py"]:
-            (tools / name).write_text("raise SystemExit(0)\n", encoding="utf-8")
-        (self.repo / "tests").mkdir()
-        (self.repo / "tests" / "check_death_pins.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+        write_gate_stubs(self.repo)
         (self.repo / ".clang-format").write_bytes(b"BasedOnStyle: LLVM\n")
-        self.formatter = Path(tmp.name) / "clang-format"
-        self.formatter.write_text(
-            "#!/bin/sh\ngrep -q UNFORMATTED && exit 1\nexit 0\n",
-            encoding="utf-8", newline="\n")
-        self.formatter.chmod(0o755)
+        self.formatter = write_formatter_stub(Path(tmp.name) / "clang-format")
         self.commit("base", "README.md", "tools", "tests", ".clang-format")
 
     def git(self, *args: str) -> subprocess.CompletedProcess[str]:
@@ -57,7 +44,7 @@ class CommitRangeChecks(unittest.TestCase):
 
     def check(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["sh", CHECKS.as_posix(), *args], cwd=self.repo,
+            [self.shell, CHECKS.as_posix(), *args], cwd=self.repo,
             env=dict(self.env, CLANG_FORMAT=self.formatter.as_posix()),
             capture_output=True, text=True, check=False)
 

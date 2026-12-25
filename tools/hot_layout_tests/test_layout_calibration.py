@@ -172,7 +172,7 @@ class CalibrationTests(unittest.TestCase):
         """Reject missing, reused, mismatched and uncertified captures."""
         manifest, evidence = self.experiment()
         for case in ("reused", "wrong_board", "missing", "order", "wrong_clock",
-                     "manifest", "missing_warmup", "wrong_output", "empty_warmup"):
+                     "manifest", "missing_warmup", "wrong_output"):
             with self.subTest(case=case):
                 data = copy.deepcopy(evidence)
                 records = data["captures"]
@@ -193,10 +193,17 @@ class CalibrationTests(unittest.TestCase):
                     del cert["warmup_sha256"]
                 elif case == "wrong_output":
                     cert["output_sha256"] = "0"*64
-                elif case == "empty_warmup":
-                    cert["warmup_sha256"] = lc.EMPTY_DIGEST
                 with self.assertRaisesRegex(ValueError, "wrong board" if case == "wrong_board" else ""):
                     lc.fit_model(manifest, data, self.model, self.base)
+
+    def test_empty_predecessor_warmup_is_rejected_at_planning(self):
+        """A warm workload needs a non-empty predecessor stream."""
+        for field, value in (("warmup_sha256", lc.EMPTY_DIGEST), ("warmup_runs", 0)):
+            plan = copy.deepcopy(self.plan)
+            plan["workloads"]["Second"]["frames"]["2"][field] = value
+            with self.subTest(field=field), \
+                    self.assertRaisesRegex(ValueError, "empty predecessor warmup"):
+                lc.prepare_manifest(plan)
 
     def test_training_split_and_rank(self):
         """Layout leakage and singular designs cannot produce validated costs."""

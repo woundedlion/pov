@@ -101,14 +101,6 @@ inline void test_easing_endpoints() {
  *          behavior; elastic overshoots, so it gets finiteness only.
  */
 inline void test_easing_finite_and_monotone() {
-  HS_EXPECT_NEAR(math::ease_in_out_cubic(0.25f), 0.0625f, 1e-5f);
-  HS_EXPECT_NEAR(math::ease_in_out_sin(0.25f), 0.1464466094f, 1e-5f);
-  HS_EXPECT_NEAR(math::ease_in_sin(0.25f), 0.0761204675f, 1e-5f);
-  HS_EXPECT_NEAR(math::ease_out_sin(0.25f), 0.3826834324f, 1e-5f);
-  HS_EXPECT_NEAR(math::ease_in_cubic(0.25f), 0.015625f, 1e-5f);
-  HS_EXPECT_NEAR(math::ease_out_cubic(0.25f), 0.578125f, 1e-5f);
-  HS_EXPECT_NEAR(math::ease_in_circ(0.25f), 0.0317541634f, 1e-5f);
-  HS_EXPECT_NEAR(math::ease_out_circ(0.25f), 0.6614378278f, 1e-5f);
   check_curve(math::ease_in_out_cubic, true, "ease_in_out_cubic");
   check_curve(math::ease_in_out_sin, true, "ease_in_out_sin");
   check_curve(math::ease_in_sin, true, "ease_in_sin");
@@ -123,9 +115,17 @@ inline void test_easing_finite_and_monotone() {
 }
 
 /**
- * @brief Pins reference interior values for the expo/elastic curves.
+ * @brief Pins reference interior values for the easing curves.
  */
-inline void test_easing_expo_elastic_interior_reference() {
+inline void test_easing_interior_reference() {
+  HS_EXPECT_NEAR(math::ease_in_out_cubic(0.25f), 0.0625f, 1e-5f);
+  HS_EXPECT_NEAR(math::ease_in_out_sin(0.25f), 0.1464466094f, 1e-5f);
+  HS_EXPECT_NEAR(math::ease_in_sin(0.25f), 0.0761204675f, 1e-5f);
+  HS_EXPECT_NEAR(math::ease_out_sin(0.25f), 0.3826834324f, 1e-5f);
+  HS_EXPECT_NEAR(math::ease_in_cubic(0.25f), 0.015625f, 1e-5f);
+  HS_EXPECT_NEAR(math::ease_out_cubic(0.25f), 0.578125f, 1e-5f);
+  HS_EXPECT_NEAR(math::ease_in_circ(0.25f), 0.0317541634f, 1e-5f);
+  HS_EXPECT_NEAR(math::ease_out_circ(0.25f), 0.6614378278f, 1e-5f);
   HS_EXPECT_NEAR(math::ease_out_expo(0.25f), 0.8232233f, 1e-4f);
   HS_EXPECT_NEAR(math::ease_out_expo(0.5f), 0.96875f, 1e-5f);
 
@@ -311,7 +311,7 @@ inline int run_easing_waves_tests() {
 
   HS_RUN(test_easing_endpoints);
   HS_RUN(test_easing_finite_and_monotone);
-  HS_RUN(test_easing_expo_elastic_interior_reference);
+  HS_RUN(test_easing_interior_reference);
   HS_RUN(test_easing_in_out_symmetry_midpoint);
 
   HS_RUN(test_sin_wave_bounds_and_phase);

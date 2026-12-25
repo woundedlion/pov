@@ -507,7 +507,8 @@ inline void test_angular_repeat_y_axis_cull_keeps_rows_narrows_columns() {
       math::make_basis(math::Quaternion(), math::Vector(1, 0, 0));
   SDF::Star star(Render::Star(basis, /*radius=*/0.15f, /*sides=*/5));
   SDF::AngularRepeat<SDF::Star> rep(star, REPS, math::Vector(0, 1, 0));
-  expect_cull_covers_fringe<W, H>(rep, "angular repeat y axis");
+  const int visited_px =
+      expect_cull_covers_fringe<W, H>(rep, "angular repeat y axis");
 
   int spans = 0;
   bool handled =
@@ -515,11 +516,6 @@ inline void test_angular_repeat_y_axis_cull_keeps_rows_narrows_columns() {
   HS_EXPECT_TRUE(handled);
   HS_EXPECT_EQ(spans, REPS);
 
-  std::vector<uint8_t> visited;
-  cull_visited<W, H>(rep, visited);
-  int visited_px = 0;
-  for (uint8_t v : visited)
-    visited_px += v;
   auto bounds = rep.get_vertical_bounds<H>();
   const auto child = star.get_vertical_bounds<H>();
   HS_EXPECT_EQ(bounds.y_min, child.y_min);

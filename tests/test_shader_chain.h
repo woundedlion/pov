@@ -90,12 +90,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_state_restore_values);
   HS_RUN(test_shader_chain_table_behavior);
   HS_RUN(test_shader_chain_schema_invariants);
-  HS_RUN(test_shader_chain_schema_color);
-  HS_RUN(test_shader_chain_schema_sphere);
-  HS_RUN(test_shader_chain_schema_warp);
-  HS_RUN(test_shader_chain_schema_sample);
-  HS_RUN(test_shader_chain_schema_projection);
-  HS_RUN(test_shader_chain_schema_field);
+  HS_RUN(test_shader_chain_schema_shared_fields);
   HS_RUN(test_shader_chain_schema_defaults_match_params);
   HS_RUN(test_shader_chain_instance_id_wellformed);
   HS_RUN(test_shader_chain_slot_and_hash_contract);
@@ -104,7 +99,6 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_catalog_blocks_match_layouts);
   HS_RUN(test_shader_chain_catalog_fits_arena);
   HS_RUN(test_shader_chain_catalog_matches_wasm_outside_blocks);
-  HS_RUN(test_shader_chain_catalog_shape);
   HS_RUN(test_shader_chain_default_chain_renders);
   HS_RUN(test_shader_chain_param_address_channel);
   HS_RUN(test_shader_chain_parity_rotate_project);

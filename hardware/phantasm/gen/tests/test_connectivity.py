@@ -682,6 +682,17 @@ class EmptyScanTests(unittest.TestCase):
                     self.assertEqual(connectivity.main([str(path)]), 2)
             self.assertNotIn("Traceback", output.getvalue())
 
+    def test_main_exits_one_on_an_open_board_and_zero_on_a_connected_one(self):
+        opened = sexp.dumps(drop(parse(BOARD), "segment", "DATA"))
+        for text, status in ((BOARD, 0), (opened, 1)):
+            output = io.StringIO()
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "board.kicad_pcb"
+                path.write_text(text, encoding="utf-8")
+                with contextlib.redirect_stdout(output):
+                    self.assertEqual(connectivity.main([str(path)]), status)
+                self.assertEqual("OPEN DATA" in output.getvalue(), bool(status))
+
     def test_main_exits_two_on_a_file_holding_no_document(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "blank.kicad_pcb"

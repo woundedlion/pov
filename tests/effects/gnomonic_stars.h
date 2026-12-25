@@ -85,17 +85,6 @@ struct GnomonicStarsWhiteBox {
 };
 
 /**
- * @brief Whether two Mobius parameter sets hold the same coefficients.
- * @param a First set.
- * @param b Second set.
- * @return True when every coefficient matches bit for bit.
- */
-inline bool same_mobius(const math::MobiusParams &a,
-                        const math::MobiusParams &b) {
-  return std::memcmp(&a, &b, sizeof(math::MobiusParams)) == 0;
-}
-
-/**
  * @brief Each star drifts from where the last frame drew it to its current
  *        warped centre, at the current orientation, however far it moves; a
  *        rebuilt spiral holds it.
@@ -117,7 +106,7 @@ inline void test_gnomonicstars_stars_drift_from_last_draw() {
     const math::MobiusParams previous = WB::warp(fx);
     fx.draw_frame();
     fx.advance_display();
-    HS_EXPECT_FALSE(same_mobius(previous, WB::warp(fx)));
+    HS_EXPECT_FALSE(math::mobius_identical(previous, WB::warp(fx)));
     const math::Quaternion &q = WB::orientation(fx);
     for (int i = 0; i < WB::cached_points(fx); i += 37) {
       HS_EXPECT_VEC(WB::drawn_centre(fx, i), WB::warped(fx, i), 0.0f);

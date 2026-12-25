@@ -334,6 +334,24 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
 
 
 class ModelParametersAndHeadroomRankingTests(unittest.TestCase):
+    def test_headroom_aware_default_allowance_scales_with_margin(self) -> None:
+        # Default headroom_value objective uses a 55 ms safe ceiling on fast effects.
+        self.assertEqual(lm.default_allowance_us(None), 150)
+        self.assertEqual(lm.default_allowance_us(59_000.0), 150)
+        self.assertEqual(lm.default_allowance_us(55_000.0), 150)
+        self.assertEqual(lm.default_allowance_us(53_000.0), 2_000)
+        self.assertEqual(lm.default_allowance_us(25_000.0), 30_000)
+        self.assertEqual(lm.default_allowance_us(12_000.0), 43_000)
+
+        # max_min objective keeps the 25% scaled allowance with a 5,000 us cap.
+        self.assertEqual(lm.default_allowance_us(None, objective="max_min"), 150)
+        self.assertEqual(lm.default_allowance_us(55_000.0, objective="max_min"), 150)
+        self.assertEqual(lm.default_allowance_us(53_000.0, objective="max_min"), 500)
+        self.assertEqual(lm.default_allowance_us(50_000.0, objective="max_min"), 1_250)
+        self.assertEqual(lm.default_allowance_us(45_000.0, objective="max_min"), 2_500)
+        self.assertEqual(lm.default_allowance_us(35_000.0, objective="max_min"), 5_000)
+        self.assertEqual(lm.default_allowance_us(12_000.0, objective="max_min"), 5_000)
+
     def test_assumptions_use_the_active_objective_and_per_control_allowances(self) -> None:
         """A measured gain near the live limit can justify spending abundant headroom."""
         def predict(anchor: int, delta: int) -> lm.WorkloadHeadroomPrediction:

@@ -499,12 +499,10 @@ inline void test_chamber_noise_cache_source_phase_invalidates_patch() {
   auto &from = fixture.from;
   auto &to = fixture.to;
   auto &current = fixture.current;
-  const float saved = current.prepared.state.phase.phase_turns;
   current.prepared.state.phase.phase_turns = .1f;
   HS_EXPECT_TRUE(
       Provider::prepare(FrameInterval(from, to).at(.5f)).noise_current ==
       nullptr);
-  current.prepared.state.phase.phase_turns = saved;
 }
 
 /** @brief Consecutive draws preserve the retained patch without activating a source cube. */

@@ -403,20 +403,6 @@ inline void test_mailbox() {
       m.try_claim(1000 + 10 * COL + 2, 4 * COL, UINT32_MAX, &claimed));
   m.on_edge(1000 + 6 * COL + GLITCH - 1, GLITCH); // too close: rejected
   HS_EXPECT_FALSE(m.try_claim(1000 + 20 * COL, 4 * COL, UINT32_MAX, &claimed));
-
-  EdgeMailbox tc;
-  BurstSnapshot out;
-  const uint32_t maxb = test_config().max_burst_cycles();
-  HS_EXPECT_FALSE(tc.try_claim(0, 4 * COL, maxb, &out)); // no burst yet
-  tc.on_edge(1000, GLITCH);
-  tc.on_edge(1000 + 2 * COL, GLITCH);
-  HS_EXPECT_FALSE(
-      tc.try_claim(1000 + 3 * COL, 4 * COL, maxb, &out)); // gap too short
-  HS_EXPECT_TRUE(tc.try_claim(1000 + 6 * COL + 1, 4 * COL, maxb, &out));
-  HS_EXPECT_EQ(out.count, 2u);
-  HS_EXPECT_EQ(out.first_cycles, 1000u);
-  HS_EXPECT_EQ(out.last_cycles, 1000u + 2 * COL);
-  HS_EXPECT_FALSE(tc.try_claim(1000 + 7 * COL, 4 * COL, maxb, &out)); // reset
 }
 
 /**

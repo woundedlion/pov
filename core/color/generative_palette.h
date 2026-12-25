@@ -478,6 +478,7 @@ private:
     case AxisCurve::CUP:
       return high - (high - low) * math::unit_bell(position);
     case AxisCurve::CUSTOM:
+      // no death case: callers resolve CUSTOM axes
       HS_CHECK(false, "evaluate_axis: a CUSTOM axis is resolved by the caller");
     }
     return 0.0f;

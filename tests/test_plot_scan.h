@@ -314,7 +314,10 @@ inline int run_plot_scan_tests() {
   HS_RUN(test_scan_branch_forest_joined_continuation_split);
   HS_RUN(test_scan_branch_forest_wide_graft_clip);
   HS_RUN(test_scan_branch_forest_folded_run_coverage);
-  HS_RUN(test_scan_branch_forest_group_invariants);
+  HS_RUN(test_scan_branch_forest_isolated_group);
+  HS_RUN(test_scan_branch_forest_run_joint);
+  HS_RUN(test_scan_branch_forest_stale_join);
+  HS_RUN(test_scan_branch_forest_plot_transition);
   HS_RUN(test_scan_branch_forest_thin_profile_through_mobius);
   HS_RUN(test_scan_branch_forest_gates_second_member_birth);
   HS_RUN(test_scan_branch_forest_batched_growth_matches_single_members);

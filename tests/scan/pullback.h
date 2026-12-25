@@ -1463,13 +1463,7 @@ inline void test_scan_walkers_pull_back_through_stretching_mobius() {
 
   constexpr int N = 3;
   SDF::Ring group[N];
-  for (int s = 0; s < N; ++s)
-    group[s] = SDF::Ring(
-        Render::Ring(
-            math::make_basis(math::make_rotation(math::X_AXIS, 0.15f * s),
-                             math::Vector(0.77f, 0.0f, -0.6f).normalized()),
-            0.35f),
-        0.05f);
+  fill_basis_ring_group(group);
   check(
       "ring group",
       [&](auto &pipeline, Canvas &canvas) {

@@ -99,6 +99,16 @@ class AliasModelTests(unittest.TestCase):
         self.assertFalse(sources(ref, plan, pairs, {"caller"}, wl))
         self.assertFalse(sources(ref, plan, pairs, set(), replace(wl, anchor_peak_us=59000)))
 
+    def compact_trace(self, names, runs):
+        """Write `runs` as a compact trace and pair it with a workload at its peak."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "runs"
+        path.write_bytes(runs.tobytes())
+        window = compact.CompactWindowMeta(111, 75000, 0, len(runs) // 4)
+        trace = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
+        return trace, search.SearchWorkload("w", "test", anchor_peak_us=75000)
+
     def test_gated_orders_stop_at_padding_or_a_shared_input(self):
         ref, plan = self.make_plan(gated=True)
         caller = ref.key_by_selector["caller"]
@@ -124,16 +134,11 @@ class AliasModelTests(unittest.TestCase):
             attempts.append(candidate)
             return True
 
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "runs"
-            path.write_bytes(runs.tobytes())
-            window = compact.CompactWindowMeta(111, 75000, 0, len(runs) // 4)
-            trace = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
-            wl = search.SearchWorkload("w", "test", anchor_peak_us=75000)
-            for enabled in (False, True):
-                alias.repair(ref, plan, {"w": trace}, {"w": wl}, set(names),
-                             lambda: False, check, allow_gated=enabled)
-                self.assertEqual(len(attempts), int(enabled))
+        trace, wl = self.compact_trace(names, runs)
+        for enabled in (False, True):
+            alias.repair(ref, plan, {"w": trace}, {"w": wl}, set(names),
+                         lambda: False, check, allow_gated=enabled)
+            self.assertEqual(len(attempts), int(enabled))
 
     def test_gated_repair_tries_the_second_section_when_the_first_cannot_improve(self):
         names = ("fixed", "caller", "peer")
@@ -148,25 +153,20 @@ class AliasModelTests(unittest.TestCase):
             attempts.append(metrics["selector"])
             return True
 
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "runs"
-            path.write_bytes(runs.tobytes())
-            window = compact.CompactWindowMeta(111, 75000, 0, len(runs) // 4)
-            trace = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
-            wl = search.SearchWorkload("w", "test", anchor_peak_us=75000)
-            layout = replay.trace_placement(names, plan.placement)
-            candidates = [
-                list(alias._gated_moves(
-                    ref, plan, ref.key_by_selector[name], wl, set(), runs, names, layout,
-                    list(alias._hot_lines(runs, names)), "round_robin", lambda: False,
-                )) for name in ("fixed", "caller")
-            ]
-            before = sum(lm.alias_switches(runs, names, layout).values())
-            self.assertTrue(candidates[0])
-            self.assertGreaterEqual(candidates[0][0][0], before)
-            self.assertLess(candidates[1][0][0], before)
-            alias.repair(ref, plan, {"w": trace}, {"w": wl}, set(names),
-                         lambda: False, check, allow_gated=True)
+        trace, wl = self.compact_trace(names, runs)
+        layout = replay.trace_placement(names, plan.placement)
+        candidates = [
+            list(alias._gated_moves(
+                ref, plan, ref.key_by_selector[name], wl, set(), runs, names, layout,
+                list(alias._hot_lines(runs, names)), "round_robin", lambda: False,
+            )) for name in ("fixed", "caller")
+        ]
+        before = sum(lm.alias_switches(runs, names, layout).values())
+        self.assertTrue(candidates[0])
+        self.assertGreaterEqual(candidates[0][0][0], before)
+        self.assertLess(candidates[1][0][0], before)
+        alias.repair(ref, plan, {"w": trace}, {"w": wl}, set(names),
+                     lambda: False, check, allow_gated=True)
         self.assertEqual(attempts, ["caller"])
 
     def test_search_tries_another_donor_after_rejection(self):
@@ -183,12 +183,7 @@ class AliasModelTests(unittest.TestCase):
             attempts.append(candidate.placement["caller"])
             return len(attempts) == 2
 
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "runs"
-            path.write_bytes(runs.tobytes())
-            window = compact.CompactWindowMeta(111, 75000, 0, len(runs) // 4)
-            trace = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
-            wl = search.SearchWorkload("w", "test", anchor_peak_us=75000)
-            for stopped in (True, False):
-                alias.repair(ref, plan, {"w": trace}, {"w": wl}, {*names, "other"}, lambda: stopped, check)
-                self.assertEqual(len(set(attempts)), 0 if stopped else 2)
+        trace, wl = self.compact_trace(names, runs)
+        for stopped in (True, False):
+            alias.repair(ref, plan, {"w": trace}, {"w": wl}, {*names, "other"}, lambda: stopped, check)
+            self.assertEqual(len(set(attempts)), 0 if stopped else 2)

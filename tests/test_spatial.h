@@ -324,10 +324,7 @@ inline void test_kdtree_nearest_moved_matches_brute_force() {
     const float y = rand_uniform(rng, -10.0f, 10.0f);
     const float z = rand_uniform(rng, -10.0f, 10.0f);
     built[i] = math::Vector(x, y, z);
-    const float ox = rand_uniform(rng, -1.0f, 1.0f);
-    const float oy = rand_uniform(rng, -1.0f, 1.0f);
-    const float oz = rand_uniform(rng, -1.0f, 1.0f);
-    offsets[i] = math::Vector(ox, oy, oz).normalized();
+    offsets[i] = rand_cube_vector(rng).normalized();
   }
   KDTree tree(arena, std::span<math::Vector>(built, N));
   static constexpr float DRIFTS[] = {0.0f, 0.5f, 4.0f};
@@ -417,10 +414,7 @@ inline void test_kdtree_bounded_search_matches_unbounded() {
     const float y = rand_uniform(rng, -10.0f, 10.0f);
     const float z = rand_uniform(rng, -10.0f, 10.0f);
     built[i] = math::Vector(x, y, z);
-    const float ox = rand_uniform(rng, -1.0f, 1.0f);
-    const float oy = rand_uniform(rng, -1.0f, 1.0f);
-    const float oz = rand_uniform(rng, -1.0f, 1.0f);
-    moved[i] = built[i] + math::Vector(ox, oy, oz).normalized() * DRIFT;
+    moved[i] = built[i] + rand_cube_vector(rng).normalized() * DRIFT;
   }
   KDTree tree(arena, std::span<math::Vector>(built, N));
   const auto same = [](const KDTree::Neighbors &a, const KDTree::Neighbors &b) {

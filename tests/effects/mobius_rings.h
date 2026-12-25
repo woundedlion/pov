@@ -17,6 +17,7 @@ struct MobiusRingsRenderOptions {
   int segment = -1;
   bool wrap = false;    ///< Cross the phase wrap.
   int count_change = 0; ///< Ring-count fade direction.
+  float spread = 0.0f; ///< Opposed half-change of the 2.5 ring and line counts.
 };
 
 /** @brief White-box accessor for MobiusRings' numeric geometry. */
@@ -79,8 +80,8 @@ struct MobiusRingsWhiteBox {
     start.rotation = math::make_rotation(math::Z_AXIS, -0.13f);
     end.rotation =
         math::make_rotation(math::Z_AXIS, -0.13f + direction * 0.025f);
-    start.rings = end.rings = 2.5f;
-    start.lines = end.lines = 2.5f;
+    start.rings = end.lines = 2.5f - options.spread;
+    end.rings = start.lines = 2.5f + options.spread;
     start.phase = options.wrap ? (direction > 0 ? 0.995f : 0.005f) : 0.13f;
     end.phase = options.wrap ? (direction > 0 ? 0.005f : 0.995f) : 0.14f;
     start.alpha = 0.4f;
@@ -132,17 +133,28 @@ struct MobiusRingsWhiteBox {
       for (int axis = 0; axis < 2; ++axis)
         for (int i = 0; i < 3; ++i) {
           ScratchScope scope(scratch_arena_a);
+          const float first_count = start.curve_count(axis);
+          const float last_count = end.curve_count(axis);
+          const float first_index =
+              i / (first_count > 0.0f ? first_count : last_count);
+          const float last_index =
+              i / (last_count > 0.0f ? last_count : first_count);
+          const float index = first_index + (last_index - first_index) * t;
+          const float first_opacity = std::clamp(first_count - i, 0.0f, 1.0f);
+          const float last_opacity = std::clamp(last_count - i, 0.0f, 1.0f);
+          const float opacity =
+              first_opacity + (last_opacity - first_opacity) * t;
           math::Basis basis;
           float radius = 1;
           if (axis == 0) {
             const float coordinate = math::wrap(
-                i / 2.5f + start.phase +
+                index + start.phase +
                     std::remainder(end.phase - start.phase, 1.0f) * t,
                 1.0f);
             radius = (4 / math::PI_F) * atanf(expf(2.5f - coordinate * 5));
             basis = math::make_basis(math::Quaternion(), math::Y_AXIS);
           } else {
-            const float angle = i / 2.5f * math::PI_F;
+            const float angle = index * math::PI_F;
             const math::Vector normal(cosf(angle), 0, -sinf(angle));
             basis = {math::cross(normal, math::Y_AXIS), normal, math::Y_AXIS};
           }
@@ -165,18 +177,15 @@ struct MobiusRingsWhiteBox {
                 start.phase + std::remainder(end.phase - start.phase, 1.0f) * t;
             const float coordinate =
                 axis == 0
-                    ? i / 2.5f
+                    ? index
                     : FX::conformal_coord(
                           math::fast_sinf(((f.v2 + f.v0) / FX::CURVE_SIDES +
                                            0.5f / FX::CURVE_SIDES) *
                                           2 * math::PI_F),
                           phase);
             f.color = fx.baked_palette.get(coordinate);
-            f.color.alpha *= std::min(1.0f, 2.5f - i) *
-                             hs::lerp(start.alpha, end.alpha, t) *
+            f.color.alpha *= opacity * hs::lerp(start.alpha, end.alpha, t) *
                              mask(v, north) * mask(v, south);
-            if (axis == 0 && options.count_change != 0)
-              f.color.alpha *= options.count_change > 0 ? t : 1.0f - t;
           };
           Plot::GeometryCallback geometry;
           geometry.chained = true;
@@ -191,7 +200,8 @@ struct MobiusRingsWhiteBox {
     return capture_mean_channel<W, H>(fx);
   }
 
-  /** @brief Warps, pole fades and colour follow both arm cuts in both directions. */
+  /** @brief Warps, pole fades, grid spread and colour follow both arm cuts in
+   *         both directions. */
   static void test_column_time_oracle() {
     for (float direction : {-1.0f, 1.0f}) {
       HS_CONTEXT("direction", static_cast<long long>(direction));
@@ -234,6 +244,31 @@ struct MobiusRingsWhiteBox {
           },
           "MobiusRings count change 288x144");
     }
+    for (float direction : {-1.0f, 1.0f}) {
+      HS_CONTEXT("direction", static_cast<long long>(direction));
+      seam_compare_render<96, 20>(
+          [&](bool timed, float t, float shift) {
+            return render<96, 20>(timed, t, shift, direction, {.spread = 0.2f});
+          },
+          "MobiusRings grid spread 96x20");
+      seam_compare_render<288, 144>(
+          [&](bool timed, float t, float shift) {
+            return render<288, 144>(timed, t, shift, direction,
+                                    {.spread = 0.05f});
+          },
+          "MobiusRings grid spread 288x144");
+    }
+    // A still pose leaves the counts as the only motion.
+    seam_compare_render<96, 20>(
+        [&](bool timed, float t, float shift) {
+          return render<96, 20>(timed, t, shift, 0.0f, {.spread = 0.05f});
+        },
+        "MobiusRings still grid spread 96x20");
+    seam_compare_render<288, 144>(
+        [&](bool timed, float t, float shift) {
+          return render<288, 144>(timed, t, shift, 0.0f, {.spread = 0.05f});
+        },
+        "MobiusRings still grid spread 288x144");
   }
 
   /** @brief Every device clip preserves displayed pixels; board 1's left-arm

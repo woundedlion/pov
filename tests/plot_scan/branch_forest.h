@@ -1614,8 +1614,185 @@ inline void test_scan_branch_forest_folded_run_coverage() {
   HS_EXPECT_EQ(checked, stats.expanded_members);
 }
 
-/** @brief Scan::BranchForest: zero double-shading per group, clip cull skips outside groups, stale joins ignored, and both strokes visible during a transition. */
-inline void test_scan_branch_forest_group_invariants() {
+/** @brief An isolated Scan group shades each pixel at most once, is culled by a
+ *         polar clip, matches the full draw in a band under drifting column
+ *         time, and holds under a stationary orientation. */
+inline void test_scan_branch_forest_isolated_group() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
+  forest->init(persistent_arena, 16.0f);
+
+  auto p1 = branch_forest_detail::make_test_params(
+      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
+  p1.stroke = Animation::BranchStroke::SCAN;
+  p1.seeds = 1u;
+  p1.max_depth = 1u;
+  p1.branches = 1u;
+  p1.max_active_tips = 1u;
+  p1.subdivisions = 2u;
+  p1.fork_depth = 0u;
+  p1.span_arc = 0.28f;
+  p1.fade_seconds = 10.0f;
+  p1.spawn_rate = 0.0f;
+  forest->regrow(p1);
+  for (int f = 0; f < 16; ++f)
+    forest->advance(1.0f);
+
+  const Scan::BranchScanStyle style{2.4f, 0.78f, 1.0f};
+  const auto record = [&](int rows, auto &hits,
+                          const Scan::ColumnBasis *time = nullptr) {
+    StubEffect effect(W, H);
+    effect.set_clip(0, rows, 0, W);
+    Canvas canvas(effect);
+    std::optional<Scan::ColumnBasisScope> installed;
+    if (time)
+      installed.emplace(canvas, *time);
+    return branch_forest_detail::draw_scan_color<W, H>(
+        *forest, hits, canvas, style, Pixel(60000, 40000, 20000));
+  };
+  branch_forest_detail::HitRecorder<W, H> full;
+  HS_EXPECT_EQ(record(H, full).groups_drawn, 1u);
+  HS_EXPECT_GT(full.total_plots, 0);
+  HS_EXPECT_LE(*std::max_element(full.counts.begin(), full.counts.end()), 1);
+
+  branch_forest_detail::HitRecorder<W, H> polar;
+  const auto clipped = record(3, polar);
+  HS_EXPECT_EQ(polar.total_plots, 0);
+  HS_EXPECT_EQ(clipped.expanded_members, 0u);
+  HS_EXPECT_GT(clipped.groups_culled, 0u);
+
+  Scan::ColumnBasisTable<W, H> table;
+  auto time = table.prepare(math::Quaternion(), math::Quaternion(), true);
+  constexpr int ROWS = H / 3;
+  int northern_hits = 0;
+  for (float turn : {-1.2f, 1.2f}) {
+    time.drift = math::Z_AXIS * turn;
+    branch_forest_detail::HitRecorder<W, H> all, band;
+    record(H, all, &time);
+    record(ROWS, band, &time);
+    for (int i = 0; i < ROWS * W; ++i) {
+      HS_EXPECT_EQ(band.counts[i], all.counts[i]);
+      northern_hits += all.counts[i];
+    }
+  }
+  HS_EXPECT_GT(northern_hits, 0);
+
+  const math::Orientation<1> stationary;
+  const auto record_stationary = [&](const Scan::ColumnBasis *basis) {
+    StubEffect effect(W, H);
+    Canvas canvas(effect);
+    std::optional<Scan::ColumnBasisScope> installed;
+    if (basis)
+      installed.emplace(canvas, *basis);
+    branch_forest_detail::HitRecorder<W, H> sink;
+    const auto shade = [](Animation::BranchFadeCurve, float, float, float,
+                          float, uint8_t, float) {
+      return Color4(Pixel(60000, 40000, 20000), 1.0f);
+    };
+    Scan::BranchForest::draw<W, H>(*forest, sink, canvas, style, shade,
+                                   &stationary);
+    return sink;
+  };
+  const auto held = record_stationary(nullptr);
+  const auto held_with_canvas_time = record_stationary(&time);
+  HS_EXPECT_GT(held.total_plots, 0);
+  for (size_t i = 0; i < held.counts.size(); ++i)
+    HS_EXPECT_EQ(held_with_canvas_time.counts[i], held.counts[i]);
+}
+
+/** @brief Adjacent runs share a turn bisector without double shading during
+ *         growth and after settling. */
+inline void test_scan_branch_forest_run_joint() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
+  forest->init(persistent_arena, 16.0f);
+
+  auto p2 = branch_forest_detail::make_test_params(
+      Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
+  p2.stroke = Animation::BranchStroke::SCAN;
+  p2.seeds = 1u;
+  p2.max_depth = 1u;
+  p2.branches = 1u;
+  p2.max_active_tips = 1u;
+  p2.subdivisions = 3u;
+  p2.fork_depth = 0u;
+  p2.noise_type = Animation::BranchNoiseType::NONE;
+  p2.jaggedness = 0.0f;
+  p2.span_arc = 0.75f;
+  p2.seed = 6u;
+  p2.growth_speed = 5.0f;
+  p2.fade_seconds = 10.0f;
+  p2.spawn_rate = 0.0f;
+  forest->set_scan_limits(5u, 2u, 0u);
+  forest->regrow(p2);
+  StubEffect effect(W, H);
+  Canvas canvas(effect);
+  Scan::BranchScanStyle style{2.2f, 0.85f, 1.0f};
+  bool crossed_joint = false;
+  for (int f = 0; f < 16; ++f) {
+    HS_CONTEXT("growth frame", f);
+    forest->advance(1.0f);
+    branch_forest_detail::HitRecorder<W, H> rec;
+    const auto stats = branch_forest_detail::draw_scan_color<W, H>(
+        *forest, rec, canvas, style, Pixel(60000, 40000, 20000));
+    const auto *block = forest->first_block();
+    if (block && block->run_count > 1u) {
+      const auto &next = forest->run_header(*block, 1u);
+      const auto birth = forest->run_start_q8(*block, next);
+      if (next.is_continuation() && forest->frame_start_q8() < birth &&
+          birth < forest->frame_end_q8()) {
+        crossed_joint = true;
+        HS_EXPECT_GE(stats.growing_draws, 2u);
+        HS_EXPECT_GT(rec.total_plots, 0);
+      }
+    }
+    if (f == 15)
+      HS_EXPECT_GE(stats.groups_drawn, 2u);
+    HS_EXPECT_LE(*std::max_element(rec.counts.begin(), rec.counts.end()), 1);
+  }
+  HS_EXPECT_TRUE(crossed_joint);
+}
+
+/** @brief A joined relay child that dies before its parent is skipped. */
+inline void test_scan_branch_forest_stale_join() {
+  constexpr int W = 96, H = 48;
+  const ScopedTemporalSampling sampling(true);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
+  forest->init(persistent_arena, 16.0f);
+
+  auto pr = branch_forest_detail::make_test_params(
+      Animation::BranchGrowthMode::RELAY, Animation::BranchRootLayout::EQUATOR);
+  pr.stroke = Animation::BranchStroke::SCAN;
+  pr.seeds = 1u;
+  pr.branches = 1u;
+  pr.max_active_tips = 2u;
+  pr.max_depth = 2u;
+  pr.subdivisions = 1u;
+  pr.fork_depth = 0u;
+  pr.fork_ttl = 0.15f;
+  pr.fade_seconds = 6.0f;
+  pr.growth_speed = 4.0f;
+  forest->regrow(pr);
+  for (int f = 0; f < 45; ++f)
+    forest->advance(1.0f);
+  StubEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H> sink{};
+  Scan::BranchScanStyle style{2.0f, 0.78f, 1.0f};
+  const auto stats = branch_forest_detail::draw_scan_color<W, H>(
+      *forest, sink, canvas, style, Pixel(50000, 50000, 50000));
+  HS_EXPECT_GT(stats.groups_drawn, 0u);
+  HS_EXPECT_GT(stats.stale_joins_skipped, 0u);
+}
+
+/** @brief Retained Scan strokes and new Plot strokes both render during a
+ *         stroke transition. */
+inline void test_scan_branch_forest_plot_transition() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
@@ -1630,202 +1807,37 @@ inline void test_scan_branch_forest_group_invariants() {
   p.subdivisions = 3u;
   p.fork_depth = 2u;
   p.fade_seconds = 10.0f;
-
-  // Single isolated Scan group: no pixel is shaded twice.
-  {
-    auto p1 = branch_forest_detail::make_test_params(
-        Animation::BranchGrowthMode::BURST,
-        Animation::BranchRootLayout::EQUATOR);
-    p1.stroke = Animation::BranchStroke::SCAN;
-    p1.seeds = 1u;
-    p1.max_depth = 1u;
-    p1.branches = 1u;
-    p1.max_active_tips = 1u;
-    p1.subdivisions = 2u;
-    p1.fork_depth = 0u;
-    p1.span_arc = 0.28f;
-    p1.fade_seconds = 10.0f;
-    p1.spawn_rate = 0.0f;
-    forest->regrow(p1);
-    for (int f = 0; f < 16; ++f)
-      forest->advance(1.0f);
-
-    const Scan::BranchScanStyle style{2.4f, 0.78f, 1.0f};
-    const auto record = [&](int rows, auto &hits,
-                            const Scan::ColumnBasis *time = nullptr) {
-      StubEffect effect(W, H);
-      effect.set_clip(0, rows, 0, W);
-      Canvas canvas(effect);
-      std::optional<Scan::ColumnBasisScope> installed;
-      if (time)
-        installed.emplace(canvas, *time);
-      return branch_forest_detail::draw_scan_color<W, H>(
-          *forest, hits, canvas, style, Pixel(60000, 40000, 20000));
-    };
-    branch_forest_detail::HitRecorder<W, H> full;
-    HS_EXPECT_EQ(record(H, full).groups_drawn, 1u);
-    HS_EXPECT_GT(full.total_plots, 0);
-    HS_EXPECT_LE(*std::max_element(full.counts.begin(), full.counts.end()), 1);
-
-    branch_forest_detail::HitRecorder<W, H> polar;
-    const auto clipped = record(3, polar);
-    HS_EXPECT_EQ(polar.total_plots, 0);
-    HS_EXPECT_EQ(clipped.expanded_members, 0u);
-    HS_EXPECT_GT(clipped.groups_culled, 0u);
-
-    Scan::ColumnBasisTable<W, H> table;
-    auto time = table.prepare(math::Quaternion(), math::Quaternion(), true);
-    constexpr int ROWS = H / 3;
-    int northern_hits = 0;
-    for (float turn : {-1.2f, 1.2f}) {
-      time.drift = math::Z_AXIS * turn;
-      branch_forest_detail::HitRecorder<W, H> all, band;
-      record(H, all, &time);
-      record(ROWS, band, &time);
-      for (int i = 0; i < ROWS * W; ++i) {
-        HS_EXPECT_EQ(band.counts[i], all.counts[i]);
-        northern_hits += all.counts[i];
-      }
-    }
-    HS_EXPECT_GT(northern_hits, 0);
-
-    const math::Orientation<1> stationary;
-    const auto record_stationary = [&](const Scan::ColumnBasis *basis) {
-      StubEffect effect(W, H);
-      Canvas canvas(effect);
-      std::optional<Scan::ColumnBasisScope> installed;
-      if (basis)
-        installed.emplace(canvas, *basis);
-      branch_forest_detail::HitRecorder<W, H> sink;
-      const auto shade = [](Animation::BranchFadeCurve, float, float, float,
-                            float, uint8_t, float) {
-        return Color4(Pixel(60000, 40000, 20000), 1.0f);
-      };
-      Scan::BranchForest::draw<W, H>(*forest, sink, canvas, style, shade,
-                                     &stationary);
-      return sink;
-    };
-    const auto held = record_stationary(nullptr);
-    const auto held_with_canvas_time = record_stationary(&time);
-    HS_EXPECT_GT(held.total_plots, 0);
-    for (size_t i = 0; i < held.counts.size(); ++i)
-      HS_EXPECT_EQ(held_with_canvas_time.counts[i], held.counts[i]);
-  }
-
-  // Adjacent runs share a turn bisector during growth and after settling.
-  {
-    auto p2 = branch_forest_detail::make_test_params(
-        Animation::BranchGrowthMode::BURST,
-        Animation::BranchRootLayout::EQUATOR);
-    p2.stroke = Animation::BranchStroke::SCAN;
-    p2.seeds = 1u;
-    p2.max_depth = 1u;
-    p2.branches = 1u;
-    p2.max_active_tips = 1u;
-    p2.subdivisions = 3u;
-    p2.fork_depth = 0u;
-    p2.noise_type = Animation::BranchNoiseType::NONE;
-    p2.jaggedness = 0.0f;
-    p2.span_arc = 0.75f;
-    p2.seed = 6u;
-    p2.growth_speed = 5.0f;
-    p2.fade_seconds = 10.0f;
-    p2.spawn_rate = 0.0f;
-    forest->set_scan_limits(5u, 2u, 0u);
-    forest->regrow(p2);
-    StubEffect effect(W, H);
-    Canvas canvas(effect);
-    Scan::BranchScanStyle style{2.2f, 0.85f, 1.0f};
-    bool crossed_joint = false;
-    for (int f = 0; f < 16; ++f) {
-      HS_CONTEXT("growth frame", f);
-      forest->advance(1.0f);
-      branch_forest_detail::HitRecorder<W, H> rec;
-      const auto stats = branch_forest_detail::draw_scan_color<W, H>(
-          *forest, rec, canvas, style, Pixel(60000, 40000, 20000));
-      const auto *block = forest->first_block();
-      if (block && block->run_count > 1u) {
-        const auto &next = forest->run_header(*block, 1u);
-        const auto birth = forest->run_start_q8(*block, next);
-        if (next.is_continuation() && forest->frame_start_q8() < birth &&
-            birth < forest->frame_end_q8()) {
-          crossed_joint = true;
-          HS_EXPECT_GE(stats.growing_draws, 2u);
-          HS_EXPECT_GT(rec.total_plots, 0);
-        }
-      }
-      if (f == 15)
-        HS_EXPECT_GE(stats.groups_drawn, 2u);
-      HS_EXPECT_LE(*std::max_element(rec.counts.begin(), rec.counts.end()), 1);
-    }
-    HS_EXPECT_TRUE(crossed_joint);
-    forest->set_scan_limits(Animation::BRANCH_DEFAULT_SCAN_RUN,
-                            Animation::BRANCH_DEFAULT_SCAN_JOIN_LIMIT);
-  }
-
-  // Stale joined relay child dies before parent without corrupting draw.
-  {
-    auto pr = branch_forest_detail::make_test_params(
-        Animation::BranchGrowthMode::RELAY,
-        Animation::BranchRootLayout::EQUATOR);
-    pr.stroke = Animation::BranchStroke::SCAN;
-    pr.seeds = 1u;
-    pr.branches = 1u;
-    pr.max_active_tips = 2u;
-    pr.max_depth = 2u;
-    pr.subdivisions = 1u;
-    pr.fork_depth = 0u;
-    pr.fork_ttl = 0.15f;
-    pr.fade_seconds = 6.0f;
-    pr.growth_speed = 4.0f;
-    forest->regrow(pr);
-    for (int f = 0; f < 45; ++f)
-      forest->advance(1.0f);
-    StubEffect effect(W, H);
-    Canvas canvas(effect);
-    Pipeline<W, H> sink{};
-    Scan::BranchScanStyle style{2.0f, 0.78f, 1.0f};
-    const auto stats = branch_forest_detail::draw_scan_color<W, H>(
-        *forest, sink, canvas, style, Pixel(50000, 50000, 50000));
-    HS_EXPECT_GT(stats.groups_drawn, 0u);
-    HS_EXPECT_GT(stats.stale_joins_skipped, 0u);
-  }
-
-  // Rebuild a multi-branch Scan forest for the transition check.
   forest->regrow(p);
   for (int f = 0; f < 10; ++f)
     forest->advance(1.0f);
 
-  // Retained Scan strokes and new Plot strokes render during the transition.
-  {
-    auto p_plot = p;
-    p_plot.stroke = Animation::BranchStroke::PLOT;
-    p_plot.subdivisions = 0u;
-    forest->commit_structural(p_plot);
-    forest->advance(1.0f);
+  auto p_plot = p;
+  p_plot.stroke = Animation::BranchStroke::PLOT;
+  p_plot.subdivisions = 0u;
+  forest->commit_structural(p_plot);
+  forest->advance(1.0f);
 
-    using AA = Filter::Screen::AntiAlias<W, H>;
-    StubEffect effect(W, H);
-    Canvas canvas(effect);
-    Pipeline<W, H, AA> sink{AA()};
-    Scan::BranchScanStyle style{2.3f, 0.75f, 1.0f};
-    const auto stats = branch_forest_detail::draw_scan_color<W, H>(
-        *forest, sink, canvas, style, Pixel(20000, 60000, 30000));
-    HS_EXPECT_GT(stats.groups_drawn, 0u);
-    const std::vector<Pixel> scan_pixels(canvas.data(), canvas.data() + W * H);
-    HS_EXPECT_GT(frame_energy(scan_pixels), uint64_t{0});
-    Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
-        *forest, sink, sink, canvas,
-        [&](const Plot::BranchChainAttr &attr, float age_start, float,
-            float time) {
-          const float age = age_start + time;
-          if (age < 0.0f || age >= attr.life_frames)
-            return Color4(Pixel(), 0.0f);
-          return Color4(Pixel(60000, 20000, 40000), 1.0f);
-        });
-    const std::vector<Pixel> dual_px(canvas.data(), canvas.data() + W * H);
-    HS_EXPECT_GT(frame_energy(dual_px), frame_energy(scan_pixels));
-  }
+  using AA = Filter::Screen::AntiAlias<W, H>;
+  StubEffect effect(W, H);
+  Canvas canvas(effect);
+  Pipeline<W, H, AA> sink{AA()};
+  Scan::BranchScanStyle style{2.3f, 0.75f, 1.0f};
+  const auto stats = branch_forest_detail::draw_scan_color<W, H>(
+      *forest, sink, canvas, style, Pixel(20000, 60000, 30000));
+  HS_EXPECT_GT(stats.groups_drawn, 0u);
+  const std::vector<Pixel> scan_pixels(canvas.data(), canvas.data() + W * H);
+  HS_EXPECT_GT(frame_energy(scan_pixels), uint64_t{0});
+  Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
+      *forest, sink, sink, canvas,
+      [&](const Plot::BranchChainAttr &attr, float age_start, float,
+          float time) {
+        const float age = age_start + time;
+        if (age < 0.0f || age >= attr.life_frames)
+          return Color4(Pixel(), 0.0f);
+        return Color4(Pixel(60000, 20000, 40000), 1.0f);
+      });
+  const std::vector<Pixel> dual_px(canvas.data(), canvas.data() + W * H);
+  HS_EXPECT_GT(frame_energy(dual_px), frame_energy(scan_pixels));
 }
 
 /** @brief On a flat surface, Scan strokes shade at the frame end in every

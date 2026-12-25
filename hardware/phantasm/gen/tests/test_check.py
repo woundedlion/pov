@@ -190,6 +190,16 @@ class CheckCliRevisionTests(unittest.TestCase):
             self.assertEqual(check.main(["board.kicad_sch"]), 0)
             check.check.assert_called_once_with(mock.ANY, "1.3")
 
+    def test_netlist_mismatch_returns_one(self):
+        with mock.patch.object(check, "kicad_cli", return_value="cli"), \
+                mock.patch.object(check, "export_netlist", return_value=[]), \
+                mock.patch.object(check, "netlist_revision", return_value="1.3"), \
+                mock.patch.object(check, "netlist_nets", return_value={}), \
+                mock.patch.object(check, "check", return_value=False), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(check.main(["board.kicad_sch"]), 1)
+        self.assertIn("NETLIST MISMATCH", output.getvalue())
+
     def test_mismatched_requested_revision_reports_path_and_returns_two(self):
         with mock.patch.object(check, "kicad_cli", return_value="cli"), \
                 mock.patch.object(check, "export_netlist", return_value=[]), \
