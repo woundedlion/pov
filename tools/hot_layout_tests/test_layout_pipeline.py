@@ -1157,6 +1157,22 @@ class LayoutPipelineTests(unittest.TestCase):
         for effect in ("ForkFest", "AshCloud"):
             self.assertEqual(sorted(f for name, (f,) in calls if name == effect), [2, 3, 4, 5])
 
+    def test_adaptive_round_schedules_the_whole_frame_budget(self) -> None:
+        cfg, hooks, _ = self._adaptive_fixture()
+        build = hooks.build_and_audit_fn(cfg, self.tmp)
+        wid = self.workloads[0].workload_id
+        wanted = {frame: "binding" for frame in range(2, 47)}
+        state = {"contexts": {wid: {"predecessor": "boot"}}, "requests": [], "revision": "r",
+                 "status": "new", "rounds": 0}
+        with (
+            mock.patch.object(cov, "plan", return_value=({wid: wanted}, [])),
+            mock.patch.object(lp, "_expand_coverage"),
+        ):
+            lp._advance_coverage(replace(cfg, coverage_frames=40), hooks, self.tmp, build, self.workloads,
+                                 lr.ModelRecord(), state, [], io.StringIO())
+        self.assertEqual([r["frame"] for r in state["requests"]], list(range(2, 42)))
+        self.assertEqual(state["contexts"][wid]["deferred"], list(range(42, 47)))
+
     def test_adaptive_rejection_preserves_untraced_bound(self) -> None:
         cfg, hooks, _ = self._adaptive_fixture()
         capture = hooks.trace_effect_fn

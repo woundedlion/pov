@@ -1915,11 +1915,9 @@ def _advance_coverage(
     state["round_limit"] = config.coverage_rounds
     if state["status"] == "expand":
         state["elites"] = recipes
-        # The Teensy hash probe accepts at most 32 targets per slot.
-        batch_size = min(config.coverage_frames, 32)
         for wid, wanted in requests.items():
-            contexts[wid]["deferred"] = list(wanted)[batch_size:]
-            for frame, reason in list(wanted.items())[:batch_size]:
+            contexts[wid]["deferred"] = list(wanted)[config.coverage_frames:]
+            for frame, reason in list(wanted.items())[:config.coverage_frames]:
                 state["requests"].append({
                     "image": build.image_record.hex_sha256, "workload_id": wid,
                     "predecessor": contexts[wid]["predecessor"], "frame": frame,
