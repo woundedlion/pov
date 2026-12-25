@@ -1028,6 +1028,15 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertNotEqual(updated["identity"], state["identity"])
         self.assertIn([4, "measured_regression"], updated["contexts"]["w_ash"]["required_frames"])
 
+    def test_allow_gated_change_resets_the_coverage_rounds(self):
+        cfg, hooks, _ = self._adaptive_fixture()
+        states = []
+        for allow_gated in (cfg.allow_gated, not cfg.allow_gated):
+            lp.run_pipeline(replace(cfg, allow_gated=allow_gated), hooks=hooks, stream=io.StringIO())
+            states.append(json.loads((cfg.state_dir / "coverage.json").read_text(encoding="utf-8")))
+        self.assertNotEqual(states[0]["identity"], states[1]["identity"])
+        self.assertEqual([state["rounds"] for state in states], [states[0]["rounds"]] * 2)
+
     def test_adaptive_saved_profile_supplies_wraparound_predecessor_for_loaded_traces(self):
         slots = (
             make_slot("AshCloud", 1, "boot", end_frame=3, default_us=52000),

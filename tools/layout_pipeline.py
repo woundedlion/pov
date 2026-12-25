@@ -1620,7 +1620,7 @@ def _start_coverage(
         "code": lc.code_digest(("layout_coverage.py", "layout_pipeline.py")),
         "search": [ls.solver_identity(config.solver), config.search_variant, config.elite_recipes,
                    config.indexed_replay, config.minimum_margin_us, config.workers,
-                   config.objective, config.seeds, config.shortlist_size,
+                   config.objective, config.allow_gated, config.seeds, config.shortlist_size,
                    config.max_candidates, config.time_limit_s, config.max_episodes_per_window,
                    config.max_added_padding_bytes, config.cpsat_time_limit_s],
     })
