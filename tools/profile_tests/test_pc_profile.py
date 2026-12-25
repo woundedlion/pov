@@ -4,10 +4,12 @@
 import contextlib
 import hashlib
 import io
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
@@ -281,6 +283,14 @@ class CommandLine(unittest.TestCase):
             self.assertIn("pc_profile:", err)
             self.assertIn("missing", err)
             self.assertEqual(out, "")
+
+    def test_a_toolchain_on_path_needs_no_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tool = Path(directory) / ("arm-none-eabi-nm.exe" if os.name == "nt" else "arm-none-eabi-nm")
+            tool.touch(mode=0o755)
+            with mock.patch.dict(os.environ, {"PATH": directory}):
+                self.assertEqual(os.path.normcase(pc.toolchain_tool("nm", None)), os.path.normcase(tool))
+                self.assertEqual(pc.toolchain_tool("nm", "mine"), "mine")
 
     def test_missing_nm_reports_the_tool_override(self):
         with tempfile.TemporaryDirectory() as directory:

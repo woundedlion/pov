@@ -10,6 +10,7 @@ missing required entries all fail.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import sys
@@ -39,6 +40,22 @@ def sibling_tool(compiler: str, suffix: str, search_path: str | None = None) -> 
         return "arm-none-eabi-" + suffix
     extension = ".exe" if resolved.lower().endswith(".exe") else ""
     return stem + "-" + suffix + extension
+
+
+def arm_tool(suffix: str) -> str:
+    """Resolve an ARM GNU tool from PATH, then PlatformIO's Teensy toolchain.
+
+    Returns the package path when neither holds the tool.
+    """
+    name = "arm-none-eabi-" + suffix
+    found = shutil.which(name)
+    if found:
+        return found
+    core = Path(os.environ.get("PLATFORMIO_CORE_DIR") or (Path.home() / ".platformio"))
+    packages = Path(os.environ.get("PLATFORMIO_PACKAGES_DIR") or (core / "packages"))
+    tool = packages / "toolchain-gccarmnoneeabi-teensy" / "bin" / name
+    windows = tool.with_name(name + ".exe")
+    return str(windows if windows.is_file() else tool)
 
 
 # ---------------------------------------------------------------------------

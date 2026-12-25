@@ -37,6 +37,7 @@ import layout_relink
 import layout_search as ls
 import layout_telemetry as telemetry
 import qualify_phantasm as qp
+from teensy_gate import arm_tool
 import teensy_render_hash as trh
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -485,17 +486,8 @@ def _resolve_arm_compiler(compiler: str) -> str:
     """Resolve `arm-none-eabi-gcc` from PATH or PlatformIO's Teensy toolchain dir."""
     if compiler != "arm-none-eabi-gcc":
         return compiler
-    found = shutil.which(compiler)
-    if found:
-        return found
-    pio_core = Path(os.environ.get("PLATFORMIO_CORE_DIR") or (Path.home() / ".platformio"))
-    packages = Path(os.environ.get("PLATFORMIO_PACKAGES_DIR") or (pio_core / "packages"))
-    pkg_dir = packages / "toolchain-gccarmnoneeabi-teensy" / "bin"
-    for exe in ("arm-none-eabi-gcc.exe", "arm-none-eabi-gcc"):
-        cand = pkg_dir / exe
-        if cand.is_file():
-            return str(cand)
-    return compiler
+    tool = arm_tool("gcc")
+    return tool if Path(tool).is_file() else compiler
 
 
 def _read_recipe_status(build_or_image_dir: Path, fallback: str = "applied") -> str:

@@ -1574,6 +1574,29 @@ class TestGateExtra(unittest.TestCase):
                              "/sdk/bin/arm-none-eabi-readelf")
         which.assert_called_once_with("arm-none-eabi-g++", path="/sdk/bin")
 
+    def test_arm_tool_prefers_path_then_the_platformio_package(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        core_bin = root / "core" / "packages" / "toolchain-gccarmnoneeabi-teensy" / "bin"
+        packages_bin = root / "packages" / "toolchain-gccarmnoneeabi-teensy" / "bin"
+        path_bin = root / "path"
+        for directory in (core_bin, packages_bin, path_bin):
+            directory.mkdir(parents=True)
+        self.enterContext(mock.patch.dict(os.environ, {
+            "PATH": "", "PLATFORMIO_CORE_DIR": str(root / "core")}))
+        os.environ.pop("PLATFORMIO_PACKAGES_DIR", None)
+        bare = core_bin / "arm-none-eabi-nm"
+        self.assertEqual(tg.arm_tool("nm"), str(bare))
+        bare.touch()
+        self.assertEqual(tg.arm_tool("nm"), str(bare))
+        core_bin.joinpath("arm-none-eabi-nm.exe").touch()
+        self.assertEqual(tg.arm_tool("nm"), str(core_bin / "arm-none-eabi-nm.exe"))
+        os.environ["PLATFORMIO_PACKAGES_DIR"] = str(root / "packages")
+        self.assertEqual(tg.arm_tool("nm"), str(packages_bin / "arm-none-eabi-nm"))
+        on_path = path_bin / ("arm-none-eabi-nm.exe" if os.name == "nt" else "arm-none-eabi-nm")
+        on_path.touch(mode=0o755)
+        os.environ["PATH"] = str(path_bin)
+        self.assertEqual(os.path.normcase(tg.arm_tool("nm")), os.path.normcase(on_path))
+
     def test_candidates_probe_the_tool_package_before_path(self):
         # teensy_size is not on PATH; it ships in the tool-teensy package, so the
         # package paths must be probed first and the bare names only last.

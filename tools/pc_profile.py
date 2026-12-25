@@ -31,6 +31,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from teensy_gate import arm_tool
 from teensy_memory import region_for_address
 
 TEXT_TYPES = frozenset("tTwW")
@@ -401,13 +402,7 @@ def report(dump, rows, *, top, ranges, range_rows, name_width, lines=None):
 
 def toolchain_tool(name, override):
     """Path of an ARM binutils tool, honoring an explicit override."""
-    if override:
-        return override
-    core = Path(os.environ.get("PLATFORMIO_CORE_DIR") or (Path.home() / ".platformio"))
-    packages = Path(os.environ.get("PLATFORMIO_PACKAGES_DIR") or (core / "packages"))
-    base = packages / "toolchain-gccarmnoneeabi-teensy" / "bin"
-    exe = base / f"arm-none-eabi-{name}.exe"
-    return str(exe if exe.exists() else base / f"arm-none-eabi-{name}")
+    return override or arm_tool(name)
 
 
 def run_nm(nm, elf):
@@ -437,11 +432,12 @@ def main(argv=None):
                     "in the log or its sibling .provenance file)")
     ap.add_argument("--nm-file", help="read `nm -S -n -C --defined-only` "
                     "output from this file instead of running nm")
-    ap.add_argument("--nm", help="nm executable (default: PlatformIO's ARM "
-                    "toolchain, or $HS_ARM_NM)",
+    ap.add_argument("--nm", help="nm executable (default: $HS_ARM_NM, PATH, "
+                    "then PlatformIO's ARM toolchain)",
                     default=os.environ.get("HS_ARM_NM"))
     ap.add_argument("--addr2line", default=os.environ.get("HS_ARM_ADDR2LINE"),
-                    help="addr2line executable (default: PlatformIO's)")
+                    help="addr2line executable (default: $HS_ARM_ADDR2LINE, "
+                    "PATH, then PlatformIO's)")
     ap.add_argument("--top", type=int, default=40, help="functions listed")
     ap.add_argument("--ranges", type=int, default=8,
                     help="hottest functions given address ranges")
