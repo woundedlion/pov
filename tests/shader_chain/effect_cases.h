@@ -1185,6 +1185,41 @@ inline void test_shader_chain_departure_replay() {
   hs::clear_mock_time();
 }
 
+/** @brief A circle edge retains history while temporal sampling is off. */
+inline void test_shader_chain_circle_fidelity_toggle() {
+  reset_globals();
+  ShaderChainWhiteBox::FX chain;
+  chain.init();
+  spin_default_chain(chain);
+  const auto start = chain.snapshot();
+  constexpr int LAST = 5;
+  const auto redraw = [&](bool interrupted) {
+    HS_EXPECT_EQ(chain.restore_snapshot(start),
+                 ChainSnapshotRestoreResult::APPLIED);
+    ShaderChainDeparture edge{.kind = ShaderChainDeparture::Kind::CIRCLE,
+                              .antialias = 1.5f,
+                              .duration = 8};
+    for (int step = 0; step <= LAST; ++step) {
+      const ScopedTemporalSampling sampling(!interrupted || step < 2);
+      edge.evaluation = step;
+      const ShaderChainParameterWrite writes[] = {
+          {"sample.pattern-freq", step ? 4.0f : 8.0f}};
+      HS_EXPECT_EQ(
+          chain.update_parameters(writes, ShaderChainPreview{.edge = edge}),
+          ParamSetResult::APPLIED);
+      draw_pinned_frame(chain, step);
+    }
+    const ScopedTemporalSampling sampling(true);
+    draw_pinned_frame(chain, LAST);
+    std::vector<Pixel> pixels;
+    capture_frame<96, 20>(chain, pixels);
+    return pixels;
+  };
+  const auto expected = redraw(false);
+  HS_EXPECT_TRUE(redraw(true) == expected);
+  hs::clear_mock_time();
+}
+
 /** @brief Circle antialiasing blends animated endpoints across the configured rim width. */
 inline void test_shader_chain_circle() {
   reset_globals();

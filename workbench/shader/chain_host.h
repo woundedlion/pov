@@ -1233,9 +1233,9 @@ private:
       }
       if (!continuing || departure.evaluation == 0)
         program.clear_history();
-      else if (!Spacetime::flat_surface())
+      else
         capture_history(make_frame_context(colorize));
-      if (outgoing && !next.freeze_outgoing && !Spacetime::flat_surface()) {
+      if (outgoing && !next.freeze_outgoing) {
         auto &source = outgoing->endpoint;
         source.capture_history(source.make_frame_context(source.colorize));
       }
