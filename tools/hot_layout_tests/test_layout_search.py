@@ -1184,6 +1184,34 @@ class FlashLayoutCliTests(unittest.TestCase):
                 self.assertCountEqual(ranking["held_candidates"], ["moved", "shared"])
                 self.assertEqual(ranking["scheduled_measurements"], [unknown.workload_id])
 
+    def test_full_audit_replay_rejects_a_workload_outside_the_playlist(self) -> None:
+        def manifest(b: int) -> dict:
+            return {
+                "schema": 1, "playlist": ["ForkFest", "AshCloud"],
+                "regions": {}, "gates": {}, "veneers": {},
+                "inputs": {"b": {"address": b, "size": 16, "sha256": "b" * 64, "owners": ["AshCloud"]}},
+            }
+
+        workload = {"workload_id": "slot:0:AshCloud#0:boot"}
+        spec = {
+            "reference": manifest(0x60010000),
+            "candidates": {"moved": manifest(0x60010020)},
+            "workloads": [workload],
+        }
+        replay_in = self.root / "replay.json"
+        replay_out = self.root / "report.json"
+        replay_in.write_text(json.dumps(spec), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main([
+                "replay", "--input", str(replay_in), "--output", str(replay_out)
+            ]), 2)
+        self.assertIn(f"{workload['workload_id']}: effect 'slot' is not in the reference playlist",
+                      stderr.getvalue())
+        self.assertFalse(replay_out.exists())
+
+        workload["effect"] = "AshCloud"
+        self.assertEqual(self.replay(spec)["ranking"]["held_candidates"], ["moved"])
+
     def test_replay_holds_unknowns_on_moves_without_a_full_audit(self) -> None:
         for reference, moved in (
             ({"a": [0x60010000, 32]}, {"a": [0x60010020, 32]}),

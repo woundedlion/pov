@@ -516,6 +516,11 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         affected: set[str] = set()
         if cand_id != "reference":
             if audit_fields.issubset(ref_raw) and audit_fields.issubset(cand_raw):
+                for wl in workloads:
+                    if wl.effect not in ref_raw["playlist"]:
+                        raise ValueError(
+                            f"{wl.workload_id}: effect {wl.effect!r} is not in the reference playlist"
+                        )
                 affected = set(layout_audit.compare(ref_raw, cand_raw)["affected"])
             elif changed_sels:
                 affected = {wl.effect for wl in workloads}
