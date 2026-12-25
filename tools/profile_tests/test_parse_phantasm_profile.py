@@ -41,14 +41,14 @@ class FullPlaylistReportTests(unittest.TestCase):
         self.assertEqual([(slot.effect, slot.peak, slot.spills) for slot in slots],
                          [('B', 63500, 1), ('A', 50000, 0)])
 
-    def run_report(self, previous, output, *logs):
+    def run_report(self, previous, output, *logs, check=True):
         playlist = self.directory / 'playlist.def'
         playlist.write_text('show(A, 1)\nshow(B, 1)\n', encoding='utf-8')
-        subprocess.run(
+        return subprocess.run(
             [sys.executable, profile.__file__, '--playlist', str(playlist),
              '--previous', str(previous), '--csv', str(output),
              '--markdown', str(output.with_suffix('.md')), *map(str, logs)],
-            check=True, capture_output=True)
+            check=check, capture_output=True, text=True)
 
     def test_full_sweep_csv_can_be_the_baseline(self):
         previous = self.directory / 'sweep.csv'
@@ -89,6 +89,30 @@ class FullPlaylistReportTests(unittest.TestCase):
             rows = list(csv.DictReader(stream))
         self.assertEqual([(r['Effect'], r['Previous peak ms'], r['Delta ms'], r['Previous spills/live'])
                           for r in rows], [('B', '63.500', '+0.000', '1/1'), ('A', '50.000', '+0.000', '0/1')])
+
+    def test_bad_input_is_a_usage_error(self):
+        logs = self.make_log(0, 1, 50000), self.make_log(1, 0, 63500)
+        other = self.directory / 'other.log'
+        other.write_text(logs[1].read_text(encoding='utf-8').replace('b' * 64, 'c' * 64), encoding='utf-8')
+        columns = 'Effect,Peak ms,Spills,Draws\n'
+        for name, text, captures, message in (
+                ('firmware', columns + 'A,1,0,1\nB,1,0,1\n', (logs[0], other), 'firmware hashes differ'),
+                ('no previous', None, logs, 'previous.csv'),
+                ('no log', columns + 'A,1,0,1\nB,1,0,1\n', (self.directory / 'gone.log',), 'gone.log'),
+                ('no effect', 'Name,Peak ms,Spills,Draws\nA,1,0,1\n', logs, 'missing column Effect'),
+                ('no peak', 'Effect,Spills,Draws\nA,0,1\n', logs, 'missing a peak column'),
+                ('no spills', 'Effect,Peak ms,Draws\nA,1,1\n', logs, 'missing column Spills'),
+                ('bad peak', columns + 'A,fast,0,1\n', logs, 'previous.csv:2: malformed row')):
+            with self.subTest(name=name):
+                previous = self.directory / 'previous.csv'
+                previous.unlink(missing_ok=True)
+                if text is not None:
+                    previous.write_text(text, encoding='utf-8')
+                result = self.run_report(previous, self.directory / 'report.csv', *captures, check=False)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertNotIn('Traceback', result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertFalse((self.directory / 'report.csv').exists())
 
     def test_rejects_a_different_firmware(self):
         first = self.make_log(0, 1, 50000)

@@ -5,7 +5,7 @@
 import argparse
 import csv
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import re
 
@@ -17,6 +17,12 @@ BUILD = re.compile(r"^build idx=(\d+) build=(\d+) ")
 FRAME = re.compile(r"^ft (\d+) (\d+)$")
 PROVENANCE = re.compile(r"^profile provenance: (\w+)=(.*)$", re.M)
 SCREEN_MARKER = "profile screening "
+# Peak columns of each accepted previous-CSV layout, with their spill columns.
+PREVIOUS_COLUMNS = {
+    'New peak ms': ('New spills/live',),
+    'Peak ms': ('Spills', 'Draws'),
+    'Current peak ms': ('Current spills', 'Current live draws'),
+}
 
 
 def require_continuous_capture(body, log):
@@ -114,17 +120,31 @@ def compare(roster, logs, previous):
     return captures[0][0], sorted(slots.values(), key=lambda slot: (-slot.peak, slot.effect))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--playlist', type=Path, required=True)
-    parser.add_argument('--previous', type=Path, required=True)
-    parser.add_argument('--csv', type=Path, required=True)
-    parser.add_argument('--markdown', type=Path, required=True)
-    parser.add_argument('logs', nargs='+', type=Path)
-    args = parser.parse_args()
+def read_previous(path):
+    """Return each effect's (peak ms, spills/live) from a sweep or report CSV."""
+    with path.open(encoding='utf-8-sig', newline='') as stream:
+        reader = csv.DictReader(stream)
+        columns = reader.fieldnames or ()
+        peak = next((name for name in PREVIOUS_COLUMNS if name in columns), None)
+        if peak is None:
+            raise ValueError(f'{path}: missing a peak column; expected one of {", ".join(PREVIOUS_COLUMNS)}')
+        spills = PREVIOUS_COLUMNS[peak]
+        for name in ('Effect', *spills):
+            if name not in columns:
+                raise ValueError(f'{path}: missing column {name}')
+        rows = {}
+        for row in reader:
+            try:
+                rows[row['Effect']] = (Decimal(row[peak]), '/'.join(row[name] for name in spills))
+            except (InvalidOperation, TypeError) as exc:
+                raise ValueError(f'{path}:{reader.line_num}: malformed row') from exc
+        return rows
+
+
+def write_report(args):
+    """Compare the captures in `args` with the previous CSV and write both reports."""
     roster = playlist_shows(args.playlist.read_text(encoding='utf-8'))
-    with args.previous.open(encoding='utf-8-sig', newline='') as stream:
-        previous = {row['Effect']: row for row in csv.DictReader(stream)}
+    previous = read_previous(args.previous)
     (source, image), slots = compare(roster, args.logs, previous)
     fields = ('Effect', 'New peak ms', 'Peak frame', 'Delta ms', 'Previous peak ms',
               'New spills/live', 'Previous spills/live', 'Build ms')
@@ -146,16 +166,7 @@ def main():
     ])
     rows = []
     for slot in slots:
-        old = previous[slot.effect]
-        if 'New peak ms' in old:
-            prior = Decimal(old['New peak ms'])
-            prior_spills = old['New spills/live']
-        elif 'Peak ms' in old:
-            prior = Decimal(old['Peak ms'])
-            prior_spills = f'{old["Spills"]}/{old["Draws"]}'
-        else:
-            prior = Decimal(old['Current peak ms'])
-            prior_spills = f'{old["Current spills"]}/{old["Current live draws"]}'
+        prior, prior_spills = previous[slot.effect]
         render, frame = max(slot.frames, key=lambda pair: pair[0])
         peak = Decimal(render) / 1000
         values = (slot.effect, f'{peak:.3f}', str(frame), f'{peak - prior:+.3f}', f'{prior:.3f}',
@@ -167,6 +178,20 @@ def main():
         writer.writerow(fields)
         writer.writerows(rows)
     args.markdown.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--playlist', type=Path, required=True)
+    parser.add_argument('--previous', type=Path, required=True)
+    parser.add_argument('--csv', type=Path, required=True)
+    parser.add_argument('--markdown', type=Path, required=True)
+    parser.add_argument('logs', nargs='+', type=Path)
+    args = parser.parse_args()
+    try:
+        write_report(args)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == '__main__':
