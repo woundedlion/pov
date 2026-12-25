@@ -1898,6 +1898,19 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertEqual(seen_frames["ForkFest"], (497, 498))
         self.assertEqual(seen_frames["AshCloud"], (2, 16))
 
+    def test_stage3_rejects_a_profile_without_peak_frames(self) -> None:
+        empty = self.tmp / "empty_sweep"
+        empty.mkdir()
+        truncated = self.tmp / "truncated.log"
+        truncated.write_text("# effect ForkFest\n", encoding="utf-8")
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        hooks.trace_effect_fn = mock.Mock()
+        for profile in (empty, truncated):
+            cfg = self._full_config(self.tmp / "opt" / profile.stem, profile_path=profile, dry_run=True)
+            with self.subTest(profile=profile.name), self.assertRaisesRegex(ValueError, "no peak frames"):
+                lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+        hooks.trace_effect_fn.assert_not_called()
+
     def test_stage3_unvalidated_unicorn_traces_persist_floors_and_block(self) -> None:
         state_dir = self.tmp / "opt" / "unvalidated3"
         hooks, _ = self._build_hooks(supply_workloads=False)

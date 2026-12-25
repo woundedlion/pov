@@ -2013,6 +2013,8 @@ def _auto_trace_workloads(
             config.profile_path,
             roster=roster,
         )
+        if not peak_frames_by_effect:
+            raise ValueError(f"{config.profile_path}: no peak frames found")
     cached_obs_path = state_dir / "device_observations.json"
     rhash_key = cache.key(
         "render_hashes",
