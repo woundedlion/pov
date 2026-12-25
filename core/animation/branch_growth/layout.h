@@ -156,14 +156,18 @@ struct BranchingParams {
   float width_taper = 0.78f;                     ///< Generation width taper.
   float glow_intensity = 1.15f;                  ///< Core glow intensity.
 
-  /** @return Whether steering samples the noise field's tangent flow. */
-  HS_HOT_INLINE bool needs_gradient() const {
-    return steering_mode == BranchSteeringMode::ALIGN ||
-           noise_type == BranchNoiseType::CURL;
-  }
-
   HS_SIZE_FLASH_MEMBER bool operator==(const BranchingParams &) const = default;
 };
+
+/**
+ * @brief Whether growth under these parameters samples the noise gradient.
+ * @param params Growth parameters.
+ * @return True for aligned steering and for curl noise.
+ */
+HS_HOT_INLINE inline bool needs_gradient(const BranchingParams &params) {
+  return params.steering_mode == BranchSteeringMode::ALIGN ||
+         params.noise_type == BranchNoiseType::CURL;
+}
 
 /// Fixed-point time shift: 1/256 frame resolution.
 inline constexpr uint32_t BRANCH_TIME_SHIFT = 8u;
@@ -631,7 +635,7 @@ public:
    * @param sample_scale Spatial scale.
    * @param loop_offset Precomputed noise_sphere_loop_offset(phase).
    * @param need_gradient Whether to sample the flow outputs, as
-   * BranchingParams::needs_gradient() decides.
+   * needs_gradient() decides.
    * @param out_scalar Receives scalar sample.
    * @param out_flow_h Receives gradient or curl along @p h.
    * @param out_flow_b Receives gradient or curl along `p x h`.

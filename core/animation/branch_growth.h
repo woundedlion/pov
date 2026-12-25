@@ -1495,7 +1495,7 @@ private:
         const math::Vector m0 = detail::slerp_unit(p, q, frac);
         const math::Vector tan_v = detail::sphere_tangent_toward(m0, q);
         const math::Vector binorm = math::cross(m0, tan_v);
-        const bool need_grad = params.needs_gradient();
+        const bool need_grad = needs_gradient(params);
         float scalar = 0.0f, fh = 0.0f, fb = 0.0f;
         noise.sample_tangent_field(m0, tan_v, level_scale, ctx.loop_off,
                                    need_grad, scalar, fh, fb,
@@ -2972,7 +2972,7 @@ private:
         const uint32_t hop_q8 = hop_arc_to_q8(arc, tip.speed_scale);
         const uint32_t next_q8 = tip.path_time_q8 + hop_q8;
 
-        const bool need_grad = params.needs_gradient();
+        const bool need_grad = needs_gradient(params);
         float scalar = 0.0f, fh = 0.0f, fb = 0.0f;
         noise.sample_tangent_field(tip.pos, tip.heading, params.noise_scale,
                                    loop_offset_at(next_q8), need_grad, scalar,
