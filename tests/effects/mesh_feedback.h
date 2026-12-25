@@ -253,10 +253,11 @@ inline void test_meshfeedback_base_mesh_selector() {
 }
 
 /**
- * @brief Verifies MeshFeedback's preset export covers exactly its Params.
- * @details A preset export emits one value per preset-flagged param into a
- *   PresetEntry<Params> aggregate, so a param backed by a member outside Params
- *   must be marked global or the pasted row will not compile.
+ * @brief Verifies MeshFeedback's preset export covers its Params in member
+ *   order.
+ * @details A preset export emits one value per preset-flagged param, in
+ *   registration order, into a PresetEntry<Params> aggregate. A param backed by
+ *   a member outside Params must be marked global.
  */
 inline void test_meshfeedback_preset_export_arity() {
   using WB = MeshFeedbackWhiteBox;
@@ -267,10 +268,15 @@ inline void test_meshfeedback_preset_export_arity() {
   effect.init();
 
   int preset_params = 0;
+  const void *previous = nullptr;
   for (const auto &def : effect.getParameters()) {
     HS_CONTEXT(def.name);
     HS_EXPECT_EQ(def.preset, WB::in_params(effect, def.target));
-    preset_params += def.preset ? 1 : 0;
+    if (!def.preset)
+      continue;
+    HS_EXPECT_TRUE(std::less<const void *>{}(previous, def.target));
+    previous = def.target;
+    ++preset_params;
   }
   HS_EXPECT_GT(preset_params, 0);
 }

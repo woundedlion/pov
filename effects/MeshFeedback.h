@@ -121,6 +121,12 @@ public:
                                              .spec = {.min = FADE_MIN,
                                                       .max = FADE_MAX,
                                                       .animated = true}},
+                Control::Field<Style, float>{.id = "hue_shift",
+                                             .member = &Style::hue_shift,
+                                             .name = "Hue Shift",
+                                             .spec = {.min = HUE_SHIFT_MIN,
+                                                      .max = HUE_SHIFT_MAX,
+                                                      .animated = true}},
                 Control::Field<Style, float>{
                     .id = "amplitude",
                     .member = &Style::amplitude,
@@ -143,12 +149,6 @@ public:
                                              .name = "Noise Scale",
                                              .spec = {.min = SCALE_MIN,
                                                       .max = SCALE_MAX,
-                                                      .animated = true}},
-                Control::Field<Style, float>{.id = "hue_shift",
-                                             .member = &Style::hue_shift,
-                                             .name = "Hue Shift",
-                                             .spec = {.min = HUE_SHIFT_MIN,
-                                                      .max = HUE_SHIFT_MAX,
                                                       .animated = true}}}}};
   }
 
