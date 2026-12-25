@@ -33,6 +33,39 @@ class IndexBenchmarkTests(unittest.TestCase):
                 workload = ls.SearchWorkload("sample", "sample", **options)
                 bench._load_windows(Path("."), {"sample": workload}, {}, "lru", 512)
 
+    def test_traces_without_device_validation_are_rejected(self):
+        workload = ls.SearchWorkload("sample", "sample", trace_path=Path("sample.json"), anchor_peak_us=58000)
+        certified = SimpleNamespace(
+            workload_id="sample", selectors=(), evidence_level="ordered", trace_source="armv7em_emulator",
+            device_validated=True, has_device_observation=True, control_flow_matched=True,
+            render_output_matched=True, simulator_self_check_only=False, unknowns=(),
+            windows=(compact.CompactWindowMeta(0, 58000, 0, 0),),
+        )
+        for change in (
+            {}, dict(device_validated=False), dict(has_device_observation=False),
+            dict(control_flow_matched=False), dict(render_output_matched=False),
+            dict(simulator_self_check_only=True), dict(unknowns=("lost_ticks",)),
+        ):
+            meta = SimpleNamespace(**vars(certified) | change)
+            with (
+                self.subTest(change=change),
+                patch.object(compact, "ensure_compact_trace", return_value=meta),
+                patch.object(compact, "load_compact_window_runs", return_value=array("I")),
+                patch.object(bench.at, "trace_image", return_value="image"),
+            ):
+                loads = {
+                    "uncertified trace": lambda: bench._load_windows(
+                        Path("live"), {"sample": workload}, {}, "lru", 512),
+                    "expected certified": lambda: list(
+                        bench._branch_windows([workload], Path("cache"), "image", False)),
+                }
+                for message, load in loads.items():
+                    if change:
+                        with self.assertRaisesRegex(ValueError, message):
+                            load()
+                    else:
+                        self.assertTrue(load())
+
     def test_workload_can_disable_calibrated_prediction(self):
         model = SimpleNamespace(calibrated=True, sequential_refill_cost_us=(1, 1),
                                 nonsequential_refill_cost_us=(2, 2))
@@ -60,7 +93,8 @@ class IndexBenchmarkTests(unittest.TestCase):
             path.write_bytes(runs.tobytes() * 2)
             meta = SimpleNamespace(
                 workload_id="sample", selectors=("a", "b", "c"), runs_bin_path=path,
-                device_validated=True, control_flow_matched=True, render_output_matched=True,
+                device_validated=True, has_device_observation=True,
+                control_flow_matched=True, render_output_matched=True,
                 unknowns=(), simulator_self_check_only=False,
                 windows=(
                     compact.CompactWindowMeta(0, 58000, 0, 3),

@@ -63,8 +63,7 @@ def _load_windows(live, specs, placement, policy, crossover):
         meta = compact.ensure_compact_trace(workload.trace_path, live.parent / "cache" / "compact_traces")
         if meta.workload_id != wid or not meta.windows:
             raise ValueError(f"missing or mismatched trace for {wid}")
-        if not (meta.device_validated and meta.control_flow_matched and meta.render_output_matched
-                and not meta.unknowns and not meta.simulator_self_check_only):
+        if not lm.trace_device_validated(meta) or meta.unknowns:
             raise ValueError(f"uncertified trace for {wid}")
         if len(set(w.frame for w in meta.windows)) != len(meta.windows):
             raise ValueError(f"duplicate window for {wid}")
@@ -287,9 +286,8 @@ def _branch_windows(workloads, cache, image, targets_only):
             raise ValueError(f"{work.workload_id}: trace image mismatch")
         meta = compact.ensure_compact_trace(work.trace_path, cache)
         if (meta.workload_id != work.workload_id or meta.trace_source != "armv7em_emulator"
-                or meta.evidence_level != "ordered" or not meta.device_validated
-                or not meta.control_flow_matched or not meta.render_output_matched
-                or meta.unknowns or meta.simulator_self_check_only):
+                or meta.evidence_level != "ordered" or not lm.trace_device_validated(meta)
+                or meta.unknowns):
             raise ValueError(f"{work.workload_id}: expected certified ordered emulator trace")
         if work.warmup_lines or work.warmup_runs or work.warmup_path:
             raise ValueError("branch replay supports cold windows only")
