@@ -114,10 +114,12 @@ struct Style {
   // --- Filter tuning (snap during lerp) ---
   /**
    * Coarse-grid downsample factor for the warp field; higher is cheaper, lower
-   * is more detailed. Uncached full-resolution flushes exceed the default
-   * scratch split. For unsplit flushes use uncached_scratch_bytes(downsample)
-   * plus the fade table for temporal sampling. Split frames also need a held
-   * context, coverage, held-lane spans and finish() workspace.
+   * is more detailed. Must be positive and divide the canvas width; the
+   * feedback filter traps otherwise. Uncached full-resolution flushes exceed
+   * the default scratch split. For unsplit flushes use
+   * uncached_scratch_bytes(downsample) plus the fade table for temporal
+   * sampling. Split frames also need a held context, coverage, held-lane spans
+   * and finish() workspace.
    */
   int downsample = 4;
   /**
@@ -220,7 +222,7 @@ struct Style {
   }
 
   /**
-   * @brief Broad, slowly evolving turbulence with gentle color drift.
+   * @brief Fine-grained, slowly evolving turbulence with gentle color drift.
    * @return The SlowFire preset Style.
    */
   static constexpr Style SlowFire() {
@@ -235,7 +237,7 @@ struct Style {
   }
 
   /**
-   * @brief Broad, quickly evolving turbulence with gentle color drift.
+   * @brief Fine-grained, quickly evolving turbulence with gentle color drift.
    * @return The EnergeticFire preset Style.
    */
   static constexpr Style EnergeticFire() {
@@ -265,7 +267,7 @@ struct Style {
   }
 
   /**
-   * @brief Fine, slowly drifting turbulence with gentle color rotation.
+   * @brief Broad, slowly drifting turbulence with gentle color rotation.
    * @return The SlowDust preset Style.
    */
   static constexpr Style SlowDust() {
@@ -280,7 +282,7 @@ struct Style {
   }
 
   /**
-   * @brief Fine, rapidly moving distortion with pronounced color trails.
+   * @brief Broad distortion with pronounced color trails.
    * @return The WavyTrails preset Style.
    */
   static constexpr Style WavyTrails() {

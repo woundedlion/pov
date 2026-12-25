@@ -400,10 +400,12 @@ public:
    * @param p First byte of the region.
    * @param bytes Region length in bytes.
    * @param birth_seq get_rewind_seq() sampled when the region was handed out.
-   * @return True iff a rewind after @p birth_seq was sampled dropped the
-   *         offset below the region's end.
-   * @details The debug history retains suffix-minimum rewind targets. It traps
-   * on more than REWIND_HISTORY_CAPACITY increasing targets without an
+   * @return True iff a retained rewind recorded after @p birth_seq was sampled
+   *         dropped the offset below the region's end.
+   * @details reset() drops the rewind records at or above the reset floor and
+   * rebind() drops all of them, so callers must also check for a reset past
+   * the region. The debug history retains suffix-minimum rewind targets. It
+   * traps on more than REWIND_HISTORY_CAPACITY increasing targets without an
    * intervening deeper rewind.
    */
   bool reclaimed_since(const void *p, size_t bytes, uint64_t birth_seq) const {
@@ -521,9 +523,10 @@ struct ArenaBlockStamp {
    *        it.
    * @param p First byte of the block.
    * @param bytes Block length in bytes; 0 owns no storage and never faults.
-   * @return True iff a rewind since the stamp freed the region.
-   * @details Catches the window block_uncovered() goes blind in — the point at
-   * which a second owner starts writing the same bytes.
+   * @return True iff a retained rewind since the stamp freed the region.
+   * @details A reset or rebind drops rewind records, so callers must also check
+   * reset_past(). Catches the window block_uncovered() goes blind in — the
+   * point at which a second owner starts writing the same bytes.
    */
   bool block_reissued(const void *p, size_t bytes) const {
     return source_arena && bytes > 0 &&

@@ -684,7 +684,7 @@ private:
   /**
    * @brief Builds projected geometry and raster tables.
    * @param vertices Shared vertex pool.
-   * @param indices PreparedFace vertex indices.
+   * @param indices Indices selecting this face's vertices from the pool.
    * @param scratch Exclusive face scratch storage.
    * @param geometry Display latitude mapping.
    * @param height Canvas height in rows.

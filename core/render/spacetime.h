@@ -50,7 +50,7 @@ struct TemporalRotation : math::SlerpArc {
 /** @brief Tagged construction of a pipeline with explicit-time entry points. */
 struct Timed {};
 
-/** @brief Work performed by geometry-callback capture and rasterization. */
+/** @brief Work performed by the timed plot routes. */
 struct GeometryCounters {
   /** @brief Point chords certified without projection curvature. */
   uint32_t point_small_chords = 0;
@@ -110,7 +110,7 @@ struct GeometryCounters {
   uint32_t endpoint_evaluations = 0;
 };
 
-/** @brief Host instrumentation for the geometry-callback route. */
+/** @brief Counts accumulated by count_geometry() in instrumented builds. */
 inline GeometryCounters geometry_counters;
 
 /** @brief Increments a geometry counter in instrumented builds.

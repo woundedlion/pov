@@ -2118,7 +2118,7 @@ inline void test_kaleidoscope_lens() {
 
 /**
  * @brief Checks a chamber fold over a whole-sphere direction grid: the result
- *        satisfies every mirror half-space, the fold is an isometry, and a
+ *        satisfies every mirror half-space, the fold preserves length, and a
  *        direction already inside is a fixed point.
  * @param mirrors Inward unit normals bounding the chamber.
  * @param fold Chamber fold under test.

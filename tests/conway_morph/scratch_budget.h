@@ -27,7 +27,7 @@ constexpr size_t MORPH_SCRATCH_B_BUDGET =
  *        HankinSolids' scratch split.
  * @details The seed is persistent and topology is t-constant; one mid-sweep
  * sample measures the op-plus-compile peak. Reports the worst arena pair
- * across the edge table. The full show is measured in the conway_soak module.
+ * across the edge table.
  */
 inline void test_edge_op_compile_fits_scratch_budget() {
   static_assert(sizeof(morph_target_buf) > MORPH_SCRATCH_A_BUDGET);

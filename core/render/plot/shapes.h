@@ -827,9 +827,7 @@ struct Ring {
       points.push_back(f);
     }
 
-    // Manual Close (Overlap): the close vertex at theta == 2π has the same
-    // position as the i == 0 vertex; reusing it also avoids the float error a
-    // literal 2π+φ argument introduces.
+    // Manual close (overlap) at vertex 0's position.
     Fragment f;
     f.pos = first_pos;
     f.v0 = 1.0f;
@@ -1321,7 +1319,8 @@ public:
    * @param points Output fragment list; sides*2+1 fragments are appended.
    * @param star Star to sample; fragment i is corner i.
    * @note Steps the vertex angle by an angle-addition recurrence without
-   *   normalization. Positions drift off unit length by up to about 4e-6.
+   *   normalization. Positions drift off unit length, and the drift grows with
+   *   the side count.
    */
   static void sample_positions(Fragments &points, const Render::Star &star) {
     sample_impl<false>(points, star);

@@ -85,8 +85,9 @@ HS_O3_BEGIN
  * angle θ = atan2(z, x).
  *
  * Produces twisted/undulating geometry when composed with a torus.
- * Provides a Lipschitz correction for sphere tracing; see lipschitz() for its
- * limit near the polar axis.
+ * Provides a Lipschitz correction for sphere tracing, established only for
+ * amplitudes up to the major radius; see lipschitz() for its limit near the
+ * polar axis.
  */
 struct Twist {
   int twist;       /**< Number of oscillations around the ring. */
@@ -99,7 +100,8 @@ struct Twist {
   /**
    * @brief Constructs a twist warp around a torus of major radius R.
    * @param oscillations Number of oscillations; must be >= 0 (HS_CHECK-enforced).
-   * @param displacement Magnitude; must be >= 0 (HS_CHECK-enforced).
+   * @param displacement Magnitude; must be >= 0 (HS_CHECK-enforced). Above
+   *        @p major_radius a traced distance can exceed the true distance.
    * @param major_radius Major radius; must be > 0 (HS_CHECK-enforced).
    */
   Twist(int oscillations, float displacement, float major_radius)
@@ -387,7 +389,9 @@ concept VolumeShape = requires(const T &s, const math::Vector &p) {
  * specialization additionally calls the reciprocal-sharing members of the
  * concrete Torus/Twist pair it is keyed on, which neither concept describes.
  * Reconstruct the volume when its radii or warp parameters change.
- * @pre A TorusTwist warp and its base must use the same torus radii.
+ * @pre Tracing a Torus base under Twist or TorusTwist requires a minor radius
+ * of at most half the major radius and the warp's major radius equal to the
+ * base's. TorusTwist also requires equal minor radii.
  */
 HS_O3_BEGIN
 template <typename Shape, typename WarpT> struct WarpedVolume {

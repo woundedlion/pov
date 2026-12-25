@@ -548,11 +548,11 @@ The filter reads the Style each frame. After changing its noise scalars, call `S
 | Preset | Description |
 |---|---|
 | `Style::ArcingLightning()` | Branching, fast-moving distortion with pronounced hue rotation. |
-| `Style::SlowFire()` | Broad, slowly evolving turbulence with gentle color drift. |
-| `Style::EnergeticFire()` | Broad, quickly evolving turbulence with gentle color drift. |
+| `Style::SlowFire()` | Fine-grained, slowly evolving turbulence with gentle color drift. |
+| `Style::EnergeticFire()` | Fine-grained, quickly evolving turbulence with gentle color drift. |
 | `Style::Smoke()` | Gentle drifting haze with slow noise. |
-| `Style::SlowDust()` | Fine, slowly drifting turbulence with gentle color rotation. |
-| `Style::WavyTrails()` | Fine, rapidly moving distortion with pronounced color trails. |
+| `Style::SlowDust()` | Broad, slowly drifting turbulence with gentle color rotation. |
+| `Style::WavyTrails()` | Broad distortion with pronounced color trails. |
 | `Style::MeltingHi()` | Higher-amplitude downward melt with slow drift and pronounced hue rotation. |
 | `Style::MeltingLo()` | Lower-amplitude downward melt with slow drift and pronounced hue rotation. |
 | `Style::Miasma()` | Drifting toxic haze — medium turbulence with slow drift and strong per-frame hue cycling. |

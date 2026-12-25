@@ -44,12 +44,15 @@
  * - Its presets as `PresetEntry` rows in a `PRESETS` array, or through the
  *   `PRESET_ROW` hook binding with `PRESET_IDS` naming its rows. `PRESETS` may
  *   also supply `PRESET_IDS`. With none of these the effect has a single preset.
- * - Polar departures require `PRESET_IDS` and a `PRESET_OPACITY` binding.
+ * - Polar departures require `PRESET_IDS`, a `PRESET_OPACITY` binding, and
+ *   `step_choreography()` every frame after the transition's step; that call
+ *   adopts the target.
  *   Polar, frozen and Circle departures require `supports_departure()` and
  *   `release_departure()`. Timed Circles require `capture_circle_source()`.
  *
  * `Derived` calls `begin_choreography()` once from init(), then either calls
- * `step_choreography()` every frame or `advance_preset()` on its own schedule.
+ * `step_choreography()` every frame or, without polar departures,
+ * `advance_preset()` on its own schedule.
  * For frozen or polar departures, `Derived` clears `transition.pending` after
  * each draw. While `transition.holding()` and `!transition.pending`, it calls
  * `step_frozen(canvas)` in place of `timeline.step(canvas)`. Any caller of

@@ -17,7 +17,8 @@ namespace Pattern {
 
 /** @brief Maximum admitted axial cycles per unit coordinate. */
 inline constexpr float MAX_AXIAL_FREQUENCY = 64.0f;
-/** @brief Maximum summed axial cycles per unit coordinate of a baked cube. */
+/** @brief Maximum axial band, in cycles per unit coordinate, of a baked cube:
+ * the larger interference frequency, or the sum of the smooth grid's two. */
 inline constexpr float MAX_BAKED_AXIAL_FREQUENCY = 2.0f;
 
 /** @brief Checks finite sine parameters and the qualified axial range.

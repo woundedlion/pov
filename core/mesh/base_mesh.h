@@ -62,7 +62,7 @@ inline constexpr size_t BASE_MESH_COUNT =
 inline constexpr size_t PLATONIC_BASE_MESH_COUNT = 5;
 
 /** @name Base mesh bounds for arena storage
- * Geometry limits checked against each compiled solid.
+ * Largest counts over the BaseMesh solids.
  * @{ */
 /** @brief Vertex count ceiling. */
 inline constexpr size_t MAX_SOLID_VERTICES = 120;

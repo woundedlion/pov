@@ -508,7 +508,7 @@ inline void test_relax_open_mesh_partial() {
 }
 
 // ---------------------------------------------------------------------------
-// Composition polarity: every operator returns its output in `target`.
+// Composition polarity: operators return their output in `target`.
 // ---------------------------------------------------------------------------
 
 /**
@@ -527,8 +527,8 @@ inline bool ptr_in_buffer(const void *p, const uint8_t *buf, size_t n) {
 }
 
 /**
- * @brief Verifies every operator returns its vertex and topology arrays in
- *        `target`.
+ * @brief Verifies a primitive and the composed operators return their vertex
+ *        and topology arrays in `target`.
  * @details Covers a primitive (dual), the odd-length composition (meta), and
  *          each even-length composed operator (gyro/needle/zip/bevel), with the
  *          seed built in `temp`. Each output must also satisfy the basic

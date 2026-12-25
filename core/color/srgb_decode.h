@@ -47,8 +47,8 @@ static_assert(
     "the high region must span a whole number of high-region buckets");
 
 #ifndef HS_SRGB_DECODE_GENERATOR
-// A committed table generated under different shifts would be copied out of
-// bounds.
+// Copying would silently truncate a longer table generated under different
+// shifts.
 static_assert(std::size(srgb_decode_low_src) == SRGB_DECODE_LOW_N,
               "srgb_decode_low_src length disagrees with the low-region shift");
 static_assert(

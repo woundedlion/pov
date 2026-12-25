@@ -12,10 +12,6 @@
 
 namespace hs_test::effects_tests {
 
-// ---------------------------------------------------------------------------
-// ShapeShifter slider contract and preset rows.
-// ---------------------------------------------------------------------------
-
 /**
  * @brief Verifies ShapeShifter's slider contract and preset-row invariants.
  * @details Preset values are not pinned. Boot equals the first row, every

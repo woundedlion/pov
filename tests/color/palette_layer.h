@@ -313,8 +313,8 @@ inline void test_hue_spin_shade() {
 /**
  * @brief Verifies HueWobbleShade's t-dependent rotation contract.
  * @details Each sample must match hue_rotate at the wobble's local angle;
- *          opposite sine lobes rotate in opposite directions; zero depth is a
- *          pass-through of the rotation's near-identity.
+ *          opposite sine lobes rotate in opposite directions; zero depth returns
+ *          the input color to within the OKLab round trip.
  */
 inline void test_hue_wobble_shade() {
   Color4 vivid(Pixel(52000, 9000, 3000), 0.6f);

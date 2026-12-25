@@ -168,7 +168,7 @@ fi
 echo "Provenance set produced, artifact hashes verified, toolchain recorded:"
 cat "$dd/generated/holosphere_wasm.toolchain"
 
-# Mirrored shader documents match their sources.
+# The mirrored roster module matches its source; the mirrored shader documents have the source's file set.
 cmp scripts/composed_effect_roster.mjs "$dd/generated/shader/composed_effect_roster.mjs"
 ( cd patterns && find_bundle_patterns . ! -name example.shader.json ) | sort > "$scratch/mirror-source.txt"
 test ! -e "$dd/generated/shader/patterns/stale.shader.json"
