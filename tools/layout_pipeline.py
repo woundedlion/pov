@@ -1287,21 +1287,19 @@ def _merge_device_observations(
     base_obs: Mapping[str, Any],
     extra_obs: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Deep-merge per-effect/workload `frames` dicts (e.g. `anchor_us` + `render_hash`)."""
+    """Merge observations per effect/workload and frame; values set in `extra_obs` win."""
     merged: dict[str, Any] = {str(k): dict(v) for k, v in base_obs.items()}
     for key, val in extra_obs.items():
         if key not in merged:
             merged[str(key)] = dict(val)
             continue
         cur = dict(merged[key])
-        cur["source"] = val.get("source", cur.get("source", "teensy40_hardware"))
+        cur.update((k, v) for k, v in val.items() if k != "frames" and v is not None)
+        cur.setdefault("source", "teensy40_hardware")
         frames_merged = {str(fk): dict(fv) for fk, fv in dict(cur.get("frames", {})).items()}
         for fk, fv in dict(val.get("frames", {})).items():
             frames_merged.setdefault(str(fk), {}).update(dict(fv))
         cur["frames"] = frames_merged
-        for extra_k in ("branch_counts", "block_counts", "frame_draw_counts", "render_hash"):
-            if val.get(extra_k) is not None:
-                cur[extra_k] = val[extra_k]
         merged[str(key)] = cur
     return merged
 
@@ -2024,11 +2022,10 @@ def _auto_trace_workloads(
         (cache.get("render_hashes", rhash_key) or {}).get("observations", {})
     )
     device_obs_map = _merge_device_observations({}, cached_rhash_obs)
+    supplied_obs: dict[str, Any] = {}
     baseline_runs_s3: list[lq.HardwareRun] = []
     if config.device_observations_path is not None:
-        device_obs_map = _merge_device_observations(
-            device_obs_map, load_json(config.device_observations_path)
-        )
+        supplied_obs = load_json(config.device_observations_path)
     elif hooks.trace_effect_fn is None and (build_audit.image_dir / "firmware.hex").is_file():
         if config.dry_run:
             stage["baseline_deferred"] = True
@@ -2197,6 +2194,12 @@ def _auto_trace_workloads(
                 ref_placement, active_policy, upper_cost,
             )
             finish_trace(pos, eff, tkey, meta)
+
+    for eff in target_effects:
+        wl_id = str(traced_effects[eff].get("workload_id") or f"{eff}:s0")
+        supplied = supplied_obs.get(wl_id) or supplied_obs.get(eff)
+        if supplied:
+            device_obs_map = _merge_device_observations(device_obs_map, {wl_id: supplied, eff: supplied})
 
     # Validate framebuffer hashes against the Teensy 4.0.
     probe_hashes = not config.dry_run and config.device_observations_path is None

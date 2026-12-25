@@ -2312,6 +2312,33 @@ class LayoutPipelineTests(unittest.TestCase):
         index = json.loads((state_dir / "traces_index.json").read_text(encoding="utf-8"))
         self.assertEqual(len(index["workloads"]), 2)
 
+    def test_supplied_observations_keep_their_context_over_cached_hashes(self) -> None:
+        path = self.tmp / "observations.json"
+        hooks, _ = self._build_hooks(supply_workloads=False)
+        hooks.trace_effect_fn, hooks.render_hash_fn = self._unvalidated_trace_hooks({})
+        cfg = self._full_config(self.tmp / "opt" / "seed", seeds=(1,), max_candidates=12, shortlist_size=1)
+        self.assertEqual(lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO()).status, "done")
+        for key in ("workload_id", "effect"):
+            with self.subTest(key=key):
+                path.write_text(json.dumps({
+                    getattr(wl, key): {
+                        "frames": {"2": {"anchor_us": wl.anchor_peak_us}},
+                        "predecessor": f"before-{wl.effect}", "setup_us": 1234, "complete": True,
+                    }
+                    for wl in self.workloads
+                }), encoding="utf-8")
+                observed = replace(
+                    cfg, state_dir=self.tmp / "opt" / key, dry_run=True, device_observations_path=path,
+                )
+                outcome = lp.run_pipeline(observed, hooks=hooks, stream=io.StringIO())
+                slots = json.loads(outcome.checkpoint_path.read_bytes())["stages"]["traces_and_floors"]["slots"]
+                for slot, wl in enumerate(self.workloads):
+                    self.assertEqual(slots[wl.workload_id], {
+                        "slot": slot, "predecessor": f"before-{wl.effect}",
+                        "timings": {"2": wl.anchor_peak_us},
+                        "observed": True, "setup_us": 1234, "incomplete": False,
+                    })
+
     def test_headroom_aware_default_allowance_scales_with_margin(self) -> None:
         # Default headroom_value objective uses a 55 ms safe ceiling on fast effects.
         self.assertEqual(lm.default_allowance_us(None), 150)
