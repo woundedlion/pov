@@ -391,6 +391,7 @@ build_and_attest() {
   {
     echo "profile provenance: version=1"
     echo "profile provenance: source_sha=$source_sha"
+    if [[ -s $artifact_dir/source_status.txt ]]; then echo "profile provenance: source_dirty=1"; fi
     echo "profile provenance: compiler=$ATTESTED_COMPILER"
     echo "profile provenance: profile_elf_sha256=$profile_sha"
     echo "profile provenance: phantasm_elf_sha256=$phantasm_sha"

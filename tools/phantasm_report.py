@@ -108,13 +108,16 @@ def instrumented(path):
     """Keep separate counter windows. Never attribute these costs to a shipping frame."""
     body = path.read_text(encoding="utf-8", errors="replace")
     header = re.search(r"^profile harness: effect=(\S+) config=ship .*?\brpm=480\b", body, re.M)
-    source = dict(PROVENANCE.findall(body)).get("source_sha")
+    provenance = dict(PROVENANCE.findall(body))
     sidecar = path.with_suffix(".provenance")
-    if source is None and sidecar.is_file():
+    if "source_sha" not in provenance and sidecar.is_file():
         metadata = sidecar.read_text(encoding="utf-8", errors="replace")
-        source = dict(PROVENANCE.findall(metadata)).get("source_sha")
-    if not re.fullmatch("[0-9a-f]{40}", source or ""):
+        provenance = dict(PROVENANCE.findall(metadata))
+    source = provenance.get("source_sha", "")
+    if not re.fullmatch("[0-9a-f]{40}", source):
         raise ValueError("missing or invalid source_sha")
+    if provenance.get("source_dirty") == "1":
+        source += "-dirty"
     if not header:
         return None
     windows, effect = parse_capture(path)

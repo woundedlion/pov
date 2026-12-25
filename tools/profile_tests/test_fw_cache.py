@@ -477,6 +477,7 @@ class StandaloneProfileCache(FirmwareCacheFixture):
         self.assertEqual(len(self.pio_builds()), 2)
         self.assertRegex(built["profile_image"], r"^built:[0-9a-f]{32}$")
         self.assertRegex(built["phantasm_image"], r"^built:[0-9a-f]{32}$")
+        self.assertNotIn("source_dirty", built)
 
         second = self.profile("--build-only")
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
@@ -538,6 +539,7 @@ class StandaloneProfileCache(FirmwareCacheFixture):
         result = self.profile("--build-only")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.provenance()["profile_image"], "built")
+        self.assertEqual(self.provenance()["source_dirty"], "1")
         self.assertEqual(self.entries(), [])
         self.assertEqual(self.profile("--build-only").returncode, 0)
         self.assertEqual(len(self.pio_builds()), 4)

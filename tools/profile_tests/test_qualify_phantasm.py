@@ -158,6 +158,17 @@ class Qualification(unittest.TestCase):
         profiles = report.hotspots(self.root, ["A"], self.revision)
         self.assertEqual(profiles["A"]["source"], self.revision)
 
+    def test_report_never_matches_an_uncommitted_source(self):
+        dirty = (f"profile provenance: source_sha={self.revision}\n"
+                 "profile provenance: source_dirty=1\n")
+        for sidecar in (False, True):
+            with self.subTest(sidecar=sidecar):
+                log = self.write_hotspot("" if sidecar else dirty)
+                if sidecar:
+                    log.with_suffix(".provenance").write_text(dirty, encoding="utf-8")
+                source = report.hotspots(self.root, ["A"], self.revision)["A"]["source"]
+                self.assertEqual(source, self.revision + "-dirty")
+
     def test_report_warns_about_unattributed_hotspot(self):
         log = self.write_hotspot()
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as errors:
