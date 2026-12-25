@@ -1135,6 +1135,48 @@ inline void test_mapped_mesh_polar_source() {
                0);
 }
 
+/** @brief A mapped mesh takes the installed basis's rotation without its birth
+ *  or drift. */
+inline void test_mapped_mesh_ignores_birth_and_drift() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  ScratchScope scope(scratch_arena_a);
+  const math::Vector vertices[] = {
+      math::Vector(1.0f, 0.4f, 0.2f).normalized(),
+      math::Vector(-0.6f, 0.3f, 1.0f).normalized(),
+      math::Vector(0.4f, -0.7f, 1.0f).normalized()};
+  const uint8_t counts[] = {3};
+  const uint16_t indices[] = {0, 1, 2};
+  MeshState mesh;
+  build_meshstate(mesh, scratch_arena_a, vertices, counts, indices);
+  math::MobiusParams identity;
+  Render::MobiusPlacement placement(identity);
+  placement.reset();
+  Pipeline<W, H, Filter::World::Mobius> mapped(placement);
+  const BasisMotion motion = tilted_motion();
+  auto table = std::make_unique<Scan::ColumnBasisTable<W, H>>();
+  Scan::ColumnBasis time = table->prepare(motion.previous, motion.current);
+  const auto render = [&] {
+    return render_through<W, H>(
+        mapped,
+        [&](auto &pipeline, Canvas &canvas) {
+          Scan::Mesh::draw<W, H>(pipeline, canvas, mesh, basis_face_shader,
+                                 scratch_arena_b);
+        },
+        &time);
+  };
+  const auto expected = render();
+  HS_EXPECT_GT(W * H -
+                   std::count_if(expected.begin(), expected.end(),
+                                 [](const Pixel &p) { return is_black(p); }),
+               100);
+  time.birth = 0.5f;
+  HS_EXPECT_TRUE(render() == expected);
+  time.birth = 0.0f;
+  time.drift = math::Vector(0.0f, 0.4f, 0.1f);
+  HS_EXPECT_TRUE(render() == expected);
+}
+
 /**
  * @brief Moving unitary World::Mobius scans match the corresponding
  *        rotations at each column's sweep time, with four-stroke compared

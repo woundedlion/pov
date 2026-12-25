@@ -383,6 +383,8 @@ private:
    * scaled by the stages' stretch there (rasterize_mapped()). A swept face
    * stands at each column pair's sweep time and scans that pair alone. A
    * congruence-class bake is not read; every face takes its exact distance.
+   * The canvas's column-time rotation applies, its birth fraction and drift do
+   * not.
    */
   template <int W, int H, typename PipelineT, typename FragmentShaderT,
             typename FaceShaderSetupT>
@@ -394,7 +396,9 @@ private:
     check_pipeline_prepared(pipeline, canvas);
     if constexpr (std::is_same_v<FragmentShaderT, FragmentShaderRef>)
       check_fragment_shader(fragment_shader);
-    const Scan::ColumnBasis *time = canvas.column_basis();
+    ColumnBasis rotation;
+    const ColumnBasis *time =
+        detail::rotation_only(canvas.column_basis(), rotation);
     if (time)
       check_mesh_pass(time->mesh, mesh.num_faces(), mesh.vertices.size());
     math::TrigLUT<W, H>::ensure();
