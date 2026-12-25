@@ -391,6 +391,18 @@ def zone_layers(zone, stack):
     return layers
 
 
+def via_copper(via, stack):
+    """A via's land, plus its bare barrel when only the end layers carry a land."""
+    land = via_capsule(via, stack)
+    if not flag_enabled(via, "start_end_only"):
+        return [land]
+    span = [str(value) for value in sexp.val(via, "layers")]
+    barrel = Capsule(land.start, land.end,
+                     float(sexp.val(via, "drill")[0]) / 2, land.layers)
+    land.layers = {span[0], span[-1]}
+    return [land, barrel]
+
+
 def land_components(land):
     """Keep disconnected custom primitives in separate electrical islands."""
     if not isinstance(land, CopperUnion):
@@ -468,9 +480,9 @@ def board_copper(root):
     for via in F(root, "via"):
         net = resolve_net(via)
         if net is not None:
-            item = via_capsule(via, stack)
-            copper.setdefault(net, []).append(item)
-            land_policies.append((net, via, item))
+            for item in via_copper(via, stack):
+                copper.setdefault(net, []).append(item)
+                land_policies.append((net, via, item))
     presence = [(item, land_presence(node, item, stack, copper[net]))
                 for net, node, item in land_policies]
     for item, layers in presence:
