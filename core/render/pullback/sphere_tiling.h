@@ -74,6 +74,10 @@ public:
     return edge_count > 180;
   }
 
+  /** @brief Whether the built solid gets the thin-band narrow index.
+   * @return True above the edge count where the narrow index pays off. */
+  bool narrow_indexed() const { return narrow_indexed(edges.size()); }
+
   /** @brief Builds a registry solid's geometry into a block.
    * @tparam CONTENT Records to build.
    * @param registry_index Index into the solids registry.

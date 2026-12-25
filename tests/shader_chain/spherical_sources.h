@@ -428,6 +428,46 @@ inline void test_shader_chain_tiling_edge_store_builds_admitted() {
   }
 }
 
+/** @brief A solid without a narrow index keeps its geometry in both edge stores
+ *         as its thickness crosses the thin-band limit. */
+inline void test_shader_chain_tiling_thickness_crossing_keeps_geometry() {
+  using namespace PB::Source;
+  reset_globals();
+  using EndpointStore = SphereTilingEndpointStore<SphereTilingEdgeStore::BYTES>;
+  auto store = std::make_unique<SphereTilingEdgeStore>();
+  auto endpoints = std::make_unique<EndpointStore>();
+  int checked = 0;
+  for (unsigned solid = 0; solid < Solids::NUM_ENTRIES; ++solid) {
+    if (!SphereTilingEdgeStore::admits(solid))
+      continue;
+    SphericalTilingSourceParams thin;
+    thin.solid = static_cast<uint8_t>(solid);
+    thin.line_thickness = 1.0f;
+    auto wide = thin;
+    wide.line_thickness = 6.0f;
+    HS_EXPECT_TRUE(SphereTilingEdgeStore::thin_band(thin));
+    HS_EXPECT_FALSE(SphereTilingEdgeStore::thin_band(wide));
+    store->refresh(thin);
+    if (SphereTilingGeometry::narrow_indexed(store->edges().edges.size()))
+      continue;
+    HS_CONTEXT("solid", static_cast<int>(solid));
+    ++checked;
+    endpoints->refresh(thin);
+    const unsigned builds = endpoints->builds;
+    for (const auto &params : {wide, thin, thin, wide, wide, thin}) {
+      HS_EXPECT_FALSE(store->refresh(params));
+      HS_EXPECT_FALSE(endpoints->refresh(params));
+    }
+    HS_EXPECT_FALSE(endpoints->refresh(thin, thin));
+    HS_EXPECT_FALSE(endpoints->refresh(wide));
+    HS_EXPECT_EQ(endpoints->builds, builds);
+    const SphereTilingEdgeBand band(wide.line_thickness, wide.line_softness);
+    HS_EXPECT_FALSE(
+        endpoints->edges_for(wide.solid, band).stored.edges.empty());
+  }
+  HS_EXPECT_GT(checked, 0);
+}
+
 /** @brief Pruned coarse and narrow indices find the edge coverage an exhaustive
  *         scan of every edge finds. */
 inline void test_shader_chain_tiling_indices_match_exhaustive_scan() {

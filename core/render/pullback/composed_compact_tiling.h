@@ -228,14 +228,14 @@ public:
     slot.previous_thin = thin;
     Slot &outgoing = slots[1 - current];
     if (!settled && slot.solid == live.solid) {
-      if (thin || !slot.narrow)
+      if (thin || !slot.narrow || !slot.geometry.narrow_indexed())
         return false;
       if (outgoing.solid == morph_from.solid && outgoing.solid != live.solid)
         return refresh_pair(morph_from, live);
     }
     outgoing.solid = NO_SOLID;
     if (slot.solid == live.solid && slot.records == records &&
-        slot.narrow == narrow)
+        (slot.narrow == narrow || !slot.geometry.narrow_indexed()))
       return false;
     build(slot, live, narrow, records, 0);
     return true;

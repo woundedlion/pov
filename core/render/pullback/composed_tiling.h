@@ -74,7 +74,8 @@ public:
     const bool narrow = thin && (previous_thin || built == NO_SOLID) &&
                         records == EdgeEncoding::STORED;
     previous_thin = thin;
-    if (params.solid == built && narrow == narrow_built)
+    if (params.solid == built &&
+        (narrow == narrow_built || !geometry.narrow_indexed()))
       return false;
     built = NO_SOLID;
     geometry = Store::build(params.solid, block, narrow, records);

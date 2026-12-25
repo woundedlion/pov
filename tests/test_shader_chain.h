@@ -219,6 +219,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_tiling_compact_store_builds_every_solid);
   HS_RUN(test_shader_chain_tiling_derived_records_match_stored);
   HS_RUN(test_shader_chain_tiling_edge_store_builds_admitted);
+  HS_RUN(test_shader_chain_tiling_thickness_crossing_keeps_geometry);
   HS_RUN(test_shader_chain_tiling_indices_match_exhaustive_scan);
   HS_RUN(test_shader_chain_tiling_tables_match_exhaustive_scan);
   HS_RUN(test_shader_chain_spherical_source_pipeline);
