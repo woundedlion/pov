@@ -89,9 +89,9 @@ def guard_sites(text):
         else:
             message = literals(args[1]) if len(args) > 1 else ""
             yield match.start(), f"({args[0]}) {message}"
-    direct = r"(?:hs::)?check_fail\s*\(\s*HS_CHECK_SITE\s*\(\s*(" + STRING + r")\s*\)\s*,\s*((?:" + STRING + r"\s*)+)"
+    direct = r"(?:hs::)?check_fail\s*\(\s*HS_CHECK_SITE\s*\(\s*(" + STRING + r")\s*\)(?:\s*,\s*((?:" + STRING + r"\s*)+))?"
     for match in re.finditer(direct, text):
-        yield match.start(), "(" + literals(match[1]) + ") " + literals(match[2])
+        yield match.start(), "(" + literals(match[1]) + ") " + literals(match[2] or "")
 
 
 RAW_ASSERT = re.compile(r"(?<!\w)assert\s*\(|#\s*include\s*<(?:cassert|assert\.h)>")

@@ -193,6 +193,12 @@ class NewGuardsNeedACase(unittest.TestCase):
                                        "tests/test_death.h": self.OTHER + "\n/*\n" + self.PIN + "\n*/"}),
                          ["core/guard.h:1: (value > 0) probe: positive"])
 
+    def test_direct_failure_without_a_literal_message_is_reported(self):
+        for arguments in ('HS_CHECK_SITE("p != nullptr")', 'HS_CHECK_SITE("p != nullptr"), message'):
+            with self.subTest(arguments=arguments):
+                self.assertEqual(self.missing({"core/guard.h": f"hs::check_fail({arguments});\n"}),
+                                 ["core/guard.h:1: (p != nullptr) "])
+
     def test_guard_text_already_in_the_base_passes_when_moved(self):
         self.base = self.commit({"core/old.h": self.GUARD})
         (self.repo / "core/old.h").unlink()
