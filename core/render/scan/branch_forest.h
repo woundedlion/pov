@@ -128,6 +128,155 @@ HS_HOT_INLINE inline void maybe_attach_clip_plane(SDF::PolylineMember &member,
         static_cast<uint8_t>(member.clip_inclusive & ~(1u << idx));
 }
 
+/** @brief Resolves the join node a run shares with its parent run.
+ * @tparam ForestT Animation::BranchGrowth specialization.
+ * @param forest Forest holding @p blk.
+ * @param blk Block holding both runs.
+ * @param rh Run whose first node its parent owns.
+ * @param out_birth_q8 Receives the run's start time.
+ * @param out_noise_u7 Receives the join noise, or zero without a live parent.
+ * @return Join position, or the X axis without a live parent. */
+template <typename ForestT>
+HS_HOT_INLINE inline math::Vector
+decode_parent_join(const ForestT &forest,
+                   const Animation::BranchBlockHeader &blk,
+                   const Animation::BranchRunHeader &rh, uint32_t &out_birth_q8,
+                   uint8_t &out_noise_u7) {
+  out_birth_q8 = forest.run_start_q8(blk, rh);
+  if (rh.parent_run >= blk.dropped_count && rh.parent_run < blk.run_count) {
+    const auto pn = forest.read_plot_node(blk, rh.parent_run, rh.parent_node);
+    out_noise_u7 = static_cast<uint8_t>(pn.noise_and_end & 0x7Fu);
+    return pn.pos();
+  }
+  out_noise_u7 = 0u;
+  return math::X_AXIS;
+}
+
+/** @brief Decoded endpoints, births and end node of a run's first member. */
+struct DecodedMemberEnd {
+  math::Vector local_a;               ///< Start endpoint, unrotated.
+  math::Vector local_b;               ///< End endpoint, unrotated.
+  math::Vector local_next_end;        ///< Second member's end, unrotated.
+  bool has_next = false;              ///< Whether a second member exists.
+  Animation::BranchScanNode end_sn{}; ///< Stored end node.
+  uint32_t birth_a = 0u;              ///< Birth time of `local_a`.
+  uint32_t birth_b = 0u;              ///< Birth time of `local_b`.
+  uint8_t noise_a_u7 = 0u;            ///< Seven-bit noise at `local_a`.
+  float lat_a_rad = 0.0f;             ///< Latitude of `local_a`, radians.
+  float arc_unit = 0.0f;              ///< Radians per stored arc unit.
+  uint8_t end_node_idx = 0u;          ///< Run index of the end node.
+};
+
+/** @brief Decodes the first member of a run.
+ * @tparam ForestT Animation::BranchGrowth specialization.
+ * @param forest Forest holding @p cblk.
+ * @param cblk Scan block holding the run.
+ * @param crun_idx Run index in @p cblk.
+ * @param out Receives the decoded member.
+ * @return False for a dead run or one without a complete member. */
+template <typename ForestT>
+HS_HOT_FLASH_MEMBER inline bool
+decode_first_member(const ForestT &forest,
+                    const Animation::BranchBlockHeader &cblk, uint8_t crun_idx,
+                    DecodedMemberEnd &out) {
+  const auto &crh = forest.run_header(cblk, crun_idx);
+  if (crh.is_dead() || crh.node_count == 0u)
+    return false;
+  const auto run = forest.scan_run(cblk, crun_idx);
+  const auto &grp = run.group;
+  out.arc_unit = Animation::detail::decode_arc_unit(grp.arc_unit_code);
+  const uint32_t start_q8 = forest.run_start_q8(cblk, crh);
+  const uint32_t unit_q8 = crh.time_unit_q8();
+  uint32_t cur_birth = start_q8;
+  uint8_t first_end_candidate = 0u;
+
+  if (crh.owns_first()) {
+    if (crh.node_count < 2u)
+      return false;
+    const auto sn0 = run.node(0u);
+    cur_birth += static_cast<uint32_t>(sn0.base.hop_units) * unit_q8;
+    out.local_a = sn0.base.pos();
+    out.birth_a = cur_birth;
+    out.noise_a_u7 = static_cast<uint8_t>(sn0.base.noise_and_end & 0x7Fu);
+    out.lat_a_rad = Animation::detail::decode_lat_i16(sn0.lat_i16);
+    first_end_candidate = 1u;
+  } else {
+    out.local_a =
+        decode_parent_join(forest, cblk, crh, out.birth_a, out.noise_a_u7);
+    out.lat_a_rad = asinf(hs::clamp(out.local_a.y, -1.0f, 1.0f));
+  }
+  for (uint8_t k = first_end_candidate; k < crh.node_count; ++k) {
+    const auto snk = run.node(k);
+    cur_birth += static_cast<uint32_t>(snk.base.hop_units) * unit_q8;
+    if (snk.base.member_end() || k + 1u == crh.node_count) {
+      out.end_sn = snk;
+      out.local_b = snk.base.pos();
+      out.birth_b = cur_birth;
+      out.end_node_idx = k;
+      break;
+    }
+  }
+
+  out.has_next = false;
+  for (uint8_t k = static_cast<uint8_t>(out.end_node_idx + 1u);
+       k < crh.node_count; ++k) {
+    const auto snk = run.node(k);
+    if (snk.base.member_end() || k + 1u == crh.node_count) {
+      out.local_next_end = snk.base.pos();
+      out.has_next = true;
+      break;
+    }
+  }
+  return true;
+}
+
+/** @brief Child run a joined entry names. */
+struct JoinedRun {
+  const Animation::BranchBlockHeader *block =
+      nullptr;      ///< Child block, or null for a stale entry.
+  uint8_t run = 0u; ///< Run index in `block`.
+};
+
+/** @brief Resolves a joined entry to its live child run.
+ * @tparam ForestT Animation::BranchGrowth specialization.
+ * @param forest Forest holding @p blk.
+ * @param blk Block holding the parent run.
+ * @param run_idx Parent run index in @p blk.
+ * @param entry Joined entry of the parent run.
+ * @return Child run, with a null block for a stale entry. */
+template <typename ForestT>
+HS_HOT_FLASH_MEMBER inline JoinedRun
+resolve_joined(const ForestT &forest, const Animation::BranchBlockHeader &blk,
+               uint8_t run_idx, const Animation::BranchJoinedEntry &entry) {
+  const uint8_t node_count = forest.run_header(blk, run_idx).node_count;
+  if (!entry.is_block_slot()) {
+    const uint8_t child = static_cast<uint8_t>(entry.index());
+    if (child < blk.retired_count || child >= blk.run_count)
+      return {};
+    const auto &crh = forest.run_header(blk, child);
+    if (crh.is_dead() || crh.is_continuation() || crh.parent_run != run_idx ||
+        crh.parent_node >= node_count)
+      return {};
+    return {&blk, child};
+  }
+  const uint16_t cslot = entry.index();
+  if (cslot >= static_cast<uint16_t>(ForestT::BLOCK_CAPACITY) ||
+      forest.handle(cslot).state == 0u)
+    return {};
+  const auto *cblk =
+      forest.block_by_slot(cslot, forest.handle(cslot).generation);
+  if (!cblk || !cblk->is_scan() || cblk->parent_slot != blk.slot ||
+      cblk->parent_gen != forest.handle(blk.slot).generation ||
+      cblk->parent_run != run_idx || cblk->parent_node >= node_count)
+    return {};
+  for (uint8_t child = cblk->retired_count; child < cblk->run_count; ++child) {
+    const auto &crh = forest.run_header(*cblk, child);
+    if (crh.parent_run == 0xFFu && !crh.is_dead() && !crh.is_continuation())
+      return {cblk, child};
+  }
+  return {};
+}
+
 } // namespace detail
 
 /**
@@ -293,90 +442,6 @@ struct BranchForest {
           arc_len, node.turn_flag != 0u);
     };
 
-    auto decode_parent_join = [&](const Animation::BranchBlockHeader &blk,
-                                  const Animation::BranchRunHeader &rh,
-                                  uint32_t &out_birth_q8, uint8_t &out_noise_u7)
-                                  HS_HOT_INLINE -> math::Vector {
-      out_birth_q8 = forest.run_start_q8(blk, rh);
-      if (rh.parent_run >= blk.dropped_count && rh.parent_run < blk.run_count) {
-        const auto pn =
-            forest.read_plot_node(blk, rh.parent_run, rh.parent_node);
-        out_noise_u7 = static_cast<uint8_t>(pn.noise_and_end & 0x7Fu);
-        return pn.pos();
-      }
-      out_noise_u7 = 0u;
-      return math::X_AXIS;
-    };
-
-    // Decoded endpoints, births and end node of a run's first member.
-    struct DecodedMemberEnd {
-      math::Vector local_a;
-      math::Vector local_b;
-      math::Vector local_next_end;
-      bool has_next = false;
-      Animation::BranchScanNode end_sn{};
-      uint32_t birth_a = 0u;
-      uint32_t birth_b = 0u;
-      uint8_t noise_a_u7 = 0u;
-      float lat_a_rad = 0.0f;
-      float arc_unit = 0.0f;
-      uint8_t end_node_idx = 0u;
-    };
-
-    auto decode_first_member = [&](const Animation::BranchBlockHeader &cblk,
-                                   uint8_t crun_idx, DecodedMemberEnd &out)
-                                   HS_HOT_FLASH_MEMBER -> bool {
-      const auto &crh = forest.run_header(cblk, crun_idx);
-      if (crh.is_dead() || crh.node_count == 0u)
-        return false;
-      const auto run = forest.scan_run(cblk, crun_idx);
-      const auto &grp = run.group;
-      out.arc_unit = Animation::detail::decode_arc_unit(grp.arc_unit_code);
-      const uint32_t start_q8 = forest.run_start_q8(cblk, crh);
-      const uint32_t unit_q8 = crh.time_unit_q8();
-      uint32_t cur_birth = start_q8;
-      uint8_t first_end_candidate = 0u;
-
-      if (crh.owns_first()) {
-        if (crh.node_count < 2u)
-          return false;
-        const auto sn0 = run.node(0u);
-        cur_birth += static_cast<uint32_t>(sn0.base.hop_units) * unit_q8;
-        out.local_a = sn0.base.pos();
-        out.birth_a = cur_birth;
-        out.noise_a_u7 = static_cast<uint8_t>(sn0.base.noise_and_end & 0x7Fu);
-        out.lat_a_rad = Animation::detail::decode_lat_i16(sn0.lat_i16);
-        first_end_candidate = 1u;
-      } else {
-        out.local_a =
-            decode_parent_join(cblk, crh, out.birth_a, out.noise_a_u7);
-        out.lat_a_rad = asinf(hs::clamp(out.local_a.y, -1.0f, 1.0f));
-      }
-      for (uint8_t k = first_end_candidate; k < crh.node_count; ++k) {
-        const auto snk = run.node(k);
-        cur_birth += static_cast<uint32_t>(snk.base.hop_units) * unit_q8;
-        if (snk.base.member_end() || k + 1u == crh.node_count) {
-          out.end_sn = snk;
-          out.local_b = snk.base.pos();
-          out.birth_b = cur_birth;
-          out.end_node_idx = k;
-          break;
-        }
-      }
-
-      out.has_next = false;
-      for (uint8_t k = static_cast<uint8_t>(out.end_node_idx + 1u);
-           k < crh.node_count; ++k) {
-        const auto snk = run.node(k);
-        if (snk.base.member_end() || k + 1u == crh.node_count) {
-          out.local_next_end = snk.base.pos();
-          out.has_next = true;
-          break;
-        }
-      }
-      return true;
-    };
-
     // First member end of the run continuing `run_idx`, once it has begun.
     auto continuation_end = [&](const Animation::BranchBlockHeader &blk,
                                 uint8_t run_idx, math::Vector &out_end)
@@ -388,8 +453,9 @@ struct BranchForest {
         if (!nrh.is_continuation() || nrh.is_dead() ||
             nrh.parent_run != run_idx || nrh.node_count == 0u)
           continue;
-        DecodedMemberEnd ndm{};
-        if (!decode_first_member(blk, nr, ndm) || ndm.birth_a >= frame_end_q8)
+        detail::DecodedMemberEnd ndm{};
+        if (!detail::decode_first_member(forest, blk, nr, ndm) ||
+            ndm.birth_a >= frame_end_q8)
           return false;
         out_end = ndm.local_b;
         return true;
@@ -399,12 +465,12 @@ struct BranchForest {
 
     auto child_first_member_eligible =
         [&](const Animation::BranchBlockHeader &cblk, uint8_t crun_idx,
-            DecodedMemberEnd &dm, float &out_weight)
+            detail::DecodedMemberEnd &dm, float &out_weight)
             HS_HOT_FLASH_MEMBER -> bool {
       const auto &crh = forest.run_header(cblk, crun_idx);
       if (crh.is_dead() || crh.is_continuation())
         return false;
-      if (!decode_first_member(cblk, crun_idx, dm))
+      if (!detail::decode_first_member(forest, cblk, crun_idx, dm))
         return false;
       // Growing members draw alone, never joined.
       if (dm.birth_b > frame_start_q8)
@@ -415,46 +481,6 @@ struct BranchForest {
                              static_cast<float>(life_q8);
       out_weight = ForestT::fade_alpha(cblk.fade_curve(), age_norm);
       return out_weight > 0.0f;
-    };
-
-    // Child run a joined entry names, or a null block for a stale entry.
-    struct JoinedRun {
-      const Animation::BranchBlockHeader *block = nullptr;
-      uint8_t run = 0u;
-    };
-
-    auto resolve_joined = [&](const Animation::BranchBlockHeader &blk,
-                              uint8_t run_idx,
-                              const Animation::BranchJoinedEntry &entry)
-                              HS_HOT_FLASH_MEMBER -> JoinedRun {
-      const uint8_t node_count = forest.run_header(blk, run_idx).node_count;
-      if (!entry.is_block_slot()) {
-        const uint8_t child = static_cast<uint8_t>(entry.index());
-        if (child < blk.retired_count || child >= blk.run_count)
-          return {};
-        const auto &crh = forest.run_header(blk, child);
-        if (crh.is_dead() || crh.is_continuation() ||
-            crh.parent_run != run_idx || crh.parent_node >= node_count)
-          return {};
-        return {&blk, child};
-      }
-      const uint16_t cslot = entry.index();
-      if (cslot >= static_cast<uint16_t>(ForestT::BLOCK_CAPACITY) ||
-          forest.handle(cslot).state == 0u)
-        return {};
-      const auto *cblk =
-          forest.block_by_slot(cslot, forest.handle(cslot).generation);
-      if (!cblk || !cblk->is_scan() || cblk->parent_slot != blk.slot ||
-          cblk->parent_gen != forest.handle(blk.slot).generation ||
-          cblk->parent_run != run_idx || cblk->parent_node >= node_count)
-        return {};
-      for (uint8_t child = cblk->retired_count; child < cblk->run_count;
-           ++child) {
-        const auto &crh = forest.run_header(*cblk, child);
-        if (crh.parent_run == 0xFFu && !crh.is_dead() && !crh.is_continuation())
-          return {cblk, child};
-      }
-      return {};
     };
 
     auto is_joined_to_parent =
@@ -494,13 +520,14 @@ struct BranchForest {
       for (uint8_t j = 0u; j < pgrp.joined_cap && !found; ++j) {
         if (jents[j].is_empty() || jents[j].index() != entry_index)
           continue;
-        const JoinedRun child = resolve_joined(*pblk, prun_idx, jents[j]);
+        const detail::JoinedRun child =
+            detail::resolve_joined(forest, *pblk, prun_idx, jents[j]);
         found = child.block == &cblk && child.run == crun_idx;
       }
       if (!found)
         return false;
 
-      DecodedMemberEnd dm{};
+      detail::DecodedMemberEnd dm{};
       float w = 0.0f;
       if (!child_first_member_eligible(cblk, crun_idx, dm, w))
         return false;
@@ -692,8 +719,8 @@ struct BranchForest {
           prev_lat_rad = Animation::detail::decode_lat_i16(sn0.lat_i16);
           node_start = 1u;
         } else {
-          prev_local_p =
-              decode_parent_join(*b, rh, prev_birth_q8, prev_noise_u7);
+          prev_local_p = detail::decode_parent_join(
+              forest, *b, rh, prev_birth_q8, prev_noise_u7);
           prev_lat_rad = asinf(hs::clamp(prev_local_p.y, -1.0f, 1.0f));
           node_start = 0u;
         }
@@ -717,8 +744,8 @@ struct BranchForest {
             if (!found_prev && !prh.owns_first()) {
               uint32_t dummy_b = 0u;
               uint8_t dummy_n = 0u;
-              prev_draw_before_p =
-                  xform(decode_parent_join(*b, prh, dummy_b, dummy_n));
+              prev_draw_before_p = xform(detail::decode_parent_join(
+                  forest, *b, prh, dummy_b, dummy_n));
               found_prev = true;
             }
             if (found_prev) {
@@ -891,13 +918,14 @@ struct BranchForest {
           for (uint8_t j = 0u; j < grp.joined_cap; ++j) {
             if (jents[j].is_empty())
               continue;
-            const auto [cblk, crun_idx] = resolve_joined(*b, r, jents[j]);
+            const auto [cblk, crun_idx] =
+                detail::resolve_joined(forest, *b, r, jents[j]);
             if (!cblk) {
               if (out_stats)
                 ++out_stats->stale_joins_skipped;
               continue;
             }
-            DecodedMemberEnd dm{};
+            detail::DecodedMemberEnd dm{};
             float cw = 0.0f;
             if (!child_first_member_eligible(*cblk, crun_idx, dm, cw))
               continue;
