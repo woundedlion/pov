@@ -2406,12 +2406,16 @@ struct SphereKnotwork {
     const int bands = weave.shape.bands;
     const float shadow_limit = prepared.shadow_limit;
     const bool separate = metrics && weave.shape.faired_interior();
-    const float r_poly = polygon.vertices[0].x;
-    const float theta_max = atan2f(r_poly, h_over_edge);
-    const float total_angle =
-        theta_max + asinf(fminf(1.0f, shadow_limit + weave.bend_margin()));
-    const float cull_margin_2d =
-        total_angle < 1.50f ? h_over_edge * tanf(total_angle) - r_poly : 1.0e6f;
+    float cull_margin_2d = 0.0f;
+    if (!cell_glow) {
+      const float r_poly = polygon.vertices[0].x;
+      const float theta_max = atan2f(r_poly, h_over_edge);
+      const float total_angle =
+          theta_max + asinf(fminf(1.0f, shadow_limit + weave.bend_margin()));
+      cull_margin_2d = total_angle < 1.50f
+                           ? h_over_edge * tanf(total_angle) - r_poly
+                           : 1.0e6f;
+    }
     for (int s = 0; s < sides; ++s) {
       const auto rot = polygon.rotations[s];
       const auto local = unrotate_edge(q, rot);
