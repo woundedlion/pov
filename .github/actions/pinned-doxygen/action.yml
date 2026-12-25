@@ -18,7 +18,7 @@ runs:
           libpathplan4="$GRAPHVIZ" libxdot4="$GRAPHVIZ"
         test "$(dpkg-query -W -f='${Version}' graphviz)" = "$GRAPHVIZ"
         dot -V
-        curl -fsSL https://github.com/doxygen/doxygen/releases/download/Release_1_17_0/doxygen-1.17.0.linux.bin.tar.gz -o doxygen.tar.gz
+        curl -fsSL --retry 3 https://github.com/doxygen/doxygen/releases/download/Release_1_17_0/doxygen-1.17.0.linux.bin.tar.gz -o doxygen.tar.gz
         echo '75419ef4f446fc1c24ef12514b574e66e898ee6f527c6ae2ad84f91a905823c2  doxygen.tar.gz' | sha256sum --check --strict
         tar xzf doxygen.tar.gz
         echo "$PWD/doxygen-1.17.0/bin" >> "$GITHUB_PATH"
