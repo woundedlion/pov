@@ -130,6 +130,13 @@ class DeathPinUniqueness(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "parsed 0 of 1 death-case rows"):
             self.check_fixture(source, pin, table='{"ordinary_case", case_ordinary_case, "core/guard.h", nullptr}')
 
+    def test_row_with_a_function_expression_is_rejected(self):
+        for function in ("case_probe<1>", "case_probe<1, 2>", "&case_probe"):
+            with self.subTest(function=function), \
+                    self.assertRaisesRegex(ValueError, "parsed 0 of 1 death-case rows"):
+                checker.pins('{"probe", ' + function + ', "core/guard.h", "(value > 0) probe"}')
+        self.assertEqual(checker.pins('Field{"count", &Values::count, "Count", {.max = 1}}'), [])
+
     def test_raw_assert_is_rejected(self):
         pin = "(value > 0) probe: positive"
         guard = 'HS_CHECK(value > 0, "probe: positive");\n'

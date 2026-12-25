@@ -44,7 +44,7 @@ def pins(text):
         if function != "case_" + name:
             raise ValueError(f"{name}: expected case_{name}, found {function}")
         rows.append((name, file, literals(message)))
-    heads = re.findall(r'\{\s*"[^"\n]+"\s*,\s*\w+\s*,', text)
+    heads = re.findall(r'\{\s*"[^"\n]+"\s*,\s*(?:\w+\s*,|[^"{}]+,\s*"[^"\n]*/)', text)
     if len(rows) != len(heads):
         raise ValueError(f"parsed {len(rows)} of {len(heads)} death-case rows")
     return rows
