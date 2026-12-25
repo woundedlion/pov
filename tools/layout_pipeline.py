@@ -78,6 +78,7 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
 EXIT_BLOCKED = 3
+TREE_LOCK_UNAVAILABLE = 75  # `device_lock.sh tree` could not claim the checkout build lock.
 
 
 def _default_git_state(repo_root: Path) -> tuple[str, str]:
@@ -963,6 +964,8 @@ def _default_relink_finalist(
     build_log_text = (proc.stdout or "") + "\n" + (proc.stderr or "")
     relink_log = relink_dir / "relink.log"
     relink_log.write_text(build_log_text, encoding="utf-8")
+    if proc.returncode == TREE_LOCK_UNAVAILABLE:
+        raise RuntimeError(f"could not claim the checkout build lock to relink {candidate_id}. See {relink_log}")
     if proc.returncode != 0:
         return RelinkArtifact(
             finalist_image=build_audit.image_record,

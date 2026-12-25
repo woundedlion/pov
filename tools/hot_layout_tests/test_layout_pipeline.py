@@ -2117,6 +2117,13 @@ class LayoutPipelineTests(unittest.TestCase):
         self.assertIn("exit code 1", bad.failure_note)
         self.assertIn(str(state_dir / "relinks" / "cand-fail" / "relink.log"), bad.failure_note)
 
+        locked = subprocess.CompletedProcess([], lp.TREE_LOCK_UNAVAILABLE, stdout="", stderr="already claimed")
+        with mock.patch.object(lp.subprocess, "run", return_value=locked):
+            with self.assertRaisesRegex(RuntimeError, "build lock.*relink.log"):
+                lp._default_relink_finalist(
+                    "cand-locked", {"schema": 1, "blocks": []}, ba, state_dir, "arm-none-eabi-gcc", fake_repo,
+                )
+
     @mock.patch.dict("os.environ", HS_UPLOAD_BACKEND="vendor")
     def test_default_measure_workload_pins_candidate_image_and_port(self) -> None:
         state_dir = self.tmp / "state_measure"

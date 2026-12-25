@@ -478,7 +478,8 @@ hs_exit_traps() {
   trap 'exit 143' TERM
 }
 
-# `tree <command...>` runs a command under the checkout build lock.
+# `tree <command...>` runs a command under the checkout build lock, or exits 75
+# when the lock cannot be claimed.
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-status}" in
     status) hs_device_status;;
@@ -489,7 +490,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
       TREE=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) || exit 2
       cd "$TREE" || exit 2
       hs_exit_traps
-      acquire_tree_lock || exit "$?"
+      acquire_tree_lock || exit 75
       "$@"
       ;;
     *) echo "usage: $0 status|ports|tree <command...>   (acquire/release are for sourcing)" >&2; exit 2;;

@@ -132,11 +132,11 @@ class CheckoutBuildLockTests(unittest.TestCase):
         lock = self.root / ".profile-lock"
         lock.mkdir()
         (lock / "info").write_text(f"token=holder\npid={pid}\n", encoding="utf-8")
-        for script, args in (("teensy_cold_build.sh", []),
-                             ("device_lock.sh", ["tree", "bash", "-c", "touch ran"])):
+        for script, args, code in (("teensy_cold_build.sh", [], 1),
+                                   ("device_lock.sh", ["tree", "bash", "-c", "touch ran"], 75)):
             with self.subTest(script=script):
                 result = self.command(self.root / "tools" / script, *args)
-                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
                 self.assertIn("already claimed", result.stderr)
                 self.assertEqual(image.read_text(encoding="utf-8"), "existing image")
                 self.assertFalse((self.root / "ran").exists())
