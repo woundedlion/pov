@@ -327,6 +327,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_full_frame_palette_binding);
   HS_RUN(test_shader_chain_knotwork_solid_snap);
   HS_RUN(test_shader_chain_knotwork_fragment_coordinate);
+  HS_RUN(test_shader_chain_paired_reader_shares_source_endpoint);
   HS_RUN(test_shader_chain_composed_frame_parity);
   HS_RUN(test_shader_chain_composed_frame_parity_affine_through_warp);
   HS_RUN(test_shader_chain_instantaneous_clips_match_full_render);

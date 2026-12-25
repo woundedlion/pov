@@ -335,6 +335,56 @@ inline void test_shader_chain_knotwork_fragment_coordinate() {
   hs::clear_mock_time();
 }
 
+/** @brief A write that changes a paired source's output and its reader's
+ *  register shades the interior columns with the pair it commits. */
+inline void test_shader_chain_paired_reader_shares_source_endpoint() {
+  using WB = ShaderChainWhiteBox;
+  using Coordinate = In::Op::TransferFragmentCoordinate;
+  using Source = In::Op::SampleSphericalKnotwork;
+  using P = PB::Transfer::FragmentCoordinateParams;
+  reset_globals();
+  WB::FX chain;
+  chain.init();
+  const In::ChainEntryRequest STRAND[] = {
+      {"sample", Source::ID},
+      {"coordinate", Coordinate::ID},
+      {"colorize", "colorize.generated-palette.v4"},
+  };
+  if (!expect_compiled(chain.set_chain(STRAND)))
+    return;
+  auto &program = WB::program(chain);
+  param_as<Source::Params>(program, 0) =
+      Knotwork<96, 20>::initial_params().template get<"source">();
+  const auto pair = [&](Pattern::KnotworkOutput output, uint8_t read,
+                        float repeats) {
+    const ShaderChainParameterWrite WRITES[] = {
+        {"sample.output", static_cast<float>(output)},
+        {"coordinate.read", static_cast<float>(read)},
+        {"coordinate.repeats", repeats}};
+    HS_EXPECT_EQ(chain.update_parameters(WRITES), ParamSetResult::APPLIED);
+  };
+  const auto ctx = WB::frame_context(chain);
+  SweepColors retained{}, committed{};
+  pair(Pattern::KnotworkOutput::RIBBONS, P::PROGRESS, 1);
+  program.prepare(ctx);
+  snapshot_render(program, ctx, retained);
+  program.capture_history();
+  pair(Pattern::KnotworkOutput::CELL_GLOW, P::DEPTH, 3);
+  HS_EXPECT_TRUE(program.history_continuous());
+  program.prepare(ctx);
+  snapshot_render(program, ctx, committed);
+
+  const auto views = sweep_views();
+  for (const float fraction : {0.0f, 0.5f, 1.0f}) {
+    HS_CONTEXT("percent", static_cast<int>(100 * fraction));
+    program.prepare_column(ctx, ctx, fraction);
+    const auto &expected = fraction > 0 ? committed : retained;
+    for (size_t i = 0; i < views.size(); ++i)
+      expect_color_within(program.evaluate_column(views[i], ctx, ctx, fraction),
+                          expected[i], 1, 1e-6f);
+  }
+}
+
 /** @brief AlienCore's stages with the affine warp before the mirror warp. */
 struct AffineThroughMirrorSpec : AlienCoreSpec {
   /** @brief Stage chain with the mirror warp between the affine warp and the

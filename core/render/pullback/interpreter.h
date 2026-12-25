@@ -505,8 +505,8 @@ public:
    * endpoint's params for differing entries occupy the inactive program arena
    * until the next compile(). Differing fields are read on the first column
    * after advance(), prepare() or capture_history(). Both endpoints share the
-   * sampled states. A paired source takes retained params at fraction 0
-   * and current params otherwise.
+   * sampled states. A paired source and its reader take retained params at
+   * fraction 0 and current params otherwise.
    * Overwrites the prepared blocks; prepare() restores the current endpoint.
    * Sampled states stay live until the next prepare_column() or
    * clear_history().
@@ -520,7 +520,7 @@ public:
     for (size_t index = 0; index < side.count; ++index) {
       const ChainOp &op = side.ops[index];
       const auto *current = const_block_ptr(active, op.param_offset);
-      if (op.stride == 2)
+      if (op.stride == 2 || (index > 0 && side.ops[index - 1].stride == 2))
         std::memcpy(column + op.param_offset,
                     fraction <= 0 ? history + op.param_offset : current,
                     op.op->runtime.param.size);
