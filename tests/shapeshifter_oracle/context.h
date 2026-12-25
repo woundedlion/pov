@@ -133,8 +133,8 @@ struct ShapeShifterWhiteBox {
       effect.profile_select_preset(state.preset_index);
     effect.alpha = state.alpha;
     effect.params.shape = state.shape;
-    effect.params.count = static_cast<float>(state.count);
-    effect.params.sides = static_cast<float>(state.sides);
+    effect.params.count = state.count;
+    effect.params.sides = state.sides;
     effect.params.function = state.function;
     effect.params.amplitude = state.amplitude;
     effect.params.speed = 0.0f;
@@ -364,8 +364,8 @@ inline OracleState preset_state(size_t i) {
   state.function = preset.function;
   state.alpha_falloff = preset.alpha_falloff;
   state.spacing = preset.spacing;
-  state.count = static_cast<int>(preset.count);
-  state.sides = static_cast<int>(preset.sides);
+  state.count = preset.count;
+  state.sides = preset.sides;
   state.amplitude = preset.amplitude;
   state.opposite = preset.opposite;
   state.phase = 0.37f;

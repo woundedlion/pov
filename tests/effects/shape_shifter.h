@@ -85,6 +85,11 @@ inline void test_shapeshifter_preset_defaults() {
                         "RadiusSpacing::SCREEN_BALANCED");
   }
 
+  for (const char *name : {"Count", "Sides"}) {
+    HS_EXPECT_EQ(ss.updateParameter(name, 6.75f), ParamSetResult::APPLIED);
+    HS_EXPECT_EQ(value(name), 7.0f);
+  }
+
   HS_EXPECT_EQ(ss.updateParameter("Alpha", 0.37f), ParamSetResult::APPLIED);
 
   HS_EXPECT_GT(ss.getPresetCount(), size_t{0});

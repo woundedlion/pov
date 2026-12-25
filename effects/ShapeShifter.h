@@ -39,10 +39,9 @@ struct ShapeShifterParams {
   /** @brief Radial distributions available to presets. */
   enum class RadiusSpacing : uint8_t { UNIFORM, SCREEN_BALANCED };
 
-  ShapeType shape{}; ///< Plot primitive drawn for every contour.
-  /// Concentric contour count; truncated and clamped to [1, DRAW_LIMIT].
-  float count{};
-  float sides{};            ///< Polygon or star side count, truncated.
+  ShapeType shape{};        ///< Plot primitive drawn for every contour.
+  int count{};              ///< Contour count, clamped to [1, DRAW_LIMIT].
+  int sides{};              ///< Polygon or star side count.
   PhaseFunction function{}; ///< Waveform sampled across the contour radii.
   float amplitude{};        ///< Peak contour rotation, in radians.
   /// Sweep rate; phase advances speed / amplitude turns per frame, capped at
@@ -109,7 +108,7 @@ public:
   /** @brief Registers the GUI sliders and starts the preset choreography. */
   HS_FLASH_MEMBER void init() override {
     ArenaSplit{SURFACE_SCRATCH_A_BYTES, SURFACE_SCRATCH_B_BYTES}.configure();
-    params.count = std::min(params.count, static_cast<float>(DRAW_LIMIT));
+    params.count = std::min(params.count, DRAW_LIMIT);
     this->template register_described_params<&ShapeShifter::global_fields>(
         *this);
     this->register_described_params();
@@ -144,7 +143,7 @@ public:
   void after_profile_preset() {
     static_assert(HS_PROFILE_SHAPESHIFTER_COUNT >= 1 &&
                   HS_PROFILE_SHAPESHIFTER_COUNT <= DRAW_LIMIT);
-    params.count = static_cast<float>(HS_PROFILE_SHAPESHIFTER_COUNT);
+    params.count = HS_PROFILE_SHAPESHIFTER_COUNT;
   }
 #endif
 
@@ -162,15 +161,13 @@ public:
                      .options = SHAPE_OPTIONS,
                      .export_options = SHAPE_EXPORT_OPTIONS,
                      .option_count = NUM_SHAPES}},
-        Control::Field<Params, float>{
+        Control::Field<Params, int>{
             .id = "count",
             .member = &Params::count,
             .name = "Count",
-            .spec = {.min = 1.0f,
-                     .max = static_cast<float>(DRAW_LIMIT),
-                     .animated = true},
-            .validation_max = static_cast<float>(MAX_SHAPES)},
-        Control::Field<Params, float>{
+            .spec = {.min = 1, .max = DRAW_LIMIT, .animated = true},
+            .validation_max = MAX_SHAPES},
+        Control::Field<Params, int>{
             .id = "sides",
             .member = &Params::sides,
             .name = "Sides",
@@ -246,7 +243,7 @@ private:
   /** @brief Adopts a snap target; the radial sweep restarts at phase zero. */
   void adopt_params(const Params &target) {
     params = target;
-    params.count = std::min(params.count, static_cast<float>(DRAW_LIMIT));
+    params.count = std::min(params.count, DRAW_LIMIT);
     phase = 0.0f;
     twist_ready = false;
   }
@@ -256,9 +253,8 @@ private:
 
   static constexpr float ALPHA_MIN = 0.0f;
   static constexpr float ALPHA_MAX = 1.0f;
-  static constexpr float SIDES_MIN = 3.0f;
-  static constexpr float SIDES_MAX =
-      static_cast<float>(Plot::CONTOUR_MAX_SIDES);
+  static constexpr int SIDES_MIN = 3;
+  static constexpr int SIDES_MAX = Plot::CONTOUR_MAX_SIDES;
   static constexpr float AMPLITUDE_MIN = 0.1f;
   static constexpr float AMPLITUDE_MAX = 10.0f;
   static constexpr float SPEED_MIN = 0.0f;
@@ -267,7 +263,7 @@ private:
   /** Departure fades through black, so the two parameter sets never render on
       the same frame. */
   static constexpr Segue::Preset::Fade DEPARTURE{16};
-  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 1;
+  static constexpr uint32_t PARAMETER_SCHEMA_VERSION = 2;
   static constexpr uint16_t PRESET_DWELL_FRAMES =
       PRESET_FRAMES - DEPARTURE.frames;
   static constexpr const char *SHAPE_OPTIONS[] = {
@@ -540,12 +536,11 @@ private:
 
   static constexpr size_t PRESET_COUNT = 9;
   static constexpr int drawn_count(const Params &candidate) {
-    return hs::clamp(static_cast<int>(candidate.count), 1, DRAW_LIMIT);
+    return hs::clamp(candidate.count, 1, DRAW_LIMIT);
   }
 
   static constexpr int drawn_sides(const Params &candidate) {
-    return hs::clamp(static_cast<int>(candidate.sides),
-                     static_cast<int>(SIDES_MIN), static_cast<int>(SIDES_MAX));
+    return hs::clamp(candidate.sides, SIDES_MIN, SIDES_MAX);
   }
 
   /** @brief Whether clamped parameters select the continuous star surface.
@@ -560,8 +555,8 @@ private:
   }
   static constexpr std::array<PresetEntry<Params>, PRESET_COUNT> PRESETS = {{
       {{.shape = ShapeType::PLANAR_STAR,
-        .count = 288.0f,
-        .sides = 7.745f,
+        .count = 288,
+        .sides = 7,
         .function = PhaseFunction::SINE,
         .amplitude = 1.0f,
         .speed = 0.016f,
@@ -570,8 +565,8 @@ private:
         .spacing = RadiusSpacing::SCREEN_BALANCED},
        DEPARTURE},
       {{.shape = ShapeType::SPHERICAL_POLYGON,
-        .count = 74.644997f,
-        .sides = 3.0f,
+        .count = 74,
+        .sides = 3,
         .function = PhaseFunction::SINE,
         .amplitude = 1.0f,
         .speed = 0.0318f,
@@ -580,8 +575,8 @@ private:
         .spacing = RadiusSpacing::UNIFORM},
        DEPARTURE},
       {{.shape = ShapeType::PLANAR_STAR,
-        .count = 43.327999f,
-        .sides = 6.562f,
+        .count = 43,
+        .sides = 6,
         .function = PhaseFunction::SINE,
         .amplitude = 1.0f,
         .speed = 0.0142f,
@@ -590,8 +585,8 @@ private:
         .spacing = RadiusSpacing::UNIFORM},
        DEPARTURE},
       {{.shape = ShapeType::FLOWER,
-        .count = 70.0f,
-        .sides = 3.0f,
+        .count = 70,
+        .sides = 3,
         .function = PhaseFunction::SINE,
         .amplitude = 1.0f,
         .speed = 0.0186f,
@@ -600,8 +595,8 @@ private:
         .spacing = RadiusSpacing::UNIFORM},
        DEPARTURE},
       {{.shape = ShapeType::PLANAR_STAR,
-        .count = 72.0f,
-        .sides = 4.417f,
+        .count = 72,
+        .sides = 4,
         .function = PhaseFunction::SINE,
         .amplitude = 1.0f,
         .speed = 0.0077f,
@@ -610,8 +605,8 @@ private:
         .spacing = RadiusSpacing::UNIFORM},
        DEPARTURE},
       {{.shape = ShapeType::SPHERICAL_POLYGON,
-        .count = 128.0f,
-        .sides = 5.561f,
+        .count = 128,
+        .sides = 5,
         .function = PhaseFunction::SINE,
         .amplitude = 4.0f,
         .speed = 0.0405f,
@@ -620,8 +615,8 @@ private:
         .spacing = RadiusSpacing::UNIFORM},
        DEPARTURE},
       {{.shape = ShapeType::SPHERICAL_POLYGON,
-        .count = 144.0f,
-        .sides = 4.001f,
+        .count = 144,
+        .sides = 4,
         .function = PhaseFunction::SINE,
         .amplitude = 2.377f,
         .speed = 0.027086f,
@@ -630,8 +625,8 @@ private:
         .spacing = RadiusSpacing::UNIFORM},
        DEPARTURE},
       {{.shape = ShapeType::SPHERICAL_POLYGON,
-        .count = 144.0f,
-        .sides = 3.195f,
+        .count = 144,
+        .sides = 3,
         .function = PhaseFunction::SINE,
         .amplitude = 7.0696f,
         .speed = 0.0113f,
@@ -640,8 +635,8 @@ private:
         .spacing = RadiusSpacing::UNIFORM},
        DEPARTURE},
       {{.shape = ShapeType::FLOWER,
-        .count = 72.0f,
-        .sides = 3.0f,
+        .count = 72,
+        .sides = 3,
         .function = PhaseFunction::SINE,
         .amplitude = 1.8721f,
         .speed = 0.00752f,
