@@ -451,8 +451,8 @@ def board_hole_counts(board):
 def validate_fab_content(directory, board):
     """Hold the exported Gerbers and drill files to what the board carries.
 
-    Gerbers must draw with apertures or region contours; drill hole counts must
-    match the board's own vias and pads.
+    Gerbers other than bottom paste must draw with apertures or region contours;
+    drill hole counts must match the board's own vias and pads.
     """
     holes = board_hole_counts(board)
     diagnostics = []
@@ -1409,7 +1409,7 @@ def fabricate(revision=ROUTED_REVISION, *, validate_only=False, refill_zones=Tru
 
         _promote_fabrication_package(staged, board, context=context)
     print(f"  creation stamps: {len(stamped)} artifact(s) normalized to {FAB_TIMESTAMP}")
-    print(f"  export content: every plotted layer draws; {holes['plated']} "
+    print(f"  export content: every plotted layer except bottom paste draws; {holes['plated']} "
           f"plated and {holes['unplated']} unplated holes match the board")
 
     print(f"\nDone. {len(assembled)} assembled SMD parts; "
