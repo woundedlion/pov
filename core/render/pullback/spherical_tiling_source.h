@@ -90,8 +90,8 @@ struct SphericalTilingSourceParams {
 
   static constexpr const char *OPERATOR_ID =
       "sample.spherical-tiling.v1"; ///< Catalog identity.
-  static constexpr uint8_t DEFAULT_SOLID =
-      Solids::SEED_TRUNCATED_ICOSAHEDRON; ///< Default registry entry.
+  static constexpr uint8_t DEFAULT_SOLID = static_cast<uint8_t>(
+      Solids::BaseMesh::TRUNCATED_ICOSAHEDRON); ///< Default registry entry.
   static constexpr float MAX_SOFTNESS =
       10.0f; ///< Full face depth in Faces mode.
   /// Refusal message of the compiled edge source.

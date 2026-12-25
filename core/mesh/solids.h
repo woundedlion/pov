@@ -105,38 +105,6 @@ inline constexpr Entry catalan_registry[] = {
     {"pentagonalHexecontahedron", Catalan::pentagonal_hexecontahedron,
      Category::SIMPLE}};
 
-// Recipe seed identities in simple_registry order.
-/// simple_registry index of the octahedron seed.
-inline constexpr uint8_t SEED_OCTAHEDRON =
-    static_cast<uint8_t>(BaseMesh::OCTAHEDRON);
-/// simple_registry index of the dodecahedron seed.
-inline constexpr uint8_t SEED_DODECAHEDRON =
-    static_cast<uint8_t>(BaseMesh::DODECAHEDRON);
-/// simple_registry index of the icosahedron seed.
-inline constexpr uint8_t SEED_ICOSAHEDRON =
-    static_cast<uint8_t>(BaseMesh::ICOSAHEDRON);
-/// simple_registry index of the truncated cube seed.
-inline constexpr uint8_t SEED_TRUNCATED_CUBE =
-    static_cast<uint8_t>(BaseMesh::TRUNCATED_CUBE);
-/// simple_registry index of the truncated octahedron seed.
-inline constexpr uint8_t SEED_TRUNCATED_OCTAHEDRON =
-    static_cast<uint8_t>(BaseMesh::TRUNCATED_OCTAHEDRON);
-/// simple_registry index of the rhombicuboctahedron seed.
-inline constexpr uint8_t SEED_RHOMBICUBOCTAHEDRON =
-    static_cast<uint8_t>(BaseMesh::RHOMBICUBOCTAHEDRON);
-/// simple_registry index of the icosidodecahedron seed.
-inline constexpr uint8_t SEED_ICOSIDODECAHEDRON =
-    static_cast<uint8_t>(BaseMesh::ICOSIDODECAHEDRON);
-/// simple_registry index of the truncated icosahedron seed.
-inline constexpr uint8_t SEED_TRUNCATED_ICOSAHEDRON =
-    static_cast<uint8_t>(BaseMesh::TRUNCATED_ICOSAHEDRON);
-/// simple_registry index of the truncated icosidodecahedron seed.
-inline constexpr uint8_t SEED_TRUNCATED_ICOSIDODECAHEDRON =
-    static_cast<uint8_t>(BaseMesh::TRUNCATED_ICOSIDODECAHEDRON);
-/// simple_registry index of the snub dodecahedron seed.
-inline constexpr uint8_t SEED_SNUB_DODECAHEDRON =
-    static_cast<uint8_t>(BaseMesh::SNUB_DODECAHEDRON);
-
 /** Step table for dodecahedron_hk62_ambo_hk62. */
 inline constexpr OpStep DODECAHEDRON_HK62_AMBO_HK62_STEPS[] = {
     {Op::HANKIN, 62.0f * IslamicStarPatterns::D2R},
