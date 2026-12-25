@@ -1989,29 +1989,29 @@ template <int W, int H, bool ComputeUVs, typename PipelineT, typename ShapeT>
 HS_FLASH_MEMBER void
 rasterize_pulled_back(PipelineT &pipeline, Canvas &canvas, const ShapeT &shape,
                       ColumnShader fragment_shader, bool debug) {
-  using Chain = PullbackChain<W, H, PipelineT>;
   auto &tail = unmoved_tail(pipeline);
-  using Tail = std::remove_reference_t<decltype(tail)>;
   const Scan::ColumnBasis *time = column_basis(tail, canvas);
-  SourceLatitude band{};
-  if constexpr (!pulls_back_per_pixel<PipelineT>) {
+  if constexpr (pulls_back_per_pixel<PipelineT>) {
+    for_each_mapped_copy<W, H>(
+        pipeline, canvas, time, [&](auto &pixels, auto &stages) {
+          rasterize_mapped<W, H, ComputeUVs>(
+              pixels, stages, canvas, shape, fragment_shader, debug,
+              window_pieces<W>(canvas.clip().x_clip(),
+                               Spacetime::TimeWindow{}));
+        });
+  } else {
+    using Chain = PullbackChain<W, H, PipelineT>;
+    using Tail = std::remove_reference_t<decltype(tail)>;
     const math::LatitudeGeometry geometry(H);
-    band = source_latitude<W, H>(shape, geometry, 0.0f);
+    const SourceLatitude band = source_latitude<W, H>(shape, geometry, 0.0f);
     if (band.north > band.south)
       return;
-  }
 
-  ScratchScope scope(scratch_arena_b);
-  Chain &chain = *scratch_arena_b.make<Chain>(pipeline, scratch_arena_b);
-  const int copies = chain.copies();
-  for (int copy = 0; copy < copies; ++copy) {
-    chain.select(canvas, copy);
-    if constexpr (pulls_back_per_pixel<PipelineT>) {
-      MappedPixels<W, H, Chain> pixels(chain, time);
-      rasterize_mapped<W, H, ComputeUVs>(
-          pixels, tail, canvas, shape, fragment_shader, debug,
-          window_pieces<W>(canvas.clip().x_clip(), Spacetime::TimeWindow{}));
-    } else {
+    ScratchScope scope(scratch_arena_b);
+    Chain &chain = *scratch_arena_b.make<Chain>(pipeline, scratch_arena_b);
+    const int copies = chain.copies();
+    for (int copy = 0; copy < copies; ++copy) {
+      chain.select(canvas, copy);
       math::Vector axis;
       const Scan::ColumnBasis view = chain.fold(time, false, axis);
       const PulledBackShape<ShapeT> pulled{
