@@ -1673,6 +1673,15 @@ private:
     float initial_ang_vel = 0.0f;
   };
 
+  /// Block and main-chain end state of one planned build.
+  struct PlannedChain {
+    uint16_t slot = 0xFFFFu;    ///< Block handle, or 0xFFFF when dropped.
+    uint8_t main_last_run = 0u; ///< Block run index holding the chain end.
+    uint32_t end_q8 = 0u;       ///< Birth time of the chain end.
+    math::Vector end_pos{};     ///< Unit position of the chain end.
+    math::Vector end_heading{}; ///< Unit tangent at the chain end.
+  };
+
   struct ScanPackScratch {
     float seg_arcs[BRANCH_PLOT_RUN_NODES];
     int16_t seg_az[BRANCH_PLOT_RUN_NODES];
@@ -1837,13 +1846,12 @@ private:
 
   // Writes a planned build (main run + BFS forks) in one call: plan storage in
   // scratch_arena_a, task stack and packing buffers in scratch_arena_b.
-  HS_FLASH_MEMBER uint16_t write_planned_block(
-      const math::Vector &start_p, const math::Vector &end_p, uint32_t base_q8,
-      uint32_t serial, uint8_t generation, float energy, float speed_scale,
-      float root_hue, int8_t chirality, uint32_t node_seed,
-      uint32_t max_total_edges, uint8_t main_end_extra_joins, ParentLink parent,
-      math::Vector &out_end_pos, math::Vector &out_end_heading,
-      uint32_t &out_main_end_q8, uint8_t &out_main_last_run) {
+  HS_FLASH_MEMBER PlannedChain
+  write_planned_block(const math::Vector &start_p, const math::Vector &end_p,
+                      const ChainLaunch &launch, uint32_t serial,
+                      uint8_t main_end_extra_joins) {
+    PlannedChain chain{};
+    const uint32_t base_q8 = launch.start_q8;
     ScratchScope guard(scratch_arena_a);
     auto *scratch = scratch_arena_a.allocate_n<detail::PlanBuildScratch>(1);
     PlanBuildContext ctx{};
@@ -1859,8 +1867,8 @@ private:
     for (uint8_t k = 0; k < ctx.effective_max; ++k)
       main_bound *= m_base;
     ctx.fork_remaining =
-        main_bound < max_total_edges
-            ? static_cast<int32_t>(max_total_edges - main_bound)
+        main_bound < launch.budget_edges
+            ? static_cast<int32_t>(launch.budget_edges - main_bound)
             : 0;
 
     // Seed node 0 of chain 0.
@@ -1875,17 +1883,17 @@ private:
     scratch->node_noise_and_end[0] = static_cast<uint8_t>(n0_u7 | 0x80u);
     ctx.node_count = 1u;
 
-    const uint32_t life0_q8 = compute_gen_life_q8(generation);
-    scratch->runs[0] = {
-        base_q8,
-        base_q8 + life0_q8,
-        0u,
-        1u,
-        0xFFu,
-        0u,
-        quantize_unit_u8(energy),
-        static_cast<uint8_t>((generation & (BRANCH_GENERATION_COUNT - 1)) |
-                             BRANCH_RUN_OWNS_FIRST)};
+    const uint32_t life0_q8 = compute_gen_life_q8(launch.generation);
+    scratch->runs[0] = {base_q8,
+                        base_q8 + life0_q8,
+                        0u,
+                        1u,
+                        0xFFu,
+                        0u,
+                        quantize_unit_u8(launch.energy),
+                        static_cast<uint8_t>((launch.generation &
+                                              (BRANCH_GENERATION_COUNT - 1)) |
+                                             BRANCH_RUN_OWNS_FIRST)};
     scratch->chain_fork_order[0] = 0u;
     ctx.run_count = 1u;
     ctx.cur_run_idx = 0u;
@@ -1900,13 +1908,14 @@ private:
           scratch_arena_b.allocate_n<detail::MidpointTask>(TASK_STACK_CAP);
 
       build_midpoint_span(ctx, start_p, end_p, params.subdivisions, 0u,
-                          generation, energy, speed_scale, chirality, node_seed,
-                          task_stack, TASK_STACK_CAP);
+                          launch.generation, launch.energy, launch.speed_scale,
+                          launch.chirality, launch.node_seed, task_stack,
+                          TASK_STACK_CAP);
       ctx.aborted = false; // Main run truncation stops only extra forks.
 
       // Record main run completion state before building BFS forks.
-      out_main_end_q8 = ctx.cur_birth_q8;
-      out_end_pos = ctx.cur_pos;
+      chain.end_q8 = ctx.cur_birth_q8;
+      chain.end_pos = ctx.cur_pos;
       if (ctx.node_count >= 2u) {
         // A terminal continuation owns a duplicate of the last node.
         const uint16_t prev_node =
@@ -1915,11 +1924,11 @@ private:
         const math::Vector prev_p =
             branch_decode_octahedral(scratch->node_oct[prev_node * 2u],
                                      scratch->node_oct[prev_node * 2u + 1u]);
-        const math::Vector d = out_end_pos - prev_p;
-        out_end_heading =
-            detail::sphere_tangent_toward(out_end_pos, out_end_pos + d);
+        const math::Vector d = chain.end_pos - prev_p;
+        chain.end_heading =
+            detail::sphere_tangent_toward(chain.end_pos, chain.end_pos + d);
       } else {
-        out_end_heading = detail::sphere_tangent_toward(start_p, end_p);
+        chain.end_heading = detail::sphere_tangent_toward(start_p, end_p);
       }
 
       // Seal final run of main chain.
@@ -2018,7 +2027,7 @@ private:
 
     if (scratch->runs[0].node_count < 2u) {
       ++stats_data.dropped_spawns;
-      return 0xFFFFu;
+      return chain;
     }
 
     const uint16_t keep_runs = ctx.run_count;
@@ -2086,7 +2095,7 @@ private:
       }
       if (pool_used + needed_bytes > static_cast<size_t>(POOL_BYTES)) {
         ++stats_data.dropped_spawns;
-        return 0xFFFFu;
+        return chain;
       }
     }
 
@@ -2119,12 +2128,12 @@ private:
     std::fill_n(scratch->old_to_new, keep_runs, uint8_t(0xFFu));
     for (uint16_t i = 0u; i < final_runs; ++i)
       scratch->old_to_new[scratch->run_order[i]] = static_cast<uint8_t>(i);
-    out_main_last_run = scratch->old_to_new[main_last_old];
+    chain.main_last_run = scratch->old_to_new[main_last_old];
 
     const uint16_t slot = alloc_handle();
     if (slot == 0xFFFFu) {
       ++stats_data.dropped_spawns;
-      return 0xFFFFu;
+      return chain;
     }
 
     handles[slot].offset_words = static_cast<uint16_t>(pool_used / 4u);
@@ -2134,7 +2143,7 @@ private:
     auto *blk = reinterpret_cast<BranchBlockHeader *>(blk_ptr);
     init_block_header(*blk, slot, needed_bytes,
                       static_cast<uint8_t>(final_runs), base_q8, serial,
-                      root_hue, 0u, parent);
+                      launch.root_hue, 0u, launch.parent);
 
     auto *out_runs = reinterpret_cast<BranchRunHeader *>(
         blk_ptr + sizeof(BranchBlockHeader));
@@ -2188,7 +2197,8 @@ private:
     if (pool_used > stats_data.peak_pool_bytes)
       stats_data.peak_pool_bytes = static_cast<uint32_t>(pool_used);
 
-    return slot;
+    chain.slot = slot;
+    return chain;
   }
 
   HS_FLASH_MEMBER void post_next_block_event(BranchBlockHeader &blk,
@@ -2718,31 +2728,27 @@ private:
               ? *launch.fixed_end
               : project_span_endpoint(p, h, launch.target_arc,
                                       loop_offset_at(launch.start_q8));
-      math::Vector end_pos, end_heading;
-      uint32_t end_q8 = launch.start_q8;
-      uint8_t main_last_run = 0u;
       const uint8_t main_end_joins =
           apical_join_need(launch.can_apical_split, launch.is_relay_leader);
-      const uint16_t slot = write_planned_block(
-          p, end_p, launch.start_q8, serial, launch.generation, launch.energy,
-          launch.speed_scale, launch.root_hue, launch.chirality,
-          launch.node_seed, launch.budget_edges, main_end_joins, launch.parent,
-          end_pos, end_heading, end_q8, main_last_run);
-      if (slot == 0xFFFFu) {
+      const PlannedChain chain =
+          write_planned_block(p, end_p, launch, serial, main_end_joins);
+      if (chain.slot == 0xFFFFu) {
         free_tip(tip_idx);
         return 0xFFFFu;
       }
       stats_data.max_generation =
           std::max<uint32_t>(stats_data.max_generation, launch.generation);
-      attach_scan_joined_block(launch.parent, slot, launch.parent_join_keep);
+      attach_scan_joined_block(launch.parent, chain.slot,
+                               launch.parent_join_keep);
 
       BranchTip &tip = tips[tip_idx];
-      init_tip(tip, launch, slot, end_pos, end_heading, end_q8);
-      tip.run_index = main_last_run;
+      init_tip(tip, launch, chain.slot, chain.end_pos, chain.end_heading,
+               chain.end_q8);
+      tip.run_index = chain.main_last_run;
 
-      push_event({end_q8, serial, tip_idx,
+      push_event({chain.end_q8, serial, tip_idx,
                   static_cast<uint8_t>(BranchEventKind::CHAIN_END), 0u});
-      auto *blk = block_at(slot);
+      auto *blk = block_at(chain.slot);
       if (blk->run_count > 1u)
         post_next_block_event(*blk, launch.start_q8, 0u, 0u, true);
       return tip_idx;
@@ -2757,10 +2763,7 @@ private:
         std::max<int>(1, static_cast<int>(
                              ceilf(launch.target_arc / BRANCH_MAX_ARC_STEP)))));
     const uint16_t total_nodes = static_cast<uint16_t>(total_hops + 1u);
-    const uint16_t slot = reserve_steered_block(
-        p, launch.start_q8, serial, launch.generation, launch.energy,
-        launch.root_hue, launch.speed_scale, total_nodes,
-        launch.can_apical_split, launch.is_relay_leader, launch.parent);
+    const uint16_t slot = reserve_steered_block(p, launch, serial, total_nodes);
     if (slot == 0xFFFFu) {
       free_tip(tip_idx);
       ++stats_data.dropped_spawns;
@@ -2813,10 +2816,10 @@ private:
           static_cast<uint16_t>(0x8000u | (child_slot & 0x7FFFu));
   }
 
-  HS_FLASH_MEMBER uint16_t reserve_steered_block(
-      const math::Vector &start_p, uint32_t base_q8, uint32_t serial,
-      uint8_t generation, float energy, float root_hue, float speed_scale,
-      uint16_t total_nodes, bool can_apical, bool is_relay, ParentLink parent) {
+  HS_FLASH_MEMBER uint16_t reserve_steered_block(const math::Vector &start_p,
+                                                 const ChainLaunch &launch,
+                                                 uint32_t serial,
+                                                 uint16_t total_nodes) {
     const uint8_t run_cap = run_node_cap();
     const uint8_t num_runs = static_cast<uint8_t>(std::min<uint16_t>(
         BRANCH_MAX_BLOCK_RUNS,
@@ -2835,7 +2838,8 @@ private:
         is_scan ? static_cast<uint8_t>(std::min<int>(
                       scan_join_limit,
                       std::max(side_join_res, scan_sideshoot_reserve) +
-                          apical_join_need(can_apical, is_relay)))
+                          apical_join_need(launch.can_apical_split,
+                                           launch.is_relay_leader)))
                 : 0u;
     // The stop test can end a chain one hop short of its reservation; when the
     // last run holds one node, the tip then ends in the run before it.
@@ -2871,13 +2875,15 @@ private:
     std::memset(blk_ptr, 0, aligned_bytes);
 
     auto *blk = reinterpret_cast<BranchBlockHeader *>(blk_ptr);
-    init_block_header(*blk, slot, aligned_bytes, num_runs, base_q8, serial,
-                      root_hue, BRANCH_BLOCK_STEERED | BRANCH_BLOCK_GROWING,
-                      parent);
+    init_block_header(*blk, slot, aligned_bytes, num_runs, launch.start_q8,
+                      serial, launch.root_hue,
+                      BRANCH_BLOCK_STEERED | BRANCH_BLOCK_GROWING,
+                      launch.parent);
 
-    const uint32_t max_hop_q8 = hop_arc_to_q8(BRANCH_MAX_ARC_STEP, speed_scale);
+    const uint32_t max_hop_q8 =
+        hop_arc_to_q8(BRANCH_MAX_ARC_STEP, launch.speed_scale);
     const uint8_t t_code = detail::choose_time_unit_code(max_hop_q8);
-    const uint8_t e_u8 = quantize_unit_u8(energy);
+    const uint8_t e_u8 = quantize_unit_u8(launch.energy);
     auto *runs = reinterpret_cast<BranchRunHeader *>(blk_ptr +
                                                      sizeof(BranchBlockHeader));
     for (uint8_t r = 0u; r < num_runs; ++r) {
@@ -2889,14 +2895,14 @@ private:
       rh.start_offset = 0u;
       rh.energy_u8 = e_u8;
       rh.gen_and_flags = static_cast<uint8_t>(
-          (generation & (BRANCH_GENERATION_COUNT - 1)) |
+          (launch.generation & (BRANCH_GENERATION_COUNT - 1)) |
           (r == 0u ? BRANCH_RUN_OWNS_FIRST
                    : (BRANCH_RUN_CONTINUATION | BRANCH_RUN_DEAD)));
     }
 
-    const float n0 =
-        noise.sample_scalar(start_p, params.noise_scale,
-                            loop_offset_at(base_q8), &stats_data.noise_evals);
+    const float n0 = noise.sample_scalar(start_p, params.noise_scale,
+                                         loop_offset_at(launch.start_q8),
+                                         &stats_data.noise_evals);
     const uint8_t n0_u7 = quantize_noise_u7(n0);
     size_t write_off = sizeof(BranchBlockHeader) +
                        static_cast<size_t>(num_runs) * sizeof(BranchRunHeader);
