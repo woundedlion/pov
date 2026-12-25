@@ -331,7 +331,7 @@ struct SphericalTruchetSourceParams : Pattern::SphereTruchetParams {
   static_assert(std::size(STYLE_IDS) ==
                 static_cast<size_t>(Pattern::SphereTruchetStyle::SEEDED) + 1);
   /// Ribbon cross-section profile choices.
-  static constexpr const char *PROFILE_IDS[] = {"solid", "hollow", "carved",
+  static constexpr const char *PROFILE_IDS[] = {"solid", "carved",
                                                 "calligraphic", "beaded"};
   static_assert(std::size(PROFILE_IDS) ==
                 static_cast<size_t>(Pattern::KnotworkProfile::BEADED) + 1);

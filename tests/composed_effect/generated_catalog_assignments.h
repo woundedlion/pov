@@ -850,7 +850,6 @@ inline void catalog_assignments_sample_spherical_truchet_v1() {
   params.profile = 1;
   params.profile = 2;
   params.profile = 3;
-  params.profile = 4;
   (void)params;
 }
 
@@ -950,7 +949,6 @@ inline void catalog_assignments_sample_spherical_knotwork_v1() {
   params.profile = 1;
   params.profile = 2;
   params.profile = 3;
-  params.profile = 4;
   params.output = 0;
   params.output = 1;
   params.identity = 0;

@@ -1552,9 +1552,8 @@ inline void test_shader_chain_spherical_truchet_profile() {
     const auto coverage = [&](float softness, float distance) {
       stroke_params.line_softness = softness;
       const Pattern::SphereTruchet::Prepared stroke(stroke_params);
-      float hole = 1.0f;
-      return Pattern::ribbon::coverage(stroke.profile, stroke.inner,
-                                       stroke.outer, distance * radius, hole);
+      return Pattern::ribbon::coverage(stroke.inner, stroke.outer,
+                                       distance * radius);
     };
     HS_EXPECT_EQ(coverage(0.0f, 0.99f), 1.0f);
     HS_EXPECT_EQ(coverage(0.0f, 1.0f), 0.0f);

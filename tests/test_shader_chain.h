@@ -247,7 +247,6 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_cell_glow_scale);
   HS_RUN(test_shader_chain_knotwork_return_seams);
   HS_RUN(test_shader_chain_knotwork_vertex_shadow_seams);
-  HS_RUN(test_shader_chain_knotwork_equal_value_crossing_shadow);
   HS_RUN(test_shader_chain_knotwork_cell_glow_corner);
   HS_RUN(test_shader_chain_knotwork_weave_cache_clock_wrap);
   HS_RUN(test_shader_chain_knotwork_grid_matches_scan);
@@ -279,7 +278,6 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_preset_interiors);
   HS_RUN(test_shader_chain_knotwork_layer_overflow);
   HS_RUN(test_shader_chain_knotwork_unlit_caster_shadow);
-  HS_RUN(test_shader_chain_knotwork_two_lit_unlit_casters);
   HS_RUN(test_ribbon_profile_scale_bound);
   HS_RUN(test_truchet_shadow_border);
   HS_RUN(test_spherical_truchet_region_seams);

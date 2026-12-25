@@ -870,7 +870,6 @@
         "domain": {
           "values": [
             "solid",
-            "hollow",
             "carved",
             "calligraphic",
             "beaded"

@@ -2403,12 +2403,12 @@ private:
     const auto strand_value =
         [&](int i, StrandProfile profile, float *alpha = nullptr)
             HS_HOT_FLASH_MEMBER -> float {
-      float hole = 1.0f;
+      const bool ribbons = prepared.output == KnotworkOutput::RIBBONS;
       if (alpha) {
-        *alpha = ribbon::coverage(prepared.profile, inner * profile.scale,
-                                  outer * profile.scale, near[i].dist, hole);
+        *alpha = ribbon::coverage(inner * profile.scale, outer * profile.scale,
+                                  near[i].dist);
         if (metrics && i > 0 && near[i].strand >= 0 &&
-            near[i].strand == near[i - 1].strand) {
+            near[i].strand == near[i - 1].strand) [[unlikely]] {
           // Both legs share a cap. Fade in the second over a quarter segment.
           const float span =
               fabsf(near[i].t - near[i - 1].t) * MAX_STRAND_SEGMENTS;
@@ -2422,13 +2422,13 @@ private:
         const float scale_i = profile.scale;
         const float outer_i = outer * scale_i;
         float out_val = 0.0f;
-        if (prepared.output == KnotworkOutput::RIBBONS) {
+        if (ribbons) {
           const float inv_outer_i =
               scale_i == 1.0f ? prepared.inv_outer
                               : (outer_i > 1.0e-4f ? 1.0f / outer_i : 0.0f);
           const float norm_d =
               hs::clamp(near[i].dist * inv_outer_i, 0.0f, 1.0f);
-          out_val = ribbon::value(prepared.profile, profile, norm_d, hole);
+          out_val = ribbon::value(prepared.profile, profile, norm_d);
         }
         if (prepared.border > 0.0f)
           out_val = ribbon::border_value(
@@ -2437,11 +2437,11 @@ private:
         return out_val;
       };
       if constexpr (SHADE) {
-        if (!metrics)
+        if (!metrics) [[unlikely]]
           return field();
         const auto &candidate = near[i];
         Strand hit;
-        if (candidate.resolved) {
+        if (candidate.resolved) [[unlikely]] {
           hit = attributes[i];
         } else {
           const int band = candidate.band;

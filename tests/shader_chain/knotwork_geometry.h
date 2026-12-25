@@ -2378,39 +2378,6 @@ test_shader_chain_knotwork_nested_returns_and_multistrand_overlap() {
   HS_EXPECT_NEAR(weight_neg, weight_pos, 0.05f);
 }
 
-/** @brief Adding a third hollow strand preserves an equal-valued crossing shadow. */
-inline void test_shader_chain_knotwork_equal_value_crossing_shadow() {
-  using namespace Pattern;
-  SphereKnotwork::Params params{};
-  params.solid = static_cast<uint8_t>(KnotworkSolid::DODECAHEDRON);
-  params.ports = static_cast<uint8_t>(KnotworkPorts::FOUR);
-  params.curve = static_cast<uint8_t>(KnotworkCurve::SPIRAL);
-  params.center = static_cast<uint8_t>(KnotworkCenter::RING);
-  params.profile = static_cast<uint8_t>(KnotworkProfile::HOLLOW);
-  params.weave = 0.48f;
-  params.line_thickness = 0.11f;
-  auto prepared = SphereKnotwork::prepare(params);
-  const auto ray = knotwork_face_ray(prepared.table->faces[0], {-0.11f, 0.03f});
-  const auto sample_at_width = [&](float outer) {
-    prepared.outer = outer;
-    prepared.inv_outer = 1.0f / outer;
-    return SphereKnotwork::sample(ray, prepared);
-  };
-
-  const auto two = sample_at_width(0.04635f);
-  const auto three = sample_at_width(0.04640f);
-  HS_EXPECT_EQ(two.value, 1.0f);
-  HS_EXPECT_EQ(two.under_value, two.value);
-  HS_EXPECT_GT(two.under_coverage, 0.0f);
-  HS_EXPECT_LT(two.under_transmission, 0.8f);
-  HS_EXPECT_EQ(three.value, two.value);
-  HS_EXPECT_EQ(three.under_coverage, 0.0f);
-  const float shadowed = two.coverage + two.under_coverage *
-                                            two.under_transmission *
-                                            (1.0f - two.coverage);
-  HS_EXPECT_NEAR(three.coverage, shadowed, 0.01f);
-}
-
 /**
  * @brief Bisects the half-coverage crossing along a bracketed interval.
  * @tparam Coverage Callable returning coverage at a coordinate.
@@ -3188,68 +3155,42 @@ inline void test_shader_chain_knotwork_layer_overflow() {
   HS_EXPECT_GT(overflows, 0);
 }
 
-/** @brief A hollow core shades lower strands however many of them are lit. */
+/** @brief Strands shade those below past their own narrowed edges, so opacity
+ * is continuous where the lit count changes. */
 inline void test_shader_chain_knotwork_unlit_caster_shadow() {
-  using namespace Pattern;
-  constexpr int SIDES = 6;
-  SphereKnotwork::Params params{};
-  params.solid = static_cast<uint8_t>(KnotworkSolid::TRUNCATED_OCTAHEDRON);
-  params.ports = static_cast<uint8_t>(KnotworkPorts::TWO);
-  params.profile = static_cast<uint8_t>(KnotworkProfile::HOLLOW);
-  params.weave = 1.0f;
-  params.line_thickness = 0.25f;
-  params.line_softness = 0.6f;
-  const auto prepared = SphereKnotwork::prepare(params);
-  const auto *faces = prepared.table->faces.data();
-  const auto *face =
-      std::find_if(faces, faces + prepared.table->face_count,
-                   [](const auto &f) { return f.sides == SIDES; });
-  HS_EXPECT_TRUE(face != faces + prepared.table->face_count);
-  // Circles through the cores of six strands and the edges of their neighbors.
-  for (int hundredths = 9; hundredths <= 14; ++hundredths) {
-    HS_CONTEXT("hundredths", hundredths);
-    const float radius = 0.01f * hundredths;
-    float greatest = 0.0f;
-    for (int side = 0; side < SIDES; ++side) {
-      const auto opacity = [&](float t) {
-        const float angle = (side + t) * math::TWO_PI_F / SIDES;
-        return knotwork_opacity(SphereKnotwork::sample(
-            knotwork_face_ray(*face,
-                              {radius * cosf(angle), radius * sinf(angle)}),
-            prepared));
-      };
-      greatest = fmaxf(greatest, greatest_arc_jump(opacity, 1000));
-    }
-    HS_EXPECT_LT(greatest, 0.06f);
-  }
-}
-
-/** @brief Every hollow core above two lit strands shades them, so opacity is
- * continuous where the strongest one or the lit count changes. */
-inline void test_shader_chain_knotwork_two_lit_unlit_casters() {
   using namespace Pattern;
   struct Arc {
     KnotworkSolid solid;
     KnotworkPorts ports;
     math::Vector start, end;
   };
-  const Arc ARCS[] = {{KnotworkSolid::TETRAHEDRON,
-                       KnotworkPorts::SIX,
-                       {0.7649f, 0.1838f, 0.6174f},
-                       {0.7838f, 0.175f, 0.5958f}},
-                      {KnotworkSolid::TRUNCATED_TETRAHEDRON,
-                       KnotworkPorts::TWO,
-                       {-0.8045f, -0.4662f, -0.368f},
-                       {-0.8025f, -0.4863f, -0.3458f}}};
+  const Arc ARCS[] = {
+      {KnotworkSolid::TRUNCATED_ICOSAHEDRON,
+       KnotworkPorts::SIX,
+       {0.8626f, -0.5035f, -0.0487f},
+       {0.9059f, -0.4225f, 0.0288f}},
+      {KnotworkSolid::ICOSIDODECAHEDRON,
+       KnotworkPorts::SIX,
+       {-0.9044f, 0.4160f, -0.0951f},
+       {-0.8781f, 0.4488f, -0.1658f}},
+      {KnotworkSolid::TRIAKIS_ICOSAHEDRON,
+       KnotworkPorts::SIX,
+       {0.7908f, -0.2298f, -0.5673f},
+       {0.8387f, -0.1571f, -0.5214f}},
+      {KnotworkSolid::TRUNCATED_ICOSIDODECAHEDRON,
+       KnotworkPorts::TWO,
+       {-0.1180f, -0.8733f, -0.4726f},
+       {-0.1969f, -0.7953f, -0.5733f}},
+  };
   for (const auto &arc : ARCS) {
-    HS_CONTEXT("solid", static_cast<int>(arc.solid));
+    HS_CONTEXT("arc", static_cast<int>(&arc - ARCS));
     SphereKnotwork::Params params{};
     params.solid = static_cast<uint8_t>(arc.solid);
     params.ports = static_cast<uint8_t>(arc.ports);
-    params.profile = static_cast<uint8_t>(KnotworkProfile::HOLLOW);
+    params.profile = static_cast<uint8_t>(KnotworkProfile::BEADED);
     params.weave = 1.0f;
     params.line_thickness = 0.25f;
-    params.line_softness = 0.6f;
+    params.line_softness = 0.05f;
     const auto prepared = SphereKnotwork::prepare(params);
     const auto opacity = [&](float t) {
       return knotwork_opacity(SphereKnotwork::sample(

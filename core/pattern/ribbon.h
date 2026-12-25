@@ -13,13 +13,7 @@
 
 namespace Pattern {
 /** @brief Ribbon cross-section and stroke profile. */
-enum class KnotworkProfile : uint8_t {
-  SOLID,
-  HOLLOW,
-  CARVED,
-  CALLIGRAPHIC,
-  BEADED
-};
+enum class KnotworkProfile : uint8_t { SOLID, CARVED, CALLIGRAPHIC, BEADED };
 
 namespace ribbon {
 /** @brief Field value and alpha coverage at a ribbon crossing. */
@@ -66,49 +60,33 @@ inline constexpr float MAX_PROFILE_SCALE = 1.12f;
  * @param t Curve progress.
  * @return Width and bead intensity. */
 inline StrandProfile profile(KnotworkProfile style, float t) {
-  if (style == KnotworkProfile::SOLID || style == KnotworkProfile::HOLLOW ||
-      style == KnotworkProfile::CARVED)
+  if (style == KnotworkProfile::SOLID || style == KnotworkProfile::CARVED)
     return {1.0f, 0.0f};
   if (style == KnotworkProfile::CALLIGRAPHIC)
     return {0.55f + 0.55f * sinf(math::PI_F * t), 0.0f};
   const float bead = 0.5f + 0.5f * cosf(math::TWO_PI_F * 4.0f * t);
   return {0.45f + 0.60f * bead, bead};
 }
-/** @brief Stroke opacity including the hollow profile's inner edge.
- * @param style Stroke profile.
+/** @brief Stroke opacity.
  * @param inner_i Start of the edge fade.
  * @param outer_i Stroke radius.
  * @param distance Distance to centerline.
- * @param hole Hollow mask at covered points.
  * @return Stroke opacity. */
-inline float coverage(KnotworkProfile style, float inner_i, float outer_i,
-                      float distance, float &hole) {
+inline float coverage(float inner_i, float outer_i, float distance) {
   if (distance >= outer_i)
     return 0.0f;
-  const float outer_edge =
-      distance <= inner_i
-          ? 1.0f
-          : fminf(1.0f, math::quintic_kernel((outer_i - distance) /
-                                             (outer_i - inner_i)));
-  float a_i = outer_edge;
-  hole = 1.0f;
-  if (style == KnotworkProfile::HOLLOW) {
-    hole = math::smooth_ramp(outer_i * 0.28f, outer_i * 0.48f, distance);
-    a_i = outer_edge * hole;
-  }
-  return a_i;
+  return distance <= inner_i
+             ? 1.0f
+             : fminf(1.0f, math::quintic_kernel((outer_i - distance) /
+                                                (outer_i - inner_i)));
 }
 /** @brief Palette coordinate across a ribbon.
  * @param style Stroke profile.
  * @param profile Local width and bead intensity.
  * @param norm_d Distance in stroke radii.
- * @param hole Hollow mask.
  * @return Palette coordinate. */
-inline float value(KnotworkProfile style, StrandProfile profile, float norm_d,
-                   float hole) {
-  if (style == KnotworkProfile::HOLLOW)
-    return 0.75f + 0.25f * hole;
-  else if (style == KnotworkProfile::CARVED)
+inline float value(KnotworkProfile style, StrandProfile profile, float norm_d) {
+  if (style == KnotworkProfile::CARVED)
     return 1.0f - 0.85f * norm_d;
   else if (style == KnotworkProfile::BEADED)
     return 0.65f + 0.35f * profile.bead;

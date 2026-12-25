@@ -188,11 +188,9 @@ struct SphereTruchet {
                            ribbon::StrandProfile stroke, int strand,
                            float length, bool caster = false) -> Sample {
       const float radius = outer * stroke.scale;
-      float hole = 1.0f;
-      float alpha = ribbon::coverage(prepared.profile, inner * stroke.scale,
-                                     radius, distance, hole);
+      float alpha = ribbon::coverage(inner * stroke.scale, radius, distance);
       const float d = hs::clamp(distance / radius, 0.0f, 1.0f);
-      float value = ribbon::value(prepared.profile, stroke, d, hole);
+      float value = ribbon::value(prepared.profile, stroke, d);
       if ((alpha > 0.0f || caster) && prepared.border > 0.0f)
         value = ribbon::border_value(value, prepared.border, d);
       if constexpr (SHADE) {
