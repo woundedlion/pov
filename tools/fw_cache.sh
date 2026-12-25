@@ -164,14 +164,15 @@ hs_fw_build_dir() {
 # directory, with -j $HS_PIO_JOBS when set. Keeps the HS_FW_BUILD_DIRS_KEEP
 # (default 8) most recently used flag-set directories.
 hs_fw_pio() {
-  local env=$1 dir stale
+  local env=$1 dir keep stale
   shift
   dir=$(hs_fw_build_dir)
   case $dir in
     .pio/flags/*)
+      keep=$(hs_fw_keep HS_FW_BUILD_DIRS_KEEP 8) || return 2
       mkdir -p "$dir" && touch "$dir"
       # shellcheck disable=SC2012
-      ls -1t .pio/flags | tail -n +$((${HS_FW_BUILD_DIRS_KEEP:-8} + 1)) |
+      ls -1t .pio/flags | tail -n +$((keep + 1)) |
         while IFS= read -r stale; do rm -rf ".pio/flags/$stale"; done
       ;;
   esac
@@ -250,14 +251,21 @@ hs_fw_cache_owned() {
     [ "$first" = "key $key" ] && [[ $version =~ ^fw-cache\ [0-9]+$ ]]
 }
 
-hs_fw_cache_keep() {
-  local keep=${HS_FW_CACHE_KEEP-50}
+# hs_fw_keep <variable> <default>: prints the retention count <variable> holds.
+hs_fw_keep() {
+  local keep=${!1-$2}
   keep=${keep#"${keep%%[!0]*}"}
   if ! [[ $keep =~ ^[1-9][0-9]{0,8}$ ]]; then
-    echo "HS_FW_CACHE_KEEP must be a positive integer up to 999999999 (HS_FW_CACHE=0 disables caching)" >&2
+    echo "$1 must be a positive integer up to 999999999" >&2
     return 2
   fi
   printf '%s\n' "$keep"
+}
+
+hs_fw_cache_keep() {
+  hs_fw_keep HS_FW_CACHE_KEEP 50 && return
+  echo "HS_FW_CACHE=0 disables caching" >&2
+  return 2
 }
 
 hs_fw_cache_prune() {

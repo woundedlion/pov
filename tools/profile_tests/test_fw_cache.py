@@ -303,13 +303,22 @@ class CacheStore(FirmwareCacheFixture):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(len(self.entries()), 1)
 
-    def test_invalid_retention_refuses_store_and_prune(self):
-        for value in ("0", "-1", "1+2", "", "99999999999999999999"):
+    def test_invalid_retention_refuses_build_store_and_prune(self):
+        flags = self.repo / ".pio" / "flags"
+        for name in ("one", "two"):
+            (flags / name).mkdir(parents=True)
+        for value in ("0", "-1", "1+2", "word", "", "99999999999999999999"):
             with self.subTest(value=value):
                 for script in ("hs_fw_cache_prune", "hs_fw_cache_store profile missing missing"):
                     result = self.fw(script, HS_FW_CACHE_KEEP=value)
                     self.assertEqual(result.returncode, 2)
                     self.assertIn("HS_FW_CACHE_KEEP", result.stderr)
+                build = self.fw("hs_fw_pio profile", PLATFORMIO_BUILD_FLAGS="-D A",
+                                HS_FW_BUILD_DIRS_KEEP=value)
+                self.assertEqual(build.returncode, 2)
+                self.assertIn("HS_FW_BUILD_DIRS_KEEP", build.stderr)
+        self.assertEqual({path.name for path in flags.iterdir()}, {"one", "two"})
+        self.assertEqual(self.pio_builds(), [])
         self.assertEqual(self.entries(), [])
         stored = self.build_and_store(HS_FW_CACHE_KEEP="0001")
         self.assertEqual(stored.returncode, 0, stored.stderr)
