@@ -313,9 +313,8 @@ private:
     const float origin = math::precise_atan2(a.end.y, a.end.x);
     float low = origin, high = origin;
     auto include = [&](math::PixelCoords p) HS_HOT_INLINE {
-      const float angle =
-          origin + math::centered_remainder(
-                       math::precise_atan2(p.y, p.x) - origin, math::TWO_PI_F);
+      const float angle = math::nearest_copy(math::precise_atan2(p.y, p.x),
+                                             origin, math::TWO_PI_F);
       low = fminf(low, angle);
       high = fmaxf(high, angle);
     };

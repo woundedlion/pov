@@ -109,32 +109,31 @@ def _relink_manifest_issues(manifest: Mapping[str, Any], placement: lm.Placement
     return issues
 
 
-def verify_relinked_finalist(
+def _relink_fidelity(
     *,
-    candidate_id: str,
     reference_image: lr.ImageRecord,
     reference_manifest: Mapping[str, Any],
+    ref_placement: lm.Placement,
     finalist_image: lr.ImageRecord,
     finalist_manifest: Mapping[str, Any],
+    fin_placement: lm.Placement,
     proposed_recipe: Mapping[str, Any],
     predicted_placement: Mapping[str, tuple[int, int]],
     workloads: Sequence[ls.SearchWorkload],
-    model: lr.ModelRecord,
-    cold_selectors: Iterable[str] = (),
-    schema2_extra_placement: lm.Placement | None = None,
-    diagnostic_alignments: dict[str, int] | None = None,
-    target_alignments: dict[str, int] | None = None,
-    diagnostic_callees: dict[str, tuple[str, ...]] | None = None,
-    target_callees: dict[str, tuple[str, ...]] | None = None,
-    hot_layout_passed: bool = True,
-    memory_gates_passed: bool = True,
-    numerical_gates_passed: bool = True,
-    quarantined_workloads: Iterable[str] = (),
-    trace_cache_dir: Path | None = None,
-    objective: str = "max_min",
-    minimum_margin_us: float | None = None,
-) -> FinalistRelinkVerification:
-    """Verify a relinked finalist built from identical objects and recompute scores and floors."""
+    cold_selectors: Iterable[str],
+    schema2_extra_placement: lm.Placement | None,
+    diagnostic_alignments: dict[str, int] | None,
+    target_alignments: dict[str, int] | None,
+    diagnostic_callees: dict[str, tuple[str, ...]] | None,
+    target_callees: dict[str, tuple[str, ...]] | None,
+    hot_layout_passed: bool,
+    memory_gates_passed: bool,
+    trace_cache_dir: Path | None,
+) -> tuple[list[str], dict[str, layout_compact.CompactTraceMeta], dict[str, lr.TransferredTrace]]:
+    """Check objects, recipe, gates, placement and trace transfer.
+
+    Return the failure reasons, the compact traces and the transferred traces.
+    """
     reasons: list[str] = []
     if (
         finalist_image.source_tree != reference_image.source_tree
@@ -156,13 +155,10 @@ def verify_relinked_finalist(
         reasons.append("finalist failed hot-layout gate")
     if not memory_gates_passed:
         reasons.append("finalist failed memory or size gate")
-    if not numerical_gates_passed:
-        reasons.append("finalist failed numerical gate")
 
     if finalist_manifest.get("gates") != reference_manifest.get("gates"):
         reasons.append("finalist gate memberships drifted from same-source reference")
 
-    audit_diff = layout_audit.compare(dict(reference_manifest), dict(finalist_manifest))
     ref_inputs = reference_manifest.get("inputs", {})
     fin_inputs = finalist_manifest.get("inputs", {})
     if set(ref_inputs) != set(fin_inputs):
@@ -170,8 +166,6 @@ def verify_relinked_finalist(
 
     global_recipe = proposed_recipe.get("schema") == 2
     cold_set = set() if global_recipe else set(cold_selectors)
-    ref_placement = lm.placement_from_manifest(reference_manifest)
-    fin_placement = lm.placement_from_manifest(finalist_manifest)
     reasons.extend(_relink_manifest_issues(finalist_manifest, fin_placement))
     if global_recipe:
         extras = schema2_extra_placement or {}
@@ -205,7 +199,7 @@ def verify_relinked_finalist(
         if before != after:
             reasons.append(f"finalist {name} changed or could not be verified")
 
-    compact = {}
+    compact: dict[str, layout_compact.CompactTraceMeta] = {}
     transferred: dict[str, lr.TransferredTrace] = {}
     for wl in workloads:
         if wl.workload_id in compact or wl.workload_id in transferred:
@@ -249,6 +243,59 @@ def verify_relinked_finalist(
         except lr.TraceTransferError as exc:
             reasons.append(f"{wl.workload_id}: trace transfer failed ({exc})")
 
+    return reasons, compact, transferred
+
+
+def verify_relinked_finalist(
+    *,
+    candidate_id: str,
+    reference_image: lr.ImageRecord,
+    reference_manifest: Mapping[str, Any],
+    finalist_image: lr.ImageRecord,
+    finalist_manifest: Mapping[str, Any],
+    proposed_recipe: Mapping[str, Any],
+    predicted_placement: Mapping[str, tuple[int, int]],
+    workloads: Sequence[ls.SearchWorkload],
+    model: lr.ModelRecord,
+    cold_selectors: Iterable[str] = (),
+    schema2_extra_placement: lm.Placement | None = None,
+    diagnostic_alignments: dict[str, int] | None = None,
+    target_alignments: dict[str, int] | None = None,
+    diagnostic_callees: dict[str, tuple[str, ...]] | None = None,
+    target_callees: dict[str, tuple[str, ...]] | None = None,
+    hot_layout_passed: bool = True,
+    memory_gates_passed: bool = True,
+    quarantined_workloads: Iterable[str] = (),
+    trace_cache_dir: Path | None = None,
+    objective: str = "max_min",
+    minimum_margin_us: float | None = None,
+) -> FinalistRelinkVerification:
+    """Verify a relinked finalist built from identical objects and recompute scores and floors."""
+    audit_diff = layout_audit.compare(dict(reference_manifest), dict(finalist_manifest))
+    ref_inputs = reference_manifest.get("inputs", {})
+    fin_inputs = finalist_manifest.get("inputs", {})
+    ref_placement = lm.placement_from_manifest(reference_manifest)
+    fin_placement = lm.placement_from_manifest(finalist_manifest)
+    reasons, compact, transferred = _relink_fidelity(
+        reference_image=reference_image,
+        reference_manifest=reference_manifest,
+        ref_placement=ref_placement,
+        finalist_image=finalist_image,
+        finalist_manifest=finalist_manifest,
+        fin_placement=fin_placement,
+        proposed_recipe=proposed_recipe,
+        predicted_placement=predicted_placement,
+        workloads=workloads,
+        cold_selectors=cold_selectors,
+        schema2_extra_placement=schema2_extra_placement,
+        diagnostic_alignments=diagnostic_alignments,
+        target_alignments=target_alignments,
+        diagnostic_callees=diagnostic_callees,
+        target_callees=target_callees,
+        hot_layout_passed=hot_layout_passed,
+        memory_gates_passed=memory_gates_passed,
+        trace_cache_dir=trace_cache_dir,
+    )
     if reasons:
         return FinalistRelinkVerification(
             passed=False,
@@ -280,6 +327,31 @@ def verify_relinked_finalist(
     affected_wl_ids: list[str] = []
     unknown_required_ids: list[str] = []
 
+    def record_unranked(wid: str, affected: bool, **evidence: Any) -> None:
+        ref_evals[wid] = lm.WorkloadEvaluation(**evidence)
+        fin_evals[wid] = lm.WorkloadEvaluation(**evidence, affected=affected)
+        if affected:
+            unknown_required_ids.append(wid)
+
+    def evaluate(
+        wl: ls.SearchWorkload, deltas: Sequence[lm.FrameRefillDelta], trace_source: str, *, affected: bool,
+    ) -> tuple[lm.WorkloadHeadroomPrediction, lm.WorkloadEvaluation]:
+        pred = lm.predict_workload_headroom(
+            deltas,
+            calibrated=model.calibrated and wl.calibrated is not False,
+            seq_cost_us=model.sequential_refill_cost_us,
+            nonseq_cost_us=model.nonsequential_refill_cost_us,
+            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
+        )
+        evaluation = lm.WorkloadEvaluation.from_prediction(
+            pred.targeted_frames(),
+            allowances_us=wl.allowances_us,
+            control_peaks_us=wl.control_peaks_us,
+            trace_source=trace_source,
+            affected=affected,
+        )
+        return pred, replace(evaluation, window_deltas=tuple(deltas))
+
     for wl in workloads:
         wl_affected = full_roster_required or (wl.effect in affected_effects)
         if wl_affected:
@@ -287,16 +359,7 @@ def verify_relinked_finalist(
 
         cmeta = compact.get(wl.workload_id)
         if wl.trace is None and cmeta is None:
-            ref_evals[wl.workload_id] = lm.WorkloadEvaluation(
-                evidence_level="missing", validated=False
-            )
-            fin_evals[wl.workload_id] = lm.WorkloadEvaluation(
-                evidence_level="missing",
-                validated=False,
-                affected=wl_affected,
-            )
-            if wl_affected:
-                unknown_required_ids.append(wl.workload_id)
+            record_unranked(wl.workload_id, wl_affected, evidence_level="missing", validated=False)
             continue
 
         if wl.trace is not None:
@@ -318,24 +381,15 @@ def verify_relinked_finalist(
             prediction_falsified=(wl.workload_id in quarantine_set),
         )
         if eff_class != "ordered" or not has_wins:
-            ref_evals[wl.workload_id] = lm.WorkloadEvaluation(
+            record_unranked(
+                wl.workload_id,
+                wl_affected,
                 evidence_level=ev_level,
                 validated=is_valid and has_wins,
                 trace_source=tr_src,
                 prediction_falsified=(wl.workload_id in quarantine_set),
             )
-            fin_evals[wl.workload_id] = lm.WorkloadEvaluation(
-                evidence_level=ev_level,
-                validated=is_valid and has_wins,
-                trace_source=tr_src,
-                prediction_falsified=(wl.workload_id in quarantine_set),
-                affected=wl_affected,
-            )
-            if wl_affected:
-                unknown_required_ids.append(wl.workload_id)
             continue
-
-        calibrated = model.calibrated and wl.calibrated is not False
 
         ref_deltas: list[lm.FrameRefillDelta] = []
         fin_deltas: list[lm.FrameRefillDelta] = []
@@ -379,33 +433,8 @@ def verify_relinked_finalist(
                 ))
         recomputed_floors[wl.workload_id] = lm.combine_floors(window_floors, len(distinct))
 
-        r_pred = lm.predict_workload_headroom(
-            ref_deltas,
-            calibrated=calibrated,
-            seq_cost_us=model.sequential_refill_cost_us,
-            nonseq_cost_us=model.nonsequential_refill_cost_us,
-            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
-        )
-        f_pred = lm.predict_workload_headroom(
-            fin_deltas,
-            calibrated=calibrated,
-            seq_cost_us=model.sequential_refill_cost_us,
-            nonseq_cost_us=model.nonsequential_refill_cost_us,
-            untraced_anchor_peak_us=wl.untraced_anchor_peak_us,
-        )
-        ref_evals[wl.workload_id] = lm.WorkloadEvaluation.from_prediction(
-            r_pred.targeted_frames(),
-            allowances_us=wl.allowances_us,
-            control_peaks_us=wl.control_peaks_us,
-            trace_source=tr_src,
-        )
-        fin_evals[wl.workload_id] = lm.WorkloadEvaluation.from_prediction(
-            f_pred.targeted_frames(),
-            allowances_us=wl.allowances_us,
-            control_peaks_us=wl.control_peaks_us,
-            trace_source=tr_src,
-            affected=wl_affected,
-        )
+        r_pred, ref_eval = evaluate(wl, ref_deltas, tr_src, affected=False)
+        f_pred, fin_eval = evaluate(wl, fin_deltas, tr_src, affected=wl_affected)
         qualification_headrooms[wl.workload_id] = f_pred.predicted_headroom_us
         protected[wl.workload_id] = wl
         reference_jobs[wl.workload_id] = (wl, cmeta, ref_placement, trace_cache_dir)
@@ -415,13 +444,11 @@ def verify_relinked_finalist(
         for key, pred in alternatives.items():
             alternative_predictions[key][wl.workload_id] = pred
         ref_evals[wl.workload_id] = replace(
-            ref_evals[wl.workload_id],
-            window_deltas=tuple(ref_deltas),
+            ref_eval,
             assumption_peaks_us=dict.fromkeys(ls._required_assumptions(model), r_pred.anchor_peak_us),
         )
         fin_evals[wl.workload_id] = replace(
-            fin_evals[wl.workload_id],
-            window_deltas=tuple(fin_deltas),
+            fin_eval,
             window_refill_gaps=tuple(fl.refills_above_floor for fl in window_floors),
             assumption_peaks_us={
                 f"{p}/{state}": pred.predicted_peak_u_us

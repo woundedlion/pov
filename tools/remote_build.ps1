@@ -511,7 +511,7 @@ try {
             $record.finishedAt = if ($remoteCode) { [DateTime]::UtcNow.ToString('o') }
         }
         if ($remoteCode) { $record.state = 'remote-failed' }
-        elseif ($workerOnly -or $record.state -in @('remote-unknown', 'transferring')) {
+        elseif ($workerOnly -or $record.state -eq 'remote-unknown') {
             $record.state = 'remote-completed'
         }
         Record-Code $record 'remote' $remoteCode

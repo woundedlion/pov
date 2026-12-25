@@ -716,8 +716,8 @@ private:
     const ForwardPoint &end = frame[2];
     constexpr float WIDTH = static_cast<float>(W);
     const float x2 = end.pixel.x;
-    const float x0 = x2 + math::centered_remainder(start.pixel.x - x2, WIDTH);
-    const float x1 = x2 + math::centered_remainder(middle.pixel.x - x2, WIDTH);
+    const float x0 = math::nearest_copy(start.pixel.x, x2, WIDTH);
+    const float x1 = math::nearest_copy(middle.pixel.x, x2, WIDTH);
     const auto approach = Spacetime::closest_horizontal_approach(
         start.world, end.world.x - start.world.x, end.world.z - start.world.z);
     const float dx = middle.world.x - 0.5f * (start.world.x + end.world.x);
@@ -732,7 +732,7 @@ private:
         static_cast<int>(floorf(fminf(fminf(x0, x1), x2) - bend)) - 1;
     const int high =
         static_cast<int>(floorf(fmaxf(fmaxf(x0, x1), x2) + bend)) + 1;
-    int first = ((low % W) + W) % W;
+    int first = math::wrap(low, W);
     int count = high - low + 1;
     if (count >= W) {
       first = 0;

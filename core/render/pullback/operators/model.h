@@ -58,8 +58,7 @@ enum class CarrierId : uint8_t {
   FIELD = static_cast<uint8_t>(
       ::Pullback::Detail::FamilyRank<FieldSample, CarrierList>::VALUE),
   COLOR = static_cast<uint8_t>(
-      ::Pullback::Detail::FamilyRank<ColorSample, CarrierList>::VALUE),
-  COUNT = static_cast<uint8_t>(CarrierList::SIZE)
+      ::Pullback::Detail::FamilyRank<ColorSample, CarrierList>::VALUE)
 };
 
 /** @brief Result of a fallible lifecycle callback. */
@@ -77,7 +76,6 @@ template <CanonicalCarrier T> consteval CarrierId carrier_id_of() {
 inline constexpr auto CARRIER_NAMES =
     std::to_array<const char *>({"sphere", "plane", "field", "color"});
 static_assert(CARRIER_NAMES.size() == CarrierList::SIZE);
-static_assert(CARRIER_NAMES.size() == static_cast<size_t>(CarrierId::COUNT));
 
 /** @brief Whether the catalog spells carrier @p T as @p name.
  *  @tparam T Canonical carrier.

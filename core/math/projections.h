@@ -499,6 +499,12 @@ peirce_projection_fast_square(const math::Vector &v) {
   // Equatorial inverse-trig endpoints amplify rotation rounding.
   if (fabsf(v.y) < PEIRCE_EQUATOR_PRECISION_BAND)
     return peirce_projection(v, 0.0f, PeirceLayout::SQUARE, 0.0f);
+  const float horizontal_sq = v.x * v.x + v.z * v.z;
+  const float diagonal_delta = fabsf(v.x) - fabsf(v.z);
+  // Longitude rounding near a snapped seam affects both sheet and edge.
+  if (horizontal_sq < 1e-12f ||
+      diagonal_delta * diagonal_delta <= horizontal_sq * 2e-11f)
+    return peirce_projection(v, 0.0f, PeirceLayout::SQUARE, 0.0f);
   const float cos_a = hs::clamp((v.z + v.x) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
   const float cos_b = hs::clamp((v.z - v.x) * PEIRCE_INV_SQRT_TWO, -1.0f, 1.0f);
   const auto [cos_sum, cos_difference] = peirce_cosines(cos_a, cos_b);
@@ -506,18 +512,12 @@ peirce_projection_fast_square(const math::Vector &v) {
             math::fast_acos(sqrtf(fmaxf(0.0f, 1.0f + fminf(0.0f, cos_sum))));
   float n = 0.5f * math::PI_F -
             math::fast_acos(sqrtf(fabsf(1.0f - fmaxf(0.0f, cos_difference))));
-  uint8_t sector = 0;
-  uint8_t edge_class = 0;
-  const float horizontal_sq = v.x * v.x + v.z * v.z;
-  const float diagonal_delta = fabsf(v.x) - fabsf(v.z);
-  // Longitude rounding near a snapped seam affects both sheet and edge.
-  if (horizontal_sq < 1e-12f ||
-      diagonal_delta * diagonal_delta <= horizontal_sq * 2e-11f)
-    return peirce_projection(v, 0.0f, PeirceLayout::SQUARE, 0.0f);
   if (v.z < 0.0f)
     m = -m;
   if (v.x > 0.0f)
     n = -n;
+  uint8_t sector;
+  uint8_t edge_class;
   if (diagonal_delta > 0.0f) {
     sector = v.x < 0.0f ? 1 : 3;
     edge_class = v.x < 0.0f ? 1 : 0;

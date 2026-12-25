@@ -203,7 +203,6 @@ inline int run_color_tests() {
   HS_RUN(test_hue_rotate_preserves_gray);
   HS_RUN(test_hue_rotate_full_turn_identity);
   HS_RUN(test_hue_rotate_full_turn_in_steps_holds_hue_and_chroma);
-  HS_RUN(test_hue_rotate_base_matches_direct);
 
   HS_RUN(test_srgb_to_linear_endpoints);
   HS_RUN(test_linear_to_srgb8_matches_lut_and_float);

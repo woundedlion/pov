@@ -1015,40 +1015,6 @@ inline uint8_t linear_float_to_srgb8(float l) {
 }
 
 /**
- * @brief Rotates the (a,b) chroma plane in OKLab on a linear-RGB float triple.
- * @param r In/out: linear red in [0, 1].
- * @param g In/out: linear green.
- * @param b In/out: linear blue.
- * @param ca Cosine of the rotation angle.
- * @param sa Sine of the rotation angle.
- * @details Preserves lightness to fast_cbrt accuracy; out-of-gamut rotations
- * reduce chroma during gamut mapping.
- */
-HS_O3_FN inline void hue_rotate_rgb(float &r, float &g, float &b, float ca,
-                                    float sa) {
-  OKLab lab = linear_rgb_to_oklab_fast(r, g, b);
-
-  oklab_to_linear_rgb_gamut(rotate_chroma(lab, ca, sa), r, g, b);
-}
-
-/**
- * @brief Perceptual (OKLab) hue rotation with a precomputed rotation.
- * @param c Source color.
- * @param ca Cosine of the rotation angle.
- * @param sa Sine of the rotation angle.
- * @return The hue-rotated color.
- */
-inline Color4 hue_rotate(const Color4 &c, float ca, float sa) {
-  LinRGB rgb = pixel_to_linrgb(c.color);
-
-  hue_rotate_rgb(rgb.r, rgb.g, rgb.b, ca, sa);
-
-  Color4 result = c;
-  result.color = linrgb_to_pixel(rgb);
-  return result;
-}
-
-/**
  * @brief Cosine/sine of a turn angle from fast trig, renormalized to unit
  * length.
  * @param turns Angle in turns (0..1 = full turn).
@@ -1068,20 +1034,7 @@ turn_to_unit_cos_sin(float turns, float &ca, float &sa) {
 }
 
 /**
- * @brief Perceptual (OKLab) hue rotation by a turn amount.
- * @param c Source color.
- * @param amount Rotation in turns (0..1 = full turn).
- * @return The hue-rotated color.
- */
-inline Color4 hue_rotate(const Color4 &c, float amount) {
-  float ca, sa;
-  turn_to_unit_cos_sin(amount, ca, sa);
-  return hue_rotate(c, ca, sa);
-}
-
-/**
  * @brief A Color4 pre-converted to OKLab for repeated hue rotations.
- * @details hue_rotate(base, amount) matches hue_rotate(c, amount) exactly.
  */
 struct HueRotateBase {
   OKLab lab;   /**< Base color in OKLab. */
@@ -1113,6 +1066,16 @@ inline Color4 hue_rotate(const HueRotateBase &hb, float amount) {
   Color4 result = hb.base;
   result.color = linrgb_to_pixel({r, g, b});
   return result;
+}
+
+/**
+ * @brief Perceptual (OKLab) hue rotation by a turn amount.
+ * @param c Source color.
+ * @param amount Rotation in turns (0..1 = full turn).
+ * @return The hue-rotated color.
+ */
+inline Color4 hue_rotate(const Color4 &c, float amount) {
+  return hue_rotate(make_hue_rotate_base(c), amount);
 }
 
 /**

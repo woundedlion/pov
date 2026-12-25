@@ -238,7 +238,6 @@ class RelinkArtifact:
     image_dir: Path | None = None
     hot_layout_passed: bool = True
     memory_gates_passed: bool = True
-    numerical_gates_passed: bool = True
     failure_note: str | None = None
 
 
@@ -979,7 +978,6 @@ def _default_relink_finalist(
             image_dir=image_out,
             hot_layout_passed=False,
             memory_gates_passed=False,
-            numerical_gates_passed=True,
             failure_note=f"PlatformIO relink failed with exit code {proc.returncode}. See {relink_log}",
         )
 
@@ -1027,7 +1025,6 @@ def _default_relink_finalist(
         image_dir=image_out,
         hot_layout_passed=True,
         memory_gates_passed=True,
-        numerical_gates_passed=True,
     )
 
 
@@ -2633,7 +2630,7 @@ def _relink_finalists(
                     art = _default_relink_finalist(
                         cand_id, recipe, build_audit, state_dir, config.compiler, config.repo_root
                     )
-                if art.hot_layout_passed and art.memory_gates_passed and art.numerical_gates_passed:
+                if art.hot_layout_passed and art.memory_gates_passed:
                     image_files = (
                         {"image": art.image_dir}
                         if art.image_dir is not None and (art.image_dir / "firmware.hex").is_file()
@@ -2664,7 +2661,6 @@ def _relink_finalists(
                 schema2_extra_placement=extra_placement if recipe["schema"] == 2 else None,
                 hot_layout_passed=art.hot_layout_passed,
                 memory_gates_passed=art.memory_gates_passed,
-                numerical_gates_passed=art.numerical_gates_passed,
                 minimum_margin_us=margin,
                 trace_cache_dir=cache.root / "compact_traces",
                 objective=config.objective,
@@ -2954,6 +2950,55 @@ def _select_on_device(
         }
     )
     save_cp()
+
+
+def _supplied_trace_floors(
+    config: PipelineConfig,
+    build_audit: BuildAuditResult,
+    model: lr.ModelRecord,
+    state_dir: Path,
+    workloads: Sequence[ls.SearchWorkload],
+    compact_dir: Path,
+) -> list[str]:
+    """Write `floors.json` for supplied or reloaded traces; return the workloads below the minimum gain."""
+    ref_placement = fl.incumbent_placement(build_audit.manifest)
+    active_policy = model.active_policy
+    upper_cost = model.upper_refill_cost_us()
+    floors_out = {}
+    skipped_below_floor = []
+
+    for wl in workloads:
+        trace_for_floor = (
+            wl.trace
+            if wl.trace is not None
+            else lr.TraceRecord.from_dict(at.read_trace_json(wl.trace_path))  # type: ignore[arg-type]
+        )
+        lr.transfer_trace(
+            trace_for_floor,
+            build_audit.manifest,
+            build_audit.manifest,
+            recipe_status=build_audit.image_record.recipe_status,
+            target_image_sha256=build_audit.image_record.elf_sha256,
+        )
+        floors_out[wl.workload_id] = lm.trace_floor(
+            trace_for_floor,
+            ref_placement,
+            active_policy,
+            upper_cost,
+            warmup_lines=ls._physical_warmup(wl, ref_placement, compact_dir),
+        )
+        del trace_for_floor
+        if floors_out[wl.workload_id]["recoverable_us"] < config.min_gain_us:
+            skipped_below_floor.append(wl.workload_id)
+
+    fl.write_json(
+        state_dir / "floors.json",
+        {
+            "floors": floors_out,
+            "skipped_below_floor_workloads": skipped_below_floor,
+        },
+    )
+    return skipped_below_floor
 
 
 def _run_pipeline_pass(
@@ -3299,42 +3344,8 @@ def _run_pipeline_pass(
             )
 
         if not use_auto_trace:
-            ref_placement = fl.incumbent_placement(build_audit.manifest)
-            active_policy = model.active_policy
-            upper_cost = model.upper_refill_cost_us()
-            floors_out = {}
-            skipped_below_floor = []
-
-            for wl in valid_workloads:
-                trace_for_floor = (
-                    wl.trace
-                    if wl.trace is not None
-                    else lr.TraceRecord.from_dict(at.read_trace_json(wl.trace_path))  # type: ignore[arg-type]
-                )
-                lr.transfer_trace(
-                    trace_for_floor,
-                    build_audit.manifest,
-                    build_audit.manifest,
-                    recipe_status=build_audit.image_record.recipe_status,
-                    target_image_sha256=build_audit.image_record.elf_sha256,
-                )
-                floors_out[wl.workload_id] = lm.trace_floor(
-                    trace_for_floor,
-                    ref_placement,
-                    active_policy,
-                    upper_cost,
-                    warmup_lines=ls._physical_warmup(wl, ref_placement, cache.root / "compact_traces"),
-                )
-                del trace_for_floor
-                if floors_out[wl.workload_id]["recoverable_us"] < config.min_gain_us:
-                    skipped_below_floor.append(wl.workload_id)
-
-            fl.write_json(
-                state_dir / "floors.json",
-                {
-                    "floors": floors_out,
-                    "skipped_below_floor_workloads": skipped_below_floor,
-                },
+            skipped_below_floor = _supplied_trace_floors(
+                config, build_audit, model, state_dir, valid_workloads, compact_traces_dir
             )
         st3.update(
             {
@@ -3675,7 +3686,6 @@ def _qualify_and_recommend(
                     clean.image_dir
                     and clean.hot_layout_passed
                     and clean.memory_gates_passed
-                    and clean.numerical_gates_passed
                     and lr.is_applied_recipe_status(clean.finalist_image.recipe_status)
                     and clean.finalist_image.hex_sha256 == challenge.winner_hex_sha256
                 ):

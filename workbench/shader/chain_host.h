@@ -1167,14 +1167,14 @@ private:
         },
         [&](float fraction, int) {
           return [&, fraction](const math::Vector &view) -> Pixel {
-            const auto incoming = [&] {
+            const auto incoming_color = [&] {
               const auto color =
                   temporal
                       ? program.evaluate_column(view, ctx, previous, fraction)
                       : program.evaluate(view, ctx);
               return color.color * color.alpha;
             };
-            const auto outgoing = [&] {
+            const auto outgoing_color = [&] {
               const auto color = moving ? source.program.evaluate_column(
                                               view, from, old, fraction)
                                         : source.program.evaluate(view, from);
@@ -1182,11 +1182,12 @@ private:
             };
             const float weight = rim.weight(view.z);
             if (weight >= 1.0f)
-              return incoming();
+              return incoming_color();
             if (weight <= 0.0f)
-              return outgoing();
+              return outgoing_color();
 
-            return outgoing().lerp16(incoming(), frac_to_q16(weight));
+            return outgoing_color().lerp16(incoming_color(),
+                                           frac_to_q16(weight));
           };
         },
         math::TrigLUT<W, H>{});

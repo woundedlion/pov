@@ -170,16 +170,14 @@ public:
    * @param b2 End amplitude per channel.
    * @param c2 End frequency per channel.
    * @param d2 End phase per channel.
-   * @details Initializes the active parameters to the start set (mutate(0)).
+   * @details The active parameters start at the start set.
    */
   MutatingPalette(std::array<float, 3> a1, std::array<float, 3> b1,
                   std::array<float, 3> c1, std::array<float, 3> d1,
                   std::array<float, 3> a2, std::array<float, 3> b2,
                   std::array<float, 3> c2, std::array<float, 3> d2)
       : ProceduralPalette(a1, b1, c1, d1), a1(a1), b1(b1), c1(c1), d1(d1),
-        a2(a2), b2(b2), c2(c2), d2(d2) {
-    mutate(0.0f);
-  }
+        a2(a2), b2(b2), c2(c2), d2(d2) {}
 
   /**
    * @brief Sets the active cosine parameters to the endpoint interpolation.

@@ -37,7 +37,7 @@ import layout_replay
 import layout_model as lm
 import layout_records as lr
 from layout_telemetry import CandidateLog
-from teensy_memory import region_for_address
+from teensy_memory import FLASH_PROGRAM_BYTES, region_for_address
 
 ZONE_NAMES = ("hot", "warm", "cold")
 ZONE_RANK = {"hot": 0, "warm": 1, "cold": 2}
@@ -3863,7 +3863,7 @@ def _build_ring_graph(
     colors = layout_polish.repair_seed(ref_state, colors, options.random_seed)
     try:
         recipe = layout_pack.pack_colored_zones(
-            ref_state, colors, max_added_padding_bytes=2_031_616, edges=edges,
+            ref_state, colors, max_added_padding_bytes=FLASH_PROGRAM_BYTES, edges=edges,
         )
         return windows, colors, resolve_recipe_against_reference(ref_state, recipe).placement
     except (hl.LayoutError, hl.RecipeDrift) as exc:

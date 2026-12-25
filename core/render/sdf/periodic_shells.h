@@ -63,6 +63,10 @@ struct PeriodicShells {
   }
 };
 
+/** Padding, in cells, that the wide layer enumeration and per-layer clearance
+ *  bounds add to a shell's reach. */
+inline constexpr float SHELL_REACH_MARGIN = 1e-4f;
+
 /** @brief Validated frame constants; shade with the same camera used to prepare. */
 struct PreparedPeriodicShells {
   PeriodicShells geometry;      ///< Shell lattice parameters.
@@ -114,11 +118,11 @@ prepare_periodic_shells(const Raycast::PreparedCamera &camera, float cell_size,
                                             footprint.at(camera.interval.far) *
                                             prepared.inverse_cell;
     // In four dimensions the largest unit direction component is at
-    // least 1/2. Allow for embedding tolerance and the wide layer margin.
+    // least 1/2. Allow for embedding tolerance and the tracers' reach margin.
     // Limit nominal reach to 16 cells per side (33 centers per axis).
     constexpr float MAX_SPREAD = 16.0f;
     constexpr float MAX_STEP = 2.01f;
-    prepared.valid = MAX_STEP * (widest + 1e-4f) <= MAX_SPREAD &&
+    prepared.valid = MAX_STEP * (widest + SHELL_REACH_MARGIN) <= MAX_SPREAD &&
                      prepared.radius_squared > 0.0f &&
                      Raycast::finite(prepared.radius_squared) &&
                      Raycast::finite(prepared.inverse_cell) &&
@@ -667,7 +671,7 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_3d(
   // approach can sit from its layer crossing.
   const float half_rate = .5f * prepared.footprint.angular_span;
   float reach =
-      prepared.geometry.shell_radius + 1e-4f +
+      prepared.geometry.shell_radius + SHELL_REACH_MARGIN +
       half_rate * (prepared.footprint.radial_start * inverse_cell + tau + .75f);
   const float reach_step = half_rate * step_value;
   const float radius = prepared.geometry.shell_radius * cell;
@@ -774,11 +778,11 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
   const float near = camera.interval.near;
   const float far = camera.interval.far;
   // Bound in cells on a contributing center's distance from the ray.
-  const float widest = WIDE ? prepared.geometry.shell_radius + 1e-4f +
-                                  .5f * prepared.footprint.angular_span *
-                                      (prepared.footprint.radial_start + far) *
-                                      inverse_cell
-                            : 0.0f;
+  const float widest =
+      WIDE ? prepared.geometry.shell_radius + SHELL_REACH_MARGIN +
+                 .5f * prepared.footprint.angular_span *
+                     (prepared.footprint.radial_start + far) * inverse_cell
+           : 0.0f;
   const float last =
       far * inverse_cell + (WIDE ? fmaxf(.5f, widest) : .5f) * step_value;
   const float origin_k =
@@ -800,7 +804,7 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_march(
   // approach can sit from its layer crossing; over |D_k| it bounds the
   // in-layer offset of a contributing center.
   const float half_rate = .5f * prepared.footprint.angular_span;
-  float reach = prepared.geometry.shell_radius + 1e-4f +
+  float reach = prepared.geometry.shell_radius + SHELL_REACH_MARGIN +
                 half_rate * (prepared.footprint.radial_start * inverse_cell +
                              tau + (WIDE ? widest * step_value : .9f));
   const float reach_step = half_rate * step_value;

@@ -493,18 +493,15 @@ inline HS_HOT_FLASH_MEMBER void PreparedFace::compute_full_bounds(
     const math::Vector &v2 = scratch.verts_3d[i + 1];
     math::Vector normal = math::cross(v1, v2);
     float len_sq = math::dot(normal, normal);
-    // planes[] is compacted: a degenerate edge pushes no plane, so planes[k]
-    // is not edge k.
-    if (len_sq > 1e-12f)
-      scratch.planes[planes_count++] = normal.normalized();
     min_y = __builtin_fminf(v1.y, min_y);
     max_y = __builtin_fmaxf(v1.y, max_y);
-    // Arc Extrema Logic: only when this edge pushed its own plane, else
-    // planes[planes_count - 1] is a prior edge's normal against these
-    // endpoints.
-    if (len_sq > 1e-12f)
-      refine_phi_from_arc_extremum(scratch.planes[planes_count - 1], v1, v2,
-                                   min_phi, max_phi);
+    // planes[] is compacted: a degenerate edge pushes no plane, so planes[k]
+    // is not edge k.
+    if (len_sq > 1e-12f) {
+      const math::Vector plane = normal.normalized();
+      scratch.planes[planes_count++] = plane;
+      refine_phi_from_arc_extremum(plane, v1, v2, min_phi, max_phi);
+    }
   }
   min_phi =
       __builtin_fminf(math::fast_acos(hs::clamp(max_y, -1.0f, 1.0f)), min_phi);

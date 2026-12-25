@@ -1496,6 +1496,21 @@ public:
     return WINDOW_SLOTS * sizeof(::Pixel) +
            H * (sizeof(int16_t) + sizeof(SweepRow)) + 3 * PAD;
   }
+
+  /**
+   * @brief Arena split for drawing split frames.
+   * @pre Style downsample is at most CACHE_DOWNSAMPLE.
+   * @return Scratch A holding a split frame on top of its default budget, and
+   *         the default scratch B.
+   */
+  static constexpr ArenaSplit split_arena() {
+    static_assert(transient_scratch_bytes() <= DEFAULT_SCRATCH_A_SIZE,
+                  "feedback composite exceeds the default scratch_a budget");
+    constexpr size_t ALIGN = alignof(std::max_align_t);
+    return {(split_scratch_bytes() + DEFAULT_SCRATCH_A_SIZE + ALIGN - 1) &
+                ~(ALIGN - 1),
+            DEFAULT_SCRATCH_B_SIZE};
+  }
 };
 
 } // namespace Pixel

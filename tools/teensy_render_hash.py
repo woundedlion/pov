@@ -173,7 +173,7 @@ def capture_device_render_hashes(
     restore_image_dir: Path,
     probe_build_dir: Path,
     requests: Sequence[tuple[int, str, Sequence[int]]],
-    per_effect_timeout_s: float = 300.0,
+    per_command_timeout_s: float = 300.0,
     stream: Any = None,
 ) -> dict[str, dict[str, Any]]:
     """Flash the render-hash probe on `port`, collect real Teensy SHA-256 digests,
@@ -218,7 +218,7 @@ def capture_device_render_hashes(
                 frame_obs: dict[str, dict[str, str]] = {}
                 t0 = time.perf_counter()
                 for command in _frame_commands(slot_idx, live_frames):
-                    frame_obs.update(_capture_frame_command(ser, command, slot_idx, effect_name, per_effect_timeout_s))
+                    frame_obs.update(_capture_frame_command(ser, command, slot_idx, effect_name, per_command_timeout_s))
                 missing = [f for f in live_frames if str(f) not in frame_obs]
                 if missing:
                     raise RuntimeError(f"Teensy render_hash probe returned no digests for {effect_name} frames {missing}")

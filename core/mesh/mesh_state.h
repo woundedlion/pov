@@ -65,18 +65,7 @@ struct MeshState {
    * @param other Source mesh; its borrowed views are cleared so it holds no
    * dangling borrows.
    */
-  MeshState(MeshState &&other) noexcept
-      : vertices(std::move(other.vertices)),
-        face_counts(std::move(other.face_counts)),
-        faces(std::move(other.faces)),
-        face_offsets(std::move(other.face_offsets)),
-        topology(std::move(other.topology)), topology_key(other.topology_key),
-        face_counts_view(other.face_counts_view), faces_view(other.faces_view),
-        face_offsets_view(other.face_offsets_view),
-        topology_view(other.topology_view) {
-    other.topology_key = 0;
-    other.set_owned();
-  }
+  MeshState(MeshState &&other) noexcept { *this = std::move(other); }
 
   /**
    * @brief Move-assigns, transferring owned buffers and views.
@@ -92,7 +81,6 @@ struct MeshState {
       face_offsets = std::move(other.face_offsets);
       topology = std::move(other.topology);
       topology_key = other.topology_key;
-      other.topology_key = 0;
       face_counts_view = other.face_counts_view;
       faces_view = other.faces_view;
       face_offsets_view = other.face_offsets_view;

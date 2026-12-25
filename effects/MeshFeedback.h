@@ -271,14 +271,6 @@ private:
   using Choreography::step_choreography;
   using Choreography::timeline;
 
-  /** @brief Params for the preset at @p index, with the effect-owned noise
-   *  bound into the style. */
-  Params preset_params(size_t index) {
-    Params p = PRESETS[index].params;
-    p.style.noise = &noise_params;
-    return p;
-  }
-
   /** @brief Adopts a snap or snapshot target, re-binding the noise pointer a
    *  foreign snapshot would otherwise carry stale. */
   void adopt_params(const Params &target) {
@@ -365,14 +357,9 @@ private:
            Filter::Pixel::Feedback<W, H>>
       filters;
 
-  /** @brief Scratch A: the held split frame under the default budget. */
-  static constexpr size_t SCRATCH_A_BYTES =
-      (Filter::Pixel::Feedback<W, H>::split_scratch_bytes() +
-       DEFAULT_SCRATCH_A_SIZE + alignof(std::max_align_t) - 1) &
-      ~(alignof(std::max_align_t) - 1);
   /** @brief The arena split init() configures. */
-  static constexpr ArenaSplit ARENA_SPLIT{SCRATCH_A_BYTES,
-                                          DEFAULT_SCRATCH_B_SIZE};
+  static constexpr ArenaSplit ARENA_SPLIT =
+      Filter::Pixel::Feedback<W, H>::split_arena();
 
   static constexpr size_t SCRATCH_A_PEAK_BYTES =
       Plot::Mesh::EDGE_MAX_POINTS * sizeof(Fragment) +
@@ -380,10 +367,6 @@ private:
   static_assert(
       SCRATCH_A_PEAK_BYTES <= DEFAULT_SCRATCH_A_SIZE,
       "MeshFeedback wireframe draw exceeds the default scratch_a budget");
-  static_assert(
-      Filter::Pixel::Feedback<W, H>::transient_scratch_bytes() <=
-          DEFAULT_SCRATCH_A_SIZE,
-      "MeshFeedback feedback composite exceeds the default scratch_a budget");
   static_assert(
       sizeof(TriangularBitset<Plot::Mesh::DEDUP_CAPACITY>) <=
           DEFAULT_SCRATCH_B_SIZE,
@@ -416,19 +399,7 @@ public:
         MeshFeedback,
         Control::HookBinding<Control::ChoreographyHook::PARAMETER_FIELDS,
                              &MeshFeedback::parameter_fields>,
-        Control::HookBinding<Control::ChoreographyHook::PRESET_PARAMS,
-                             &MeshFeedback::preset_params>,
         Control::HookBinding<Control::ChoreographyHook::ADOPT_PARAMS,
                              &MeshFeedback::adopt_params>>{};
   }
 };
-
-static_assert(
-    [] {
-      using Effect = MeshFeedback<96, 20>;
-      for (const auto &row : Effect::PRESETS)
-        if (!Control::valid_fields(row.params, Effect::parameter_fields()))
-          return false;
-      return true;
-    }(),
-    "MeshFeedback preset is outside a registered slider range");

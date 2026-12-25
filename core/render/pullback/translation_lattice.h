@@ -48,8 +48,7 @@ constexpr bool same_effective_lattice(TranslationLattice from,
     from = square_lattice(from_period);
   if (!to.present())
     to = square_lattice(to_period);
-  return from.a.re == to.a.re && from.a.im == to.a.im && from.b.re == to.b.re &&
-         from.b.im == to.b.im;
+  return from.a == to.a && from.b == to.b;
 }
 
 /** @brief Hexagonal lattice with one basis vector on the x axis.

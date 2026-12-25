@@ -236,7 +236,7 @@ private:
     }
     b = math::vector_to_pixel<W, H>(end);
     a = math::vector_to_pixel<W, H>(origin);
-    a.x = b.x + math::centered_remainder(a.x - b.x, float(W));
+    a.x = math::nearest_copy(a.x, b.x, float(W));
     return true;
   }
 
@@ -628,14 +628,14 @@ private:
         }
         if (!have_from) {
           from = project_knot(k - 1);
-          from.x = a.x + math::centered_remainder(from.x - a.x, float(W));
+          from.x = math::nearest_copy(from.x, a.x, float(W));
           have_from = true;
         }
         Spacetime::count_geometry<
             &Spacetime::GeometryCounters::point_piece_evaluations>();
         math::PixelCoords to =
             curve + 1 == curves && k == pieces ? b : project_knot(k);
-        to.x = from.x + math::centered_remainder(to.x - from.x, float(W));
+        to.x = math::nearest_copy(to.x, from.x, float(W));
         const float dx = (to.x - from.x) / (t1 - t0),
                     dy = (to.y - from.y) / (t1 - t0);
         Spacetime::count_geometry<

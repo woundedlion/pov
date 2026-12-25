@@ -266,14 +266,24 @@ constexpr float face_azimuth_pad(int w) {
 }
 
 /**
+ * @brief Converts an angular reach to azimuth at one latitude.
+ * @param reach Angular reach (radians).
+ * @param sin_phi Sine of the row's colatitude.
+ * @return Azimuth half-width, or exactly `math::PI_F` when the reach spans the
+ *         whole row.
+ */
+HS_HOT_INLINE inline float azimuth_half_width(float reach, float sin_phi) {
+  return sin_phi <= reach ? math::PI_F : asinf(reach / sin_phi);
+}
+
+/**
  * @brief Converts the face AA reach to azimuth at one latitude.
  * @param w Canvas width in columns.
  * @param sin_phi Sine of the row's colatitude.
  * @return Azimuth half-width, or pi when the reach spans the whole row.
  */
 inline float face_azimuth_pad(int w, float sin_phi) {
-  const float pad = face_azimuth_pad(w);
-  return sin_phi <= pad ? math::PI_F : asinf(pad / sin_phi);
+  return azimuth_half_width(face_azimuth_pad(w), sin_phi);
 }
 
 // get_horizontal_intervals: true emits the row spans; false requests a full-row
@@ -1061,7 +1071,7 @@ struct CapBounds {
 inline CapBounds cap_bounds(const math::Vector &axis, float radius,
                             bool invert) {
   AxisProjection ap = project_axis(axis);
-  float center_phi = acosf(std::max(-1.0f, std::min(1.0f, ap.ny)));
+  float center_phi = acosf(hs::clamp(ap.ny, -1.0f, 1.0f));
   float margin = radius + BOUNDS_MARGIN_WIDE;
   return {ap.ny,
           ap.r_val,
@@ -1144,8 +1154,7 @@ HS_HOT_FLASH_MEMBER inline CapBounds moved_cap(const CapBounds &cap,
   out.ny = axis.y;
   out.r_val = sqrtf(axis.x * axis.x + axis.z * axis.z);
   out.alpha_angle = moved_azimuth(cap.alpha_angle, from, axis);
-  const float center_phi =
-      math::fast_acos(std::max(-1.0f, std::min(1.0f, axis.y)));
+  const float center_phi = math::fast_acos(hs::clamp(axis.y, -1.0f, 1.0f));
   const float margin = cap.radius + BOUNDS_MARGIN_WIDE + arc;
   out.phi_min = std::max(0.0f, center_phi - margin);
   out.phi_max = std::min(math::PI_F, center_phi + margin);

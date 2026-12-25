@@ -21,7 +21,6 @@
 #include "core/math/scalar_noise.h"
 #include "core/math/spherical.h"
 #include "core/memory.h"
-#include "core/mesh/mesh.h"
 #include "core/pattern/field.h"
 #include "core/pattern/ribbon.h"
 #include "core/pattern/knotwork_weave.h"
@@ -471,14 +470,14 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
       const uint32_t token =
           static_cast<uint32_t>(sides) | (static_cast<uint32_t>(skip) << 5) |
           (static_cast<uint32_t>(sym_band) << 10) | (polar_tag << 14);
-      step_acc += MeshOps::fmix32(token);
+      step_acc += math::fmix32(token);
       ++length;
 
       cur = ribbon_successor(table, f, shape, s, b);
     } while (cur != start);
 
     base_hash[num_loops] =
-        MeshOps::fmix32((length << 1) ^ (step_acc * 0x9E3779B1u));
+        math::fmix32((length << 1) ^ (step_acc * 0x9E3779B1u));
     ++num_loops;
   }
   const uint16_t ribbon_loops = num_loops;
@@ -494,7 +493,7 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
       const uint32_t token = 1u | (static_cast<uint32_t>(shape.sides) << 1) |
                              (static_cast<uint32_t>(shape.base_skip) << 6) |
                              (polar_tag << 12);
-      base_hash[num_loops] = MeshOps::fmix32(token ^ 0xA5A50001u);
+      base_hash[num_loops] = math::fmix32(token ^ 0xA5A50001u);
       ++num_loops;
     }
   }
@@ -510,29 +509,29 @@ inline HS_FLASH_MEMBER StrandLoopIds number_strand_loops(
         const uint16_t loop = loop_of[(static_cast<size_t>(base) + s) *
                                           static_cast<size_t>(bands) +
                                       static_cast<size_t>(b)];
-        face_acc += MeshOps::fmix32(base_hash[loop]);
+        face_acc += math::fmix32(base_hash[loop]);
       }
     }
     if (has_center(f))
-      face_acc += MeshOps::fmix32(base_hash[ring_loop[f]]);
+      face_acc += math::fmix32(base_hash[ring_loop[f]]);
 
     for (uint8_t s = 0; s < sides; ++s) {
       for (int b = 0; b < bands; ++b) {
         const uint16_t loop = loop_of[(static_cast<size_t>(base) + s) *
                                           static_cast<size_t>(bands) +
                                       static_cast<size_t>(b)];
-        neighbor_acc[loop] += face_acc - MeshOps::fmix32(base_hash[loop]);
+        neighbor_acc[loop] += face_acc - math::fmix32(base_hash[loop]);
       }
     }
     if (has_center(f)) {
       const uint16_t loop = ring_loop[f];
-      neighbor_acc[loop] += face_acc - MeshOps::fmix32(base_hash[loop]);
+      neighbor_acc[loop] += face_acc - math::fmix32(base_hash[loop]);
     }
   }
 
   for (uint16_t loop = 0; loop < num_loops; ++loop) {
     final_hash[loop] =
-        MeshOps::fmix32(base_hash[loop] ^ (neighbor_acc[loop] * 0x85EBCA6Bu));
+        math::fmix32(base_hash[loop] ^ (neighbor_acc[loop] * 0x85EBCA6Bu));
   }
 
   uint16_t *order = scratch_arena_a.allocate_n<uint16_t>(num_loops);
@@ -591,6 +590,29 @@ inline constexpr size_t MAX_CELL_REFS = 1600; ///< Workbench grid capacity.
 inline constexpr float LEG_BLEND = 0.5f;
 /// Largest change of a crossing's order that a grid cell leaves unblended.
 inline constexpr float LEG_STEP = 0.03f;
+
+/** @brief Excess distance at which another leg stops contributing.
+ * @details The blend ends before the search radius drops the farther leg.
+ * @param distance Distance of the nearest leg.
+ * @param limit Maximum distance of any leg.
+ * @return Blend width. */
+HS_HOT_INLINE inline float leg_span(float distance, float limit) {
+  return fminf(LEG_BLEND * limit, limit - distance);
+}
+
+/** @brief Blends the height of a farther leg into the nearest one.
+ * @param near_z Height of the nearest leg.
+ * @param far_z Height of the farther leg.
+ * @param span Blend width; must be positive.
+ * @param overlap Blend width left past the excess distance, in (0, span].
+ * @return Blended height. */
+HS_HOT_INLINE inline float blend_legs(float near_z, float far_z, float span,
+                                      float overlap) {
+  const float near_weight = span * span;
+  const float far_weight = overlap * overlap;
+  return (near_weight * near_z + far_weight * far_z) /
+         (near_weight + far_weight);
+}
 
 /** @brief A sector arc and its strand metadata. */
 struct SectorSegHot {
@@ -719,18 +741,16 @@ blended_strands(const FaceWeave &weave, const SectorSegHot *segments,
       for (; stop < grid_legs && legs[stop].strand == legs[i].strand; ++stop)
         if (legs[stop].dist < legs[near].dist)
           near = stop;
-      const float span =
-          (pending >> legs[i].strand) & 1u
-              ? fminf(LEG_BLEND * limit, limit - legs[near].dist) + slack
-              : 0.0f;
+      const float span = (pending >> legs[i].strand) & 1u
+                             ? leg_span(legs[near].dist, limit) + slack
+                             : 0.0f;
       for (int j = i; j < stop && span > 0.0f; ++j) {
         const float excess = legs[j].dist - legs[near].dist - slack;
         if (j == near || excess >= span)
           continue;
-        const float fade = 1.0f - fmaxf(0.0f, excess) / span;
-        const float weight = fade * fade;
         const float z = legs[near].z;
-        const float mixed = (z + weight * legs[j].z) / (1.0f + weight);
+        const float mixed =
+            blend_legs(z, legs[j].z, span, span - fmaxf(0.0f, excess));
         const bool lit = legs[near].dist < outer + slack;
         for (int k = 0; k < count; ++k)
           if ((k < i || k >= stop) && legs[k].dist < limit + slack &&
@@ -777,7 +797,7 @@ refine_sector_grid(PrecomputedGrid &grid, size_t segments, float h,
   const float radius = 0.5f * sqrtf(dx * dx + dy * dy) / h + 1e-5f;
   const float limit = sinf(shadow_angle);
   const bool faired = weave.shape.faired_interior();
-  const float leg_span = faired ? limit : LEG_BLEND * limit;
+  const float leg_reach = faired ? limit : LEG_BLEND * limit;
   const auto v0 = polygon.vertices[0], v1 = polygon.vertices[1];
   const FacePoint2D edge{v0.x + v1.x, v0.y + v1.y};
   const float edge_offset = edge.x * v0.x + edge.y * v0.y + 1.0e-3f;
@@ -831,7 +851,7 @@ refine_sector_grid(PrecomputedGrid &grid, size_t segments, float h,
             strand_upper = fminf(strand_upper, bound(j, low));
           strand_bound[strand] = strand_upper;
         }
-        float upper = fminf(limit, strand_upper + leg_span);
+        float upper = fminf(limit, strand_upper + leg_reach);
         do {
           upper = fminf(upper, bound(i, lower[grid.coarse.refs[i]]));
           ++i;
@@ -2211,15 +2231,6 @@ struct SphereKnotwork {
     return slot;
   }
 
-  /** @brief Excess distance at which another leg stops contributing.
-   * @details The blend ends before the search radius drops the farther leg.
-   * @param distance Distance of the nearest leg.
-   * @param limit Maximum distance of any leg.
-   * @return Blend width. */
-  HS_HOT_INLINE static float leg_span(float distance, float limit) {
-    return fminf(knotwork_detail::LEG_BLEND * limit, limit - distance);
-  }
-
   /** @brief Folds another leg into its strand's nearest hit.
    * @details Heights blend as the legs approach the same distance, so the
    * weave order is continuous where the nearest leg changes.
@@ -2236,14 +2247,10 @@ struct SphereKnotwork {
       far_z = hit.z;
       hit = leg;
     }
-    const float span = leg_span(hit.dist, limit);
+    const float span = knotwork_detail::leg_span(hit.dist, limit);
     const float overlap = span - excess;
-    if (overlap > 0.0f) {
-      const float near_weight = span * span;
-      const float far_weight = overlap * overlap;
-      hit.z = (near_weight * hit.z + far_weight * far_z) /
-              (near_weight + far_weight);
-    }
+    if (overlap > 0.0f)
+      hit.z = knotwork_detail::blend_legs(hit.z, far_z, span, overlap);
     return nearer;
   }
 

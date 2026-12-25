@@ -7,7 +7,6 @@
 /** @file radial_surface_math.h
  * @brief Chart arithmetic and accurate bounded angle evaluation. */
 
-#include "core/math/periodic.h"
 #include <cmath>
 #include "core/math/3dmath.h"
 
@@ -37,14 +36,6 @@ HS_HOT_INLINE inline Point radial_multiply(Point a, Point b) {
 HS_HOT_INLINE inline int radial_floor_int(float value) {
   const int truncated = int(value);
   return truncated - (float(truncated) > value);
-}
-
-/** @brief Wraps a chart index by a positive count.
- * @param value Unwrapped index.
- * @param count Positive index count.
- * @return Index in [0, count). */
-HS_HOT_INLINE inline int radial_wrap_index(int value, int count) {
-  return math::wrap_positive(value, count);
 }
 
 /** @brief Evaluates atan2 with an octant-reduced degree-9 polynomial.

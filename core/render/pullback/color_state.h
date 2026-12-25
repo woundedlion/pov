@@ -115,16 +115,23 @@ palette_base_opacity(const FieldSample &sample,
   return sample.coverage *
          hs::lerp(state.opacity_low, state.opacity_high, sample.value);
 }
+/** @brief Maps a raw field value onto palette coordinate and gap alpha.
+ * @param value Raw field value.
+ * @param state Palette mapping controls.
+ * @return Prepared palette coordinate and gap alpha multiplier. */
+HS_HOT_INLINE inline PaletteMappingSample
+palette_mapping(float value, const GeneratedPaletteState &state) {
+  return palette_mapping_sample(
+      value, state.mapping, state.mapping_frequency, state.mapping_offset,
+      state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
+}
 /** @brief Maps a sampled field value onto palette coordinate and gap alpha.
  * @param sample Sampled field.
  * @param state Palette mapping controls.
  * @return Prepared palette coordinate and gap alpha multiplier. */
 HS_HOT_INLINE inline PaletteMappingSample
 palette_mapping(const FieldSample &sample, const GeneratedPaletteState &state) {
-  return palette_mapping_sample(sample.value, state.mapping,
-                                state.mapping_frequency, state.mapping_offset,
-                                state.mapping_gap, state.mapping_gap_mode,
-                                state.mapping_gap_profile);
+  return palette_mapping(sample.value, state);
 }
 /** @brief Resolves palette opacity at the sampled field value.
  * @param sample Sampled field and coverage.
@@ -237,9 +244,7 @@ identity_palette_controls(const GeneratedPaletteState &state) {
  * @return Palette coordinate and opacity from the gap window. */
 HS_HOT_FLASH_MEMBER inline PaletteMappingSample
 map_layer(float value, const GeneratedPaletteState &state) {
-  return palette_mapping_sample(
-      value, state.mapping, state.mapping_frequency, state.mapping_offset,
-      state.mapping_gap, state.mapping_gap_mode, state.mapping_gap_profile);
+  return palette_mapping(value, state);
 }
 
 /** @brief Final layered color before any downstream modulation. */

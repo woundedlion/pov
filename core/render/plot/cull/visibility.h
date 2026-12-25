@@ -53,9 +53,7 @@ HS_HOT_INLINE inline KnotArc cap_ring_arc(float cos_t, float sin_t, float axial,
       count = static_cast<int>(ceilf(center + half)) + 1 - first + 1;
       if (count > n)
         count = n;
-      first = first % n;
-      if (first < 0)
-        first += n;
+      first = math::wrap_positive(first, n);
     }
   }
   return {first, count, false};

@@ -73,8 +73,6 @@ using EnvelopeMode = Color::BrightnessEnvelope;
 
 /// Wire ids of `PaletteMode`, by enumerator value.
 inline constexpr auto &PALETTE_MODE_IDS = Color::PALETTE_MODE_IDS;
-static_assert(std::size(PALETTE_MODE_IDS) == FrameContext{}.palettes.size(),
-              "frame palette storage must cover every palette mode");
 /// Wire ids of `Color::PaletteMapping`, by enumerator value.
 inline constexpr const char *PALETTE_MAPPING_IDS[] = {"cup", "bell", "linear",
                                                       "reverse"};

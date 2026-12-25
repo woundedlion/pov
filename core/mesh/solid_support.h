@@ -59,12 +59,10 @@ HS_COLD static PolyMesh finalize_solid(const PolyMesh &temp, Arena &geom) {
  */
 template <typename StaticMeshT> PolyMesh to_polymesh(Arena &target) {
   PolyMesh mesh;
-  mesh.vertices.bind(target, StaticMeshT::vertices.size());
-  mesh.vertices.append_bulk(StaticMeshT::vertices.data(),
-                            StaticMeshT::vertices.size());
-  mesh.face_counts.bind(target, StaticMeshT::face_counts.size());
-  mesh.face_counts.append_bulk(StaticMeshT::face_counts.data(),
-                               StaticMeshT::face_counts.size());
+  MeshOps::copy_vector(mesh.vertices, StaticMeshT::vertices.data(),
+                       StaticMeshT::vertices.size(), target);
+  MeshOps::copy_vector(mesh.face_counts, StaticMeshT::face_counts.data(),
+                       StaticMeshT::face_counts.size(), target);
   mesh.faces.bind(target, StaticMeshT::faces.size());
   for (const auto &f : StaticMeshT::faces)
     mesh.faces.push_back(MeshOps::narrow_index(static_cast<size_t>(f)));

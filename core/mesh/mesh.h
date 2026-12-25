@@ -12,6 +12,7 @@
 
 #include "core/math/3dmath.h"
 #include "core/math/geometry.h"
+#include "core/math/scalar_noise.h"
 #include "core/mesh/mesh_state.h"
 #include "core/memory.h"
 
@@ -822,21 +823,6 @@ inline void clone(const MeshT &src, MeshT &dst, Arena &arena) {
 }
 
 /**
- * @brief MurmurHash3 32-bit finalizer: avalanches the bits of an accumulated
- * hash so small input differences spread across the whole word.
- * @param h Accumulated 32-bit hash value to finalize.
- * @return The avalanched 32-bit hash.
- */
-inline uint32_t fmix32(uint32_t h) {
-  h ^= h >> 16;
-  h *= 0x85ebca6b;
-  h ^= h >> 13;
-  h *= 0xc2b2ae35;
-  h ^= h >> 16;
-  return h;
-}
-
-/**
  * @brief Mixes a value into a running hash seed.
  * @param seed Running hash seed, updated in place.
  * @param v Value to fold into the seed.
@@ -859,7 +845,7 @@ static inline uint32_t face_topology_base_hash(int count,
   if (count >= 3)
     for (int k = 0; k < count; ++k)
       hash_combine(hash, static_cast<uint32_t>(sorted_angles[k]));
-  return fmix32(hash);
+  return math::fmix32(hash);
 }
 
 /**
@@ -880,7 +866,7 @@ static inline uint32_t connectivity_key(const uint8_t *face_counts, size_t F,
     hash_combine(hash, face_counts[i]);
   for (size_t i = 0; i < I; ++i)
     hash_combine(hash, faces[i]);
-  hash = fmix32(hash);
+  hash = math::fmix32(hash);
   return hash == 0 ? 1u : hash;
 }
 
@@ -891,7 +877,7 @@ static inline uint32_t connectivity_key(const uint8_t *face_counts, size_t F,
  */
 static inline uint32_t neighbor_topology_contribution(uint32_t face_hash) {
   hash_combine(face_hash, 0);
-  return fmix32(face_hash);
+  return math::fmix32(face_hash);
 }
 
 /**
@@ -903,7 +889,7 @@ static inline uint32_t neighbor_topology_contribution(uint32_t face_hash) {
 static inline uint32_t fold_face_topology_hash(uint32_t face_hash,
                                                uint32_t neighbor_acc) {
   hash_combine(face_hash, neighbor_acc);
-  return fmix32(face_hash);
+  return math::fmix32(face_hash);
 }
 
 /**

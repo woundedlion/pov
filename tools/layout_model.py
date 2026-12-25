@@ -12,7 +12,7 @@ import math
 import struct
 from typing import TYPE_CHECKING, Any
 
-from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAY_BYTES, CACHE_WAYS
+from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
 from layout_records import SHIPPING_ORDERED_SOURCES, refill_cost_bounds
 from teensy_memory import MEMORY_MAP, region_for_address
 
@@ -36,65 +36,6 @@ _ITCM_WINDOW_BYTES = next(hi - lo for name, lo, hi in MEMORY_MAP if name == "ITC
 _MAX_INTRA_RUN_LINES = 1 << 16
 
 Placement = dict[str, tuple[int, int]]
-
-__all__ = [
-    "ALIAS_BYTES",
-    "alias_switches",
-    "AssumptionHoldReport",
-    "CACHE_LINE_BYTES",
-    "CACHE_SETS",
-    "CACHE_WAYS",
-    "CACHE_WAY_BYTES",
-    "CacheReplayComparison",
-    "CandidateLayout",
-    "DataAccessSummary",
-    "EVIDENCE_LEVELS",
-    "ExploratoryCandidate",
-    "FALSIFICATION_STRATEGIES",
-    "FULL_CACHE_LINES",
-    "FalsificationCase",
-    "FalsificationLayout",
-    "FalsificationReport",
-    "FrameRefillDelta",
-    "INITIAL_CACHE_STATES",
-    "OBJECTIVES",
-    "OrderedScore",
-    "PER_SET_POLICIES",
-    "Placement",
-    "QUALIFICATION_LIMIT_US",
-    "RankedCandidate",
-    "RankingReport",
-    "StrategyFalsificationSummary",
-    "TwoWayReplayState",
-    "WorkloadEvaluation",
-    "WorkloadFloor",
-    "WorkloadHeadroomPrediction",
-    "check_assumption_predictions",
-    "classify_trace_evidence",
-    "combine_floors",
-    "compute_headroom_value",
-    "compute_workload_floor",
-    "control_allowance_us",
-    "default_allowance_us",
-    "evaluate_falsification",
-    "flash_bases",
-    "full_replay_two_way",
-    "ideal_incoming_lines",
-    "identify_replacement_policy_abac",
-    "incremental_replay_two_way",
-    "instruction_flash_lines",
-    "line_of",
-    "objective_statistics",
-    "peak_indices",
-    "placement_from_manifest",
-    "predict_workload_headroom",
-    "rank_candidates",
-    "residual_weight",
-    "resolve_run_lines",
-    "score_ordered_workload",
-    "set_of_line",
-    "trace_floor",
-]
 
 
 @dataclass(frozen=True)
@@ -708,25 +649,18 @@ def _bucket_events_from_runs(
             raise ValueError(f"run touches {line_count} lines, exceeding step key capacity")
         total_accesses += line_count * repeat
 
-        if target_sets is not None:
-            filtered = [
-                (sub_idx, line, line % CACHE_SETS)
-                for sub_idx, line in enumerate(run_lines)
-                if (line % CACHE_SETS) in target_sets
-            ]
-            if not filtered:
-                base_rep += repeat
-                continue
-            for r in range(repeat):
-                rep_prefix = (base_rep + r) << 16
-                for sub_idx, line, cache_set in filtered:
-                    buckets[cache_set].append((rep_prefix + sub_idx, line))
-        else:
-            indexed = [(sub_idx, line, line % CACHE_SETS) for sub_idx, line in enumerate(run_lines)]
-            for r in range(repeat):
-                rep_prefix = (base_rep + r) << 16
-                for sub_idx, line, cache_set in indexed:
-                    buckets[cache_set].append((rep_prefix + sub_idx, line))
+        indexed = [
+            (sub_idx, line, line % CACHE_SETS)
+            for sub_idx, line in enumerate(run_lines)
+            if target_sets is None or line % CACHE_SETS in target_sets
+        ]
+        if not indexed:
+            base_rep += repeat
+            continue
+        for r in range(repeat):
+            rep_prefix = (base_rep + r) << 16
+            for sub_idx, line, cache_set in indexed:
+                buckets[cache_set].append((rep_prefix + sub_idx, line))
         base_rep += repeat
 
     return total_accesses, buckets
@@ -855,21 +789,11 @@ def incremental_replay_two_way(
     dirty_sets = frozenset(dirty_sets_mut)
 
     if not dirty_sets:
-        return TwoWayReplayState(
-            policy=previous_state.policy,
-            initial_state=previous_state.initial_state,
-            accesses=previous_state.accesses,
-            first_touches=previous_state.first_touches,
-            refills=previous_state.refills,
-            sequential_refills=previous_state.sequential_refills,
-            nonsequential_refills=previous_state.nonsequential_refills,
-            first_touches_by_set=previous_state.first_touches_by_set,
-            refills_by_set=previous_state.refills_by_set,
-            refill_events_by_set=previous_state.refill_events_by_set,
+        return replace(
+            previous_state,
             replayed_sets=frozenset(),
             reused_set_count=CACHE_SETS,
             placement=dict(new_placement),
-            warmup_lines=previous_state.warmup_lines,
         )
 
     total_accesses, dirty_buckets = _bucket_events_from_runs(
@@ -1587,6 +1511,149 @@ def residual_weight(incumbent_peak_us: float) -> float:
     return 1.0 / max(1.0, QUALIFICATION_LIMIT_US - incumbent_peak_us)
 
 
+def _coverage_gaps(
+    candidate: CandidateLayout,
+    benchmark_workloads: Sequence[str],
+    ref_classes: Mapping[str, str],
+    quarantined: set[str],
+) -> list[str]:
+    """Return the reasons a candidate's evidence cannot be compared with the reference."""
+    reasons: list[str] = []
+    extra = sorted(set(candidate.workload_evaluations) - set(benchmark_workloads))
+    for workload in extra:
+        reasons.append(f"{workload}: unmatched workload absent from reference")
+
+    for workload in benchmark_workloads:
+        ref_class = ref_classes[workload]
+        cand_ev = candidate.workload_evaluations.get(workload)
+        if cand_ev is None or cand_ev.evidence_level == "missing":
+            if ref_class != "missing":
+                reasons.append(
+                    f"{workload}: missing workload coverage (reference={ref_class})"
+                )
+            continue
+
+        is_cand_falsified = workload in quarantined or cand_ev.prediction_falsified
+        cand_class = classify_trace_evidence(
+            cand_ev.evidence_level,
+            trace_source=cand_ev.trace_source,
+            validated=cand_ev.validated,
+            prediction_falsified=is_cand_falsified,
+        )
+        if ref_class == "ordered":
+            if cand_class != "ordered":
+                reasons.append(
+                    f"{workload}: degraded ordered coverage ({cand_class})"
+                )
+                continue
+            if cand_ev.predicted_peak_u_us is None:
+                reasons.append(f"{workload}: missing predicted_peak_u_us")
+                continue
+        else:
+            if _unknown_tier_rank(cand_class) < _unknown_tier_rank(ref_class):
+                reasons.append(
+                    f"{workload}: degraded tier {cand_class} < {ref_class}"
+                )
+    return reasons
+
+
+def _rank_candidate(
+    cand: CandidateLayout,
+    *,
+    modeled_workloads: Sequence[str],
+    ref_peaks: Mapping[str, float],
+    weights: Mapping[str, float],
+    required: set[str],
+    req_direct: tuple[str, ...],
+    objective: str,
+    minimum_margin_us: float | None,
+) -> tuple[tuple[Any, ...], RankedCandidate]:
+    """Score one comparable candidate and return its `(tier, costs)` sort key and row."""
+    u_by_w: dict[str, float] = {}
+    headroom_by_w: dict[str, float] = {}
+    cand_provisional: list[str] = []
+    cand_untraced: list[str] = []
+    violations: list[str] = []
+    margins = []
+    residuals = []
+    incomplete = False
+
+    for workload in modeled_workloads:
+        ev = cand.workload_evaluations[workload]
+        assert ev.predicted_peak_u_us is not None
+        u_val = float(ev.predicted_peak_u_us)
+        u_by_w[workload] = u_val
+        headroom_by_w[workload] = QUALIFICATION_LIMIT_US - u_val
+        margins.append((headroom_by_w[workload], workload, "primary"))
+        margins.extend(
+            (QUALIFICATION_LIMIT_US - peak, workload, name)
+            for name, peak in ev.assumption_peaks_us.items()
+        )
+        missing = required.difference(ev.assumption_peaks_us)
+        if missing:
+            incomplete = True
+            violations.append(f"{workload}: missing assumptions {sorted(missing)}")
+        gaps = ev.window_refill_gaps
+        if gaps:
+            residuals.append(weights[workload] * (sum(gaps) / len(gaps)))
+        if ev.provisional:
+            cand_provisional.append(workload)
+        if ev.untraced_frames_unverified:
+            cand_untraced.append(workload)
+        violations.extend(_check_control_allowances(workload, ev, ref_peaks[workload], objective))
+
+    headroom_vals = list(headroom_by_w.values())
+    min_headroom = min(headroom_vals)
+    bottom3_mean = _bottom_three_mean(headroom_vals)
+    h_val = compute_headroom_value(headroom_vals)
+    max_u = max(u_by_w.values())
+    is_held = bool(req_direct) and cand.candidate_id != "reference"
+    worst, limiting, assumption = min(margins)
+    meets_margin = minimum_margin_us is None or (
+        not incomplete and worst >= minimum_margin_us
+    )
+    if not meets_margin:
+        violations.append(f"{limiting}: required minimum margin {minimum_margin_us} us not met")
+    residual = math.fsum(residuals) if len(residuals) == len(modeled_workloads) else None
+    is_admissible = not violations
+
+    entry = RankedCandidate(
+        candidate_id=cand.candidate_id,
+        admissible=is_admissible,
+        held_for_direct_measurement=is_held,
+        min_headroom_us=min_headroom,
+        bottom_three_mean_headroom_us=bottom3_mean,
+        max_u_us=max_u,
+        workload_u_us=u_by_w,
+        workload_headrooms_us=headroom_by_w,
+        provisional_workloads=tuple(cand_provisional),
+        unverified_untraced_workloads=tuple(cand_untraced),
+        required_direct_measurements=req_direct,
+        inadmissible_reasons=tuple(violations),
+        moved_bytes=cand.moved_bytes,
+        padding_bytes=cand.padding_bytes,
+        locality_cost=cand.locality_cost,
+        canonical_recipe_key=cand.canonical_recipe_key,
+        headroom_value=h_val,
+        weighted_residual=residual,
+        worst_margin_us=None if incomplete else worst,
+        limiting_workload=None if incomplete else limiting,
+        limiting_assumption=None if incomplete else assumption,
+        meets_margin=meets_margin,
+    )
+    first, second = entry.objective_pair(objective)
+    tier = (not is_admissible, is_held, -first, -second)
+    costs = (
+        cand.moved_bytes,
+        cand.padding_bytes,
+        cand.locality_cost,
+        cand.canonical_recipe_key,
+        cand.candidate_id != "reference",
+        cand.candidate_id,
+    )
+    return (tier, costs), entry
+
+
 def rank_candidates(
     candidates: Sequence[CandidateLayout],
     *,
@@ -1663,43 +1730,7 @@ def rank_candidates(
             comparable.append(candidate)
             continue
 
-        reasons: list[str] = []
-        extra = sorted(set(candidate.workload_evaluations) - set(benchmark_workloads))
-        for workload in extra:
-            reasons.append(f"{workload}: unmatched workload absent from reference")
-
-        for workload in benchmark_workloads:
-            ref_class = ref_classes[workload]
-            cand_ev = candidate.workload_evaluations.get(workload)
-            if cand_ev is None or cand_ev.evidence_level == "missing":
-                if ref_class != "missing":
-                    reasons.append(
-                        f"{workload}: missing workload coverage (reference={ref_class})"
-                    )
-                continue
-
-            is_cand_falsified = workload in quarantine_set or cand_ev.prediction_falsified
-            cand_class = classify_trace_evidence(
-                cand_ev.evidence_level,
-                trace_source=cand_ev.trace_source,
-                validated=cand_ev.validated,
-                prediction_falsified=is_cand_falsified,
-            )
-            if ref_class == "ordered":
-                if cand_class != "ordered":
-                    reasons.append(
-                        f"{workload}: degraded ordered coverage ({cand_class})"
-                    )
-                    continue
-                if cand_ev.predicted_peak_u_us is None:
-                    reasons.append(f"{workload}: missing predicted_peak_u_us")
-                    continue
-            else:
-                if _unknown_tier_rank(cand_class) < _unknown_tier_rank(ref_class):
-                    reasons.append(
-                        f"{workload}: degraded tier {cand_class} < {ref_class}"
-                    )
-
+        reasons = _coverage_gaps(candidate, benchmark_workloads, ref_classes, quarantine_set)
         if reasons:
             exploratory_details.append(
                 ExploratoryCandidate(
@@ -1762,91 +1793,13 @@ def rank_candidates(
         weights[workload] = residual_weight(peak)
 
     for cand in comparable:
-        u_by_w: dict[str, float] = {}
-        headroom_by_w: dict[str, float] = {}
-        cand_provisional: list[str] = []
-        cand_untraced: list[str] = []
-        violations: list[str] = []
-        margins = []
-        residuals = []
-        incomplete = False
-
-        for workload in modeled_workloads:
-            ev = cand.workload_evaluations[workload]
-            assert ev.predicted_peak_u_us is not None
-            u_val = float(ev.predicted_peak_u_us)
-            u_by_w[workload] = u_val
-            headroom_by_w[workload] = QUALIFICATION_LIMIT_US - u_val
-            margins.append((headroom_by_w[workload], workload, "primary"))
-            margins.extend(
-                (QUALIFICATION_LIMIT_US - peak, workload, name)
-                for name, peak in ev.assumption_peaks_us.items()
-            )
-            missing = required.difference(ev.assumption_peaks_us)
-            if missing:
-                incomplete = True
-                violations.append(f"{workload}: missing assumptions {sorted(missing)}")
-            gaps = ev.window_refill_gaps
-            if gaps:
-                residuals.append(weights[workload] * (sum(gaps) / len(gaps)))
-            if ev.provisional:
-                cand_provisional.append(workload)
-                all_provisional.add(workload)
-            if ev.untraced_frames_unverified:
-                cand_untraced.append(workload)
-            violations.extend(_check_control_allowances(workload, ev, ref_peaks[workload], objective))
-
-        headroom_vals = list(headroom_by_w.values())
-        min_headroom = min(headroom_vals)
-        bottom3_mean = _bottom_three_mean(headroom_vals)
-        h_val = compute_headroom_value(headroom_vals)
-        max_u = max(u_by_w.values())
-        req_direct = required_by_cand[cand.candidate_id]
-        is_held = bool(req_direct) and cand.candidate_id != "reference"
-        worst, limiting, assumption = min(margins)
-        meets_margin = minimum_margin_us is None or (
-            not incomplete and worst >= minimum_margin_us
+        key, entry = _rank_candidate(
+            cand, modeled_workloads=modeled_workloads, ref_peaks=ref_peaks, weights=weights,
+            required=required, req_direct=required_by_cand[cand.candidate_id],
+            objective=objective, minimum_margin_us=minimum_margin_us,
         )
-        if not meets_margin:
-            violations.append(f"{limiting}: required minimum margin {minimum_margin_us} us not met")
-        residual = math.fsum(residuals) if len(residuals) == len(modeled_workloads) else None
-        is_admissible = not violations
-
-        entry = RankedCandidate(
-            candidate_id=cand.candidate_id,
-            admissible=is_admissible,
-            held_for_direct_measurement=is_held,
-            min_headroom_us=min_headroom,
-            bottom_three_mean_headroom_us=bottom3_mean,
-            max_u_us=max_u,
-            workload_u_us=u_by_w,
-            workload_headrooms_us=headroom_by_w,
-            provisional_workloads=tuple(cand_provisional),
-            unverified_untraced_workloads=tuple(cand_untraced),
-            required_direct_measurements=req_direct,
-            inadmissible_reasons=tuple(violations),
-            moved_bytes=cand.moved_bytes,
-            padding_bytes=cand.padding_bytes,
-            locality_cost=cand.locality_cost,
-            canonical_recipe_key=cand.canonical_recipe_key,
-            headroom_value=h_val,
-            weighted_residual=residual,
-            worst_margin_us=None if incomplete else worst,
-            limiting_workload=None if incomplete else limiting,
-            limiting_assumption=None if incomplete else assumption,
-            meets_margin=meets_margin,
-        )
-        first, second = entry.objective_pair(objective)
-        tier = (not is_admissible, is_held, -first, -second)
-        costs = (
-            cand.moved_bytes,
-            cand.padding_bytes,
-            cand.locality_cost,
-            cand.canonical_recipe_key,
-            cand.candidate_id != "reference",
-            cand.candidate_id,
-        )
-        ranked_entries.append(((tier, costs), entry))
+        all_provisional.update(entry.provisional_workloads)
+        ranked_entries.append((key, entry))
 
     incomplete_ties = {tier for (tier, _), entry in ranked_entries if entry.weighted_residual is None}
 

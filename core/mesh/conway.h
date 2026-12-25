@@ -1068,18 +1068,12 @@ HS_COLD static PolyMesh relax(const PolyMesh &mesh, Arena &target, Arena &temp,
 
   require_flat_face_length(face_counts, face_count, index_count);
 
-  out_mesh.vertices.bind(target, vertex_count);
-  out_mesh.face_counts.bind(target, face_count);
-  out_mesh.faces.bind(target, index_count);
-
-  for (size_t i = 0; i < vertex_count; ++i)
-    out_mesh.vertices.push_back(mesh.vertices[i]);
-  for (size_t i = 0; i < face_count; ++i) {
+  for (size_t i = 0; i < face_count; ++i)
     HS_CHECK(face_counts[i] >= 3, "relax: degenerate face (< 3 sides)");
-    out_mesh.face_counts.push_back(face_counts[i]);
-  }
-  for (size_t i = 0; i < index_count; ++i)
-    out_mesh.faces.push_back(faces[i]);
+
+  copy_vector(out_mesh.vertices, mesh.vertices.data(), vertex_count, target);
+  copy_vector(out_mesh.face_counts, face_counts, face_count, target);
+  copy_vector(out_mesh.faces, faces, index_count, target);
 
   if (iterations > 0) {
     ScratchScope temp_guard(temp);
@@ -1190,8 +1184,6 @@ relax_baked(const PolyMesh &mesh, Arena &target, const RelaxBake &bake) {
 
   PolyMesh out_mesh;
   out_mesh.vertices.bind(target, vertex_count);
-  out_mesh.face_counts.bind(target, face_count);
-  out_mesh.faces.bind(target, index_count);
 
   uint32_t output_hash = FNV1A_BASIS;
   for (size_t i = 0; i < vertex_count; ++i) {
@@ -1206,12 +1198,10 @@ relax_baked(const PolyMesh &mesh, Arena &target, const RelaxBake &bake) {
   HS_CHECK(output_hash == bake.output_hash, "relax_baked: output hash differs");
 
   const auto *face_counts = mesh.get_face_counts_data();
-  for (size_t i = 0; i < face_count; ++i) {
+  for (size_t i = 0; i < face_count; ++i)
     HS_CHECK(face_counts[i] >= 3, "relax_baked: degenerate face");
-    out_mesh.face_counts.push_back(face_counts[i]);
-  }
-  for (size_t i = 0; i < index_count; ++i)
-    out_mesh.faces.push_back(mesh.get_faces_data()[i]);
+  copy_vector(out_mesh.face_counts, face_counts, face_count, target);
+  copy_vector(out_mesh.faces, mesh.get_faces_data(), index_count, target);
   return out_mesh;
 }
 
@@ -1508,11 +1498,9 @@ HS_COLD static inline void reconcile_vertices(const PolyMesh &identity,
     used[best] = true;
     out.vertices.push_back(authored.vertices[best]);
   }
-  out.face_counts.bind(target, identity.face_counts.size());
-  out.face_counts.append_bulk(identity.face_counts.data(),
-                              identity.face_counts.size());
-  out.faces.bind(target, identity.faces.size());
-  out.faces.append_bulk(identity.faces.data(), identity.faces.size());
+  copy_vector(out.face_counts, identity.face_counts.data(),
+              identity.face_counts.size(), target);
+  copy_vector(out.faces, identity.faces.data(), identity.faces.size(), target);
 }
 
 // TODO: Propeller (Hart's `p`) and whirl/loft are not implemented; their chiral

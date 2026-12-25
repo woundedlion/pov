@@ -13,6 +13,7 @@ import unittest
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
+import hot_layout as hl  # noqa: E402
 import layout_model as lm  # noqa: E402
 import layout_records as lr  # noqa: E402
 from layout_search import SearchWorkload  # noqa: E402
@@ -25,10 +26,10 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
         self.assertEqual(lm.CACHE_LINE_BYTES, 32)
         self.assertEqual(lm.CACHE_SETS, 512)
         self.assertEqual(lm.CACHE_WAYS, 2)
-        self.assertEqual(lm.CACHE_WAY_BYTES, 16384)
+        self.assertEqual(hl.CACHE_WAY_BYTES, 16384)
         self.assertEqual(lm.FULL_CACHE_LINES, 1024)
         base_line = lm.line_of(FLASH_BASE)
-        next_way_line = lm.line_of(FLASH_BASE + lm.CACHE_WAY_BYTES)
+        next_way_line = lm.line_of(FLASH_BASE + hl.CACHE_WAY_BYTES)
         self.assertEqual(lm.set_of_line(base_line), lm.set_of_line(next_way_line))
         self.assertNotEqual(base_line, next_way_line)
 
@@ -42,7 +43,7 @@ class CacheGeometryAndByteRunTests(unittest.TestCase):
         placement = {
             "sec_a": (FLASH_BASE, 16),
             "sec_b": (FLASH_BASE + 16, 16),
-            "sec_comp": (FLASH_BASE + lm.CACHE_WAY_BYTES, 32),
+            "sec_comp": (FLASH_BASE + hl.CACHE_WAY_BYTES, 32),
         }
         runs = [
             lr.ByteRun("sec_comp", 0, 4),
@@ -167,15 +168,15 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
     def test_adversarial_two_individually_safe_moves_collide_under_joint_replay(self) -> None:
         reference = {
             "a": (FLASH_BASE, 32),
-            "b": (FLASH_BASE + lm.CACHE_WAY_BYTES + 32, 32),
-            "c": (FLASH_BASE + 2 * lm.CACHE_WAY_BYTES + 64, 32),
+            "b": (FLASH_BASE + hl.CACHE_WAY_BYTES + 32, 32),
+            "c": (FLASH_BASE + 2 * hl.CACHE_WAY_BYTES + 64, 32),
         }
-        move_one = dict(reference, b=(FLASH_BASE + lm.CACHE_WAY_BYTES, 32))
-        move_two = dict(reference, c=(FLASH_BASE + 2 * lm.CACHE_WAY_BYTES, 32))
+        move_one = dict(reference, b=(FLASH_BASE + hl.CACHE_WAY_BYTES, 32))
+        move_two = dict(reference, c=(FLASH_BASE + 2 * hl.CACHE_WAY_BYTES, 32))
         joint = dict(
             reference,
-            b=(FLASH_BASE + lm.CACHE_WAY_BYTES, 32),
-            c=(FLASH_BASE + 2 * lm.CACHE_WAY_BYTES, 32),
+            b=(FLASH_BASE + hl.CACHE_WAY_BYTES, 32),
+            c=(FLASH_BASE + 2 * hl.CACHE_WAY_BYTES, 32),
         )
 
         consumer_one = [lr.ByteRun("a", 0, 4), lr.ByteRun("b", 0, 4), lr.ByteRun("c", 0, 4)] * 20
@@ -194,17 +195,17 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
     def test_adversarial_incremental_replay_matches_full_replay_across_every_set(self) -> None:
         placement_before = {
             "hot_a": (FLASH_BASE, 32),
-            "hot_b": (FLASH_BASE + lm.CACHE_WAY_BYTES, 32),
-            "hot_c": (FLASH_BASE + 2 * lm.CACHE_WAY_BYTES + 64, 32),
+            "hot_b": (FLASH_BASE + hl.CACHE_WAY_BYTES, 32),
+            "hot_c": (FLASH_BASE + 2 * hl.CACHE_WAY_BYTES + 64, 32),
             "split_me": (FLASH_BASE + 96, 32),
             "clean_1": (FLASH_BASE + 320, 64),
-            "clean_2": (FLASH_BASE + lm.CACHE_WAY_BYTES + 320, 32),
-            "clean_3": (FLASH_BASE + 2 * lm.CACHE_WAY_BYTES + 320, 32),
+            "clean_2": (FLASH_BASE + hl.CACHE_WAY_BYTES + 320, 32),
+            "clean_3": (FLASH_BASE + 2 * hl.CACHE_WAY_BYTES + 320, 32),
             "itcm_step": (0x00000400, 32),
         }
         placement_after = dict(
             placement_before,
-            hot_c=(FLASH_BASE + 2 * lm.CACHE_WAY_BYTES, 32),
+            hot_c=(FLASH_BASE + 2 * hl.CACHE_WAY_BYTES, 32),
             split_me=(FLASH_BASE + 98, 32),
         )
         runs = [
@@ -259,10 +260,10 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
     def test_fast_tracker_counts_recurrent_conflicts_and_matches_cold_lru_refills(self) -> None:
         placement = {
             "a0": (FLASH_BASE, 32),
-            "b0": (FLASH_BASE + lm.CACHE_WAY_BYTES, 32),
-            "c0": (FLASH_BASE + 2 * lm.CACHE_WAY_BYTES, 32),
+            "b0": (FLASH_BASE + hl.CACHE_WAY_BYTES, 32),
+            "c0": (FLASH_BASE + 2 * hl.CACHE_WAY_BYTES, 32),
             "x1": (FLASH_BASE + 32, 32),
-            "y1": (FLASH_BASE + lm.CACHE_WAY_BYTES + 32, 32),
+            "y1": (FLASH_BASE + hl.CACHE_WAY_BYTES + 32, 32),
         }
         pattern = [
             ("a0", 0, 4),

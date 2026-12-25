@@ -9,6 +9,7 @@
 
 #include <bit>
 #include <type_traits>
+#include "core/math/periodic.h"
 #include "core/memory.h"
 #include "core/render/scan/radial_surface_boundary.h"
 #include "core/render/scan/radial_surface_math.h"
@@ -156,8 +157,8 @@ public:
     if (r2 >= extent2)
       return 0;
     const int radial = std::clamp(int(r2 * radial_scale), 0, RADIAL_BINS - 1);
-    const int angle = radial_wrap_index(radial_floor_int(theta * angular_scale),
-                                        ANGULAR_BINS);
+    const int angle = math::wrap_positive(
+        radial_floor_int(theta * angular_scale), ANGULAR_BINS);
     return rows[radial * ANGULAR_BINS + angle];
   }
 
@@ -237,7 +238,7 @@ private:
         const int last_value = radial_floor_int((end + pad) * angular_scale);
         const int bit_count = last_value - first_value + 1;
         if (bit_count < ANGULAR_BINS) {
-          const int shift = radial_wrap_index(first_value, ANGULAR_BINS);
+          const int shift = math::wrap_positive(first_value, ANGULAR_BINS);
           const Bits range = (Bits(1) << bit_count) - 1;
           bits = shift == 0
                      ? range

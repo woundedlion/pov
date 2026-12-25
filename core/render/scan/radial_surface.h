@@ -13,6 +13,7 @@
 #include <span>
 #include <type_traits>
 #include "core/math/3dmath.h"
+#include "core/math/periodic.h"
 #include "core/render/scan/radial_surface_math.h"
 #include "core/memory.h"
 
@@ -265,7 +266,7 @@ public:
         sector_index(query.theta + query.angular_extent - block.low_phase);
     if (first_sector != last_sector)
       return interval;
-    const Point edge = edges[radial_wrap_index(first_sector, num_edges)];
+    const Point edge = edges[math::wrap_positive(first_sector, num_edges)];
     const float a = radial_cross(query.point, multiply(knots[first], edge)) -
                     determinant * norms[first];
     const float b = radial_cross(query.point, multiply(knots[end], edge)) -
@@ -316,7 +317,8 @@ public:
   HS_HOT_INLINE bool contains_footprint(const QueryBounds &query, Point dx,
                                         Point dy, const Knot &c) const {
     const int center = sector_index(query.theta - c.phase);
-    const Point edge = multiply(c, edges[radial_wrap_index(center, num_edges)]);
+    const Point edge =
+        multiply(c, edges[math::wrap_positive(center, num_edges)]);
     const float value = radial_cross(query.point, edge) -
                         determinant * (c.real * c.real + c.imag * c.imag);
     return contains_footprint(query, dx, dy, c, center, value);
@@ -338,8 +340,8 @@ public:
     const float constant =
         determinant * (c_value.x * c_value.x + c_value.y * c_value.y);
     auto inside = [&](int index, float predicate) HS_HOT_INLINE {
-      const Point edge =
-          radial_multiply(c_value, edges[radial_wrap_index(index, num_edges)]);
+      const Point edge = radial_multiply(
+          c_value, edges[math::wrap_positive(index, num_edges)]);
       const float support =
           .5f * (fabsf(radial_cross(dx, edge)) + fabsf(radial_cross(dy, edge)));
       const float guard =
@@ -355,11 +357,12 @@ public:
                  low_sector + num_edges - 1);
     for (int i = low_sector; i <= high_sector; ++i)
       if (i != center &&
-          !inside(i, radial_cross(
-                         query.point,
-                         radial_multiply(
-                             c_value, edges[radial_wrap_index(i, num_edges)])) -
-                         constant))
+          !inside(i,
+                  radial_cross(
+                      query.point,
+                      radial_multiply(
+                          c_value, edges[math::wrap_positive(i, num_edges)])) -
+                      constant))
         return false;
     return true;
   }
@@ -397,7 +400,7 @@ public:
       query = observer->query;
 
     int start_sector = sector_index(theta - knots[first_interval].phase);
-    int start_edge = radial_wrap_index(start_sector, num_edges);
+    int start_edge = math::wrap_positive(start_sector, num_edges);
     const Point start_edge_value =
         multiply(knots[first_interval], edges[start_edge]);
     float start_value =
@@ -420,7 +423,7 @@ public:
             if (i >= num_intervals)
               break;
             start_sector = sector_index(theta - knots[i].phase);
-            start_edge = radial_wrap_index(start_sector, num_edges);
+            start_edge = math::wrap_positive(start_sector, num_edges);
             start_value =
                 radial_cross(p, multiply(knots[i], edges[start_edge])) -
                 determinant * norms[i];

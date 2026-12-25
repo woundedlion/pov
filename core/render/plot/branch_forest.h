@@ -650,6 +650,34 @@ private:
     return attr;
   }
 
+  /** @brief Tests whether a run extends a live, unretired run of its block.
+   * @param forest Forest owning the block.
+   * @param block Block holding the run.
+   * @param run Header of the run to test.
+   * @param index Index of @p run within the block.
+   * @return True when the run is drawn as part of its parent's chain. */
+  template <typename ForestT>
+  static HS_HOT_INLINE bool
+  continues_live_run(const ForestT &forest,
+                     const Animation::BranchBlockHeader &block,
+                     const Animation::BranchRunHeader &run, uint8_t index) {
+    return run.is_continuation() && run.parent_run >= block.retired_count &&
+           run.parent_run < index &&
+           !forest.run_header(block, run.parent_run).is_dead();
+  }
+
+  /** @brief Tests whether a node is alive during an evaluation interval.
+   * @param birth_q8 Node birth time.
+   * @param life_q8 Node lifetime.
+   * @param start_q8,end_q8 Evaluation interval.
+   * @return True when the node is born by the end and expires after the
+   *         start. */
+  static HS_HOT_INLINE bool live_in(uint32_t birth_q8, uint32_t life_q8,
+                                    uint32_t start_q8, uint32_t end_q8) {
+    return birth_q8 <= end_q8 &&
+           static_cast<uint64_t>(birth_q8) + life_q8 > start_q8;
+  }
+
   template <typename ForestT>
   static HS_HOT_INLINE void
   build_next_cont(const ForestT &forest, const Animation::BranchBlockHeader &b,
@@ -658,12 +686,10 @@ private:
       next_cont[r] = 0xFFu;
     for (uint8_t r = b.retired_count; r < b.run_count; ++r) {
       const Animation::BranchRunHeader &rh = forest.run_header(b, r);
-      if (rh.is_dead() || rh.node_count == 0u || !rh.is_continuation())
+      if (rh.is_dead() || rh.node_count == 0u)
         continue;
-      if (rh.parent_run >= b.retired_count && rh.parent_run < r &&
-          !forest.run_header(b, rh.parent_run).is_dead()) {
+      if (continues_live_run(forest, b, rh, r))
         next_cont[rh.parent_run] = r;
-      }
     }
   }
 
@@ -675,9 +701,7 @@ private:
     const Animation::BranchRunHeader &head_rh = forest.run_header(b, head_r);
     if (head_rh.is_dead() || head_rh.node_count == 0u)
       return false;
-    if (head_rh.is_continuation() && head_rh.parent_run >= b.retired_count &&
-        head_rh.parent_run < head_r &&
-        !forest.run_header(b, head_rh.parent_run).is_dead())
+    if (continues_live_run(forest, b, head_rh, head_r))
       return false;
 
     out = ChainSlice{};
@@ -704,10 +728,8 @@ private:
             out.has_prepended_parent = true;
           }
           const uint32_t p_life = forest.run_life_q8(b, prh.generation());
-          parent_drawn =
-              (head_rh.parent_run >= b.retired_count) &&
-              (p_birth <= eval_end_q8) &&
-              (static_cast<uint64_t>(p_birth) + p_life > eval_start_q8);
+          parent_drawn = head_rh.parent_run >= b.retired_count &&
+                         live_in(p_birth, p_life, eval_start_q8, eval_end_q8);
         }
       }
     } else if (head_rh.parent_run == 0xFFu && b.parent_slot != 0xFFFFu) {
@@ -719,9 +741,7 @@ private:
           uint32_t p_birth = 0u;
           forest.read_plot_node(*pblk, b.parent_run, b.parent_node, p_birth);
           const uint32_t p_life = forest.run_life_q8(*pblk, prh.generation());
-          parent_drawn =
-              (p_birth <= eval_end_q8) &&
-              (static_cast<uint64_t>(p_birth) + p_life > eval_start_q8);
+          parent_drawn = live_in(p_birth, p_life, eval_start_q8, eval_end_q8);
         }
       }
     }
@@ -755,7 +775,7 @@ private:
         last_node = node;
         last_birth = birth_q8;
         if (!any_live &&
-            static_cast<uint64_t>(birth_q8) + out.life_q8 > eval_start_q8) {
+            live_in(birth_q8, out.life_q8, eval_start_q8, eval_end_q8)) {
           any_live = true;
           first_live_global = global_idx;
         }

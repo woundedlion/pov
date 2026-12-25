@@ -8,6 +8,7 @@
  * @brief Two-color area coverage at radial first-arrival discontinuities. */
 
 #include <type_traits>
+#include "core/math/periodic.h"
 #include "core/render/scan/radial_surface_boundary.h"
 #include "core/render/scan/radial_surface_math.h"
 #include "core/render/scan/radial_surface_types.h"
@@ -589,7 +590,7 @@ private:
           all ? 2 * sides - 1
               : radial_floor_int((theta + angular - k.phase) * inverse_sector);
       for (int sector = low_sector; sector <= high_sector; ++sector) {
-        const int i = radial_wrap_index(sector, 2 * sides);
+        const int i = math::wrap_positive(sector, 2 * sides);
         float low = 0, high = 1;
         if (index > 0) {
           const auto &previous = surface.knot(index - 1);
@@ -630,9 +631,10 @@ private:
       const auto &k = surface.knot(i);
       const Point c{k.real, k.imag};
       sector = radial_floor_int((theta - k.phase) * inverse_sector);
-      value = radial_cross(p, radial_multiply(c, surface.edge(radial_wrap_index(
-                                                     sector, 2 * sides)))) -
-              h0 * dot(c, c);
+      value =
+          radial_cross(p, radial_multiply(c, surface.edge(math::wrap_positive(
+                                                 sector, 2 * sides)))) -
+          h0 * dot(c, c);
     }
     /** @brief Tests whether a knot's star covers the footprint.
      * @param surface Prepared radial family.
@@ -664,7 +666,7 @@ private:
       const int corner = std::max(start, end);
       if (corner & 1)
         return -1;
-      const Point v = surface.vertex(radial_wrap_index(corner, 2 * sides));
+      const Point v = surface.vertex(math::wrap_positive(corner, 2 * sides));
       const Point c{ka.real, ka.imag}, d{kb.real - ka.real, kb.imag - ka.imag};
       const float denominator = radial_cross(p, radial_multiply(d, v));
       if (denominator == 0)
@@ -726,7 +728,7 @@ private:
                 b{c.x + high * d.x, c.y + high * d.y};
             for (; corner <= high_sector; corner += 2) {
               const Point tip =
-                  surface.vertex(radial_wrap_index(corner, 2 * sides));
+                  surface.vertex(math::wrap_positive(corner, 2 * sides));
               record(radial_multiply(a, tip), radial_multiply(b, tip), i + low,
                      i + high, spin >= 0 ? 1.0f : -1.0f, true);
             }
@@ -745,7 +747,7 @@ private:
           all ? 2 * sides - 1
               : radial_floor_int((theta + angular - ka.phase) * inverse_sector);
       for (int sector = low_sector; sector <= high_sector; ++sector) {
-        const int index = radial_wrap_index(sector, 2 * sides),
+        const int index = math::wrap_positive(sector, 2 * sides),
                   edge = index & 1;
         const Point shape = edge == 0 ? shape0 : shape1;
         const float h = edge == 0 ? h0 : h1;

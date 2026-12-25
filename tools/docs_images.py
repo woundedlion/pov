@@ -61,7 +61,7 @@ def markdown_references(
     except (OSError, subprocess.SubprocessError, UnicodeError) as error:
         return found, [f"git ls-files failed: {error}"], set()
     for name in names:
-        if not name or not name.casefold().endswith(_MARKDOWN_SUFFIXES):
+        if not name.casefold().endswith(_MARKDOWN_SUFFIXES):
             continue
         relative = PurePosixPath(name)
         # A tracked file can be absent from a sparse or interrupted checkout.

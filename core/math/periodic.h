@@ -32,6 +32,17 @@ HS_HOT_INLINE inline float centered_remainder(float value, float period) {
   return result;
 }
 
+/** @brief Lifts a coordinate to its periodic copy nearest a reference.
+ * @param value Coordinate; `value - reference` meets the bounds of
+ *              `centered_remainder`.
+ * @param reference Unwrapped reference coordinate.
+ * @param period Positive period.
+ * @return Nearest copy, with ties resolved to even period multiples. */
+HS_HOT_INLINE inline float nearest_copy(float value, float reference,
+                                        float period) {
+  return reference + centered_remainder(value - reference, period);
+}
+
 /**
  * @brief Wraps into [0, period]; requires a positive period.
  * @details Returns `period` only when adding a negative remainder no larger

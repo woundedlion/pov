@@ -594,8 +594,8 @@ HS_FLASH_MEMBER inline void update_hankin(const CompiledHankin &compiled,
     current_offset += compiled.face_counts[i];
   }
 
-  out_mesh.faces.bind(target_arena, compiled.faces.size());
-  out_mesh.faces.append_bulk(compiled.faces.data(), compiled.faces.size());
+  copy_vector(out_mesh.faces, compiled.faces.data(), compiled.faces.size(),
+              target_arena);
 }
 
 /**

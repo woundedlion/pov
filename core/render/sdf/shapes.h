@@ -498,8 +498,8 @@ struct Line : CapBoundedLeaf<Line> {
     edge_a = math::cross(n, a);
     edge_b = math::cross(b, n);
 
-    const float phi_a = acosf(std::max(-1.0f, std::min(1.0f, a.y)));
-    const float phi_b = acosf(std::max(-1.0f, std::min(1.0f, b.y)));
+    const float phi_a = acosf(hs::clamp(a.y, -1.0f, 1.0f));
+    const float phi_b = acosf(hs::clamp(b.y, -1.0f, 1.0f));
     float phi_lo = std::min(phi_a, phi_b);
     float phi_hi = std::max(phi_a, phi_b);
     refine_phi_from_arc_extremum(n, a, b, phi_lo, phi_hi);

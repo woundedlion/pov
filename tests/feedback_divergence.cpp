@@ -156,14 +156,7 @@ int dump(const char *path, int frames) {
   for (int p = 0; p < NPRESET; ++p) {
     hs_test::reset_globals();
     // The split frame holds its scratch A allocations until finish_frame().
-    constexpr size_t ALIGN = alignof(std::max_align_t);
-    constexpr ArenaSplit SPLIT{(Run::Stage::split_scratch_bytes() +
-                                DEFAULT_SCRATCH_A_SIZE + ALIGN - 1) &
-                                   ~(ALIGN - 1),
-                               DEFAULT_SCRATCH_B_SIZE};
-    static_assert(Run::Stage::transient_scratch_bytes() <=
-                      DEFAULT_SCRATCH_A_SIZE,
-                  "feedback composite exceeds the default scratch_a budget");
+    constexpr ArenaSplit SPLIT = Run::Stage::split_arena();
     SPLIT.configure();
     Run r(PRESETS[p].style);
     r.seed();

@@ -409,17 +409,12 @@ def mangled_identifiers(name: str) -> set[str]:
     return found
 
 
-def parse_effect_classes(text: str) -> list[str]:
-    """Class names of the X(Class, ...) rows of an effect list macro."""
-    return named_rows(text)
-
-
 def parse_effect_list(text: str, macro: str) -> list[str]:
     """Class names in the body of `#define <macro>(X)`."""
     body = macro_body(text, macro)
     if body is None:
         raise LayoutError(f"no #define {macro}(X)")
-    return parse_effect_classes(body)
+    return named_rows(body)
 
 
 # ---------------------------------------------------------------------------

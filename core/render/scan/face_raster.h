@@ -555,7 +555,7 @@ HS_FLASH_MEMBER void fill_swept_face_pads(float *pads, float sweep) {
       math::TWO_PI_F / W + 2.0f * SDF::PreparedFace::AZIMUTH_ERROR + sweep;
   for (int y = 0; y < H; ++y) {
     const float sin_phi = math::TrigLUT<W, H>::sin_phi[y];
-    pads[y] = sin_phi <= reach ? math::PI_F : asinf(reach / sin_phi);
+    pads[y] = SDF::azimuth_half_width(reach, sin_phi);
   }
 }
 

@@ -14,6 +14,21 @@
 namespace math {
 
 /**
+ * @brief MurmurHash3 32-bit finalizer: avalanches the bits of an accumulated
+ * hash so small input differences spread across the whole word.
+ * @param h Accumulated 32-bit hash value to finalize.
+ * @return The avalanched 32-bit hash.
+ */
+inline uint32_t fmix32(uint32_t h) {
+  h ^= h >> 16;
+  h *= 0x85ebca6b;
+  h ^= h >> 13;
+  h *= 0xc2b2ae35;
+  h ^= h >> 16;
+  return h;
+}
+
+/**
  * @brief Stable hash of an index and seed to a float in [0, 1).
  * @param i Index to hash.
  * @param seed Stream selector; different seeds give independent hashes.

@@ -103,7 +103,7 @@ def tracked_sources(root: Path) -> list[str]:
     except (OSError, subprocess.SubprocessError, UnicodeError) as error:
         raise ToolingError(f"cannot run git: {error}") from error
     return sorted(p for p in listed
-                  if p and PurePosixPath(p).suffix in SOURCE_SUFFIXES)
+                  if PurePosixPath(p).suffix in SOURCE_SUFFIXES)
 
 
 def expected_marker(path: str) -> str:
