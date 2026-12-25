@@ -200,6 +200,30 @@ class Qualification(unittest.TestCase):
         self.assertEqual(report.preset_starts(bank),
                          [[1, "a"], [252, "b"], [571, "c"], [590, "d"], [604, "e"]])
 
+    def test_offline_export_rejects_a_page_that_cannot_run_without_a_server(self):
+        tools = self.root / "tools"
+        tools.mkdir()
+        entry = '<script type="module" src="profiler.js"></script>'
+        csp = '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'">'
+        script = "const sweep = document.getElementById('embedded-sweep');\n"
+        (tools / "profiler.css").write_text("body {}\n", encoding="utf-8")
+
+        def export(head, js):
+            (tools / "profiler.html").write_text(
+                f"<head>\n{head}\n</head>\n<body>\n{entry}\n</body>\n", encoding="utf-8")
+            (tools / "profiler.js").write_text(js, encoding="utf-8")
+            return report.standalone(self.root, "{}")
+
+        page = export(f'  {csp}\n  <link rel="stylesheet" href="profiler.css">', script)
+        self.assertNotIn("http-equiv", page)
+        self.assertIn(script, page)
+        for label, head, js in (
+                ("wrapped CSP", csp.replace(" http-equiv", "\nhttp-equiv"), script),
+                ("wrapped stylesheet", '<link\n rel="stylesheet" href="a.css">', script),
+                ("imported module", csp, "import { a } from './a.js';\n" + script)):
+            with self.subTest(label), self.assertRaisesRegex(ValueError, "incompatible"):
+                export(head, js)
+
     @mock.patch.object(qualify.subprocess, "run")
     def test_non_com_port_refused_before_staging(self, run):
         directory = self.root / "new"

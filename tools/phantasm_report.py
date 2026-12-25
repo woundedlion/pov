@@ -175,7 +175,8 @@ def standalone(daydream, payload):
     # The hosted page's CSP, module guard, icon and shared site styles need a server.
     html = re.sub(r'^\s*(?:<link .*|<meta http-equiv=.*|<script src=.*)$', '', html, flags=re.M)
     entry = '<script type="module" src="profiler.js"></script>'
-    if entry not in html or "embedded-sweep" not in js:
+    if (entry not in html or "embedded-sweep" not in js or "http-equiv" in html
+            or "<link" in html or re.search(r"^\s*import\b", js, re.M)):
         raise ValueError("incompatible Daydream Profiler")
     script = f'<script type="application/json" id="embedded-sweep">{payload}</script>'
     return html.replace("</head>", f"<style>{css}</style></head>").replace(
