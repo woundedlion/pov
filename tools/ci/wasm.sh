@@ -148,8 +148,9 @@ for workspace in "$PWD" "$(pwd -W 2>/dev/null || true)"; do
     exit 1
   fi
 done
+field() { awk -v k="$1" '$1 == k { print $2 }' "$dd/generated/holosphere_wasm.toolchain"; }
 # Compare the toolchain marker against the compiler that built the artifact.
-recorded="$(awk '$1 == "emsdk" { print $2 }' "$dd/generated/holosphere_wasm.toolchain")"
+recorded="$(field emsdk)"
 emcc="$EMSDK/upstream/emscripten/emcc"
 [ -e "$emcc" ] || emcc="$emcc.bat"
 built_with="$("$emcc" -dumpversion | tr -d '\r')"
@@ -159,7 +160,6 @@ if [ "$recorded" != "$built_with" ]; then
   exit 1
 fi
 # The shipped configuration is wasm-release with developer bindings off.
-field() { awk -v k="$1" '$1 == k { print $2 }' "$dd/generated/holosphere_wasm.toolchain"; }
 if [ "$(field build_type)" != "Release" ] || [ "$(field dev_bindings)" != "OFF" ]; then
   echo "::error::holosphere_wasm.toolchain records build_type '$(field build_type)' / dev_bindings '$(field dev_bindings)'; the release install must record Release / OFF"
   cat "$dd/generated/holosphere_wasm.toolchain"

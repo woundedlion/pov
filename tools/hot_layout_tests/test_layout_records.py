@@ -76,6 +76,12 @@ def _trace(**overrides):
     return lr.TraceRecord(**base)
 
 
+def _placed_lines(run, address):
+    """Distinct flash lines of `run` when its first byte is at `address`."""
+    placement = {run.selector: (address - run.offset, run.offset + run.length)}
+    return set(lm.resolve_run_lines([run], placement))
+
+
 class RecordIdentityTests(unittest.TestCase):
     def test_image_record_roundtrip_immutability_and_digest(self):
         digests = {"a.o": "111", "b.o": "222"}
@@ -211,7 +217,6 @@ class RecordIdentityTests(unittest.TestCase):
             workload_scores={"slot:0:ForkFest#0:boot": {"headroom_us": 5400.0}},
             unknowns=("absent_owners:stub",),
             timings={"search_ms": 42},
-            evidence_refs=("trace_sha_1",),
             decision="retain",
             model=model,
             workload_floors={
@@ -271,8 +276,10 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         addresses = transferred.shipping_addresses
         cross = addresses[span_cross.selector, span_cross.offset]
         shared = addresses[span_shared.selector, span_shared.offset]
-        self.assertEqual(lr.flash_lines_for_span(cross, span_cross.size), (base_line, base_line + 1))
-        self.assertEqual(lr.flash_lines_for_span(shared, span_shared.size), (base_line + 1,))
+        for span, address, lines in ((span_cross, cross, {base_line, base_line + 1}),
+                                     (span_shared, shared, {base_line + 1})):
+            run = lr.ByteRun(span.selector, span.offset, span.size)
+            self.assertEqual(_placed_lines(run, address), lines)
         self.assertEqual(addresses[span_itcm.selector, span_itcm.offset], span_itcm.diagnostic_address)
 
     def test_simulator_self_check_cannot_claim_device_validation(self):
@@ -557,8 +564,8 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         aligned_base = 0x60002000
         shifted_base = 0x60002002
         base_line = aligned_base // 32
-        self.assertEqual(loop_run.placed_flash_lines(aligned_base), (base_line,))
-        self.assertEqual(loop_run.placed_flash_lines(shifted_base), (base_line, base_line + 1))
+        self.assertEqual(_placed_lines(loop_run, aligned_base + loop_run.offset), {base_line})
+        self.assertEqual(_placed_lines(loop_run, shifted_base + loop_run.offset), {base_line, base_line + 1})
 
         diag, targ = _sample_manifests()
         targ["inputs"][sel]["address"] = shifted_base
@@ -572,7 +579,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         self.assertEqual(lr.TraceRecord.from_dict(trace.to_dict()), trace)
         transferred = lr.transfer_trace(trace, diag, targ, target_image_sha256="targ_sha")
         address = transferred.shipping_addresses[loop_run.selector, loop_run.offset]
-        self.assertEqual(loop_run.placed_flash_lines(address - loop_run.offset), (base_line, base_line + 1))
+        self.assertEqual(_placed_lines(loop_run, address), {base_line, base_line + 1})
 
     def test_relinked_finalist_updates_veneer_position_while_rejecting_changed_callee(self):
         diag, targ = _sample_manifests()

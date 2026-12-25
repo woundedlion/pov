@@ -824,7 +824,8 @@ def format_reports(env: str, reports: list[EffectReport], missing: list[str]) ->
 # ---------------------------------------------------------------------------
 # Planner
 # ---------------------------------------------------------------------------
-def _align(address: int, alignment: int) -> int:
+def align_up(address: int, alignment: int) -> int:
+    """`address` rounded up to a multiple of `alignment`."""
     return (address + alignment - 1) // alignment * alignment
 
 
@@ -886,7 +887,7 @@ class _Planner:
         self.last = {effect: -1 for effect in hot_sets}
 
     def _span(self, key: tuple[Origin, str], at: int) -> tuple[int, int]:
-        begin = _align(at, self.alignments[key])
+        begin = align_up(at, self.alignments[key])
         return begin, begin + self.program.by_key[key].size
 
     def _gated_size(self, keys: list[tuple[Origin, str]]) -> int:
@@ -1163,7 +1164,7 @@ def planned_end(program: Program, order: list[tuple[Origin, str] | int],
         if isinstance(key, int):
             at += key
         else:
-            at = _align(at, alignments[key]) + program.by_key[key].size
+            at = align_up(at, alignments[key]) + program.by_key[key].size
     return at
 
 
@@ -1269,7 +1270,7 @@ def section_addresses(program, order, alignments, start):
         if isinstance(key, int):
             at += key
         else:
-            addresses[key] = _align(at, alignments[key])
+            addresses[key] = align_up(at, alignments[key])
             at = addresses[key] + program.by_key[key].size
     return addresses
 
@@ -1324,13 +1325,13 @@ def group_sampling_callbacks(program: Program, hot_sets: dict[str, EffectHotSet]
         at = planned_end(program, order[:left], alignments, start)
         end = planned_end(program, group, alignments, at)
 
-        def overlap(entries):
+        def clear_stubs(entries):
             if planned_end(program, entries, alignments, at) != end:
                 return -1
             cursor = at
             covered = set()
             for entry in entries:
-                begin = _align(cursor, alignments[entry])
+                begin = align_up(cursor, alignments[entry])
                 size = program.by_key[entry].size
                 if entry != key:
                     covered.update(i % CACHE_SETS for i in lines_of(begin, size))
@@ -1339,10 +1340,10 @@ def group_sampling_callbacks(program: Program, hot_sets: dict[str, EffectHotSet]
 
         # A qualified full-image recipe can preserve the measured edge when
         # new departure code changes the probe's veneer locations.
-        if effect == trailing and overlap(common + optional) >= 0:
+        if effect == trailing and clear_stubs(common + optional) >= 0:
             order[left:right] = common + optional
         else:
-            order[left:right] = max((group, common + optional, optional + common), key=overlap)
+            order[left:right] = max((group, common + optional, optional + common), key=clear_stubs)
 
 
 def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
@@ -1396,7 +1397,7 @@ def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
 
         def conflicts(entries):
             cursor = planned_end(program, entries[:entries.index(shader)], alignments, at)
-            lines = lines_of(_align(cursor, alignments[shader]), program.by_key[shader].size)
+            lines = lines_of(align_up(cursor, alignments[shader]), program.by_key[shader].size)
             return len(stubs & {line % CACHE_SETS for line in lines})
 
         if effect != measured and conflicts(candidate) >= conflicts(order[gap:right]):
@@ -1618,7 +1619,7 @@ def recipe_order(recipe, keys, program, alignments, zones, start):
             base = start if zone == "hot" else end(zones["hot"], start)
             at = end(original[:i], base)
             if anchor == "first_input":
-                gap = _align(at, alignments[old[0]]) - at
+                gap = align_up(at, alignments[old[0]]) - at
                 if gap:
                     new.insert(0, gap)
             if end(old, at) != end(new, at):
@@ -1878,7 +1879,7 @@ def phase_order(program, hot_sets, warm_sets, warm, alignments, start, phase, *,
         raise RecipeDrift(f"departure placement unavailable: {status}")
     i = order.index(head)
     previous = planned_end(program, order[:i], alignments, start)
-    gap = _align(previous, align[head]) - previous
+    gap = align_up(previous, align[head]) - previous
     if gap:
         bundle.insert(0, gap)
     if planned_end(program, bundle, alignments, previous) != planned_end(

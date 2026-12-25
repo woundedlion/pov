@@ -173,7 +173,7 @@ def _pivot_orders(ref, plan, pivot, effect, shared):
         cursor = base
         positions = {}
         for key in order:
-            cursor = hl._align(cursor, ref.alignments[key])
+            cursor = hl.align_up(cursor, ref.alignments[key])
             size = ref.program.by_key[key].size
             positions[ref.selector_by_key[key]] = (cursor, size)
             cursor += size
@@ -245,7 +245,7 @@ def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, polic
             continue
         if any(candidate.placement.get(s) != positions.get(s, span) for s, span in plan.placement.items()):
             continue
-        updated = lm.alias_switches(runs, names, replay._trace_placement(names, candidate.placement))
+        updated = lm.alias_switches(runs, names, replay.trace_placement(names, candidate.placement))
         candidates.append((sum(updated.values()), candidate))
     yield from sorted(candidates, key=lambda item: item[0])[:2]
 
@@ -279,7 +279,7 @@ def repair(ref, incumbent, traces, workloads, executed, expired, evaluate, *,
                 continue
             runs = compact.load_compact_window_runs(meta, window)
             names = meta.selectors
-            layout = replay._trace_placement(names, plan.placement)
+            layout = replay.trace_placement(names, plan.placement)
             pairs = lm.alias_switches(runs, names, layout)
             spans = list(_hot_lines(runs, names))
             # Recompute after each accepted move. Prioritize the dominant pair.

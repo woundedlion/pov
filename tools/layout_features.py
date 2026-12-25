@@ -20,7 +20,7 @@ import layout_replay as replay
 
 
 def projected(selectors, placement):
-    return records.json_digest(replay._trace_placement(selectors, placement))
+    return records.json_digest(replay.trace_placement(selectors, placement))
 
 
 def _geometry(starts, lengths, weights):
@@ -131,10 +131,10 @@ class FeatureCache:
         if any(name.startswith("itcm:") for name in names):
             raise ValueError("physical replay needs flash-only runs")
         windows = [w for w in meta.windows if frames is None or w.frame in frames]
-        control = replay._trace_placement(names, layouts[0])
+        control = replay.trace_placement(names, layouts[0])
         views, order = {}, []
         for layout in layouts[1:]:
-            view = replay._trace_placement(names, layout)
+            view = replay.trace_placement(names, layout)
             key = records.json_digest(view)
             views[key] = view
             order.append(key)

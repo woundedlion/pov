@@ -11,7 +11,7 @@ export const PLANAR_SOURCE_OPERATOR = 'sample.planar.v1';
 export const FIXED_TESSELLATION_OPERATOR = 'sample.tessellation.v3';
 export const TILING_OPERATOR = 'sample.spherical-tiling.v1';
 export const KNOTWORK_OPERATOR = 'sample.spherical-knotwork.v1';
-const CUBED_SPHERE_OPERATOR = 'project.cubed-sphere.v1';
+export const CUBED_SPHERE_OPERATOR = 'project.cubed-sphere.v1';
 
 export const FRAGMENT_COORDINATE_OPERATOR = 'field.transfer.fragment-coordinate.v1';
 

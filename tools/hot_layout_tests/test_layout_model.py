@@ -22,16 +22,12 @@ FLASH_BASE = 0x60008000
 
 
 class CacheGeometryAndByteRunTests(unittest.TestCase):
-    def test_cortex_m7_geometry_and_way_recurrence(self) -> None:
+    def test_cortex_m7_cache_geometry(self) -> None:
         self.assertEqual(lm.CACHE_LINE_BYTES, 32)
         self.assertEqual(lm.CACHE_SETS, 512)
         self.assertEqual(lm.CACHE_WAYS, 2)
         self.assertEqual(hl.CACHE_WAY_BYTES, 16384)
         self.assertEqual(lm.FULL_CACHE_LINES, 1024)
-        base_line = lm.line_of(FLASH_BASE)
-        next_way_line = lm.line_of(FLASH_BASE + hl.CACHE_WAY_BYTES)
-        self.assertEqual(lm.set_of_line(base_line), lm.set_of_line(next_way_line))
-        self.assertNotEqual(base_line, next_way_line)
 
     def test_straddling_four_byte_thumb_instruction_touches_both_lines(self) -> None:
         lines = lm.instruction_flash_lines(FLASH_BASE + 30, 4)
@@ -219,7 +215,7 @@ class TwoWayReplayIncrementalAndFloorTests(unittest.TestCase):
             lr.ByteRun("clean_3", 0, 16, repeat=1),
         ] * 12
 
-        warmup = [lm.line_of(FLASH_BASE + 320)]
+        warmup = [(FLASH_BASE + 320) // hl.CACHE_LINE_BYTES]
         for policy in ("lru", "round_robin", "plru"):
             for state in ("cold", "warmup", "adversarial"):
                 base_state = lm.full_replay_two_way(

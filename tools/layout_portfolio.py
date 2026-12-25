@@ -240,7 +240,7 @@ def _sample_gains(meta, goal, incumbent, pool, model, *, scout_parts=4, adaptive
     """
     selectors = meta.selectors
     policy = model.active_policy
-    control = replay._trace_placement(selectors, incumbent)
+    control = replay.trace_placement(selectors, incumbent)
     layouts = [control, *(control | p["moved"] for p in pool)]
     gains = [math.inf] * len(pool)
     for window in meta.windows:

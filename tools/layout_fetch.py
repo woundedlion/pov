@@ -20,7 +20,7 @@ class FetchWindow:
         self.selectors = tuple(selectors)
         if not selectors or len(set(selectors)) != len(selectors):
             raise ValueError("expected unique flash selectors")
-        source = replay._trace_placement(selectors, program.placement)
+        source = replay.trace_placement(selectors, program.placement)
         self.sizes = [source[name][1] for name in selectors]
         starts = [source[name][0] for name in selectors]
         order = sorted(range(len(starts)), key=starts.__getitem__)
@@ -58,7 +58,7 @@ class FetchWindow:
         self.control = None
 
     def _bases(self, placement):
-        spans = replay._trace_placement(self.selectors, placement)
+        spans = replay.trace_placement(self.selectors, placement)
         bases = []
         for name, size in zip(self.selectors, self.sizes, strict=True):
             addr, extent = spans[name]

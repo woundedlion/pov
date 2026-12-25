@@ -2,7 +2,7 @@
 import copy
 import math
 import sexp
-from kicad_common import uid, fmt
+from kicad_common import uid, fmt, rotate_point
 
 from revision_policy import DEFAULT_REVISION as REVISION
 
@@ -11,12 +11,7 @@ from revision_policy import DEFAULT_REVISION as REVISION
 def transform(sx, sy, rot, lx, ly):
     """Map a symbol-local pin coord to its global schematic coord."""
     # Library Y is up; schematic Y is down -> flip Y first.
-    x, y = lx, -ly
-    # rotation: KiCad rotates counter-clockwise on screen (y-down frame).
-    a = math.radians(rot)
-    c, s = math.cos(a), math.sin(a)
-    rx = x * c + y * s
-    ry = -x * s + y * c
+    rx, ry = rotate_point((lx, -ly), rot)
     return (round(sx + rx, 4), round(sy + ry, 4))
 
 

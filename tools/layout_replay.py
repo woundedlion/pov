@@ -62,7 +62,7 @@ def selector_resolver(placement: Mapping[str, tuple[int, int]]) -> Callable[[str
     return resolve
 
 
-def _trace_placement(
+def trace_placement(
     selectors: Sequence[str], placement: Mapping[str, tuple[int, int]],
 ) -> lm.Placement:
     """Resolve the flash selectors of a trace to their spans in `placement`."""
@@ -89,7 +89,7 @@ def fetch_footprint_counts(
         raise ValueError("extra_bytes must be a non-negative integer")
     if len(runs_arr) % 4:
         raise ValueError("incomplete compact run")
-    resolved = [_trace_placement(selectors, p) for p in placements]
+    resolved = [trace_placement(selectors, p) for p in placements]
     for candidate in resolved[1:]:
         for name, (_, size) in candidate.items():
             if size != resolved[0][name][1]:
@@ -396,7 +396,7 @@ def compare_branches(window, placements, configs):
     """Evaluate independent placements against the first placement in each model."""
     results = []
     for index, placement in enumerate(placements):
-        events = window.events(_trace_placement(window.selectors, placement))
+        events = window.events(trace_placement(window.selectors, placement))
         stats = [layout_native.predict_branches(events, config) for config in configs]
         if not index:
             baseline = stats

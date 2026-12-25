@@ -994,12 +994,15 @@ private:
     }
   }
 
+  /** @return Q8 ticks between continuous spawns. */
+  HS_HOT_INLINE uint32_t spawn_period_q8() const {
+    return seconds_to_q8(1.0f / fmaxf(0.1f, params.spawn_rate));
+  }
+
   HS_FLASH_MEMBER void ensure_lifecycle_event(uint32_t frame_start) {
     if (params.growth_mode == BranchGrowthMode::CONTINUOUS) {
       if (!events.contains(BranchEventKind::SIM_SPAWN)) {
-        const float rate = fmaxf(0.1f, params.spawn_rate);
-        const uint32_t dt_q8 = seconds_to_q8(1.0f / rate);
-        push_event({frame_start + dt_q8, next_serial++, 0xFFFFu,
+        push_event({frame_start + spawn_period_q8(), next_serial++, 0xFFFFu,
                     static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 0u});
       }
       if (!has_live_chains()) {
@@ -1492,9 +1495,7 @@ private:
         const math::Vector m0 = detail::slerp_unit(p, q, frac);
         const math::Vector tan_v = detail::sphere_tangent_toward(m0, q);
         const math::Vector binorm = math::cross(m0, tan_v);
-        const bool need_grad =
-            params.steering_mode == BranchSteeringMode::ALIGN ||
-            params.noise_type == BranchNoiseType::CURL;
+        const bool need_grad = params.needs_gradient();
         float scalar = 0.0f, fh = 0.0f, fb = 0.0f;
         noise.sample_tangent_field(m0, tan_v, level_scale, ctx.loop_off,
                                    need_grad, scalar, fh, fb,
@@ -2317,10 +2318,8 @@ private:
       }
       if (ev.ordinal == 0u &&
           params.growth_mode == BranchGrowthMode::CONTINUOUS) {
-        const float rate = fmaxf(0.1f, params.spawn_rate);
-        push_event({ev.time_q8 + seconds_to_q8(1.0f / rate), next_serial++,
-                    0xFFFFu, static_cast<uint8_t>(BranchEventKind::SIM_SPAWN),
-                    0u});
+        push_event({ev.time_q8 + spawn_period_q8(), next_serial++, 0xFFFFu,
+                    static_cast<uint8_t>(BranchEventKind::SIM_SPAWN), 0u});
       }
       break;
     }
@@ -2973,9 +2972,7 @@ private:
         const uint32_t hop_q8 = hop_arc_to_q8(arc, tip.speed_scale);
         const uint32_t next_q8 = tip.path_time_q8 + hop_q8;
 
-        const bool need_grad =
-            params.steering_mode == BranchSteeringMode::ALIGN ||
-            params.noise_type == BranchNoiseType::CURL;
+        const bool need_grad = params.needs_gradient();
         float scalar = 0.0f, fh = 0.0f, fb = 0.0f;
         noise.sample_tangent_field(tip.pos, tip.heading, params.noise_scale,
                                    loop_offset_at(next_q8), need_grad, scalar,

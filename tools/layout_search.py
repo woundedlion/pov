@@ -177,7 +177,7 @@ def compute_zones_placement(
                 padding_bytes += entry
                 cursor += entry
                 continue
-            aligned = hl._align(cursor, alignments[entry])
+            aligned = hl.align_up(cursor, alignments[entry])
             padding_bytes += aligned - cursor
             size = int(program.by_key[entry].size)
             sel = selector_by_key[entry]
@@ -197,7 +197,7 @@ def compute_zones_placement(
             padding_bytes += entry
             cursor += entry
             continue
-        aligned = hl._align(cursor, alignments[entry])
+        aligned = hl.align_up(cursor, alignments[entry])
         padding_bytes += aligned - cursor
         size = int(program.by_key[entry].size)
         sel = selector_by_key[entry]
@@ -251,19 +251,19 @@ def _reference_extras(program, incumbent, movable, alignments, start, probe_inte
         if sel not in extras:
             continue
         if sec.key in inter:
-            at = hl._align(middle, alignments[sec.key])
+            at = hl.align_up(middle, alignments[sec.key])
             middle = at + sec.size
         else:
             if sec.name == ".init":
-                tail = hl._align(tail, 4)
-            at = hl._align(tail, alignments[sec.key])
+                tail = hl.align_up(tail, 4)
+            at = hl.align_up(tail, alignments[sec.key])
             tail = at + sec.size
         extras[sel] = (at, sec.size)
 
     # The trailing stub island follows .fini, ahead of preinit/init arrays.
     fini = [addr + size for sel, (addr, size) in extras.items() if sel.endswith("|.fini")]
     if fini:
-        shift = hl._align(max(fini), 8) - hl._align(max(
+        shift = hl.align_up(max(fini), 8) - hl.align_up(max(
             addr + size for sel, (addr, size) in incumbent.items() if sel.endswith("|.fini")), 8)
         for sel, (addr, size) in incumbent.items():
             if sel.startswith("veneer:") or sel.endswith(("|.preinit_array", "|.init_array")):
@@ -1165,7 +1165,7 @@ def _interval_fits(
     at = _zone_cursor_at(ref_state, zone, start_index)
     trial: list[ZoneEntry] = list(new_keys)
     if anchor == "first_input":
-        gap = hl._align(at, ref_state.alignments[old_keys[0]]) - at
+        gap = hl.align_up(at, ref_state.alignments[old_keys[0]]) - at
         if gap:
             trial.insert(0, gap)
     elif anchor != "previous_end":
@@ -1212,7 +1212,7 @@ def find_aligned_hole_fill(
     def sim_end(seq: Sequence[SectionKey], at: int) -> int:
         cur = at
         for k in seq:
-            cur = hl._align(cur, alignments[k]) + sizes[k]
+            cur = hl.align_up(cur, alignments[k]) + sizes[k]
         return cur
 
     if require_all:
@@ -1272,7 +1272,7 @@ def find_aligned_hole_fill(
         for idx in range(n):
             if (used_mask >> idx) & 1:
                 continue
-            nxt = hl._align(cursor, raw_aligns[idx]) + raw_sizes[idx]
+            nxt = hl.align_up(cursor, raw_aligns[idx]) + raw_sizes[idx]
             if nxt > target_end:
                 continue
             tail = dfs(used_mask | (1 << idx), nxt, rem_sum - raw_sizes[idx])
@@ -1494,7 +1494,7 @@ class _MoveProposals:
         at = _zone_cursor_at(self.ref_state, slot[0], slot[1])
         return _HoleTarget(
             slot, keys[0], self.sizes[keys[0]],
-            (("previous_end", at), ("first_input", hl._align(at, aligns[old[0]]))),
+            (("previous_end", at), ("first_input", hl.align_up(at, aligns[old[0]]))),
             hl.planned_end(self.ref_state.program, old, aligns, at),
         )
 
@@ -1623,7 +1623,7 @@ def _dest_coloring_score(
         cursor = _zone_cursor_at(ref_state, zone, index)
     score = 0
     for key in moving_keys:
-        addr = hl._align(cursor, ref_state.alignments[key])
+        addr = hl.align_up(cursor, ref_state.alignments[key])
         size = moves.sizes[key]
         first_l = addr >> 5
         last_l = (addr + max(1, size) - 1) >> 5
@@ -4522,12 +4522,10 @@ def run_seeded_local_search(
     budgets: SearchBudgets = SearchBudgets(),
     incumbent_recipe: Mapping[str, Any] | None = None,
     quarantined_workloads: Iterable[str] = (),
-    edge_weights: Mapping[tuple[SectionKey, SectionKey], float] | None = None,
     shortlist_size: int = 4,
     temperature_us: float = 150.0,
     policy_version: str = DEFAULT_POLICY_VERSION,
     manifest: Mapping[str, Any] | None = None,
-    evidence_refs: Sequence[str] = (),
     objective: str = "max_min",
     checkpoint_path: Path | None = None,
     trace_cache_dir: Path | None = None,
@@ -4612,15 +4610,13 @@ def run_seeded_local_search(
         candidate_log=str(candidate_log_path) if candidate_log_path else None,
         coverage_revision=coverage_revision, policy_version=policy_version, model=model,
         seeds=tuple(seeds), parent_layout_sha256=ref_state.parent_layout_sha256,
-        solver_version=options.version, evidence_refs=tuple(evidence_refs),
+        solver_version=options.version,
     )
     if not modeled:
         scorer.close()
         return _insufficient_evidence_result(session, record_trial)
 
     edges = dict(_extract_trace_edges(ref_state, modeled, compact_meta_by_id=compact_traces))
-    for pair, weight in (edge_weights or {}).items():
-        edges[pair] = edges.get(pair, 0.0) + float(weight)
     skipped = {wid for wid, fl in scorer.baseline.floors.items() if fl.skip_below_min_gain(min_gain_us)}
     eligible = [wl.workload_id for wl in modeled if wl.workload_id not in skipped]
     if resumable:

@@ -92,20 +92,6 @@ def alias_switches(runs, selectors: Sequence[str], placement: Placement) -> dict
     return {(selectors[i], selectors[j]): count for (i, j), count in pairs.items()}
 
 
-def line_of(address: int) -> int:
-    """Physical 32-byte cache line index containing `address`."""
-    if address < 0:
-        raise ValueError(f"negative address {address}")
-    return address // CACHE_LINE_BYTES
-
-
-def set_of_line(line: int) -> int:
-    """Cache set index (0..511) for physical cache `line`."""
-    if line < 0:
-        raise ValueError(f"negative cache line {line}")
-    return line % CACHE_SETS
-
-
 def instruction_flash_lines(address: int, size: int) -> tuple[int, ...]:
     """Physical flash cache lines touched by `[address, address + size)`."""
     if size <= 0:

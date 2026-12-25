@@ -75,7 +75,7 @@ def seed_colors(ref_state: ls.ReferenceState, active: set[str]) -> dict[str, int
             cursor += entry
             continue
         used.add(entry)
-        cursor = hl._align(cursor, alignments[entry])
+        cursor = hl.align_up(cursor, alignments[entry])
         sel = ref_state.selector_by_key.get(entry)
         if sel in active:
             colors[sel] = (cursor >> 5) % hl.CACHE_SETS
@@ -83,7 +83,7 @@ def seed_colors(ref_state: ls.ReferenceState, active: set[str]) -> dict[str, int
     cursor += ref_state.cold_offset
     for key, sel in ref_state.selector_by_key.items():
         if key not in used and sel in active:
-            cursor = hl._align(cursor, alignments[key])
+            cursor = hl.align_up(cursor, alignments[key])
             colors[sel] = (cursor >> 5) % hl.CACHE_SETS
             cursor += ref_state.program.by_key[key].size
     for name, gate in ref_state.gated_by_effect.items():
@@ -272,7 +272,7 @@ def _self_check(
             size = ref.reference_placement[selector][1]
             address = cursor + seed.get(selector, 0) * hl.CACHE_LINE_BYTES
             placement[selector] = (address, size)
-            cursor = hl._align(address + size, hl.CACHE_WAY_BYTES)
+            cursor = hl.align_up(address + size, hl.CACHE_WAY_BYTES)
 
     filtered = array("I")
     for sid, offset, length, repeat in struct.iter_unpack("=4I", runs):

@@ -16,7 +16,6 @@ import re
 from typing import Any
 
 SCHEMA_VERSION = 1
-CACHE_LINE_BYTES = 32
 ITCM_REGION = ".text.itcm"
 EVIDENCE_LEVELS = ("static", "sampled", "ordered")
 SHIPPING_ORDERED_SOURCES = ("armv7em_emulator", "debug_monitor", "debug_monitor_step")
@@ -180,13 +179,6 @@ def thumb_instruction_size(first_halfword: int) -> int:
     return 4 if (hw & 0xF800) in (0xE800, 0xF000, 0xF800) else 2
 
 
-def flash_lines_for_span(address: int, size: int) -> tuple[int, ...]:
-    """Return 32-byte physical cache-line indices touched by `[address, address + size)`."""
-    addr = _require_int(address, "address", minimum=0)
-    width = _require_int(size, "size", minimum=1)
-    return tuple(range(addr // CACHE_LINE_BYTES, (addr + width - 1) // CACHE_LINE_BYTES + 1))
-
-
 @dataclass(frozen=True)
 class InstructionSpan:
     """Input-relative instruction range executed or sampled in a diagnostic image."""
@@ -295,12 +287,6 @@ class ByteRun:
         object.__setattr__(self, "indirect_targets",
                            _str_tuple(self.indirect_targets, "indirect_targets"))
         _require_bool(self.unresolved_call, "unresolved_call")
-
-    def placed_flash_lines(self, base_address: int) -> tuple[int, ...]:
-        base = _require_int(base_address, "base_address", minimum=0)
-        if self.selector.startswith("itcm:"):
-            return ()
-        return flash_lines_for_span(base + self.offset, self.length)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1028,7 +1014,6 @@ class TrialRecord:
     workload_scores: dict[str, object]
     unknowns: tuple[str, ...]
     timings: dict[str, object]
-    evidence_refs: tuple[str, ...]
     decision: str
     model: ModelRecord = field(default_factory=ModelRecord)
     workload_floors: dict[str, Any] = field(default_factory=dict)
@@ -1077,7 +1062,6 @@ class TrialRecord:
                 raise ValueError(f"{mapping_field} must be a mapping")
             object.__setattr__(self, mapping_field, copy.deepcopy(dict(raw)))
         object.__setattr__(self, "unknowns", _str_tuple(self.unknowns, "unknowns"))
-        object.__setattr__(self, "evidence_refs", _str_tuple(self.evidence_refs, "evidence_refs"))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1098,7 +1082,6 @@ class TrialRecord:
             "workload_floors": copy.deepcopy(self.workload_floors),
             "unknowns": list(self.unknowns),
             "timings": copy.deepcopy(self.timings),
-            "evidence_refs": list(self.evidence_refs),
             "decision": self.decision,
         }
 
@@ -1121,7 +1104,6 @@ class TrialRecord:
             workload_scores=dict(data["workload_scores"]),
             unknowns=tuple(data.get("unknowns", ())),
             timings=dict(data["timings"]),
-            evidence_refs=tuple(data.get("evidence_refs", ())),
             decision=data["decision"],
             model=model,
             workload_floors=dict(data.get("workload_floors", {})),

@@ -374,7 +374,7 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
             addresses = {}
             cursor = at
             for key in after:
-                address = hl._align(cursor, ref.alignments[key])
+                address = hl.align_up(cursor, ref.alignments[key])
                 addresses[key] = address
                 cursor = address + ref.program.by_key[key].size
             if cursor != end:
@@ -616,7 +616,7 @@ def isolated_search(ref, workloads, recipe, placement, effect, model, cache, *,
     target_meta = metas[wl.workload_id]
     shared = {name for name, owners in users.items() if owners - {effect}}
     executed = set(target_meta.selectors)
-    inputs = layout_replay._trace_placement(target_meta.selectors, placement)
+    inputs = layout_replay.trace_placement(target_meta.selectors, placement)
     ceiling = min(wl.anchor_peak_us, ls._peak_limit(wl, wl.anchor_peak_us, "headroom_value"),
                   lm.QUALIFICATION_LIMIT_US - margin)
     if measured_frames is not None:

@@ -50,7 +50,7 @@ class _Packer:
             for (source, alignment), pool in self.fillers.items():
                 if not pool or (zone == "cold" and source != "cold"):
                     continue
-                start = hl._align(self.at, alignment)
+                start = hl.align_up(self.at, alignment)
                 i = bisect_right(pool, target - start, key=lambda item: item[0]) - 1
                 if i < 0:
                     continue
@@ -74,7 +74,7 @@ class _Packer:
                 continue
             for size, label in pool:
                 self.zones[zone].append(label)
-                self.at = hl._align(self.at, alignment) + size
+                self.at = hl.align_up(self.at, alignment) + size
             pool.clear()
 
     def _sweep(self, zone: str) -> int:
@@ -83,7 +83,7 @@ class _Packer:
         occupied = sorted(buckets)
         previous = None
         while occupied:
-            cursor = hl._align(self.at, hl.CACHE_LINE_BYTES)
+            cursor = hl.align_up(self.at, hl.CACHE_LINE_BYTES)
             current = cursor // hl.CACHE_LINE_BYTES % hl.CACHE_SETS
             index = bisect_left(occupied, current) % len(occupied)
             color = occupied[index]
@@ -94,7 +94,7 @@ class _Packer:
             def priority(key: ls.SectionKey) -> tuple[int, float, int]:
                 """Prefer immediate access to deep buckets, then hot edges and large inputs."""
                 size = self.ref.program.by_key[key].size
-                following = hl._align(target + size, hl.CACHE_LINE_BYTES)
+                following = hl.align_up(target + size, hl.CACHE_LINE_BYTES)
                 next_color = following // hl.CACHE_LINE_BYTES % hl.CACHE_SETS
                 depth = len(buckets.get(next_color, ())) - int(color == next_color)
                 edge = self.adjacency.get((previous, self.ref.selector_by_key[key]), 0.0)
@@ -107,7 +107,7 @@ class _Packer:
             self.zones[zone].append(self.ref.label_by_key[key])
             previous = self.ref.selector_by_key[key]
             self.at += self.ref.program.by_key[key].size
-        return hl._align(self.at, hl.CACHE_LINE_BYTES) if previous is not None else 0
+        return hl.align_up(self.at, hl.CACHE_LINE_BYTES) if previous is not None else 0
 
     def run(self) -> None:
         """Separate active lines from fixed blocks and lock both block phases."""

@@ -154,7 +154,7 @@ class AliasModelTests(unittest.TestCase):
             window = compact.CompactWindowMeta(111, 75000, 0, len(runs) // 4)
             trace = SimpleNamespace(selectors=names, runs_bin_path=path, windows=[window])
             wl = search.SearchWorkload("w", "test", anchor_peak_us=75000)
-            layout = replay._trace_placement(names, plan.placement)
+            layout = replay.trace_placement(names, plan.placement)
             candidates = [
                 list(alias._gated_moves(
                     ref, plan, ref.key_by_selector[name], wl, set(), runs, names, layout,

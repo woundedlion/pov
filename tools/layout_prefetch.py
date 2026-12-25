@@ -14,7 +14,7 @@ def miss_edges(runs, selectors, placement, config):
     """Count transitions from the line starting each forward read to later demand misses."""
     import numpy as np
 
-    placement = replay._trace_placement(selectors, placement)
+    placement = replay.trace_placement(selectors, placement)
     state, _, _ = replay.replay(runs, selectors, placement, policy="round_robin", compute_locality=False)
     raw = np.asarray(runs, dtype=np.uint32).reshape(-1, 4)
     steps = raw[:, 3].cumsum()
@@ -82,7 +82,7 @@ class ForwardReads:
 
 def peak_reads(meta, targets, placement, config):
     """Aggregate tied peak frames before full per-frame candidate screening."""
-    placement = replay._trace_placement(meta.selectors, placement)
+    placement = replay.trace_placement(meta.selectors, placement)
     edges = Counter()
     for window in meta.windows:
         if window.frame in targets:
