@@ -284,6 +284,7 @@ inline int run_shader_chain_tests() {
   HS_RUN(test_shader_chain_knotwork_preset_interiors);
   HS_RUN(test_shader_chain_knotwork_layer_overflow);
   HS_RUN(test_shader_chain_knotwork_unlit_caster_shadow);
+  HS_RUN(test_shader_chain_knotwork_two_lit_unlit_casters);
   HS_RUN(test_ribbon_profile_scale_bound);
   HS_RUN(test_truchet_shadow_border);
   HS_RUN(test_spherical_truchet_region_seams);

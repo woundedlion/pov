@@ -3230,6 +3230,43 @@ inline void test_shader_chain_knotwork_unlit_caster_shadow() {
   }
 }
 
+/** @brief Every hollow core above two lit strands shades them, so opacity is
+ * continuous where the strongest one or the lit count changes. */
+inline void test_shader_chain_knotwork_two_lit_unlit_casters() {
+  using namespace Pattern;
+  struct Arc {
+    KnotworkSolid solid;
+    KnotworkPorts ports;
+    math::Vector start, end;
+  };
+  const Arc ARCS[] = {{KnotworkSolid::TETRAHEDRON,
+                       KnotworkPorts::SIX,
+                       {0.7649f, 0.1838f, 0.6174f},
+                       {0.7838f, 0.175f, 0.5958f}},
+                      {KnotworkSolid::TRUNCATED_TETRAHEDRON,
+                       KnotworkPorts::TWO,
+                       {-0.8045f, -0.4662f, -0.368f},
+                       {-0.8025f, -0.4863f, -0.3458f}}};
+  for (const auto &arc : ARCS) {
+    HS_CONTEXT("solid", static_cast<int>(arc.solid));
+    SphereKnotwork::Params params{};
+    params.solid = static_cast<uint8_t>(arc.solid);
+    params.ports = static_cast<uint8_t>(arc.ports);
+    params.profile = static_cast<uint8_t>(KnotworkProfile::HOLLOW);
+    params.weave = 1.0f;
+    params.line_thickness = 0.25f;
+    params.line_softness = 0.6f;
+    const auto prepared = SphereKnotwork::prepare(params);
+    const auto opacity = [&](float t) {
+      return knotwork_opacity(SphereKnotwork::sample(
+          SphereDirection::admit(
+              (arc.start * (1.0f - t) + arc.end * t).normalized()),
+          prepared));
+    };
+    HS_EXPECT_LT(greatest_arc_jump(opacity, 100), 0.06f);
+  }
+}
+
 /** @brief Authored ribbons retain coverage when moved to mixed-face solids. */
 inline void test_shader_chain_knotwork_preset_seams() {
   using namespace Pattern;

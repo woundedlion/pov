@@ -2626,7 +2626,8 @@ private:
           return {v0, 0.0f, v1, 0.0f, 1.0f, raw_val[i], raw_alpha[i], t0, t1};
         }
 
-        if (order_len == 2) {
+        // With at most three strands near, two lit ones leave a single caster.
+        if (order_len == 2 && near_count <= 3) {
           const int top_i = order_idx[0];
           const int bot_i = order_idx[1];
           const float dz = near[top_i].z - near[bot_i].z;
@@ -2661,9 +2662,8 @@ private:
                   z_blend};
         }
 
-        // Three or more overlapping lit strands: pack the 3 most visible
-        // distinct layers front-to-back with deferred pairwise crossing
-        // transmission.
+        // Overlapping lit strands: pack the 3 most visible distinct layers
+        // front-to-back with deferred pairwise crossing transmission.
         if constexpr (!std::is_same_v<Visible, std::nullptr_t>) {
           if (order_len > 3) {
             int count = 0;
