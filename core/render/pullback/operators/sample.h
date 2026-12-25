@@ -273,7 +273,7 @@ struct SampleTwinWaveV3 : SourceClockModel,
                           PlanarFieldFinish<SampleTwinWaveV3>,
                           SampleCoverageEdgeDistance {
   static constexpr const char *ID = "sample.twin-wave.v3";
-  static constexpr const char *NAME = "Twin Wave Extended Drift";
+  static constexpr const char *NAME = "Twin Wave";
   using Input = PlaneSample;
   using Output = FieldSample;
   using Params = TwinWaveSampleParams;
