@@ -1153,16 +1153,15 @@ def default_context():
                               KNOWN_PARITY_WARNING_COUNTS.copy())
 
 
-def main(revision=ROUTED_REVISION, context=None):
-    context = context or default_context()
+def main(revision=ROUTED_REVISION):
+    context = default_context()
     os.makedirs(context.out, exist_ok=True)
     with output_lock(context.out):
         fabricate(revision, context=context)
 
 
 
-def _validate_fabrication_board(revision, context=None):
-    context = context or default_context()
+def _validate_fabrication_board(revision, *, context):
     print(f"kicad-cli: {kicad_cli()}")
     if not os.path.exists(context.pcb):
         sys.exit(f"board not found: {context.pcb}")
@@ -1210,8 +1209,7 @@ def _validate_fabrication_board(revision, context=None):
 
 
 
-def _validate_fabrication_reports(refill_zones, context=None):
-    context = context or default_context()
+def _validate_fabrication_reports(refill_zones, *, context):
     print("[4/9] DRC + ERC reports and schematic parity")
     try:
         num_floors = validate_project_rules(context.pro)
@@ -1251,8 +1249,7 @@ def validate_rev12_buffer(comps):
         ])
 
 
-def _prepare_fabrication_assembly(board, revision, context=None):
-    context = context or default_context()
+def _prepare_fabrication_assembly(board, revision, *, context):
     print("[5/9] Netlist + centroid")
     net = os.path.join(context.out, "_fab.net")
     run_export("netlist", [kicad_cli(), "sch", "export", "netlist", "--format",
@@ -1328,8 +1325,7 @@ def _write_assembly_files(staged, comps, assembled, assembly_metadata):
     return groups
 
 
-def _export_fabrication_plots(staged, board, refill_zones, context=None):
-    context = context or default_context()
+def _export_fabrication_plots(staged, board, refill_zones, *, context):
     print("[6/9] Gerbers")
     run_export("gerber", [kicad_cli(), "pcb", "export", "gerbers",
                           *(["--check-zones"] if refill_zones else []), "--layers", GERBER_LAYERS,
@@ -1360,8 +1356,7 @@ def _export_fabrication_plots(staged, board, refill_zones, context=None):
 
 
 
-def _promote_fabrication_package(staged, board, context=None):
-    context = context or default_context()
+def _promote_fabrication_package(staged, board, *, context):
     print("[9/9] JLC upload zip")
     zpath = os.path.join(staged, ARCHIVE)
     try:

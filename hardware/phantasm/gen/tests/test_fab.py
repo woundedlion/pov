@@ -1134,6 +1134,20 @@ class CommandLineTests(unittest.TestCase):
             fab.main("1.2")
         fabricate.assert_called_once_with("1.2", context=context)
 
+    def test_fabrication_stages_require_an_explicit_context(self):
+        for stage, args in (
+            (fab._validate_fabrication_board, ("1.2",)),
+            (fab._validate_fabrication_reports, (False,)),
+            (fab._prepare_fabrication_assembly, ([], "1.2")),
+            (fab._export_fabrication_plots, ("staged", [], False)),
+            (fab._promote_fabrication_package, ("staged", [])),
+        ):
+            with self.subTest(stage=stage.__name__), \
+                    mock.patch.object(fab, "default_context") as fallback:
+                with self.assertRaisesRegex(TypeError, "context"):
+                    stage(*args)
+                fallback.assert_not_called()
+
     def parse(self, argv):
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), \
