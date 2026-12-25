@@ -371,6 +371,32 @@ class TestDocumentationChecker(unittest.TestCase):
         self.assertIn("::error::", output.getvalue())
         self.assertIn("daydream", output.getvalue())
 
+    def test_sibling_fragments_must_be_anchors_of_the_linked_file(self):
+        url = "https://github.com/woundedlion/daydream/blob/master/guide.md"
+        with tempfile.TemporaryDirectory() as directory:
+            root, daydream = Path(directory) / "pov", Path(directory) / "daydream"
+            _git_repository(daydream, {"guide.md": "# Present heading\n"})
+            git_run(daydream, 'commit', '-q', '-m', 'pinned')
+            (daydream / "guide.md").write_text("# Gone heading\n", encoding="utf-8")
+            _git_repository(root, {"README.md":
+                f"[ok]({url}#present-heading)\n[bad]({url}#gone-heading)\n"
+                f"[line]({url}#L1)\n"})
+
+            def messages(revisions=None):
+                _, issues, _ = dc.check_repository(
+                    root, {"daydream": daydream}, checkout_revisions=revisions)
+                return [(issue.line, issue.message) for issue in issues
+                        if "required" not in issue.message]
+
+            pinned = messages({"daydream": "HEAD"})
+            worktree = messages()
+        for found, missing_line, anchor in ((pinned, 2, "#gone-heading"),
+                                            (worktree, 1, "#present-heading")):
+            self.assertEqual([line for line, _ in found], [missing_line, 3])
+            self.assertIn(f"missing anchor '{anchor}' in daydream/guide.md",
+                          found[0][1])
+            self.assertIn("pins a line number", found[1][1])
+
     @staticmethod
     def _diagram(count):
         return f"│  │  effects/  ({count} visual algorithms)     │  │\n"

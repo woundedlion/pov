@@ -28,7 +28,7 @@ from cpp_roster import (PHANTASM_PLAYLIST_SOURCE as _PLAYLIST_PATH, macro_body,
                         playlist_shows)
 from doc_coverage import CPP_LEXEMES, doxyfile_entries
 from generated_paths import generated_path_pattern
-from git_files import git_nul_list
+from git_files import GIT_TIMEOUT_SECONDS, git_command, git_nul_list
 from docs_check_types import README_MIRRORED_PREFIXES, Fence, Issue
 from docs_check_markdown import (
     REFERENCE_DEFINITION_RE,
@@ -43,7 +43,11 @@ from docs_check_markdown import (
 )
 
 
-# A #L12 / #L12-L20 line-range fragment, which a repo-relative link may not pin.
+_MARKDOWN_SUFFIXES = (".md", ".markdown")
+# Anchor set of a (checkout name, path) Markdown document.
+SiblingAnchors = Callable[[str, PurePosixPath], set[str]]
+
+# A #L12 / #L12-L20 line-range fragment, which a link may not pin.
 _LINE_FRAGMENT_RE = re.compile(r"^L\d+(?:-L?\d+)?$", re.IGNORECASE)
 
 # A backticked token is linted as a repo path only when it carries one of these
@@ -291,11 +295,22 @@ def _anchor_issue(source: PurePosixPath, line: int, target: str,
                  f"missing anchor {'#' + fragment!r} in {where}")
 
 
+def _line_pin_issue(source: PurePosixPath, line: int, target: str,
+                    document: PurePosixPath) -> Issue | None:
+    if not _LINE_FRAGMENT_RE.match(_fragment(target)):
+        return None
+    return Issue(source.as_posix(), line,
+                 f"link target {target!r} pins a line number in "
+                 f"{document.as_posix()!r}, which any edit above it moves; "
+                 f"link the file and name the symbol in the link text")
+
+
 def _link_issue(source: PurePosixPath, line: int, target: str,
                 entries: set[PurePosixPath],
                 anchors: dict[PurePosixPath, set[str]],
                 checkouts: dict[str, set[PurePosixPath]] | None = None,
-                skipped: set[str] | None = None) -> Issue | None:
+                skipped: set[str] | None = None,
+                sibling_anchors: SiblingAnchors | None = None) -> Issue | None:
     sibling = _checkout_link(target)
     if sibling is not None:
         name, path = sibling
@@ -304,11 +319,17 @@ def _link_issue(source: PurePosixPath, line: int, target: str,
             if skipped is not None:
                 skipped.add(name)
             return None
-        if path in tracked:
-            return None
-        return Issue(source.as_posix(), line,
-                     f"missing {name} link target {target!r} "
-                     f"(resolved to {path.as_posix()!r})")
+        if path not in tracked:
+            return Issue(source.as_posix(), line,
+                         f"missing {name} link target {target!r} "
+                         f"(resolved to {path.as_posix()!r})")
+        issue = _line_pin_issue(source, line, target, path)
+        if (issue is None and _fragment(target) and sibling_anchors is not None
+                and path.suffix.casefold() in _MARKDOWN_SUFFIXES):
+            document = PurePosixPath(name) / path
+            issue = _anchor_issue(source, line, target, document,
+                                  {document: sibling_anchors(name, path)})
+        return issue
     resolved = _resolved_target(source, target)
     if resolved is None:
         cleaned = MARKDOWN_ESCAPE_RE.sub(r"\1", target.strip())
@@ -335,12 +356,8 @@ def _link_issue(source: PurePosixPath, line: int, target: str,
         return Issue(source.as_posix(), line,
                      f"missing repo-relative link target {target!r} "
                      f"(resolved to {resolved.as_posix()!r})")
-    if _LINE_FRAGMENT_RE.match(_fragment(target)):
-        return Issue(source.as_posix(), line,
-                     f"link target {target!r} pins a line number in "
-                     f"{resolved.as_posix()!r}, which any edit above it moves; "
-                     f"link the file and name the symbol in the link text")
-    return _anchor_issue(source, line, target, resolved, anchors)
+    return (_line_pin_issue(source, line, target, resolved)
+            or _anchor_issue(source, line, target, resolved, anchors))
 
 
 def _path_span_issue(source: PurePosixPath, line: int, span: str,
@@ -1178,8 +1195,8 @@ def check_text(source: PurePosixPath, text: str,
                used: set[str] | None = None,
                checkouts: dict[str, set[PurePosixPath]] | None = None,
                skipped: set[str] | None = None,
-               seen_trees: set[tuple[PurePosixPath, TreeDirective]] | None = None
-) -> list[Issue]:
+               seen_trees: set[tuple[PurePosixPath, TreeDirective]] | None = None,
+               sibling_anchors: SiblingAnchors | None = None) -> list[Issue]:
     visible, fences, issues = visible_lines(source, text)
     issues.extend(_tree_issues(source, fences, entries, used, checkouts, skipped,
                                seen_trees))
@@ -1206,7 +1223,7 @@ def check_text(source: PurePosixPath, text: str,
 
     for target, line_number in definitions.values():
         issue = _link_issue(source, line_number, target, entries, anchors,
-                            checkouts, skipped)
+                            checkouts, skipped, sibling_anchors)
         if issue:
             issues.append(issue)
 
@@ -1214,7 +1231,7 @@ def check_text(source: PurePosixPath, text: str,
         destinations, references = inline_links(paragraph, start)
         for line_number, target in destinations:
             issue = _link_issue(source, line_number, target, entries, anchors,
-                                checkouts, skipped)
+                                checkouts, skipped, sibling_anchors)
             if issue:
                 issues.append(issue)
         for line_number, reference in references:
@@ -1234,8 +1251,21 @@ def tracked_entries(root: Path, revision: str | None = None
         entries.update(parent for parent in file_path.parents
                        if parent != PurePosixPath("."))
     markdown = sorted(path for path in files
-                      if path.suffix.casefold() in (".md", ".markdown"))
+                      if path.suffix.casefold() in _MARKDOWN_SUFFIXES)
     return markdown, entries
+
+
+def _checkout_anchors(root: Path, revision: str | None,
+                      path: PurePosixPath) -> set[str]:
+    """Anchors of one checkout document, at `revision` or in the worktree."""
+    if revision:
+        data = subprocess.run(
+            git_command(root, "show", f"{revision}:{path.as_posix()}"),
+            check=True, stdout=subprocess.PIPE,
+            timeout=GIT_TIMEOUT_SECONDS).stdout
+    else:
+        data = root.joinpath(*path.parts).read_bytes()
+    return collect_anchors(visible_lines(path, data.decode("utf-8-sig"))[0])
 
 
 def check_repository(
@@ -1263,9 +1293,16 @@ def check_repository(
     anchors = {relative: collect_anchors(visible_lines(relative, text)[0])
                for relative, text in sources.items()}
     seen_trees: set[tuple[PurePosixPath, TreeDirective]] = set()
+
+    @functools.cache
+    def sibling_anchors(name: str, path: PurePosixPath) -> set[str]:
+        return _checkout_anchors(checkout_roots[name],
+                                 (checkout_revisions or {}).get(name), path)
+
     for relative, text in sources.items():
         issues.extend(check_text(relative, text, entries, anchors, used,
-                                 checkouts, skipped, seen_trees))
+                                 checkouts, skipped, seen_trees,
+                                 sibling_anchors))
     if sources:
         for source, directive in sorted(
                 _REQUIRED_TREES - seen_trees,
