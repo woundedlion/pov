@@ -1666,8 +1666,9 @@ public:
       return forward(a, b, pb);
   }
 
-  static_assert(!Head::is_terminal || Head::terminal_replaces,
-                "terminal stages must replace the frame");
+  static_assert(Head::is_terminal == Head::terminal_replaces,
+                "a stage declares both is_terminal and terminal_replaces, or "
+                "neither");
 
   static_assert(
       !Head::is_pipeline,

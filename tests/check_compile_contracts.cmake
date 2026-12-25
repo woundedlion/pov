@@ -8,6 +8,7 @@ set(EDGE_FADE composed_edge_fade_check.cpp)
 set(HOOKS choreography_hooks_check.cpp)
 set(METADATA composed_metadata_check.cpp)
 set(RING ring_column_pipeline_check.cpp)
+set(TERMINAL pipeline_terminal_check.cpp)
 
 # Compile the ROOT/tests fixtures in sources as one translation unit with the
 # extra flags in ARGN. expected is PASS for a configuration that must compile,
@@ -49,9 +50,14 @@ function(check_metadata expected)
   hs_check_compile_fixture(${METADATA} metadata "${expected}" ${ARGN})
 endfunction()
 
+function(check_terminal expected)
+  hs_check_compile_fixture(${TERMINAL} "terminal stage" "${expected}" ${ARGN})
+endfunction()
+
 if(GROUP STREQUAL "companions")
-  hs_check_compile_fixture("${EDGE_FADE};${HOOKS};${METADATA};${RING}"
+  hs_check_compile_fixture("${EDGE_FADE};${HOOKS};${METADATA};${RING};${TERMINAL}"
     "fixture" PASS)
+  check_terminal(PASS -DHS_TERMINAL_STAGE -DHS_TERMINAL_REPLACES)
   hs_check_compile_fixture("${EDGE_FADE};${HOOKS};${RING}"
     "edge-fade, hook contract or ring_columns" PASS
     -DHS_EDGE_FADE_NO_DISTANCE -DHS_EDGE_FADE_DISABLED
@@ -121,6 +127,12 @@ elseif(GROUP STREQUAL "metadata")
   check_metadata("preset crossfade changes its palette selection"
     -DHS_METADATA_PALETTE_CHANGE -DHS_ENABLE_PARAM_GUI_BRIDGE=0)
   message(STATUS "composed metadata contracts passed")
+elseif(GROUP STREQUAL "terminal")
+  set(terminal_refusal
+    "a stage declares both is_terminal and terminal_replaces")
+  check_terminal("${terminal_refusal}" -DHS_TERMINAL_STAGE)
+  check_terminal("${terminal_refusal}" -DHS_TERMINAL_REPLACES)
+  message(STATUS "terminal stage contracts passed")
 else()
   message(FATAL_ERROR "unknown compile contract GROUP '${GROUP}'")
 endif()
