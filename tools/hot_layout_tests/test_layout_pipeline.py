@@ -1234,6 +1234,20 @@ class LayoutPipelineTests(unittest.TestCase):
             lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
             self.assertEqual(counts["build"], builds)
 
+    def test_live_run_rejects_an_image_without_cache_metadata(self) -> None:
+        image = self.tmp / "image"
+        image.mkdir()
+        (image / "firmware.hex").write_bytes(b"baseline-hex")
+        cfg = self._full_config(self.tmp / "opt" / "uncached", image_dir=image, dry_run=True)
+        hooks, _ = self._build_hooks()
+        self.assertEqual(lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO()).status, "dry_run_ready")
+        live = replace(cfg, dry_run=False)
+        for name in ("meta", "build.log"):
+            with self.subTest(missing=name), self.assertRaisesRegex(ValueError, "meta and build.log"):
+                lp.run_pipeline(live, hooks=hooks, stream=io.StringIO())
+            (image / name).touch()
+        self.assertEqual(lp.run_pipeline(live, hooks=hooks, stream=io.StringIO()).status, "done")
+
     def test_resume_rebuilds_a_pruned_image(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "pruned", dry_run=True)
         hooks, counts = self._build_hooks()

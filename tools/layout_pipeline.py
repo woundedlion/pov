@@ -643,7 +643,6 @@ def _default_build_and_audit(config: PipelineConfig, state_dir: Path) -> BuildAu
     else:
         tree, commit = _default_git_state(config.repo_root)
         fields = {
-            "key": f"local-{tree[:12]}",
             "tree": tree,
             "commit": commit,
             "elf_sha256": lc.file_digest(image_dir / "firmware.elf"),
@@ -3156,6 +3155,10 @@ def _run_pipeline_pass(
     eligible_boards = frozenset(report.get("boards", ())) if model.calibrated else frozenset()
 
     # Stage 2: build_and_audit (fw_cache reuses the image; only its inputs are compared here)
+    if config.image_dir is not None and not config.dry_run and not all(
+        (config.image_dir / name).is_file() for name in ("meta", "build.log")
+    ):
+        raise ValueError(f"{config.image_dir}: live runs need a firmware cache entry with meta and build.log")
     st2 = checkpoint["stages"]["build_and_audit"]
     audit_diff_path = state_dir / "audit_diff.json"
     build_inputs = lc.digest(
