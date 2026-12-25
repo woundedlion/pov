@@ -15,6 +15,7 @@ import re
 from typing import Any
 
 SCHEMA_VERSION = 1
+LIVE_PEAK_LIMIT_US = 60_000
 ITCM_REGION = ".text.itcm"
 EVIDENCE_LEVELS = ("static", "sampled", "ordered")
 SHIPPING_ORDERED_SOURCES = ("armv7em_emulator", "debug_monitor", "debug_monitor_step")
@@ -607,39 +608,6 @@ class TransferredTrace:
         object.__setattr__(self, "shipping_addresses", dict(self.shipping_addresses))
         object.__setattr__(self, "diagnostic_addresses", dict(self.diagnostic_addresses))
         object.__setattr__(self, "unknowns", _str_tuple(self.unknowns, "unknowns"))
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "schema": self.schema,
-            "diagnostic_image_sha256": self.diagnostic_image_sha256,
-            "target_image_sha256": self.target_image_sha256,
-            "workload_id": self.workload_id,
-            "evidence_level": self.evidence_level,
-            "recipe_status": self.recipe_status,
-            "shipping_addresses": [
-                [sel, off, addr] for (sel, off), addr in sorted(self.shipping_addresses.items())
-            ],
-            "diagnostic_addresses": [
-                [sel, off, addr] for (sel, off), addr in sorted(self.diagnostic_addresses.items())
-            ],
-            "unknowns": list(self.unknowns),
-        }
-
-    @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> TransferredTrace:
-        return cls(
-            diagnostic_image_sha256=data["diagnostic_image_sha256"],
-            target_image_sha256=data.get("target_image_sha256", ""),
-            workload_id=data["workload_id"],
-            evidence_level=data["evidence_level"],
-            recipe_status=data["recipe_status"],
-            shipping_addresses={(sel, int(off)): int(addr)
-                                for sel, off, addr in data["shipping_addresses"]},
-            diagnostic_addresses={(sel, int(off)): int(addr)
-                                  for sel, off, addr in data["diagnostic_addresses"]},
-            unknowns=tuple(data.get("unknowns", ())),
-            schema=data.get("schema", SCHEMA_VERSION),
-        )
 
 
 def _resolve_manifest_selector(

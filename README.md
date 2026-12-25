@@ -2316,6 +2316,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── gen_gamut_lut.py        sRGB gamut-boundary generator of record (emits core/color/gamut_lut.h)
 │   ├── gen_polar_noise.cpp    Emits and checks the preset departure noise cube
 │   ├── gen_tangent_field_constants.py  Tangent-field peak-speed and derivative constant generator
+│   ├── generated_header_main.h  Command line shared by the generators of committed headers
 │   ├── mindsplatter_palette_gen.cpp  MindSplatter palette-LUT bank generator of record
 │   ├── docs_check.py           Markdown, repository-map, roster-count, Doxyfile and C/C++ comment-name validator
 │   ├── docs_images.py          Resolves every documented `<img>`; `--stage` copies them into the Doxygen output (CI)

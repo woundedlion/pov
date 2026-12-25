@@ -12,10 +12,11 @@ import sys
 
 from hot_layout import phantasm_playlist
 from layout_audit import cached_image
+from layout_records import LIVE_PEAK_LIMIT_US
 from parse_phantasm_profile import PROVENANCE, SELECTION, capture
 
 ROOT = Path(__file__).resolve().parents[1]
-LIMIT_US = 60_000
+LIMIT_US = LIVE_PEAK_LIMIT_US
 ARTIFACTS = ("hex", "elf", "map")
 BUILD = re.compile(r"build idx=(\d+) build=(\d+) window=(\d+) budget=(\d+) margin=(-?\d+) us")
 

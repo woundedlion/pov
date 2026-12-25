@@ -577,7 +577,6 @@ protected:
       auto &effect = *static_cast<ChoreographedEffect *>(context);
       effect.end_transition();
       effect.preset_dwell_remaining = preset_dwell(effect.preset_index);
-      effect.set_envelope(1.0f);
     });
   }
 

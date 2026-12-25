@@ -64,12 +64,6 @@ struct PolyhedralAtlas {
 
 namespace polyhedral_atlas_detail {
 
-/** @brief Unit vector at compile time. @param v Nonzero vector.
- *  @return v / |v|. */
-constexpr math::Vector unit(const math::Vector &v) {
-  return v / math::constexpr_sqrt(math::dot(v, v));
-}
-
 /** @brief Side count of a solid's largest face. @tparam Solid Solid table.
  *  @return The largest `face_counts` entry. */
 template <typename Solid> constexpr size_t max_sides() {
@@ -98,7 +92,7 @@ constexpr math::Vector face_normal(const Vertices &vertices, size_t f) {
   for (size_t k = 0; k < Solid::face_counts[f]; ++k)
     sum = sum + math::cross(vertices[corner<Solid>(f, k)],
                             vertices[corner<Solid>(f, k + 1)]);
-  return unit(sum);
+  return math::constexpr_normalized(sum);
 }
 
 /** @brief Equal-height antipodal face pairs of a solid. @tparam Solid Solid table.
@@ -180,7 +174,8 @@ template <typename Solid> constexpr auto make_polyhedral_atlas() {
     const float distance = math::dot(normals[f], vertices[corner<Solid>(f, 0)]);
     atlas.heights[f] = distance;
     atlas.selectors[f] = normals[f] / distance;
-    e1[f] = unit(vertices[corner<Solid>(f, 0)] - normals[f] * distance);
+    e1[f] = math::constexpr_normalized(vertices[corner<Solid>(f, 0)] -
+                                       normals[f] * distance);
     e2[f] = math::cross(normals[f], e1[f]);
     atlas.side_counts[f] = Solid::face_counts[f];
     order[f] = f;

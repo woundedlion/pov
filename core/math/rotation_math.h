@@ -7,6 +7,7 @@
 /** @file rotation_math.h @brief Vector and quaternion arithmetic and rotation construction. */
 
 #include "core/math/quaternion_complex.h"
+#include "core/math/scalar_kernels.h"
 
 namespace math {
 
@@ -51,6 +52,15 @@ __attribute__((always_inline)) constexpr Vector cross(const Vector &v1,
                                                       const Vector &v2) {
   return Vector(v1.y * v2.z - v1.z * v2.y, v1.z * v2.x - v1.x * v2.z,
                 v1.x * v2.y - v1.y * v2.x);
+}
+
+/**
+ * @brief Normalizes a vector with `constexpr_sqrt`.
+ * @param v Nonzero vector.
+ * @return v / |v|.
+ */
+constexpr Vector constexpr_normalized(const Vector &v) {
+  return v / constexpr_sqrt(dot(v, v));
 }
 
 /**
@@ -251,6 +261,53 @@ inline Quaternion make_rotation(const Vector &from, const Vector &to) {
 }
 
 /**
+ * @brief Shepperd's method over the columns of a rotation matrix.
+ * @tparam Sqrt Callable `float(float)`.
+ * @param cx Image of the body +X axis (must be unit).
+ * @param cy Image of the body +Y axis (must be unit, orthogonal to cx).
+ * @param cz Image of the body +Z axis (must be unit, = cross(cx, cy)).
+ * @param square_root Square root to evaluate with.
+ * @return The rotation quaternion, unit up to rounding.
+ */
+template <typename Sqrt>
+__attribute__((always_inline)) constexpr Quaternion
+shepperd_quaternion(const Vector &cx, const Vector &cy, const Vector &cz,
+                    Sqrt square_root) {
+  // mIJ is row I, col J of the rotation matrix (column = image of a body axis).
+  const float m00 = cx.x, m10 = cx.y, m20 = cx.z;
+  const float m01 = cy.x, m11 = cy.y, m21 = cy.z;
+  const float m02 = cz.x, m12 = cz.y, m22 = cz.z;
+  const float trace = m00 + m11 + m22;
+  Quaternion q;
+  if (trace > 0.0f) {
+    float s = square_root(trace + 1.0f) * 2.0f; // s = 4 * q.r
+    q.r = 0.25f * s;
+    q.v.x = (m21 - m12) / s;
+    q.v.y = (m02 - m20) / s;
+    q.v.z = (m10 - m01) / s;
+  } else if (m00 > m11 && m00 > m22) {
+    float s = square_root(1.0f + m00 - m11 - m22) * 2.0f; // s = 4 * q.v.x
+    q.r = (m21 - m12) / s;
+    q.v.x = 0.25f * s;
+    q.v.y = (m01 + m10) / s;
+    q.v.z = (m02 + m20) / s;
+  } else if (m11 > m22) {
+    float s = square_root(1.0f + m11 - m00 - m22) * 2.0f; // s = 4 * q.v.y
+    q.r = (m02 - m20) / s;
+    q.v.x = (m01 + m10) / s;
+    q.v.y = 0.25f * s;
+    q.v.z = (m12 + m21) / s;
+  } else {
+    float s = square_root(1.0f + m22 - m00 - m11) * 2.0f; // s = 4 * q.v.z
+    q.r = (m10 - m01) / s;
+    q.v.x = (m02 + m20) / s;
+    q.v.y = (m12 + m21) / s;
+    q.v.z = 0.25f * s;
+  }
+  return q;
+}
+
+/**
  * @brief Builds the unit rotation quaternion whose columns are the given
  * orthonormal axes.
  * @param cx Image of the body +X axis (must be unit).
@@ -263,38 +320,8 @@ inline Quaternion make_rotation(const Vector &from, const Vector &to) {
  */
 inline Quaternion quaternion_from_basis(const Vector &cx, const Vector &cy,
                                         const Vector &cz) {
-  // mIJ is row I, col J of the rotation matrix (column = image of a body axis).
-  const float m00 = cx.x, m10 = cx.y, m20 = cx.z;
-  const float m01 = cy.x, m11 = cy.y, m21 = cy.z;
-  const float m02 = cz.x, m12 = cz.y, m22 = cz.z;
-  const float trace = m00 + m11 + m22;
-  Quaternion q;
-  if (trace > 0.0f) {
-    float s = sqrtf(trace + 1.0f) * 2.0f; // s = 4 * q.r
-    q.r = 0.25f * s;
-    q.v.x = (m21 - m12) / s;
-    q.v.y = (m02 - m20) / s;
-    q.v.z = (m10 - m01) / s;
-  } else if (m00 > m11 && m00 > m22) {
-    float s = sqrtf(1.0f + m00 - m11 - m22) * 2.0f; // s = 4 * q.v.x
-    q.r = (m21 - m12) / s;
-    q.v.x = 0.25f * s;
-    q.v.y = (m01 + m10) / s;
-    q.v.z = (m02 + m20) / s;
-  } else if (m11 > m22) {
-    float s = sqrtf(1.0f + m11 - m00 - m22) * 2.0f; // s = 4 * q.v.y
-    q.r = (m02 - m20) / s;
-    q.v.x = (m01 + m10) / s;
-    q.v.y = 0.25f * s;
-    q.v.z = (m12 + m21) / s;
-  } else {
-    float s = sqrtf(1.0f + m22 - m00 - m11) * 2.0f; // s = 4 * q.v.z
-    q.r = (m10 - m01) / s;
-    q.v.x = (m02 + m20) / s;
-    q.v.y = (m12 + m21) / s;
-    q.v.z = 0.25f * s;
-  }
-  return q.normalized();
+  return shepperd_quaternion(cx, cy, cz, [](float x) { return sqrtf(x); })
+      .normalized();
 }
 
 } // namespace math

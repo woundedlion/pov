@@ -1622,6 +1622,36 @@ private:
     return static_cast<uint8_t>(lroundf(hs::clamp(value, 0.0f, 1.0f) * 255.0f));
   }
 
+  /**
+   * @brief Takes a zeroed block at the pool tail and fills its header.
+   * @param aligned_bytes Block size, a multiple of four that fits the pool.
+   * @param run_count Runs in the block.
+   * @param base_q8 Block base time.
+   * @param serial Block serial.
+   * @param root_hue Root hue in [0, 1].
+   * @param flags Block flags besides the stroke and fade curve.
+   * @param parent Parent node link.
+   * @return The block's header, or null when no handle is free.
+   */
+  HS_FLASH_MEMBER BranchBlockHeader *
+  allocate_block(size_t aligned_bytes, uint8_t run_count, uint32_t base_q8,
+                 uint32_t serial, float root_hue, uint8_t flags,
+                 ParentLink parent) {
+    const uint16_t slot = alloc_handle();
+    if (slot == 0xFFFFu)
+      return nullptr;
+    handles[slot].offset_words = static_cast<uint16_t>(pool_used / 4u);
+    uint8_t *blk_ptr = pool_buf + pool_used;
+    std::memset(blk_ptr, 0, aligned_bytes);
+    auto *blk = reinterpret_cast<BranchBlockHeader *>(blk_ptr);
+    init_block_header(*blk, slot, aligned_bytes, run_count, base_q8, serial,
+                      root_hue, flags, parent);
+    pool_used += aligned_bytes;
+    if (pool_used > stats_data.peak_pool_bytes)
+      stats_data.peak_pool_bytes = static_cast<uint32_t>(pool_used);
+    return blk;
+  }
+
   HS_FLASH_MEMBER void init_block_header(BranchBlockHeader &block,
                                          uint16_t slot, size_t aligned_bytes,
                                          uint8_t run_count, uint32_t base_q8,
@@ -2132,20 +2162,14 @@ private:
       scratch->old_to_new[scratch->run_order[i]] = static_cast<uint8_t>(i);
     chain.main_last_run = scratch->old_to_new[main_last_old];
 
-    const uint16_t slot = alloc_handle();
-    if (slot == 0xFFFFu) {
+    auto *blk =
+        allocate_block(needed_bytes, static_cast<uint8_t>(final_runs), base_q8,
+                       serial, launch.root_hue, 0u, launch.parent);
+    if (!blk) {
       ++stats_data.dropped_spawns;
       return chain;
     }
-
-    handles[slot].offset_words = static_cast<uint16_t>(pool_used / 4u);
-    uint8_t *blk_ptr = pool_buf + pool_used;
-    std::memset(blk_ptr, 0, needed_bytes);
-
-    auto *blk = reinterpret_cast<BranchBlockHeader *>(blk_ptr);
-    init_block_header(*blk, slot, needed_bytes,
-                      static_cast<uint8_t>(final_runs), base_q8, serial,
-                      launch.root_hue, 0u, launch.parent);
+    auto *blk_ptr = reinterpret_cast<uint8_t *>(blk);
 
     auto *out_runs = reinterpret_cast<BranchRunHeader *>(
         blk_ptr + sizeof(BranchBlockHeader));
@@ -2195,11 +2219,7 @@ private:
       }
     }
 
-    pool_used += needed_bytes;
-    if (pool_used > stats_data.peak_pool_bytes)
-      stats_data.peak_pool_bytes = static_cast<uint32_t>(pool_used);
-
-    chain.slot = slot;
+    chain.slot = blk->slot;
     return chain;
   }
 
@@ -2871,19 +2891,12 @@ private:
     if (!ensure_pool_room(aligned_bytes))
       return 0xFFFFu;
 
-    const uint16_t slot = alloc_handle();
-    if (slot == 0xFFFFu)
+    auto *blk = allocate_block(
+        aligned_bytes, num_runs, launch.start_q8, serial, launch.root_hue,
+        BRANCH_BLOCK_STEERED | BRANCH_BLOCK_GROWING, launch.parent);
+    if (!blk)
       return 0xFFFFu;
-
-    handles[slot].offset_words = static_cast<uint16_t>(pool_used / 4u);
-    uint8_t *blk_ptr = pool_buf + pool_used;
-    std::memset(blk_ptr, 0, aligned_bytes);
-
-    auto *blk = reinterpret_cast<BranchBlockHeader *>(blk_ptr);
-    init_block_header(*blk, slot, aligned_bytes, num_runs, launch.start_q8,
-                      serial, launch.root_hue,
-                      BRANCH_BLOCK_STEERED | BRANCH_BLOCK_GROWING,
-                      launch.parent);
+    auto *blk_ptr = reinterpret_cast<uint8_t *>(blk);
 
     const uint32_t max_hop_q8 =
         hop_arc_to_q8(BRANCH_MAX_ARC_STEP, launch.speed_scale);
@@ -2945,10 +2958,7 @@ private:
       std::memcpy(blk_ptr + write_off, &pn, sizeof(BranchPlotNode));
     }
 
-    pool_used += aligned_bytes;
-    if (pool_used > stats_data.peak_pool_bytes)
-      stats_data.peak_pool_bytes = static_cast<uint32_t>(pool_used);
-    return slot;
+    return blk->slot;
   }
 
   HS_FLASH_MEMBER void advance_steered_tips(uint32_t target_q8) {

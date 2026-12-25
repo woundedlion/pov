@@ -13,7 +13,7 @@ import struct
 from typing import TYPE_CHECKING, Any
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
-from layout_records import SHIPPING_ORDERED_SOURCES, refill_cost_bounds
+from layout_records import LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, refill_cost_bounds
 from teensy_memory import MEMORY_MAP, region_for_address
 
 if TYPE_CHECKING:
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 # Model this independently of the two-way demand cache.
 ALIAS_BYTES = 1 << 15
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
-QUALIFICATION_LIMIT_US = 60_000.0
+QUALIFICATION_LIMIT_US = float(LIVE_PEAK_LIMIT_US)
 OBJECTIVES = ("max_min", "headroom_value")
 EVIDENCE_LEVELS = ("ordered", "sampled", "static", "missing")
 PER_SET_POLICIES = ("lru", "round_robin", "fifo", "plru")
@@ -1430,7 +1430,7 @@ def _check_control_allowances(
     )
     if cand_u >= QUALIFICATION_LIMIT_US and controls["reference"] < QUALIFICATION_LIMIT_US:
         violations.append(
-            f"{workload}: predicted peak {cand_u:.2f} us reaches 60000.00 us live limit"
+            f"{workload}: predicted peak {cand_u:.2f} us reaches {QUALIFICATION_LIMIT_US:.2f} us live limit"
         )
 
     explicit = cand_ev.allowances_us

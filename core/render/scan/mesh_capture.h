@@ -37,15 +37,7 @@ check_face_index_domain(const uint16_t *faces, size_t num_indices,
              "mesh face index exceeds the vertex pool");
 }
 
-/**
- * @brief Whether an indexed element belongs to an optional visibility bitset.
- * @param bits Visibility bits, or null to admit every element.
- * @param i Element index.
- * @return True when the element is admitted.
- */
-HS_HOT_INLINE inline bool mesh_visible(const uint8_t *bits, size_t i) {
-  return !bits || (bits[i / 8] & (1u << (i % 8)));
-}
+using MeshOps::mesh_visible;
 
 /// Seeing-column entry of a face that holds over the frame.
 inline constexpr uint16_t HELD_FACE_COLUMN = 0xFFFF;

@@ -403,10 +403,9 @@ struct WarpProvider {
   }
   /** @brief Per-frame prepared warp state.
    *  @param frame Current frame.
-   *  @return `Pullback::Warp::prepare` of the params and clocks,
-   *  `Pullback::NoPrepared` for a polar warp, or, for an affine warp with
-   *  `ENDPOINT_SLOT`, a `Warp::PreparedEndpointAffineSlot` carrying the source
-   *  morph's endpoint data. */
+   *  @return `Pullback::Warp::prepare` of the params and clocks, or, for an
+   *  affine warp with `ENDPOINT_SLOT`, a `Warp::PreparedEndpointAffineSlot`
+   *  carrying the source morph's endpoint data. */
   HS_HOT_INLINE static auto prepare(const FrameState &frame) {
     using WarpT = std::remove_cvref_t<decltype(params(frame))>;
     if constexpr (std::is_base_of_v<AffineParams, WarpT>) {
@@ -418,8 +417,6 @@ struct WarpProvider {
         return endpoint_slot(frame, live);
       else
         return live;
-    } else if constexpr (std::is_same_v<WarpT, PolarParams>) {
-      return Pullback::NoPrepared{};
     } else {
       return Pullback::Warp::prepare(params(frame), phase(frame));
     }
@@ -1480,15 +1477,9 @@ private:
                                                     float fraction) {
     if (!phase_endpoints_ready(resource))
       return;
-    const auto &a = std::get<Slot>(resource.previous_modulation->source);
-    const auto &b = std::get<Slot>(resource.modulation->source);
-    result.grid = b;
-    result.grid.a.phase_turns =
-        Spacetime::ClockInterval(a.a.phase_turns, b.a.phase_turns, 1.0f)
-            .sample(fraction);
-    result.grid.b.phase_turns =
-        Spacetime::ClockInterval(a.b.phase_turns, b.b.phase_turns, 1.0f)
-            .sample(fraction);
+    Color::interpolate_wave_pair_phase(
+        result, std::get<Slot>(resource.previous_modulation->source),
+        std::get<Slot>(resource.modulation->source), fraction);
     result.ready = true;
   }
 
@@ -1505,13 +1496,10 @@ private:
   {
     if (!phase_endpoints_ready(resource))
       return;
-    const auto &a =
-        std::get<Modulation::SINE>(resource.previous_modulation->source);
-    const auto &b = std::get<Modulation::SINE>(resource.modulation->source);
-    result.grid.a = b;
-    result.grid.a.phase_turns =
-        Spacetime::ClockInterval(a.phase_turns, b.phase_turns, 1.0f)
-            .sample(fraction);
+    Color::interpolate_wave_phase(
+        result,
+        std::get<Modulation::SINE>(resource.previous_modulation->source),
+        std::get<Modulation::SINE>(resource.modulation->source), fraction);
     result.ready = true;
   }
 };

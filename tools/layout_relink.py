@@ -29,7 +29,6 @@ class FinalistRelinkVerification:
     candidate_id: str
     reasons: tuple[str, ...]
     audit_diff: dict[str, Any]
-    transferred_traces: Mapping[str, lr.TransferredTrace]
     recomputed_floors: Mapping[str, lm.WorkloadFloor]
     recomputed_ranking: lm.RankingReport | None
     shortlist_finalist: lq.ShortlistFinalist | None
@@ -125,10 +124,10 @@ def _relink_fidelity(
     hot_layout_passed: bool,
     memory_gates_passed: bool,
     trace_cache_dir: Path | None,
-) -> tuple[list[str], dict[str, layout_compact.CompactTraceMeta], dict[str, lr.TransferredTrace]]:
+) -> tuple[list[str], dict[str, layout_compact.CompactTraceMeta]]:
     """Check objects, recipe, gates, placement and trace transfer.
 
-    Return the failure reasons, the compact traces and the transferred traces.
+    Return the failure reasons and the compact traces.
     """
     reasons: list[str] = []
     if (
@@ -189,7 +188,7 @@ def _relink_fidelity(
                 )
 
     compact: dict[str, layout_compact.CompactTraceMeta] = {}
-    transferred: dict[str, lr.TransferredTrace] = {}
+    transferred: set[str] = set()
     for wl in workloads:
         if wl.workload_id in compact or wl.workload_id in transferred:
             reasons.append(f"{wl.workload_id}: duplicate trace identity")
@@ -217,7 +216,7 @@ def _relink_fidelity(
                         reasons.append(f"{wl.workload_id}: trace selector {sel!r} changed size")
             continue
         try:
-            transferred[wl.workload_id] = lr.transfer_trace(
+            lr.transfer_trace(
                 wl.trace,
                 dict(reference_manifest),
                 dict(finalist_manifest),
@@ -227,8 +226,10 @@ def _relink_fidelity(
             )
         except lr.TraceTransferError as exc:
             reasons.append(f"{wl.workload_id}: trace transfer failed ({exc})")
+        else:
+            transferred.add(wl.workload_id)
 
-    return reasons, compact, transferred
+    return reasons, compact
 
 
 def verify_relinked_finalist(
@@ -257,7 +258,7 @@ def verify_relinked_finalist(
     fin_inputs = finalist_manifest.get("inputs", {})
     ref_placement = lm.placement_from_manifest(reference_manifest)
     fin_placement = lm.placement_from_manifest(finalist_manifest)
-    reasons, compact, transferred = _relink_fidelity(
+    reasons, compact = _relink_fidelity(
         reference_image=reference_image,
         reference_manifest=reference_manifest,
         ref_placement=ref_placement,
@@ -279,7 +280,6 @@ def verify_relinked_finalist(
             candidate_id=candidate_id,
             reasons=tuple(reasons),
             audit_diff=audit_diff,
-            transferred_traces=transferred,
             recomputed_floors={},
             recomputed_ranking=None,
             shortlist_finalist=None,
@@ -378,7 +378,7 @@ def verify_relinked_finalist(
         except (OSError, KeyError, ValueError) as exc:
             return FinalistRelinkVerification(
                 False, candidate_id, (f"{wl.workload_id}: invalid predecessor ({exc})",),
-                audit_diff, transferred, recomputed_floors, None, None,
+                audit_diff, recomputed_floors, None, None,
             )
         for win in (cmeta or wl.trace).windows:
             if cmeta:
@@ -488,7 +488,6 @@ def verify_relinked_finalist(
             candidate_id=candidate_id,
             reasons=tuple(reasons),
             audit_diff=audit_diff,
-            transferred_traces=transferred,
             recomputed_floors=recomputed_floors,
             recomputed_ranking=ranking,
             shortlist_finalist=None,
@@ -514,7 +513,6 @@ def verify_relinked_finalist(
         candidate_id=candidate_id,
         reasons=(),
         audit_diff=audit_diff,
-        transferred_traces=transferred,
         recomputed_floors=recomputed_floors,
         recomputed_ranking=ranking,
         shortlist_finalist=shortlist_finalist,

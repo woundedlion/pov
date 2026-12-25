@@ -479,10 +479,9 @@ class _MoveProposals:
         """Yield disjoint blocks of 2 to `max_block` sections about as large as `targets` together."""
         size = sum(target.size for target in targets)
         for span in spans:
-            span_end = span.start_index + len(span.keys)
             taken = [target.slot for target in targets if target.slot[0] == span.zone]
-            for start in range(span.start_index, span_end):
-                last = min(span_end, start + max_block, *(s for _, s, e in taken if e > start))
+            for start in range(span.start_index, span.end_index):
+                last = min(span.end_index, start + max_block, *(s for _, s, e in taken if e > start))
                 for end in range(start + 2, last + 1):
                     slot = (span.zone, start, end)
                     keys = self.current_keys(slot)
@@ -746,7 +745,7 @@ def propose_neighbor_moves(
     free_singletons = [
         slot
         for span in movable_spans
-        for idx in range(span.start_index, span.start_index + len(span.keys))
+        for idx in range(span.start_index, span.end_index)
         if moves.current_keys(slot := (span.zone, idx, idx + 1)) is not None
     ]
     atomic_slots = list(active.keys()) + free_singletons

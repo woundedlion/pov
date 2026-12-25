@@ -20,6 +20,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "targets/wasm/branch_growth_sim.h"
@@ -117,165 +118,96 @@ inline std::string read_str_field(const emscripten::val &obj, const char *key) {
 }
 
 /**
- * @brief Maps a workbench growth mode name to the engine enum.
- * @param s Case-sensitive growth mode name.
- * @param fb Value for an unrecognized name.
- * @return Matching enum value or the fallback.
+ * @brief One workbench name of an engine enumerator.
+ * @tparam E Engine enum.
  */
-inline Animation::BranchGrowthMode
-parse_growth_mode(const std::string &s, Animation::BranchGrowthMode fb) {
-  if (s == "continuous")
-    return Animation::BranchGrowthMode::CONTINUOUS;
-  if (s == "relay")
-    return Animation::BranchGrowthMode::RELAY;
-  if (s == "burst")
-    return Animation::BranchGrowthMode::BURST;
-  return fb;
-}
+template <typename E> struct NamedValue {
+  std::string_view name; ///< Case-sensitive workbench name.
+  E value;               ///< Enumerator it selects.
+};
+
+/** @brief Workbench growth mode names. */
+inline constexpr NamedValue<Animation::BranchGrowthMode> GROWTH_MODES[] = {
+    {"continuous", Animation::BranchGrowthMode::CONTINUOUS},
+    {"relay", Animation::BranchGrowthMode::RELAY},
+    {"burst", Animation::BranchGrowthMode::BURST}};
+
+/** @brief Workbench root layout names. */
+inline constexpr NamedValue<Animation::BranchRootLayout> ROOT_LAYOUTS[] = {
+    {"scatter", Animation::BranchRootLayout::SCATTER},
+    {"single", Animation::BranchRootLayout::SINGLE},
+    {"bipolar", Animation::BranchRootLayout::BIPOLAR},
+    {"equator", Animation::BranchRootLayout::EQUATOR},
+    {"symmetric", Animation::BranchRootLayout::SYMMETRIC},
+    {"loop", Animation::BranchRootLayout::LOOP},
+    {"cage", Animation::BranchRootLayout::CAGE}};
+
+/** @brief Workbench midpoint mode names. */
+inline constexpr NamedValue<Animation::BranchMidpointMode> MIDPOINT_MODES[] = {
+    {"lightning", Animation::BranchMidpointMode::LIGHTNING},
+    {"dragon", Animation::BranchMidpointMode::DRAGON},
+    {"levy", Animation::BranchMidpointMode::LEVY},
+    {"koch", Animation::BranchMidpointMode::KOCH},
+    {"flowsnake", Animation::BranchMidpointMode::FLOWSNAKE}};
+
+/** @brief Workbench fade curve names. */
+inline constexpr NamedValue<Animation::BranchFadeCurve> FADE_CURVES[] = {
+    {"smooth", Animation::BranchFadeCurve::SMOOTH},
+    {"linear", Animation::BranchFadeCurve::LINEAR},
+    {"afterglow", Animation::BranchFadeCurve::AFTERGLOW},
+    {"crisp", Animation::BranchFadeCurve::CRISP}};
+
+/** @brief Workbench noise type names. */
+inline constexpr NamedValue<Animation::BranchNoiseType> NOISE_TYPES[] = {
+    {"none", Animation::BranchNoiseType::NONE},
+    {"simplex", Animation::BranchNoiseType::SIMPLEX},
+    {"curl", Animation::BranchNoiseType::CURL},
+    {"ridged", Animation::BranchNoiseType::RIDGED},
+    {"warped", Animation::BranchNoiseType::WARPED}};
+
+/** @brief Workbench steering mode names. */
+inline constexpr NamedValue<Animation::BranchSteeringMode> STEERING_MODES[] = {
+    {"deflect", Animation::BranchSteeringMode::DEFLECT},
+    {"align", Animation::BranchSteeringMode::ALIGN},
+    {"modulated", Animation::BranchSteeringMode::MODULATED}};
+
+/** @brief Workbench color mode names. */
+inline constexpr NamedValue<Animation::BranchColorMode> COLOR_MODES[] = {
+    {"depth", Animation::BranchColorMode::DEPTH},
+    {"age", Animation::BranchColorMode::AGE},
+    {"noise", Animation::BranchColorMode::NOISE},
+    {"lineage", Animation::BranchColorMode::LINEAGE}};
+
+/** @brief Workbench palette names. */
+inline constexpr NamedValue<Animation::BranchPalette> PALETTES[] = {
+    {"bioluminescent", Animation::BranchPalette::BIOLUMINESCENT},
+    {"plasma", Animation::BranchPalette::PLASMA},
+    {"ember", Animation::BranchPalette::EMBER},
+    {"coral", Animation::BranchPalette::CORAL},
+    {"glacier", Animation::BranchPalette::GLACIER},
+    {"lichen", Animation::BranchPalette::LICHEN}};
+
+/** @brief Workbench stroke names. */
+inline constexpr NamedValue<Animation::BranchStroke> STROKES[] = {
+    {"scan", Animation::BranchStroke::SCAN},
+    {"plot", Animation::BranchStroke::PLOT}};
 
 /**
- * @brief Maps a workbench root layout name to the engine enum.
- * @param s Case-sensitive root layout name.
- * @param fb Value for an unrecognized name.
- * @return Matching enum value or the fallback.
+ * @brief Maps a workbench name to its engine enumerator.
+ * @tparam E Engine enum.
+ * @tparam N Table length.
+ * @param s Case-sensitive name.
+ * @param names Names to search.
+ * @param fallback Value for an unrecognized name.
+ * @return Matching enumerator or the fallback.
  */
-inline Animation::BranchRootLayout
-parse_root_layout(const std::string &s, Animation::BranchRootLayout fb) {
-  if (s == "scatter")
-    return Animation::BranchRootLayout::SCATTER;
-  if (s == "single")
-    return Animation::BranchRootLayout::SINGLE;
-  if (s == "bipolar")
-    return Animation::BranchRootLayout::BIPOLAR;
-  if (s == "equator")
-    return Animation::BranchRootLayout::EQUATOR;
-  if (s == "symmetric")
-    return Animation::BranchRootLayout::SYMMETRIC;
-  if (s == "loop")
-    return Animation::BranchRootLayout::LOOP;
-  if (s == "cage")
-    return Animation::BranchRootLayout::CAGE;
-  return fb;
-}
-
-/**
- * @brief Maps a workbench midpoint mode name to the engine enum.
- * @param s Case-sensitive midpoint mode name.
- * @param fb Value for an unrecognized name.
- * @return Matching enum value or the fallback.
- */
-inline Animation::BranchMidpointMode
-parse_midpoint_mode(const std::string &s, Animation::BranchMidpointMode fb) {
-  if (s == "lightning")
-    return Animation::BranchMidpointMode::LIGHTNING;
-  if (s == "dragon")
-    return Animation::BranchMidpointMode::DRAGON;
-  if (s == "levy")
-    return Animation::BranchMidpointMode::LEVY;
-  if (s == "koch")
-    return Animation::BranchMidpointMode::KOCH;
-  if (s == "flowsnake")
-    return Animation::BranchMidpointMode::FLOWSNAKE;
-  return fb;
-}
-
-/**
- * @brief Maps a workbench fade curve name to the engine enum.
- * @param s Case-sensitive fade curve name.
- * @param fb Value for an unrecognized name.
- * @return Matching enum value or the fallback.
- */
-inline Animation::BranchFadeCurve
-parse_fade_curve(const std::string &s, Animation::BranchFadeCurve fb) {
-  if (s == "smooth")
-    return Animation::BranchFadeCurve::SMOOTH;
-  if (s == "linear")
-    return Animation::BranchFadeCurve::LINEAR;
-  if (s == "afterglow")
-    return Animation::BranchFadeCurve::AFTERGLOW;
-  if (s == "crisp")
-    return Animation::BranchFadeCurve::CRISP;
-  return fb;
-}
-
-/**
- * @brief Maps a workbench noise type name to the engine enum.
- * @param s Case-sensitive noise type name.
- * @param fb Value for an unrecognized name.
- * @return Matching enum value or the fallback.
- */
-inline Animation::BranchNoiseType
-parse_noise_type(const std::string &s, Animation::BranchNoiseType fb) {
-  if (s == "none")
-    return Animation::BranchNoiseType::NONE;
-  if (s == "simplex")
-    return Animation::BranchNoiseType::SIMPLEX;
-  if (s == "curl")
-    return Animation::BranchNoiseType::CURL;
-  if (s == "ridged")
-    return Animation::BranchNoiseType::RIDGED;
-  if (s == "warped")
-    return Animation::BranchNoiseType::WARPED;
-  return fb;
-}
-
-/**
- * @brief Maps a workbench steering mode name to the engine enum.
- * @param s Case-sensitive steering mode name.
- * @param fb Value for an unrecognized name.
- * @return Matching enum value or the fallback.
- */
-inline Animation::BranchSteeringMode
-parse_steering_mode(const std::string &s, Animation::BranchSteeringMode fb) {
-  if (s == "deflect")
-    return Animation::BranchSteeringMode::DEFLECT;
-  if (s == "align")
-    return Animation::BranchSteeringMode::ALIGN;
-  if (s == "modulated")
-    return Animation::BranchSteeringMode::MODULATED;
-  return fb;
-}
-
-/**
- * @brief Maps a workbench color mode name to the engine enum.
- * @param s Case-sensitive color mode name.
- * @param fb Value for an unrecognized name.
- * @return Matching enum value or the fallback.
- */
-inline Animation::BranchColorMode
-parse_color_mode(const std::string &s, Animation::BranchColorMode fb) {
-  if (s == "depth")
-    return Animation::BranchColorMode::DEPTH;
-  if (s == "age")
-    return Animation::BranchColorMode::AGE;
-  if (s == "noise")
-    return Animation::BranchColorMode::NOISE;
-  if (s == "lineage")
-    return Animation::BranchColorMode::LINEAGE;
-  return fb;
-}
-
-/**
- * @brief Maps a workbench palette name to the engine enum.
- * @param s Case-sensitive palette name.
- * @param fb Value for an unrecognized name.
- * @return Matching enum value or the fallback.
- */
-inline Animation::BranchPalette parse_palette(const std::string &s,
-                                              Animation::BranchPalette fb) {
-  if (s == "bioluminescent")
-    return Animation::BranchPalette::BIOLUMINESCENT;
-  if (s == "plasma")
-    return Animation::BranchPalette::PLASMA;
-  if (s == "ember")
-    return Animation::BranchPalette::EMBER;
-  if (s == "coral")
-    return Animation::BranchPalette::CORAL;
-  if (s == "glacier")
-    return Animation::BranchPalette::GLACIER;
-  if (s == "lichen")
-    return Animation::BranchPalette::LICHEN;
-  return fb;
+template <typename E, size_t N>
+E parse_name(const std::string &s, const NamedValue<E> (&names)[N],
+             E fallback) {
+  for (const auto &entry : names)
+    if (s == entry.name)
+      return entry.value;
+  return fallback;
 }
 
 /**
@@ -289,9 +221,9 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
     return p;
 
   p.growth_mode =
-      parse_growth_mode(read_str_field(js, "growthMode"), p.growth_mode);
+      parse_name(read_str_field(js, "growthMode"), GROWTH_MODES, p.growth_mode);
   p.root_layout =
-      parse_root_layout(read_str_field(js, "rootLayout"), p.root_layout);
+      parse_name(read_str_field(js, "rootLayout"), ROOT_LAYOUTS, p.root_layout);
   p.seeds = read_bounded_uint_field(js, "rootCount", p.seeds);
   p.max_depth = read_bounded_uint_field(js, "maxDepth", p.max_depth);
   p.branches = read_bounded_uint_field(js, "childCount", p.branches);
@@ -308,8 +240,8 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   p.interval_jitter = read_float_field(js, "intervalJitter", p.interval_jitter);
   p.termination_chance =
       read_float_field(js, "terminationChance", p.termination_chance);
-  p.midpoint_mode =
-      parse_midpoint_mode(read_str_field(js, "midpointMode"), p.midpoint_mode);
+  p.midpoint_mode = parse_name(read_str_field(js, "midpointMode"),
+                               MIDPOINT_MODES, p.midpoint_mode);
   p.subdivisions = read_bounded_uint_field(js, "subdivisions", p.subdivisions);
   p.fork_depth = read_bounded_uint_field(js, "forkDepth", p.fork_depth);
   p.jaggedness = read_float_field(js, "jaggedness", p.jaggedness);
@@ -323,13 +255,13 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   p.max_active_tips =
       read_bounded_uint_field(js, "maxActiveTips", p.max_active_tips);
   p.fade_curve =
-      parse_fade_curve(read_str_field(js, "fadeCurve"), p.fade_curve);
+      parse_name(read_str_field(js, "fadeCurve"), FADE_CURVES, p.fade_curve);
   p.fade_seconds = read_float_field(js, "fadeDuration", p.fade_seconds);
   p.fork_ttl = read_float_field(js, "depthFadeScale", p.fork_ttl);
   p.noise_type =
-      parse_noise_type(read_str_field(js, "noiseType"), p.noise_type);
-  p.steering_mode =
-      parse_steering_mode(read_str_field(js, "steeringMode"), p.steering_mode);
+      parse_name(read_str_field(js, "noiseType"), NOISE_TYPES, p.noise_type);
+  p.steering_mode = parse_name(read_str_field(js, "steeringMode"),
+                               STEERING_MODES, p.steering_mode);
   p.animate_noise = read_bool_field(js, "animateNoise", p.animate_noise);
   p.noise_drift = read_float_field(js, "noiseDrift", p.noise_drift);
   p.noise_scale = read_float_field(js, "noiseScale", p.noise_scale);
@@ -341,13 +273,9 @@ inline Animation::BranchingParams decode_params(const emscripten::val &js) {
   p.smoothing = read_float_field(js, "smoothing", p.smoothing);
   p.seed = read_u32_field(js, "seed", p.seed);
   p.color_mode =
-      parse_color_mode(read_str_field(js, "colorMode"), p.color_mode);
-  p.palette = parse_palette(read_str_field(js, "palette"), p.palette);
-  const std::string stroke_s = read_str_field(js, "stroke");
-  if (stroke_s == "scan")
-    p.stroke = Animation::BranchStroke::SCAN;
-  else if (stroke_s == "plot")
-    p.stroke = Animation::BranchStroke::PLOT;
+      parse_name(read_str_field(js, "colorMode"), COLOR_MODES, p.color_mode);
+  p.palette = parse_name(read_str_field(js, "palette"), PALETTES, p.palette);
+  p.stroke = parse_name(read_str_field(js, "stroke"), STROKES, p.stroke);
   p.line_width = read_float_field(js, "lineWidth", p.line_width);
   p.width_taper = read_float_field(js, "widthTaper", p.width_taper);
   p.glow_intensity = read_float_field(js, "glowIntensity", p.glow_intensity);

@@ -1328,14 +1328,9 @@ def group_sampling_callbacks(program: Program, hot_sets: dict[str, EffectHotSet]
         def clear_stubs(entries):
             if planned_end(program, entries, alignments, at) != end:
                 return -1
-            cursor = at
-            covered = set()
-            for entry in entries:
-                begin = align_up(cursor, alignments[entry])
-                size = program.by_key[entry].size
-                if entry != key:
-                    covered.update(i % CACHE_SETS for i in lines_of(begin, size))
-                cursor = begin + size
+            covered = {line % CACHE_SETS
+                       for k, begin in section_addresses(program, entries, alignments, at).items()
+                       if k != key for line in lines_of(begin, program.by_key[k].size)}
             return len(stubs - covered)
 
         # A qualified full-image recipe can preserve the measured edge when
@@ -1396,8 +1391,8 @@ def group_shared_shaders(program: Program, hot_sets: dict[str, EffectHotSet],
                  if program.kind[a] == VENEER and region_for_address(a) == "FLASH"}
 
         def conflicts(entries):
-            cursor = planned_end(program, entries[:entries.index(shader)], alignments, at)
-            lines = lines_of(align_up(cursor, alignments[shader]), program.by_key[shader].size)
+            begin = section_addresses(program, entries, alignments, at)[shader]
+            lines = lines_of(begin, program.by_key[shader].size)
             return len(stubs & {line % CACHE_SETS for line in lines})
 
         if effect != measured and conflicts(candidate) >= conflicts(order[gap:right]):

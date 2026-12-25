@@ -18,14 +18,24 @@ def _merge(lines, weights):
     return unique, np.bincount(inverse.ravel(), weights=weights)
 
 
+def span_lines(start, stop):
+    """Expand inclusive byte spans into (span indices, physical lines)."""
+    first = start // lm.CACHE_LINE_BYTES
+    n = stop // lm.CACHE_LINE_BYTES - first + 1
+    indices = np.repeat(np.arange(len(n)), n)
+    return indices, (first + n - n.cumsum())[indices] + np.arange(len(indices))
+
+
+def overflow(sets, weights):
+    """Indices outside the heaviest `CACHE_WAYS` entries of each set."""
+    order = np.lexsort((-weights, sets))
+    ways = lm.CACHE_WAYS
+    return order[ways:][sets[order[ways:]] == sets[order[:-ways]]]
+
+
 def _excess(lines, weights):
     """Contact mass outside the busiest two distinct physical lines in each set."""
-    sets = lines % lm.CACHE_SETS
-    order = np.lexsort((-weights, sets))
-    ordered = sets[order]
-    ways = lm.CACHE_WAYS
-    excess = ordered[ways:] == ordered[:-ways]
-    return weights[order[ways:]][excess].sum()
+    return weights[overflow(lines % lm.CACHE_SETS, weights)].sum()
 
 
 class ClusterAlignment:
@@ -51,11 +61,8 @@ class ClusterAlignment:
         self.neighbors = list(zip(left, right, weights / max(1, weights.sum()), strict=True))
 
     def _contacts(self, start, stop):
-        first = start // lm.CACHE_LINE_BYTES
-        n = stop // lm.CACHE_LINE_BYTES - first + 1
         # Enumerate a span once, independently of its dynamic execution count.
-        indices = np.repeat(np.arange(len(first)), n)
-        lines = (first + n - n.cumsum())[indices] + np.arange(len(indices))
+        indices, lines = span_lines(start, stop)
         labels = self.group[indices]
         order = np.argsort(labels)
         ends = np.bincount(labels, minlength=self.count).cumsum()

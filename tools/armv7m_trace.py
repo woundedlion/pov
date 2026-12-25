@@ -53,21 +53,19 @@ class TraceValidationError(ValueError):
 
 @dataclass(frozen=True)
 class DataAccessSummary:
-    """Non-instruction data and DMA activity kept separate from I-cache demand."""
+    """Non-instruction data accesses kept separate from I-cache demand."""
 
     dtcm_bytes: int = 0
     ocram_bytes: int = 0
     flash_rodata_bytes: int = 0
-    dma_stall_events: int = 0
 
     def __post_init__(self) -> None:
         if (
             self.dtcm_bytes < 0
             or self.ocram_bytes < 0
             or self.flash_rodata_bytes < 0
-            or self.dma_stall_events < 0
         ):
-            raise ValueError("data access and DMA counts must be non-negative")
+            raise ValueError("data access byte counts must be non-negative")
 
 
 @dataclass(frozen=True)

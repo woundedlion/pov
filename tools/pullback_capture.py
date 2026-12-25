@@ -29,20 +29,18 @@ CASE_OPERATIONS = {
 
 
 def corpus_operations(programs: dict):
-    """Yield the canonical preset, parameter-case and probe operations."""
+    """Yield the parameter-case and probe operations of every canonical preset."""
     mappings = programs["corpus"]["probe_operations"]
     for program in programs["programs"]:
         for preset in program["presets"]:
             for case in program["parameter_cases"]:
                 case_id = case["id"]
-                yield {"program": program["id"], "preset": preset, "case": case_id,
-                       "probe": "steady", "name": f"case:{case_id}",
+                yield {"preset": preset, "name": f"case:{case_id}",
                        "mapping": CASE_OPERATIONS[case_id]}
             for category, probes in program["probes"].items():
                 for probe in probes:
                     name = f"{category}:{probe}"
-                    yield {"program": program["id"], "preset": preset, "case": "default",
-                           "probe": name, "name": name, "mapping": mappings[name]}
+                    yield {"preset": preset, "name": name, "mapping": mappings[name]}
 
 
 def framebuffer_metric(oracle: dict) -> dict:
@@ -96,8 +94,7 @@ def _read_u32(data: bytes, offset: int) -> tuple[int, int]:
 
 
 def operation_specs(programs: dict) -> list[dict]:
-    specs = [{name: op[name] for name in ("preset", "name", "mapping")}
-             for op in corpus_operations(programs)]
+    specs = list(corpus_operations(programs))
     keys = [(spec["preset"], spec["name"]) for spec in specs]
     if len(keys) != len(set(keys)):
         raise CaptureError("capture corpus operations are not unique")

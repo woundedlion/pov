@@ -1071,7 +1071,7 @@ struct TruncatedTetrahedronAtlasFixture {
     for (size_t from = 0; from < 4; ++from)
       for (size_t to = 0; to < 4; ++to)
         if (from != to)
-          result[index++] = polyhedral_atlas_detail::unit(
+          result[index++] = math::constexpr_normalized(
               Solids::Tetrahedron::vertices[from] * 2.0f +
               Solids::Tetrahedron::vertices[to]);
     return result;

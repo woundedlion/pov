@@ -65,6 +65,43 @@ inline bool column_phase_layer_admitted(const PhaseModulationState &state) {
   return false;
 }
 
+/** @brief Stores a wave with its phase interpolated to the column time.
+ * @param state Column state receiving the wave in `grid.a`.
+ * @param previous Retained wave.
+ * @param current Current wave.
+ * @param fraction Column interval weight. */
+HS_HOT_INLINE inline void
+interpolate_wave_phase(PhaseModulationState &state,
+                       const Pattern::DirectionalSine::Prepared &previous,
+                       const Pattern::DirectionalSine::Prepared &current,
+                       float fraction) {
+  state.grid.a = current;
+  state.grid.a.phase_turns =
+      Spacetime::ClockInterval(previous.phase_turns, current.phase_turns, 1.0f)
+          .sample(fraction);
+}
+
+/** @brief Stores a wave pair with its phases interpolated to the column time.
+ * @param state Column state receiving the pair in `grid`.
+ * @param previous Retained pair.
+ * @param current Current pair.
+ * @param fraction Column interval weight. */
+HS_HOT_INLINE inline void
+interpolate_wave_pair_phase(PhaseModulationState &state,
+                            const Pattern::SphereSmoothGrid::Prepared &previous,
+                            const Pattern::SphereSmoothGrid::Prepared &current,
+                            float fraction) {
+  state.grid = current;
+  state.grid.a.phase_turns =
+      Spacetime::ClockInterval(previous.a.phase_turns, current.a.phase_turns,
+                               1.0f)
+          .sample(fraction);
+  state.grid.b.phase_turns =
+      Spacetime::ClockInterval(previous.b.phase_turns, current.b.phase_turns,
+                               1.0f)
+          .sample(fraction);
+}
+
 /** @brief Resolves an unready layer's spatial constants at column time.
  * @tparam Pairs Whether direct noise endpoints may differ in generator.
  * @tparam Axial Whether interference and baked axial sources are admitted.
@@ -79,35 +116,28 @@ prepare_column_phase(PhaseModulationState &state, float fraction) {
     return;
   const auto &a = *state.previous;
   const auto &b = *state.current;
-  const auto phase = [fraction](float from, float to) {
-    return Spacetime::ClockInterval(from, to, 1.0f).sample(fraction);
-  };
   if (state.source == Pattern::SourceKind::NOISE) {
     if (b.config.evaluation == Pattern::Evaluation::DIRECT)
       state.noise_offset = math::noise_sphere_loop_offset(
-          phase(a.state.phase.phase_turns, b.state.phase.phase_turns));
+          Spacetime::ClockInterval(a.state.phase.phase_turns,
+                                   b.state.phase.phase_turns, 1.0f)
+              .sample(fraction));
     return;
   }
   if (state.source == Pattern::SourceKind::DIRECTIONAL_SINE) {
-    state.grid.a = std::get<Modulation::SINE>(b.source);
-    state.grid.a.phase_turns =
-        phase(std::get<Modulation::SINE>(a.source).phase_turns,
-              state.grid.a.phase_turns);
+    interpolate_wave_phase(state, std::get<Modulation::SINE>(a.source),
+                           std::get<Modulation::SINE>(b.source), fraction);
     return;
   }
-  const auto prepare_pair = [&](const auto &old, const auto &waves) {
-    state.grid = waves;
-    state.grid.a.phase_turns = phase(old.a.phase_turns, waves.a.phase_turns);
-    state.grid.b.phase_turns = phase(old.b.phase_turns, waves.b.phase_turns);
-  };
   if constexpr (Axial)
     if (state.source == Pattern::SourceKind::SPHERE_INTERFERENCE) {
-      prepare_pair(std::get<Modulation::INTERFERENCE>(a.source),
-                   std::get<Modulation::INTERFERENCE>(b.source));
+      interpolate_wave_pair_phase(
+          state, std::get<Modulation::INTERFERENCE>(a.source),
+          std::get<Modulation::INTERFERENCE>(b.source), fraction);
       return;
     }
-  prepare_pair(std::get<Modulation::GRID>(a.source),
-               std::get<Modulation::GRID>(b.source));
+  interpolate_wave_pair_phase(state, std::get<Modulation::GRID>(a.source),
+                              std::get<Modulation::GRID>(b.source), fraction);
 }
 
 /** @brief Samples a layer's endpoints at the column phase.

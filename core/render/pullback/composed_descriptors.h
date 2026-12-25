@@ -1134,13 +1134,7 @@ constexpr bool field_gate_open(FieldGate gate) {
   case FieldGate::SINGULARITY_FADE:
     return uses_singularity_fade(MetadataFor<Spec>::PROJECTION);
   case FieldGate::COORDINATE_SCALE:
-    return MetadataFor<Spec>::PROJECTION == ProjectionKind::PEIRCE ||
-           MetadataFor<Spec>::PROJECTION ==
-               ProjectionKind::PEIRCE_SQUARE_FAST ||
-           MetadataFor<Spec>::PROJECTION == ProjectionKind::BONNE ||
-           MetadataFor<Spec>::PROJECTION == ProjectionKind::AIROCEAN ||
-           MetadataFor<Spec>::PROJECTION == ProjectionKind::CUBED_SPHERE ||
-           is_polyhedral_atlas(MetadataFor<Spec>::PROJECTION);
+    return uses_coordinate_scale(MetadataFor<Spec>::PROJECTION);
   case FieldGate::LAYOUT_SCROLL:
     return MetadataFor<Spec>::PROJECTION == ProjectionKind::PEIRCE &&
            MetadataFor<Spec>::PROJECTION_LAYOUT_SCROLL;

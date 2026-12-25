@@ -461,6 +461,18 @@ constexpr bool uses_singularity_fade(ProjectionKind projection) {
          projection == ProjectionKind::PEIRCE_SQUARE_FAST;
 }
 
+/** @brief Whether a projection reads the coordinate scale.
+ * @param projection Projection kind.
+ * @return Whether the scale control affects the selected kernel. */
+constexpr bool uses_coordinate_scale(ProjectionKind projection) {
+  return projection == ProjectionKind::PEIRCE ||
+         projection == ProjectionKind::PEIRCE_SQUARE_FAST ||
+         projection == ProjectionKind::BONNE ||
+         projection == ProjectionKind::AIROCEAN ||
+         projection == ProjectionKind::CUBED_SPHERE ||
+         is_polyhedral_atlas(projection);
+}
+
 /** @brief Optional transfer curve an effect's material stage composes. */
 enum class TransferKind : uint8_t {
   NONE,               ///< No transfer curve.

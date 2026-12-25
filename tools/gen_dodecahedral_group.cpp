@@ -7,15 +7,13 @@
  * @brief Generator for the dodecahedral group and mirror transition tables. */
 
 #include <bit>
-#include <fstream>
 #include <iomanip>
-#include <iostream>
-#include <iterator>
 #include <sstream>
-#include <string_view>
+#include <string>
 #include <utility>
 
 #include "core/math/reflection_group.h"
+#include "tools/generated_header_main.h"
 
 namespace {
 
@@ -94,28 +92,6 @@ inline constexpr ReflectionGroup::Group
  * @return 0 on success, 1 for a file error or mismatch, 2 for invalid usage.
  */
 int main(int argc, char **argv) {
-  const bool check = argc == 3 && std::string_view(argv[1]) == "--check";
-  if (!check && (argc != 2 || std::string_view(argv[1]).starts_with("--"))) {
-    std::cerr << "usage: dodecahedral_group_gen [--check] <header>\n";
-    return 2;
-  }
-  if (check) {
-    std::ifstream source(argv[2], std::ios::binary);
-    const std::string contents{std::istreambuf_iterator<char>(source), {}};
-    if (!source || contents != generate()) {
-      std::cerr << argv[2] << " differs from the generated group. Run "
-                << "dodecahedral_group_gen " << argv[2]
-                << " to regenerate it.\n";
-      return 1;
-    }
-    return 0;
-  }
-
-  std::ofstream output(argv[1], std::ios::binary);
-  output << generate();
-  output.close();
-  if (!output) {
-    std::cerr << "cannot write " << argv[1] << '\n';
-    return 1;
-  }
+  return generated_header_main(argc, argv, "dodecahedral_group_gen",
+                               generate());
 }

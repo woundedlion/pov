@@ -39,13 +39,6 @@ namespace ChamberDetail {
 /** @brief Tangent-plane padding around a chamber's vertices. */
 inline constexpr float MARGIN = 0.004f;
 
-/** @brief Compile-time unit vector.
- * @param v Nonzero vector.
- * @return v / |v|. */
-consteval math::Vector unit(const math::Vector &v) {
-  return v * (1.0f / math::constexpr_sqrt(math::dot(v, v)));
-}
-
 /** @brief Compile-time ceiling of a nonnegative value.
  * @param x Nonnegative value.
  * @return Smallest integer not below x. */
@@ -67,11 +60,11 @@ chamber_geometry(const std::array<math::Vector, 3> &mirrors) {
     auto corner = math::cross(mirrors[(i + 1) % 3], mirrors[(i + 2) % 3]);
     if (math::dot(corner, mirrors[i]) < 0.0f)
       corner = corner * -1.0f;
-    corners[i] = ChamberDetail::unit(corner);
+    corners[i] = math::constexpr_normalized(corner);
   }
   ChamberGeometry chart;
-  chart.axis = ChamberDetail::unit(corners[0] + corners[1] + corners[2]);
-  chart.u_axis = ChamberDetail::unit(
+  chart.axis = math::constexpr_normalized(corners[0] + corners[1] + corners[2]);
+  chart.u_axis = math::constexpr_normalized(
       corners[0] - chart.axis * math::dot(corners[0], chart.axis));
   chart.v_axis = math::cross(chart.u_axis, chart.axis);
   chart.u_min = chart.v_min = 1e30f;
@@ -173,28 +166,8 @@ struct ChamberChart : ChamberQualification {
                                   GEOMETRY.axis.y != 1.0f ||
                                   GEOMETRY.v_axis.z != 1.0f;
   /// Rotation taking chart coordinates to lens-output coordinates.
-  static constexpr math::Quaternion FRAME = [] {
-    const auto &u = GEOMETRY.u_axis, &a = GEOMETRY.axis, &v = GEOMETRY.v_axis;
-    const float trace = u.x + a.y + v.z;
-    if (trace > 0.0f) {
-      const float s = 2.0f * math::constexpr_sqrt(trace + 1.0f);
-      return math::Quaternion(0.25f * s, (a.z - v.y) / s, (v.x - u.z) / s,
-                              (u.y - a.x) / s);
-    }
-    if (u.x > a.y && u.x > v.z) {
-      const float s = 2.0f * math::constexpr_sqrt(1.0f + u.x - a.y - v.z);
-      return math::Quaternion((a.z - v.y) / s, 0.25f * s, (a.x + u.y) / s,
-                              (v.x + u.z) / s);
-    }
-    if (a.y > v.z) {
-      const float s = 2.0f * math::constexpr_sqrt(1.0f + a.y - u.x - v.z);
-      return math::Quaternion((v.x - u.z) / s, (a.x + u.y) / s, 0.25f * s,
-                              (v.y + a.z) / s);
-    }
-    const float s = 2.0f * math::constexpr_sqrt(1.0f + v.z - u.x - a.y);
-    return math::Quaternion((u.y - a.x) / s, (v.x + u.z) / s, (v.y + a.z) / s,
-                            0.25f * s);
-  }();
+  static constexpr math::Quaternion FRAME = math::shepperd_quaternion(
+      GEOMETRY.u_axis, GEOMETRY.axis, GEOMETRY.v_axis, math::constexpr_sqrt);
   static_assert(U_STEPS >= 2 && V_STEPS >= 2);
 
   /** @brief Inverse column projection into chart coordinates.

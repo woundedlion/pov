@@ -350,7 +350,6 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
                 "hypothetical_stream",
             ),
         )
-        self.assertEqual(lr.TransferredTrace.from_dict(transferred.to_dict()), transferred)
 
     def test_transfer_trace_rejects_inactive_recipe_and_divergent_ordered_window(self):
         diag, targ = _sample_manifests()

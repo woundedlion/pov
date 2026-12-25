@@ -345,7 +345,7 @@ HS_HOT_FLASH_MEMBER void
 transform_selected_in_place(MeshState &mesh, const uint8_t *bits,
                             const Transformers &...transformers) {
   for (size_t i = 0; i < mesh.vertices.size(); ++i) {
-    if (bits && !(bits[i / 8] & (1u << (i % 8))))
+    if (!mesh_visible(bits, i))
       continue;
     math::Vector v = mesh.vertices[i];
     (..., (v = transformers(v)));

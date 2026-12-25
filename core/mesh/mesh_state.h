@@ -35,6 +35,16 @@ inline void copy_vector(ArenaVector<T> &dst, const T *src, size_t n,
   dst.append_bulk(src, n);
 }
 
+/**
+ * @brief Whether an indexed element belongs to an optional visibility bitset.
+ * @param bits Visibility bits, or null to admit every element.
+ * @param i Element index.
+ * @return True when the element is admitted.
+ */
+HS_HOT_INLINE inline bool mesh_visible(const uint8_t *bits, size_t i) {
+  return !bits || (bits[i / 8] & (1u << (i % 8)));
+}
+
 } // namespace MeshOps
 
 /**

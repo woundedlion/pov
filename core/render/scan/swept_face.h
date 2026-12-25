@@ -189,9 +189,9 @@ public:
     math::Vector middle(0.0f, 0.0f, 0.0f);
     for (int k = 0; k < count; ++k)
       middle = middle + sweep.paths[k].middle;
-    axis = unit(middle);
+    axis = math::normalized_or(middle, math::X_AXIS);
     basis_u = math::perpendicular_axis(axis);
-    basis_w = unit(math::cross(axis, basis_u));
+    basis_w = math::cross(axis, basis_u);
     // The fitted quantities at the frame's start, middle and end.
     float sizes[3];
     bool convex_at[3];
@@ -542,12 +542,6 @@ private:
     Quadratic x, y;        ///< The projected vertex.
     Quadratic nx, ny, off; ///< The half-plane, on a convex face.
   };
-
-  /// A direction scaled to unit length, or zero left zero.
-  HS_HOT_INLINE static math::Vector unit(const math::Vector &v) {
-    const float length2 = math::dot(v, v);
-    return length2 > 0.0f ? v * (1.0f / sqrtf(length2)) : v;
-  }
 
   /// Projects a direction, any length, about the axis as SDF::PreparedFace does.
   HS_HOT_INLINE void project(const math::Vector &v, float &px,

@@ -4,6 +4,7 @@
 
 import numpy as np
 
+from layout_alignment import overflow, span_lines
 import layout_model as lm
 
 
@@ -55,12 +56,10 @@ def _pressure(window, line, owner, weight, linked):
     result["indirect_overlap"] = float(mass[indirect[keys]].sum()) / total
 
     # Excess is counted once per physical line, including shared lines.
-    order = np.lexsort((-mass, keys))
-    ways = lm.CACHE_WAYS
-    overflow = order[ways:][keys[order[ways:]] == keys[order[:-ways]]]
-    result["excess"] = float(mass[overflow].sum()) / total
-    result["indirect_excess"] = float(mass[overflow][indirect[keys[overflow]]].sum()) / total
-    result["triple_excess"] = float(mass[overflow][triple[keys[overflow]]].sum()) / total
+    excess = overflow(keys, mass)
+    result["excess"] = float(mass[excess].sum()) / total
+    result["indirect_excess"] = float(mass[excess][indirect[keys[excess]]].sum()) / total
+    result["triple_excess"] = float(mass[excess][triple[keys[excess]]].sum()) / total
     return result
 
 
@@ -74,12 +73,9 @@ class Coactivity:
 
     def evaluate(self, pc):
         start = pc[self.section] + self.offset
-        first = start // lm.CACHE_LINE_BYTES
         result = {}
         for extra in LOOKAHEAD:
-            n = (start + self.length + extra - 1) // lm.CACHE_LINE_BYTES - first + 1
-            index = np.repeat(np.arange(len(n)), n)
-            lines = (first + n - n.cumsum())[index] + np.arange(len(index))
+            index, lines = span_lines(start, start + self.length + extra - 1)
             metrics = _pressure(self.window[index], lines, self.owner[index], self.weight[index], self.linked)
             result.update({f"co_{extra}_{k}": v for k, v in metrics.items()})
         return result

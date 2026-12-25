@@ -7,15 +7,13 @@
  * @brief Generates the scalar cube for Crumble's polar departure. */
 
 #include <array>
-#include <fstream>
 #include <iomanip>
-#include <iostream>
-#include <iterator>
 #include <sstream>
-#include <string_view>
+#include <string>
 #include "core/pattern/noise.h"
 #include "core/pattern/sphere_lut.h"
 #include "core/render/pullback/runtime_seeds.h"
+#include "tools/generated_header_main.h"
 
 namespace {
 std::string generate() {
@@ -71,27 +69,5 @@ inline constexpr SphereLutView polar_noise() { return {POLAR_NOISE, true}; }
  * @param argv Optional --check followed by the header path.
  * @return Zero on success, one on file error or mismatch, two on invalid usage. */
 int main(int argc, char **argv) {
-  const bool check = argc == 3 && std::string_view(argv[1]) == "--check";
-  if (!check && (argc != 2 || std::string_view(argv[1]).starts_with("--"))) {
-    std::cerr << "usage: polar_noise_gen [--check] <header>\n";
-    return 2;
-  }
-  if (check) {
-    std::ifstream source(argv[2], std::ios::binary);
-    const std::string contents{std::istreambuf_iterator<char>(source), {}};
-    if (!source || contents != generate()) {
-      std::cerr << argv[2] << " differs from the generated polar noise.\n"
-                << "Run polar_noise_gen " << argv[2] << " to regenerate it.\n";
-      return 1;
-    }
-    return 0;
-  }
-
-  std::ofstream output(argv[1], std::ios::binary);
-  output << generate();
-  output.close();
-  if (!output) {
-    std::cerr << "cannot write " << argv[1] << '\n';
-    return 1;
-  }
+  return generated_header_main(argc, argv, "polar_noise_gen", generate());
 }
