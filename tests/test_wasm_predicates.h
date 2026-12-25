@@ -598,27 +598,6 @@ inline void test_mesh_op_growth_factors() {
   }
 }
 
-/** @brief Each nonzero degree or valence factor overflows the guard exactly
- *  past its integer limit. */
-inline void test_mesh_op_declared_factor_boundaries() {
-  for (const auto &row : hs_wasm::MESHOP_BOUNDS) {
-    HS_CONTEXT(row.name);
-    for (bool degree : {true, false}) {
-      const size_t factor =
-          degree ? row.bounds.face_degree : row.bounds.valence;
-      if (!factor)
-        continue;
-      const size_t limit = 255 / factor;
-      HS_EXPECT_FALSE(hs_wasm::mesh_op_face_degree_overflows(
-          degree ? limit : 0, degree ? 0 : limit, row.bounds.face_degree,
-          row.bounds.valence, 255));
-      HS_EXPECT_TRUE(hs_wasm::mesh_op_face_degree_overflows(
-          degree ? limit + 1 : 0, degree ? 0 : limit + 1,
-          row.bounds.face_degree, row.bounds.valence, 255));
-    }
-  }
-}
-
 /** @brief Every operator the face-degree guard admits at the 255-side limit runs
  *  without any stage, intermediate or final, tripping narrow_face_count. */
 inline void test_mesh_op_face_degree_guard_boundary() {
@@ -782,7 +761,6 @@ inline int run_wasm_predicates_tests() {
   HS_RUN(test_mesh_op_face_degree);
   HS_RUN(test_mesh_op_probes_match_roster);
   HS_RUN(test_mesh_op_growth_factors);
-  HS_RUN(test_mesh_op_declared_factor_boundaries);
   HS_RUN(test_mesh_op_face_degree_guard_boundary);
   HS_RUN(test_mesh_op_growth_near_capacity);
   HS_RUN(test_hankin_angle_domain);

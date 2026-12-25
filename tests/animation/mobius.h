@@ -170,6 +170,24 @@ inline void test_mobiuswarp_circular_bind_scale_reads_live() {
       1e-4f);
 }
 
+/** @brief The published phase and live magnitude reproduce the written b. */
+inline void test_mobiuswarp_circular_bind_phase_reproduces_b() {
+  math::MobiusParams params, reference;
+  float live = 0.0f, angle = 0.0f, magnitude = 0.0f;
+  Animation::MobiusWarpCircular warp(
+      params, /*scale=*/0.1f, /*duration=*/8,
+      {.repeat = false, .easing = math::ease_linear});
+  warp.bind_scale(live);
+  warp.bind_phase(angle, magnitude);
+  for (float scale : {0.5f, 0.2f, 0.8f}) {
+    live = scale;
+    warp.step(fake_canvas());
+    Animation::MobiusWarpCircular::write_b(reference, magnitude, angle);
+    HS_EXPECT_NEAR(params.b.re, reference.b.re, 1e-6f);
+    HS_EXPECT_NEAR(params.b.im, reference.b.im, 1e-6f);
+  }
+}
+
 /**
  * @brief Verifies MobiusWarpEvolving modulates all eight coefficients within
  * ±scale of their captured baseline, drives each of them, and, being perpetual,
@@ -199,6 +217,28 @@ inline void test_mobiuswarp_evolving_bounded_and_perpetual() {
   // 50 frames at speed 0.05 sweeps even the slowest channel past half amplitude.
   for (int c = 0; c < 8; ++c)
     HS_EXPECT_GT(peak[c], 0.5f * SCALE);
+}
+
+/** @brief MobiusWarpEvolving::set_scale matches construction with that scale and ignores NaN. */
+inline void test_mobiuswarp_evolving_set_scale_matches_construction() {
+  const hs_test::ScopedRng saved_rng;
+  constexpr float SCALE = 0.5f, SPEED = 0.05f;
+  math::MobiusParams built_params, set_params;
+  hs::random().seed(1337);
+  Animation::MobiusWarpEvolving built(built_params, SCALE, SPEED);
+  hs::random().seed(1337);
+  Animation::MobiusWarpEvolving set(set_params, 0.1f, SPEED);
+  set.set_scale(SCALE);
+  set.set_scale(std::numeric_limits<float>::quiet_NaN());
+  for (int frame = 0; frame < 8; ++frame) {
+    HS_CONTEXT("frame", frame);
+    built.step(fake_canvas());
+    set.step(fake_canvas());
+    const std::array<float, 8> expected = mobius_channels(built_params);
+    const std::array<float, 8> observed = mobius_channels(set_params);
+    for (int c = 0; c < 8; ++c)
+      HS_EXPECT_EQ(observed[c], expected[c]);
+  }
 }
 
 /** @brief Wrapped channels follow live speeds after large temporal advances. */

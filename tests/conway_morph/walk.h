@@ -8,6 +8,7 @@
 #include "core/mesh/conway_graph.h"
 #include <vector>
 #include <algorithm>
+#include <cstddef>
 #include <iterator>
 
 namespace hs_test::conway_morph_tests {
@@ -140,13 +141,16 @@ inline void test_walk_policy_coverage_and_balance() {
     int coverage_sweep = -1;
     seen[node] = true;
     record_sweep(recent, node);
+    std::vector<int> swept{node};
     long legs = 0;
 
     for (int sweep = 0; sweep < SWEEPS; ++sweep) {
       const int dest =
           pick_destination(node, recent, static_cast<uint32_t>(hs::random()()));
       HS_EXPECT_NE(dest, node);
-      HS_EXPECT_FALSE(recently_swept(recent, dest));
+      const auto window =
+          swept.end() - std::min<std::ptrdiff_t>(swept.size(), RECENT_SWEEPS);
+      HS_EXPECT_TRUE(std::find(window, swept.end(), dest) == swept.end());
       for (int hop = 0; node != dest && hop < NUM_NODES; ++hop) {
         const int e =
             next_edge_toward(node, dest, static_cast<uint32_t>(hs::random()()));
@@ -158,6 +162,7 @@ inline void test_walk_policy_coverage_and_balance() {
         break;
       ++counts[node];
       record_sweep(recent, node);
+      swept.push_back(node);
       if (!seen[node]) {
         seen[node] = true;
         if (++seen_count == NUM_NODES)

@@ -5,7 +5,6 @@
 /** @file
  * @brief Conway morph, continuity, soak and op-chain modules.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 #include "tests/vec_test_util.h"
 

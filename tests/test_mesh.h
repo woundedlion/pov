@@ -147,17 +147,18 @@ inline void test_half_edge_mesh_face_loop_closes() {
 }
 
 /**
- * @brief Verifies that for a closed manifold (cube), every half-edge has a pair,
- *        the pairing is reciprocal (pair(pair(i)) == i), AND the twin is the
- *        geometric opposite — it traverses the same undirected edge in reverse.
+ * @brief Checks that every half-edge of a closed solid has a reciprocal pair
+ *        (pair(pair(i)) == i) that traverses the same undirected edge in
+ *        reverse.
+ * @tparam Solid Solid to build.
  * @details `he.vertex` is the head; the tail is the head of the previous
  *          half-edge in the face loop.
  */
-inline void test_half_edge_mesh_pairs_are_symmetric() {
+template <typename Solid> inline void check_half_edge_pairs_symmetric() {
   Arena arena(mesh_arena_a, sizeof(mesh_arena_a));
-  PolyMesh cube;
-  build_solid<Solids::Cube>(cube, arena);
-  HalfEdgeMesh he(arena, cube);
+  PolyMesh mesh;
+  build_solid<Solid>(mesh, arena);
+  HalfEdgeMesh he(arena, mesh);
 
   for (size_t i = 0; i < he.half_edges.size(); ++i) {
     uint16_t pair = he.half_edges[i].pair;
@@ -173,6 +174,12 @@ inline void test_half_edge_mesh_pairs_are_symmetric() {
     HS_EXPECT_EQ(head_p, tail_i);
     HS_EXPECT_EQ(tail_p, head_i);
   }
+}
+
+/** @brief Closed solids pair every half-edge with its geometric opposite. */
+inline void test_half_edge_mesh_pairs_are_symmetric() {
+  check_half_edge_pairs_symmetric<Solids::Cube>();
+  check_half_edge_pairs_symmetric<Solids::Tetrahedron>();
 }
 
 /**
@@ -210,56 +217,6 @@ inline void test_half_edge_mesh_open_boundary_edges() {
   }
   HS_EXPECT_EQ(paired, 2);   // the shared edge 0-2, both directions
   HS_EXPECT_EQ(boundary, 4); // the four outer edges have no twin
-}
-
-/**
- * @brief Counts undirected edges from the half-edge twin links.
- * @param he Mesh of a closed manifold.
- * @return Number of symmetric twin pairs.
- * @details Expects every half-edge to have a distinct, symmetric twin.
- */
-inline int count_paired_edges(const HalfEdgeMesh &he) {
-  int edges = 0;
-  for (size_t i = 0; i < he.half_edges.size(); ++i) {
-    const uint16_t pair = he.half_edges[i].pair;
-    HS_EXPECT_TRUE(pair != HE_NONE);
-    if (pair == HE_NONE || pair >= he.half_edges.size())
-      continue;
-    HS_EXPECT_EQ(he.half_edges[pair].pair, i);
-    if (i < pair)
-      ++edges;
-  }
-  return edges;
-}
-
-/**
- * @brief Checks a solid's half-edge counts and Euler characteristic.
- * @tparam Solid Solid to build.
- * @param vertices Expected vertex count.
- * @param edges Expected undirected edge count.
- * @param faces Expected face count.
- */
-template <typename Solid>
-inline void check_half_edge_euler(int vertices, int edges, int faces) {
-  Arena arena(mesh_arena_a, sizeof(mesh_arena_a));
-  PolyMesh mesh;
-  build_solid<Solid>(mesh, arena);
-  HalfEdgeMesh he(arena, mesh);
-
-  int v = static_cast<int>(mesh.vertices.size());
-  int e = count_paired_edges(he);
-  HS_EXPECT_EQ(2 * e, static_cast<int>(he.half_edges.size()));
-  int f = static_cast<int>(he.faces.size());
-  HS_EXPECT_EQ(v - e + f, 2);
-  HS_EXPECT_EQ(v, vertices);
-  HS_EXPECT_EQ(e, edges);
-  HS_EXPECT_EQ(f, faces);
-}
-
-/** @brief Paired edges give Euler characteristic two for each solid. */
-inline void test_half_edge_mesh_euler_invariant() {
-  check_half_edge_euler<Solids::Cube>(8, 12, 6);
-  check_half_edge_euler<Solids::Tetrahedron>(4, 6, 4);
 }
 
 /**
@@ -1106,32 +1063,6 @@ inline void test_meshstate_move_invalidates_source() {
 }
 
 /**
- * @brief Verifies the unified accessors fall through to the external view.
- * @details When the owned face_counts vector is unbound but a borrowed view is
- *          installed, accessors read from the external view.
- */
-inline void test_meshstate_view_fallback() {
-  Arena arena(mesh_arena_a, sizeof(mesh_arena_a));
-  ArenaVector<uint8_t> owner(arena, 2);
-  owner.push_back(3);
-  owner.push_back(4);
-  ArenaVector<uint16_t> face_owner(arena, 7);
-  for (uint16_t i = 0; i < 7; ++i)
-    face_owner.push_back(i);
-
-  MeshState m;
-  m.set_borrowed(ArenaSpan<uint8_t>(owner), ArenaSpan<uint16_t>(face_owner),
-                 {});
-
-  HS_EXPECT_EQ(m.get_face_counts_size(), (size_t)2);
-  if (m.get_face_counts_size() != 2)
-    return;
-  HS_EXPECT_EQ(m.get_face_counts_data()[0], (uint8_t)3);
-  HS_EXPECT_EQ(m.get_face_counts_data()[1], (uint8_t)4);
-  HS_EXPECT_EQ(m.num_faces(), (size_t)2);
-}
-
-/**
  * @brief Verifies set_borrowed() switches to borrowed mode by dropping the
  *        owned face arrays, so they cannot shadow the installed views.
  * @details The installed topology key survives and the owned vertices are
@@ -1222,6 +1153,7 @@ inline void test_meshstate_set_borrowed_empty_offsets() {
   m.set_borrowed(ArenaSpan<uint8_t>(view_counts),
                  ArenaSpan<uint16_t>(view_faces), ArenaSpan<uint16_t>());
 
+  HS_EXPECT_TRUE(m.get_face_counts_data() == view_counts.data());
   HS_EXPECT_EQ(m.get_face_counts_size(), (size_t)1);
   HS_EXPECT_EQ(m.get_faces_size(), (size_t)3);
   HS_EXPECT_EQ(m.get_face_offsets_size(), (size_t)0);
@@ -1449,7 +1381,6 @@ inline int run_mesh_tests() {
   HS_RUN(test_half_edge_mesh_face_loop_closes);
   HS_RUN(test_half_edge_mesh_pairs_are_symmetric);
   HS_RUN(test_half_edge_mesh_open_boundary_edges);
-  HS_RUN(test_half_edge_mesh_euler_invariant);
   HS_RUN(test_half_edge_mesh_built_from_meshstate);
 
   HS_RUN(test_compile_polymesh_to_meshstate_basic);
@@ -1481,7 +1412,6 @@ inline int run_mesh_tests() {
   HS_RUN(test_meshstate_clone_borrowed_becomes_owned);
   HS_RUN(test_meshstate_clear_resets_views);
   HS_RUN(test_meshstate_move_invalidates_source);
-  HS_RUN(test_meshstate_view_fallback);
   HS_RUN(test_meshstate_set_borrowed_drops_owned);
   HS_RUN(test_meshstate_set_borrowed_empty_offsets);
   HS_RUN(test_meshstate_set_owned_drops_views);

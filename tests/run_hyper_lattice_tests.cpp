@@ -5,7 +5,6 @@
 /** @file
  * @brief HyperLattice effect tests.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_hyper_lattice.h"

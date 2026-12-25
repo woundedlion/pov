@@ -38,7 +38,8 @@ import sexp             # noqa: E402
 from committed_boards import committed_board  # noqa: E402
 from kicad_env import (  # noqa: E402
     GENERATES, GENERATES_REASON, assert_board_id_label, board_nets, footprint_pose,
-    footprints_by_ref, generate, generate_schematic, pad_position, read, zone_polygon,
+    footprints_by_ref, generate, generate_schematic, pad_position, parity_context, read,
+    refill_board, zone_polygon,
 )
 from courtyard_bounds import courtyard_box  # noqa: E402
 from kicad_common import F, export_netlist, is_copper_pour, kicad_cli, rotate_point  # noqa: E402
@@ -314,16 +315,8 @@ class GeneratedBoardTests(TerminalBodyChecks, unittest.TestCase):
     def test_generated_pair_passes_parity_until_terminal_pad_is_resized(self):
         with tempfile.TemporaryDirectory() as directory:
             board_path = generate(directory, unplaced=True)
-            subprocess.run(
-                [kicad_cli(), "pcb", "drc", "--refill-zones", "--save-board",
-                 "-o", str(Path(directory) / "refill.rpt"), board_path],
-                capture_output=True, text=True, check=True)
-            context = replace(
-                fab.default_context(),
-                pcb=board_path,
-                sch=str(Path(directory) / "phantasm.kicad_sch"),
-                known_parity_warning_counts=pcb_model.GENERATED_LAND_DEVIATIONS,
-            )
+            refill_board(board_path)
+            context = parity_context(board_path, pcb_model.GENERATED_LAND_DEVIATIONS)
             report = str(Path(directory) / "parity.json")
             self.assertEqual(fab.run_parity(report, context=context), len(fab.KNOWN_PARITY_ITEMS))
 

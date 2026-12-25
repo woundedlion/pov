@@ -5,7 +5,6 @@
 /** @file
  * @brief ShapeShifter oracle and tile modules.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_shapeshifter_oracle.h"

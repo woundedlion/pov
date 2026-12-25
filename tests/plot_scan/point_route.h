@@ -196,7 +196,7 @@ inline std::vector<Pixel> point_route_render(Canvas &canvas,
         path.at(0.5f) - (start + end) * 0.5f);
   else
     route.plot(sink, canvas, end, [&] { return start; }, shade);
-  return std::vector<Pixel>(canvas.data(), canvas.data() + W * H);
+  return canvas_pixels<W, H>(canvas);
 }
 
 /** @brief Near-antipodal point motion terminates with bounded subdivision. */
@@ -559,7 +559,7 @@ inline void test_point_route_gate_keeps_visible_taps() {
             sink, canvas, end, [&] { return path.at(0.0f); },
             [&] { return Color4(WHITE, 0.7f); });
       }
-      frame.assign(canvas.data(), canvas.data() + W * H);
+      frame = canvas_pixels<W, H>(canvas);
     }
     return frame;
   };
@@ -677,7 +677,8 @@ inline void test_steady_edge_plots_lattice_points() {
 inline void test_steady_edge_untimed_shading_reuses_color() {
   constexpr int W = 288, H = 144;
   const ScopedTemporalSampling sampling(true);
-  int once_calls = 0, timed_calls = 0, dual_once = 0, dual_timed = 0, lit = 0;
+  int once_calls = 0, timed_calls = 0, dual_once = 0, dual_timed = 0;
+  size_t lit = 0;
   /** @brief Tracks which shading signature the steady route selects. */
   struct DualShade {
     int &once;  ///< Untimed calls.
@@ -711,7 +712,7 @@ inline void test_steady_edge_untimed_shading_reuses_color() {
       route.prepare(canvas, 0.02f);
       HS_EXPECT_TRUE((Plot::Mesh::plot_steady_edge<W, H>(
           route, sink, canvas, starts, ends, 16, shade)));
-      return std::vector<Pixel>(canvas.data(), canvas.data() + W * H);
+      return canvas_pixels<W, H>(canvas);
     };
     const auto once = render([&](float) {
       ++once_calls;
@@ -725,10 +726,10 @@ inline void test_steady_edge_untimed_shading_reuses_color() {
     for (size_t i = 0; i < once.size(); ++i) {
       HS_EXPECT_EQ(once[i], timed[i]);
       HS_EXPECT_EQ(dual[i], timed[i]);
-      lit += once[i].r != 0 || once[i].g != 0 || once[i].b != 0;
     }
+    lit += count_lit(once);
   }
-  HS_EXPECT_GT(lit, 0);
+  HS_EXPECT_GT(lit, size_t{0});
   HS_EXPECT_GT(once_calls, 0);
   HS_EXPECT_LT(once_calls, timed_calls);
   HS_EXPECT_EQ(dual_once, 0);
@@ -792,7 +793,7 @@ inline void test_point_route_polar_sweep_support() {
       } else {
         Plot::PointRoute<W, H>::emit(sink, canvas, {{72.0f, 0.0f}, 0.5f}, color,
                                      velocity, 0.0f);
-        actual.assign(canvas.data(), canvas.data() + W * H);
+        actual = canvas_pixels<W, H>(canvas);
       }
     }
   }

@@ -680,10 +680,7 @@ inline void test_bz_lattice_basis_matches_rotated_lattice() {
   reset_globals();
   WhiteBox::BZ bz;
   bz.init();
-  for (int f = 0; f < 12; ++f) {
-    bz.draw_frame();
-    bz.advance_display();
-  }
+  run_frames(bz, 12);
   const math::Quaternion previous =
       math::make_rotation(math::Vector(0.3f, 0.8f, -0.5f).normalized(), 0.7f);
   const math::Quaternion current =

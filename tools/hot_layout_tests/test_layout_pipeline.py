@@ -140,21 +140,9 @@ def _make_conflict_zones_and_workloads() -> tuple[
         lr.ByteRun(selector=hot_sels[2], offset=0, length=32, repeat=1),
         lr.ByteRun(selector=hot_sels[3], offset=0, length=32, repeat=1),
     ] * 20
-    ash_trace = lr.TraceRecord(
-        diagnostic_image_sha256="e" * 64,
+    ash_trace = replace(
+        fork_trace,
         workload_id="w_ash",
-        sampling_method="ordered",
-        rate_hz=1,
-        lost_events=lr.LostEvents(),
-        symbols=(),
-        spans=(),
-        evidence_level="ordered",
-        trace_source="armv7em_emulator",
-        device_validated=True,
-        has_device_observation=True,
-        simulator_self_check_only=False,
-        control_flow_matched=True,
-        render_output_matched=True,
         windows=(lr.FrameTraceWindow(frame=2, anchor_us=52_000.0, runs=tuple(ash_runs)),),
     )
 

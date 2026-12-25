@@ -399,7 +399,6 @@ inline void test_shader_chain_journey() {
   const auto sample = [&] {
     return WB::frame_context(effect).palettes[3]->get(0.23f).color;
   };
-  const auto original = sample();
   draw_pinned_frame(effect, 1);
   HS_EXPECT_TRUE(WB::previous_context(effect).palettes[3]->same_entries(
       *WB::frame_context(effect).palettes[3]));
@@ -412,7 +411,7 @@ inline void test_shader_chain_journey() {
       {"colorize.palette-chroma", 0.35f}};
   HS_EXPECT_EQ(effect.update_parameters(edit), ParamSetResult::APPLIED);
   WB::advance_without_render(effect);
-  HS_EXPECT_NE(sample(), original);
+  HS_EXPECT_NE(sample(), at_draw);
   HS_EXPECT_EQ(WB::previous_context(effect).palettes[3]->get(0.23f).color,
                at_draw);
   HS_EXPECT_EQ(effect.restore_snapshot(saved),

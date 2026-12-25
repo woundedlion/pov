@@ -220,18 +220,33 @@ inline void case_mesh_state_set_borrowed_offsets_not_prefix_sum() {
 }
 
 /**
+ * @brief Builds half-edges for a mesh whose connectivity must be rejected.
+ * @param num_verts Vertex count.
+ * @param counts Side count of each face.
+ * @param num_faces Number of entries in @p counts.
+ * @param indices Flat vertex index list.
+ * @param num_indices Number of entries in @p indices.
+ */
+inline void half_edge_rejects(size_t num_verts, const uint8_t *counts,
+                              size_t num_faces, const uint16_t *indices,
+                              size_t num_indices) {
+  static uint8_t buf[2048];
+  Arena arena(buf, sizeof(buf));
+  PolyMesh mesh;
+  build_polymesh(mesh, arena, num_verts, counts, num_faces, indices,
+                 num_indices);
+  HalfEdgeMesh half_edges(arena, mesh);
+  (void)half_edges.faces.size();
+}
+
+/**
  * @brief Death case: a zero-side face must trap while building half-edges.
  * @details A zero-count face emits no half-edges yet still claims a face slot.
  */
 inline void case_half_edge_zero_side_face() {
-  static uint8_t buf[1024];
-  Arena arena(buf, sizeof(buf));
-  const uint8_t COUNTS[] = {0, 3};
-  const uint16_t INDICES[] = {0, 1, 2};
-  PolyMesh mesh;
-  build_polymesh(mesh, arena, 3, COUNTS, 2, INDICES, 3);
-  HalfEdgeMesh half_edges(arena, mesh); // face 0 has zero sides -> HS_CHECK
-  (void)half_edges.faces.size();
+  constexpr uint8_t COUNTS[] = {0, 3};
+  constexpr uint16_t INDICES[] = {0, 1, 2};
+  half_edge_rejects(3, COUNTS, 2, INDICES, 3);
 }
 
 /**
@@ -240,14 +255,9 @@ inline void case_half_edge_zero_side_face() {
  *          pass sees a run of three where a 2-manifold allows at most two.
  */
 inline void case_half_edge_non_manifold_edge() {
-  static uint8_t buf[2048];
-  Arena arena(buf, sizeof(buf));
-  const uint8_t COUNTS[] = {3, 3, 3};
-  const uint16_t INDICES[] = {0, 1, 2, 0, 1, 3, 0, 1, 4};
-  PolyMesh mesh;
-  build_polymesh(mesh, arena, 5, COUNTS, 3, INDICES, 9);
-  HalfEdgeMesh half_edges(arena, mesh); // 3 half-edges on (0,1) -> HS_CHECK
-  (void)half_edges.faces.size();
+  constexpr uint8_t COUNTS[] = {3, 3, 3};
+  constexpr uint16_t INDICES[] = {0, 1, 2, 0, 1, 3, 0, 1, 4};
+  half_edge_rejects(5, COUNTS, 3, INDICES, 9);
 }
 
 /**
@@ -257,14 +267,9 @@ inline void case_half_edge_non_manifold_edge() {
  *          same direction, so the undirected pairing key matches.
  */
 inline void case_half_edge_inconsistent_winding() {
-  static uint8_t buf[2048];
-  Arena arena(buf, sizeof(buf));
-  const uint8_t COUNTS[] = {3, 3};
-  const uint16_t INDICES[] = {0, 1, 2, 0, 1, 3};
-  PolyMesh mesh;
-  build_polymesh(mesh, arena, 4, COUNTS, 2, INDICES, 6);
-  HalfEdgeMesh half_edges(arena, mesh); // both edges run 0->1 -> HS_CHECK
-  (void)half_edges.faces.size();
+  constexpr uint8_t COUNTS[] = {3, 3};
+  constexpr uint16_t INDICES[] = {0, 1, 2, 0, 1, 3};
+  half_edge_rejects(4, COUNTS, 2, INDICES, 6);
 }
 
 /**
@@ -756,14 +761,8 @@ inline constexpr uint16_t MISMATCH_INDICES[] = {0, 1, 2, 3};
  * list.
  */
 inline void case_half_edge_face_counts_short() {
-  static uint8_t buf[1024];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
   constexpr uint8_t COUNTS[] = {3};
-  build_polymesh(mesh, arena, 4, COUNTS, 1, MISMATCH_INDICES,
-                 opaque<size_t>(4));
-  HalfEdgeMesh half_edges(arena, mesh);
-  (void)half_edges.faces.size();
+  half_edge_rejects(4, COUNTS, 1, MISMATCH_INDICES, opaque<size_t>(4));
 }
 
 /**
@@ -771,26 +770,15 @@ inline void case_half_edge_face_counts_short() {
  * list.
  */
 inline void case_half_edge_face_counts_long() {
-  static uint8_t buf[1024];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
   constexpr uint8_t COUNTS[] = {4};
-  build_polymesh(mesh, arena, 4, COUNTS, 1, MISMATCH_INDICES,
-                 opaque<size_t>(3));
-  HalfEdgeMesh half_edges(arena, mesh);
-  (void)half_edges.faces.size();
+  half_edge_rejects(4, COUNTS, 1, MISMATCH_INDICES, opaque<size_t>(3));
 }
 
 /** @brief Death case: HalfEdgeMesh rejects a face index past the vertices. */
 inline void case_half_edge_face_index_out_of_range() {
-  static uint8_t buf[1024];
-  Arena arena(buf, sizeof(buf));
-  PolyMesh mesh;
   constexpr uint8_t COUNTS[] = {3};
   constexpr uint16_t INDICES[] = {0, 1, 3};
-  build_polymesh(mesh, arena, 3, COUNTS, 1, INDICES, 3);
-  HalfEdgeMesh half_edges(arena, mesh);
-  (void)half_edges.faces.size();
+  half_edge_rejects(3, COUNTS, 1, INDICES, 3);
 }
 
 /**

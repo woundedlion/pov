@@ -5,7 +5,6 @@
 /** @file
  * @brief Color tests with palette recipe dependencies.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_color.h"

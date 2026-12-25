@@ -5,7 +5,6 @@
 /** @file
  * @brief ShaderChain and AlienCore cases.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_shader_chain.h"

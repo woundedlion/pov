@@ -219,7 +219,6 @@ inline int run_composed_effect_tests() {
   HS_RUN(check_slider_registration<ProjectedNoiseProbe>, "ProjectedNoiseProbe");
   HS_RUN(check_slider_registration<AffineFallbackLatticeProbe>,
          "AffineFallbackLatticeProbe");
-  HS_RUN(test_mobius_frame_admission);
   HS_RUN(test_mobius_generator_interpolation);
   HS_RUN(test_mobius_captured_parameter_restore);
   HS_RUN(test_mobius_automatic_departures_interpolate_generator);

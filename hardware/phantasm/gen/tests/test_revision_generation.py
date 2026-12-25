@@ -36,7 +36,8 @@ from courtyard_bounds import courtyard_box  # noqa: E402
 from pin_landing import dangling_pins  # noqa: E402
 from kicad_env import (  # noqa: E402
     GENERATES, GENERATES_REASON, assert_board_id_label, committed_board_nets,
-    footprint_pose, footprints_by_ref, generate, pad_position, read, zone_polygon,
+    footprint_pose, footprints_by_ref, generate, pad_position, parity_context, read,
+    refill_board, zone_polygon,
 )
 
 PROTOTYPE = committed_project("1.3")
@@ -384,13 +385,12 @@ class PrototypeContractTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(check.check(nets, "1.3"))
 
-    def test_locked_courtyards_clear_each_other_and_mounting_reservations(self):
+    def test_fixed_parts_are_locked_and_clear_each_other_and_mounting_reservations(self):
         positions, bounds, courtyards = {}, {}, {}
         for ref, footprint in footprints_by_ref(self.board).items():
-            if sexp.val(footprint, "locked") != ["yes"]:
-                continue
             if ref.startswith("H"):
                 continue
+            self.assertEqual(sexp.val(footprint, "locked"), ["yes"], ref)
             positions[ref] = footprint_pose(footprint)
             bounds[ref] = pcb.fp_bbox(footprint, graphic_layers=pcb.COURTYARD_LAYERS)
             courtyards[ref] = courtyard_box(footprint)
@@ -511,16 +511,8 @@ class RevisionGenerationTests(unittest.TestCase):
             project = Path(directory) / "1.3"
             shutil.copytree(self.prototype, project)
             board_path = project / "phantasm.kicad_pcb"
-            subprocess.run(
-                [kicad_cli(), "pcb", "drc", "--refill-zones", "--save-board",
-                 "-o", str(project / "refill.rpt"), str(board_path)],
-                capture_output=True, text=True, check=True)
-            context = replace(
-                fab.default_context(),
-                pcb=str(board_path),
-                sch=str(project / "phantasm.kicad_sch"),
-                known_parity_warning_counts=self.PARITY_WARNINGS,
-            )
+            refill_board(board_path)
+            context = parity_context(board_path, self.PARITY_WARNINGS)
             self.assertEqual(fab.run_parity(str(project / "parity.json"), context=context),
                              len(fab.KNOWN_PARITY_ITEMS))
 

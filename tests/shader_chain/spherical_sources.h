@@ -1727,21 +1727,31 @@ inline void test_shader_chain_spherical_truchet_seed_symmetry() {
       static_cast<uint8_t>(Pattern::SphereTruchetSymmetry::SYMMETRIC);
   params.style = static_cast<uint8_t>(Pattern::SphereTruchetStyle::SEEDED);
   params.density = 3.0f;
-  params.weave = 0.0f;
-  for (int seed = 0; seed < 16; ++seed) {
-    HS_CONTEXT("truchet_seed", seed);
-    params.seed = static_cast<float>(seed);
-    const auto sym_prep = Model::prepare({}, params, {});
-    const auto coverage_at = [&](float y, float z) {
-      return Model::run({math::Vector(1.0f, y, z).normalized(), 0.0f}, {},
-                        params, sym_prep)
-          .coverage;
-    };
-    const float first = coverage_at(0.05f, 0.6f);
-    HS_EXPECT_NEAR(first, coverage_at(-0.6f, 0.05f), 1.0e-5f);
-    HS_EXPECT_NEAR(first, coverage_at(-0.05f, -0.6f), 1.0e-5f);
-    HS_EXPECT_NEAR(first, coverage_at(0.6f, -0.05f), 1.0e-5f);
+  bool saw_arc = false, saw_crossing = false;
+  for (const float weave : {0.0f, 0.5f}) {
+    HS_CONTEXT("weave percent", static_cast<int>(100.0f * weave));
+    params.weave = weave;
+    for (int seed = 0; seed < 16; ++seed) {
+      HS_CONTEXT("truchet_seed", seed);
+      params.seed = static_cast<float>(seed);
+      const auto sym_prep = Model::prepare({}, params, {});
+      const auto coverage_at = [&](float y, float z) {
+        return Model::run({math::Vector(1.0f, y, z).normalized(), 0.0f}, {},
+                          params, sym_prep)
+            .coverage;
+      };
+      const float first = coverage_at(0.05f, 0.6f);
+      HS_EXPECT_NEAR(first, coverage_at(-0.6f, 0.05f), 1.0e-5f);
+      HS_EXPECT_NEAR(first, coverage_at(-0.05f, -0.6f), 1.0e-5f);
+      HS_EXPECT_NEAR(first, coverage_at(0.6f, -0.05f), 1.0e-5f);
+      if (weave > 0.0f) {
+        saw_arc |= first < 0.1f;
+        saw_crossing |= first > 0.9f;
+      }
+    }
   }
+  HS_EXPECT_TRUE(saw_arc);
+  HS_EXPECT_TRUE(saw_crossing);
 }
 
 /** @brief Seeded knotwork ribbons for spherical sampling.

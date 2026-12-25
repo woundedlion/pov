@@ -750,8 +750,8 @@ inline void check_slider_registration(const char *name) {
  * @tparam E Composed effect class template.
  * @param name Effect name, for the failure context.
  * @details Covers the round trip, adoption of a whole moved parameter set, and
- * the rejections: a schema version the effect did not author, a non-finite
- * field, an out-of-range numeric field, and invalid topology or palette
+ * the rejections: an older and a newer schema version, a non-finite field,
+ * an out-of-range numeric field, and invalid topology or palette
  * selectors. Every rejection preserves the captured parameters.
  */
 template <template <int, int> class E>
@@ -810,10 +810,14 @@ inline void check_snapshot_contract(const char *name) {
   verify_params_equal(effect.serialize_parameters().params, moved.params);
   HS_EXPECT_TRUE(effect.restore_parameters(captured));
 
-  typename FX::ParameterSnapshot bumped = captured;
-  bumped.schema_version += 1;
-  HS_EXPECT_FALSE(effect.restore_parameters(bumped));
-  verify_params_equal(effect.serialize_parameters().params, captured.params);
+  for (const uint32_t version :
+       {FX::PARAMETER_SCHEMA_VERSION - 1, FX::PARAMETER_SCHEMA_VERSION + 1}) {
+    HS_CONTEXT("schema version", static_cast<int>(version));
+    typename FX::ParameterSnapshot other = captured;
+    other.schema_version = version;
+    HS_EXPECT_FALSE(effect.restore_parameters(other));
+    verify_params_equal(effect.serialize_parameters().params, captured.params);
+  }
 
   captured.params.visit([&]<typename Resource>(const auto &) {
     using Family = typename Resource::Family;

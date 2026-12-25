@@ -5,7 +5,6 @@
 /** @file
  * @brief LED driver and POV test modules.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_dma_core.h"

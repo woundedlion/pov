@@ -8,6 +8,7 @@
  * @brief Forward boundary-register and material conformance tests. */
 
 #include "tests/scan/context.h"
+#include "tests/scan/pullback.h"
 
 namespace hs_test::scan_tests {
 
@@ -527,5 +528,85 @@ inline void test_four_stroke_sampled_bounds() {
     HS_EXPECT_GT(expect_frames_within("sampled bounds", actual, expected, 0),
                  0);
   }
+}
+
+/** @brief A newborn four-stroke star lights only the columns swept at or after
+ *         its birth. */
+inline void test_four_stroke_birth_skips_earlier_columns() {
+  constexpr int W = 96, H = 48;
+  using Surface = Spacetime::SamplingSurface<W>;
+  constexpr float BIRTH = 0.4f;
+  const auto base = [](const math::Vector &, Fragment &f) {
+    f.color = Color4(Pixel(50000, 20000, 9000), 1.0f);
+  };
+  const Scan::FourStrokeMaterial material{{.heading = 37.0f}, base};
+  const math::Vector centre =
+      math::pixel_to_vector<W, H>(Surface::first_column_at(BIRTH), H / 2);
+  const auto draw = [&](float birth) {
+    auto table = std::make_unique<Scan::ColumnBasisTable<W, H>>();
+    Scan::ColumnBasis time =
+        table->prepare(math::Quaternion(), math::Quaternion(), true);
+    HS_EXPECT_TRUE(time.azimuth != nullptr);
+    time.birth = birth;
+    Pipeline<W, H> pipeline;
+    return render_through<W, H>(
+        pipeline,
+        [&](auto &sink, Canvas &canvas) {
+          Scan::Star::draw<W, H>(
+              sink, canvas,
+              Render::Star(math::make_basis(math::Quaternion(), centre), 0.5f,
+                           5),
+              material);
+        },
+        &time);
+  };
+  const auto whole = draw(0.0f), born = draw(BIRTH);
+  int before = 0, after = 0;
+  for (int y = 0; y < H; ++y)
+    for (int x = 0; x < W; ++x) {
+      const size_t i = static_cast<size_t>(y) * W + x;
+      if (Surface::time(x) < BIRTH) {
+        before += !is_black(whole[i]);
+        HS_EXPECT_TRUE(is_black(born[i]));
+      } else {
+        after += !is_black(whole[i]);
+        HS_EXPECT_EQ(born[i], whole[i]);
+      }
+    }
+  HS_EXPECT_GT(before, 20);
+  HS_EXPECT_GT(after, 20);
+}
+
+/** @brief A drifting four-stroke star matches a still star seen through the
+ *         same turn of the column basis. */
+inline void test_four_stroke_drift_matches_turned_basis() {
+  constexpr int W = 96, H = 48;
+  const ScopedPoleLod lod(0.0f);
+  // The turn moves the star across rows as well as columns.
+  const math::Vector centre = math::Vector(0.3f, 0.1f, 0.95f).normalized();
+  const math::Vector axis = math::Vector(1.0f, 0.3f, -0.2f).normalized();
+  constexpr float ANGLE = 0.7f;
+  check_four_stroke_pullback([&](const Scan::FourStrokeMaterial &material) {
+    const auto draw = [&](bool drifts) {
+      auto table = std::make_unique<Scan::ColumnBasisTable<W, H>>();
+      const math::Quaternion turn =
+          drifts ? math::Quaternion() : math::make_rotation(axis, ANGLE);
+      Scan::ColumnBasis time = table->prepare(math::Quaternion(), turn, true);
+      if (drifts)
+        time.drift = axis * ANGLE;
+      Pipeline<W, H> pipeline;
+      return render_through<W, H>(
+          pipeline,
+          [&](auto &sink, Canvas &canvas) {
+            Scan::Star::draw<W, H>(
+                sink, canvas,
+                Render::Star(math::make_basis(math::Quaternion(), centre), 0.3f,
+                             5),
+                material);
+          },
+          &time);
+    };
+    return std::pair{draw(true), draw(false)};
+  });
 }
 } // namespace hs_test::scan_tests

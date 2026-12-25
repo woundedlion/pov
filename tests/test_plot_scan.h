@@ -303,7 +303,10 @@ inline int run_plot_scan_tests() {
 
   HS_RUN(test_branch_forest_frame_time_clip_band_parity);
   HS_RUN(test_branch_forest_frame_time_piece_split_parity);
-  HS_RUN(test_branch_forest_every_visible_node_plotted_once);
+  HS_RUN(test_branch_forest_piece_split_preserves_plot_count);
+  HS_RUN(test_branch_forest_owned_fork_pivot_plots_once);
+  HS_RUN(test_branch_forest_reordered_child_root_plots_once);
+  HS_RUN(test_branch_forest_isolated_node_plots_once);
   HS_RUN(test_branch_forest_growing_length_increases_with_time);
   HS_RUN(test_branch_forest_column_time_zero_spin_matches_frame_time);
   HS_RUN(test_branch_forest_column_time_continuation_matches_single_run);

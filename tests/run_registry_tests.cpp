@@ -5,7 +5,6 @@
 /** @file
  * @brief Roster, composed effects and marshaling tests.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_param_marshal.h"

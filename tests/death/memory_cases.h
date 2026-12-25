@@ -267,6 +267,15 @@ inline void case_circular_buffer_oob() {
   (void)v;
 }
 
+/** @brief Const indexing rejects the slot one past the live count. */
+inline void case_circular_buffer_const_oob() {
+  StaticCircularBuffer<int, 4> cb;
+  cb.push_back(10);
+  cb.push_back(20);
+  const auto &view = cb;
+  (void)view[opaque<size_t>(2)];
+}
+
 /**
  * @brief Death case: front() on an empty StaticCircularBuffer must trap.
  * @details The never-taken opaque(false) push keeps the optimizer from folding
@@ -278,6 +287,15 @@ inline void case_circular_buffer_front_empty() {
     cb.push_back(1);
   int v = cb.front();
   (void)v;
+}
+
+/** @brief Const front() rejects an empty circular buffer. */
+inline void case_circular_buffer_const_front_empty() {
+  StaticCircularBuffer<int, 4> cb;
+  if (opaque(false))
+    cb.push_back(1);
+  const auto &view = cb;
+  (void)view.front();
 }
 
 /** @brief Mutable back() rejects an empty circular buffer. */

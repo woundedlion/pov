@@ -217,6 +217,19 @@ inline void capture_frame(const Fx &fx, std::vector<Pixel> &out) {
   copy_displayed_frame<W, H>(fx, out);
 }
 
+/** @brief Copies a canvas's pending frame, before it is displayed.
+ * @tparam W Canvas width in pixels.
+ * @tparam H Canvas height in pixels.
+ * @param canvas Canvas being drawn.
+ * @return Pixels in row-major order. */
+template <int W, int H>
+inline std::vector<Pixel> canvas_pixels(Canvas &canvas) {
+  HS_CHECK(canvas.width() == W && canvas.height() == H,
+           "canvas size differs from the capture");
+  return std::vector<Pixel>(canvas.data(),
+                            canvas.data() + static_cast<size_t>(W) * H);
+}
+
 /** @brief Folds a displayed frame into a running channel hash.
  * @tparam W Frame width.
  * @tparam H Frame height.

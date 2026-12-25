@@ -188,14 +188,9 @@ inline void test_pipeline_2d_into_3d_head_roundtrips() {
   }
   fx.advance_display();
 
-  // One pixel lit, within a pixel of the input after the trig round-trip.
+  // Only the input pixel is lit after the trig round-trip.
   HS_EXPECT_EQ(count_lit_canvas(fx), (size_t)1);
-  bool near_input = false;
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x)
-      if (!is_black(fx.get_pixel(x, y)))
-        near_input |= (std::abs(x - PX) <= 1 && std::abs(y - PY) <= 1);
-  HS_EXPECT_TRUE(near_input);
+  HS_EXPECT_PIXEL(fx.get_pixel(PX, PY), 0, 60000, 0);
 }
 
 /**

@@ -96,23 +96,17 @@ inline void check_regular_form(const PolyMesh &got, const PolyMesh &want,
  *          rows run the exact bevel decomposition of their to_node chains.
  */
 inline void test_edge_endpoints_match_registry() {
-  constexpr size_t TARGET_HALF = sizeof(morph_target_buf) / 2;
-  constexpr size_t TEMP_HALF = sizeof(morph_temp_buf) / 2;
-  constexpr size_t AUX_HALF = sizeof(morph_aux_buf) / 2;
   for (int ei = 0; ei < ConwayGraph::NUM_EDGES; ++ei) {
     const ConwayGraph::EdgeSpec &e = ConwayGraph::EDGES[ei];
     const int failed_before = hs_test::stats().failed;
 
-    Arena sa(morph_aux_buf, AUX_HALF);
-    Arena sb(morph_aux_buf + AUX_HALF, AUX_HALF);
+    auto [sa, sb] = HalvedArena(morph_aux_buf);
     PolyMesh seed = Solids::simple_registry[e.seed_solid].generate(sa, sb);
 
     // At t = 0, compare expanded primaries with the from-node mesh.
     {
-      Arena oa(morph_temp_buf, TEMP_HALF);
-      Arena ob(morph_temp_buf + TEMP_HALF, TEMP_HALF);
-      Arena ra(morph_target_buf, TARGET_HALF);
-      Arena rb(morph_target_buf + TARGET_HALF, TARGET_HALF);
+      auto [oa, ob] = HalvedArena(morph_temp_buf);
+      auto [ra, rb] = HalvedArena(morph_target_buf);
       PolyMesh want = Solids::simple_registry[e.from_node].generate(ra, rb);
       if (e.t_from == 0.0f) {
         PolyMesh got = run_edge_op(e, seed, oa, ob, T_EPS, e.twist_from);
@@ -132,12 +126,10 @@ inline void test_edge_endpoints_match_registry() {
 
     // to end.
     {
-      Arena ra(morph_target_buf, TARGET_HALF);
-      Arena rb(morph_target_buf + TARGET_HALF, TARGET_HALF);
+      auto [ra, rb] = HalvedArena(morph_target_buf);
       PolyMesh want = Solids::simple_registry[e.to_node].generate(ra, rb);
 
-      Arena oa(morph_temp_buf, TEMP_HALF);
-      Arena ob(morph_temp_buf + TEMP_HALF, TEMP_HALF);
+      auto [oa, ob] = HalvedArena(morph_temp_buf);
       PolyMesh got = run_edge_op(e, seed, oa, ob, e.t_to, e.twist_to);
       if (e.settle)
         got = MeshOps::relax(got, ob, oa, ConwayGraph::SETTLE_RELAX_ITERATIONS);

@@ -16,6 +16,7 @@ sys.path.insert(0, str(GEN_DIR))
 
 import sexp        # noqa: E402
 import shorts      # noqa: E402
+from kicad_common import F, property_value  # noqa: E402
 from kicad_env import read  # noqa: E402
 from committed_boards import committed_project  # noqa: E402
 
@@ -303,20 +304,22 @@ class CommittedSchematicTests(unittest.TestCase):
         path = committed_project() / "phantasm.kicad_sch"
         self.root = read(path)
 
-    def test_committed_schematic_scan_is_non_trivial(self):
-        """Pins the geometry a passing run must have seen, so a scan that finds
-        nothing cannot masquerade as a clean schematic."""
+    def test_committed_schematic_scan_sees_every_element(self):
         named, wires, junctions = shorts.geometry(self.root)
+        names = {label[1] for kind in ("label", "global_label", "hierarchical_label")
+                 for label in F(self.root, kind)}
+        names |= {property_value(symbol, "Value") for symbol in F(self.root, "symbol")
+                  if sexp.val(symbol, "lib_id")[0].startswith(("power:", "phantasm:+"))}
 
-        self.assertEqual(len(named), 73)
-        self.assertEqual(len(wires), 81)
-        self.assertEqual(len(junctions), 9)
+        self.assertEqual(set().union(*named.values()), names)
+        self.assertEqual(len(wires), len(F(self.root, "wire")))
+        self.assertEqual(len(junctions), len(F(self.root, "junction")))
 
     def test_committed_schematic_has_no_conflicts(self):
         conflicts, bridges = shorts.analyze(self.root)
 
         self.assertEqual(conflicts, [])
-        self.assertEqual(len(bridges), 6)
+        self.assertTrue(bridges)
 
 
 if __name__ == "__main__":

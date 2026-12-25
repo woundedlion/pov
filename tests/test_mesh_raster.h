@@ -888,7 +888,7 @@ inline void test_polygon_is_concave() {
   expect_concavity({0.f, 0.f, 1.f, 0.f, 0.5f, 0.9f}, false);
   std::vector<float> hex;
   for (int i = 0; i < 6; ++i) {
-    const float a = float(i) * 2.f * 3.14159265f / 6.f;
+    const float a = math::TWO_PI_F * i / 6;
     hex.push_back(std::cos(a));
     hex.push_back(std::sin(a));
   }

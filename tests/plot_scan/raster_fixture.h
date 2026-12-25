@@ -132,9 +132,9 @@ constexpr std::array<std::array<int, 4>, 4> quadrant_wedge_clips() {
  * @param options Projection, endpoint and sampling controls.
  * @return Recorded sample positions and alphas. */
 template <int W, int H, Plot::RasterConfig Config, typename Shader>
-AlphaCapturePipeline capture_raster_policy(const Fragments &points,
-                                           Shader shader,
-                                           const Plot::RasterOptions &options) {
+AlphaCapturePipeline
+capture_raster_policy(const Fragments &points, Shader shader,
+                      const Plot::RasterOptions &options = {}) {
   hs_test::StubEffect fx(W, H);
   AlphaCapturePipeline pipeline;
   Canvas canvas(fx);

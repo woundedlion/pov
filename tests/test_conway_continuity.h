@@ -718,16 +718,6 @@ inline auto shading_capture(ShadingSnapshot &snap, const int *ramp_count) {
 }
 
 /**
- * @brief Asserts equal color channels and alpha values.
- */
-inline void expect_color_eq(const Color4 &a, const Color4 &b) {
-  HS_EXPECT_EQ(a.color.r, b.color.r);
-  HS_EXPECT_EQ(a.color.g, b.color.g);
-  HS_EXPECT_EQ(a.color.b, b.color.b);
-  HS_EXPECT_EQ(a.alpha, b.alpha);
-}
-
-/**
  * @brief Clears a snapshot and steps an OpLeg one frame.
  * @details The caller's draw callback fills the snapshot.
  * @param anim Leg under test.
@@ -891,8 +881,9 @@ inline void expect_frame_one_shading(const ShadingSnapshot &snap,
     if (from >= Animation::OpLeg::PALETTES)
       continue;
     for (int s = 0; s < NUM_RAMP_SAMPLES; ++s)
-      expect_color_eq(snap.colors[f][s],
-                      bank.bank.entries[from].get(RAMP_SAMPLES[s]));
+      expect_color_within(snap.colors[f][s],
+                          bank.bank.entries[from].get(RAMP_SAMPLES[s]), 0,
+                          0.0f);
   }
 }
 
@@ -981,8 +972,8 @@ inline void test_crossfade_exact_at_endpoints_emission() {
     if (to >= Animation::OpLeg::PALETTES)
       continue;
     for (int s = 0; s < NUM_RAMP_SAMPLES; ++s)
-      expect_color_eq(snap.colors[f][s],
-                      bank.bank.entries[to].get(RAMP_SAMPLES[s]));
+      expect_color_within(snap.colors[f][s],
+                          bank.bank.entries[to].get(RAMP_SAMPLES[s]), 0, 0.0f);
   }
 }
 
@@ -1120,7 +1111,8 @@ inline void test_palette_mapping_deterministic() {
   HS_EXPECT_SIZE_OR_RETURN(snaps[1].colors, topo[0].size());
   for (size_t f = 0; f < snaps[0].colors.size(); ++f)
     for (int s = 0; s < NUM_RAMP_SAMPLES; ++s)
-      expect_color_eq(snaps[0].colors[f][s], snaps[1].colors[f][s]);
+      expect_color_within(snaps[0].colors[f][s], snaps[1].colors[f][s], 0,
+                          0.0f);
 }
 
 // ---------------------------------------------------------------------------
@@ -1344,8 +1336,9 @@ inline void test_leg_start_seed_frame_continuity() {
         if (prev_faces == total || f < primary) {
           const uint8_t want = prev_faces == total ? pal[match_of[f]] : pal[f];
           for (int s = 0; s < NUM_RAMP_SAMPLES; ++s)
-            expect_color_eq(snap.colors[f][s],
-                            bank.bank.entries[want].get(RAMP_SAMPLES[s]));
+            expect_color_within(snap.colors[f][s],
+                                bank.bank.entries[want].get(RAMP_SAMPLES[s]), 0,
+                                0.0f);
         } else {
           // Births must open in a color already on screen (a departed
           // palette), never pop in as a fresh target color.
@@ -1562,14 +1555,15 @@ inline StrapSweepStats check_strap_crossfade_arrivals(uint32_t epoch,
       Probe::resolve_slot_luts(fx, 0, blended, star_by_slot, strap_by_slot,
                                resolve_arena);
       for (int k = 0; k < NUM_RAMP_SAMPLES; ++k)
-        expect_color_eq(strap_by_slot[s]->get(RAMP_SAMPLES[k]),
-                        bank.entries[from[s]].get(RAMP_SAMPLES[k]));
+        expect_color_within(strap_by_slot[s]->get(RAMP_SAMPLES[k]),
+                            bank.entries[from[s]].get(RAMP_SAMPLES[k]), 0,
+                            0.0f);
       resolve_arena.reset();
       Probe::resolve_slot_luts(fx, blend, blended, star_by_slot, strap_by_slot,
                                resolve_arena);
       for (int k = 0; k < NUM_RAMP_SAMPLES; ++k)
-        expect_color_eq(strap_by_slot[s]->get(RAMP_SAMPLES[k]),
-                        bank.entries[idx[s]].get(RAMP_SAMPLES[k]));
+        expect_color_within(strap_by_slot[s]->get(RAMP_SAMPLES[k]),
+                            bank.entries[idx[s]].get(RAMP_SAMPLES[k]), 0, 0.0f);
 
       if (prev_used[s]) {
         // Continuity across the cycle start: the slot's straps open on the

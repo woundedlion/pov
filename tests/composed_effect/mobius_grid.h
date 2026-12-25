@@ -73,23 +73,6 @@ inline void test_mobius_captured_parameter_restore() {
   verify_params_equal(effect.params, expected);
 }
 
-/** @brief Snapshot admission rejects generators outside their ranges. */
-inline void test_mobius_frame_admission() {
-  reset_globals();
-  MobiusFrameProbe effect;
-  effect.init();
-  const auto captured = effect.serialize_parameters();
-  for (const float value : {7.0f, std::numeric_limits<float>::quiet_NaN()}) {
-    auto invalid = captured;
-    invalid.params.template get<"lens">().spin_x = value;
-    HS_EXPECT_FALSE(effect.restore_parameters(invalid));
-    verify_params_equal(effect.serialize_parameters().params, captured.params);
-  }
-  auto previous = captured;
-  previous.schema_version = captured.schema_version - 1;
-  HS_EXPECT_FALSE(effect.restore_parameters(previous));
-}
-
 /** @brief Generator interpolation produces finite, continuous sphere maps. */
 inline void test_mobius_generator_interpolation() {
   using Params = Pullback::MobiusGeneratorParams;
@@ -175,8 +158,9 @@ mobius_grid_instantaneous_run(int frames,
 }
 
 /** @brief MobiusGrid with temporal sampling disabled renders lit, keeps its
- *  lens on its eased phase through the Lerp departure, and its clipped frames
- *  match the unclipped render inside each clip. */
+ *  lens on its eased phase through the Lerp departure, the manual preset and
+ *  the unpause, and its clipped frames match the unclipped render inside each
+ *  clip. */
 inline void test_mobius_grid_instantaneous_clips_match_full_render() {
   constexpr ClipSchedule<SMALL_W, SMALL_H> CLIPS{30};
   std::vector<float> lens_angles;
@@ -188,7 +172,7 @@ inline void test_mobius_grid_instantaneous_clips_match_full_render() {
   expect_clip_matches_full<SMALL_W, SMALL_H>(
       "MobiusGrid 96x20 clips", full, clipped,
       [&](int frame) { return CLIPS.window(frame); });
-  for (int draw = 0; draw < MOBIUS_GRID_MANUAL_PRESET; ++draw) {
+  for (int draw = 0; draw < MOBIUS_GRID_FRAMES; ++draw) {
     HS_CONTEXT("draw", draw);
     const math::Complex expected = mobius_grid_b_at(draw + 1.0);
     HS_EXPECT_NEAR(cosf(lens_angles[draw]), expected.re, 1e-6f);

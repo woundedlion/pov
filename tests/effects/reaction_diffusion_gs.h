@@ -1224,10 +1224,7 @@ inline void test_gs_lattice_basis_matches_rotated_lattice() {
   reset_globals();
   WhiteBox::GS gs;
   gs.init();
-  for (int f = 0; f < 120; ++f) {
-    gs.draw_frame();
-    gs.advance_display();
-  }
+  run_frames(gs, 120);
   const math::Quaternion previous =
       math::make_rotation(math::Vector(0.3f, 0.8f, -0.5f).normalized(), 0.7f);
   const math::Quaternion current =
@@ -1297,10 +1294,7 @@ inline void test_gs_slabs_shade_the_field_after_their_substep() {
     WhiteBox::GS gs;
     gs.init();
     Spacetime::set_flat_surface(!check);
-    for (int f = 0; f < GROW; ++f) {
-      gs.draw_frame();
-      gs.advance_display();
-    }
+    run_frames(gs, GROW);
     for (int f = 0; f < static_cast<int>(std::size(TOGGLED)); ++f) {
       const bool enabled = check && TOGGLED[f];
       HS_CONTEXT("frame, temporal sampling", f, enabled);

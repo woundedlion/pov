@@ -20,7 +20,7 @@ import fab
 from fab_gates import MIN_COPPER_POURS
 import release
 from kicad_common import net_name_resolver
-from kicad_env import GENERATES, GENERATES_REASON
+from kicad_env import GENERATES, GENERATES_REASON, refill_board
 from committed_boards import committed_project
 
 
@@ -444,10 +444,7 @@ class ReleaseTests(unittest.TestCase):
         project = self.root / "refilled"
         release.snapshot(committed_project("1.2"), project)
         before = release.fabrication_options(project, "1.2")
-        subprocess.run([fab.kicad_cli(), "pcb", "drc", "--refill-zones", "--save-board",
-                        "--format", "json", "-o", str(self.root / "drc.json"),
-                        str(project / "phantasm.kicad_pcb")],
-                       check=True, capture_output=True, text=True)
+        refill_board(project / "phantasm.kicad_pcb")
         self.assertEqual(release.fabrication_options(project, "1.2"), before)
 
     def test_generator_fabrication_options_match_vendor_stack(self):

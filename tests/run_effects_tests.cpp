@@ -5,7 +5,6 @@
 /** @file
  * @brief Effect case and smoke test modules.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_effects.h"

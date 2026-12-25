@@ -310,18 +310,6 @@ inline void test_lissajous_phase_is_radians() {
 // ============================================================================
 
 /**
- * @brief Verifies random_vector (Marsaglia) always returns a unit-length
- *        direction.
- */
-inline void test_random_vector_unit_length() {
-  const hs_test::ScopedRng saved;
-  for (int i = 0; i < 32; ++i) {
-    math::Vector v = math::random_vector();
-    HS_EXPECT_NEAR(v.length(), 1.0f, 1e-3f);
-  }
-}
-
-/**
  * @brief random_vector is a pure function of the shared RNG stream: reseeding
  *        the generator reproduces the exact same sequence bit-for-bit.
  * @details The global generator is saved and restored.
@@ -341,8 +329,9 @@ inline void test_random_vector_deterministic() {
 }
 
 /**
- * @brief random_vector is approximately uniform on the sphere — not biased
- *        toward an axis or hemisphere.
+ * @brief Every random_vector draw is unit length, and the draws are
+ *        approximately uniform on the sphere — not biased toward an axis or
+ *        hemisphere.
  * @details Per-axis means sit near zero, each axis splits evenly across its
  *          sign, and pooled absolute components occupy [0,1] uniformly.
  */
@@ -1031,7 +1020,6 @@ inline int run_geometry_tests() {
 
   HS_RUN(test_lissajous_unit_length);
   HS_RUN(test_lissajous_phase_is_radians);
-  HS_RUN(test_random_vector_unit_length);
   HS_RUN(test_random_vector_deterministic);
   HS_RUN(test_random_vector_distribution);
 

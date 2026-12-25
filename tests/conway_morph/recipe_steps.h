@@ -108,9 +108,7 @@ inline constexpr StepLegSite RELAX_LEG_SITES[] = {
  * @return The seed mesh in @p persist.
  */
 inline PolyMesh build_step_leg_seed(const StepLegSite &site, Arena &persist) {
-  constexpr size_t HALF = sizeof(morph_aux_buf) / 2;
-  Arena ga(morph_aux_buf, HALF);
-  Arena gb(morph_aux_buf + HALF, HALF);
+  auto [ga, gb] = HalvedArena(morph_aux_buf);
   PolyMesh seed = site.seed(ga, gb);
   if (site.via_dt_macro)
     seed = MeshOps::truncate(seed, gb, ga, RECONCILE_TRUNCATE_T);
@@ -239,9 +237,7 @@ struct LegFixture {
     hs::random().seed(2026u);
     bank.bake_all(bank_arena);
     seed = build_step_leg_seed(site, leg_arena);
-    constexpr size_t HALF = sizeof(morph_temp_buf) / 2;
-    Arena ea(morph_temp_buf, HALF);
-    Arena eb(morph_temp_buf + HALF, HALF);
+    auto [ea, eb] = HalvedArena(morph_temp_buf);
     endpoint = Solids::finalize_solid(build_endpoint(seed, ea, eb), leg_arena);
     classify_in_scratch(seed, leg_arena);
     classify_in_scratch(endpoint, leg_arena);

@@ -51,8 +51,6 @@ inline int hankin_star_class_count(const PolyMesh &mesh, Arena &a, Arena &b) {
  *        icosahedral family adopted from the bridge colors symmetrically.
  */
 inline void test_snub_bridge_icosahedron_classifies_like_registry() {
-  constexpr size_t TARGET_HALF = sizeof(morph_target_buf) / 2;
-  constexpr size_t TEMP_HALF = sizeof(morph_temp_buf) / 2;
   Arena aux(morph_aux_buf, sizeof(morph_aux_buf));
 
   const int bridge_index = find_directed_edge(
@@ -79,10 +77,8 @@ inline void test_snub_bridge_icosahedron_classifies_like_registry() {
     if (e.seed_solid != ConwayGraph::ICOSAHEDRON)
       continue;
     for (const bool to_end : {false, true}) {
-      Arena ra(morph_target_buf, TARGET_HALF);
-      Arena rb(morph_target_buf + TARGET_HALF, TARGET_HALF);
-      Arena oa(morph_temp_buf, TEMP_HALF);
-      Arena ob(morph_temp_buf + TEMP_HALF, TEMP_HALF);
+      auto [ra, rb] = HalvedArena(morph_target_buf);
+      auto [oa, ob] = HalvedArena(morph_temp_buf);
       const int node = to_end ? e.to_node : e.from_node;
       const float t = to_end ? e.t_to : e.t_from;
       PolyMesh got;

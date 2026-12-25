@@ -1288,7 +1288,7 @@ inline void test_shader_chain_circle() {
                               .duration = 8,
                               .freeze_outgoing = freeze,
                               .easing = math::ease_in_sin};
-    std::vector<Pixel> pixels;
+    RenderRun run;
     for (int step = 0; step <= 8; ++step) {
       edge.evaluation = step;
       edge.adopted = step == 8;
@@ -1300,11 +1300,9 @@ inline void test_shader_chain_circle() {
       if (seek)
         chain.clear_history();
       draw_pinned_frame(chain, step);
-      for (int y = 0; y < 20; ++y)
-        for (int x = 0; x < 96; ++x)
-          pixels.push_back(chain.get_pixel(x, y));
+      record_frame<96, 20>(run, chain);
     }
-    return pixels;
+    return run.frames;
   };
   const auto endpoint = render(Kind::CIRCLE, true, false, 1.5f);
   {

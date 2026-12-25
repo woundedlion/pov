@@ -19,7 +19,6 @@ void run_raymarch_cases() {
          test_raymarch_volume_columns_fit_through_replicate_and_orient);
   HS_RUN(run_case, test_raymarch_lighting_and_palette_at_column_time);
   HS_RUN(run_case, test_raymarch_hue_noise_at_column_time);
-  HS_RUN(run_case, test_raymarch_unit_bound_square_root_matches_libm);
   if (effects_full_suite()) {
     HS_RUN(run_case, test_raymarch_unit_bounds_contains_twisted_tube);
   }

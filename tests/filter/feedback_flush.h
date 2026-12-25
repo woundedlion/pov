@@ -731,8 +731,6 @@ inline void test_feedback_spherical_ring_control_rows() {
 inline void test_feedback_init_storage_matches_storage_bytes() {
   constexpr int W = 64, H = 64;
   ::Feedback::Style style{};
-  style.space_fn = &metric_row_test_warp;
-  style.downsample = 4;
 
   ScratchScope persistent_scope(persistent_arena);
   Filter::Pixel::Feedback<W, H> storage_probe(style);

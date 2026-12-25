@@ -48,10 +48,7 @@ struct DynamoTemporalOracle {
       HS_EXPECT_GT(p.r + p.b, 0);
       return float(p.r) / float(p.r + p.b);
     };
-    for (int frame = 0; frame < 10; ++frame) {
-      effect.draw_frame();
-      effect.advance_display();
-    }
+    run_frames(effect, 10);
     const float last = red_share(W - 1);
     const float before = fabsf(last - red_share(W - 2));
     effect.draw_frame();

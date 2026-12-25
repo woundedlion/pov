@@ -61,13 +61,8 @@ _hs_engine_check(h_offset_check h_offset_check.cpp
 
 # Global operator new replacement conflicts with the sanitizer runtimes'.
 if(NOT HS_SANITIZE AND NOT HS_TSAN)
-  add_executable(frame_heap_check
-    ${CMAKE_CURRENT_SOURCE_DIR}/frame_heap_check.cpp
-    ${HS_ENGINE_SOURCES})
-  target_link_libraries(frame_heap_check PRIVATE hs_host_effect_runtime)
-  target_include_directories(frame_heap_check PRIVATE ${HS_ENGINE_INCLUDES})
-  _hs_warnings(frame_heap_check)
-  add_test(NAME unit_frame_heap COMMAND frame_heap_check)
+  _hs_engine_check(frame_heap_check frame_heap_check.cpp
+    LIBS hs_host_effect_runtime)
 endif()
 
 

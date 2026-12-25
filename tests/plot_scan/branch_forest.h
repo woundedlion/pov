@@ -82,6 +82,55 @@ inline Animation::BranchingParams make_test_params(
   return p;
 }
 
+/** @brief Makes a forest in the persistent arena, seeds it and advances it one
+ *         frame at a time.
+ * @tparam ForestT Branch simulation type.
+ * @param params Branching parameters.
+ * @param frames Frames to advance.
+ * @return Forest that lives until the caller's persistent arena scope ends. */
+template <typename ForestT>
+inline ForestT *grown_forest(const Animation::BranchingParams &params,
+                             int frames) {
+  auto *forest = persistent_arena.make<ForestT>();
+  forest->init(persistent_arena, 16.0f);
+  forest->regrow(params);
+  for (int i = 0; i < frames; ++i)
+    forest->advance(1.0f);
+  return forest;
+}
+
+/** @brief Builds parameters for a tree that forks at its midpoints without
+ *         noise.
+ * @return Branching parameters with a fixed seed. */
+inline Animation::BranchingParams midpoint_fork_params() {
+  auto p = make_test_params();
+  p.subdivisions = 2u;
+  p.fork_depth = 1u;
+  p.jaggedness = 0.25f;
+  p.midpoint_fork = 1.0f;
+  p.max_depth = 2u;
+  p.fade_seconds = 1.0f;
+  p.growth_speed = 1.2f;
+  p.noise_type = Animation::BranchNoiseType::NONE;
+  return p;
+}
+
+/** @brief Builds parameters for a tree of short straight spans that fork at
+ *         every midpoint.
+ * @param fork_ttl Lifetime scale of a forked branch.
+ * @return Branching parameters with a fixed seed. */
+inline Animation::BranchingParams short_span_fork_params(float fork_ttl) {
+  auto p = midpoint_fork_params();
+  p.subdivisions = 1u;
+  p.span_arc = 0.09f;
+  p.jaggedness = 0.0f;
+  p.interval_jitter = 0.0f;
+  p.fork_ttl = fork_ttl;
+  p.fork_scale = 1.05f;
+  p.speed_scale = 0.82f;
+  return p;
+}
+
 /** @brief Nearest pixel, as wrapped column and clamped row.
  * @tparam W Canvas width.
  * @tparam H Canvas height.
@@ -186,7 +235,7 @@ inline std::vector<Pixel> render_frame_time_pixels(
   };
   Plot::BranchForest::draw_frame_time<W, H, PIECE_MAX, false>(
       forest, pipeline, canvas, bind, shader, eval_q8);
-  return std::vector<Pixel>(canvas.data(), canvas.data() + W * H);
+  return canvas_pixels<W, H>(canvas);
 }
 
 /** @brief Draws a uniformly colored Scan forest without an orientation.
@@ -239,6 +288,32 @@ expect_scan_row_band_parity(const ForestT &forest,
   return full;
 }
 
+/** @brief Checks that a run's first node plots exactly once at its birth.
+ * @tparam W,H Canvas dimensions.
+ * @param forest Forest to draw.
+ * @param block Block holding the run.
+ * @param run Run index within the block. */
+template <int W, int H, typename ForestT>
+inline void expect_single_hit(const ForestT &forest,
+                              const Animation::BranchBlockHeader &block,
+                              uint8_t run) {
+  HS_CONTEXT("run", run);
+  uint32_t birth = 0u;
+  const auto pivot = forest.read_plot_node(block, run, 0u, birth).pos();
+  StubEffect effect(W, H);
+  Canvas canvas(effect);
+  HitRecorder<W, H> rec;
+  int hits = 0;
+  auto shade = [&](const math::Vector &pos, Fragment &f) {
+    if (math::dot(pos - pivot, pos - pivot) < 1e-10f)
+      ++hits;
+    f.color = Color4(Pixel(65535, 65535, 65535), 0.5f);
+  };
+  Plot::BranchForest::draw_frame_time<W, H, 64, false>(
+      forest, rec, canvas, [](const Plot::BranchChainMeta &) {}, shade, birth);
+  HS_EXPECT_EQ(hits, 1);
+}
+
 } // namespace branch_forest_detail
 
 /** @brief Frame-time clip-banded draws equal the unclipped draw inside each band. */
@@ -247,11 +322,9 @@ inline void test_branch_forest_frame_time_clip_band_parity() {
   const ScopedTemporalSampling sampling(false);
 
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
-  forest->regrow(branch_forest_detail::make_test_params());
-  for (int i = 0; i < 18; ++i)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          branch_forest_detail::make_test_params(), 18);
 
   const auto full =
       branch_forest_detail::render_frame_time_pixels<W, H>(*forest);
@@ -286,14 +359,12 @@ inline void test_branch_forest_frame_time_piece_split_parity() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(false);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
   auto p = branch_forest_detail::make_test_params();
   p.subdivisions = 5u;
   p.jaggedness = 0.05f;
-  forest->regrow(p);
-  for (int i = 0; i < 20; ++i)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p, 20);
 
   const auto whole =
       branch_forest_detail::render_frame_time_pixels<W, H, 64>(*forest);
@@ -303,30 +374,14 @@ inline void test_branch_forest_frame_time_piece_split_parity() {
   HS_EXPECT_EQ(whole, split);
 }
 
-/** @brief Piece splits preserve plot counts; shared pivots and isolated roots plot once. */
-inline void test_branch_forest_every_visible_node_plotted_once() {
+/** @brief Splitting a tree into small pieces preserves its plot count. */
+inline void test_branch_forest_piece_split_preserves_plot_count() {
   constexpr int W = 144, H = 72;
   const ScopedTemporalSampling sampling(false);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
-  auto p = branch_forest_detail::make_test_params(
-      Animation::BranchGrowthMode::CONTINUOUS,
-      Animation::BranchRootLayout::SINGLE);
-  p.seeds = 1u;
-  p.subdivisions = 2u;
-  p.fork_depth = 1u;
-  p.jaggedness = 0.25f;
-  p.midpoint_fork = 1.0f;
-  p.branches = 2u;
-  p.max_depth = 2u;
-  p.fade_curve = Animation::BranchFadeCurve::CRISP;
-  p.fade_seconds = 1.0f;
-  p.growth_speed = 1.2f;
-  p.noise_type = Animation::BranchNoiseType::NONE;
-  forest->regrow(p);
-  for (int i = 0; i < 6; ++i)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          branch_forest_detail::midpoint_fork_params(), 6);
 
   using HitRec = branch_forest_detail::HitRecorder<W, H>;
 
@@ -356,33 +411,16 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
   record_tree(true, split_rec);
   HS_EXPECT_GT(whole_rec.total_plots, 4);
   HS_EXPECT_EQ(whole_rec.total_plots, split_rec.total_plots);
+}
 
-  p.subdivisions = 1u;
-  p.span_arc = 0.09f;
-  p.jaggedness = 0.0f;
-  p.interval_jitter = 0.0f;
-  p.fork_ttl = 1.0f;
-  p.fork_scale = 1.05f;
-  p.speed_scale = 0.82f;
-  forest->regrow(p);
-  auto expect_single_hit = [&](const Animation::BranchBlockHeader &block,
-                               uint8_t run) {
-    uint32_t birth = 0u;
-    const auto pivot = forest->read_plot_node(block, run, 0u, birth).pos();
-    StubEffect effect(W, H);
-    Canvas canvas(effect);
-    HitRec rec;
-    int hits = 0;
-    auto shade = [&](const math::Vector &pos, Fragment &f) {
-      if (math::dot(pos - pivot, pos - pivot) < 1e-10f)
-        ++hits;
-      f.color = Color4(Pixel(65535, 65535, 65535), 0.5f);
-    };
-    Plot::BranchForest::draw_frame_time<W, H, 64, false>(
-        *forest, rec, canvas, [](const Plot::BranchChainMeta &) {}, shade,
-        birth);
-    HS_EXPECT_EQ(hits, 1);
-  };
+/** @brief A fork that owns its first node plots the shared pivot once. */
+inline void test_branch_forest_owned_fork_pivot_plots_once() {
+  constexpr int W = 144, H = 72;
+  const ScopedTemporalSampling sampling(false);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          branch_forest_detail::short_span_fork_params(1.0f), 0);
   const auto *block = forest->first_block();
   HS_EXPECT_TRUE(block != nullptr);
   bool owned_fork = false;
@@ -397,13 +435,20 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
       if (parent.is_dead() || fork.parent_node >= parent.node_count)
         continue;
       owned_fork = true;
-      expect_single_hit(*block, r);
+      branch_forest_detail::expect_single_hit<W, H>(*forest, *block, r);
     }
   }
   HS_EXPECT_TRUE(owned_fork);
+}
 
-  p.fork_ttl = 0.4f;
-  forest->regrow(p);
+/** @brief A child block's root plots once when it is not the block's first run. */
+inline void test_branch_forest_reordered_child_root_plots_once() {
+  constexpr int W = 144, H = 72;
+  const ScopedTemporalSampling sampling(false);
+  ScratchScope persist_scope(persistent_arena);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          branch_forest_detail::short_span_fork_params(0.4f), 0);
   forest->advance(2.0f);
   bool reordered_root = false;
   for (const auto *child = forest->first_block(); child;
@@ -415,12 +460,17 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
       if (forest->run_header(*child, r).parent_run != 0xFFu)
         continue;
       reordered_root = true;
-      expect_single_hit(*child, r);
+      branch_forest_detail::expect_single_hit<W, H>(*forest, *child, r);
     }
   }
   HS_EXPECT_TRUE(reordered_root);
+}
 
-  // Isolated 1-node chain: single root at its exact birth tick plots once.
+/** @brief A single-node chain at its birth tick plots one lit dot. */
+inline void test_branch_forest_isolated_node_plots_once() {
+  constexpr int W = 144, H = 72;
+  const ScopedTemporalSampling sampling(false);
+  ScratchScope persist_scope(persistent_arena);
   auto single_p = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
   single_p.seeds = 1u;
@@ -430,7 +480,9 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
   single_p.growth_speed = 0.05f;
   single_p.spawn_rate = 0.2f;
   single_p.noise_type = Animation::BranchNoiseType::NONE;
-  forest->regrow(single_p);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          single_p, 0);
   const auto *b0 = forest->first_block();
   HS_EXPECT_TRUE(b0 != nullptr);
   if (b0) {
@@ -442,7 +494,7 @@ inline void test_branch_forest_every_visible_node_plotted_once() {
     const math::PixelCoords pc0 = math::vector_to_pixel<W, H>(pn0.pos());
     const auto [rx, ry] = branch_forest_detail::nearest_pixel<W, H>(pc0);
 
-    HitRec one_rec{};
+    branch_forest_detail::HitRecorder<W, H> one_rec{};
     {
       StubEffect effect(W, H);
       Canvas canvas(effect);
@@ -475,8 +527,6 @@ inline void test_branch_forest_growing_length_increases_with_time() {
   constexpr int W = 144, H = 72;
   const ScopedTemporalSampling sampling(false);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
   auto p = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::CONTINUOUS,
       Animation::BranchRootLayout::SINGLE);
@@ -486,9 +536,9 @@ inline void test_branch_forest_growing_length_increases_with_time() {
   p.max_depth = 1u;
   p.growth_speed = 1.5f;
   p.noise_type = Animation::BranchNoiseType::NONE;
-  forest->regrow(p);
-  for (int i = 0; i < 6; ++i)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p, 6);
 
   const uint32_t t_start = forest->frame_start_q8();
   const uint32_t t_end = forest->frame_end_q8();
@@ -511,8 +561,6 @@ inline void test_branch_forest_growing_length_increases_with_time() {
 inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
   constexpr int W = 96, H = 48;
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
   auto p = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
   p.seeds = 2u;
@@ -523,10 +571,10 @@ inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
   p.growth_speed = 0.8f;
   p.fade_seconds = 16.0f;
   p.noise_type = Animation::BranchNoiseType::NONE;
-  forest->regrow(p);
   constexpr int FRAMES = 12;
-  for (int i = 0; i < FRAMES; ++i)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p, FRAMES);
   HS_EXPECT_EQ(forest->stats().growing_chains, uint32_t{0});
 
   using AA = Filter::Screen::AntiAlias<W, H>;
@@ -542,7 +590,7 @@ inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
     Plot::BranchForest::draw_frame_time<W, H, 64, false>(
         *forest, pipeline, canvas, [](const Plot::BranchChainMeta &) {},
         [&](const math::Vector &, Fragment &f) { f.color = shade(f.v1); });
-    ft.assign(canvas.data(), canvas.data() + W * H);
+    ft = canvas_pixels<W, H>(canvas);
   }
 
   std::vector<Pixel> ct;
@@ -556,7 +604,7 @@ inline void test_branch_forest_column_time_zero_spin_matches_frame_time() {
         [&](const Plot::BranchChainAttr &, float age_start, float, float) {
           return shade(age_start);
         });
-    ct.assign(canvas.data(), canvas.data() + W * H);
+    ct = canvas_pixels<W, H>(canvas);
   }
 
   HS_EXPECT_GT(expect_frames_within("branch age", ct, ft, 512), 20);
@@ -601,7 +649,7 @@ inline void test_branch_forest_column_time_continuation_matches_single_run() {
     };
     Plot::BranchForest::draw_column_time<W, H, 128, 2, 4, true>(
         *forest, pipeline, rigid, canvas, shade);
-    return std::vector<Pixel>(canvas.data(), canvas.data() + W * H);
+    return canvas_pixels<W, H>(canvas);
   };
   const auto matches = [&](auto &pipeline) {
     const auto single = render(64u, pipeline, false);
@@ -618,8 +666,6 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
   constexpr int W = 144, H = 72;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
   auto p = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::CONTINUOUS,
       Animation::BranchRootLayout::SINGLE);
@@ -631,9 +677,9 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
   p.fade_curve = Animation::BranchFadeCurve::CRISP;
   p.fade_seconds = 10.0f;
   p.noise_type = Animation::BranchNoiseType::NONE;
-  forest->regrow(p);
-  for (int f = 0; f < 5; ++f)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p, 5);
 
   using AA = Filter::Screen::AntiAlias<W, H>;
   const auto expect_frozen_columns = [&](const std::vector<Pixel> &frame,
@@ -708,7 +754,7 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
       Canvas canvas(effect);
       Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
           *forest, timed, sink, canvas, col_shade);
-      frame1.assign(canvas.data(), canvas.data() + W * H);
+      frame1 = canvas_pixels<W, H>(canvas);
     }
     const uint64_t energy = frame_energy(frame1);
     HS_EXPECT_GT(energy, uint64_t{0});
@@ -726,7 +772,7 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
     Canvas canvas2(effect2);
     Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
         *forest, timed, sink, canvas2, col_shade);
-    const std::vector<Pixel> frame2(canvas2.data(), canvas2.data() + W * H);
+    const std::vector<Pixel> frame2 = canvas_pixels<W, H>(canvas2);
     const uint64_t energy2 = frame_energy(frame2);
     HS_EXPECT_GT(energy2, energy);
   }
@@ -764,7 +810,7 @@ inline void test_branch_forest_column_time_spin_growth_and_mobius() {
       Canvas canvas(effect);
       Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
           *forest, mobius_pipe, sink, canvas, col_shade);
-      mframe.assign(canvas.data(), canvas.data() + W * H);
+      mframe = canvas_pixels<W, H>(canvas);
     }
     HS_EXPECT_GT(frame_energy(mframe), uint64_t{0});
     // The frozen oracle joins mapped nodes with great-circle chords.
@@ -783,8 +829,6 @@ inline void test_branch_forest_column_time_records_world_history() {
   constexpr float TOLERANCE = 1e-3f;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
   auto p = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::SINGLE);
   p.subdivisions = 0u;
@@ -794,9 +838,9 @@ inline void test_branch_forest_column_time_records_world_history() {
   p.growth_speed = 0.8f;
   p.fade_seconds = 16.0f;
   p.noise_type = Animation::BranchNoiseType::NONE;
-  forest->regrow(p);
-  for (int i = 0; i < 6; ++i)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p, 6);
 
   std::vector<math::Vector> nodes;
   size_t born = 0;
@@ -841,9 +885,7 @@ inline void test_branch_forest_column_time_records_world_history() {
           return Color4(Pixel(60000, 45000, 20000), 0.5f);
         },
         poses, sweep);
-    HS_EXPECT_GT(
-        frame_energy(std::vector<Pixel>(canvas.data(), canvas.data() + W * H)),
-        uint64_t{0});
+    HS_EXPECT_GT(frame_energy(canvas_pixels<W, H>(canvas)), uint64_t{0});
 
     std::vector<math::Vector> recorded;
     timed.template get<Trails>().flush_samples(
@@ -893,8 +935,6 @@ inline void test_branch_forest_column_time_gates_midframe_birth() {
   using Surface = Spacetime::SamplingSurface<W>;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<Forest>();
-  forest->init(persistent_arena, 16.0f);
   auto params = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::CONTINUOUS,
       Animation::BranchRootLayout::SCATTER);
@@ -902,9 +942,7 @@ inline void test_branch_forest_column_time_gates_midframe_birth() {
   params.max_depth = 1u;
   params.noise_type = Animation::BranchNoiseType::NONE;
   params.spawn_rate = 16.0f / 1.5f;
-  forest->regrow(params);
-  forest->advance(1.0f);
-  forest->advance(1.0f);
+  auto *forest = branch_forest_detail::grown_forest<Forest>(params, 2);
 
   const auto *older = forest->first_block();
   HS_EXPECT_TRUE(older != nullptr);
@@ -972,12 +1010,9 @@ inline void test_scan_branch_forest_gates_second_member_birth() {
   using Surface = Spacetime::SamplingSurface<W>;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<FX::Forest>();
-  forest->init(persistent_arena, 16.0f);
   auto params = branch_configs::ROMANESCO_PARAMS;
   params.growth_speed = 8.0f;
-  forest->regrow(params);
-  forest->advance(1.0f);
+  auto *forest = branch_forest_detail::grown_forest<FX::Forest>(params, 1);
 
   const auto *block = forest->first_block();
   HS_EXPECT_TRUE(block && block->is_scan());
@@ -1055,9 +1090,6 @@ inline void test_scan_branch_forest_thin_profile_through_mobius() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(false);
   ScratchScope scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
-
   auto params = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
   params.stroke = Animation::BranchStroke::SCAN;
@@ -1068,9 +1100,9 @@ inline void test_scan_branch_forest_thin_profile_through_mobius() {
   params.fork_depth = 0u;
   params.span_arc = 0.28f;
   params.spawn_rate = 0.0f;
-  forest->regrow(params);
-  for (int frame = 0; frame < 16; ++frame)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          params, 16);
 
   const auto *block = forest->first_block();
   HS_EXPECT_TRUE(block && block->is_scan());
@@ -1094,7 +1126,7 @@ inline void test_scan_branch_forest_thin_profile_through_mobius() {
           [](Animation::BranchFadeCurve, float, float, float, float, uint8_t,
              float) { return Color4(Pixel(60000, 0, 0), 1.0f); },
           &orientation);
-      return std::vector<Pixel>(canvas.data(), canvas.data() + W * H);
+      return canvas_pixels<W, H>(canvas);
     };
 
     const auto full = draw(1.0f);
@@ -1621,9 +1653,6 @@ inline void test_scan_branch_forest_isolated_group() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
-
   auto p1 = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::BURST, Animation::BranchRootLayout::EQUATOR);
   p1.stroke = Animation::BranchStroke::SCAN;
@@ -1636,9 +1665,9 @@ inline void test_scan_branch_forest_isolated_group() {
   p1.span_arc = 0.28f;
   p1.fade_seconds = 10.0f;
   p1.spawn_rate = 0.0f;
-  forest->regrow(p1);
-  for (int f = 0; f < 16; ++f)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p1, 16);
 
   const Scan::BranchScanStyle style{2.4f, 0.78f, 1.0f};
   const auto record = [&](int rows, auto &hits,
@@ -1762,9 +1791,6 @@ inline void test_scan_branch_forest_stale_join() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
-
   auto pr = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::RELAY, Animation::BranchRootLayout::EQUATOR);
   pr.stroke = Animation::BranchStroke::SCAN;
@@ -1777,9 +1803,9 @@ inline void test_scan_branch_forest_stale_join() {
   pr.fork_ttl = 0.15f;
   pr.fade_seconds = 6.0f;
   pr.growth_speed = 4.0f;
-  forest->regrow(pr);
-  for (int f = 0; f < 45; ++f)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          pr, 45);
   StubEffect effect(W, H);
   Canvas canvas(effect);
   Pipeline<W, H> sink{};
@@ -1796,9 +1822,6 @@ inline void test_scan_branch_forest_plot_transition() {
   constexpr int W = 96, H = 48;
   const ScopedTemporalSampling sampling(true);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<branch_forest_detail::TestForest<W>>();
-  forest->init(persistent_arena, 16.0f);
-
   auto p = branch_forest_detail::make_test_params(
       Animation::BranchGrowthMode::CONTINUOUS,
       Animation::BranchRootLayout::EQUATOR);
@@ -1807,9 +1830,9 @@ inline void test_scan_branch_forest_plot_transition() {
   p.subdivisions = 3u;
   p.fork_depth = 2u;
   p.fade_seconds = 10.0f;
-  forest->regrow(p);
-  for (int f = 0; f < 10; ++f)
-    forest->advance(1.0f);
+  auto *forest =
+      branch_forest_detail::grown_forest<branch_forest_detail::TestForest<W>>(
+          p, 10);
 
   auto p_plot = p;
   p_plot.stroke = Animation::BranchStroke::PLOT;
@@ -1825,7 +1848,7 @@ inline void test_scan_branch_forest_plot_transition() {
   const auto stats = branch_forest_detail::draw_scan_color<W, H>(
       *forest, sink, canvas, style, Pixel(20000, 60000, 30000));
   HS_EXPECT_GT(stats.groups_drawn, 0u);
-  const std::vector<Pixel> scan_pixels(canvas.data(), canvas.data() + W * H);
+  const std::vector<Pixel> scan_pixels = canvas_pixels<W, H>(canvas);
   HS_EXPECT_GT(frame_energy(scan_pixels), uint64_t{0});
   Plot::BranchForest::draw_column_time<W, H, 128, 32, 4, false>(
       *forest, sink, sink, canvas,
@@ -1836,7 +1859,7 @@ inline void test_scan_branch_forest_plot_transition() {
           return Color4(Pixel(), 0.0f);
         return Color4(Pixel(60000, 20000, 40000), 1.0f);
       });
-  const std::vector<Pixel> dual_px(canvas.data(), canvas.data() + W * H);
+  const std::vector<Pixel> dual_px = canvas_pixels<W, H>(canvas);
   HS_EXPECT_GT(frame_energy(dual_px), frame_energy(scan_pixels));
 }
 
@@ -1849,13 +1872,9 @@ inline void test_scan_branch_forest_flat_surface_ages_column_invariant() {
   using FX = ForkFest<W, H>;
   const ScopedTemporalSampling sampling(false);
   ScratchScope persist_scope(persistent_arena);
-  auto *forest = persistent_arena.make<FX::Forest>();
-  forest->init(persistent_arena, 16.0f);
   auto params = branch_configs::RELAY_PARAMS;
   params.stroke = Animation::BranchStroke::SCAN;
-  forest->regrow(params);
-  for (int frame = 0; frame < 24; ++frame)
-    forest->advance(1.0f);
+  auto *forest = branch_forest_detail::grown_forest<FX::Forest>(params, 24);
 
   const math::Vector probe = math::pixel_to_vector<W, H>(10, H / 2);
   const auto turned_column = [&](float angle) {

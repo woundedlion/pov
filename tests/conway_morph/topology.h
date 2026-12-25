@@ -182,13 +182,11 @@ private:
  * @details Snub twist and clamped t interpolate with the same leg progress.
  */
 inline void test_edge_sweeps_hold_topology() {
-  constexpr size_t HALF = sizeof(morph_aux_buf) / 2;
   for (int ei = 0; ei < ConwayGraph::NUM_EDGES; ++ei) {
     const ConwayGraph::EdgeSpec &e = ConwayGraph::EDGES[ei];
     const int failed_before = hs_test::stats().failed;
 
-    Arena sa(morph_aux_buf, HALF);
-    Arena sb(morph_aux_buf + HALF, HALF);
+    auto [sa, sb] = HalvedArena(morph_aux_buf);
     PolyMesh seed = Solids::simple_registry[e.seed_solid].generate(sa, sb);
 
     float t_lo, t_hi;

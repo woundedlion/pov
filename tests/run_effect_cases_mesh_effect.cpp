@@ -66,6 +66,12 @@ void run_effect_case_islamicstars_cases() {
   HS_RUN(run_case, test_islamicstars_prepared_ripples);
   HS_RUN(run_case, test_islamicstars_endpoint_groups);
   HS_RUN(run_case, test_islamicstars_peak_fits_scratch);
+  if (effects_full_suite()) {
+    HS_RUN(run_case, test_islamicstars_recipe_build_smoke);
+    HS_RUN(run_case, test_islamicstars_roster_cycle_fits_budget);
+    HS_RUN(run_case, test_islamicstars_dual_bridge_fits_budget);
+    HS_RUN(run_case, test_islamicstars_motion_fits_scratch);
+  }
 }
 
 void run_mesh_effect_cases() {
@@ -81,12 +87,6 @@ void run_mesh_effect_cases() {
   run_effect_case_hankinsolids_morph_motion_is_seam_free();
   HS_RUN(run_case, test_hankinsolids_arena_budget_covers_every_solid);
   run_effect_case_islamicstars_cases();
-  if (effects_full_suite()) {
-    HS_RUN(run_case, test_islamicstars_recipe_build_smoke);
-    HS_RUN(run_case, test_islamicstars_roster_cycle_fits_budget);
-    HS_RUN(run_case, test_islamicstars_dual_bridge_fits_budget);
-    HS_RUN(run_case, test_islamicstars_motion_fits_scratch);
-  }
 }
 
 } // namespace hs_test::effects_tests

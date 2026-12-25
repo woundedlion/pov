@@ -5,7 +5,6 @@
 /** @file
  * @brief Render hashes of every roster effect at every preset.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_render_hashes.h"

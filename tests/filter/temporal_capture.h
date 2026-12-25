@@ -153,7 +153,7 @@ inline void test_world_orient_explicit_time() {
         std::fill_n(canvas.data(), 288 * 144, Pixel{});
         plain.plot(canvas, orient.at_time(canvas, V, t), Pixel(65535, 0, 0),
                    7.0f, 1.0f);
-        std::vector<Pixel> expected(canvas.data(), canvas.data() + 288 * 144);
+        std::vector<Pixel> expected = canvas_pixels<288, 144>(canvas);
         std::fill_n(canvas.data(), 288 * 144, Pixel{});
         timed.plot_at(canvas, V, Pixel(65535, 0, 0), 7.0f, 1.0f, t);
         for (size_t i = 0; i < expected.size(); ++i)
@@ -209,7 +209,7 @@ void expect_timed_matches_frozen(TimedT &timed, Canvas &canvas,
     std::fill_n(canvas.data(), W * H, Pixel{});
     plain.plot(canvas, ref.world_at(canvas, v, t), Pixel(65535, 0, 0), 0.0f,
                1.0f);
-    std::vector<Pixel> expected_pixels(canvas.data(), canvas.data() + W * H);
+    std::vector<Pixel> expected_pixels = canvas_pixels<W, H>(canvas);
     std::fill_n(canvas.data(), W * H, Pixel{});
     ref.plot_at(canvas, v, Pixel(65535, 0, 0), 0.0f, 1.0f, t);
     for (size_t i = 0; i < expected_pixels.size(); ++i)
@@ -368,7 +368,7 @@ inline void test_timed_boundary_tap_ownership() {
     const auto v = math::pixel_to_vector<288, 144>(column, 72.5f);
     std::fill_n(canvas.data(), 288 * 144, Pixel{});
     pipeline.plot(canvas, v, COLOR, 0.0f, 0.4f);
-    std::vector<Pixel> expected(canvas.data(), canvas.data() + 288 * 144);
+    std::vector<Pixel> expected = canvas_pixels<288, 144>(canvas);
     for (bool direct : {false, true}) {
       std::fill_n(canvas.data(), 288 * 144, Pixel{});
       for (float t : {0.0f, 1.0f}) {

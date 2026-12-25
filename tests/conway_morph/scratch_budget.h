@@ -32,7 +32,6 @@ constexpr size_t MORPH_SCRATCH_B_BUDGET =
 inline void test_edge_op_compile_fits_scratch_budget() {
   static_assert(sizeof(morph_target_buf) > MORPH_SCRATCH_A_BUDGET);
   static_assert(sizeof(morph_temp_buf) > MORPH_SCRATCH_B_BUDGET);
-  constexpr size_t HALF = sizeof(morph_aux_buf) / 2;
   size_t worst_a = 0, worst_b = 0;
   int worst_a_edge = 0, worst_b_edge = 0;
 
@@ -42,8 +41,7 @@ inline void test_edge_op_compile_fits_scratch_budget() {
     Arena persist(morph_persist_buf, sizeof(morph_persist_buf));
     PolyMesh seed;
     {
-      Arena ga(morph_aux_buf, HALF);
-      Arena gb(morph_aux_buf + HALF, HALF);
+      auto [ga, gb] = HalvedArena(morph_aux_buf);
       seed = build_morph_seed(e.seed_solid, persist, ga, gb);
     }
 

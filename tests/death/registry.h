@@ -1347,9 +1347,17 @@ inline const Case *all_cases(int &n) {
                "core/containers/static_circular_buffer.h",
                "(index < count) StaticCircularBuffer::operator[]: index 5 is "
                "outside [0, 2)"},
+              {"circular_buffer_const_oob", case_circular_buffer_const_oob,
+               "core/containers/static_circular_buffer.h",
+               "(index < count) StaticCircularBuffer::operator[] const: index 2 is "
+               "outside [0, 2)"},
               {"circular_buffer_front_empty", case_circular_buffer_front_empty,
                "core/containers/static_circular_buffer.h",
                "(!is_empty()) StaticCircularBuffer::front: empty"},
+              {"circular_buffer_const_front_empty",
+               case_circular_buffer_const_front_empty,
+               "core/containers/static_circular_buffer.h",
+               "(!is_empty()) StaticCircularBuffer::front const: empty"},
               {"circular_buffer_back_empty", case_circular_buffer_back_empty,
                "core/containers/static_circular_buffer.h",
                "(!is_empty()) StaticCircularBuffer::back: empty"},

@@ -5,7 +5,6 @@
 /** @file
  * @brief MindSplatter effect cases and oracles.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_mindsplatter.h"

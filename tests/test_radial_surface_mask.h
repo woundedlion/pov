@@ -199,11 +199,15 @@ inline void test_radial_surface_candidate_parity() {
   for (int phase = 0; phase < 8; ++phase) {
     ScratchScope scope(scratch_arena_a);
     std::array<Surface::Knot, 25> knots;
-    for (int i = 0; i <= 24; ++i) {
-      const float q = float(i) / 24, r = math::PI_F * .5f * q;
-      const float p = sinf(math::PI_F * q + phase * math::PI_F / 4);
-      knots[i] = radial_surface_tests::polar_knot<Surface::Knot>(r, p);
-    }
+    const auto fill_knots = [&](float phase_offset) {
+      for (int i = 0; i <= 24; ++i) {
+        const float q = float(i) / 24, r = math::PI_F * .5f * q;
+        const float p =
+            sinf(math::PI_F * q + phase * math::PI_F / 4 + phase_offset);
+        knots[i] = radial_surface_tests::polar_knot<Surface::Knot>(r, p);
+      }
+    };
+    fill_knots(0);
     Surface surface;
     surface.prepare(scratch_arena_a, 7, .382f, knots);
     Mask mask;
@@ -211,11 +215,7 @@ inline void test_radial_surface_candidate_parity() {
     mask.prepare(surface, .025f, .006f * math::PI_F * .5f + 1e-6f,
                  .006f * math::PI_F / 24);
     if (phase & 1) {
-      for (int i = 0; i <= 24; ++i) {
-        const float q = float(i) / 24, r = math::PI_F * .5f * q;
-        const float p = sinf(math::PI_F * q + phase * math::PI_F / 4 + .006f);
-        knots[i] = radial_surface_tests::polar_knot<Surface::Knot>(r, p);
-      }
+      fill_knots(.006f);
       surface.set_knots(knots);
     }
     Scan::RadialSurfaceEdgeAA<Surface> aa;

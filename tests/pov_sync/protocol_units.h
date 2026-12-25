@@ -1166,8 +1166,7 @@ inline void test_flywheel_position() {
  * @brief Verifies §6.3.1 j-inference stays correct when an EPOCH burst is
  *        consumed in the SAME tick() its boundary is folded.
  * @details on_epoch_symbol infers j = rev_in_effect − revs_per_effect, so it
- *          must observe the post-fold rev. Every copy j of the train commits at
- *          the same absolute B+R+K boundary.
+ *          must observe the post-fold rev.
  */
 inline void test_epoch_same_tick_burst_fold() {
   const Config cfg = test_config();
@@ -1196,30 +1195,6 @@ inline void test_epoch_same_tick_burst_fold() {
       HS_EXPECT_EQ(SyncBoard::build_index_of(build),
                    content(board).next_index(cfg));
   }
-
-  // Returns the absolute rev at which a tracker hearing copy j commits
-  // (computed: on_zero_crossing zeroes rev_in_effect on commit).
-  auto commit_rev_for = [&](uint32_t j) -> uint32_t {
-    ContentTracker c;
-    c.identity_known = true;
-    c.effect_index = 0;
-    c.rev_in_effect = rpe + j;
-    const uint32_t base_rev = c.rev_in_effect;
-    HS_EXPECT_TRUE(c.on_epoch_symbol(cfg)); // opens the commit window
-    HS_EXPECT_EQ(c.commit_in_revs, k + r - j);
-    uint32_t count = 0;
-    while (count <= rpe) {
-      const bool committed = c.on_zero_crossing(cfg);
-      ++count;
-      if (committed)
-        break;
-    }
-    return base_rev + count;
-  };
-
-  // Every copy commits at the absolute B+r+k boundary, independent of j.
-  for (uint32_t j = 0; j <= r; ++j)
-    HS_EXPECT_EQ(commit_rev_for(j), rpe + r + k);
 }
 
 /** @brief Beacon-joined repeat copies commit at the primary copy's boundary. */

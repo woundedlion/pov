@@ -1204,6 +1204,24 @@ inline void test_random_timer_fires_within_range() {
   HS_EXPECT_TRUE(saw_maximum);
 }
 
+/** @brief A zero-delay RandomTimer fires on the next step, and on every step when repeating. */
+inline void test_random_timer_zero_delay_fires_next_step() {
+  int fires = 0;
+  Animation::RandomTimer once({.min = 0, .max = 0}, [&](Canvas &) { ++fires; });
+  once.step(fake_canvas());
+  HS_EXPECT_EQ(fires, 1);
+  HS_EXPECT_TRUE(once.done());
+
+  fires = 0;
+  Animation::RandomTimer repeating({.min = 0, .max = 0, .repeat = true},
+                                   [&](Canvas &) { ++fires; });
+  for (int frame = 1; frame <= 3; ++frame) {
+    repeating.step(fake_canvas());
+    HS_EXPECT_EQ(fires, frame);
+    HS_EXPECT_FALSE(repeating.done());
+  }
+}
+
 /**
  * @brief Verifies a one-shot timer ends by completion, not cancellation.
  * @details Timeline's pin-completion guard exempts is_canceled() animations.

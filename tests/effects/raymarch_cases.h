@@ -445,13 +445,6 @@ inline void test_raymarch_surface_frame_uv() {
   }
 }
 
-/** @brief The Raymarch unit-bound square root matches libm. */
-inline void test_raymarch_unit_bound_square_root_matches_libm() {
-  using WB = RaymarchWhiteBox;
-  const float RADICAND = WB::MAJOR * WB::MAJOR + WB::TWIST * WB::TWIST;
-  HS_EXPECT_NEAR(math::constexpr_sqrt(RADICAND), std::sqrt(RADICAND), 1e-7);
-}
-
 /**
  * @brief Verifies UNIT_BOUNDS really bounds the twisted tube it culls against.
  * @details The twisted torus surface is the tube circle of radius MINOR_K

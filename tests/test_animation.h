@@ -216,7 +216,9 @@ inline int run_animation_tests() {
   HS_RUN(test_mobiuswarp_retains_last_finite_scale);
   HS_RUN(test_mobiuswarp_circular_traces_radius);
   HS_RUN(test_mobiuswarp_circular_bind_scale_reads_live);
+  HS_RUN(test_mobiuswarp_circular_bind_phase_reproduces_b);
   HS_RUN(test_mobiuswarp_evolving_bounded_and_perpetual);
+  HS_RUN(test_mobiuswarp_evolving_set_scale_matches_construction);
   HS_RUN(test_mobiuswarp_evolving_wrapped_live_channels);
   HS_RUN(test_mobiuswarp_evolving_value_semantics);
   HS_RUN(test_mobiuswarp_evolving_long_uptime);
@@ -255,8 +257,10 @@ inline int run_animation_tests() {
   HS_RUN(test_noise_loop_preserves_finite_duration);
 
   HS_RUN(test_random_walk_stays_unit_and_travels);
+  HS_RUN(test_random_walk_setters_match_construction);
 
   HS_RUN(test_random_timer_fires_within_range);
+  HS_RUN(test_random_timer_zero_delay_fires_next_step);
   HS_RUN(test_one_shot_timer_ends_by_completion_not_cancel);
   HS_RUN(test_timer_rewind);
   HS_RUN(test_finish_terminates_a_repeating_animation);

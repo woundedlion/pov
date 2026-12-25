@@ -258,10 +258,7 @@ inline void lint_dead_sliders(Effect &effect, const char *name) {
     }
     HS_EXPECT_EQ(effect.updateParameter(def.name, target),
                  ParamSetResult::APPLIED);
-    for (int f = 0; f < 3; ++f) {
-      effect.draw_frame();
-      effect.advance_display();
-    }
+    run_frames(effect, 3);
     // Require the value near `target` AND strictly closer to it than to the
     // pre-write `cur`, catching a slow per-frame revert. A bool must read back
     // exactly.
@@ -617,13 +614,7 @@ inline void determinism_one(const char *name) {
 
   HS_EXPECT_SIZE_OR_RETURN(b, a.size());
 
-  int first_diff = -1;
-  for (size_t i = 0; i < a.size(); ++i)
-    if (a[i].r != b[i].r || a[i].g != b[i].g || a[i].b != b[i].b) {
-      first_diff = static_cast<int>(i);
-      break;
-    }
-
+  const int first_diff = compare_buffers(a, b).first_different_pixel;
   if (first_diff >= 0) {
     const int x = first_diff % W, y = first_diff / W;
     std::printf(
@@ -689,22 +680,16 @@ inline void clip_clear_parity_one(
     const std::vector<Pixel> full = render(segment_id, true);
     const std::vector<Pixel> clipped = render(segment_id, false);
 
-    size_t different = 0, segment_lit = 0;
-    for (size_t i = 0; i < full.size(); ++i) {
-      if (full[i] != clipped[i])
-        ++different;
-      if (full[i].r | full[i].g | full[i].b)
-        ++segment_lit;
-    }
-    lit += segment_lit;
+    const FrameErrorStats stats = compare_buffers(full, clipped);
+    lit += stats.lit_reference_pixels;
     if (require_lit_per_segment)
-      HS_EXPECT_GT(segment_lit, static_cast<size_t>(0));
+      HS_EXPECT_GT(stats.lit_reference_pixels, static_cast<size_t>(0));
     displayed_pixels += full.size();
-    if (different)
+    if (!stats.exact())
       std::printf("  CLIP-CLEAR DRIFT %-20s segment %d: %zu of %zu displayed "
                   "pixels differ from the full-buffer clear\n",
-                  name, segment_id, different, full.size());
-    HS_EXPECT(different == 0,
+                  name, segment_id, stats.different_pixels, full.size());
+    HS_EXPECT(stats.exact(),
               "clip clearing must not change any displayed pixel");
   }
   // Two all-black renders agree trivially; require output across the sweep.
@@ -743,10 +728,7 @@ inline void expect_slab_bands_match_full_frame(int warmup) {
     return out;
   };
   const std::vector<Pixel> full = render(0, W);
-  size_t lit = 0;
-  for (const Pixel &p : full)
-    lit += !is_black(p);
-  HS_EXPECT_GT(lit, static_cast<size_t>(0));
+  HS_EXPECT_GT(count_lit(full), static_cast<size_t>(0));
   const std::array<std::array<int, 2>, 4> BANDS{
       {{0, 30}, {20, 60}, {44, 52}, {70, W}}};
   for (const auto &[x0, x1] : BANDS) {

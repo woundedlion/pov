@@ -37,7 +37,7 @@ def _make_run(
 
 
 class AdversarialAcceptanceSuite(unittest.TestCase):
-    def test_01_joint_replay_detects_combined_third_line_across_consumers(self) -> None:
+    def test_joint_replay_detects_combined_third_line_across_consumers(self) -> None:
         # B and C each compete with two fixed lines in different sets. Both swaps target A's set.
         sizes = {"sec_a": 32, "pad_b": 32, "sec_b": 32, "pad_c": 64, "sec_c": 32}
         ref = ls.build_reference_zones(
@@ -96,7 +96,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
                 reference = lm.full_replay_two_way(runs, ref.reference_placement)
                 self.assertLess(actual.refills, reference.refills)
 
-    def test_02_shared_physical_line_counted_once_and_straddling_thumb2_counted_in_both_lines(self) -> None:
+    def test_shared_physical_line_counted_once_and_straddling_thumb2_counted_in_both_lines(self) -> None:
         # Both sections share the first line. MOVW at [0x6001001E, 0x60010022)
         # crosses into the second.
         base = 0x60010000
@@ -145,7 +145,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertEqual(replay.first_touches, 2)
         self.assertEqual(replay.refills, 2)
 
-    def test_03_displaced_veneer_or_inactive_recipe_rejected(self) -> None:
+    def test_displaced_veneer_or_inactive_recipe_rejected(self) -> None:
         base_manifest = {
             "schema": 1,
             "playlist": ["ForkFest"],
@@ -200,7 +200,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         )
         self.assertFalse(ver.passed)
 
-    def test_09_copied_tuning_log_under_new_name_rejected_for_acceptance(self) -> None:
+    def test_copied_tuning_log_under_new_name_rejected_for_acceptance(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             code_sha = "2" * 40
@@ -256,7 +256,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             self.assertFalse(decision.recommend)
             self.assertTrue(decision.preserve_baseline)
 
-    def test_10_exhausted_search_budget_missing_evidence_or_superseded_source_preserves_baseline(self) -> None:
+    def test_exhausted_search_budget_missing_evidence_or_superseded_source_preserves_baseline(self) -> None:
         ref = ls.build_reference_zones(
             zones={"hot": ["a", "b"], "warm": [], "cold": []},
             sizes={"a": 32, "b": 32},
@@ -324,7 +324,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             self.assertFalse(d_sup.recommend)
             self.assertTrue(d_sup.preserve_baseline)
 
-    def test_14_host_or_instrumented_trace_offered_as_ordered_downgraded_to_sampled_and_ranks_nothing(self) -> None:
+    def test_host_or_instrumented_trace_offered_as_ordered_downgraded_to_sampled_and_ranks_nothing(self) -> None:
         ref = ls.build_reference_zones(
             zones={"hot": ["a", "b"], "warm": [], "cold": []},
             sizes={"a": 32, "b": 32},
@@ -357,7 +357,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
             self.assertEqual(res.ranking.status, "insufficient_evidence")
             self.assertEqual(res.ranking.ranked, ())
 
-    def test_15_candidate_moving_input_owned_by_untraced_workload_held_for_direct_measurement(self) -> None:
+    def test_candidate_moving_input_owned_by_untraced_workload_held_for_direct_measurement(self) -> None:
         # `islamic_partner` belongs to `IslamicStars`, which has no validated ordered trace.
         ref = ls.build_reference_zones(
             zones={
@@ -442,7 +442,7 @@ class AdversarialAcceptanceSuite(unittest.TestCase):
         self.assertEqual(sel.trials[0].status, "held_pending_measurement")
         self.assertEqual(sel.trials[0].evaluation_order[0], "w_islamic")
 
-    def test_16_quarantined_workload_is_excluded_from_search(self) -> None:
+    def test_quarantined_workload_is_excluded_from_search(self) -> None:
         ref = ls.build_reference_zones(
             zones={"hot": ["ash_a", "ash_b", 16_384 - 64, "g1", 16_384 - 32, "g2"], "warm": [], "cold": []},
             sizes={"ash_a": 32, "ash_b": 32, "g1": 32, "g2": 32},

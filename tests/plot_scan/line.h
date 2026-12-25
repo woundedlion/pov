@@ -252,11 +252,7 @@ inline void test_plot_line_over_pole_reaches_row0() {
   }
   fx.advance_display();
 
-  size_t row0 = 0;
-  for (int x = 0; x < W; ++x)
-    if (!is_black(fx.get_pixel(x, 0)))
-      ++row0;
-  HS_EXPECT_GT(row0, size_t{0});
+  HS_EXPECT_GT(count_lit_region(fx, W, 1), size_t{0});
 }
 
 } // namespace plot_scan_tests

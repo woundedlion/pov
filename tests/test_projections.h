@@ -1195,8 +1195,7 @@ inline void test_peirce_sector_outside_tie_band() {
       check_peirce_fast_square_matches_exact(
           direction(-0.78f, boundary + step * 1e-7f));
 
-  for (float boundary : {-.75f * math::PI_F, -.25f * math::PI_F,
-                         .25f * math::PI_F, .75f * math::PI_F})
+  for (float boundary : PEIRCE_SEAMS)
     for (float offset : {-5e-6f, 5e-6f})
       for (int index = -14; index <= 14; ++index) {
         const float angle = boundary + offset;

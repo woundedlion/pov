@@ -5,7 +5,6 @@
 /** @file
  * @brief Geometry, mesh and SDF test modules.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_sdf.h"

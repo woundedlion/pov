@@ -7,6 +7,8 @@
 /** @file
  * @brief Death cases for plot and filter guards. */
 
+#include <initializer_list>
+
 #include "tests/death/context.h"
 #include "tests/death/fixtures.h"
 #include "core/render/placement_binding.h"
@@ -316,6 +318,19 @@ inline void case_plot_extract_edges_vertex_over_capacity() {
   Plot::Mesh::extract_edges(mesh, edges); // index 130 -> trap
 }
 
+/** @brief Binds a point list in scratch arena A and fills it with positions.
+ * @param points Unbound destination.
+ * @param positions Point positions, in order. */
+inline void fill_points(Fragments &points,
+                        std::initializer_list<math::Vector> positions) {
+  points.bind(scratch_arena_a, positions.size());
+  for (const math::Vector &position : positions) {
+    Fragment f;
+    f.pos = position;
+    points.push_back(f);
+  }
+}
+
 /**
  * @brief Rasterizes points on a 32-wide canvas with an empty shader.
  * @param points Polyline to draw.
@@ -340,26 +355,16 @@ inline void rasterize_points(const Fragments &points,
  */
 inline void case_plot_canvas_dim_mismatch() {
   constexpr int H = 16;
-  ArenaVector<Fragment> points;
-  points.bind(scratch_arena_a, 2);
-  Fragment f;
-  f.pos = math::Vector(1, 0, 0);
-  points.push_back(f);
-  f.pos = math::Vector(0, 1, 0);
-  points.push_back(f);
+  Fragments points;
+  fill_points(points, {math::X_AXIS, math::Y_AXIS});
 
   rasterize_points(points, {}, opaque(H + 1));
 }
 
 /** @brief Rasterization rejects a direct sink not prepared for its canvas. */
 inline void case_plot_raster_sink_unprepared() {
-  ArenaVector<Fragment> points;
-  points.bind(scratch_arena_a, 2);
-  Fragment f;
-  f.pos = math::Vector(1, 0, 0);
-  points.push_back(f);
-  f.pos = math::Vector(0, 1, 0);
-  points.push_back(f);
+  Fragments points;
+  fill_points(points, {math::X_AXIS, math::Y_AXIS});
   DeathEffect fx(32, 16);
   Canvas canvas(fx);
   const auto shader = [](const math::Vector &, Fragment &) {};
@@ -402,15 +407,9 @@ inline void case_raster_single_nonfinite_point() {
  * @details The window narrows one segment's arc fraction.
  */
 inline void case_plot_window_multi_segment() {
-  ArenaVector<Fragment> points;
-  points.bind(scratch_arena_a, 4);
-  Fragment f;
-  f.pos = math::Vector(1, 0, 0);
-  points.push_back(f);
-  f.pos = math::Vector(0, 1, 0);
-  points.push_back(f);
-  f.pos = math::Vector(0, 0, 1);
-  points.push_back(f); // 2 segments under a window -> HS_CHECK
+  Fragments points;
+  // 2 segments under a window -> HS_CHECK
+  fill_points(points, {math::X_AXIS, math::Y_AXIS, math::Z_AXIS});
 
   rasterize_points(
       points, {.plot_t_start = opaque(0.25f), .plot_t_end = opaque(0.75f)});
@@ -656,12 +655,9 @@ inline void case_raster_nonfinite_point() {
   configure_arenas_default();
   ScratchScope scope(scratch_arena_a);
   Fragments points;
-  points.bind(scratch_arena_a, 2);
-  Fragment point;
-  point.pos = math::Vector(1, 0, 0);
-  points.push_back(point);
-  point.pos.x = opaque(std::numeric_limits<float>::quiet_NaN());
-  points.push_back(point);
+  fill_points(
+      points,
+      {math::X_AXIS, {opaque(std::numeric_limits<float>::quiet_NaN()), 0, 0}});
   rasterize_points(points);
 }
 
@@ -670,12 +666,7 @@ inline void case_raster_nonfinite_seam() {
   configure_arenas_default();
   ScratchScope scope(scratch_arena_a);
   Fragments points;
-  points.bind(scratch_arena_a, 2);
-  Fragment point;
-  point.pos = math::X_AXIS;
-  points.push_back(point);
-  point.pos = math::Z_AXIS;
-  points.push_back(point);
+  fill_points(points, {math::X_AXIS, math::Z_AXIS});
   Fragment seam = points[0];
   seam.pos.x = opaque(std::numeric_limits<float>::quiet_NaN());
   rasterize_points(points, {.loop = Plot::RasterLoop::closed(&seam)});
@@ -686,12 +677,7 @@ inline void case_raster_edge_flags_short() {
   configure_arenas_default();
   ScratchScope scope(scratch_arena_a);
   Fragments points;
-  points.bind(scratch_arena_a, 3);
-  for (int i = 0; i < 3; ++i) {
-    Fragment f;
-    f.pos = math::Vector(1, 0, 0);
-    points.push_back(f);
-  }
+  fill_points(points, {math::X_AXIS, math::X_AXIS, math::X_AXIS});
   uint8_t flags[1] = {Plot::RasterOptions::EDGE_VISIBLE};
   rasterize_points(points,
                    {.projection = Plot::RasterProjection::geodesic(flags)});
@@ -707,12 +693,7 @@ inline void case_raster_point_projections_short() {
   configure_arenas_default();
   ScratchScope sc(scratch_arena_a);
   Fragments points;
-  points.bind(scratch_arena_a, 3);
-  for (int i = 0; i < 3; ++i) {
-    Fragment f;
-    f.pos = math::Vector(1, 0, 0);
-    points.push_back(f);
-  }
+  fill_points(points, {math::X_AXIS, math::X_AXIS, math::X_AXIS});
   float rows[3] = {0.0f, 0.0f, 0.0f};
   float cols[3] = {0.0f, 0.0f, 0.0f};
   rasterize_points(points,
@@ -896,79 +877,51 @@ inline void case_planar_band_split_empty_storage() {
   band_split.init_storage(arena, opaque(1));
 }
 
-/** @brief Death case: a band split cannot append to a populated destination. */
-inline void case_planar_band_split_nonempty_output() {
-  static uint8_t arena_buf[256];
-  Arena arena(arena_buf, sizeof(arena_buf));
-  Plot::PlanarBandSplit<16, 8> band_split;
-  band_split.init_storage(arena, 5);
-  Fragments out;
-  out.bind(arena, 5);
-  out.push_back(Fragment{});
-  Fragments ring;
-  band_split.split(out, ring, opaque(1), 1, math::Basis{},
-                   Plot::ClipBand<16, 8>{});
-}
-
-/** @brief Death case: a band split past its bound storage traps. */
-inline void case_planar_band_split_over_capacity() {
-  static uint8_t arena_buf[1024];
-  Arena arena(arena_buf, sizeof(arena_buf));
-  Plot::PlanarBandSplit<16, 8> band_split;
-  band_split.init_storage(arena, 5);
-  Fragments out;
-  Fragments ring;
-  ring.bind(arena, 3);
-  for (int i = 0; i < 3; ++i)
-    ring.push_back(Fragment{});
-  band_split.split(out, ring, opaque(2), 4, math::Basis{},
-                   Plot::ClipBand<16, 8>{});
-}
-
-/** @brief A band split rejects a point product beyond the signed-int range. */
-inline void case_planar_band_split_large_product() {
-  static uint8_t arena_buf[1024];
+/** @brief Splits a ring into storage for five points.
+ * @param ring_points Points in the ring.
+ * @param edges Ring edges to split.
+ * @param pieces Pieces per edge.
+ * @param prior_points Points already in the destination. */
+inline void reject_band_split(int ring_points, int edges, int pieces,
+                              int prior_points = 0) {
+  static uint8_t arena_buf[8192];
   Arena arena(arena_buf, sizeof(arena_buf));
   Plot::PlanarBandSplit<16, 8> band_split;
   band_split.init_storage(arena, 5);
   Fragments out, ring;
-  ring.bind(arena, 2);
-  ring.push_back(Fragment{});
-  ring.push_back(Fragment{});
-  band_split.split(out, ring, 1, opaque(INT_MAX), math::Basis{},
+  out.bind(arena, 5);
+  for (int i = 0; i < prior_points; ++i)
+    out.push_back(Fragment{});
+  ring.bind(arena, ring_points);
+  for (int i = 0; i < ring_points; ++i)
+    ring.push_back(Fragment{});
+  band_split.split(out, ring, edges, pieces, math::Basis{},
                    Plot::ClipBand<16, 8>{});
+}
+
+/** @brief Death case: a band split cannot append to a populated destination. */
+inline void case_planar_band_split_nonempty_output() {
+  reject_band_split(2, 1, 1, opaque(1));
+}
+
+/** @brief Death case: a band split past its bound storage traps. */
+inline void case_planar_band_split_over_capacity() {
+  reject_band_split(3, opaque(2), 4);
+}
+
+/** @brief A band split rejects a point product beyond the signed-int range. */
+inline void case_planar_band_split_large_product() {
+  reject_band_split(2, 1, opaque(INT_MAX));
 }
 
 /** @brief Death case: a band split with no pieces per edge traps. */
 inline void case_planar_band_split_zero_pieces() {
-  static uint8_t arena_buf[8192];
-  Arena arena(arena_buf, sizeof(arena_buf));
-  Plot::PlanarBandSplit<16, 8> band_split;
-  band_split.init_storage(arena, 5);
-  Fragments out;
-  out.bind(arena, 5);
-  Fragments ring;
-  ring.bind(arena, 9);
-  for (int i = 0; i < 9; ++i)
-    ring.push_back(Fragment{});
-  band_split.split(out, ring, 8, opaque(0), math::Basis{},
-                   Plot::ClipBand<16, 8>{});
+  reject_band_split(9, 8, opaque(0));
 }
 
 /** @brief Death case: a band split over a ring shorter than edges + 1 traps. */
 inline void case_planar_band_split_short_ring() {
-  static uint8_t arena_buf[8192];
-  Arena arena(arena_buf, sizeof(arena_buf));
-  Plot::PlanarBandSplit<16, 8> band_split;
-  band_split.init_storage(arena, 5);
-  Fragments out;
-  out.bind(arena, 5);
-  Fragments ring;
-  ring.bind(arena, 2);
-  ring.push_back(Fragment{});
-  ring.push_back(Fragment{});
-  band_split.split(out, ring, opaque(2), 1, math::Basis{},
-                   Plot::ClipBand<16, 8>{});
+  reject_band_split(2, opaque(2), 1);
 }
 
 /**

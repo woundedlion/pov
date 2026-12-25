@@ -130,7 +130,6 @@ inline void test_planar_one_pass_tangent_is_forward_and_orthogonal() {
  */
 inline void test_rasterize_single_pass_planar_matches_two_pass() {
   constexpr int W = 128, H = 64;
-  hs_test::StubEffect fx(W, H);
   ScratchScope sc(plot_arena());
   Fragments points;
 
@@ -140,21 +139,13 @@ inline void test_rasterize_single_pass_planar_matches_two_pass() {
                                disk_point(basis, 1.3f, 1.0f)};
   bind_trail(points, ends);
 
-  CapturePipeline single, cached;
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H, Plot::RasterConfig{.single_pass = true}>(
-        single, c, points, noop_shader,
-        {.projection = Plot::RasterProjection::planar(basis)});
-  }
-  fx.advance_display();
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H>(
-        cached, c, points, noop_shader,
-        {.projection = Plot::RasterProjection::planar(basis)});
-  }
-  fx.advance_display();
+  const auto single =
+      capture_raster_policy<W, H, Plot::RasterConfig{.single_pass = true}>(
+          points, noop_shader,
+          {.projection = Plot::RasterProjection::planar(basis)});
+  const auto cached = capture_raster_policy<W, H, Plot::RasterConfig{}>(
+      points, noop_shader,
+      {.projection = Plot::RasterProjection::planar(basis)});
 
   HS_EXPECT_MIN_SIZE_OR_RETURN(single.plotted, 11);
   HS_EXPECT_LE(max_consecutive_gap(single.plotted, /*wrap=*/false),
@@ -179,7 +170,6 @@ inline void test_rasterize_single_pass_planar_matches_two_pass() {
  */
 inline void test_rasterize_single_pass_closed_loop_matches_two_pass() {
   constexpr int W = 128, H = 64;
-  hs_test::StubEffect fx(W, H);
   ScratchScope sc(plot_arena());
   Fragments points;
   points.bind(plot_arena(), 8);
@@ -196,18 +186,11 @@ inline void test_rasterize_single_pass_closed_loop_matches_two_pass() {
   const Plot::RasterOptions opts = {.loop = Plot::RasterLoop::closed(),
                                     .projection =
                                         Plot::RasterProjection::planar(basis)};
-  CapturePipeline single, cached;
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H, Plot::RasterConfig{.single_pass = true}>(
-        single, c, points, noop_shader, opts);
-  }
-  fx.advance_display();
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H>(cached, c, points, noop_shader, opts);
-  }
-  fx.advance_display();
+  const auto single =
+      capture_raster_policy<W, H, Plot::RasterConfig{.single_pass = true}>(
+          points, noop_shader, opts);
+  const auto cached = capture_raster_policy<W, H, Plot::RasterConfig{}>(
+      points, noop_shader, opts);
 
   HS_EXPECT_MIN_SIZE_OR_RETURN(single.plotted, 21);
   HS_EXPECT_LE(max_consecutive_gap(single.plotted, /*wrap=*/true),

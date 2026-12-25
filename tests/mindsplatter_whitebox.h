@@ -55,6 +55,7 @@ struct MindSplatterWhiteBox {
     float turn = 0.0f;          ///< Head turn over the frame, radians.
     float shift = 0.0f;         ///< Warp translation over the frame.
     float spacing = 1.0f;       ///< Columns between trail anchors.
+    bool hole = false;          ///< Centres an attractor on one trail.
     uint32_t *setups = nullptr; ///< Receives column setup count.
   };
 
@@ -63,12 +64,13 @@ struct MindSplatterWhiteBox {
    * @return Row-major normalized mean RGB channels. */
   static std::vector<float>
   render_temporal_trails(const TemporalTrailRenderOptions &options) {
-    const auto &[timed, fraction, displacement, turn, shift, spacing, setups] =
-        options;
+    const auto &[timed, fraction, displacement, turn, shift, spacing, hole,
+                 setups] = options;
     reset_globals();
     MS fx;
     fx.init();
     fx.particle_system.attractors.clear();
+    fx.particle_system.set_signed_axis_attractors(false);
     fx.active_base_mesh = MS::BaseMesh::TETRAHEDRON;
     const math::Vector axis = math::Vector(0.2f, 1.0f, 0.1f).normalized();
     const auto start_pose = math::make_rotation(math::X_AXIS, 0.27f);
@@ -92,6 +94,10 @@ struct MindSplatterWhiteBox {
         p.history.record(math::pixel_to_vector<288, 144>(
             x - spacing * float(8 - j), 70.0f + 0.3f * spacing * j));
     }
+    if (hole)
+      fx.particle_system.add_attractor(
+          fx.particle_system.pool[0].history.get(4), fx.params.well_strength,
+          MS::ATTRACTOR_KILL_RADIUS, MS::EVENT_HORIZON);
     {
       Canvas canvas(fx);
       if (timed) {
@@ -114,6 +120,9 @@ struct MindSplatterWhiteBox {
         const size_t count = POINTS * fx.particle_system.active();
         auto *vertices = scratch_arena_a.make_n<math::Vector>(count);
         auto *progress = scratch_arena_a.make_n<float>(count);
+        auto *fade = scratch_arena_a.make_n<float>(count);
+        const float life =
+            static_cast<float>(LIFE) / fx.particle_system.max_life;
         ArenaVector<Plot::Mesh::Edge> edges(scratch_arena_a, count);
         for (int i = 0; i < fx.particle_system.active(); ++i) {
           const auto &p = fx.particle_system.pool[i];
@@ -126,6 +135,7 @@ struct MindSplatterWhiteBox {
                                  (1.0f - fraction);
               source = source * cosf(back) - p.velocity * (sinf(back) / speed);
             }
+            fade[i * POINTS + j] = life * attractor_hole_alpha(fx, source);
             math::Vector warped = math::mobius_transform(source, warp);
             if (displacement != 0.0f) {
               math::Vector world = hs_test::displace_reference_rows<144>(
@@ -144,15 +154,15 @@ struct MindSplatterWhiteBox {
             edges.push_back({static_cast<uint16_t>(i * POINTS + j),
                              static_cast<uint16_t>(i * POINTS + j - 1)});
         }
-        const float fade =
-            static_cast<float>(LIFE) / fx.particle_system.max_life;
         auto shader = [&](const math::Vector &, Fragment &f) {
           const auto &edge = edges[static_cast<size_t>(f.v2)];
           const float t =
               progress[edge.u] + (progress[edge.v] - progress[edge.u]) * f.v0;
+          const float alpha =
+              fade[edge.u] + (fade[edge.v] - fade[edge.u]) * f.v0;
           f.color = Color4(
               MS::sample_trail_palette(MINDSPLATTER_PALETTES[0], 1.0f - t),
-              fmaxf(0.0f, fminf(fmaxf(0.0f, t), fade)));
+              fmaxf(0.0f, fminf(fmaxf(0.0f, t), alpha)));
         };
         Plot::GeometryCallback geometry;
         geometry.source_positions = false;

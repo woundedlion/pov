@@ -5,7 +5,6 @@
 /** @file
  * @brief Render-core test module entry points.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_ray.h"

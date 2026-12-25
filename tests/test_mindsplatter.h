@@ -935,8 +935,8 @@ inline void test_mindsplatter_emit_phase_wrapped() {
 }
 
 /** @brief Timed trails under a moving warp, orientation and head turn match
- *         frozen columns: steady short edges as points, longer ones through
- *         the column walk. */
+ *         frozen columns, event-horizon fade included: steady short edges as
+ *         points, longer ones through the column walk. */
 inline void test_mindsplatter_temporal_trail_oracle() {
   const ScopedTemporalSampling temporal_sampling(true);
   using WB = hs_test::effects_tests::MindSplatterWhiteBox;
@@ -954,22 +954,31 @@ inline void test_mindsplatter_temporal_trail_oracle() {
       HS_EXPECT_EQ(setups, 0u);
     else
       HS_EXPECT_GT(setups, 0u);
+    const auto compare = [spacing](float turn, float shift, bool hole) {
+      const auto render = [=](bool timed, float fraction, float displacement) {
+        return WB::render_temporal_trails({.timed = timed,
+                                           .fraction = fraction,
+                                           .displacement = displacement,
+                                           .turn = turn,
+                                           .shift = shift,
+                                           .spacing = spacing,
+                                           .hole = hole});
+      };
+      return hs_test::seam_compare_render<288, 144>(render,
+                                                    "MindSplatter trails")
+          .energy;
+    };
+    float open_energy = 0.0f;
     for (const float turn : {0.0f, 0.012f, -0.012f})
       for (const float shift : {0.0f, 0.03f}) {
         if (turn == 0.0f && shift == 0.0f)
           continue;
-        hs_test::seam_compare_render<288, 144>(
-            [turn, shift, spacing](bool timed, float fraction,
-                                   float displacement) {
-              return WB::render_temporal_trails({.timed = timed,
-                                                 .fraction = fraction,
-                                                 .displacement = displacement,
-                                                 .turn = turn,
-                                                 .shift = shift,
-                                                 .spacing = spacing});
-            },
-            "MindSplatter trails");
+        const float energy = compare(turn, shift, false);
+        if (turn == 0.0f)
+          open_energy = energy;
       }
+    // The fade is anchored to unwarped positions while the warp moves the trail.
+    HS_EXPECT_LT(compare(0.0f, 0.03f, true), 0.99f * open_energy);
   }
 }
 

@@ -1576,16 +1576,12 @@ inline void test_pullback_concrete_catalog() {
   struct Params {
     float pattern_mix;
     float complexity;
-    float cell_scale;
-    float cell_shape;
-    float cell_softness;
-    float cell_radius;
   };
   constexpr Prepared PREPARED{0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
   constexpr Prepared SHIFTED{0.7f, 0.3f, 0.0f, 1.0f, 0.0f};
   constexpr Prepared TURNED{0.0f, 0.0f, math::PI_F * 0.5f, 0.0f, 1.0f};
-  constexpr Params PARAMS{1.0f, 0.0f, 1.0f, 0.0f, 0.1f, 0.25f};
-  constexpr Params COUPLED{0.0f, 0.5f, 1.0f, 0.0f, 0.1f, 0.25f};
+  constexpr Params PARAMS{1.0f, 0.0f};
+  constexpr Params COUPLED{0.0f, 0.5f};
   const math::Complex origin;
   const math::Complex OFF(0.6f, 0.25f); // radius 0.65, azimuth atan2(0.25, 0.6)
   HS_EXPECT_EQ(Pattern::twin_wave(Pattern::PlanePosition{origin}, PREPARED),
@@ -1610,32 +1606,16 @@ inline void test_pullback_concrete_catalog() {
       math::fast_sinf(0.5f * math::fast_sinf(0.7f)) *
           math::fast_cosf(0.5f * math::fast_cosf(-0.7f)),
       2e-3f);
-  HS_EXPECT_EQ(Pattern::square_cells(Pattern::PlanePosition{origin}, PARAMS),
-               1.0f);
-  // Cell coordinate (0.2, 0.1) sits inside the softness band, so the edge ramp
-  // resolves between its saturated ends.
-  const float softened_cell = Pattern::square_cells(
-      Pattern::PlanePosition{math::Complex(0.2f, 0.1f)}, PARAMS);
-  HS_EXPECT_GT(softened_cell, -1.0f);
-  HS_EXPECT_LT(softened_cell, 1.0f);
-
-  using Kind = Pattern::TessellationKind;
-  using Fill = Pattern::TessellationFill;
-  const Pullback::Source::TessellationSourceParams tessellation_params;
-  HS_EXPECT_EQ((Pattern::tessellation<Kind::SQUARE, Fill::EDGES>(
-                   Pattern::PlanePosition{math::Complex(0.5f, 0.0f)},
-                   tessellation_params)),
-               1.0f);
-  HS_EXPECT_EQ((Pattern::tessellation<Kind::SQUARE, Fill::EDGES>(
-                   Pattern::PlanePosition{origin}, tessellation_params)),
-               -1.0f);
 
   const math::Vector axis = Pullback::Lens::Glitch::apply(
       math::Vector(0.0f, 1.0f, 0.0f), TestFrame{});
   HS_EXPECT_EQ(axis.x, 0.0f);
   HS_EXPECT_EQ(axis.y, 1.0f);
   HS_EXPECT_EQ(axis.z, 0.0f);
+}
 
+/** @brief Projection stages carry provenance, weights and folded regions. */
+inline void test_pullback_projection_provenance() {
   const projections::ProjectionKernelResult KERNEL{
       math::Complex(1.0f, 2.0f), 3, 4, 5, 3.0f, 6, 7, 8};
   const Pullback::ProjectionResult projected =
@@ -2301,6 +2281,7 @@ inline int run_pullback_tests() {
   HS_RUN(test_pullback_rectangular_repeat_large_displacements);
   HS_RUN(test_pullback_affine_provider_repeat_contract);
   HS_RUN(test_pullback_concrete_catalog);
+  HS_RUN(test_pullback_projection_provenance);
   HS_RUN(test_pullback_square_cells_formula);
   HS_RUN(test_pullback_tessellation_reference);
   HS_RUN(test_pullback_hexagonal_cells_pack_hex_lattice);

@@ -428,6 +428,33 @@ inline void test_random_walk_stays_unit_and_travels() {
   HS_EXPECT_GT(parted, 0.01);
 }
 
+/** @brief RandomWalk setters match construction with the same values and ignore NaN. */
+inline void test_random_walk_setters_match_construction() {
+  using Walk = Animation::RandomWalk<288, 4>;
+  constexpr int SEED = 1234;
+  const Walk::Options options = Walk::Options::Energetic();
+  Walk::Options initial = options;
+  initial.speed *= 0.5f;
+  initial.noise_scale *= 3.0f;
+
+  math::Orientation<4> built_orientation, set_orientation;
+  FastNoiseLite built_noise, set_noise;
+  Walk built(built_orientation, math::Y_AXIS, built_noise, options, SEED);
+  Walk set(set_orientation, math::Y_AXIS, set_noise, initial, SEED);
+  set.set_speed(options.speed);
+  set.set_noise_scale(options.noise_scale);
+  set.set_speed(std::numeric_limits<float>::quiet_NaN());
+  set.set_noise_scale(std::numeric_limits<float>::quiet_NaN());
+  for (int frame = 0; frame < RANDOM_WALK_FRAMES; ++frame) {
+    HS_CONTEXT("frame", frame);
+    built.step(fake_canvas());
+    set.step(fake_canvas());
+    for (const math::Vector &probe : {math::X_AXIS, math::Z_AXIS})
+      HS_EXPECT_VEC(set_orientation.orient(probe),
+                    built_orientation.orient(probe), 0.0f);
+  }
+}
+
 /** @brief Swept bumps match their endpoint profiles and preserve rejected outputs. */
 inline void test_bump_path_endpoints_and_inactive_outputs() {
   const math::Vector AXIS(0.0f, 1.0f, 0.0f);

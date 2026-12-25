@@ -25,10 +25,7 @@ inline void test_column_splat_sink_respects_world_hole() {
   Pipe pipeline{Hole(math::X_AXIS, 1.0f), Filter::Screen::Blur<W, H>()};
   Plot::ColumnSplatSink<W, H, Pipe> sink(pipeline);
   const Pixel white(65535, 65535, 65535);
-  const auto energy = [&] {
-    return frame_energy(
-        std::vector<Pixel>(canvas.data(), canvas.data() + W * H));
-  };
+  const auto energy = [&] { return frame_energy(canvas_pixels<W, H>(canvas)); };
   HS_EXPECT_TRUE(
       std::isnan(sink.plot_at(canvas, math::X_AXIS, white, 0, 1, 1)));
   HS_EXPECT_EQ(energy(), uint64_t{0});
@@ -109,7 +106,7 @@ template <int W, int H, typename Draw>
 std::vector<Pixel> forward_frame(Canvas &canvas, Draw &&draw) {
   std::fill_n(canvas.data(), W * H, Pixel{});
   draw();
-  return std::vector<Pixel>(canvas.data(), canvas.data() + W * H);
+  return canvas_pixels<W, H>(canvas);
 }
 
 /** @brief Columns holding a lit pixel of a frame.
@@ -964,7 +961,7 @@ inline void test_forward_polyline_vertex_taps_cover_both_arms() {
       HS_EXPECT_EQ(static_cast<int>(coords.x) / (W / 2), arm);
       Pipeline<W, H, AA> screen{AA()};
       screen.plot(ref, mapped, color, 0.0f, ALPHA);
-      pixels.assign(ref.data(), ref.data() + W * H);
+      pixels = canvas_pixels<W, H>(ref);
     }
     HS_EXPECT_GT(frame_energy(pixels), uint64_t{0});
 

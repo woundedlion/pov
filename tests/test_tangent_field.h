@@ -211,9 +211,7 @@ inline void test_mobius_exp_domain_corners_are_finite() {
     for (int index = 0; index < 33; ++index) {
       const auto transformed =
           math::mobius_transform(direction(index, 33), matrix);
-      HS_EXPECT_TRUE(std::isfinite(transformed.x) &&
-                     std::isfinite(transformed.y) &&
-                     std::isfinite(transformed.z));
+      HS_EXPECT_TRUE(finite_vec(transformed));
       HS_EXPECT_NEAR(transformed.length(), 1.0f, 2e-6f);
     }
   }
@@ -431,7 +429,7 @@ inline void test_normalized_terms_have_tight_speed_bounds() {
     HS_EXPECT_EQ(field.speed_bound(), 1.0f);
     if (term.type == TF::TermType::MODE) {
       const float correction =
-          TF::MODE_CONSTANTS[term.l * (term.l + 1) / 2 + term.m].scale;
+          TF::MODE_CONSTANTS[SHMath::mode_index(term.l, term.m)].scale;
       const float unsold =
           sqrtf(term.l * (term.l + 1) * (2 * term.l + 1) / (4.0f * math::PI_F));
       HS_EXPECT_LE(peak / correction, unsold);

@@ -3,7 +3,9 @@
 import contextlib
 import io
 import os
+import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 GEN = Path(__file__).resolve().parent.parent
@@ -13,9 +15,10 @@ import board  # noqa: E402
 import pcb  # noqa: E402
 import sexp  # noqa: E402
 import check  # noqa: E402
+import fab  # noqa: E402
 from connectivity import footprint_reference  # noqa: E402
 import kicad_common  # noqa: E402
-from kicad_common import F, footprint_pose, rotate_point  # noqa: E402
+from kicad_common import F, footprint_pose, kicad_cli, rotate_point  # noqa: E402
 from kicad_environment import generation_blockers  # noqa: E402
 from committed_boards import ROUTED_REVISION, committed_board  # noqa: E402
 
@@ -58,6 +61,24 @@ def generate(out, unplaced=False, revision=board.B.REVISION):
         pcb.main(unplaced=unplaced, force=True, force_teensy_library=True,
                  revision=revision, output_dir=str(out))
     return os.path.join(out, pcb.UNPLACED_FILE if unplaced else pcb.DRAFT_FILE)
+
+
+def refill_board(board_path):
+    """Refill a board's zones and save it in place."""
+    subprocess.run(
+        [kicad_cli(), "pcb", "drc", "--refill-zones", "--save-board",
+         "-o", str(Path(board_path).with_name("refill.rpt")), str(board_path)],
+        capture_output=True, text=True, check=True)
+
+
+def parity_context(board_path, warning_counts):
+    """Schematic parity context for a board and the schematic beside it."""
+    return replace(
+        fab.default_context(),
+        pcb=str(board_path),
+        sch=str(Path(board_path).with_name("phantasm.kicad_sch")),
+        known_parity_warning_counts=warning_counts,
+    )
 
 
 def read(path):

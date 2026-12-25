@@ -24,7 +24,6 @@ namespace plot_scan_tests {
  */
 inline void test_rasterize_subpixel_open_segment_plots_both_endpoints() {
   constexpr int W = 128, H = 64;
-  hs_test::StubEffect fx(W, H);
   ScratchScope sc(plot_arena());
   Fragments points;
 
@@ -33,12 +32,8 @@ inline void test_rasterize_subpixel_open_segment_plots_both_endpoints() {
                                math::Vector(1.0f, 0.02f, 0.0f).normalized()};
   bind_trail(points, ends);
 
-  CapturePipeline pipe;
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H>(pipe, c, points, noop_shader);
-  }
-  fx.advance_display();
+  const auto pipe =
+      capture_raster_policy<W, H, Plot::RasterConfig{}>(points, noop_shader);
 
   HS_EXPECT_SIZE_OR_RETURN(pipe.plotted, (size_t)2);
   // Chord, not angle_between: near |dot| = 1 the acos angle quantizes coarser
@@ -52,7 +47,6 @@ inline void test_rasterize_subpixel_open_segment_plots_both_endpoints() {
 /// @brief Empty edge flag spans preserve geodesic and planar sampling.
 inline void test_rasterize_empty_edge_flags() {
   constexpr int W = 128, H = 64;
-  hs_test::StubEffect fx(W, H);
   ScratchScope scope(plot_arena());
   Fragments points;
   const math::Vector ends[] = {math::X_AXIS, math::Y_AXIS};
@@ -63,16 +57,12 @@ inline void test_rasterize_empty_edge_flags() {
 
   for (bool planar : {false, true}) {
     auto draw = [&](std::span<const uint8_t> flags) {
-      CapturePipeline pipe;
-      {
-        Canvas canvas(fx);
-        Plot::rasterize<W, H>(
-            pipe, canvas, points, noop_shader,
-            {.projection = planar ? Plot::RasterProjection::planar(basis, flags)
-                                  : Plot::RasterProjection::geodesic(flags)});
-      }
-      fx.advance_display();
-      return pipe.plotted;
+      return capture_raster_policy<W, H, Plot::RasterConfig{}>(
+                 points, noop_shader,
+                 {.projection =
+                      planar ? Plot::RasterProjection::planar(basis, flags)
+                             : Plot::RasterProjection::geodesic(flags)})
+          .plotted;
     };
     const auto expected = draw({});
     HS_EXPECT_GT(expected.size(), size_t{0});
@@ -87,19 +77,14 @@ inline void test_rasterize_empty_edge_flags() {
  */
 inline void test_rasterize_open_segment_gap_free() {
   constexpr int W = 128, H = 64;
-  hs_test::StubEffect fx(W, H);
   ScratchScope sc(plot_arena());
   Fragments points;
 
   const math::Vector ends[] = {math::Vector(1, 0, 0), math::Vector(0, 1, 0)};
   bind_trail(points, ends);
 
-  CapturePipeline pipe;
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H>(pipe, c, points, noop_shader);
-  }
-  fx.advance_display();
+  const auto pipe =
+      capture_raster_policy<W, H, Plot::RasterConfig{}>(points, noop_shader);
 
   HS_EXPECT_MIN_SIZE_OR_RETURN(pipe.plotted, 11);
   // Adaptive sub-stepping caps each advance at ~base_step (slack for quantization).
@@ -120,7 +105,6 @@ inline void test_rasterize_open_segment_gap_free() {
  */
 inline void test_rasterize_closed_loop_gap_free_no_dup() {
   constexpr int W = 128, H = 64;
-  hs_test::StubEffect fx(W, H);
   ScratchScope sc(plot_arena());
   Fragments points;
 
@@ -129,13 +113,8 @@ inline void test_rasterize_closed_loop_gap_free_no_dup() {
                                   math::Vector(0, 0, 1)};
   bind_trail(points, corners);
 
-  CapturePipeline pipe;
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H>(pipe, c, points, noop_shader,
-                          {.loop = Plot::RasterLoop::closed()});
-  }
-  fx.advance_display();
+  const auto pipe = capture_raster_policy<W, H, Plot::RasterConfig{}>(
+      points, noop_shader, {.loop = Plot::RasterLoop::closed()});
 
   HS_EXPECT_GT(pipe.plotted.size(), (size_t)20);
   // Continuity all the way around, including the last->first seam.
@@ -156,7 +135,6 @@ inline void test_rasterize_closed_loop_gap_free_no_dup() {
  */
 inline void test_rasterize_antipodal_seam_planar_falls_back_geodesic() {
   constexpr int W = 128, H = 64;
-  hs_test::StubEffect fx(W, H);
   ScratchScope sc(plot_arena());
   Fragments points;
 
@@ -169,19 +147,11 @@ inline void test_rasterize_antipodal_seam_planar_falls_back_geodesic() {
   HS_EXPECT_TRUE(Plot::at_planar_antipode(ends[1], basis));
   bind_trail(points, ends);
 
-  CapturePipeline planar_pipe, geo_pipe;
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H>(
-        planar_pipe, c, points, noop_shader,
-        {.projection = Plot::RasterProjection::planar(basis)});
-  }
-  fx.advance_display();
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H>(geo_pipe, c, points, noop_shader);
-  }
-  fx.advance_display();
+  const auto planar_pipe = capture_raster_policy<W, H, Plot::RasterConfig{}>(
+      points, noop_shader,
+      {.projection = Plot::RasterProjection::planar(basis)});
+  const auto geo_pipe =
+      capture_raster_policy<W, H, Plot::RasterConfig{}>(points, noop_shader);
 
   HS_EXPECT_GT(geo_pipe.plotted.size(), size_t{0});
   HS_EXPECT_SIZE_OR_RETURN(planar_pipe.plotted, geo_pipe.plotted.size());
@@ -196,7 +166,6 @@ inline void test_rasterize_antipodal_seam_planar_falls_back_geodesic() {
  */
 inline void test_rasterize_planar_segment_gap_free_arclength() {
   constexpr int W = 128, H = 64;
-  hs_test::StubEffect fx(W, H);
   ScratchScope sc(plot_arena());
   Fragments points;
 
@@ -210,14 +179,9 @@ inline void test_rasterize_planar_segment_gap_free_arclength() {
   HS_EXPECT_FALSE(Plot::at_planar_antipode(ends[1], basis));
   bind_trail(points, ends);
 
-  CapturePipeline pipe;
-  {
-    Canvas c(fx);
-    Plot::rasterize<W, H>(
-        pipe, c, points, noop_shader,
-        {.projection = Plot::RasterProjection::planar(basis)});
-  }
-  fx.advance_display();
+  const auto pipe = capture_raster_policy<W, H, Plot::RasterConfig{}>(
+      points, noop_shader,
+      {.projection = Plot::RasterProjection::planar(basis)});
 
   HS_EXPECT_MIN_SIZE_OR_RETURN(pipe.plotted, 11);
   HS_EXPECT_LE(max_consecutive_gap(pipe.plotted, /*wrap=*/false),

@@ -5,7 +5,6 @@
 /** @file
  * @brief Plot and scan effect render property tests.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_plot_parity.h"

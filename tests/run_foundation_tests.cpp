@@ -5,7 +5,6 @@
 /** @file
  * @brief Foundation math, memory, animation and platform test modules.
  */
-#include "core/animation/orientation.h"
 #include "core/engine/engine.h"
 
 #include "tests/test_3dmath.h"

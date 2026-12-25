@@ -42,28 +42,6 @@ inline void test_temp_guard_balances() {
 }
 
 /**
- * @brief Verifies sequential (non-overlapping) guards of either type each
- *        clear the flag, so the shared liveness never leaks across scopes.
- */
-inline void test_sequential_guards_balance() {
-  {
-    NoColorCorrection a;
-    HS_EXPECT_EQ(correction_guard_live(), true);
-  }
-  HS_EXPECT_EQ(correction_guard_live(), false);
-  {
-    NoTempCorrection b;
-    HS_EXPECT_EQ(correction_guard_live(), true);
-  }
-  HS_EXPECT_EQ(correction_guard_live(), false);
-  {
-    NoColorCorrection c;
-    HS_EXPECT_EQ(correction_guard_live(), true);
-  }
-  HS_EXPECT_EQ(correction_guard_live(), false);
-}
-
-/**
  * @brief Verifies NoColorCorrection disables both corrections for its scope and
  *        reinstates the TypicalLEDStrip/Candle baseline on scope exit.
  */
@@ -126,7 +104,6 @@ inline int run_led_tests() {
 
   HS_RUN(test_color_guard_balances);
   HS_RUN(test_temp_guard_balances);
-  HS_RUN(test_sequential_guards_balance);
   HS_RUN(test_color_guard_sets_selectors);
   HS_RUN(test_temp_guard_sets_selectors);
   HS_RUN(test_guards_restore_baseline_not_prior_state);

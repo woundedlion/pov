@@ -466,16 +466,9 @@ inline void test_particle_system_direct_trail_materialization_output_parity() {
         render_particle_materialization(particle, false);
     std::vector<Pixel> reference =
         render_particle_materialization(particle, true);
-    int lit = 0;
-    int diff = 0;
-    for (size_t i = 0; i < direct.size(); ++i) {
-      if (!is_black(reference[i]))
-        ++lit;
-      if (direct[i] != reference[i])
-        ++diff;
-    }
-    HS_EXPECT_GT(lit, 0);
-    HS_EXPECT_EQ(diff, 0);
+    const FrameErrorStats stats = compare_buffers(reference, direct);
+    HS_EXPECT_GT(stats.lit_reference_pixels, size_t{0});
+    HS_EXPECT_EQ(stats.different_pixels, size_t{0});
   }
 }
 
