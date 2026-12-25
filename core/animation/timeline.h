@@ -526,6 +526,13 @@ public:
       ++write_idx;
     };
 
+    // A completed event stays only while retire() holds it for collapse.
+    const auto complete = [&](TimelineEvent &event, IAnimation *anim,
+                              bool stepped, int index) HS_HOT_INLINE {
+      if (retire(event, anim, stepped))
+        keep(event, index);
+    };
+
     for (int i = 0; i < active_cnt; ++i) {
       auto &e = global_timeline_events[i];
 
@@ -552,8 +559,8 @@ public:
           // cancel() (or finish()); complete the event now.
           if (anim->done() && !anim->repeats()) {
             anim->post_callback();
-            if (!retire(e, anim, false))
-              continue;
+            complete(e, anim, false, i);
+            continue;
           }
         }
         keep(e, i);
@@ -593,8 +600,10 @@ public:
         }
       }
 
-      if (retain || retire(e, anim, stepped))
+      if (retain)
         keep(e, i);
+      else
+        complete(e, anim, stepped, i);
     }
 
     // Move events added during callbacks into the gap left by completed ones;
