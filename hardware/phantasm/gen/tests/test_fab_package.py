@@ -327,6 +327,18 @@ class FabricationWiringTests(unittest.TestCase):
 
 
 class PackagePromotionTests(unittest.TestCase):
+    def test_only_the_command_line_run_reports_the_package_paths(self):
+        with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as stack:
+            out = Path(directory)
+            patch_fab_run(stack, out, fixture_export)
+            stdout = stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            fab.fabricate(refill_zones=False)
+            self.assertTrue((out / "jlc" / fab.ARCHIVE).is_file())
+            self.assertNotIn(str(out / "jlc"), stdout.getvalue())
+            fab.main()
+            self.assertIn(str(out / "jlc" / fab.ARCHIVE), stdout.getvalue())
+            self.assertIn(str(out / "jlc" / fab.SUMS_FILE), stdout.getvalue())
+
     def test_success_promotes_bom_cpl_archive_and_manifest(self):
         with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as stack:
             out = Path(directory)

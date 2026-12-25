@@ -321,7 +321,10 @@ def build(project, revision, destination=None):
     except BaseException:
         print(f"Reports kept in {stage}", file=sys.stderr)
         raise
-    print(f"Release: {destination}\nRelease SHA256: {verify(destination)}")
+    print(f"Release: {destination}\n"
+          f"  fab package: {destination / 'output' / 'jlc' / fab.ARCHIVE}\n"
+          f"  digest manifest: {destination / 'output' / 'jlc' / fab.SUMS_FILE}\n"
+          f"Release SHA256: {verify(destination)}")
 
 
 def record_order(package, expected_hash, details, output):

@@ -1129,6 +1129,8 @@ class CommandLineTests(unittest.TestCase):
     def test_fabrication_uses_the_requested_revision(self):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(fab, "OUT", directory), \
+                mock.patch.object(fab, "sha256_file", return_value="digest"), \
+                contextlib.redirect_stdout(io.StringIO()), \
                 mock.patch.object(fab, "fabricate") as fabricate:
             context = fab.default_context()
             fab.main("1.2")

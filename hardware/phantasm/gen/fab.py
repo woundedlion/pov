@@ -1158,6 +1158,13 @@ def main(revision=ROUTED_REVISION):
     os.makedirs(context.out, exist_ok=True)
     with output_lock(context.out):
         fabricate(revision, context=context)
+        zpath = os.path.join(context.jlc, ARCHIVE)
+        print(f"  fab package: {zpath}")
+        print(f"  package sha256: {sha256_file(zpath)}")
+        print(f"  digest manifest: {os.path.join(context.jlc, SUMS_FILE)}")
+        print(f"  copy this manifest to {SHIPPED_SUMS} only if this exact package "
+              "is submitted for an order; a fresh export does not establish "
+              "previously ordered bytes")
 
 
 
@@ -1401,21 +1408,12 @@ def fabricate(revision=ROUTED_REVISION, *, validate_only=False, refill_zones=Tru
         groups = _write_assembly_files(staged, comps, assembled, assembly_metadata)
 
         _promote_fabrication_package(staged, board, context=context)
-    zpath = os.path.join(context.jlc, ARCHIVE)
-    manifest_path = os.path.join(context.jlc, SUMS_FILE)
     print(f"  creation stamps: {len(stamped)} artifact(s) normalized to {FAB_TIMESTAMP}")
     print(f"  export content: every plotted layer draws; {holes['plated']} "
           f"plated and {holes['unplated']} unplated holes match the board")
 
     print(f"\nDone. {len(assembled)} assembled SMD parts; "
           f"{len(groups)} BOM lines.")
-    print(f"  fab package: {zpath}")
-    print(f"  package sha256: {sha256_file(zpath)}")
-    print(f"  digest manifest: {manifest_path}")
-    if refill_zones:
-        print(f"  copy this manifest to {SHIPPED_SUMS} only if this exact package "
-              "is submitted for an order; a fresh export does not establish "
-              "previously ordered bytes")
 
 
 

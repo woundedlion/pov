@@ -277,7 +277,7 @@ class ReleaseTests(unittest.TestCase):
         stack.enter_context(mock.patch.object(release.subprocess, "check_output", return_value="10.0.4"))
         stack.enter_context(mock.patch.object(fab, "kicad_cli", return_value="fixture-cli"))
         stack.enter_context(mock.patch.object(fab, "fabricate", side_effect=fabricate))
-        stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+        self.stdout = stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
         return events
 
     def test_release_binds_input_evaluated_copper_and_artifacts(self):
@@ -297,6 +297,15 @@ class ReleaseTests(unittest.TestCase):
         (self.destination / "output" / "jlc" / "phantasm-BOM.csv").write_text("tampered")
         with self.assertRaisesRegex(ValueError, "contents do not match"):
             release.verify(self.destination)
+
+    def test_release_reports_the_published_package_paths(self):
+        with contextlib.ExitStack() as stack:
+            self.pipeline(stack)
+            release.build(self.project, "1.2", self.destination)
+        for name in (fab.ARCHIVE, fab.SUMS_FILE):
+            path = self.destination / "output" / "jlc" / name
+            self.assertIn(str(path), self.stdout.getvalue())
+            self.assertTrue(path.is_file())
 
     def test_manifest_records_evaluated_preflight_checks(self):
         for revision, checks in (("1.1", ["fixture-check"]),
