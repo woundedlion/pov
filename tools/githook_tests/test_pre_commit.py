@@ -187,6 +187,22 @@ class PreCommitHook(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertRegex(done.stdout, r"Profile archive structure checks all [1-9]\d* Phantasm effects")
 
+    def test_only_profile_archive_inputs_trigger_the_archive_check(self):
+        self.profile_fixture()
+        (self.repo / ".githooks").mkdir(exist_ok=True)
+        for name, line, checked in (
+                (".githooks/pre-commit", b"#!/bin/sh\n", False),
+                ("targets/Phantasm/phantasm_playlist.h", b"// note\n", False),
+                ("targets/Phantasm/phantasm_playlist.def", b"// note\n", True)):
+            with self.subTest(name=name):
+                with (self.repo / name).open("ab") as stream:
+                    stream.write(line)
+                self.git("add", name)
+                self.commit_all(name)
+                done = self.run_range()
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual("Profile archive structure" in done.stdout, checked)
+
     def test_whitespace_errors_fail_before_the_staged_gates(self):
         (self.repo / "README.md").write_bytes(b"trailing  \n")
         self.git("add", "README.md")
