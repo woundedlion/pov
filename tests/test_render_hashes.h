@@ -29,21 +29,24 @@ constexpr int HASH_FRAMES = 64;
 
 /**
  * @brief Renders one roster effect at one preset with daydream's load
- *        settings and prints its hash when HS_PRINT_RENDER_HASHES is set.
+ *        settings and prints its hash.
  * @tparam W Canvas width in pixels.
  * @tparam H Canvas height in pixels.
  * @param entry Factory entry to build.
  * @param preset Preset selected before the first frame; ignored when the
  *        effect authors no presets.
+ * @param timed Whether columns render at their emission times; the printed
+ *        effect name then ends in "/timed".
  * @details Seeds the effect stream from the entry's identity, keeps default
- *          parameters, renders on one frame timestamp (temporal sampling off)
- *          under a pinned frame clock, and requires a lit frame.
+ *          parameters, renders under a pinned frame clock, and requires a lit
+ *          frame.
  */
 template <int W, int H>
-inline void check_preset_render(const FactoryEntry &entry, size_t preset) {
+inline void check_preset_render(const FactoryEntry &entry, size_t preset,
+                                bool timed) {
   HS_CONTEXT(entry.identity.display_name.data());
   reset_globals();
-  Spacetime::set_flat_surface(true);
+  Spacetime::set_flat_surface(!timed);
   hs::seed_effect_stream(entry.identity);
   pin_frame_clock(0);
   std::unique_ptr<Effect> effect = entry.creator();
@@ -64,16 +67,20 @@ inline void check_preset_render(const FactoryEntry &entry, size_t preset) {
   }
   HS_EXPECT_TRUE(lit);
 
+  char label[64];
+  std::snprintf(label, sizeof(label), "%s%s",
+                entry.identity.display_name.data(), timed ? "/timed" : "");
   char scenario[24];
   std::snprintf(scenario, sizeof(scenario), "p%zu", preset);
-  print_render_hash(entry.identity.display_name.data(), scenario, hash);
+  print_render_hash(label, scenario, hash);
   effect.reset();
   hs::clear_mock_time();
 }
 
 /**
- * @brief Hashes every factory entry at every preset when
- *        HS_PRINT_RENDER_HASHES is set; otherwise checks only the roster size.
+ * @brief Hashes every factory entry at every preset, on one frame timestamp and
+ *        at column times, when HS_PRINT_RENDER_HASHES is set; otherwise checks
+ *        only the roster size.
  */
 inline void test_roster_render_hashes() {
   const std::vector<FactoryEntry> &table =
@@ -84,7 +91,8 @@ inline void test_roster_render_hashes() {
   for (const FactoryEntry &entry : table) {
     const size_t presets = entry.preset_count > 0 ? entry.preset_count : 1;
     for (size_t preset = 0; preset < presets; ++preset)
-      check_preset_render<HASH_W, HASH_H>(entry, preset);
+      for (const bool timed : {false, true})
+        check_preset_render<HASH_W, HASH_H>(entry, preset, timed);
   }
 }
 

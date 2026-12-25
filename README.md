@@ -2213,7 +2213,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── local_ci.sh             Input-scoped local CI jobs by default, full suites by name. Pre-push runs the defaults in a clean worktree at each pushed ref's tip
 │   ├── remote_build.ps1         Windows client for committed builds on BABUINO
 │   ├── stage_remote_engine.mjs  Install and smoke-test a verified remote engine with rollback
-│   ├── render_diff.sh          Compares render hashes between a base commit and the working tree; the pixel no-op proof for refactors and the per-effect report CI publishes
+│   ├── render_diff.sh          Compares render hashes between a base commit and the working tree and names the changed renders; the no-op check for refactors and the per-effect report CI publishes
 │   ├── owned_worktree.sh      Reuses detached tooling checkouts after verifying ownership
 │   ├── teensy_gate.py          Size + memory-layout gate parser/classifier (toolchain-free)
 │   ├── teensy_budget_schema.py Read and validate firmware memory-budget declarations

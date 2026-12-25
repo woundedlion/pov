@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Compare render hashes between a base commit and the working tree: proves a
-# refactor or performance change left every rendered pixel unchanged, or names
-# the effects and presets it changed.
+# Compare render hashes between a base commit and the working tree, and name the
+# renders that changed.
 #
 # usage: render_diff.sh [--report] <base> [build-dir] [cmake configure args...]
 #   --report     hash only the render_hashes module (every roster effect at
@@ -9,7 +8,7 @@
 #                and exit 0 after reporting render changes or unavailable
 #                results. An invalid base or tooling error can exit nonzero.
 #                Without --report, compare the run_tests modules that print
-#                hashes.
+#                hashes, and render_hashes when the base has it.
 #   <base>       commit to compare against, built in a dedicated worktree
 #                (../temp/<repo>-render-diff, or HS_RENDER_DIFF_DIR)
 #   [build-dir]  the working tree's test build (default build/tests),
@@ -140,6 +139,18 @@ run_hashes() {
   done
 }
 
+# Builds the roster renders of the tree at $1 in $2 and appends their hash lines
+# to $3. The locals are the target and module build_tree and run_hashes read.
+hash_roster() {
+  local target=test_render_hashes modules=(render_hashes)
+  build_tree "$1" "$2" || return 3
+  if ! "$2/tests/$target" --list > "$scratch/roster-modules"; then
+    echo "render_diff: listing $target modules failed" >&2
+    return 3
+  fi
+  run_hashes "$2" "$scratch/roster-modules" >> "$3"
+}
+
 tools_dir="$(dirname "$(realpath "${BASH_SOURCE[0]//\\//}")")"
 scratch="$(mktemp -d)"
 lock="$dir.lock"
@@ -261,6 +272,11 @@ if ! "$dir/build/tests/tests/run_tests" --list > "$scratch/modules"; then
   exit 3
 fi
 run_hashes "$dir/build/tests" "$scratch/modules" > "$scratch/base"
+roster=0
+if git cat-file -e "$sha:tests/test_render_hashes.h" 2>/dev/null; then
+  roster=1
+  hash_roster "$dir" "$dir/build/tests" "$scratch/base" || exit 3
+fi
 release_base || exit 3
 if [ ! -s "$scratch/base" ]; then
   echo "render_diff: $base prints no render hashes; pick a newer base." >&2
@@ -269,6 +285,13 @@ fi
 echo "render_diff: building the working tree in $tip_build"
 build_tree "$root" "$tip_build" || exit 3
 run_hashes "$tip_build" "$scratch/modules" > "$scratch/tip"
+if [ "$roster" = 1 ]; then
+  hash_roster "$root" "$tip_build" "$scratch/tip" || exit 3
+  if ! grep -q '^render-hash [^ ]*/timed ' "$scratch/base"; then
+    echo "render_diff: $base hashes no column-time renders; comparing without them."
+    sed -i '/^render-hash [^ ]*\/timed /d' "$scratch/tip"
+  fi
+fi
 if diff -u --label "$base" --label "working tree" "$scratch/base" "$scratch/tip"; then
   echo "render_diff: $(wc -l < "$scratch/tip") render(s) unchanged."
 else

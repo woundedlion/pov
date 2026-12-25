@@ -46,7 +46,7 @@ if [ "${FAIL_STAGE:-}" = "$stage" ]; then
   exit 1
 fi
 if [ "$stage" = configure ]; then
-  cksum < tests/test_render_hashes.h > "$2/source-id"
+  cat tests/test_render_hashes.h 2>/dev/null | cksum > "$2/source-id"
 else
   test -f "$2/source-id"
   mkdir -p "$2/tests"
@@ -58,6 +58,14 @@ if [ "$1" = --list ]; then
 else
   if [ "$1" = effects ]; then exit 0; fi
   echo "render-hash fixture p0=$(cut -d' ' -f1 "$(dirname "$0")/../source-id")"
+  if [ "$1" = render_hashes ] && [ -n "${ROSTER_CHANGE:-}${TIMED:-}" ]; then
+    change=
+    if [ "${ROSTER_CHANGE:-}" = 1 ] && [[ "$0" != */base/* ]]; then change=1; fi
+    echo "render-hash roster p0=1$change"
+    if [ "${TIMED:-}" = 1 ] || { [ "${TIMED:-}" = tip ] && [[ "$0" != */base/* ]]; }; then
+      echo "render-hash roster/timed p0=2$change"
+    fi
+  fi
   if [ "${REMOVED_PRESETS:-}" = 1 ] && [[ "$0" == */base/* ]]; then
     printf 'render-hash fixture p1=1\nrender-hash fixture p2=2\n'
   fi
@@ -196,6 +204,29 @@ fi
         self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
         self.assertIn("1 of 1 renders differ", report.stdout)
         self.assertIn("  fixture p0", report.stdout)
+
+    def test_a_change_only_render_hashes_sees_fails_the_default_run(self):
+        self.env["ROSTER_CHANGE"] = "1"
+        for timed, changed in (("", "roster p0"), ("1", "roster/timed p0")):
+            with self.subTest(timed=timed):
+                self.env["TIMED"] = timed
+                result = self.compare()
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f"+render-hash {changed}=", result.stdout)
+
+    def test_column_time_renders_the_base_lacks_are_not_compared(self):
+        self.env["TIMED"] = "tip"
+        result = self.compare()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("comparing without them", result.stdout)
+
+    def test_a_base_without_render_hashes_compares_the_run_tests_modules(self):
+        git_run(self.root, "rm", "--quiet", "tests/test_render_hashes.h", env=self.env)
+        git_run(self.root, "commit", "--quiet", "-m", "no roster", env=self.env)
+        self.env["ROSTER_CHANGE"] = "1"
+        result = self.compare()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("unchanged", result.stdout)
 
     def test_removed_presets_count_toward_the_total(self):
         self.env["REMOVED_PRESETS"] = "1"
