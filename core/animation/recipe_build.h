@@ -671,13 +671,13 @@ protected:
                         Animation::OpLeg::FaceCorrespondence::DUAL_CLOSING);
     build_landing = nullptr;
 
-    // Compact: keep the seed P for leg 3, drop leg 2.
+    // Compact: drop leg 2, keeping the seed P only while its dual is unbuilt.
     if (build_next_seed.face_counts.empty()) {
       Persist<PolyMesh> ps(build_seed, scratch_arena_b, persistent_arena);
       compact_build_arena();
     } else {
       Persist<PolyMesh> pn(build_next_seed, scratch_arena_b, persistent_arena);
-      Persist<PolyMesh> ps(build_seed, scratch_arena_b, persistent_arena);
+      build_seed = PolyMesh();
       compact_build_arena();
     }
 

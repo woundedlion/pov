@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include <optional>
+
 #include "effects/IslamicStars.h"
 #include "tests/effects/fixture.h"
 #include "tests/effects/mesh_seam_oracle.h"
@@ -30,6 +32,14 @@ struct IslamicBuildProbe {
   /** @return Opening, endpoint and bookend preparation counts. */
   static std::array<int, 3> preparations(const IS &e) {
     return {e.prepared_openings, e.prepared_duals, e.prepared_bookends};
+  }
+  /** @return Faces of the retained departed seed during a dual bridge's
+   *          closing leg, or none in any other leg. */
+  static std::optional<size_t> closing_seed_faces(const IS &e) {
+    if (!e.build_active ||
+        e.build_continuation != IS::BuildContinuation::DUAL_DONE)
+      return std::nullopt;
+    return e.build_seed.face_counts.size();
   }
   /** @brief Selects the reference ripple capture loop and clears its counters. */
   static void reference_ripples(bool enabled) {
@@ -941,16 +951,17 @@ inline void islamic_frames_match_reference(size_t preset, int frames,
   hs::clear_mock_time();
 }
 
-/** @brief Early dual-bridge preparation preserves every build frame and fits its arena. */
+/** @brief Early dual-bridge preparation preserves every build frame, fits its
+ *         arena and drops the departed seed before the closing leg. */
 inline void test_islamicstars_prepared_build() {
   using P = IslamicBuildProbe;
-  bool saw_build = false, completed = false;
+  bool saw_build = false, completed = false, saw_closing = false;
   const size_t preset = P::first_dual_bridge_preset();
   const int frames = P::build_window(preset, ISLAMIC_REFERENCE_TRANS_SPEED);
   islamic_frames_match_reference(
       preset, frames,
       [&](auto &effect, int mode) {
-        saw_build = completed = false;
+        saw_build = completed = saw_closing = false;
         P::preparation(effect, mode != 0);
       },
       [&](auto &effect, int mode, int frame) {
@@ -958,7 +969,12 @@ inline void test_islamicstars_prepared_build() {
         completed = completed || (saw_build && !P::build_active(effect));
         HS_EXPECT_LE(persistent_arena.get_offset(),
                      P::persistent_budget(effect));
+        if (const auto faces = P::closing_seed_faces(effect)) {
+          saw_closing = true;
+          HS_EXPECT_EQ(*faces == 0, mode == 1);
+        }
         if (frame == frames - 1) {
+          HS_EXPECT_TRUE(saw_closing);
           if (mode == 0) {
             HS_EXPECT_TRUE(saw_build);
             HS_EXPECT_TRUE(completed);
