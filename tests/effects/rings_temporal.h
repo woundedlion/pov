@@ -128,7 +128,7 @@ struct RingTemporalOracle {
         return f.color;
       };
       Plot::GeodesicEdgeSampler arcs[2];
-      if (Plot::EdgeWorldsheet::steady_lattice<DEFAULT_W, DEFAULT_H>(
+      if (Plot::EdgeWorldsheet::steady_lattice_resident<DEFAULT_W, DEFAULT_H>(
               first, last, 1, arcs) == 1 &&
           Plot::EdgeWorldsheet::pieces_of<DEFAULT_W, DEFAULT_H>(arcs[0]) <=
               0.5f &&

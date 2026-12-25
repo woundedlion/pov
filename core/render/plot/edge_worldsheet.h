@@ -170,26 +170,6 @@ struct EdgeWorldsheet {
 
   /** @brief The lattice an edge keeps over the whole frame.
    * @tparam W,H Display dimensions.
-   * @param starts Unit endpoints at the frame's start.
-   * @param ends Unit endpoints at the frame's end.
-   * @param most Largest count of interest.
-   * @param end_to_start Rigid rotation from frame end to start, when known.
-   * @param frame_constant Allows differing endpoint counts, using their maximum.
-   * @param arcs Index 1 receives the frame-end arc. Index 0 receives the
-   *        frame-start arc only if the end count is at most @p most.
-   * @return The admitted count at most @p most, or zero. */
-  template <int W, int H>
-  HS_HOT_FLASH_MEMBER static int
-  steady_lattice(const math::Vector (&starts)[2], const math::Vector (&ends)[2],
-                 int most, GeodesicEdgeSampler (&arcs)[2],
-                 const math::RotationMatrix *end_to_start = nullptr,
-                 bool frame_constant = false) {
-    return steady_lattice_count<W, H>(starts, ends, most, arcs, end_to_start,
-                                      frame_constant);
-  }
-
-  /** @brief Finds a steady lattice through the ITCM entry.
-   * @tparam W,H Display dimensions.
    * @param starts,ends Unit endpoints at the frame's start and end.
    * @param most Largest count of interest.
    * @param arcs Index 1 receives the frame-end arc. Index 0 receives the

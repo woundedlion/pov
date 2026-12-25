@@ -659,8 +659,8 @@ inline void test_steady_edge_plots_lattice_points() {
           return Color4(Pixel(65535, 65535, 65535), 0.5f);
         });
     Plot::GeodesicEdgeSampler arcs[2];
-    const int lattice =
-        Plot::EdgeWorldsheet::steady_lattice<W, H>(starts, ends, 4, arcs);
+    const int lattice = Plot::EdgeWorldsheet::steady_lattice_resident<W, H>(
+        starts, ends, 4, arcs);
     HS_EXPECT_EQ(plotted, lattice != 0);
     HS_EXPECT_EQ(fractions.size(), static_cast<size_t>(lattice));
     for (size_t k = 0; k < fractions.size(); ++k)

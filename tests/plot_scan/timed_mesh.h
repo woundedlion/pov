@@ -1083,11 +1083,11 @@ inline void test_column_steady_lattice() {
                                     math::rotate(b, motion)};
     const math::Vector ends[2] = {a, b};
     Plot::GeodesicEdgeSampler arcs[2];
-    const int got =
-        Frame::steady_lattice<W, H>(starts, ends, 4, arcs, nullptr, true);
+    const int got = Frame::steady_lattice_resident<W, H>(starts, ends, 4, arcs,
+                                                         nullptr, true);
     const math::RotationMatrix end_to_start(motion);
     Plot::GeodesicEdgeSampler carried[2];
-    const int transported = Frame::steady_lattice<W, H>(
+    const int transported = Frame::steady_lattice_resident<W, H>(
         starts, ends, 4, carried, &end_to_start, true);
     if (transported > 0) {
       ++transported_trials;
@@ -1172,7 +1172,8 @@ inline void test_plot_steady_edge_matches_point_route() {
               route, sink, canvas, starts, ends, 16, shade, &transform)));
         } else {
           Plot::GeodesicEdgeSampler arcs[2];
-          const int count = Frame::steady_lattice<W, H>(starts, ends, 16, arcs);
+          const int count =
+              Frame::steady_lattice_resident<W, H>(starts, ends, 16, arcs);
           HS_EXPECT_GT(count, 1);
           for (int k = 0; k < count; ++k) {
             const auto end =

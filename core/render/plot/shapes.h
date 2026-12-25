@@ -603,10 +603,11 @@ draw_ring_columns(PipelineT &pipeline, Canvas &canvas,
       starts[1] =
           next == 0 ? first_start : world_position(motion.start(next), 0.0f);
       ends[1] = next == 0 ? first_end : world_position(motion.end(next), 1.0f);
-      GeodesicEdgeSampler arcs[2];
-      if (EdgeWorldsheet::steady_lattice<W, H>(starts, ends, 1, arcs) == 1 &&
-          EdgeWorldsheet::pieces_of<W, H>(arcs[0]) <= 0.5f &&
-          EdgeWorldsheet::pieces_of<W, H>(arcs[1]) <= 0.5f) {
+      const auto fits_point = [](const math::Vector(&edge)[2]) HS_HOT_INLINE {
+        return EdgeWorldsheet::pieces_of<W, H>(
+                   EdgeWorldsheet::arc(edge[0], edge[1])) <= 0.5f;
+      };
+      if (fits_point(ends) && fits_point(starts)) {
         const auto path = motion.worldline(i);
         const auto middle = world_position(path.middle, 0.5f);
         route.plot(
