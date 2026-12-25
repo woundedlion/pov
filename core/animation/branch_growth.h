@@ -3176,7 +3176,9 @@ private:
     BranchRunHeader &rh = mutable_run_header(*blk, tip.run_index);
     uint32_t unit = rh.time_unit_q8();
     const uint32_t start_q8 = blk->base_time + rh.start_offset;
-    const uint32_t cum = tip.path_time_q8 - start_q8;
+    // The decoded run start can round past the tip's time.
+    const uint32_t cum =
+        tip.path_time_q8 > start_q8 ? tip.path_time_q8 - start_q8 : 0u;
     const size_t base_off = run_payload_offset(*blk, tip.run_index);
     const RunNodes nodes = run_nodes(*blk, base_off);
     const size_t node_off = static_cast<size_t>(nodes.base - blk_ptr);

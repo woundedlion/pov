@@ -484,6 +484,70 @@ inline void test_steered_births_track_tip_time() {
   }
 }
 
+/** @brief A steered node born before its run's decoded start lands on that
+ *         start. */
+inline void test_steered_continuation_birth_after_slowdown() {
+  constexpr uint8_t RUN_NODES = 14;
+  int early = 0;
+  for (const int speed_tenths : {16, 20, 26, 34, 44, 60}) {
+    HS_CONTEXT("launch speed tenths", speed_tenths);
+    OwnedSim<TestSim> owned;
+    auto &sim = *owned.sim;
+    sim.set_scan_limits(RUN_NODES, BRANCH_DEFAULT_SCAN_JOIN_LIMIT);
+    BranchingParams p{};
+    p.growth_mode = BranchGrowthMode::BURST;
+    p.root_layout = BranchRootLayout::SINGLE;
+    p.stroke = BranchStroke::SCAN;
+    p.seeds = 1;
+    p.max_depth = 1;
+    p.subdivisions = 0;
+    p.fork_depth = 0;
+    p.interval_jitter = 0.0f;
+    // The last run holds one node, reached by a hop of about one tick.
+    p.span_arc = (RUN_NODES - 1) * Animation::BRANCH_MAX_ARC_STEP + 1.5e-5f;
+    p.growth_speed = 0.1f * speed_tenths;
+    p.fade_seconds = 50.0f;
+    p.noise_type = BranchNoiseType::NONE;
+    sim.regrow(p);
+    p.growth_speed = 0.05f;
+    sim.set_params(p);
+
+    const BranchTip *root = nullptr;
+    for (const BranchTip &tip : sim.tip_pool())
+      if (tip.active() && tip.growing())
+        root = &tip;
+    HS_EXPECT_TRUE(root != nullptr);
+    if (!root)
+      continue;
+    // Stepping to each hop's time leaves the chain end pending.
+    uint32_t now = 0u;
+    for (int hop = 0; hop < RUN_NODES && root->run_index == 0u; ++hop) {
+      const uint32_t due = root->path_time_q8;
+      sim.advance(static_cast<float>(due - now) / Animation::BRANCH_TIME_SCALE);
+      now = due;
+    }
+    HS_EXPECT_EQ(root->run_index, 1u);
+    const auto *block = sim.block_by_slot(
+        root->block_slot, sim.handle(root->block_slot).generation);
+    HS_EXPECT_TRUE(block != nullptr);
+    if (root->run_index != 1u || !block)
+      continue;
+    const auto &run = sim.run_header(*block, 1u);
+    HS_EXPECT_EQ(run.node_count, 1u);
+    const int32_t half_unit = static_cast<int32_t>(run.time_unit_q8() / 2u);
+    const int32_t lead = static_cast<int32_t>(sim.run_start_q8(*block, run) -
+                                              root->path_time_q8);
+    early += lead > half_unit;
+    std::array<uint32_t, Animation::BRANCH_PLOT_RUN_NODES> births{};
+    sim.decode_run_births(*block, 1u, births.data());
+    const int32_t error = static_cast<int32_t>(births[0] - root->path_time_q8);
+    const uint32_t start_unit = sim.run_header(*block, 0u).time_unit_q8();
+    HS_EXPECT_LE(std::abs(error),
+                 std::max(half_unit, static_cast<int32_t>(start_unit / 2u)));
+  }
+  HS_EXPECT_GT(early, 0);
+}
+
 /** @brief Slowing an active chain widens its packed hops without clipping time. */
 inline void test_steered_speed_edit() {
   OwnedSim<TestSim> owned;
@@ -2557,6 +2621,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_event_total_order);
   HS_RUN(test_fast_hops_accumulate_at_unit_precision);
   HS_RUN(test_steered_births_track_tip_time);
+  HS_RUN(test_steered_continuation_birth_after_slowdown);
   HS_RUN(test_steered_speed_edit);
   HS_RUN(test_steered_continuation_stops_at_time_limit);
   HS_RUN(test_noise_field_contracts);
