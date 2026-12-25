@@ -33,9 +33,9 @@
  * @def HS_O3_BEGIN
  * @brief Opens a region whose function definitions compile at -O3 on the -Os
  *        device image; no-op for every other build.
- * @details The optimize pragma resets flags to defaults, so fast-math is
- *          restated. no-unswitch-loops stops GCC duplicating per-pixel loop
- *          bodies into ITCM.
+ * @details Fast-math is restated so the region does not depend on whether the
+ *          compiler carries command-line flags into it. no-unswitch-loops stops
+ *          GCC duplicating per-pixel loop bodies into ITCM.
  */
 /** @def HS_O3_END
  *  @brief Closes an `HS_O3_BEGIN` region. */
@@ -71,7 +71,7 @@
 /** @def HS_HOT_FLASH_MEMBER
  *  @brief `HS_FLASH_MEMBER` via .text.hot.*, without marking the code cold. */
 /** @def HS_SIZE_FLASH_MEMBER
- * @brief Size-optimized non-inlined setup code in cached flash. */
+ * @brief Size-optimized non-inlined cold code in cached flash. */
 /** @def HS_LATE_FLASH_MEMBER
  *  @brief Non-inlined flash code with its callees inlined, placed with the
  *         warm column-rate code by tools/hot_layout.py. */

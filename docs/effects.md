@@ -1035,7 +1035,7 @@ oscillates, and Scale X/Y move logarithmically between reciprocal extrema. A
 later nonperiodic warp can still expose the translation reset. **Path Length**
 (`path-length`, on by default) selects whether the step contributes to the
 displacement a colorizer or modulation reads; off reports none. Composed effects
-fix it per affine stage.
+fix it per affine stage, except River Stones, whose presets set it.
 
 Planar sources carry only motion that changes their shape; an Affine Warp
 placed immediately before a source supplies its translation and rotation.

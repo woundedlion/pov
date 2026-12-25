@@ -330,10 +330,10 @@ inline void test_resolution_dispatch() {
 }
 
 /**
- * @brief Checks registry-owned preset counts and stable preset identities
- *        across every roster effect.
+ * @brief Checks one effect's registry-owned preset count and stable preset
+ *        identities.
  * @tparam E Registered effect type.
- * @param with_preset_ids Incremented for each effect exposing `PRESET_IDS`.
+ * @param with_preset_ids Incremented when the effect exposes `PRESET_IDS`.
  */
 template <typename E>
 inline void check_entry_preset_ids(size_t &with_preset_ids) {

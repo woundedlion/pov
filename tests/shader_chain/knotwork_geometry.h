@@ -3202,7 +3202,8 @@ inline void test_shader_chain_knotwork_unlit_caster_shadow() {
   }
 }
 
-/** @brief Authored ribbons retain opacity when moved to mixed-face solids. */
+/** @brief Preset opacity is continuous across shared face edges, on the
+ *         authored solid and on mixed-face solids. */
 inline void test_shader_chain_knotwork_preset_seams() {
   using namespace Pattern;
   using namespace Pattern::knotwork_detail;

@@ -434,7 +434,7 @@ inline void test_world_orient_slice_cull_edge_bounds_all_slices() {
         return false;
       });
   HS_EXPECT_FALSE(hit);
-  // One history pose per candidate slice, in any order.
+  // One end pose per candidate slice, in any order.
   const auto near = [](const math::Vector &a, const math::Vector &b) {
     return (a - b).magnitude() <= 1e-4f;
   };

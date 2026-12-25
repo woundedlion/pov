@@ -54,9 +54,11 @@
  * `step_choreography()` every frame or, without polar departures,
  * `advance_preset()` on its own schedule.
  * For frozen or polar departures, `Derived` clears `transition.pending` after
- * each draw. While `transition.holding()` and `!transition.pending`, it calls
- * `step_frozen(canvas)` in place of `timeline.step(canvas)`. Any caller of
- * `step_frozen()` must provide `capture_frozen_lerp()`.
+ * each draw. While
+ * `(transition.holding() || transition.holding_arrival()) &&
+ * !transition.pending`, it calls `step_frozen(canvas)` in place of
+ * `timeline.step(canvas)`. Any caller of `step_frozen()` must provide
+ * `capture_frozen_lerp()`.
  *
  * `Control::HookBinding` registers hooks with signature and declaration
  * ownership checks at construction.

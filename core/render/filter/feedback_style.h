@@ -83,8 +83,10 @@ inline math::Vector melt_warp(const math::Vector &v, const Style &s);
  * @param fade Scalar fade raised to elapsed source-read frames, in [0, 1].
  * @param s Style supplying the precomputed hue rotation.
  * @return Faded and hue-rotated pixel.
- * @details The feedback filter matches this function by address and calls
- * hue_fade_apply / hue_fade_apply2 directly.
+ * @details `Style::hue_k` holds one frame's rotation, applied whole whatever
+ * time @p fade spans; a custom transform under column time must scale the
+ * rotation itself. The feedback filter matches this function by address and
+ * calls hue_fade_apply / hue_fade_apply2 directly.
  */
 inline Pixel hue_fade(const Pixel &p, float fade, const Style &s);
 

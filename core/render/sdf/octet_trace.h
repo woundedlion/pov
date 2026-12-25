@@ -336,7 +336,7 @@ struct OctetWalk4 {
  * @param threshold Support threshold in fixed-point units.
  * @param support2 Squared filtered support.
  * @param offset Distance from the near bound.
- * @tparam CLASSES Retained crossing class count.
+ * @tparam CLASSES Number of owned line classes.
  */
 template <size_t CLASSES>
 __attribute__((always_inline)) inline void
@@ -400,7 +400,7 @@ retain_octet_crossing(const OctetWalk4 &state, float sign,
  * @param sign Sign s in the strut direction e_i + s e_j.
  * @param pairs Owned line classes.
  * @return Whether the candidate budget was sufficient.
- * @tparam CLASSES Retained crossing class count.
+ * @tparam CLASSES Number of owned line classes.
  */
 template <size_t CLASSES>
 __attribute__((always_inline)) inline bool

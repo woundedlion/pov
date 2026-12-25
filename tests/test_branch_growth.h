@@ -1267,7 +1267,7 @@ inline void test_lifecycle_retirement_and_rebase() {
   HS_EXPECT_GT(first->base_time, 0u);
   HS_EXPECT_GT(burst.sim->stats().live_blocks, 0u);
 
-  // Relay mode maintains continuous active tips without dropping to zero forever.
+  // Relay mode still has live runs after 64 frames.
   OwnedSim<TestSim> relay(sizeof(TestSim) + 262144u, 16.0f);
   BranchingParams rp = branch_configs::RELAY_PARAMS;
   rp.growth_mode = BranchGrowthMode::RELAY;
@@ -1804,7 +1804,6 @@ inline void test_scan_simplification_and_idle_frame() {
   snap_first_block(snap_before);
   if (snap_before.empty())
     return;
-  // Advance once cleanly when no new hops or ends happen in mid-dwell.
   o.sim->advance(0.05f);
   snap_first_block(snap_after);
   if (snap_after.empty())

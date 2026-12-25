@@ -53,7 +53,8 @@ legacy declarations before validation:
 
 The optional boolean `source_morph` is honoured on `sample.tessellation.v3`
 and `sample.spherical-tiling.v1` entries, where it contributes to the
-descriptor digest and lets preset edges blend the endpoint source fields.
+descriptor digest and lets preset edges blend the endpoint source fields. A
+Tiling entry followed by a Fragment Coordinate stage cannot set it.
 Canonical export drops it from other operators. `sample.planar.v1` always
 blends its endpoint sources. RiverStones enables it on its tessellation entry.
 

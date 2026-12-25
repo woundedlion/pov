@@ -100,7 +100,7 @@ ZIP_EXCLUDED = {*ASSEMBLY_MEMBERS, ARCHIVE, SUMS_FILE}
 FAB_TIMESTAMP = "1980-01-01T00:00:00+00:00"
 FAB_DATE = "1980-01-01 00:00:00"
 
-#: KiCad's four export-time stamp forms, each tagged with the stamp kind it
+#: KiCad's export-time stamp forms, each tagged with the stamp kind it
 #: rewrites: the Gerber X2 file attribute and its plain banner, the two Excellon
 #: header comments, and the job file's JSON field. Each substitution keeps the
 #: tool-version text and stops before the line ending (Gerbers are CRLF, Excellon

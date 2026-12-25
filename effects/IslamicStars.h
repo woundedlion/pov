@@ -7,8 +7,8 @@
 
 /**
  * @file IslamicStars.h
- * @brief Sequence of Islamic-geometry polyhedra, built op by op and morphed
- *        one into the next.
+ * @brief Sequence of Islamic-geometry polyhedra, each built op by op and
+ *        handed to the next by a terminator sweep.
  */
 
 #include "core/render/scan/mesh_motion.h"

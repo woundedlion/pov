@@ -417,8 +417,8 @@ public:
    * @note Out-of-domain taps are black; use sample_bilinear() to supply a
    *   different outside value.
    * @details Inside the direct band, 16-bit unsigned channels blend through
-   *   combine_rgb_q15; other channel types, and seam or pole rows, blend in
-   *   float.
+   *   combine_rgb_q15; other channel types, and footprints that touch a pole
+   *   row or leave the rendered domain, blend in float.
    */
   template <typename Pixel>
   HS_HOT_INLINE void
@@ -549,8 +549,8 @@ private:
     return {{y, samples_on_ring(y), offset}, index};
   }
 
-  /** @brief True when row y0's bilinear footprint needs no seam or pole
-   *  substitution. */
+  /** @brief True when both rows of the bilinear footprint from row y0 are
+   *  in-domain, non-pole rows. */
   static constexpr bool in_direct_band(int y0) {
     return y0 >= (HAS_NORTH_POLE ? 1 : 0) &&
            y0 <= (HAS_SOUTH_POLE ? H - 3 : H - 2);

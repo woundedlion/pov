@@ -443,7 +443,7 @@ struct ShardSpec {
   enum class Role {
     WHOLE,  /**< Every case, then the coverage report. */
     SHARD,  /**< Cases with table index % count == index, then a record. */
-    CENSUS, /**< No cases; merges the count records, then the coverage report. */
+    CENSUS, /**< No cases; merges the shard records, then the coverage report. */
   };
   Role role = Role::WHOLE; /**< This process's role. */
   int index = 0;           /**< This shard's index, in [0, count). */

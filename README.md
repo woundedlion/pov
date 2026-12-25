@@ -982,7 +982,7 @@ params.forEach(p => {
 
 `getParamValues()` is polled after simulation steps and on invalidated frames to sync the GUI with parameter values that the animation system has changed autonomously. While paused, the panel continues reconciling on each animation frame. The sync skips any control the user is currently interacting with to avoid fighting the slider. A per-effect **Reset** rebuilds the GUI from defaults, and **Export** copies the current preset-exportable values as a positional C++ brace-init list (`{ 0.85f, 4, true }`) suitable for `PRESETS` tables. If a segmented-render parameter snapshot is temporarily unavailable after an edit, Export uses the values displayed by the current parameter schema. A chain exports the complete `ShaderChainBindings.getSnapshot()` as JSON. An effect that reports presets also gets a **Preset** dropdown over the zero-indexed live index — a live control, not a readout: choosing an entry selects that preset — flanked by **Previous Preset** / **Next Preset** buttons that step it, and each sync mirrors the live preset into the engine that owns the definitions before reconciling the resulting schema. A failed mirror skips subsequent value synchronization.
 
-Three behaviours the definitions loop above does not show. **Stage folders**: pullback-shaded effects are grouped rather than listed flat — the panel groups parameters by the `group` each one registers and builds one folder per group, ordered by `group.order`; a parameter with no group is still built, at the panel's top level, and logged. **Warnings**: a definition carrying a `warning` — the engine's answer to a value it accepted as a request but will not render — renders that text into a node beside the control (a node, not a `title` attribute, which would be mouse-only), and the panel re-reads the warning set after each edit and rebuilds once the engine's warnings have moved off the ones it was built from. **Persistence**: ordinary effects store accepted named values. Chains store complete typed snapshots and restore them atomically. Imports accept schema 5 and 6 snapshots, migrate retired fields, and preserve refused links.
+Three behaviours the definitions loop above does not show. **Stage folders**: pullback-shaded effects are grouped rather than listed flat — the panel groups parameters by the `group` each one registers and builds one folder per group, ordered by `group.order`. An effect with a `Colorize` group has its color, knotwork and potential controls subdivided by purpose instead, and rows the current selections do not use are hidden. A parameter with no group is still built, at the panel's top level, and logged. **Warnings**: a definition carrying a `warning` — the engine's answer to a value it accepted as a request but will not render — renders that text into a node beside the control (a node, not a `title` attribute, which would be mouse-only), and the panel re-reads the warning set after each edit and rebuilds once the engine's warnings have moved off the ones it was built from. **Persistence**: ordinary effects store accepted named values. Chains store complete typed snapshots and restore them atomically. Imports accept schema 5 and 6 snapshots, migrate retired fields, and preserve refused links.
 
 ### 7.7 Segmented POV Workers (`segment_worker.js`)
 
@@ -1020,12 +1020,10 @@ whose exact SHA-256 is pinned in its CSP `script-src`. Both `palettes.html` and
 `profiler.html` use page-relative modules without import maps. The committed
 maps resolve libraries from jsdelivr at the versions pinned in `package.json`.
 
-`npm run importmap` regenerates the page maps, their CSP hashes, and the offline
-`vendor-importmap.js` model used by generation and integrity tests. The model is
-not loaded by pages or published. For offline development with populated
-`three.js/` and `node_modules/` directories, `npm run importmap:local` rewrites both
-the page maps and the model to local paths. Do not commit those HTML or model
-changes; `npm run importmap` restores the all-CDN defaults.
+`npm run importmap` regenerates the page maps and their CSP hashes. For offline
+development with populated `three.js/` and `node_modules/` directories,
+`npm run importmap:local` rewrites the page maps to local paths. Do not commit
+those HTML changes; `npm run importmap` restores the all-CDN defaults.
 
 The generated integrity map covers the top-level libraries, the addons the app
 imports, and their relative static dependencies, including three.core.js.
@@ -1117,7 +1115,7 @@ npm ci                   # populates node_modules/lil-gui/
 git clone --depth 1 --branch rNNN https://github.com/mrdoob/three.js.git
 ```
 
-After populating them, run `npm run importmap:local` to point the pages' embedded import maps and the offline [`vendor-importmap.js`](https://github.com/woundedlion/daydream/blob/master/vendor-importmap.js) model at the local copies. Do not commit the modified HTML pages or model; `npm run importmap` restores all-CDN maps and CSP hashes (§7.8).
+After populating them, run `npm run importmap:local` to point the pages' embedded import maps at the local copies. Do not commit the modified HTML pages; `npm run importmap` restores all-CDN maps and CSP hashes (§7.8).
 
 **Live demo.** The `master` branch of daydream is published to <https://woundedlion.github.io/daydream/> via GitHub Pages. It serves the committed all-CDN import map.
 
@@ -2618,7 +2616,7 @@ This README and the screenshots remain mirrored from Holosphere.
 └── vendor/                     Optional ignored vendor assets
 ```
 
-The pages' embedded import maps resolve libraries from jsdelivr, the committed default served by Pages and a fresh checkout. `npm run importmap:local` switches the page maps and the offline [`vendor-importmap.js`](https://github.com/woundedlion/daydream/blob/master/vendor-importmap.js) model to vendored copies for offline development; do not commit either result. See [§7.8](#78-vendor-importmap-cdn-by-default--local-opt-in).
+The pages' embedded import maps resolve libraries from jsdelivr, the committed default served by Pages and a fresh checkout. `npm run importmap:local` switches the page maps to vendored copies for offline development; do not commit the result. See [§7.8](#78-vendor-importmap-cdn-by-default--local-opt-in).
 
 ---
 

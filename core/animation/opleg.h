@@ -159,7 +159,7 @@ public:
   static constexpr float THETA_EPS = 0.02f;
 
   /** Slerp-fraction floor for a hankin leg's opening frame: at fraction 0
-   * every rosette face has zero area and compile would drop it. */
+   * every rosette face has zero area. */
   static constexpr float K_EPS = 0.005f;
 
   /** Squared maximum distance from a start-parameter face centroid to its

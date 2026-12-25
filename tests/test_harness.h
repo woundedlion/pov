@@ -255,7 +255,7 @@ struct has_color_alpha<T,
  * @details Formatting happens only when a failure prints.
  */
 struct ContextFrame {
-  const char *label = nullptr; /**< Caller-owned static label. */
+  const char *label = nullptr; /**< Caller-owned; must outlive the scope. */
   long long a = 0; /**< First coordinate, printed when arity >= 1. */
   long long b = 0; /**< Second coordinate, printed when arity == 2. */
   int arity = 0;   /**< Number of coordinates carried, 0..2. */

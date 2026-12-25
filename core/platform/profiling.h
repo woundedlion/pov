@@ -149,7 +149,7 @@ struct PlotRenderCounts {
   uint32_t visible_trails = 0;          /**< Trails reaching rasterization. */
   uint32_t one_dot_edges = 0;           /**< Single-sample trail edges. */
   uint32_t long_edges = 0;              /**< Adaptively sampled trail edges. */
-  uint32_t adaptive_samples = 0;        /**< Adaptive samples emitted. */
+  uint32_t adaptive_samples = 0;        /**< Adaptive samples evaluated. */
   uint32_t exact_gate_fallbacks = 0;    /**< Exact visibility fallbacks. */
   uint32_t fragment_shader_calls = 0;   /**< Fragment-shader invocations. */
   uint32_t aa_tap_masks[5]{};           /**< AA masks by populated tap count. */

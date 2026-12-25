@@ -305,7 +305,10 @@ inline void test_bz_advance_species_signs_and_clamp() {
       0);
 }
 
-/** @brief Checks the touched-node count, step multiples and total perturbation. */
+/**
+ * @brief Checks that some entry was nudged, every nudge is a multiple of the
+ *        step, and the nudges sum to the expected total.
+ */
 inline void expect_bz_nudge_census(std::span<const uint16_t> a,
                                    std::span<const uint16_t> b,
                                    std::span<const uint16_t> c, int step,
