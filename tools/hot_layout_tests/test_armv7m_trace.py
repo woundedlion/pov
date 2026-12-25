@@ -404,6 +404,28 @@ class Armv7mTraceHarnessTests(unittest.TestCase):
                 with self.assertRaisesRegex(at.TraceValidationError, "frame 3: no device check"):
                     at.validate_ordered_trace_against_device(trace, obs, strict=True, **kwargs)
 
+    def test_divergent_trace_records_which_check_failed(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
+        trace = replace(trace, windows=(*trace.windows, replace(trace.windows[0], frame=3)))
+        good = {"step_count": 1, "render_hash": "same"}
+        steps = {"step_count": 2, "render_hash": "same"}
+        render = {"step_count": 1, "render_hash": "other"}
+        for frames, cf_ok, render_ok in (
+            ({2: render, 3: render}, True, False),
+            ({2: steps, 3: steps}, False, True),
+            ({2: render, 3: steps}, False, False),
+            ({2: render}, False, False),
+            ({2: good, 3: good}, True, True),
+        ):
+            with self.subTest(frames=frames):
+                result = at.validate_ordered_trace_against_device(
+                    trace, {"source": "teensy40_hardware", "frames": frames},
+                    recorded_frame_draw_counts={2: 1, 3: 1}, recorded_render_hashes={2: "same", 3: "same"},
+                )
+                self.assertEqual(result.status, "validated" if cf_ok and render_ok else "divergent")
+                self.assertEqual(result.trace.control_flow_matched, cf_ok)
+                self.assertEqual(result.trace.render_output_matched, render_ok)
+
     def test_recorded_frame_hash_stands_for_the_workload_only_when_it_covers_the_whole_trace(self) -> None:
         single = make_trace("ForkFest", (lr.ByteRun("section", 0, 2),), anchor_us=55_000.0)
         window = single.windows[0]

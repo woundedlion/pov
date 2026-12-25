@@ -1735,6 +1735,8 @@ def validate_ordered_trace_against_device(
             reasons.append("workload render_hash diverged from device")
 
     kept: list[lr.FrameTraceWindow] = []
+    cf_ok_all = cf_ok_global
+    render_ok_all = render_ok_global
     for win in trace.windows:
         f_num = win.frame
         win_cf_ok = cf_ok_global
@@ -1797,6 +1799,8 @@ def validate_ordered_trace_against_device(
                     win_render_ok = False
                     reasons.append(f"frame {f_num}: render_hash diverged from device")
 
+        cf_ok_all &= win_cf_ok
+        render_ok_all &= win_render_ok
         if not (has_workload_check or has_frame_check):
             unchecked.add(f_num)
         if not (win_cf_ok and win_render_ok):
@@ -1813,6 +1817,7 @@ def validate_ordered_trace_against_device(
 
     has_device_check = has_workload_check or any(win.frame not in unchecked for win in trace.windows)
     if has_device_check and unchecked:
+        cf_ok_all = render_ok_all = False
         divergent_frames.update(unchecked)
         reasons.extend(f"frame {frame}: no device check" for frame in sorted(unchecked))
         kept = [win for win in kept if win.frame not in unchecked]
@@ -1866,8 +1871,8 @@ def validate_ordered_trace_against_device(
             device_validated=False,
             has_device_observation=True,
             simulator_self_check_only=False,
-            control_flow_matched=cf_ok_global and not divergent_sorted,
-            render_output_matched=render_ok_global and not divergent_sorted,
+            control_flow_matched=cf_ok_all,
+            render_output_matched=render_ok_all,
             unknowns=tuple(dict.fromkeys((*cleaned_unknowns, "divergent_stream"))),
             windows=tuple(kept),
         )
