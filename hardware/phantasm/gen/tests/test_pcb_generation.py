@@ -120,14 +120,18 @@ class GeneratorCliTests(unittest.TestCase):
                         load(arg)
                     self.assertIn(str(path), str(error.exception))
 
-    def test_missing_symbol_library_reports_the_override_or_file(self):
+    def test_missing_symbol_library_or_symbol_reports_the_override_or_file(self):
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch("revision_policy.DEFAULT_OUT", directory), \
                 mock.patch("revision_policy.DEFAULT_SCH", str(Path(directory) / "phantasm.kicad_sch")), \
                 mock.patch.object(sexp, "_LIB_CACHE", {}), \
                 mock.patch.object(sys, "argv", ["board.py"]):
+            stale = Path(directory) / "stale"
+            stale.mkdir()
+            (stale / "power.kicad_sym").write_text("(kicad_symbol_lib)", encoding="utf-8")
             for path, message in ((Path(directory) / "missing", "KICAD_SYMBOL_DIR"),
-                                  (Path(directory), r"\.kicad_sym")):
+                                  (Path(directory), r"\.kicad_sym"),
+                                  (stale, r"power:\S+ not found in .*stale")):
                 with self.subTest(path=path), mock.patch.object(sexp, "KICAD_SHARE", str(path)), \
                         self.assertRaisesRegex(SystemExit, "^ERROR .*" + message):
                     runpy.run_path(str(GEN / "board.py"), run_name="__main__")

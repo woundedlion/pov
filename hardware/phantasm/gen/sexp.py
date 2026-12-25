@@ -333,7 +333,7 @@ def get_symbol(libname, name):
     for node in root:
         if isinstance(node, list) and node and node[0] == "symbol" and node[1] == name:
             return node
-    raise KeyError(f"{libname}:{name} not found")
+    raise ValueError(f"{libname}:{name} not found in {KICAD_SHARE}")
 
 
 def val(node, key, default=None):
