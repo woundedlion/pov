@@ -110,8 +110,11 @@ def load_peak_frames_from_profile(
 
     out: dict[str, tuple[int, ...]] = {}
     if path.suffix.lower() == ".csv":
-        with path.open("r", encoding="utf-8", newline="") as handle:
+        with path.open("r", encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
+            columns = set(reader.fieldnames or ())
+            if columns.isdisjoint(("Effect", "effect")) or columns.isdisjoint(("Peak frame", "peak_frame")):
+                raise ValueError(f"{path}: expected Effect and Peak frame columns")
             for row in reader:
                 effect = (row.get("Effect") or row.get("effect") or "").strip()
                 raw_peak = (row.get("Peak frame") or row.get("peak_frame") or "").strip()

@@ -61,6 +61,27 @@ class AuthoredTimingTests(unittest.TestCase):
             self.assertEqual(cov.read_phases(output, "image")["Dynamic"], [cov.Phase(None, "slot", 2, 9)])
 
 
+class ProfilePeakTests(unittest.TestCase):
+    def setUp(self) -> None:
+        fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        self.path = Path(fixture.name) / "peaks.csv"
+
+    def test_csv_peaks_survive_a_byte_order_mark(self) -> None:
+        for encoding in ("utf-8", "utf-8-sig"):
+            for header in ("Effect,Peak frame", "effect,peak_frame"):
+                with self.subTest(encoding=encoding, header=header):
+                    self.path.write_text(f"{header}\nAshCloud,409\n", encoding=encoding)
+                    self.assertEqual(cov.load_peak_frames_from_profile(self.path), {"AshCloud": (408, 409)})
+
+    def test_csv_without_the_peak_columns_is_rejected(self) -> None:
+        for text in ("", "Effect,Peak ms\nAshCloud,55\n", "Name,Peak frame\nAshCloud,409\n"):
+            with self.subTest(text=text):
+                self.path.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "peaks.csv: expected Effect and Peak frame"):
+                    cov.load_peak_frames_from_profile(self.path)
+
+
 class PhaseScheduleTests(unittest.TestCase):
     def test_preset_schedule_handles_timed_departures_snaps_and_shape_markers(self):
         self.assertEqual(cov.estimate_phases("Knotwork", 11, [(4, 2), (5, 0)]), [
