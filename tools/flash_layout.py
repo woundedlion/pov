@@ -121,6 +121,11 @@ def _parse_trace(raw: str | Mapping[str, Any]) -> lr.TraceRecord:
     return lr.TraceRecord.from_dict(data)
 
 
+def _address(value: Any) -> int:
+    """Read an address given as an integer or a base-prefixed string."""
+    return int(value, 0) if isinstance(value, str) else int(value)
+
+
 def parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.SearchWorkload]:
     out: list[ls.SearchWorkload] = []
     for raw in items:
@@ -286,8 +291,7 @@ def _build_memory_from_spec(spec: Mapping[str, Any]) -> at.MemoryHarness:
         return at.MemoryHarness.from_elf(Path(spec["elf"]))
     segments: dict[int, bytes] = {}
     for addr_str, hex_payload in dict(spec.get("segments", {})).items():
-        addr = int(str(addr_str), 0)
-        segments[addr] = bytes.fromhex(str(hex_payload))
+        segments[_address(addr_str)] = bytes.fromhex(str(hex_payload))
     return at.MemoryHarness(segments)
 
 
@@ -295,7 +299,7 @@ def _parse_itcm_ranges(spec: Mapping[str, Any]) -> dict[str, tuple[int, int]] | 
     if not spec.get("itcm_ranges"):
         return None
     return {
-        str(name): (int(span[0], 0) if isinstance(span[0], str) else int(span[0]), int(span[1]))
+        str(name): (_address(span[0]), int(span[1]))
         for name, span in dict(spec["itcm_ranges"]).items()
     }
 
@@ -314,11 +318,6 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             sel_map,
             verify_digests=bool(spec.get("verify_digests", True)),
         )
-        entry_pc = (
-            int(spec["entry_pc"], 0)
-            if isinstance(spec["entry_pc"], str)
-            else int(spec["entry_pc"])
-        )
         frames = [int(f) for f in spec.get("frame_numbers", [2])]
         frame_args = {
             int(k): [int(a) for a in v]
@@ -329,14 +328,14 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             for k, v in dict(spec.get("anchor_us_by_frame", {})).items()
         }
         render_buf = (
-            (int(spec["render_buffer"][0]), int(spec["render_buffer"][1]))
+            (_address(spec["render_buffer"][0]), int(spec["render_buffer"][1]))
             if spec.get("render_buffer")
             else None
         )
         capture = emu.capture_workload_trace(
             diagnostic_image_sha256=str(spec["diagnostic_image_sha256"]),
             workload_id=str(spec["workload_id"]),
-            entry_pc=entry_pc,
+            entry_pc=_address(spec["entry_pc"]),
             frame_numbers=frames,
             frame_args=frame_args,
             anchor_us_by_frame=anchors,
@@ -794,7 +793,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
     tools = None
     if "zones" in spec:
         extra_pl = {
-            str(k): (int(v[0]), int(v[1]))
+            str(k): (_address(v[0]), int(v[1]))
             for k, v in dict(spec.get("extra_placement", {})).items()
         }
         ref_state = ls.build_reference_zones(
@@ -804,9 +803,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
             owners={str(k): list(v) for k, v in dict(spec.get("owners", {})).items()},
             gated=list(spec.get("gated", ())),
             gated_by_effect=spec.get("gated_by_effect"),
-            start=int(str(spec.get("start", 0x60010000)), 0)
-            if isinstance(spec.get("start"), str)
-            else int(spec.get("start", 0x60010000)),
+            start=_address(spec.get("start", 0x60010000)),
             cold_offset=int(spec.get("cold_offset", 0)),
             extra_placement=extra_pl,
         )

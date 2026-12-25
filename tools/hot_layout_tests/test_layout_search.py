@@ -1310,6 +1310,49 @@ class FlashLayoutCliTests(unittest.TestCase):
                 self.assertIn("ForkFest: replay does not support", stderr.getvalue())
                 self.assertFalse(replay_out.exists())
 
+    def test_trace_addresses_may_be_integers_or_hex_strings(self) -> None:
+        base = 0x60010000
+        code = _pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
+        digest = hashlib.sha256(code).hexdigest()
+        for address in (base, hex(base)):
+            with self.subTest(address=address):
+                spec = self.root / "spec.json"
+                out = self.root / "trace.json"
+                spec.write_text(json.dumps({
+                    "mode": "emulator",
+                    "segments": {str(address): code.hex()},
+                    "manifest": {
+                        "regions": {hl.FLASH_OUTPUT: [base, 32, digest]}, "veneers": {},
+                        "inputs": {"a": {"address": base, "size": len(code), "sha256": digest}},
+                    },
+                    "diagnostic_image_sha256": "1" * 64,
+                    "workload_id": "w",
+                    "entry_pc": address,
+                    "render_buffer": [address, 4],
+                    "device_observation": {"frames": {"2": {
+                        "render_hash": at.MemoryHarness({base: code}).render_hash(base, 4),
+                    }}},
+                }), encoding="utf-8")
+                self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
+                self.assertTrue(at.read_trace_json(out)["render_output_matched"])
+
+    def test_search_addresses_may_be_integers_or_hex_strings(self) -> None:
+        start, veneer = 0x60020000, 0x60030000
+        spec = self.root / "spec.json"
+        built = []
+        for i, read in enumerate((int, hex)):
+            spec.write_text(json.dumps(self._search_spec() | {
+                "start": read(start), "extra_placement": {"veneer:v": [read(veneer), 8]},
+                "workloads": [],
+            }), encoding="utf-8")
+            with patch.object(ls, "build_reference_zones", wraps=ls.build_reference_zones) as build:
+                self.assertEqual(fl_cli.main([
+                    "search", "--input", str(spec), "--output-dir", str(self.root / f"out{i}"),
+                ]), 0)
+            options = build.call_args_list[0].kwargs
+            built.append((options["start"], options["extra_placement"]))
+        self.assertEqual(built, [(start, {"veneer:v": (veneer, 8)})] * 2)
+
     def test_search_rejects_unsupported_budgets(self) -> None:
         spec = self.root / "spec.json"
         spec.write_text(json.dumps({"budgets": {"max_relinks": 2}}), encoding="utf-8")
