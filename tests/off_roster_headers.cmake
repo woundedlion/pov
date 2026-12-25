@@ -18,6 +18,7 @@ set(HS_OFF_ROSTER_HEADER_NAMES
   "mindsplatter_whitebox.h"
   "pixel_test_util.h"
   "pole_geometry_test_util.h"
+  "pole_run_test_util.h"
   "pov_tiling_test_util.h"
   "prepared_face_test_access.h"
   "reaction_graph_oracle.h"

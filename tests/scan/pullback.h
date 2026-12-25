@@ -1630,6 +1630,79 @@ inline void test_moving_ring_group_fits_through_orient_and_mobius() {
 }
 
 /**
+ * @brief Moving ring group slots under world stages match each ring rebuilt on
+ *        its axis's great circle and pulled back at each column's sweep time.
+ */
+inline void test_moving_ring_group_pulls_back_at_column_times() {
+  constexpr int W = 96, H = 48, N = 3;
+  const ScopedPoleLod lod(0.0f);
+  const BasisMotion motion = tilted_motion();
+  math::Orientation<> orientation(motion.previous);
+  orientation.push(motion.current);
+  Render::MobiusPlacement placement(MOBIUS_STRETCH);
+  placement.reset();
+  const auto mobius = mobius_pull(MOBIUS_STRETCH);
+  constexpr float ANGLES[N] = {0.5f, 0.8f, 1.2f};
+  math::Vector previous[N];
+  math::Quaternion turns[N];
+  const auto rings = [&](float u, SDF::Ring(&shapes)[N]) {
+    for (int s = 0; s < N; ++s)
+      shapes[s] = SDF::Ring(
+          Render::Ring(
+              math::make_basis(
+                  math::Quaternion(),
+                  math::rotate(previous[s],
+                               math::slerp(math::Quaternion(), turns[s], u))),
+              0.35f),
+          0.05f);
+  };
+  for (int s = 0; s < N; ++s) {
+    previous[s] = turned_axis(s, ANGLES[s]).previous;
+    // Perpendicular to the axis, so the axis sweeps a great circle.
+    turns[s] = math::make_rotation(
+        math::cross(previous[s], math::least_parallel_axis(previous[s]))
+            .normalized(),
+        ANGLES[s]);
+    HS_EXPECT_TRUE(Spacetime::choose_turn_interpolant(
+                       ANGLES[s], Scan::RingGroup::MAX_AXIS_ERROR_PX *
+                                      math::RADIANS_PER_COLUMN<W>) ==
+                   Spacetime::Interpolant::ARC);
+  }
+  const auto draw = [&](auto &pipeline, Canvas &canvas) {
+    SDF::Ring group[N];
+    rings(1.0f, group);
+    Scan::RingGroup::draw<W, H>(pipeline, canvas, group, N, basis_group_shader,
+                                false, previous);
+  };
+  const auto expected = [&](auto pull) {
+    return render_state_oracle<W, H>(
+        [&](Pipeline<W, H> &pipeline, Canvas &canvas, float u) {
+          const math::Quaternion inverse =
+              math::slerp(motion.previous, motion.current, u)
+                  .normalized()
+                  .conjugate();
+          SDF::Ring group[N];
+          rings(u, group);
+          rasterize_ring_preimages(pipeline, canvas, group,
+                                   [&](const math::Vector &q) {
+                                     return math::rotate(pull(q), inverse);
+                                   });
+        });
+  };
+  Pipeline<W, H, Filter::World::Orient> rigid(orientation);
+  HS_EXPECT_GT(expect_factored_tolerance<W>(
+                   "orient", render_through<W, H>(rigid, draw),
+                   expected([](const math::Vector &q) { return q; })),
+               100);
+  Pipeline<W, H, Filter::World::Orient, Filter::World::Mobius> mapped(
+      orientation, placement);
+  HS_EXPECT_GT(expect_factored_tolerance<W>("orient then mobius",
+                                            render_through<W, H>(mapped, draw),
+                                            expected(mobius)),
+               60);
+}
+
+/**
  * @brief Scans through World::Orient or World::Replicate before a stretching
  *        World::Mobius pull each pixel back through the Mobius inverse, then
  *        each copy's rotation.

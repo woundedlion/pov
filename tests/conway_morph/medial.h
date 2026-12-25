@@ -206,6 +206,9 @@ inline void test_prepared_bridge() {
   }
 }
 
+/** @brief Vertex tolerance at the medial bridge's endpoints. */
+inline constexpr float MEDIAL_ENDPOINT_TOL = 1e-4f;
+
 /** @brief Max nearest-vertex distance from every vertex of @p x to @p y. */
 template <typename Vertices>
 inline float medial_vertex_set_dist(const Vertices &x, const PolyMesh &y) {
@@ -291,7 +294,6 @@ inline void test_medial_dual_bridge_wellformed() {
   // Well clear of an antipodal slerp singularity.
   constexpr float MIN_ENDPOINT_DOT = 0.9f;
   constexpr float MAX_INTER_SAMPLE_STEP = 0.015f;
-  constexpr float ENDPOINT_TOL = 1e-4f;
 
   for (const StepLegSite &site : DUAL_LEG_SITES) {
     HS_CONTEXT(site.name);
@@ -352,8 +354,8 @@ inline void test_medial_dual_bridge_wellformed() {
     // vertex at s=1 (set containment; a lossy dual makes s=1 many-to-one).
     const float end_a = medial_vertex_set_dist(med_a, ambo_p);
     const float end_b = medial_vertex_set_dist(med_b, ambo_dual_p);
-    HS_EXPECT_LT(end_a, ENDPOINT_TOL);
-    HS_EXPECT_LT(end_b, ENDPOINT_TOL);
+    HS_EXPECT_LT(end_a, MEDIAL_ENDPOINT_TOL);
+    HS_EXPECT_LT(end_b, MEDIAL_ENDPOINT_TOL);
 
     // No antipodal slerp inputs.
     float min_dot = 2.0f;
@@ -443,7 +445,7 @@ inline void test_medial_dual_bridge_wellformed() {
       std::printf(
           "  [medial] %s: F=%zu endpoints<%.0e min a.b=%.4f 4pi-err=%.1e "
           "minA=%.2e step=%.4f\n",
-          site.name, med_a.face_counts.size(), (double)ENDPOINT_TOL,
+          site.name, med_a.face_counts.size(), (double)MEDIAL_ENDPOINT_TOL,
           (double)min_dot, worst_4pi, min_area, (double)max_step);
   }
 }
@@ -463,8 +465,9 @@ inline std::vector<uint8_t> topology_palettes(const PolyMesh &mesh) {
 
 /**
  * @brief Drives a MEDIAL_SLERP leg to completion through OpLeg on every DUAL-leg
- *        seed: constant compiled face count, bounded per-frame motion, a total
- *        palette mapping, and a landing describing the whole medial face list.
+ *        seed: constant compiled face count, bounded per-frame motion, arrival
+ *        on ambo(dual(P)), a total palette mapping, and a landing describing the
+ *        whole medial face list.
  * @details The leg departs from ambo(P) (one face per primal face + one per
  * primal vertex), so the handoff is class-keyed on that mesh with its face
  * centroids for the geometric provenance mapping.
@@ -522,6 +525,12 @@ inline void test_opleg_medial_leg_smoke() {
     HS_EXPECT_EQ(landing.faces, probe.faces);
     HS_EXPECT_LT(probe.worst_step, MAX_STEP_CHORD);
     HS_EXPECT_TRUE(landing.from_palette != nullptr);
+
+    Arena aux(morph_aux_buf, sizeof(morph_aux_buf));
+    const PolyMesh dual_p = MeshOps::dual(p, temp, aux);
+    const PolyMesh ambo_dual_p = MeshOps::ambo(dual_p, aux, temp);
+    HS_EXPECT_LT(medial_vertex_set_dist(probe.prev_v, ambo_dual_p),
+                 MEDIAL_ENDPOINT_TOL);
 
     std::printf("  [opleg medial] %s: F=%zu across %d frames, worst step "
                 "%.4f%s\n",

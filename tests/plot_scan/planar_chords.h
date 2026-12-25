@@ -10,6 +10,7 @@
 #include "tests/plot_scan/fixture.h"
 #include "tests/plot_scan/raster_fixture.h"
 #include "tests/plot_scan/sampling_fixture.h"
+#include "tests/pole_run_test_util.h"
 
 namespace hs_test {
 namespace plot_scan_tests {
@@ -329,11 +330,6 @@ render_band_split_flower(hs_test::StubEffect &fx, const PlanarShapeCase &flower,
     Canvas canvas(fx);
     initialize_parity_frame<W, H>(canvas);
     sink.prepare(canvas);
-    constexpr Plot::RasterConfig CONFIG{
-        .single_pass = true,
-        .derive_planar_arc_registers = false,
-        .interpolate_registers = false,
-        .sampling_policy = Plot::RasterSamplingPolicy::SELECTABLE};
     if (split) {
       Fragments path;
       path.bind(plot_arena(), static_cast<size_t>(max_points));
@@ -342,12 +338,12 @@ render_band_split_flower(hs_test::StubEffect &fx, const PlanarShapeCase &flower,
                            Plot::ClipBand<W, H>::of(canvas.clip()));
       for (uint8_t flag : flags)
         frame.skipped_edges += flag == 0;
-      Plot::rasterize<W, H, CONFIG>(
+      Plot::rasterize<W, H, Plot::PLANAR_CHORD_RASTER_CONFIG>(
           sink, canvas, path, shader,
           {.projection = Plot::RasterProjection::planar(planar_basis, flags),
            .omit_end = true});
     } else {
-      Plot::rasterize<W, H, CONFIG>(
+      Plot::rasterize<W, H, Plot::PLANAR_CHORD_RASTER_CONFIG>(
           sink, canvas, ring, shader,
           {.projection = Plot::RasterProjection::planar(planar_basis),
            .omit_end = true});

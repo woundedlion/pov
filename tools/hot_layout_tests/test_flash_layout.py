@@ -1,0 +1,736 @@
+# Required Notice: Copyright 2025 Gabriel Levy. All rights reserved.
+# Licensed under the PolyForm Noncommercial License 1.0.0
+"""Tests for the flash layout command line."""
+
+from __future__ import annotations
+
+from argparse import Namespace
+from contextlib import redirect_stderr
+from dataclasses import replace
+import hashlib
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
+import armv7m_trace as at  # noqa: E402
+import flash_layout as fl_cli  # noqa: E402
+import hot_layout as hl  # noqa: E402
+import layout_cache as lc  # noqa: E402
+import layout_measured  # noqa: E402
+import layout_model as lm  # noqa: E402
+import layout_neighborhood  # noqa: E402
+import layout_records as lr  # noqa: E402
+import layout_search as ls  # noqa: E402
+from test_armv7m_trace import _pack_thumb16  # noqa: E402
+from test_layout_qualify import make_trace, write_capture, write_sweep_dir  # noqa: E402
+
+
+class FlashLayoutCliTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def _write_log(self, name: str, hex_sha: str, draw0: int, draw1: int, *, segment: int = 0) -> Path:
+        payload = (
+            f"profile selected index=0 segment={segment} role=standalone rows=2 rpm=480\n"
+            "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
+            f"ft {draw0} 2\n"
+            "build idx=1 build=40 window=50 budget=100 margin=50 us\n"
+            f"ft {draw1} 2\n"
+            "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
+        )
+        return write_capture(self.root / name, payload, hex_sha256=hex_sha, serial="SER-1")
+
+    def replay(self, spec: dict) -> dict:
+        replay_in = self.root / "replay.json"
+        replay_out = self.root / "report.json"
+        replay_in.write_text(json.dumps(spec), encoding="utf-8")
+        self.assertEqual(fl_cli.main([
+            "replay", "--input", str(replay_in), "--output", str(replay_out)
+        ]), 0)
+        return json.loads(replay_out.read_text(encoding="utf-8"))
+
+    def test_replay_floors_sum_independent_windows(self) -> None:
+        placement = {s: [0x60010000 + i * hl.CACHE_WAY_BYTES, 32] for i, s in enumerate("abc")}
+        runs = tuple(lr.ByteRun(s, 0, 32, 1, address) for s, (address, _) in placement.items())
+        trace = make_trace("ForkFest", runs, anchor_us=55_000.0)
+        window = trace.windows[0]
+        trace = replace(trace, windows=(window, replace(window, frame=window.frame + 1)))
+        report = self.replay({
+            "reference": placement,
+            "workloads": [{"workload_id": trace.workload_id, "trace": trace.to_dict()}],
+        })
+        floor = report["floors"][trace.workload_id]
+        self.assertEqual(floor["two_way_refills"], 6)
+        self.assertEqual(floor["optimal_refills"], 6)
+        self.assertEqual(floor["fa_lru_refills"], 6)
+        self.assertEqual(floor["refills_above_floor"], 0)
+        self.assertEqual(floor["recoverable_us"], 0)
+
+    def test_validate_and_replay_round_trip_compressed_traces(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=55_000.0)
+        path = self.root / "trace.json.gz"
+        at.write_trace_json(path, trace.to_dict())
+        spec = self.root / "validate.json"
+        spec.write_text(json.dumps({
+            "mode": "validate",
+            "trace": str(path),
+            "device_observation": {"frame_draw_counts": {"2": 1}},
+            "recorded_frame_draw_counts": {"2": 1},
+        }), encoding="utf-8")
+        for name in ("validated.json", "validated.json.gz"):
+            with self.subTest(output=name):
+                out = self.root / name
+                self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
+                self.assertTrue(at.read_trace_json(out)["device_validated"])
+                report = self.replay({
+                    "reference": {"a": [0x60010000, 32]},
+                    "workloads": [{"workload_id": trace.workload_id, "trace": str(out)}],
+                })
+                self.assertEqual(report["floors"][trace.workload_id]["two_way_refills"], 1)
+
+    def test_replay_holds_only_moves_affecting_unknown_workloads(self) -> None:
+        base = 0x60010000
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 16, 1, base),), anchor_us=50_000)
+        unknown = make_trace("AshCloud:s0", (lr.ByteRun("b", 0, 16, 1, base + 64),), anchor_us=45_000)
+
+        def manifest(a: int, b: int) -> dict:
+            return {
+                "schema": 1, "playlist": ["ForkFest", "AshCloud"],
+                "regions": {}, "gates": {}, "veneers": {},
+                "inputs": {
+                    "a": {"address": a, "size": 16, "sha256": "a" * 64, "owners": ["ForkFest"]},
+                    "b": {"address": b, "size": 16, "sha256": "b" * 64, "owners": ["AshCloud"]},
+                },
+            }
+
+        for quarantined in (False, True):
+            with self.subTest(quarantined=quarantined):
+                ranking = self.replay({
+                    "reference": manifest(base, base + 64),
+                    "candidates": {
+                        "private": manifest(base + 32, base + 64),
+                        "moved": manifest(base, base + 96),
+                        "shared": manifest(base + 80, base + 64),
+                    },
+                    "workloads": [
+                        {"workload_id": trace.workload_id, "trace": trace.to_dict()},
+                        {"workload_id": unknown.workload_id, "trace": unknown.to_dict() if quarantined else None},
+                    ],
+                    "quarantined_workloads": [unknown.workload_id] if quarantined else [],
+                })["ranking"]
+                self.assertCountEqual(ranking["held_candidates"], ["moved", "shared"])
+                self.assertEqual(ranking["scheduled_measurements"], [unknown.workload_id])
+
+    def test_full_audit_replay_rejects_a_workload_outside_the_playlist(self) -> None:
+        def manifest(b: int) -> dict:
+            return {
+                "schema": 1, "playlist": ["ForkFest", "AshCloud"],
+                "regions": {}, "gates": {}, "veneers": {},
+                "inputs": {"b": {"address": b, "size": 16, "sha256": "b" * 64, "owners": ["AshCloud"]}},
+            }
+
+        workload = {"workload_id": "slot:0:AshCloud#0:boot"}
+        spec = {
+            "reference": manifest(0x60010000),
+            "candidates": {"moved": manifest(0x60010020)},
+            "workloads": [workload],
+        }
+        replay_in = self.root / "replay.json"
+        replay_out = self.root / "report.json"
+        replay_in.write_text(json.dumps(spec), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main([
+                "replay", "--input", str(replay_in), "--output", str(replay_out)
+            ]), 2)
+        self.assertIn(f"{workload['workload_id']}: effect 'slot' is not in the reference playlist",
+                      stderr.getvalue())
+        self.assertFalse(replay_out.exists())
+
+        workload["effect"] = "AshCloud"
+        self.assertEqual(self.replay(spec)["ranking"]["held_candidates"], ["moved"])
+
+    def test_replay_holds_unknowns_on_moves_without_a_full_audit(self) -> None:
+        for reference, moved in (
+            ({"a": [0x60010000, 32]}, {"a": [0x60010020, 32]}),
+            ({"inputs": {"a": {"address": 0x60010000, "size": 32}}},
+             {"inputs": {"a": {"address": 0x60010020, "size": 32}}}),
+        ):
+            with self.subTest(reference=reference):
+                ranking = self.replay({
+                    "reference": reference,
+                    "candidates": {"moved": moved, "same": reference},
+                    "workloads": [{"workload_id": "AshCloud"}],
+                })["ranking"]
+                self.assertEqual(ranking["held_candidates"], ["moved"])
+                self.assertEqual(ranking["scheduled_measurements"], ["AshCloud"])
+
+    def test_ranking_report_explains_its_order_and_limit(self) -> None:
+        def layout(name: str, x: int, y: int) -> lm.CandidateLayout:
+            return lm.CandidateLayout(name, {
+                wid: lm.WorkloadEvaluation(
+                    "ordered", predicted_peak_u_us=peak, anchor_peak_us=57_000,
+                    assumption_peaks_us={"lru/warmup": peak + 100},
+                )
+                for wid, peak in (("x", x), ("y", y))
+            })
+
+        report = fl_cli._serialize_ranking(lm.rank_candidates([
+            layout("reference", 57_000, 57_000),
+            layout("even", 55_900, 55_000),
+            layout("lopsided", 56_000, 50_000),
+        ], objective="headroom_value"))
+        rows = report["ranked"]
+        self.assertEqual([row["candidate_id"] for row in rows], ["lopsided", "even", "reference"])
+        self.assertLess(rows[0]["min_headroom_us"], rows[1]["min_headroom_us"])
+        values = [row["headroom_value"] for row in rows]
+        self.assertEqual(values, sorted(values, reverse=True))
+        self.assertEqual((rows[0]["limiting_workload"], rows[0]["limiting_assumption"]),
+                         ("x", "lru/warmup"))
+
+    def test_replay_requires_frame_or_workload_anchor(self) -> None:
+        trace = make_trace("ForkFest", (lr.ByteRun("a", 0, 32, 1, 0x60010000),), anchor_us=None)
+        workload = {"workload_id": trace.workload_id, "trace": trace.to_dict()}
+        spec = {"reference": {"a": [0x60010000, 32]}, "workloads": [workload]}
+        replay_in = self.root / "replay.json"
+        replay_out = self.root / "report.json"
+        replay_in.write_text(json.dumps(spec), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main([
+                "replay", "--input", str(replay_in), "--output", str(replay_out)
+            ]), 2)
+        self.assertIn("missing frame or slot anchor_us", stderr.getvalue())
+        self.assertFalse(replay_out.exists())
+
+        workload["anchor_peak_us"] = 51_000
+        self.assertEqual(self.replay(spec)["ranking"]["ranked"][0]["max_u_us"], 51_000)
+
+    def test_replay_uses_objective_for_control_allowance(self) -> None:
+        reference = {"a": [0x60010000, 32], "b": [0x60014000, 32], "c": [0x60018020, 32]}
+        conflict = {**reference, "c": [0x60018000, 32]}
+        runs = tuple(lr.ByteRun(s, 0, 32, 1, reference[s][0]) for s in "abcabc")
+        trace = make_trace("ForkFest", runs, anchor_us=45_000)
+        spec = {
+            "reference": reference,
+            "candidates": {"conflict": conflict},
+            "workloads": [{"workload_id": trace.workload_id, "trace": trace.to_dict()}],
+            "model": {
+                "replacement_policy": "lru",
+                "policy_measured": True,
+                "sequential_refill_cost_us": [1000, 1000],
+                "nonsequential_refill_cost_us": [1000, 1000],
+                "refill_cost_measured": True,
+            },
+        }
+        for options, rejected in (({}, []), ({"objective": "headroom_value"}, []),
+                                  ({"objective": "max_min"}, ["conflict"])):
+            with self.subTest(options=options):
+                ranking = self.replay({**spec, **options})["ranking"]
+                self.assertEqual(ranking["inadmissible_candidates"], rejected)
+
+    def test_replay_rejects_unsupported_trace_and_warmup_inputs(self) -> None:
+        replay_in = self.root / "replay.json"
+        replay_out = self.root / "report.json"
+        for field, value in (
+            ("trace_path", "capture.json.gz"),
+            ("warmup_runs", [lr.ByteRun("predecessor", 0, 2).to_dict()]),
+            ("warmup_path", "predecessor.json.gz"),
+            ("is_transition", True),
+        ):
+            with self.subTest(field=field), redirect_stderr(io.StringIO()) as stderr:
+                replay_in.write_text(json.dumps({
+                    "reference": {},
+                    "workloads": [{"workload_id": "ForkFest", field: value}],
+                }), encoding="utf-8")
+                self.assertEqual(fl_cli.main([
+                    "replay", "--input", str(replay_in), "--output", str(replay_out)
+                ]), 2)
+                self.assertIn("ForkFest: replay does not support", stderr.getvalue())
+                self.assertFalse(replay_out.exists())
+
+    def test_trace_addresses_may_be_integers_or_hex_strings(self) -> None:
+        base = 0x60010000
+        code = _pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
+        digest = hashlib.sha256(code).hexdigest()
+        for address in (base, hex(base)):
+            with self.subTest(address=address):
+                spec = self.root / "spec.json"
+                out = self.root / "trace.json"
+                spec.write_text(json.dumps({
+                    "mode": "emulator",
+                    "segments": {str(address): code.hex()},
+                    "manifest": {
+                        "regions": {hl.FLASH_OUTPUT: [base, 32, digest]}, "veneers": {},
+                        "inputs": {"a": {"address": base, "size": len(code), "sha256": digest}},
+                    },
+                    "diagnostic_image_sha256": "1" * 64,
+                    "workload_id": "w",
+                    "entry_pc": address,
+                    "render_buffer": [address, 4],
+                    "device_observation": {"frames": {"2": {
+                        "render_hash": at.MemoryHarness({base: code}).render_hash(base, 4),
+                    }}},
+                }), encoding="utf-8")
+                self.assertEqual(fl_cli.main(["trace", "--input", str(spec), "--output", str(out)]), 0)
+                self.assertTrue(at.read_trace_json(out)["render_output_matched"])
+
+    def test_search_addresses_may_be_integers_or_hex_strings(self) -> None:
+        start, veneer = 0x60020000, 0x60030000
+        spec = self.root / "spec.json"
+        built = []
+        for i, read in enumerate((int, hex)):
+            spec.write_text(json.dumps(self._search_spec() | {
+                "start": read(start), "extra_placement": {"veneer:v": [read(veneer), 8]},
+                "workloads": [],
+            }), encoding="utf-8")
+            with patch.object(ls, "build_reference_zones", wraps=ls.build_reference_zones) as build:
+                self.assertEqual(fl_cli.main([
+                    "search", "--input", str(spec), "--output-dir", str(self.root / f"out{i}"),
+                ]), 0)
+            options = build.call_args_list[0].kwargs
+            built.append((options["start"], options["extra_placement"]))
+        self.assertEqual(built, [(start, {"veneer:v": (veneer, 8)})] * 2)
+
+    def test_search_rejects_unsupported_budgets(self) -> None:
+        spec = self.root / "spec.json"
+        spec.write_text(json.dumps({"budgets": {"max_relinks": 2}}), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main([
+                "search", "--input", str(spec), "--output-dir", str(self.root / "out"),
+            ]), 2)
+        self.assertIn("unsupported search budgets: max_relinks", stderr.getvalue())
+
+    def test_search_rejects_baseline_options_without_private_mode(self) -> None:
+        sweep = ["--baseline-sweep", str(self.root)]
+        digest = ["--baseline-hex", "a" * 64]
+        for options in (sweep, digest, sweep + digest):
+            with self.subTest(options=options), redirect_stderr(io.StringIO()) as stderr:
+                self.assertEqual(fl_cli.main([
+                    "search", "--input", str(self.root / "spec.json"),
+                    "--output-dir", str(self.root / "out"), *options,
+                ]), 2)
+                self.assertIn("require --isolate-effect or --measured-private", stderr.getvalue())
+
+    def _search_spec(self) -> dict:
+        trace = make_trace(
+            "w_fork",
+            tuple(
+                r
+                for _ in range(30)
+                for r in (
+                    lr.ByteRun("s1", 0, 32, 1, 0x60010000),
+                    lr.ByteRun("g1", 0, 32, 1, 0x60014000),
+                    lr.ByteRun("g2", 0, 32, 1, 0x60018000),
+                )
+            ),
+            anchor_us=58_000.0,
+        )
+        return {
+            "zones": {
+                "hot": ["s1", "s2", 16_384 - 64, "g1", 16_384 - 32, "g2"],
+                "warm": [],
+                "cold": [],
+            },
+            "sizes": {"s1": 32, "s2": 32, "g1": 32, "g2": 32},
+            "alignments": {"s1": 32, "s2": 32, "g1": 32, "g2": 32},
+            "gated": ["g1", "g2"],
+            "model": {
+                "replacement_policy": "lru",
+                "policy_measured": True,
+                "sequential_refill_cost_us": [10.0, 10.0],
+                "nonsequential_refill_cost_us": [10.0, 10.0],
+                "refill_cost_measured": True,
+            },
+            "min_gain_us": 100.0,
+            "workloads": [{"workload_id": "w_fork", "effect": "ForkFest", "trace": trace.to_dict()}],
+        }
+
+    def test_search_leaves_no_recipe_from_an_earlier_run(self) -> None:
+        spec_path = self.root / "spec.json"
+        recipe = self.root / "next.json"
+        spec = self._search_spec()
+
+        def search(changes: dict) -> dict:
+            out = self.root / f"out{len(list(self.root.iterdir()))}"
+            spec_path.write_text(json.dumps(spec | changes), encoding="utf-8")
+            self.assertEqual(fl_cli.main([
+                "search", "--input", str(spec_path), "--output-dir", str(out),
+                "--recipe-out", str(recipe), "--cpsat-time-limit-s", "0",
+            ]), 0)
+            return json.loads((out / "search_report.json").read_text(encoding="utf-8"))
+
+        self.assertTrue(search({})["shortlist_ids"])
+        self.assertTrue(recipe.is_file())
+        self.assertEqual(search({"budgets": {"max_candidates": 0}})["shortlist_ids"], [])
+        self.assertFalse(recipe.exists())
+
+        recipe.write_text("{}", encoding="utf-8")
+        args = Namespace(output_dir=self.root, recipe_out=recipe, min_gain_us=None,
+                         isolate_effect="ForkFest", baseline_hex=None)
+        self.assertEqual(
+            fl_cli._write_isolated_trials(args, {"incumbent_recipe": {}}, None, None, []), 1)
+        self.assertFalse(recipe.exists())
+
+    def test_measured_search_leaves_no_recipe_from_an_earlier_run(self) -> None:
+        spec_path = self.root / "spec.json"
+        spec_path.write_text(json.dumps({
+            "elf": "probe.elf", "map": "probe.map", "root": ".", "effects": ["ForkFest"],
+            "manifest": {"playlist": ["ForkFest"]}, "incumbent_recipe": {"schema": 1},
+            "workloads": self._search_spec()["workloads"],
+        }), encoding="utf-8")
+        out = self.root / "out"
+        for options, recipe in (([], out / "measured.json"),
+                                (["--recipe-out", str(self.root / "next.json")], self.root / "next.json")):
+            for selected, status in (({"schema": 1}, 0), (None, 1)):
+                with (
+                    self.subTest(options=options, selected=selected),
+                    patch.object(fl_cli, "incumbent_placement", return_value={"s1": (0, 32)}),
+                    patch.object(hl.Toolchain, "beside", return_value=None),
+                    patch.object(hl, "load_program", return_value=(None, None)),
+                    patch.object(hl, "column_range", return_value=None),
+                    patch.object(hl, "flash_keys", return_value=()),
+                    patch.object(hl, "load_alignments", return_value={}),
+                    patch.object(ls, "build_reference_state", return_value=None),
+                    patch.object(layout_neighborhood, "private_evidence", return_value=({}, {})),
+                    patch.object(layout_measured, "select", return_value=(selected, {})),
+                ):
+                    self.assertEqual(fl_cli.main([
+                        "search", "--input", str(spec_path), "--output-dir", str(out),
+                        "--measured-private", str(self.root / "trials"),
+                        "--baseline-sweep", str(self.root / "sweep"), "--baseline-hex", "a" * 64,
+                        *options,
+                    ]), status)
+                    self.assertEqual(recipe.is_file(), selected is not None)
+
+    def test_write_failure_preserves_existing_ledger(self) -> None:
+        ledger = self.root / "ledger.json"
+        original = b'{"log_sha256s": ["a"]}'
+        ledger.write_bytes(original)
+        with patch.object(lc.os, "fsync", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                fl_cli.write_json(ledger, {"log_sha256s": ["a", "b"]})
+        self.assertEqual(ledger.read_bytes(), original)
+
+    def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
+        shipping = TOOLS / "phantasm_layout.json"
+        before = shipping.read_bytes()
+        dummy_in = self.root / "in.json"
+        dummy_in.write_text("{}", encoding="utf-8")
+        for command, options in (
+            ("replay", ["--output", str(shipping)]),
+            ("search", ["--output-dir", str(self.root / "out"), "--recipe-out", str(shipping)]),
+        ):
+            with self.subTest(command=command), redirect_stderr(io.StringIO()) as stderr:
+                self.assertEqual(fl_cli.main([command, "--input", str(dummy_in), *options]), 2)
+                self.assertIn("refusing to overwrite shipping baseline recipe", stderr.getvalue())
+                self.assertEqual(shipping.read_bytes(), before)
+
+    def test_compare_reports_the_missing_predecessor_and_its_follow_up(self) -> None:
+        def capture(name: str, digit: str) -> dict:
+            payload = (
+                "profile selected index=1 segment=0 role=standalone rows=2 rpm=480\n"
+                "build idx=1 build=40 window=50 budget=100 margin=50 us\n"
+                "ft 52000 2\n"
+                "build idx=0 build=50 window=50 budget=100 margin=50 us\n"
+            )
+            path = write_capture(self.root / name, payload, hex_sha256=digit * 64, serial="SER-1")
+            return {"path": str(path), "run_order": int(digit)}
+
+        spec, out = self.root / "spec.json", self.root / "regression.json"
+        spec.write_text(json.dumps({
+            "policy": {
+                "policy_id": "boot-entry",
+                "workloads": [{"workload_id": "w_ash", "effect": "AshCloud", "slot_index": 1,
+                               "required_predecessor": "ForkFest"}],
+                "allowances_us": [["w_ash", "*", 200]],
+            },
+            "roster": ["ForkFest", "AshCloud"],
+            "candidate_logs": [capture("candidate.log", "1")],
+            "control_logs": {name: [capture(f"{name}.log", "2")]
+                             for name in ("reference", "last_qualified", "fixed_baseline")},
+        }), encoding="utf-8")
+        self.assertEqual(fl_cli.main(["compare", "--input", str(spec), "--output", str(out)]), 0)
+        report = json.loads(out.read_text(encoding="utf-8"))
+        self.assertFalse(report["passed"])
+        (missing,) = report["missing_contexts"]
+        self.assertEqual(missing["workload_id"], "w_ash")
+        self.assertEqual(missing["required_predecessor"], "ForkFest")
+        self.assertEqual(missing["observed_predecessors"], ["boot"])
+        self.assertTrue(report["scheduled_followups"])
+        for item in report["scheduled_followups"]:
+            self.assertEqual((item["workload_id"], item["entry_slot_index"]), ("w_ash", 0))
+
+    def test_cli_all_eight_subcommands_end_to_end(self) -> None:
+        # 1. `trace`
+        code_bytes = _pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
+        manifest = {
+            "schema": 1,
+            "playlist": ["ForkFest", "AshCloud"],
+            "regions": {hl.FLASH_OUTPUT: [0x60010000, 32, hashlib.sha256(code_bytes).hexdigest()]},
+            "inputs": {
+                "a": {
+                    "address": 0x60010000,
+                    "size": len(code_bytes),
+                    "owners": ["ForkFest"],
+                    "sha256": hashlib.sha256(code_bytes).hexdigest(),
+                }
+            },
+            "veneers": {},
+            "gates": {},
+        }
+        trace_spec = self.root / "trace_spec.json"
+        trace_out = self.root / "trace_out.json.gz"
+        trace_spec.write_text(
+            json.dumps({
+                "mode": "emulator",
+                "segments": {"0x60010000": code_bytes.hex()},
+                "manifest": manifest,
+                "diagnostic_image_sha256": "1" * 64,
+                "workload_id": "w_fork",
+                "entry_pc": "0x60010000",
+                "frame_numbers": [2],
+                "anchor_us_by_frame": {"2": 56_000.0},
+                "device_observation": {"source": "teensy40_hardware", "frame_draw_counts": {"2": 2}},
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(fl_cli.main(["trace", "--input", str(trace_spec), "--output", str(trace_out)]), 0)
+        tr_json = at.read_trace_json(trace_out)
+        self.assertTrue(tr_json["device_validated"])
+
+        # 2. `replay`
+        replay_spec = self.root / "replay_spec.json"
+        replay_out = self.root / "replay_out.json"
+        replay_spec.write_text(
+            json.dumps({
+                "model": {
+                    "replacement_policy": "lru",
+                    "policy_measured": True,
+                    "sequential_refill_cost_us": [5.0, 5.0],
+                    "nonsequential_refill_cost_us": [5.0, 5.0],
+                    "refill_cost_measured": True,
+                },
+                "reference": {"a": [0x60010000, 4]},
+                "candidates": {"cand_1": {"a": [0x60010020, 4]}},
+                "workloads": [{"workload_id": "w_fork", "effect": "ForkFest", "trace": str(trace_out)}],
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(fl_cli.main(["replay", "--input", str(replay_spec), "--output", str(replay_out)]), 0)
+        self.assertEqual(json.loads(replay_out.read_text(encoding="utf-8"))["ranking"]["status"], "ranked")
+
+        # 3. `search`
+        search_spec = self.root / "search_spec.json"
+        search_dir = self.root / "search_out"
+        search_spec.write_text(json.dumps(self._search_spec()), encoding="utf-8")
+        self.assertEqual(
+            fl_cli.main(["search", "--input", str(search_spec), "--output-dir", str(search_dir),
+                         "--cpsat-time-limit-s", "0"]),
+            0,
+        )
+        s_rep = json.loads((search_dir / "search_report.json").read_text(encoding="utf-8"))
+        self.assertEqual(s_rep["status"], "shortlisted")
+        self.assertIs(s_rep["preserve_baseline"], True)
+        best = json.loads((search_dir / s_rep["shortlist_files"][0]).read_text())
+        self.assertEqual(best["schema"], 2)
+        trial = json.loads((search_dir / "trial_record.json").read_text())
+        self.assertEqual(len(trial["proposed_intervals"]), sum(map(len, best["zones"].values())))
+        self.assertTrue((search_dir / "trial_record.json").is_file())
+
+        # 4. `schedule`
+        policy_dict = {
+            "policy_id": "pol-cli",
+            "workloads": [
+                {"workload_id": "w_fork", "effect": "ForkFest", "slot_index": 0, "required_predecessor": "boot"},
+                {"workload_id": "w_ash", "effect": "AshCloud", "slot_index": 1, "required_predecessor": "ForkFest"},
+            ],
+            "allowances_us": [["w_fork", "*", 200], ["w_ash", "*", 200]],
+            "target_min_gains_us": {"w_fork": 500},
+        }
+        sched_spec = self.root / "sched_spec.json"
+        sched_out = self.root / "sched_out.json"
+        sched_spec.write_text(
+            json.dumps({
+                "policy": policy_dict,
+                "roster": ["ForkFest", "AshCloud"],
+                "boards": ["SER-1", "SER-2"],
+                "high_risk_workloads": ["w_fork"],
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(fl_cli.main(["schedule", "--input", str(sched_spec), "--output", str(sched_out)]), 0)
+        self.assertGreaterEqual(json.loads(sched_out.read_text(encoding="utf-8"))["count"], 1)
+
+        # 5 & 6. `select` & `compare`
+        ctrl_log = self._write_log("ctrl.log", "0" * 64, 56_000, 52_000)
+        winner_hex = b"win-hex-bytes"
+        winner_sha = hashlib.sha256(winner_hex).hexdigest()
+        sel_log = self._write_log("sel_cand.log", winner_sha, 54_000, 52_000)
+        ledger_json = self.root / "ledger.json"
+        select_spec = self.root / "select_spec.json"
+        select_out = self.root / "select_out.json"
+        select_spec.write_text(
+            json.dumps({
+                "policy": policy_dict,
+                "roster": ["ForkFest", "AshCloud"],
+                "finalists": [{
+                    "candidate_id": "cand_1",
+                    "hex_sha256": winner_sha,
+                    "affected_workloads": ["w_fork"],
+                    "predicted_headroom_us": {"w_fork": 6_000.0},
+                }],
+                "control_logs": {
+                    "reference": [str(ctrl_log)],
+                    "last_qualified": [str(ctrl_log)],
+                    "fixed_baseline": [str(ctrl_log)],
+                },
+                "candidate_logs_by_workload": {"cand_1:w_fork": [str(sel_log)]},
+                "ledger_out": str(ledger_json),
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(fl_cli.main(["select", "--input", str(select_spec), "--output", str(select_out)]), 0)
+        self.assertEqual(json.loads(select_out.read_text(encoding="utf-8"))["winner_id"], "cand_1")
+
+        untargeted = json.loads(select_spec.read_bytes())
+        del untargeted["policy"]["target_min_gains_us"]
+        select_spec.write_text(json.dumps(untargeted), encoding="utf-8")
+        self.assertEqual(fl_cli.main(["select", "--input", str(select_spec), "--output", str(select_out)]), 0)
+        refused = json.loads(select_out.read_bytes())
+        self.assertIsNone(refused["winner_id"])
+        self.assertEqual(refused["policy_issues"], ["missing predeclared target_min_gains_us"])
+        self.assertEqual(refused["quarantined_workloads"], [])
+
+        cmp_spec = self.root / "cmp_spec.json"
+        cmp_out = self.root / "cmp_out.json"
+        cmp_spec.write_text(
+            json.dumps({
+                "policy": policy_dict,
+                "roster": ["ForkFest", "AshCloud"],
+                "candidate_logs": [{"path": str(sel_log), "run_order": 1}],
+                "control_logs": {
+                    "reference": [{"path": str(ctrl_log), "run_order": 2}],
+                    "last_qualified": [{"path": str(ctrl_log), "run_order": 2}],
+                    "fixed_baseline": [{"path": str(ctrl_log), "run_order": 2}],
+                },
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            fl_cli.main(["compare", "--input", str(cmp_spec), "--output", str(cmp_out), "--strict"]),
+            0,
+        )
+
+        # Recommendation uses sweep logs outside the selection ledger.
+        ev_dir = self.root / "fresh_sweep"
+        build_meta = {"commit": "a" * 40, "key": "win"}
+        write_sweep_dir(
+            ev_dir,
+            build_meta,
+            (53_500, 51_800),
+            {"hex": winner_hex, "elf": b"win-elf", "map": b"win-map"},
+            serial_prefix="SER-A",
+            first_build_us=55,
+            next_build_us=35,
+        )
+        fresh_cand_log = self._write_log("fresh_cand.log", build_meta["hex_sha256"], 53_500, 51_800)
+        pol_obj = fl_cli.parse_policy(policy_dict)
+        rec_spec = self.root / "rec_spec.json"
+        rec_out = self.root / "rec_out.json"
+        rec_spec.write_text(
+            json.dumps({
+                "roster": ["ForkFest", "AshCloud"],
+                "challenge": {
+                    "winner_hex_sha256": build_meta["hex_sha256"],
+                    "winner_recipe": {"schema": 1, "inputs": {}, "intervals": []},
+                    "source_tree": "e" * 40,
+                    "source_commit": "a" * 40,
+                    "baseline_hex_sha256": "0" * 64,
+                    "policy_sha256": pol_obj.policy_digest(),
+                },
+                "build_meta": build_meta,
+                "evidence_dir": str(ev_dir),
+                "ledger_file": str(ledger_json),
+                "current_source_tree": "e" * 40,
+                "current_source_commit": "a" * 40,
+                "current_baseline_hex_sha256": "0" * 64,
+                "regression": {
+                    "policy": policy_dict,
+                    "candidate_logs": [{"path": str(fresh_cand_log), "run_order": 1}],
+                    "control_logs": {
+                        "reference": [{"path": str(ctrl_log), "run_order": 2}],
+                        "last_qualified": [{"path": str(ctrl_log), "run_order": 2}],
+                        "fixed_baseline": [{"path": str(ctrl_log), "run_order": 2}],
+                    },
+                },
+            }),
+            encoding="utf-8",
+        )
+        recommend = ["recommend", "--input", str(rec_spec), "--output", str(rec_out), "--strict"]
+        self.assertEqual(fl_cli.main(recommend), 0)
+        self.assertTrue(json.loads(rec_out.read_text(encoding="utf-8"))["recommend"])
+
+        challenge_spec = json.loads(rec_spec.read_text(encoding="utf-8"))
+        challenge_spec["challenge"]["required_segments"] = [0, 1]
+        seg_log = self._write_log("segment1.log", winner_sha, 53_500, 51_800, segment=1)
+        challenge_spec["segment_logs"] = {"1": [str(seg_log)]}
+        rec_spec.write_text(json.dumps(challenge_spec), encoding="utf-8")
+        self.assertEqual(fl_cli.main(recommend), 0)
+        self.assertEqual(json.loads(rec_out.read_text(encoding="utf-8"))["verified_segments"], [0, 1])
+
+        rec_spec.write_text(json.dumps(dict(challenge_spec, job_interrupted=True)), encoding="utf-8")
+        self.assertEqual(fl_cli.main(recommend), 1)
+        self.assertEqual(json.loads(rec_out.read_text(encoding="utf-8"))["status"], "pending")
+
+        challenge_spec["regression"]["candidate_logs"] = [str(sel_log)]
+        rec_spec.write_text(json.dumps(challenge_spec), encoding="utf-8")
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main(recommend), 2)
+        self.assertIn("reused or copied tuning/prior capture", stderr.getvalue())
+
+        # 8. `falsify`
+        fals_spec = self.root / "fals_spec.json"
+        fals_out = self.root / "fals_out.json"
+        fals_spec.write_text(
+            json.dumps({
+                "shortlist_size": 1,
+                "strategies": ["temporal", "planner"],
+                "cases": [{
+                    "case_id": "c1",
+                    "family": "fam_holdout",
+                    "held_out": True,
+                    "layouts": [
+                        {
+                            "layout_id": "l_good",
+                            "worst_peak_us": 54_000.0,
+                            "predicted_peak_us": 54_200.0,
+                            "safe_gain": True,
+                            "independently_qualified": True,
+                            "device_minutes": 1.0,
+                        },
+                        {
+                            "layout_id": "l_bad",
+                            "worst_peak_us": 60_500.0,
+                            "predicted_peak_us": 58_000.0,
+                            "allowance_violated": True,
+                            "device_minutes": 1.0,
+                        },
+                    ],
+                    "strategy_rankings": {"temporal": ["l_good", "l_bad"], "planner": ["l_bad", "l_good"]},
+                }],
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(fl_cli.main(["falsify", "--input", str(fals_spec), "--output", str(fals_out)]), 0)
+        self.assertEqual(json.loads(fals_out.read_text(encoding="utf-8"))["verdict"], "advance")
+
+
+if __name__ == "__main__":
+    unittest.main()

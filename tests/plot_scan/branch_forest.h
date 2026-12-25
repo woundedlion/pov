@@ -210,6 +210,35 @@ draw_scan_color(const ForestT &forest, PipelineT &sink, Canvas &canvas,
   return stats;
 }
 
+/** @brief Checks that every one-row clip band draws the full frame's row.
+ * @tparam W,H Canvas dimensions.
+ * @param forest Forest to draw.
+ * @param style Branch stroke controls.
+ * @return Hits per pixel of the unclipped draw, in row-major order. */
+template <int W, int H, typename ForestT>
+inline std::vector<int>
+expect_scan_row_band_parity(const ForestT &forest,
+                            const Scan::BranchScanStyle &style) {
+  const auto draw = [&](int lo, int hi) {
+    StubEffect effect(W, H);
+    effect.set_margin(0);
+    effect.set_clip(lo, hi, 0, W);
+    Canvas canvas(effect);
+    HitRecorder<W, H> hits;
+    draw_scan_color<W, H>(forest, hits, canvas, style,
+                          Pixel(60000, 40000, 20000));
+    return hits.counts;
+  };
+  const auto full = draw(0, H);
+  for (int y = 0; y < H; ++y) {
+    HS_CONTEXT("row", y);
+    const auto band = draw(y, y + 1);
+    HS_EXPECT_TRUE(std::equal(full.begin() + y * W, full.begin() + (y + 1) * W,
+                              band.begin() + y * W));
+  }
+  return full;
+}
+
 } // namespace branch_forest_detail
 
 /** @brief Frame-time clip-banded draws equal the unclipped draw inside each band. */
@@ -1242,31 +1271,14 @@ inline void test_scan_branch_forest_joined_clip() {
   params.growth_speed = 4.0f;
   forest->regrow(params);
 
-  const auto draw = [&](int lo, int hi) {
-    StubEffect effect(W, H);
-    effect.set_margin(0);
-    effect.set_clip(lo, hi, 0, W);
-    Canvas canvas(effect);
-    branch_forest_detail::HitRecorder<W, H> hits;
-    branch_forest_detail::draw_scan_color<W, H>(
-        *forest, hits, canvas, {1.0f, 0.0f, 0.0f}, Pixel(60000, 40000, 20000));
-    return hits.counts;
-  };
-
   bool saw_outside = false;
   for (int frame = 1; frame <= 24; ++frame) {
     forest->advance(1.0f);
     if (frame % 6 != 0)
       continue;
     HS_CONTEXT("frame", frame);
-    const auto full = draw(0, H);
-    for (int y = 0; y < H; ++y) {
-      HS_CONTEXT("row", y);
-      const auto band = draw(y, y + 1);
-      HS_EXPECT_TRUE(std::equal(full.begin() + y * W,
-                                full.begin() + (y + 1) * W,
-                                band.begin() + y * W));
-    }
+    const auto full = branch_forest_detail::expect_scan_row_band_parity<W, H>(
+        *forest, {1.0f, 0.0f, 0.0f});
 
     const auto start = forest->frame_start_q8();
     for (const auto *block = forest->first_block(); block;
@@ -1413,18 +1425,6 @@ inline void test_scan_branch_forest_wide_graft_clip() {
   p.noise_type = Animation::BranchNoiseType::NONE;
   forest->regrow(p);
 
-  const Scan::BranchScanStyle style{5.0f, 0.78f, 1.5f};
-  const auto draw = [&](int lo, int hi) {
-    StubEffect effect(W, H);
-    effect.set_margin(0);
-    effect.set_clip(lo, hi, 0, W);
-    Canvas canvas(effect);
-    branch_forest_detail::HitRecorder<W, H> hits;
-    branch_forest_detail::draw_scan_color<W, H>(*forest, hits, canvas, style,
-                                                Pixel(60000, 40000, 20000));
-    return hits.counts;
-  };
-
   int grafts = 0;
   for (int frame = 1; frame <= 64; ++frame) {
     forest->advance(1.0f);
@@ -1440,14 +1440,8 @@ inline void test_scan_branch_forest_wide_graft_clip() {
         grafts += forest->run_header(*block, 0u).generation() <
                   forest->run_header(*parent, block->parent_run).generation();
     }
-    const auto full = draw(0, H);
-    for (int y = 0; y < H; ++y) {
-      HS_CONTEXT("row", y);
-      const auto band = draw(y, y + 1);
-      HS_EXPECT_TRUE(std::equal(full.begin() + y * W,
-                                full.begin() + (y + 1) * W,
-                                band.begin() + y * W));
-    }
+    branch_forest_detail::expect_scan_row_band_parity<W, H>(
+        *forest, {5.0f, 0.78f, 1.5f});
   }
   HS_EXPECT_GT(grafts, 0);
 }

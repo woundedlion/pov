@@ -135,11 +135,8 @@ inline void test_swept_bump_arc_contains_footprint_knots() {
   const auto vector = [](const Point &p) {
     return math::Vector(float(p[0]), float(p[1]), float(p[2]));
   };
-  uint32_t seed = 0x73c5e21bu;
-  const auto unit = [&]() {
-    seed = seed * 1664525u + 1013904223u;
-    return double(seed >> 8) / 16777216.0;
-  };
+  hs::Pcg32 random(0x73c5e21bu);
+  const auto unit = [&]() { return double(hs::random_to_unit(random())); };
   const auto direction = [&]() {
     const double x = 2.0 * unit() - 1.0;
     const double y = 2.0 * unit() - 1.0;

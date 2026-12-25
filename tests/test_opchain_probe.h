@@ -91,11 +91,8 @@ inline PolyMesh probe_ticosa(Arena &a, Arena &b) {
   return Solids::Archimedean::truncated_icosahedron(a, b);
 }
 inline PolyMesh probe_ticosa_hk58(Arena &a, Arena &b) {
-  using Solids::IslamicStarPatterns::D2R;
-  return Solids::SolidBuilder(Solids::Archimedean::truncated_icosahedron(a, b),
-                              a, b)
-      .hankin(58.0f * D2R)
-      .build();
+  return recipe_step_seed<Solids::TRUNCATED_ICOSAHEDRON_HK58_CHAMFER63_RECIPE,
+                          Solids::Op::CHAMFER>(a, b);
 }
 
 inline constexpr SeedSite CHAMFER_SITES[] = {
@@ -106,7 +103,8 @@ inline constexpr SeedSite CHAMFER_SITES[] = {
 };
 
 /** Arrival parameter of the shipping chamfer leg. */
-inline constexpr float CHAMFER_T_STAR = Solids::CHAMFER_T_MAX;
+inline constexpr float CHAMFER_T_STAR =
+    Solids::TRUNCATED_ICOSAHEDRON_HK58_CHAMFER63_STEPS[1].param;
 
 /**
  * @brief New chamfer hexagons approach zero area and primary faces converge

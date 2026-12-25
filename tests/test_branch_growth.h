@@ -47,6 +47,7 @@ using Animation::BranchRootLayout;
 using Animation::BranchRunHeader;
 using Animation::BranchScanGroupRecord;
 using Animation::BranchScanNode;
+using Animation::BranchSteeringMode;
 using Animation::BranchStroke;
 using Animation::BranchTip;
 
@@ -493,7 +494,7 @@ inline void test_steered_continuation_stops_at_time_limit() {
   }
 }
 
-/** @brief Noise offsets stay on the loop radius, NONE skips evaluation, and other samples stay in range. */
+/** @brief Noise offsets stay on the loop radius, NONE skips evaluation, and each other type evaluates its own field in range. */
 inline void test_noise_field_contracts() {
   constexpr uint32_t MAX_HASH_SEED = 0x331da083u;
   HS_EXPECT_EQ(Animation::branch_mix_seed(MAX_HASH_SEED, 0u), UINT32_MAX);
@@ -516,16 +517,36 @@ inline void test_noise_field_contracts() {
   for (BranchNoiseType nt :
        {BranchNoiseType::SIMPLEX, BranchNoiseType::CURL,
         BranchNoiseType::RIDGED, BranchNoiseType::WARPED}) {
+    HS_CONTEXT("noise type", static_cast<int>(nt));
     p.noise_type = nt;
     nf.configure(p);
+    evals = 0u;
     float s = 0.0f, fh = 0.0f, fb = 0.0f;
     nf.sample_tangent_field(u, h, p.noise_scale,
                             math::noise_sphere_loop_offset(0.25f), true, s, fh,
                             fb, &evals);
     HS_EXPECT_TRUE(std::isfinite(s) && s >= -1.0f && s <= 1.0f);
     HS_EXPECT_TRUE(std::isfinite(fh) && std::isfinite(fb));
+    HS_EXPECT_GT(evals, 0u);
   }
-  HS_EXPECT_GT(evals, 0u);
+
+  p.octaves = 1;
+  const auto sample = [&](BranchNoiseType type, const math::Vector &point) {
+    p.noise_type = type;
+    nf.configure(p);
+    return nf.sample_scalar(point, p.noise_scale,
+                            math::noise_sphere_loop_offset(0.25f));
+  };
+  int warped_points = 0;
+  for (const auto &point : {math::X_AXIS, math::Y_AXIS, math::Z_AXIS,
+                            -math::X_AXIS, -math::Y_AXIS, -math::Z_AXIS}) {
+    const float simplex = sample(BranchNoiseType::SIMPLEX, point);
+    HS_EXPECT_NEAR(sample(BranchNoiseType::RIDGED, point),
+                   1.0f - 2.0f * std::fabs(simplex), 1e-5f);
+    warped_points +=
+        std::fabs(sample(BranchNoiseType::WARPED, point) - simplex) > 0.05f;
+  }
+  HS_EXPECT_GT(warped_points, 0);
 }
 
 /** @brief Simplex flow matches a central-difference gradient on the heading and
@@ -794,6 +815,74 @@ inline void test_tropism_direction() {
     HS_EXPECT_SIZE_OR_RETURN(north, south.size());
     for (size_t i = 0; i < north.size(); ++i)
       HS_EXPECT_GT(north[i], south[i]);
+  }
+}
+
+/** @brief Noise turns a growing tip toward the side its sampled driver points to. */
+inline void test_noise_steering_direction() {
+  struct Case {
+    BranchNoiseType noise;
+    BranchSteeringMode steering;
+  };
+  for (const auto [noise, steering] :
+       {Case{BranchNoiseType::SIMPLEX, BranchSteeringMode::ALIGN},
+        Case{BranchNoiseType::CURL, BranchSteeringMode::DEFLECT},
+        Case{BranchNoiseType::SIMPLEX, BranchSteeringMode::DEFLECT}}) {
+    HS_CONTEXT("noise type", static_cast<int>(noise));
+    HS_CONTEXT("steering", static_cast<int>(steering));
+    const bool needs_flow =
+        steering == BranchSteeringMode::ALIGN || noise == BranchNoiseType::CURL;
+    int left = 0, right = 0;
+    for (uint32_t seed = 1u; seed <= 12u; ++seed) {
+      HS_CONTEXT("seed", static_cast<int>(seed));
+      BranchingParams p{};
+      p.growth_mode = BranchGrowthMode::BURST;
+      p.root_layout = BranchRootLayout::SINGLE;
+      p.seeds = 1;
+      p.subdivisions = 0;
+      p.fork_depth = 0;
+      p.interval_jitter = 0.0f;
+      p.span_arc = 1.0f;
+      p.growth_speed = 0.1f;
+      p.spiral = 0.0f;
+      p.tropism = 0.0f;
+      p.noise_type = noise;
+      p.steering_mode = steering;
+      p.animate_noise = false;
+      p.seed = seed;
+
+      math::Vector start, offset;
+      const auto first_hop = [&](float strength) {
+        p.noise_strength = strength;
+        OwnedSim<TestSim> owned;
+        auto &sim = *owned.sim;
+        sim.regrow(p);
+        const auto &tip = sim.tip_pool()[0];
+        HS_EXPECT_EQ(tip.hop_count, 1u);
+        start = sim.read_plot_node(*sim.first_block(), 0, 0).pos();
+        offset = math::noise_sphere_loop_offset(sim.noise_phase());
+        return tip.pos;
+      };
+      const auto straight = first_hop(0.0f);
+      const auto steered = first_hop(1.0f);
+      const auto heading =
+          (straight - start * math::dot(straight, start)).normalized();
+
+      BranchNoiseField field;
+      field.configure(p);
+      float scalar, flow_h, flow_b;
+      field.sample_tangent_field(start, heading, p.noise_scale, offset,
+                                 needs_flow, scalar, flow_h, flow_b);
+      const float driver = needs_flow ? flow_b : scalar;
+      if (std::fabs(driver) < 0.1f)
+        continue;
+      const float lateral =
+          math::dot(steered - straight, math::cross(start, heading));
+      HS_EXPECT_GT(lateral * std::copysign(1.0f, driver), 1e-6f);
+      ++(driver > 0.0f ? left : right);
+    }
+    HS_EXPECT_GT(left, 0);
+    HS_EXPECT_GT(right, 0);
   }
 }
 
@@ -2283,6 +2372,7 @@ inline int run_branch_growth_tests() {
   HS_RUN(test_motifs_close_loop);
   HS_RUN(test_root_layouts);
   HS_RUN(test_tropism_direction);
+  HS_RUN(test_noise_steering_direction);
   HS_RUN(test_branch_fade_curves);
   HS_RUN(test_burst_respawn_uses_packed_fade_limit);
   HS_RUN(test_branch_init_caps_active_fade);

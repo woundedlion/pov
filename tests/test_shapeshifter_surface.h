@@ -51,15 +51,6 @@ inline constexpr int NATURAL_P1_FRAMES =
     ShapeShifterWhiteBox::preset_dwell_frames() +
     ShapeShifterWhiteBox::preset_segue_frames() / 2 - 1;
 
-struct SurfaceMotionCase {
-  math::Quaternion start;               ///< Frame-start orientation.
-  math::Quaternion end;                 ///< Frame-end orientation.
-  float phase = 0.37f;                  ///< Frame-end waveform phase, turns.
-  float amplitude = 1.0f;               ///< Radial twist amplitude.
-  float step = 0.016f;                  ///< Waveform advance, turns.
-  const char *name = "surface fixture"; ///< Diagnostic label.
-};
-
 /** @brief Dense star state used by the surface oracles.
  * @return P1 geometry at a fixture brightness. */
 inline OracleState surface_state() {
@@ -93,28 +84,6 @@ inline SurfaceMotionCase surface_reset_pose() {
   Timeline().clear();
   hs::clear_mock_time();
   return pose;
-}
-
-/** @brief Fixed pose and twist endpoints for the surface oracles.
- * @return Sweep endpoints and waveform state. */
-inline SurfaceMotionCase surface_fixture_motion() {
-  SurfaceMotionCase fixture;
-  fixture.start = math::make_rotation(math::X_AXIS, .27f);
-  fixture.end =
-      math::make_rotation(math::Vector(.2f, 1, .1f).normalized(), .03f) *
-      fixture.start;
-  return fixture;
-}
-
-/** @brief Sets the pose and twist sampled by the surface kernel.
- * @param effect Effect whose history is set.
- * @param pose Sweep endpoints and waveform state. */
-inline void apply_surface_motion(OracleEffect &effect,
-                                 const SurfaceMotionCase &pose) {
-  auto &orientation = ShapeShifterWhiteBox::orientation(effect);
-  orientation.set(pose.start);
-  orientation.push(pose.end);
-  ShapeShifterWhiteBox::set_twist(effect, pose.phase, pose.step);
 }
 
 inline std::vector<float> surface_kernel_motion(const SurfaceMotionCase &pose,

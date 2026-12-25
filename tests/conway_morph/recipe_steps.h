@@ -9,6 +9,7 @@
 #include "tests/conway_morph/oracles.h"
 #include "tests/conway_morph/topology.h"
 
+#include <algorithm>
 #include <vector>
 #include <array>
 
@@ -255,7 +256,8 @@ struct LegFixture {
 
 /**
  * @brief Drives one recipe-step leg to completion through OpLeg, gating
- *        compiled-face-count constancy, ramp indices and per-frame motion.
+ *        compiled-face-count constancy, ramp indices, per-frame motion and
+ *        arrival at the step's clean endpoint.
  * @param kind Leg kind under test.
  * @param site Seed site and arrival parameter.
  * @param frames Leg length in frames.
@@ -364,6 +366,14 @@ inline void check_step_leg_smoke(
   }
 
   HS_EXPECT_LT(probe.worst_step, max_step_chord);
+  HS_EXPECT_EQ(probe.prev_v.size(), endpoint.vertices.size());
+  float arrival_gap = 0.0f;
+  for (size_t i = 0;
+       i < std::min(probe.prev_v.size(), endpoint.vertices.size()); ++i)
+    arrival_gap =
+        fold_worst(arrival_gap, math::distance_between(probe.prev_v[i],
+                                                       endpoint.vertices[i]));
+  HS_EXPECT_LT(arrival_gap, 1e-5f);
   const char *label = kind == StepLegKind::TRUNCATE ? "truncate"
                       : kind == StepLegKind::SNUB   ? "snub"
                                                     : "relax";

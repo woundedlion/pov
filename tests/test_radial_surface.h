@@ -46,6 +46,22 @@ template <typename Knot> inline Knot polar_knot(float radius, float phase) {
   return {radius * cosf(phase), radius * sinf(phase), phase};
 }
 
+/** @brief Half-turn sine phase sweep over the screen-balanced radii.
+ * @tparam N Interval count.
+ * @param offset Sine argument at the center knot, radians.
+ * @return Knots from the center to radius pi / 2. */
+template <int N>
+inline std::array<Surface::Knot, N + 1> balanced_sine_sweep(float offset) {
+  std::array<Surface::Knot, N + 1> knots;
+  for (int i = 0; i <= N; ++i) {
+    const float u = float(i) / N;
+    knots[i] = polar_knot<Surface::Knot>(
+        math::PI_F * Plot::screen_balanced_radius_t(.5f * u),
+        sinf(math::PI_F * u + offset));
+  }
+  return knots;
+}
+
 /** @brief Double-precision chart point for the independent intersection oracle. */
 struct ReferencePoint {
   double x, y;
@@ -466,10 +482,9 @@ inline void test_radial_surface_atan2() {
   for (int x = -150; x <= 150; ++x)
     for (int y = -150; y <= 150; ++y)
       check(y / 37.0f, x / 53.0f);
-  uint32_t random = 0x7319acbd;
+  hs::Pcg32 random(0x7319acbd);
   auto next_float = [&] {
-    random = random * 1664525u + 1013904223u;
-    uint32_t bits = random;
+    uint32_t bits = random();
     if ((bits & 0x7f800000u) == 0x7f800000u)
       bits ^= 0x00800000u;
     return std::bit_cast<float>(bits);
@@ -645,17 +660,11 @@ inline void test_radial_surface_fold_visibility() {
   constexpr int N = 64;
   Surface surface;
   surface.bind(scratch_arena_a, 7, .382f, N);
-  auto *knots = scratch_arena_a.allocate_n<Surface::Knot>(N + 1);
   uint32_t segments = 0, visible = 0;
   float longest = 0, max_gap = 0;
   for (int phase = 0; phase < 64; ++phase) {
-    for (int i = 0; i <= N; ++i) {
-      const float u = float(i) / N;
-      const float r = math::PI_F * Plot::screen_balanced_radius_t(.5f * u);
-      const float p = sinf(math::PI_F * u + phase * math::TWO_PI_F / 64);
-      knots[i] = polar_knot<Surface::Knot>(r, p);
-    }
-    surface.set_knots({knots, N + 1});
+    const auto knots = balanced_sine_sweep<N>(phase * math::TWO_PI_F / 64);
+    surface.set_knots(knots);
     HS_EXPECT_TRUE(surface.strictly_increasing_radius());
     Scan::RadialSurfaceBoundaryCandidates::visit_candidates(
         surface, [&](const auto &candidate) {
@@ -703,72 +712,7 @@ inline void test_radial_surface_fold_visibility() {
 /** @brief Edge shading matches the area reference at a partially covered pixel. */
 inline void test_radial_surface_fixture_edge_trace() {
   ScratchScope scope(scratch_arena_a);
-  const std::array KNOTS{
-      Surface::Knot{float(0), float(0), 0.72896862f},
-      Surface::Knot{0.0270809401f, 0.0225565769f, 0.6945014f},
-      Surface::Knot{0.0557565615f, 0.0431266911f, 0.658361077f},
-      Surface::Knot{0.0860152766f, 0.0614895262f, 0.620634735f},
-      Surface::Knot{0.117813617f, 0.0774259195f, 0.58141315f},
-      Surface::Knot{0.151075974f, 0.0907218978f, 0.540790915f},
-      Surface::Knot{0.185694739f, 0.101172216f, 0.498865962f},
-      Surface::Knot{0.221531272f, 0.108584233f, 0.455739081f},
-      Surface::Knot{0.258417428f, 0.1127818f, 0.411514282f},
-      Surface::Knot{0.296157509f, 0.113609128f, 0.366298229f},
-      Surface::Knot{0.334531397f, 0.110934265f, 0.320199609f},
-      Surface::Knot{0.373297751f, 0.104652569f, 0.273329675f},
-      Surface::Knot{0.412198186f, 0.0946896374f, 0.2258012f},
-      Surface::Knot{0.45096156f, 0.0810035169f, 0.177728802f},
-      Surface::Knot{0.489308983f, 0.0635868534f, 0.129228204f},
-      Surface::Knot{0.526937485f, 0.0424659103f, 0.0804163814f},
-      Surface::Knot{0.562327325f, 0.0176688246f, 0.0314107239f},
-      Surface::Knot{0.594732523f, -0.0105103729f, -0.0176706016f},
-      Surface::Knot{0.624187768f, -0.0417007692f, -0.0667092502f},
-      Surface::Knot{0.650704622f, -0.0755498782f, -0.115587324f},
-      Surface::Knot{0.67428875f, -0.111715004f, -0.164186954f},
-      Surface::Knot{0.694952309f, -0.149861753f, -0.212390959f},
-      Surface::Knot{0.712721169f, -0.189662695f, -0.260083288f},
-      Surface::Knot{0.72764045f, -0.230797902f, -0.307149023f},
-      Surface::Knot{0.739777207f, -0.272956789f, -0.353474855f},
-      Surface::Knot{0.749223769f, -0.315839022f, -0.398949146f},
-      Surface::Knot{0.756096363f, -0.359158784f, -0.443462372f},
-      Surface::Knot{0.760536909f, -0.402644694f, -0.486907214f},
-      Surface::Knot{0.762710333f, -0.446044207f, -0.529179096f},
-      Surface::Knot{0.762804151f, -0.489122957f, -0.570176005f},
-      Surface::Knot{0.761025906f, -0.531668007f, -0.609799385f},
-      Surface::Knot{0.757600129f, -0.573488235f, -0.647953749f},
-      Surface::Knot{0.75276643f, -0.61441505f, -0.684547186f},
-      Surface::Knot{0.746776521f, -0.654302001f, -0.719491422f},
-      Surface::Knot{0.739891231f, -0.69302398f, -0.752702296f},
-      Surface::Knot{0.732377052f, -0.730477929f, -0.784099877f},
-      Surface::Knot{0.724504232f, -0.766579449f, -0.813608468f},
-      Surface::Knot{0.716543794f, -0.801262558f, -0.841157019f},
-      Surface::Knot{0.708764195f, -0.834477246f, -0.866679192f},
-      Surface::Knot{0.7014305f, -0.86618638f, -0.890113413f},
-      Surface::Knot{0.69480139f, -0.896364093f, -0.911403358f},
-      Surface::Knot{0.689127088f, -0.924992561f, -0.930497527f},
-      Surface::Knot{0.684648991f, -0.952058792f, -0.947350144f},
-      Surface::Knot{0.681596339f, -0.977553189f, -0.961920381f},
-      Surface::Knot{0.680185676f, -1.00146544f, -0.974173427f},
-      Surface::Knot{0.68062067f, -1.0237813f, -0.984079599f},
-      Surface::Knot{0.68309021f, -1.04448164f, -0.991614938f},
-      Surface::Knot{0.687765598f, -1.06353951f, -0.996761382f},
-      Surface::Knot{0.694802642f, -1.08091712f, -0.999506593f},
-      Surface::Knot{0.704337895f, -1.09656513f, -0.999843895f},
-      Surface::Knot{0.716490448f, -1.11041999f, -0.997772455f},
-      Surface::Knot{0.731357992f, -1.12240326f, -0.993297338f},
-      Surface::Knot{0.749015927f, -1.13242221f, -0.986429214f},
-      Surface::Knot{0.769518554f, -1.14036703f, -0.977184832f},
-      Surface::Knot{0.792895377f, -1.14611232f, -0.965586185f},
-      Surface::Knot{0.819150507f, -1.14951777f, -0.951661408f},
-      Surface::Knot{0.848262131f, -1.15042794f, -0.935443997f},
-      Surface::Knot{0.880178809f, -1.1486764f, -0.916973054f},
-      Surface::Knot{0.914821804f, -1.14408469f, -0.896293044f},
-      Surface::Knot{0.95208174f, -1.1364665f, -0.873453617f},
-      Surface::Knot{0.991816998f, -1.12563121f, -0.848510206f},
-      Surface::Knot{1.03385639f, -1.11138487f, -0.821522474f},
-      Surface::Knot{1.07799459f, -1.09353769f, -0.792555749f},
-      Surface::Knot{1.12399709f, -1.07190359f, -0.76167953f},
-      Surface::Knot{1.171597f, -1.0463084f, -0.728968561f}};
+  const auto KNOTS = balanced_sine_sweep<64>(2.32477863f);
   Surface surface;
   surface.prepare(scratch_arena_a, 7, .382f, KNOTS);
   const Surface::Point P{-.435921282f, -.661391735f},
@@ -853,32 +797,7 @@ inline void check_terminal_overlap(std::span<const Surface::Knot> knots,
 /** @brief Checks overlapping early and terminal boundaries against subpixel area. */
 inline void test_radial_surface_terminal_background() {
   {
-    const std::array KNOTS{
-        Surface::Knot{float(0), float(0), 0.72896862f},
-        Surface::Knot{0.075755164f, 0.0556274317f, 0.63338083f},
-        Surface::Knot{0.162471071f, 0.0945313275f, 0.526955783f},
-        Surface::Knot{0.258417428f, 0.1127818f, 0.411514282f},
-        Surface::Knot{0.360347688f, 0.107152462f, 0.289031774f},
-        Surface::Knot{0.463804126f, 0.075611867f, 0.161603808f},
-        Surface::Knot{0.562327325f, 0.0176688246f, 0.0314107239f},
-        Surface::Knot{0.642191768f, -0.0639929622f, -0.099319756f},
-        Surface::Knot{0.70119518f, -0.162961051f, -0.228350967f},
-        Surface::Knot{0.739777207f, -0.272956789f, -0.353474855f},
-        Surface::Knot{0.75931716f, -0.388147056f, -0.47255075f},
-        Surface::Knot{0.762408674f, -0.503373921f, -0.583541274f},
-        Surface::Knot{0.75276643f, -0.61441505f, -0.684547186f},
-        Surface::Knot{0.734934986f, -0.718139827f, -0.773840308f},
-        Surface::Knot{0.713917315f, -0.812499404f, -0.849892735f},
-        Surface::Knot{0.69480139f, -0.896364093f, -0.911403358f},
-        Surface::Knot{0.682441533f, -0.969230711f, -0.957319498f},
-        Surface::Knot{0.681209445f, -1.03086174f, -0.986855686f},
-        Surface::Knot{0.694802642f, -1.08091712f, -0.999506593f},
-        Surface::Knot{0.7260952f, -1.11862218f, -0.995055556f},
-        Surface::Knot{0.776990771f, -1.14253318f, -0.97357893f},
-        Surface::Knot{0.848262131f, -1.15042794f, -0.935443997f},
-        Surface::Knot{0.939379215f, -1.13935375f, -0.88130337f},
-        Surface::Knot{1.04834688f, -1.10584521f, -0.812083423f},
-        Surface::Knot{1.171597f, -1.0463084f, -0.728968561f}};
+    const auto KNOTS = balanced_sine_sweep<24>(2.32477863f);
     const Surface::Point P{0.126707062f, -0.879523873f};
     const Surface::Point DX{0.0154463407f, -0.00674017007f};
     const Surface::Point DY{0.0113697099f, 0.0190199912f};
@@ -886,32 +805,7 @@ inline void test_radial_surface_terminal_background() {
                            "folded terminal overlap");
   }
   {
-    const std::array KNOTS{
-        Surface::Knot{float(0), float(0), 0.368096858f},
-        Surface::Knot{0.0912108868f, 0.0226678196f, 0.243586123f},
-        Surface::Knot{0.186731219f, 0.0215517394f, 0.114907548f},
-        Surface::Knot{0.281921297f, -0.00443695905f, -0.0157371461f},
-        Surface::Knot{0.371935785f, -0.0547344834f, -0.146112502f},
-        Surface::Knot{0.452398509f, -0.127149373f, -0.273987889f},
-        Surface::Knot{0.518810213f, -0.217624038f, -0.397175252f},
-        Surface::Knot{0.562117755f, -0.317063063f, -0.513566792f},
-        Surface::Knot{0.58540678f, -0.418962836f, -0.621171176f},
-        Surface::Knot{0.593782067f, -0.518843412f, -0.718147039f},
-        Surface::Knot{0.592395544f, -0.613423228f, -0.802835226f},
-        Surface::Knot{0.586460471f, -0.700511515f, -0.873786807f},
-        Surface::Knot{0.581069171f, -0.778795123f, -0.929787457f},
-        Surface::Knot{0.580974758f, -0.847539246f, -0.969879329f},
-        Surface::Knot{0.590400279f, -0.906234384f, -0.993376136f},
-        Surface::Knot{0.612883449f, -0.954249144f, -0.999876201f},
-        Surface::Knot{0.651133478f, -0.99053508f, -0.989267945f},
-        Surface::Knot{0.706889272f, -1.01342487f, -0.961733162f},
-        Surface::Knot{0.780762732f, -1.02055955f, -0.917742789f},
-        Surface::Knot{0.872070372f, -1.00897121f, -0.858049512f},
-        Surface::Knot{0.978691936f, -0.975324929f, -0.783675015f},
-        Surface::Knot{1.09699905f, -0.916311085f, -0.695891261f},
-        Surface::Knot{1.22190893f, -0.829155505f, -0.596200883f},
-        Surface::Knot{1.34712458f, -0.712165892f, -0.48630923f},
-        Surface::Knot{1.46557486f, -0.565235972f, -0.368096769f}};
+    const auto KNOTS = balanced_sine_sweep<24>(2.76463132f);
     const Surface::Point P{-0.349607706f, -0.830267727f};
     const Surface::Point DX{0.0242360439f, 0.00149365724f};
     const Surface::Point DY{-0.00394339021f, 0.0215454288f};
@@ -919,32 +813,7 @@ inline void test_radial_surface_terminal_background() {
                            "rotated terminal overlap");
   }
   {
-    const std::array KNOTS{
-        Surface::Knot{float(0), float(0), 0.99361074f},
-        Surface::Knot{0.0507930592f, 0.0790779442f, 0.99984163f},
-        Surface::Knot{0.103300296f, 0.157041624f, 0.988964915f},
-        Surface::Knot{0.161437929f, 0.231164649f, 0.961166739f},
-        Surface::Knot{0.228672355f, 0.298397481f, 0.916922748f},
-        Surface::Knot{0.307668567f, 0.355206162f, 0.85698998f},
-        Surface::Knot{0.399015129f, 0.396624714f, 0.782393813f},
-        Surface::Knot{0.495923966f, 0.412994742f, 0.694410741f},
-        Surface::Knot{0.596352816f, 0.403229833f, 0.59454608f},
-        Surface::Knot{0.697771132f, 0.367275268f, 0.484508574f},
-        Surface::Knot{0.796234846f, 0.305336982f, 0.366181046f},
-        Surface::Knot{0.887061715f, 0.218572244f, 0.241587907f},
-        Surface::Knot{0.965498745f, 0.109432288f, 0.112861246f},
-        Surface::Knot{1.027385f, -0.0182857905f, -0.0177966207f},
-        Surface::Knot{1.06974053f, -0.159651712f, -0.148149729f},
-        Surface::Knot{1.09120262f, -0.309022009f, -0.275968194f},
-        Surface::Knot{1.09224212f, -0.460588574f, -0.39906469f},
-        Surface::Knot{1.07513607f, -0.608937204f, -0.515332997f},
-        Surface::Knot{1.04372191f, -0.749517918f, -0.622783899f},
-        Surface::Knot{1.00298965f, -0.878943443f, -0.719578981f},
-        Surface::Knot{0.95860666f, -0.995072722f, -0.804061472f},
-        Surface::Knot{0.916440845f, -1.09689069f, -0.874786615f},
-        Surface::Knot{0.882160842f, -1.1842097f, -0.930543721f},
-        Surface::Knot{0.860919476f, -1.25727582f, -0.970378935f},
-        Surface::Knot{0.857132673f, -1.31633019f, -0.99361074f}};
+    const auto KNOTS = balanced_sine_sweep<24>(1.45769410f);
     const Surface::Point P{0.851393998f, 0.705435812f};
     const Surface::Point DX{0.0215828046f, -0.0114967246f};
     const Surface::Point DY{0.0069451537f, 0.0210930854f};
@@ -956,32 +825,7 @@ inline void test_radial_surface_terminal_background() {
 /** @brief Whole-footprint occlusion takes the point path while wider pixels retain AA. */
 inline void test_radial_surface_hidden_terminal() {
   ScratchScope scope(scratch_arena_a);
-  const std::array KNOTS{
-      Surface::Knot{0.0f, 0.0f, 0.702642024f},
-      Surface::Knot{0.0773696452f, 0.0533590987f, 0.603755772f},
-      Surface::Knot{0.16544956f, 0.08921583f, 0.494539082f},
-      Surface::Knot{0.262169778f, 0.103760779f, 0.376860648f},
-      Surface::Knot{0.36399886f, 0.0940049887f, 0.252734095f},
-      Surface::Knot{0.466302335f, 0.0582537539f, 0.124283135f},
-      Surface::Knot{0.562593699f, -0.00354114221f, -0.00629431009f},
-      Surface::Knot{0.639346004f, -0.0879887938f, -0.13676405f},
-      Surface::Knot{0.694773316f, -0.188470274f, -0.26489377f},
-      Surface::Knot{0.729767799f, -0.298688233f, -0.388491005f},
-      Surface::Knot{0.746142507f, -0.412906766f, -0.50544107f},
-      Surface::Knot{0.746860683f, -0.526166737f, -0.613743007f},
-      Surface::Knot{0.735907078f, -0.634510756f, -0.71154356f},
-      Surface::Knot{0.717983186f, -0.735087991f, -0.797169447f},
-      Surface::Knot{0.69813484f, -0.826099873f, -0.869155407f},
-      Surface::Knot{0.681399107f, -0.906594098f, -0.926270008f},
-      Surface::Knot{0.672504127f, -0.976152003f, -0.967535794f},
-      Surface::Knot{0.675642073f, -1.0345192f, -0.992246747f},
-      Surface::Knot{0.694290698f, -1.08124602f, -0.999980152f},
-      Surface::Knot{0.731068313f, -1.11537838f, -0.990603626f},
-      Surface::Knot{0.787583947f, -1.13525689f, -0.964277625f},
-      Surface::Knot{0.864274681f, -1.1384474f, -0.921452403f},
-      Surface::Knot{0.96023047f, -1.12183678f, -0.862861037f},
-      Surface::Knot{1.07304466f, -1.08189654f, -0.789505839f},
-      Surface::Knot{1.19873369f, -1.01510525f, -0.702641964f}};
+  const auto KNOTS = balanced_sine_sweep<24>(2.36248887f);
   Surface surface;
   surface.prepare(scratch_arena_a, 7, Plot::STAR_INNER_RATIO, KNOTS);
   Scan::RadialSurfaceEdgeAA<Surface> aa;
@@ -1036,33 +880,7 @@ inline void test_radial_surface_hidden_terminal() {
 /** @brief AA colors do not fall below the footprint's first-arrival minimum. */
 inline void test_radial_surface_footprint_colours() {
   ScratchScope scope(scratch_arena_a);
-  const std::array KNOTS{
-      Surface::Knot{0.0f, 0.0f, 0.770516276f},
-      Surface::Knot{0.0730376616f, 0.0591502786f, 0.680724382f},
-      Surface::Knot{0.157304168f, 0.102900043f, 0.579285026f},
-      Surface::Knot{0.251646489f, 0.127174452f, 0.467933953f},
-      Surface::Knot{0.35333246f, 0.128406689f, 0.348576486f},
-      Surface::Knot{0.458264321f, 0.104044087f, 0.22325477f},
-      Surface::Knot{0.560115099f, 0.0528703257f, 0.0941130817f},
-      Surface::Knot{0.644939125f, -0.0236403141f, -0.0366389155f},
-      Surface::Knot{0.70989567f, -0.119494982f, -0.16676411f},
-      Surface::Knot{0.754685581f, -0.228528902f, -0.294035733f},
-      Surface::Knot{0.779946387f, -0.344825029f, -0.416276395f},
-      Surface::Knot{0.787609756f, -0.462950408f, -0.531394541f},
-      Surface::Knot{0.780875385f, -0.578270555f, -0.637420356f},
-      Surface::Knot{0.763959527f, -0.687182665f, -0.732539713f},
-      Surface::Knot{0.741728902f, -0.787192047f, -0.815124989f},
-      Surface::Knot{0.719308317f, -0.876819968f, -0.883763433f},
-      Surface::Knot{0.701726139f, -0.955361187f, -0.937280357f},
-      Surface::Knot{0.693628013f, -1.02254701f, -0.974760115f},
-      Surface::Knot{0.699061275f, -1.0781678f, -0.995561481f},
-      Surface::Knot{0.721308768f, -1.12171459f, -0.999328554f},
-      Surface::Knot{0.762743473f, -1.15209341f, -0.985996842f},
-      Surface::Knot{0.824676335f, -1.16745102f, -0.955794394f},
-      Surface::Knot{0.907189548f, -1.16514707f, -0.90923804f},
-      Surface::Knot{1.00896096f, -1.14189422f, -0.847124398f},
-      Surface::Knot{1.12712681f, -1.09406877f, -0.770516217f},
-  };
+  const auto KNOTS = balanced_sine_sweep<24>(2.26194198f);
   Surface surface;
   surface.prepare(scratch_arena_a, 7, Plot::STAR_INNER_RATIO, KNOTS);
   Scan::RadialSurfaceEdgeAA<Surface> aa;

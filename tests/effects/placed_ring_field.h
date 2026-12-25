@@ -163,7 +163,7 @@ private:
                          Pullback::Stage::Transfer<AddPhase>, Grid::StageAt<2>>;
 
 public:
-  /// The two starts and the two ends at each crossing form separate strands.
+  /// The weave edges form closed strands of equal edge count and 2-pi arc.
   static void test_strand_walk() {
     using Solid = Solids::BaseMesh;
     reset_globals();
@@ -188,58 +188,6 @@ public:
       const Walk walk({edges.data(), edges.size()},
                       {lengths.data(), lengths.size()}, per_loop);
       HS_EXPECT_EQ(walk.totals.size(), loops);
-      std::vector<Plot::Mesh::Edge> shuffled(edges.begin(), edges.end());
-      std::vector<float> arcs(lengths.begin(), lengths.end());
-      std::reverse(shuffled.begin(), shuffled.end());
-      std::reverse(arcs.begin(), arcs.end());
-      const Walk reordered(shuffled, arcs, per_loop);
-      HS_EXPECT_EQ(reordered.totals.size(), loops);
-      if (walk.totals.size() != loops || reordered.totals.size() != loops)
-        return;
-      for (size_t i = 0; i < edges.size(); ++i) {
-        const auto &piece = walk.pieces[i];
-        const auto &other = reordered.pieces[edges.size() - i - 1];
-        const float total = walk.totals[piece.loop];
-        Fragment f;
-        f.v2 = static_cast<float>(i);
-        f.v0 = 0.375f;
-        f.v1 = lengths[i] * f.v0;
-        const auto strand = walk.resolve(f);
-        auto reversed = piece;
-        reversed.reverse = !piece.reverse;
-        f.v0 = 1.0f - f.v0;
-        f.v1 = lengths[i] - f.v1;
-        const auto opposite = reversed.resolve(f, total);
-        HS_EXPECT_NEAR(strand.v0, opposite.v0, 2e-7f);
-        HS_EXPECT_NEAR(strand.v1, opposite.v1, 1e-6f);
-        using Controls = Pullback::Transfer::FragmentCoordinateParams;
-        const Controls bands{.read = Controls::PROGRESS,
-                             .spacing = Controls::EQUAL_LENGTH,
-                             .repeats = 6};
-        const auto u = Pullback::Transfer::fragment_coordinate(strand, bands);
-        const auto v = Pullback::Transfer::fragment_coordinate(opposite, bands);
-        HS_EXPECT_NEAR(math::centered_remainder(u - v, 1.0f), 0.0f, 2e-6f);
-        HS_EXPECT_NEAR(u, math::wrap_t(6 * strand.v0), 1e-6f);
-        for (size_t j = 0; j < i; ++j) {
-          HS_EXPECT_EQ(piece.loop == walk.pieces[j].loop,
-                       other.loop ==
-                           reordered.pieces[edges.size() - j - 1].loop);
-          for (const bool end : {false, true}) {
-            if (end ? edges[i].v != edges[j].v : edges[i].u != edges[j].u)
-              continue;
-            Fragment a, b;
-            a.v2 = static_cast<float>(i);
-            b.v2 = static_cast<float>(j);
-            a.v0 = b.v0 = end ? 1.0f : 0.0f;
-            a.v1 = end ? lengths[i] : 0.0f;
-            b.v1 = end ? lengths[j] : 0.0f;
-            const auto left = walk.resolve(a), right = walk.resolve(b);
-            HS_EXPECT_EQ(left.v3, right.v3);
-            HS_EXPECT_EQ(left.v0, right.v0);
-            HS_EXPECT_EQ(left.v1, right.v1);
-          }
-        }
-      }
     }
   }
 

@@ -41,6 +41,9 @@ namespace {
 
 constexpr int W = 288, H = 144;
 constexpr int CHANS = W * H * 3;
+constexpr int MAGIC = 0x46424456; ///< Dump signature, "FBDV".
+/// Dump header: signature, frame count and preset count.
+constexpr size_t HEADER_BYTES = 3 * sizeof(int);
 
 /** @brief One preset's flush driver: fixed seed, deterministic emission. */
 struct Run {
@@ -145,7 +148,6 @@ int dump(const char *path, int frames) {
     std::fprintf(stderr, "cannot open %s for writing\n", path);
     return 1;
   }
-  const int MAGIC = 0x46424456; // "FBDV"
   const int NP = NPRESET;
   if (fwrite(&MAGIC, sizeof(MAGIC), 1, f) != 1 ||
       fwrite(&frames, sizeof(frames), 1, f) != 1 ||
@@ -188,7 +190,7 @@ std::vector<uint16_t> load(const char *path, int &frames, int &np) {
     exit(1);
   }
   int magic = 0;
-  if (fread(&magic, sizeof(magic), 1, f) != 1 || magic != 0x46424456) {
+  if (fread(&magic, sizeof(magic), 1, f) != 1 || magic != MAGIC) {
     std::fprintf(stderr, "%s: not a divergence dump\n", path);
     exit(1);
   }
@@ -200,7 +202,6 @@ std::vector<uint16_t> load(const char *path, int &frames, int &np) {
   }
   std::error_code error;
   const auto bytes = std::filesystem::file_size(path, error);
-  constexpr size_t HEADER_BYTES = 3 * sizeof(int);
   constexpr size_t FRAME_BYTES = CHANS * sizeof(uint16_t);
   if (error || frames <= 0 || np != NPRESET || bytes < HEADER_BYTES ||
       (bytes - HEADER_BYTES) % FRAME_BYTES != 0 ||
@@ -364,7 +365,7 @@ int main(int argc, char **argv) {
     FILE *file = fopen(argv[3], "r+b");
     bool mutated = false;
     if (file) {
-      if (fseek(file, 3 * sizeof(int), SEEK_SET) == 0) {
+      if (fseek(file, HEADER_BYTES, SEEK_SET) == 0) {
         const int original = fgetc(file);
         mutated = original != EOF && fseek(file, -1, SEEK_CUR) == 0 &&
                   fputc(original ^ 1, file) != EOF;

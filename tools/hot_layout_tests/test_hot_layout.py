@@ -655,6 +655,66 @@ class SamplingGroups(unittest.TestCase):
         self.assertEqual(self._plan(5, hole=True), [0, 1, 2, 3])
 
 
+class SharedShaders(unittest.TestCase):
+    START = 0x60008000
+    ORIGINAL = ["shade", "gap", "fallback", "shade_shared"]
+    MOVED = ["shade", "fallback", "shade_shared", "gap"]
+
+    def _plan(self, stub_line, gap_size=64, beta=()):
+        """(section names, stub conflicts, planned end) before and after the pass."""
+        functions = []
+        for i, name in enumerate(self.ORIGINAL):
+            mangled = f"_ZN5Alpha{len(name)}{name}Ev"
+            size = gap_size if name == "gap" else 64
+            functions.append((mangled, self.START + 64 * i, size, ".text.hot." + mangled, PHANTASM))
+        stub = self.START + WAY + stub_line * hl.CACHE_LINE_BYTES
+        functions.append(("__shader_veneer", stub, 8, ".fini.__stub", hl.Origin("linker stubs")))
+        program = _program(functions, [(functions[3][1], stub)])
+        order = [s.key for s in program.sections[:4]]
+        keys = dict(zip(self.ORIGINAL, order))
+        names = {key: name for name, key in keys.items()}
+        alignments = {k: hl.CACHE_LINE_BYTES for k in order}
+        sets = {}
+        for effect, members in (("Alpha", ("shade", "fallback", "shade_shared")), ("Beta", beta)):
+            gated = [keys[name] for name in members]
+            sets[effect] = hl.EffectHotSet(effect, [(0, k) for k in gated], gated)
+
+        def state():
+            at = hl.section_addresses(program, order, alignments, self.START)[keys["shade_shared"]]
+            conflicts = sum((line - stub // hl.CACHE_LINE_BYTES) % hl.CACHE_SETS == 0
+                            for line in hl.lines_of(at, 64))
+            return ([names[k] for k in order], conflicts,
+                    hl.planned_end(program, order, alignments, self.START))
+
+        before = state()
+        hl.group_shared_shaders(program, sets, order, alignments, self.START)
+        return before, state()
+
+    def test_moves_only_to_reduce_stub_conflicts_within_the_same_span(self):
+        for stub_line in range(9):
+            with self.subTest(stub_line=stub_line):
+                (_, conflicts, end), (names, planned, planned_end) = self._plan(stub_line)
+                self.assertEqual(names, self.MOVED if conflicts else self.ORIGINAL)
+                self.assertLessEqual(planned, conflicts)
+                self.assertEqual(planned_end, end)
+
+    def test_escapes_the_conflicting_stub(self):
+        before, after = self._plan(6)
+        self.assertEqual((before[1], after[1]), (1, 0))
+
+    def test_keeps_the_order_when_the_move_would_change_the_end(self):
+        before, after = self._plan(6, gap_size=36)
+        self.assertEqual(before[1], 1)
+        self.assertEqual(after, before)
+
+    def test_sections_gated_by_another_effect_do_not_move(self):
+        for name in ("gap", "fallback", "shade_shared"):
+            with self.subTest(name=name):
+                before, after = self._plan(6, beta=(name,))
+                self.assertEqual(before[1], 1)
+                self.assertEqual(after, before)
+
+
 class Planner(unittest.TestCase):
     def _relocated(self, program, order, start):
         at = start

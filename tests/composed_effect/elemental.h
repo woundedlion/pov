@@ -59,6 +59,18 @@ inline void test_elemental_circle_rows() {
   HS_EXPECT_EQ(still.column_stride(0), 1);
 }
 
+/** @brief Bakes every sample of a lazy noise cube.
+ * @param prepared Source with a mutable noise cache.
+ * @details Each tap fills a 2x2 cell. */
+inline void fill_noise_cube(const Pullback::Modulation::Prepared &prepared) {
+  using Lut = Pattern::SphereLutView;
+  constexpr int N = Lut::FACE_STEPS;
+  for (int face = 0; face < Lut::FACE_COUNT; ++face)
+    for (int y = 0; y < N; y += 2)
+      for (int x = 0; x < N; x += 2)
+        Pullback::Modulation::fill_noise_tap(prepared, (face * N + y) * N + x);
+}
+
 /// On-demand noise taps reproduce the eager byte cube, including retained taps.
 inline void test_elemental_circle_cube() {
   namespace M = Pullback::Modulation;
@@ -77,11 +89,7 @@ inline void test_elemental_circle_cube() {
       M::Prepared copy;
       auto retained = partial.table;
       M::retain(&lazy, copy, retained);
-      constexpr int n = Pattern::SphereLutView::FACE_STEPS;
-      for (int face = 0; face < 6; ++face)
-        for (int y = 0; y < n; y += 2)
-          for (int x = 0; x < n; x += 2)
-            M::fill_noise_tap(copy, (face * n + y) * n + x);
+      fill_noise_cube(copy);
       HS_EXPECT_EQ(partial.table.front(), INT8_MIN);
       HS_EXPECT_TRUE(full.table == retained);
     }
@@ -171,11 +179,7 @@ inline void test_elemental_lazy_hue_column() {
     HS_EXPECT_TRUE(source && source->evaluate == M::sample_partial_noise);
     if (!source || source->evaluate != M::sample_partial_noise)
       return;
-    constexpr int N = Pattern::SphereLutView::FACE_STEPS;
-    for (int face = 0; face < Pattern::SphereLutView::FACE_COUNT; ++face)
-      for (int y = 0; y < N; y += 2)
-        for (int x = 0; x < N; x += 2)
-          M::fill_noise_tap(*source, (face * N + y) * N + x);
+    fill_noise_cube(*source);
   }
   HS_EXPECT_TRUE(lazy == shade());
 }

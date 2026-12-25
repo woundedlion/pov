@@ -7,6 +7,7 @@
 /** @file
  * @brief Canvas module cases. */
 
+#include "core/render/pipeline_ref.h"
 #include "tests/canvas/context.h"
 
 namespace hs_test::canvas_tests {

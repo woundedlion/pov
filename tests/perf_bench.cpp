@@ -76,9 +76,7 @@ double bench(const char *name, bool temporal = true, bool clipped = false) {
   }
   auto t0 = std::chrono::steady_clock::now();
   for (int i = 0; i < FRAMES; ++i) {
-    hs_test::pin_frame_clock(WARM_FRAMES<Effect> + i);
-    effect.draw_frame();
-    effect.advance_display();
+    hs_test::draw_pinned_frame(effect, WARM_FRAMES<Effect> + i);
   }
   auto t1 = std::chrono::steady_clock::now();
   double us =
@@ -125,8 +123,6 @@ struct GalaxiesWhiteBox {
   static double draw_us(bool temporal, bool clipped) {
     constexpr int BLOCKS = 9, DRAWS = 20;
     hs_test::reset_globals();
-    configure_arenas(GLOBAL_ARENA_SIZE - 2 * BENCH_SCRATCH_BYTES,
-                     BENCH_SCRATCH_BYTES, BENCH_SCRATCH_BYTES);
     Spacetime::set_flat_surface(!temporal);
     Galaxies<W, H> effect;
     effect.init();

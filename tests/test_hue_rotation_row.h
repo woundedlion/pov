@@ -26,14 +26,15 @@ static_assert(BindableHueBase<const HueRotateBase &>);
 static_assert(!BindableHueBase<HueRotateBase>);
 static_assert(!BindableHueBase<const HueRotateBase>);
 
-/** @brief Eager and lazy hue rows reproduce the same bound hue domain. */
-inline void test_hue_row_preparation_agrees() {
-  constexpr int CELLS = 16;
+/** @brief Compares one row size's eager and lazy preparation.
+ * @tparam CELLS Interpolation cell count. */
+template <int CELLS> void check_hue_row_preparation() {
+  HS_CONTEXT("cells", CELLS);
   for (const Pixel color :
        {Pixel(55000, 12000, 7000), Pixel(1000, 30000, 60000),
         Pixel(21000, 21000, 21000)}) {
     const auto base = make_hue_rotate_base(Color4(color, 1.0f));
-    for (const float domain : {0.35f, 1.0f}) {
+    for (const float domain : {0.35f, 1.0f, -0.4f, -1.0f}) {
       for (const bool wraps : {false, true}) {
         std::array<Pixel, CELLS + 1> eager_knots{}, lazy_knots{};
         HueRotationRow<CELLS> eager, lazy;
@@ -47,13 +48,42 @@ inline void test_hue_row_preparation_agrees() {
               hue_rotate(base, domain * (static_cast<float>(i) / CELLS)).color;
           HS_EXPECT_EQ(eager_knots[i], expected);
         }
-        for (int step = -8; step <= 72; ++step) {
-          const float amount = domain * (static_cast<float>(step) / 32.0f);
+        constexpr int STEPS_PER_DOMAIN = 2 * CELLS;
+        for (int step = -STEPS_PER_DOMAIN / 4; step <= 9 * STEPS_PER_DOMAIN / 4;
+             ++step) {
+          const float amount =
+              domain * (static_cast<float>(step) / STEPS_PER_DOMAIN);
           HS_EXPECT_EQ(lazy.sample_lazy(amount), eager.sample(amount));
           HS_EXPECT_EQ(lazy.sample_lazy(amount), eager.sample(amount));
         }
+        for (int i = 0; i <= CELLS; ++i)
+          HS_EXPECT_EQ(lazy_knots[i], eager_knots[i]);
       }
     }
+  }
+}
+
+/** @brief Eager and lazy hue rows reproduce the same bound hue domain. */
+inline void test_hue_row_preparation_agrees() {
+  check_hue_row_preparation<16>();
+  check_hue_row_preparation<64>();
+}
+
+/** @brief Binding a new color rebakes knots the previous color baked. */
+inline void test_hue_row_bind_clears_knots() {
+  constexpr int CELLS = 64;
+  constexpr float DOMAIN_TURNS = 0.4f;
+  const auto first =
+      make_hue_rotate_base(Color4(Pixel(55000, 12000, 7000), 1.0f));
+  const auto second =
+      make_hue_rotate_base(Color4(Pixel(1000, 30000, 60000), 1.0f));
+  std::array<Pixel, CELLS + 1> knots{};
+  HueRotationRow<CELLS> row;
+  row.knots = knots.data();
+  for (const HueRotateBase *base : {&first, &second}) {
+    row.bind(*base, DOMAIN_TURNS, false);
+    for (const float amount : {0.0f, DOMAIN_TURNS})
+      HS_EXPECT_EQ(row.sample_lazy(amount), hue_rotate(*base, amount).color);
   }
 }
 
@@ -111,6 +141,7 @@ inline void test_hue_row_knots_through() {
 inline int run_hue_rotation_row_tests() {
   ModuleFixture fixture("hue_rotation_row");
   HS_RUN(test_hue_row_preparation_agrees);
+  HS_RUN(test_hue_row_bind_clears_knots);
   HS_RUN(test_hue_row_knots_through);
   return fixture.result();
 }

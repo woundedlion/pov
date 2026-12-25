@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <span>
 
+#include "tests/pole_run_test_util.h"
 #include "tests/test_fixture.h"
 #include "tests/test_harness.h"
 #include "tests/test_shapeshifter_oracle.h"

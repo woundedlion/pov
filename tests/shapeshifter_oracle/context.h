@@ -667,6 +667,38 @@ inline float midpoint_alpha_reference(int index, int count) {
                     static_cast<float>(steps_to_equator);
 }
 
+/** @brief Frame-endpoint pose and radial twist. */
+struct SurfaceMotionCase {
+  math::Quaternion start;               ///< Frame-start orientation.
+  math::Quaternion end;                 ///< Frame-end orientation.
+  float phase = 0.37f;                  ///< Frame-end waveform phase, turns.
+  float amplitude = 1.0f;               ///< Radial twist amplitude.
+  float step = 0.016f;                  ///< Waveform advance, turns.
+  const char *name = "surface fixture"; ///< Diagnostic label.
+};
+
+/** @brief Fixed pose and twist endpoints for the seam oracles.
+ * @return Sweep endpoints and waveform state. */
+inline SurfaceMotionCase surface_fixture_motion() {
+  SurfaceMotionCase fixture;
+  fixture.start = math::make_rotation(math::X_AXIS, .27f);
+  fixture.end =
+      math::make_rotation(math::Vector(.2f, 1, .1f).normalized(), .03f) *
+      fixture.start;
+  return fixture;
+}
+
+/** @brief Sets the pose and twist sampled over the frame.
+ * @param effect Effect whose history is set.
+ * @param pose Sweep endpoints and waveform state. */
+inline void apply_surface_motion(OracleEffect &effect,
+                                 const SurfaceMotionCase &pose) {
+  auto &orientation = ShapeShifterWhiteBox::orientation(effect);
+  orientation.set(pose.start);
+  orientation.push(pose.end);
+  ShapeShifterWhiteBox::set_twist(effect, pose.phase, pose.step);
+}
+
 /** @brief Controls a timed or frozen contour render. */
 struct TimedContourRenderOptions {
   float step = 0.0f;          ///< Waveform phase advance over the frame.
@@ -678,7 +710,7 @@ struct TimedContourRenderOptions {
 
 /** @brief Renders production contours or their frozen geometry.
  * @param state Source geometry and rendering state; orientation is replaced by
- * a fixed rotation sweeping from start_pose to end_pose.
+ * the surface_fixture_motion() sweep.
  * @param options Phase motion and frozen-reference controls.
  * @return Row-major normalized mean RGB channels. */
 inline std::vector<float>
@@ -693,14 +725,10 @@ render_timed_contours(const OracleState &state,
     OracleEffect effect;
     effect.init();
     ShapeShifterWhiteBox::configure(effect, state);
-    const math::Vector axis = math::Vector(0.2f, 1.0f, 0.1f).normalized();
-    const math::Quaternion start_pose =
-        math::make_rotation(math::X_AXIS, 0.27f);
-    const math::Quaternion end_pose =
-        math::make_rotation(axis, 0.03f) * start_pose;
-    ShapeShifterWhiteBox::set_twist(effect, state.phase, step);
-    ShapeShifterWhiteBox::orientation(effect).set(start_pose);
-    ShapeShifterWhiteBox::orientation(effect).push(end_pose);
+    SurfaceMotionCase motion = surface_fixture_motion();
+    motion.phase = state.phase;
+    motion.step = step;
+    apply_surface_motion(effect, motion);
     if (!timed) {
       ShapeShifterWhiteBox::set_twist(
           effect, state.phase - step * (1.0f - fraction), 0.0f);

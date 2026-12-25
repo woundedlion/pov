@@ -194,6 +194,20 @@ inline void test_composed_palette_style_bakes() {
   HS_EXPECT_EQ(ComposedFrameWhiteBox::palette_generation(effect), initial + 2);
 }
 
+/** @brief Requires two palettes to agree exactly at interior samples.
+ * @param actual Palette under test.
+ * @param expected Reference palette. */
+inline void expect_palette_samples(const BakedPalette &actual,
+                                   const BakedPalette &expected) {
+  for (float t : {.07f, .31f, .83f}) {
+    const auto a = actual.get(t).color;
+    const auto e = expected.get(t).color;
+    HS_EXPECT_EQ(a.r, e.r);
+    HS_EXPECT_EQ(a.g, e.g);
+    HS_EXPECT_EQ(a.b, e.b);
+  }
+}
+
 /** @brief Switching cycling harmonies preserves their elapsed fade time. */
 inline void test_composed_authored_palette_harmony_clock() {
   reset_globals();
@@ -215,14 +229,8 @@ inline void test_composed_authored_palette_harmony_clock() {
     ComposedFrameWhiteBox::set_params(effect, params);
     ComposedFrameWhiteBox::advance(effect);
     const auto frame = effect.frame_for_test();
-    for (float t : {.07f, .31f, .83f}) {
-      const auto actual = frame.palette->get(t).color;
-      const auto expected =
-          reference.palette(static_cast<Mode>(mode)).get(t).color;
-      HS_EXPECT_EQ(actual.r, expected.r);
-      HS_EXPECT_EQ(actual.g, expected.g);
-      HS_EXPECT_EQ(actual.b, expected.b);
-    }
+    expect_palette_samples(*frame.palette,
+                           reference.palette(static_cast<Mode>(mode)));
   }
 }
 
@@ -404,13 +412,8 @@ inline void test_composed_palette_cycle_speed() {
     reference.init(persistent_arena,
                    params.template get<"color">().palette_chroma,
                    math::ease_in_out_sin);
-    for (float t : {.07f, .31f, .83f}) {
-      const auto actual = initial_frame.palette->get(t).color;
-      const auto expected = reference.palette(Mode::TRIADIC).get(t).color;
-      HS_EXPECT_EQ(actual.r, expected.r);
-      HS_EXPECT_EQ(actual.g, expected.g);
-      HS_EXPECT_EQ(actual.b, expected.b);
-    }
+    expect_palette_samples(*initial_frame.palette,
+                           reference.palette(Mode::TRIADIC));
 
     params.template get<"color">().palette_cycle_speed = 1.0f;
     ComposedFrameWhiteBox::set_params(effect, params);
@@ -424,13 +427,8 @@ inline void test_composed_palette_cycle_speed() {
       reference.step(Mode::TRIADIC, std::nullopt, 4.0f);
     }
     const auto &scaled_frame = ComposedFrameWhiteBox::current_frame(effect);
-    for (float t : {.07f, .31f, .83f}) {
-      const auto actual = scaled_frame.palette->get(t).color;
-      const auto expected = reference.palette(Mode::TRIADIC).get(t).color;
-      HS_EXPECT_EQ(actual.r, expected.r);
-      HS_EXPECT_EQ(actual.g, expected.g);
-      HS_EXPECT_EQ(actual.b, expected.b);
-    }
+    expect_palette_samples(*scaled_frame.palette,
+                           reference.palette(Mode::TRIADIC));
     hs::clear_mock_time();
   }
 

@@ -643,21 +643,21 @@ inline void test_plan_motion_recorded_start() {
   constexpr int W = 288, H = 144;
   const auto source = ripple_face_source(0.001f);
   ScratchScope scope_a(scratch_arena_a), scope_b(scratch_arena_b);
-  const auto still = make_ripple_pool(0.024f, 0.35f);
+  const auto pool = make_ripple_pool(0.024f, 0.35f);
   MeshState mesh;
   build_single_face(mesh, 3, [&](size_t i) {
-    return ripple_params_transform(source[i], still.wave);
+    return ripple_params_transform(source[i], pool.wave);
   });
   math::Snorm3 known_vertices[3];
   for (size_t i = 0; i < 3; ++i)
     known_vertices[i] = math::Snorm3::encode(
-        ripple_params_transform(source[i], still.wave.during_step(0.0f)));
+        ripple_params_transform(source[i], pool.wave.during_step(0.0f)));
   const uint8_t all = 0xff;
   const uint16_t rank = 0;
   const Scan::EndpointStart known{known_vertices, &all, &rank, 3,
                                   math::Quaternion()};
   const Scan::ModelPath path{source.data()};
-  const float bound = Scan::motion_bound(path, 3, still);
+  const float bound = Scan::motion_bound(path, 3, pool);
   render_window_frame<W, H>(0, W, [&](Pipeline<W, H> &, Canvas &canvas) {
     const auto none = Scan::EndpointCamera::none();
     uint8_t moving[3];
@@ -665,7 +665,7 @@ inline void test_plan_motion_recorded_start() {
     {
       ScratchScope a(scratch_arena_a), b(scratch_arena_b);
       const auto plan =
-          Scan::plan_motion<W>(canvas, mesh, path, bound, still, none,
+          Scan::plan_motion<W>(canvas, mesh, path, bound, pool, none,
                                scratch_arena_b, scratch_arena_a);
       HS_EXPECT_TRUE(plan.active);
       if (!plan.active)
@@ -674,7 +674,7 @@ inline void test_plan_motion_recorded_start() {
       std::copy_n(plan.start, 3, columns);
     }
     const auto plan =
-        Scan::plan_motion<W>(canvas, mesh, path, bound, still, none,
+        Scan::plan_motion<W>(canvas, mesh, path, bound, pool, none,
                              scratch_arena_b, scratch_arena_a, &known);
     HS_EXPECT_TRUE(plan.active);
     if (!plan.active)

@@ -307,34 +307,6 @@ struct DisplacementFieldWhiteBox {
   }
 
   template <int W, int H>
-  static Pixel sample_hue_table_lazy(DisplacementField<W, H> &effect,
-                                     float amount) {
-    return effect.hue_table.sample_lazy(amount);
-  }
-
-  template <int W, int H>
-  static bool hue_knot_valid(const DisplacementField<W, H> &effect, int index) {
-    return (effect.hue_table.valid[index >> 6] >> (index & 63)) & 1u;
-  }
-
-  template <int W, int H>
-  static int hue_table_size(const DisplacementField<W, H> &) {
-    return DisplacementField<W, H>::HUE_TABLE_SIZE;
-  }
-
-  template <int W, int H>
-  static Pixel hue_table_value(const DisplacementField<W, H> &effect,
-                               int index) {
-    return effect.hue_table.knots[index];
-  }
-
-  template <int W, int H>
-  static void clear_hue_table(DisplacementField<W, H> &effect) {
-    for (int i = 0; i <= DisplacementField<W, H>::HUE_TABLE_SIZE; ++i)
-      effect.hue_table.knots[i] = Pixel(0, 0, 0);
-  }
-
-  template <int W, int H>
   static void configure_noise(DisplacementField<W, H> &effect, int rings,
                               float hue_scale) {
     effect.params.num_rings = rings;
@@ -419,89 +391,6 @@ struct DisplacementFieldWhiteBox {
         DisplacementField<W, H>::CHUNK_MASK, 0, slut);
   }
 };
-
-/**
- * @brief Verifies lazy table endpoints and outputs match eager construction.
- */
-inline void test_displacement_field_lazy_hue_table_matches_eager() {
-  reset_globals();
-  DisplacementField<SMALL_W, SMALL_H> effect;
-  effect.init();
-  GenerativePalette palette(PaletteRecipes::profile(PaletteDomain::MIRROR,
-                                                    PaletteHarmony::ANALOGOUS,
-                                                    AxisCurve::CONSTANT, 0.0f));
-  const HueRotateBase base = make_hue_rotate_base(palette.get(0.37f));
-  struct TableCase {
-    float domain;
-    float max_amount;
-    bool cyclic;
-  };
-  const TableCase CASES[] = {{0.4f, 0.4f, false},
-                             {-0.4f, -0.4f, false},
-                             {1.0f, 3.0f, true},
-                             {-1.0f, -3.0f, true}};
-  constexpr int SAMPLE_COUNT = 1024;
-  const int table_size = DisplacementFieldWhiteBox::hue_table_size(effect);
-
-  for (const TableCase &table_case : CASES) {
-    DisplacementFieldWhiteBox::bind_hue_table(effect, base, table_case.domain,
-                                              table_case.cyclic);
-    DisplacementFieldWhiteBox::prepare_hue_table(effect);
-    std::vector<Pixel> endpoints(table_size + 1);
-    for (int i = 0; i <= table_size; ++i)
-      endpoints[i] = DisplacementFieldWhiteBox::hue_table_value(effect, i);
-    std::vector<Pixel> expected(SAMPLE_COUNT + 1);
-    for (int i = 0; i <= SAMPLE_COUNT; ++i) {
-      const float amount = table_case.max_amount * i / SAMPLE_COUNT;
-      expected[i] = DisplacementFieldWhiteBox::sample_hue_table(effect, amount);
-    }
-
-    DisplacementFieldWhiteBox::clear_hue_table(effect);
-    DisplacementFieldWhiteBox::bind_hue_table(effect, base, table_case.domain,
-                                              table_case.cyclic);
-    for (int i = 0; i <= SAMPLE_COUNT; ++i) {
-      const float amount = table_case.max_amount * i / SAMPLE_COUNT;
-      Pixel actual =
-          DisplacementFieldWhiteBox::sample_hue_table_lazy(effect, amount);
-      HS_EXPECT_EQ(actual, expected[i]);
-    }
-    for (int i = 0; i <= table_size; ++i)
-      HS_EXPECT_TRUE(DisplacementFieldWhiteBox::hue_knot_valid(effect, i));
-    for (int i = 0; i <= table_size; ++i) {
-      Pixel actual = DisplacementFieldWhiteBox::hue_table_value(effect, i);
-      HS_EXPECT_EQ(actual, endpoints[i]);
-    }
-  }
-}
-
-/**
- * @brief Verifies a bind() for a new ring rebakes a knot the previous ring's
- *        lazy samples already baked.
- */
-inline void test_displacement_field_hue_table_bind_clears_knots() {
-  reset_globals();
-  DisplacementField<SMALL_W, SMALL_H> effect;
-  effect.init();
-  GenerativePalette palette(PaletteRecipes::profile(PaletteDomain::MIRROR,
-                                                    PaletteHarmony::ANALOGOUS,
-                                                    AxisCurve::CONSTANT, 0.0f));
-  const HueRotateBase first = make_hue_rotate_base(palette.get(0.1f));
-  const HueRotateBase second = make_hue_rotate_base(palette.get(0.6f));
-  const float DOMAIN_SIZE = 0.4f;
-  const float AMOUNT = 0.0f;
-
-  DisplacementFieldWhiteBox::bind_hue_table(effect, first, DOMAIN_SIZE, false);
-  const Pixel first_sample =
-      DisplacementFieldWhiteBox::sample_hue_table_lazy(effect, AMOUNT);
-  DisplacementFieldWhiteBox::bind_hue_table(effect, second, DOMAIN_SIZE, false);
-  HS_EXPECT_FALSE(DisplacementFieldWhiteBox::hue_knot_valid(effect, 0));
-  const Pixel second_sample =
-      DisplacementFieldWhiteBox::sample_hue_table_lazy(effect, AMOUNT);
-
-  const Pixel expected = hue_rotate(second, AMOUNT).color;
-  HS_EXPECT_EQ(second_sample, expected);
-  HS_EXPECT_TRUE(first_sample != second_sample);
-}
 
 /** @brief OKLab Euclidean distance between two linear RGB16 pixels. */
 inline float oklab_delta_e(const Pixel &a, const Pixel &b) {

@@ -8,6 +8,7 @@
  * @brief World filters test cases and fixtures. */
 
 #include "core/math/scalar_kernels.h"
+#include "core/render/pipeline_ref.h"
 #include "tests/filter/context.h"
 #include <numbers>
 

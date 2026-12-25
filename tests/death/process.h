@@ -126,23 +126,15 @@ inline bool &child_unhandled_illegal_instruction() {
 #endif
 
 /**
- * @brief Spawns the test binary as a child running the given death case.
- * @param name Case selector published with the HS_DEATH_CHILD harness marker.
+ * @brief Runs this binary as a child with its output captured to a file.
+ * @param capture_path File receiving the child's stdout and stderr.
  * @param timeout_ms Maximum child runtime in milliseconds.
+ * @param timed_out Set when the child is killed at the deadline.
  * @return The child's process exit code on Windows, its `waitpid` status on
- *         POSIX. -1 on a spawn failure, a wait failure, or a timeout
- *         (the child is killed).
- * @details Child stdout/stderr are redirected to child_capture_path() and the
- *          tail is loaded into child_output(), so the caller can require the
- *          HS_CHECK breadcrumb of the guard the case is supposed to fire.
+ *         POSIX. -1 on a spawn failure, a wait failure, or a timeout.
  */
-inline int spawn_child(const char *name, unsigned timeout_ms = 10000) {
-  set_case_env(name);
-  const char *capture_path = child_capture_path();
-  // A spawn that fails before the redirect must leave an EMPTY capture, not
-  // the last child's breadcrumb.
-  child_output()[0] = '\0';
-  std::remove(capture_path);
+inline int run_child(const char *capture_path, unsigned timeout_ms,
+                     bool &timed_out) {
 #if defined(_WIN32)
   child_unhandled_illegal_instruction() = false;
   SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
@@ -167,7 +159,6 @@ inline int spawn_child(const char *name, unsigned timeout_ms = 10000) {
   if (!started)
     return -1;
   int rc = -1;
-  bool timed_out = false;
   bool stopping = false;
   bool initial_breakpoint = true;
   auto deadline =
@@ -245,10 +236,6 @@ inline int spawn_child(const char *name, unsigned timeout_ms = 10000) {
   }
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
-  load_child_output();
-  if (timed_out)
-    std::fprintf(stderr, "death child timed out after %u ms: %s\n", timeout_ms,
-                 name);
   return rc;
 #else
   // Shell-free spawn: fork + execv with stdout/stderr redirected to the
@@ -283,16 +270,40 @@ inline int spawn_child(const char *name, unsigned timeout_ms = 10000) {
       kill(pid, SIGKILL);
       while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
       }
-      load_child_output();
-      std::fprintf(stderr, "death child timed out after %u ms: %s\n",
-                   timeout_ms, name);
+      timed_out = true;
       return -1;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
-  load_child_output();
   return status;
 #endif
+}
+
+/**
+ * @brief Spawns the test binary as a child running the given death case.
+ * @param name Case selector published with the HS_DEATH_CHILD harness marker.
+ * @param timeout_ms Maximum child runtime in milliseconds.
+ * @return The child's process exit code on Windows, its `waitpid` status on
+ *         POSIX. -1 on a spawn failure, a wait failure, or a timeout
+ *         (the child is killed).
+ * @details Child stdout/stderr are redirected to child_capture_path() and the
+ *          tail is loaded into child_output(), so the caller can require the
+ *          HS_CHECK breadcrumb of the guard the case is supposed to fire.
+ */
+inline int spawn_child(const char *name, unsigned timeout_ms = 10000) {
+  set_case_env(name);
+  const char *capture_path = child_capture_path();
+  // A spawn that fails before the redirect must leave an EMPTY capture, not
+  // the last child's breadcrumb.
+  child_output()[0] = '\0';
+  std::remove(capture_path);
+  bool timed_out = false;
+  const int rc = run_child(capture_path, timeout_ms, timed_out);
+  load_child_output();
+  if (timed_out)
+    std::fprintf(stderr, "death child timed out after %u ms: %s\n", timeout_ms,
+                 name);
+  return rc;
 }
 
 #if defined(_WIN32)

@@ -562,11 +562,8 @@ inline void test_pullback_unit_hue_blending() {
     for (float b : values)
       for (float fraction : fractions)
         check(a, b, fraction);
-  uint32_t random = 0x6d2b79f5u;
-  const auto next = [&] {
-    random = random * 1664525u + 1013904223u;
-    return float(random >> 8) * (1.0f / 16777216.0f);
-  };
+  hs::Pcg32 random(0x6d2b79f5u);
+  const auto next = [&] { return hs::random_to_unit(random()); };
   for (int i = 0; i < 131072; ++i) {
     const float a = next();
     const float b = next();

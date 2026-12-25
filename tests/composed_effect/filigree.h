@@ -50,12 +50,7 @@ struct FiligreeProbe : PinnedGlobals {
    * @return Sum of every channel of the displayed frame. */
   uint64_t draw() {
     draw_pinned_frame(effect, ++clock);
-    uint64_t sum = 0;
-    for (int i = 0; i < SMALL_W * SMALL_H; ++i) {
-      const Pixel pixel = effect.display_buffer()[i];
-      sum += pixel.r + pixel.g + pixel.b;
-    }
-    return sum;
+    return frame_energy<SMALL_W, SMALL_H>(effect);
   }
 
   /** @brief Checks and retrieves the runtime edge store.

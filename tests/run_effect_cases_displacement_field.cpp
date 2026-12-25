@@ -13,8 +13,6 @@ namespace hs_test::effects_tests {
 
 void run_displacement_field_cases() {
   HS_RUN(run_case, test_displacement_field_retained_history_resets);
-  HS_RUN(run_case, test_displacement_field_lazy_hue_table_matches_eager);
-  HS_RUN(run_case, test_displacement_field_hue_table_bind_clears_knots);
   HS_RUN(run_case, test_displacement_field_ring_pool_abandoned_slot);
   HS_RUN(run_case, test_displacement_field_ring_pool_capacity_release);
   HS_RUN(run_case, test_displacement_field_footprint_covers_init);

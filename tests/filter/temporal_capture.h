@@ -7,6 +7,8 @@
 /** @file
  * @brief Temporal capture test cases and fixtures. */
 
+#include "core/render/pipeline_ref.h"
+#include "core/render/plot/cull.h"
 #include "tests/filter/context.h"
 #include <numbers>
 

@@ -381,13 +381,15 @@ class TestDocumentationChecker(unittest.TestCase):
                    PurePosixPath("effects/SphericalHarmonics.h"),
                    PurePosixPath("effects/shared_palettes.h")}
         row = ("├── effects/  9 headers covering 7 effects plus the shared\n"
-               + self._diagram(2))
+               + self._diagram(5))
         issues = dc.effects_row_issues(row, entries, {"Comets", "SphericalHarmonics"})
-        self.assertEqual([issue.line for issue in issues], [1, 1])
+        self.assertEqual([issue.line for issue in issues], [1, 1, 2])
         self.assertIn("claims 9 headers, the tracked tree has 3",
                       issues[0].message)
         self.assertIn("claims 7 effects, HS_EFFECT_LIST names 2",
                       issues[1].message)
+        self.assertIn("architecture diagram claims 5 effects, HS_EFFECT_LIST names 2",
+                      issues[2].message)
 
     def test_unreferenced_predefined_finds_dead_macro_names(self):
         with tempfile.TemporaryDirectory() as directory:

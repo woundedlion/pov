@@ -90,34 +90,31 @@ inline void case_sdf_angular_repeat_nonunit_axis() {
   (void)rep;
 }
 
+/** @brief Constructs a distorted ring from a rejected number of knots.
+ * @param count Knot count, at most two. */
+inline void reject_distorted_ring_knots(int count) {
+  const float KNOTS[2] = {};
+  SDF::KnotPrefilter pf;
+  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(0.5f)),
+                          opaque(0.05f), KNOTS, opaque(count), pf);
+  (void)ring;
+}
+
 /**
  * @brief Death case: a knot ring with no cells must trap.
  */
 inline void case_sdf_distorted_ring_zero_knots() {
-  const float KNOTS[1] = {0.0f};
-  SDF::KnotPrefilter pf;
-  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(0.5f)),
-                          opaque(0.05f), KNOTS, opaque(0),
-                          pf); // no knot cells -> trap
-  (void)ring;
+  reject_distorted_ring_knots(0);
 }
 
 /** @brief Distorted ring knot storage requires at least three knots, rejecting one. */
 inline void case_sdf_distorted_ring_one_knots() {
-  const float KNOTS[1] = {0.0f};
-  SDF::KnotPrefilter pf;
-  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(0.5f)),
-                          opaque(0.05f), KNOTS, opaque(1), pf);
-  (void)ring;
+  reject_distorted_ring_knots(1);
 }
 
 /** @brief Distorted ring knot storage requires at least three knots, rejecting two. */
 inline void case_sdf_distorted_ring_two_knots() {
-  const float KNOTS[2] = {0.0f};
-  SDF::KnotPrefilter pf;
-  SDF::DistortedRing ring(Render::Ring(DEATH_IDENTITY_BASIS, opaque(0.5f)),
-                          opaque(0.05f), KNOTS, opaque(2), pf);
-  (void)ring;
+  reject_distorted_ring_knots(2);
 }
 
 /**
