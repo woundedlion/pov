@@ -233,8 +233,6 @@ HS_COLD static void emit_hankin_rosettes(const HalfEdgeMesh &he_mesh,
 
     vertex_orbit<OrbitDir::PAIR_NEXT>(
         he_mesh, he_start_idx, [&](uint16_t curr_idx) {
-          HS_CHECK(count + 2 <= (int)(2 * index_count),
-                   "Hankin rosette winding overflow");
           face_indices[count++] = he_to_midpoint_idx[curr_idx];
           const uint16_t next_edge_idx =
               he_mesh.half_edges[he_mesh.half_edges[curr_idx].pair].next;

@@ -102,9 +102,8 @@ enum class Winding : uint8_t {
  * @param he_mesh Half-edge connectivity to walk.
  * @param out_mesh Destination mesh; one face is appended per source vertex.
  * @param visited_verts Scratch for vertex_count visited flags.
- * @param orbit_buf Scratch for index_count orbit indices.
+ * @param orbit_buf Scratch for one index per half-edge.
  * @param vertex_count Vertex count (size of visited_verts).
- * @param index_count Half-edge/index count (size of orbit_buf).
  * @param winding FLIPPED for PAIR_NEXT orbits whose natural order is opposite
  *   the desired front.
  * @param value_of Maps each visited half-edge index to its output vertex index.
@@ -115,8 +114,7 @@ template <OrbitDir DIR, typename ValueFn>
 inline void emit_vertex_orbit_faces(const HalfEdgeMesh &he_mesh,
                                     PolyMesh &out_mesh, bool *visited_verts,
                                     uint16_t *orbit_buf, size_t vertex_count,
-                                    size_t index_count, Winding winding,
-                                    ValueFn &&value_of,
+                                    Winding winding, ValueFn &&value_of,
                                     uint16_t *origins = nullptr) {
   std::fill_n(visited_verts, vertex_count, false);
   for (size_t i = 0; i < he_mesh.half_edges.size(); ++i) {
@@ -130,7 +128,6 @@ inline void emit_vertex_orbit_faces(const HalfEdgeMesh &he_mesh,
 
     int orbit_count = 0;
     vertex_orbit<DIR>(he_mesh, he_start_idx, [&](uint16_t idx) {
-      HS_CHECK(orbit_count < (int)index_count, "vertex orbit overflow");
       orbit_buf[orbit_count++] = narrow_index(value_of(idx));
     });
 
@@ -282,7 +279,7 @@ emit_expanded_shell(const PolyMesh &mesh, const HalfEdgeMesh &he_mesh,
   // Orbit and edge faces are emitted regardless of primary-face
   // well-formedness.
   emit_vertex_orbit_faces<OrbitDir::PAIR_NEXT>(
-      he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count, index_count,
+      he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count,
       Winding::FLIPPED, [&](uint16_t idx) {
         return he_to_vert_idx[he_mesh.half_edges[idx].prev];
       });
@@ -454,7 +451,7 @@ HS_COLD static PolyMesh dual(const PolyMesh &mesh, Arena &target, Arena &temp,
     uint16_t *orbit_buf = target.allocate_n<uint16_t>(index_count);
 
     emit_vertex_orbit_faces<OrbitDir::PREV_PAIR>(
-        he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count, index_count,
+        he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count,
         Winding::NATURAL,
         [&](uint16_t idx) { return he_mesh.half_edges[idx].face; }, origins);
   }
@@ -566,7 +563,7 @@ ambo_impl(const PolyMesh &mesh, const HalfEdgeMesh &he_mesh, Arena &target,
     });
 
     emit_vertex_orbit_faces<OrbitDir::PREV_PAIR>(
-        he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count, index_count,
+        he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count,
         Winding::NATURAL, [&](uint16_t idx) { return edge_to_vert[idx]; });
   }
   normalize(out_mesh);
@@ -773,7 +770,7 @@ HS_COLD static PolyMesh truncate_impl(const PolyMesh &mesh,
     });
 
     emit_vertex_orbit_faces<OrbitDir::PREV_PAIR>(
-        he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count, index_count,
+        he_mesh, out_mesh, visited_verts, orbit_buf, vertex_count,
         Winding::NATURAL, [&](uint16_t idx) {
           return truncate_oriented_cut(he_mesh, edge_to_vert, idx).tail_side;
         });
