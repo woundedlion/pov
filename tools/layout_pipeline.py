@@ -2471,7 +2471,7 @@ def _search_stage(
                 manifest=build_audit.manifest,
                 incumbent_recipe=incumbent,
                 checkpoint_path=state_dir / "search_checkpoint.json",
-                trace_cache_dir=cache.root / "compact_traces",
+                trace_cache_dir=cache.compact_traces,
                 progress_stream=out,
                 precomputed_floors=pre_floors,
                 workers=config.workers,
@@ -2616,7 +2616,7 @@ def _relink_finalists(
                 hot_layout_passed=art.hot_layout_passed,
                 memory_gates_passed=art.memory_gates_passed,
                 minimum_margin_us=margin,
-                trace_cache_dir=cache.root / "compact_traces",
+                trace_cache_dir=cache.compact_traces,
                 objective=config.objective,
             )
             reasons = list(ver.reasons)
@@ -3119,7 +3119,7 @@ def _run_pipeline_pass(
         workloads = load_workloads_from_path(state_dir / "traces")
 
     if run_stage3:
-        compact_traces_dir = cache.root / "compact_traces"
+        compact_traces_dir = cache.compact_traces
         valid_workloads = [
             wl for wl in workloads if _is_valid_ordered_workload(wl, compact_traces_dir)
         ]
@@ -3179,7 +3179,7 @@ def _run_pipeline_pass(
     if config.adaptive_coverage:
         coverage, workloads = _start_coverage(
             config, st3, policy, workloads, build_audit, model, state_dir,
-            trace_cache_dir=cache.root / "compact_traces",
+            trace_cache_dir=cache.compact_traces,
         )
         if coverage["status"] == "incomplete" and config.coverage_rounds > coverage["round_limit"]:
             coverage["status"] = "new"

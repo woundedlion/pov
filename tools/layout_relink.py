@@ -237,8 +237,7 @@ def _relink_fidelity(
             if not wl.trace_path.is_file():
                 reasons.append(f"{wl.workload_id}: missing trace file {wl.trace_path}")
                 continue
-            cdir = trace_cache_dir or wl.trace_path.parent / ".compact_traces"
-            meta = layout_compact.ensure_compact_trace(wl.trace_path, cdir)
+            meta = layout_compact.ensure_compact_trace(wl.trace_path, trace_cache_dir)
             compact[wl.workload_id] = meta
             issues = _compact_transfer_issues(
                 meta, reference_manifest, finalist_manifest, ref_placement, fin_placement)

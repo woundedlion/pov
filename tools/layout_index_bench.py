@@ -54,7 +54,7 @@ def _load_windows(live, specs, placement, policy, crossover):
     for wid, workload in specs.items():
         if workload.warmup_lines or workload.warmup_runs or workload.warmup_path or workload.is_transition:
             raise ValueError(f"{wid}: local move benchmarks require cold windows")
-        meta = compact.ensure_compact_trace(workload.trace_path, live.parent / "cache" / "compact_traces")
+        meta = compact.ensure_compact_trace(workload.trace_path, lc.StageCache(live.parent / "cache").compact_traces)
         if meta.workload_id != wid or not meta.windows:
             raise ValueError(f"missing or mismatched trace for {wid}")
         if not lm.trace_device_validated(meta) or meta.unknowns:

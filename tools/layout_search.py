@@ -1002,9 +1002,8 @@ def _prepare_search_baseline(
         incoming = physical_warmup(wl, anchor_placement, trace_cache_dir)
         warm_selectors = frozenset(run.selector for run in wl.warmup_runs)
         if wl.warmup_path:
-            warm_selectors |= frozenset(compact.ensure_compact_trace(
-                wl.warmup_path, trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
-            ).selectors)
+            warm_selectors |= frozenset(
+                compact.ensure_compact_trace(wl.warmup_path, trace_cache_dir).selectors)
         if warm_selectors:
             pre_fl = None
         if cmeta is not None:
@@ -1332,10 +1331,7 @@ def _compact_workload_traces(
 ) -> dict[str, compact.CompactTraceMeta]:
     """Compact every trace supplied as a file instead of in memory."""
     return {
-        wl.workload_id: compact.ensure_compact_trace(
-            wl.trace_path,
-            trace_cache_dir if trace_cache_dir is not None else wl.trace_path.parent / ".compact_traces",
-        )
+        wl.workload_id: compact.ensure_compact_trace(wl.trace_path, trace_cache_dir)
         for wl in workloads
         if wl.trace is None and wl.trace_path is not None and wl.trace_path.is_file()
     }
@@ -3148,8 +3144,7 @@ def physical_warmup(
 ) -> tuple[int, ...]:
     """Resolve predecessor instructions in the same image as the live trace."""
     if wl.warmup_path is not None:
-        cache = trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
-        meta = compact.ensure_compact_trace(wl.warmup_path, cache)
+        meta = compact.ensure_compact_trace(wl.warmup_path, trace_cache_dir)
         windows = [w for w in meta.windows if w.frame == wl.warmup_frame]
         if len(windows) != 1 or meta.unknowns or wl.warmup_runs or lm.trace_evidence(meta) != "ordered":
             raise ValueError(f"{wl.workload_id}: invalid predecessor trace")

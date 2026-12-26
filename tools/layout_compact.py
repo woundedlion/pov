@@ -91,8 +91,13 @@ def _compact_meta_from_dict(meta: Mapping[str, Any], runs_path: Path) -> Compact
     )
 
 
-def ensure_compact_trace(trace_path: Path, cache_dir: Path) -> CompactTraceMeta:
-    """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`."""
+def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> CompactTraceMeta:
+    """Convert a `.json`/`.json.gz` trace once into a compact binary `runs.bin` + tiny `meta.json`.
+
+    Without `cache_dir` the files go to `.compact_traces` beside the trace.
+    """
+    if cache_dir is None:
+        cache_dir = trace_path.parent / ".compact_traces"
     version = lc.file_version(trace_path)
     meta_path, runs_path = compact_trace_paths(trace_path, cache_dir, version=version)
     cache_dir.mkdir(parents=True, exist_ok=True)

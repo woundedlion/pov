@@ -137,6 +137,11 @@ class StageCache:
         self.hits: dict[str, int] = {}
         self.misses: dict[str, int] = {}
 
+    @property
+    def compact_traces(self) -> Path:
+        """Directory of the compact copies of a run's traces."""
+        return self.root / "compact_traces"
+
     def key(self, stage: str, material: Mapping[str, Any]) -> str:
         """Entry key for `stage` given every input that determines its result."""
         return digest({"schema": CACHE_SCHEMA, "stage": stage, "material": material})

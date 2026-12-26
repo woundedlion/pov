@@ -227,8 +227,7 @@ def propose(
         wl = wl_by_id[wid]
         active = set(meta.selectors) | {run.selector for run in wl.warmup_runs}
         if wl.warmup_path:
-            cache = trace_cache_dir or wl.warmup_path.parent / ".compact_traces"
-            active.update(compact.ensure_compact_trace(wl.warmup_path, cache).selectors)
+            active.update(compact.ensure_compact_trace(wl.warmup_path, trace_cache_dir).selectors)
         names[wid] = sorted(active)
         for name in active:
             users[name].add(wid)

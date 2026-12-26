@@ -383,7 +383,7 @@ def run(args: argparse.Namespace, manifest: Record, workloads: list[Record],
     directory = out / f"{cache}-{seed}-{variant}"
     directory.mkdir()
     if (out / "compact").is_dir():
-        shutil.copytree(out / "compact", directory / "cache" / "compact_traces", copy_function=os.link)
+        shutil.copytree(out / "compact", lc.StageCache(directory / "cache").compact_traces, copy_function=os.link)
     graph = out / "cold-1-seed" / "cache" / "trg"
     if cache == "warm" and graph.is_dir():
         shutil.copytree(graph, directory / "cache" / "trg", copy_function=os.link)

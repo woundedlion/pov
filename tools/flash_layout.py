@@ -769,8 +769,9 @@ def _search_private(
         raise ValueError("isolated effect missing from playlist")
     recipe = spec["incumbent_recipe"]
     margin = ls.effective_margin(model, _requested_margin(args, spec)) or 0.0
+    cache = lc.StageCache(out_dir / "cache").compact_traces
     if args.measured_private:
-        _, users = layout_neighborhood.private_evidence(workloads, out_dir / "cache" / "compact_traces")
+        _, users = layout_neighborhood.private_evidence(workloads, cache)
         selected, report = layout_measured.select(
             ref_state, spec, tools, users, args.measured_private, args.baseline_sweep, args.baseline_hex,
             minimum=args.min_gain_us if args.min_gain_us is not None else spec.get("min_gain_us", 0),
@@ -781,7 +782,6 @@ def _search_private(
         return int(selected is None)
     measured_frames = None
     feedback, diagnostics = [], {}
-    cache = out_dir / "cache" / "compact_traces"
     evidence = layout_neighborhood.private_evidence(workloads, cache)
     if args.baseline_sweep:
         if spec.get("hex_sha256") and spec["hex_sha256"] != args.baseline_hex:
@@ -924,6 +924,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
 
     log_path = args.candidate_log or out_dir / "candidates.jsonl"
     guard_output_path(log_path)
+    cache = lc.StageCache(out_dir / "cache")
     result = ls.run_seeded_local_search(
         ref_state,
         workloads,
@@ -949,8 +950,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
         max_episodes_per_window=args.max_episodes_per_window,
         objective=args.objective or spec.get("objective", "headroom_value"),
         workers=args.workers,
-        cache=lc.StageCache(out_dir / "cache"),
-        trace_cache_dir=out_dir / "cache" / "compact_traces",
+        cache=cache,
+        trace_cache_dir=cache.compact_traces,
         checkpoint_path=out_dir / "search_checkpoint.json",
         progress_stream=sys.stderr,
         hex_sha256=str(spec.get("hex_sha256", "")),
