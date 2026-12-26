@@ -27,6 +27,10 @@ ALIAS_BYTES = 1 << 15
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
 QUALIFICATION_LIMIT_US = float(LIVE_PEAK_LIMIT_US)
 OBJECTIVES = ("max_min", "headroom_value")
+#: Peak below which a control may give up part of its headroom.
+TARGET_PEAK_US = 55_000
+#: Least regression allowed to any control.
+MIN_ALLOWANCE_US = 150
 EVIDENCE_LEVELS = ("ordered", "sampled", "static", "missing")
 PER_SET_POLICIES = ("lru", "round_robin", "fifo", "plru")
 INITIAL_CACHE_STATES = ("cold", "warmup", "adversarial")
@@ -1104,12 +1108,12 @@ def default_allowance_us(peak_us: float | None, *, objective: str = "headroom_va
     """Default maximum regression relative to one control peak in microseconds."""
     if objective not in OBJECTIVES:
         raise ValueError(f"unsupported objective {objective!r}")
-    if peak_us is None or peak_us >= 55_000:
-        return 150
-    margin = 55_000 - peak_us
+    if peak_us is None or peak_us >= TARGET_PEAK_US:
+        return MIN_ALLOWANCE_US
+    margin = TARGET_PEAK_US - peak_us
     if objective == "max_min":
-        return max(150, min(5000, round(0.25 * margin)))
-    return max(150, round(margin))
+        return max(MIN_ALLOWANCE_US, min(5000, round(0.25 * margin)))
+    return max(MIN_ALLOWANCE_US, round(margin))
 
 
 def control_allowance_us(

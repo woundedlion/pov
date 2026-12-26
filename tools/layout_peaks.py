@@ -59,7 +59,7 @@ def _forecast(peak, images):
         reasons.append("allowance")
     if high >= lm.QUALIFICATION_LIMIT_US:
         reasons.append("deadline")
-    if len(images) == 1 and allowance == lm.default_allowance_us(lm.QUALIFICATION_LIMIT_US):
+    if len(images) == 1 and allowance == lm.MIN_ALLOWANCE_US:
         reasons.append("single_image")
     return dict(control_us=peak, images=len(images), captures=sum(map(len, images.values())),
                 predicted_us=median(centers), observed_low_us=low, observed_high_us=high,
@@ -125,16 +125,16 @@ def _median_interval(values):
     return interval
 
 
-def _pair(before, after, allowance, targets):
+def _pair(before, after, allowance, goal):
     peak = max(before["frames"].values())
     delta = max(after["frames"].values()) - peak
     limit = min(allowance, lm.default_allowance_us(peak))
-    covered = targets <= before["frames"].keys()
+    covered = goal <= before["frames"].keys()
     return dict(control_log=before["log_sha256"], trial_log=after["log_sha256"],
                 healthy=healthy(before) and healthy(after),
                 delta_us=delta, allowance_us=limit, within_allowance=delta <= limit,
-                target_delta_us=(max(after["frames"][f] for f in targets)
-                                 - max(before["frames"][f] for f in targets)) if covered else None)
+                target_delta_us=(max(after["frames"][f] for f in goal)
+                                 - max(before["frames"][f] for f in goal)) if covered else None)
 
 
 def _context_report(control, trials, matched, forecast, min_pairs):
@@ -154,7 +154,7 @@ def _context_report(control, trials, matched, forecast, min_pairs):
         history = max((v for v in observed if v is not None), default=None)
     spread = max(history or 0, repeated or 0)
     # The scheduling band affects repeat cost only. Hard limits use unadjusted measurements.
-    band = max(lm.default_allowance_us(lm.QUALIFICATION_LIMIT_US) / 2, 2 * spread)
+    band = max(lm.MIN_ALLOWANCE_US / 2, 2 * spread)
     reasons = []
     if worst - peak > allowance:
         reasons.append("allowance")
