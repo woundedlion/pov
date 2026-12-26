@@ -7,7 +7,6 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 import hashlib
-import json
 import math
 from pathlib import Path
 import re
@@ -1004,7 +1003,7 @@ def _paired_evidence_digest(
         for role, runs in _acceptance_roles(candidate_runs, control_runs)
         for run in runs
     ]
-    return hashlib.sha256(json.dumps(evidence).encode("utf-8")).hexdigest()
+    return json_digest(evidence)
 
 
 def _group_by_context(
