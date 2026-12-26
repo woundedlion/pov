@@ -345,6 +345,17 @@ def propose(
         yield dict(colors={**colors, move[0]: move[1]}, operator="exact-shared")
 
 
+def _gates_hold(ref, gates, placement, moved):
+    """Whether `moved` leaves every gate within its lines per cache set."""
+    addresses = {key: moved.get(name, placement[name])[0]
+                 for gate in gates.values() for key in gate for name in [ref.selector_by_key[key]]}
+    try:
+        hl.check_gate_lines(gates, addresses, ref.program)
+    except hl.RecipeDrift:
+        return False
+    return True
+
+
 def _private_orders(ref, hot, placement, effect, executed, shared, seed):
     """Enumerate equal-extent swaps and rotations within one owner's hot runs."""
     runs = []
@@ -359,8 +370,6 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
              for right in run if left < right <= left + 15]
     random.Random(seed).shuffle(spans)
     gates = ref.gates_of(effect)
-    fixed = {key: placement[ref.selector_by_key[key]][0]
-             for group in gates.values() for key in group}
     for left, stop in spans:
         before = hot[left:stop]
         at = hl.planned_end(ref.program, hot[:left], ref.alignments, ref.start)
@@ -374,11 +383,7 @@ def _private_orders(ref, hot, placement, effect, executed, shared, seed):
                 continue
             moved = {ref.selector_by_key[k]: (addr, ref.program.by_key[k].size)
                      for k, addr in addresses.items() if placement[ref.selector_by_key[k]][0] != addr}
-            if executed.isdisjoint(moved):
-                continue
-            try:
-                hl.check_gate_lines(gates, {**fixed, **addresses}, ref.program)
-            except hl.RecipeDrift:
+            if executed.isdisjoint(moved) or not _gates_hold(ref, gates, placement, moved):
                 continue
             labels = ref.label_by_key
             yield moved, {
@@ -474,14 +479,8 @@ def _joint_orders(ref, placement, effect, singles, seed, budget):
         if not set(first["roles"]).isdisjoint(second["roles"]):
             continue
         moved = {**left, **right}
-        addresses = {key: moved.get(sel, placement[sel])[0]
-                     for gate in gates.values() for key in gate
-                     for sel in [ref.selector_by_key[key]]}
-        try:
-            hl.check_gate_lines(gates, addresses, ref.program)
-        except hl.RecipeDrift:
-            continue
-        yield moved, [first, second]
+        if _gates_hold(ref, gates, placement, moved):
+            yield moved, [first, second]
 
 
 def private_evidence(workloads, cache):
