@@ -298,7 +298,7 @@ class WorkloadFloor:
 def run_locality(runs: object, placement: Mapping[str, tuple[int, int]]) -> tuple[int, int]:
     """Return line changes within runs and the line distance between successive flash passes."""
     crossings = 0
-    jumps = 0
+    jump_distance = 0
     prev_last_line: int | None = None
     for repeat, lines in _iter_run_lines(runs, placement):
         if not lines:
@@ -306,10 +306,10 @@ def run_locality(runs: object, placement: Mapping[str, tuple[int, int]]) -> tupl
         first, last = lines[0], lines[-1]
         crossings += (last - first) * repeat
         if prev_last_line is not None:
-            jumps += abs(first - prev_last_line)
-        jumps += (last - first) * (repeat - 1)
+            jump_distance += abs(first - prev_last_line)
+        jump_distance += (last - first) * (repeat - 1)
         prev_last_line = last
-    return crossings, jumps
+    return crossings, jump_distance
 
 
 class _OrderSetBucket:

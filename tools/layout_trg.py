@@ -192,17 +192,17 @@ def extract_window(
     dropped = 0
     if sum(map(len, rows)) > max_episodes_per_window:
         frequencies = Counter(n for row in rows for n in row.values())
-        ties = max_episodes_per_window
+        remaining = max_episodes_per_window
         for cutoff in sorted(frequencies, reverse=True):
-            if frequencies[cutoff] >= ties:
+            if frequencies[cutoff] >= remaining:
                 break
-            ties -= frequencies[cutoff]
+            remaining -= frequencies[cutoff]
         for u, row in enumerate(rows):
             keep = {mask: n for mask, n in row.items() if n > cutoff}
-            if ties:
-                for mask in sorted(mask for mask, n in row.items() if n == cutoff)[:ties]:
+            if remaining:
+                for mask in sorted(mask for mask, n in row.items() if n == cutoff)[:remaining]:
                     keep[mask] = cutoff
-                    ties -= 1
+                    remaining -= 1
             dropped += sum(row.values()) - sum(keep.values())
             rows[u] = keep
     totals = Counter()

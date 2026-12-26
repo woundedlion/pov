@@ -31,7 +31,7 @@ class _Section:
     sets: dict[int, bytearray]
     accesses: int
     crossings: int
-    jumps: int
+    jump_distance: int
 
 
 @dataclass(frozen=True)
@@ -110,7 +110,7 @@ class ReplayIndex:
     def _section(self, sid: int, base: int | None) -> _Section:
         """Materialize one selector's physical lines, retaining the global run keys."""
         sets: dict[int, bytearray] = {}
-        accesses = crossings = jumps = 0
+        accesses = crossings = jump_distance = 0
         if base is None:
             return _Section(sets, 0, 0, 0)
         runs = self._runs
@@ -124,7 +124,7 @@ class ReplayIndex:
             repeat = runs[i + 3]
             accesses += count * repeat
             crossings += (count - 1) * repeat
-            jumps += (count - 1) * (repeat - 1)
+            jump_distance += (count - 1) * (repeat - 1)
             # One touch per set leaves every subsequent repetition resident.
             copies = 1 if count <= lm.CACHE_SETS else repeat
             for r in range(copies):
@@ -135,7 +135,7 @@ class ReplayIndex:
                     if bucket is None:
                         bucket = sets[line % lm.CACHE_SETS] = bytearray()
                     bucket.extend(_ACCESS.pack(key + offset, line))
-        return _Section(sets, accesses, crossings, jumps)
+        return _Section(sets, accesses, crossings, jump_distance)
 
     def _build(
         self, placement: _Placement, bases: tuple[int | None, ...],
@@ -252,7 +252,7 @@ class ReplayIndex:
                 dirty.add(s)
             accesses += after.accesses - before.accesses
             crossings += after.crossings - before.crossings
-            distance += after.jumps - before.jumps
+            distance += after.jump_distance - before.jump_distance
         if len(dirty) >= self._crossover:
             self._pending = self._build(
                 new_placement, bases, warm, state, "dirty-set crossover", tuple(sections),

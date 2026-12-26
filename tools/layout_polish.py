@@ -33,7 +33,7 @@ class _Window:
 
     def __init__(self, window: TrgWindow, seed: dict[str, int], anchor: float, costs: tuple[float, float]):
         """Index each active selector by its virtual lines in this window."""
-        self.trace = window
+        self.graph = window
         self.anchor = anchor
         self.costs = costs
         self.masks = [0] * CACHE_SETS
@@ -59,7 +59,7 @@ class _Window:
         """Count recurrent misses among the lines assigned to one set."""
         if mask.bit_count() < 3:
             return 0
-        episodes = self.trace.episodes
+        episodes = self.graph.episodes
         remaining = mask
         total = 0
         while remaining:
@@ -81,11 +81,11 @@ class _Evaluator:
         self.untraced = untraced
         self.fallback = dict(untraced)
         costs = refill_cost_bounds(cost, cost, calibrated=calibrated)
-        for trace in windows:
-            state = _Window(trace, seed, anchors[trace.workload_id, trace.frame], costs)
+        for graph in windows:
+            state = _Window(graph, seed, anchors[graph.workload_id, graph.frame], costs)
             self.windows.append(state)
-            state.targeted = target_frames is None or (trace.workload_id, trace.frame) in target_frames
-            self.fallback.pop(trace.workload_id, None)
+            state.targeted = target_frames is None or (graph.workload_id, graph.frame) in target_frames
+            self.fallback.pop(graph.workload_id, None)
             for name, lines in state.sections.items():
                 self.index[name].append((state, lines))
 
@@ -129,7 +129,7 @@ class _Evaluator:
         peaks = dict(self.fallback)
         for state in self.windows:
             predicted = state.predicted
-            name = state.trace.workload_id
+            name = state.graph.workload_id
             if state.targeted:
                 peaks[name] = max(peaks.get(name, 0), predicted)
             if controls is not None:
@@ -150,7 +150,7 @@ class _Evaluator:
         for state in self.windows:
             if not state.targeted:
                 continue
-            peak = peaks[state.trace.workload_id]
+            peak = peaks[state.graph.workload_id]
             if state.predicted >= peak:
                 yield state, state.cost / max(1, QUALIFICATION_LIMIT_US - peak)
 
@@ -166,7 +166,7 @@ def estimate(windows, seed, colors, anchors, limits, untraced, *, cost, calibrat
     predictions = {}
     deltas = {}
     for state in evaluator.windows:
-        wid, frame = state.trace.workload_id, str(state.trace.frame)
+        wid, frame = state.graph.workload_id, str(state.graph.frame)
         predictions.setdefault(wid, {})[frame] = state.predicted
         deltas.setdefault(wid, {})[frame] = state.delta
     return dict(
@@ -346,7 +346,7 @@ def _conflicts(evaluator, capacity):
     for state, pressure in evaluator.pressure():
         for s, count in enumerate(state.misses):
             if count:
-                for owner, _ in members(state.trace, state.masks[s]):
+                for owner, _ in members(state.graph, state.masks[s]):
                     if isinstance(owner, str):
                         weights[owner] += count * pressure / capacity.length[owner]
     return weights
