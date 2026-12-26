@@ -121,6 +121,14 @@ def _integers(raw: Mapping[str, Any], name: str, default: Sequence[int]) -> list
     return [lr.require_int(value, name) for value in raw.get(name, default)]
 
 
+def spec_margin(spec: Mapping[str, Any]) -> float | None:
+    """Read the optional minimum margin of an input, rejecting any type but a number."""
+    margin = spec.get("minimum_margin_us")
+    if margin is not None and (isinstance(margin, bool) or not isinstance(margin, (int, float))):
+        raise ValueError("minimum_margin_us must be a number")
+    return margin
+
+
 def _frame_range(item: Mapping[str, Any]) -> tuple[int, int | None]:
     """Read a workload's first and last frame. A null last frame is unbounded."""
     first, last = item.get("frame_range", lr.ALL_LIVE_FRAMES)
@@ -662,7 +670,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         candidate_layouts,
         quarantined_workloads=quarantined,
         objective=spec.get("objective", "headroom_value"),
-        minimum_margin_us=ls.effective_margin(model, spec.get("minimum_margin_us")),
+        minimum_margin_us=ls.effective_margin(model, spec_margin(spec)),
     )
     write_json(
         args.output,
@@ -777,7 +785,7 @@ def _write_isolated_trials(args, spec, ref, incumbent, trials, diagnostics=None)
 
 def _requested_margin(args: argparse.Namespace, spec: Mapping[str, Any]) -> float | None:
     """Return the margin from the command line, falling back to the search input."""
-    return args.minimum_margin_us if args.minimum_margin_us is not None else spec.get("minimum_margin_us")
+    return args.minimum_margin_us if args.minimum_margin_us is not None else spec_margin(spec)
 
 
 def _search_private(
@@ -1038,7 +1046,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
 
 def _acceptance_gates(spec: Mapping[str, Any]) -> dict[str, Any]:
     """Read the optional margin, board and calibration gates of `select` and `recommend`."""
-    gates: dict[str, Any] = {}
+    gates: dict[str, Any] = {"minimum_margin_us": spec_margin(spec)}
     for key in ("calibration_digests", "eligible_boards"):
         if spec.get(key) is not None:
             if isinstance(spec[key], str):
@@ -1046,8 +1054,6 @@ def _acceptance_gates(spec: Mapping[str, Any]) -> dict[str, Any]:
             gates[key] = frozenset(str(item) for item in spec[key])
     if gates.get("eligible_boards") == frozenset():
         raise ValueError("eligible_boards names no board")
-    if spec.get("minimum_margin_us") is not None:
-        gates["minimum_margin_us"] = float(spec["minimum_margin_us"])
     return gates
 
 

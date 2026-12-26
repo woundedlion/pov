@@ -235,7 +235,7 @@ def run(args):
     if args.trace_elf:
         program = replay.BranchProgram.load(args.trace_elf, flash.load_json(args.trace_manifest), tools)
     model = lr.ModelRecord.from_dict(spec["model"])
-    margin = ls.effective_margin(model, spec.get("minimum_margin_us")) or 0.0
+    margin = ls.effective_margin(model, flash.spec_margin(spec)) or 0.0
     fetch_stalls = args.fetch_stalls
     cache = features.FeatureCache(args.cache or out / "features.sqlite", model, program, args.workers,
                                   fetch_stalls=fetch_stalls, prefetch_bytes=args.prefetch_bytes)

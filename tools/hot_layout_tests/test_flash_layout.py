@@ -792,6 +792,20 @@ class FlashLayoutCliTests(TempDirCase):
             with self.subTest(name="warmup_frame", value=value), self.assertRaisesRegex(ValueError, "warmup_frame"):
                 fl_cli.parse_search_workloads([{"workload_id": "w", "warmup_path": "a.json", "warmup_frame": value}])
 
+    def test_commands_reject_a_margin_that_is_not_a_number(self) -> None:
+        for value in ("250", True):
+            margin = {"minimum_margin_us": value}
+            for command, spec in (
+                ("replay", {"reference": {}}), ("search", self._search_spec()),
+                ("select", {"policy": {"policy_id": "p"}, "roster": []}),
+                ("recommend", {
+                    "roster": [], "build_meta": {}, "evidence_dir": "", "current_source_tree": "",
+                    "current_source_commit": "", "current_baseline_hex_sha256": "",
+                }),
+            ):
+                with self.subTest(command=command, value=value):
+                    self.assertIn("minimum_margin_us must be a number", self.run_failing(command, spec | margin))
+
     def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
         shipping = TOOLS / "phantasm_layout.json"
         before = shipping.read_bytes()
