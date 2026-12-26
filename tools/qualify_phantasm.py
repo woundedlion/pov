@@ -21,9 +21,14 @@ ARTIFACTS = ("hex", "elf", "map")
 BUILD = re.compile(r"build idx=(\d+) build=(\d+) window=(\d+) budget=(\d+) margin=(-?\d+) us")
 
 
+def artifact_path(directory, ext):
+    """Return the path of the firmware artifact with extension `ext` in `directory`."""
+    return directory / f"firmware.{ext}"
+
+
 def artifact_digests(directory):
     """Return the SHA-256 of each firmware artifact in `directory`, keyed by extension."""
-    return {ext: digest(directory / f"firmware.{ext}") for ext in ARTIFACTS}
+    return {ext: digest(artifact_path(directory, ext)) for ext in ARTIFACTS}
 
 
 def image_digests(directory):

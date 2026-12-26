@@ -466,7 +466,7 @@ def _restore_baseline_boards(
     repo_root: Path,
 ) -> None:
     """Best-effort restore of the approved baseline image onto boards after trials."""
-    hex_path = build_audit.image_dir / "firmware.hex"
+    hex_path = qp.artifact_path(build_audit.image_dir, "hex")
     if not hex_path.is_file():
         print(
             f"warning: baseline restore failed on {' '.join(ports)} (missing {hex_path}); "
@@ -512,7 +512,7 @@ def _ensure_probe(config: PipelineConfig, hex_sha256: str) -> tuple[Path, Path]:
     build_dir = _phantasm_build(config.repo_root)
     probe_dir = build_dir / "hot_layout" / "probe"
     elf, link_map = probe_dir / hl.PROBE_ELF_NAME, probe_dir / hl.PROBE_MAP_NAME
-    firmware = build_dir / "firmware.hex"
+    firmware = qp.artifact_path(build_dir, "hex")
     if not (
         elf.is_file() and link_map.is_file() and firmware.is_file()
         and lc.file_digest(firmware) == hex_sha256
@@ -826,9 +826,7 @@ def _default_relink_finalist(
         raise RuntimeError(f"acceptance build directory already exists: {iso_build}")
     manifest_src = iso_env_dir / "hot_layout" / lc.MANIFEST_FILE
     outputs = (
-        iso_env_dir / "firmware.elf",
-        iso_env_dir / "firmware.hex",
-        iso_env_dir / "firmware.map",
+        *(qp.artifact_path(iso_env_dir, ext) for ext in qp.ARTIFACTS),
         manifest_src,
         iso_env_dir / RECIPE_STATUS_FILES[0],
     )
@@ -999,7 +997,7 @@ def _default_measure_workload(
 ) -> tuple[lq.HardwareRun, ...]:
     """Capture a pinned-image workload and its required entry slot via `profile_one.sh`."""
     image_dir = _relink_image(state_dir, finalist.candidate_id)
-    if not (image_dir / "firmware.hex").is_file():
+    if not qp.artifact_path(image_dir, "hex").is_file():
         raise RuntimeError(f"missing relinked image for {finalist.candidate_id} at {image_dir}")
 
     captures_dir = state_dir / "captures"
@@ -1048,7 +1046,7 @@ def _default_qualify(
     roster: Sequence[str],
 ) -> QualificationArtifact:
     """Run fresh two-board acceptance for the winning finalist + fresh paired controls."""
-    if not (winner_image_dir / "firmware.hex").is_file():
+    if not qp.artifact_path(winner_image_dir, "hex").is_file():
         raise RuntimeError(f"missing winning finalist image at {winner_image_dir}")
     digests = qp.image_digests(winner_image_dir)
     winner_hex = digests["hex_sha256"]
@@ -1754,7 +1752,7 @@ def _expand_coverage(
             capture = hooks.trace_effect_fn(wl.effect, ctx["slot"], build, frames)
         else:
             if tracer is None:
-                tracer = at.UnicornPhantasmTracer(build.image_dir / "firmware.elf", build.manifest)
+                tracer = at.UnicornPhantasmTracer(qp.artifact_path(build.image_dir, "elf"), build.manifest)
             capture = tracer.trace_effect(wl.effect, frames=frames, workload_id=wid)
         trace = capture.trace if isinstance(capture, at.UnicornTraceCapture) else capture
         if not payloads.is_valid_ordered_trace(trace):
@@ -1996,9 +1994,11 @@ def _build_stage(
         {
             "image_dir": config.image_dir.resolve() if config.image_dir is not None else None,
             "image_files": {
-                name: lc.file_digest(path) if (path := config.image_dir / name).is_file() else None
-                for name in ("firmware.elf", "firmware.hex", "firmware.map", lc.MANIFEST_FILE, "meta",
-                             *RECIPE_STATUS_FILES)
+                path.relative_to(config.image_dir).as_posix(): lc.file_digest(path) if path.is_file() else None
+                for path in (
+                    *(qp.artifact_path(config.image_dir, ext) for ext in qp.ARTIFACTS),
+                    *(config.image_dir / name for name in (lc.MANIFEST_FILE, "meta", *RECIPE_STATUS_FILES)),
+                )
             } if config.image_dir is not None else None,
             "baseline_manifest": (
                 lc.file_digest(config.baseline_manifest) if config.baseline_manifest is not None else None
@@ -2015,7 +2015,7 @@ def _build_stage(
         and st2.get("inputs") == build_inputs
         and (state_dir / lc.MANIFEST_FILE).is_file()
         and (state_dir / IMAGE_RECORD_FILE).is_file()
-        and (Path(st2["image_dir"]) / "firmware.hex").is_file()
+        and qp.artifact_path(Path(st2["image_dir"]), "hex").is_file()
     ):
         manifest = load_json(state_dir / lc.MANIFEST_FILE)
         image_record = lr.ImageRecord.from_dict(load_json(state_dir / IMAGE_RECORD_FILE))
@@ -2097,7 +2097,7 @@ def _auto_trace_workloads(
     baseline_runs_s3: list[lq.HardwareRun] = []
     if config.device_observations_path is not None:
         supplied_obs = load_json(config.device_observations_path)
-    elif hooks.trace_effect_fn is None and (build_audit.image_dir / "firmware.hex").is_file():
+    elif hooks.trace_effect_fn is None and qp.artifact_path(build_audit.image_dir, "hex").is_file():
         if config.dry_run:
             stage["baseline_deferred"] = True
         else:
@@ -2227,7 +2227,7 @@ def _auto_trace_workloads(
         and config.workers > 1
         and len(pending_traces) > 1
     ):
-        elf_str = str(build_audit.image_dir / "firmware.elf")
+        elf_str = str(qp.artifact_path(build_audit.image_dir, "elf"))
         man_str = str(manifest_for_workers)
         with ProcessPoolExecutor(max_workers=config.workers) as pool:
             fut_map = {
@@ -2255,7 +2255,7 @@ def _auto_trace_workloads(
             else:
                 if unicorn_tracer is None:
                     unicorn_tracer = at.UnicornPhantasmTracer(
-                        build_audit.image_dir / "firmware.elf",
+                        qp.artifact_path(build_audit.image_dir, "elf"),
                         build_audit.manifest,
                     )
                 raw_cap = unicorn_tracer.trace_effect(eff, frames=frames)
@@ -2313,7 +2313,7 @@ def _auto_trace_workloads(
             hooks.render_hash_fn is not None
             or (
                 hooks.trace_effect_fn is None
-                and (build_audit.image_dir / "firmware.hex").is_file()
+                and qp.artifact_path(build_audit.image_dir, "hex").is_file()
             )
         ):
             rhash_obs = _probe_render_hashes(config, hooks, build_audit, state_dir, need_rhash, out)
@@ -2632,7 +2632,7 @@ def _relink_finalists(
                 if art.hot_layout_passed and art.memory_gates_passed and art.failure_note is None:
                     image_files = (
                         {"image": art.image_dir}
-                        if art.image_dir is not None and (art.image_dir / "firmware.hex").is_file()
+                        if art.image_dir is not None and qp.artifact_path(art.image_dir, "hex").is_file()
                         else {}
                     )
                     cache.put(
@@ -3130,7 +3130,7 @@ def _run_pipeline_pass(
         and supplied_workloads is None
         and (
             active_hooks.trace_effect_fn is not None
-            or (at.unicorn_available() and (build_audit.image_dir / "firmware.elf").is_file())
+            or (at.unicorn_available() and qp.artifact_path(build_audit.image_dir, "elf").is_file())
         )
     )
     if use_auto_trace:
