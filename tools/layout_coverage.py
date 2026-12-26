@@ -170,8 +170,7 @@ def phase_peaks(
     times: Mapping[int, float], phases: Sequence[Phase], bins: int,
 ) -> dict[int, str]:
     """Select each preset and transition peak plus local maxima across the slot."""
-    if bins < 0:
-        raise ValueError("coverage bins must be nonnegative")
+    lr.require_nonnegative(bins, "coverage bins")
     frames = sorted(times)
     if not frames:
         return {}

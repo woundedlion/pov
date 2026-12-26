@@ -45,6 +45,8 @@ from teensy_memory import CPU_HZ
 import teensy_render_hash as trh
 
 TOOLS_DIR = Path(__file__).resolve().parent
+#: Shipping recipe relative to the repository, as printed for the user.
+SHIPPING_RECIPE_NAME = hl.SHIPPING_RECIPE.relative_to(TOOLS_DIR.parent).as_posix()
 
 PIPELINE_STAGES: tuple[str, ...] = (
     "model_params",
@@ -1470,7 +1472,7 @@ def format_status_table(checkpoint: Mapping[str, Any], state_dir: Path) -> str:
         lines.append(f"Next action: run `just optimize-layout` to resume at `{next_stage}`.")
     else:
         lines.append(
-            f"Next action: pipeline complete; review {RECOMMENDATION_FILE} before updating tools/phantasm_layout.json."
+            f"Next action: pipeline complete; review {RECOMMENDATION_FILE} before updating {SHIPPING_RECIPE_NAME}."
         )
     return "\n".join(lines)
 
@@ -1867,8 +1869,7 @@ def run_pipeline(
     """Continue through committed coverage revisions until terminal or blocked."""
     if config.workers < 1:
         raise ValueError("workers must be positive")
-    if config.coverage_bins < 0:
-        raise ValueError("coverage bins must be nonnegative")
+    lr.require_nonnegative(config.coverage_bins, "coverage bins")
     if config.coverage_phases or config.coverage_failures:
         config = replace(config, adaptive_coverage=True)
     if config.traces_path is not None:
@@ -3593,7 +3594,7 @@ def _qualify_and_recommend(
                 f"RECOMMENDED winner `{winner_finalist.candidate_id}` "
                 f"(hex={decision.winner_hex_sha256}).\n"
                 f"Review {recommendation_path} and copy explicitly when ready:\n"
-                f"  cp {winner_recipe_path} tools/phantasm_layout.json",
+                f"  cp {winner_recipe_path} {SHIPPING_RECIPE_NAME}",
                 file=out,
             )
 
@@ -3749,8 +3750,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--capture-max-age-days",
         type=float,
-        default=7.0,
-        help="Oldest board capture reused from the cache; 0 disables reuse (default: 7)",
+        default=PipelineConfig.max_capture_age_days,
+        help=("Oldest board capture reused from the cache; 0 disables reuse "
+              f"(default: {PipelineConfig.max_capture_age_days:g})"),
     )
     return parser
 
