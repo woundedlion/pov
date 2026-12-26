@@ -1284,6 +1284,23 @@ class CompactReplayAndMoveTests(unittest.TestCase):
                         )
                 self.assertTrue(filled)
 
+    def test_three_section_active_block_fills_a_hole_in_another_order(self) -> None:
+        # The hole starts four bytes off the block's eight-byte phase, which admits other orders.
+        ref = ls.build_reference_zones(
+            {"hot": ["z", "y", "x", "spacer", "wide"]},
+            {"x": 4, "y": 36, "z": 8, "spacer": 4, "wide": 48},
+            {"x": 4, "y": 8, "z": 8, "spacer": 4, "wide": 4},
+        )
+        z, y, x, _, wide = ref.zones["hot"]
+        block, hole = ("hot", 0, 3), ("hot", 4, 5)
+        active = {block: ((y, x, z), "previous_end")}
+        moves = [move for seed in range(4)
+                 for move in ls.propose_neighbor_moves(ref, active, rng=random.Random(seed), max_proposals=200)
+                 if move.get(block) != active[block] and hole in move]
+        self.assertIn(((wide,), (x, z, y)), [(move[block][0], move[hole][0]) for move in moves])
+        for move in moves:
+            ls.resolve_recipe_against_reference(ref, ls.build_recipe_from_intervals(ref, move))
+
     def test_cold_swap_prefers_a_free_cache_set(self) -> None:
         names = ("hot_section", "cold_conflict", "cold_free")
         ref = ls.build_reference_zones(

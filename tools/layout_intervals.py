@@ -481,7 +481,7 @@ class _MoveProposals:
                     slot = (span.zone, start, end)
                     keys = self.current_keys(slot)
                     if keys is None:
-                        break
+                        continue
                     block_size = sum(self.sizes[k] for k in keys)
                     if block_size > size + 32:
                         break
