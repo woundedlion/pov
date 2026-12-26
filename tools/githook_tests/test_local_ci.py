@@ -451,6 +451,7 @@ class CommitJobs(unittest.TestCase):
         self.passed.write_text(self.sha + "\n", encoding="utf-8")
         done = self.run_ci(self.sha)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("hs-local-ci.lock", done.stderr)
         self.assertIn("already passed local CI", done.stdout)
         self.assertFalse((self.tree / "build/ran-job").exists())
 

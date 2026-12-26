@@ -393,6 +393,7 @@ run_commits() {
   lock="$common/hs-local-ci.lock"
   passed="$common/hs-local-ci-passed"
   local ready
+  echo "local_ci: acquiring $lock. Waiting for any active local CI run to finish." >&2
   coproc CI_GUARD { exec python "$(dirname "$self")/device_lock_guard.py" hold "$lock"; }
   local guard_output=${CI_GUARD[0]-}
   if [ -z "$guard_output" ] || ! read -r ready <&"$guard_output" || [ "$ready" != locked ]; then
