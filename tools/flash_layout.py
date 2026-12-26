@@ -694,15 +694,6 @@ def solver_defaults() -> dict[str, Any]:
     return vars(parser.parse_args([]))
 
 
-def incumbent_placement(manifest: Mapping[str, Any]) -> lm.Placement:
-    """Read the measured image's flash and ITCM spans."""
-    placement = lm.placement_from_manifest(manifest)
-    itcm = manifest.get("regions", {}).get(lr.ITCM_REGION)
-    if itcm and int(itcm[1]) > 0:
-        placement[f"itcm:{lr.ITCM_REGION}"] = (int(itcm[0]), int(itcm[1]))
-    return placement
-
-
 def flash_bytes(manifest: Mapping[str, Any]) -> int:
     """Return the linked flash image extent including the trailing CSF sector."""
     regions = manifest.get("regions", {})
@@ -890,7 +881,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if not private and hl.stub_group_bytes(recipe, spec) != hl.stub_group_bytes(recipe):
         raise ValueError("a stub_group_bytes override applies only to --isolate-effect and --measured-private")
     manifest = spec.get("manifest")
-    incumbent = incumbent_placement(manifest) if manifest else None
+    incumbent = lm.incumbent_placement(manifest) if manifest else None
     tools = None
     if "zones" in spec:
         extra_pl = {

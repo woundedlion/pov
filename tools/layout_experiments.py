@@ -13,10 +13,10 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-import flash_layout
 import hot_layout as hl
 import layout_cache as lc
 import layout_measured
+import layout_model as lm
 import layout_qualify
 from layout_records import is_sha256, json_digest
 import qualify_phantasm as qp
@@ -126,7 +126,7 @@ def _placement(directory, compiler, effects, playlist, expected):
                         str(directory / "firmware.elf"), str(output)], check=True)
         require(qp.digest(output) == expected, f"{directory}: ELF does not reproduce captured HEX")
     manifest = layout_measured.linked_manifest(directory, hl.Toolchain.beside(compiler), effects, playlist)
-    return flash_layout.incumbent_placement(manifest)
+    return lm.incumbent_placement(manifest)
 
 
 def _verify(logs, playlist, expected):

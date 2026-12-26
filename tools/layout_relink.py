@@ -99,7 +99,7 @@ def _relink_manifest_issues(manifest: Mapping[str, Any], placement: lm.Placement
         if any(count > hl.MAX_LINES_PER_SET for count in counts.values()):
             issues.append(f"{gate}: relink exceeded gated set limit")
     for name, entry in manifest.get("veneers", {}).items():
-        selector = name if name.startswith("veneer:") else f"veneer:{name}"
+        selector = lr.veneer_selector(name)
         address, size = placement[selector]
         if not entry.get("sha256") or not is_flash_code_span(address, size):
             issues.append(f"invalid relinked veneer {selector!r}")
@@ -124,7 +124,7 @@ def _compact_transfer_issues(
             issues.append(str(exc))
             continue
         if kind == "veneer":
-            key = sel if sel.startswith("veneer:") else f"veneer:{sel}"
+            key = lr.veneer_selector(sel)
             if fin_placement[key][1] < ref_placement[key][1]:
                 limits[sid] = fin_placement[key][1]
     # Runs recorded in the reference image can only leave a selector that shrank.

@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 import copy
 from dataclasses import dataclass, field, replace
 import hashlib
@@ -619,6 +619,28 @@ class TraceRecord:
             windows=tuple(
                 FrameTraceWindow.from_dict(item) for item in data.get("windows", ())),
         )
+
+
+def veneer_selector(name: str) -> str:
+    """Return the placement selector of a manifest veneer."""
+    return name if name.startswith("veneer:") else f"veneer:{name}"
+
+
+def manifest_spans(manifest: Mapping[str, Any]) -> Iterator[tuple[str, int, int, str | None]]:
+    """Yield `(selector, address, size, sha256)` for each input, then each veneer, of an audit manifest."""
+    if manifest.get("schema", SCHEMA_VERSION) != SCHEMA_VERSION:
+        raise ValueError(f"unsupported layout manifest schema {manifest['schema']!r}")
+    seen: set[str] = set()
+    for kind, group in (("input", "inputs"), ("veneer", "veneers")):
+        for name, entry in manifest.get(group, {}).items():
+            size = int(entry["size"])
+            if size <= 0:
+                raise ValueError(f"manifest {kind} {name!r} has non-positive size {size}")
+            selector = veneer_selector(str(name)) if kind == "veneer" else str(name)
+            if selector in seen:
+                raise ValueError(f"duplicate manifest selector {selector!r}")
+            seen.add(selector)
+            yield selector, int(entry["address"]), size, entry.get("sha256")
 
 
 class TraceTransferError(ValueError):

@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
 from layout_records import (
-    LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, refill_cost_bounds, require_cost_interval, require_nonnegative,
+    ITCM_REGION, LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, manifest_spans, refill_cost_bounds,
+    require_cost_interval, require_nonnegative,
 )
 from teensy_memory import MEMORY_MAP, region_for_address
 
@@ -108,29 +109,22 @@ def placement_from_manifest(
     itcm_selectors: Iterable[str] = (),
 ) -> Placement:
     """Build `selector -> (address, size)` from a layout audit manifest."""
-    if "schema" in manifest and manifest["schema"] != 1:
-        raise ValueError(f"unsupported layout manifest schema {manifest['schema']!r}")
-    placement: Placement = {}
-    for selector, entry in manifest.get("inputs", {}).items():
-        address = int(entry["address"])
-        size = int(entry["size"])
-        if size <= 0:
-            raise ValueError(f"manifest input {selector!r} has non-positive size {size}")
-        placement[str(selector)] = (address, size)
-    for name, entry in manifest.get("veneers", {}).items():
-        address = int(entry["address"])
-        size = int(entry["size"])
-        if size <= 0:
-            raise ValueError(f"manifest veneer {name!r} has non-positive size {size}")
-        key = str(name) if str(name).startswith("veneer:") else f"veneer:{name}"
-        if key in placement:
-            raise ValueError(f"duplicate manifest selector {key!r}")
-        placement[key] = (address, size)
+    placement: Placement = {
+        selector: (address, size) for selector, address, size, _ in manifest_spans(manifest)}
     for selector in itcm_selectors:
         key = str(selector)
         if key in placement and region_for_address(placement[key][0]) != "ITCM":
             raise ValueError(f"ITCM selector {key!r} collides with flash manifest entry")
         placement.setdefault(key, (0, _ITCM_WINDOW_BYTES))
+    return placement
+
+
+def incumbent_placement(manifest: Mapping[str, Any]) -> Placement:
+    """Read the measured image's flash and ITCM spans."""
+    placement = placement_from_manifest(manifest)
+    itcm = manifest.get("regions", {}).get(ITCM_REGION)
+    if itcm and int(itcm[1]) > 0:
+        placement[f"itcm:{ITCM_REGION}"] = (int(itcm[0]), int(itcm[1]))
     return placement
 
 

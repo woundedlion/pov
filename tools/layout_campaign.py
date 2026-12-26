@@ -153,13 +153,13 @@ def refine(spec, captures, directory, control_dirs=()):
     recipe = flash.load_json(directory / "recipe.json")
     if image["playlist"] != base["playlist"] or image["gates"] != base["gates"]:
         raise ValueError("different gate or playlist configuration")
-    placement = flash.incumbent_placement(image)
+    placement = lm.incumbent_placement(image)
     candidates = {slot["hex"] for slot in captures
                   if slot["kind"] == "full" and slot["placement"] == placement}
     if len(candidates) != 1:
         raise ValueError("expected one measured image at the refinement placement")
     candidate, = candidates
-    before = reference_slots(captures, spec["hex_sha256"], flash.incumbent_placement(base),
+    before = reference_slots(captures, spec["hex_sha256"], lm.incumbent_placement(base),
                              base["playlist"], control_dirs, refining=True)
     after = reference_slots(captures, candidate, placement, base["playlist"], control_dirs, refining=True)
     score = 0.0
@@ -199,7 +199,7 @@ def run(args):
     if args.refine:
         spec, score = refine(spec, captures, args.refine, args.control_dir)
         baseline = spec["hex_sha256"]
-    incumbent = flash.incumbent_placement(spec["manifest"])
+    incumbent = lm.incumbent_placement(spec["manifest"])
     controls = reference_slots(captures, baseline, incumbent, spec["manifest"]["playlist"],
                               args.control_dir, refining=bool(args.refine))
     source = flash.load_json(args.traces)["workloads"] if args.traces else spec["workloads"]

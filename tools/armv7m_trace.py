@@ -87,33 +87,11 @@ class SelectorAddressMap:
         *,
         itcm_ranges: Mapping[str, tuple[int, int]] | None = None,
     ) -> SelectorAddressMap:
-        if manifest.get("schema", 1) != 1:
-            raise ValueError(f"unsupported manifest schema: {manifest.get('schema')!r}")
-        ranges: list[MappedRange] = []
+        ranges = [
+            MappedRange(start=address, end=address + size, selector=selector, sha256=sha256)
+            for selector, address, size, sha256 in lr.manifest_spans(manifest)
+        ]
         regions: list[MappedRange] = []
-        for selector, entry in manifest.get("inputs", {}).items():
-            addr = int(entry["address"])
-            size = int(entry["size"])
-            ranges.append(
-                MappedRange(
-                    start=addr,
-                    end=addr + size,
-                    selector=str(selector),
-                    sha256=entry.get("sha256"),
-                )
-            )
-        for name, entry in manifest.get("veneers", {}).items():
-            addr = int(entry["address"])
-            size = int(entry["size"])
-            sel = str(name) if str(name).startswith("veneer:") else f"veneer:{name}"
-            ranges.append(
-                MappedRange(
-                    start=addr,
-                    end=addr + size,
-                    selector=sel,
-                    sha256=entry.get("sha256"),
-                )
-            )
         if itcm_ranges:
             for name, (addr, size) in itcm_ranges.items():
                 sel = str(name) if str(name).startswith("itcm:") else f"itcm:{name}"

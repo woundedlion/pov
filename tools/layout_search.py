@@ -1370,7 +1370,7 @@ def _measured_anchor(
     """Locate the measured image and pin the incumbent and its linked blocks to it."""
     anchor = dict(ref_state.reference_placement)
     if incumbent_placement is None and manifest and manifest.get("inputs"):
-        incumbent_placement = lm.placement_from_manifest(manifest)
+        incumbent_placement = lm.incumbent_placement(manifest)
     plan = incumbent.resolved if incumbent else None
     if incumbent_placement:
         anchor.update(incumbent_placement)

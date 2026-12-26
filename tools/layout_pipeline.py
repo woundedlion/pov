@@ -629,7 +629,7 @@ def _default_load_reference_state(
         symbols,
         hl.roster(str(config.repo_root)),
         alignments,
-        incumbent_placement=fl.incumbent_placement(build_audit.manifest),
+        incumbent_placement=lm.incumbent_placement(build_audit.manifest),
     )
 
 
@@ -1111,7 +1111,7 @@ def _trace_effect_worker(
     cap = _WORKER_TRACER.trace_effect(effect, frames=frames)
     return payloads.write_trace_payload(
         cap.trace, cap.frame_records, cap.wall_seconds, slot_idx, frames, Path(trace_file_str),
-        fl.incumbent_placement(manifest), active_policy, upper_cost,
+        lm.incumbent_placement(manifest), active_policy, upper_cost,
     )
 
 
@@ -1635,7 +1635,7 @@ def _start_coverage(
                 updated[index] = replace(wl, is_transition=True, warmup_runs=runs, warmup_frame=terminal)
             context = state["contexts"][wl.workload_id]
             if context.get("warm_revision") != state["revision"]:
-                placement = fl.incumbent_placement(build.manifest)
+                placement = lm.incumbent_placement(build.manifest)
                 context["warm_floor"] = lm.trace_floor(
                     cov.read_trace(wl), placement,
                     model.active_policy, model.upper_refill_cost_us(),
@@ -1717,7 +1717,7 @@ def _expand_coverage(
         target = folder / f"{lc.digest([state['identity'], wid, state['rounds']])}.json.gz"
         at.write_trace_json(target, merged.to_dict())
         floor = lm.trace_floor(
-            merged, fl.incumbent_placement(build.manifest),
+            merged, lm.incumbent_placement(build.manifest),
             model.active_policy, model.upper_refill_cost_us(),
         )
         ctx.update(path=str(target), digest=lc.file_digest(target), floor=floor,
@@ -1768,7 +1768,7 @@ def _advance_coverage(
 
     requests, missing = plan(peaks)
     if not requests and not missing:
-        placements = {"reference": fl.incumbent_placement(build.manifest)}
+        placements = {"reference": lm.incumbent_placement(build.manifest)}
         for entry in entries:
             placements[entry["candidate_id"]] = {
                 sel: tuple(span) for sel, span in entry["predicted_placement"].items()
@@ -2062,7 +2062,7 @@ def _auto_trace_workloads(
     stage["total_effects"] = len(target_effects)
     save_cp()
 
-    ref_placement = fl.incumbent_placement(build_audit.manifest)
+    ref_placement = lm.incumbent_placement(build_audit.manifest)
     active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
     traces_dir = state_dir / "traces"
@@ -2488,7 +2488,7 @@ def _search_stage(
                 cpsat_time_limit_s=config.cpsat_time_limit_s,
                 max_episodes_per_window=config.max_episodes_per_window,
                 cache=cache,
-                incumbent_placement=fl.incumbent_placement(build_audit.manifest),
+                incumbent_placement=lm.incumbent_placement(build_audit.manifest),
                 hex_sha256=base_rec.hex_sha256,
                 manifest_sha256=base_rec.manifest_sha256,
                 flash_bytes=fl.flash_bytes(build_audit.manifest),
@@ -2876,7 +2876,7 @@ def _supplied_trace_floors(
     compact_dir: Path,
 ) -> list[str]:
     """Write `floors.json` for supplied or reloaded traces; return the workloads below the minimum gain."""
-    ref_placement = fl.incumbent_placement(build_audit.manifest)
+    ref_placement = lm.incumbent_placement(build_audit.manifest)
     active_policy = model.active_policy
     upper_cost = model.upper_refill_cost_us()
     floors_out = {}

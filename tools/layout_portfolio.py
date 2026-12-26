@@ -476,7 +476,7 @@ def _component(directory, captures, incumbent, controls, users, *, require_gain=
     image = flash.load_json(directory / "manifest.json")
     placement = slots[0]["placement"]
     if (recipe.get("placement_sha256") != audit.placement_digest(image)
-            or flash.incumbent_placement(image) != placement
+            or lm.incumbent_placement(image) != placement
             or placement.keys() != incumbent.keys()):
         raise ValueError(f"{directory}: placement mismatch")
     moved = {s: span for s, span in placement.items() if incumbent[s] != span}
@@ -537,7 +537,7 @@ def _measured_choices(members, ref, recipe, controls, users):
 
 def compose_measured(directories, ref, spec, captures, controls, users, metas, cache, *, best_per_effect=False):
     """Compose siblings only for a new device trial. Prior failures remain visible."""
-    incumbent = flash.incumbent_placement(spec["manifest"])
+    incumbent = lm.incumbent_placement(spec["manifest"])
     members = [_component(d, captures, incumbent, controls, users, require_gain=not best_per_effect)
                for d in directories]
     if not members or (len(members) < 2 and not best_per_effect):
@@ -602,7 +602,7 @@ def _usable(trial):
 
 def run(args, ref, spec, controls, metas, users, cache, rows, validation, *, captures=()):
     recipe = spec["incumbent_recipe"]
-    incumbent = flash.incumbent_placement(spec["manifest"])
+    incumbent = lm.incumbent_placement(spec["manifest"])
     resolved = lref.check_incumbent_recipe(ref, recipe).resolved
     if resolved is None:
         raise ValueError("incompatible incumbent")

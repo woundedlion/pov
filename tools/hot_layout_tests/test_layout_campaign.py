@@ -334,7 +334,7 @@ class CampaignTests(unittest.TestCase):
                               side_effect=lambda p: image if p.name == "manifest.json"
                               else dict(placement_sha256="good")), \
                  patch.object(portfolio.audit, "placement_digest", return_value="good"), \
-                 patch.object(portfolio.flash, "incumbent_placement", return_value=self.after["placement"]):
+                 patch.object(portfolio.lm, "incumbent_placement", return_value=self.after["placement"]):
                 def component(slot):
                     return portfolio._component(root, [slot], self.before["placement"], controls, {"A": {"E"}})
 
@@ -388,7 +388,7 @@ class CampaignTests(unittest.TestCase):
         zero = {k: dict(improvement_pct=0) for k in ("image", "effect")}
         with (
             TemporaryDirectory() as folder,
-            patch.object(portfolio.flash, "incumbent_placement", return_value=incumbent),
+            patch.object(portfolio.lm, "incumbent_placement", return_value=incumbent),
             patch.object(portfolio.lref, "check_incumbent_recipe", return_value=SimpleNamespace(resolved=True)),
             patch.object(portfolio, "_round", return_value=({}, {}, [])),
             patch.object(portfolio, "_component", return_value=(parent, {})),

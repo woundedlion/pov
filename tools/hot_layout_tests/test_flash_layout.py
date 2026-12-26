@@ -558,7 +558,7 @@ class FlashLayoutCliTests(TempDirCase):
     def _probe_link(self):
         """Stand in for the probe link and the compacted private evidence."""
         with (
-            patch.object(fl_cli, "incumbent_placement", return_value={"s1": (0, 32)}),
+            patch.object(fl_cli.lm, "incumbent_placement", return_value={"s1": (0, 32)}),
             patch.object(hl.Toolchain, "beside", return_value=None),
             patch.object(hl, "load_program", return_value=(None, None)),
             patch.object(hl, "column_range", return_value=None),

@@ -10,6 +10,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import armv7m_trace as at
 import layout_model as lm
 import layout_records as lr
 
@@ -235,6 +236,21 @@ class RecordIdentityTests(unittest.TestCase):
         bad["budgets"] = {"candidates": -1}
         with self.assertRaises(ValueError):
             lr.TrialRecord.from_dict(bad)
+
+
+class ManifestSpanTests(unittest.TestCase):
+    def test_every_reader_rejects_a_malformed_manifest(self) -> None:
+        span = {"address": 0x60000000, "size": 4}
+        other = {"address": 0x60000100, "size": 4}
+        for manifest, message in (
+            ({"schema": 2}, "unsupported layout manifest schema"),
+            ({"inputs": {"a": {**span, "size": 0}}}, "non-positive size"),
+            ({"veneers": {"a": {**span, "size": -4}}}, "non-positive size"),
+            ({"veneers": {"a": span, "veneer:a": other}}, "duplicate manifest selector"),
+        ):
+            for read in (lm.placement_from_manifest, at.SelectorAddressMap.from_manifest):
+                with self.subTest(manifest=manifest, read=read), self.assertRaisesRegex(ValueError, message):
+                    read(manifest)
 
 
 class ThumbAndTraceTransferTests(unittest.TestCase):

@@ -204,6 +204,10 @@ class SearchPhaseTests(TempDirCase):
         self.assertEqual(pinned.resolved.changed_selectors, {"idle"})
         self.assertEqual(pinned.resolved.moved_bytes, 32)
         self.assertNotEqual(pinned.resolved.canonical_key, incumbent.resolved.canonical_key)
+        manifest = {"inputs": {"idle": {"address": 0x60020000, "size": 32}},
+                    "regions": {lr.ITCM_REGION: [0, 64, "0" * 64]}}
+        _, _, anchor = ls._measured_anchor(self.ref, None, None, manifest)
+        self.assertEqual(anchor, {**self.ref.reference_placement, **moved, f"itcm:{lr.ITCM_REGION}": (0, 64)})
 
     def test_scores_match_a_full_replay_however_traces_are_supplied(self):
         filed = []
