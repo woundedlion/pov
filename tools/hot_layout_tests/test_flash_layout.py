@@ -727,6 +727,31 @@ class FlashLayoutCliTests(unittest.TestCase):
         self.assertEqual(fl_cli.main(["select", "--input", str(select_spec), "--output", str(select_out)]), 0)
         self.assertEqual(json.loads(select_out.read_text(encoding="utf-8"))["winner_id"], "cand_1")
 
+        def rerun(command: str, spec_path: Path, **gates) -> dict:
+            gated, report = self.root / "gated.json", self.root / "gated_out.json"
+            gated.write_text(json.dumps(dict(json.loads(spec_path.read_bytes()), ledger_out=None, **gates)),
+                             encoding="utf-8")
+            self.assertEqual(fl_cli.main([command, "--input", str(gated), "--output", str(report)]), 0)
+            return json.loads(report.read_bytes())
+
+        self.assertEqual(rerun("select", select_spec, minimum_margin_us=6_000)["winner_id"], "cand_1")
+        for gates in (
+            {"minimum_margin_us": 6_001},
+            {"eligible_boards": ["SER-9"]},
+            {"calibration_digests": [hashlib.sha256(sel_log.read_bytes()).hexdigest()]},
+        ):
+            with self.subTest(command="select", gates=gates):
+                self.assertIsNone(rerun("select", select_spec, **gates)["winner_id"])
+        slower = {"predicted_headroom_us": {"w_fork": 6_000.0, "w_ash": 8_100.0},
+                  "affected_workloads": ["w_ash", "w_fork"], "candidate_id": "cand_1", "hex_sha256": winner_sha}
+        slow_log = self._write_log("slow.log", winner_sha, 54_000, 52_100)
+        for repeatability, quarantined in ((99, ["w_ash"]), (100, [])):
+            with self.subTest(repeatability_us=repeatability):
+                self.assertEqual(rerun(
+                    "select", select_spec, finalists=[slower], repeatability_us=repeatability,
+                    candidate_logs_by_workload={f"cand_1:{w}": [str(slow_log)] for w in ("w_ash", "w_fork")},
+                )["quarantined_workloads"], quarantined)
+
         untargeted = json.loads(select_spec.read_bytes())
         del untargeted["policy"]["target_min_gains_us"]
         select_spec.write_text(json.dumps(untargeted), encoding="utf-8")
@@ -817,6 +842,16 @@ class FlashLayoutCliTests(unittest.TestCase):
         recommend = ["recommend", "--input", str(rec_spec), "--output", str(rec_out), "--strict"]
         self.assertEqual(fl_cli.main(recommend), 0)
         self.assertTrue(json.loads(rec_out.read_text(encoding="utf-8"))["recommend"])
+
+        self.assertTrue(rerun("recommend", rec_spec, minimum_margin_us=6_500, eligible_boards=["SER-A1", "SER-A2"])
+                        ["recommend"])
+        for gates in (
+            {"minimum_margin_us": 6_501},
+            {"eligible_boards": ["SER-A1"]},
+            {"calibration_digests": [hashlib.sha256((ev_dir / "full-sweep-COM3.log").read_bytes()).hexdigest()]},
+        ):
+            with self.subTest(command="recommend", gates=gates):
+                self.assertFalse(rerun("recommend", rec_spec, **gates)["recommend"])
 
         old_dir = self.root / "old_sweep"
         write_sweep_dir(

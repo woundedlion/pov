@@ -1530,7 +1530,10 @@ captures of the `challenge.baseline_hex_sha256` image from the same boards.
 `fixed_baseline` captures may come from an older image. For each nonzero
 segment in `challenge.required_segments`, supply fresh capture logs covering
 the whole roster in the top-level `segment_logs` map, e.g.
-`"segment_logs": {"1": ["segment1.log"]}`.
+`"segment_logs": {"1": ["segment1.log"]}`. `select` and `recommend` also accept
+`minimum_margin_us`, `eligible_boards` (board serials) and `calibration_digests`
+(SHA-256 digests of captures already spent on calibration). `select` accepts
+the measured `repeatability_us`.
 
 The `bench` environment runs the stationary colour diagnostic. `just bench` builds
 and uploads it under the per-board device lock; set `HS_TEENSY_PORT=COMn` to

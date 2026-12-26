@@ -921,6 +921,19 @@ def _cmd_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def _acceptance_gates(spec: Mapping[str, Any]) -> dict[str, Any]:
+    """Read the optional margin, board and calibration gates of `select` and `recommend`."""
+    gates: dict[str, Any] = {}
+    for key in ("calibration_digests", "eligible_boards"):
+        if spec.get(key) is not None:
+            if isinstance(spec[key], str):
+                raise ValueError(f"{key} must be a list")
+            gates[key] = frozenset(str(item) for item in spec[key])
+    if spec.get("minimum_margin_us") is not None:
+        gates["minimum_margin_us"] = float(spec["minimum_margin_us"])
+    return gates
+
+
 def _cmd_schedule(args: argparse.Namespace) -> int:
     guard_output_path(args.output)
     spec = load_json(args.input)
@@ -1013,6 +1026,8 @@ def _cmd_select(args: argparse.Namespace) -> int:
             if spec.get("device_budget_minutes") is not None
             else None
         ),
+        repeatability_us=float(spec.get("repeatability_us", 0.0)),
+        **_acceptance_gates(spec),
     )
 
     if ledger_path is not None:
@@ -1148,6 +1163,7 @@ def _cmd_recommend(args: argparse.Namespace) -> int:
         current_baseline_hex_sha256=str(spec["current_baseline_hex_sha256"]),
         job_interrupted=bool(spec.get("job_interrupted", False)),
         job_reconciled=bool(spec.get("job_reconciled", False)),
+        **_acceptance_gates(spec),
     )
     write_json(
         args.output,
