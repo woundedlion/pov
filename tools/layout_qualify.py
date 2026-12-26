@@ -167,10 +167,10 @@ class SlotCapture:
             margin_us=int(data["margin_us"]),
             frames_by_number={int(k): int(v) for k, v in dict(data["frames_by_number"]).items()},
             spills=int(data["spills"]),
-            dma_overruns=int(data.get("dma_overruns", 0)),
+            dma_overruns=int(data["dma_overruns"]),
             window_us=int(data.get("window_us", 0)),
             budget_us=int(data.get("budget_us", 0)),
-            complete=bool(data.get("complete", True)),
+            complete=bool(data["complete"]),
         )
 
 
@@ -225,14 +225,14 @@ class HardwareRun:
             slots=tuple(SlotCapture.from_dict(slot) for slot in data.get("slots", ())),
             port=str(data["port"]) if data.get("port") is not None else None,
             board_serial=str(data["board_serial"]) if data.get("board_serial") is not None else None,
-            dma_overruns=int(data.get("dma_overruns", 0)),
+            dma_overruns=int(data["dma_overruns"]),
             log_sha256=str(data.get("log_sha256", "")),
             raw_payload_sha256=str(data.get("raw_payload_sha256", "")),
             receipt_sha256=str(data["receipt_sha256"]) if data.get("receipt_sha256") is not None else None,
             seed=int(data["seed"]) if data.get("seed") is not None else None,
             run_order=int(data.get("run_order", 0)),
             log_path=Path(data["log_path"]) if data.get("log_path") else None,
-            complete=bool(data.get("complete", True)),
+            complete=bool(data["complete"]),
             scoped_workload_ids=frozenset(str(x) for x in scoped) if scoped is not None else None,
         )
 

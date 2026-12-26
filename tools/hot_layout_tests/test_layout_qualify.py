@@ -286,6 +286,20 @@ class CaptureParsingAndIntervalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing live frame"):
             lq.parse_hardware_capture(bad_gapped, ["A", "B"])
 
+    def test_stored_runs_must_state_completeness_and_overruns(self) -> None:
+        run = make_run([make_slot()])
+        self.assertEqual(lq.HardwareRun.from_dict(run.to_dict()), run)
+        for field in ("complete", "dma_overruns"):
+            stored = run.to_dict()
+            del stored[field]
+            slot = run.slots[0].to_dict()
+            del slot[field]
+            with self.subTest(field=field):
+                with self.assertRaises(KeyError):
+                    lq.HardwareRun.from_dict(stored)
+                with self.assertRaises(KeyError):
+                    lq.SlotCapture.from_dict(slot)
+
     def test_slice_interval_finds_peak_and_rejects_truncated_slot(self) -> None:
         slot = make_slot("ForkFest", 0, "boot", end_frame=101, default_us=40_000, overrides={90: 58_500})
         obs = lq.slice_interval(slot, (2, 101))
