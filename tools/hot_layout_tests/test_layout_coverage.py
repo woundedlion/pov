@@ -81,6 +81,17 @@ class ProfilePeakTests(TempDirCase):
                 with self.assertRaisesRegex(ValueError, "peaks.csv: expected Effect and Peak frame"):
                     cov.load_peak_frames_from_profile(self.path)
 
+    def test_csv_rows_that_name_no_usable_peak_are_rejected(self) -> None:
+        roster = ("AshCloud", "ForkFest")
+        for row, message in (("AshCloud,409.0", "AshCloud: peak frame '409.0' is not an integer"),
+                             ("AshClowd,409", "AshClowd is not in the playlist")):
+            with self.subTest(row=row):
+                self.path.write_text(f"Effect,Peak frame\nForkFest,498\n{row}\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, f"peaks.csv: {message}"):
+                    cov.load_peak_frames_from_profile(self.path, roster=roster)
+        self.path.write_text("Effect,Peak frame\nForkFest,498\nAshCloud,\n", encoding="utf-8")
+        self.assertEqual(cov.load_peak_frames_from_profile(self.path, roster=roster), {"ForkFest": (497, 498)})
+
     def test_load_peak_frames_from_profile_csv_and_log(self) -> None:
         tmp = self.path.parent
         csv_path = tmp / "p.csv"

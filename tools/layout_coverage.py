@@ -123,7 +123,9 @@ def load_peak_frames_from_profile(
                 try:
                     peak = int(raw_peak)
                 except ValueError:
-                    continue
+                    raise ValueError(f"{path}: {effect}: peak frame {raw_peak!r} is not an integer") from None
+                if roster is not None and effect not in roster:
+                    raise ValueError(f"{path}: {effect} is not in the playlist")
                 if peak < 2:
                     continue
                 out[effect] = peak_trace_frames(peak)
