@@ -763,7 +763,7 @@ def _default_baseline_runs(
     force_fresh: bool = False,
     max_age_s: float | None = None,
 ) -> list[lq.HardwareRun]:
-    """Reuse a complete paired baseline sweep of this HEX on `ports`, or capture one."""
+    """Reuse a full-roster baseline of this HEX captured on `ports`, or capture one."""
     expected_hex = build_audit.image_record.hex_sha256
 
     if not force_fresh:
