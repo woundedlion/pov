@@ -167,7 +167,10 @@ def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
         for row in raw_allow:
             if len(row) != 3:
                 raise ValueError(f"allowances_us row must be [workload, control, allowance], got {row!r}")
-            allowances[(str(row[0]), str(row[1]))] = row[2]
+            key = (str(row[0]), str(row[1]))
+            if key in allowances:
+                raise ValueError(f"allowances_us repeats workload {key[0]!r} and control {key[1]!r}")
+            allowances[key] = row[2]
 
     return lq.EvaluationPolicy(
         policy_id=str(raw["policy_id"]),
@@ -220,18 +223,23 @@ def _address(value: Any) -> int:
 
 def parse_search_workloads(items: Sequence[Mapping[str, Any]]) -> list[ls.SearchWorkload]:
     out: list[ls.SearchWorkload] = []
+    seen: set[str] = set()
     for raw in items:
         check_keys(raw, _WORKLOAD_KEYS, "workload keys")
+        workload_id = str(raw["workload_id"])
+        if workload_id in seen:
+            raise ValueError(f"workloads repeats workload_id {workload_id!r}")
+        seen.add(workload_id)
         for names in (("trace", "trace_path"), ("warmup_lines", "warmup_runs", "warmup_path")):
             given = [name for name in names if raw.get(name)]
             if len(given) > 1:
-                raise ValueError(f"{raw['workload_id']}: {' and '.join(given)} exclude each other")
+                raise ValueError(f"{workload_id}: {' and '.join(given)} exclude each other")
         if raw.get("warmup_frame") is not None and not raw.get("warmup_path"):
-            raise ValueError(f"{raw['workload_id']}: warmup_frame needs warmup_path")
+            raise ValueError(f"{workload_id}: warmup_frame needs warmup_path")
         out.append(
             ls.SearchWorkload(
-                workload_id=str(raw["workload_id"]),
-                effect=str(raw.get("effect", lr.workload_effect(str(raw["workload_id"])))),
+                workload_id=workload_id,
+                effect=str(raw.get("effect", lr.workload_effect(workload_id))),
                 trace=_parse_trace(raw["trace"]) if raw.get("trace") is not None else None,
                 trace_path=Path(raw["trace_path"]) if raw.get("trace_path") else None,
                 anchor_peak_us=(
@@ -419,11 +427,12 @@ def _cmd_trace(args: argparse.Namespace) -> int:
         }
         check_keys(frame_args, frames, "frame_args frames")
         check_keys(anchors, frames, "anchor_us_by_frame frames")
-        render_buf = (
-            (_address(spec["render_buffer"][0]), int(spec["render_buffer"][1]))
-            if spec.get("render_buffer")
-            else None
-        )
+        render_buf = None
+        if spec.get("render_buffer") is not None:
+            if len(spec["render_buffer"]) != 2:
+                raise ValueError(f"render_buffer must be [address, size], got {spec['render_buffer']!r}")
+            address, size = spec["render_buffer"]
+            render_buf = (_address(address), lr.require_int(size, "render_buffer size"))
         trace = emu.capture_workload_trace(
             diagnostic_image_sha256=str(spec["diagnostic_image_sha256"]),
             workload_id=str(spec["workload_id"]),
@@ -749,6 +758,8 @@ def _search_private(
     if args.isolate_effect and args.isolate_effect not in manifest["playlist"]:
         raise ValueError("isolated effect missing from playlist")
     recipe = spec["incumbent_recipe"]
+    if args.baseline_hex and spec.get("hex_sha256") and spec["hex_sha256"] != args.baseline_hex:
+        raise ValueError(f"--baseline-hex {args.baseline_hex} does not match the input's hex_sha256 {spec['hex_sha256']}")
     margin = ls.effective_margin(model, _requested_margin(args, spec)) or 0.0
     cache = lc.StageCache(out_dir / "cache").compact_traces
     if args.measured_private:
@@ -765,8 +776,6 @@ def _search_private(
     feedback, diagnostics = [], {}
     evidence = layout_neighborhood.private_evidence(workloads, cache)
     if args.baseline_sweep:
-        if spec.get("hex_sha256") and spec["hex_sha256"] != args.baseline_hex:
-            raise ValueError("timing sweep does not match incumbent HEX")
         controls = layout_measured.verified_controls(spec, tools, args.baseline_sweep, args.baseline_hex)
         measured_frames = controls[args.isolate_effect].frames_by_number
         if args.feedback_private:
@@ -823,6 +832,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if not args.isolate_effect and (args.feedback_private or args.hill_steps is not None
                                     or args.exploration is not None):
         raise ValueError("feedback, hill steps and exploration require --isolate-effect")
+    if args.exploration is not None and not args.feedback_private:
+        raise ValueError("--exploration needs --feedback-private")
     if not private and (args.baseline_sweep is not None or args.baseline_hex is not None):
         raise ValueError("--baseline-sweep and --baseline-hex require --isolate-effect or --measured-private")
     if private:
@@ -868,8 +879,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if "zones" in spec:
         ref_state = lref.build_reference_zones(
             spec["zones"],
-            {str(k): int(v) for k, v in dict(spec["sizes"]).items()},
-            {str(k): int(v) for k, v in dict(spec["alignments"]).items()},
+            {str(k): lr.require_int(v, "sizes") for k, v in dict(spec["sizes"]).items()},
+            {str(k): lr.require_int(v, "alignments") for k, v in dict(spec["alignments"]).items()},
             owners={str(k): list(v) for k, v in dict(spec.get("owners", {})).items()},
             gated=list(spec.get("gated", ())),
             gated_by_effect=spec.get("gated_by_effect"),
@@ -882,6 +893,9 @@ def _cmd_search(args: argparse.Namespace) -> int:
         ref_state = load_reference(spec, tools, incumbent)
 
     workloads = parse_search_workloads(spec.get("workloads", ()))
+    for wl in workloads:
+        if wl.is_transition and not wl.warmup_runs and wl.warmup_path is None:
+            raise ValueError(f"{wl.workload_id}: is_transition needs warmup_path or warmup_runs")
     model = lr.ModelRecord.from_dict(spec.get("model", {}))
     if args.max_candidates is not None:
         raw_budgets["max_candidates"] = args.max_candidates
@@ -1007,6 +1021,11 @@ def _cmd_schedule(args: argparse.Namespace) -> int:
             raise ValueError("schedule takes audit_diff or manifests, not both")
         audit_diff = layout_audit.compare(
             load_manifest(spec["before_manifest"]), load_manifest(spec["after_manifest"]))
+    if isinstance(spec["boards"], str):
+        raise ValueError("boards must be a list")
+    control_name = str(spec.get("control_name", "reference"))
+    if control_name not in lq.REQUIRED_CONTROLS:
+        raise ValueError(f"control_name must be one of {', '.join(lq.REQUIRED_CONTROLS)}, got {control_name!r}")
 
     scheduled = lq.plan_measurements(
         policy,
@@ -1017,7 +1036,7 @@ def _cmd_schedule(args: argparse.Namespace) -> int:
         displaced_effects=tuple(spec.get("displaced_effects", ())),
         unknown_static_workloads=tuple(spec.get("unknown_static_workloads", ())),
         stable_controls=tuple(spec.get("stable_controls", ())),
-        control_name=str(spec.get("control_name", "reference")),
+        control_name=control_name,
     )
     write_json(
         args.output,
@@ -1319,7 +1338,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--hill-steps", type=int,
                           help="Additional private search rounds within --max-candidates (two with feedback)")
     p_search.add_argument("--exploration", type=float,
-                          help="Uncertainty weight for private hardware shortlists "
+                          help="Uncertainty weight for private hardware shortlists, used with --feedback-private "
                                f"(default {lr.SearchDefaults.exploration})")
     # None marks an omitted option so that private searches can reject explicit ones.
     p_search.set_defaults(handler=_cmd_search, **dict.fromkeys(solver_defaults()))

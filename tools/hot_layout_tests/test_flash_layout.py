@@ -316,6 +316,13 @@ class FlashLayoutCliTests(TempDirCase):
             with self.subTest(key=key):
                 self.assertIn(f"unsupported {key} frames: 3", self.run_failing("trace", image | {key: {"3": value}}))
 
+    def test_trace_rejects_a_render_buffer_that_is_not_a_pair(self) -> None:
+        image = {"segments": {}, "manifest": {"schema": 1, "inputs": {}, "regions": {}, "veneers": {}}}
+        for buffer in ([], [0x20001000], [0x20001000, 4, 8]):
+            with self.subTest(buffer=buffer):
+                self.assertIn("render_buffer must be [address, size]",
+                              self.run_failing("trace", image | {"render_buffer": buffer}))
+
     def test_trace_addresses_may_be_integers_or_hex_strings(self) -> None:
         base = 0x60010000
         code = pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
@@ -568,6 +575,33 @@ class FlashLayoutCliTests(TempDirCase):
                 self.assertIn(message, stderr.getvalue())
                 load.assert_not_called()
 
+    def test_exploration_needs_measured_feedback(self) -> None:
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(fl_cli.main([
+                "search", "--input", str(self.root / "absent.json"), "--output-dir", str(self.root / "out"),
+                "--isolate-effect", "ForkFest", "--exploration", "3",
+            ]), 2)
+        self.assertIn("--exploration needs --feedback-private", stderr.getvalue())
+
+    def test_private_search_rejects_a_sweep_of_another_image(self) -> None:
+        spec = self.root / "spec.json"
+        spec.write_text(json.dumps(self._private_spec() | {"hex_sha256": "b" * 64}), encoding="utf-8")
+        for private in (["--isolate-effect", "ForkFest"], ["--measured-private", "trials"]):
+            with (
+                self.subTest(private=private[0]), self._probe_link(), redirect_stderr(io.StringIO()) as stderr,
+                patch.object(layout_measured, "select", return_value=(None, {})),
+            ):
+                self.assertEqual(fl_cli.main([
+                    "search", "--input", str(spec), "--output-dir", str(self.root / "out"), *private,
+                    "--baseline-sweep", str(self.root / "sweep"), "--baseline-hex", "a" * 64,
+                ]), 2)
+                self.assertIn("does not match the input's hex_sha256", stderr.getvalue())
+
+    def test_search_rejects_a_transition_without_its_warmup(self) -> None:
+        spec = self._search_spec()
+        spec["workloads"][0]["is_transition"] = True
+        self.assertIn("w_fork: is_transition needs warmup_path or warmup_runs", self.run_failing("search", spec))
+
     def _search_spec(self) -> dict:
         return {
             **conflict_zones(),
@@ -760,6 +794,16 @@ class FlashLayoutCliTests(TempDirCase):
             with self.subTest(inputs=inputs), self.assertRaisesRegex(ValueError, message):
                 fl_cli.parse_search_workloads([{"workload_id": "w", **inputs}])
 
+    def test_workloads_reject_a_repeated_id(self) -> None:
+        with self.assertRaisesRegex(ValueError, "repeats workload_id 'w'"):
+            fl_cli.parse_search_workloads([{"workload_id": name} for name in ("w", "v", "w")])
+
+    def test_policy_rejects_a_repeated_allowance_row(self) -> None:
+        with self.assertRaisesRegex(ValueError, "repeats workload 'w' and control 'reference'"):
+            fl_cli.parse_policy({
+                "policy_id": "p", "allowances_us": [["w", "reference", 0], ["w", "*", 5], ["w", "reference", 500]],
+            })
+
     def test_policy_integers_are_not_converted(self) -> None:
         workload = {"workload_id": "w", "effect": "ForkFest", "slot_index": 0}
         for value in (99.9, True, "99"):
@@ -788,7 +832,9 @@ class FlashLayoutCliTests(TempDirCase):
                 ("falsify", "shortlist_size", {"shortlist_size": value}),
                 ("trace", "frame_numbers", emulator | {"frame_numbers": [value]}),
                 *(("trace", name, unicorn | {name: value}) for name in ("segment", "rpm")),
+                ("trace", "render_buffer size", emulator | {"render_buffer": [0x20001000, value]}),
                 *(("search", name, self._search_spec() | {name: value}) for name in ("shortlist_size", "cold_offset")),
+                *(("search", name, self._search_spec() | {name: {"s1": value}}) for name in ("sizes", "alignments")),
                 ("search", "seeds", self._search_spec() | {"seeds": [value]}),
                 *(("search", name, self._search_spec() | {"budgets": {name: value}})
                   for name in ("max_candidates", "max_steps_per_seed")),
@@ -879,6 +925,12 @@ class FlashLayoutCliTests(TempDirCase):
         for key in ("high_risk_workloads", "displaced_effects", "unknown_static_workloads", "stable_controls"):
             with self.subTest(key=key):
                 self.assertIn("'Forkfest'", self.run_failing("schedule", {**self.SCHEDULE, key: ["Forkfest"]}))
+
+    def test_schedule_rejects_an_unknown_control(self) -> None:
+        self.assertIn("got 'refrence'", self.run_failing("schedule", {**self.SCHEDULE, "control_name": "refrence"}))
+
+    def test_schedule_rejects_a_string_of_boards(self) -> None:
+        self.assertIn("boards must be a list", self.run_failing("schedule", {**self.SCHEDULE, "boards": "S1"}))
 
     def test_schedule_skips_audited_effects_that_left_the_playlist(self) -> None:
         spec, out = self.root / "spec.json", self.root / "schedule.json"

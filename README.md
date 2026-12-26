@@ -1446,7 +1446,8 @@ the best safe target gain within the same new-candidate budget. The default is
 two additional rounds with feedback and zero without. Replay of supplied
 measurements is separate from this budget. The shortlist ranks corrected gain
 plus `--exploration` times an uncertainty estimate (default 0.25). Use zero for
-greedy ranking. Treat uncertainty as an address novelty score.
+greedy ranking. The option needs `--feedback-private`, because without
+measurements the uncertainty is zero. Treat uncertainty as an address novelty score.
 The bonus cannot promote a hill center or bypass replay and margin checks.
 
 Inspect `search_report.json` for the per-round gains and recipe filenames.
