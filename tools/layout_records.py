@@ -106,6 +106,12 @@ def json_digest(value: object) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
+def peak_frames(frames: Mapping[int, float], within_us: float = 0) -> set[int]:
+    """Frames within the inclusive band below the measured peak."""
+    peak = max(frames.values())
+    return {frame for frame, us in frames.items() if us >= peak - within_us}
+
+
 def is_sha256(value: object) -> bool:
     """Check canonical SHA-256 spelling."""
     return isinstance(value, str) and bool(re.fullmatch("[0-9a-f]{64}", value))

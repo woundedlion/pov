@@ -11,7 +11,7 @@ import layout_cache as lc
 import layout_model as lm
 import layout_moves
 import layout_qualify as lq
-from layout_records import require_nonnegative
+from layout_records import peak_frames, require_nonnegative
 from parse_phantasm_profile import sweep_logs
 import qualify_phantasm as qp
 from qualify_phantasm import require
@@ -25,7 +25,7 @@ def _measurement(before, after, minimum, margin):
             "different profile conditions")
     a, b = before.frames_by_number, after.frames_by_number
     peak = max(a.values())
-    targets = [f for f in a if a[f] == peak]
+    targets = sorted(peak_frames(a))
     require(all(f in b for f in targets), f"{before.effect}: missing target frame")
     target = max(b[f] for f in targets)
     observed = max(b.values())

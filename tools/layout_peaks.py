@@ -8,17 +8,12 @@ from statistics import mean, median
 
 import layout_features as features
 import layout_model as lm
+from layout_records import peak_frames as targets
 
 
 SLOT_KEYS = ("slot_index", "segment", "rpm", "mode")
 WORKLOAD_KEYS = ("compatibility", *SLOT_KEYS)
 _CONDITIONS = (*WORKLOAD_KEYS, "serial", "predecessor", "kind")
-
-
-def targets(frames, within_us=0):
-    """Frames within the inclusive band below the measured peak."""
-    peak = max(frames.values())
-    return {f for f, us in frames.items() if us >= peak - within_us}
 
 
 def _context(slot):

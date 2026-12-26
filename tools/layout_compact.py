@@ -60,7 +60,13 @@ def compact_trace_paths(
     key = [str(trace_path.resolve()), version if version is not None else lc.file_version(trace_path)]
     digest = lc.digest(key)[:16]
     stem = f"{trace_path.name.split('.')[0]}_{digest}"
-    return cache_dir / f"{stem}.meta.json", cache_dir / f"{stem}.runs.bin"
+    meta_path = cache_dir / f"{stem}.meta.json"
+    return meta_path, compact_runs_path(meta_path)
+
+
+def compact_runs_path(meta_path: Path) -> Path:
+    """Binary run file that belongs to a compact metadata file."""
+    return meta_path.with_name(meta_path.name.removesuffix(".meta.json") + ".runs.bin")
 
 
 def _compact_meta_from_dict(meta: Mapping[str, Any], runs_path: Path) -> CompactTraceMeta:
@@ -89,6 +95,17 @@ def _compact_meta_from_dict(meta: Mapping[str, Any], runs_path: Path) -> Compact
         ),
         runs_bin_path=runs_path,
     )
+
+
+def count_section_edges(sections: Iterable[Any], edges: Counter[tuple[Any, Any]]) -> None:
+    """Add each change of section in execution order to `edges`, bridging over the None entries."""
+    previous = None
+    for section in sections:
+        if section is None:
+            continue
+        if previous is not None and section != previous:
+            edges[previous, section] += 1.0
+        previous = section
 
 
 def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> CompactTraceMeta:
@@ -145,7 +162,6 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> Com
             for win in raw.get("windows", ()):
                 raw_runs = win.get("runs", ())
                 arr = array("I")
-                prev_sid: int | None = None
                 n_runs = 0
                 for item in raw_runs:
                     if isinstance(item, Mapping):
@@ -164,11 +180,10 @@ def ensure_compact_trace(trace_path: Path, cache_dir: Path | None = None) -> Com
                     arr.append(length)
                     arr.append(rep)
                     n_runs += 1
-                    if selectors[sid].startswith(NON_SECTION_PREFIXES):
-                        continue
-                    if prev_sid is not None and sid != prev_sid:
-                        edge_counts[(prev_sid, sid)] += 1
-                    prev_sid = sid
+                count_section_edges(
+                    (None if selectors[sid].startswith(NON_SECTION_PREFIXES) else sid for sid in arr[0::4]),
+                    edge_counts,
+                )
                 arr.tofile(handle)
                 win_metas.append(
                     {

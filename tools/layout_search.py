@@ -400,13 +400,9 @@ def _extract_trace_edges(
     for wl in workloads:
         if wl.trace is not None:
             for win in wl.trace.windows:
-                prev_key: SectionKey | None = None
-                for run in win.runs:
-                    cur_key = ref_state.key_by_selector.get(run.selector)
-                    if cur_key is not None and prev_key is not None and cur_key != prev_key:
-                        weights[(prev_key, cur_key)] += 1.0
-                    if cur_key is not None:
-                        prev_key = cur_key
+                compact.count_section_edges(
+                    (ref_state.key_by_selector.get(run.selector) for run in win.runs), weights,
+                )
         elif compact_meta_by_id and wl.workload_id in compact_meta_by_id:
             for sel_a, sel_b, w in compact_meta_by_id[wl.workload_id].edges:
                 ka = ref_state.key_by_selector.get(sel_a)

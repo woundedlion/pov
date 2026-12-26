@@ -37,6 +37,11 @@ from qualify_phantasm import require
 from teensy_memory import CPU_HZ
 
 
+# Files of a published library, relative to its root.
+AUDIT_STAMP = "audit-stamp.json"
+FIRMWARE = "inputs/firmware.elf"
+MANIFEST = "inputs/manifest.json"
+
 #: Sources under `tools/` that trace a frame and encode its stored stream.
 STREAM_CODE = (*lp.TRACE_CODE, "layout_compact.py", "layout_trace_expand.py")
 
@@ -61,28 +66,28 @@ def _write(path, value):
 
 def _audited_compact(root, effect):
     """Return the compact metadata and binary paths that the library's audit names for `effect`."""
-    names = [name.replace("\\", "/") for name in lc.read_json(root / "audit-stamp.json")["inputs"]]
+    names = [name.replace("\\", "/") for name in lc.read_json(root / AUDIT_STAMP)["inputs"]]
     found = [name for name in names if re.fullmatch(rf"compact/{effect}_[0-9a-f]+\.meta\.json", name)]
     require(len(found) == 1, f"{effect}: incomplete audit")
-    return root / found[0], root / (found[0].removesuffix(".meta.json") + ".runs.bin")
+    return root / found[0], compact.compact_runs_path(root / found[0])
 
 
 def _library(root, *, full):
     """Verify the audit inputs. Only publication needs the large streams."""
-    stamp = lc.read_json(root / "audit-stamp.json")
+    stamp = lc.read_json(root / AUDIT_STAMP)
     require(stamp["schema"] == 1 and not stamp["report"]["partial"], "incomplete audit")
     stamps = {k.replace("\\", "/"): v for k, v in stamp["files"].items()}
     files = {name: v["sha256"] for name, v in stamps.items()}
     small = {k.replace("\\", "/"): v for k, v in stamp["inputs"].items()}
     for name, digest in {**small, **files}.items():
-        if full or name in ("traces_index.json", "inputs/firmware.elf", "inputs/manifest.json"):
+        if full or name in ("traces_index.json", FIRMWARE, MANIFEST):
             path = root / name
             require(path.resolve().is_relative_to(root), f"invalid audit path {name}")
             if name in stamps and stamps[name].get("version") == file_version(path):
                 continue
             require(file_digest(path) == digest, f"changed audit input {name}")
     rows = lc.read_json(root / "traces_index.json")["workloads"]
-    roster = lc.read_json(root / "inputs/manifest.json")["playlist"]
+    roster = lc.read_json(root / MANIFEST)["playlist"]
     require("traces_index.json" in small and len(rows) == stamp["effects"]
             and sum(len(r["certified_frames"]) for r in rows) == stamp["windows"]
             and len(set(roster)) == len(roster) and [r["effect"] for r in rows] == roster,
@@ -99,8 +104,8 @@ def _library(root, *, full):
                 and path.relative_to(root).as_posix() in files
                 and binary.relative_to(root).as_posix() in files
                 and f"{effect}.device.json" in small, f"{effect}: incomplete audit")
-        require(at.trace_image(path) == files["inputs/firmware.elf"], f"{effect}: different trace ELF")
-    return rows, files["inputs/firmware.elf"]
+        require(at.trace_image(path) == files[FIRMWARE], f"{effect}: different trace ELF")
+    return rows, files[FIRMWARE]
 
 
 def _sweep(directory, roster):
@@ -130,8 +135,7 @@ def plan(rows, sweeps, queue, band_us=0):
             slot = slots[effect]
             require(slot.segment == 0 and slot.has_contiguous_live_frames(), f"{effect}: invalid slot")
             times = slot.frames_by_number
-            peak = max(times.values())
-            wanted = sorted(f for f, us in times.items() if us >= peak - band_us)
+            wanted = sorted(lr.peak_frames(times, band_us))
             merged = targets.setdefault(image, {})
             merged[effect] = sorted({*merged.get(effect, ()), *wanted})
             slowest = observed.setdefault(image, {}).setdefault(effect, {})
@@ -152,8 +156,8 @@ def plan(rows, sweeps, queue, band_us=0):
 
 def _tracer_digest(root):
     """Identify the emulator, stream code and manifest that determine a generated stream."""
-    return lc.digest(dict(tracer=lp._unicorn_identity(), code=lc.code_digest(STREAM_CODE),
-                          manifest=file_digest(root / "inputs/manifest.json")))
+    return lc.digest(dict(tracer=lp.unicorn_identity(), code=lc.code_digest(STREAM_CODE),
+                          manifest=file_digest(root / MANIFEST)))
 
 
 def _record(root, effect, frame, elf, tracer):
@@ -206,7 +210,7 @@ def _generate(root, out, effect, frames, elf):
         else:
             missing.append(frame)
     if missing:
-        tracer = _Spool(root / "inputs/firmware.elf", lc.read_json(root / "inputs/manifest.json"))
+        tracer = _Spool(root / FIRMWARE, lc.read_json(root / MANIFEST))
         require(tracer.elf_sha256 == elf, "changed emulator image")
         tracer.effect, tracer.elf_digest, tracer.tracer_digest, tracer.folder = effect, elf, tracer_digest, folder
         capture = tracer.trace_effect(effect, frames=missing, workload_id=lr.workload_id(effect))
@@ -273,13 +277,9 @@ def _merge(path, meta, binary, additions):
                 new = additions[frame].windows[0]
                 anchor = new.anchor_us
                 raw = compact.pack_runs(new.runs, ids).tobytes()
-                last = None
-                for run in new.runs:
-                    if run.selector.startswith(compact.NON_SECTION_PREFIXES):
-                        continue
-                    if last is not None and last != run.selector:
-                        edges[last, run.selector] += 1
-                    last = run.selector
+                compact.count_section_edges(
+                    (None if run.selector.startswith(compact.NON_SECTION_PREFIXES) else run.selector
+                     for run in new.runs), edges)
             if windows:
                 trace.write(b",")
             windows.append(dict(frame=frame, anchor_us=anchor, n_runs=len(raw) // 16, byte_offset=packed.tell()))
@@ -372,10 +372,10 @@ def publish(root, out, rows, elf, report, observations, wait_seconds=0):
     require(not (out / "traces_index.json").exists(), "use fresh output for a new expansion")
     for folder in ("inputs", "traces", "compact"):
         (out / folder).mkdir(parents=True, exist_ok=True)
-    for name in ("firmware.elf", "manifest.json"):
-        shutil.copyfile(root / "inputs" / name, out / "inputs" / name)
-    large = [out / "inputs/firmware.elf"]
-    small = [out / "inputs/manifest.json"]
+    for name in (FIRMWARE, MANIFEST):
+        shutil.copyfile(root / name, out / name)
+    large = [out / FIRMWARE]
+    small = [out / MANIFEST]
     completed = {}
     for row, frames in _ready_effects(rows, report["missing"], out, wait_seconds):
         effect = row["effect"]
@@ -389,13 +389,13 @@ def publish(root, out, rows, elf, report, observations, wait_seconds=0):
     run_count = sum(path.stat().st_size // 16 for path in large if path.suffix == ".bin")
     summary = dict(ordered_runs=run_count, effects=len(rows), windows=sum(len(r["certified_frames"]) for r in index),
                    added=report["windows"], expanded=len(report["missing"]), partial=False)
-    _write(out / "coverage.json", dict(report, summary=summary, parent=file_digest(root / "audit-stamp.json")))
+    _write(out / "coverage.json", dict(report, summary=summary, parent=file_digest(root / AUDIT_STAMP)))
     small.append(out / "coverage.json")
     inputs = {p.relative_to(out).as_posix(): file_digest(p) for p in small}
     inputs["traces_index.json"] = hashlib.sha256(_encode(dict(workloads=index))).hexdigest()
     files = {p.relative_to(out).as_posix(): _stamp(p) for p in large}
-    require(files["inputs/firmware.elf"]["sha256"] == elf, "different output ELF")
-    _write(out / "audit-stamp.json", dict(schema=1, inputs=inputs, files=files, report=summary, **summary))
+    require(files[FIRMWARE]["sha256"] == elf, "different output ELF")
+    _write(out / AUDIT_STAMP, dict(schema=1, inputs=inputs, files=files, report=summary, **summary))
     _write(out / "traces_index.json", dict(workloads=index))
     return summary
 
@@ -430,7 +430,7 @@ def main(argv=None):
     root = args.library.resolve()
     rows, elf = _library(root, full=args.action in ("publish", "verify"))
     if args.action == "verify":
-        print(json.dumps(lc.read_json(root / "audit-stamp.json")["report"]))
+        print(json.dumps(lc.read_json(root / AUDIT_STAMP)["report"]))
         return
     out = args.out.resolve()
     require(not out.is_relative_to(root) and not root.is_relative_to(out), "use a separate output directory")
@@ -439,7 +439,7 @@ def main(argv=None):
     report = plan(rows, sweeps, lc.read_json(args.queue) if args.queue else {}, args.band_us)
     report["elf"] = elf
     report["sweep_receipts"] = {str(d.resolve()): file_digest(d / "qualification.json") for d in args.sweep}
-    report["manifest_sha256"] = file_digest(root / "inputs/manifest.json")
+    report["manifest_sha256"] = file_digest(root / MANIFEST)
     print(f"{report['windows']} new windows across {len(report['missing'])} effects", flush=True)
     if args.action == "plan":
         _write(out / "requests.json", report)

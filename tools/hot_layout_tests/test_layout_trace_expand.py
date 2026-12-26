@@ -273,7 +273,7 @@ class PublicationTests(TempDirCase):
                      "manifest", "unmarked"):
             with self.subTest(case=case), contextlib.ExitStack() as patches:
                 if case == "unicorn":
-                    patches.enter_context(patch.object(expand.lp, "_unicorn_identity", return_value="unicorn 0"))
+                    patches.enter_context(patch.object(expand.lp, "unicorn_identity", return_value="unicorn 0"))
                 if case.endswith(".py"):
                     patches.enter_context(patch.object(expand.lc, "file_digest", side_effect=lambda path, name=case: (
                         "f" * 64 if path.name == name else digest(path))))

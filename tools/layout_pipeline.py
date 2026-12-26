@@ -1878,7 +1878,7 @@ def _refresh_trace_anchors(meta: dict[str, Any], timings: Mapping[str, float | N
     meta["anchor_peak_us"] = max((t for t in anchors.values() if t is not None), default=None)
 
 
-def _unicorn_identity() -> str:
+def unicorn_identity() -> str:
     """Name the installed Unicorn engine, whose version decides which blocks a trace records."""
     try:
         return f"unicorn {metadata.version('unicorn')}"
@@ -2083,7 +2083,7 @@ def _auto_trace_workloads(
         fl.write_json(manifest_for_workers, build_audit.manifest)
 
     trace_code = lc.code_digest(TRACE_CODE)
-    tracer_id = "hook" if hooks.trace_effect_fn is not None else _unicorn_identity()
+    tracer_id = "hook" if hooks.trace_effect_fn is not None else unicorn_identity()
     floor_key = lc.digest(
         {
             "schema": 3,
@@ -3098,7 +3098,7 @@ def _run_pipeline_pass(
                 ),
                 "min_gain_us": config.min_gain_us,
                 "native_backend": layout_native.build_digest(),
-                "unicorn": _unicorn_identity(),
+                "unicorn": unicorn_identity(),
                 "code": lc.code_digest((*TRACE_CODE, *FLOOR_CODE)),
                 "render_hash_code": lc.code_digest(RENDER_HASH_CODE),
             }
