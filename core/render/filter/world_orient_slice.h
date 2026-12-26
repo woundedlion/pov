@@ -8,6 +8,7 @@
 #include <span>
 #include <type_traits>
 #include "core/render/filter/world_orient.h"
+#include "core/render/placement.h"
 #include "core/math/geometry.h"
 #include "core/color/color.h"
 
@@ -89,10 +90,7 @@ public:
     (void)cv;
     if (passes_through())
       return v;
-    const math::Orientation<> &orientation = slice(v);
-    if (t >= 1.0f || Spacetime::flat_surface())
-      return math::rotate(v, orientation.get());
-    return math::rotate(v, orientation.sample(t));
+    return math::rotate(v, Render::orientation_pose(slice(v), t));
   }
 
   /** @brief Plots under the slice's pose at an explicit fraction.

@@ -30,6 +30,18 @@
 
 namespace Render {
 
+/** @brief Samples an orientation at a frame fraction.
+ * @param orientation Frame orientation history.
+ * @param t Frame fraction in [0, 1].
+ * @return Current pose at the endpoint or on a flat surface, otherwise the
+ *         interpolated pose. */
+HS_HOT_INLINE inline math::Quaternion
+orientation_pose(const math::Orientation<> &orientation, float t) {
+  if (t >= 1.0f || Spacetime::flat_surface())
+    return orientation.get();
+  return orientation.sample(t);
+}
+
 /** @brief Angular bound on a frame orientation path.
  * @param orientation Frame orientation history.
  * @return Upper bound on the sum of sub-frame rotation angles in radians,
@@ -205,9 +217,7 @@ public:
    * @return The orientation's sub-frame path at @p t; the current pose at
    *         @p t = 1 or on a flat surface. */
   PlacedRotation at(float t) const {
-    if (t >= 1.0f || Spacetime::flat_surface())
-      return {orientation.get()};
-    return {orientation.sample(t)};
+    return {orientation_pose(orientation, t)};
   }
 
   /** @brief Rotates a point at a column-rate frame fraction.
