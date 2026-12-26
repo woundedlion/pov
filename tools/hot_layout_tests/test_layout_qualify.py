@@ -17,6 +17,7 @@ from unittest.mock import patch
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from fixtures import TempDirCase, make_frames, make_run, make_slot, write_capture, write_sweep_dir  # noqa: E402
+import hot_layout as hl  # noqa: E402
 from layout_audit import compare as compare_manifests  # noqa: E402
 import layout_calibration as lc  # noqa: E402
 import layout_qualify as lq  # noqa: E402
@@ -1051,7 +1052,7 @@ class FreshAcceptanceAndLifecycleTests(TempDirCase):
         self.assertIsNone(decision.certificate)
 
     def test_fresh_acceptance_recommends_without_mutating_checked_in_recipe(self) -> None:
-        recipe_path = TOOLS / "phantasm_layout.json"
+        recipe_path = hl.SHIPPING_RECIPE
         recipe_hash_before = hashlib.sha256(recipe_path.read_bytes()).hexdigest()
 
         tuning_dir = self.write_sweep_dir("tuning", draw_a=53_100, draw_b=52_100)

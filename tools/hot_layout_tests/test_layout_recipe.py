@@ -223,7 +223,7 @@ class Recipe(unittest.TestCase):
             self.render_order(dict(self.render_policy(), before=["b", "c", "a"]))
 
     def test_checked_in_order_is_a_permutation(self):
-        policy = json.loads((TOOLS / "phantasm_layout.json").read_text(encoding="utf-8"))
+        policy = json.loads(hl.SHIPPING_RECIPE.read_text(encoding="utf-8"))
         hl.check_recipe_keys(policy)
         if policy["schema"] == 2:
             labels = [entry for zone in ("hot", "warm", "cold")
@@ -250,7 +250,7 @@ class Recipe(unittest.TestCase):
         self.assertEqual(apply.call_args.kwargs, {"recipe_path": trial})
 
     def test_trial_recipe_path_applies_without_touching_default(self):
-        default_recipe = TOOLS / "phantasm_layout.json"
+        default_recipe = hl.SHIPPING_RECIPE
         before_bytes = default_recipe.read_bytes()
         a, b, c = self.keys.values()
         with tempfile.TemporaryDirectory() as tmp:

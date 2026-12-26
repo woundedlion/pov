@@ -34,6 +34,15 @@ import layout_reference as lref  # noqa: E402
 import layout_search as ls  # noqa: E402
 
 
+def one_input_manifest(base: int, code: bytes) -> dict:
+    """Return the manifest of an image whose only flash input holds `code` at `base`."""
+    digest = hashlib.sha256(code).hexdigest()
+    return {
+        "regions": {hl.FLASH_OUTPUT: [base, 32, digest]}, "veneers": {},
+        "inputs": {"a": {"address": base, "size": len(code), "sha256": digest}},
+    }
+
+
 class FlashLayoutCliTests(TempDirCase):
     def _write_log(self, name: str, hex_sha: str, draw0: int, draw1: int, *, segment: int = 0) -> Path:
         payload = (
@@ -309,7 +318,6 @@ class FlashLayoutCliTests(TempDirCase):
     def test_trace_addresses_may_be_integers_or_hex_strings(self) -> None:
         base = 0x60010000
         code = pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
-        digest = hashlib.sha256(code).hexdigest()
         for address in (base, hex(base)):
             with self.subTest(address=address):
                 spec = self.root / "spec.json"
@@ -317,10 +325,7 @@ class FlashLayoutCliTests(TempDirCase):
                 spec.write_text(json.dumps({
                     "mode": "emulator",
                     "segments": {str(address): code.hex()},
-                    "manifest": {
-                        "regions": {hl.FLASH_OUTPUT: [base, 32, digest]}, "veneers": {},
-                        "inputs": {"a": {"address": base, "size": len(code), "sha256": digest}},
-                    },
+                    "manifest": one_input_manifest(base, code),
                     "diagnostic_image_sha256": "1" * 64,
                     "workload_id": "w",
                     "entry_pc": address,
@@ -346,11 +351,7 @@ class FlashLayoutCliTests(TempDirCase):
     def test_trace_manifests_may_be_paths_or_inline_objects(self) -> None:
         base = 0x60010000
         code = pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr
-        digest = hashlib.sha256(code).hexdigest()
-        manifest = {
-            "regions": {hl.FLASH_OUTPUT: [base, 32, digest]}, "veneers": {},
-            "inputs": {"a": {"address": base, "size": len(code), "sha256": digest}},
-        }
+        manifest = one_input_manifest(base, code)
         path = self.root / "manifest.json"
         path.write_text(json.dumps(manifest), encoding="utf-8")
         common = {"segments": {str(base): code.hex()}, "diagnostic_image_sha256": "1" * 64, "workload_id": "w"}
@@ -811,7 +812,7 @@ class FlashLayoutCliTests(TempDirCase):
                     self.assertIn("minimum_margin_us must be a number", self.run_failing(command, spec | margin))
 
     def test_cli_refuses_overwriting_shipping_phantasm_layout_json(self) -> None:
-        shipping = TOOLS / "phantasm_layout.json"
+        shipping = hl.SHIPPING_RECIPE
         before = shipping.read_bytes()
         dummy_in = self.root / "in.json"
         dummy_in.write_text("{}", encoding="utf-8")
