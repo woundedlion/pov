@@ -9,7 +9,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 import hashlib
 import re
-import struct
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -18,6 +17,7 @@ if TYPE_CHECKING:
 import hot_layout as hl
 import layout_model as lm
 import layout_native
+import layout_records as lr
 from teensy_memory import is_flash_code_span
 
 
@@ -68,7 +68,7 @@ def trace_placement(
 ) -> lm.Placement:
     """Resolve the flash selectors of a trace to their spans in `placement`."""
     resolve = selector_resolver(placement)
-    return {name: placement[resolve(name)] for name in selectors if not name.startswith("itcm:")}
+    return {name: placement[resolve(name)] for name in selectors if not lr.is_itcm(name)}
 
 
 def fetch_footprint_counts(
@@ -155,7 +155,7 @@ def replay_python(
     prev_last = None
     prev_miss = -2
     shift = lm.STEP_KEY_SHIFT
-    for sid, offset, length, repeat in struct.iter_unpack("4I", runs_arr):
+    for sid, offset, length, repeat in lm.RUN.iter_unpack(runs_arr):
         if length == 0 or repeat == 0:
             raise ValueError("compact run length and repeat must be positive")
         start = bases[sid]
@@ -331,7 +331,7 @@ class BranchProgram:
                          if name == hl.FLASH_OUTPUT]
         placement = {}
         for span in at.SelectorAddressMap.from_manifest(manifest).ranges:
-            if span.selector.startswith("itcm:"):
+            if lr.is_itcm(span.selector):
                 continue
             blob = data[span.start - base:span.end - base]
             if span.start < base or span.end > base + len(data) or hashlib.sha256(blob).hexdigest() != span.sha256:

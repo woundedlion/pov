@@ -8,7 +8,6 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-import struct
 from typing import Any
 
 import hot_layout as hl
@@ -128,7 +127,7 @@ def _compact_transfer_issues(
     # Runs recorded in the reference image can only leave a selector that shrank.
     if limits:
         for win in meta.windows:
-            for sid, offset, length, _ in struct.iter_unpack("4I", layout_compact.load_compact_window_runs(meta, win)):
+            for sid, offset, length, _ in lm.RUN.iter_unpack(layout_compact.load_compact_window_runs(meta, win)):
                 if sid in limits and offset + length > limits[sid]:
                     issues.append(f"range [{offset}, {offset + length}) exceeds size {limits.pop(sid)} "
                                   f"for {meta.selectors[sid]!r}")
@@ -192,7 +191,7 @@ def _relink_fidelity(
     if global_recipe:
         extras = schema2_extra_placement or {}
         for sel in sorted(set(fin_placement) | set(predicted_placement) | set(extras)):
-            if sel.startswith("itcm:"):
+            if lr.is_itcm(sel):
                 continue
             actual = fin_placement.get(sel)
             if actual is None or predicted_placement.get(sel) != actual:
@@ -223,7 +222,7 @@ def _relink_fidelity(
         if wl.is_transition and not wl.warmup_runs and wl.warmup_path is None:
             reasons.append(f"{wl.workload_id}: missing predecessor-specific warmup")
         for run in wl.warmup_runs:
-            if run.selector.startswith("itcm:"):
+            if lr.is_itcm(run.selector):
                 continue
             if any(run.selector not in pl or run.offset + run.length > pl[run.selector][1]
                    for pl in (ref_placement, fin_placement)):

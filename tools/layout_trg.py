@@ -18,7 +18,7 @@ import hot_layout as hl
 import layout_cache as lc
 import layout_compact as compact
 import layout_model as lm
-from layout_records import SearchDefaults
+from layout_records import SearchDefaults, is_itcm
 import layout_reference as lref
 from teensy_memory import REGION_BOUNDS, region_for_address
 
@@ -135,13 +135,13 @@ def _episodes(
 ) -> tuple[tuple[VirtualLine, ...], list[dict[int, int]]]:
     """Fold repeated run sequences, retaining only window-local line indices."""
     run_ids: dict[bytes, int] = {}
-    stream = [run_ids.setdefault(item, len(run_ids)) for item, in struct.iter_unpack("16s", runs)]
+    stream = [run_ids.setdefault(item, len(run_ids)) for item, in struct.iter_unpack(f"{lm.RUN.size}s", runs)]
     lines: dict[VirtualLine, int] = {}
     rows: list[dict[int, int]] = []
     blocks = []
     counts = None
     for raw, run_id in run_ids.items():
-        sid, offset, length, repeat = struct.unpack("=4I", raw)
+        sid, offset, length, repeat = lm.RUN.unpack(raw)
         base = bases[sid]
         mask = 0
         before = {}
@@ -237,7 +237,7 @@ def _bases(
     result = []
     for selector in meta.selectors:
         key = ref.key_by_selector.get(selector)
-        if selector.startswith("itcm:"):
+        if is_itcm(selector):
             result.append(None)
         elif key is not None and not (pin_gated and key in ref.gated):
             result.append((selector, 0))
@@ -272,7 +272,7 @@ def _self_check(
             cursor = hl.align_up(address + ref.reference_placement[selector][1], hl.CACHE_WAY_BYTES)
 
     lines: list[int] = []
-    for sid, offset, length, repeat in struct.iter_unpack("=4I", runs):
+    for sid, offset, length, repeat in lm.RUN.iter_unpack(runs):
         if addresses[sid] is None:
             continue
         touched = hl.lines_of(addresses[sid] + offset, length)

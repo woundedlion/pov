@@ -16,7 +16,7 @@ import hot_layout as hl
 import layout_cache as lc
 from layout_intervals import SectionKey, ZONE_NAMES, ZONE_RANK, ZoneEntry, empty_recipe
 import layout_model as lm
-from layout_records import check_keys, json_digest
+from layout_records import check_keys, is_itcm, json_digest
 from teensy_memory import region_for_address
 
 SCHEMA2_SOLVER_VERSION = "trg-cpsat-2.0"
@@ -157,7 +157,7 @@ def compute_zones_placement(
 
     if ref_warm_end is not None and ref_cold_end is not None:
         for sel, (addr, size) in (extra_placement or {}).items():
-            if sel.startswith("itcm:") or region_for_address(addr) != "FLASH" or addr < ref_warm_end:
+            if is_itcm(sel) or region_for_address(addr) != "FLASH" or addr < ref_warm_end:
                 continue
             shift = cursor - ref_cold_end if addr >= ref_cold_end else warm_end - ref_warm_end
             if shift % hl.CACHE_WAY_BYTES:

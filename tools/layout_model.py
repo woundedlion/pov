@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, CACHE_WAYS
 from layout_records import (
-    EMULATOR_TRACE_SOURCE, ITCM_REGION, LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES, manifest_spans,
-    refill_cost_bounds, require_cost_interval, require_nonnegative,
+    EMULATOR_TRACE_SOURCE, ITCM_PREFIX, ITCM_REGION, LIVE_PEAK_LIMIT_US, SHIPPING_ORDERED_SOURCES,
+    is_itcm, manifest_spans, refill_cost_bounds, require_cost_interval, require_nonnegative,
 )
 from teensy_memory import MEMORY_MAP, region_for_address
 
@@ -27,6 +27,9 @@ if TYPE_CHECKING:
 # A 32 KiB separation produced more interference than 16 KiB on the board.
 # Model this independently of the two-way demand cache.
 ALIAS_BYTES = 1 << 15
+ALIAS_LINES = ALIAS_BYTES // CACHE_LINE_BYTES
+#: One packed run: selector index, byte offset, length and repeat count.
+RUN = struct.Struct("<4I")
 FULL_CACHE_LINES = CACHE_SETS * CACHE_WAYS
 QUALIFICATION_LIMIT_US = float(LIVE_PEAK_LIMIT_US)
 OBJECTIVES = ("max_min", "headroom_value")
@@ -51,7 +54,7 @@ def flash_bases(
 ) -> tuple[int | None, ...]:
     """Return each selector's flash address, or `None` for ITCM names and other regions."""
     return tuple(
-        None if name.startswith("itcm:") or region_for_address(placement[name][0]) != "FLASH"
+        None if is_itcm(name) or region_for_address(placement[name][0]) != "FLASH"
         else placement[name][0]
         for name in selectors
     )
@@ -63,7 +66,7 @@ def alias_switches(runs, selectors: Sequence[str], placement: Placement) -> dict
     previous = {}
     seen = set()
     pairs = Counter()
-    for sid, offset, length, repeat in struct.iter_unpack("4I", runs):
+    for sid, offset, length, repeat in RUN.iter_unpack(runs):
         if sid >= len(bases) or not length or not repeat:
             raise ValueError("invalid alias replay run")
         if bases[sid] is None:
@@ -72,7 +75,7 @@ def alias_switches(runs, selectors: Sequence[str], placement: Placement) -> dict
         lines = range(address // CACHE_LINE_BYTES, (address + length - 1) // CACHE_LINE_BYTES + 1)
         # Later passes over this run only visit lines of the same section.
         for line in lines:
-            slot = line % (ALIAS_BYTES // CACHE_LINE_BYTES)
+            slot = line % ALIAS_LINES
             prior = previous.get(slot)
             if prior and prior[0] != line and line in seen and prior[1] != sid:
                 pairs[min(sid, prior[1]), max(sid, prior[1])] += 1
@@ -179,7 +182,7 @@ def _resolve_single_span(
         raise ValueError(f"negative span offset {offset} for {selector!r}")
     if size <= 0:
         raise ValueError(f"span size must be positive, got {size} for {selector!r}")
-    if selector.startswith("itcm:") and selector not in placement:
+    if selector.startswith(ITCM_PREFIX) and selector not in placement:
         if offset + size > _ITCM_WINDOW_BYTES:
             raise ValueError(f"ITCM span [{offset}, {offset + size}) exceeds ITCM window")
         return None
@@ -189,7 +192,7 @@ def _resolve_single_span(
             f"span [{offset}, {offset + size}) exceeds {selector!r} size {sec_size}"
         )
     address = base_addr + offset
-    if selector.startswith("itcm:") and region_for_address(address) != "ITCM":
+    if selector.startswith(ITCM_PREFIX) and region_for_address(address) != "ITCM":
         raise ValueError(f"ITCM selector {selector!r} placed outside ITCM at 0x{address:x}")
     lines = instruction_flash_lines(address, size)
     if not lines:
@@ -608,9 +611,7 @@ def full_replay_two_way(
             raise ValueError(f"negative warmup cache line {line}")
     effective_state = normalize_initial_state(initial_state, warm_tuple)
 
-    warm_by_set: list[list[int]] = [[] for _ in range(CACHE_SETS)]
-    for line in warm_tuple:
-        warm_by_set[line % CACHE_SETS].append(line)
+    warm_by_set = lines_by_set(warm_tuple, range(CACHE_SETS))
 
     if placement is not None:
         total_accesses, buckets = _bucket_events_from_runs(runs_or_lines, placement)
@@ -665,7 +666,7 @@ def selector_sets(
     if placement is None or selector not in placement:
         return set()
     addr, size = placement[selector]
-    if selector.startswith("itcm:") and region_for_address(addr) == "ITCM":
+    if is_itcm(selector) and region_for_address(addr) == "ITCM":
         return set()
     lines = instruction_flash_lines(addr, size)
     return {line % CACHE_SETS for line in lines}
@@ -712,6 +713,16 @@ def incremental_replay_two_way(
     return replay_dirty_sets(previous_state, dirty_buckets, total_accesses, new_placement)
 
 
+def lines_by_set(lines: Iterable[int], sets: Iterable[int]) -> dict[int, list[int]]:
+    """Group the lines that map to `sets`, in order within each set."""
+    grouped: dict[int, list[int]] = {s: [] for s in sets}
+    for line in lines:
+        s = line % CACHE_SETS
+        if s in grouped:
+            grouped[s].append(line)
+    return grouped
+
+
 def replay_dirty_sets(
     previous_state: TwoWayReplayState,
     dirty_buckets: Mapping[int, Sequence[tuple[int, int]]],
@@ -720,11 +731,7 @@ def replay_dirty_sets(
 ) -> TwoWayReplayState:
     """Replay the bucketed sets under `new_placement` and merge them with the unchanged ones."""
     dirty_sets = frozenset(dirty_buckets)
-    warm_by_set: dict[int, list[int]] = {s: [] for s in dirty_sets}
-    for line in previous_state.warmup_lines:
-        s = line % CACHE_SETS
-        if s in warm_by_set:
-            warm_by_set[s].append(line)
+    warm_by_set = lines_by_set(previous_state.warmup_lines, dirty_sets)
 
     first_touches_list = list(previous_state.first_touches_by_set)
     refills_list = list(previous_state.refills_by_set)

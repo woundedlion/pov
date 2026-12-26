@@ -64,7 +64,7 @@ def control_users(users, placement):
     resolve = replay.selector_resolver(placement)
     keyed = defaultdict(set)
     for name, effects in users.items():
-        if name.startswith("itcm:"):
+        if lr.is_itcm(name):
             continue
         try:
             name = resolve(name)

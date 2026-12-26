@@ -130,7 +130,7 @@ class FeatureCache:
     def compare(self, meta, layouts, frames=None):
         """Return frame -> rows aligned with layouts[1:]. The control is layouts[0]."""
         names = meta.selectors
-        if any(name.startswith("itcm:") for name in names):
+        if any(map(records.is_itcm, names)):
             raise ValueError("physical replay needs flash-only runs")
         windows = [w for w in meta.windows if frames is None or w.frame in frames]
         control = replay.trace_placement(names, layouts[0])

@@ -240,7 +240,7 @@ def load_runs(path: Path, offset: int, count: int) -> array:
     if count > 0:
         with path.open("rb") as handle:
             handle.seek(offset)
-            runs.fromfile(handle, count * 4)
+            runs.fromfile(handle, count * lm.RUN.size // runs.itemsize)
     return runs
 
 

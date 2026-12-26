@@ -96,7 +96,7 @@ class SelectorAddressMap:
         regions: list[MappedRange] = []
         if itcm_ranges:
             for name, (addr, size) in itcm_ranges.items():
-                sel = str(name) if str(name).startswith("itcm:") else f"itcm:{name}"
+                sel = str(name) if lr.is_itcm(str(name)) else f"itcm:{name}"
                 ranges.append(MappedRange(start=int(addr), end=int(addr) + int(size), selector=sel))
         if lr.ITCM_REGION in manifest.get("regions", {}):
             itcm_addr, itcm_size, itcm_sha = manifest["regions"][lr.ITCM_REGION]

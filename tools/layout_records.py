@@ -22,6 +22,7 @@ FIRST_LIVE_FRAME = 2
 #: Frame range of a whole slot; a null last frame is unbounded.
 ALL_LIVE_FRAMES: tuple[int, int | None] = (FIRST_LIVE_FRAME, None)
 ITCM_REGION = ".text.itcm"
+ITCM_PREFIX = "itcm:"
 EVIDENCE_LEVELS = ("static", "sampled", "ordered")
 EMULATOR_TRACE_SOURCE = "armv7em_emulator"
 SHIPPING_ORDERED_SOURCES = (EMULATOR_TRACE_SOURCE, "debug_monitor", "debug_monitor_step")
@@ -645,6 +646,11 @@ class TraceRecord:
         )
 
 
+def is_itcm(selector: str) -> bool:
+    """Whether a selector names code in ITCM."""
+    return selector.startswith(ITCM_PREFIX)
+
+
 def veneer_selector(name: str) -> str:
     """Return the placement selector of a manifest veneer."""
     return name if name.startswith("veneer:") else f"veneer:{name}"
@@ -676,7 +682,7 @@ def _resolve_manifest_selector(
     manifest: Mapping[str, Any],
     label: str,
 ) -> tuple[str, str, Mapping[str, Any] | None]:
-    if selector.startswith("itcm:"):
+    if is_itcm(selector):
         name = selector.partition(":")[2]
         if not name.strip():
             raise TraceTransferError(f"empty ITCM selector in {label}")

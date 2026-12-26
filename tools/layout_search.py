@@ -17,7 +17,6 @@ import json
 import math
 from pathlib import Path
 import random
-import struct
 import tempfile
 import time
 from typing import Any
@@ -298,13 +297,13 @@ def build_dependencies(
         elif compact_meta_by_id and wl.workload_id in compact_meta_by_id:
             touched_sels.update(compact_meta_by_id[wl.workload_id].selectors)
         for sel in touched_sels:
-            if not sel.startswith(("veneer:", "itcm:")):
+            if not sel.startswith(compact.NON_SECTION_PREFIXES):
                 sec_users[sel].add(wl.workload_id)
                 unowned.discard(sel)
 
     line_map: dict[int, list[str]] = defaultdict(list)
     for sel, (addr, size) in sorted(ref_state.reference_placement.items()):
-        if sel.startswith("itcm:"):
+        if lr.is_itcm(sel):
             continue
         try:
             lines = lm.instruction_flash_lines(addr, size)
@@ -590,7 +589,7 @@ def compact_lines(
     bases = lm.flash_bases(meta.selectors, placement)
     line_shift = hl.CACHE_LINE_SHIFT
     spans = {}
-    for sid, offset, length, repeat in struct.iter_unpack("4I", runs):
+    for sid, offset, length, repeat in lm.RUN.iter_unpack(runs):
         base = bases[sid]
         if base is None:
             continue
@@ -1800,7 +1799,7 @@ def _flash_lines(placement: lm.Placement, selectors: Iterable[str]) -> set[int]:
     """Return the physical flash lines that the placed `selectors` cover."""
     lines: set[int] = set()
     for sel in selectors:
-        if sel in placement and not sel.startswith("itcm:"):
+        if sel in placement and not lr.is_itcm(sel):
             lines.update(lm.instruction_flash_lines(*placement[sel]))
     return lines
 

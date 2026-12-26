@@ -9,11 +9,11 @@ two-way demand replay and the hardware qualification limits.
 
 from collections import Counter
 from dataclasses import dataclass
-import struct
 
 import hot_layout as hl
 import layout_compact as compact
 import layout_model as lm
+import layout_records as lr
 import layout_reference as lref
 import layout_replay as replay
 
@@ -75,10 +75,10 @@ def exchanges(ref, plan, source, protected):
 def _hot_lines(runs, selectors):
     """Reuse run frequencies when screening multiple displacements of one section."""
     spans = Counter()
-    for sid, offset, length, repeat in struct.iter_unpack("4I", runs):
+    for sid, offset, length, repeat in lm.RUN.iter_unpack(runs):
         spans[selectors[sid], offset, length] += repeat
     for (name, offset, length), visits in spans.items():
-        if not name.startswith("itcm:"):
+        if not lr.is_itcm(name):
             yield name, offset, length, visits
 
 
@@ -88,7 +88,7 @@ def _overlap(spans, address, traffic):
     for offset, length, visits in spans:
         for line in hl.lines_of(address + offset, length):
             hits[line] += visits
-    return sum(min(count, traffic[line % (lm.ALIAS_BYTES // hl.CACHE_LINE_BYTES)]) for line, count in hits.items())
+    return sum(min(count, traffic[line % lm.ALIAS_LINES]) for line, count in hits.items())
 
 
 def _destinations(ref, plan, name, protected, spans, layout, runs, names, policy):
@@ -102,7 +102,7 @@ def _destinations(ref, plan, name, protected, spans, layout, runs, names, policy
             local.append((offset, length, visits))
         else:
             for line in hl.lines_of(layout[owner][0] + offset, length):
-                traffic[line % (lm.ALIAS_BYTES // hl.CACHE_LINE_BYTES)] += visits
+                traffic[line % lm.ALIAS_LINES] += visits
 
     def rank(move):
         return (move.count != 1 or move.zone != "hot", _overlap(local, move.address, traffic),
@@ -185,7 +185,6 @@ def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, polic
     """Screen private orders by overlap, then stress demand and two trailing fetch lengths."""
     import layout_native
 
-    slots = lm.ALIAS_BYTES // hl.CACHE_LINE_BYTES
     traffic = Counter()
     local = {}
     costs = {}
@@ -199,7 +198,7 @@ def _gated_moves(ref, plan, pivot, wl, shared, runs, names, layout, spans, polic
                     local.setdefault(owner, []).append((offset, length, visits))
                 else:
                     for line in hl.lines_of(layout[owner][0] + offset, length):
-                        traffic[line % slots] += visits
+                        traffic[line % lm.ALIAS_LINES] += visits
         risk = 0
         for owner, accesses in local.items():
             addr = positions[owner][0]
