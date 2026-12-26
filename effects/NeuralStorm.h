@@ -126,14 +126,6 @@ class NeuralStorm
       std::move_backward(trail.begin(), trail.end() - 1, trail.end());
       trail.front() = math::Snorm3::encode(position);
     }
-
-    /** @return Number of valid positions including the tip. */
-    size_t history_length() const {
-      size_t count = 0;
-      while (count < trail.size() && !missing(trail[count]))
-        ++count;
-      return count + 1;
-    }
   };
   static_assert(sizeof(Walker) == neural_storm::WALKER_BYTES);
   using Particles = Animation::ParticleSystem<W, neural_storm::CAPACITY, 0, 0,

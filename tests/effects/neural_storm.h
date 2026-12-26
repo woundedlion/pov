@@ -47,6 +47,15 @@ inline void test_neural_storm_parameter_groups() {
 
 /** @brief Probes the coupled simulation at frame boundaries. */
 struct NeuralStormWhiteBox {
+  /** @param walker Walker whose trail to inspect.
+   * @return Number of valid positions including the tip. */
+  static size_t
+  history_length(const NeuralStorm<DEFAULT_W, DEFAULT_H>::Walker &walker) {
+    const auto &trail = walker.trail;
+    const auto end = std::find_if(trail.begin(), trail.end(), walker.missing);
+    return static_cast<size_t>(end - trail.begin()) + 1;
+  }
+
   /** @brief New trails conduct a pulse that accelerates walkers on the next frame. */
   static void test_pulse_transport() {
     NeuralStorm<DEFAULT_W, DEFAULT_H> fx;
@@ -112,8 +121,8 @@ struct NeuralStormWhiteBox {
       HS_EXPECT_EQ(fx.particles.active(), count);
       HS_EXPECT_EQ(fx.particles.dropped_spawns(), 0u);
     }
-    HS_EXPECT_EQ(fx.particles.pool[0].history_length(), size_t(4));
-    HS_EXPECT_EQ(fx.particles.pool[256].history_length(), size_t(2));
+    HS_EXPECT_EQ(history_length(fx.particles.pool[0]), size_t(4));
+    HS_EXPECT_EQ(history_length(fx.particles.pool[256]), size_t(2));
     uint32_t total = 0;
     for (int i = 0; i < ReactionGraph::RD_N; ++i)
       total += fx.field.density(i);
@@ -127,7 +136,7 @@ struct NeuralStormWhiteBox {
       HS_EXPECT_EQ(walker.trail.front().x, EXPECTED.x);
       HS_EXPECT_EQ(walker.trail.front().y, EXPECTED.y);
       HS_EXPECT_EQ(walker.trail.front().z, EXPECTED.z);
-      HS_EXPECT_EQ(walker.history_length(), size_t(std::min(i + 5, 7)));
+      HS_EXPECT_EQ(history_length(walker), size_t(std::min(i + 5, 7)));
     }
     HS_EXPECT_LE(persistent_arena.get_high_water_mark() +
                      scratch_arena_a.get_capacity() +
