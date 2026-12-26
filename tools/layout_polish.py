@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from hot_layout import CACHE_LINE_BYTES, CACHE_SETS, MAX_LINES_PER_SET
 from layout_model import QUALIFICATION_LIMIT_US, objective_statistics
+from layout_records import refill_cost_bounds
 
 if TYPE_CHECKING:
     from layout_search import ReferenceState
@@ -63,8 +64,7 @@ class _Evaluator:
         self.index = defaultdict(list)
         self.untraced = untraced
         self.fallback = dict(untraced)
-        self.cost_high = cost if calibrated else 1.25 * cost
-        self.cost_low = cost if calibrated else 0.75 * cost
+        self.cost_low, self.cost_high = refill_cost_bounds(cost, cost, calibrated=calibrated)
         for trace in windows:
             state = _Window(trace, seed, anchors[trace.workload_id, trace.frame])
             self.windows.append(state)
@@ -234,23 +234,30 @@ class Capacity:
                         return False
         return True
 
+    def _overfull(self, colors, rng):
+        """Yield (name, turns, length) of sections whose partial revolution is oversubscribed.
+
+        Moves made between yields affect the later ones.
+        """
+        order = sorted(colors)
+        rng.shuffle(order)
+        order.sort(key=lambda n: (len(self.groups[n]), -self.length[n]))
+        for name in order:
+            turns, length = divmod(self.length[name], CACHE_SETS)
+            if any(row[(colors[name] + i) % CACHE_SETS] < 0 for row in self.groups[name]
+                   for i in range(length)):
+                yield name, turns, length
+
     def repair(self, colors, rng):
         """Relocate flexible sections covering oversized seed buckets."""
         if any(c % self.stride[n] for n, c in colors.items()):
             return False
         if all(min(row) >= 0 for row in self.free):
             return True
-        order = sorted(colors)
-        rng.shuffle(order)
-        order.sort(key=lambda n: (len(self.groups[n]), -self.length[n]))
-        for name in order:
+        for name, turns, length in self._overfull(colors, rng):
             old = colors[name]
-            if not any(row[(old + i) % CACHE_SETS] < 0 for row in self.groups[name]
-                       for i in range(self.length[name])):
-                continue
             stride = self.stride[name]
             self.adjust({name: old}, 1)
-            turns, length = divmod(self.length[name], CACHE_SETS)
             if not turns or all(min(row) >= turns for row in self.groups[name]):
                 for shift in range(stride, CACHE_SETS, stride):
                     color = (old + shift) % CACHE_SETS
@@ -266,17 +273,8 @@ class Capacity:
     def _redistribute(self, colors, rng):
         """Allow intermediate overlaps when no single relocation fits outright."""
         for _ in range(16):
-            order = sorted(colors)
-            rng.shuffle(order)
-            order.sort(key=lambda n: (len(self.groups[n]), -self.length[n]))
-            for name in order:
-                old = colors[name]
-                turns, length = divmod(self.length[name], CACHE_SETS)
-                # Only the partial revolution changes occupancy on a move.
-                if not any(row[(old + i) % CACHE_SETS] < 0 for row in self.groups[name]
-                           for i in range(length)):
-                    continue
-                self.adjust({name: old}, 1)
+            for name, turns, length in self._overfull(colors, rng):
+                self.adjust({name: colors[name]}, 1)
                 colors[name] = self._least_overflow(name, turns, length, rng)
                 self.adjust({name: colors[name]}, -1)
             if all(min(row) >= 0 for row in self.free):
