@@ -73,7 +73,7 @@ def _audited_compact(root, effect):
 
 
 def _library(root, *, full):
-    """Verify the audit inputs. Only publication needs the large streams."""
+    """Verify the audit inputs, including the large streams when `full` is set."""
     stamp = lc.read_json(root / AUDIT_STAMP)
     require(stamp["schema"] == 1 and not stamp["report"]["partial"], "incomplete audit")
     stamps = {k.replace("\\", "/"): v for k, v in stamp["files"].items()}

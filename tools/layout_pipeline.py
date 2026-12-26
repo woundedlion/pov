@@ -660,7 +660,7 @@ def _find_matching_sweep_logs(
     strict: bool = False,
     rejected: list[str] | None = None,
 ) -> list[lq.HardwareRun]:
-    """Parse the sweep logs of one image, appending the reason for each skipped log to `rejected`."""
+    """Parse the sweep logs of one image, appending the reason for each invalid or wrong-image log to `rejected`."""
     if not directory.is_dir():
         return []
     runs: list[lq.HardwareRun] = []
