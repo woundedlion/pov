@@ -1620,6 +1620,34 @@ class LayoutPipelineTests(TempDirCase):
         self.assertEqual(window["anchor_us"], 55_000)
         self.assertEqual(meta["frame_anchors_us"], {"2": 55_000})
 
+    def test_resume_with_another_baseline_sweep_reads_its_peaks_once(self) -> None:
+        cfg = self._full_config(self.tmp / "opt" / "resweep", workers=1, trace_frames=(2,), seeds=(1,), max_candidates=12)
+        hooks, control = self._baseline_fixture(cfg)
+        hooks.control_runs_fn = None
+        calls: dict[str, int] = {}
+        trace, hooks.render_hash_fn = self._unvalidated_trace_hooks(calls)
+        slot = make_slot("ForkFest", 0, "boot", end_frame=3, default_us=55_000)
+        later = replace(slot, frames_by_number={2: 54_000, 3: 55_000})
+        resweep = replace(control, slots=(later, control.slots[1]), log_sha256="9" * 64)
+        slots = {wl.effect: i for i, wl in enumerate(self.workloads)}
+        with (
+            mock.patch.object(at, "unicorn_available", return_value=True),
+            mock.patch.object(at, "UnicornPhantasmTracer") as tracer,
+            mock.patch.object(lp, "_default_baseline_runs", return_value=[control]) as sweep,
+            mock.patch.object(lp, "_auto_trace_workloads", wraps=lp._auto_trace_workloads) as stage3,
+        ):
+            tracer.return_value.trace_effect.side_effect = lambda eff, frames: trace(eff, slots[eff], None, frames)
+            for runs, stage3_runs, traced in (([control], 1, [2]), ([control], 1, [2]),
+                                              ([resweep], 2, [2, 3]), ([resweep], 2, [2, 3])):
+                sweep.return_value = runs
+                outcome = lp.run_pipeline(cfg, hooks=hooks, stream=io.StringIO())
+                self.assertEqual(outcome.status, "done")
+                self.assertEqual(stage3.call_count, stage3_runs)
+                index = json.loads((cfg.state_dir / "traces_index.json").read_bytes())["workloads"]
+                fork = next(row for row in index if row["effect"] == "ForkFest")
+                self.assertEqual(fork["certified_frames"], traced)
+                self.assertEqual(fork["control_peaks_us"]["reference"], max(runs[0].slots[0].frames_by_number.values()))
+
     def test_cached_traces_are_recaptured_by_another_unicorn_version(self) -> None:
         cfg = self._full_config(self.tmp / "opt" / "engine", workers=1, trace_frames=(2,))
         hooks, control = self._baseline_fixture(cfg)

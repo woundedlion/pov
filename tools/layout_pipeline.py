@@ -2088,6 +2088,7 @@ def _auto_trace_workloads(
             stage["baseline_deferred"] = True
         else:
             baseline_runs_s3 = shipping_baseline_runs()
+            stage["baseline"] = _control_identity({"reference": baseline_runs_s3})
         if baseline_runs_s3:
             s3_ledger = lq.CaptureLedger.load(ledger_path)
             s3_ledger.register_runs(baseline_runs_s3)
@@ -3080,30 +3081,37 @@ def _run_pipeline_pass(
             raise FileNotFoundError(f"--traces path not found: {config.traces_path}")
         supplied_workloads = load_workloads_from_path(config.traces_path)
         _require_trace_image(supplied_workloads, build_audit.image_record.elf_sha256)
-    reset_stages_if_changed(
-        "traces_and_floors",
-        lc.digest(
-            {
-                "image": image_digest,
-                "model": model_digest,
-                "effects": list(config.effects),
-                "trace_frames": list(config.trace_frames),
-                "adaptive_coverage": config.adaptive_coverage,
-                "profile": _path_digest(config.profile_path),
-                "device_observations": _path_digest(config.device_observations_path),
-                "traces": _path_digest(config.traces_path),
-                "workloads_override": (
-                    _workloads_material(supplied_workloads) if supplied_workloads is not None else None
-                ),
-                "min_gain_us": config.min_gain_us,
-                "native_backend": layout_native.build_digest(),
-                "unicorn": unicorn_identity(),
-                "code": lc.code_digest((*TRACE_CODE, *FLOOR_CODE)),
-                "render_hash_code": lc.code_digest(RENDER_HASH_CODE),
-            }
-        ),
+    trace_key = lc.digest(
+        {
+            "image": image_digest,
+            "model": model_digest,
+            "effects": list(config.effects),
+            "trace_frames": list(config.trace_frames),
+            "adaptive_coverage": config.adaptive_coverage,
+            "profile": _path_digest(config.profile_path),
+            "device_observations": _path_digest(config.device_observations_path),
+            "traces": _path_digest(config.traces_path),
+            "workloads_override": (
+                _workloads_material(supplied_workloads) if supplied_workloads is not None else None
+            ),
+            "min_gain_us": config.min_gain_us,
+            "native_backend": layout_native.build_digest(),
+            "unicorn": unicorn_identity(),
+            "code": lc.code_digest((*TRACE_CODE, *FLOOR_CODE)),
+            "render_hash_code": lc.code_digest(RENDER_HASH_CODE),
+        }
     )
+    reset_stages_if_changed("traces_and_floors", trace_key)
     st3 = checkpoint["stages"]["traces_and_floors"]
+    if (
+        not config.dry_run
+        and "baseline" in st3
+        and st3["baseline"] != _control_identity({"reference": shipping_baseline_runs()})
+    ):
+        print("traces_and_floors: the baseline sweep changed, so its peaks are read again", file=out)
+        del st3["key"]
+        reset_stages_if_changed("traces_and_floors", trace_key)
+        st3 = checkpoint["stages"]["traces_and_floors"]
     traced_effects = st3.get("traced_effects", {})
     if traced_effects and (
         not (state_dir / lc.TRACES_INDEX).is_file()
