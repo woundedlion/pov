@@ -2829,7 +2829,6 @@ def _supplied_trace_floors(
             build_audit.manifest,
             build_audit.manifest,
             recipe_status=build_audit.image_record.recipe_status,
-            target_image_sha256=build_audit.image_record.elf_sha256,
         )
         floors_out[wl.workload_id] = lm.trace_floor(
             trace_for_floor,

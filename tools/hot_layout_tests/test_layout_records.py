@@ -260,27 +260,12 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             size=2,
             diagnostic_address=0x60001040,
         )
-        span_itcm = lr.InstructionSpan(
-            selector="itcm:fast_inner",
-            offset=0,
-            size=4,
-            diagnostic_address=0x00000020,
-        )
-        trace = _trace(
-            spans=(span_cross, span_shared, span_itcm),
-            device_validated=True,
-            has_device_observation=True,
-        )
-        transferred = lr.transfer_trace(trace, diag, targ, target_image_sha256="targ_sha")
         base_line = 0x60002000 // 32
-        addresses = transferred.shipping_addresses
-        cross = addresses[span_cross.selector, span_cross.offset]
-        shared = addresses[span_shared.selector, span_shared.offset]
-        for span, address, lines in ((span_cross, cross, {base_line, base_line + 1}),
-                                     (span_shared, shared, {base_line + 1})):
+        placement = lm.placement_from_manifest(targ)
+        for span, lines in ((span_cross, {base_line, base_line + 1}), (span_shared, {base_line + 1})):
             run = lr.ByteRun(span.selector, span.offset, span.size)
-            self.assertEqual(_placed_lines(run, address), lines)
-        self.assertEqual(addresses[span_itcm.selector, span_itcm.offset], span_itcm.diagnostic_address)
+            self.assertEqual(set(lm.resolve_run_lines([run], placement)), lines)
+        lr.transfer_trace(_trace(spans=(span_cross, span_shared)), diag, targ)
 
     def test_simulator_self_check_cannot_claim_device_validation(self):
         with self.assertRaises(ValueError):
@@ -301,9 +286,8 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         valid = _trace(device_validated=True, has_device_observation=True)
         self.assertTrue(lm.trace_device_validated(valid))
 
-    def test_transfer_trace_maps_shipping_addresses_separately_and_collects_unknowns(self):
+    def test_transfer_trace_checks_sampled_paths_callees_and_addresses(self):
         diag, targ = _sample_manifests()
-        targ["inputs"]["lib/shared.a|math.o|.text.helper"]["owners"] = []
         span_main = lr.InstructionSpan(
             selector="src/ForkFest.cpp.o||.text.hot.step",
             offset=8,
@@ -329,27 +313,17 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         )
         self.assertEqual(lr.TraceRecord.from_dict(trace.to_dict()), trace)
 
-        transferred = lr.transfer_trace(trace, diag, targ, target_image_sha256="targ_sha")
-        self.assertEqual(
-            transferred.shipping_addresses[("src/ForkFest.cpp.o||.text.hot.step", 8)],
-            0x60002008,
-        )
-        self.assertEqual(
-            transferred.diagnostic_addresses[("src/ForkFest.cpp.o||.text.hot.step", 8)],
-            0x60001008,
-        )
-        self.assertEqual(transferred.shipping_addresses[("veneer:__leaf_veneer", 0)], 0x60002200)
-        self.assertEqual(
-            transferred.unknowns,
-            (
-                "unsampled_tail",
-                "lost_ticks",
-                "truncated_tail",
-                "absent_owners:lib/shared.a|math.o|.text.helper",
-                "unresolved_call:src/ForkFest.cpp.o||.text.hot.step+8",
-                "hypothetical_stream",
-            ),
-        )
+        lr.transfer_trace(trace, diag, targ)
+        for table, name in (("inputs", "lib/shared.a|math.o|.text.helper"),
+                            ("inputs", "src/ForkFest.cpp.o||.text.hot.leaf"),
+                            ("veneers", "__leaf_veneer")):
+            missing = copy.deepcopy(targ)
+            del missing[table][name]
+            with self.subTest(name), self.assertRaisesRegex(lr.TraceTransferError, "missing .*target manifest"):
+                lr.transfer_trace(trace, diag, missing)
+        moved = replace(span_main, diagnostic_address=0x6000100C)
+        with self.assertRaisesRegex(lr.TraceTransferError, "conflicting diagnostic_address"):
+            lr.transfer_trace(replace(trace, spans=(span_main, moved)), diag, targ)
 
     def test_transfer_trace_rejects_inactive_recipe_and_divergent_ordered_window(self):
         diag, targ = _sample_manifests()
@@ -393,8 +367,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         sel = "src/ForkFest.cpp.o||.text.hot.step"
         trace = _trace(spans=(lr.InstructionSpan(sel, 0, 4, 0x60001000),))
         relocated["inputs"][sel]["sha256"] = "relocated"
-        transferred = lr.transfer_trace(trace, diag, relocated, relinked_finalist=True)
-        self.assertEqual(transferred.shipping_addresses[(sel, 0)], 0x60002000)
+        lr.transfer_trace(trace, diag, relocated, relinked_finalist=True)
         with self.assertRaisesRegex(lr.TraceTransferError, "instruction sha256 changed"):
             lr.transfer_trace(trace, diag, relocated)
         for field, value in (("size", 68), ("sha256", "")):
@@ -458,8 +431,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         itcm_drifted["regions"][".text.itcm"][2] = "itcm_changed"
         with self.assertRaises(lr.TraceTransferError):
             lr.transfer_trace(itcm_trace, diag, itcm_drifted)
-        transfer = lr.transfer_trace(itcm_trace, diag, itcm_drifted, relinked_finalist=True)
-        self.assertEqual(transfer.shipping_addresses[("itcm:fast_fn", 0)], 0x10)
+        lr.transfer_trace(itcm_trace, diag, itcm_drifted, relinked_finalist=True)
         for lacking in ((diag,), (targ,), (diag, targ)):
             manifests = copy.deepcopy((diag, targ))
             for manifest, original in zip(manifests, (diag, targ)):
@@ -566,11 +538,11 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             has_device_observation=True,
         )
         self.assertEqual(lr.TraceRecord.from_dict(trace.to_dict()), trace)
-        transferred = lr.transfer_trace(trace, diag, targ, target_image_sha256="targ_sha")
-        address = transferred.shipping_addresses[loop_run.selector, loop_run.offset]
-        self.assertEqual(_placed_lines(loop_run, address), {base_line, base_line + 1})
+        lr.transfer_trace(trace, diag, targ)
+        self.assertEqual(set(lm.resolve_run_lines([loop_run], lm.placement_from_manifest(targ))),
+                         {base_line, base_line + 1})
 
-    def test_relinked_finalist_updates_veneer_position(self):
+    def test_relinked_finalist_accepts_a_moved_veneer(self):
         diag, targ = _sample_manifests()
         leaf = "src/ForkFest.cpp.o||.text.hot.leaf"
         # Relinked finalist relocates __leaf_veneer and updates its encoded branch literal.
@@ -595,13 +567,7 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
         with self.assertRaises(lr.TraceTransferError):
             lr.transfer_trace(trace, diag, targ, relinked_finalist=False)
 
-        transferred = lr.transfer_trace(trace, diag, targ, relinked_finalist=True)
-        self.assertEqual(
-            transferred.shipping_addresses[("veneer:__leaf_veneer", 0)], 0x60003400
-        )
-        self.assertEqual(
-            transferred.diagnostic_addresses[("veneer:__leaf_veneer", 0)], 0x60001100
-        )
+        lr.transfer_trace(trace, diag, targ, relinked_finalist=True)
 
 
 if __name__ == "__main__":

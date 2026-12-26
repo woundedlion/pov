@@ -600,32 +600,6 @@ class TraceTransferError(ValueError):
     """Raised when a diagnostic trace cannot be mapped safely to a target layout."""
 
 
-@dataclass(frozen=True)
-class TransferredTrace:
-    """Trace mapped to target shipping addresses with diagnostic addresses preserved."""
-
-    diagnostic_image_sha256: str
-    target_image_sha256: str
-    workload_id: str
-    evidence_level: str
-    recipe_status: str
-    shipping_addresses: dict[tuple[str, int], int]
-    diagnostic_addresses: dict[tuple[str, int], int]
-    unknowns: tuple[str, ...]
-    schema: int = SCHEMA_VERSION
-
-    def __post_init__(self) -> None:
-        _require_schema(self.schema)
-        _require_str(self.diagnostic_image_sha256, "diagnostic_image_sha256")
-        _require_str(self.workload_id, "workload_id")
-        if self.evidence_level not in EVIDENCE_LEVELS:
-            raise ValueError(f"unsupported evidence_level: {self.evidence_level!r}")
-        _require_str(self.recipe_status, "recipe_status")
-        object.__setattr__(self, "shipping_addresses", dict(self.shipping_addresses))
-        object.__setattr__(self, "diagnostic_addresses", dict(self.diagnostic_addresses))
-        object.__setattr__(self, "unknowns", _str_tuple(self.unknowns, "unknowns"))
-
-
 def _resolve_manifest_selector(
     selector: str,
     manifest: Mapping[str, Any],
@@ -659,16 +633,58 @@ def is_applied_recipe_status(recipe_status: str) -> bool:
     return recipe_status == "applied" or recipe_status.startswith("applied ")
 
 
+def verify_selector_transfer(
+    selector: str,
+    diagnostic_manifest: Mapping[str, Any],
+    target_manifest: Mapping[str, Any],
+    *,
+    relinked_finalist: bool = False,
+) -> tuple[str, Mapping[str, Any] | None, Mapping[str, Any] | None]:
+    """Return the selector's kind and entries in both manifests, or raise TraceTransferError on drift."""
+    diag_kind, diag_key, diag_entry = _resolve_manifest_selector(
+        selector, diagnostic_manifest, "diagnostic manifest")
+    targ_kind, targ_key, targ_entry = _resolve_manifest_selector(
+        selector, target_manifest, "target manifest")
+    if diag_kind != targ_kind or diag_key != targ_key:
+        raise TraceTransferError(f"selector kind changed for {selector!r}")
+    if diag_kind == "itcm":
+        before = diagnostic_manifest.get("regions", {}).get(ITCM_REGION)
+        after = target_manifest.get("regions", {}).get(ITCM_REGION)
+        if before is None or after is None:
+            raise TraceTransferError(f"{selector!r} needs {ITCM_REGION} in both manifests")
+        # A flash relink can update address literals in ITCM.
+        if before != after and not (
+            relinked_finalist and len(before) == len(after) == 3
+            and before[:2] == after[:2] and before[2] and after[2]
+        ):
+            raise TraceTransferError("ITCM region changed between diagnostic and target images")
+    elif diag_kind == "veneer" and relinked_finalist:
+        assert diag_entry is not None and targ_entry is not None
+        targ_size = targ_entry.get("size")
+        if isinstance(targ_size, bool) or not isinstance(targ_size, int) or targ_size <= 0:
+            raise TraceTransferError(f"invalid relinked veneer size for {selector!r}")
+        if not targ_entry.get("sha256"):
+            raise TraceTransferError(f"missing relinked veneer sha256 for {selector!r}")
+    else:
+        assert diag_entry is not None and targ_entry is not None
+        if diag_entry.get("size") != targ_entry.get("size"):
+            raise TraceTransferError(f"size changed for {selector!r}")
+        before, after = diag_entry.get("sha256"), targ_entry.get("sha256")
+        # Relinking rewrites branch displacements and address literals in unchanged objects.
+        if not before or not after or (before != after and not relinked_finalist):
+            raise TraceTransferError(f"instruction sha256 changed for {selector!r}")
+    return diag_kind, diag_entry, targ_entry
+
+
 def transfer_trace(
     trace: TraceRecord,
     diagnostic_manifest: dict,
     target_manifest: dict,
     *,
     recipe_status: str = "applied",
-    target_image_sha256: str = "",
     relinked_finalist: bool = False,
-) -> TransferredTrace:
-    """Transfer `trace` from `diagnostic_manifest` to `target_manifest`, rejecting drift."""
+) -> None:
+    """Raise TraceTransferError unless `trace` applies unchanged to `target_manifest`."""
     _require_bool(relinked_finalist, "relinked_finalist")
     if not is_applied_recipe_status(recipe_status):
         raise TraceTransferError(f"inactive or unapplied recipe: {recipe_status}")
@@ -679,80 +695,28 @@ def transfer_trace(
     ):
         raise TraceTransferError("divergent ordered window")
 
-    all_spans: list[InstructionSpan] = list(trace.spans)
-    for path in trace.sampled_paths:
-        all_spans.extend(path.spans)
-    all_runs: list[ByteRun] = [run for window in trace.windows for run in window.runs]
-
-    diag_regions = diagnostic_manifest.get("regions", {})
-    targ_regions = target_manifest.get("regions", {})
-
     checked_selectors: dict[str, tuple[str, Mapping[str, Any] | None, Mapping[str, Any] | None]] = {}
-    selector_order: list[str] = []
 
     def verify_selector(selector: str) -> tuple[str, Mapping[str, Any] | None, Mapping[str, Any] | None]:
         cached = checked_selectors.get(selector)
-        if cached is not None:
-            return cached
-        diag_kind, diag_key, diag_entry = _resolve_manifest_selector(
-            selector, diagnostic_manifest, "diagnostic manifest")
-        targ_kind, targ_key, targ_entry = _resolve_manifest_selector(
-            selector, target_manifest, "target manifest")
-        if diag_kind != targ_kind or diag_key != targ_key:
-            raise TraceTransferError(f"selector kind changed for {selector!r}")
-        if diag_kind == "itcm":
-            before = diag_regions.get(ITCM_REGION)
-            after = targ_regions.get(ITCM_REGION)
-            if before is None or after is None:
-                raise TraceTransferError(f"{selector!r} needs {ITCM_REGION} in both manifests")
-            # A flash relink can update address literals in ITCM.
-            if before != after and not (
-                relinked_finalist and len(before) == len(after) == 3
-                and before[:2] == after[:2] and before[2] and after[2]
-            ):
-                raise TraceTransferError("ITCM region changed between diagnostic and target images")
-        elif diag_kind == "veneer" and relinked_finalist:
-            assert diag_entry is not None and targ_entry is not None
-            targ_size = targ_entry.get("size")
-            if isinstance(targ_size, bool) or not isinstance(targ_size, int) or targ_size <= 0:
-                raise TraceTransferError(f"invalid relinked veneer size for {selector!r}")
-            if not targ_entry.get("sha256"):
-                raise TraceTransferError(f"missing relinked veneer sha256 for {selector!r}")
-        else:
-            assert diag_entry is not None and targ_entry is not None
-            if diag_entry.get("size") != targ_entry.get("size"):
-                raise TraceTransferError(f"size changed for {selector!r}")
-            before, after = diag_entry.get("sha256"), targ_entry.get("sha256")
-            # Relinking rewrites branch displacements and address literals in unchanged objects.
-            if not before or not after or (before != after and not relinked_finalist):
-                raise TraceTransferError(f"instruction sha256 changed for {selector!r}")
-        result = (diag_kind, diag_entry, targ_entry)
-        checked_selectors[selector] = result
-        selector_order.append(selector)
-        return result
+        if cached is None:
+            cached = checked_selectors[selector] = verify_selector_transfer(
+                selector, diagnostic_manifest, target_manifest, relinked_finalist=relinked_finalist)
+        return cached
 
-    shipping_addresses: dict[tuple[str, int], int] = {}
     diagnostic_addresses: dict[tuple[str, int], int] = {}
 
-    def map_range(
-        selector: str,
-        offset: int,
-        width: int,
-        diag_address: int | None,
-        call_targets: tuple[str, ...],
-        indirect_targets: tuple[str, ...],
-    ) -> None:
+    def verify_range(item: InstructionSpan | ByteRun, width: int) -> None:
+        selector, offset, diag_address = item.selector, item.offset, item.diagnostic_address
         kind, diag_entry, targ_entry = verify_selector(selector)
         if kind == "itcm":
-            itcm_addr, itcm_size, _ = targ_regions[ITCM_REGION]
+            itcm_addr, itcm_size, _ = target_manifest["regions"][ITCM_REGION]
             if offset < 0 or offset + width > itcm_size:
                 raise TraceTransferError(f"ITCM range out of bounds for {selector!r}")
             if diag_address is not None and not (
                 itcm_addr <= diag_address and diag_address + width <= itcm_addr + itcm_size
             ):
                 raise TraceTransferError(f"ITCM diagnostic_address outside {ITCM_REGION}")
-            effective_diag = diag_address
-            shipping_addr = diag_address
         else:
             assert diag_entry is not None and targ_entry is not None
             bound = min(int(diag_entry["size"]), int(targ_entry["size"]))
@@ -760,73 +724,20 @@ def transfer_trace(
                 raise TraceTransferError(
                     f"range [{offset}, {offset + width}) exceeds size {bound} for {selector!r}"
                 )
-            shipping_addr = int(targ_entry["address"]) + offset
-            effective_diag = (
-                diag_address
-                if diag_address is not None
-                else int(diag_entry["address"]) + offset
-            )
+            if diag_address is None:
+                diag_address = int(diag_entry["address"]) + offset
 
-        range_key = (selector, offset)
-        if effective_diag is not None:
-            prev_diag = diagnostic_addresses.get(range_key)
-            if prev_diag is not None and prev_diag != effective_diag:
-                raise TraceTransferError(f"conflicting diagnostic_address for {range_key!r}")
-            diagnostic_addresses[range_key] = effective_diag
-        if shipping_addr is not None:
-            shipping_addresses[range_key] = shipping_addr
-
-        for callee in (*call_targets, *indirect_targets):
+        if diag_address is not None and diagnostic_addresses.setdefault((selector, offset), diag_address) != diag_address:
+            raise TraceTransferError(f"conflicting diagnostic_address for {(selector, offset)!r}")
+        for callee in (*item.call_targets, *item.indirect_targets):
             verify_selector(callee)
 
-    for span in all_spans:
-        map_range(
-            span.selector,
-            span.offset,
-            span.size,
-            span.diagnostic_address,
-            span.call_targets,
-            span.indirect_targets,
-        )
-
-    for run in all_runs:
-        map_range(
-            run.selector,
-            run.offset,
-            run.length,
-            run.diagnostic_address,
-            run.call_targets,
-            run.indirect_targets,
-        )
-
-    unknowns: list[str] = list(trace.unknowns)
-    if trace.lost_events.lost_ticks > 0:
-        unknowns.append("lost_ticks")
-    if trace.lost_events.truncated:
-        unknowns.append("truncated_tail")
-    for selector in selector_order:
-        kind, _, targ_entry = checked_selectors[selector]
-        if kind != "itcm" and targ_entry is not None and not targ_entry.get("owners"):
-            unknowns.append(f"absent_owners:{selector}")
-    for span in all_spans:
-        if span.unresolved_call:
-            unknowns.append(f"unresolved_call:{span.selector}+{span.offset}")
-    for run in all_runs:
-        if run.unresolved_call:
-            unknowns.append(f"unresolved_call:{run.selector}+{run.offset}")
-    if trace.evidence_level == "ordered" and not trace.device_validated:
-        unknowns.append("hypothetical_stream")
-
-    return TransferredTrace(
-        diagnostic_image_sha256=trace.diagnostic_image_sha256,
-        target_image_sha256=target_image_sha256,
-        workload_id=trace.workload_id,
-        evidence_level=trace.evidence_level,
-        recipe_status=recipe_status,
-        shipping_addresses=shipping_addresses,
-        diagnostic_addresses=diagnostic_addresses,
-        unknowns=tuple(dict.fromkeys(unknowns)),
-    )
+    for spans in (trace.spans, *(path.spans for path in trace.sampled_paths)):
+        for span in spans:
+            verify_range(span, span.size)
+    for window in trace.windows:
+        for run in window.runs:
+            verify_range(run, run.length)
 
 
 def refill_cost_bounds(

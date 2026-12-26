@@ -221,7 +221,6 @@ def _relink_fidelity(
                 dict(reference_manifest),
                 dict(finalist_manifest),
                 recipe_status=finalist_image.recipe_status,
-                target_image_sha256=finalist_image.elf_sha256,
                 relinked_finalist=True,
             )
         except lr.TraceTransferError as exc:
