@@ -2242,7 +2242,7 @@ selected `tests/` files, which the exhaustive check exempts.
 │   ├── owned_worktree.sh      Reuses detached tooling checkouts after verifying ownership
 │   ├── teensy_gate.py          Size + memory-layout gate parser/classifier (toolchain-free)
 │   ├── teensy_budget_schema.py Read and validate firmware memory-budget declarations
-│   ├── teensy_memory.py        Shared Teensy 4 address regions and FlexRAM geometry
+│   ├── teensy_memory.py        Shared Teensy 4 address regions, FlexRAM geometry and core clock
 │   ├── teensy_gate_extra.py    PlatformIO post-build glue that runs the gate when a budgeted env relinks
 │   ├── teensy_budgets.json     Per-env FLASH/RAM1/RAM2 budgets the gate enforces
 │   ├── teensy_size_table.py    `just teensy-size` wrapper: builds every env + prints the region table
