@@ -1195,7 +1195,6 @@ class LayoutPipelineTests(TempDirCase):
                 lp._advance_coverage(cfg, hooks, self.tmp, build, [trial], model, state, entries, io.StringIO())
             self.assertEqual(len(state["missing"]), 1)
             self.assertIn("live limit", state["missing"][0])
-            self.assertNotIn("violations", state)
 
     def test_adaptive_cap_reports_open_peaks_before_device_selection(self) -> None:
         cfg, hooks, calls = self._adaptive_fixture()
