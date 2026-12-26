@@ -205,6 +205,17 @@ composite_shell_layer(float t, float coverage, float brightness,
   return true;
 }
 
+/** @brief Brightness of a shell layer, including filtered tangencies.
+ * @tparam SHADED Whether to shade by squared incidence.
+ * @param incidence Sphere-chord incidence in [0, 1], zero at tangency.
+ * @return Surface color multiplier. */
+template <bool SHADED>
+__attribute__((always_inline)) inline constexpr float
+shell_brightness(float incidence) {
+  constexpr float FLOOR = .1f;
+  return SHADED ? FLOOR + (1.0f - FLOOR) * incidence * incidence : 1.0f;
+}
+
 /** @brief Emits the roots or filtered tangent of one single-owner shell.
  * @param prepared Prepared shell constants.
  * @param tau Layer crossing in cells.
@@ -235,7 +246,7 @@ __attribute__((always_inline)) inline bool emit_single_owner_shell(
   if (discriminant >= 0) {
     const float root_value = sqrtf(discriminant);
     const float incidence = fminf(root_value * (2 * half_inverse_radius), 1.0f);
-    const float shade = SHADED ? .1f + .9f * incidence * incidence : 1.0f;
+    const float shade = shell_brightness<SHADED>(incidence);
     const float times[2] = {crossing + (-b - root_value) * inverse_a,
                             crossing + (-b + root_value) * inverse_a};
     const float depth = discriminant * half_inverse_radius;
@@ -256,7 +267,7 @@ __attribute__((always_inline)) inline bool emit_single_owner_shell(
     const float width = prepared.footprint.at(t);
     if (t >= near && t <= far && squared > 0 && width > 0) {
       const float coverage = footprint_coverage(width, sqrtf(squared) - radius);
-      if (coverage > 0 && !emit(t, coverage, SHADED ? .1f : 1.0f)) {
+      if (coverage > 0 && !emit(t, coverage, shell_brightness<SHADED>(0.0f))) {
         return false;
       }
     }
@@ -438,7 +449,7 @@ retain_shell_candidate(const PreparedPeriodicShells &prepared,
   if (discriminant >= 0) {
     const float root_value = sqrtf(discriminant);
     const float incidence = fminf(root_value * ray.inverse_radius, 1.0f);
-    const float shade = SHADED ? .1f + .9f * incidence * incidence : 1.0f;
+    const float shade = shell_brightness<SHADED>(incidence);
     const float times[2] = {crossing + (-b - root_value) * ray.inverse_a,
                             crossing + (-b + root_value) * ray.inverse_a};
     for (int root = 0; root < 2; ++root) {
@@ -480,9 +491,10 @@ retain_shell_candidate(const PreparedPeriodicShells &prepared,
       const float coverage = footprint_coverage(width, distance);
       if (coverage > 0) {
         if constexpr (WIDE)
-          storage.retain(count, cutoff, t, coverage, SHADED ? .1f : 1.0f);
+          storage.retain(count, cutoff, t, coverage,
+                         shell_brightness<SHADED>(0.0f));
         else
-          pending[count++] = {t, coverage, SHADED ? .1f : 1.0f};
+          pending[count++] = {t, coverage, shell_brightness<SHADED>(0.0f)};
       }
     }
   }
@@ -619,7 +631,7 @@ HS_O3_FN __attribute__((always_inline)) inline bool composite_shell_cell(
  * own cell, so a crossing whose ray-to-center clearance exceeds the widest
  * contribution is rejected before any root solve. Matches
  * shade_periodic_shells_dimension<3>, with the step budget counting layers.
- * @tparam SHADED Darkens shell color by the squared sphere-chord incidence.
+ * @tparam SHADED Scales brightness from the tangent floor by squared incidence.
  * @param prepared Frame shell constants.
  * @param camera Prepared camera embedding.
  * @param direction Unit view direction.
@@ -721,7 +733,7 @@ __attribute__((always_inline)) inline ShellSample trace_periodic_shells_3d(
  *        ambient ray's dominant axis.
  * @tparam DIMENSIONS 3 for a spatial camera, 4 for a slice.
  * @tparam WIDE Whether filtered spheres may reach past half a cell.
- * @tparam SHADED Darkens shell color by the squared sphere-chord incidence.
+ * @tparam SHADED Scales brightness from the tangent floor by squared incidence.
  * @details Both max_candidates and max_layers cap composited layers.
  * Without WIDE, requires PreparedPeriodicShells::march: candidates
  * are the ray's layer crossing's rounded lattice point and its neighbors one
