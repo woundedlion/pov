@@ -3638,7 +3638,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--reset", action="store_true", help="Reset per-run checkpoint (preserves capture_ledger.json)")
     parser.add_argument("--state-dir", type=Path, default=None)
     parser.add_argument("--image", type=Path, default=None)
-    parser.add_argument("--baseline-manifest", type=Path, default=None)
+    parser.add_argument(
+        "--baseline-manifest",
+        type=Path,
+        default=None,
+        help=("Manifest of an earlier image to compare in audit_diff.json. Limits the reported affected and "
+              "missing effects to those that changed, but not the traces, search or schedule."),
+    )
     parser.add_argument(
         "--traces",
         type=Path,
