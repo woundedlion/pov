@@ -282,6 +282,12 @@ class FlashLayoutCliTests(TempDirCase):
                     "workloads": [{"workload_id": "ForkFest", field: value}],
                 }))
 
+    def test_trace_rejects_settings_of_frames_it_does_not_trace(self) -> None:
+        image = {"segments": {}, "manifest": {"inputs": {}, "regions": {}, "veneers": {}}, "frame_numbers": [2]}
+        for key, value in (("frame_args", [0]), ("anchor_us_by_frame", 5.0)):
+            with self.subTest(key=key):
+                self.assertIn(f"unsupported {key} frames: 3", self.run_failing("trace", image | {key: {"3": value}}))
+
     def test_trace_addresses_may_be_integers_or_hex_strings(self) -> None:
         base = 0x60010000
         code = pack_thumb16(0x2005, 0x4770)  # movs r0, #5; bx lr

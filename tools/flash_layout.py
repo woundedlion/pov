@@ -420,6 +420,8 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             int(k): float(v)
             for k, v in dict(spec.get("anchor_us_by_frame", {})).items()
         }
+        check_keys(frame_args, frames, "frame_args frames")
+        check_keys(anchors, frames, "anchor_us_by_frame frames")
         render_buf = (
             (_address(spec["render_buffer"][0]), int(spec["render_buffer"][1]))
             if spec.get("render_buffer")
