@@ -26,6 +26,8 @@ from teensy_memory import CPU_CYCLES_PER_US, CPU_HZ, REGION_BOUNDS
 WRITABLE_RANGES = (REGION_BOUNDS["DTCM"], REGION_BOUNDS["OCRAM"])
 
 MASK32 = 0xFFFFFFFF
+# Instructions one emulated call may execute.
+DEFAULT_MAX_STEPS = 250_000
 SENTINEL_LR = 0xFFFFFFFE
 DWT_CYCCNT_ADDR = 0xE0001004
 DEMCR_ADDR = 0xE000EDFC
@@ -472,7 +474,7 @@ class Armv7mEmulator:
         *,
         args: Sequence[int] = (),
         sp: int = 0x2007F000,
-        max_steps: int = 250_000,
+        max_steps: int = DEFAULT_MAX_STEPS,
         frame: int = 2,
         anchor_us: float | None = None,
         render_buffer: tuple[int, int] | None = None,
@@ -559,7 +561,7 @@ class Armv7mEmulator:
         frame_args: Mapping[int, Sequence[int]] | None = None,
         anchor_us_by_frame: Mapping[int, float] | None = None,
         symbols: Sequence[str] = (),
-        max_steps_per_frame: int = 250_000,
+        max_steps_per_frame: int = DEFAULT_MAX_STEPS,
         render_buffer: tuple[int, int] | None = None,
     ) -> EmulatedWorkloadCapture:
         """Step multiple deterministic frames and package a shipping `TraceRecord`."""
@@ -1999,7 +2001,7 @@ class UnicornPhantasmTracer:
         manifest: Mapping[str, Any],
         *,
         segment: int = 0,
-        rpm: int = 480,
+        rpm: int = lr.SHIPPING_RPM,
         verify_manifest_digests: bool = True,
     ) -> None:
         unicorn, arm_const = _import_unicorn()

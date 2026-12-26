@@ -16,7 +16,7 @@ from typing import Any
 
 from hot_layout import FLASH_OUTPUT
 from layout_model import OBJECTIVES, objective_statistics
-from layout_records import json_digest
+from layout_records import SHIPPING_RPM, json_digest
 from parse_phantasm_profile import DISPLAY_WINDOW_US, FRAME, PROVENANCE, SELECTION, require_continuous_capture
 import qualify_phantasm
 
@@ -64,7 +64,7 @@ class ProtectedWorkload:
     slot_index: int
     required_predecessor: str
     segment: int = 0
-    rpm: int = 480
+    rpm: int = SHIPPING_RPM
     mode: str = "standalone"
     seed: int | None = None
     frame_range: tuple[int, int | None] = (2, None)
@@ -305,7 +305,7 @@ def parse_hardware_capture(
     expected_index: int | None = None
     segment = 0
     mode = "standalone"
-    rpm = 480
+    rpm = SHIPPING_RPM
     builds: list[tuple[int, int, int, int, int]] = []
     active_build: tuple[int, int, int, int, int] | None = None
     active_predecessor = "boot"
@@ -1819,7 +1819,7 @@ def verify_acceptance_challenge(
     )
 
 
-def estimate_board_minutes(draw_count: int, *, rpm: int = 480) -> float:
+def estimate_board_minutes(draw_count: int, *, rpm: int = SHIPPING_RPM) -> float:
     """Return board time in minutes for `draw_count` draws at two draws per revolution."""
     qualify_phantasm.require(
         isinstance(draw_count, int) and not isinstance(draw_count, bool) and draw_count >= 0,

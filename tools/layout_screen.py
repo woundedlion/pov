@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 
 from hot_layout import phantasm_playlist
+from layout_records import SHIPPING_RPM
 from parse_phantasm_profile import (
     DISPLAY_WINDOW_US, FRAME, PROVENANCE, SCREEN_MARKER, SELECTION, require_continuous_capture,
 )
@@ -45,7 +46,7 @@ def read_capture(path, roster, *, prefix):
         if line.startswith("profile selected "):
             row = SELECTION.fullmatch(line)
             require(index is None and row and int(row[1]) < len(roster)
-                    and int(row[4]) == len(roster) and int(row[5]) == 480,
+                    and int(row[4]) == len(roster) and int(row[5]) == SHIPPING_RPM,
                     f"{path}: invalid selection")
             index = int(row[1])
         elif line.startswith("build idx="):

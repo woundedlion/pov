@@ -16,6 +16,7 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 LIVE_PEAK_LIMIT_US = 60_000
+SHIPPING_RPM = 480
 ITCM_REGION = ".text.itcm"
 EVIDENCE_LEVELS = ("static", "sampled", "ordered")
 SHIPPING_ORDERED_SOURCES = ("armv7em_emulator", "debug_monitor", "debug_monitor_step")

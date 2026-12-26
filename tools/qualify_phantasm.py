@@ -12,7 +12,7 @@ import sys
 
 from hot_layout import phantasm_playlist
 from layout_audit import cached_image
-from layout_records import LIVE_PEAK_LIMIT_US
+from layout_records import LIVE_PEAK_LIMIT_US, SHIPPING_RPM
 from parse_phantasm_profile import PROVENANCE, SELECTION, capture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -123,7 +123,7 @@ def certificate(directory, roster, build, revision, fresh=False):
     return dict(schema=1, passed=worst["peak_us"] < LIMIT_US and spills == 0 and overruns == 0,
                 dma_overruns=overruns,
                 qualification_source=revision, build_source=build["commit"],
-                capture_source=first["source"], reused=not fresh, segment=0, rpm=480,
+                capture_source=first["source"], reused=not fresh, segment=0, rpm=SHIPPING_RPM,
                 image={e: build[e + "_sha256"] for e in ARTIFACTS}, boards=boards,
                 effects=len(rows), frames=sum(row["frames"] for row in rows), spills=spills,
                 limit_exclusive_us=LIMIT_US, peak_us=worst["peak_us"], worst=worst["effect"])

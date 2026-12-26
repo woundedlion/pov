@@ -114,7 +114,7 @@ def parse_policy(raw: Mapping[str, Any]) -> lq.EvaluationPolicy:
             slot_index=int(item["slot_index"]),
             required_predecessor=str(item.get("required_predecessor", "boot")),
             segment=int(item.get("segment", 0)),
-            rpm=int(item.get("rpm", 480)),
+            rpm=int(item.get("rpm", lr.SHIPPING_RPM)),
             mode=str(item.get("mode", "standalone")),
             seed=int(item["seed"]) if item.get("seed") is not None else None,
             frame_range=_frame_range(item),
@@ -401,7 +401,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             frame_args=frame_args,
             anchor_us_by_frame=anchors,
             symbols=tuple(spec.get("symbols", ())),
-            max_steps_per_frame=int(spec.get("max_steps_per_frame", 250_000)),
+            max_steps_per_frame=int(spec.get("max_steps_per_frame", at.DEFAULT_MAX_STEPS)),
             render_buffer=render_buf,
         )
         validated = at.validate_ordered_trace_against_device(
@@ -421,7 +421,7 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             Path(spec["elf"]),
             _load_manifest(spec["manifest"]),
             segment=int(spec.get("segment", 0)),
-            rpm=int(spec.get("rpm", 480)),
+            rpm=int(spec.get("rpm", lr.SHIPPING_RPM)),
             verify_manifest_digests=bool(spec.get("verify_digests", True)),
         )
         frames = [int(f) for f in spec.get("frame_numbers", at.DEFAULT_TRACE_FRAMES)]
