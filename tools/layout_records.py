@@ -247,7 +247,6 @@ class InstructionSpan:
     diagnostic_address: int
     call_targets: tuple[str, ...] = ()
     indirect_targets: tuple[str, ...] = ()
-    unresolved_call: bool = False
 
     def __post_init__(self) -> None:
         _require_str(self.selector, "selector")
@@ -257,7 +256,6 @@ class InstructionSpan:
         object.__setattr__(self, "call_targets", _str_tuple(self.call_targets, "call_targets"))
         object.__setattr__(self, "indirect_targets",
                            _str_tuple(self.indirect_targets, "indirect_targets"))
-        require_bool(self.unresolved_call, "unresolved_call")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -267,7 +265,6 @@ class InstructionSpan:
             "diagnostic_address": self.diagnostic_address,
             "call_targets": list(self.call_targets),
             "indirect_targets": list(self.indirect_targets),
-            "unresolved_call": self.unresolved_call,
         }
 
     @classmethod
@@ -279,7 +276,6 @@ class InstructionSpan:
             diagnostic_address=data["diagnostic_address"],
             call_targets=tuple(data.get("call_targets", ())),
             indirect_targets=tuple(data.get("indirect_targets", ())),
-            unresolved_call=data.get("unresolved_call", False),
         )
 
 
@@ -331,7 +327,6 @@ class ByteRun:
     diagnostic_address: int | None = None
     call_targets: tuple[str, ...] = ()
     indirect_targets: tuple[str, ...] = ()
-    unresolved_call: bool = False
 
     def __post_init__(self) -> None:
         _require_str(self.selector, "selector")
@@ -343,7 +338,6 @@ class ByteRun:
         object.__setattr__(self, "call_targets", _str_tuple(self.call_targets, "call_targets"))
         object.__setattr__(self, "indirect_targets",
                            _str_tuple(self.indirect_targets, "indirect_targets"))
-        require_bool(self.unresolved_call, "unresolved_call")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -354,7 +348,6 @@ class ByteRun:
             "diagnostic_address": self.diagnostic_address,
             "call_targets": list(self.call_targets),
             "indirect_targets": list(self.indirect_targets),
-            "unresolved_call": self.unresolved_call,
         }
 
     @classmethod
@@ -367,7 +360,6 @@ class ByteRun:
             diagnostic_address=data.get("diagnostic_address"),
             call_targets=tuple(data.get("call_targets", ())),
             indirect_targets=tuple(data.get("indirect_targets", ())),
-            unresolved_call=data.get("unresolved_call", False),
         )
 
 
@@ -375,8 +367,7 @@ def collapse_repeated_runs(runs: Iterable[ByteRun]) -> tuple[ByteRun, ...]:
     """Combine adjacent runs that differ only in `repeat`, preserving the access order."""
     collapsed: list[ByteRun] = []
     for _, group in groupby(runs, key=lambda r: (
-        r.selector, r.offset, r.length, r.diagnostic_address,
-        r.call_targets, r.indirect_targets, r.unresolved_call,
+        r.selector, r.offset, r.length, r.diagnostic_address, r.call_targets, r.indirect_targets,
     )):
         first, *rest = group
         collapsed.append(replace(first, repeat=first.repeat + sum(r.repeat for r in rest)) if rest else first)
@@ -795,7 +786,7 @@ def transfer_trace(
         kind, diag_entry, targ_entry = verify_selector(selector)
         if kind == "itcm":
             itcm_addr, itcm_size, _ = target_manifest["regions"][ITCM_REGION]
-            if offset < 0 or offset + width > itcm_size:
+            if offset + width > itcm_size:
                 raise TraceTransferError(f"ITCM range out of bounds for {selector!r}")
             if diag_address is not None and not (
                 itcm_addr <= diag_address and diag_address + width <= itcm_addr + itcm_size
@@ -804,7 +795,7 @@ def transfer_trace(
         else:
             assert diag_entry is not None and targ_entry is not None
             bound = min(int(diag_entry["size"]), int(targ_entry["size"]))
-            if offset < 0 or offset + width > bound:
+            if offset + width > bound:
                 raise TraceTransferError(
                     f"range [{offset}, {offset + width}) exceeds size {bound} for {selector!r}"
                 )

@@ -316,7 +316,6 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             diagnostic_address=0x60001008,
             call_targets=("veneer:__leaf_veneer",),
             indirect_targets=("lib/shared.a|math.o|.text.helper",),
-            unresolved_call=True,
         )
         path_span = lr.InstructionSpan(
             selector="veneer:__leaf_veneer",
@@ -333,6 +332,10 @@ class ThumbAndTraceTransferTests(unittest.TestCase):
             unknowns=("unsampled_tail",),
         )
         self.assertEqual(lr.TraceRecord.from_dict(trace.to_dict()), trace)
+        stored = trace.to_dict()
+        for span in (*stored["spans"], *stored["sampled_paths"][0]["spans"]):
+            span["unresolved_call"] = False
+        self.assertEqual(lr.TraceRecord.from_dict(stored), trace)
 
         lr.transfer_trace(trace, diag, targ)
         for table, name in (("inputs", "lib/shared.a|math.o|.text.helper"),
