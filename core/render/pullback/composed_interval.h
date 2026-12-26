@@ -122,6 +122,15 @@ sample_source_clocks(ComposedDetail::SourceClocks &out,
       ClockInterval::apply(start.noise_time, delta.noise_time, fraction);
 }
 
+/** @brief Whether a surface retains a prepared phase delta.
+ * @tparam Resource Composed resource descriptor. */
+template <typename Resource>
+inline constexpr bool HAS_SURFACE_PHASE_DELTA =
+    Resource::KIND == ResourceKind::SURFACE &&
+    !std::is_same_v<typename Resource::Family, PeriodicRippleParams> &&
+    !std::is_same_v<typename Resource::Family,
+                    SphereAnimation::BurstRippleParams>;
+
 /** @brief Per-resource data retained between column samples. */
 template <typename Resource> struct IntervalDelta {};
 
@@ -131,10 +140,7 @@ template <typename Resource>
            Resource::KIND == ResourceKind::WARP ||
            Resource::KIND == ResourceKind::TWIST ||
            std::is_same_v<typename Resource::Family, MobiusGeneratorParams> ||
-           (Resource::KIND == ResourceKind::SURFACE &&
-            !std::is_same_v<typename Resource::Family, PeriodicRippleParams> &&
-            !std::is_same_v<typename Resource::Family,
-                            SphereAnimation::BurstRippleParams>))
+           HAS_SURFACE_PHASE_DELTA<Resource>)
 struct IntervalDelta<Resource> : ComposedDetail::ResourceClock<Resource> {};
 
 /// Prepared scalar source retained for a modulation interval.
@@ -243,12 +249,7 @@ public:
                                         typename Resource::Family>)
           delta.rotation = Spacetime::ClockInterval::prepare_delta(
               start.rotation, end.rotation, math::TWO_PI_F);
-      } else if constexpr (Resource::KIND == ResourceKind::SURFACE &&
-                           !std::is_same_v<typename Resource::Family,
-                                           PeriodicRippleParams> &&
-                           !std::is_same_v<
-                               typename Resource::Family,
-                               SphereAnimation::BurstRippleParams>) {
+      } else if constexpr (HAS_SURFACE_PHASE_DELTA<Resource>) {
         constexpr float PERIOD =
             Surface::phase_period<typename Resource::Family>();
         delta.phase = Spacetime::ClockInterval::prepare_delta(
