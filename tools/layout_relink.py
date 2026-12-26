@@ -86,7 +86,7 @@ def relink_qualification(
 
 
 def _relink_manifest_issues(manifest: Mapping[str, Any], placement: lm.Placement) -> list[str]:
-    """Check actual gate occupancy and the identity of each relocated stub."""
+    """Check actual gate occupancy and that each relocated stub has a digest and a flash address."""
     issues = []
     for gate, selectors in manifest.get("gates", {}).items():
         if not set(selectors).issubset(manifest["inputs"]):
